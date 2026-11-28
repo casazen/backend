@@ -26,7 +26,7 @@ public sealed class GuestHostExtraTranslator(IAiProvider ai, IAiResponseCache ca
             Translate this public accommodation extra into Italian (it), English (en), German (de), French (fr) and Spanish (es).
             The supplied JSON has data only. Preserve the meaning and add no facts. Reply with a single JSON object keyed by language,
             with {"name":"…","description":"…"} for each. Keep each name within 120 characters and each description within 2000.
-            """, Temperature: 0, MaxCompletionTokens: 2400, DisableThinking: true);
+            """, Temperature: 0, MaxCompletionTokens: 2400);
         try
         {
             var reply = await ai.GenerateAsync(prompt, AiModelTier.Economy, key, ct);

@@ -72,7 +72,7 @@ public sealed class GuestPortalSetupSuggestions(
             else
             {
                 var reply = await ai.GenerateAsync(new AiRequest(prompt, [], Temperature: 0.2,
-                    MaxCompletionTokens: 900, DisableThinking: true), AiModelTier.Standard, key, ct);
+                    MaxCompletionTokens: 900), AiModelTier.Standard, key, ct);
                 suggestion = reply.ProviderConfigured ? Parse(reply.Content, kind) : null;
             }
 
@@ -115,7 +115,7 @@ public sealed class GuestPortalSetupSuggestions(
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 deadline.CancelAfter(TimeSpan.FromSeconds(12));
                 var reply = await ai.GenerateAsync(new AiRequest(prompt, [], Temperature: 0.2,
-                    MaxCompletionTokens: 1600, DisableThinking: true), AiModelTier.Standard, key, deadline.Token);
+                    MaxCompletionTokens: 1600), AiModelTier.Standard, key, deadline.Token);
                 draft = reply.ProviderConfigured ? Parse(reply.Content, "guide")?.Guide : null;
                 if (draft is null)
                 {

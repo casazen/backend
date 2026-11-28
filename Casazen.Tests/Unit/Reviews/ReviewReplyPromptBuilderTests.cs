@@ -22,7 +22,6 @@ public class ReviewReplyPromptBuilderTests
         Assert.Contains("Never say or suggest that you are an AI", request.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("Do not greet by name", request.SystemPrompt, StringComparison.Ordinal);
         Assert.Contains("{\"reply\":", request.SystemPrompt, StringComparison.Ordinal);
-        Assert.True(request.DisableThinking);
         Assert.Equal(ReviewReplyPromptBuilder.MaxCompletionTokens, request.MaxCompletionTokens);
         Assert.Empty(request.Images);
     }

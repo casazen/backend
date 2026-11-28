@@ -55,7 +55,7 @@ public sealed class AiDocumentReviewer(IAiProvider provider, ILogger<AiDocumentR
                 return DocumentAiReview.Nothing;
 
             var prompt = "Read only these keys: " + string.Join("; ", wanted.Select(name => $"{name} ({Descriptions[name]})")) + ".";
-            var request = new AiRequest(prompt, [new AiImage(mediaType, bytes)], SystemPrompt, Temperature: 0, MaxCompletionTokens: 400, DisableThinking: true);
+            var request = new AiRequest(prompt, [new AiImage(mediaType, bytes)], SystemPrompt, Temperature: 0, MaxCompletionTokens: 400);
             var answer = await provider.GenerateAsync(request, AiModelTier.Standard, "checkin-document-review:" + Guid.NewGuid().ToString("N"), cancellationToken);
             if (!answer.ProviderConfigured || answer.ImagesRead == 0)
             {
