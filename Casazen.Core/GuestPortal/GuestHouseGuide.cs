@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using Casazen.Core.Utilities;
 
 namespace Casazen.Core.GuestPortal;
 
@@ -20,6 +21,8 @@ public sealed record GuestHouseGuide
     [MaxLength(1000)] public string? Parking { get; init; }
     public GuestHouseGuideAutoReplies? AutoReplies { get; init; }
 
+    public GuestHouseGuideTranslations? Translations { get; init; }
+
     public static string? RulesVersion(string? text) => string.IsNullOrWhiteSpace(text)
         ? null : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
@@ -34,6 +37,31 @@ public sealed record GuestHouseGuide
         Access = canSeeReserved ? Access : null,
         AutoReplies = null,
     };
+
+    public GuestHouseGuide ForLanguage(string? language)
+    {
+        var code = GuestLanguages.Normalize(language);
+        if (code is null || Translations is not { } stored || stored.SourceDigest != ProseDigest()
+            || !stored.Languages.TryGetValue(code, out var prose))
+            return this with { Translations = null };
+
+        return this with
+        {
+            Arrival = prose.Arrival ?? Arrival,
+            House = prose.House ?? House,
+            Departure = prose.Departure ?? Departure,
+            LocalTips = prose.LocalTips ?? LocalTips,
+            Parking = prose.Parking ?? Parking,
+            Translations = null,
+        };
+    }
+
+    public string ProseDigest() => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+        JsonSerializer.Serialize(new GuestHouseGuideProse(Arrival, House, Departure, LocalTips, Parking)))));
 }
 
 public sealed record GuestHouseGuideAutoReplies(bool Enabled, bool CheckIn, bool CheckOut, bool Parking, bool Wifi);
+
+public sealed record GuestHouseGuideTranslations(string SourceDigest, Dictionary<string, GuestHouseGuideProse> Languages);
+
+public sealed record GuestHouseGuideProse(string? Arrival, string? House, string? Departure, string? LocalTips, string? Parking);

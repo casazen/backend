@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Casazen.Web.Controllers;
 
 public sealed class GuestPortalStayController(AppDbContext db, PortalCheckInSessions sessions, TimeProvider clock,
-    IAccessCodeService accessCodes, IFeatureFlags flags, GuestHouseGuideStorage guides, GuestGuideTranslator translator)
+    IAccessCodeService accessCodes, IFeatureFlags flags, GuestHouseGuideStorage guides)
     : GuestPortalControllerBase
 {
     [HttpGet("stay")]
@@ -48,7 +48,7 @@ public sealed class GuestPortalStayController(AppDbContext db, PortalCheckInSess
                 guide = guide with { Access = null };
         }
 
-        guide = await translator.TranslateAsync(portal.OrgId, guide, guideLanguage, ct);
+        guide = guide.ForLanguage(guideLanguage);
 
         var reviewAvailable = !row.HasReview && GuestPortalSetup.Read(row.GuestPortalSetupJson).ReviewsEnabled is not false
             && ReviewRules.Evaluate(portal.Source, portal.Status, portal.CheckOutDate, clock.TodayInRomeAsDateOnly(), guestPortal: true)
