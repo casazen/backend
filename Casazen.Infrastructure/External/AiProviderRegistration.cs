@@ -32,6 +32,13 @@ public static class AiProviderRegistration
         services.AddHttpClient("DeepSeek", client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddHttpClient(DeepSeekAiProvider.LongCallHttpClientName, client => client.Timeout = TimeSpan.FromSeconds(90));
         services.AddScoped<IWebSearchClient, DeepSeekWebSearchClient>();
+        services.AddHttpClient(WikipediaPlaceResearch.HttpClientName, client =>
+        {
+            client.Timeout = WikipediaPlaceResearch.Timeout;
+            client.MaxResponseContentBufferSize = 4_000_000;
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(WikipediaPlaceResearch.UserAgent);
+        });
+        services.AddScoped<IPublicPlaceResearch, WikipediaPlaceResearch>();
         services.AddScoped<IAiSupplierDiscoveryService, AiSupplierDiscoveryService>();
 
         return services;

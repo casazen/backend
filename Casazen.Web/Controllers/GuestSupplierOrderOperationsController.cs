@@ -92,6 +92,23 @@ public sealed partial class HostGuestSupplierOrdersController(AppDbContext db, G
         return Ok(matches);
     }
 
+    [HttpGet("marketplace")]
+    public async Task<IActionResult> Marketplace(
+        Guid propertyId, [FromQuery] Guid? supplierOrgId, [FromQuery] string? search,
+        [FromServices] GuestSupplierMarketplace marketplace, CancellationToken ct)
+    {
+        var (orgId, failure) = await ScopeAsync(propertyId, ct);
+        if (failure is not null)
+            return failure;
+        var term = search?.Trim();
+        if (term is not null && term.Length is < 2 or > 100)
+            return BadRequest();
+
+        var property = await db.Properties.AsNoTracking().SingleAsync(x => x.Id == propertyId && x.OrgId == orgId, ct);
+        var view = await marketplace.BrowseAsync(orgId, property, supplierOrgId, term, MarketplaceRate, ct);
+        return view is null ? NotFound() : Ok(view);
+    }
+
     [HttpPut("offers/{serviceId:guid}")]
     public async Task<IActionResult> Configure(Guid propertyId, Guid serviceId, OfferTerms request, CancellationToken ct)
     {
