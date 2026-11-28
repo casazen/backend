@@ -78,7 +78,7 @@ public sealed class GuestSupplierMarketplace(
             .Take(supplierOrgId is not null ? SupplierServicesPage : term is not null ? SearchPage : RecommendedPage)
             .ToList();
         var pageIds = page.Select(x => x.Id).ToArray();
-        var details = await db.SupplierServiceListings.AsNoTracking().Where(s => pageIds.Contains(s.Id))
+        var details = await orders.Listings(hostOrgId, property.Id, allowsRegional).AsNoTracking().Where(s => pageIds.Contains(s.Id))
             .Select(s => new { s.Id, s.Summary, s.Description, s.PhotoUrlsJson, s.DurationMinutes, s.PriceFromCents, s.PriceUnit, s.RequiresQuote })
             .ToDictionaryAsync(s => s.Id, ct);
         var configured = (await db.GuestSupplierOffers.AsNoTracking()
