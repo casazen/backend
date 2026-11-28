@@ -1,7 +1,6 @@
 using Casazen.Core.Features;
 using Casazen.Core.GuestPortal;
 using Casazen.Infrastructure.Data;
-using Casazen.Infrastructure.GuestPortal;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,7 +15,7 @@ namespace Casazen.Web.Controllers;
 [FeatureGate(FeatureFlags.GuestPortal)]
 [EnableRateLimiting(RateLimitPolicies.PublicMarketingConsent)]
 [PrivateAnswer]
-public sealed class PublicGuestHouseGuideController(AppDbContext db, GuestHouseGuideStorage guides, GuestGuideTranslator translator) : ControllerBase
+public sealed class PublicGuestHouseGuideController(AppDbContext db, GuestHouseGuideStorage guides) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Get(string token, CancellationToken ct, [FromQuery] string? language = null)
@@ -35,7 +34,7 @@ public sealed class PublicGuestHouseGuideController(AppDbContext db, GuestHouseG
 
         return Ok(new
         {
-            guide = await translator.TranslateAsync(property.OrgId, guides.Read(property.Id, property.GuestHouseGuideJson).ForVisitor(false), language, ct),
+            guide = guides.Read(property.Id, property.GuestHouseGuideJson).ForVisitor(false).ForLanguage(language),
             property.HouseRules,
             orgSlug = property.Slug
         });

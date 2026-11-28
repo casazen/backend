@@ -3,10 +3,13 @@ using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Web.Authorization;
+using Casazen.Web.BackgroundJobs;
 using Casazen.Web.Infrastructure;
+using Hangfire;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Casazen.Web.Controllers;
 
@@ -16,7 +19,8 @@ namespace Casazen.Web.Controllers;
 [FeatureGate(FeatureFlags.GuestPortal)]
 [PrivateAnswer]
 public sealed class GuestHouseGuideController(
-    AppDbContext db, IHostResourceLookup resources, IAuthorizationService authorization, GuestHouseGuideStorage guides) : ControllerBase
+    AppDbContext db, IHostResourceLookup resources, IAuthorizationService authorization, GuestHouseGuideStorage guides,
+    IBackgroundJobClient jobs, ILogger<GuestHouseGuideController> logger) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Get(Guid propertyId, CancellationToken ct)
@@ -27,7 +31,7 @@ public sealed class GuestHouseGuideController(
 
         var json = await db.Properties.Where(p => p.Id == propertyId && p.OrgId == scope.OrgId)
             .Select(p => p.GuestHouseGuideJson).SingleAsync(ct);
-        return Ok(guides.Read(propertyId, json));
+        return Ok(guides.Read(propertyId, json) with { Translations = null });
     }
 
     [HttpPut]
@@ -38,9 +42,25 @@ public sealed class GuestHouseGuideController(
         if (scope is null || !await authorization.IsAuthorizedAsync(User, scope, PropertyOperations.Write))
             return NotFound();
 
-        var json = guides.Protect(propertyId, guide);
+        var json = guides.Protect(propertyId, guide with { Translations = null });
         var changed = await db.Properties.Where(p => p.Id == propertyId && p.OrgId == scope.OrgId)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.GuestHouseGuideJson, json), ct);
-        return changed == 1 ? NoContent() : NotFound();
+        if (changed != 1)
+            return NotFound();
+
+        QueueTranslation(scope.OrgId, propertyId);
+        return NoContent();
+    }
+
+    private void QueueTranslation(Guid orgId, Guid propertyId)
+    {
+        try
+        {
+            jobs.Enqueue<GuestGuideTranslationJob>(job => job.ExecuteAsync(orgId, propertyId, CancellationToken.None));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not queue the translation of the guest guide of property {PropertyId}", propertyId);
+        }
     }
 }
