@@ -784,7 +784,6 @@ public sealed class AssistantDraftPipelineTests : IDisposable
 
         Assert.Equal(AssistantDecision.Drafted, outcome.Decision);
         Assert.Equal([AiModelTier.Economy, AiModelTier.Standard, AiModelTier.Standard], _rig.Ai.Calls.Select(call => call.Tier));
-        Assert.All(_rig.Ai.Calls, call => Assert.True(call.Request.DisableThinking));
         Assert.Single(await _rig.Db.ApprovalQueueItems.ToListAsync());
 
         Assert.Equal(
@@ -813,7 +812,6 @@ public sealed class AssistantDraftPipelineTests : IDisposable
                 (AiModelTier.Standard, AssistantPromptBuilder.ReasoningRetryMaxTokens),
             ],
             _rig.Ai.Calls.Select(call => (call.Tier, call.Request.MaxCompletionTokens ?? 0)));
-        Assert.All(_rig.Ai.Calls, call => Assert.True(call.Request.DisableThinking));
         var item = Assert.Single(await _rig.Db.ApprovalQueueItems.ToListAsync());
         Assert.DoesNotContain("think", item.ContentText, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("parcheggio", item.ContentText, StringComparison.Ordinal);

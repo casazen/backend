@@ -26,19 +26,18 @@ public sealed record AiImage(string MediaType, byte[] Data);
 /// <param name="SystemPrompt">The rules of the answer; <c>null</c> = none.</param>
 /// <param name="Temperature"><c>null</c> = the provider default of the platform (0.2 for the chat completions).</param>
 /// <param name="MaxCompletionTokens"><c>null</c> = <c>Ai:MaxCompletionTokens</c>.</param>
-/// <param name="DisableThinking">Request a direct answer when the provider supports switching reasoning off.</param>
 public sealed record AiRequest(
     string Prompt,
     IReadOnlyList<AiImage> Images,
     string? SystemPrompt = null,
     double? Temperature = null,
-    int? MaxCompletionTokens = null,
-    bool DisableThinking = false)
+    int? MaxCompletionTokens = null)
 {
     public string ToTextPrompt() =>
         string.IsNullOrWhiteSpace(SystemPrompt) ? Prompt : $"{SystemPrompt}\n\n{Prompt}";
 }
 
+/// <summary>Every call asks the model for a direct answer: the provider switches the reasoning of the model off, because the short limits of the calls are spent on the reasoning and nothing is answered.</summary>
 public interface IAiProvider
 {
     Task<AiGenerationResult> GenerateAsync(

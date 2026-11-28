@@ -124,7 +124,7 @@ public sealed class AssistantPromptBuilderTests
         var again = AssistantPromptBuilder.WithRoomToReason(request);
 
         Assert.Equal(AssistantPromptBuilder.ReasoningRetryMaxTokens, again.MaxCompletionTokens);
-        Assert.Equal((request.Prompt, request.SystemPrompt, request.Temperature, true), (again.Prompt, again.SystemPrompt, again.Temperature, again.DisableThinking));
+        Assert.Equal((request.Prompt, request.SystemPrompt, request.Temperature), (again.Prompt, again.SystemPrompt, again.Temperature));
         Assert.Equal(8000, AssistantPromptBuilder.WithRoomToReason(request with { MaxCompletionTokens = 8000 }).MaxCompletionTokens);
         Assert.False(AssistantPromptBuilder.HasAnswer(null));
         Assert.False(AssistantPromptBuilder.HasAnswer("  "));
