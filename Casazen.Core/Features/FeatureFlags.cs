@@ -138,6 +138,13 @@ public static class FeatureFlags
     public const string CheckInIdentityReviewEvidence = "CheckInIdentityReviewEvidence";
 
     /// <summary>
+    /// <b>Off by default.</b> On, the guest who gives the explicit consent before sending the photo of the document lets an external AI provider (<c>Ai:Provider</c>) read the
+    /// fields the local reading did not find. The photo leaves the process only then, never without the consent, and the values it gives are marked for the guest to check.
+    /// Off, or without the consent, the document is read in the process only. The frontend reads the key <c>checkInAiDocumentReview</c>.
+    /// </summary>
+    public const string CheckInAiDocumentReview = "CheckInAiDocumentReview";
+
+    /// <summary>
     /// E02/F01/US02/T01 (ADR-023): the Octorate connector, <b>off by default</b> until the sandbox is validated. Off, every endpoint of
     /// the connector answers 404 before authentication: the connection and the consent (<c>api/octorate/connection</c>,
     /// <c>api/octorate/connect/*</c>), the mapping of the listings (<c>api/octorate/properties</c>, <c>api/octorate/mapping/*</c>) and
@@ -447,5 +454,6 @@ public static class FeatureFlags
         CheckInIdentitySelfHosted,
         CheckInIdentityAutoApproval,
         CheckInIdentityReviewEvidence,
+        CheckInAiDocumentReview,
     ];
 }

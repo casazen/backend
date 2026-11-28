@@ -106,6 +106,7 @@ public class ConfigurationFeatureFlagsTests
                 "CheckInIdentitySelfHosted",
                 "CheckInIdentityAutoApproval",
                 "CheckInIdentityReviewEvidence",
+                "CheckInAiDocumentReview",
             },
             FeatureFlags.All);
     }

@@ -168,7 +168,12 @@ public partial class PublicGuestCheckInController(
     [EnableRateLimiting(RateLimitPolicies.GuestCheckIn)]
     [RequestSizeLimit(CheckInDocumentLimits.MaxImageBytes + 64 * 1024)]
     [RequestFormLimits(MemoryBufferThreshold = CheckInDocumentLimits.MaxImageBytes + 64 * 1024)]
-    public async Task<ActionResult<CheckInDocumentReadResponse>> ReadDocument(string token, IFormFile? file, [FromServices] IStayGuestService stayGuests)
+    public async Task<ActionResult<CheckInDocumentReadResponse>> ReadDocument(
+        string token,
+        IFormFile? file,
+        [FromServices] IStayGuestService stayGuests,
+        [FromForm] bool aiReviewConsent = false,
+        [FromServices] IDocumentAiReviewer? aiReviewer = null)
     {
         var session = await checkInService.GetSessionByTokenAsync(token);
         if (session is null)
@@ -196,7 +201,27 @@ public partial class PublicGuestCheckInController(
         if (read.Reason is "unsupported_file" or "too_large")
             return this.ApiProblem(StatusCodes.Status400BadRequest, $"checkin_document_{read.Reason}", "CheckInDocumentRejected");
 
+        IReadOnlyList<string> aiFilled = [];
+        if (aiReviewConsent && aiReviewer is not null && featureFlags.IsEnabled(FeatureFlags.CheckInAiDocumentReview))
+        {
+            var missing = CheckInPrefillFields.MissingFrom(read.Fields, zoned?.Fields ?? []);
+            if (missing.Count > 0)
+            {
+                await using var again = file.OpenReadStream();
+                var review = await aiReviewer.ReviewAsync(again, missing, HttpContext.RequestAborted);
+                if (review.Filled.Count > 0)
+                {
+                    read = read with { Read = true, Reason = null, Fields = review.FillMissing(read.Fields) };
+                    aiFilled = review.Filled;
+                }
+
+                logger.LogInformation("Check-in document AI review for session {SessionId}: consent given, {Filled} fields filled", session.Id, aiFilled.Count);
+            }
+        }
+
         var response = CheckInDocumentReadResponse.From(read);
+        if (aiFilled.Count > 0)
+            response.AiFilled = aiFilled;
         if (read.Fields is { } fields)
         {
             var roster = await stayGuests.GetForBookingAsync(session.Booking, HttpContext.RequestAborted);
@@ -212,7 +237,9 @@ public partial class PublicGuestCheckInController(
         }
 
         if (zoned is not null)
-            response.WithZoned(read.Read && read.Fields is not null ? zoned.Fields : [], read.Read && read.Fields is not null ? zoned.Missing : CheckInPrefillFields.Asked);
+            response.WithZoned(
+                read.Read && read.Fields is not null ? zoned.Fields : [],
+                read.Read && read.Fields is not null ? CheckInPrefillFields.MissingFrom(read.Fields, zoned.Fields) : CheckInPrefillFields.Asked);
 
         return Ok(response);
     }
