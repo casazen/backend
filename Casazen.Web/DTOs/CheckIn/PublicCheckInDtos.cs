@@ -802,6 +802,9 @@ public class CheckInDocumentReadResponse
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Source { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? AiFilled { get; set; }
+
     public CheckInDocumentReadResponse WithZoned(IReadOnlyList<ZonedField> fields, IReadOnlyList<string> missing)
     {
         Fields = [.. fields.Select(CheckInZonedFieldDto.From)];

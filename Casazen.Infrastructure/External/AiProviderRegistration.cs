@@ -24,8 +24,10 @@ public static class AiProviderRegistration
         services.AddScoped<DeepSeekAiProvider>();
         services.AddScoped<StubAiProvider>();
         services.AddScoped<IAiProvider, SwitchingAiProvider>();
-        // No document reader of the check-in here: since E70/F02/US02/T01 (NF-197, ADR-013-R21) the identity document is read in the process only
-        // (LocalCheckInDocumentReader, registered with the self-hosted identity verification), never by an AI provider.
+        // The check-in reads the identity document in the process (LocalCheckInDocumentReader, registered with the self-hosted identity verification), never as an
+        // ICheckInDocumentReader by an AI provider. The one exception is the opt-in review of the fields the local reading missed: the guest consents before the photo
+        // is sent and Features:CheckInAiDocumentReview is on; it is a separate service, outside the identity path (ADR-013-R21 and decision D5 are to be amended).
+        services.AddScoped<IDocumentAiReviewer, AiDocumentReviewer>();
 
         services.AddHttpClient("DeepSeek", client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddHttpClient(DeepSeekAiProvider.LongCallHttpClientName, client => client.Timeout = TimeSpan.FromSeconds(90));
