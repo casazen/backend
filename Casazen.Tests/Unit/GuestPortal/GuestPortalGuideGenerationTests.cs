@@ -212,8 +212,8 @@ public class GuestPortalGuideGenerationTests
     private static AiGenerationResult Reply(string content) => new(content, 0, 0, AiModelTier.Economy, FromCache: false);
 
     private static GuestPortalSetupSuggestions Build(IAiProvider ai) => new(ai,
-        Mock.Of<IWebSearchClient>(), new AiResponseCache(Options.Create(new AiCacheOptions())),
-        Mock.Of<IComuneDirectory>(), NullLogger<GuestPortalSetupSuggestions>.Instance);
+        Mock.Of<IPublicPlaceResearch>(), new AiResponseCache(Options.Create(new AiCacheOptions())),
+        NullLogger<GuestPortalSetupSuggestions>.Instance);
 
     private static void AssertComplete(GuestHouseGuide guide) =>
         Assert.All(new[] { guide.Arrival, guide.CheckInHours, guide.House, guide.Departure, guide.CheckOutHours,
