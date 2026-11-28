@@ -337,13 +337,13 @@ public class GuestCheckInServiceTests
     [InlineData("CheckInPrivacyAcknowledgementRequired")]
     [InlineData("CheckInBookingCapacity")]
     [InlineData("CheckInBookedGuestMismatch")]
-    [InlineData("CheckInDocumentNumberPlausibility")]
+    [InlineData("CheckInDocumentNumberInvalid")]
     public async Task Submit_RejectsInconsistentRegistrationBeforeSaving(string reason)
     {
         await using var seed = await SeedAsync();
         var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
         var token = await service.CreateSessionAsync(seed.BookingId, seed.OrgId);
-        var request = BuildValidSubmitRequest(documentNumber: reason == "CheckInDocumentNumberPlausibility" ? "ASDFGH" : "AB123456");
+        var request = BuildValidSubmitRequest(documentNumber: reason == "CheckInDocumentNumberInvalid" ? "ASDFGH" : "AB1234567");
         if (reason == "CheckInPrivacyAcknowledgementRequired")
             request.PrivacyNoticeAcknowledged = false;
         if (reason == "CheckInBookingCapacity")
