@@ -470,7 +470,8 @@ public class StayGuestService(
 
         if (string.IsNullOrEmpty(row.DocumentNumber))
             errors.Add(Error(index, nameof(StayGuestInput.DocumentNumber), CheckInValidationKeys.FieldRequired));
-        else if (!AlloggiatiRecordRules.IsValidDocumentNumber(row.DocumentNumber))
+        else if (!AlloggiatiRecordRules.IsValidDocumentNumber(
+                     AlloggiatiRecordRules.NormalizeDocumentNumber(row.DocumentNumber), row.DocumentType, row.CitizenshipCode))
             errors.Add(Error(index, nameof(StayGuestInput.DocumentNumber), CheckInValidationKeys.DocumentNumberInvalid, AlloggiatiRecordRules.MaxDocumentNumberLength));
 
         ValidatePlace(index, nameof(StayGuestInput.DocumentIssuePlaceName), nameof(StayGuestInput.DocumentIssuePlaceCode),

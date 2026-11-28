@@ -220,7 +220,7 @@ public static class CheckInReadinessRules
         if (!hasKind && string.IsNullOrWhiteSpace(guest.DocumentTypeCode) && !missing.Contains(AlloggiatiRecordRules.FieldDocumentType))
             yield return new CheckInIssue(guest.Position, CheckInIssueCodes.GuestFieldMissing, AlloggiatiRecordRules.FieldDocumentType, true);
 
-        if (!AlloggiatiRecordRules.IsValidDocumentNumber(AlloggiatiRecordRules.NormalizeDocumentNumber(guest.DocumentNumber))
+        if (!AlloggiatiRecordRules.IsValidDocumentNumber(AlloggiatiRecordRules.NormalizeDocumentNumber(guest.DocumentNumber), guest.DocumentType, guest.CitizenshipCode)
             && !missing.Contains(AlloggiatiRecordRules.FieldDocumentNumber))
         {
             yield return new CheckInIssue(guest.Position, CheckInIssueCodes.GuestFieldMissing, AlloggiatiRecordRules.FieldDocumentNumber, true);

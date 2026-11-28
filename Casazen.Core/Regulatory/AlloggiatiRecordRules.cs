@@ -138,7 +138,7 @@ public static partial class AlloggiatiRecordRules
             var hasKind = guest.DocumentType is GuestDocumentType.Passport or GuestDocumentType.IdentityCard
                 or GuestDocumentType.DriversLicense;
             if (!hasKind && string.IsNullOrWhiteSpace(guest.DocumentTypeCode)) missing.Add(FieldDocumentType);
-            if (!IsValidDocumentNumber(NormalizeDocumentNumber(guest.DocumentNumber))) missing.Add(FieldDocumentNumber);
+            if (!IsValidDocumentNumber(NormalizeDocumentNumber(guest.DocumentNumber), guest.DocumentType, guest.CitizenshipCode)) missing.Add(FieldDocumentNumber);
             if (string.IsNullOrWhiteSpace(guest.DocumentIssuePlaceName) && string.IsNullOrWhiteSpace(guest.DocumentIssuePlaceCode))
                 missing.Add(FieldDocumentIssuePlace);
         }
@@ -209,6 +209,34 @@ public static partial class AlloggiatiRecordRules
     public static bool IsValidDocumentNumber(string? documentNumber) =>
         documentNumber is not null && DocumentNumberRegex().IsMatch(documentNumber);
 
+    /// <summary>
+    /// The number of a document of a given type. An Italian citizen is checked against the format of the Italian document (the electronic and the paper identity card, the
+    /// Italian passport); any other document, and a driving licence, has no format this application can know, so it is held to the common rule: 4 to 20 letters and digits, at
+    /// least one digit. Existence is not checked: no register of the documents is consulted.
+    /// </summary>
+    public static bool IsValidDocumentNumber(string? documentNumber, GuestDocumentType? type, string? citizenshipCode)
+    {
+        if (documentNumber is null)
+            return false;
+
+        if (!string.Equals(citizenshipCode, ItalyStateCode, StringComparison.Ordinal))
+            return IsValidCommonDocumentNumber(documentNumber);
+
+        return type switch
+        {
+            GuestDocumentType.IdentityCard => ItalianIdentityCardRegex().IsMatch(documentNumber) || ItalianPaperCardRegex().IsMatch(documentNumber),
+            GuestDocumentType.Passport => ItalianPaperCardRegex().IsMatch(documentNumber),
+            _ => IsValidCommonDocumentNumber(documentNumber),
+        };
+    }
+
+    public const string ItalyStateCode = "100000100";
+
+    private static bool IsValidCommonDocumentNumber(string documentNumber) =>
+        documentNumber.Length is >= 4 and <= MaxDocumentNumberLength
+        && CommonDocumentNumberRegex().IsMatch(documentNumber)
+        && documentNumber.Any(char.IsDigit);
+
     public static string NormalizeDescription(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -231,6 +259,15 @@ public static partial class AlloggiatiRecordRules
 
     [GeneratedRegex("^[A-Z0-9]{1,20}$")]
     private static partial Regex DocumentNumberRegex();
+
+    [GeneratedRegex("^[A-Z0-9]+$")]
+    private static partial Regex CommonDocumentNumberRegex();
+
+    [GeneratedRegex("^C[A-Z]\\d{5}[A-Z]{2}$")]
+    private static partial Regex ItalianIdentityCardRegex();
+
+    [GeneratedRegex("^[A-Z]{2}\\d{7}$")]
+    private static partial Regex ItalianPaperCardRegex();
 }
 
 public enum StayGuestCompositionErrorKind

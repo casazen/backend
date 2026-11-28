@@ -50,7 +50,7 @@ public class AlloggiatiRecordFileTests
             + "PAOLO" + new string(' ', 25)
             + "1" + "13/03/1973"
             + ComuneCode + "RM" + ItalyCode + ItalyCode
-            + "IDENT" + "AB123CD" + new string(' ', 13) + ComuneCode;
+            + "IDENT" + "AB1234567" + new string(' ', 11) + ComuneCode;
         Assert.Equal(168, expected.Length);
         Assert.Equal(expected, result.Text);
         Assert.Equal(1, result.LineCount);
@@ -140,9 +140,9 @@ public class AlloggiatiRecordFileTests
     [Fact]
     public void Build_DocumentNumberWithSpacesAndLowercase_IsNormalizedToThe20CharacterField()
     {
-        var line = AlloggiatiRecordFile.Build([SingleGuest() with { DocumentNumber = "ab 123 cd" }]).Text!;
+        var line = AlloggiatiRecordFile.Build([SingleGuest() with { DocumentNumber = "ab 1234 567" }]).Text!;
 
-        Assert.Equal("AB123CD".PadRight(20), line[139..159]);
+        Assert.Equal("AB1234567".PadRight(20), line[139..159]);
     }
 
     [Fact]
@@ -325,7 +325,7 @@ public class AlloggiatiRecordFileTests
             Citizenship: "Italia",
             RequiresDocument: true,
             DocumentType: GuestDocumentType.IdentityCard,
-            DocumentNumber: "AB123CD",
+            DocumentNumber: "AB1234567",
             DocumentIssuePlace: "Roma",
             Codes: new AlloggiatiRowCodes(typeCode, ComuneCode, ItalyCode, ItalyCode, "IDENT", "Carta d'identità", ComuneCode),
             MissingFields: [],

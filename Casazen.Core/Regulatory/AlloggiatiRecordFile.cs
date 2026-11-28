@@ -235,12 +235,14 @@ public static class AlloggiatiRecordFile
 
         if (guest.RequiresDocument)
         {
+            var documentType = guest.DocumentType;
+            var citizenship = guest.Codes?.Citizenship;
             Append(guest.Codes.DocumentType, Layout[11], AlloggiatiRecordRules.FieldDocumentType, v => AlloggiatiRecordRules.IsValidCodeShape(AlloggiatiCodeTable.Documenti, v));
             Append(
                 AlloggiatiRecordRules.NormalizeDocumentNumber(guest.DocumentNumber),
                 Layout[12],
                 AlloggiatiRecordRules.FieldDocumentNumber,
-                AlloggiatiRecordRules.IsValidDocumentNumber);
+                number => AlloggiatiRecordRules.IsValidDocumentNumber(number, documentType, citizenship));
             Append(guest.Codes.DocumentIssuePlace, Layout[13], AlloggiatiRecordRules.FieldDocumentIssuePlace, v => AlloggiatiRecordRules.IsValidCodeShape(AlloggiatiCodeTable.Comuni, v));
         }
         else
