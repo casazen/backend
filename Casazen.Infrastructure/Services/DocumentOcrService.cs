@@ -73,7 +73,8 @@ public class DocumentOcrService(
                 }
 
                 var working = scaled ?? candidate;
-                int[] orientations = working.Height > working.Width ? [6, 8, 1, 3] : [1, 3, 6, 8];
+                // The upright picture is tried first: the client sends the pixels already turned, and the rotations come only when it is not.
+                int[] orientations = working.Height > working.Width ? [1, 6, 8, 3] : [1, 3, 6, 8];
                 foreach (var orientation in orientations)
                 {
                     token.ThrowIfCancellationRequested();

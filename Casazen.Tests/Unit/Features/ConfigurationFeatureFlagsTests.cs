@@ -155,8 +155,10 @@ public class ConfigurationFeatureFlagsTests
         Assert.False(flags.IsEnabled(other));
     }
 
+    private static readonly string[] OnByDefault = [FeatureFlags.CheckInAiDocumentReview];
+
     [Fact]
-    public void AppSettings_EveryFlagIsListedAndOffByDefault()
+    public void AppSettings_EveryFlagIsListedAndOffByDefault_ExceptTheOnesDecidedOn()
     {
         var configuration = new ConfigurationBuilder()
             .AddJsonFile(Path.Combine(FindRepositoryRoot(), "Casazen.Web", "appsettings.json"), optional: false)
@@ -165,8 +167,9 @@ public class ConfigurationFeatureFlagsTests
 
         Assert.All(FeatureFlags.All, flag =>
         {
-            Assert.Equal("False", configuration[$"{FeatureFlags.SectionName}:{flag}"]);
-            Assert.False(flags.IsEnabled(flag), $"{flag} must be off by default");
+            var on = OnByDefault.Contains(flag);
+            Assert.Equal(on ? "True" : "False", configuration[$"{FeatureFlags.SectionName}:{flag}"]);
+            Assert.Equal(on, flags.IsEnabled(flag));
         });
     }
 

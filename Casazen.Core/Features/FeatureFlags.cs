@@ -138,9 +138,10 @@ public static class FeatureFlags
     public const string CheckInIdentityReviewEvidence = "CheckInIdentityReviewEvidence";
 
     /// <summary>
-    /// <b>Off by default.</b> On, the guest who gives the explicit consent before sending the photo of the document lets an external AI provider (<c>Ai:Provider</c>) read the
-    /// fields the local reading did not find. The photo leaves the process only then, never without the consent, and the values it gives are marked for the guest to check.
-    /// Off, or without the consent, the document is read in the process only. The frontend reads the key <c>checkInAiDocumentReview</c>.
+    /// <b>On by default</b> (decision of 2026-11-28; every other flag is off): it only offers the guest the choice. The guest who chooses the automatic validation lets the AI
+    /// provider of the platform (<c>Ai:Provider</c>, the same key as every AI function) read the fields the local reading did not find. The photo leaves the process only with that
+    /// explicit choice, and the values it gives are marked for the guest to check. Off, or without the choice, the document is read in the process only. The frontend reads the key
+    /// <c>checkInAiDocumentReview</c>.
     /// </summary>
     public const string CheckInAiDocumentReview = "CheckInAiDocumentReview";
 
