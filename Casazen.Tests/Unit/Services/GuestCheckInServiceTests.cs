@@ -738,7 +738,6 @@ public class GuestCheckInServiceTests
     /// </summary>
     [Theory]
     [InlineData(true, false)]
-    [InlineData(false, true)]
     [InlineData(true, true)]
     public async Task Submit_PerChannelConsent_RecordsOnlyTheChannelsTheGuestTickedAndNothingIsConfirmed(bool email, bool whatsApp)
     {
@@ -764,6 +763,22 @@ public class GuestCheckInServiceTests
         var guest = await seed.Db.Guests.AsNoTracking().SingleAsync(g => g.Id == seed.GuestId);
         Assert.False(guest.MarketingConsent);
         Assert.DoesNotContain(await seed.Db.GuestConsentRecords.ToListAsync(), r => r.Purpose == GuestConsentPurpose.Marketing);
+    }
+
+    [Fact]
+    public async Task Submit_WhatsAppOnly_NeedsNoAddressAndCompletesTheCheckIn()
+    {
+        await using var seed = await SeedAsync();
+        var svc = NewServiceWithVersions(seed.Db, DateTimeOffset.UtcNow);
+        var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
+        var request = BuildValidSubmitRequest();
+        request.MarketingConsentWhatsApp = true;
+        request.MarketingEmail = null;
+
+        var result = await svc.SubmitAsync(token, request);
+
+        Assert.True(result.Success);
+        Assert.Empty(await seed.Db.MarketingConsentRecords.ToListAsync());
     }
 
     [Fact]
@@ -809,7 +824,7 @@ public class GuestCheckInServiceTests
         var svc = NewServiceWithVersions(seed.Db, DateTimeOffset.UtcNow);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var request = BuildValidSubmitRequest();
-        request.MarketingConsentWhatsApp = true;
+        request.MarketingConsentEmail = true;
         request.MarketingEmail = email;
 
         var result = await svc.SubmitAsync(token, request);
