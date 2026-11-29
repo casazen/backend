@@ -24,9 +24,9 @@ public class MarketingConsentRecord : ITenantOwned
     public Guid GuestId { get; set; }
     public virtual Guest Guest { get; set; } = null!;
 
-    [Required]
+    /// <summary>Null when the only channel ticked is WhatsApp: the address is asked only for the e-mail channel.</summary>
     [MaxLength(255)]
-    public string MarketingEmail { get; set; } = string.Empty;
+    public string? MarketingEmail { get; set; }
 
     public bool ConsentEmail { get; set; }
 

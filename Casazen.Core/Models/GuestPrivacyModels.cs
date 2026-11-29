@@ -187,7 +187,7 @@ public sealed record GuestExportMarketingChannel(
     Guid BookingId,
     bool ConsentEmail,
     bool ConsentWhatsApp,
-    string MarketingEmail,
+    string? MarketingEmail,
     bool EmailConfirmed,
     string ConsentTextVersion,
     DateTime ConsentTimestamp,

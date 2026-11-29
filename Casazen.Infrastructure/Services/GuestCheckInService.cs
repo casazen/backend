@@ -804,14 +804,15 @@ public class GuestCheckInService(
             guest.MarketingConsentDate = now;
         }
 
-        if (marketingEmail is not null && marketingVersion is not null)
+        var anyChannel = request.MarketingConsentEmail || request.MarketingConsentWhatsApp;
+        if (anyChannel && marketingVersion is not null)
         {
             db.MarketingConsentRecords.Add(new MarketingConsentRecord
             {
                 OrgId = booking.OrgId,
                 BookingId = booking.Id,
                 GuestId = guest.Id,
-                MarketingEmail = marketingEmail,
+                MarketingEmail = request.MarketingConsentEmail ? marketingEmail : null,
                 ConsentEmail = request.MarketingConsentEmail,
                 ConsentWhatsApp = request.MarketingConsentWhatsApp,
                 EmailConfirmed = false,

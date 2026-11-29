@@ -738,6 +738,7 @@ public class GuestCheckInServiceTests
     /// </summary>
     [Theory]
     [InlineData(true, false)]
+    [InlineData(false, true)]
     [InlineData(true, true)]
     public async Task Submit_PerChannelConsent_RecordsOnlyTheChannelsTheGuestTickedAndNothingIsConfirmed(bool email, bool whatsApp)
     {
@@ -757,7 +758,7 @@ public class GuestCheckInServiceTests
         var record = await seed.Db.MarketingConsentRecords.AsNoTracking().SingleAsync();
         Assert.Equal((email, whatsApp, false), (record.ConsentEmail, record.ConsentWhatsApp, record.EmailConfirmed));
         Assert.Equal(
-            ("marketing.luigi@example.it", "marketing-v2", now.UtcDateTime, "203.0.113.7"),
+            (email ? "marketing.luigi@example.it" : null, "marketing-v2", now.UtcDateTime, "203.0.113.7"),
             (record.MarketingEmail, record.ConsentTextVersion, record.ConsentTimestamp, record.IpAddress));
         Assert.Equal((seed.OrgId, seed.BookingId, seed.GuestId), (record.OrgId, record.BookingId, record.GuestId));
         var guest = await seed.Db.Guests.AsNoTracking().SingleAsync(g => g.Id == seed.GuestId);
@@ -778,7 +779,8 @@ public class GuestCheckInServiceTests
         var result = await svc.SubmitAsync(token, request);
 
         Assert.True(result.Success);
-        Assert.Empty(await seed.Db.MarketingConsentRecords.ToListAsync());
+        var record = await seed.Db.MarketingConsentRecords.AsNoTracking().SingleAsync();
+        Assert.Equal((true, false, (string?)null), (record.ConsentWhatsApp, record.EmailConfirmed, record.MarketingEmail));
     }
 
     [Fact]

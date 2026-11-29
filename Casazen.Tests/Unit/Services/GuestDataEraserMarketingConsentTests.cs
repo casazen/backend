@@ -37,7 +37,7 @@ public class GuestDataEraserMarketingConsentTests
         Assert.True(outcome.Changed);
         db.ChangeTracker.Clear();
         var record = await db.MarketingConsentRecords.SingleAsync(r => r.GuestId == erased.Id);
-        Assert.Equal((string.Empty, string.Empty), (record.MarketingEmail, record.IpAddress));
+        Assert.Equal(((string?)null, string.Empty), (record.MarketingEmail, record.IpAddress));
         Assert.Equal((false, false, false), (record.ConsentEmail, record.ConsentWhatsApp, record.EmailConfirmed));
         Assert.Equal(("marketing-v2", grantedAt, bookingId), (record.ConsentTextVersion, record.ConsentTimestamp, record.BookingId));
 
