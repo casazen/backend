@@ -176,4 +176,13 @@ public class AiDocumentReviewerTests
             return Task.FromResult(new AiGenerationResult(content, 10, 10, tier, false, ProviderConfigured, ImagesRead));
         }
     }
+
+    [Theory]
+    [InlineData("{\"same\": true}", true)]
+    [InlineData("{\"same\": false}", false)]
+    [InlineData("{\"same\": \"true\"}", false)]
+    [InlineData("yes", false)]
+    [InlineData(null, false)]
+    public void SameGuestOf_OnlyAJsonTrueCountsAsTheSameGuest(string? answer, bool expected) =>
+        Assert.Equal(expected, AiDocumentReviewer.SameGuestOf(answer));
 }

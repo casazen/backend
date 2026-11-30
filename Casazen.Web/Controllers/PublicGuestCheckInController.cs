@@ -225,7 +225,18 @@ public partial class PublicGuestCheckInController(
         if (read.Fields is { } fields)
         {
             var roster = await stayGuests.GetForBookingAsync(session.Booking, HttpContext.RequestAborted);
-            var match = CheckInGuestMatch.Find(roster.Take(Math.Max(1, session.Booking.NumberOfGuests)).ToList(), fields);
+            var booked = roster.Take(Math.Max(1, session.Booking.NumberOfGuests)).ToList();
+            var match = CheckInGuestMatch.Find(booked, fields);
+            // A name the local reading did not match is asked to the AI before it is refused, when the guest consented to the AI review:
+            // the AI sees the photo and the booked name and says whether it is the same person.
+            if (match is null && aiReviewConsent && aiReviewer is not null && featureFlags.IsEnabled(FeatureFlags.CheckInAiDocumentReview)
+                && CheckInGuestMatch.Nearest(booked, fields) is { } near)
+            {
+                await using var again = file.OpenReadStream();
+                if (await aiReviewer.IsSameGuestAsync(again, near.FirstName ?? string.Empty, near.LastName ?? string.Empty, HttpContext.RequestAborted))
+                    match = (near.Position, true);
+            }
+
             if (match is null)
             {
                 var mismatch = CheckInDocumentReadResponse.From(CheckInDocumentRead.Failed("guest_mismatch"));
