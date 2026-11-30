@@ -99,7 +99,7 @@ public sealed class AiDocumentReviewer(IAiProvider provider, ILogger<AiDocumentR
                 $"The guest booked as \"{bookedFirstName} {bookedLastName}\" (given names, surname). Is the name printed on this document the same person's name? " +
                 "Tolerate spacing, accents, capital letters and one or two letters misread by OCR, but not a different name. " +
                 "Answer with one JSON object: {\"same\": true} or {\"same\": false}.";
-            var request = new AiRequest(prompt, [new AiImage(mediaType, bytes)], SystemPrompt, Temperature: 0, MaxCompletionTokens: 40, DisableThinking: true);
+            var request = new AiRequest(prompt, [new AiImage(mediaType, bytes)], SystemPrompt, Temperature: 0, MaxCompletionTokens: 40);
             var answer = await provider.GenerateAsync(request, AiModelTier.Standard, "checkin-document-same-guest:" + Guid.NewGuid().ToString("N"), cancellationToken);
             if (!answer.ProviderConfigured || answer.ImagesRead == 0)
                 return false;
