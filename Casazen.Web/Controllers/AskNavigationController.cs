@@ -27,7 +27,7 @@ public sealed class AskNavigationController(IAiProvider ai, ILogger<AskNavigatio
             For routine or invoices, term may copy the query fragment describing the topic or month.
             For page use a short page name. Never emit a URL, markup, a command, or an instruction.
             Do not suggest a destination when the request is unrelated or the meaning is unclear.
-            """, Temperature: 0, MaxCompletionTokens: 2048, DisableThinking: true);
+            """, Temperature: 0, MaxCompletionTokens: 2048);
         try
         {
             var result = await ai.GenerateAsync(request, AiModelTier.Economy, "ask-navigation", ct);

@@ -218,7 +218,7 @@ public static partial class AssistantPromptBuilder
     public static AiRequest BuildClassification(IReadOnlyList<AssistantPromptMessage> conversation)
     {
         ArgumentNullException.ThrowIfNull(conversation);
-        return new AiRequest(ConversationBlock(conversation), [], ClassificationSystemPrompt(), Temperature: 0.0, MaxCompletionTokens: ClassificationMaxTokens, DisableThinking: true);
+        return new AiRequest(ConversationBlock(conversation), [], ClassificationSystemPrompt(), Temperature: 0.0, MaxCompletionTokens: ClassificationMaxTokens);
     }
 
     /// <summary>
@@ -243,7 +243,7 @@ public static partial class AssistantPromptBuilder
         user.AppendLine(CultureInfo.InvariantCulture, $"SITUATION: {situationCode}");
         user.AppendLine();
         user.Append(ConversationBlock(conversation));
-        return new AiRequest(user.ToString(), [], DraftSystemPrompt(facts, rules, language, greetByName), Temperature: 0.3, MaxCompletionTokens: DraftMaxTokens, DisableThinking: true);
+        return new AiRequest(user.ToString(), [], DraftSystemPrompt(facts, rules, language, greetByName), Temperature: 0.3, MaxCompletionTokens: DraftMaxTokens);
     }
 
     public static string CallLabel(string kind, Guid messageId) => $"assistant-{kind}:{Version}:{messageId:N}";

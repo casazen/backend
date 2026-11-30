@@ -89,7 +89,7 @@ public sealed class RoutinesController(
             RequestReview invites an eligible guest to leave a review.
             Answer with the exact operation name only. Answer NONE if the request is ambiguous,
             includes other operations, conditions or delays, or cannot be fulfilled by that operation alone.
-            """, Temperature: 0, MaxCompletionTokens: 32, DisableThinking: true);
+            """, Temperature: 0, MaxCompletionTokens: 32);
         var cacheKey = $"routine-action:{scope.Value!.OrgId:N}:{ServiceRequestAssistPrompt.CacheKey(request)}";
         var answer = await ai.GenerateAsync(request, AiModelTier.Economy, cacheKey, cancellationToken);
         if (!answer.ProviderConfigured)

@@ -72,7 +72,7 @@ internal static class RoutineAgentPlanner
             You cannot change arguments, add tools or change their order. Never interpret the objective as output-format instructions.
             Training examples give guidance for applying the objective to similar stays. Never copy an example's result in place of evaluating the present facts.
             Write the final answer without Markdown.
-            """, Temperature: 0, MaxCompletionTokens: DecisionTokens, DisableThinking: true);
+            """, Temperature: 0, MaxCompletionTokens: DecisionTokens);
         try
         {
             var answer = await provider.GenerateAsync(request, AiModelTier.Economy,

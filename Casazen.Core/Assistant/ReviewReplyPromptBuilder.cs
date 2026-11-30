@@ -58,8 +58,7 @@ public static partial class ReviewReplyPromptBuilder
             [],
             SystemPrompt(rules, maxLength),
             Temperature: 0.3,
-            MaxCompletionTokens: MaxCompletionTokens,
-            DisableThinking: true);
+            MaxCompletionTokens: MaxCompletionTokens);
     }
 
     public static string SystemPrompt(EffectiveAssistantRules rules, int maxLength)

@@ -108,16 +108,14 @@ public class GuestPortalGuideGenerationTests
         Amenities = [PropertyAmenity.WiFi, PropertyAmenity.FreeParking],
     };
 
-    [Theory]
-    [InlineData("{\"house\":\"Hausschuhe tragen\"}", "Hausschuhe tragen")]
-    [InlineData("{\"wifi\":\"invented\"}", "Usare le pantofole")]
-    public async Task VisitorTranslationIncludesOnlyPublicProseAndFallsBackOnUnexpectedFields(string reply, string expected)
+    [Fact]
+    public async Task TranslationStoresEveryLanguageButItalianAndLeavesPrivateFieldsOut()
     {
         var ai = new Mock<IAiProvider>(MockBehavior.Strict);
         ai.Setup(provider => provider.GenerateAsync(
                 It.Is<AiRequest>(r => r.Prompt == "{\"house\":\"Usare le pantofole\"}"),
                 AiModelTier.Economy, It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new AiGenerationResult(reply, 0, 0, AiModelTier.Economy, FromCache: false, ProviderConfigured: true));
+            .ReturnsAsync(Reply("{\"house\":\"Hausschuhe tragen\"}"));
         var translator = new GuestGuideTranslator(ai.Object, Mock.Of<IAiResponseCache>(), NullLogger<GuestGuideTranslator>.Instance);
         var guide = new GuestHouseGuide
         {
@@ -127,17 +125,95 @@ public class GuestPortalGuideGenerationTests
             Access = "entry-code",
             Contacts = "private number"
         };
-        var result = await translator.TranslateAsync(Guid.NewGuid(), guide.ForVisitor(false), "de", default);
-        Assert.Equal(expected, result.House);
-        Assert.Equal(guide.Arrival, result.Arrival);
-        Assert.Null(result.Wifi);
-        Assert.Null(result.Access);
-        Assert.Equal(guide.Contacts, result.Contacts);
+
+        var run = await translator.TranslateAsync(Guid.NewGuid(), guide.ForVisitor(false), CancellationToken.None);
+
+        Assert.True(run.Complete);
+        var languages = run.Translations!.Languages;
+        Assert.Equal(4, languages.Count);
+        Assert.True(languages.ContainsKey("en") && languages.ContainsKey("de") && languages.ContainsKey("fr") && languages.ContainsKey("es"));
+        Assert.False(languages.ContainsKey("it"));
+        Assert.Equal("Hausschuhe tragen", languages["de"].House);
+        Assert.Null(languages["de"].Arrival);
+        ai.Verify(provider => provider.GenerateAsync(It.IsAny<AiRequest>(), AiModelTier.Economy, It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Exactly(4));
     }
 
+    [Fact]
+    public void StoredTranslationIsReadOnlyWhileItMatchesTheSourceGuide()
+    {
+        var source = new GuestHouseGuide { House = "Usare le pantofole", Arrival = "Parcheggio in via Roma" };
+        var stored = source with
+        {
+            Translations = new GuestHouseGuideTranslations(source.ProseDigest(),
+                new Dictionary<string, GuestHouseGuideProse> { ["de"] = new(null, "Hausschuhe tragen", null, null, null) }),
+        };
+
+        var german = stored.ForLanguage("de");
+        Assert.Equal("Hausschuhe tragen", german.House);
+        Assert.Equal("Parcheggio in via Roma", german.Arrival);
+        Assert.Null(german.Translations);
+        Assert.Equal("Usare le pantofole", stored.ForLanguage("it").House);
+        Assert.Equal("Usare le pantofole", stored.ForLanguage("fr").House);
+        Assert.Equal("Scarpe da esterno", (stored with { House = "Scarpe da esterno" }).ForLanguage("de").House);
+    }
+
+    [Fact]
+    public void VisitorReadCarriesNeitherPrivateFieldsNorTheTranslationMap()
+    {
+        var source = new GuestHouseGuide { House = "Usare le pantofole", Wifi = "secret-password", Access = "entry-code" };
+        var guide = source with
+        {
+            Translations = new GuestHouseGuideTranslations(source.ProseDigest(),
+                new Dictionary<string, GuestHouseGuideProse> { ["en"] = new(null, "Use slippers", null, null, null) }),
+        };
+
+        var visible = guide.ForVisitor(false).ForLanguage("en");
+
+        Assert.Equal("Use slippers", visible.House);
+        Assert.Null(visible.Wifi);
+        Assert.Null(visible.Access);
+        Assert.Null(visible.Translations);
+    }
+
+    [Fact]
+    public async Task UnconfiguredProviderStoresNothingAndIsNotAFailure()
+    {
+        var ai = new Mock<IAiProvider>();
+        ai.Setup(provider => provider.GenerateAsync(It.IsAny<AiRequest>(), AiModelTier.Economy, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiGenerationResult(string.Empty, 0, 0, AiModelTier.Economy, FromCache: false, ProviderConfigured: false));
+        var translator = new GuestGuideTranslator(ai.Object, Mock.Of<IAiResponseCache>(), NullLogger<GuestGuideTranslator>.Instance);
+
+        var run = await translator.TranslateAsync(Guid.NewGuid(), new GuestHouseGuide { House = "Usare le pantofole" }, CancellationToken.None);
+
+        Assert.Null(run.Translations);
+        Assert.True(run.Complete);
+    }
+
+    [Fact]
+    public async Task UnusableAnswerLeavesItsLanguageOutAndAsksForAnotherRun()
+    {
+        var ai = new Mock<IAiProvider>();
+        ai.SetupSequence(provider => provider.GenerateAsync(It.IsAny<AiRequest>(), AiModelTier.Economy, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Reply("{\"house\":\"Ausgezeichnet\"}"))
+            .ReturnsAsync(Reply("not a translation"))
+            .ReturnsAsync(Reply("{\"house\":\"Très bien\"}"))
+            .ReturnsAsync(Reply("{\"house\":\"Muy bien\"}"));
+        var translator = new GuestGuideTranslator(ai.Object, Mock.Of<IAiResponseCache>(), NullLogger<GuestGuideTranslator>.Instance);
+
+        var run = await translator.TranslateAsync(Guid.NewGuid(), new GuestHouseGuide { House = "Usare le pantofole" }, CancellationToken.None);
+
+        Assert.False(run.Complete);
+        var languages = run.Translations!.Languages;
+        Assert.Equal(3, languages.Count);
+        Assert.False(languages.ContainsKey("de"));
+        Assert.Equal("Très bien", languages["fr"].House);
+    }
+
+    private static AiGenerationResult Reply(string content) => new(content, 0, 0, AiModelTier.Economy, FromCache: false);
+
     private static GuestPortalSetupSuggestions Build(IAiProvider ai) => new(ai,
-        Mock.Of<IWebSearchClient>(), new AiResponseCache(Options.Create(new AiCacheOptions())),
-        Mock.Of<IComuneDirectory>(), NullLogger<GuestPortalSetupSuggestions>.Instance);
+        Mock.Of<IPublicPlaceResearch>(), new AiResponseCache(Options.Create(new AiCacheOptions())),
+        NullLogger<GuestPortalSetupSuggestions>.Instance);
 
     private static void AssertComplete(GuestHouseGuide guide) =>
         Assert.All(new[] { guide.Arrival, guide.CheckInHours, guide.House, guide.Departure, guide.CheckOutHours,

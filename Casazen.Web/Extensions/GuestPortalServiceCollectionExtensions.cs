@@ -1,6 +1,7 @@
 using System.Reflection;
 using Casazen.Core.GuestPortal;
 using Casazen.Infrastructure.GuestPortal;
+using Casazen.Web.BackgroundJobs;
 using Casazen.Web.Infrastructure;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -18,6 +19,7 @@ public static class GuestPortalServiceCollectionExtensions
         services.AddScoped<GuestPortalSetupSuggestions>();
         services.AddScoped<GuestHostExtraService>();
         services.AddScoped<GuestSupplierOrders>();
+        services.AddScoped<GuestSupplierMarketplace>();
         services.AddScoped<GuestSupplierDocuments>();
         services.AddScoped<GuestSupplierCheckout>();
         services.AddScoped<GuestSupplierCaseFiles>();
@@ -26,6 +28,7 @@ public static class GuestPortalServiceCollectionExtensions
         services.AddScoped<GuestPortalInvoiceData>();
         services.AddScoped<GuestHostExtraTranslator>();
         services.AddScoped<GuestGuideTranslator>();
+        services.AddScoped<GuestGuideTranslationJob>();
         services.AddScoped<GuestPortalRecovery>();
         services.AddScoped<GuestPortalContextAccessor>();
         services.AddScoped<IGuestPortalContextAccessor>(provider => provider.GetRequiredService<GuestPortalContextAccessor>());

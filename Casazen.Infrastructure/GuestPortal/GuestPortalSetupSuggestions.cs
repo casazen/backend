@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
@@ -15,9 +16,27 @@ using Microsoft.Extensions.Logging;
 namespace Casazen.Infrastructure.GuestPortal;
 
 public sealed class GuestPortalSetupSuggestions(
-    IAiProvider ai, IWebSearchClient web, IAiResponseCache cache, IComuneDirectory comuni, ILogger<GuestPortalSetupSuggestions> logger)
+    IAiProvider ai, IPublicPlaceResearch research, IAiResponseCache cache, ILogger<GuestPortalSetupSuggestions> logger)
 {
+    private const int TipsLimit = 2000;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private static readonly Dictionary<string, string> CountryNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["CH"] = "Svizzera",
+        ["FR"] = "Francia",
+        ["DE"] = "Germania",
+        ["AT"] = "Austria",
+        ["ES"] = "Spagna",
+        ["PT"] = "Portogallo",
+        ["GB"] = "Regno Unito",
+        ["GR"] = "Grecia",
+        ["HR"] = "Croazia",
+        ["SI"] = "Slovenia",
+        ["MT"] = "Malta",
+        ["LI"] = "Liechtenstein",
+    };
 
     public async Task<Suggestion?> GenerateAsync(Property property, string kind, CancellationToken ct, bool fast = false)
     {
@@ -26,6 +45,9 @@ public sealed class GuestPortalSetupSuggestions(
             var draft = GuideFromProperty(property);
             return fast ? PropertySuggestion(draft) : await GenerateGuideAsync(property, draft, ct);
         }
+
+        if (kind == "local")
+            return await GenerateLocalTipsAsync(property, ct);
 
         var facts = JsonSerializer.Serialize(new
         {
@@ -40,44 +62,29 @@ public sealed class GuestPortalSetupSuggestions(
             property.SmokingPolicy,
             property.PartiesPolicy,
         }, Json);
-        var town = kind == "local" ? await comuni.FindByIstatCodeAsync(property.ComuneIstatCode, activeOnly: false, ct) : null;
         var prompt = kind switch
         {
             "extras" => """Proponi fino a tre extra tipici in italiano, con prezzi indicativi in EUR e motivazione. Rispondi solo con JSON: {"extras":[{"name":"…","price":10,"reason":"…"}]}.""",
             "suppliers" => """Seleziona fino a tre codici di categoria offerti ai visitatori compatibili con questi dati. Rispondi solo con JSON: {"categories":["code"]}. Codici disponibili: """ + string.Join(", ", ServiceCategories.All),
-            "local" when town is not null => $"Cerca consigli turistici veri nel comune italiano di {town.Name} ({town.ProvinceCode}), includendo nome e link HTTPS della fonte per ogni risultato (ristoranti, musei, spiagge o eventi). Riporta fino a cinque risultati con le fonti in testo semplice.",
             _ => null,
         };
         if (prompt is null)
             return null;
 
-        if (kind != "local")
-            prompt += "\nDati: " + facts;
+        prompt += "\nDati: " + facts;
 
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prompt)));
         var key = $"guest-portal-setup:{kind}:{hash}";
-        Guid? cacheScope = kind == "local" ? null : property.OrgId;
-        if (cache.TryGet<Suggestion>(cacheScope, key, out var prior))
+        if (cache.TryGet<Suggestion>(property.OrgId, key, out var prior))
             return prior;
 
         try
         {
-            Suggestion? suggestion;
-            if (kind == "local")
-            {
-                var result = await web.SearchAsync(prompt, ct);
-                var tips = Limit(PiiScrubber.Scrub(result ?? string.Empty));
-                suggestion = tips is null ? null : new Suggestion(new GuestHouseGuide { LocalTips = tips }, null, null);
-            }
-            else
-            {
-                var reply = await ai.GenerateAsync(new AiRequest(prompt, [], Temperature: 0.2,
-                    MaxCompletionTokens: 900, DisableThinking: true), AiModelTier.Standard, key, ct);
-                suggestion = reply.ProviderConfigured ? Parse(reply.Content, kind) : null;
-            }
-
+            var reply = await ai.GenerateAsync(new AiRequest(prompt, [], Temperature: 0.2,
+                MaxCompletionTokens: 900), AiModelTier.Standard, key, ct);
+            var suggestion = reply.ProviderConfigured ? Parse(reply.Content, kind) : null;
             if (suggestion is not null)
-                cache.Set(cacheScope, key, suggestion);
+                cache.Set(property.OrgId, key, suggestion);
             return suggestion;
         }
         catch (Exception e) when (e is AiBudgetExceededException or HttpRequestException or JsonException ||
@@ -87,6 +94,116 @@ public sealed class GuestPortalSetupSuggestions(
             return null;
         }
     }
+
+    private async Task<Suggestion?> GenerateLocalTipsAsync(Property property, CancellationToken ct)
+    {
+        var place = PlaceName(property.City);
+        if (place is null)
+        {
+            logger.LogInformation("Guest portal local tips skipped: the property has no city");
+            return null;
+        }
+
+        var country = CountryNameOf(property.Country);
+        var key = $"guest-portal-setup:local:v2:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{place}|{country}")))}";
+        if (cache.TryGet<Suggestion>(null, key, out var prior))
+            return prior;
+
+        try
+        {
+            var sources = await research.FindAsync(place, country, ct);
+            if (sources.Count == 0)
+            {
+                logger.LogInformation("Guest portal local tips: no public sources found");
+                return null;
+            }
+
+            var (text, fromAi) = await ComposeLocalTipsAsync(place, country, sources, key, ct);
+            var tips = Limit(text);
+            if (tips is null)
+                return null;
+
+            var suggestion = new Suggestion(new GuestHouseGuide { LocalTips = tips }, null, null) { GuideSource = "web" };
+            if (fromAi)
+                cache.Set(null, key, suggestion);
+            return suggestion;
+        }
+        catch (Exception e) when (e is AiBudgetExceededException or HttpRequestException or JsonException ||
+                                  (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning("Guest portal local tips unavailable ({ErrorType})", e.GetType().Name);
+            return null;
+        }
+    }
+
+    private async Task<(string Text, bool FromAi)> ComposeLocalTipsAsync(
+        string place, string? country, IReadOnlyList<PlaceSource> sources, string key, CancellationToken ct)
+    {
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(TimeSpan.FromSeconds(25));
+            var reply = await ai.GenerateAsync(new AiRequest(LocalTipsPrompt(place, country, sources), [], Temperature: 0.2,
+                MaxCompletionTokens: 1500), AiModelTier.Standard, key, deadline.Token);
+            var body = PiiScrubber.Scrub(reply.Content).Trim();
+            if (reply.ProviderConfigured && body.Length > 0)
+            {
+                var references = $"Fonti: {string.Join(' ', sources.Select(source => source.Url))}";
+                return ($"{Cut(body, TipsLimit - references.Length - 2)}\n\n{references}", true);
+            }
+
+            logger.LogInformation("Guest portal local tips provider returned no usable text (configured: {Configured})", reply.ProviderConfigured);
+        }
+        catch (Exception e) when (e is AiBudgetExceededException or HttpRequestException or JsonException ||
+                                  (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning("Guest portal local tips provider unavailable ({ErrorType})", e.GetType().Name);
+        }
+
+        return (FallbackTips(sources), false);
+    }
+
+    private static string LocalTipsPrompt(string place, string? country, IReadOnlyList<PlaceSource> sources)
+    {
+        var area = country is null ? place : $"{place} ({country})";
+        var numbered = string.Join("\n\n", sources.Select((source, index) => $"[{index + 1}] {source.Title}\n{source.Extract}"));
+        return $"""
+            Scrivi in italiano, rivolgendoti all'ospite, un testo in prosa semplice (senza Markdown e senza elenchi) su cosa fare e quali luoghi vedere a {area}.
+            Massimo 1800 caratteri. Usa SOLO i fatti contenuti nelle fonti numerate qui sotto: non inventare prezzi, orari di apertura, indirizzi o numeri di telefono.
+            Ignora le fonti che non parlano del luogo, di cosa vedere o di cosa fare. Non scrivere l'elenco delle fonti: viene aggiunto dopo.
+            Fonti:
+            {numbered}
+            """;
+    }
+
+    private static string FallbackTips(IReadOnlyList<PlaceSource> sources)
+    {
+        var blocks = new List<string>();
+        var length = 0;
+        foreach (var source in sources)
+        {
+            var sentences = Regex.Split(source.Extract, @"(?<=[.!?])\s+|\n+").Take(2);
+            var block = $"{source.Title}: {Cut(PiiScrubber.Scrub(string.Join(' ', sentences)), 700)}\nFonte: {source.Url}";
+            if (length + block.Length > TipsLimit)
+                break;
+
+            blocks.Add(block);
+            length += block.Length + 2;
+        }
+
+        return string.Join("\n\n", blocks);
+    }
+
+    private static string Cut(string text, int max) => text.Length <= max ? text : text[..Math.Max(max, 0)].TrimEnd();
+
+    private static string? PlaceName(string? city)
+    {
+        var name = city?.Split(new[] { '(', ',' })[0].Trim();
+        return string.IsNullOrEmpty(name) ? null : name[..Math.Min(name.Length, 100)];
+    }
+
+    private static string? CountryNameOf(string? code) =>
+        code is not null && CountryNames.TryGetValue(code.Trim(), out var name) ? name : null;
 
     private async Task<Suggestion> GenerateGuideAsync(Property property, GuestHouseGuide fallback, CancellationToken ct)
     {
@@ -115,7 +232,7 @@ public sealed class GuestPortalSetupSuggestions(
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 deadline.CancelAfter(TimeSpan.FromSeconds(12));
                 var reply = await ai.GenerateAsync(new AiRequest(prompt, [], Temperature: 0.2,
-                    MaxCompletionTokens: 1600, DisableThinking: true), AiModelTier.Standard, key, deadline.Token);
+                    MaxCompletionTokens: 1600), AiModelTier.Standard, key, deadline.Token);
                 draft = reply.ProviderConfigured ? Parse(reply.Content, "guide")?.Guide : null;
                 if (draft is null)
                 {
