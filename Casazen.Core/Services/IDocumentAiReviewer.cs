@@ -6,15 +6,6 @@ public interface IDocumentAiReviewer
         Stream picture,
         IReadOnlyList<string> missing,
         CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Whether the name printed on the document is the name of the booked guest, tolerating the letters the local reading misreads. Only an explicit yes counts: anything else is <c>false</c>.
-    /// </summary>
-    Task<bool> IsSameGuestAsync(
-        Stream picture,
-        string bookedFirstName,
-        string bookedLastName,
-        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

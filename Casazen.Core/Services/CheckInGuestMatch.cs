@@ -33,12 +33,20 @@ public static class CheckInGuestMatch
     /// </summary>
     public static StayGuest? Nearest(IReadOnlyList<StayGuest> roster, CheckInDocumentFields fields)
     {
-        var read = AlloggiatiRecordRules.NormalizeDescription(fields.FirstName) + AlloggiatiRecordRules.NormalizeDescription(fields.LastName);
-        if (read.Length < 3)
+        var given = AlloggiatiRecordRules.NormalizeDescription(fields.FirstName);
+        var surname = AlloggiatiRecordRules.NormalizeDescription(fields.LastName);
+        if (given.Length + surname.Length < 3)
             return null;
 
+        // The AI reading can put the surname and the given names the other way round: both orders are compared.
         var ranked = roster
-            .Select(row => (Guest: row, Distance: Distance(read, AlloggiatiRecordRules.NormalizeDescription(row.FirstName) + AlloggiatiRecordRules.NormalizeDescription(row.LastName))))
+            .Select(row =>
+            {
+                var bookedFirst = AlloggiatiRecordRules.NormalizeDescription(row.FirstName);
+                var bookedLast = AlloggiatiRecordRules.NormalizeDescription(row.LastName);
+                var distance = Math.Min(Distance(given + surname, bookedFirst + bookedLast), Distance(surname + given, bookedFirst + bookedLast));
+                return (Guest: row, Distance: distance);
+            })
             .OrderBy(pair => pair.Distance)
             .ToList();
         if (ranked.Count == 0 || ranked[0].Distance > 2)

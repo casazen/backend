@@ -34,6 +34,13 @@ public class CheckInGuestMatchTests
     }
 
     [Fact]
+    public void NearestBookedGuest_TheReadingPutSurnameAndGivenNamesTheOtherWayRound_IsStillTheBookedGuest()
+    {
+        var booked = new StayGuest { Position = 0, FirstName = "Luca", LastName = "La Malfa" };
+        Assert.Equal(booked, CheckInGuestMatch.Nearest([booked], Read("LA MALFA", "LUCA")));
+    }
+
+    [Fact]
     public void NearestBookedGuest_TwoEquallyNearGuests_AreNotChosen()
     {
         var a = new StayGuest { Position = 0, FirstName = "Lucb", LastName = "Rossi" };
