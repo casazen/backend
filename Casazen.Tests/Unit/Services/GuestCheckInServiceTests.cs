@@ -758,12 +758,29 @@ public class GuestCheckInServiceTests
         var record = await seed.Db.MarketingConsentRecords.AsNoTracking().SingleAsync();
         Assert.Equal((email, whatsApp, false), (record.ConsentEmail, record.ConsentWhatsApp, record.EmailConfirmed));
         Assert.Equal(
-            ("marketing.luigi@example.it", "marketing-v2", now.UtcDateTime, "203.0.113.7"),
+            (email ? "marketing.luigi@example.it" : null, "marketing-v2", now.UtcDateTime, "203.0.113.7"),
             (record.MarketingEmail, record.ConsentTextVersion, record.ConsentTimestamp, record.IpAddress));
         Assert.Equal((seed.OrgId, seed.BookingId, seed.GuestId), (record.OrgId, record.BookingId, record.GuestId));
         var guest = await seed.Db.Guests.AsNoTracking().SingleAsync(g => g.Id == seed.GuestId);
         Assert.False(guest.MarketingConsent);
         Assert.DoesNotContain(await seed.Db.GuestConsentRecords.ToListAsync(), r => r.Purpose == GuestConsentPurpose.Marketing);
+    }
+
+    [Fact]
+    public async Task Submit_WhatsAppOnly_NeedsNoAddressAndCompletesTheCheckIn()
+    {
+        await using var seed = await SeedAsync();
+        var svc = NewServiceWithVersions(seed.Db, DateTimeOffset.UtcNow);
+        var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
+        var request = BuildValidSubmitRequest();
+        request.MarketingConsentWhatsApp = true;
+        request.MarketingEmail = null;
+
+        var result = await svc.SubmitAsync(token, request);
+
+        Assert.True(result.Success);
+        var record = await seed.Db.MarketingConsentRecords.AsNoTracking().SingleAsync();
+        Assert.Equal((true, false, (string?)null), (record.ConsentWhatsApp, record.EmailConfirmed, record.MarketingEmail));
     }
 
     [Fact]
@@ -809,7 +826,7 @@ public class GuestCheckInServiceTests
         var svc = NewServiceWithVersions(seed.Db, DateTimeOffset.UtcNow);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var request = BuildValidSubmitRequest();
-        request.MarketingConsentWhatsApp = true;
+        request.MarketingConsentEmail = true;
         request.MarketingEmail = email;
 
         var result = await svc.SubmitAsync(token, request);

@@ -528,12 +528,12 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
     {
         var records = await db.MarketingConsentRecords
             .Where(r => r.GuestId == guestId
-                && (r.MarketingEmail != string.Empty || r.IpAddress != string.Empty
+                && (r.MarketingEmail != null || r.IpAddress != string.Empty
                     || r.ConsentEmail || r.ConsentWhatsApp || r.EmailConfirmed))
             .ToListAsync(cancellationToken);
         foreach (var record in records)
         {
-            record.MarketingEmail = string.Empty;
+            record.MarketingEmail = null;
             record.IpAddress = string.Empty;
             record.ConsentEmail = false;
             record.ConsentWhatsApp = false;

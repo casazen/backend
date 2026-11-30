@@ -713,6 +713,10 @@ public class GuestCheckInService(
             errors.AddRange(channels.Select(field => new StayGuestFieldError(null, field, CheckInValidationKeys.MarketingConsentMinor)));
         }
 
+        // An address is asked only for the e-mail channel, which is where the confirmation e-mail goes: a WhatsApp consent needs none.
+        if (!request.MarketingConsentEmail)
+            return (errors, null);
+
         var email = NormalizeMarketingEmail(request.MarketingEmail);
         if (email is null)
         {
@@ -800,14 +804,15 @@ public class GuestCheckInService(
             guest.MarketingConsentDate = now;
         }
 
-        if (marketingEmail is not null && marketingVersion is not null)
+        var anyChannel = request.MarketingConsentEmail || request.MarketingConsentWhatsApp;
+        if (anyChannel && marketingVersion is not null)
         {
             db.MarketingConsentRecords.Add(new MarketingConsentRecord
             {
                 OrgId = booking.OrgId,
                 BookingId = booking.Id,
                 GuestId = guest.Id,
-                MarketingEmail = marketingEmail,
+                MarketingEmail = request.MarketingConsentEmail ? marketingEmail : null,
                 ConsentEmail = request.MarketingConsentEmail,
                 ConsentWhatsApp = request.MarketingConsentWhatsApp,
                 EmailConfirmed = false,

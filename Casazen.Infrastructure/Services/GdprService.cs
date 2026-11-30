@@ -538,8 +538,8 @@ public class GdprService(
         }
 
         var addresses = await db.MarketingConsentRecords.AsNoTracking()
-            .Where(r => r.GuestId == guest.Id && r.OrgId == guest.OrgId)
-            .Select(r => r.MarketingEmail)
+            .Where(r => r.GuestId == guest.Id && r.OrgId == guest.OrgId && r.MarketingEmail != null)
+            .Select(r => r.MarketingEmail!)
             .ToListAsync(cancellationToken);
         addresses.Add(guest.Email);
 

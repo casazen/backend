@@ -6754,7 +6754,6 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("character varying(50)");
 
                     b.Property<string>("MarketingEmail")
-                        .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 

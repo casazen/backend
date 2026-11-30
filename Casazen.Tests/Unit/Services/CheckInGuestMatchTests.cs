@@ -22,6 +22,25 @@ public class CheckInGuestMatchTests
     public void UniqueName_SelectsBookedPosition(string first, string last, bool confirmation) =>
         Assert.Equal((1, confirmation), CheckInGuestMatch.Find([Guest], Read(first, last)));
 
+    [Theory]
+    [InlineData("ŁUCA", "LA MALFA", "Luca", "La Malfa", true)]
+    [InlineData("LUCA", "LAMALFA", "Luca", "La Malfa", true)]
+    [InlineData("MARIO", "ROSSI", "Luca", "La Malfa", false)]
+    public void NearestBookedGuest_TheNameIsAtMostTwoLettersAway_IsTheBookedGuestAndNoOther(string first, string last, string bookedFirst, string bookedLast, bool expected)
+    {
+        var booked = new StayGuest { Position = 0, FirstName = bookedFirst, LastName = bookedLast };
+        var found = CheckInGuestMatch.Nearest([booked], Read(first, last));
+        Assert.Equal(expected, found is not null);
+    }
+
+    [Fact]
+    public void NearestBookedGuest_TwoEquallyNearGuests_AreNotChosen()
+    {
+        var a = new StayGuest { Position = 0, FirstName = "Lucb", LastName = "Rossi" };
+        var b = new StayGuest { Position = 1, FirstName = "Luca", LastName = "Rossa" };
+        Assert.Null(CheckInGuestMatch.Nearest([a, b], Read("Luca", "Rossi")));
+    }
+
     [Fact]
     public void UnknownAndAmbiguousNamesAreNeverAssigned()
     {

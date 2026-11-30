@@ -27,6 +27,40 @@ public static class CheckInGuestMatch
         return longer.AsSpan(index + 1).SequenceEqual(shorter.AsSpan(index));
     }
 
+    /// <summary>
+    /// The one booked guest whose full name is at most two letters away from the name read on the document, when no name matched exactly. Two equally near
+    /// guests are not chosen: the caller then asks nothing and the guest is refused as before.
+    /// </summary>
+    public static StayGuest? Nearest(IReadOnlyList<StayGuest> roster, CheckInDocumentFields fields)
+    {
+        var read = AlloggiatiRecordRules.NormalizeDescription(fields.FirstName) + AlloggiatiRecordRules.NormalizeDescription(fields.LastName);
+        if (read.Length < 3)
+            return null;
+
+        var ranked = roster
+            .Select(row => (Guest: row, Distance: Distance(read, AlloggiatiRecordRules.NormalizeDescription(row.FirstName) + AlloggiatiRecordRules.NormalizeDescription(row.LastName))))
+            .OrderBy(pair => pair.Distance)
+            .ToList();
+        if (ranked.Count == 0 || ranked[0].Distance > 2)
+            return null;
+        return ranked.Count > 1 && ranked[1].Distance == ranked[0].Distance ? null : ranked[0].Guest;
+    }
+
+    private static int Distance(string a, string b)
+    {
+        var previous = Enumerable.Range(0, b.Length + 1).ToArray();
+        for (var i = 1; i <= a.Length; i++)
+        {
+            var current = new int[b.Length + 1];
+            current[0] = i;
+            for (var j = 1; j <= b.Length; j++)
+                current[j] = Math.Min(Math.Min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+            previous = current;
+        }
+
+        return previous[b.Length];
+    }
+
     public static (int Position, bool Confirm)? Find(IReadOnlyList<StayGuest> roster, CheckInDocumentFields fields)
     {
         var first = AlloggiatiRecordRules.NormalizeDescription(fields.FirstName);
