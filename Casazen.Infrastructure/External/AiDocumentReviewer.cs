@@ -85,64 +85,6 @@ public sealed class AiDocumentReviewer(IAiProvider provider, ILogger<AiDocumentR
         }
     }
 
-    public async Task<bool> IsSameGuestAsync(Stream picture, string bookedFirstName, string bookedLastName, CancellationToken cancellationToken = default)
-    {
-        byte[]? bytes = null;
-        try
-        {
-            bytes = await ImageBytes.ReadAllAsync(picture, CheckInDocumentLimits.MaxImageBytes, cancellationToken);
-            var mediaType = MediaTypeOf(bytes);
-            if (mediaType is null)
-                return false;
-
-            var prompt =
-                $"The guest booked as \"{bookedFirstName} {bookedLastName}\" (given names, surname). Is the name printed on this document the same person's name? " +
-                "Tolerate spacing, accents, capital letters and one or two letters misread by OCR, but not a different name. " +
-                "Answer with one JSON object: {\"same\": true} or {\"same\": false}.";
-            var request = new AiRequest(prompt, [new AiImage(mediaType, bytes)], SystemPrompt, Temperature: 0, MaxCompletionTokens: 40);
-            var answer = await provider.GenerateAsync(request, AiModelTier.Standard, "checkin-document-same-guest:" + Guid.NewGuid().ToString("N"), cancellationToken);
-            if (!answer.ProviderConfigured || answer.ImagesRead == 0)
-                return false;
-
-            var same = SameGuestOf(answer.Content);
-            logger.LogInformation("Document AI same-guest check: same={Same}", same);
-            return same;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning("Document AI same-guest check failed ({ErrorType}); the name is not accepted", ex.GetType().Name);
-            return false;
-        }
-        finally
-        {
-            if (bytes is not null)
-                ImageBytes.Zero(bytes);
-        }
-    }
-
-    internal static bool SameGuestOf(string? content)
-    {
-        var json = JsonObjectOf(content);
-        if (json is null)
-            return false;
-
-        try
-        {
-            using var document = JsonDocument.Parse(json);
-            return document.RootElement.ValueKind == JsonValueKind.Object
-                && document.RootElement.TryGetProperty("same", out var value)
-                && value.ValueKind == JsonValueKind.True;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
-
     internal static DocumentAiReview Validate(string? content, IReadOnlyList<string> wanted, DateTimeOffset now)
     {
         var json = JsonObjectOf(content);
