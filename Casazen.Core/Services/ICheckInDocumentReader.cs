@@ -13,6 +13,7 @@ public static class CheckInDocumentLimits
 public interface ICheckInDocumentReader
 {
     Task<CheckInDocumentRead> ReadAsync(Stream content, CancellationToken cancellationToken = default);
+    Task<CheckInDocumentRead> ReadPairAsync(Stream front, Stream back, CancellationToken cancellationToken = default);
 }
 
 /// <param name="Read">True when at least one field was taken from the document.</param>

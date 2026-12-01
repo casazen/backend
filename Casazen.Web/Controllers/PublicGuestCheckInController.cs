@@ -165,14 +165,14 @@ public class PublicGuestCheckInController(
     }
 
     /// <summary>
-    /// Reads one identity-document photo and returns the fields the guest can confirm. The photo is not stored.
+    /// Reads the front and optional back of a document and returns the fields the guest can confirm. The photos are not stored.
     /// A missing provider or an unreadable picture answers 200 with <c>read: false</c> so the guest can type the data.
     /// </summary>
     [HttpPost("{token}/read-document")]
     [EnableRateLimiting(RateLimitPolicies.GuestCheckIn)]
-    [RequestSizeLimit(CheckInDocumentLimits.MaxImageBytes + 64 * 1024)]
-    [RequestFormLimits(MemoryBufferThreshold = CheckInDocumentLimits.MaxImageBytes + 64 * 1024)]
-    public async Task<ActionResult<CheckInDocumentReadResponse>> ReadDocument(string token, IFormFile? file, [FromServices] IStayGuestService stayGuests)
+    [RequestSizeLimit(2 * CheckInDocumentLimits.MaxImageBytes + 64 * 1024)]
+    [RequestFormLimits(MemoryBufferThreshold = 2 * CheckInDocumentLimits.MaxImageBytes + 64 * 1024)]
+    public async Task<ActionResult<CheckInDocumentReadResponse>> ReadDocument(string token, IFormFile? file, [FromServices] IStayGuestService stayGuests, IFormFile? back = null)
     {
         var session = await checkInService.GetSessionByTokenAsync(token);
         if (session is null)
@@ -182,7 +182,13 @@ public class PublicGuestCheckInController(
             return this.ApiProblem(StatusCodes.Status400BadRequest, "checkin_document_missing", "CheckInDocumentMissing");
 
         await using var stream = file.OpenReadStream();
-        var read = await documentReader.ReadAsync(stream, HttpContext.RequestAborted);
+        if (back is { Length: 0 })
+            return this.ApiProblem(StatusCodes.Status400BadRequest, "checkin_document_missing", "CheckInDocumentMissing");
+
+        await using var backStream = back?.OpenReadStream();
+        var read = backStream is null
+            ? await documentReader.ReadAsync(stream, HttpContext.RequestAborted)
+            : await documentReader.ReadPairAsync(stream, backStream, HttpContext.RequestAborted);
         if (read.Reason is "unsupported_file" or "too_large")
             return this.ApiProblem(StatusCodes.Status400BadRequest, $"checkin_document_{read.Reason}", "CheckInDocumentRejected");
 

@@ -31,7 +31,13 @@ public sealed class CheckInDocumentAiReader(
         documentKind is "Passport", "IdentityCard" or "DriversLicense".
         """;
 
-    public async Task<CheckInDocumentRead> ReadAsync(Stream content, CancellationToken cancellationToken = default)
+    public Task<CheckInDocumentRead> ReadAsync(Stream content, CancellationToken cancellationToken = default) =>
+        ReadAsync(content, null, cancellationToken);
+
+    public Task<CheckInDocumentRead> ReadPairAsync(Stream front, Stream back, CancellationToken cancellationToken = default) =>
+        ReadAsync(front, back, cancellationToken);
+
+    private async Task<CheckInDocumentRead> ReadAsync(Stream content, Stream? back, CancellationToken cancellationToken)
     {
         var bytes = await ReadLimitedAsync(content, cancellationToken);
         if (bytes is null)
@@ -41,13 +47,31 @@ public sealed class CheckInDocumentAiReader(
         if (mediaType is null)
             return CheckInDocumentRead.Failed("unsupported_file");
 
+        var images = new List<AiImage> { new(mediaType, bytes) };
+        byte[]? backBytes = null;
+        if (back is not null)
+        {
+            backBytes = await ReadLimitedAsync(back, cancellationToken);
+            if (backBytes is null)
+                return CheckInDocumentRead.Failed("too_large");
+            var backType = MediaTypeOf(backBytes);
+            if (backType is null)
+                return CheckInDocumentRead.Failed("unsupported_file");
+            images.Add(new AiImage(backType, backBytes));
+        }
+
+        var prompt = backBytes is null ? Prompt : Prompt + """
+
+            Two images are provided: the front, then the back. Read both sides as one document.
+            If either side is unreadable or the images show conflicting holders or document numbers, return {}.
+            """;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(12));
         AiGenerationResult answer;
         try
         {
             answer = await ai.GenerateAsync(
-                new AiRequest(Prompt, [new AiImage(mediaType, bytes)], Temperature: 0, MaxCompletionTokens: 400, DisableThinking: true),
+                new AiRequest(prompt, images, Temperature: 0, MaxCompletionTokens: 400, DisableThinking: true),
                 AiModelTier.Economy,
                 "checkin-document",
                 deadline.Token);
@@ -55,21 +79,55 @@ public sealed class CheckInDocumentAiReader(
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning("Check-in document read failed ({ErrorType})", ex.GetType().Name);
-            return await ReadLocalAsync(bytes, "unreadable", cancellationToken);
+            return await ReadLocally("unreadable");
         }
 
-        if (!answer.ProviderConfigured || answer.ImagesRead == 0)
-            return await ReadLocalAsync(bytes, "unavailable", cancellationToken);
+        if (!answer.ProviderConfigured || answer.ImagesRead < images.Count)
+            return await ReadLocally("unavailable");
 
         var fields = CheckInDocumentFieldsParser.Parse(answer.Content, timeProvider.TodayInRomeAsDateOnly());
         if (fields?.FirstName is null || fields.LastName is null)
         {
             logger.LogInformation("Check-in document read returned no usable field (imagesRead={ImagesRead})", answer.ImagesRead);
-            return await ReadLocalAsync(bytes, "unreadable", cancellationToken);
+            return await ReadLocally("unreadable");
         }
 
         logger.LogInformation("Check-in document read returned fields");
         return new CheckInDocumentRead(true, null, fields);
+
+        async Task<CheckInDocumentRead> ReadLocally(string reason)
+        {
+            var frontResult = await ReadLocalAsync(bytes, reason, cancellationToken);
+            if (backBytes is null)
+                return frontResult;
+
+            var backResult = await ReadLocalAsync(backBytes, reason, cancellationToken);
+            var frontFields = frontResult.Fields;
+            var backFields = backResult.Fields;
+            if (frontFields is null)
+                return backResult;
+            if (backFields is null)
+                return frontResult;
+
+            var sameName = CheckInGuestMatch.SameName(frontFields.FirstName, backFields.FirstName)
+                && CheckInGuestMatch.SameName(frontFields.LastName, backFields.LastName);
+            var sameNumber = frontFields.DocumentNumber is not null && frontFields.DocumentNumber == backFields.DocumentNumber;
+            if (!sameName || (frontFields.DocumentNumber is not null && backFields.DocumentNumber is not null && !sameNumber)
+                || (frontFields.DateOfBirth is not null && backFields.DateOfBirth is not null && frontFields.DateOfBirth != backFields.DateOfBirth))
+                return CheckInDocumentRead.Failed("unreadable");
+
+            return new CheckInDocumentRead(true, null, frontFields with
+            {
+                Gender = frontFields.Gender ?? backFields.Gender,
+                DateOfBirth = frontFields.DateOfBirth ?? backFields.DateOfBirth,
+                Citizenship = frontFields.Citizenship ?? backFields.Citizenship,
+                DocumentKind = frontFields.DocumentKind ?? backFields.DocumentKind,
+                DocumentNumber = frontFields.DocumentNumber ?? backFields.DocumentNumber,
+                IssuePlace = frontFields.IssuePlace ?? backFields.IssuePlace,
+                DocumentIssuedOn = frontFields.DocumentIssuedOn ?? backFields.DocumentIssuedOn,
+                DocumentExpiresOn = frontFields.DocumentExpiresOn ?? backFields.DocumentExpiresOn,
+            });
+        }
     }
 
     private async Task<CheckInDocumentRead> ReadLocalAsync(byte[] bytes, string reason, CancellationToken ct)
