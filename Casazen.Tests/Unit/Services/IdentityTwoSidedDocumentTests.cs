@@ -83,7 +83,7 @@ public class IdentityTwoSidedDocumentTests
         world.Agent.Next(Outcome(IdentityVerificationResult.Ok));
         var ok = await world.SelfieAsync(session);
         Assert.Equal(IdentityVerificationGuestResults.Ok, ok.Result);
-        Assert.Equal(LockCode, ok.LockCode);
+        Assert.Null(ok.LockCode);
         Assert.Equal(front, world.Agent.LastDocumentPhoto);
         Assert.True(world.Agent.LastDocument!.MrzRead);
         Assert.True(world.Agent.LastDocument.CheckDigitsValid);
@@ -295,7 +295,7 @@ public class IdentityTwoSidedDocumentTests
         // Both pictures that were read: the comparison runs on the front, and the storage has still never seen a picture.
         var ok = await world.SelfieAsync(session, front: front, back: back);
         Assert.Equal(IdentityVerificationGuestResults.Ok, ok.Result);
-        Assert.Equal(LockCode, ok.LockCode);
+        Assert.Null(ok.LockCode);
         Assert.Equal(front, world.Agent.LastDocumentPhoto);
         Assert.Equal(0, world.Storage.Puts);
         Assert.Empty(await world.Db.DocumentImages.ToListAsync());
@@ -684,13 +684,11 @@ public class IdentityTwoSidedDocumentTests
 
         private readonly IDataProtectionProvider _dataProtection = new EphemeralDataProtectionProvider();
         private readonly Guid _propertyId = Guid.NewGuid();
-        private readonly Mock<IEmailQueue> _queue = new();
         private readonly Mock<IAccessCodeService> _codes = new();
 
         private World()
         {
             Db = new AppDbContext(_options, null, _dataProtection);
-            _queue.Setup(q => q.Enqueue(It.IsAny<string?>(), It.IsAny<EmailContent>(), It.IsAny<string>())).Returns(true);
             _codes.Setup(c => c.ReleaseToGuestAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(LockCode);
         }
 
@@ -732,7 +730,6 @@ public class IdentityTwoSidedDocumentTests
             Agent,
             Alerts,
             _codes.Object,
-            _queue.Object,
             Mrz,
             Mock.Of<IDocumentOcrService>(),
             new StayGuestService(Db, Mock.Of<IAlloggiatiCodeTableService>()),

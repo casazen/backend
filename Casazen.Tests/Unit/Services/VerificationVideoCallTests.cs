@@ -404,8 +404,7 @@ public class VerificationVideoCallTests : IAsyncLifetime
         new PublicSiteLinks(Options.Create(new PublicSiteOptions { PublicSiteBaseUrl = "https://site.example.test" })),
         Mock.Of<IGuestCheckInService>(),
         new ListLogger<VerificationQueueService>(_logs),
-        _clock,
-        Mock.Of<IAccessCodeService>());
+        _clock);
 
     /// <summary>A confirmed stay of the property whose check-in session was handed to an operator (not accepted), with the open "To do" of the verification.</summary>
     private async Task<Guid> AddStayAsync(

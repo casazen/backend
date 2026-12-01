@@ -22,7 +22,7 @@ namespace Casazen.Infrastructure.Services;
 /// <remarks>
 /// E03/F04/US02/T03: the queue also lists the sessions the guest sent to an operator and the refused consents, each with the technical reasons
 /// of its last automatic outcome; every decision writes a <see cref="BiometricVerificationLog"/> row (<see cref="VerificationMethod.Operator"/>),
-/// closes the "To do" of the booking, and only an approval releases the lock code to the guest (channel <c>operator</c>, then e-mailed). Every
+/// closes the "To do" of the booking. Every
 /// read and write goes through the caller's scope (<see cref="SessionsInScope"/>): a booking of a property the caller does not reach is not
 /// listed, not decided, not counted.
 /// </remarks>
@@ -33,7 +33,6 @@ public class VerificationQueueService(
     IGuestCheckInService guestCheckInService,
     ILogger<VerificationQueueService> logger,
     TimeProvider? timeProvider = null,
-    IAccessCodeService? accessCodes = null,
     IInternalActivityService? activities = null,
     IDomainEventRecorder? domainEvents = null) : IVerificationQueueService
 {
@@ -391,9 +390,6 @@ public class VerificationQueueService(
             "Manual verification recorded for booking {BookingId}: outcome={Outcome}",
             bookingId, outcome ? "Accept" : "Reject");
 
-        if (outcome)
-            await ReleaseCodeToGuestAsync(session, cancellationToken);
-
         return true;
     }
 
@@ -584,42 +580,6 @@ public class VerificationQueueService(
 
         foreach (var id in open)
             await activities.CloseAsync(id, string.IsNullOrWhiteSpace(operatorUserId) ? InternalActivity.ClosedBySystem : operatorUserId, cancellationToken);
-    }
-
-    /// <summary>
-    /// After an operator's approval: the lock code through the gate of <see cref="IAccessCodeService"/> (channel <c>operator</c>), e-mailed to the
-    /// guest in the language of the check-in page. No code set on the property: nothing is sent.
-    /// </summary>
-    private async Task ReleaseCodeToGuestAsync(GuestCheckInSession session, CancellationToken cancellationToken)
-    {
-        if (accessCodes is null)
-        {
-            logger.LogWarning("Booking {BookingId} approved by an operator: no access code service, no code released", session.BookingId);
-            return;
-        }
-
-        var code = await accessCodes.ReleaseToGuestAsync(session.BookingId, AccessCodeReleaseChannels.Operator, cancellationToken);
-        if (code is null)
-        {
-            // Held back until the guest pays the tourist tax (E25/F01/US01/T01): nothing is e-mailed; the guest gets the code on the page once it is paid.
-            if (await accessCodes.GetHoldReasonAsync(session.BookingId, cancellationToken) is { } hold)
-                logger.LogInformation("Booking {BookingId} approved by an operator: the lock code is held back ({Reason}) and not e-mailed", session.BookingId, hold);
-            else
-                logger.LogInformation("Booking {BookingId} approved by an operator: the property has no lock code to release", session.BookingId);
-
-            return;
-        }
-
-        var booking = session.Booking;
-        var guest = booking.Guest;
-        var email = EmailTemplates.GuestAccessCode(
-            EmailTemplates.GuestAccessCodeCulture(session.Language),
-            $"{guest.FirstName} {guest.LastName}".Trim(),
-            booking.Property.Name,
-            booking.CheckInDate,
-            code);
-        if (!emailQueue.Enqueue(guest.Email, email, EmailTemplates.Names.GuestAccessCode))
-            logger.LogWarning("Access code e-mail of booking {BookingId} not queued after the operator's approval", session.BookingId);
     }
 
     private DateTime UtcNow() => _clock.GetUtcNow().UtcDateTime;

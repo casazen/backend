@@ -55,7 +55,7 @@ public class VerificationOperatorDecisionProofTests
 
         await using var db = world.NewDb();
         var accessCodes = new AccessCodeService(db, NullLogger<AccessCodeService>.Instance);
-        var service = NewService(db, queue.Object, accessCodes);
+        var service = NewService(db, queue.Object);
         var scope = new HostScope(world.OrgId);
 
         // Pending: nobody decided, the gate keeps the code.
@@ -72,18 +72,13 @@ public class VerificationOperatorDecisionProofTests
         Assert.Empty(emails);
         Assert.False(await db.AccessCodeReleaseLogs.AnyAsync());
 
-        // The approval is logged, releases the code once through the operator channel and e-mails it to the guest.
+        // The approval is logged. The guest reads the code from the portal.
         Assert.True(await service.RecordManualVerificationAsync(approved, scope, true, null, Operator));
         var approval = await db.BiometricVerificationLogs.SingleAsync(l => l.BookingId == approved);
         Assert.Equal(VerificationMethod.Operator, approval.Method);
         Assert.Equal(BiometricOutcome.Accept, approval.Outcome);
-        var release = await db.AccessCodeReleaseLogs.SingleAsync();
-        Assert.Equal(approved, release.BookingId);
-        Assert.Equal(AccessCodeReleaseChannels.Operator, release.Channel);
-        var sent = Assert.Single(emails);
-        Assert.Equal("guest.approved@example.com", sent.To);
-        Assert.Equal(EmailTemplates.Names.GuestAccessCode, sent.Template);
-        Assert.Contains(LockCode, sent.Content.HtmlBody, StringComparison.Ordinal);
+        Assert.False(await db.AccessCodeReleaseLogs.AnyAsync());
+        Assert.Empty(emails);
 
         // A decided verification leaves the queue: it cannot be decided twice.
         Assert.Empty(await service.GetPendingVerificationsAsync(Operator, scope));
@@ -122,7 +117,7 @@ public class VerificationOperatorDecisionProofTests
         await world.SaveAsync();
 
         await using var db = world.NewDb();
-        var service = NewService(db, Mock.Of<IEmailQueue>(), new AccessCodeService(db, NullLogger<AccessCodeService>.Instance));
+        var service = NewService(db, Mock.Of<IEmailQueue>());
         var scope = new HostScope(world.OrgId, GrantedToUserId: member);
 
         var pending = Assert.Single(await service.GetPendingVerificationsAsync(member, scope));
@@ -157,7 +152,7 @@ public class VerificationOperatorDecisionProofTests
         var emails = new Mock<IEmailQueue>();
         await using var db = world.NewDb();
         var accessCodes = new AccessCodeService(db, NullLogger<AccessCodeService>.Instance);
-        var service = NewService(db, emails.Object, accessCodes);
+        var service = NewService(db, emails.Object);
         var scope = new HostScope(world.OrgId);
 
         Assert.Empty(await service.GetPendingVerificationsAsync(Operator, scope));
@@ -168,14 +163,13 @@ public class VerificationOperatorDecisionProofTests
         emails.Verify(q => q.Enqueue(It.IsAny<string?>(), It.IsAny<EmailContent>(), It.IsAny<string>()), Times.Never);
     }
 
-    private static VerificationQueueService NewService(AppDbContext db, IEmailQueue queue, IAccessCodeService accessCodes) => new(
+    private static VerificationQueueService NewService(AppDbContext db, IEmailQueue queue) => new(
         db,
         queue,
         new PublicSiteLinks(Options.Create(new PublicSiteOptions { PublicSiteBaseUrl = "https://site.example.test" })),
         Mock.Of<IGuestCheckInService>(),
         NullLogger<VerificationQueueService>.Instance,
-        new FixedTimeProvider(Now),
-        accessCodes);
+        new FixedTimeProvider(Now));
 
     /// <summary>One org on an in-memory database with Data Protection (the lock code is an encrypted column).</summary>
     private sealed class World

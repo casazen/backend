@@ -387,9 +387,18 @@ public class GuestCheckInService(
         var capacity = Math.Max(1, session.Booking.NumberOfGuests);
         if (request.Guests.Count > capacity)
             guestErrors.Add(new(null, nameof(request.Guests), "CheckInBookingCapacity", capacity));
+        var alloggiatiRosterIncomplete = false;
         if (guestErrors.Count == 0)
         {
             var roster = await _stayGuests.GetForBookingAsync(session.Booking);
+            if (groupLeaderOnly)
+            {
+                var companions = roster.Where(row => row.Position > 0).OrderBy(row => row.Position).ToArray();
+                alloggiatiRosterIncomplete = companions.Length != capacity - 1
+                    || companions.Where((row, index) => row.Position != index + 1
+                        || row.Type != StayGuestType.GroupMember
+                        || AlloggiatiRecordRules.MissingFields(row).Count != 0).Any();
+            }
             foreach (var booked in roster.Where(row => row.Position < (groupLeaderOnly ? 1 : capacity)))
             {
                 var entry = request.Guests.ElementAtOrDefault(booked.Position);
@@ -467,6 +476,7 @@ public class GuestCheckInService(
             BookingId = session.BookingId,
             GuestId = guest.Id,
             GroupLeaderOnly = groupLeaderOnly,
+            AlloggiatiRosterIncomplete = alloggiatiRosterIncomplete,
         };
     }
 

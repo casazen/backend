@@ -409,7 +409,6 @@ public sealed class CheckInLegalTextsTests : IDisposable
             Mock.Of<IIdentityVerificationAgent>(),
             Alerts.Object,
             Mock.Of<IAccessCodeService>(),
-            Mock.Of<IEmailQueue>(),
             Mock.Of<IMrzExtractionService>(),
             Mock.Of<IDocumentOcrService>(),
             new StayGuestService(Db, Mock.Of<IAlloggiatiCodeTableService>()),

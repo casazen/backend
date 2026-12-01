@@ -71,7 +71,7 @@ public static class BiometricSettingsRules
     /// <summary>The decimals the column keeps (<c>decimal(5,4)</c>): a value is rounded to them before it is checked.</summary>
     public const int Decimals = 4;
 
-    public const decimal DefaultAcceptThreshold = 0.85m;
+    public const decimal DefaultAcceptThreshold = 0.80m;
     public const decimal DefaultEscalateThreshold = 0.70m;
     public const int DefaultMaxAttempts = 3;
 

@@ -155,6 +155,8 @@ public sealed class IdentityVerificationAgent(
         var reasons = new List<VerificationReason> { new(VerificationReasons.Checks.Quality, VerificationReasons.Results.Passed) };
         var guidance = new List<string>();
         var code = face.ReasonCode;
+        if (code is null && (!face.FaceInSelfie || !face.FaceInDocument))
+            code = BiometricReasonCodes.NoFace;
 
         // The models could not run: the safe default is a person (as the pipeline itself does).
         if (code is BiometricReasonCodes.Unavailable or BiometricReasonCodes.Timeout or BiometricReasonCodes.Error
@@ -250,7 +252,15 @@ public sealed class IdentityVerificationAgent(
             }
             else if (face.Similarity > policy.EscalateThreshold)
             {
-                review = true;
+                if (lastAttempt)
+                {
+                    review = true;
+                }
+                else
+                {
+                    notOk = true;
+                    guidance.Add(CaptureGuidanceCodes.RetakeSelfie);
+                }
                 reasons.Add(new VerificationReason(
                     VerificationReasons.Checks.Similarity, VerificationReasons.Results.BetweenThresholds, similarity, policy.AcceptThreshold));
             }

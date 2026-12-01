@@ -150,7 +150,7 @@ public class BiometricSettingsServiceTests : IAsyncLifetime
 
         var seenByOther = await service.GetAsync(_other, Ct);
         Assert.True(seenByOther.IsDefault);
-        Assert.Equal((0.85m, 0.70m, 3), (seenByOther.AcceptThreshold, seenByOther.EscalateThreshold, seenByOther.MaxAttempts));
+        Assert.Equal((0.80m, 0.70m, 3), (seenByOther.AcceptThreshold, seenByOther.EscalateThreshold, seenByOther.MaxAttempts));
 
         await service.UpdateAsync(_other, new BiometricSettingsUpdate(false, 0.80m, 0.55m, 2), "auth0|admin-b", Ct);
         var rowOfFirst = await _db.BiometricSettings.AsNoTracking().SingleAsync(s => s.OrgId == _agency, Ct);
@@ -242,7 +242,7 @@ public class BiometricSettingsServiceTests : IAsyncLifetime
         Assert.False(starter.Enabled);
         Assert.All(new[] { agency, starter }, view =>
         {
-            Assert.Equal((0.85m, 0.70m, 3, true, (DateTime?)null), (view.AcceptThreshold, view.EscalateThreshold, view.MaxAttempts, view.Provisional, view.CalibratedAt));
+            Assert.Equal((0.80m, 0.70m, 3, true, (DateTime?)null), (view.AcceptThreshold, view.EscalateThreshold, view.MaxAttempts, view.Provisional, view.CalibratedAt));
         });
         Assert.Equal(IdentityVerificationFlowService.DefaultPolicy.AcceptThreshold, (double)agency.AcceptThreshold);
         Assert.Equal(IdentityVerificationFlowService.DefaultPolicy.EscalateThreshold, (double)agency.EscalateThreshold);
@@ -250,7 +250,7 @@ public class BiometricSettingsServiceTests : IAsyncLifetime
         Assert.Empty(await _db.BiometricSettings.ToListAsync(Ct));
 
         // Saving the defaults again is no change: no row, no line.
-        await service.UpdateAsync(_agency, new BiometricSettingsUpdate(null, 0.85m, 0.70m, 3), "auth0|admin", Ct);
+        await service.UpdateAsync(_agency, new BiometricSettingsUpdate(null, 0.80m, 0.70m, 3), "auth0|admin", Ct);
         Assert.Empty(await _db.BiometricSettings.ToListAsync(Ct));
         Assert.Empty(await _db.OrgActivityEntries.ToListAsync(Ct));
     }
@@ -302,7 +302,7 @@ public class BiometricSettingsServiceTests : IAsyncLifetime
         Assert.False(starter.Enabled);
         Assert.All(new[] { agency, starter }, view =>
         {
-            Assert.Equal((0.85m, 0.70m, 3, false, false), (view.AcceptThreshold, view.EscalateThreshold, view.MaxAttempts, view.Provisional, view.IsDefault));
+            Assert.Equal((0.80m, 0.70m, 3, false, false), (view.AcceptThreshold, view.EscalateThreshold, view.MaxAttempts, view.Provisional, view.IsDefault));
             Assert.Equal(Now.UtcDateTime, view.CalibratedAt);
         });
         Assert.Equal(2, await _db.BiometricSettings.CountAsync(Ct));

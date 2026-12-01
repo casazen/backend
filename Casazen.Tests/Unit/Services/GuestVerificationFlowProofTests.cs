@@ -67,20 +67,14 @@ public class GuestVerificationFlowProofTests
             [VerificationAlertReasons.Review, VerificationAlertReasons.ConsentRefused, VerificationAlertReasons.TechnicalError],
             world.Alerts.Select(a => a.Reason));
 
-        // A passed verification: the code in the answer and e-mailed at once, through the gate, one release per channel.
+        // A passed verification leaves code release to the completed check-in or the guest portal.
         var passed = await world.ReadyStayAsync("Dario", "Esposito");
         world.Agent.Next(Outcome(IdentityVerificationResult.Ok));
         var ok = await world.SelfieAsync(passed);
         Assert.Equal(IdentityVerificationGuestResults.Ok, ok.Result);
-        Assert.Equal(LockCode, ok.LockCode);
-        var email = Assert.Single(world.Emails);
-        Assert.Equal(EmailTemplates.Names.GuestAccessCode, email.Template);
-        Assert.Contains(LockCode, email.Content.HtmlBody, StringComparison.Ordinal);
-        var releases = await world.Db.AccessCodeReleaseLogs.ToListAsync();
-        Assert.All(releases, r => Assert.Equal(passed.BookingId, r.BookingId));
-        Assert.Equal(
-            [AccessCodeReleaseChannels.CheckInScreen, AccessCodeReleaseChannels.Email],
-            releases.Select(r => r.Channel).Order(StringComparer.Ordinal));
+        Assert.Null(ok.LockCode);
+        Assert.Empty(world.Emails);
+        Assert.False(await world.Db.AccessCodeReleaseLogs.AnyAsync());
     }
 
     /// <summary>
@@ -254,7 +248,7 @@ public class GuestVerificationFlowProofTests
         // The photo that was read: the agent runs and the code is given; the storage has never seen a picture.
         var ok = await world.SelfieAsync(session, documentPhoto: photo);
         Assert.Equal(IdentityVerificationGuestResults.Ok, ok.Result);
-        Assert.Equal(LockCode, ok.LockCode);
+        Assert.Null(ok.LockCode);
         Assert.Equal(1, world.Agent.Calls);
         Assert.Equal(0, world.Storage.Puts);
         Assert.Empty(await world.Db.DocumentImages.ToListAsync());
@@ -429,7 +423,7 @@ public class GuestVerificationFlowProofTests
         Assert.True((await world.DocumentAsync(third)).DocumentStored);
         var ok = await world.SelfieAsync(third);
         Assert.Equal(IdentityVerificationGuestResults.Ok, ok.Result);
-        Assert.Equal(LockCode, ok.LockCode);
+        Assert.Null(ok.LockCode);
         Assert.Contains(first.BookingId, world.Alerts.Resolved);
         Assert.Equal(LockCode, await world.AccessCodes().GetAccessCodeAsync(first.BookingId, "auth0|owner", world.Scope));
     }
@@ -507,7 +501,6 @@ public class GuestVerificationFlowProofTests
             Agent,
             Alerts,
             AccessCodes(),
-            _queue.Object,
             Mrz,
             Mock.Of<IDocumentOcrService>(),
             new StayGuestService(Db, Mock.Of<IAlloggiatiCodeTableService>()),
@@ -525,7 +518,6 @@ public class GuestVerificationFlowProofTests
             checkIn ?? Mock.Of<IGuestCheckInService>(),
             NullLogger<VerificationQueueService>.Instance,
             Clock,
-            AccessCodes(),
             new InternalActivityService(Db, NullLogger<InternalActivityService>.Instance, Clock));
 
         /// <summary>A property (in another country when said) with a lock code, and the municipality of its canton when there is one.</summary>

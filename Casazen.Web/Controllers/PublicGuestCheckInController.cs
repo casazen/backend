@@ -30,7 +30,8 @@ public class PublicGuestCheckInController(
     IStringLocalizer<SharedResources> localizer,
     ILogger<PublicGuestCheckInController> logger,
     ITouristTaxCollectionService? touristTaxCollection = null,
-    ICheckInLegalTexts? legalTexts = null) : ControllerBase
+    ICheckInLegalTexts? legalTexts = null,
+    IAccessCodeService? accessCodes = null) : ControllerBase
 {
     /// <summary>Problem code of a submit on a session the guest has already completed (409).</summary>
     public const string AlreadySubmittedCode = "checkin_already_submitted";
@@ -225,6 +226,7 @@ public class PublicGuestCheckInController(
     /// saved, the check-in included.
     /// </summary>
     [HttpPost("{token}")]
+    [PrivateAnswer]
     [EnableRateLimiting(RateLimitPolicies.GuestCheckInSubmit)]
     public async Task<IActionResult> Submit(string token, [FromBody] PublicCheckInSubmitRequest request)
     {
@@ -281,7 +283,7 @@ public class PublicGuestCheckInController(
         // Alloggiati Web (art. 109 TULPS): scheduled for the arrival day in Europe/Rome, not now (the portal accepts
         // only today or yesterday as arrival date). Idempotent with the host check-in. The session stays Completo:
         // it becomes AlloggiatiInviato only with a real receipt.
-        if (result.BookingId.HasValue && !result.GroupLeaderOnly)
+        if (result.BookingId.HasValue && !result.AlloggiatiRosterIncomplete)
         {
             try
             {
@@ -299,7 +301,21 @@ public class PublicGuestCheckInController(
             "Public check-in submitted for booking {BookingId}, session {SessionId}",
             result.BookingId, result.SessionId);
 
-        return Ok(new { sessionId = result.SessionId, message = "Check-in completed." });
+        string? accessCode = null;
+        if (result.BookingId is { } bookingId && accessCodes is not null)
+        {
+            try
+            {
+                accessCode = await accessCodes.ReleaseToGuestAsync(
+                    bookingId, AccessCodeReleaseChannels.CheckInScreen, HttpContext.RequestAborted);
+            }
+            catch (Exception ex) when (!HttpContext.RequestAborted.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Could not display the access code on completion for booking {BookingId}", bookingId);
+            }
+        }
+
+        return Ok(new { sessionId = result.SessionId, message = "Check-in completed.", accessCode });
     }
 
     /// <summary>

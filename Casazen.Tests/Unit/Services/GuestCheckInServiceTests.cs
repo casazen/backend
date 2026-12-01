@@ -215,21 +215,32 @@ public class GuestCheckInServiceTests
         Assert.Empty(await seed.Db.StayGuests.ToListAsync());
     }
 
-    [Fact]
-    public async Task Submit_GroupLeaderOnly_PreservesTheCompanionsAlreadyOnFile()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Submit_GroupLeaderOnly_PreservesCompanionsAndReportsReadiness(bool hasCompanion, bool complete)
     {
         await using var seed = await SeedAsync();
         var booking = (await seed.Db.Bookings.FindAsync(seed.BookingId))!;
         booking.NumberOfGuests = 2;
-        seed.Db.StayGuests.Add(new StayGuest
+        if (hasCompanion)
         {
-            BookingId = booking.Id,
-            OrgId = booking.OrgId,
-            Position = 1,
-            Type = StayGuestType.GroupMember,
-            FirstName = "Anna",
-            LastName = "Verdi",
-        });
+            seed.Db.StayGuests.Add(new StayGuest
+            {
+                BookingId = booking.Id,
+                OrgId = booking.OrgId,
+                Position = 1,
+                Type = StayGuestType.GroupMember,
+                FirstName = "Anna",
+                LastName = "Verdi",
+                Gender = complete ? Gender.Female : null,
+                DateOfBirth = new DateTime(1992, 1, 20),
+                BornInItaly = false,
+                BirthCountryName = "Francia",
+                CitizenshipName = "Italia",
+            });
+        }
         await seed.Db.SaveChangesAsync();
 
         var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
@@ -238,10 +249,12 @@ public class GuestCheckInServiceTests
 
         Assert.True(result.Success);
         Assert.True(result.GroupLeaderOnly);
+        Assert.Equal(!complete, result.AlloggiatiRosterIncomplete);
         var stored = await seed.Db.StayGuests.OrderBy(row => row.Position).ToListAsync();
-        Assert.Collection(stored,
-            leader => Assert.Equal(StayGuestType.HeadOfGroup, leader.Type),
-            member => Assert.Equal("Anna", member.FirstName));
+        Assert.Equal(hasCompanion ? 2 : 1, stored.Count);
+        Assert.Equal(StayGuestType.HeadOfGroup, stored[0].Type);
+        if (hasCompanion)
+            Assert.Equal("Anna", stored[1].FirstName);
     }
 
     [Fact]
