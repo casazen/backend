@@ -226,7 +226,7 @@ public sealed class CheckInHostFallbackPostgresTests : IClassFixture<CheckInHost
     [PostgresFact]
     public async Task HostAndGuestPortal_SameInvalidGuests_SameFieldErrorsAndMessages()
     {
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
         var token = await IssueTokenAsync(seed.BookingId);
         using var host = _factory.CreateAuthenticatedClient(seed.OwnerId, OwnerRole);
         var future = TimeProvider.System.TodayInRome().AddYears(1).ToString("yyyy-MM-dd");

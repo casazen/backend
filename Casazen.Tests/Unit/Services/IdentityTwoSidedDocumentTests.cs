@@ -127,7 +127,7 @@ public class IdentityTwoSidedDocumentTests
     }
 
     [Fact]
-    public async Task AlreadyVerifiedGuestCanRecoverTheCodeAfterTheTaxIsPaidWithoutAnotherComparison()
+    public async Task AlreadyVerifiedGuestSeesTheTaxHoldClearWithoutAnotherComparisonOrEarlyCode()
     {
         await using var world = await World.CreateAsync();
         var session = await world.ConsentedStayAsync();
@@ -147,7 +147,7 @@ public class IdentityTwoSidedDocumentTests
         Assert.Equal("tourist_tax_due", stillHeld.LockCodeHeld);
         world.SetCodeHeld(false);
         var paid = await flow.SubmitSelfieAsync(session, ignoredPhoto, null, CancellationToken.None);
-        Assert.Equal(LockCode, paid.LockCode);
+        Assert.Null(paid.LockCode);
         Assert.Null(paid.LockCodeHeld);
         Assert.Equal(1, world.Pose.Calls);
         Assert.Equal(1, world.Agent.Calls);

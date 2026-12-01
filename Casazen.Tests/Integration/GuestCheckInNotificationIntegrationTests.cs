@@ -22,7 +22,7 @@ public class GuestCheckInNotificationIntegrationTests : IClassFixture<CasazenWeb
     [Fact]
     public async Task GuestSubmitsTheCheckIn_TheHostGetsOneEntryOfTheBell_ForThatBooking()
     {
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
         var (token, sessionId) = await IssueLinkAsync(seed.BookingId);
         using var guestClient = _factory.CreateClient();
 
@@ -57,7 +57,7 @@ public class GuestCheckInNotificationIntegrationTests : IClassFixture<CasazenWeb
     [Fact]
     public async Task GuestSubmitsDataTheFormRefuses_NothingIsQueuedForTheHost()
     {
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
         var (token, sessionId) = await IssueLinkAsync(seed.BookingId);
         using var guestClient = _factory.CreateClient();
 

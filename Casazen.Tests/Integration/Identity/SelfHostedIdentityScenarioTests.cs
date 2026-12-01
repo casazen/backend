@@ -39,7 +39,7 @@ public sealed class SelfHostedIdentityScenarioTests(CasazenWebApplicationFactory
 
         Assert.Equal(HttpStatusCode.OK, attempt.Status);
         await scenario.AssertApprovedAsync(stay, attempt);
-        Assert.Equal(SelfHostedIdentityScenario.LockCode, attempt.LockCode);
+        Assert.Null(attempt.LockCode);
         Assert.Empty(attempt.Guidance);
         var state = attempt.Body.GetProperty("state");
         Assert.Equal(IdentityVerificationSteps.Done, state.GetProperty("step").GetString());
@@ -55,7 +55,7 @@ public sealed class SelfHostedIdentityScenarioTests(CasazenWebApplicationFactory
         Assert.Equal(stay.OrgId, announced.OrgId);
         scenario.AccessCodes.Verify(
             codes => codes.ReleaseToGuestAsync(stay.BookingId, AccessCodeReleaseChannels.CheckInScreen, It.IsAny<CancellationToken>()),
-            Times.Once);
+            Times.Never);
         Assert.DoesNotContain(await scenario.DocumentImagesAsync(stay.BookingId), image => image.DeletedAt is null);
         Assert.Empty(await scenario.OpenTodosAsync(stay.BookingId));
         Assert.DoesNotContain(scenario.Push.Sent, push => push.Payload.Type == PushTypes.VerificationRequired);
@@ -690,7 +690,7 @@ internal static class SelfHostedIdentityScripts
         var person = Assert.Single(rows, item => item.Method == VerificationMethod.Operator);
         Assert.Equal((BiometricOutcome.Accept, stay.OwnerId), (person.Outcome, person.OperatorUserId));
         Assert.Single(await scenario.EventsAsync(stay.BookingId, DomainEventType.IdVerificationCompleted));
-        scenario.AccessCodes.Verify(codes => codes.ReleaseToGuestAsync(stay.BookingId, AccessCodeReleaseChannels.Operator, It.IsAny<CancellationToken>()), Times.Once);
+        scenario.AccessCodes.Verify(codes => codes.ReleaseToGuestAsync(stay.BookingId, AccessCodeReleaseChannels.Operator, It.IsAny<CancellationToken>()), Times.Never);
 
         var decided = Assert.Single(await SelfHostedIdentityScenario.PilotRowsAsync(owner));
         Assert.Equal(("approve", "approve", "420"), (decided["shadow_outcome"], decided["human_outcome"], decided["review_seconds"]));
@@ -734,7 +734,7 @@ internal static class SelfHostedIdentityScripts
         {
             Assert.Equal(HttpStatusCode.OK, answer.Status);
             Assert.Equal(IdentityVerificationGuestResults.Ok, answer.Result);
-            Assert.Equal(SelfHostedIdentityScenario.LockCode, answer.LockCode);
+            Assert.Null(answer.LockCode);
         });
         Assert.Equal(answers[0].Body.GetRawText(), answers[1].Body.GetRawText());
         var row = Assert.Single(await scenario.LogRowsAsync(stay.BookingId));

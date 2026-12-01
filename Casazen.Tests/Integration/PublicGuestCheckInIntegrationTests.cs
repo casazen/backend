@@ -112,7 +112,7 @@ public class PublicGuestCheckInIntegrationTests : IClassFixture<CasazenWebApplic
     public async Task GetContext_AfterCompletion_ReturnsOnlyCompletedStatusWithoutPii()
     {
         Assert.True(_factory.UsesPostgreSql);
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
         var token = await CreateSessionAsync(seed.BookingId);
         var client = _factory.CreateClient();
         _ = await client.GetAsync($"/api/public/checkin/{token}");
@@ -375,7 +375,7 @@ public class PublicGuestCheckInIntegrationTests : IClassFixture<CasazenWebApplic
     private async Task<(string Token, Guid SessionId, Guid GuestId)> SeedSessionAsync(
         BookingStatus bookingStatus = BookingStatus.Confirmed)
     {
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();

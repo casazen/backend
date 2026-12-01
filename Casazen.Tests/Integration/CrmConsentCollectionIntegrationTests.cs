@@ -203,7 +203,7 @@ public class CrmConsentCollectionIntegrationTests : IClassFixture<ConsentCollect
     [Fact]
     public async Task CheckIn_MinorBooker_CreatesNoMarketingContact_Test()
     {
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
         var token = await CreateCheckInSessionAsync(seed.BookingId);
         using var client = _factory.CreateClient();
 
@@ -221,7 +221,7 @@ public class CrmConsentCollectionIntegrationTests : IClassFixture<ConsentCollect
     [Fact]
     public async Task CheckIn_AdultBooker_EmailChannel_MakesTheConsentContactAndQueuesItsConfirmation_Test()
     {
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
         var token = await CreateCheckInSessionAsync(seed.BookingId);
         using var client = _factory.CreateClient();
 
