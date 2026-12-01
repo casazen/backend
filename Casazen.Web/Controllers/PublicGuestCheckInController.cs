@@ -281,7 +281,7 @@ public class PublicGuestCheckInController(
         // Alloggiati Web (art. 109 TULPS): scheduled for the arrival day in Europe/Rome, not now (the portal accepts
         // only today or yesterday as arrival date). Idempotent with the host check-in. The session stays Completo:
         // it becomes AlloggiatiInviato only with a real receipt.
-        if (result.BookingId.HasValue)
+        if (result.BookingId.HasValue && !result.GroupLeaderOnly)
         {
             try
             {

@@ -164,6 +164,7 @@ public static class CheckInValidationKeys
 
 public class GuestCheckInSubmitResult
 {
+    public bool GroupLeaderOnly { get; init; }
     public bool Success { get; set; }
     public bool Duplicate { get; set; }
     public Guid? SessionId { get; set; }

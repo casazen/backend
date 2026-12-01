@@ -375,7 +375,11 @@ public class GuestCheckInService(
         var (consentErrors, marketingEmail) = ValidateMarketingConsent(request, marketingVersion);
 
         // Every guest: kinds and order, document only for single guests and heads, shape of the codes.
-        var guestErrors = (await _stayGuests.ValidateAsync(request.Guests)).ToList();
+        var groupLeaderOnly = session.Booking.NumberOfGuests > 1 && request.Guests.Count == 1
+            && string.Equals(request.Guests[0].Type?.Trim(), nameof(StayGuestType.HeadOfGroup), StringComparison.OrdinalIgnoreCase);
+        var guestErrors = (await _stayGuests.ValidateAsync(request.Guests))
+            .Where(error => !groupLeaderOnly || error.MessageKey != CheckInValidationKeys.HeadWithoutMembers)
+            .ToList();
         if (request.PrivacyNoticeAcknowledged == false)
             guestErrors.Add(new(null, nameof(request.PrivacyNoticeAcknowledged), "CheckInPrivacyAcknowledgementRequired"));
         if (IdentityVerificationFlowService.VerifiedNumberMismatch(session, request.Guests) is { } mismatch)
@@ -386,7 +390,7 @@ public class GuestCheckInService(
         if (guestErrors.Count == 0)
         {
             var roster = await _stayGuests.GetForBookingAsync(session.Booking);
-            foreach (var booked in roster.Where(row => row.Position < capacity))
+            foreach (var booked in roster.Where(row => row.Position < (groupLeaderOnly ? 1 : capacity)))
             {
                 var entry = request.Guests.ElementAtOrDefault(booked.Position);
                 if ((!string.IsNullOrWhiteSpace(booked.FirstName) && !CheckInGuestMatch.SameName(booked.FirstName, entry?.FirstName)) ||
@@ -462,6 +466,7 @@ public class GuestCheckInService(
             SessionId = session.Id,
             BookingId = session.BookingId,
             GuestId = guest.Id,
+            GroupLeaderOnly = groupLeaderOnly,
         };
     }
 

@@ -90,7 +90,10 @@ public class StayGuestService(
 
         // The tourist tax exemption is the host's decision (NF-46): any other author keeps the one of each row and is never read for it.
         var hostAuthor = author.Source == StayGuestDataSource.Host;
-        var (candidates, errors) = await BuildAsync(guests, hostAuthor, cancellationToken);
+        var groupLeaderOnly = author.Source == StayGuestDataSource.GuestPortal
+            && booking.NumberOfGuests > 1 && guests.Count == 1
+            && string.Equals(guests[0].Type?.Trim(), nameof(StayGuestType.HeadOfGroup), StringComparison.OrdinalIgnoreCase);
+        var (candidates, errors) = await BuildAsync(guests, hostAuthor, cancellationToken, groupLeaderOnly);
         if (errors.Count > 0)
             return new StayGuestSaveResult([], errors);
 
@@ -125,7 +128,8 @@ public class StayGuestService(
             saved.Add(row);
         }
 
-        db.StayGuests.RemoveRange(existing.Where(s => s.Position >= candidates.Count));
+        if (!groupLeaderOnly)
+            db.StayGuests.RemoveRange(existing.Where(s => s.Position >= candidates.Count));
 
         // E20/F01/US01/T01: the guests were saved. The event goes into the outbox in the same save as the rows (ids and a word, never a guest's data), so
         // an org that lets CasaZen write the guests to the channel manager on their own is told, and a failed save leaves no event. The org is the
@@ -149,7 +153,8 @@ public class StayGuestService(
     private async Task<(List<StayGuest> Candidates, List<StayGuestFieldError> Errors)> BuildAsync(
         IReadOnlyList<StayGuestInput> guests,
         bool readTaxExemption,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool allowGroupLeaderOnly = false)
     {
         var errors = new List<StayGuestFieldError>();
         if (guests.Count is 0 or > AlloggiatiRecordRules.MaxStayGuests)
@@ -176,7 +181,7 @@ public class StayGuestService(
             candidates.Add(candidate);
         }
 
-        if (types.Count == guests.Count)
+        if (types.Count == guests.Count && !allowGroupLeaderOnly)
         {
             foreach (var error in AlloggiatiRecordRules.CompositionErrors(types))
             {

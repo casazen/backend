@@ -216,6 +216,35 @@ public class GuestCheckInServiceTests
     }
 
     [Fact]
+    public async Task Submit_GroupLeaderOnly_PreservesTheCompanionsAlreadyOnFile()
+    {
+        await using var seed = await SeedAsync();
+        var booking = (await seed.Db.Bookings.FindAsync(seed.BookingId))!;
+        booking.NumberOfGuests = 2;
+        seed.Db.StayGuests.Add(new StayGuest
+        {
+            BookingId = booking.Id,
+            OrgId = booking.OrgId,
+            Position = 1,
+            Type = StayGuestType.GroupMember,
+            FirstName = "Anna",
+            LastName = "Verdi",
+        });
+        await seed.Db.SaveChangesAsync();
+
+        var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var token = await service.CreateSessionAsync(seed.BookingId, seed.OrgId);
+        var result = await service.SubmitAsync(token, BuildValidSubmitRequest(type: "HeadOfGroup"));
+
+        Assert.True(result.Success);
+        Assert.True(result.GroupLeaderOnly);
+        var stored = await seed.Db.StayGuests.OrderBy(row => row.Position).ToListAsync();
+        Assert.Collection(stored,
+            leader => Assert.Equal(StayGuestType.HeadOfGroup, leader.Type),
+            member => Assert.Equal("Anna", member.FirstName));
+    }
+
+    [Fact]
     public async Task Submit_ValidDataWithConsent_ReturnsSuccess()
     {
         await using var seed = await SeedAsync();
