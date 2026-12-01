@@ -136,11 +136,7 @@ public class StayGuestService(
         ArgumentNullException.ThrowIfNull(author);
 
         var hostAuthor = author.Source == StayGuestDataSource.Host;
-        var rules = await RulesOfAsync(booking);
-        var groupLeaderOnly = author.Source == StayGuestDataSource.GuestPortal && !rules.InTicino
-            && booking.NumberOfGuests > 1 && guests.Count == 1
-            && string.Equals(guests[0].Type?.Trim(), nameof(StayGuestType.HeadOfGroup), StringComparison.OrdinalIgnoreCase);
-        var (candidates, errors) = await BuildAsync(guests, hostAuthor, rules, cancellationToken, groupLeaderOnly);
+        var (candidates, errors) = await BuildAsync(guests, hostAuthor, await RulesOfAsync(booking), cancellationToken);
 
         var plate = VehiclePlates.Normalize(vehiclePlate);
         if (!VehiclePlates.IsValid(plate))
@@ -179,8 +175,7 @@ public class StayGuestService(
             saved.Add(row);
         }
 
-        if (!groupLeaderOnly)
-            db.StayGuests.RemoveRange(existing.Where(s => s.Position >= candidates.Count));
+        db.StayGuests.RemoveRange(existing.Where(s => s.Position >= candidates.Count));
 
         if (vehiclePlate is not null)
             await SetVehiclePlateAsync(booking, plate, now, cancellationToken);
@@ -235,8 +230,7 @@ public class StayGuestService(
         IReadOnlyList<StayGuestInput> guests,
         bool readTaxExemption,
         GuestRules rules,
-        CancellationToken cancellationToken,
-        bool allowGroupLeaderOnly = false)
+        CancellationToken cancellationToken)
     {
         var errors = new List<StayGuestFieldError>();
         if (guests.Count is 0 or > AlloggiatiRecordRules.MaxStayGuests)
@@ -274,7 +268,7 @@ public class StayGuestService(
             candidates.Add(candidate);
         }
 
-        if (types.Count == guests.Count && !allowGroupLeaderOnly)
+        if (types.Count == guests.Count)
         {
             foreach (var error in AlloggiatiRecordRules.CompositionErrors(types))
             {
