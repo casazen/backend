@@ -74,14 +74,16 @@ public sealed class AccountantPackageService(
         var t = new PackageTexts(documentTexts, PackageTexts.PackageLanguage);
         var plan = new Plan();
 
-        // A period with more documents than the cap allows is refused before the documents are read: each is at least one file.
         var guestCount = access.Includes(AccountantPackageFolders.GuestDocuments)
             ? await AccountantPackageFacts.IssuedDocuments(db, scope, period, FiscalDocumentPurpose.GuestStay).CountAsync(cancellationToken)
             : 0;
         var ownerCount = ownerAccounting && access.Includes(AccountantPackageFolders.OwnerInvoices)
             ? await AccountantPackageFacts.IssuedDocuments(db, scope, period, FiscalDocumentPurpose.OwnerInvoice).CountAsync(cancellationToken)
             : 0;
-        CheckCaps(guestCount + ownerCount, limits);
+        var selfBilledCount = ownerAccounting && access.Includes(AccountantPackageFolders.OwnerInvoices)
+            ? await AccountantPackageFacts.IssuedSelfBilledWithFiles(db, scope, period).CountAsync(cancellationToken)
+            : 0;
+        CheckCaps(guestCount + ownerCount + selfBilledCount, limits);
 
         var fallback = await AccountantPackageFacts.CurrentIssuerAsync(db, scope.OrgId, cancellationToken);
         var current = AccountantPackageFacts.IssuerOf(fallback);
@@ -89,14 +91,26 @@ public sealed class AccountantPackageService(
         var ownerInvoices = ownerAccounting
             ? await AccountantPackageFacts.ReadAsync(db, scope, period, FiscalDocumentPurpose.OwnerInvoice, cancellationToken)
             : [];
+        var selfBilled = ownerAccounting
+            ? await AccountantPackageFacts.ReadAsync(db, scope, period, FiscalDocumentPurpose.SelfBilling, cancellationToken)
+            : [];
 
         // The VAT of an issuer is made of everything it issued: the invoices to the owners enter it as figures for each rate, with no name, for any caller that reaches the whole org
-        // (they belong to no property, so a restricted scope reads none, and the file says so). They are files of the package only with the owner accounting.
+        // (they belong to no property, so a restricted scope reads none, and the file says so). They are files of the package only with the owner accounting. The self-billed invoices (TD17)
+        // enter it too, but only with the owner accounting: a TD17 of an owner company is that owner's cost of its portal, so, like the portal commissions, a caller without the
+        // owner accounting finds none of it, not even as a figure, and the VAT file of an Italian issuer says so. A TD17 the SDI rejected is passed with the others: the VAT file lists it in a note and
+        // leaves it out of its figures (a rejected invoice counts as not issued).
         var vatOwnerInvoices = ownerAccounting
             ? ownerInvoices
             : scope.IsOrgWide ? await AccountantPackageFacts.ReadAsync(db, scope, period, FiscalDocumentPurpose.OwnerInvoice, cancellationToken) : [];
+        IReadOnlyList<PackageDocument> vatWholeOrg = selfBilled.Count == 0 ? vatOwnerInvoices : [.. vatOwnerInvoices, .. selfBilled];
 
-        var slugs = SlugsOf(IssuersOf(guestDocuments, vatOwnerInvoices, fallback, current));
+        // The portal commissions of the accounts the agency holds come from the owner ledger: the owner accounting only, read once for the Swiss VAT file and for the V2 table.
+        var portalLines = ownerAccounting && (access.Includes(AccountantPackageFolders.Vat) || access.Includes(AccountantPackageFolders.OwnerInvoices))
+            ? await AccountantPackageFacts.PortalCommissionLinesAsync(db, holders, scope.OrgId, period, cancellationToken)
+            : [];
+
+        var slugs = SlugsOf(IssuersOf(guestDocuments, vatWholeOrg, fallback, current));
         // The folders the access holds (every one for the screens, the ones the agency chose for the package it sends every month): a folder that is not one of them is neither read nor written. The documents of
         // the guests and the invoices to the owners are read for the VAT and the tourist tax whatever is chosen: only their own folders are left out.
         if (access.Includes(AccountantPackageFolders.GuestDocuments))
@@ -105,7 +119,12 @@ public sealed class AccountantPackageService(
         if (ownerAccounting)
         {
             if (access.Includes(AccountantPackageFolders.OwnerInvoices))
+            {
                 PlanOwnerInvoices(plan, ownerInvoices, current, period, t);
+                await PlanSelfBilledAsync(plan, scope.OrgId, selfBilled, fallback, slugs, period, t, cancellationToken);
+                await PlanUnusedNumbersAsync(plan, scope.OrgId, fallback, period, t, cancellationToken);
+                await PlanPortalCommissionsAsync(plan, scope.OrgId, portalLines, period, t, cancellationToken);
+            }
 
             if (access.Includes(AccountantPackageFolders.Statements))
                 await PlanStatementsAsync(plan, scope.OrgId, period, t, cancellationToken);
@@ -118,7 +137,7 @@ public sealed class AccountantPackageService(
             await PlanAgencySummaryAsync(plan, scope, access, period, t, cancellationToken);
 
         if (access.Includes(AccountantPackageFolders.Vat))
-            await PlanVatAsync(plan, scope, ownerAccounting, guestDocuments, vatOwnerInvoices, fallback, current, slugs, period, t, cancellationToken);
+            PlanVat(plan, scope, ownerAccounting, guestDocuments, vatWholeOrg, AccountantPackageFacts.BorneOf(portalLines), fallback, current, slugs, t);
 
         if (access.Includes(AccountantPackageFolders.TouristTax))
             await PlanTouristTaxAsync(plan, scope, period, guestDocuments, t, cancellationToken);
@@ -129,7 +148,6 @@ public sealed class AccountantPackageService(
         CheckCaps(plan.DocumentFiles.Count, limits);
         var omitted = ownerAccounting ? [] : AccountantPackageStructure.OwnerAccountingFolders;
 
-        // The folders left out by choice are named too, with their own reason (an owner accounting folder the caller may not read is already in `omitted`): the index never hides a folder that is not there.
         var notSelected = AccountantPackageFolderRules.Singles
             .Where(folder => !access.Includes(folder) && (ownerAccounting || !AccountantPackageFolderRules.IsOwnerAccounting(folder)))
             .Select(AccountantPackageFolderRules.FolderOf)
@@ -146,8 +164,6 @@ public sealed class AccountantPackageService(
             ownerAccounting);
         return new AccountantPackageResult(plan.Documents, written.Files, written.Bytes, omitted);
     }
-
-    // ---------------------------------------------------------------- what goes in the package
 
     private void PlanGuestDocuments(
         Plan plan,
@@ -181,14 +197,78 @@ public sealed class AccountantPackageService(
         plan.Documents += invoices.Count;
     }
 
-    /// <summary>The PDF of a document CasaZen issued and its XML when it has one: the ones the screens download. A document imported from another system has neither.</summary>
+    /// <summary>
+    /// The self-billed invoices (TD17) issued in the period (owner accounting, the whole org: a TD17 spans the properties of its holder): a register for each issuer (the agency that holds the
+    /// portal account in V2, an owner company in V1), with the state of each document with the SDI, the VAT of each document for each rate and the totals, and the PDF and the XML of each
+    /// document, in <see cref="AccountantPackageStructure.SelfBilledFolder"/>. A TD17 the SDI rejected is listed in the register with its state and is counted nowhere else: no total by rate, no PDF
+    /// and no XML (a rejected invoice counts as not issued, ⚖ the choice of the PO and the accountant). A period with no TD17 adds nothing: the package is the one it always was.
+    /// </summary>
+    private async Task PlanSelfBilledAsync(
+        Plan plan,
+        Guid orgId,
+        IReadOnlyList<PackageDocument> selfBilled,
+        FiscalIssuerSnapshot fallback,
+        IReadOnlyDictionary<string, string> slugs,
+        AccountantPackagePeriod period,
+        PackageTexts t,
+        CancellationToken cancellationToken)
+    {
+        if (selfBilled.Count == 0)
+            return;
+
+        var folder = AccountantPackageStructure.SelfBilledFolder;
+        var suppliers = await AccountantPackageFacts.SelfBilledSuppliersAsync(db, orgId, [.. selfBilled.Select(d => d.Id)], cancellationToken);
+        foreach (var group in selfBilled.GroupBy(d => AccountantPackageFacts.IssuerOf(d.IssuerSnapshot, fallback).Key).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            var issuer = AccountantPackageFacts.IssuerOf(group.First().IssuerSnapshot, fallback);
+            plan.AddTables(folder, "registro-" + slugs[group.Key], AccountantPackageDocuments.SelfBilledRegister([.. group], suppliers, issuer, period, t));
+        }
+
+        // A TD17 the SDI rejected counts as not issued: its row is in the register with its state, and it has no PDF and no XML (⚖ the choice of the PO and the accountant).
+        var withFiles = selfBilled.Where(d => !d.IsRejectedSelfBilled).ToList();
+        foreach (var document in withFiles)
+            PlanDocumentFiles(plan, folder, document, t);
+
+        plan.Documents += withFiles.Count;
+    }
+
+    /// <summary>
+    /// The register of the <b>unused numbers</b> of the self-billed invoices (TD17, FIX/BE-TD17-JOB-EXIT): the numbers of the replacement drafts closed as «non più dovuta» in the period (the day of the closing), with the
+    /// reason, the SDI outcome of the rejected original and the user, in <see cref="AccountantPackageStructure.SelfBilledFolder"/> (owner accounting, the whole org, like the register of the TD17). The number stays
+    /// reserved and is never given again: the table documents the gap in the series. A period with none adds nothing: the package is the one it always was, byte for byte.
+    /// </summary>
+    private async Task PlanUnusedNumbersAsync(Plan plan, Guid orgId, FiscalIssuerSnapshot fallback, AccountantPackagePeriod period, PackageTexts t, CancellationToken cancellationToken)
+    {
+        var rows = await AccountantPackageFacts.UnusedNumbersAsync(db, orgId, period, cancellationToken);
+        if (rows.Count == 0)
+            return;
+
+        var names = await AccountantPackageFacts.UserNamesAsync(db, [.. rows.Where(r => r.ClosedByUserId != null).Select(r => r.ClosedByUserId!).Distinct(StringComparer.Ordinal)], cancellationToken);
+        plan.AddTables(
+            AccountantPackageStructure.SelfBilledFolder,
+            AccountantPackageStructure.UnusedNumbersFile,
+            AccountantPackageDocuments.UnusedNumbers(rows, names, fallback, period, t));
+    }
+
+    private async Task PlanPortalCommissionsAsync(
+        Plan plan, Guid orgId, IReadOnlyList<PortalCommissionLine> lines, AccountantPackagePeriod period, PackageTexts t, CancellationToken cancellationToken)
+    {
+        var rows = AccountantPackageFacts.PortalCommissionRowsOf(lines);
+        if (rows.Count == 0)
+            return;
+
+        var names = await AccountantPackageFacts.OwnerNamesAsync(db, orgId, [.. rows.Select(r => r.OwnerId).Distinct()], cancellationToken);
+        var named = rows.Select(r => r with { OwnerName = names.GetValueOrDefault(r.OwnerId) }).ToList();
+        plan.AddTables(AccountantPackageStructure.OwnerInvoicesFolder, AccountantPackageStructure.PortalCommissionsFile, AccountantPackageDocuments.PortalCommissions(named, period, t));
+    }
+
     private void PlanDocumentFiles(Plan plan, string folder, PackageDocument document, PackageTexts t)
     {
         if (document.Source != FiscalDocumentSource.CasaZen)
             return;
 
         var stem = $"{DocumentArchiveExport.Date(document.IssueDate)}-{DocumentArchiveExport.Sanitize(document.Number ?? document.Id.ToString("N"))}";
-        var label = $"{AccountantPackageDocuments.KindLabel(document.Kind, t)} {document.Number}".Trim();
+        var label = $"{AccountantPackageDocuments.KindLabel(document, t)} {document.Number}".Trim();
         var id = document.Id;
         plan.AddDocumentFile(
             folder,
@@ -207,7 +287,6 @@ public sealed class AccountantPackageService(
         }
     }
 
-    /// <summary>The published statements of the months of the period: the list, and the PDF and the CSV of each (the latest published version of each owner and month).</summary>
     private async Task PlanStatementsAsync(Plan plan, Guid orgId, AccountantPackagePeriod period, PackageTexts t, CancellationToken cancellationToken)
     {
         var fromKey = (period.From.Year * 100) + period.From.Month;
@@ -325,7 +404,6 @@ public sealed class AccountantPackageService(
 
         plan.Documents += f24.Count;
 
-        // The Certificazione Unica is a year's data: a month has the file with its header only.
         var cuYear = period.From.Year;
         var cuRows = new List<PackageCuRow>();
         if (period.Kind == AccountantPackagePeriodKind.Year)
@@ -357,26 +435,23 @@ public sealed class AccountantPackageService(
     }
 
     /// <summary>
-    /// The VAT tables of every issuer of the period: the documents of the guests and the invoices to the owners (as figures for each rate, for a caller that reaches the whole org) and,
-    /// with the owner accounting, the portal commissions of the agency (for information). What the caller cannot read is said in the file (<see cref="VatCoverage"/>).
+    /// The VAT tables of every issuer of the period: the documents of the guests, the invoices to the owners (as figures for each rate, for a caller that reaches the whole org) and, with the owner
+    /// accounting, the self-billed invoices (TD17, <paramref name="owner"/> holds them with the invoices to the owners) and the portal commissions of the agency (for information,
+    /// <paramref name="portalCommissions"/>, read from the owner ledger). What the caller cannot read is said in the file (<see cref="VatCoverage"/>).
     /// </summary>
-    private async Task PlanVatAsync(
+    private static void PlanVat(
         Plan plan,
         HostScope scope,
         bool ownerAccounting,
         IReadOnlyList<PackageDocument> guest,
         IReadOnlyList<PackageDocument> owner,
+        IReadOnlyList<AgencyPortalCommissionBorneRow> portalCommissions,
         FiscalIssuerSnapshot fallback,
         AgencyIssuer current,
         IReadOnlyDictionary<string, string> slugs,
-        AccountantPackagePeriod period,
-        PackageTexts t,
-        CancellationToken cancellationToken)
+        PackageTexts t)
     {
-        var portalCommissions = ownerAccounting
-            ? await AccountantPackageFacts.PortalCommissionsBorneAsync(db, holders, scope.OrgId, period, cancellationToken)
-            : [];
-        var coverage = new VatCoverage(OwnerInvoices: scope.IsOrgWide, PortalCommissions: ownerAccounting);
+        var coverage = new VatCoverage(OwnerInvoices: scope.IsOrgWide, PortalCommissions: ownerAccounting, SelfBilled: ownerAccounting);
         foreach (var issuer in IssuersOf(guest, owner, fallback, current))
         {
             var mine = guest.Concat(owner).Where(d => AccountantPackageFacts.IssuerOf(d.IssuerSnapshot, fallback).Key == issuer.Key).ToList();
@@ -420,9 +495,6 @@ public sealed class AccountantPackageService(
         plan.AddGenerated($"{folder}/costi-dei-canali.xlsx", $"{costsTable.Title} (Excel)", ChannelCostsReportDocuments.Xlsx(costs), RowsOf([costsTable]));
     }
 
-    // ---------------------------------------------------------------- the ZIP
-
-    /// <summary>Writes the generated files, then each file of a document (rendered when its turn comes), then <c>indice.csv</c>, to <paramref name="destination"/>.</summary>
     internal static async Task<(int Files, long Bytes)> WriteAsync(
         Plan plan, AccountantPackagePeriod period, IReadOnlyList<string> omitted, IReadOnlyList<string> notSelected, PackageTexts t, Stream destination, CancellationToken cancellationToken)
     {
@@ -468,9 +540,6 @@ public sealed class AccountantPackageService(
         await target.WriteAsync(content, cancellationToken);
     }
 
-    // ---------------------------------------------------------------- the caps, the issuers, the names
-
-    /// <summary>422 <c>accountant_package_too_large</c> when <paramref name="files"/> files of documents (each counted at <see cref="EstimatedFileBytes"/>) are more than the caps of the archive allow.</summary>
     internal static void CheckCaps(int files, DocumentArchiveOptions limits)
     {
         if (files <= limits.MaxExportFiles && files * EstimatedFileBytes <= limits.MaxExportBytes)
@@ -493,7 +562,6 @@ public sealed class AccountantPackageService(
         };
     }
 
-    /// <summary>The issuers of the period, by key, and always the issuer of the org today (so the structure is the same for an empty period).</summary>
     internal static IReadOnlyList<AgencyIssuer> IssuersOf(
         IReadOnlyList<PackageDocument> guest, IReadOnlyList<PackageDocument> owner, FiscalIssuerSnapshot fallback, AgencyIssuer current) =>
         guest.Concat(owner)
@@ -524,18 +592,14 @@ public sealed class AccountantPackageService(
 
     internal static int RowsOf(IReadOnlyList<ReportTable> tables) => tables.Sum(table => table.Rows.Count);
 
-    /// <summary>The owners of the annual dataset as it was stored (a payload that cannot be read is a damaged dataset: it fails the build, never an empty file).</summary>
     private static IReadOnlyList<CuOwner> ReadCu(string payload) => JsonSerializer.Deserialize<List<CuOwner>>(payload, Web) ?? [];
 
     private sealed record CuOwner(Guid OwnerId, decimal GrossBase, decimal Withheld, int Evidence);
 
-    /// <summary>A file the package holds that was made in memory (a table as CSV or Excel, a PDF), and its rows when it is a table.</summary>
     internal sealed record GeneratedFile(string Path, string Description, byte[] Content, int? Rows);
 
-    /// <summary>A file of a document, made when its turn comes (a PDF is rendered, an XML is read): at most one is in memory at a time.</summary>
     internal sealed record DocumentFile(string Path, string Description, Func<CancellationToken, Task<byte[]>> Load);
 
-    /// <summary>What the package will hold, in the order it is written; the names are taken once, so no two files share a path.</summary>
     internal sealed class Plan
     {
         private readonly HashSet<string> _paths = new(StringComparer.OrdinalIgnoreCase);
@@ -547,7 +611,6 @@ public sealed class AccountantPackageService(
         /// <summary>The fiscal documents, the statements and the F24 the package holds (a PDF with its XML counts once).</summary>
         public int Documents { get; set; }
 
-        /// <summary>A table (or several, one under the other) as a CSV and as an Excel file with the same rows.</summary>
         public void AddTables(string folder, string name, IReadOnlyList<ReportTable> tables)
         {
             var rows = RowsOf(tables);

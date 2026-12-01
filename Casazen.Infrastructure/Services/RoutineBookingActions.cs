@@ -12,7 +12,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Infrastructure.Services;
 
-/// <summary>Booking actions delegated by the routine engine after its event and consent checks.</summary>
 public sealed class RoutineBookingActions(
     AppDbContext db,
     IMessageReplyService messages,
@@ -20,7 +19,8 @@ public sealed class RoutineBookingActions(
     IAccessCodeService accessCodes,
     IEmailQueue email,
     IBackgroundJobClient jobs,
-    TimeProvider clock)
+    TimeProvider clock,
+    IGuestEmailBrandingProvider? emailBranding = null)
 {
     public async Task<RoutineActionResult> ExecuteAsync(
         Guid orgId, Guid executionId, int index, RoutineAction action,
@@ -94,8 +94,9 @@ public sealed class RoutineBookingActions(
         if (code is null)
             return "routine_access_code_unavailable";
 
+        var branding = await emailBranding.ForOrgOrNullAsync(orgId, ct);
         var content = EmailTemplates.GuestAccessCode(EmailTemplates.GuestAccessCodeCulture(null),
-            $"{booking.FirstName} {booking.LastName}".Trim(), booking.Name, booking.CheckInDate, code);
+            $"{booking.FirstName} {booking.LastName}".Trim(), booking.Name, booking.CheckInDate, code, branding);
         return email.Enqueue(booking.Email, content, EmailTemplates.Names.GuestAccessCode) ? null : "routine_email_queue_failed";
     }
 

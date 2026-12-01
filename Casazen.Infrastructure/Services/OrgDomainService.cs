@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -15,7 +16,12 @@ namespace Casazen.Infrastructure.Services;
 /// Owner-facing domain get/set/verify façade (#298 / US-024). IDOR (route <c>orgId</c> vs. caller
 /// org) is enforced by <c>OrgDomainController</c>; this service enforces business rules: the
 /// entitlement gate on <c>CustomDomain</c>, token generation, uniqueness, and clearing stale
-/// custom-domain state when the owner switches away from it.
+/// custom-domain state when the owner switches away from it. Since E40/F01/US01 it also saves the
+/// surfaces of the agency's own domain and reports them (with <c>WhiteLabelHost</c> on) through
+/// <see cref="HostSurfaceRules"/>. Without <paramref name="featureFlags"/> (a test) every flag is off.
+/// Since E40/F01/US02/T01 the state of the owner sign-in on the domain moves through <paramref name="ownerLogin"/>
+/// (<see cref="OwnerLoginHostSync"/>: the Auth0 registration, the queue of the platform administrators and the notices); without it (a test) the
+/// state is only saved.
 /// </summary>
 public partial class OrgDomainService(
     AppDbContext dbContext,
@@ -26,8 +32,12 @@ public partial class OrgDomainService(
     PublicSiteLinks publicSiteLinks,
     PublicOrgSiteUrls siteUrls,
     IVercelDomainsClient vercelClient,
-    TimeProvider timeProvider) : IOrgDomainService
+    TimeProvider timeProvider,
+    IFeatureFlags? featureFlags = null,
+    OwnerLoginHostSync? ownerLogin = null) : IOrgDomainService
 {
+    public const int OwnerLoginQueueMax = 500;
+
     private const string DefaultDomainRequiredMessage = "OrgDomainRequired";
     private const string SubdomainRequiredMessage = "OrgSubdomainRequired";
     private const string InvalidCustomDomainMessage = "OrgDomainInvalid";
@@ -89,16 +99,20 @@ public partial class OrgDomainService(
                     org.Subdomain = null;
                     if (domainChanged || string.IsNullOrEmpty(org.DomainVerificationToken))
                     {
-                        // A new domain starts from nothing: its own ownership token, no state of the previous one.
                         org.DomainVerificationStatus = DomainVerificationStatus.Pending;
                         org.DomainVerificationToken = GenerateVerificationToken();
                         ResetDomainCheck(org);
+
+                        // The registration of the owner sign-in belongs to ONE domain: the previous one is forgotten (NotRequested, ResetDomainCheck). The agency's choice to
+                        // serve the owner portal on its domain stays, so the new domain asks for its registration at once, as saving the choice does (SetSurfacesAsync): left
+                        // in NotRequested nothing would ever move it to Pending, and the new domain would never reach the queue of the registrations.
+                        if (org.OwnerPortalOnOwnDomain)
+                            org.OwnerLoginHostState = OwnerLoginHostState.Pending;
+
                         org.DomainConfiguredAt = now;
                     }
                     else if (org.DomainVerificationStatus != DomainVerificationStatus.Verified)
                     {
-                        // The same domain saved again while it is not live keeps the records the host already created
-                        // (the token stays) and restarts the periodic checks, which stop some days after the first save.
                         org.DomainConfiguredAt = now;
                     }
                     break;
@@ -106,7 +120,6 @@ public partial class OrgDomainService(
 
             case PublicHostMode.CasazenSubdomain:
                 {
-                    // D3: no default base domain; without PublicHost:BaseDomain there is no subdomain to publish on.
                     if (options.Value.NormalizedBaseDomain is null)
                         return new SetOrgDomainResult(SetOrgDomainOutcome.SubdomainsNotConfigured, null);
 
@@ -148,7 +161,6 @@ public partial class OrgDomainService(
 
         org.UpdatedAt = now;
 
-        // A domain that was on the Vercel project and is no longer this org's custom domain leaves the project (BK-17).
         if (previousOnVercel
             && previousCustomDomain is not null
             && !publicSiteLinks.IsPublicSiteHost(previousCustomDomain)
@@ -191,13 +203,148 @@ public partial class OrgDomainService(
             string.IsNullOrEmpty(org.DomainVerificationToken))
             return new VerifyOrgDomainResult(VerifyOrgDomainOutcome.NotConfigured, null);
 
-        // The effective tier, not the stored one (A3-07): a domain of an org that no longer pays for Pro is not served.
         if (!await entitlementService.CanUseCustomDomainAsync(orgId, cancellationToken))
             return new VerifyOrgDomainResult(VerifyOrgDomainOutcome.PlanRequired, null);
 
-        // Verified, demoted or unchanged, the check itself drops the cached answers of the host (BK-17).
         var result = await domainVerificationService.VerifyAsync(org, cancellationToken);
         return new VerifyOrgDomainResult(VerifyOrgDomainOutcome.Success, result);
+    }
+
+    public async Task<SetOrgDomainSurfacesResult> SetSurfacesAsync(
+        Guid orgId,
+        OrgDomainSurfaceSettings settings,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var org = await dbContext.Orgs.FirstOrDefaultAsync(o => o.Id == orgId, cancellationToken);
+        if (org is null)
+            return new SetOrgDomainSurfacesResult(SetOrgDomainSurfacesOutcome.NotFound, null);
+
+        var canUseCustomDomain = await entitlementService.CanUseCustomDomainAsync(orgId, cancellationToken);
+        if (!canUseCustomDomain)
+            return new SetOrgDomainSurfacesResult(SetOrgDomainSurfacesOutcome.PlanRequired, null);
+
+        if (org.PublicHostMode != PublicHostMode.CustomDomain || string.IsNullOrEmpty(org.CustomDomain))
+            return new SetOrgDomainSurfacesResult(SetOrgDomainSurfacesOutcome.NotConfigured, null);
+
+        var ownerLoginBefore = org.OwnerLoginHostState;
+        org.GuestAreaOnOwnDomain = settings.GuestAreaOnOwnDomain;
+        org.OwnerPortalOnOwnDomain = settings.OwnerPortalOnOwnDomain;
+        org.UseOwnDomainForLinks = settings.UseOwnDomainForLinks;
+        // The owner portal on the domain asks for the Auth0 registration of the domain (done by the sync, or by CasaZen by hand); a state
+        // already reached is kept: turning the portal off does not unregister the domain, and a failure keeps its retry.
+        if (settings.OwnerPortalOnOwnDomain && org.OwnerLoginHostState == OwnerLoginHostState.NotRequested)
+            org.OwnerLoginHostState = OwnerLoginHostState.Pending;
+        org.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (settings.OwnerPortalOnOwnDomain && ownerLogin is not null)
+            await ownerLogin.OwnerPortalSavedOnAsync(org, ownerLoginBefore, cancellationToken);
+
+        publicHostResolver.InvalidateCacheForHost(org.CustomDomain);
+
+        return new SetOrgDomainSurfacesResult(SetOrgDomainSurfacesOutcome.Success, BuildConfig(org, canUseCustomDomain));
+    }
+
+    public async Task<SetOrgDomainTrackingResult> SetTrackingAsync(
+        Guid orgId,
+        string? gtmContainerId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!GtmContainerIds.TryNormalize(gtmContainerId, out var normalized))
+            return new SetOrgDomainTrackingResult(SetOrgDomainTrackingOutcome.Invalid, null);
+
+        var org = await dbContext.Orgs.FirstOrDefaultAsync(o => o.Id == orgId, cancellationToken);
+        if (org is null)
+            return new SetOrgDomainTrackingResult(SetOrgDomainTrackingOutcome.NotFound, null);
+
+        org.GtmContainerId = normalized;
+        org.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        if (org.CustomDomain is not null)
+            publicHostResolver.InvalidateCacheForHost(org.CustomDomain);
+        if (SubdomainHost(org.Subdomain) is { } subdomainHost)
+            publicHostResolver.InvalidateCacheForHost(subdomainHost);
+
+        return new SetOrgDomainTrackingResult(SetOrgDomainTrackingOutcome.Success, new OrgDomainTracking(normalized));
+    }
+
+    public async Task<RetryOwnerLoginResult> RetryOwnerLoginAsync(Guid orgId, CancellationToken cancellationToken = default)
+    {
+        var org = await dbContext.Orgs.FirstOrDefaultAsync(o => o.Id == orgId, cancellationToken);
+        if (org is null)
+            return new RetryOwnerLoginResult(RetryOwnerLoginOutcome.NotFound, null);
+
+        // Only a verified domain is registered: Auth0 is never asked for a domain the org has not proved it controls. This comes first, as VerifyDomainAsync asks for a configured
+        // domain before the plan: an org with no custom domain answers 409 whatever its plan, never a 403, which is what the owner of an org must get from a POST with no body
+        // (OrgBillingAdminMembershipAccessTests).
+        if (org.PublicHostMode != PublicHostMode.CustomDomain
+            || string.IsNullOrEmpty(org.CustomDomain)
+            || org.DomainVerificationStatus != DomainVerificationStatus.Verified)
+        {
+            return new RetryOwnerLoginResult(RetryOwnerLoginOutcome.DomainNotVerified, null);
+        }
+
+        var canUseCustomDomain = await entitlementService.CanUseCustomDomainAsync(orgId, cancellationToken);
+        if (!canUseCustomDomain)
+            return new RetryOwnerLoginResult(RetryOwnerLoginOutcome.PlanRequired, null);
+
+        if (ownerLogin is not null)
+            await ownerLogin.RetryAsync(org, cancellationToken);
+
+        return new RetryOwnerLoginResult(RetryOwnerLoginOutcome.Success, BuildConfig(org, canUseCustomDomain));
+    }
+
+    public async Task<IReadOnlyList<OwnerLoginHostQueueItem>> ListOwnerLoginHostsAsync(
+        OwnerLoginHostState state,
+        CancellationToken cancellationToken = default)
+    {
+        return await dbContext.Orgs.AsNoTracking()
+            .Where(o => o.IsActive
+                        && o.PublicHostMode == PublicHostMode.CustomDomain
+                        && o.CustomDomain != null
+                        && o.OwnerLoginHostState == state)
+            .OrderBy(o => o.DisplayName)
+            .ThenBy(o => o.Id)
+            .Take(OwnerLoginQueueMax)
+            .Select(o => new OwnerLoginHostQueueItem(
+                o.Id,
+                o.DisplayName != string.Empty ? o.DisplayName : o.Name,
+                o.CustomDomain!,
+                o.OwnerLoginHostState,
+                o.DomainVerificationStatus == DomainVerificationStatus.Verified))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<SetOwnerLoginStateResult> SetOwnerLoginStateAsync(
+        Guid orgId,
+        OwnerLoginHostState state,
+        CancellationToken cancellationToken = default)
+    {
+        var org = await dbContext.Orgs.FirstOrDefaultAsync(o => o.Id == orgId, cancellationToken);
+        if (org is null)
+            return new SetOwnerLoginStateResult(SetOwnerLoginStateOutcome.NotFound, null);
+
+        if (state == OwnerLoginHostState.Ready && siteUrls.ServedMode(org) != PublicHostMode.CustomDomain)
+            return new SetOwnerLoginStateResult(SetOwnerLoginStateOutcome.DomainNotVerified, null);
+
+        if (ownerLogin is not null)
+        {
+            await ownerLogin.ApplyAsync(org, state, cancellationToken);
+        }
+        else if (org.OwnerLoginHostState != state)
+        {
+            org.OwnerLoginHostState = state;
+            org.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+            await dbContext.SaveChangesAsync(cancellationToken);
+            if (!string.IsNullOrEmpty(org.CustomDomain))
+                publicHostResolver.InvalidateCacheForHost(org.CustomDomain);
+        }
+
+        return new SetOwnerLoginStateResult(SetOwnerLoginStateOutcome.Success, org.OwnerLoginHostState);
     }
 
     private static void ClearCustomDomainFields(Org org)
@@ -209,7 +356,6 @@ public partial class OrgDomainService(
         org.DomainConfiguredAt = null;
     }
 
-    /// <summary>What a check found out belongs to one domain: a new domain starts from nothing (BK-17).</summary>
     private static void ResetDomainCheck(Org org)
     {
         org.DomainStatusDetail = null;
@@ -219,6 +365,7 @@ public partial class OrgDomainService(
         org.DomainCheckFailures = 0;
         org.DomainVercelTxtHost = null;
         org.DomainVercelTxtValue = null;
+        org.OwnerLoginHostState = OwnerLoginHostState.NotRequested;
     }
 
     private OrgDomainConfig BuildConfig(Org org, bool canUseCustomDomain)
@@ -235,8 +382,27 @@ public partial class OrgDomainService(
             canUseCustomDomain,
             dnsInstructions,
             publicUrls,
-            BuildStatus(org));
+            BuildStatus(org),
+            BuildSurfaces(org),
+            IsEnabled(FeatureFlags.SiteEmbed) ? new OrgDomainTracking(org.GtmContainerId) : null);
     }
+
+    private OrgDomainSurfaces? BuildSurfaces(Org org)
+    {
+        if (!IsEnabled(FeatureFlags.WhiteLabelHost))
+            return null;
+
+        var effective = HostSurfaceRules.Evaluate(org, siteUrls.ServedMode(org), whiteLabelHost: true, IsEnabled(FeatureFlags.SiteEmbed));
+        return new OrgDomainSurfaces(
+            org.GuestAreaOnOwnDomain,
+            org.OwnerPortalOnOwnDomain,
+            org.UseOwnDomainForLinks,
+            org.OwnerLoginHostState,
+            IsEnabled(FeatureFlags.Auth0HostSync),
+            effective);
+    }
+
+    private bool IsEnabled(string flag) => featureFlags?.IsEnabled(flag) ?? false;
 
     private DnsInstructions BuildDnsInstructions(Org org) => new(
         CnameHost: org.CustomDomain!,
@@ -248,7 +414,6 @@ public partial class OrgDomainService(
         VercelTxtHost: org.DomainVercelTxtHost,
         VercelTxtValue: org.DomainVercelTxtValue);
 
-    /// <summary>The honest state of the custom domain: why it waits, when it was last checked, whether the platform can activate it at all.</summary>
     private DomainStatusInfo BuildStatus(Org org)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -267,26 +432,22 @@ public partial class OrgDomainService(
 
     private PublicUrls BuildPublicUrls(Org org)
     {
-        // On App:PublicSiteBaseUrl (D3, no fallback domain); a relative path only when it is not configured
-        // (Development/Testing: elsewhere the startup fails).
         var path = $"/book/{Uri.EscapeDataString(org.Slug)}";
         var pathUrl = publicSiteLinks.TryPublicPage(path) ?? path;
         var subdomainHost = SubdomainHost(org.Subdomain);
         var subdomainUrl = subdomainHost is null ? null : $"https://{subdomainHost}";
-        // Only a domain that is served is a link: a pending one is not "your site" yet (BK-17, A3-25).
         var customDomainUrl = org.CustomDomain is not null && string.Equals(siteUrls.OwnHost(org), org.CustomDomain, StringComparison.Ordinal)
             ? $"https://{org.CustomDomain}"
             : null;
         return new PublicUrls(pathUrl, subdomainUrl, customDomainUrl);
     }
 
-    /// <summary>Host of an org subdomain, <c>null</c> without a label or without <c>PublicHost:BaseDomain</c>.</summary>
     private string? SubdomainHost(string? label) =>
         label is null || options.Value.NormalizedBaseDomain is not { } baseDomain ? null : $"{label}.{baseDomain}";
 
     private static string GenerateVerificationToken()
     {
-        var bytes = RandomNumberGenerator.GetBytes(16); // 128-bit
+        var bytes = RandomNumberGenerator.GetBytes(16);
         return Convert.ToBase64String(bytes)
             .TrimEnd('=')
             .Replace('+', '-')
@@ -298,12 +459,10 @@ public partial class OrgDomainService(
         normalized = string.Empty;
         var candidate = input.Trim().ToLowerInvariant();
 
-        // Strip an accidental scheme (e.g. pasted "https://www.example.it") and trailing slash/path.
         if (candidate.Contains("://"))
             candidate = candidate[(candidate.IndexOf("://", StringComparison.Ordinal) + 3)..];
         candidate = candidate.Split('/')[0];
 
-        // Strip a port suffix and a trailing dot.
         if (candidate.Contains(':'))
             candidate = candidate.Split(':')[0];
         candidate = candidate.TrimEnd('.');
@@ -337,7 +496,6 @@ public partial class OrgDomainService(
 
     private bool IsUnderPublicSiteHost(string candidate)
     {
-        // "foo.<public host>": checked one label at a time, so no host name has to be rebuilt from the configuration.
         var parent = candidate;
         while (parent.IndexOf('.') is var dot and > 0)
         {

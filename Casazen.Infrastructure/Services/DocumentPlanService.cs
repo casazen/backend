@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -78,7 +79,6 @@ public sealed class DocumentPlanService(AppDbContext db, IFiscalTaxRuleResolver 
         }
         else if (!ready || FiscalDocumentRules.IsSwiss(profile!.CountryCode))
         {
-            // The stay of an Italian property is issued with the Italian rules: a Swiss profile (made for ⚖ C1) does not issue it, the owner needs an Italian one.
             return new DocumentPlan(booking.Id, [], [signatoryOwnerId]);
         }
 
@@ -86,21 +86,21 @@ public sealed class DocumentPlanService(AppDbContext db, IFiscalTaxRuleResolver 
         var services = DocumentPlanRules.AgencyServiceLineTypes(organization.CleaningFeeTreatment);
         var stay = new PlannedDocument(profile!.Id, signatoryOwnerId, false, DocumentPlanRules.AllLineTypes.Except(services).ToList(), coOwners);
 
-        // The agency's own document only when it bills something: the cleaning of the booking as its service (the model has no extras of a booking yet).
         var cleaning = Math.Clamp(booking.CleaningFee, 0m, Math.Max(booking.BasePrice, 0m));
-        return services.Contains(FiscalLineType.Cleaning) && cleaning > 0m
+        var agencyBillsExtras = await db.GuestHostExtraOrders.AsNoTracking().AnyAsync(x =>
+            x.OrgId == booking.OrgId && x.BookingId == booking.Id &&
+            (x.Status == GuestHostExtraStatus.Paid || x.Status == GuestHostExtraStatus.Fulfilled), ct);
+        return agencyBillsExtras || (services.Contains(FiscalLineType.Cleaning) && cleaning > 0m)
             ? new DocumentPlan(booking.Id, [stay, new PlannedDocument(organization.Id, null, true, services, [])], [])
             : new DocumentPlan(booking.Id, [stay], []);
     }
 
-    /// <summary>The profile has everything an issue on <paramref name="day"/> needs (the regime code of the rule in force then when it has none of its own).</summary>
     private bool CanIssue(OrgFiscalIssuerProfile profile, DateOnly day)
     {
         var rule = taxRules.TryResolve(profile.CountryCode, profile.DocumentRegime, profile.StayVatTreatment, profile.CleaningFeeTreatment, day);
         return OwnerIssuerProfileRules.MissingFields(profile, rule?.FatturaPaRegimeCode).Count == 0;
     }
 
-    /// <summary>The co-owners as the document prints them: the legal name, else «First Last», with the share; the largest share first.</summary>
     private async Task<IReadOnlyList<PlannedCoOwner>> CoOwnersAsync(Guid orgId, IReadOnlyList<(Guid OwnerId, decimal Share)> shares, CancellationToken ct)
     {
         var ids = shares.Select(s => s.OwnerId).Distinct().ToList();

@@ -58,7 +58,6 @@ public sealed class MarketplaceActivationChangesController(
         if (await CallerAsync(cancellationToken) is not { } caller)
             return NoOrg();
 
-        // No body is a change that names nothing: 422, never a 400 that says nothing about the rule.
         NoStore();
         var outcome = await changes.UpdateSettingsAsync(
             caller.OrgId,
@@ -121,7 +120,6 @@ public sealed class MarketplaceActivationChangesController(
         if (await CallerAsync(cancellationToken) is not { } caller)
             return NoOrg();
 
-        // A request with no body has not said yes.
         NoStore();
         var outcome = await changes.DeactivateAsync(caller.OrgId, caller.Scope, id, request?.Confirmed == true, caller.UserId, cancellationToken);
         return Ok(MarketplaceActivationChangeDto.From(outcome));
@@ -156,18 +154,8 @@ public sealed class MarketplaceActivationChangesController(
         return Ok(MarketplaceActivationChangeDto.From(outcome));
     }
 
-    /// <summary>The caller's id, org and scope; <c>null</c> when it has no org or reaches nothing in it.</summary>
-    private async Task<Caller?> CallerAsync(CancellationToken cancellationToken)
-    {
-        if (User.GetUserId() is not { Length: > 0 } userId
-            || await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken) is not { } orgId
-            || await hostScopeResolver.ResolveHostScopeAsync(User, orgId, cancellationToken) is not { } scope)
-        {
-            return null;
-        }
-
-        return new Caller(userId, orgId, scope);
-    }
+    private Task<HostCaller?> CallerAsync(CancellationToken cancellationToken) =>
+        HostCallerResolver.CallerAsync(User, orgContextResolver, hostScopeResolver, cancellationToken);
 
     /// <summary><c>it</c> or <c>en</c>: the query when it names one, otherwise the language of the request.</summary>
     private static string LanguageOf(string? lang) =>
@@ -176,6 +164,4 @@ public sealed class MarketplaceActivationChangesController(
     private void NoStore() => Response.Headers.CacheControl = "private, no-store";
 
     private ObjectResult NoOrg() => this.ApiProblem(StatusCodes.Status403Forbidden, "no_org_context", "NoOrganizationContext");
-
-    private sealed record Caller(string UserId, Guid OrgId, HostScope Scope);
 }

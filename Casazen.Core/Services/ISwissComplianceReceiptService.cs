@@ -2,11 +2,6 @@ using Casazen.Core.Entities;
 
 namespace Casazen.Core.Services;
 
-/// <summary>
-/// Archive of the receipts of the Swiss compliance files (NF-15, ADR-016, AC-NF15-3): after the host submitted a police
-/// notification (<see cref="ITicinoNotificationService"/>) or an OTR report (<see cref="IOtrTaxService"/>) on the cantonal
-/// portal, it records the receipt the portal gave back.
-/// </summary>
 public interface ISwissComplianceReceiptService
 {
     /// <summary>
@@ -31,14 +26,11 @@ public interface ISwissComplianceReceiptService
         Stream receipt,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Records and retains the original receipt, including its download name and content type.</summary>
     Task<SwissComplianceReceipt> RecordAsync(Guid propertyId, SwissComplianceFileType type, DateTime reportDate,
         string reference, Stream receipt, string fileName, string contentType, CancellationToken cancellationToken = default);
 
-    /// <summary>Receipt metadata of one authorized property. Old hash-only receipts remain listed with HasFile=false.</summary>
     Task<SwissComplianceReceiptPage> ListAsync(Guid propertyId, int page = 1, int pageSize = 50, CancellationToken cancellationToken = default);
 
-    /// <summary>The original bytes of a receipt, through tenant-scoped private storage; never an object-store URL.</summary>
     Task<SwissComplianceReceiptFile> OpenFileAsync(Guid propertyId, Guid receiptId, CancellationToken cancellationToken = default);
 }
 
@@ -46,30 +38,48 @@ public sealed record SwissComplianceReceiptItem(SwissComplianceReceipt Receipt, 
 public sealed record SwissComplianceReceiptPage(IReadOnlyList<SwissComplianceReceiptItem> Items, int Page, int PageSize, int TotalCount, bool IsTicinoProperty);
 public sealed record SwissComplianceReceiptFile(Stream Content, string FileName, string ContentType);
 
-/// <summary>What a Swiss compliance receipt is about (ADR-016); stored in <see cref="SwissComplianceReceipt.Type"/>.</summary>
 public enum SwissComplianceFileType
 {
-    /// <summary>The Ticino police notification: the XML of one night.</summary>
     Police,
 
-    /// <summary>The OTR overnight report: the CSV of one period.</summary>
     Otr,
+
+    ParentalAuthorization,
+
+    GroupSheet,
 }
 
-/// <summary>The values of <see cref="SwissComplianceReceipt.Type"/> and the limits of a receipt.</summary>
 public static class SwissComplianceReceipts
 {
-    /// <summary>Largest receipt file accepted (a confirmation page or PDF of the portal is far smaller).</summary>
     public const long MaxFileBytes = 10 * 1024 * 1024;
 
-    /// <summary>Same limit as <see cref="SwissComplianceReceipt.Reference"/>.</summary>
     public const int MaxReferenceLength = 200;
 
-    /// <summary>The text stored in <see cref="SwissComplianceReceipt.Type"/>: <c>Police</c> or <c>OTR</c>.</summary>
+    public const int PoliceRetentionYears = 5;
+
     public static string StoredType(SwissComplianceFileType type) => type switch
     {
         SwissComplianceFileType.Police => "Police",
         SwissComplianceFileType.Otr => "OTR",
+        SwissComplianceFileType.ParentalAuthorization => "ParentalAuthorization",
+        SwissComplianceFileType.GroupSheet => "GroupSheet",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown Swiss compliance file type"),
     };
+
+    public static IReadOnlyList<string> RetainedFiveYears { get; } =
+    [
+        StoredType(SwissComplianceFileType.Police),
+        StoredType(SwissComplianceFileType.ParentalAuthorization),
+        StoredType(SwissComplianceFileType.GroupSheet),
+    ];
+
+    public static DateOnly RetentionCutoffDay(DateOnly today) => today.AddYears(-PoliceRetentionYears);
+
+    /// <summary>
+    /// True when a document of <paramref name="type"/> dated <paramref name="reportDay"/> is already past its retention on <paramref name="today"/>: the type is kept
+    /// five years and the date is before <see cref="RetentionCutoffDay"/>, so the daily job would delete it the night it is recorded. Such a document is refused at
+    /// the upload (a legal proof is never destroyed in silence); an OTR report is never past its retention.
+    /// </summary>
+    public static bool IsPastRetention(SwissComplianceFileType type, DateOnly reportDay, DateOnly today) =>
+        RetainedFiveYears.Contains(StoredType(type)) && reportDay < RetentionCutoffDay(today);
 }

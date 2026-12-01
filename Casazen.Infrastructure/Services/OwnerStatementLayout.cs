@@ -14,7 +14,8 @@ namespace Casazen.Infrastructure.Services;
 /// <remarks>
 /// <list type="bullet">
 /// <item><b>The parts, in this order:</b> «Soggiorni» (the gross of each stay without the tourist tax), «Commissioni dei canali» (labelled by who holds the portal
-/// account of the listing: <c>V1</c> the owner, <c>V2</c> the agency), «Ritenuta» (only when present), «Provvigione del PM» (with the number of the owner invoice
+/// account of the listing: <c>V1</c> the owner, <c>V2</c> the agency, which recharges the commission on its invoice or does not; a commission the agency bears is shown for
+/// information only, in no total, FIX/BE-V2-NO-RECHARGE), «Ritenuta» (only when present), «Provvigione del PM» (with the number of the owner invoice
 /// when one is linked, and the VAT that invoice adds on top of the commission and the recharges, a line of its own: <see cref="OwnerLedgerEntryType.AgencyVat"/>,
 /// which the version counts with the commission), «Riaddebiti e spese», «Rettifiche» (only when present) and «Netto» (the opening balance, the total of the period,
 /// the payments and the closing balance). The box «Tassa di soggiorno» follows, for information only: it is never added to or taken from the net.</item>
@@ -27,15 +28,12 @@ namespace Casazen.Infrastructure.Services;
 /// </remarks>
 public static class OwnerStatementLayout
 {
-    /// <summary>The figures of a Swiss statement: the it-CH culture with the apostrophe as the thousands separator and the point as the decimal one, pinned so every platform writes the same.</summary>
     private static readonly NumberFormatInfo SwissNumbers = CreateSwissNumbers();
 
     private static readonly NumberFormatInfo ItalianNumbers = CultureInfo.GetCultureInfo("it-IT").NumberFormat;
 
-    /// <summary>The parts of the statement in the order of the file.</summary>
     public static IReadOnlyList<OwnerStatementSection> Sections { get; } = Enum.GetValues<OwnerStatementSection>();
 
-    /// <summary>Every key of <c>SharedResources</c> the layout reads, so a test can check each exists in both languages.</summary>
     public static IReadOnlyList<string> TextKeys { get; } =
     [
         "StatementFileTitle", "StatementFileDocumentTitle", "StatementFileAgency", "StatementFileOwner", "StatementFilePeriod", "StatementFileVersion",
@@ -45,7 +43,8 @@ public static class OwnerStatementLayout
         "StatementFilePaymentsHeading", "StatementFileTouristTaxHeading", "StatementFileTouristTaxNote", "StatementFileTouristTaxNone",
         "StatementFileColProperty", "StatementFileColStay", "StatementFileColChannel", "StatementFileColShare", "StatementFileColDate",
         "StatementFileColDescription", "StatementFileColAmount", "StatementFileColAmountPlain", "StatementFileColGross", "StatementFileColItem", "StatementFileColSection",
-        "StatementFileChannelFeesOwner", "StatementFileChannelFeesAgency", "StatementFileChannelFeesAgencyInvoice", "StatementFileCommissionInvoice",
+        "StatementFileChannelFeesOwner", "StatementFileChannelFeesAgency", "StatementFileChannelFeesAgencyInvoice", "StatementFileChannelFeesAgencyNotRecharged",
+        "StatementFileChannelFeesAgencyCharged", "StatementFileCommissionInvoice",
         "StatementFileCommissionVat", "StatementFileCommissionVatInvoice", "StatementFileRechargeCleaning", "StatementFileRechargeLinen", "StatementFileRechargeCardFee", "StatementFileRechargeCharge",
         "StatementFileRechargeExpense", "StatementFileWithholdingLine", "StatementFileCorrectionLine", "StatementFilePaymentToOwner",
         "StatementFilePaymentFromOwner", "StatementFileReversal", "StatementFileNetOpening", "StatementFileNetPeriod", "StatementFileNetPayments",
@@ -53,13 +52,12 @@ public static class OwnerStatementLayout
         "StatementFileLedgerEvidence", "StatementFileLedgerEvidenceNote",
     ];
 
-    /// <summary>The part a ledger line is in. A type nobody mapped is an error (a test lists every type), never a line shown under another part.</summary>
     public static OwnerStatementSection SectionOf(OwnerLedgerEntryType type)
     {
         return type switch
         {
             OwnerLedgerEntryType.BookingRevenue => OwnerStatementSection.Stays,
-            OwnerLedgerEntryType.ChannelFee => OwnerStatementSection.ChannelFees,
+            OwnerLedgerEntryType.ChannelFee or OwnerLedgerEntryType.ChannelFeeBorneByAgency => OwnerStatementSection.ChannelFees,
             OwnerLedgerEntryType.Withholding => OwnerStatementSection.Withholding,
             OwnerLedgerEntryType.AgencyCommission or OwnerLedgerEntryType.AgencyVat => OwnerStatementSection.Commission,
             OwnerLedgerEntryType.OwnerCharge or OwnerLedgerEntryType.OwnerExpense => OwnerStatementSection.Recharges,
@@ -69,12 +67,11 @@ public static class OwnerStatementLayout
         };
     }
 
-    /// <summary>The totals of the lines of a version: each part, the total of the period, the payments, and the balances (the opening one given, the closing one worked out).</summary>
     public static OwnerStatementTotals TotalsOf(decimal openingBalance, IReadOnlyList<OwnerStatementLine> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
 
-        decimal Sum(OwnerStatementSection section) => lines.Where(line => line.Section == section).Sum(line => line.Amount);
+        decimal Sum(OwnerStatementSection section) => lines.Where(line => line.Section == section && !line.Informational).Sum(line => line.Amount);
 
         var gross = Sum(OwnerStatementSection.Stays);
         var channelFees = Sum(OwnerStatementSection.ChannelFees);
@@ -95,7 +92,6 @@ public static class OwnerStatementLayout
         return amount.ToString("N2", numbers);
     }
 
-    /// <summary>The PDF of the statement: the blocks <see cref="IPdfDocumentRenderer"/> lays out. A version that is not published carries the watermark of a draft.</summary>
     public static PdfDocumentContent Pdf(OwnerStatementContent content, IDocumentTexts texts)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -135,7 +131,6 @@ public static class OwnerStatementLayout
         };
     }
 
-    /// <summary>The CSV of the statement: the header, one row for every line of every part, the totals of each part, the net and the tourist tax box (outside the net).</summary>
     public static byte[] Csv(OwnerStatementContent content, IDocumentTexts texts)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -173,7 +168,7 @@ public static class OwnerStatementLayout
                      OwnerStatementSection.Recharges, OwnerStatementSection.Corrections, OwnerStatementSection.Payments,
                  })
         {
-            var lines = content.Of(section);
+            var lines = content.Of(section).Where(line => !line.Informational).ToList();
             if (lines.Count == 0 && section is OwnerStatementSection.Withholding or OwnerStatementSection.Corrections or OwnerStatementSection.Payments)
                 continue;
 
@@ -200,7 +195,21 @@ public static class OwnerStatementLayout
         rows.Add(Cells(texts.Get("StatementFileNetPayments", language), null, null, null, null, null, null, totals.Payments, currency));
         rows.Add(Cells(texts.Get("StatementFileNetClosing", language), null, null, null, null, null, null, totals.ClosingBalance, currency));
 
-        // The tourist tax: for information only, in a part of its own with its own currency, never in a total above.
+        var borne = texts.Get("StatementFileChannelFeesAgencyNotRecharged", language);
+        foreach (var line in content.Lines.Where(line => line.Informational))
+        {
+            rows.Add(Cells(
+                borne,
+                line.Date,
+                line.PropertyName,
+                StayLabel(line, texts, language),
+                ChannelLabel(line.Channel, texts, language),
+                DescriptionOf(line, content, texts),
+                line.SharePercent,
+                -line.Amount,
+                currency));
+        }
+
         var box = texts.Get("StatementFileTouristTaxHeading", language);
         foreach (var tax in content.TouristTax)
         {
@@ -221,7 +230,6 @@ public static class OwnerStatementLayout
         {
             rows.Add(Cells(texts.Get("StatementFileLedgerEvidence", language)));
             rows.Add(Cells(texts.Get("StatementFileLedgerEvidenceNote", language)));
-            // Stable technical column names allow reconciliation without changing the original nine-column statement table.
             rows.Add(Cells("ledger_entry_id", "source_type", "source_id", "source_reference", "service_date", "recognition_date", "payment_date",
                 "original_amount", "original_currency", "statement_amount", "statement_currency", "fx_rate", "fx_source", "fx_date"));
             foreach (var line in evidenceLines)
@@ -230,7 +238,6 @@ public static class OwnerStatementLayout
                 rows.Add(Cells(line.EntryId, evidence.SourceType.ToString(), evidence.SourceId, evidence.SourceReference,
                     evidence.ServiceDate, evidence.RecognitionDate, evidence.PaymentDate, evidence.OriginalAmount, evidence.OriginalCurrency,
                     line.Amount, evidence.StatementCurrency,
-                    // CsvWriter treats decimals as money (two places): an FX rate must retain every stored significant digit.
                     evidence.FxRate.ToString("G29", ItalianNumbers), evidence.FxSource, evidence.FxDate));
             }
         }
@@ -238,8 +245,6 @@ public static class OwnerStatementLayout
         rows.Add(Cells(texts.Get("StatementFileLinesHash", language, content.EntriesSha256)));
         return CsvWriter.Write(rows, CsvWriter.NoLimit);
     }
-
-    // ---------------------------------------------------------------- the parts of the PDF
 
     private static void AddStays(List<PdfBlock> blocks, OwnerStatementContent content, IDocumentTexts texts)
     {
@@ -284,22 +289,18 @@ public static class OwnerStatementLayout
             return;
         }
 
-        // The label follows who holds the portal account of the listing: the portal bills the owner (V1) or the agency, which recharges it (V2).
-        foreach (var heldByAgency in new[] { false, true })
+        foreach (var kind in new[] { PortalFeeKind.OwnerAccount, PortalFeeKind.AgencyRecharged, PortalFeeKind.AgencyCharged, PortalFeeKind.AgencyNotRecharged })
         {
-            var group = lines.Where(line => line.AgencyHoldsPortalAccount == heldByAgency).ToList();
+            var group = lines.Where(line => PortalFeeKindOf(line) == kind).ToList();
             if (group.Count == 0)
                 continue;
 
-            blocks.Add(new PdfParagraph(
-                !heldByAgency ? texts.Get("StatementFileChannelFeesOwner", language)
-                : content.OwnerInvoiceNumber is { } number ? texts.Get("StatementFileChannelFeesAgencyInvoice", language, number)
-                : texts.Get("StatementFileChannelFeesAgency", language),
-                Bold: true));
+            var shown = kind == PortalFeeKind.AgencyNotRecharged ? -1m : 1m;
+            blocks.Add(new PdfParagraph(PortalFeeLabel(kind, content, texts), Bold: true));
             var rows = group
-                .Select(line => Row(line.PropertyName ?? string.Empty, StayLabel(line, texts, language), ChannelLabel(line.Channel, texts, language), Money(line.Amount, content.Currency)))
+                .Select(line => Row(line.PropertyName ?? string.Empty, StayLabel(line, texts, language), ChannelLabel(line.Channel, texts, language), Money(shown * line.Amount, content.Currency)))
                 .ToList();
-            rows.Add(Row(texts.Get("StatementFileTotal", language), string.Empty, string.Empty, Money(group.Sum(line => line.Amount), content.Currency)));
+            rows.Add(Row(texts.Get("StatementFileTotal", language), string.Empty, string.Empty, Money(shown * group.Sum(line => line.Amount), content.Currency)));
             blocks.Add(new PdfTable(
                 [
                     new PdfTableColumn(texts.Get("StatementFileColProperty", language), 1.5),
@@ -409,7 +410,6 @@ public static class OwnerStatementLayout
             rows));
     }
 
-    /// <summary>«Netto»: the payments, then the opening balance, the total of the period, the payments and the closing balance, the ones the version stores.</summary>
     private static void AddNet(List<PdfBlock> blocks, OwnerStatementContent content, IDocumentTexts texts)
     {
         var language = content.Language;
@@ -474,9 +474,6 @@ public static class OwnerStatementLayout
             rows));
     }
 
-    // ---------------------------------------------------------------- labels
-
-    /// <summary>The days of a stay (<c>dd/MM/yyyy - dd/MM/yyyy</c>) with the code of its booking; the day of the line for a line that is not of a stay, and nothing for a line with no day.</summary>
     private static string StayLabel(OwnerStatementLine line, IDocumentTexts texts, string language)
     {
         var days = line.CheckIn is { } checkIn && line.CheckOut is { } checkOut
@@ -493,7 +490,6 @@ public static class OwnerStatementLayout
         return bookingCode is { Length: > 0 } ? $"{days} ({bookingCode})" : days;
     }
 
-    /// <summary>The words of a line: the agency's own for a charge, an expense or a correction; the kind of a flat fee; a label for what has none.</summary>
     private static string DescriptionOf(OwnerStatementLine line, OwnerStatementContent content, IDocumentTexts texts)
     {
         var language = content.Language;
@@ -531,7 +527,47 @@ public static class OwnerStatementLayout
         };
     }
 
-    /// <summary>The channel of a stay as the file writes it: a portal by its name, the generic ones by a label in the language of the file.</summary>
+    private enum PortalFeeKind
+    {
+        OwnerAccount,
+
+        AgencyRecharged,
+
+        AgencyCharged,
+
+        AgencyNotRecharged,
+    }
+
+    private static PortalFeeKind PortalFeeKindOf(OwnerStatementLine line)
+    {
+        if (line.AgencyHoldsPortalAccount)
+            return PortalFeeKind.AgencyRecharged;
+
+        if (line.AgencyHoldsPortalAccountWithoutRecharge)
+            return PortalFeeKind.AgencyNotRecharged;
+
+        return line.AgencyAccountChargedWithoutRecharge ? PortalFeeKind.AgencyCharged : PortalFeeKind.OwnerAccount;
+    }
+
+    /// <summary>
+    /// The words above the table of a kind of commission. A recharge names the invoice of the property manager when one is issued; an account of the agency whose commissions it
+    /// does not recharge has a label of its own and never names an invoice, and never says the portal invoice is the owner's, as «Trattenuta dal portale» of V1 does: the agency
+    /// bears the commission («non addebitata al proprietario»), or, for a commission the owner was charged before that rule, the words say only whose account it is and that no
+    /// invoice recharges it.
+    /// </summary>
+    private static string PortalFeeLabel(PortalFeeKind kind, OwnerStatementContent content, IDocumentTexts texts)
+    {
+        var language = content.Language;
+        return kind switch
+        {
+            PortalFeeKind.AgencyRecharged when content.OwnerInvoiceNumber is { } number => texts.Get("StatementFileChannelFeesAgencyInvoice", language, number),
+            PortalFeeKind.AgencyRecharged => texts.Get("StatementFileChannelFeesAgency", language),
+            PortalFeeKind.AgencyCharged => texts.Get("StatementFileChannelFeesAgencyCharged", language),
+            PortalFeeKind.AgencyNotRecharged => texts.Get("StatementFileChannelFeesAgencyNotRecharged", language),
+            _ => texts.Get("StatementFileChannelFeesOwner", language),
+        };
+    }
+
     private static string ChannelLabel(string? channel, IDocumentTexts texts, string language)
     {
         return channel switch
@@ -560,7 +596,6 @@ public static class OwnerStatementLayout
         };
     }
 
-    /// <summary>The language of the PDF catalog: English, or Italian as written in the country of the currency (Switzerland for the franc).</summary>
     private static string LanguageTag(string language, string currency)
     {
         if (DocumentLanguages.Normalize(language) == DocumentLanguages.English)

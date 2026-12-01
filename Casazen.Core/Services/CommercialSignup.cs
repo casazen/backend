@@ -2,7 +2,6 @@ using System.Text.Json;
 
 namespace Casazen.Core.Services;
 
-/// <summary>Commercial choices are a draft until the subscription webhook confirms payment.</summary>
 public sealed record CommercialSignup
 {
     public string Profile { get; init; } = "owner";
@@ -11,7 +10,6 @@ public sealed record CommercialSignup
     public string? AgencyName { get; init; }
     public string[] Addons { get; init; } = [];
 
-    // Preserve the serialized form (and Stripe fingerprint) of checkouts started before rental areas were selectable.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? RentalArea { get; init; }
 
@@ -19,6 +17,11 @@ public sealed record CommercialSignup
     public string RentalType => RentalArea ?? (Profile == "long-rent" ? "LongTerm" : "ShortTerm");
     public static CommercialSignup? Read(string? json) => string.IsNullOrEmpty(json) ? null : JsonSerializer.Deserialize<CommercialSignup>(json);
     public string Serialize() => JsonSerializer.Serialize(this);
+
+    public static bool HasCrmMarketing(Entities.Org org) =>
+        org.CommercialSignupJson is null || (org.CommercialPaymentConfirmed
+            && org.SubscriptionStatus is Entities.Enums.SubscriptionStatus.Active or Entities.Enums.SubscriptionStatus.Trialing or Entities.Enums.SubscriptionStatus.PastDue
+            && (JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? []).Contains("crm", StringComparer.Ordinal));
     [System.Text.Json.Serialization.JsonIgnore]
     public string Fingerprint => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Serialize())));
 

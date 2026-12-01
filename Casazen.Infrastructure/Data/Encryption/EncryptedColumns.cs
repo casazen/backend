@@ -32,7 +32,6 @@ public static class EncryptedColumns
     /// </summary>
     public const string GuestDocumentPurpose = "Casazen.Guest.Document";
 
-    /// <summary>Purpose of the Alloggiati Web credentials of a property.</summary>
     public const string QuesturaCredentialsPurpose = "Casazen.PropertyQuesturaCredentials";
 
     /// <summary>
@@ -49,10 +48,6 @@ public static class EncryptedColumns
     /// </summary>
     public const string ServiceRequestMessagePurpose = "Casazen.ServiceRequestMessage";
 
-    /// <summary>
-    /// Purpose of the place of the work of a request from the public showcase (SP-10): street address, floor and access notes of
-    /// <see cref="ServiceRequest"/>. The comune and the postal code are not encrypted: the supplier sees them before it takes the request.
-    /// </summary>
     public const string ServiceRequestLocationPurpose = "Casazen.ServiceRequest.Location";
 
     /// <summary>
@@ -62,16 +57,11 @@ public static class EncryptedColumns
     /// </summary>
     public const string ServicePaymentDisputePurpose = "Casazen.ServicePaymentDispute";
 
-    /// <summary>Purpose of the AI provider key saved from the admin panel. Never change it: stored keys would become unreadable.</summary>
     public const string PlatformAiSettingsPurpose = "Casazen.PlatformAiSettings";
 
     /// <summary>Purpose of the personal data and bank details collected for a provider registration. Never change it.</summary>
     public const string OpenapiRegistrationPurpose = "Casazen.LeaseContract.OpenapiRegistration";
 
-    /// <summary>
-    /// Purpose of the typed state of a lease draft (LR-12): <see cref="LeaseContract.DraftData"/>, the JSON with the names, fiscal codes and
-    /// residences the landlord typed in the wizard, kept until the data of the draft is complete. Nothing is searched in it. Never change it.
-    /// </summary>
     public const string LeaseDraftPurpose = "Casazen.LeaseContract.Draft";
 
     /// <summary>
@@ -88,10 +78,6 @@ public static class EncryptedColumns
     /// </summary>
     public const string LeaseTransitoryNeedPurpose = "Casazen.LeaseContract.TransitoryNeed";
 
-    /// <summary>
-    /// Purpose of the identity document image URLs (NF-10, ADR-009-R21): <see cref="DocumentImage.FrontImageUrl"/> and
-    /// <see cref="DocumentImage.BackImageUrl"/>. Never stored for Ticino properties per ADR-013-R6. Never change it.
-    /// </summary>
     public const string DocumentImagePurpose = "Casazen.DocumentImage";
 
     /// <summary>
@@ -130,9 +116,17 @@ public static class EncryptedColumns
     public const string OtaMessageTextPurpose = "Casazen.Message.Content";
 
     /// <summary>
+    /// Purpose of the words of the reviews of the channels (NF-69, E05/F06/US01/T01): <see cref="OtaReview.GuestReviewText"/>, what a guest wrote about the stay,
+    /// <see cref="OtaReview.HostReplyText"/>, the reply of the host, and <see cref="OtaReview.HostReviewJson"/>, the host's own review of the guest (the ratings, the public
+    /// text and the private text). Free text that can name a person or say anything; read by the hosts who reach the property of the booking, never searched and never
+    /// logged. Its own purpose, apart from the words of the conversations. Never change it: stored values would become unreadable.
+    /// </summary>
+    public const string ReviewContentPurpose = "Casazen.Review.Content";
+
+    /// <summary>
     /// Purpose of the fiscal documents (NF-83, E06/F01/US02/T01, E11/F01/US01/T01): the recipient snapshot of <see cref="FiscalDocument"/> (name, fiscal
-    /// code, VAT number, address, recipient code, PEC), the snapshot of its issuer and its FatturaPA XML, which repeats them. Kept ten years for the legal
-    /// retention; nothing is searched in them. Never change it: stored values would become unreadable.
+    /// code, VAT number, address, recipient code, PEC), the snapshot of its issuer, its FatturaPA XML, which repeats them, and the note of the closing of a replacement
+    /// draft as «non più dovuta» (FIX/BE-TD17-JOB-EXIT). Kept ten years for the legal retention; nothing is searched in them. Never change it: stored values would become unreadable.
     /// </summary>
     public const string FiscalDocumentPurpose = "Casazen.FiscalDocument";
 
@@ -174,11 +168,6 @@ public static class EncryptedColumns
     /// </summary>
     public const string OwnerPortalContactPurpose = "Casazen.OwnerPortal.Contact";
 
-    /// <summary>
-    /// Purpose of the wire files of the agency (NF-25, NF-113, E16/F01/US01/T01): <see cref="WireBatch.XmlContent"/>, the bank file with the IBAN, the name and the
-    /// address of every owner, and <see cref="WireBatch.DebitAccount"/>, the IBAN of the agency that pays. Read to give the file back to the agency and by nobody
-    /// else, never searched, never listed, never logged. Its own purpose, apart from the owner registry. Never change it: stored values would become unreadable.
-    /// </summary>
     public const string WireBatchFilePurpose = "Casazen.WireBatch.File";
 
     /// <summary>
@@ -217,15 +206,10 @@ public static class EncryptedColumns
     /// </summary>
     public const string TaxReportingDatasetPurpose = "Casazen.TaxReportingDataset";
 
-    /// <summary>
-    /// Start of every Data Protection payload (base64url of its magic header <c>09 F0 C9 F0</c>). A stored value without
-    /// it was written in clear before its column was encrypted.
-    /// </summary>
     public const string ProtectedPayloadPrefix = "CfDJ8";
 
     private const int BatchSize = 200;
 
-    /// <summary>SQL-translatable twin of <see cref="IsLegacyPlaintext"/>: <c>col NOT LIKE 'CfDJ8%'</c>.</summary>
     private static readonly Expression<Func<string, bool>> NotAPayload =
         stored => !stored.StartsWith(ProtectedPayloadPrefix);
 
@@ -235,7 +219,6 @@ public static class EncryptedColumns
             OtaSecretsPurpose,
             nameof(OtaIntegration.ApiKey),
             nameof(OtaIntegration.ApiSecret)),
-        // iCal import URLs (PC-11, A2-20): only a URL is accepted as a value stored in clear.
         new EncryptedEntity<PropertyICalFeed>(
             PropertyICalFeedUrlEncryption.Purpose,
             PropertyICalFeedUrlEncryption.IsLegacyPlaintext,
@@ -246,12 +229,19 @@ public static class EncryptedColumns
             nameof(Guest.DocumentNumber),
             nameof(Guest.DocumentIssuingCountry)),
         // NF-46: the tourist tax exemption the host chose travels with the document, under the same purpose: its reason can reveal a
-        // health condition (art. 9 GDPR).
+        // health condition (art. 9 GDPR). NF-132 (casazen/backend#979): the home address of the guest (street, postal code, town), personal data of a
+        // person that is never searched, gets the treatment of every address added since E06 (the invoice data, the residence of a lease party).
         new EncryptedEntity<StayGuest>(
             GuestDocumentPurpose,
             nameof(StayGuest.DocumentNumber),
             nameof(StayGuest.DocumentIssuePlaceName),
-            nameof(StayGuest.TaxExemptionCode)),
+            nameof(StayGuest.TaxExemptionCode),
+            nameof(StayGuest.ResidenceStreet),
+            nameof(StayGuest.ResidencePostalCode),
+            nameof(StayGuest.ResidenceCityName)),
+        new EncryptedEntity<Booking>(
+            GuestDocumentPurpose,
+            nameof(Booking.VehiclePlate)),
         // NF-46: the same reason on the confirmed tax of the stay, kept 10 years for the comune's checks: encrypted too (art. 9 GDPR), and
         // cleared with the guest's data; only the kind of the exemption and the amount stay for the fiscal retention.
         new EncryptedEntity<StayTouristTaxGuest>(
@@ -277,7 +267,6 @@ public static class EncryptedColumns
             nameof(PropertyOwner.BillingCity),
             nameof(PropertyOwner.BillingProvince),
             nameof(PropertyOwner.BillingCountry)),
-        // SP-10: the private customers of the suppliers and the booking that waits for their e-mail check.
         new EncryptedEntity<ServiceCustomer>(
             ServiceCustomerPurpose,
             nameof(ServiceCustomer.FullName),
@@ -286,7 +275,6 @@ public static class EncryptedColumns
         new EncryptedEntity<ShowcaseBookingHold>(
             ServiceCustomerPurpose,
             nameof(ShowcaseBookingHold.Payload)),
-        // SP-10b: the request on measure that waits for the e-mail check (the same data as the hold, plus the words) and the thread.
         new EncryptedEntity<ShowcaseInquiry>(
             ServiceCustomerPurpose,
             nameof(ShowcaseInquiry.Payload)),
@@ -298,7 +286,6 @@ public static class EncryptedColumns
             nameof(ServiceRequest.LocationAddress),
             nameof(ServiceRequest.LocationFloor),
             nameof(ServiceRequest.LocationAccessNotes)),
-        // SP-15c-c: the words of a complaint about a job paid through CasaZen.
         new EncryptedEntity<ServicePaymentDispute>(
             ServicePaymentDisputePurpose,
             nameof(ServicePaymentDispute.CustomerText),
@@ -307,7 +294,6 @@ public static class EncryptedColumns
         new EncryptedEntity<PlatformAiSettings>(
             PlatformAiSettingsPurpose,
             nameof(PlatformAiSettings.ApiKey)),
-        // LR-12: the typed state of a lease draft and the residence of a party.
         new EncryptedEntity<LeaseContract>(
             LeaseDraftPurpose,
             nameof(LeaseContract.DraftData)),
@@ -318,30 +304,35 @@ public static class EncryptedColumns
             LeasePartyPurpose,
             nameof(Party.Residence),
             nameof(Party.ContactPhone)),
-        // TR: the need of a transitory lease and its documentation.
         new EncryptedEntity<LeaseContract>(
             LeaseTransitoryNeedPurpose,
             nameof(LeaseContract.TransitoryNeed),
             nameof(LeaseContract.TransitoryDocumentation)),
-        // NF-10: identity document image URLs for OCR (ADR-009-R21, ADR-013-R3).
         new EncryptedEntity<DocumentImage>(
             DocumentImagePurpose,
             nameof(DocumentImage.FrontImageUrl),
             nameof(DocumentImage.BackImageUrl)),
-        // NF-13: property access codes (E06/F03/US01/T01).
         new EncryptedEntity<PropertyAccessCode>(
             PropertyAccessCodeEncryptionPurpose.Purpose,
             nameof(PropertyAccessCode.EncryptedCode)),
-        // ADR-024: the personal half of a wizard draft (E01/F02/US01/T02).
         new EncryptedEntity<WizardDraft>(
             WizardDraftPiiPurpose,
             nameof(WizardDraft.EncryptedFieldsJson)),
-        // ADR-023-R1: the OAuth tokens of the Octorate connection of an organization (E02/F01/US01/T01).
         new EncryptedEntity<OctorateConnection>(
             OctorateOAuthPurpose,
             nameof(OctorateConnection.EncryptedAccessToken),
             nameof(OctorateConnection.EncryptedRefreshToken)),
-        // NF-89: the value and the display name of a CRM contact (E07/F01/US01/T01).
+        new EncryptedEntity<OctoratePreparation>(
+            "Casazen.Octorate.Preparation",
+            nameof(OctoratePreparation.EncryptedRefreshToken)),
+        new EncryptedEntity<PropertyActivationCredential>(
+            "Casazen.PropertyActivation.Credential",
+            nameof(PropertyActivationCredential.Username),
+            nameof(PropertyActivationCredential.Password),
+            nameof(PropertyActivationCredential.WebServiceKey)),
+        new EncryptedEntity<PropertyActivationCredentialAssignment>(
+            "Casazen.PropertyActivation.Assignment",
+            nameof(PropertyActivationCredentialAssignment.UnitCode)),
         new EncryptedEntity<GuestContact>(
             GuestContactPurpose,
             nameof(GuestContact.Value),
@@ -357,15 +348,17 @@ public static class EncryptedColumns
             nameof(BookingInvoiceData.PostalCode),
             nameof(BookingInvoiceData.City),
             nameof(BookingInvoiceData.Pec),
-            // E06/F02/US01/T04: the hash of the billing data last written to Octorate is a hash of the personal data above.
             nameof(BookingInvoiceData.OctorateBillingHash)),
-        // ADR-032-R3: the words of the OTA conversations of the guests (E05/F01/US01/T01).
         new EncryptedEntity<OtaMessage>(
             OtaMessageTextPurpose,
             nameof(OtaMessage.Text)),
+        new EncryptedEntity<OtaReview>(
+            ReviewContentPurpose,
+            nameof(OtaReview.GuestReviewText),
+            nameof(OtaReview.HostReplyText),
+            nameof(OtaReview.HostReviewJson)),
         new EncryptedEntity<StorefrontChatThread>("Casazen.StorefrontChat.Contact", nameof(StorefrontChatThread.VisitorEmail)),
         new EncryptedEntity<StorefrontChatMessage>("Casazen.StorefrontChat.Text", nameof(StorefrontChatMessage.Text)),
-        // NF-83: the recipient snapshot of a fiscal document and its XML (E06/F01/US02/T01), and the snapshot of its issuer (E11/F01/US01/T01).
         new EncryptedEntity<FiscalDocument>(
             FiscalDocumentPurpose,
             nameof(FiscalDocument.RecipientName),
@@ -380,7 +373,8 @@ public static class EncryptedColumns
             nameof(FiscalDocument.RecipientSdiCode),
             nameof(FiscalDocument.RecipientPec),
             nameof(FiscalDocument.FatturaPaXml),
-            nameof(FiscalDocument.IssuerSnapshot)),
+            nameof(FiscalDocument.IssuerSnapshot),
+            nameof(FiscalDocument.ClosedNotDueNote)),
         // E11/F01/US01/T01: the bank accounts of the issuer of an organization; E17/F01/US01/T01: the personal data of an issuer (an owner who issues is often a
         // private person: the same treatment for every profile). The province, the country and the SDI code are no personal data.
         new EncryptedEntity<OrgFiscalIssuerProfile>(
@@ -395,7 +389,6 @@ public static class EncryptedColumns
             nameof(OrgFiscalIssuerProfile.PostalCode),
             nameof(OrgFiscalIssuerProfile.City),
             nameof(OrgFiscalIssuerProfile.IssuerPec)),
-        // ADR-012, NF-109: the identifiers, the address and the bank account of the fiscal profile of an owner (E06/F05/US02/T01).
         new EncryptedEntity<OwnerFiscalProfile>(
             OwnerFiscalProfilePurpose,
             nameof(OwnerFiscalProfile.LegalName),
@@ -411,8 +404,6 @@ public static class EncryptedColumns
             OtaMessageTextPurpose,
             nameof(ApprovalQueueItem.ContentText),
             nameof(ApprovalQueueItem.EditedContentText)),
-        // NF-66, PO-09: the free text a host writes for the assistant (the knowledge base, the lessons, the response templates of the situations): a Wi-Fi password or a
-        // note of the host can be in it (E05/F05/US01/T01). The decision log keeps no text at all.
         new EncryptedEntity<PropertyKnowledgeEntry>(
             AssistantContentPurpose,
             nameof(PropertyKnowledgeEntry.Text)),
@@ -422,8 +413,6 @@ public static class EncryptedColumns
         new EncryptedEntity<AssistantSituationSetting>(
             AssistantContentPurpose,
             nameof(AssistantSituationSetting.ResponseTemplate)),
-        // NF-111: the words of the owner inbox (the message, the name of its file, the subject of the conversation) and the address and name of the
-        // delegated contacts of an owner (E07/F07/US01/T02). The contact is found by OwnerPortalContact.EmailHash, never by the address.
         new EncryptedEntity<OwnerMessage>(
             OwnerPortalMessagePurpose,
             nameof(OwnerMessage.Body),
@@ -436,8 +425,6 @@ public static class EncryptedColumns
             nameof(OwnerPortalContact.Email),
             nameof(OwnerPortalContact.FirstName),
             nameof(OwnerPortalContact.LastName)),
-        // NF-25, NF-113: the wire file of the agency, with the IBAN, the name and the address of every owner, and the IBAN of the agency that pays (E16/F01/US01/T01).
-        // The columns are text, they have no length: the converter writes a longer text in them.
         new EncryptedEntity<WireBatch>(
             WireBatchFilePurpose,
             nameof(WireBatch.XmlContent),
@@ -457,35 +444,29 @@ public static class EncryptedColumns
         new EncryptedEntity<CheckInLinkDelivery>(
             CheckInLinkTokenPurpose,
             nameof(CheckInLinkDelivery.LinkToken)),
-        // NF-101: the address the package of the accountant is sent to every month (E15/F01/US02/T01); the job asks only whether there is one (IS NOT NULL).
+        new EncryptedEntity<ScheduledMessage>(
+            OtaMessageTextPurpose,
+            nameof(ScheduledMessage.TextOverride)),
         new EncryptedEntity<AccountantPackageSettings>(
             AccountantPackagePurpose,
             nameof(AccountantPackageSettings.AccountantEmail)),
-        // NF-117: the annual tax data of the owners, with the recipients of the Certificazione Unica and their stays (E18/F01/US02/T01). The column is text, it has no length.
         new EncryptedEntity<TaxReportingDataset>(
             TaxReportingDatasetPurpose,
             nameof(TaxReportingDataset.PayloadJson)),
     ];
 
-    /// <summary>Every encrypted column: entity, property and Data Protection purpose.</summary>
     public static IReadOnlyList<EncryptedColumn> All { get; } =
         Entities.SelectMany(e => e.Properties.Select(p => new EncryptedColumn(e.EntityType, p, e.Purpose))).ToList();
 
-    /// <summary>
-    /// True for a stored value written in clear before its column was encrypted: it is read as it is until
-    /// <see cref="EncryptLegacyPlaintextAsync"/> rewrites it (every write is encrypted).
-    /// </summary>
     public static bool IsLegacyPlaintext(string stored) =>
         !stored.StartsWith(ProtectedPayloadPrefix, StringComparison.Ordinal);
 
-    /// <summary>Gives every encrypted column its converter, built from <paramref name="provider"/>.</summary>
     internal static void Configure(ModelBuilder modelBuilder, IDataProtectionProvider provider)
     {
         foreach (var entity in Entities)
             entity.Configure(modelBuilder, provider);
     }
 
-    /// <summary>True when the model of <paramref name="db"/> encrypts every column of <see cref="All"/>.</summary>
     public static bool IsConfigured(AppDbContext db) =>
         All.All(c => db.Model.FindEntityType(c.EntityType)?.FindProperty(c.Property)?.GetValueConverter()
             is EncryptedStringConverter);
@@ -508,7 +489,6 @@ public static class EncryptedColumns
                 "(docs/runbooks/encryption.md).");
         }
 
-        // Same database and options, no provider: its model has no converters, so it reads the stored text.
         var options = (DbContextOptions<AppDbContext>)db.GetService<IDbContextOptions>();
         await using var stored = new AppDbContext(options);
 
@@ -552,7 +532,6 @@ public static class EncryptedColumns
         params string[] properties) : IEncryptedEntity
         where TEntity : class
     {
-        /// <summary>Columns whose values stored in clear are the ones without the payload prefix.</summary>
         public EncryptedEntity(string purpose, params string[] properties)
             : this(purpose, IsLegacyPlaintext, NotAPayload, properties)
         {
@@ -573,7 +552,6 @@ public static class EncryptedColumns
 
         public async Task<int> EncryptLegacyPlaintextAsync(AppDbContext stored, AppDbContext db, CancellationToken ct)
         {
-            // Startup maintenance of every org: no tenant, the rows are only re-encrypted.
             var ids = await stored.Set<TEntity>()
                 .IgnoreQueryFilters()
                 .AsNoTracking()
@@ -601,10 +579,6 @@ public static class EncryptedColumns
             return ids.Count;
         }
 
-        /// <summary>
-        /// At least one column neither empty nor encrypted:
-        /// <c>(col IS NOT NULL AND col &lt;&gt; '' AND &lt;storedInClear(col)&gt;) OR …</c>.
-        /// </summary>
         private Expression<Func<TEntity, bool>> StoredInClear()
         {
             var entity = Expression.Parameter(typeof(TEntity), "e");
@@ -632,5 +606,4 @@ public static class EncryptedColumns
     }
 }
 
-/// <summary>An encrypted column: entity, property and Data Protection purpose (<see cref="EncryptedColumns.All"/>).</summary>
 public sealed record EncryptedColumn(Type EntityType, string Property, string Purpose);

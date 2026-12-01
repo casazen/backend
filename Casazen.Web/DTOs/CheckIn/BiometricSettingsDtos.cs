@@ -12,10 +12,8 @@ public sealed class BiometricSettingsDto
 {
     public bool Enabled { get; set; }
 
-    /// <summary>From this similarity the face is accepted without a person.</summary>
     public decimal AcceptThreshold { get; set; }
 
-    /// <summary>Between this and the accept threshold an operator decides; at or under it the attempt fails.</summary>
     public decimal EscalateThreshold { get; set; }
 
     public int MaxAttempts { get; set; }
@@ -53,4 +51,110 @@ public sealed class UpdateBiometricSettingsDto
     public decimal? EscalateThreshold { get; set; }
 
     public int? MaxAttempts { get; set; }
+}
+
+public sealed class IdentitySegmentsDto
+{
+    public IReadOnlyList<IdentitySegmentDto> Segments { get; set; } = [];
+
+    public IReadOnlyList<IdentitySegmentFormatDto> Formats { get; set; } = [];
+
+    public IReadOnlyList<string> Channels { get; set; } = [];
+
+    public IdentityActivePolicyDto ActivePolicy { get; set; } = new();
+
+    public bool AutoApprovalEnabled { get; set; }
+
+    public static IdentitySegmentsDto From(IdentitySegmentOverview overview) => new()
+    {
+        Segments = overview.Segments.Select(IdentitySegmentDto.From).ToList(),
+        Formats = overview.Formats.Select(format => new IdentitySegmentFormatDto { Id = format.Id, Label = format.Label }).ToList(),
+        Channels = overview.Channels,
+        ActivePolicy = new IdentityActivePolicyDto { Version = overview.ActivePolicyVersion, Provisional = overview.ActivePolicyProvisional },
+        AutoApprovalEnabled = overview.AutoApprovalEnabled,
+    };
+}
+
+public sealed class IdentitySegmentDto
+{
+    public Guid Id { get; set; }
+
+    public Guid? PropertyId { get; set; }
+
+    public string? PropertyName { get; set; }
+
+    public string FormatId { get; set; } = string.Empty;
+
+    public string Channel { get; set; } = string.Empty;
+
+    public string Mode { get; set; } = IdentitySegmentModeCodes.Observation;
+
+    public bool Qualified { get; set; }
+
+    public string? QualificationReason { get; set; }
+
+    public string? QualifiedPolicyVersion { get; set; }
+
+    public DateTime? QualifiedAt { get; set; }
+
+    public bool AutoApprovalAllowed { get; set; }
+
+    public string? AutoApprovalReason { get; set; }
+
+    public string RequiredAssurance { get; set; } = string.Empty;
+
+    public string? SuspendedReason { get; set; }
+
+    public static IdentitySegmentDto From(IdentitySegmentView view) => new()
+    {
+        Id = view.Id,
+        PropertyId = view.PropertyId,
+        PropertyName = view.PropertyName,
+        FormatId = view.FormatId,
+        Channel = view.Channel,
+        Mode = IdentitySegmentModeCodes.CodeOf(view.Mode),
+        Qualified = view.Qualified,
+        QualificationReason = view.QualificationReason,
+        QualifiedPolicyVersion = view.QualifiedPolicyVersion,
+        QualifiedAt = view.QualifiedAt,
+        AutoApprovalAllowed = view.AutoApprovalAllowed,
+        AutoApprovalReason = view.AutoApprovalReason,
+        RequiredAssurance = view.RequiredAssurance,
+        SuspendedReason = view.SuspendedReason,
+    };
+}
+
+public sealed class IdentitySegmentFormatDto
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string Label { get; set; } = string.Empty;
+}
+
+public sealed class IdentityActivePolicyDto
+{
+    public string? Version { get; set; }
+
+    public bool Provisional { get; set; } = true;
+}
+
+public sealed class CreateIdentitySegmentDto
+{
+    public Guid? PropertyId { get; set; }
+
+    public string? FormatId { get; set; }
+
+    public string? Channel { get; set; }
+}
+
+/// <summary>
+/// The mode of a segment (<c>PUT api/settings/biometrics/segments/{id}</c>): <c>observation</c>, <c>automatic</c> (only when qualified for the policy and the weights in force,
+/// 422 <c>identity_segment_not_qualified</c> otherwise) or <c>suspended</c> with a <c>reason</c> of at most 200 characters (422 <c>identity_segment_invalid</c> otherwise).
+/// There is no qualification member: only a platform administrator records one (<c>PUT api/admin/biometrics/{orgId}/segments/{segmentId}/qualification</c>).
+/// </summary>
+public sealed class UpdateIdentitySegmentDto
+{
+    public string? Mode { get; set; }
+
+    public string? Reason { get; set; }
 }

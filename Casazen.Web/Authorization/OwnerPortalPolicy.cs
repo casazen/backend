@@ -5,9 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace Casazen.Web.Authorization;
 
-/// <summary>
-/// Requirement for owner portal access (ADR-011-R5).
-/// </summary>
 public sealed class OwnerPortalRequirement : IAuthorizationRequirement;
 
 /// <summary>
@@ -30,17 +27,14 @@ public class OwnerPortalAuthorizationHandler : AuthorizationHandler<OwnerPortalR
         if (context.User.Identity?.IsAuthenticated != true)
             return Task.CompletedTask;
 
-        // Check for context=owner_portal claim (ADR-011-R5)
         var contextClaim = context.User.FindFirstValue(OwnerPortalClaims.Type(_customClaimNamespace, OwnerPortalClaims.Context, "context"));
         if (contextClaim != "owner_portal")
             return Task.CompletedTask;
 
-        // Verify owner_id claim exists (ADR-011-R7)
         var ownerIdClaim = context.User.FindFirstValue(OwnerPortalClaims.Type(_customClaimNamespace, OwnerPortalClaims.OwnerId, "owner_id"));
         if (string.IsNullOrWhiteSpace(ownerIdClaim) || !Guid.TryParse(ownerIdClaim, out _))
             return Task.CompletedTask;
 
-        // MUST NOT include host roles (PropertyOwner, Staff, Manager) per ADR-011-R5
         var roles = context.User.Claims
             .Where(c => c.Type == ClaimTypes.Role || c.Type == "http://schemas.microsoft.com/ws/2008/06/identity/claims/role")
             .Select(c => c.Value)
@@ -69,10 +63,6 @@ public static class OwnerPortalClaims
     public const string AgencyIds = "https://casazen.app/agency_ids";
     public const string OwnedPropertyIds = "https://casazen.app/owned_property_ids";
 
-    /// <summary>
-    /// The claim type to read: the documented full name, or <c>{override}/{name}</c> when a namespace override is
-    /// configured (tests, <see cref="Casazen.Web.Configuration.Auth0Options.CustomClaimNamespace"/>).
-    /// </summary>
     public static string Type(string? customClaimNamespace, string documentedClaim, string name) =>
         string.IsNullOrWhiteSpace(customClaimNamespace) ? documentedClaim : $"{customClaimNamespace}/{name}";
 }
@@ -103,73 +93,43 @@ public static class OwnerPortalPrincipalExtensions
     public static IReadOnlyList<Guid> GetOwnerAgencyIds(this ClaimsPrincipal user, string? customClaimNamespace = null)
     {
         ArgumentNullException.ThrowIfNull(user);
-        var agencyIdsClaim = user.FindFirstValue(OwnerPortalClaims.Type(customClaimNamespace, OwnerPortalClaims.AgencyIds, "agency_ids"));
-        if (string.IsNullOrWhiteSpace(agencyIdsClaim))
-            return Array.Empty<Guid>();
 
-        // Parse JSON array or comma-separated list
-        try
-        {
-            // Try JSON array first (e.g., ["uuid1","uuid2"])
-            if (agencyIdsClaim.StartsWith('['))
-            {
-                var ids = System.Text.Json.JsonSerializer.Deserialize<string[]>(agencyIdsClaim);
-                if (ids is null)
-                    return Array.Empty<Guid>();
+        var claimType = OwnerPortalClaims.Type(customClaimNamespace, OwnerPortalClaims.AgencyIds, "agency_ids");
+        var agencyIds = new List<Guid>();
+        foreach (var claim in user.FindAll(claimType))
+            agencyIds.AddRange(ParseIds(claim.Value));
 
-                return ids.Select(id => Guid.TryParse(id, out var guid) ? guid : Guid.Empty)
-                          .Where(id => id != Guid.Empty)
-                          .ToList();
-            }
-
-            // Fallback to comma-separated
-            return agencyIdsClaim.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(id => Guid.TryParse(id.Trim(), out var guid) ? guid : Guid.Empty)
-                .Where(id => id != Guid.Empty)
-                .ToList();
-        }
-        catch
-        {
-            return Array.Empty<Guid>();
-        }
+        return agencyIds.Distinct().ToList();
     }
 
-    /// <summary>
-    /// Gets the owned property IDs from the JWT (ADR-011-R7). Returns empty list if not an owner portal context.
-    /// </summary>
-    /// <param name="user">The claims principal to read from.</param>
-    /// <param name="customClaimNamespace">An Auth0 custom claim namespace to use instead of the documented claim names.</param>
-    public static IReadOnlyList<Guid> GetOwnedPropertyIds(this ClaimsPrincipal user, string? customClaimNamespace = null)
+    private static List<Guid> ParseIds(string? claimValue)
     {
-        ArgumentNullException.ThrowIfNull(user);
-        var propertyIdsClaim = user.FindFirstValue(OwnerPortalClaims.Type(customClaimNamespace, OwnerPortalClaims.OwnedPropertyIds, "owned_property_ids"));
-        if (string.IsNullOrWhiteSpace(propertyIdsClaim))
-            return Array.Empty<Guid>();
+        if (string.IsNullOrWhiteSpace(claimValue))
+            return [];
 
-        // Parse JSON array or comma-separated list
         try
         {
-            // Try JSON array first (e.g., ["uuid1","uuid2"])
-            if (propertyIdsClaim.StartsWith('['))
+            var value = claimValue.Trim();
+
+            if (value.StartsWith('['))
             {
-                var ids = System.Text.Json.JsonSerializer.Deserialize<string[]>(propertyIdsClaim);
+                var ids = System.Text.Json.JsonSerializer.Deserialize<string[]>(value);
                 if (ids is null)
-                    return Array.Empty<Guid>();
+                    return [];
 
                 return ids.Select(id => Guid.TryParse(id, out var guid) ? guid : Guid.Empty)
                           .Where(id => id != Guid.Empty)
                           .ToList();
             }
 
-            // Fallback to comma-separated
-            return propertyIdsClaim.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            return value.Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(id => Guid.TryParse(id.Trim(), out var guid) ? guid : Guid.Empty)
                 .Where(id => id != Guid.Empty)
                 .ToList();
         }
         catch
         {
-            return Array.Empty<Guid>();
+            return [];
         }
     }
 }

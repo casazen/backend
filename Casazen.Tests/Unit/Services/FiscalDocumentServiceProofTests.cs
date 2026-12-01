@@ -1,24 +1,24 @@
+using System.Globalization;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
-using Casazen.Core.Options;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Documents;
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.Services;
+using Casazen.Web.DTOs.Fiscal;
 using Casazen.Web.Resources;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
 using DocumentKind = Casazen.Core.Entities.Enums.FiscalDocumentKind;
-using RuleKind = Casazen.Core.Options.FiscalDocumentKind;
 
 namespace Casazen.Tests.Unit.Services;
 
@@ -31,6 +31,60 @@ public class FiscalDocumentServiceProofTests
 {
     private static readonly Guid OrgId = Guid.NewGuid();
     private static readonly DateTimeOffset Now = new(2026, 11, 12, 10, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task PaidExtraAfterIssueGetsOneSupplementWithoutBillingTheStayAgain()
+    {
+        await using var db = NewDb();
+        var booking = await SeedAsync(db, BookingSource.Direct);
+        var service = Service(db);
+        var original = await service.IssueAsync((await service.CreateDraftAsync(booking, null)).Id, confirm: true);
+        var originalTotal = original.Total;
+        var order = new GuestHostExtraOrder
+        {
+            OrgId = OrgId,
+            BookingId = booking,
+            ExtraId = Guid.NewGuid(),
+            Name = "Parcheggio",
+            Amount = 22m,
+            Currency = original.Currency,
+            Status = GuestHostExtraStatus.ReadyToPay
+        };
+        db.GuestHostExtraOrders.Add(order);
+        await db.SaveChangesAsync();
+
+        await GuestExtraFiscalPayment.SavePaidAsync(db, order, default);
+        await GuestExtraFiscalPayment.SavePaidAsync(db, order, default);
+        Assert.Equal(original.Id, order.SupplementToDocumentId);
+        var draft = await service.CreateDraftAsync(booking, null);
+        Assert.Equal(draft.Id, (await service.CreateDraftAsync(booking, null)).Id);
+        Assert.Equal(order.Id, draft.SupplementForExtraOrderId);
+        Assert.Equal(FiscalDocumentPurpose.GuestExtraSupplement, draft.Purpose);
+        Assert.Equal(22m, draft.Total);
+        Assert.Equal(FiscalLineType.ExtraService, Assert.Single(draft.Lines).LineType);
+        var issued = await service.IssueAsync(draft.Id, confirm: true);
+        Assert.Equal(FiscalDocumentStatus.Issued, issued.Status);
+        Assert.NotEqual(original.SequenceNumber, issued.SequenceNumber);
+        Assert.Equal(originalTotal, original.Total);
+        await Assert.ThrowsAsync<DomainConflictException>(() => service.CreateDraftAsync(booking, null));
+    }
+
+    [Fact]
+    public async Task RequestedInvoiceWithStaleRecipientMustBeRefreshedBeforeNumbering()
+    {
+        await using var db = NewDb();
+        var booking = await SeedAsync(db, BookingSource.Direct);
+        var service = Service(db);
+        var draft = await service.CreateDraftAsync(booking, null);
+        draft.RecipientName = "Older recipient";
+        await db.SaveChangesAsync();
+
+        var error = await Assert.ThrowsAsync<DomainConflictException>(() => service.IssueAsync(draft.Id, confirm: true));
+        Assert.Equal(FiscalDocumentErrors.DraftOutdated, error.Code);
+        Assert.Empty(await db.FiscalNumberSequences.ToListAsync());
+        await service.RefreshDraftAsync(draft.Id);
+        Assert.Equal("TEST Cliente Srl", (await service.IssueAsync(draft.Id, confirm: true)).RecipientName);
+    }
 
     [Fact]
     public async Task FiscalDocument_Totals_CentAccurate_Test()
@@ -90,9 +144,9 @@ public class FiscalDocumentServiceProofTests
 
         var draft = await service.CreateDraftAsync(portal, "auth0|host");
 
-        // The price of the host (350.00: 300.00 for the stay and 50.00 for the cleaning), without the tourist tax of the reservation: nobody has said that the host collects it
-        // for this channel (E12/F01/US01/T01), so the guest is never charged it twice.
-        Assert.Equal(350.00m, draft.Total);
+        // The price of the host (350.00: 300.00 for the stay and 50.00 for the cleaning) and the tourist tax of the reservation (12.00): nobody has said that the portal collects it
+        // for this channel, and in Italy no portal is taken to collect the tax unless somebody says so (FIX/BE-IT-TOURISTTAX-DEFAULTS), so it is the host's, «da pagare in struttura».
+        Assert.Equal(362.00m, draft.Total);
         var issued = await service.IssueAsync(draft.Id, confirm: true);
 
         Assert.Equal(FiscalDocumentStatus.Issued, issued.Status);
@@ -101,11 +155,6 @@ public class FiscalDocumentServiceProofTests
         Assert.Single(await db.FiscalDocuments.Where(d => d.BookingId == legacy || d.BookingId == portal).ToListAsync());
     }
 
-    /// <summary>
-    /// PROOF TEST: data rule. An issued document keeps the issuer it was issued with: renaming the issuer (and moving it) after the issue changes neither
-    /// the stored snapshot nor what the PDF of the document shows, while a new draft shows the issuer of today. The document also keeps its purpose, its
-    /// property, its period, the version of its rule and its payment channel.
-    /// </summary>
     [Fact]
     public async Task FiscalDocument_IssuedPdfUsesSnapshot_Test()
     {
@@ -127,7 +176,6 @@ public class FiscalDocumentServiceProofTests
         Assert.Equal(new DateOnly(2026, 11, 1), stored.ServicePeriodFrom);
         Assert.Equal(new DateOnly(2026, 11, 4), stored.ServicePeriodTo);
 
-        // The issuer is renamed and moves.
         var profile = await db.OrgFiscalIssuerProfiles.SingleAsync();
         profile.LegalName = "TEST Nuovo Nome Srl";
         profile.AddressStreet = "Via Nuova";
@@ -140,7 +188,6 @@ public class FiscalDocumentServiceProofTests
         Assert.DoesNotContain("Via Nuova", issuedPdf, StringComparison.Ordinal);
         Assert.Equal(stored.IssuerSnapshot, (await db.FiscalDocuments.AsNoTracking().SingleAsync(d => d.Id == issued.Id)).IssuerSnapshot);
 
-        // A draft has no snapshot yet: it shows the issuer of today.
         var draft = await service.CreateDraftAsync(second, null);
         Assert.Null(draft.IssuerSnapshot);
         Assert.Contains("TEST Nuovo Nome Srl", TextOf(await service.PdfContentAsync(draft.Id, "it")), StringComparison.Ordinal);
@@ -189,11 +236,6 @@ public class FiscalDocumentServiceProofTests
         await Assert.ThrowsAsync<DomainRuleException>(() => service.CreateCreditNoteAsync(original.Id, 0.01m, "TEST", confirm: true, null));
     }
 
-    /// <summary>
-    /// PROOF TEST: data rule (E11/F01/US01/T01, E14). Only the credit note that completes the credit marks the original <c>CreditedInFull</c> (an owner invoice
-    /// credited in full frees its owner and period): a partial one does not, one refused for exceeding the original marks nothing, the last part does, and
-    /// so does a single note of the whole document.
-    /// </summary>
     [Fact]
     public async Task FiscalDocument_CreditNote_MarksTheOriginalCreditedInFullOnlyWhenItCompletesTheCredit_Test()
     {
@@ -214,7 +256,6 @@ public class FiscalDocumentServiceProofTests
         await service.CreateCreditNoteAsync(original.Id, null, "TEST storno del residuo", confirm: true, null);
         Assert.True(await IsCreditedInFullAsync(db, original.Id));
 
-        // One note of the whole document completes the credit at once; the other documents are untouched.
         Assert.False(await IsCreditedInFullAsync(db, whole.Id));
         await service.CreateCreditNoteAsync(whole.Id, null, "TEST storno totale", confirm: true, null);
         Assert.True(await IsCreditedInFullAsync(db, whole.Id));
@@ -224,12 +265,6 @@ public class FiscalDocumentServiceProofTests
     private static async Task<bool> IsCreditedInFullAsync(AppDbContext db, Guid documentId) =>
         (await db.FiscalDocuments.AsNoTracking().SingleAsync(d => d.Id == documentId)).CreditedInFull;
 
-    /// <summary>
-    /// PROOF TEST: money and data rule. A draft is issued only with the rule it was made with: when a treatment of the issuer (the cleaning with the stay or as a
-    /// service) or its regime changes after the draft, the amounts the host confirmed are the old rule's while the XML, the snapshot and the layout would be the
-    /// new one's, so issuing is refused (409 <c>document_draft_outdated</c>, nothing is numbered); a draft that is refreshed takes the amounts of the new rule
-    /// and is issued.
-    /// </summary>
     [Fact]
     public async Task FiscalDocument_DraftOfAnotherRule_IsNotIssued_UntilItIsRefreshed_Test()
     {
@@ -250,13 +285,11 @@ public class FiscalDocumentServiceProofTests
         Assert.Empty(await db.FiscalNumberSequences.ToListAsync());
         Assert.Equal(FiscalDocumentStatus.Draft, (await db.FiscalDocuments.AsNoTracking().SingleAsync()).Status);
 
-        // Refreshed, the draft has the amounts of the new rule, and it is issued with them.
         var refreshed = await service.RefreshDraftAsync(draft.Id);
         Assert.Equal(36.29m, refreshed.VatAmount);
         var issued = await service.IssueAsync(draft.Id, confirm: true);
         Assert.Equal((FiscalDocumentStatus.Issued, 36.29m, 362.00m), (issued.Status, issued.VatAmount, issued.Total));
 
-        // The regime changes after another draft: a private person gives a receipt, not the invoice the draft is.
         var second = await SeedBookingAsync(db, BookingSource.Manual);
         var draftOfAnInvoice = await service.CreateDraftAsync(second, null);
         profile.DocumentRegime = DocumentRegime.PrivatePerson;
@@ -265,7 +298,6 @@ public class FiscalDocumentServiceProofTests
         Assert.Equal(FiscalDocumentErrors.DraftOutdated, changed.Code);
     }
 
-    /// <summary>A booking that is not active owes no document: no draft, no number, no lock of the issuer (the one definition of an active booking).</summary>
     [Theory]
     [InlineData(BookingStatus.Pending, false)]
     [InlineData(BookingStatus.Cancelled, false)]
@@ -287,7 +319,6 @@ public class FiscalDocumentServiceProofTests
         Assert.Empty(await db.BookingDocumentIssuers.ToListAsync());
     }
 
-    /// <summary>The payment state of a document CasaZen issued is the current one, read from the payments, not the one of the day the draft was made.</summary>
     [Fact]
     public async Task FiscalDocument_PaymentState_IsTheCurrentOneWhenRead_Test()
     {
@@ -297,7 +328,6 @@ public class FiscalDocumentServiceProofTests
         var issued = await service.IssueAsync((await service.CreateDraftAsync(booking, null)).Id, confirm: true);
         Assert.Equal(FiscalDocumentPaymentState.ToCollect, (await service.GetAsync(issued.Id))!.PaymentState);
 
-        // The guest pays the whole total: the document is Paid for the API (the stored value is not what is shown).
         var payment = new Payment { OrgId = OrgId, BookingId = booking, Amount = 362m, Status = PaymentStatus.Completed, ProcessedAt = Now.UtcDateTime };
         db.Payments.Add(payment);
         await db.SaveChangesAsync();
@@ -305,7 +335,6 @@ public class FiscalDocumentServiceProofTests
         var page = await service.ListAsync(new HostScope(OrgId), new FiscalDocumentCriteria(), 1, 20);
         Assert.Equal(FiscalDocumentPaymentState.Paid, Assert.Single(page.Items).PaymentState);
 
-        // A partial refund: what is collected net of it no longer reaches the total.
         payment.RefundedAmount = 100m;
         payment.Status = PaymentStatus.PartiallyRefunded;
         await db.SaveChangesAsync();
@@ -384,7 +413,6 @@ public class FiscalDocumentServiceProofTests
         }
     }
 
-    /// <summary>A document Octorate issued, imported read-only and linked to a booking of the org.</summary>
     private static FiscalDocument ImportedDocument(Guid bookingId, DocumentKind kind, string octorateId) => new()
     {
         OrgId = OrgId,
@@ -450,7 +478,6 @@ public class FiscalDocumentServiceProofTests
 
         xml.Verify(x => x.Build(It.IsAny<FatturaPaInput>()), Times.Never);
 
-        // The credit note of an invoice stays an electronic one.
         await using var invoiceDb = NewDb();
         var invoiceBooking = await SeedAsync(invoiceDb, BookingSource.Direct);
         var invoiceService = Service(invoiceDb);
@@ -460,11 +487,127 @@ public class FiscalDocumentServiceProofTests
         Assert.Equal("<p:FatturaElettronica/>", creditNote.FatturaPaXml);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PortalBookingDocument_ReadsTheCollectionOfTheTouristTax_ForTheApiAndThePdf_Test(bool swiss)
+    {
+        await using var db = NewDb();
+        var booking = await SeedAsync(db, BookingSource.BookingCom);
+        var service = Service(db);
+        var document = await AddPortalDocumentAsync(db, booking, swiss);
+
+        await AssertTheTouristTaxAsync(service, document.Id, swiss, toCollect: 12m);
+
+        var record = new StayTouristTax
+        {
+            OrgId = OrgId,
+            BookingId = booking,
+            Total = 12m,
+            AmountDue = 12m,
+            CollectionStatus = TouristTaxCollectionStatus.PaidOnline,
+            CollectedAmount = 5m,
+            CollectedAt = Now.UtcDateTime,
+        };
+        db.StayTouristTaxes.Add(record);
+        await db.SaveChangesAsync();
+        await AssertTheTouristTaxAsync(service, document.Id, swiss, toCollect: 7m);
+
+        record.CollectionStatus = TouristTaxCollectionStatus.PaidAtProperty;
+        await db.SaveChangesAsync();
+        await AssertTheTouristTaxAsync(service, document.Id, swiss, toCollect: null);
+    }
+
+    private static async Task AssertTheTouristTaxAsync(FiscalDocumentService service, Guid id, bool swiss, decimal? toCollect)
+    {
+        var culture = swiss ? CultureInfo.InvariantCulture : CultureInfo.GetCultureInfo("it-IT");
+
+        decimal? paidViaPortal = toCollect is null ? null : 450m;
+        var dto = FiscalDocumentDto.From((await service.GetAsync(id))!);
+        Assert.Equal((paidViaPortal, toCollect), (dto.AmountPaidViaPortal, dto.AmountToCollectAtProperty));
+        Assert.Equal(toCollect is not null, Assert.Single(dto.Lines, l => l.LineType == "TouristTax").ToCollectAtProperty);
+
+        var text = TextOf(await service.PdfContentAsync(id, "it"));
+        if (toCollect is { } rest)
+        {
+            var amount = rest.ToString("0.00", culture);
+            Assert.Contains(swiss ? "Pagata tramite il portale: CHF 450.00" : "Pagamento: pagato tramite il portale per EUR 450,00", text, StringComparison.Ordinal);
+            Assert.Contains(swiss ? $"Tassa di soggiorno da riscuotere in struttura: CHF {amount}" : $"Imposta di soggiorno da pagare in struttura: EUR {amount}", text, StringComparison.Ordinal);
+            if (swiss)
+                Assert.Contains("- tassa da riscuotere in struttura", text, StringComparison.Ordinal);
+            else
+            {
+                Assert.Contains("\nImposta di soggiorno da pagare in struttura\n", text, StringComparison.Ordinal);
+                Assert.DoesNotContain("riscossa per conto del comune", text, StringComparison.Ordinal);
+            }
+        }
+        else
+        {
+            Assert.DoesNotContain("in struttura", text, StringComparison.Ordinal);
+            Assert.Contains(swiss ? "Pagata tramite il portale" : "Pagamento: pagato", text, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>The issued guest document of a booking of a portal (the money collected by the portal): the stay of 450.00 and the tourist tax of 12.00 outside the VAT, 462.00 in all; a Swiss invoice or an Italian receipt.</summary>
+    private static async Task<FiscalDocument> AddPortalDocumentAsync(AppDbContext db, Guid bookingId, bool swiss)
+    {
+        var amounts = FiscalDocumentTotals.FromGross(
+            [
+                new FiscalDocumentGrossLine("Soggiorno di 3 notti", 1m, 450m, swiss ? 3.8m : 0m, swiss ? null : "N2.2", FiscalLineType.Accommodation),
+                new FiscalDocumentGrossLine("Imposta di soggiorno riscossa per conto del comune", 1m, 12m, 0m, swiss ? null : "N1", FiscalLineType.TouristTax),
+            ],
+            null);
+        var issuer = swiss
+            ? new FiscalIssuerSnapshot { LegalName = "TEST Agenzia Sagl", CountryCode = "CH", VatRegistered = true, SwissVatNumber = "CHE-109.322.551", Regime = DocumentRegime.SwissVatRegistered }
+            : new FiscalIssuerSnapshot { LegalName = "TEST Mario Rossi", CountryCode = "IT", FiscalCode = "RSSMRA70A01H501S", Regime = DocumentRegime.PrivatePerson, VirtualStampConfirmed = true };
+        var document = new FiscalDocument
+        {
+            OrgId = OrgId,
+            BookingId = bookingId,
+            Kind = swiss ? DocumentKind.Invoice : DocumentKind.Receipt,
+            Status = FiscalDocumentStatus.Issued,
+            Series = "2026",
+            SequenceNumber = 1,
+            Number = "2026/1",
+            IssueDate = new DateOnly(2026, 11, 5),
+            Currency = swiss ? "CHF" : "EUR",
+            RecipientName = "TEST Ospite Portale",
+            TaxableBase = amounts.TaxableBase,
+            VatAmount = amounts.VatAmount,
+            StampDuty = amounts.StampDuty,
+            Total = amounts.Total,
+            PaymentState = FiscalDocumentPaymentState.Paid,
+            PaymentChannel = FiscalPaymentChannel.Portal,
+            SdiStatus = FiscalDocumentSdiStatuses.NotApplicable,
+            IssuerSnapshot = issuer.ToJson(),
+        };
+        foreach (var line in amounts.Lines)
+        {
+            document.Lines.Add(new FiscalDocumentLine
+            {
+                OrgId = OrgId,
+                DocumentId = document.Id,
+                LineNumber = line.LineNumber,
+                LineType = line.LineType,
+                Description = line.Description,
+                Quantity = line.Quantity,
+                UnitPrice = line.UnitPrice,
+                TotalPrice = line.TotalPrice,
+                VatRatePercent = line.VatRatePercent,
+                VatNatureCode = line.NatureCode,
+                VatAmount = line.VatAmount,
+            });
+        }
+
+        db.FiscalDocuments.Add(document);
+        await db.SaveChangesAsync();
+        return document;
+    }
+
     private static string Snapshot(FiscalDocument d) =>
         string.Join('|', d.Number, d.Status, d.TaxableBase, d.VatAmount, d.StampDuty, d.Total, d.RecipientName, d.RecipientFiscalCode, d.IssuerSnapshot, d.RuleVersion,
             string.Join(',', d.Lines.OrderBy(l => l.LineNumber).Select(l => $"{l.LineNumber}:{l.LineType}:{l.Description}:{l.TotalPrice}:{l.VatRatePercent}")));
 
-    /// <summary>Every text of a PDF content: headings, paragraphs and the cells of the tables, one per line.</summary>
     private static string TextOf(Casazen.Core.Documents.PdfDocumentContent content) =>
         string.Join('\n', new[] { content.Title }.Concat(content.Blocks.SelectMany(TextsOf)));
 
@@ -505,7 +648,7 @@ public class FiscalDocumentServiceProofTests
     }
 
     private static AppDbContext NewDb() =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"FiscalDocuments_{Guid.NewGuid()}").Options, new ServiceTenant(), new EphemeralDataProtectionProvider());
+        new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"FiscalDocuments_{Guid.NewGuid()}").Options, new ServiceTenant(), TestDataProtection.Shared);
 
     private static async Task<Guid> SeedAsync(AppDbContext db, BookingSource source, DocumentRegime regime = DocumentRegime.VatOrdinary)
     {

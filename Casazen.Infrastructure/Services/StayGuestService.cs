@@ -16,22 +16,30 @@ namespace Casazen.Infrastructure.Services;
 /// record field and, once the official table is imported, exist in it; without codes the names are stored and the codes
 /// stay "to complete" (they block only the export of the record).
 /// </summary>
+/// <remarks>
+/// For a property in canton Ticino (NF-132, casazen/backend#979) the police file notifies every adult on their own row
+/// (<see cref="TicinoPoliceFile.NotifiedPositions"/>): each of them needs a document type and number, family and group members included, and keeps
+/// them (elsewhere a member's document is dropped). «In Ticino» is <see cref="ITicinoNotificationService.IsPropertyInTicinoAsync"/>, the one check of
+/// the jurisdiction.
+/// </remarks>
 public class StayGuestService(
     AppDbContext db,
     IAlloggiatiCodeTableService codeTables,
     TimeProvider? timeProvider = null,
-    IDomainEventRecorder? domainEvents = null) : IStayGuestService
+    IDomainEventRecorder? domainEvents = null,
+    ITicinoNotificationService? ticinoNotifications = null) : IStayGuestService
 {
-    /// <summary>Longest name stored for places, citizenship and document labels.</summary>
     public const int MaxLabelLength = 100;
 
-    /// <summary>Length of <see cref="StayGuest.EnteredByUserId"/>.</summary>
     private const int MaxUserIdLength = 200;
 
-    /// <summary>The earliest issue day of a document that is accepted (NF-40).</summary>
+    public const string VehiclePlateField = nameof(Booking.VehiclePlate);
+
     private static readonly DateOnly EarliestDocumentDate = new(1900, 1, 1);
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+
+    private readonly ITicinoNotificationService _ticino = ticinoNotifications ?? new TicinoNotificationService(db, timeProvider);
 
     public async Task<IReadOnlyList<StayGuest>> GetForBookingAsync(Booking booking, CancellationToken cancellationToken = default)
     {
@@ -71,11 +79,48 @@ public class StayGuestService(
         return result;
     }
 
+    public async Task<IReadOnlySet<int>> GetDocumentNumberPositionsAsync(
+        Booking booking,
+        IReadOnlyList<StayGuest> guests,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        ArgumentNullException.ThrowIfNull(guests);
+
+        // A single guest and a head have a document by their kind (the Alloggiati record): as it always was, whatever the property.
+        var positions = guests
+            .Where(guest => AlloggiatiRecordRules.RequiresDocument(guest.Type))
+            .Select(guest => guest.Position)
+            .ToHashSet();
+
+        // NF-132: in a stay of a property in canton Ticino the check-in also stores the document of every adult the police file notifies on their own row, family and group members
+        // included, so the host may read their numbers too. «In Ticino» and «notified» are the questions ReplaceAsync and the check-in ask: the one check of the jurisdiction and
+        // TicinoPoliceFile.NotifiedPositions (here, its adults: a minor's number is never an answer). Another stay keeps the answer it had.
+        if (await _ticino.IsPropertyInTicinoAsync(booking.PropertyId))
+        {
+            positions.UnionWith(TicinoPoliceFile.NotifiedAdultPositions(
+                guests.Select(guest => (guest.Position, guest.Type, guest.DateOfBirth is { } born ? DateOnly.FromDateTime(born) : (DateOnly?)null)),
+                DateOnly.FromDateTime(booking.CheckInDate)));
+        }
+
+        return positions;
+    }
+
     public async Task<IReadOnlyList<StayGuestFieldError>> ValidateAsync(
         IReadOnlyList<StayGuestInput> guests,
         CancellationToken cancellationToken = default)
     {
-        var (_, errors) = await BuildAsync(guests, readTaxExemption: false, cancellationToken);
+        var (_, errors) = await BuildAsync(guests, readTaxExemption: false, GuestRules.Alloggiati, cancellationToken);
+        return errors;
+    }
+
+    public async Task<IReadOnlyList<StayGuestFieldError>> ValidateAsync(
+        Booking booking,
+        IReadOnlyList<StayGuestInput> guests,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        var (_, errors) = await BuildAsync(guests, readTaxExemption: false, await RulesOfAsync(booking), cancellationToken);
         return errors;
     }
 
@@ -84,16 +129,23 @@ public class StayGuestService(
         IReadOnlyList<StayGuestInput> guests,
         StayGuestAuthor author,
         bool save = true,
+        string? vehiclePlate = null,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(booking);
         ArgumentNullException.ThrowIfNull(author);
 
-        // The tourist tax exemption is the host's decision (NF-46): any other author keeps the one of each row and is never read for it.
         var hostAuthor = author.Source == StayGuestDataSource.Host;
-        var groupLeaderOnly = author.Source == StayGuestDataSource.GuestPortal
+        var rules = await RulesOfAsync(booking);
+        var groupLeaderOnly = author.Source == StayGuestDataSource.GuestPortal && !rules.InTicino
             && booking.NumberOfGuests > 1 && guests.Count == 1
             && string.Equals(guests[0].Type?.Trim(), nameof(StayGuestType.HeadOfGroup), StringComparison.OrdinalIgnoreCase);
-        var (candidates, errors) = await BuildAsync(guests, hostAuthor, cancellationToken, groupLeaderOnly);
+        var (candidates, errors) = await BuildAsync(guests, hostAuthor, rules, cancellationToken, groupLeaderOnly);
+
+        var plate = VehiclePlates.Normalize(vehiclePlate);
+        if (!VehiclePlates.IsValid(plate))
+            errors.Add(new StayGuestFieldError(null, VehiclePlateField, CheckInValidationKeys.VehiclePlateInvalid, VehiclePlates.MaxLength));
+
         if (errors.Count > 0)
             return new StayGuestSaveResult([], errors);
 
@@ -112,7 +164,7 @@ public class StayGuestService(
                 row = new StayGuest
                 {
                     BookingId = booking.Id,
-                    OrgId = booking.OrgId, // the guests belong to their booking's org (TN-2)
+                    OrgId = booking.OrgId,
                     Position = position,
                     CreatedAt = now,
                 };
@@ -120,7 +172,6 @@ public class StayGuestService(
             }
 
             CopyData(candidates[position], row, copyTaxExemption: hostAuthor);
-            // The first line stays linked to the booker, whose contact data and consent live on Guest.
             row.GuestId = position == 0 ? booking.GuestId : null;
             row.DataSource = author.Source;
             row.EnteredByUserId = author.UserId is { Length: > MaxUserIdLength } userId ? userId[..MaxUserIdLength] : author.UserId;
@@ -130,6 +181,9 @@ public class StayGuestService(
 
         if (!groupLeaderOnly)
             db.StayGuests.RemoveRange(existing.Where(s => s.Position >= candidates.Count));
+
+        if (vehiclePlate is not null)
+            await SetVehiclePlateAsync(booking, plate, now, cancellationToken);
 
         // E20/F01/US01/T01: the guests were saved. The event goes into the outbox in the same save as the rows (ids and a word, never a guest's data), so
         // an org that lets CasaZen write the guests to the channel manager on their own is told, and a failed save leaves no event. The org is the
@@ -147,12 +201,40 @@ public class StayGuestService(
     }
 
     /// <summary>
+    /// What the property of a stay asks of its guests beyond the Alloggiati record: in canton Ticino (NF-132) the document of every guest the police
+    /// file notifies on their own row, by their age at <see cref="Arrival"/>.
+    /// </summary>
+    private sealed record GuestRules(bool InTicino, DateOnly Arrival)
+    {
+        public static readonly GuestRules Alloggiati = new(false, default);
+    }
+
+    private async Task<GuestRules> RulesOfAsync(Booking booking) =>
+        new(await _ticino.IsPropertyInTicinoAsync(booking.PropertyId), DateOnly.FromDateTime(booking.CheckInDate));
+
+    private async Task SetVehiclePlateAsync(Booking booking, string? plate, DateTime now, CancellationToken cancellationToken)
+    {
+        var tracked = db.Entry(booking).State == EntityState.Detached
+            ? await db.Bookings.FirstOrDefaultAsync(b => b.Id == booking.Id, cancellationToken)
+            : booking;
+        if (tracked is not null && tracked.VehiclePlate != plate)
+        {
+            tracked.VehiclePlate = plate;
+            tracked.UpdatedAt = now;
+        }
+
+        booking.VehiclePlate = plate;
+    }
+
+    /// <summary>
     /// Normalized rows from the input, and the field errors that stop them from being saved. The tourist tax exemption is read and checked
-    /// only when <paramref name="readTaxExemption"/> (a host author); otherwise every candidate has none.
+    /// only when <paramref name="readTaxExemption"/> (a host author); otherwise every candidate has none. <paramref name="rules"/> adds what the
+    /// property asks beyond the Alloggiati record.
     /// </summary>
     private async Task<(List<StayGuest> Candidates, List<StayGuestFieldError> Errors)> BuildAsync(
         IReadOnlyList<StayGuestInput> guests,
         bool readTaxExemption,
+        GuestRules rules,
         CancellationToken cancellationToken,
         bool allowGroupLeaderOnly = false)
     {
@@ -163,7 +245,7 @@ public class StayGuestService(
             return ([], errors);
         }
 
-        var candidates = new List<StayGuest>(guests.Count);
+        var kinds = new StayGuestType[guests.Count];
         var types = new List<StayGuestType>(guests.Count);
         for (var i = 0; i < guests.Count; i++)
         {
@@ -175,8 +257,19 @@ public class StayGuestService(
                 errors.Add(Error(i, nameof(StayGuestInput.Type), CheckInValidationKeys.GuestTypeInvalid));
             else
                 types.Add(type);
+            kinds[i] = type;
+        }
 
-            var candidate = Normalize(input, type);
+        var notified = rules.InTicino
+            ? TicinoPoliceFile.NotifiedPositions(
+                guests.Select((g, i) => (i, kinds[i], g.DateOfBirth is { } born ? DateOnly.FromDateTime(born) : (DateOnly?)null)), rules.Arrival)
+            : new HashSet<int>();
+
+        var candidates = new List<StayGuest>(guests.Count);
+        for (var i = 0; i < guests.Count; i++)
+        {
+            var input = guests[i];
+            var candidate = Normalize(input, kinds[i], keepDocument: AlloggiatiRecordRules.RequiresDocument(kinds[i]) || notified.Contains(i));
             candidate.TaxExemptionCode = readTaxExemption ? NormalizeExemptionCode(input.TaxExemptionCode) : null;
             candidates.Add(candidate);
         }
@@ -198,7 +291,7 @@ public class StayGuestService(
         var codeBook = await codeTables.LoadCodeBookAsync(candidates, cancellationToken);
         var today = _clock.TodayInRome();
         for (var i = 0; i < guests.Count; i++)
-            ValidateGuest(i, guests[i], candidates[i], codeBook, today, errors);
+            ValidateGuest(i, guests[i], candidates[i], codeBook, today, errors, documentRequired: notified.Contains(i));
 
         if (readTaxExemption)
             await ValidateTaxExemptionsAsync(candidates, errors, cancellationToken);
@@ -206,7 +299,6 @@ public class StayGuestService(
         return (candidates, errors);
     }
 
-    /// <summary>The exemption of a guest is an active reason the host may choose: never the automatic one (the age) nor an unknown code.</summary>
     private async Task ValidateTaxExemptionsAsync(
         List<StayGuest> candidates,
         List<StayGuestFieldError> errors,
@@ -228,14 +320,19 @@ public class StayGuestService(
         }
     }
 
-    /// <summary>An exemption reason code as stored: trimmed and lower case, null when empty (an unknown code is refused by the check).</summary>
     private static string? NormalizeExemptionCode(string? code)
     {
         var value = code?.Trim().ToLowerInvariant();
         return string.IsNullOrEmpty(value) ? null : value;
     }
 
-    private static StayGuest Normalize(StayGuestInput input, StayGuestType type)
+    /// <param name="input">What was sent.</param>
+    /// <param name="type">The kind of guest.</param>
+    /// <param name="keepDocument">
+    /// The document is kept: a single guest or a head (the Alloggiati record), or, in Ticino, a guest the police file notifies on their own row
+    /// (NF-132). Otherwise whatever was sent is dropped.
+    /// </param>
+    private static StayGuest Normalize(StayGuestInput input, StayGuestType type, bool keepDocument)
     {
         var row = new StayGuest
         {
@@ -251,9 +348,12 @@ public class StayGuestService(
             TourismType = IstatGuestFieldLists.Normalize(input.TourismType),
             TravelWay = IstatGuestFieldLists.Normalize(input.TravelWay),
             EducationLevel = IstatGuestFieldLists.Normalize(input.EducationLevel),
+
+            ResidenceStreet = NullIfEmpty(Clean(input.ResidenceStreet)),
+            ResidencePostalCode = NullIfEmpty(Clean(input.ResidencePostalCode).ToUpperInvariant()),
+            ResidenceCityName = NullIfEmpty(Clean(input.ResidenceCityName)),
         };
 
-        // The residence follows the shape of the birth place: comune and province in Italy, a state abroad, nothing when not said.
         if (input.ResidenceInItaly == true)
         {
             row.ResidenceComuneCode = AlloggiatiRecordRules.NormalizeCode(input.ResidenceComuneCode);
@@ -278,8 +378,9 @@ public class StayGuestService(
             row.BirthCountryName = Clean(input.BirthCountryName);
         }
 
-        // Family and group members have no document in the record: whatever was sent is dropped.
-        if (AlloggiatiRecordRules.RequiresDocument(type))
+        // Family and group members have no document in the record: whatever was sent is dropped, unless the property is in Ticino and the member is
+        // a row of the police file (NF-132).
+        if (keepDocument)
         {
             row.DocumentType = Enum.TryParse<GuestDocumentType>(input.DocumentType?.Trim(), ignoreCase: true, out var kind)
                 && kind is GuestDocumentType.Passport or GuestDocumentType.IdentityCard or GuestDocumentType.DriversLicense
@@ -296,13 +397,24 @@ public class StayGuestService(
         return row;
     }
 
+    /// <param name="index">The position of the guest.</param>
+    /// <param name="input">What was sent.</param>
+    /// <param name="row">The normalized row.</param>
+    /// <param name="codeBook">The official tables.</param>
+    /// <param name="today">Today in Europe/Rome.</param>
+    /// <param name="errors">Where the errors go.</param>
+    /// <param name="documentRequired">
+    /// In Ticino the police file notifies this guest on their own row (NF-132): a document type and number are required even of a family or group
+    /// member, whose place of issue stays optional (the file does not have it).
+    /// </param>
     private void ValidateGuest(
         int index,
         StayGuestInput input,
         StayGuest row,
         AlloggiatiCodeBook codeBook,
         DateTime today,
-        List<StayGuestFieldError> errors)
+        List<StayGuestFieldError> errors,
+        bool documentRequired)
     {
         RequireText(index, nameof(StayGuestInput.FirstName), row.FirstName, AlloggiatiRecordRules.MaxFirstNameLength, errors);
         RequireText(index, nameof(StayGuestInput.LastName), row.LastName, AlloggiatiRecordRules.MaxLastNameLength, errors);
@@ -310,7 +422,6 @@ public class StayGuestService(
         if (input.Gender is null)
             errors.Add(Error(index, nameof(StayGuestInput.Gender), CheckInValidationKeys.FieldRequired));
         else if (input.Gender is not (Gender.Male or Gender.Female))
-            // Alloggiati Web accepts only 1 = male and 2 = female (tracciato record, field "Sesso").
             errors.Add(Error(index, nameof(StayGuestInput.Gender), CheckInValidationKeys.GenderInvalid));
 
         if (row.DateOfBirth is not { } birth)
@@ -348,34 +459,40 @@ public class StayGuestService(
             row.CitizenshipName, row.CitizenshipCode, [AlloggiatiCodeTable.Stati], codeBook, errors,
             entry => row.CitizenshipName = entry.Description);
 
-        // NF-40: the residence and the statistical fields are optional and checked for their shape only; whether one is required depends on
-        // the sender and the region, and is decided by the readiness rules of the check-in, never here.
         ValidateResidence(index, row, codeBook, errors);
         ValidateStatisticalField(index, nameof(StayGuestInput.TourismType), IstatGuestFieldLists.TourismTypeField, row.TourismType, errors);
         ValidateStatisticalField(index, nameof(StayGuestInput.TravelWay), IstatGuestFieldLists.TravelWayField, row.TravelWay, errors);
         ValidateStatisticalField(index, nameof(StayGuestInput.EducationLevel), IstatGuestFieldLists.EducationLevelField, row.EducationLevel, errors);
 
-        if (!AlloggiatiRecordRules.RequiresDocument(row.Type))
+        LimitText(index, nameof(StayGuestInput.ResidenceStreet), row.ResidenceStreet, StayGuest.ResidenceStreetMaxLength, errors);
+        LimitText(index, nameof(StayGuestInput.ResidencePostalCode), row.ResidencePostalCode, StayGuest.ResidencePostalCodeMaxLength, errors);
+        LimitText(index, nameof(StayGuestInput.ResidenceCityName), row.ResidenceCityName, StayGuest.ResidenceCityNameMaxLength, errors);
+
+        var head = AlloggiatiRecordRules.RequiresDocument(row.Type);
+        if (!head && !documentRequired)
             return;
 
         ValidateDocumentType(index, input, row, codeBook, errors);
 
         if (string.IsNullOrEmpty(row.DocumentNumber))
             errors.Add(Error(index, nameof(StayGuestInput.DocumentNumber), CheckInValidationKeys.FieldRequired));
-        else if (!AlloggiatiRecordRules.IsValidDocumentNumber(row.DocumentNumber))
+        else if (!AlloggiatiRecordRules.IsValidDocumentNumber(
+                     AlloggiatiRecordRules.NormalizeDocumentNumber(row.DocumentNumber), row.DocumentType, row.CitizenshipCode))
             errors.Add(Error(index, nameof(StayGuestInput.DocumentNumber), CheckInValidationKeys.DocumentNumberInvalid, AlloggiatiRecordRules.MaxDocumentNumberLength));
 
         ValidatePlace(index, nameof(StayGuestInput.DocumentIssuePlaceName), nameof(StayGuestInput.DocumentIssuePlaceCode),
             row.DocumentIssuePlaceName, row.DocumentIssuePlaceCode, [AlloggiatiCodeTable.Comuni, AlloggiatiCodeTable.Stati],
-            codeBook, errors, entry => row.DocumentIssuePlaceName = entry.Description);
+            codeBook, errors, entry => row.DocumentIssuePlaceName = entry.Description, required: head);
 
         ValidateDocumentDates(index, row, DateOnly.FromDateTime(today), errors);
     }
 
-    /// <summary>
-    /// The residence, when given: codes of the record's shape that exist in the imported table (a known code replaces the name with the
-    /// official description, and the province for a comune), a two-letter province, names not longer than a label. Nothing is required.
-    /// </summary>
+    private static void LimitText(int index, string field, string? value, int maxLength, List<StayGuestFieldError> errors)
+    {
+        if (value is { Length: > 0 } && value.Length > maxLength)
+            errors.Add(Error(index, field, CheckInValidationKeys.FieldMaxLength, field, maxLength));
+    }
+
     private static void ValidateResidence(int index, StayGuest row, AlloggiatiCodeBook codeBook, List<StayGuestFieldError> errors)
     {
         switch (row.ResidenceInItaly)
@@ -413,10 +530,6 @@ public class StayGuestService(
             errors.Add(Error(index, field, CheckInValidationKeys.StatisticalValueInvalid));
     }
 
-    /// <summary>
-    /// The document dates, when given: issued not after today (Europe/Rome) and not before 1900, expiring not before the issue. An expired
-    /// document is accepted: the host records what the guest showed, the check-in only warns about it.
-    /// </summary>
     private static void ValidateDocumentDates(int index, StayGuest row, DateOnly today, List<StayGuestFieldError> errors)
     {
         if (row.DocumentIssuedOn is { } issued && (issued > today || issued < EarliestDocumentDate))
@@ -445,7 +558,6 @@ public class StayGuestService(
         if (string.IsNullOrWhiteSpace(input.DocumentType))
             errors.Add(Error(index, nameof(StayGuestInput.DocumentType), CheckInValidationKeys.FieldRequired));
         else if (row.DocumentType is null)
-            // "Other" (and any unknown kind) has no code in the official table: explicit error, never a guess.
             errors.Add(Error(index, nameof(StayGuestInput.DocumentType), CheckInValidationKeys.DocumentTypeInvalid));
     }
 
@@ -512,10 +624,6 @@ public class StayGuestService(
             errors.Add(Error(index, field, CheckInValidationKeys.FieldMaxLength, field, maxLength));
     }
 
-    /// <summary>
-    /// Copies the data of the input on the row: the input is the whole truth (a null clears the field), except the tourist tax exemption,
-    /// copied only when <paramref name="copyTaxExemption"/> (a host author): the guest portal keeps the one of the row.
-    /// </summary>
     private static void CopyData(StayGuest from, StayGuest to, bool copyTaxExemption)
     {
         to.Type = from.Type;
@@ -544,6 +652,9 @@ public class StayGuestService(
         to.ResidenceProvince = from.ResidenceProvince;
         to.ResidenceCountryCode = from.ResidenceCountryCode;
         to.ResidenceCountryName = from.ResidenceCountryName;
+        to.ResidenceStreet = from.ResidenceStreet;
+        to.ResidencePostalCode = from.ResidencePostalCode;
+        to.ResidenceCityName = from.ResidenceCityName;
         to.TourismType = from.TourismType;
         to.TravelWay = from.TravelWay;
         to.EducationLevel = from.EducationLevel;

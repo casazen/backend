@@ -34,6 +34,15 @@ public sealed class IstatRegionService(
 {
     private const string EmptyValue = "(none)";
 
+    private const string HttpsPrefix = "https://";
+
+    /// <summary>
+    /// The warning of a day configured for a region in <c>Compliance:IstatDeadlineDays</c> that is not a day of the month. It names the region and the value
+    /// and nothing else (no organization, property or person); the day is ignored and the one of the table stands.
+    /// </summary>
+    internal const string InvalidOverrideMessage =
+        "Compliance:IstatDeadlineDays for region {RegionCode} is {ConfiguredDay}, not a day of the month from 1 to 31: ignored, the day of the ISTAT region table is used";
+
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
     public async Task<IReadOnlyList<IstatRegionRule>> ListAsync(CancellationToken ct)
@@ -70,18 +79,15 @@ public sealed class IstatRegionService(
                 throw new DomainRuleException(IstatRegionErrors.PortalInvalidCode, "IstatRegionPortalInvalid");
         }
 
-        // The API refuses a number that is not a value of the enum; a caller that is not the API must not get one in either.
         if (!Enum.IsDefined(update.DeadlineKind))
             throw new ArgumentOutOfRangeException(nameof(update), update.DeadlineKind, "Not an ISTAT deadline kind.");
         if (!Enum.IsDefined(update.OctorateCoverage))
             throw new ArgumentOutOfRangeException(nameof(update), update.OctorateCoverage, "Not an ISTAT coverage.");
 
-        // Only a monthly deadline has a day, and it has one: the database holds the same rule (CK_IstatRegionRules_Deadline).
         var monthly = update.DeadlineKind == IstatDeadlineKind.Monthly;
         if ((monthly && update.DeadlineDay is not (>= 1 and <= 31)) || (!monthly && update.DeadlineDay is not null))
             throw new DomainRuleException(IstatRegionErrors.DeadlineInvalidCode, "IstatRegionDeadlineInvalid");
 
-        // Null is «not verified» (no field is asked); an empty list is «verified: none required»; a name outside the lists is refused.
         string? requiredFields = null;
         if (update.RequiredGuestFields is { } fields)
         {
@@ -104,7 +110,6 @@ public sealed class IstatRegionService(
         Set(changes, "sourceUrl", rule.SourceUrl, source, v => rule.SourceUrl = v ?? string.Empty);
         Set(changes, "notes", rule.Notes, Clean(update.Notes), v => rule.Notes = v);
 
-        // Saving a row says the person read it against its source: with nothing else changed, that is the whole change.
         var verified = $"verifiedAt: {Day(rule.VerifiedAt)} -> {Day(verifiedAt)}; source: {source}";
         var action = changes.Count == 0 ? RegulatoryAuditAction.MarkedVerified : RegulatoryAuditAction.Updated;
         rule.VerifiedAt = verifiedAt;
@@ -150,8 +155,11 @@ public sealed class IstatRegionService(
         var match = await FindForComuneAsync(db, property.ComuneIstatCode, ct);
         var rule = match?.Rule;
 
-        // The deadline of the cockpit: the row's monthly day, or the day configured for the region, which overrides it.
-        var day = IstatRegionResolver.DeadlineDay(rule, match?.RegionCode, options.Value.IstatDeadlineDays);
+        var day = IstatRegionResolver.DeadlineDay(
+            rule,
+            match?.RegionCode,
+            options.Value.IstatDeadlineDays,
+            (region, configured) => logger.LogWarning(InvalidOverrideMessage, region, configured));
         var kind = day is not null ? IstatDeadlineKind.Monthly : rule?.DeadlineKind ?? IstatDeadlineKind.Unknown;
         var coverage = rule?.OctorateCoverage ?? IstatCoverage.Unknown;
         var next = IstatRegionResolver.NextStep(coverage);
@@ -170,17 +178,13 @@ public sealed class IstatRegionService(
             IstatRegionResolver.RequiredFields(rule),
             RequiredGuestFieldsKnown: rule?.RequiredGuestFields is not null,
             coverage,
-            sender.IstatSender,
+            IstatRegionResolver.IstatSenderFor(sender.IstatSender, coverage),
             next,
             next == IstatNextStep.AskSupport ? OnboardingAssistContexts.PanelIstat : null,
             rule?.SourceUrl,
             rule?.VerifiedAt);
     }
 
-    /// <summary>
-    /// The row of the table for the comune of a property (null: the property has no comune of the list, or the table has no row for its territory),
-    /// with the region of the comune. The same rule for the cockpit, the guest page and the check-in wizard, so they never disagree.
-    /// </summary>
     public static async Task<IstatRegionMatch?> FindForComuneAsync(AppDbContext db, string? comuneIstatCode, CancellationToken ct)
     {
         var found = await FindForComuniAsync(db, [comuneIstatCode], ct);
@@ -227,14 +231,23 @@ public sealed class IstatRegionService(
             StringComparer.Ordinal);
     }
 
-    /// <summary>The address as an absolute https one within the column, or null when it is not one.</summary>
+    /// <summary>
+    /// The address as an absolute https one within the column, or null when it is not one. What it returns satisfies the checks of the table
+    /// (<c>LIKE 'https://%'</c>, which is case-sensitive) as well, so an address the database would refuse is a refusal of the service (422) and never a
+    /// failure of the database (500): the scheme may be written in any case (RFC 3986), it is stored in lower case, and an address with no <c>//</c> after
+    /// the scheme or with no host is not an https address.
+    /// </summary>
     private static string? HttpsAddress(string? value)
     {
         var trimmed = value?.Trim();
         if (string.IsNullOrEmpty(trimmed) || trimmed.Length > IstatRegionRule.UrlMaxLength)
             return null;
 
-        return Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps ? trimmed : null;
+        if (!trimmed.StartsWith(HttpsPrefix, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var address = HttpsPrefix + trimmed[HttpsPrefix.Length..];
+        return Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.Host.Length > 0 ? address : null;
     }
 
     private static NotFoundException TerritoryNotFound() =>
@@ -249,10 +262,8 @@ public sealed class IstatRegionService(
 
     private static string Day(DateTime? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? EmptyValue;
 
-    /// <summary>A value for the audit line: «(none)» for null (not set, not verified) and «(empty)» for an empty list.</summary>
     private static string Show(string? value) => value is null ? EmptyValue : value.Length == 0 ? "(empty)" : value;
 
-    /// <summary>Applies a value and notes what it was and is when it changed (the values are codes, addresses and short texts, never a person's).</summary>
     private static void Set(List<string> changes, string field, string? before, string? after, Action<string?> apply)
     {
         if (string.Equals(before, after, StringComparison.Ordinal))

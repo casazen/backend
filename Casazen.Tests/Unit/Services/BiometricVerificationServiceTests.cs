@@ -9,10 +9,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
 
-/// <summary>
-/// E03/F04/US01/T01: the decision of the face check (ADR-013): the models are asked for faces, liveness and vectors, and the safe default is the
-/// operator. The models are replaced by scripts, so these tests prove the rules of the service, not the weights.
-/// </summary>
 public class BiometricVerificationServiceTests
 {
     private const double Accept = 0.85;
@@ -57,7 +53,6 @@ public class BiometricVerificationServiceTests
             accept,
             escalate);
 
-    /// <summary>A vector that has the cosine <paramref name="similarity"/> with [1, 0].</summary>
     private static float[] VectorWithSimilarity(double similarity) =>
         [(float)similarity, (float)Math.Sqrt(1 - (similarity * similarity)), 0f];
 
@@ -109,6 +104,39 @@ public class BiometricVerificationServiceTests
         Assert.Equal(faceInSelfie, result.FaceInSelfie);
         Assert.Equal(faceInDocument, result.FaceInDocument);
         Assert.Equal(0.0, result.Similarity);
+    }
+
+    [Fact]
+    public void DocumentPortrait_CaptureGuidanceStopsAsSoonAsAPortraitIsFound()
+    {
+        using var document = new RasterImage(64, 40, new byte[64 * 40 * 3]);
+        var detector = new ScriptedFaceDetector([Face(0.1)]);
+
+        var face = DocumentPortrait.Find(detector, document, new BiometricModelOptions(), default, out var rotated, requireAlignment: false);
+
+        Assert.NotNull(face);
+        Assert.Null(rotated);
+        Assert.Equal(1, detector.Calls);
+    }
+
+    [Fact]
+    public async Task VerifyAsync_DocumentRotatedWithoutMetadata_FindsPortraitAndScrubsRotatedBuffers()
+    {
+        var sideways = Face(0.1) with { Score = 0.78f };
+        var upright = Face(0.1) with { Score = 0.94f };
+        var detector = new ScriptedFaceDetector([Face(0.3)], [sideways], [], [upright]);
+        var embedder = new Mock<IFaceEmbedder>();
+        embedder.Setup(e => e.Embed(It.IsAny<RasterImage>(), It.IsAny<DetectedFace>(), It.IsAny<CancellationToken>()))
+            .Returns(() => new[] { 1f, 0f });
+        var service = Service(Liveness(true, 0.99).Object, detector, embedder.Object);
+
+        var result = await Verify(service);
+
+        Assert.Equal(BiometricOutcome.Accept, result.Outcome);
+        Assert.Equal(5, detector.Calls);
+        embedder.Verify(e => e.Embed(It.Is<RasterImage>(image => image.Width == 40 && image.Height == 64),
+            upright, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.All(detector.SeenPixels, pixels => Assert.All(pixels, value => Assert.Equal((byte)0, value)));
     }
 
     [Fact]
@@ -184,7 +212,6 @@ public class BiometricVerificationServiceTests
     [InlineData(0.0, BiometricOutcome.Reject)]
     public void MapOutcome_AtTheThresholds_FollowsAdr013R4(double similarity, BiometricOutcome expected)
     {
-        // Accept at or above the accept threshold, Reject at or under the escalate one, Escalate between the two.
         Assert.Equal(expected, BiometricVerificationService.MapOutcome(similarity, Accept, Escalate));
     }
 

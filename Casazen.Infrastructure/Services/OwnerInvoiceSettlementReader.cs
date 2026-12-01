@@ -6,11 +6,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Infrastructure.Services;
 
-/// <summary>
-/// How the issued owner invoices are paid (E14/F01/US01/T01, T02): offset in the statement, to pay, or credited (<see cref="OwnerInvoiceSettlements"/>), read now
-/// from the owner ledger and the credit notes, as the payment state of a guest document is read from its payments. The one reader of the list, the PDF and the
-/// QR-bill.
-/// </summary>
 internal static class OwnerInvoiceSettlementReader
 {
     /// <summary>
@@ -38,6 +33,7 @@ internal static class OwnerInvoiceSettlementReader
             .ToDictionaryAsync(x => x.Id, x => x.Total, ct);
 
         var months = await db.OwnerLedgerEntries.AsNoTracking()
+            .CountingInBalance()
             .Where(e => orgs.Contains(e.OrgId) && owners.Contains(e.PropertyOwnerId))
             .GroupBy(e => new { e.OrgId, e.PropertyOwnerId, e.PeriodYear, e.PeriodMonth })
             .Select(g => new { g.Key.OrgId, g.Key.PropertyOwnerId, g.Key.PeriodYear, g.Key.PeriodMonth, Amount = g.Sum(e => e.Amount) })

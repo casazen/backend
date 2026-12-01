@@ -15,7 +15,8 @@ namespace Casazen.Infrastructure.Services;
 /// Anonymous endpoints: org of the site, booking code and email are matched in one query, so a missing code, a code of
 /// another org and a wrong email take the same path and get the same 404. Only bookings of the public checkout
 /// (<see cref="BookingSource.Direct"/>): their guests are the ones who receive the code. Nothing is logged of what the
-/// guest typed.
+/// guest typed. The guest session may prove the booking with the last four digits of the phone instead of the e-mail
+/// (<see cref="LoadByPhoneAsync"/>, NF-143), with the same 404.
 /// </remarks>
 public sealed class GuestBookingLookupService(
     AppDbContext db,
@@ -24,8 +25,11 @@ public sealed class GuestBookingLookupService(
     PublicSiteLinks links,
     IConfiguration configuration,
     ILogger<GuestBookingLookupService> logger,
-    TimeProvider? timeProvider = null) : IGuestBookingLookupService
+    TimeProvider? timeProvider = null,
+    IBookingFlowSettingsService? flowSettings = null) : IGuestBookingLookupService
 {
+    private const string UnmatchableCode = "-";
+
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
     public async Task<GuestBookingView> FindAsync(
@@ -36,10 +40,6 @@ public sealed class GuestBookingLookupService(
         return await ViewOfAsync(booking, cancellationToken);
     }
 
-    /// <summary>
-    /// <paramref name="booking"/> as its guest sees it. The caller has already proved that the guest is the one of the booking
-    /// (code + email, or a guest session): nothing is checked here.
-    /// </summary>
     internal async Task<GuestBookingView> ViewOfAsync(Booking booking, CancellationToken cancellationToken)
     {
         var ttlMinutes = CheckoutHolds.GetTtlMinutes(configuration);
@@ -88,11 +88,8 @@ public sealed class GuestBookingLookupService(
                 "GuestCheckInLinkUnavailable");
         }
 
-        // A missing App:PublicSiteBaseUrl is a configuration error (500) before any session is created.
         links.EnsureConfigured();
 
-        // A new session, its link only in the email, the older links expired once the email is queued. The email goes
-        // through the check-in link email job, which records its real outcome for the host (CO-09).
         var token = await checkInService.CreateSessionAsync(booking.Id, booking.OrgId);
         var tokenHash = GuestCheckInService.HashToken(token);
         var sessionId = await db.GuestCheckInSessions
@@ -112,7 +109,6 @@ public sealed class GuestBookingLookupService(
         logger.LogInformation("Check-in link sent again at the request of the guest of booking {BookingId}", booking.Id);
     }
 
-    /// <summary>The booking of the site that matches <paramref name="credentials"/>; the same <see cref="NotFoundException"/> whatever does not match.</summary>
     internal async Task<Booking> LoadAsync(GuestBookingCredentials credentials, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(credentials);
@@ -121,10 +117,8 @@ public sealed class GuestBookingLookupService(
         if (!BookingCodes.TryNormalize(credentials.BookingCode, out var code) || slug.Length == 0 || email.Length == 0)
             throw NotFound();
 
-        // The slug of the link may be a previous slug of the org (PL-04): links in older emails keep working.
         var orgId = await OrgService.ResolveOrgIdBySlugAsync(db, slug, cancellationToken) ?? throw NotFound();
 
-        // Anonymous request: the tenant filter is off, the org comes from the site and code + email are the access check.
         var booking = await db.Bookings
             .AsNoTracking()
             .AsSplitQuery()
@@ -144,6 +138,53 @@ public sealed class GuestBookingLookupService(
     }
 
     /// <summary>
+    /// The booking of the site that matches <paramref name="credentials"/>, proved with the last four digits of the guest's phone instead of the
+    /// e-mail (NF-143, the guest session only); the same <see cref="NotFoundException"/> as the e-mail proof whatever does not match.
+    /// </summary>
+    /// <remarks>
+    /// One path for every outcome, so neither the answer nor its time tells whether a code exists: an unknown code, a code of another site, a string
+    /// that is not a code, a booking without a phone and wrong digits all run the same light query (the booking id and the guest's phone, nothing
+    /// else; a site or a code that cannot match is looked up all the same) and the same fixed-time comparison
+    /// (<see cref="GuestPhoneDigits.Matches"/>, against a placeholder when there is nothing to compare). The booking is loaded in full only after the
+    /// digits match. Direct bookings of an active org only, as the e-mail proof. Nothing the guest typed is logged.
+    /// </remarks>
+    internal async Task<Booking> LoadByPhoneAsync(GuestBookingPhoneCredentials credentials, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(credentials);
+        var slug = credentials.OrgSlug?.Trim() ?? string.Empty;
+
+        var orgId = slug.Length == 0 ? null : await OrgService.ResolveOrgIdBySlugAsync(db, slug, cancellationToken);
+        var site = orgId ?? Guid.Empty;
+        var code = BookingCodes.TryNormalize(credentials.BookingCode, out var normalized) ? normalized : UnmatchableCode;
+
+        var candidate = await db.Bookings
+            .AsNoTracking()
+            .Where(b =>
+                b.BookingCode == code &&
+                b.Source == BookingSource.Direct &&
+                b.OrgId == site &&
+                b.Org.IsActive)
+            .Select(b => new { b.Id, b.Guest.PhoneNumber })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        var matches = GuestPhoneDigits.Matches(candidate?.PhoneNumber, credentials.PhoneLast4);
+        if (!matches || candidate is null)
+            throw NotFound();
+
+        var booking = await db.Bookings
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(b => b.Property)
+            .Include(b => b.Org)
+            .Include(b => b.Guest)
+            .Include(b => b.Payments)
+            .Where(b => b.Id == candidate.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return booking ?? throw NotFound();
+    }
+
+    /// <summary>
     /// The direct booking <paramref name="bookingCode"/> of the guest of a session (DB-06a): of the org of the session, with the code in
     /// the stored form, and whose guest has the email the session was opened with. A code that is not a code, a code that does not
     /// exist, a booking of another site and a booking of another guest all end in the same <see cref="NotFoundException"/>. The org is
@@ -155,7 +196,6 @@ public sealed class GuestBookingLookupService(
         if (!BookingCodes.TryNormalize(bookingCode, out var code))
             throw NotFound();
 
-        // (OrgId, BookingCode) is unique, so the query finds at most one booking; the email decides whether it is this guest's.
         var booking = await db.Bookings
             .AsNoTracking()
             .AsSplitQuery()
@@ -194,7 +234,9 @@ public sealed class GuestBookingLookupService(
             booking.CheckOutDate,
             _clock.TodayInRomeAsDateOnly(),
             _clock.GetUtcNow().UtcDateTime,
-            configuration.GetValue("CheckIn:SendWindowDays", 3),
+            flowSettings is null
+                ? configuration.GetValue("CheckIn:SendWindowDays", 3)
+                : (await flowSettings.GetAsync(booking.OrgId, cancellationToken)).CheckInLinkDaysBefore,
             cancellationToken);
     }
 

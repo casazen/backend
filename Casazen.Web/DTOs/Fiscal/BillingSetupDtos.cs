@@ -1,9 +1,11 @@
 using System.Text.Json.Serialization;
+using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Models;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
+using Casazen.Core.TouristTax;
 using Casazen.Core.Validation;
 
 namespace Casazen.Web.DTOs.Fiscal;
@@ -18,10 +20,15 @@ public sealed class BillingSetupDto
 
     public required IReadOnlyList<BillingSetupSectionDto> Sections { get; init; }
 
-    public static BillingSetupDto From(BillingSetup setup)
+    /// <summary>
+    /// The setup as the API answers it. <paramref name="orgWide"/> says the caller reaches the whole organization: a caller who reaches only some of its properties gets the setup without
+    /// the members that sum up all of them (<see cref="BillingSetupSectionDto.OrgWideValues"/>), never the whole organization's properties by the way. It is <b>false by default</b> (a
+    /// caller that does not say who it answers is not taken to reach everything): only a caller that checked the reach of the whole organization passes <c>true</c>.
+    /// </summary>
+    public static BillingSetupDto From(BillingSetup setup, bool orgWide = false)
     {
         ArgumentNullException.ThrowIfNull(setup);
-        return new BillingSetupDto { Complete = setup.IsComplete, Sections = [.. setup.Sections.Select(BillingSetupSectionDto.From)] };
+        return new BillingSetupDto { Complete = setup.IsComplete, Sections = [.. setup.Sections.Select(section => BillingSetupSectionDto.From(section, orgWide))] };
     }
 }
 
@@ -43,7 +50,14 @@ public sealed class BillingSetupSectionDto
 
     public required IReadOnlyList<BillingSetupItemDto> Missing { get; init; }
 
-    public static BillingSetupSectionDto From(BillingSetupSection section)
+    public static IReadOnlySet<string> OrgWideValues { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        ItalianTouristTaxSetupKeys.Proposals,
+        ItalianTouristTaxSetupKeys.ChannelDataConflict,
+        ItalianTouristTaxSetupKeys.ConfirmedComuni,
+    };
+
+    public static BillingSetupSectionDto From(BillingSetupSection section, bool orgWide = false)
     {
         ArgumentNullException.ThrowIfNull(section);
         return new BillingSetupSectionDto
@@ -51,16 +65,14 @@ public sealed class BillingSetupSectionDto
             Section = section.Section,
             Applies = section.Applies,
             Complete = section.IsComplete,
-            Values = section.Values.Where(value => value.Value is not null).ToDictionary(value => value.Key, value => value.Value),
+            Values = section.Values
+                .Where(value => value.Value is not null && (orgWide || !OrgWideValues.Contains(value.Key)))
+                .ToDictionary(value => value.Key, value => value.Value),
             Missing = [.. section.Missing.Select(BillingSetupItemDto.From)],
         };
     }
 }
 
-/// <summary>
-/// One thing still to do: <c>key</c> (the code the wizard maps to its step: <c>legal_name_missing</c>, <c>regime_missing</c>, <c>guest_series_unconfirmed</c>...),
-/// <c>section</c>, <c>reason</c> (<c>required</c>, <c>unconfirmed</c> or <c>unavailable</c>) and <c>count</c> when the item counts something.
-/// </summary>
 public sealed record BillingSetupItemDto(
     string Key,
     string Section,
@@ -104,7 +116,6 @@ public sealed class SaveBillingSetupSectionRequest
     /// <summary>The UID of a registered Swiss issuer (<c>CHE-123.456.789</c>, with or without separators or the suffix <c>MWST</c>/<c>TVA</c>/<c>IVA</c>).</summary>
     public string? SwissVatNumber { get; init; }
 
-    /// <summary><c>PrivatePerson</c>, <c>VatOrdinary</c>, <c>VatFlatRate</c> (Italy), <c>SwissVatRegistered</c> or <c>SwissNotRegistered</c> (Switzerland); blank = not sent.</summary>
     public string? Regime { get; init; }
 
     /// <summary>
@@ -115,17 +126,14 @@ public sealed class SaveBillingSetupSectionRequest
 
     public string? FatturaPaRegimeCode { get; init; }
 
-    /// <summary><c>Standard</c> or <c>ExemptArt10</c>; blank = not sent.</summary>
     public string? StayVatTreatment { get; init; }
 
-    /// <summary><c>FollowsStay</c> or <c>Service</c>; blank = not sent.</summary>
     public string? CleaningFeeTreatment { get; init; }
 
     public string? GuestDocumentSeries { get; init; }
 
     public string? OwnerInvoiceSeries { get; init; }
 
-    /// <summary>The names of the channels (<c>BookingSource</c>) whose portal collects the tourist tax itself; an empty list says that none does.</summary>
     public IReadOnlyList<string>? PlatformCollectedTouristTaxChannels { get; init; }
 
     public bool? AutoIssueGuestDocuments { get; init; }
@@ -138,7 +146,6 @@ public sealed class SaveBillingSetupSectionRequest
 
     public bool? VirtualStampConfirmed { get; init; }
 
-    /// <summary>The payload of the service. A regime or a treatment that is not one of the names above is 422 <c>issuer_field_invalid</c> on its field.</summary>
     public BillingSetupPayload ToPayload()
     {
         var failures = new List<InvoiceDataFailure>();
@@ -183,7 +190,6 @@ public sealed class SaveBillingSetupSectionRequest
         };
     }
 
-    /// <summary>The member the name says (never a number); <c>null</c> when the name is absent or blank (not sent) or is not a member (a failure on <paramref name="field"/>).</summary>
     private static T? ParseEnum<T>(string? name, string field, List<InvoiceDataFailure> failures)
         where T : struct, Enum
     {
@@ -196,4 +202,52 @@ public sealed class SaveBillingSetupSectionRequest
         failures.Add(new InvoiceDataFailure(DocumentIssuerErrorCodes.FieldInvalid, field));
         return null;
     }
+}
+
+/// <summary>
+/// The portals the organization confirms for one comune each (<c>PUT api/billing-setup/touristTax/portal-comuni</c>, FIX/BE-IT-TOURISTTAX-DEFAULTS): the proposal «Airbnb incassa a Milano» of the
+/// setup, confirmed by a person, is <c>{ "comuni": [{ "channel": "Airbnb", "comuneIstat": "015146" }] }</c>. The list is the whole answer: it replaces the one the organization had, an empty one takes
+/// every confirmation away, and a request without <c>comuni</c> is 422 (never «every comune»). It counts only for the properties in that comune and never touches
+/// <c>platformCollectedTouristTaxChannels</c>, the list of the portals that collect it everywhere.
+/// </summary>
+public sealed class ConfirmPortalComuniRequest
+{
+    public IReadOnlyList<PortalComuneRequest>? Comuni { get; init; }
+
+    public IReadOnlyList<PortalComune> ToComuni()
+    {
+        var comuni = new List<PortalComune>();
+        var valid = Comuni is not null;
+        foreach (var item in Comuni ?? [])
+        {
+            if (item is null || string.IsNullOrWhiteSpace(item.Channel) || !EnumNames.TryParseDefined<BookingSource>(item.Channel, out var channel) || string.IsNullOrWhiteSpace(item.ComuneIstat))
+            {
+                valid = false;
+                break;
+            }
+
+            comuni.Add(new PortalComune(channel, item.ComuneIstat.Trim()));
+        }
+
+        if (valid)
+            return comuni;
+
+        throw new DomainRuleException(DocumentIssuerErrorCodes.FieldInvalid, DocumentIssuerErrorCodes.MessageKeyOf(DocumentIssuerErrorCodes.FieldInvalid))
+        {
+            Extensions = new Dictionary<string, object?>
+            {
+                ["field"] = FieldName,
+                ["errors"] = new[] { new { field = FieldName, code = DocumentIssuerErrorCodes.FieldInvalid } },
+            },
+        };
+    }
+
+    private const string FieldName = "portalTouristTaxComuni";
+}
+
+public sealed class PortalComuneRequest
+{
+    public string? Channel { get; init; }
+
+    public string? ComuneIstat { get; init; }
 }

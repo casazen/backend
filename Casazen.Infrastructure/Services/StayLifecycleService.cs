@@ -34,7 +34,9 @@ public sealed class StayLifecycleService(
     ILogger<StayLifecycleService> logger,
     TimeProvider? timeProvider = null,
     IDomainEventRecorder? domainEvents = null,
-    IBackgroundJobClient? backgroundJobs = null) : IStayLifecycleService
+    IBackgroundJobClient? backgroundJobs = null,
+    IBookingFlowSettingsService? flowSettings = null,
+    IPushNotificationService? pushNotifications = null) : IStayLifecycleService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -72,7 +74,6 @@ public sealed class StayLifecycleService(
             booking.NoShowAt = UtcNow();
             booking.UpdatedAt = UtcNow();
 
-            // The mark, saved with it, once per booking (E12/F01/US01/T03): the fiscal documents of the stay follow it (what the guest is charged is the consideration).
             await BookingEvents.RecordAsync(domainEvents, db, DomainEventType.BookingNoShowMarked, booking, BookingEventOrigin.Host, cancellationToken);
             await SaveAsync(transaction, cancellationToken);
         }
@@ -82,7 +83,25 @@ public sealed class StayLifecycleService(
         return booking;
     }
 
-    public async Task<StayArrivalResult> RegisterArrivalAsync(Guid bookingId, CancellationToken cancellationToken = default)
+    public Task<StayArrivalResult> RegisterArrivalAsync(Guid bookingId, CancellationToken cancellationToken = default) =>
+        RegisterArrivalAsync(bookingId, BookingEventOrigin.Host, cancellationToken);
+
+    public async Task<StayArrivalResult?> RegisterArrivalAutomaticallyAsync(Guid bookingId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await RegisterArrivalAsync(bookingId, BookingEventOrigin.System, cancellationToken);
+            PushFlowStep(result.Booking, BookingFlowAutomaticStep.Arrival);
+            return result;
+        }
+        catch (DomainException ex)
+        {
+            logger.LogInformation("Automatic arrival of booking {BookingId} not registered: {Code}", bookingId, ex.Code);
+            return null;
+        }
+    }
+
+    private async Task<StayArrivalResult> RegisterArrivalAsync(Guid bookingId, BookingEventOrigin origin, CancellationToken cancellationToken)
     {
         Booking booking;
         await using (var transaction = await LockBookingAsync(bookingId, cancellationToken))
@@ -92,15 +111,19 @@ public sealed class StayLifecycleService(
             if (StayLifecycleRules.ArrivalError(booking, today) is { } error)
                 throw error;
 
-            await MarkArrivedAsync(booking, today, cancellationToken);
+            if (origin == BookingEventOrigin.System && booking.NoShowAt is not null)
+                throw new DomainConflictException(BookingErrorCodes.NotConfirmed, "BookingArrivalNotConfirmed");
+
+            await MarkArrivedAsync(booking, today, origin, cancellationToken);
             await SaveAsync(transaction, cancellationToken);
         }
 
         await ScheduleAlloggiatiAsync(booking.Id);
         var guestDataComplete = await alloggiatiWebService.IsStayDataCompleteAsync(booking.Id);
         logger.LogInformation(
-            "Arrival of booking {BookingId} registered by the host (guest data complete: {GuestDataComplete})",
+            "Arrival of booking {BookingId} registered by the {Origin} (guest data complete: {GuestDataComplete})",
             booking.Id,
+            origin == BookingEventOrigin.System ? "booking flow" : "host",
             guestDataComplete);
         return new StayArrivalResult(booking, guestDataComplete);
     }
@@ -121,11 +144,10 @@ public sealed class StayLifecycleService(
 
             arrivalRegistered = booking.Status == BookingStatus.Confirmed;
             if (arrivalRegistered)
-                await MarkArrivedAsync(booking, today, cancellationToken);
+                await MarkArrivedAsync(booking, today, BookingEventOrigin.Host, cancellationToken);
 
             booking.CheckoutWizardStartedAt ??= UtcNow();
             booking.UpdatedAt = UtcNow();
-            // The progress of the wizard (CO-17): created once, kept when the wizard is opened again.
             await LoadOrCreateCheckoutAsync(booking, cancellationToken);
             await SaveAsync(transaction, cancellationToken);
         }
@@ -139,10 +161,64 @@ public sealed class StayLifecycleService(
         return booking;
     }
 
-    public async Task<Booking> CheckOutAsync(
+    public Task<Booking> CheckOutAsync(
         Guid bookingId,
         StayCheckOut checkOut,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        CheckOutAsync(bookingId, checkOut, BookingEventOrigin.Host, cancellationToken);
+
+    public async Task<Booking?> CheckOutAutomaticallyAsync(Guid bookingId, bool registerArrival, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var booking = await CheckOutAsync(bookingId, new StayCheckOut(registerArrival), BookingEventOrigin.System, cancellationToken);
+            PushFlowStep(booking, BookingFlowAutomaticStep.Departure);
+            return booking;
+        }
+        catch (DomainException ex)
+        {
+            logger.LogInformation("Automatic departure of booking {BookingId} not registered: {Code}", bookingId, ex.Code);
+            return null;
+        }
+    }
+
+    public async Task<StayCheckout?> DeclarePropertyReadyAutomaticallyAsync(Guid bookingId, CancellationToken cancellationToken = default)
+    {
+        Booking booking;
+        StayCheckout record;
+        await using (var transaction = await LockBookingAsync(bookingId, cancellationToken))
+        {
+            booking = await LoadAsync(bookingId, cancellationToken);
+            if (booking.Status != BookingStatus.CheckedOut || flowSettings is null)
+                return null;
+
+            var flow = await flowSettings.GetAsync(booking.OrgId, cancellationToken);
+            if (!flow.DeclaresReadyWhenCleaningDone)
+                return null;
+
+            record = await LoadOrCreateCheckoutAsync(booking, cancellationToken);
+            if (record.PropertyReadyAt is not null || record.PropertyReady == false)
+                return record;
+
+            record.PropertyReady = true;
+            record.PropertyReadyAt = UtcNow();
+            record.CurrentStep = CheckoutWizardStep.PropertyReady;
+            record.UpdatedAt = UtcNow();
+
+            await BookingEvents.RecordAsync(domainEvents, db, DomainEventType.PropertyReadyDeclared, booking, BookingEventOrigin.System, cancellationToken);
+            await SaveAsync(transaction, cancellationToken);
+        }
+
+        logger.LogInformation("Property of booking {BookingId} declared ready by the booking flow: the cleaning is done", bookingId);
+        PushFlowStep(booking, BookingFlowAutomaticStep.PropertyReady);
+        return record;
+    }
+
+    private async Task<Booking> CheckOutAsync(
+        Guid bookingId,
+        StayCheckOut checkOut,
+        BookingEventOrigin origin,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(checkOut);
 
@@ -155,37 +231,49 @@ public sealed class StayLifecycleService(
             if (StayLifecycleRules.CheckOutError(booking, today, checkOut.RegisterArrival) is { } error)
                 throw error;
 
-            // The wizard closes only what it opened (CO-17): its answers were given after the start.
             if (checkOut.Wizard is not null && booking.CheckoutWizardStartedAt is null)
+                throw new DomainConflictException(BookingErrorCodes.CheckoutWizardNotStarted, "CheckoutWizardNotStarted");
+
+            if (origin == BookingEventOrigin.System && (booking.CheckoutWizardStartedAt is not null || booking.NoShowAt is not null))
                 throw new DomainConflictException(BookingErrorCodes.CheckoutWizardNotStarted, "CheckoutWizardNotStarted");
 
             arrivalRegistered = booking.Status == BookingStatus.Confirmed;
             if (arrivalRegistered)
-                await MarkArrivedAsync(booking, today, cancellationToken);
+                await MarkArrivedAsync(booking, today, origin, cancellationToken);
 
-            // Joins this transaction (same context): the request and the check-out are saved together or not at all.
             var turnoverRequest = checkOut.Turnover is null
                 ? null
                 : await CreateTurnoverRequestAsync(booking, checkOut.Turnover, cancellationToken);
 
-            // Checked out: the stay-alerts job no longer reminds it (CO-10).
             booking.Status = BookingStatus.CheckedOut;
             booking.CheckedOutAt = UtcNow();
             booking.UpdatedAt = UtcNow();
-            // CO-15: retention is now computed nightly from the stay's check-out date, no eager extension here.
             var record = await LoadOrCreateCheckoutAsync(booking, cancellationToken);
             CloseCheckout(record, checkOut, turnoverRequest);
 
-            // The check-out, and the property declared ready at the same time when the wizard says so: saved with the check-out.
-            await BookingEvents.RecordAsync(domainEvents, db, DomainEventType.CheckOutCompleted, booking, BookingEventOrigin.Host, cancellationToken);
+            var readyByFlow = record.PropertyReadyAt is null
+                && checkOut.Wizard is null
+                && record.PropertyReady != false
+                && await IsReadyAtCheckOutAsync(booking, cancellationToken);
+            if (readyByFlow)
+            {
+                record.PropertyReady = true;
+                record.PropertyReadyAt = UtcNow();
+                record.CurrentStep = CheckoutWizardStep.PropertyReady;
+            }
+
+            // The check-out, and the property declared ready at the same time when the wizard or the flow says so: saved with the check-out.
+            await BookingEvents.RecordAsync(domainEvents, db, DomainEventType.CheckOutCompleted, booking, origin, cancellationToken);
             if (record.PropertyReadyAt is not null)
-                await BookingEvents.RecordAsync(domainEvents, db, DomainEventType.PropertyReadyDeclared, booking, BookingEventOrigin.Host, cancellationToken);
+                await BookingEvents.RecordAsync(
+                    domainEvents, db, DomainEventType.PropertyReadyDeclared, booking, readyByFlow ? BookingEventOrigin.System : origin, cancellationToken);
             await SaveAsync(transaction, cancellationToken);
         }
 
         logger.LogInformation(
-            "Booking {BookingId} checked out by the host (arrival registered with the check-out: {ArrivalRegistered})",
+            "Booking {BookingId} checked out by the {Origin} (arrival registered with the check-out: {ArrivalRegistered})",
             booking.Id,
+            origin == BookingEventOrigin.System ? "booking flow" : "host",
             arrivalRegistered);
         return booking;
     }
@@ -196,7 +284,6 @@ public sealed class StayLifecycleService(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(progress);
-        // Only category codes are kept (SU-03): an unknown one is a 422 now, not at the check-out.
         var skipped = progress.CleaningChoice == CheckoutCleaningChoice.Skip;
         var category = skipped || string.IsNullOrWhiteSpace(progress.CleaningCategory)
             ? null
@@ -240,7 +327,6 @@ public sealed class StayLifecycleService(
             if (booking.Status != BookingStatus.CheckedOut)
                 throw new DomainConflictException(BookingErrorCodes.CheckoutNotCompleted, "CheckoutNotCompleted");
 
-            // A stay closed before CO-17 has no row yet: the declaration creates it (its check-out time is unknown).
             record = await LoadOrCreateCheckoutAsync(booking, cancellationToken);
             if (record.PropertyReadyAt is not null)
                 return record;
@@ -252,7 +338,6 @@ public sealed class StayLifecycleService(
             record.CurrentStep = CheckoutWizardStep.PropertyReady;
             record.UpdatedAt = UtcNow();
 
-            // The declaration closes the cleaning "To do" of the stay: its event is saved with the declaration, once.
             await BookingEvents.RecordAsync(domainEvents, db, DomainEventType.PropertyReadyDeclared, booking, BookingEventOrigin.Host, cancellationToken);
             await SaveAsync(transaction, cancellationToken);
         }
@@ -261,10 +346,6 @@ public sealed class StayLifecycleService(
         return record;
     }
 
-    /// <summary>
-    /// Closes the check-out record with the check-out. From the wizard it records what the host declared; from
-    /// <c>POST /check-out</c> nothing is declared, so the property is not ready until the host says so (cockpit).
-    /// </summary>
     private void CloseCheckout(StayCheckout record, StayCheckOut checkOut, ServiceRequest? turnoverRequest)
     {
         var now = UtcNow();
@@ -299,7 +380,6 @@ public sealed class StayLifecycleService(
         record.PropertyReadyAt = wizard.PropertyReady ? now : null;
     }
 
-    /// <summary>The check-out record of the booking, created (not saved) when missing. Called under the booking lock.</summary>
     private async Task<StayCheckout> LoadOrCreateCheckoutAsync(Booking booking, CancellationToken cancellationToken)
     {
         var record = await db.StayCheckouts.FirstOrDefaultAsync(c => c.BookingId == booking.Id, cancellationToken);
@@ -329,19 +409,32 @@ public sealed class StayLifecycleService(
     /// is unknown, and the Alloggiati term keeps running from the start of the check-in day (never later than the legal
     /// one, <see cref="Casazen.Core.Regulatory.AlloggiatiTerms"/>).
     /// </summary>
-    private async Task MarkArrivedAsync(Booking booking, DateTime todayInRome, CancellationToken cancellationToken)
+    private async Task MarkArrivedAsync(Booking booking, DateTime todayInRome, BookingEventOrigin origin, CancellationToken cancellationToken)
     {
         booking.Status = BookingStatus.CheckedIn;
 
-        // A late arrival after a no-show (NF-45): the guests did come, the mark goes.
         booking.NoShowAt = null;
         if (booking.ArrivedAt is null && booking.CheckInDate.Date == todayInRome.Date)
             booking.ArrivedAt = UtcNow();
         booking.UpdatedAt = UtcNow();
 
-        // The check-in of the stay, whichever way the arrival is registered: saved with it, once per booking (ADR-022-R1, R8).
-        await BookingEvents.RecordAsync(domainEvents, db, DomainEventType.CheckInCompleted, booking, BookingEventOrigin.Host, cancellationToken);
+        await BookingEvents.RecordAsync(domainEvents, db, DomainEventType.CheckInCompleted, booking, origin, cancellationToken);
     }
+
+    private async Task<bool> IsReadyAtCheckOutAsync(Booking booking, CancellationToken cancellationToken)
+    {
+        if (flowSettings is null)
+            return false;
+
+        var flow = await flowSettings.GetAsync(booking.OrgId, cancellationToken);
+        if (flow.DeclaresReadyAtCheckOut)
+            return true;
+
+        return flow.DeclaresReadyWhenCleaningDone && await StayCleaningState.IsDoneAsync(db, booking.OrgId, booking.Id, cancellationToken);
+    }
+
+    private void PushFlowStep(Booking booking, BookingFlowAutomaticStep step) =>
+        BookingFlowLiveRefresh.Tell(pushNotifications, booking.Id, booking.Property?.Name, step, logger);
 
     private async Task SaveAsync(IDbContextTransaction? transaction, CancellationToken cancellationToken)
     {
@@ -388,8 +481,6 @@ public sealed class StayLifecycleService(
         catch (Exception ex) when (ex is NotFoundException
             or DomainRuleException { Code: ServiceRequestErrorCodes.SupplierInactive or ServiceRequestErrorCodes.SupplierOutsideComune })
         {
-            // The supplier of the turnover request is missing, not active or not covering the comune (SU-10 typed
-            // errors): the check-out is not saved and the host gets the check-out's own 422 (FD-05).
             logger.LogWarning(
                 ex,
                 "Turnover request of booking {BookingId} to supplier {SupplierOrgId} refused at check-out",

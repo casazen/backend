@@ -18,7 +18,6 @@ namespace Casazen.Infrastructure.Services;
 /// </summary>
 internal static class MarketplaceReads
 {
-    /// <summary>The facts about the org that decide what its marketplace shows.</summary>
     public sealed record OrgFacts(PlanTier PlanTier, string? BillingCountry);
 
     /// <summary>
@@ -50,7 +49,6 @@ internal static class MarketplaceReads
             throw PropertyNotFound();
     }
 
-    /// <summary>The plan and the billing country of the org (a country is <c>null</c> until the org gives one).</summary>
     public static async Task<OrgFacts> LoadOrgAsync(AppDbContext db, Guid orgId, CancellationToken ct)
     {
         var facts = await db.Orgs.AsNoTracking()
@@ -60,10 +58,6 @@ internal static class MarketplaceReads
         return facts ?? throw EntryNotFound();
     }
 
-    /// <summary>
-    /// Whether the Octorate connector is on and the org has a connected account in the environment of this CasaZen. With the flag off nothing
-    /// is read: the connector does not exist for anybody.
-    /// </summary>
     public static async Task<MarketplaceOctorateState> OctorateStateAsync(
         AppDbContext db, IFeatureFlags featureFlags, IHostEnvironment hostEnvironment, Guid orgId, CancellationToken ct)
     {
@@ -78,6 +72,44 @@ internal static class MarketplaceReads
         return new MarketplaceOctorateState(true, connected);
     }
 
+    public static async Task<Guid?> ConnectedAccountAsync(
+        AppDbContext db, IFeatureFlags featureFlags, IHostEnvironment hostEnvironment, Guid orgId, CancellationToken ct)
+    {
+        if (!featureFlags.IsEnabled(FeatureFlags.OctorateConnector))
+            return null;
+
+        var environment = OctorateEnvironments.Of(hostEnvironment);
+        return await db.OctorateConnections.AsNoTracking()
+            .Where(c => c.OrgId == orgId && c.Environment == environment && c.Status == OctorateConnectionStatus.Connected)
+            .Select(c => (Guid?)c.Id)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>
+    /// The org is connected (the connector is on and it has a connected account in this environment) and the property has its confirmed listing: the
+    /// accommodation id of the listing, which is the <c>acc</c> of every call to the channel manager. Otherwise the 409 of an org that is not
+    /// connected, or the 422 of a property that is not linked.
+    /// </summary>
+    public static async Task<string> RequireLinkedAccommodationAsync(
+        AppDbContext db, IFeatureFlags featureFlags, IHostEnvironment hostEnvironment, Guid orgId, Guid propertyId, CancellationToken ct)
+    {
+        var connectionKey = await ConnectedAccountAsync(db, featureFlags, hostEnvironment, orgId, ct) ?? throw NotConnected();
+        var accommodation = await db.OctorateListingMappings.AsNoTracking()
+            .Where(m => m.OrgId == orgId
+                        && m.PropertyId == propertyId
+                        && m.ConnectionId == connectionKey
+                        && m.Status == OctorateMappingStatus.Confirmed)
+            .Select(m => m.OctorateAccommodationId)
+            .FirstOrDefaultAsync(ct);
+        return accommodation ?? throw NotLinked();
+    }
+
+    private static DomainConflictException NotConnected() =>
+        new(MarketplaceActivationErrorCodes.OctorateNotConnected, "MarketplaceOctorateNotConnected");
+
+    private static DomainRuleException NotLinked() =>
+        new(MarketplaceActivationErrorCodes.PropertyNotLinked, "MarketplacePropertyNotLinked");
+
     /// <summary>
     /// The texts of a partner in <paramref name="language"/>, else in Italian (the default of the product), else <c>null</c>: the fallback is
     /// the whole row, not field by field, because a cost that is missing in one language is not the cost of the other.
@@ -89,13 +121,11 @@ internal static class MarketplaceReads
                ?? rows.FirstOrDefault(t => t.Language == MarketplacePartnerText.Italian);
     }
 
-    /// <summary>The public address of the logo of a partner (a key of the public bucket), or <c>null</c> without one or with a key that is not valid.</summary>
     public static string? PartnerLogoUrl(IFileStorage storage, MarketplacePartner partner)
     {
         return partner.LogoKey is { Length: > 0 } key && StorageKeys.IsValid(key) ? storage.GetPublicUrl(key) : null;
     }
 
-    /// <summary>404 for a property that is not one of the org inside the caller's scope.</summary>
     public static NotFoundException PropertyNotFound() =>
         new("The property is not one of the organization inside the scope of the caller.")
         {
@@ -103,7 +133,6 @@ internal static class MarketplaceReads
             MessageKey = "MarketplacePropertyNotFound",
         };
 
-    /// <summary>404 for an entry that does not exist, is hidden, or that the plan or the country of the org does not allow: one answer for all.</summary>
     public static NotFoundException EntryNotFound() =>
         new("The marketplace entry does not exist for this organization.")
         {

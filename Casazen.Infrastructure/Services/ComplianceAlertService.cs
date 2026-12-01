@@ -34,13 +34,20 @@ namespace Casazen.Infrastructure.Services;
 /// reference): it is delivered at most once, with retries, a manual trigger or two runs at once. Who is told is read before the claim (once, for the email
 /// and the popup): a read that fails leaves the stage unclaimed, so the next run tries again. A delivery that fails after the claim is logged and not
 /// repeated.</item>
-/// <item><b>Behind the module's flag.</b> With <c>Features:ComplianceTrafficLight</c> off the run does nothing and writes nothing.</item>
+/// <item><b>Behind the modules' flags.</b> With <c>Features:ComplianceTrafficLight</c> off the periods and the connection are not run and nothing of
+/// them is written; the Ticino arrival days (<c>ComplianceAlertService.Ticino.cs</c>) have <c>Features:TicinoNotificationAlerts</c>. Both off: the run does
+/// nothing and writes nothing.</item>
+/// <item><b>Who is told.</b> The address of the organization gets the e-mail of every alert. The people told in the app are the ones <see cref="IComplianceAlertRecipientResolver"/> says
+/// reach the property; for the alerts about the notification of the guests to the police (Ticino and the other cantons) only the ones who also hold <c>alloggiati.submit</c>, the
+/// permission that declares the day (<see cref="ComplianceAlertAudience"/>): the audience is read with it before the stage is claimed, the push, the bell and the live update go to the same
+/// people (<see cref="PushAudience.RequiredPermission"/>), and when nobody holds it the stage goes on as it does with an audience, only nobody is told in the app.</item>
 /// <item><b>Leaves behind</b> (<see cref="IComplianceAlertFollowUp"/>): the "To do" of the condition (the same item the feed of the cockpit raises) and,
-/// for ISTAT, a popup alert when the deadline is within 24 hours; the "To do" of a period is closed when the engine says it is green or gone.</item>
+/// for ISTAT, a popup alert when the deadline is within 24 hours; the "To do" of a period is closed when the engine says it is green or gone. A Ticino
+/// arrival day leaves neither: the cockpit lists it in its own section (<c>ticinoNotifications</c>), outside the feed of the "To do" on purpose.</item>
 /// <item>Logs carry ids, types and counts: no name, no address, no text.</item>
 /// </list>
 /// </remarks>
-public sealed class ComplianceAlertService(
+public sealed partial class ComplianceAlertService(
     AppDbContext db,
     IComplianceStatusService complianceStatus,
     IComplianceConnectionHealthService connectionHealth,
@@ -52,7 +59,9 @@ public sealed class ComplianceAlertService(
     IFeatureFlags featureFlags,
     IOptions<ComplianceOptions> options,
     ILogger<ComplianceAlertService> logger,
-    TimeProvider? timeProvider = null) : IComplianceAlertService
+    TimeProvider? timeProvider = null,
+    ITicinoNotificationService? ticinoNotifications = null,
+    ISwissNotificationService? swissNotifications = null) : IComplianceAlertService
 {
     /// <summary>
     /// The closed months looked at for the periods: the one just over and the one before it, because a deadline day late in the month plus the
@@ -64,28 +73,39 @@ public sealed class ComplianceAlertService(
 
     public async Task<ComplianceAlertRunResult> RunAsync(CancellationToken cancellationToken = default)
     {
-        if (!featureFlags.IsEnabled(FeatureFlags.ComplianceTrafficLight))
+        var trafficLight = featureFlags.IsEnabled(FeatureFlags.ComplianceTrafficLight);
+        var ticino = featureFlags.IsEnabled(FeatureFlags.TicinoNotificationAlerts);
+        if (!trafficLight && !ticino)
         {
-            logger.LogDebug("Compliance alerts skipped: Features:ComplianceTrafficLight is off");
+            logger.LogDebug("Compliance alerts skipped: Features:ComplianceTrafficLight and Features:TicinoNotificationAlerts are off");
             return new ComplianceAlertRunResult(Skipped: true, Sent: 0);
         }
 
         var now = _clock.GetUtcNow().UtcDateTime;
-        var sent = await SendPeriodAlertsAsync(now, cancellationToken)
-            + await SendConnectionAlertsAsync(now, cancellationToken);
+        var sent = 0;
+        if (trafficLight)
+        {
+            sent += await SendPeriodAlertsAsync(now, cancellationToken)
+                + await SendConnectionAlertsAsync(now, cancellationToken);
+        }
+
+        // Its own flag: the Ticino days are not part of the traffic light (the section of the cockpit is not either). The arrival days of the other cantons (E31/F02/US01/T01, NF-131) are
+        // told under the same flag, and they exist only while Features:GuestRegistrationRegimes is on too (the service of those days lists none otherwise).
+        if (ticino)
+        {
+            sent += await SendTicinoAlertsAsync(now, cancellationToken);
+            sent += await SendSwissAlertsAsync(now, cancellationToken);
+        }
 
         logger.LogInformation("Compliance alerts run completed: {Sent} alerts sent", sent);
         return new ComplianceAlertRunResult(Skipped: false, Sent: sent);
     }
-
-    // ─── Periods ───
 
     private async Task<int> SendPeriodAlertsAsync(DateTime now, CancellationToken ct)
     {
         var today = _clock.TodayInRomeAsDateOnly();
         var window = new ComplianceStatusWindow(new DateOnly(today.Year, today.Month, 1).AddMonths(-PeriodLookbackMonths), today);
 
-        // Background run: no tenant context, every org's properties.
         var orgIds = await db.Properties
             .AsNoTracking()
             .Where(PropertyRentalModeRules.IsShortRent)
@@ -120,7 +140,6 @@ public sealed class ComplianceAlertService(
         var settings = options.Value;
         var evaluation = await complianceStatus.EvaluateAsync(new HostScope(orgId), window, ct);
 
-        // The periods that still owe a proof: the engine's verdict is not green. Green, or no item at all, is a period settled or owing nothing.
         var open = evaluation.Items
             .Where(i => i.Kind is ComplianceItemKind.Istat or ComplianceItemKind.TouristTax
                         && i.Period is not null
@@ -154,10 +173,6 @@ public sealed class ComplianceAlertService(
         return sent;
     }
 
-    /// <summary>
-    /// The "To do" of a period that is settled or owes nothing any more: for every month the engine looked at, the properties it looked at that have no
-    /// open item for it. The "To do" of an item that still needs a person (yellow, red) is never touched here.
-    /// </summary>
     private async Task CloseClearedPeriodTodosAsync(ComplianceStatusResult evaluation, IReadOnlyList<ComplianceStatusItem> open, CancellationToken ct)
     {
         foreach (var period in evaluation.Evaluated.Periods)
@@ -207,16 +222,11 @@ public sealed class ComplianceAlertService(
         return rows.ToDictionary(s => (s.PropertyId, s.Type, s.ReferenceKey));
     }
 
-    /// <summary>The first day of the month <c>yyyy-MM</c> of a period alert.</summary>
     private static DateOnly StartOfPeriod(string period) =>
         DateOnly.ParseExact(period + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    // ─── Connection ───
-
     private async Task<int> SendConnectionAlertsAsync(DateTime now, CancellationToken ct)
     {
-        // The channel manager is a sender only while the connector is on (the rule of the status engine): off, nobody is entrusted and there is
-        // nothing to alert or to clear.
         if (!featureFlags.IsEnabled(FeatureFlags.OctorateConnector))
             return 0;
 
@@ -224,7 +234,6 @@ public sealed class ComplianceAlertService(
         var today = _clock.TodayInRome();
         var lastArrival = today.AddDays(Math.Max(0, settings.ConnectionAlertDays));
 
-        // The properties that have an active stay arriving soon (the one definition of «active»: an active status and no no-show mark)...
         var arriving = await db.Bookings
             .AsNoTracking()
             .Where(b => AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status)
@@ -235,7 +244,6 @@ public sealed class ComplianceAlertService(
             .Distinct()
             .ToListAsync(ct);
 
-        // ...and the ones whose alert is running: they are read too, to see when the connection is active again.
         var running = await db.ComplianceAlertStates
             .AsNoTracking()
             .Where(s => s.Type == ComplianceAlertType.ConnectionInactive && s.Stage > 0)
@@ -255,7 +263,6 @@ public sealed class ComplianceAlertService(
             .Where(id => senderOf.TryGetValue(id, out var info) && info.Applies && info.AlloggiatiSender == ComplianceSenderType.ChannelManager)
             .ToList();
 
-        // Nobody sends automatically (any more): there is no incident to follow, whatever was running.
         var cleared = orgOf.Keys.Where(id => senderOf.ContainsKey(id) && !viaChannelManager.Contains(id)).ToList();
 
         var health = viaChannelManager.Count == 0
@@ -268,7 +275,6 @@ public sealed class ComplianceAlertService(
         {
             ct.ThrowIfCancellationRequested();
 
-            // Not read this time (over the limit of live reads): a placeholder is no reading, so the property is neither alerted nor cleared.
             if (!health.TryGetValue(propertyId, out var reading)
                 || reading.Alloggiati.Reason == ComplianceConnectionHealthRules.NotCheckedYetReason)
             {
@@ -308,10 +314,6 @@ public sealed class ComplianceAlertService(
         return sent;
     }
 
-    /// <summary>
-    /// The connection of these properties is active again (or nobody sends automatically any more): the alerts that were running start again from the
-    /// first stage for the next incident, and the "To do" about the connection is closed.
-    /// </summary>
     private async Task ClearConnectionsAsync(IReadOnlyCollection<Guid> propertyIds, DateTime now, CancellationToken ct)
     {
         if (propertyIds.Count == 0)
@@ -328,7 +330,6 @@ public sealed class ComplianceAlertService(
         }
         else
         {
-            // Test providers (EF InMemory) have no conditional UPDATE.
             foreach (var state in await running.ToListAsync(ct))
             {
                 state.Stage = 0;
@@ -348,17 +349,20 @@ public sealed class ComplianceAlertService(
         }
     }
 
-    // ─── Delivery ───
-
     private async Task<int> DeliverAsync(Guid orgId, ComplianceAlertStep step, DateTime now, CancellationToken ct)
     {
         // Who is told is read BEFORE the stage is claimed, once, for the email and for the popup. A read that fails (a passing database error) leaves the stage
         // unclaimed: the next run finds it due again and tries again, so an alert about a legal deadline is not lost for a hiccup that has nothing to do with
         // sending it.
+        // An alert about the notification of the guests to the police (Ticino, another canton) is told only to the people who can act on it, the ones who hold alloggiati.submit on top of
+        // reaching the property (ComplianceAlertAudience): the others of the property are not told in the app, whatever their reach. Every other alert keeps the audience it has always had.
+        var required = ComplianceAlertAudience.RequiredPermissionOf(step.Type);
         ComplianceAlertRecipients audience;
         try
         {
-            audience = await recipients.ForPropertyAsync(orgId, step.Alert.PropertyId, ct);
+            audience = required is null
+                ? await recipients.ForPropertyAsync(orgId, step.Alert.PropertyId, ct)
+                : await recipients.ForPropertyAsync(orgId, step.Alert.PropertyId, required, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -374,6 +378,16 @@ public sealed class ComplianceAlertService(
         if (!await ClaimAsync(orgId, step, now, ct))
             return 0;
 
+        if (required is not null && audience.UserIds.Count == 0)
+        {
+            logger.LogInformation(
+                "Compliance alert {Type} (stage {Stage}) of property {PropertyId}: nobody who reaches the property holds {Permission}, so nobody is told in the app",
+                step.Type,
+                step.Stage,
+                step.Alert.PropertyId,
+                required.PermissionKey);
+        }
+
         var delivered = true;
         try
         {
@@ -385,7 +399,6 @@ public sealed class ComplianceAlertService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // At most once: the stage stays claimed, the next run does not send it again.
             delivered = false;
             logger.LogError(
                 ex,
@@ -409,12 +422,11 @@ public sealed class ComplianceAlertService(
         return delivered ? 1 : 0;
     }
 
-    /// <summary>
-    /// The "To do" of the stage and, for a legal deadline within 24 hours, its popup for the people of <paramref name="audience"/> (read once, before the
-    /// claim). A failure is logged and does not undo the stage.
-    /// </summary>
     private async Task FollowUpAsync(Guid orgId, ComplianceAlertStep step, DateTime now, ComplianceAlertRecipients audience, CancellationToken ct)
     {
+        if (step.Type is ComplianceAlertType.TicinoNotification or ComplianceAlertType.SwissNotification)
+            return;
+
         try
         {
             var todo = step.Type == ComplianceAlertType.ConnectionInactive
@@ -481,7 +493,6 @@ public sealed class ComplianceAlertService(
             .Where(s => s.PropertyId == propertyId && s.Type == step.Type && s.ReferenceKey == step.ReferenceKey && s.Stage < step.Stage);
         if (!db.Database.IsRelational())
         {
-            // Test providers (EF InMemory) have no conditional UPDATE: the same compare-and-set, one request at a time.
             var row = await behind.FirstOrDefaultAsync(ct);
             if (row is null)
                 return false;

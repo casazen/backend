@@ -19,7 +19,8 @@ namespace Casazen.Infrastructure.Services;
 /// and the line it reverses cancel out), grouped: the commission of each property; one recharge for each flat fee of a stay, each cleaning request recharged at its cost with its
 /// reference (E14/F01/US02/T01), each approved charge, the card fees of each property passed on by the mandate and the commissions of each portal the agency holds the account
 /// of (⚖ I10, I11); one expense advanced for each expense of the owner (art. 15, outside the VAT). The VAT of each line comes from the rule of the last day of the month by
-/// line type.</item>
+/// line type, except the recharge of a cleaning whose company's VAT the agency stated (FIX/BE-CLEANING-VAT, <see cref="CleaningVatRules.RechargeVatOf"/>): «Sì» carries the
+/// company's rate contained in the gross of the ledger (never added on top, never posted to the ledger again), «No» carries none; «Non lo so» is the rule's, as before.</item>
 /// <item><b>The VAT of the mandate (⚖ R4)</b> is read from the mandate of the owner in force on the last day of the month (the default «+ IVA» without one).</item>
 /// <item><b>The issue</b> makes the lines again from the version and refuses a draft whose money is no longer the version's (409 <c>document_draft_outdated</c>);
 /// then the issue of the fiscal documents numbers it and posts its VAT on top to the ledger, once.</item>
@@ -36,10 +37,8 @@ public sealed class OwnerInvoiceService(
     TimeProvider time,
     ILogger<OwnerInvoiceService> logger) : IOwnerInvoiceService
 {
-    /// <summary>The most invoices one call of the list answers (the newest periods first).</summary>
     public const int MaxListRows = 1000;
 
-    /// <summary>The language of the lines of a document (the descriptions are stored with it, as for the documents of the guests).</summary>
     private const string LineLanguage = DocumentLanguages.Italian;
 
     private DateTime UtcNow => time.GetUtcNow().UtcDateTime;
@@ -116,7 +115,6 @@ public sealed class OwnerInvoiceService(
 
     public async Task<FiscalDocument> GetAsync(Guid orgId, Guid documentId, CancellationToken ct = default)
     {
-        // The org and the purpose are asked of the row itself, so a document of another org and a document of a guest are the 404 of one that does not exist.
         return await db.FiscalDocuments.AsNoTracking()
                 .Include(d => d.Lines)
                 .FirstOrDefaultAsync(d => d.Id == documentId && d.OrgId == orgId && d.Purpose == FiscalDocumentPurpose.OwnerInvoice, ct)
@@ -172,7 +170,6 @@ public sealed class OwnerInvoiceService(
         if (year is < 2000 or > 2100 || month is < 1 or > 12)
             throw new DomainRuleException(OwnerAccountingErrors.PeriodInvalid, "OwnerPeriodInvalid");
 
-        // An issuer that cannot issue stops the whole call before anything is written: every draft would be refused for the same reason.
         var profile = await RequireIssuerAsync(orgId, ct);
         RuleOf(profile, new DateOnly(year, month, 1).AddMonths(1).AddDays(-1));
 
@@ -211,7 +208,6 @@ public sealed class OwnerInvoiceService(
             }
             catch (DomainException ex)
             {
-                // The owner is told in the answer with the code of the reason; what this owner left in the unit of work is dropped so the next owner saves alone.
                 db.ChangeTracker.Clear();
                 failed.Add(new OwnerInvoiceFailure(version.PropertyOwnerId, ex.Code));
             }
@@ -223,12 +219,9 @@ public sealed class OwnerInvoiceService(
         return new OwnerInvoiceGeneration(year, month, current.Count, created, updated, alreadyIssued, nothing, failed);
     }
 
-    // ---------------------------------------------------------------- composition
-
     /// <summary>What a draft is made of: the rule and the kind, the amounts with the lines, the recipient and the VAT the issue posts to the ledger.</summary>
     private sealed record Composition(FiscalTaxRule Rule, DocumentKind Kind, FiscalDocumentAmounts Amounts, Recipient Recipient, decimal VatToPost);
 
-    /// <summary>The owner as the recipient of the invoice: the fiscal profile in force on the last day of the month, else the registry of the owner.</summary>
     private sealed record Recipient(
         InvoiceRecipientKind Kind,
         string Name,
@@ -241,10 +234,12 @@ public sealed class OwnerInvoiceService(
         string? Province,
         string? Country);
 
-    /// <summary>A line before its VAT: what it is, where it goes in the invoice, its description and its amount as the ledger has it.</summary>
-    private sealed record InvoiceLine(FiscalLineType Type, int Order, string Description, decimal Amount);
+    /// <summary>
+    /// A line before its VAT: what it is, where it goes in the invoice, its description and its amount as the ledger has it, and the VAT it carries instead of the rule's
+    /// (<see cref="CleaningVatRules.RechargeVatOf"/>: the recharge of a cleaning whose company's VAT the agency stated), <c>null</c> for the rule's.
+    /// </summary>
+    private sealed record InvoiceLine(FiscalLineType Type, int Order, string Description, decimal Amount, CleaningRechargeVat? Vat = null);
 
-    /// <summary>What the descriptions of the lines name: the properties and the stays of the ledger lines.</summary>
     private sealed record LineFacts(IReadOnlyDictionary<Guid, string> Properties, IReadOnlyDictionary<Guid, StayFacts> Stays);
 
     private sealed record StayFacts(BookingSource Source, string BookingCode, DateTime CheckOut, string? ChannelLabel);
@@ -256,14 +251,26 @@ public sealed class OwnerInvoiceService(
         var rule = RuleOf(profile, last);
         var kind = rule.DocumentKind == RuleDocumentKind.Receipt ? DocumentKind.Receipt : DocumentKind.Invoice;
 
-        // The ledger lines the version is made of: the owner's lines of the month posted up to its cut-off.
         var entries = await db.OwnerLedgerEntries.AsNoTracking()
             .Where(e => e.OrgId == version.OrgId && e.PropertyOwnerId == version.PropertyOwnerId && e.PeriodYear == version.PeriodYear
                 && e.PeriodMonth == version.PeriodMonth && e.PostedAt <= version.CutoffAt)
             .ToListAsync(ct);
         var facts = await LineFactsAsync(version.OrgId, entries, ct);
         var holderMap = await holders.ForOrgAsync(version.OrgId, ct);
-        var lines = LinesOf(entries, facts, holderMap, FiscalDocumentPdfs.PeriodLabel(version.PeriodYear, version.PeriodMonth));
+
+        // FIX/BE-CLEANING-VAT: the VAT of the cleaning companies the agency stated, read once for the cleaning requests of the version (a staff cleaning has none).
+        var cleanings = entries
+            .Where(e => e.SourceType == OwnerLedgerSourceType.CleaningRequest && e.SourceId is not null)
+            .Select(e => e.SourceId!.Value)
+            .Distinct()
+            .ToList();
+        var stated = await CleaningSupplierVatReader.ReadAsync(db, version.OrgId, cleanings, ct);
+        var lines = LinesOf(
+            entries,
+            facts,
+            holderMap,
+            FiscalDocumentPdfs.PeriodLabel(version.PeriodYear, version.PeriodMonth),
+            request => request is { } id ? CleaningVatRules.RechargeVatOf(stated.GetValueOrDefault(id), rule) : null);
         if (lines.Count == 0)
             throw new DomainRuleException(OwnerInvoiceErrors.NothingToInvoice, "OwnerInvoiceNothingToInvoice");
 
@@ -275,14 +282,22 @@ public sealed class OwnerInvoiceService(
             ?? mandates.Where(m => OwnerMandateRules.Covers(m, last)).MaxBy(m => m.ValidFrom);
         var includesVat = mandate?.CommissionIncludesVat ?? false;
 
+        // The VAT of each line: the rule's for its type, or the one a stated cleaning carries. A cleaning whose company applied VAT contains it in the gross of the ledger: with
+        // «+ IVA» its VAT is taken out of it while the VAT of the other lines is added (FIX/BE-CLEANING-VAT); with «IVA inclusa» every line contains its VAT anyway.
         var ordered = lines.OrderBy(l => l.Order).ThenBy(l => l.Description, StringComparer.Ordinal).ToList();
+        var rates = ordered.Select(l => l.Vat is { } own ? new FiscalLineRate(own.Percent, own.NatureCode) : rule.RateOf(l.Type)).ToList();
+        var anyContained = ordered.Any(l => l.Vat is { Contained: true });
         var amounts = includesVat
             ? FiscalDocumentTotals.FromGross(
-                ordered.Select(l => new FiscalDocumentGrossLine(l.Description, 1m, l.Amount, rule.RateOf(l.Type).Percent, rule.RateOf(l.Type).NatureCode, l.Type)).ToList(),
+                ordered.Select((l, i) => new FiscalDocumentGrossLine(l.Description, 1m, l.Amount, rates[i].Percent, rates[i].NatureCode, l.Type)).ToList(),
                 rule.StampDuty)
-            : FiscalDocumentTotals.FromNet(
-                ordered.Select(l => new FiscalDocumentNetLine(l.Description, 1m, l.Amount, rule.RateOf(l.Type).Percent, rule.RateOf(l.Type).NatureCode, l.Type)).ToList(),
-                rule.StampDuty);
+            : anyContained
+                ? FiscalDocumentTotals.FromNetAndGross(
+                    ordered.Select((l, i) => new FiscalDocumentLedgerLine(l.Description, 1m, l.Amount, rates[i].Percent, rates[i].NatureCode, l.Type, l.Vat is { Contained: true })).ToList(),
+                    rule.StampDuty)
+                : FiscalDocumentTotals.FromNet(
+                    ordered.Select((l, i) => new FiscalDocumentNetLine(l.Description, 1m, l.Amount, rates[i].Percent, rates[i].NatureCode, l.Type)).ToList(),
+                    rule.StampDuty);
 
         var recipient = await RecipientAsync(version.OrgId, version.PropertyOwnerId, last, ct);
         var missing = MissingRecipientData(recipient, FiscalDocumentService.NeedsOnlyTheName(rule, kind));
@@ -294,19 +309,28 @@ public sealed class OwnerInvoiceService(
             };
         }
 
-        return new Composition(rule, kind, amounts, recipient, includesVat ? 0m : amounts.VatAmount);
+        // The VAT the issue posts to the ledger on top of its amounts: the VAT of the lines that did not contain theirs. The VAT of a cleaning whose company applied it is in
+        // the gross of its ledger line already, never charged twice.
+        var containedVat = amounts.Lines.Where((line, i) => ordered[i].Vat is { Contained: true }).Sum(line => line.VatAmount ?? 0m);
+        return new Composition(rule, kind, amounts, recipient, includesVat ? 0m : amounts.VatAmount - containedVat);
     }
 
-    /// <summary>The lines of the invoice from the ledger lines of the version (see the remarks of the class): only what nets to an amount the agency charges.</summary>
-    private List<InvoiceLine> LinesOf(IReadOnlyList<OwnerLedgerEntry> entries, LineFacts facts, PortalAccountHolders holderMap, string period)
+    /// <summary>
+    /// The lines of the invoice from the ledger lines of the version (see the remarks of the class): only what nets to an amount the agency charges. <paramref name="cleaningVat"/>
+    /// gives the VAT a cleaning request's recharge carries instead of the rule's (<c>null</c>: the rule's).
+    /// </summary>
+    private List<InvoiceLine> LinesOf(
+        IReadOnlyList<OwnerLedgerEntry> entries,
+        LineFacts facts,
+        PortalAccountHolders holderMap,
+        string period,
+        Func<Guid?, CleaningRechargeVat?> cleaningVat)
     {
         var lines = new List<InvoiceLine>();
 
-        // The commission of the agency, one line per property.
         foreach (var group in entries.Where(e => e.EntryType == OwnerLedgerEntryType.AgencyCommission).GroupBy(e => e.PropertyId))
             Add(FiscalLineType.Commission, 0, Text("OwnerInvoiceLineCommission", PropertyName(group.Key), period), group);
 
-        // The flat fees of the mandate (E13): a recharge for each stay and kind.
         foreach (var group in entries
                      .Where(e => e.EntryType == OwnerLedgerEntryType.OwnerCharge && e.SourceType == OwnerLedgerSourceType.MandateFlatFee)
                      .GroupBy(e => (e.SourceId, e.SourceReference, e.PropertyId)))
@@ -317,7 +341,7 @@ public sealed class OwnerInvoiceService(
 
         // The cleanings of the agency's company or staff recharged at their cost (E14/F01/US02/T01, ⚖ I13), which the mandate on the actual cost posts instead of the flat fee of the
         // stay: a recharge for each cleaning request, with its reference (and the invoice of the supplier, when the model links one). A request changed after it was posted is its
-        // reversal and a new line of the same request: one line, the net of them.
+        // reversal and a new line of the same request: one line, the net of them. Its VAT follows the company's when the agency stated it (FIX/BE-CLEANING-VAT).
         foreach (var group in entries
                      .Where(e => e.EntryType == OwnerLedgerEntryType.OwnerCharge && e.SourceType == OwnerLedgerSourceType.CleaningRequest)
                      .GroupBy(e => (e.SourceId, e.SourceReference, e.PropertyId)))
@@ -327,10 +351,9 @@ public sealed class OwnerInvoiceService(
             var request = supplierInvoice is null
                 ? Text("OwnerInvoiceCleaningRequest", reference, DayOf(group))
                 : Text("OwnerInvoiceCleaningRequestWithInvoice", reference, DayOf(group), supplierInvoice);
-            Add(FiscalLineType.Recharge, 1, Dashed(Text("OwnerInvoiceCleaningRecharge"), PropertyName(group.Key.PropertyId), request), group);
+            Add(FiscalLineType.Recharge, 1, Dashed(Text("OwnerInvoiceCleaningRecharge"), PropertyName(group.Key.PropertyId), request), group, cleaningVat(group.Key.SourceId));
         }
 
-        // The approved charges, and the charges of any other source: a recharge for each, with its own description and day.
         foreach (var group in entries
                      .Where(e => e.EntryType == OwnerLedgerEntryType.OwnerCharge && e.SourceType != OwnerLedgerSourceType.MandateFlatFee
                          && e.SourceType != OwnerLedgerSourceType.CleaningRequest)
@@ -347,8 +370,6 @@ public sealed class OwnerInvoiceService(
             Add(FiscalLineType.Recharge, 3, Text("OwnerInvoiceLineCardFees", PropertyName(group.Key), period), group);
         }
 
-        // The commissions of the portals whose account the agency holds (V2), when the organization recharges them (⚖ I10, I11): one line per portal. A listing
-        // whose account the owner holds (V1, the default) has none: the portal invoices the owner itself.
         foreach (var group in entries
                      .Where(e => e.EntryType == OwnerLedgerEntryType.ChannelFee && e.PropertyId is not null && e.SourceId is { } stay && facts.Stays.ContainsKey(stay))
                      .Select(e => (Entry: e, Stay: facts.Stays[e.SourceId!.Value]))
@@ -368,12 +389,11 @@ public sealed class OwnerInvoiceService(
 
         return lines;
 
-        void Add(FiscalLineType type, int order, string description, IEnumerable<OwnerLedgerEntry> group)
+        void Add(FiscalLineType type, int order, string description, IEnumerable<OwnerLedgerEntry> group, CleaningRechargeVat? vat = null)
         {
-            // A debit of the owner is negative in the ledger; what nets to nothing (a reversed line) or to a credit is not something the agency charges.
             var amount = -group.Sum(e => e.Amount);
             if (amount > 0m)
-                lines.Add(new InvoiceLine(type, order, Truncate(description, FiscalDocumentLine.DescriptionMaxLength), amount));
+                lines.Add(new InvoiceLine(type, order, Truncate(description, FiscalDocumentLine.DescriptionMaxLength), amount, vat));
         }
 
         string PropertyName(Guid? propertyId) =>
@@ -447,10 +467,6 @@ public sealed class OwnerInvoiceService(
             country is { Length: FiscalDocument.RecipientCountryCodeMaxLength } ? country : null);
     }
 
-    /// <summary>
-    /// What the invoice still needs of its recipient: the name always; for an Italian electronic invoice also the identification and the address, as for a
-    /// guest (<see cref="FiscalDocumentService.MissingInvoiceData"/>).
-    /// </summary>
     private static List<string> MissingRecipientData(Recipient recipient, bool nameOnly)
     {
         var missing = new List<string>();
@@ -470,12 +486,6 @@ public sealed class OwnerInvoiceService(
         return missing;
     }
 
-    // ---------------------------------------------------------------- the draft
-
-    /// <summary>
-    /// The draft written: the live invoice of the owner and period made again, or a new one. A new one that another request made first (the unique index of the
-    /// live owner invoices) is read and made again instead. 409 <c>document_already_issued</c> when the live one is issued.
-    /// </summary>
     private async Task<(FiscalDocument Draft, bool Created)> SaveDraftAsync(OwnerStatementVersion version, Composition composition, string? userId, CancellationToken ct)
     {
         for (var attempt = 0; ; attempt++)
@@ -498,7 +508,6 @@ public sealed class OwnerInvoiceService(
             }
             else
             {
-                // The lines of a draft that exists are new rows of a tracked document: added through their set, never left to the collection.
                 foreach (var line in draft.Lines)
                     db.FiscalDocumentLines.Add(line);
             }
@@ -587,7 +596,6 @@ public sealed class OwnerInvoiceService(
         static bool Same(string? a, string? b) => string.Equals(a ?? string.Empty, b ?? string.Empty, StringComparison.Ordinal);
     }
 
-    /// <summary>The live owner invoice of an owner and period (neither discarded, nor a credit note, nor credited in full), with its lines.</summary>
     private async Task<FiscalDocument?> LiveInvoiceAsync(Guid orgId, Guid ownerId, int year, int month, bool tracked, CancellationToken ct)
     {
         var query = db.FiscalDocuments.Include(d => d.Lines)
@@ -595,8 +603,6 @@ public sealed class OwnerInvoiceService(
                 && d.PeriodMonth == month && d.Status != FiscalDocumentStatus.Discarded && d.Kind != DocumentKind.CreditNote && !d.CreditedInFull);
         return await (tracked ? query : query.AsNoTracking()).OrderByDescending(d => d.CreatedAt).FirstOrDefaultAsync(ct);
     }
-
-    // ---------------------------------------------------------------- rules and helpers
 
     private FiscalTaxRule RuleOf(OrgFiscalIssuerProfile profile, DateOnly lastDay) =>
         taxRules.Resolve(profile.CountryCode, profile.DocumentRegime, profile.StayVatTreatment, profile.CleaningFeeTreatment, lastDay);
@@ -628,10 +634,6 @@ public sealed class OwnerInvoiceService(
 
     private string Text(string key, params object[] args) => texts.Get(key, LineLanguage, args);
 
-    /// <summary>
-    /// The three parts of the description of a recharge (what it is, the property, the stay or the day) with a dash between them: no word of its own, so no text of the
-    /// resource files (a text that reads the same in Italian and in English is no resource, and the lines of a document are in Italian anyway).
-    /// </summary>
     private static string Dashed(string first, string second, string third) => $"{first} - {second} - {third}";
 
     private static string DescriptionOf(IEnumerable<OwnerLedgerEntry> group) =>

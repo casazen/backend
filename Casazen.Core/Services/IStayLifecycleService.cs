@@ -43,11 +43,6 @@ public interface IStayLifecycleService
     /// </summary>
     Task<Booking> CheckOutAsync(Guid bookingId, StayCheckOut checkOut, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Saves the progress of the check-out wizard (CO-17): the step the host is on and the answers given so far. Nothing
-    /// is created or declared here: the check-out does it. 409 <see cref="BookingErrorCodes.CheckoutWizardNotStarted"/>
-    /// before the start, <see cref="BookingErrorCodes.AlreadyCheckedOut"/> once the stay is closed.
-    /// </summary>
     Task<StayCheckout> SaveCheckoutProgressAsync(
         Guid bookingId,
         StayCheckoutProgress progress,
@@ -59,6 +54,17 @@ public interface IStayLifecycleService
     /// <see cref="BookingErrorCodes.CheckoutNotCompleted"/> while the stay is not checked out.
     /// </summary>
     Task<StayCheckout> ConfirmPropertyReadyAsync(Guid bookingId, string? notes, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The booking flow registers the arrival in the host's place (casazen/backend#978, <c>BookingFlowAutomationJob</c>): the same transition as
+    /// <see cref="RegisterArrivalAsync"/>, recorded as CasaZen's, with the hosts told live. A stay the host already moved (arrived, a no-show, cancelled, a day
+    /// out of the rules) is left as it is: <c>null</c>, never an error.
+    /// </summary>
+    Task<StayArrivalResult?> RegisterArrivalAutomaticallyAsync(Guid bookingId, CancellationToken cancellationToken = default);
+
+    Task<Booking?> CheckOutAutomaticallyAsync(Guid bookingId, bool registerArrival, CancellationToken cancellationToken = default);
+
+    Task<StayCheckout?> DeclarePropertyReadyAutomaticallyAsync(Guid bookingId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The guests never came (NF-45, E03/F01/US01/T04): sets <see cref="Booking.NoShowAt"/>; the status stays
@@ -129,5 +135,4 @@ public sealed record StayCheckoutProgress(
     bool? PropertyReady,
     string? PropertyNotes);
 
-/// <summary>Turnover request created with the check-out, on behalf of <paramref name="UserId"/>.</summary>
 public sealed record StayTurnoverRequest(string UserId, Guid SupplierOrgId, string? Category, string? Notes);

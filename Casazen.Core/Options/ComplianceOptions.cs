@@ -24,14 +24,8 @@ public class ComplianceOptions
         ["LAZ"] = ["CinCertificate", "PropertyLicense"],
     };
 
-    /// <summary>Re-evaluation of the published properties (CO-06, docs/runbooks/compliance.md).</summary>
     public ComplianceStatusCheckOptions StatusCheck { get; set; } = new();
 
-    /// <summary>
-    /// The identity of the guest who leaves the document (CHK-11, NF-50) turns red when the arrival is within this many hours and the
-    /// verification is not passed (or an operator has to decide); before that the item is yellow while the selfie is awaited
-    /// (E03/F02/US01/T03, AC-NF50-8). A proposal the product owner may change.
-    /// </summary>
     public int IdentityRedHoursBeforeArrival { get; set; } = 24;
 
     /// <summary>
@@ -44,17 +38,14 @@ public class ComplianceOptions
     /// <summary>
     /// An <b>override</b> of the day of the following month by which the ISTAT communication of a month is due, per region (the three-letter code of the
     /// region, <c>LOM</c>, as <see cref="RequiredDocuments"/>): <c>Compliance__IstatDeadlineDays__LOM=10</c>. The deadline of a region comes from the ISTAT
-    /// region table (<c>IstatRegionRules</c>, E21/F01/US01/T01, edited by the platform staff); a day set here wins over the table's. <b>Empty by default,
-    /// and a region with no day here and none in the table is «to define»</b>: it produces no ISTAT item, because CasaZen never guesses a deadline
-    /// (E03/F02/US01/T03).
+    /// region table (<c>IstatRegionRules</c>, E21/F01/US01/T01, edited by the platform staff); a day set here wins over the table's, and it only moves the day:
+    /// it cannot turn a region off (the staff do that, by setting the row to «unknown»). A value that is not a day of the month (1 to 31) is ignored, with a
+    /// warning in the log, and the table's day stands. <b>Empty by default, and a region with no day here and none in the table is «to define»</b>: it
+    /// produces no ISTAT item, because CasaZen never guesses a deadline (E03/F02/US01/T03).
     /// </summary>
     public Dictionary<string, int> IstatDeadlineDays { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The archive of the proofs, its uploads, downloads and exports (<c>Compliance:Archive</c>, E03/F02/US03/T01).</summary>
     public ComplianceArchiveOptions Archive { get; set; } = new();
-
-    // E03/F02/US02/T01 (NF-52, CHK-12): the thresholds of the alerts about a period and about the connection. Proposals the product owner may
-    // change; the alerts run only with Features:ComplianceTrafficLight on, and the defaults are documented in docs/TECHNICAL.md.
 
     /// <summary>
     /// How many days before the deadline day of an ISTAT (or tourist tax) period the host is told it is approaching (stage 1), when nothing proves it
@@ -62,25 +53,27 @@ public class ComplianceOptions
     /// </summary>
     public int PeriodWarningDays { get; set; } = 3;
 
-    /// <summary>How many reminders follow the «overdue» alert of a period (stage 2). 0 disables them. Default 3.</summary>
     public int MaxPeriodReminders { get; set; } = 3;
 
-    /// <summary>Days between the reminders of an overdue period (at least 1). Default 3.</summary>
     public int PeriodReminderDays { get; set; } = 3;
 
-    /// <summary>Hour (Europe/Rome) at which the alerts of a period are sent. Default 9.</summary>
     public int PeriodAlertHourLocal { get; set; } = 9;
 
-    /// <summary>
-    /// The police send of the channel manager of a property that is not active is alerted when a stay arrives within this many days. Default 7.
-    /// </summary>
     public int ConnectionAlertDays { get; set; } = 7;
 
-    /// <summary>Days after the first alert about an inactive connection at which the second and last one is sent (at least 1). Default 2.</summary>
     public int ConnectionReminderDays { get; set; } = 2;
+
+    public int TicinoArrivalAlertDelayHours { get; set; } = 2;
+
+    public int TicinoArrivalAlertDefaultHourLocal { get; set; } = 18;
+
+    public int TicinoDueWarningHours { get; set; } = 6;
+
+    public int TicinoMaxOverdueReminders { get; set; } = 2;
+
+    public int TicinoOverdueReminderHours { get; set; } = 24;
 }
 
-/// <summary>Section <c>Compliance:StatusCheck</c> (CO-06).</summary>
 public class ComplianceStatusCheckOptions
 {
     /// <summary>

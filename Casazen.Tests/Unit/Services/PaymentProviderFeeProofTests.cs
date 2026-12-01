@@ -1,5 +1,4 @@
 using Casazen.Core.Entities;
-using Casazen.Core.Entities.Enums;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -7,7 +6,6 @@ using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.BackgroundJobs;
 using Hangfire;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -156,7 +154,7 @@ public class PaymentProviderFeeProofTests
         new(
             new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"ProviderFees_{Guid.NewGuid()}").Options,
             new FeeTenant(),
-            new EphemeralDataProtectionProvider());
+            TestDataProtection.Shared);
 
     private static async Task<Payment> SeedPaymentAsync(
         AppDbContext db,

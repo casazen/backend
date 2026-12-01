@@ -6,7 +6,6 @@ public static partial class EmailTemplates
 {
     public static partial class Names
     {
-        /// <summary>The change of the dates or the guests of a booking of the booking site, to the guest (NF-75, E08/F02/US01/T01).</summary>
         public const string GuestBookingModified = "guest-booking-modified";
     }
 
@@ -23,10 +22,11 @@ public static partial class EmailTemplates
         decimal refundedAmount,
         decimal chargedAmount,
         bool paymentLinkFollows,
-        BookingHostContact hostContact)
+        BookingHostContact hostContact,
+        GuestEmailBranding? branding = null)
     {
         ArgumentNullException.ThrowIfNull(booking);
-        var builder = new EmailHtmlBuilder(culture)
+        var builder = new EmailHtmlBuilder(culture, branding)
             .Paragraph("Booking_Greeting", guestName)
             .Paragraph("GuestBookingModified_Body", booking.PropertyName, booking.CheckInDate, booking.CheckOutDate, booking.Guests)
             .Paragraph("GuestBookingModified_Total", Money(booking.Total, booking.Currency, culture));

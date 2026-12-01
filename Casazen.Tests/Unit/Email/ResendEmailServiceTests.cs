@@ -16,7 +16,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Email;
 
-/// <summary>FD-13 (A9-06): the configured sender is used as is, never replaced by onboarding@resend.dev.</summary>
 public class ResendEmailServiceTests
 {
     [Fact]
@@ -38,6 +37,53 @@ public class ResendEmailServiceTests
         Assert.Equal("noreply@casazen.app", sent.From.Email);
         Assert.Equal("CasaZen", sent.From.DisplayName);
         Assert.DoesNotContain("resend.dev", sent.From.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void BuildMessage_FromName_IsSanitizedAndAddressUnchanged()
+    {
+        var settings = new EmailOptions { ApiKey = "re_test_key", FromAddress = "noreply@casazen.app", FromName = "CasaZen" };
+        var hostile = "  \"Casa <Aurora>\"\r\nBcc: evil@x.test [VIP] " + new string('A', 100);
+
+        var message = ResendEmailService.BuildMessage(settings, "guest@example.com", "Oggetto", "<p>Ciao</p>", "host@aurora.test", headers: null, fromName: hostile);
+
+        Assert.Equal("noreply@casazen.app", message.From.Email);
+        var name = message.From.DisplayName!;
+        Assert.StartsWith("Casa Aurora Bcc evilx.test VIP ", name, StringComparison.Ordinal);
+        Assert.Equal(64, name.Length);
+        Assert.All(name, c => Assert.False(char.IsControl(c), "a control character in the display name"));
+        Assert.DoesNotContain("\"", name, StringComparison.Ordinal);
+        Assert.DoesNotContain("<", name, StringComparison.Ordinal);
+        Assert.DoesNotContain(">", name, StringComparison.Ordinal);
+        Assert.DoesNotContain("[", name, StringComparison.Ordinal);
+        Assert.DoesNotContain("@", name, StringComparison.Ordinal);
+
+        var nothing = ResendEmailService.BuildMessage(settings, "guest@example.com", "Oggetto", "<p>Ciao</p>", fromName: "<>[]\r\n");
+        var none = ResendEmailService.BuildMessage(settings, "guest@example.com", "Oggetto", "<p>Ciao</p>");
+        Assert.Equal("CasaZen", nothing.From.DisplayName);
+        Assert.Equal("CasaZen", none.From.DisplayName);
+        Assert.Equal("noreply@casazen.app", nothing.From.Email);
+        Assert.Equal("noreply@casazen.app", none.From.Email);
+    }
+
+    [Fact]
+    public async Task SendEmailAsync_InTheHostsName_HandsTheProviderTheHostNameOnTheConfiguredAddress()
+    {
+        EmailMessage? sent = null;
+        var resend = new Mock<IResend>();
+        resend
+            .Setup(r => r.EmailSendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<EmailMessage, CancellationToken>((message, _) => sent = message)
+            .ReturnsAsync(new ResendResponse<Guid>(Guid.NewGuid(), null));
+        var service = new ResendEmailService(
+            resend.Object, EmailTestHelpers.ConfiguredEmail("noreply@casazen.app"), NullLogger<ResendEmailService>.Instance);
+
+        var result = await service.SendEmailAsync("guest@example.com", "Oggetto", "<p>Ciao</p>", "host@aurora.test", "Casa Aurora");
+
+        Assert.True(result.Success);
+        Assert.NotNull(sent);
+        Assert.Equal("noreply@casazen.app", sent.From.Email);
+        Assert.Equal("Casa Aurora", sent.From.DisplayName);
     }
 
     [Fact]
@@ -76,7 +122,6 @@ public class ResendEmailServiceTests
         Assert.DoesNotContain("resend.dev", request.Body, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>DEB-01: the one-click unsubscribe headers of a campaign reach the provider as headers of the e-mail.</summary>
     [Fact]
     public async Task SendEmailWithHeadersAsync_ThroughHttpApi_PostsTheListUnsubscribeHeaders()
     {

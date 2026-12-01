@@ -9,10 +9,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
 
-/// <summary>
-/// NF-05 (Q1-05 item 7): the erasure of a guest includes the per-channel marketing consents of the check-in. The marketing
-/// e-mail and the IP are personal data; the consent ends with them, and only time, text version and booking stay as proof.
-/// </summary>
 public class GuestDataEraserMarketingConsentTests
 {
     private static readonly DateTime Now = new(2026, 11, 20, 9, 0, 0, DateTimeKind.Utc);
@@ -41,7 +37,7 @@ public class GuestDataEraserMarketingConsentTests
         Assert.True(outcome.Changed);
         db.ChangeTracker.Clear();
         var record = await db.MarketingConsentRecords.SingleAsync(r => r.GuestId == erased.Id);
-        Assert.Equal((string.Empty, string.Empty), (record.MarketingEmail, record.IpAddress));
+        Assert.Equal(((string?)null, string.Empty), (record.MarketingEmail, record.IpAddress));
         Assert.Equal((false, false, false), (record.ConsentEmail, record.ConsentWhatsApp, record.EmailConfirmed));
         Assert.Equal(("marketing-v2", grantedAt, bookingId), (record.ConsentTextVersion, record.ConsentTimestamp, record.BookingId));
 

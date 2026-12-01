@@ -1,10 +1,14 @@
 using System.Globalization;
 using System.Reflection;
+using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Identity;
 using Casazen.Infrastructure.Services;
+using Casazen.Tests.Unit.Identity;
 using Casazen.Tests.Unit.Logging;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -12,11 +16,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
 
-/// <summary>
-/// E03/F04/US01/T01, privacy rule (ADR-013-R2, AC-NF51-9, AC-NF51-12): the selfie, the photo of the document, the crops and the vectors are held
-/// in memory only. After a verification that succeeds, one that fails and one that throws, none of their bytes appears in the logs, every array
-/// the service held is zeroed, and the service has nothing that could write them (no database, no queue, no file) or return them.
-/// </summary>
 public class BiometricVerificationImagesNeverPersistedTests
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -30,10 +29,8 @@ public class BiometricVerificationImagesNeverPersistedTests
         IReadOnlyList<string> ForbiddenInLogs,
         BiometricVerificationResult? Result);
 
-    /// <summary>The text a log could hold if it wrote a picture or a vector: base64, hex, decimal lists, and the numbers of the vectors.</summary>
     private static IEnumerable<string> Forbidden(byte[] encoded, byte[] pixels, params float[][] vectors)
     {
-        // Bytes from the middle of the compressed data (the signature of a PNG is the same for every picture).
         var fromFile = encoded.Skip(encoded.Length / 2).Take(16).ToArray();
         var fromPixels = pixels.Take(16).ToArray();
         yield return Convert.ToBase64String(encoded);
@@ -64,7 +61,6 @@ public class BiometricVerificationImagesNeverPersistedTests
         var selfieVector = new[] { 0.123457f, 0.654321f, 0.246810f, 0.135792f };
         var documentVector = new[] { 0.123457f, 0.654321f, 0.246810f, 0.135792f };
 
-        // Taken before the run: the application zeroes the very arrays the test keeps.
         var forbidden = Forbidden(selfiePng, selfiePixels, selfieVector)
             .Concat(Forbidden(documentPng, documentPixels, documentVector))
             .Distinct()
@@ -93,10 +89,8 @@ public class BiometricVerificationImagesNeverPersistedTests
         foreach (var token in run.ForbiddenInLogs)
             Assert.DoesNotContain(token, output);
 
-        // The exception itself is never handed to the logger: its message could carry what was being read.
         Assert.All(run.Log.Entries, entry => Assert.Null(entry.Exception));
 
-        // Every picture and every vector the service held has been zeroed.
         Assert.NotEmpty(run.Detector.SeenPixels);
         foreach (var pixels in run.Detector.SeenPixels)
             Assert.True(pixels.All(b => b == 0), $"{scenario}: a decoded picture was left in memory");
@@ -108,7 +102,6 @@ public class BiometricVerificationImagesNeverPersistedTests
     [Fact]
     public async Task BiometricVerification_ImagesNeverPersisted_Test()
     {
-        // Success: both faces found, the vectors compared, Accept.
         var success = await Execute(
             "success",
             (selfie, document) => (
@@ -118,7 +111,6 @@ public class BiometricVerificationImagesNeverPersistedTests
         Assert.Equal(2, success.Embedder.Issued.Count);
         AssertNothingKept("success", success);
 
-        // Failure: no face in the photo of the document, Reject.
         var failure = await Execute(
             "failure",
             (_, _) => (new ScriptedFaceDetector([Face(0.3)], []), new ScriptedFaceEmbedder()));
@@ -126,7 +118,6 @@ public class BiometricVerificationImagesNeverPersistedTests
         Assert.Equal(BiometricReasonCodes.NoFace, failure.Result.ReasonCode);
         AssertNothingKept("failure", failure);
 
-        // Exception: the second vector cannot be made and the error text holds the whole selfie in base64, Escalate.
         var exception = await Execute(
             "exception",
             (selfie, document) => (
@@ -142,7 +133,6 @@ public class BiometricVerificationImagesNeverPersistedTests
     [Fact]
     public void BiometricVerification_HasNothingThatCouldWriteAPicture()
     {
-        // No database, no job queue, no e-mail queue, no object storage, no form file: the services only read streams and return numbers.
         var services = new[]
         {
             typeof(BiometricVerificationService), typeof(AntiSpoofingService), typeof(FaceDetector), typeof(FaceEmbedder),
@@ -172,7 +162,6 @@ public class BiometricVerificationImagesNeverPersistedTests
         foreach (var property in typeof(BiometricVerificationResult).GetProperties(BindingFlags.Public | BindingFlags.Instance))
             Assert.Contains(property.PropertyType, allowed);
 
-        // The numbers the agent needs (E03/F04/US01/T01) are all there.
         foreach (var name in new[]
                  {
                      "LivenessScore", "FaceInSelfie", "FaceInDocument", "FaceAreaRatioSelfie", "Similarity", "ModelName", "ModelVersion",
@@ -180,7 +169,253 @@ public class BiometricVerificationImagesNeverPersistedTests
                  })
             Assert.NotNull(typeof(BiometricVerificationResult).GetProperty(name));
 
-        // And the liveness result is a score and a flag.
         Assert.Equal(2, typeof(LivenessResult).GetProperties().Length);
+    }
+
+    [Fact]
+    public async Task BiometricVerificationImagesNeverPersisted_FlagOff_NothingPersisted()
+    {
+        await using var run = await EvidenceRun.CreateAsync(evidenceOn: false);
+
+        var answer = await run.SubmitAsync();
+
+        Assert.Equal(IdentityVerificationGuestResults.Operator, answer.Result);
+        Assert.Empty(run.Storage.Inner.Objects);
+        Assert.DoesNotContain(run.Storage.Operations, operation => operation.StartsWith("put:", StringComparison.Ordinal));
+        Assert.Empty(await run.EvidenceRowsAsync());
+    }
+
+    [Fact]
+    public async Task BiometricVerificationImagesNeverPersisted_ReviewEvidenceOn_OnlyCiphertextOfTheCropAndTheChosenFrames_BeforeTheDocumentGoes()
+    {
+        await using var run = await EvidenceRun.CreateAsync(evidenceOn: true);
+
+        var answer = await run.SubmitAsync();
+
+        Assert.Equal(IdentityVerificationGuestResults.Operator, answer.Result);
+        var log = Assert.Single(await run.World.LogRowsAsync(run.Session));
+        Assert.Equal(BiometricOutcome.Escalate, log.Outcome);
+        var rows = await run.EvidenceRowsAsync();
+        Assert.Equal(4, rows.Count);
+        Assert.Single(rows, row => row.Kind == IdentityEvidenceKind.DocumentPortrait);
+        byte[] png = [0x89, 0x50, 0x4E, 0x47];
+        byte[] jpeg = [0xFF, 0xD8];
+        var chosen = new[] { 0, 2, 3 }.Select(index => IdentityReviewEvidenceStoreTests.Strip(run.SubmittedFrames[index])).ToList();
+        Assert.All(rows, row =>
+        {
+            Assert.Equal((log.Id, run.Session.Id), (row.VerificationLogId, row.CheckInSessionId));
+            var stored = run.Storage.Inner.Objects[row.StorageKey];
+            Assert.False(stored.Take(4).SequenceEqual(png), "a PNG reached the bucket in clear");
+            Assert.False(stored.Take(2).SequenceEqual(jpeg), "a JPEG reached the bucket in clear");
+            var plain = run.World.DataProtection.CreateProtector(IdentityReviewEvidenceStore.ContentPurpose, row.Id.ToString("N")).Unprotect(stored);
+            if (row.Kind == IdentityEvidenceKind.DocumentPortrait)
+                Assert.True(plain.Take(4).SequenceEqual(png), "the crop is not a PNG");
+            else
+                Assert.Contains(chosen, frame => frame.SequenceEqual(plain));
+        });
+
+        Assert.Equal(rows.Select(row => row.StorageKey).Order(), run.Storage.Inner.Objects.Keys.Order());
+        var lastEvidencePut = run.Storage.Operations.FindLastIndex(operation => operation.StartsWith("put:identity-evidence/", StringComparison.Ordinal));
+        var documentDeleted = run.Storage.Operations.FindIndex(operation => operation == "delete:" + run.DocumentKey);
+        Assert.True(lastEvidencePut >= 0 && documentDeleted > lastEvidencePut, string.Join(" | ", run.Storage.Operations));
+        Assert.Equal([(run.Session.Id, VerificationAlertReasons.Review)], run.World.Alerts.Raised);
+    }
+
+    [Fact]
+    public async Task BiometricVerificationImagesNeverPersisted_ReviewEvidenceOn_NothingForATicinoProperty_NorForAnApproval()
+    {
+        await using (var ticino = await EvidenceRun.CreateAsync(evidenceOn: true, keepsNoDocument: true))
+        {
+            var answer = await ticino.SubmitAsync();
+
+            Assert.Equal(IdentityVerificationGuestResults.Operator, answer.Result);
+            Assert.Empty(await ticino.EvidenceRowsAsync());
+            Assert.Empty(ticino.Storage.Inner.Objects);
+            Assert.Empty(ticino.Detector.Calls);
+        }
+
+        await using var approved = await EvidenceRun.CreateAsync(evidenceOn: true, allowApproval: true);
+        var ok = await approved.SubmitAsync();
+
+        Assert.Equal(IdentityVerificationGuestResults.Ok, ok.Result);
+        Assert.Empty(await approved.EvidenceRowsAsync());
+        Assert.Empty(approved.Storage.Inner.Objects);
+        Assert.DoesNotContain(approved.Storage.Operations, operation => operation.StartsWith("put:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task BiometricVerificationImagesNeverPersisted_AFailureOfTheEvidence_LeavesTheDecisionAndTheHandOffAsTheyAre()
+    {
+        await using var run = await EvidenceRun.CreateAsync(evidenceOn: true);
+        run.Storage.FailEvidencePuts = true;
+
+        var answer = await run.SubmitAsync();
+
+        Assert.Equal(IdentityVerificationGuestResults.Operator, answer.Result);
+        Assert.Equal(BiometricOutcome.Escalate, Assert.Single(await run.World.LogRowsAsync(run.Session)).Outcome);
+        Assert.Equal(Casazen.Core.Identity.IdentityOutcomeCodes.Review, (await run.World.ReadBackAsync(run.Session.Id)).IdentityOutcomeCode);
+        Assert.Equal([(run.Session.Id, VerificationAlertReasons.Review)], run.World.Alerts.Raised);
+        Assert.Empty(await run.EvidenceRowsAsync());
+        Assert.Empty(run.Storage.Inner.Objects);
+    }
+
+    private sealed class EvidenceRun : IAsyncDisposable
+    {
+        private readonly string _directory = Path.Combine(Path.GetTempPath(), "casazen-evidence-closure-" + Guid.NewGuid().ToString("N"));
+
+        private EvidenceRun(PresenceClosureWorld world, GuestCheckInSession session, string documentKey)
+        {
+            World = world;
+            Session = session;
+            DocumentKey = documentKey;
+            Storage = new OrderedStorage(world.Storage);
+            Detector.Fallback = _ => [new DetectedFace(60, 20, 40, 50, 0.99f, new float[10], 0.08)];
+            Directory.CreateDirectory(_directory);
+        }
+
+        public PresenceClosureWorld World { get; }
+
+        public GuestCheckInSession Session { get; }
+
+        public string DocumentKey { get; }
+
+        public OrderedStorage Storage { get; }
+
+        public KeyedFaceDetector Detector { get; } = new();
+
+        public List<byte[]> SubmittedFrames { get; } = [];
+
+        public static async Task<EvidenceRun> CreateAsync(bool evidenceOn, bool keepsNoDocument = false, bool allowApproval = false)
+        {
+            var world = await PresenceClosureWorld.CreateAsync();
+            world.Flags.Set(Casazen.Core.Features.FeatureFlags.CheckInIdentityReviewEvidence, evidenceOn);
+            if (allowApproval)
+                world.Segment = EvidenceBundles.Allowed;
+
+            var session = await world.ReadyStayAsync(keepsNoDocument);
+
+            var documentKey = world.Storage.Objects.Keys.SingleOrDefault() ?? string.Empty;
+            if (documentKey.Length > 0)
+            {
+                world.Storage.Objects[documentKey] = world.DataProtection
+                    .CreateProtector(IdentityVerificationFlowService.DocumentImageContentPurpose)
+                    .Protect(TestImages.Png(200, 120, seed: 7));
+            }
+
+            world.Collector.Default = PresenceClosureKit.Perfect() with { Selection = new SelectedFrames([0, 2, 3], [0, 1, 2, 3]) };
+            return new EvidenceRun(world, session, documentKey);
+        }
+
+        public async Task<PresenceStepResult> SubmitAsync()
+        {
+            var token = await World.IssueChallengeAsync(Session);
+            var submission = Session.Booking.PropertyId == World.SwissPropertyId
+                ? PresenceClosureKit.Submission(
+                    PresenceClosureKit.NewKey(),
+                    token,
+                    documentPhoto: new MemoryStream(PresenceClosureKit.FrontPicture),
+                    documentPhotoBack: new MemoryStream(PresenceClosureKit.BackPicture))
+                : PresenceClosureKit.Submission(PresenceClosureKit.NewKey(), token);
+            foreach (var frame in submission.Frames)
+            {
+                var copy = new MemoryStream();
+                await frame.Content.CopyToAsync(copy);
+                frame.Content.Position = 0;
+                SubmittedFrames.Add(copy.ToArray());
+            }
+
+            return await Flow().SubmitPresenceSequenceAsync(Session, submission, CancellationToken.None);
+        }
+
+        public async Task<List<Casazen.Core.Entities.IdentityReviewEvidence>> EvidenceRowsAsync()
+        {
+            await using var read = World.NewContext();
+            return await read.IdentityReviewEvidences.IgnoreQueryFilters().AsNoTracking().Where(row => row.BookingId == Session.BookingId).ToListAsync();
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await World.DisposeAsync();
+            if (Directory.Exists(_directory))
+                Directory.Delete(_directory, recursive: true);
+        }
+
+        private IdentityVerificationFlowService Flow()
+        {
+            var store = new IdentityReviewEvidenceStore(
+                World.Db,
+                Storage,
+                World.DataProtection,
+                World.Flags,
+                Options.Create(World.Limits),
+                Options.Create(new BiometricModelOptions()),
+                Detector,
+                World.Clock,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<IdentityReviewEvidenceStore>.Instance);
+            return new IdentityVerificationFlowService(
+                World.Db,
+                Mock.Of<IIdentityVerificationAgent>(),
+                World.Alerts,
+                World.AccessCodes.Object,
+                Mock.Of<Casazen.Infrastructure.Email.IEmailQueue>(),
+                Mock.Of<IMrzExtractionService>(),
+                Mock.Of<IDocumentOcrService>(),
+                new StayGuestService(World.Db, Mock.Of<IAlloggiatiCodeTableService>()),
+                Storage,
+                World.DataProtection,
+                World.Clock,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<IdentityVerificationFlowService>.Instance,
+                domainEvents: World.Events.Object,
+                legalTexts: World.Registry.Object,
+                featureFlags: World.Flags,
+                identityPolicy: PresenceClosureKit.Policy(_directory),
+                biometricModels: new FakeBiometricModelStore(World.ModelsReady),
+                identityOptions: Options.Create(World.Limits),
+                presenceIssuer: new PresenceChallengeIssuer(),
+                formats: PresenceClosureKit.Formats(),
+                frameReader: new FrameSequenceReader(
+                    Options.Create(World.Limits),
+                    Options.Create(new BiometricModelOptions()),
+                    Microsoft.Extensions.Logging.Abstractions.NullLogger<FrameSequenceReader>.Instance),
+                evidenceCollector: World.Collector,
+                segments: World.Segments.Object,
+                decisionEngine: new IdentityDecisionEngine(),
+                reviewEvidence: store);
+        }
+    }
+
+    private sealed class OrderedStorage(PresenceMemoryStorage inner) : IFileStorage
+    {
+        public PresenceMemoryStorage Inner { get; } = inner;
+
+        public List<string> Operations { get; } = [];
+
+        public bool FailEvidencePuts { get; set; }
+
+        public Task PutAsync(StorageBucket bucket, string key, Stream content, string contentType, CancellationToken cancellationToken = default)
+        {
+            Operations.Add("put:" + key);
+            if (FailEvidencePuts && key.StartsWith(IdentityReviewEvidenceStore.StorageKeyPrefix, StringComparison.Ordinal))
+                return Task.FromException(new IOException("The bucket refuses the object."));
+
+            return Inner.PutAsync(bucket, key, content, contentType, cancellationToken);
+        }
+
+        public Task<Stream?> OpenReadAsync(StorageBucket bucket, string key, CancellationToken cancellationToken = default) => Inner.OpenReadAsync(bucket, key, cancellationToken);
+
+        public Task<bool> ExistsAsync(StorageBucket bucket, string key, CancellationToken cancellationToken = default) => Inner.ExistsAsync(bucket, key, cancellationToken);
+
+        public Task DeleteAsync(StorageBucket bucket, string key, CancellationToken cancellationToken = default)
+        {
+            Operations.Add("delete:" + key);
+            return Inner.DeleteAsync(bucket, key, cancellationToken);
+        }
+
+        public string GetPublicUrl(string key) => Inner.GetPublicUrl(key);
+
+        public string? TryGetPublicKey(string url) => Inner.TryGetPublicKey(url);
+
+        public Task<Uri?> GetSignedReadUrlAsync(string key, TimeSpan lifetime, string? downloadFileName, CancellationToken cancellationToken = default) =>
+            Inner.GetSignedReadUrlAsync(key, lifetime, downloadFileName, cancellationToken);
     }
 }

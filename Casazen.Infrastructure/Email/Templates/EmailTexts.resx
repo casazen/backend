@@ -15,6 +15,9 @@
   <data name="Layout_Footer" xml:space="preserve">
     <value>CasaZen — gestione affitti brevi</value>
   </data>
+  <data name="Layout_PoweredBy" xml:space="preserve">
+    <value>Con tecnologia CasaZen</value>
+  </data>
   <data name="Format_Date" xml:space="preserve">
     <value>dd/MM/yyyy</value>
   </data>
@@ -320,6 +323,108 @@
   </data>
   <data name="CompliancePush_Connection_Body" xml:space="preserve">
     <value>{0}: l'invio automatico non è attivo e un ospite sta per arrivare.</value>
+  </data>
+  <data name="TicinoNotificationAlert_FileToPrepare_Subject" xml:space="preserve">
+    <value>Notifica alla polizia da preparare - {0} ({1})</value>
+  </data>
+  <data name="TicinoNotificationAlert_FileToPrepare_Body" xml:space="preserve">
+    <value>È il momento di preparare la notifica alla Polizia cantonale ticinese degli ospiti con arrivo il &lt;strong&gt;{1}&lt;/strong&gt; a &lt;strong&gt;{0}&lt;/strong&gt;: va fatta entro 24 ore dall'arrivo, per CasaZen entro il &lt;strong&gt;{2}&lt;/strong&gt;.</value>
+  </data>
+  <data name="TicinoNotificationAlert_Approaching_Subject" xml:space="preserve">
+    <value>Notifica alla polizia in scadenza - {0} ({1})</value>
+  </data>
+  <data name="TicinoNotificationAlert_Approaching_Body" xml:space="preserve">
+    <value>La notifica alla Polizia cantonale ticinese degli ospiti con arrivo il &lt;strong&gt;{1}&lt;/strong&gt; a &lt;strong&gt;{0}&lt;/strong&gt; scade il &lt;strong&gt;{2}&lt;/strong&gt; e in CasaZen non risulta ancora fatta.</value>
+  </data>
+  <data name="TicinoNotificationAlert_Overdue_Subject" xml:space="preserve">
+    <value>Notifica alla polizia scaduta - {0} ({1})</value>
+  </data>
+  <data name="TicinoNotificationAlert_Overdue_Body" xml:space="preserve">
+    <value>Il termine per notificare alla Polizia cantonale ticinese gli ospiti con arrivo il &lt;strong&gt;{1}&lt;/strong&gt; a &lt;strong&gt;{0}&lt;/strong&gt; era il &lt;strong&gt;{2}&lt;/strong&gt; e in CasaZen non risulta che la notifica sia stata fatta.</value>
+  </data>
+  <data name="TicinoNotificationAlert_Missing" xml:space="preserve">
+    <value>Dati ancora mancanti per il file: {0}.</value>
+  </data>
+  <data name="TicinoNotificationAlert_Action" xml:space="preserve">
+    <value>Scarica il file dalla pagina Adempimenti di CasaZen e caricalo sul portale della Polizia cantonale, poi registra in CasaZen che il giorno è stato notificato: non riceverai altri promemoria per quel giorno.</value>
+  </data>
+  <data name="TicinoNotificationPush_Due_Title" xml:space="preserve">
+    <value>Notifica alla polizia da fare</value>
+  </data>
+  <data name="TicinoNotificationPush_Due_Body" xml:space="preserve">
+    <value>{0}: gli ospiti con arrivo il {1} vanno notificati alla Polizia cantonale entro il {2}.</value>
+  </data>
+  <data name="TicinoNotificationPush_Overdue_Title" xml:space="preserve">
+    <value>Notifica alla polizia scaduta</value>
+  </data>
+  <data name="TicinoNotificationPush_Overdue_Body" xml:space="preserve">
+    <value>{0}: la notifica degli ospiti con arrivo il {1} non risulta fatta.</value>
+  </data>
+  <data name="TicinoNotificationPush_Missing" xml:space="preserve">
+    <value>Mancano: {0}.</value>
+  </data>
+  <data name="TicinoMissing_structureId" xml:space="preserve">
+    <value>numero identificativo della struttura</value>
+  </data>
+  <data name="TicinoMissing_guests" xml:space="preserve">
+    <value>ospiti non ancora registrati</value>
+  </data>
+  <data name="TicinoMissing_firstName" xml:space="preserve">
+    <value>nome</value>
+  </data>
+  <data name="TicinoMissing_lastName" xml:space="preserve">
+    <value>cognome</value>
+  </data>
+  <data name="TicinoMissing_birthDate" xml:space="preserve">
+    <value>data di nascita</value>
+  </data>
+  <data name="TicinoMissing_nationality" xml:space="preserve">
+    <value>nazionalità</value>
+  </data>
+  <data name="TicinoMissing_documentType" xml:space="preserve">
+    <value>tipo di documento</value>
+  </data>
+  <data name="TicinoMissing_other" xml:space="preserve">
+    <value>altri dati</value>
+  </data>
+  <data name="SwissNotificationAlert_ToPrepare_Subject" xml:space="preserve">
+    <value>Notifica degli ospiti all'autorità da preparare - {0} ({1})</value>
+  </data>
+  <data name="SwissNotificationAlert_ToPrepare_Body" xml:space="preserve">
+    <value>È il momento di preparare la notifica all'autorità cantonale degli ospiti con arrivo il &lt;strong&gt;{1}&lt;/strong&gt; a &lt;strong&gt;{0}&lt;/strong&gt;: per CasaZen va fatta entro &lt;strong&gt;{2}&lt;/strong&gt;. CasaZen non la trasmette: ti prepara i dati da copiare sul portale ufficiale.</value>
+  </data>
+  <data name="SwissNotificationAlert_Approaching_Subject" xml:space="preserve">
+    <value>Notifica degli ospiti all'autorità in scadenza - {0} ({1})</value>
+  </data>
+  <data name="SwissNotificationAlert_Approaching_Body" xml:space="preserve">
+    <value>La notifica all'autorità cantonale degli ospiti con arrivo il &lt;strong&gt;{1}&lt;/strong&gt; a &lt;strong&gt;{0}&lt;/strong&gt; scade il &lt;strong&gt;{2}&lt;/strong&gt; e in CasaZen non risulta ancora dichiarata.</value>
+  </data>
+  <data name="SwissNotificationAlert_Overdue_Subject" xml:space="preserve">
+    <value>Notifica degli ospiti all'autorità scaduta - {0} ({1})</value>
+  </data>
+  <data name="SwissNotificationAlert_Overdue_Body" xml:space="preserve">
+    <value>Il termine per notificare all'autorità cantonale gli ospiti con arrivo il &lt;strong&gt;{1}&lt;/strong&gt; a &lt;strong&gt;{0}&lt;/strong&gt; era il &lt;strong&gt;{2}&lt;/strong&gt; e in CasaZen non risulta che la notifica sia stata dichiarata.</value>
+  </data>
+  <data name="SwissNotificationAlert_Missing" xml:space="preserve">
+    <value>Dati ancora mancanti: {0}.</value>
+  </data>
+  <data name="SwissNotificationAlert_Action" xml:space="preserve">
+    <value>Apri la pagina Adempimenti di CasaZen: trovi i dati pronti da copiare e il link al portale ufficiale del cantone. Dopo aver fatto la notifica, dichiara in CasaZen che il giorno è stato notificato: non riceverai altri promemoria per quel giorno.</value>
+  </data>
+  <data name="SwissNotificationPush_Due_Title" xml:space="preserve">
+    <value>Notifica degli ospiti da fare</value>
+  </data>
+  <data name="SwissNotificationPush_Due_Body" xml:space="preserve">
+    <value>{0}: gli ospiti con arrivo il {1} vanno notificati all'autorità cantonale entro il {2}.</value>
+  </data>
+  <data name="SwissNotificationPush_Overdue_Title" xml:space="preserve">
+    <value>Notifica degli ospiti scaduta</value>
+  </data>
+  <data name="SwissNotificationPush_Overdue_Body" xml:space="preserve">
+    <value>{0}: la notifica degli ospiti con arrivo il {1} non risulta fatta.</value>
+  </data>
+  <data name="SwissNotificationPush_Missing" xml:space="preserve">
+    <value>Mancano: {0}.</value>
   </data>
   <data name="ComplianceSummary_Subject_NoStays" xml:space="preserve">
     <value>Adempimenti di {0}: nessun soggiorno</value>
@@ -805,7 +910,10 @@
     <value>Le date del soggiorno sono cambiate: la pulizia è già stata presa in carico, decidi se spostarla o annullarla</value>
   </data>
   <data name="TodoReason_CleaningVatToState" xml:space="preserve">
-    <value>La pulizia da riaddebitare al proprietario non ha l'IVA indicata: indicala (e l'importo, se manca) prima di chiudere il rendiconto</value>
+    <value>Pulizia da riaddebitare al proprietario: la ditta di pulizie ha applicato l'IVA su questa fattura?</value>
+  </data>
+  <data name="TodoReason_CleaningVatToStateAgain" xml:space="preserve">
+    <value>Il mese è chiuso e l'IVA di questa pulizia non è ancora indicata: la ditta di pulizie ha applicato l'IVA su questa fattura?</value>
   </data>
   <data name="OwnerLedger_CleaningRecharge" xml:space="preserve">
     <value>Pulizia del {0}</value>
@@ -864,6 +972,24 @@
   <data name="Push_GuestCheckInCompleted_Body" xml:space="preserve">
     <value>{0}: un ospite ha completato il check-in online.</value>
   </data>
+  <data name="Push_BookingFlowArrival_Title" xml:space="preserve">
+    <value>Arrivo registrato in automatico</value>
+  </data>
+  <data name="Push_BookingFlowArrival_Body" xml:space="preserve">
+    <value>{0}: il giorno di arrivo è finito, abbiamo registrato l'arrivo dell'ospite.</value>
+  </data>
+  <data name="Push_BookingFlowDeparture_Title" xml:space="preserve">
+    <value>Partenza registrata in automatico</value>
+  </data>
+  <data name="Push_BookingFlowDeparture_Body" xml:space="preserve">
+    <value>{0}: è passata l'ora del check-out, abbiamo registrato la partenza.</value>
+  </data>
+  <data name="Push_BookingFlowPropertyReady_Title" xml:space="preserve">
+    <value>Casa pronta per il prossimo ospite</value>
+  </data>
+  <data name="Push_BookingFlowPropertyReady_Body" xml:space="preserve">
+    <value>{0}: la pulizia è fatta, la casa è pronta per il prossimo ospite.</value>
+  </data>
   <data name="Push_AssistVerified_Title" xml:space="preserve">
     <value>Il collegamento è attivo</value>
   </data>
@@ -875,6 +1001,24 @@
   </data>
   <data name="Push_AssistDeclared_Body" xml:space="preserve">
     <value>Il supporto CasaZen dichiara di aver completato il collegamento che avevi chiesto. Se qualcosa non funziona, riapri la richiesta.</value>
+  </data>
+  <data name="Push_DomainVerified_Title" xml:space="preserve">
+    <value>Dominio verificato</value>
+  </data>
+  <data name="Push_DomainVerified_Body" xml:space="preserve">
+    <value>Il tuo dominio è attivo: il sito di prenotazione risponde al tuo indirizzo.</value>
+  </data>
+  <data name="Push_OwnerLoginReady_Title" xml:space="preserve">
+    <value>Accesso proprietari abilitato</value>
+  </data>
+  <data name="Push_OwnerLoginReady_Body" xml:space="preserve">
+    <value>I proprietari possono ora accedere al loro portale dal tuo dominio.</value>
+  </data>
+  <data name="Push_OwnerLoginFailed_Title" xml:space="preserve">
+    <value>Accesso proprietari non abilitato</value>
+  </data>
+  <data name="Push_OwnerLoginFailed_Body" xml:space="preserve">
+    <value>Non è stato possibile abilitare l'accesso dei proprietari dal tuo dominio. Riprova dalle impostazioni del dominio.</value>
   </data>
   <data name="Push_CheckoutReminder_Title" xml:space="preserve">
     <value>Promemoria check-out</value>
@@ -2704,6 +2848,10 @@
     <value>Se il pulsante non funziona, copia questo link nel browser:</value>
   </data>
   <data name="BookingPaymentLink_Secure" xml:space="preserve">
+    <value>Il pagamento avviene su una pagina sicura e va direttamente al tuo host. Se ricevi un nuovo link, usa sempre l'ultimo: quello precedente non funziona più.</value>
+  </data>
+  <!-- E50/F01/US03/T01: the sentence above as it was written before the guest portal, naming the payment provider. It is NOT a text of the guests (no guest prefix): it stays only so that the CasaZen e-mail of today (no brand of the host) is identical to the byte while Features:GuestPortal is off. The e-mail with the brand reads BookingPaymentLink_Secure. -->
+  <data name="Legacy_BookingPaymentLink_Secure" xml:space="preserve">
     <value>Il pagamento avviene su una pagina sicura di Stripe e va direttamente al tuo host. Se ricevi un nuovo link, usa sempre l'ultimo: quello precedente non funziona più.</value>
   </data>
   <data name="BookingPaymentLink_NotYou" xml:space="preserve">
@@ -2735,6 +2883,15 @@
   </data>
   <data name="TodoReason_CompanyTenantDecision" xml:space="preserve">
     <value>Il conduttore è una società e l'immobile è di un proprietario privato: decidi se il soggiorno resta una locazione breve (con la ritenuta) oppure no. Per l'Agenzia delle Entrate (circolare 24/E del 2017) con una società come conduttore il regime delle locazioni brevi non vale; per la Cassazione (12395/2024) conta solo il locatore, se l'uso è abitativo. Sentito il commercialista, registra la decisione.</value>
+  </data>
+  <data name="TodoReason_SelfBillingRejected" xml:space="preserve">
+    <value>Il Sistema di Interscambio ha scartato un'autofattura (TD17): per il fisco non risulta emessa. Aprila tra le autofatture per vederne lo stato e decidi con il commercialista come correggerla.</value>
+  </data>
+  <data name="TodoReason_SelfBillingDraftsToReview" xml:space="preserve">
+    <value>Le autofatture (TD17) del mese sono pronte in bozza: controlla gli importi con le fatture dei portali ed emettile entro la scadenza.</value>
+  </data>
+  <data name="TodoReason_SelfBillingDraftsRefused" xml:space="preserve">
+    <value>Alcune autofatture (TD17) del mese sono pronte in bozza, ma per almeno un titolare non è stato possibile prepararla perché i dati del suo profilo emittente sono incompleti: completali e rigenera le bozze dalla pagina delle autofatture, poi controlla gli importi ed emetti tutto entro la scadenza.</value>
   </data>
   <data name="OwnerContactInvitation_Subject" xml:space="preserve">
     <value>Invito al portale proprietari di {0}</value>
@@ -2803,6 +2960,44 @@
   </data>
   <data name="Push_CheckInLinkFailed_Body" xml:space="preserve">
     <value>{0}: il link del check-in non è arrivato all'ospite in automatico. Apri la prenotazione, copialo e invialo tu.</value>
+  </data>
+  <!-- E05/F06/US01/T02 (NF-69): the pushes to the host about the reviews of the channels: a review appeared, and a reply or a host review that did not reach the channel. The property
+       only: never the guest, the mark or a word of the review. No supplier is named. -->
+  <data name="Push_OtaReviewReceived_Title" xml:space="preserve">
+    <value>Nuova recensione</value>
+  </data>
+  <data name="Push_OtaReviewReceived_Body" xml:space="preserve">
+    <value>{0}: un ospite ha lasciato una recensione. Apri la prenotazione per leggerla e rispondere.</value>
+  </data>
+  <data name="Push_OtaReviewActionFailed_Title" xml:space="preserve">
+    <value>Risposta alla recensione non consegnata</value>
+  </data>
+  <data name="Push_OtaReviewActionFailed_Body" xml:space="preserve">
+    <value>{0}: la tua risposta o la tua recensione non è arrivata sul canale. Apri la prenotazione e riprova.</value>
+  </data>
+  <data name="Push_TicinoNotificationDeclared_Title" xml:space="preserve">
+    <value>Notifica alla polizia dichiarata</value>
+  </data>
+  <data name="Push_TicinoNotificationDeclared_Body" xml:space="preserve">
+    <value>{0}: la notifica degli ospiti con arrivo il {1} è stata dichiarata come caricata sul portale della Polizia cantonale.</value>
+  </data>
+  <data name="Push_TicinoNotificationUndone_Title" xml:space="preserve">
+    <value>Dichiarazione di notifica annullata</value>
+  </data>
+  <data name="Push_TicinoNotificationUndone_Body" xml:space="preserve">
+    <value>{0}: la dichiarazione della notifica degli ospiti con arrivo il {1} è stata annullata: il giorno torna da notificare.</value>
+  </data>
+  <data name="Push_SwissNotificationDeclared_Title" xml:space="preserve">
+    <value>Notifica degli ospiti dichiarata</value>
+  </data>
+  <data name="Push_SwissNotificationDeclared_Body" xml:space="preserve">
+    <value>{0}: la notifica degli ospiti con arrivo il {1} è stata dichiarata come fatta all'autorità cantonale.</value>
+  </data>
+  <data name="Push_SwissNotificationUndone_Title" xml:space="preserve">
+    <value>Dichiarazione di notifica annullata</value>
+  </data>
+  <data name="Push_SwissNotificationUndone_Body" xml:space="preserve">
+    <value>{0}: la dichiarazione della notifica degli ospiti con arrivo il {1} è stata annullata: il giorno torna da notificare.</value>
   </data>
   <data name="TodoReason_CheckInLinkToSend" xml:space="preserve">
     <value>Il link del check-in non è ancora arrivato all'ospite: copialo dalla prenotazione e invialo tu.</value>
@@ -2875,4 +3070,22 @@
   </data>
   <data name="Guest_InvoiceRequest" xml:space="preserve"><value>Ti serve la fattura per questo soggiorno? Richiedila alla struttura tramite i contatti della prenotazione, indicando a chi intestarla.</value></data>
   <data name="Guest_InvoiceCta" xml:space="preserve"><value>Richiedi la fattura</value></data>
+  <!-- E50/F01/US03/T03 (NF-152): the stay link of the guest portal in the confirmation, in «Prepara il tuo arrivo» and in the message of the portal chat. -->
+  <data name="Guest_StayLinkCta" xml:space="preserve"><value>Apri il tuo soggiorno</value></data>
+  <data name="GuestBookingConfirmed_StayLink" xml:space="preserve"><value>Il tuo soggiorno ha uno spazio personale, senza password: da qui prepari l'arrivo e trovi tutto quello che ti serve.</value></data>
+  <data name="GuestPrepareArrival_Subject" xml:space="preserve"><value>Prepara il tuo arrivo — {0}</value></data>
+  <data name="GuestPrepareArrival_Heading" xml:space="preserve"><value>Prepara il tuo arrivo</value></data>
+  <data name="GuestPrepareArrival_Greeting" xml:space="preserve"><value>Gentile {0},</value></data>
+  <data name="GuestPrepareArrival_Body" xml:space="preserve"><value>Il tuo soggiorno presso &lt;strong&gt;{0}&lt;/strong&gt; inizia il &lt;strong&gt;{1}&lt;/strong&gt;. Nel tuo spazio personale, senza password, prepari l'arrivo con calma e trovi tutto quello che ti serve.</value></data>
+  <data name="GuestCheckInChat_StayLink" xml:space="preserve"><value>Qui trovi tutto il tuo soggiorno: {0}</value></data>
+  <data name="Push_ScheduledMessageIssue_Title" xml:space="preserve"><value>Messaggio programmato da controllare</value></data>
+  <data name="Push_ScheduledMessageIssue_Body" xml:space="preserve"><value>Un messaggio programmato per un ospite non è partito o chiede la tua attenzione. Apri la prenotazione per vedere cosa è successo.</value></data>
+  <data name="Push_ScheduledMessageIssueProperty_Body" xml:space="preserve"><value>{0}: un messaggio programmato per un ospite non è partito o chiede la tua attenzione. Apri la prenotazione per vedere cosa è successo.</value></data>
+  <data name="HostScheduledMessageIssue_Subject" xml:space="preserve"><value>Un messaggio programmato chiede la tua attenzione</value></data>
+  <data name="HostScheduledMessageIssue_Body" xml:space="preserve"><value>Un messaggio programmato per un ospite non è partito o è partito fuori orario.</value></data>
+  <data name="HostScheduledMessageIssue_BodyProperty" xml:space="preserve"><value>Un messaggio programmato per un ospite di &lt;strong&gt;{0}&lt;/strong&gt; non è partito o è partito fuori orario.</value></data>
+  <data name="HostScheduledMessageIssue_How" xml:space="preserve"><value>Apri la prenotazione in CasaZen per vedere cosa è successo: puoi correggere il testo, saltare il messaggio o inviarlo subito. Per proteggere i dati degli ospiti, il testo non è in questa email.</value></data>
+  <data name="HostScheduledMessageIssue_Cta" xml:space="preserve"><value>Apri la prenotazione</value></data>
+  <data name="HostScheduledMessageIssue_LinkFallback" xml:space="preserve"><value>Se il pulsante non funziona, copia questo link nel browser:</value></data>
+  <data name="HostScheduledMessageIssue_Why" xml:space="preserve"><value>Ricevi questa email perché hai scelto di essere avvisato quando un messaggio programmato per un ospite non parte o parte fuori orario. Ne inviamo una per ogni messaggio. Puoi cambiare la scelta nelle preferenze di notifica del tuo profilo.</value></data>
 </root>

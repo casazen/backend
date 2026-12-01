@@ -5,6 +5,7 @@ using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
+using Casazen.Infrastructure.GuestPortal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -28,10 +29,13 @@ namespace Casazen.Infrastructure.Services;
 /// <para><b>The online check-in in the confirmation (E23/F02/US01/T01, NF-122, NF-63).</b> The checkout tells the guest that the link of the online check-in arrives at their address,
 /// so the confirmation says where it stands, by the rule of the guest page (<see cref="GuestCheckInAccessRules"/>: the same Europe/Rome calendar day and the same
 /// <c>CheckIn:SendWindowDays</c> as <c>GuestCheckInSendJob</c>). The check-in is open: the link is issued as the job issues it (<see cref="IGuestCheckInService.IssueLinkAsync"/>: one
-/// session, the lifetime of <c>CheckIn:SessionLifetimeDays</c>) and the e-mail carries it; the confirmation is the delivery, so no second e-mail is queued, the delivery record says «sent by
-/// e-mail» (<see cref="ICheckInLinkDeliveryService.RecordSentByEmailAsync"/>) and the next run of the job finds a usable link and sends nothing. Not open yet: the e-mail says the day the job
-/// sends the link. Not needed, or done: it says nothing. A link that cannot be issued leaves the confirmation as it is, with the day of the next run of the job, which retries as it does
-/// today; a confirmation that cannot be queued takes the link back (its session expires), so the job sends it. No token, address or other personal data in a log.</para>
+/// session, the lifetime of <c>CheckIn:SessionLifetimeDays</c>) and the e-mail carries it; the confirmation is the delivery, so no second e-mail is queued and the next run of the job finds a
+/// usable link and sends nothing. The link is «in attesa» until the provider accepts the e-mail: the session says <c>Queued</c> and the delivery row <c>Sending</c>
+/// (<see cref="ICheckInLinkDeliveryService.RecordEmailQueuedAsync"/>, written before the e-mail is queued), and <see cref="BookingConfirmationEmailJob"/> turns them into <c>Sent</c> or
+/// <c>Failed</c> (CO-09, A5-26: never «sent» when nothing left). Not open yet: the e-mail says the day the job sends the link. Not needed, or done: it says nothing. A link that cannot be
+/// issued leaves the confirmation as it is, with the day of the next run of the job, which retries as it does today; a confirmation that cannot be queued, or that the provider never takes,
+/// takes the link back (it is <c>Failed</c> and its session expires), so the job sends one. The host is told of the new booking before any of this is settled, whatever happens to the request.
+/// No token, address or other personal data in a log.</para>
 /// </remarks>
 public sealed class BookingNotifier(
     AppDbContext db,
@@ -42,8 +46,15 @@ public sealed class BookingNotifier(
     IGuestCheckInService? checkIn = null,
     ICheckInLinkDeliveryService? linkDeliveries = null,
     IOptions<GuestCheckInOptions>? checkInOptions = null,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null,
+    IBookingFlowSettingsService? flowSettings = null,
+    AgencyDomainLinks? agencyLinks = null,
+    IGuestEmailBrandingProvider? emailBranding = null,
+    IGuestEmailLanguageProvider? emailLanguage = null,
+    IGuestStayLinkProvider? stayLinks = null)
 {
+    internal bool IssuesCheckInLinks => checkIn is not null && linkDeliveries is not null && checkInOptions is not null && timeProvider is not null;
+
     /// <summary>
     /// The booking has just become confirmed (<paramref name="kind"/>): confirmation to the guest and, unless the host
     /// confirmed it (<see cref="BookingConfirmationKind.OnSite"/>), the new booking to the host. Skipped when the booking
@@ -77,25 +88,52 @@ public sealed class BookingNotifier(
             return;
         }
 
-        // E23/F02/US01/T01: what the confirmation says about the online check-in, with the link when the check-in is already open. Never throws.
-        var confirmationCheckIn = await PrepareCheckInAsync(data, cancellationToken);
+        // E40/F01/US01/T03: the booking-area link and the check-in link of the confirmation, on the agency's own domain when its guest area is
+        // served there, on the CasaZen domain otherwise. Read once for the e-mail; never throws.
+        var agency = await agencyLinks.ForOrgOrPlatformAsync(links, data.OrgId, cancellationToken);
+
+        var confirmationCheckIn = await PrepareCheckInAsync(data, agency, cancellationToken);
+
+        var branding = await emailBranding.ForOrgOrNullAsync(data.OrgId, cancellationToken);
+
+        var culture = await emailLanguage.CultureOrAsync(data.OrgId, data.BookingId, EmailTemplates.DefaultCulture, cancellationToken: cancellationToken);
+
+        // E50/F01/US03/T03: with the guest portal on, the confirmation carries the stay link of the booking («Apri il tuo soggiorno»), made by the link service of the portal and nowhere else; the
+        // notice of the check-in stays. None when the portal is off, when the booking may not have a link or when the guest has no address to write to (no link is made for an e-mail that
+        // is not sent). Never throws.
+        var stayUrl = string.IsNullOrWhiteSpace(data.GuestEmail) ? null : await stayLinks.UrlOrNullAsync(data.OrgId, data.BookingId, cancellationToken);
+
+        // A link that is about to leave is «in attesa» (queued, never sent) until the provider accepts the e-mail that carries it: written BEFORE the e-mail is queued, so that the job that
+        // sends it cannot finish first.
+        await RecordCheckInQueuedAsync(data, confirmationCheckIn);
 
         var queued = Queue(bookingId, EmailTemplates.Names.GuestBookingConfirmed, data.GuestEmail, () =>
-            EmailTemplates.GuestBookingConfirmed(
-                EmailTemplates.DefaultCulture,
+        {
+            var content = EmailTemplates.GuestBookingConfirmed(
+                culture,
                 data.GuestFirstName,
                 data.Summary,
                 kind,
                 data.PaidAmount,
                 data.FreeRefundDeadline,
                 data.HostContact,
-                links.GuestBookings(data.OrgSlug, data.Summary.BookingCode),
-                confirmationCheckIn?.Notice));
+                agency.GuestBookings(data.OrgSlug, data.Summary.BookingCode),
+                confirmationCheckIn?.Notice,
+                branding,
+                stayUrl);
 
-        await FinishCheckInAsync(data, confirmationCheckIn, queued, cancellationToken);
+            return confirmationCheckIn?.Link is { } issued
+                ? content with
+                {
+                    CheckInLink = new CheckInLinkEmail(data.BookingId, issued.SessionId),
+                }
+                : content;
+        });
 
         if (kind != BookingConfirmationKind.OnSite)
             AlertHostOfNewBooking(data, kind);
+
+        await TakeBackCheckInAsync(data, confirmationCheckIn, queued);
     }
 
     /// <summary>
@@ -104,9 +142,8 @@ public sealed class BookingNotifier(
     /// <c>null</c> without the services of the check-in, without a public site to build a link on, for a guest with no address to write to, or when the state of the check-in cannot be
     /// read (logged): the e-mail is then what it always was and the job does what it always does. Never throws.
     /// </summary>
-    private async Task<ConfirmationCheckIn?> PrepareCheckInAsync(BookingEmailData data, CancellationToken cancellationToken)
+    private async Task<ConfirmationCheckIn?> PrepareCheckInAsync(BookingEmailData data, AgencyLinks agency, CancellationToken cancellationToken)
     {
-        // A link is not issued for an e-mail that cannot carry it: no public site to build it on, no address to send it to (an issued link, however unsent, stops the job from sending one).
         if (checkIn is null || linkDeliveries is null || !links.IsConfigured || string.IsNullOrWhiteSpace(data.GuestEmail))
             return null;
 
@@ -115,6 +152,14 @@ public sealed class BookingNotifier(
             var clock = timeProvider ?? TimeProvider.System;
             var today = clock.TodayInRomeAsDateOnly();
             var windowDays = (checkInOptions?.Value ?? new GuestCheckInOptions()).SendWindowDays;
+            if (flowSettings is not null)
+            {
+                var flow = await flowSettings.GetAsync(data.OrgId, cancellationToken);
+                if (!flow.SendsCheckInLink)
+                    return null;
+                windowDays = flow.CheckInLinkDaysBefore;
+            }
+
             var access = await GuestCheckInAccessRules.ReadAsync(
                 db,
                 data.BookingId,
@@ -131,9 +176,8 @@ public sealed class BookingNotifier(
                 case GuestCheckInAccessStatus.NotYetOpen when access.OpensOn is { } opensOn:
                     return new ConfirmationCheckIn(BookingCheckInNotice.OnDay(DayOf(opensOn)), null);
                 case GuestCheckInAccessStatus.Open:
-                    return await IssueLinkAsync(data, today);
+                    return await IssueLinkAsync(data, agency, today);
                 default:
-                    // Completed (the data or the communication were sent) or not applicable: nothing to say about a link.
                     return null;
             }
         }
@@ -144,16 +188,12 @@ public sealed class BookingNotifier(
         }
     }
 
-    /// <summary>
-    /// The check-in is open: issues the link the way the daily job does (one session, the same lifetime) and makes the notice that carries it. A link that cannot be issued is logged
-    /// with the booking only, and the notice is the day of the next run of the job, which issues it as it does today.
-    /// </summary>
-    private async Task<ConfirmationCheckIn> IssueLinkAsync(BookingEmailData data, DateOnly today)
+    private async Task<ConfirmationCheckIn> IssueLinkAsync(BookingEmailData data, AgencyLinks agency, DateOnly today)
     {
         try
         {
             var issued = await checkIn!.IssueLinkAsync(data.BookingId, data.OrgId);
-            return new ConfirmationCheckIn(BookingCheckInNotice.WithLink(links.GuestCheckIn(issued.Token), issued.ExpiresAt), issued);
+            return new ConfirmationCheckIn(BookingCheckInNotice.WithLink(agency.GuestCheckIn(issued.Token), issued.ExpiresAt), issued);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -175,46 +215,52 @@ public sealed class BookingNotifier(
         return stillSelected ? BookingCheckInNotice.OnDay(DayOf(tomorrow)) : BookingCheckInNotice.RequestOnly;
     }
 
-    /// <summary>A calendar day as a date value of the emails: midnight UTC of the day (the storage convention of the dates of a stay), written without any time zone conversion.</summary>
     private static DateTime DayOf(DateOnly day) => day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 
     /// <summary>
-    /// After the confirmation was handed to the queue. When it carries a link: queued, the confirmation is the delivery (the delivery record says «sent by e-mail», the session says the e-mail
-    /// was handed over) and the job sends nothing more; not queued (no provider, a queue that refused it), the link is taken back (its session expires) so that the job issues and sends one at
-    /// its next run. Never throws: a failure is logged with the booking only.
+    /// Before the confirmation is handed to the queue, when it carries a link: the confirmation is the delivery, so the session says <c>Queued</c> and the delivery row <c>Sending</c> («in
+    /// attesa»; the job that sends the e-mail turns them into <c>Sent</c> or <c>Failed</c> once the provider answers) and the next run of the daily job finds a usable link and sends
+    /// nothing. Never throws: a failure is logged with the booking only (the link stays usable and the job that sends the e-mail still writes the outcome on the session).
     /// </summary>
-    private async Task FinishCheckInAsync(BookingEmailData data, ConfirmationCheckIn? confirmationCheckIn, bool queued, CancellationToken cancellationToken)
+    private async Task RecordCheckInQueuedAsync(BookingEmailData data, ConfirmationCheckIn? confirmationCheckIn)
     {
-        if (confirmationCheckIn?.Link is not { } issued || checkIn is null || linkDeliveries is null)
+        if (confirmationCheckIn?.Link is not { } issued || linkDeliveries is null)
             return;
 
         try
         {
-            if (queued)
-            {
-                await linkDeliveries.RecordSentByEmailAsync(data.BookingId, issued, cancellationToken);
-                return;
-            }
-
-            await checkIn.ExpireTokenAsync(issued.Token);
-            logger.LogWarning("Check-in link of booking {BookingId} taken back: its confirmation was not queued", data.BookingId);
+            await linkDeliveries.RecordEmailQueuedAsync(data.BookingId, issued, CancellationToken.None);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
-            logger.LogError(ex, "The check-in link of booking {BookingId} could not be settled after its confirmation", data.BookingId);
+            logger.LogError(ex, "The check-in link of booking {BookingId} could not be recorded as queued with its confirmation", data.BookingId);
         }
     }
 
-    /// <summary>What the confirmation says about the online check-in and, when it carries the link, the link just issued (its raw token exists only here).</summary>
+    /// <summary>
+    /// After the confirmation was handed to the queue: when it carries a link and the queue did not take it (no provider, a queue that refused it), the link is taken back, it is <c>Failed</c>
+    /// and its session expires (<see cref="ICheckInLinkDeliveryService.RecordEmailFailedAsync"/>), so that the daily job issues and sends one at its next run. A confirmation that was queued
+    /// is settled by <see cref="BookingConfirmationEmailJob"/>, not here. A step of the change that is already committed: it does not take the token of the request (a request that is
+    /// cancelled must not leave a link behind that nobody has). Never throws: a failure is logged with the booking only.
+    /// </summary>
+    private async Task TakeBackCheckInAsync(BookingEmailData data, ConfirmationCheckIn? confirmationCheckIn, bool queued)
+    {
+        if (queued || confirmationCheckIn?.Link is not { } issued || linkDeliveries is null)
+            return;
+
+        try
+        {
+            await linkDeliveries.RecordEmailFailedAsync(data.BookingId, issued.SessionId, GuestCheckInLinkEmailErrors.QueueFailed, CancellationToken.None);
+            logger.LogWarning("Check-in link of booking {BookingId} taken back: its confirmation was not queued", data.BookingId);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "The check-in link of booking {BookingId} could not be taken back after its confirmation was not queued", data.BookingId);
+        }
+    }
+
     private sealed record ConfirmationCheckIn(BookingCheckInNotice Notice, IssuedCheckInLink? Link);
 
-    /// <summary>
-    /// A booking that arrived from a channel (the channel manager) is confirmed (E08/F06/US01/T02, NF-79): the push to the hosts'
-    /// devices that a direct booking already sends, with the name of the channel in the title. No email to the guest (the channel
-    /// writes to its guest) and none to the host (the push is the alert). The recipients and the push key are the ones of
-    /// <see cref="AlertHostOfNewBooking"/>, the key being the booking: a redelivered event, or the creation and the confirmation of the
-    /// same booking, are one push. Skipped when the booking is no longer confirmed (cancelled in the meantime).
-    /// </summary>
     public async Task ChannelBookingAsync(Guid bookingId, CancellationToken cancellationToken = default)
     {
         var data = await TryLoadAsync(bookingId, "Channel booking", cancellationToken);
@@ -232,7 +278,6 @@ public sealed class BookingNotifier(
 
         try
         {
-            // No guest name on the lock screen: property, channel, dates and number of guests.
             var push = EmailTemplates.ChannelBookingPush(
                 EmailTemplates.DefaultCulture,
                 data.Summary.PropertyName,
@@ -277,6 +322,7 @@ public sealed class BookingNotifier(
             return;
         }
 
+        var branding = await emailBranding.ForOrgOrNullAsync(data.OrgId, cancellationToken);
         Queue(bookingId, EmailTemplates.Names.GuestBookingCancelled, data.GuestEmail, () =>
             EmailTemplates.GuestBookingCancelled(
                 EmailTemplates.DefaultCulture,
@@ -287,7 +333,8 @@ public sealed class BookingNotifier(
                 refundedAmount,
                 refundStartedAmount,
                 data.HostContact,
-                currency: data.Summary.Currency));
+                currency: data.Summary.Currency,
+                branding: branding));
     }
 
     /// <summary>
@@ -308,6 +355,7 @@ public sealed class BookingNotifier(
         if (data is null)
             return;
 
+        var branding = await emailBranding.ForOrgOrNullAsync(data.OrgId, cancellationToken);
         Queue(bookingId, EmailTemplates.Names.GuestBookingCancelled, data.GuestEmail, () =>
             EmailTemplates.GuestBookingCancelled(
                 EmailTemplates.DefaultCulture,
@@ -320,7 +368,8 @@ public sealed class BookingNotifier(
                 data.HostContact,
                 BookingCancellationEmailCause.Guest,
                 retainedAmount,
-                data.Summary.Currency));
+                data.Summary.Currency,
+                branding));
         QueueToHost(data, EmailTemplates.Names.HostBookingCancelledByGuest, () =>
             EmailTemplates.HostBookingCancelledByGuest(
                 EmailTemplates.DefaultCulture,
@@ -345,10 +394,10 @@ public sealed class BookingNotifier(
         if (data is null)
             return;
 
-        // A booking cancelled in the meantime has nothing to tell.
         if (data.Status is not (BookingStatus.Confirmed or BookingStatus.CheckedIn or BookingStatus.CheckedOut))
             return;
 
+        var branding = await emailBranding.ForOrgOrNullAsync(data.OrgId, cancellationToken);
         Queue(bookingId, EmailTemplates.Names.GuestBookingModified, data.GuestEmail, () =>
             EmailTemplates.GuestBookingModified(
                 EmailTemplates.DefaultCulture,
@@ -357,14 +406,10 @@ public sealed class BookingNotifier(
                 settlement.Action == BookingSettlementAction.Refund ? settlement.Amount : 0m,
                 settlement.Action == BookingSettlementAction.ChargeSavedCard ? settlement.Amount : 0m,
                 settlement.Action == BookingSettlementAction.PaymentLink,
-                data.HostContact));
+                data.HostContact,
+                branding));
     }
 
-    /// <summary>
-    /// The deferred charge failed and needs the guest (BK-08, A3-14): the guest gets the link to pay on the checkout outcome
-    /// page (<paramref name="checkoutToken"/>, the raw token whose hash was just stored), the host is told. The last day to
-    /// pay is the day before <paramref name="cancellationDay"/> when an automatic cancellation applies.
-    /// </summary>
     public async Task DeferredChargeFailedAsync(
         Guid bookingId,
         string checkoutToken,
@@ -377,6 +422,7 @@ public sealed class BookingNotifier(
             return;
 
         var cancelOn = cancellationDay?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var branding = await emailBranding.ForOrgOrNullAsync(data.OrgId, cancellationToken);
         Queue(bookingId, EmailTemplates.Names.GuestDeferredChargeFailed, data.GuestEmail, () =>
             EmailTemplates.GuestDeferredChargeFailed(
                 EmailTemplates.DefaultCulture,
@@ -384,14 +430,11 @@ public sealed class BookingNotifier(
                 data.Summary,
                 links.CheckoutOutcome(data.OrgSlug, data.BookingId, checkoutToken),
                 cancelOn?.AddDays(-1),
-                data.HostContact));
+                data.HostContact,
+                branding));
         AlertHostOfFailedDeferredCharge(data, guestAsked: true, cancelOn);
     }
 
-    /// <summary>
-    /// Every attempt of the deferred charge ended without a payment the guest could complete (Stripe unreachable, no saved
-    /// payment method): the host only, who handles the payment with the guest (BK-08).
-    /// </summary>
     public async Task DeferredChargeNotAttemptedAsync(Guid bookingId, CancellationToken cancellationToken = default)
     {
         var data = await TryLoadAsync(bookingId, "Deferred charge failure", cancellationToken);
@@ -399,16 +442,13 @@ public sealed class BookingNotifier(
             AlertHostOfFailedDeferredCharge(data, guestAsked: false, cancelOnDay: null);
     }
 
-    /// <summary>
-    /// "Paga più tardi" not paid in time: the system cancelled the booking and released its dates (BK-08). The guest gets
-    /// the standard cancellation email with its own cause (nothing charged), the host a notice.
-    /// </summary>
     public async Task DeferredChargeCancelledAsync(Guid bookingId, CancellationToken cancellationToken = default)
     {
         var data = await TryLoadAsync(bookingId, "Cancellation", cancellationToken);
         if (data is null)
             return;
 
+        var branding = await emailBranding.ForOrgOrNullAsync(data.OrgId, cancellationToken);
         Queue(bookingId, EmailTemplates.Names.GuestBookingCancelled, data.GuestEmail, () =>
             EmailTemplates.GuestBookingCancelled(
                 EmailTemplates.DefaultCulture,
@@ -420,7 +460,8 @@ public sealed class BookingNotifier(
                 refundStartedEur: 0m,
                 data.HostContact,
                 BookingCancellationEmailCause.DeferredPaymentNotCompleted,
-                currency: data.Summary.Currency));
+                currency: data.Summary.Currency,
+                branding: branding));
         QueueToHost(data, EmailTemplates.Names.HostDeferredChargeCancelled, () =>
             EmailTemplates.HostDeferredChargeCancelled(
                 EmailTemplates.DefaultCulture,
@@ -474,7 +515,6 @@ public sealed class BookingNotifier(
 
         try
         {
-            // No guest name on the lock screen: property, dates and number of guests.
             var push = EmailTemplates.NewBookingPush(
                 EmailTemplates.DefaultCulture,
                 data.Summary.PropertyName,
@@ -489,10 +529,6 @@ public sealed class BookingNotifier(
         }
     }
 
-    /// <summary>
-    /// The new-booking push to the hosts of the booking, whichever way the booking came (a direct checkout, a channel): the key is the
-    /// booking, so a device gets one push per booking, and the audience is its hosts (until the per-user preferences of NF-65 decide).
-    /// </summary>
     private bool EnqueueNewBookingPush(BookingEmailData data, PushText push) =>
         pushNotifications.Enqueue(
             PushDeliveryKeys.NewBooking(data.BookingId),
@@ -516,7 +552,6 @@ public sealed class BookingNotifier(
             Queue(data.BookingId, template, to, render);
     }
 
-    /// <summary>Renders the email and hands it to the queue; true when the queue took it. Never throws.</summary>
     private bool Queue(Guid bookingId, string template, string? to, Func<EmailContent> render)
     {
         try
@@ -528,17 +563,12 @@ public sealed class BookingNotifier(
         }
         catch (Exception ex)
         {
-            // E.g. App:PublicSiteBaseUrl missing (Development/Testing only): the booking change stays.
             logger.LogError(ex, "Email {Template} for booking {BookingId} could not be prepared", template, bookingId);
         }
 
         return false;
     }
 
-    /// <summary>
-    /// The booking with what its emails show. Read by id: the payment webhook and the jobs have no tenant, and a host
-    /// request is already limited to the host's org by the tenant filter.
-    /// </summary>
     private async Task<BookingEmailData?> LoadAsync(Guid bookingId, CancellationToken cancellationToken)
     {
         var row = await db.Bookings
@@ -587,10 +617,8 @@ public sealed class BookingNotifier(
             row.CleaningFee,
             row.TouristTax,
             row.TotalPrice,
-            // The amounts of the emails are in the currency of the property (CHF-MONEY).
             StayCurrency.Normalize(row.PropertyCurrency));
 
-        // AM-03: the org's contact address, as ever, plus the member in charge of the property and the org's administrators.
         var tellEmails = await HostNotificationAudience
             .UsersToTell(db, row.OrgId, row.PropertyId, row.ResponsibleUserId, row.PropertyCreatorId)
             .Select(u => u.Email)

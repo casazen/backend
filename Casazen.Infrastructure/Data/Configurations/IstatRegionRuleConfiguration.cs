@@ -16,28 +16,26 @@ internal sealed class IstatRegionRuleConfiguration : IEntityTypeConfiguration<Is
     /// <summary>Name of the check that the region is an ISTAT code of two digits.</summary>
     public const string RegionCodeCheckName = "CK_IstatRegionRules_RegionIstatCode";
 
-    /// <summary>Name of the check that a province, when there is one, is a plate code.</summary>
     public const string ProvinceCodeCheckName = "CK_IstatRegionRules_ProvinceCode";
 
-    /// <summary>Name of the check that a row always has a source, and that it is https.</summary>
     public const string SourceCheckName = "CK_IstatRegionRules_SourceUrlHttps";
 
-    /// <summary>Name of the check that a portal, when there is one, is https.</summary>
     public const string PortalCheckName = "CK_IstatRegionRules_PortalUrlHttps";
 
-    /// <summary>Name of the check that only a monthly deadline has a day, from 1 to 31.</summary>
     public const string DeadlineCheckName = "CK_IstatRegionRules_Deadline";
 
-    /// <summary>Name of the check that the required fields are a list of the three statistical fields.</summary>
+    public const string DeadlineCheckSql =
+        "(\"DeadlineKind\" = 2 AND \"DeadlineDay\" IS NOT NULL AND \"DeadlineDay\" BETWEEN 1 AND 31) OR (\"DeadlineKind\" <> 2 AND \"DeadlineDay\" IS NULL)";
+
     public const string RequiredFieldsCheckName = "CK_IstatRegionRules_RequiredGuestFields";
 
-    /// <summary>Name of the check that the deadline kind and the coverage are values of their enums.</summary>
+    public const string RequiredFieldsCheckSql =
+        "\"RequiredGuestFields\" IS NULL OR \"RequiredGuestFields\" ~ '^((TourismType|TravelWay|EducationLevel)(,(TourismType|TravelWay|EducationLevel))*)?$'";
+
     public const string EnumsCheckName = "CK_IstatRegionRules_Enums";
 
     public void Configure(EntityTypeBuilder<IstatRegionRule> entity)
     {
-        // One row for a region (no province) and one for each province of a region: two partial unique indexes, as a single one would let a second
-        // row of a region in (the database takes two NULLs for different values).
         entity.HasIndex(r => r.RegionIstatCode)
             .IsUnique()
             .HasFilter("\"ProvinceCode\" IS NULL")
@@ -52,12 +50,8 @@ internal sealed class IstatRegionRuleConfiguration : IEntityTypeConfiguration<Is
             t.HasCheckConstraint(ProvinceCodeCheckName, "\"ProvinceCode\" IS NULL OR \"ProvinceCode\" ~ '^[A-Z]{2}$'");
             t.HasCheckConstraint(SourceCheckName, "\"SourceUrl\" LIKE 'https://%'");
             t.HasCheckConstraint(PortalCheckName, "\"PortalUrl\" IS NULL OR \"PortalUrl\" LIKE 'https://%'");
-            t.HasCheckConstraint(
-                DeadlineCheckName,
-                "(\"DeadlineKind\" = 2 AND \"DeadlineDay\" BETWEEN 1 AND 31) OR (\"DeadlineKind\" <> 2 AND \"DeadlineDay\" IS NULL)");
-            t.HasCheckConstraint(
-                RequiredFieldsCheckName,
-                "\"RequiredGuestFields\" IS NULL OR \"RequiredGuestFields\" ~ '^((TourismType|TravelWay|EducationLevel)(,(TourismType|TravelWay|EducationLevel))*)?$'");
+            t.HasCheckConstraint(DeadlineCheckName, DeadlineCheckSql);
+            t.HasCheckConstraint(RequiredFieldsCheckName, RequiredFieldsCheckSql);
             t.HasCheckConstraint(EnumsCheckName, "\"DeadlineKind\" IN (0, 1, 2) AND \"OctorateCoverage\" IN (0, 1, 2)");
         });
         entity.HasData(IstatRegionRuleSeed.Build());

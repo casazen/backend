@@ -6,6 +6,7 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Scheduling;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
 using Casazen.Core.Utilities;
@@ -130,14 +131,14 @@ public class DemoEnvironmentService(
         if (!string.Equals(confirmation, DemoShowcaseCatalog.ResetConfirmation, StringComparison.Ordinal))
             throw new DomainRuleException("demo_reset_confirmation", "DemoResetConfirmation");
 
-        // The drafts, the popup alerts, the tourist tax payments, the marketplace rows and the CRM profiles first: removing the showcase
-        // properties drops every showcase marker of the org, and these are found by theirs.
         await RemoveShowcaseWizardDraftsAsync(orgId, cancellationToken);
+        await RemoveShowcaseScheduledMessagesAsync(orgId, cancellationToken);
         await RemoveShowcaseRoutinesAsync(orgId, cancellationToken);
         await RemoveShowcasePopupAlertsAsync(orgId, cancellationToken);
         await RemoveShowcaseTouristTaxRemittancesAsync(orgId, cancellationToken);
         await RemoveShowcaseMarketplaceAsync(orgId, cancellationToken);
         await RemoveShowcaseTouristTaxRulesAsync(orgId, cancellationToken);
+        await RemoveShowcaseReviewsAsync(orgId, cancellationToken);
         await RemoveShowcaseMessageThreadsAsync(orgId, cancellationToken);
         await RemoveShowcaseMessageTemplatesAsync(orgId, cancellationToken);
         await RemoveShowcaseCrmAsync(orgId, cancellationToken);
@@ -154,22 +155,20 @@ public class DemoEnvironmentService(
             created++;
         }
 
-        // NF-88, NF-89: the CRM profiles, contacts and proposed merges of the showcase guests come from the bookings just created.
         await SeedCrmProfilesAsync(orgId, cancellationToken);
 
-        // NF-61, NF-64: the conversations of the hub of messages are about the houses and stays just created, so they come after them.
         foreach (var thread in DemoShowcaseCatalog.MessageThreads)
             await CreateMessageThreadAsync(orgId, ownerId, thread, cancellationToken);
 
-        // E05/F02/US02/T02: the message templates of the demo host point at no house or stay, so they can come anywhere after the removal above.
+        foreach (var review in DemoShowcaseCatalog.Reviews)
+            await CreateReviewAsync(orgId, review, cancellationToken);
+
         foreach (var messageTemplate in DemoShowcaseCatalog.HostMessageTemplates)
             await CreateHostMessageTemplateAsync(orgId, messageTemplate, cancellationToken);
 
-        // NF-90: the welcome link (the QR code) of the demo house, which the houses just created make possible.
         foreach (var welcomeLink in DemoShowcaseCatalog.WelcomeLinks)
             await CreateWelcomeLinkAsync(orgId, ownerId, welcomeLink, cancellationToken);
 
-        // E10/F01/US01/T04: the activation with Octorate of the demo org names houses just created, so it comes after them.
         foreach (var activation in DemoShowcaseCatalog.OnboardingActivations)
             await CreateOnboardingActivationAsync(orgId, ownerId, activation, cancellationToken);
 
@@ -179,30 +178,27 @@ public class DemoEnvironmentService(
         foreach (var draft in DemoShowcaseCatalog.WizardDrafts)
             await CreateWizardDraftAsync(orgId, ownerId, draft, cancellationToken);
 
-        // E01/F04/US01/T03: the routines of the demo host are of the org, not of a house, so they can come anywhere after the removal above.
         foreach (var routine in DemoShowcaseCatalog.Routines)
             await CreateRoutineAsync(orgId, routine, cancellationToken);
 
-        // NF-100: the tourist tax payments of the demo host name the comune of a house just created, so they come after the houses.
+        foreach (var message in DemoShowcaseCatalog.ScheduledMessages)
+            await CreateScheduledMessageAsync(orgId, ownerId, message, cancellationToken);
+
         foreach (var remittance in DemoShowcaseCatalog.TouristTaxRemittances)
             await CreateTouristTaxRemittanceAsync(orgId, ownerId, remittance, cancellationToken);
 
-        // FIS-02, NF-82: the profile of the issuer of the demo org (one for each org, skipped when the org has its own).
         foreach (var profile in DemoShowcaseCatalog.FiscalIssuerProfiles)
             await CreateFiscalIssuerProfileAsync(orgId, ownerId, profile, cancellationToken);
 
-        // NF-08: the popup alerts of the demo host point at the stays and houses just created, so they come last.
         foreach (var alert in DemoShowcaseCatalog.PopupAlerts)
             await CreatePopupAlertAsync(orgId, ownerId, alert, cancellationToken);
 
-        // E09/F01: the test partner of the marketplace catalog, then the activation of it that the demo host declared (it names the partner by code).
         foreach (var partner in DemoShowcaseCatalog.MarketplacePartners)
             await CreateMarketplacePartnerAsync(orgId, ownerId, partner, cancellationToken);
 
         foreach (var activation in DemoShowcaseCatalog.MarketplaceActivations)
             await CreateMarketplaceActivationAsync(orgId, activation, cancellationToken);
 
-        // NF-46: the channel rule of the invented comune of the demo (platform data, created only when missing).
         foreach (var rule in DemoShowcaseCatalog.TouristTaxChannelRules)
             await CreateTouristTaxChannelRuleAsync(orgId, rule, cancellationToken);
 
@@ -235,7 +231,6 @@ public class DemoEnvironmentService(
             .Where(d => propertyIds.Contains(d.PropertyId))
             .Select(d => d.StorageUrl)
             .ToListAsync(cancellationToken);
-        // NF-52: the files of the receipts uploaded for these houses go too (their rows cascade with the houses).
         files.AddRange(await db.ManualComplianceProofs.IgnoreQueryFilters([Tenant])
             .Where(p => p.OrgId == orgId && propertyIds.Contains(p.PropertyId))
             .Select(p => p.FileKey)
@@ -280,7 +275,6 @@ public class DemoEnvironmentService(
         return propertyIds.Count;
     }
 
-    /// <summary>Deletes the host invites (and their audit lines) the showcase wrote for the org, found by their markers.</summary>
     private async Task RemoveShowcaseHostInvitesAsync(Guid orgId, CancellationToken cancellationToken)
     {
         var inviteIds = await Markers()
@@ -297,10 +291,6 @@ public class DemoEnvironmentService(
             .ExecuteDeleteAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// Deletes the routines the showcase wrote for the org, found by their markers (E01/F04/US01/T03): invented rows, and a routine of the host has no
-    /// marker. The log of a routine goes with it (the foreign key of the executions cascades).
-    /// </summary>
     private async Task RemoveShowcaseRoutinesAsync(Guid orgId, CancellationToken cancellationToken)
     {
         var routineIds = await Markers()
@@ -316,17 +306,16 @@ public class DemoEnvironmentService(
             .ExecuteDeleteAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// One routine of the demo host, as the API would save it: active, a time trigger of <see cref="DemoRoutineTemplate.DaysBefore"/> days, no condition, and
-    /// the actions of its template (in test mode when it says so). Marked as showcase data, so the next reset deletes it.
-    /// </summary>
-    internal static Routine BuildShowcaseRoutine(Guid orgId, DemoRoutineTemplate template)
+    internal static Routine BuildShowcaseRoutine(Guid orgId, DemoRoutineTemplate template, Guid? messageTemplateId = null)
     {
         var actions = template.Actions
             .Select(action => new
             {
                 type = action.Type.ToString(),
-                config = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(action.ConfigJson),
+                config = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(
+                    messageTemplateId is { } id
+                        ? action.ConfigJson.Replace(DemoShowcaseCatalog.MessageTemplatePlaceholderId, id.ToString("D"), StringComparison.Ordinal)
+                        : action.ConfigJson),
             })
             .ToList();
         return new Routine
@@ -342,15 +331,105 @@ public class DemoEnvironmentService(
         };
     }
 
-    private async Task CreateRoutineAsync(Guid orgId, DemoRoutineTemplate template, CancellationToken cancellationToken)
+    internal async Task CreateRoutineAsync(Guid orgId, DemoRoutineTemplate template, CancellationToken cancellationToken)
     {
-        var routine = BuildShowcaseRoutine(orgId, template);
+        Guid? messageTemplateId = null;
+        if (template.MessageTemplateKey is { } templateKey)
+        {
+            messageTemplateId = await ShowcaseIdAsync(orgId, TestDataEntities.MessageTemplate, templateKey, cancellationToken);
+            if (messageTemplateId is null)
+            {
+                logger.LogInformation("Demo routine {Key} skipped: org {OrgId} has no showcase message template {TemplateKey} to send", template.Key, orgId, templateKey);
+                return;
+            }
+        }
+
+        var routine = BuildShowcaseRoutine(orgId, template, messageTemplateId);
         db.Routines.Add(routine);
         await db.SaveChangesAsync(cancellationToken);
         await MarkAsync(orgId, TestDataEntities.Routine, routine.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
     }
 
-    /// <summary>Deletes the wizard drafts the showcase wrote for the org, found by their markers (invented rows: nothing of a real person).</summary>
+    internal async Task RemoveShowcaseScheduledMessagesAsync(Guid orgId, CancellationToken cancellationToken)
+    {
+        var markers = await Markers()
+            .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase && m.EntityType == TestDataEntities.ScheduledMessage)
+            .ToListAsync(cancellationToken);
+        if (markers.Count == 0)
+            return;
+
+        var ids = markers.Select(m => m.EntityId).ToList();
+        var rows = await db.ScheduledMessages.IgnoreQueryFilters([Tenant]).Where(m => m.OrgId == orgId && ids.Contains(m.Id)).ToListAsync(cancellationToken);
+        db.ScheduledMessages.RemoveRange(rows);
+        db.TestDataMarkers.RemoveRange(markers);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    internal async Task CreateScheduledMessageAsync(Guid orgId, string ownerId, DemoScheduledMessageTemplate template, CancellationToken cancellationToken)
+    {
+        var routineId = await ShowcaseIdAsync(orgId, TestDataEntities.Routine, template.RoutineKey, cancellationToken);
+        var bookingId = await ShowcaseIdAsync(orgId, TestDataEntities.Booking, template.BookingKey, cancellationToken);
+        if (routineId is null || bookingId is null)
+        {
+            logger.LogInformation("Demo scheduled message {Key} skipped: org {OrgId} has not the routine or the stay it is for", template.Key, orgId);
+            return;
+        }
+
+        var routine = await db.Routines.IgnoreQueryFilters([Tenant]).AsNoTracking().FirstOrDefaultAsync(r => r.Id == routineId && r.OrgId == orgId, cancellationToken);
+        var stay = await db.Bookings.IgnoreQueryFilters([Tenant]).AsNoTracking()
+            .Where(b => b.Id == bookingId && b.OrgId == orgId)
+            .Select(b => new
+            {
+                b.PropertyId,
+                Planning = new PlanningBooking(
+                    b.Id,
+                    b.Status,
+                    b.NoShowAt != null,
+                    b.CheckInDate,
+                    b.CheckOutDate,
+                    b.CreatedAt,
+                    b.ConfirmedAt,
+                    b.Property.CheckInFrom,
+                    b.Property.CheckOutBy,
+                    b.Property.Timezone),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (routine is null || stay is null)
+            return;
+
+        var planned = ScheduledMessagePlanner
+            .Plan(new PlanningRoutine(routine.Id, routine.Name, routine.EventType, routine.EventConfig, routine.ActionsJson, routine.Active, routine.TestMode, routine.AgentObjective), stay.Planning, new ScheduledMessageOptions())
+            .FirstOrDefault();
+        if (planned is null)
+        {
+            logger.LogInformation("Demo scheduled message {Key} skipped: the plan has no message to give for its stay and routine", template.Key);
+            return;
+        }
+
+        var now = UtcNow();
+        var row = new ScheduledMessage
+        {
+            OrgId = orgId,
+            PropertyId = stay.PropertyId,
+            BookingId = stay.Planning.Id,
+            RoutineId = routine.Id,
+            RoutineName = routine.Name,
+            ActionIndex = planned.ActionIndex,
+            TemplateRef = planned.TemplateRef,
+            PlannedAtUtc = planned.PlannedAtUtc,
+            Status = template.Status,
+            BlockedReason = template.Status == ScheduledMessageStatus.Blocked ? template.Reason : null,
+            SkipReason = template.Status == ScheduledMessageStatus.Skipped ? template.Reason : null,
+            SkippedByUserId = template.Status == ScheduledMessageStatus.Skipped ? ownerId : null,
+            SkippedAt = template.Status == ScheduledMessageStatus.Skipped ? now : null,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        db.ScheduledMessages.Add(row);
+        await db.SaveChangesAsync(cancellationToken);
+        await MarkAsync(orgId, TestDataEntities.ScheduledMessage, row.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+    }
+
     private async Task RemoveShowcaseWizardDraftsAsync(Guid orgId, CancellationToken cancellationToken)
     {
         var draftIds = await Markers()
@@ -366,10 +445,6 @@ public class DemoEnvironmentService(
             .ExecuteDeleteAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// One saved draft of the demo host, split as the service splits a real one (the personal fields go to the encrypted half). Skipped when
-    /// the host already has a draft of that wizard (a real one, which the showcase never touches): there is one per person and wizard.
-    /// </summary>
     private async Task CreateWizardDraftAsync(
         Guid orgId, string ownerId, DemoWizardDraftTemplate template, CancellationToken cancellationToken)
     {
@@ -400,10 +475,6 @@ public class DemoEnvironmentService(
         await MarkAsync(orgId, TestDataEntities.WizardDraft, draft.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
     }
 
-    /// <summary>
-    /// One invite of the demo host, in the state of its template. The token is random and thrown away: the link of a demo invite
-    /// does not exist, so it can be neither opened nor accepted.
-    /// </summary>
     private async Task CreateHostInviteAsync(
         Guid orgId, string ownerId, DemoHostInviteTemplate template, CancellationToken cancellationToken)
     {
@@ -440,10 +511,6 @@ public class DemoEnvironmentService(
         await MarkAsync(orgId, TestDataEntities.HostInvite, invite.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
     }
 
-    /// <summary>
-    /// Deletes the popup alerts the showcase wrote for the org, found by their markers. They point at the demo stays and houses by id and
-    /// have no foreign key to them, so they are removed by hand and before the markers of the showcase are (NF-08, ADR-025).
-    /// </summary>
     private async Task RemoveShowcasePopupAlertsAsync(Guid orgId, CancellationToken cancellationToken)
     {
         var alertIds = await Markers()
@@ -532,10 +599,6 @@ public class DemoEnvironmentService(
             .ExecuteDeleteAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// The profile of the issuer of the demo org, complete and invented (FIS-02, NF-82). There is one for each org: it is skipped, with a line in the
-    /// log, when the org already has one (a real one, which the showcase never touches or replaces).
-    /// </summary>
     private async Task CreateFiscalIssuerProfileAsync(
         Guid orgId, string ownerId, DemoFiscalIssuerProfileTemplate template, CancellationToken cancellationToken)
     {
@@ -569,10 +632,6 @@ public class DemoEnvironmentService(
         await MarkAsync(orgId, TestDataEntities.FiscalIssuerProfile, profile.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
     }
 
-    /// <summary>
-    /// Deletes the tourist tax payments the showcase wrote for the org and their invented receipts, found by their markers (NF-100). A real
-    /// payment has no marker and is never touched; the files are removed after the rows, and one that cannot be is only logged.
-    /// </summary>
     private async Task RemoveShowcaseTouristTaxRemittancesAsync(Guid orgId, CancellationToken cancellationToken)
     {
         var remittanceIds = await Markers()
@@ -674,10 +733,6 @@ public class DemoEnvironmentService(
         await MarkAsync(orgId, TestDataEntities.TouristTaxRemittance, remittance.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
     }
 
-    /// <summary>
-    /// Deletes what the showcase wrote on the marketplace for the org, found by the markers (E09/F01): the activations it declared, then the test
-    /// partners it created (their texts go with them). An activation or a partner a person made has no marker and is never touched.
-    /// </summary>
     private async Task RemoveShowcaseMarketplaceAsync(Guid orgId, CancellationToken cancellationToken)
     {
         var activationIds = await Markers()
@@ -810,10 +865,6 @@ public class DemoEnvironmentService(
         await MarkAsync(orgId, TestDataEntities.MarketplaceActivation, activation.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
     }
 
-    /// <summary>
-    /// NF-46: the rates the demo host declared (tenant data) and the channel rules the showcase created (platform data, only the invented comune
-    /// of the demo), found by their markers; a real rate or rule has no marker and is never touched.
-    /// </summary>
     private async Task RemoveShowcaseTouristTaxRulesAsync(Guid orgId, CancellationToken cancellationToken)
     {
         var rateIds = await Markers()
@@ -888,12 +939,6 @@ public class DemoEnvironmentService(
         await MarkAsync(orgId, TestDataEntities.WelcomeLink, link.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
     }
 
-    /// <summary>
-    /// Deletes the conversations of the channels the showcase wrote for the org, found by their markers (E05/F02/US01/T01): a conversation points at
-    /// its house and its stay with a foreign key that lets go (SET NULL), so left to the removal of the houses it would stay behind as an unassigned
-    /// conversation; its messages go with it (cascade). The conversations with the guests of the direct stays go with their bookings (cascade), and
-    /// their markers with the other showcase markers. Runs before the showcase houses go: it finds its rows by the markers they drop.
-    /// </summary>
     internal async Task RemoveShowcaseMessageThreadsAsync(Guid orgId, CancellationToken cancellationToken)
     {
         var threadIds = await Markers()
@@ -911,12 +956,6 @@ public class DemoEnvironmentService(
             .ExecuteDeleteAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// One conversation of the hub of messages of the showcase (E05/F02/US01/T01): the conversation with the guest of a direct stay, or a conversation
-    /// of a channel, written as the real flows leave them (the counters of the thread agree with its messages: the last message, the unread ones, the
-    /// time the host read up to). Invented words that say TEST, no channel manager behind them. Skipped, with a log, when the house or the stay it names
-    /// was not created.
-    /// </summary>
     internal async Task CreateMessageThreadAsync(
         Guid orgId, string ownerId, DemoMessageThreadTemplate template, CancellationToken cancellationToken)
     {
@@ -1015,6 +1054,131 @@ public class DemoEnvironmentService(
     }
 
     /// <summary>
+    /// Deletes the reviews the showcase wrote for the org and the drafts of their replies, found by their markers (E05/F06/US01/T03), and the markers. A review goes with its house (cascade) but the
+    /// draft of its reply points at it by id only, so left to the removal of the houses it would stay in the approval queue with no review: the reset deletes them here, before the houses go (that
+    /// removal drops every showcase marker of the org). A review of a guest, and a draft a host decided, have no marker and are never touched.
+    /// </summary>
+    internal async Task RemoveShowcaseReviewsAsync(Guid orgId, CancellationToken cancellationToken)
+    {
+        var markers = await Markers()
+            .Where(m => m.OrgId == orgId
+                && m.Origin == TestDataOrigins.Showcase
+                && (m.EntityType == TestDataEntities.Review
+                    || m.EntityType == TestDataEntities.OtaReview
+                    || m.EntityType == TestDataEntities.ApprovalQueueItem))
+            .ToListAsync(cancellationToken);
+        if (markers.Count == 0)
+            return;
+
+        var itemIds = markers.Where(m => m.EntityType == TestDataEntities.ApprovalQueueItem).Select(m => m.EntityId).ToList();
+        var channelIds = markers.Where(m => m.EntityType == TestDataEntities.OtaReview).Select(m => m.EntityId).ToList();
+        var siteIds = markers.Where(m => m.EntityType == TestDataEntities.Review).Select(m => m.EntityId).ToList();
+
+        db.ApprovalQueueItems.RemoveRange(await db.ApprovalQueueItems.IgnoreQueryFilters([Tenant])
+            .Where(i => i.OrgId == orgId && itemIds.Contains(i.Id))
+            .ToListAsync(cancellationToken));
+        db.OtaReviews.RemoveRange(await db.OtaReviews.IgnoreQueryFilters([Tenant])
+            .Where(r => r.OrgId == orgId && channelIds.Contains(r.Id))
+            .ToListAsync(cancellationToken));
+        db.Reviews.RemoveRange(await db.Reviews.IgnoreQueryFilters([Tenant])
+            .Where(r => r.OrgId == orgId && siteIds.Contains(r.Id))
+            .ToListAsync(cancellationToken));
+        db.TestDataMarkers.RemoveRange(markers);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// One review of the showcase with the draft of the reply to it (E05/F06/US01/T03, NF-69): the review of a past direct stay on the booking site, or the row of an Airbnb stay that the sync of the
+    /// reviews would write, with invented words that say TEST and no channel manager behind it; and, waiting in the approval queue, the draft of the reply as the assistant would have written it
+    /// (an item of type <c>ReviewReply</c> with the key of the review, never sent). Skipped, with a log, when the house or the stay it names was not created or is not a stay of that house.
+    /// </summary>
+    internal async Task CreateReviewAsync(Guid orgId, DemoReviewTemplate template, CancellationToken cancellationToken)
+    {
+        var propertyId = await ShowcaseIdAsync(orgId, TestDataEntities.Property, template.PropertyKey, cancellationToken);
+        var bookingId = await ShowcaseIdAsync(orgId, TestDataEntities.Booking, template.BookingKey, cancellationToken);
+        var stay = bookingId is null
+            ? null
+            : await db.Bookings.IgnoreQueryFilters([Tenant]).AsNoTracking()
+                .Where(b => b.OrgId == orgId && b.Id == bookingId)
+                .Select(b => new { b.PropertyId, b.CheckOutDate, GuestFirstName = b.Guest.FirstName })
+                .FirstOrDefaultAsync(cancellationToken);
+        if (propertyId is null || bookingId is null || stay is null || stay.PropertyId != propertyId)
+        {
+            logger.LogWarning("Demo review {Key} of org {OrgId} was skipped: the house or the stay it names was not created", template.Key, orgId);
+            return;
+        }
+
+        var now = UtcNow();
+        var publishedAt = now.AddDays(-template.PublishedDaysAgo);
+        Guid reviewId;
+        MessageThreadKey key;
+        if (template.Kind == DemoReviewKind.Direct)
+        {
+            var review = new Review
+            {
+                OrgId = orgId,
+                PropertyId = propertyId.Value,
+                BookingId = bookingId.Value,
+                Rating = (int)template.Rating,
+                Text = template.Text,
+                AuthorName = ReviewRules.AuthorNameFor(stay.GuestFirstName, showName: false),
+                StayEndedOn = RomeCalendar.DateInRome(stay.CheckOutDate).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                Status = ReviewStatus.Published,
+                PublishedAt = publishedAt,
+            };
+            db.Reviews.Add(review);
+            await db.SaveChangesAsync(cancellationToken);
+            await MarkAsync(orgId, TestDataEntities.Review, review.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+            reviewId = review.Id;
+            key = MessageThreadKey.ForReview(review.Id);
+        }
+        else
+        {
+            var review = new OtaReview
+            {
+                OrgId = orgId,
+                PropertyId = propertyId.Value,
+                BookingId = bookingId.Value,
+                Channel = OtaChannel.Airbnb,
+                OctorateRefer = $"TEST-{template.Key}",
+                GuestReviewPublished = true,
+                GuestReviewPublishedAt = publishedAt,
+                GuestRating = template.Rating,
+                GuestReviewText = template.Text,
+                HostReviewWindow = HostReviewWindow.Open,
+                LastSyncedAt = now,
+                CreatedAt = now,
+                UpdatedAt = now,
+            };
+            db.OtaReviews.Add(review);
+            await db.SaveChangesAsync(cancellationToken);
+            await MarkAsync(orgId, TestDataEntities.OtaReview, review.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+            reviewId = review.Id;
+            key = MessageThreadKey.ForOtaReview(review.Id);
+        }
+
+        var draft = new ApprovalQueueItem
+        {
+            OrgId = orgId,
+            ItemType = ApprovalItemTypes.ReviewReply,
+            ItemId = reviewId,
+            ContentText = template.DraftReply,
+            ContentVersion = Casazen.Core.Assistant.ReviewReplyPromptBuilder.Version,
+            IsAiGenerated = true,
+            Status = ApprovalStatus.Pending,
+            CreatedAt = now,
+            ExpiresAt = now.AddDays(ApprovalQueueRules.ExpirationDays),
+            PropertyId = propertyId.Value,
+            OriginAction = ApprovalOriginActions.SendReviewReply,
+            OriginActionStatus = ApprovalOriginActionStatus.Pending,
+            ThreadKey = key.ToString(),
+        };
+        db.ApprovalQueueItems.Add(draft);
+        await db.SaveChangesAsync(cancellationToken);
+        await MarkAsync(orgId, TestDataEntities.ApprovalQueueItem, draft.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+    }
+
+    /// <summary>
     /// Deletes the message templates the showcase wrote for the org, found by their markers (E05/F02/US02/T02), and the markers: a template points at
     /// no house and no stay, so the removal of the houses would leave it behind. A template the host wrote has no marker and is never touched.
     /// Runs before the showcase houses go: that removal drops every showcase marker of the org.
@@ -1066,7 +1230,6 @@ public class DemoEnvironmentService(
         await MarkAsync(orgId, TestDataEntities.MessageTemplate, row.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
     }
 
-    /// <summary>The id of the showcase row of <paramref name="entityType"/> that came from the template <paramref name="templateKey"/>, or <c>null</c> when there is none.</summary>
     private async Task<Guid?> ShowcaseIdAsync(Guid orgId, string entityType, string templateKey, CancellationToken cancellationToken)
     {
         var id = await Markers()
@@ -1157,7 +1320,6 @@ public class DemoEnvironmentService(
         var mappings = Ids(TestDataEntities.OctorateListingMapping);
         var connections = Ids(TestDataEntities.OctorateConnection);
 
-        // What is still the invented one (the others only lose their marker below).
         var inventedConnections = await InventedConnectionsAsync(orgId, connections, cancellationToken);
         var inventedPartStates = await InventedPartStatesAsync(orgId, partStates, todos, cancellationToken);
         var inventedAccommodations = DemoShowcaseCatalog.OnboardingActivations
@@ -1170,7 +1332,6 @@ public class DemoEnvironmentService(
             .Where(a => a.OrgId == orgId && todos.Contains(a.Id))
             .ExecuteDeleteAsync(cancellationToken);
 
-        // The "To do" the sync raised about the test connection (a job of the connector marked it lost): about a row that goes now.
         await db.InternalActivities.IgnoreQueryFilters([Tenant])
             .Where(a => a.OrgId == orgId
                 && a.EntityType == OnboardingActivationCodes.ConnectionTodoEntityType
@@ -1195,9 +1356,6 @@ public class DemoEnvironmentService(
         await db.PropertyOnboardingData.IgnoreQueryFilters([Tenant])
             .Where(d => d.OrgId == orgId && propertyData.Contains(d.Id))
             .ExecuteDeleteAsync(cancellationToken);
-        // Whatever hangs on an invented connection goes with it (the foreign keys are restrictive): its mappings, marked or not (no real one can
-        // be on it), and the cursor a job of the OTA conversations may have written before it found no token. The marked mappings of a connection
-        // the host took over go only while they still name an invented accommodation: the real ones stay.
         await db.OctorateListingMappings.IgnoreQueryFilters([Tenant])
             .Where(m => m.OrgId == orgId
                 && (inventedConnections.Contains(m.ConnectionId)
@@ -1210,17 +1368,11 @@ public class DemoEnvironmentService(
             .Where(c => c.OrgId == orgId && inventedConnections.Contains(c.Id))
             .ExecuteDeleteAsync(cancellationToken);
 
-        // Every marker goes, those of the rows the host made its own too: from now on they are real rows.
         await Markers()
             .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase && types.Contains(m.EntityType))
             .ExecuteDeleteAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// The marked connections that are still the invented ones: the account of the template and no token at all. A consent overwrites the account
-    /// of the connection it completes and stores its tokens, so a connection with a token (even one left by a consent that failed halfway) or
-    /// with another account is the host's.
-    /// </summary>
     private async Task<List<Guid>> InventedConnectionsAsync(Guid orgId, List<Guid> connections, CancellationToken cancellationToken)
     {
         if (connections.Count == 0)
@@ -1238,11 +1390,6 @@ public class DemoEnvironmentService(
             .ToListAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// The marked part states that are still the invented ones: the part is tied to the "To do" the showcase raised for it, or it holds no intent at
-    /// all (resumed: the same as no row). A deferral or an exit of the host replaces the "To do" of the row, so the row is then the host's and its
-    /// new "To do" (which has no marker) must not be left pointing at a row that is gone.
-    /// </summary>
     private async Task<List<Guid>> InventedPartStatesAsync(Guid orgId, List<Guid> partStates, List<Guid> todos, CancellationToken cancellationToken)
     {
         if (partStates.Count == 0)
@@ -1397,10 +1544,6 @@ public class DemoEnvironmentService(
             await MarkAsync(orgId, entityType, id, TestDataOrigins.Showcase, key, cancellationToken);
     }
 
-    /// <summary>
-    /// NF-46, ADR-037-R3: the channel rule of the invented comune of a demo house, platform data with an example source; written only when no rule
-    /// exists for that channel and comune (another org's demo may have written it), so a real rule is never replaced.
-    /// </summary>
     private async Task CreateTouristTaxChannelRuleAsync(
         Guid orgId, DemoTouristTaxChannelRuleTemplate template, CancellationToken cancellationToken)
     {
@@ -1495,7 +1638,6 @@ public class DemoEnvironmentService(
         await MarkManyAsync(orgId, TestDataEntities.CrmMergeCandidate, proposalIds, key, cancellationToken);
     }
 
-    /// <summary>Marks the rows that have no marker yet as showcase data, in one save.</summary>
     private async Task MarkManyAsync(
         Guid orgId, string entityType, IReadOnlyCollection<Guid> entityIds, string templateKey, CancellationToken cancellationToken)
     {
@@ -1547,7 +1689,9 @@ public class DemoEnvironmentService(
     internal async Task CreateShowcasePropertyAsync(
         Guid orgId, string ownerId, DemoPropertyTemplate template, CancellationToken cancellationToken)
     {
-        var place = await ResolvePlaceAsync(template.Place, cancellationToken);
+        // A flat in Switzerland has no Italian comune to look up and no ISTAT code or region: its place is its postal code and its city, as the product stores a Swiss flat.
+        var swiss = template.Swiss;
+        var place = swiss is null ? await ResolvePlaceAsync(template.Place, cancellationToken) : template.Place;
         var now = UtcNow();
         var property = new Property
         {
@@ -1559,8 +1703,8 @@ public class DemoEnvironmentService(
             Address = place.Address,
             City = place.City,
             PostalCode = place.PostalCode,
-            ComuneIstatCode = place.IstatCode,
-            RegionCode = place.RegionCode,
+            ComuneIstatCode = swiss is null ? place.IstatCode : null,
+            RegionCode = swiss is null ? place.RegionCode : null,
             RentalMode = template.Mode,
             Bedrooms = template.Bedrooms,
             Bathrooms = template.Bathrooms,
@@ -1573,6 +1717,14 @@ public class DemoEnvironmentService(
             CreatedAt = now,
             UpdatedAt = now,
         };
+        if (swiss is not null)
+        {
+            property.Country = SwissPlace.CountryCode;
+            property.Currency = "CHF";
+            property.Timezone = "Europe/Zurich";
+            property.TicinoStructureId = TicinoStructureId.Normalize(swiss.TicinoStructureId);
+        }
+
         if (template.Cadastral is { } cadastral)
         {
             property.CadastralSheet = cadastral.Sheet;
@@ -1582,7 +1734,6 @@ public class DemoEnvironmentService(
             property.CadastralIncome = cadastral.Income;
         }
 
-        // SR-07a: the type, beds, area and house rules of the wizard «Aggiungi immobile», so the host's list is not empty.
         if (template.Profile is { } profile)
         {
             property.AccommodationType = profile.Type;
@@ -1601,8 +1752,6 @@ public class DemoEnvironmentService(
             PropertyHouseRules.SyncAmenities(property);
         }
 
-        // DB-11a: what the host says about the house on its public page, through the rules of the host form (a demo can never hold
-        // what a host could not).
         if (template.SiteProfile is { } siteProfile)
             SitePropertyProfileRules.Apply(property, SitePropertyProfileRules.Normalize(siteProfile, property.CheckInFrom, now.Year));
 
@@ -1610,8 +1759,6 @@ public class DemoEnvironmentService(
         await db.SaveChangesAsync(cancellationToken);
         await MarkAsync(orgId, TestDataEntities.Property, property.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
 
-        // DB-11a: the points of interest around the house, with the distance rounded as for a host. They go with their property (cascade) when the
-        // showcase is reset, so they need no marker of their own.
         for (var position = 0; position < (template.Pois?.Count ?? 0); position++)
         {
             var poi = template.Pois![position];
@@ -1632,9 +1779,6 @@ public class DemoEnvironmentService(
             });
         }
 
-        // NF-27, NF-38, NF-34, NF-35: where the content of the house stands on the channels of the channel manager (invented: nothing is sent
-        // anywhere), its rooms with their beds and its length-of-stay discounts. Like the points of interest they go with their property (cascade)
-        // at the next reset, and each carries a marker of its own as the demo rule asks.
         var listingRows = new List<(string EntityType, Guid Id, string Key)>();
         foreach (var channel in template.ChannelStates ?? [])
         {
@@ -1681,8 +1825,6 @@ public class DemoEnvironmentService(
             listingRows.Add((TestDataEntities.PropertyStayDiscount, tier.Id, template.Key + "/discount-" + demoDiscount.MinNights));
         }
 
-        // NF-36: the price and the rules of single nights of the house (invented). Like the rows above they go with their property (cascade) at the
-        // next reset and carry a marker of their own; the nights are counted from the day of the reset, on the calendar of the property.
         var firstNight = DayRuleRules.TodayOf(property.Timezone, clock.GetUtcNow());
         foreach (var demoRule in template.DayRules ?? [])
         {
@@ -1710,7 +1852,6 @@ public class DemoEnvironmentService(
         foreach (var (entityType, id, key) in listingRows)
             await MarkAsync(orgId, entityType, id, TestDataOrigins.Showcase, key, cancellationToken);
 
-        // NF-46: the rate the demo host declared for a comune with no official one (an invented amount and source note).
         if (template.DeclaredTouristTaxRate is { } declared)
         {
             var rate = new OrgTouristTaxRate
@@ -1756,6 +1897,7 @@ public class DemoEnvironmentService(
     internal async Task CreateBookingAsync(
         Guid orgId, Property property, DemoBookingTemplate template, DateOnly today, CancellationToken cancellationToken)
     {
+        var home = template.Guests?.FirstOrDefault()?.Swiss?.Home;
         var guest = new Guest
         {
             OrgId = orgId,
@@ -1765,8 +1907,10 @@ public class DemoEnvironmentService(
             // The placeholder every demo guest has unless the template gives a number: the CRM does not take it for a phone, so no two demo guests
             // look as if they shared one (only the guests of the CRM scenario that say so do).
             PhoneNumber = template.Phone ?? "+390000000000",
-            Country = "Italia",
-            City = "Roma",
+            Address = home?.Street ?? string.Empty,
+            PostalCode = home?.PostalCode ?? string.Empty,
+            Country = home?.CountryName ?? "Italia",
+            City = home?.City ?? "Roma",
         };
         db.Guests.Add(guest);
         await db.SaveChangesAsync(cancellationToken);
@@ -1780,8 +1924,6 @@ public class DemoEnvironmentService(
         var total = template.AgreedTotal ?? quoted;
         var priceAgreed = total != quoted;
         var touristTax = template.TouristTax ?? 0m;
-        // SR-05a: the history of a demo stay reads in order, as the timeline of the booking shows it: made a month before the
-        // arrival and confirmed at once, so a stay already over was not "made today"; checked out at the end of its last night.
         var madeAt = DateTime.SpecifyKind(checkIn.AddDays(-30), DateTimeKind.Utc);
         if (madeAt > UtcNow())
             madeAt = UtcNow();
@@ -1797,7 +1939,6 @@ public class DemoEnvironmentService(
             arrivedAt = threeHoursAgo < startOfCheckInDay ? startOfCheckInDay : threeHoursAgo;
         }
 
-        // A stay with registered guests declares as many (NF-40: the check-in wizard compares the two); the others keep two adults.
         var registered = template.Guests ?? [];
         var booking = new Booking
         {
@@ -1825,18 +1966,14 @@ public class DemoEnvironmentService(
             ConfirmedAt = template.Status == BookingStatus.Pending ? null : madeAt,
             CancelledAt = template.Status == BookingStatus.Cancelled ? madeAt : null,
             CancellationReason = template.Status == BookingStatus.Cancelled ? template.CancellationReason : null,
-            // "Pay at the property" is a request the guest confirms by email and the host accepts (BK-06): a demo stay of that kind was both.
             GuestEmailVerifiedAt = template.PaymentOption == PaymentOption.OnSite && template.Status != BookingStatus.Pending ? madeAt : null,
             CheckedOutAt = template.Status == BookingStatus.CheckedOut
                 ? DateTime.SpecifyKind(checkIn.AddDays(template.Nights).AddHours(9), DateTimeKind.Utc)
                 : null,
-            // NF-45: a no-show the host marked in the evening of the arrival day (the status stays Confirmed).
             NoShowAt = template.NoShow && template.Status == BookingStatus.Confirmed
                 ? DateTime.SpecifyKind(checkIn.AddHours(20), DateTimeKind.Utc)
                 : null,
             ArrivedAt = arrivedAt,
-            // E08/F03/US03/T02 (NF-74, NF-77): the reservation of the stay on the channel manager, with the amounts and the flags the import would have
-            // stored (invented, like the rest: nothing is sent to Octorate).
             OctorateReservationId = template.Ota?.ReservationId,
             OctorateUpdatedAt = template.Ota is null ? null : madeAt,
             OtaCommission = template.Ota?.Commission,
@@ -1845,8 +1982,6 @@ public class DemoEnvironmentService(
             OtaBalanceAmount = template.Ota?.Balance,
             OtaCompanyCollect = template.Ota?.CompanyCollect,
             OtaCommissionIncludedInPayments = template.Ota?.CommissionIncludedInPayments,
-            // E27/F01/US01/T01 (NF-123): where the guest came from, as the checkout (a link of the agency) or the import (the booking engine of the agency)
-            // would have recorded it; invented like the rest. With the source it gives the origin the host reads on the booking.
             AttributionSource = template.Attribution?.Source,
             AttributionMedium = template.Attribution?.Medium,
             AttributionCampaign = template.Attribution?.Campaign,
@@ -1861,11 +1996,9 @@ public class DemoEnvironmentService(
         if (template.InvoiceData is { } invoiceData)
             await CreateInvoiceDataAsync(orgId, booking.Id, invoiceData, template.Key, madeAt, cancellationToken);
 
-        // E07/F03/US02 (NF-97): the payments of the stay, so the reports of the money have something to show. They go with the booking at the next reset.
         if (template.Payments is { Count: > 0 } payments)
             await CreatePaymentsAsync(orgId, property, booking, template.Key, payments, today, cancellationToken);
 
-        // NF-40, NF-46: the registered guests of the stay, with complete data of the right shape (they go with the booking at the next reset).
         List<StayGuest> rows = [];
         if (template.Guests is { Count: > 0 } guests)
         {
@@ -1880,7 +2013,6 @@ public class DemoEnvironmentService(
             }
         }
 
-        // NF-52: what the compliance traffic light finds on the stay (guests entrusted to the channel manager, a receipt the host uploaded).
         if (template.Compliance is { } complianceTemplate)
             await CreateComplianceStateAsync(orgId, property.OwnerId, property, booking, rows, complianceTemplate, template.Key, cancellationToken);
     }
@@ -1960,7 +2092,6 @@ public class DemoEnvironmentService(
                     orgId, TestDataEntities.StayGuestOctorateLink, links[position].Id, TestDataOrigins.Showcase, $"{templateKey}/{position}", cancellationToken);
             }
 
-            // NF-47: and the line of the log of what was sent that the send of the guests to the channel manager writes (the page of the stay shows it).
             await AddSendLogLineAsync(orgId, property, booking, ComplianceSender.ChannelManager, now.AddHours(-2), null, templateKey, cancellationToken);
         }
 
@@ -1988,20 +2119,17 @@ public class DemoEnvironmentService(
             };
             db.ManualComplianceProofs.Add(proof);
 
-            // E20/F02/US01/T01: a receipt names the flats it covers, the one it was filed under included (the demo receipt covers its own house, as a real one does).
             var coverage = new ManualComplianceProofProperty { OrgId = orgId, ProofId = proof.Id, PropertyId = property.Id };
             db.ManualComplianceProofProperties.Add(coverage);
             await db.SaveChangesAsync(cancellationToken);
             await MarkAsync(orgId, TestDataEntities.ManualComplianceProof, proof.Id, TestDataOrigins.Showcase, templateKey, cancellationToken);
             await MarkAsync(orgId, TestDataEntities.ManualComplianceProofProperty, coverage.Id, TestDataOrigins.Showcase, templateKey, cancellationToken);
 
-            // NF-47: the host sent the communication on the portal on the arrival day and declared it: the line of the log of what was sent, by the owner.
             await AddSendLogLineAsync(
                 orgId, property, booking, ComplianceSender.Manual, DateTime.SpecifyKind(proof.Day.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc), ownerId, templateKey, cancellationToken);
         }
     }
 
-    /// <summary>One line of the log of what was sent for a showcase stay (E03/F02/US03/T01, NF-47): no guest data, no reference, marked like the rest.</summary>
     private async Task AddSendLogLineAsync(
         Guid orgId,
         Property property,
@@ -2027,10 +2155,6 @@ public class DemoEnvironmentService(
         await MarkAsync(orgId, TestDataEntities.ComplianceSendLogEntry, line.Id, TestDataOrigins.Showcase, templateKey, cancellationToken);
     }
 
-    /// <summary>
-    /// The hash of what the showcase says it sent to Octorate for a guest: SHA-256 (hex, lower case, 64 characters) of an invented text, as the
-    /// column wants. No personal data goes into it.
-    /// </summary>
     private static string DemoPayloadHash(Guid bookingId, int position) =>
         Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes($"TEST|demo-guest|{bookingId:N}|{position}")));
@@ -2050,7 +2174,6 @@ public class DemoEnvironmentService(
         string templateKey,
         CancellationToken cancellationToken)
     {
-        // The create is the first operation: a later one (a change that was refused) follows a reservation Octorate had already confirmed.
         var confirmed = template.State == OctorateSyncState.Synced || template.LastOperation != OctorateSyncOperation.Create;
         var sync = new OctorateBookingSync
         {
@@ -2073,7 +2196,6 @@ public class DemoEnvironmentService(
         await MarkAsync(orgId, TestDataEntities.OctorateBookingSync, sync.Id, TestDataOrigins.Showcase, templateKey, cancellationToken);
     }
 
-    /// <summary>The stay Octorate holds in a showcase conflict, in the stored form: the booking's own, the arrival and the departure moved by the same days.</summary>
     private static string ConflictVersionJson(Booking booking, DemoOctorateSyncTemplate template)
     {
         var shift = template.VersionCheckInShiftDays ?? 0;
@@ -2144,10 +2266,6 @@ public class DemoEnvironmentService(
             await MarkAsync(orgId, TestDataEntities.Payment, rows[position].Id, TestDataOrigins.Showcase, $"{templateKey}/{position}", cancellationToken);
     }
 
-    /// <summary>
-    /// Who the invoice of a showcase stay is made out to (NF-81): the guest's «yes» of the online check-in and the data of the recipient, in the
-    /// row the real flows write (encrypted by the context). It goes with its booking when the reset deletes it (the table cascades).
-    /// </summary>
     private async Task CreateInvoiceDataAsync(
         Guid orgId, Guid bookingId, DemoInvoiceData template, string templateKey, DateTime madeAt, CancellationToken cancellationToken)
     {
@@ -2219,21 +2337,36 @@ public class DemoEnvironmentService(
             row.DocumentExpiresOn = demo.DocumentExpired ? arrival.AddDays(-20) : arrival.AddYears(7);
         }
 
-        // NF-40: data still to complete, which the check-in wizard asks for.
         if (demo.BirthPlaceMissing)
         {
             row.BirthComuneName = string.Empty;
             row.BirthProvince = null;
         }
 
+        if (demo.Swiss is { } swiss)
+        {
+            row.BornInItaly = false;
+            row.BirthComuneName = string.Empty;
+            row.BirthProvince = null;
+            row.BirthCountryName = swiss.BirthCountryName;
+            row.CitizenshipName = swiss.CitizenshipName;
+            row.ResidenceInItaly = false;
+            row.ResidenceComuneName = null;
+            row.ResidenceProvince = null;
+            row.ResidenceCountryName = swiss.Home.CountryName;
+            row.ResidenceStreet = swiss.Home.Street;
+            row.ResidencePostalCode = swiss.Home.PostalCode;
+            row.ResidenceCityName = swiss.Home.City;
+            row.DocumentType = swiss.DocumentType;
+            row.DocumentNumber = swiss.DocumentNumber;
+            row.DocumentIssuePlaceName = swiss.DocumentIssuePlaceName;
+            row.DocumentIssuedOn = demo.DocumentExpired ? arrival.AddYears(-10).AddDays(-20) : arrival.AddYears(-3);
+            row.DocumentExpiresOn = demo.DocumentExpired ? arrival.AddDays(-20) : arrival.AddYears(7);
+        }
+
         return row;
     }
 
-    /// <summary>
-    /// What the CRM guests of the showcase were shown and agreed to (NF-89, NF-90), invented and marked: the soft opt-in notice of a direct customer,
-    /// and the marketing consent of the online check-in with the address confirmed (double opt-in), in the rows the real flows write. They go with
-    /// their guest and their booking when the reset deletes them. The CRM sync reads them to build the contacts.
-    /// </summary>
     private async Task CreateCrmConsentsAsync(
         Guid orgId, Guid guestId, Guid bookingId, DemoBookingTemplate template, DateTime madeAt, CancellationToken cancellationToken)
     {
@@ -2302,10 +2435,18 @@ public class DemoEnvironmentService(
         CancellationToken cancellationToken)
     {
         var changed = FillBase(property);
-        changed |= await FillComuneAsync(property, cancellationToken);
-        changed |= FillCin(property, usedCins);
-        changed |= await FillDocumentsAsync(property, origin, templateKey, cancellationToken);
-        changed |= await FillSafetyAsync(property, origin, templateKey, cancellationToken);
+
+        // A property in Switzerland is not given what is Italian: no ISTAT comune and region (the name of its city would be looked up in the Italian list, where a Swiss town has no
+        // place), no CIN, no regional documents and no safety checklist. The status of a Swiss property asks none of them (CinFormat.IsRequiredForCountry, the empty list of the required
+        // documents of country CH, the safety step of an Italian property only), so writing them would invent what a real Swiss property never has.
+        if (!SwissPlace.IsSwissCountry(property.Country))
+        {
+            changed |= await FillComuneAsync(property, cancellationToken);
+            changed |= FillCin(property, usedCins);
+            changed |= await FillDocumentsAsync(property, origin, templateKey, cancellationToken);
+            changed |= await FillSafetyAsync(property, origin, templateKey, cancellationToken);
+        }
+
         if (!changed)
             return false;
 
@@ -2598,9 +2739,6 @@ public class DemoEnvironmentService(
         return candidate;
     }
 
-    /// <summary>
-    /// The demo landlord can show a linked bank without a raw account number. A link the org already stored is left as it is.
-    /// </summary>
     private async Task ApplyShowcaseBankLinkAsync(Guid orgId, CancellationToken cancellationToken)
     {
         var org = await db.Orgs.SingleOrDefaultAsync(o => o.Id == orgId, cancellationToken);

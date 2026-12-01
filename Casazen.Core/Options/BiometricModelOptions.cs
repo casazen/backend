@@ -14,10 +14,8 @@ public class BiometricModelOptions
 {
     public const string SectionName = "Biometrics";
 
-    /// <summary>ADR-013-R1: a verification answers within three seconds; the pipeline stops a little before.</summary>
     public const int DefaultVerificationTimeoutMs = 2500;
 
-    /// <summary>Face detector and landmarks (YuNet, MIT, ~230 KB): shipped with the application.</summary>
     public ModelFileOptions FaceDetector { get; set; } = new()
     {
         Name = "YuNet",
@@ -27,7 +25,6 @@ public class BiometricModelOptions
         Path = "MlModels/biometrics/face_detection_yunet_2023mar.onnx",
     };
 
-    /// <summary>Anti-spoofing (MiniFASNetV2 of Silent-Face-Anti-Spoofing, Apache-2.0, ~2 MB): shipped with the application.</summary>
     public ModelFileOptions AntiSpoofing { get; set; } = new()
     {
         Name = "MiniFASNetV2",
@@ -37,7 +34,6 @@ public class BiometricModelOptions
         Path = "MlModels/biometrics/2.7_80x80_MiniFASNetV2.onnx",
     };
 
-    /// <summary>SFace 2021dec, distributed with the API under the OpenCV Zoo model license.</summary>
     public ModelFileOptions FaceRecognition { get; set; } = new()
     {
         Name = "SFace",
@@ -47,61 +43,51 @@ public class BiometricModelOptions
         Path = "MlModels/biometrics/face_recognition_sface_2021dec.onnx",
     };
 
-    /// <summary>Longest side of the picture given to the detector, in pixels (multiples of 32 are used). Default 640.</summary>
+    /// <summary>
+    /// The optional second candidate for the anti-spoofing model (E72/F01/US02/T03, decision D6): a plug-in point only. Empty (the committed state) is <b>not configured</b>: nothing is
+    /// loaded and the role reports <c>not_configured</c>. Configured, it is verified by its SHA-256 like the three models above and used only by the offline comparison of the
+    /// qualification, <b>never by a decision</b>: the readiness of the models, the health entry and every verification ignore it. No weight file of a candidate is in the repository.
+    /// </summary>
+    public AntiSpoofingCandidateOptions AntiSpoofingCandidate { get; set; } = new();
+
+    public FaceRecognitionCandidateOptions FaceRecognitionCandidate { get; set; } = new();
+
     public int DetectorInputSize { get; set; } = 640;
 
-    /// <summary>Detections of the selfie below this score are ignored. Default 0.8 (provisional, to be calibrated).</summary>
     public double DetectionScoreThreshold { get; set; } = 0.8;
 
-    /// <summary>Detections of the photo of the document below this score are ignored. Lower than the selfie: a printed photo scores less. Default 0.6.</summary>
     public double DocumentDetectionScoreThreshold { get; set; } = 0.6;
 
-    /// <summary>Boxes overlapping more than this (intersection over union) are one face. Default 0.3.</summary>
     public double NmsIouThreshold { get; set; } = 0.3;
 
-    /// <summary>Smallest face of the selfie, as the share of the picture its box covers (ADR-013, NF-51). A smaller one is rejected. Default 0.08.</summary>
     public double MinFaceAreaRatio { get; set; } = 0.08;
 
-    /// <summary>Score of the real-face class under which the selfie is not live (provisional, to be calibrated on real data). Default 0.7.</summary>
     public double LivenessThreshold { get; set; } = 0.7;
 
-    /// <summary>How much the face box is enlarged before it is cut for the anti-spoofing model (2.7 for MiniFASNetV2, 4.0 for MiniFASNetV1SE).</summary>
     public double LivenessCropScale { get; set; } = 2.7;
 
-    /// <summary>Side of the square cut given to the anti-spoofing model. Default 80.</summary>
     public int LivenessInputSize { get; set; } = 80;
 
-    /// <summary>Side of the aligned face given to the recognition model. Default 112.</summary>
     public int RecognitionInputSize { get; set; } = 112;
 
-    /// <summary>Value taken from every pixel before the recognition model (127.5 for AuraFace and ArcFace models, 0 for SFace).</summary>
     public double RecognitionMean { get; set; }
 
-    /// <summary>Divisor of every pixel after the mean (127.5 for AuraFace and ArcFace models, 1 for SFace).</summary>
     public double RecognitionStd { get; set; } = 1;
 
-    /// <summary>True when the recognition model wants red, green, blue (all the models above); false for blue, green, red.</summary>
     public bool RecognitionRgbOrder { get; set; } = true;
 
-    /// <summary>Time one verification may take, in milliseconds, liveness included (ADR-013-R1). Past it the answer is the operator path.</summary>
     public int VerificationTimeoutMs { get; set; } = DefaultVerificationTimeoutMs;
 
-    /// <summary>Time the liveness check alone may take, in milliseconds.</summary>
     public int LivenessTimeoutMs { get; set; } = 1500;
 
-    /// <summary>Minutes a model download may take before it is given up.</summary>
     public int DownloadTimeoutMinutes { get; set; } = 30;
 
-    /// <summary>Threads of one model run; 0 lets ONNX Runtime decide.</summary>
-    public int IntraOpThreads { get; set; }
+    public int IntraOpThreads { get; set; } = 2;
 
-    /// <summary>Largest picture accepted, in bytes (the endpoint limit is 10 MB).</summary>
     public int MaxImageBytes { get; set; } = 12_000_000;
 
-    /// <summary>Largest picture accepted, in pixels, checked before it is decoded (a small file can hold a huge picture).</summary>
     public int MaxImagePixels { get; set; } = 25_000_000;
 
-    /// <summary>Configuration errors, empty when the section is usable. Names the setting, never a value.</summary>
     public IReadOnlyList<string> Validate()
     {
         var failures = new List<string>();
@@ -138,9 +124,81 @@ public class BiometricModelOptions
         return failures;
     }
 
+    public static bool IsCandidateConfigured(ModelFileOptions candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        return !string.IsNullOrWhiteSpace(candidate.Path) || !string.IsNullOrWhiteSpace(candidate.Sha256) || !string.IsNullOrWhiteSpace(candidate.DownloadUrl);
+    }
+
+    public IReadOnlyList<string> ValidateAntiSpoofingCandidate()
+    {
+        if (!IsCandidateConfigured(AntiSpoofingCandidate))
+            return [];
+
+        var setting = $"{SectionName}:{nameof(AntiSpoofingCandidate)}";
+        var failures = new List<string>(AntiSpoofingCandidate.Validate(setting));
+        if (double.IsNaN(AntiSpoofingCandidate.CropScale) || AntiSpoofingCandidate.CropScale is < 1 or > 8)
+            failures.Add($"{setting}:CropScale must be between 1 and 8.");
+        if (AntiSpoofingCandidate.InputSize is < 16 or > 512)
+            failures.Add($"{setting}:InputSize must be between 16 and 512.");
+        return failures;
+    }
+
+    public IReadOnlyList<string> ValidateFaceRecognitionCandidate()
+    {
+        if (!IsCandidateConfigured(FaceRecognitionCandidate))
+            return [];
+
+        var setting = $"{SectionName}:{nameof(FaceRecognitionCandidate)}";
+        var failures = new List<string>(FaceRecognitionCandidate.Validate(setting));
+        if (FaceRecognitionCandidate.InputSize is < 32 or > 512)
+            failures.Add($"{setting}:InputSize must be between 32 and 512.");
+        if (!double.IsFinite(FaceRecognitionCandidate.Mean))
+            failures.Add($"{setting}:Mean must be a number.");
+        if (!double.IsFinite(FaceRecognitionCandidate.Std) || FaceRecognitionCandidate.Std <= 0)
+            failures.Add($"{setting}:Std must be positive.");
+        return failures;
+    }
+
+    public BiometricModelOptions ForAntiSpoofingCandidate()
+    {
+        var copy = (BiometricModelOptions)MemberwiseClone();
+        copy.LivenessCropScale = AntiSpoofingCandidate.CropScale;
+        copy.LivenessInputSize = AntiSpoofingCandidate.InputSize;
+        return copy;
+    }
+
+    public BiometricModelOptions ForFaceRecognitionCandidate()
+    {
+        var copy = (BiometricModelOptions)MemberwiseClone();
+        copy.RecognitionInputSize = FaceRecognitionCandidate.InputSize;
+        copy.RecognitionMean = FaceRecognitionCandidate.Mean;
+        copy.RecognitionStd = FaceRecognitionCandidate.Std;
+        copy.RecognitionRgbOrder = FaceRecognitionCandidate.RgbOrder;
+        return copy;
+    }
+
     private static void CheckFraction(List<string> failures, string name, double value)
     {
         if (double.IsNaN(value) || value <= 0 || value >= 1)
             failures.Add($"{SectionName}:{name} must be between 0 and 1 (exclusive).");
     }
+}
+
+public class AntiSpoofingCandidateOptions : ModelFileOptions
+{
+    public double CropScale { get; set; } = 2.7;
+
+    public int InputSize { get; set; } = 80;
+}
+
+public class FaceRecognitionCandidateOptions : ModelFileOptions
+{
+    public int InputSize { get; set; } = 112;
+
+    public double Mean { get; set; }
+
+    public double Std { get; set; } = 1;
+
+    public bool RgbOrder { get; set; } = true;
 }

@@ -1,5 +1,6 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.GuestPortal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -52,10 +53,6 @@ internal sealed class OrgFiscalIssuerProfileConfiguration : IEntityTypeConfigura
     }
 }
 
-/// <summary>
-/// Who holds the account of a listing on a portal (E14/F01/US01/T01, ⚖ I10): one row for each property and portal (<see cref="PropertyChannelAccountHolder.PropertyChannelIndexName"/>),
-/// gone with its property (cascade), and only a known holder (check).
-/// </summary>
 internal sealed class PropertyChannelAccountHolderConfiguration : IEntityTypeConfiguration<PropertyChannelAccountHolder>
 {
     public void Configure(EntityTypeBuilder<PropertyChannelAccountHolder> entity)
@@ -92,8 +89,9 @@ internal sealed class BookingDocumentIssuerConfiguration : IEntityTypeConfigurat
 /// The fiscal documents (NF-83, NF-84, E06/F01/US02/T01, E11/F01/US01/T01, E17/F01/US01/T01). Kept ten years (ADR-033-R7): the booking, the property, the
 /// owner, the statement version, the issuer profile, the credited and the replaced document are <b>restrict</b> foreign keys, so neither the removal of a
 /// booking nor anything else can delete a document by cascade. The database refuses two documents with the same number in one org, issuer and series, two
-/// imported rows of one Octorate document and two live owner invoices of one owner and period, and accepts only the known SDI states. The recipient columns,
-/// the issuer snapshot and the XML get their converter from <c>EncryptedColumns</c> (no length); <c>xmin</c> is the concurrency token.
+/// imported rows of one Octorate document and two live owner invoices of one owner and period, accepts only the known SDI states, and keeps the number of a replacement
+/// closed as «non più dovuta» (FIX/BE-TD17-JOB-EXIT: <c>CK_FiscalDocuments_ClosedNotDue</c>). The recipient columns, the issuer snapshot, the XML and the note of that closing get
+/// their converter from <c>EncryptedColumns</c> (no length); <c>xmin</c> is the concurrency token.
 /// </summary>
 internal sealed class FiscalDocumentConfiguration : IEntityTypeConfiguration<FiscalDocument>
 {
@@ -108,7 +106,6 @@ internal sealed class FiscalDocumentConfiguration : IEntityTypeConfiguration<Fis
         entity.HasOne<FiscalDocument>().WithMany().HasForeignKey(d => d.ReplacesDocumentId).OnDelete(DeleteBehavior.Restrict);
         entity.HasMany(d => d.Lines).WithOne().HasForeignKey(l => l.DocumentId).OnDelete(DeleteBehavior.Cascade);
 
-        // One live owner invoice per owner and period (E14): neither a discarded draft, nor a credit note, nor an invoice credited in full holds it.
         entity.HasIndex(d => new { d.OrgId, d.RecipientOwnerId, d.PeriodYear, d.PeriodMonth })
             .IsUnique()
             .HasFilter(
@@ -116,6 +113,9 @@ internal sealed class FiscalDocumentConfiguration : IEntityTypeConfiguration<Fis
                 + $"AND \"Kind\" <> {(int)FiscalDocumentKind.CreditNote} AND NOT \"CreditedInFull\" AND \"RecipientOwnerId\" IS NOT NULL")
             .HasDatabaseName(FiscalDocument.OwnerPeriodIndexName);
 
+        entity.HasOne<GuestHostExtraOrder>().WithMany().HasForeignKey(d => d.SupplementForExtraOrderId).OnDelete(DeleteBehavior.Restrict);
+        entity.HasIndex(d => d.SupplementForExtraOrderId).IsUnique()
+            .HasFilter("\"SupplementForExtraOrderId\" IS NOT NULL AND \"Status\" <> 3");
         entity.HasIndex(d => new { d.OrgId, d.IssuerProfileId, d.Series, d.SequenceNumber })
             .IsUnique()
             .HasFilter("\"SequenceNumber\" IS NOT NULL")
@@ -136,11 +136,16 @@ internal sealed class FiscalDocumentConfiguration : IEntityTypeConfiguration<Fis
                 "CK_FiscalDocuments_SdiStatus",
                 "\"SdiStatus\" IN (" + string.Join(", ", FiscalDocumentSdiStatuses.All.Select(s => $"'{s}'")) + ")");
             table.HasCheckConstraint("CK_FiscalDocuments_SequenceNumber", "\"SequenceNumber\" IS NULL OR \"SequenceNumber\" > 0");
+
+            table.HasCheckConstraint(
+                "CK_FiscalDocuments_ClosedNotDue",
+                "(\"ClosedNotDueAt\" IS NULL AND \"ClosedNotDueReason\" IS NULL AND \"ClosedNotDueByUserId\" IS NULL AND \"ClosedNotDueNote\" IS NULL) "
+                + "OR (\"ClosedNotDueAt\" IS NOT NULL AND \"ClosedNotDueReason\" IS NOT NULL AND \"SequenceNumber\" IS NOT NULL "
+                + $"AND \"Status\" = {(int)FiscalDocumentStatus.Discarded})");
         });
     }
 }
 
-/// <summary>The lines of a fiscal document: one number per line within the document (<see cref="FiscalDocumentLine.DocumentLineIndexName"/>).</summary>
 internal sealed class FiscalDocumentLineConfiguration : IEntityTypeConfiguration<FiscalDocumentLine>
 {
     public void Configure(EntityTypeBuilder<FiscalDocumentLine> entity)
@@ -149,7 +154,6 @@ internal sealed class FiscalDocumentLineConfiguration : IEntityTypeConfiguration
     }
 }
 
-/// <summary>The counter of the fiscal numbers: one row per org, issuer and series (<see cref="FiscalNumberSequence.IssuerSeriesIndexName"/>).</summary>
 internal sealed class FiscalNumberSequenceConfiguration : IEntityTypeConfiguration<FiscalNumberSequence>
 {
     public void Configure(EntityTypeBuilder<FiscalNumberSequence> entity)

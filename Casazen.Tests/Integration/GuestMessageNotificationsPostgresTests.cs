@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
+using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -61,8 +62,6 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
             await _database.DisposeAsync();
     }
 
-    // ─── The push ───
-
     [PostgresFact]
     public async Task SendAsGuest_NewMessage_QueuesOnePushToTheHostWhoReachesTheBooking_WithoutNameOrText()
     {
@@ -113,7 +112,6 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
         _email.Verify(e => e.Enqueue(It.IsAny<string?>(), It.IsAny<EmailContent>(), It.IsAny<string>()), Times.Once);
         _email.Verify(e => e.Enqueue(world.HostEmail, It.IsAny<EmailContent>(), EmailTemplates.Names.GuestMessageToHost), Times.Once);
 
-        // The window is over ten minutes after the first email: the next message queues the next email.
         _clock.Advance(TimeSpan.FromMinutes(10));
         await SendAsGuestAsync(world, "tre", "key-00000010");
         _email.Verify(e => e.Enqueue(world.HostEmail, It.IsAny<EmailContent>(), It.IsAny<string>()), Times.Exactly(2));
@@ -143,7 +141,6 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
 
         await SendAsGuestAsync(world, "uno", "key-00000012");
 
-        // The person named in charge does not reach the property (it was not given): only the administrators hear about it.
         var call = Assert.Single(_push.Invocations);
         Assert.Equal(PushAudience.User(world.OrgId, HostUser), call.Arguments[1]);
         await using var db = NewDb();
@@ -155,7 +152,7 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
     {
         var world = await SeedAsync();
         await ChooseEmailAsync(HostUser);
-        _clock.SetUtcNow(new DateTimeOffset(2026, 10, 9, 21, 30, 0, TimeSpan.Zero)); // 23:30 in Rome (summer time)
+        _clock.SetUtcNow(new DateTimeOffset(2026, 10, 9, 21, 30, 0, TimeSpan.Zero));
 
         await SendAsGuestAsync(world, "notte", "key-00000013");
 
@@ -190,8 +187,6 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
         var alert = Assert.IsType<HostMessageAlert>(job.Args[0]);
         Assert.Equal((HostMessageSource.Direct, sent.Message.Id), (alert.Source, alert.MessageId));
     }
-
-    // ─── Reading clears the notifications ───
 
     [PostgresFact]
     public async Task MarkRead_ClearsTheCallersUnreadGuestMessageNotificationsOfTheBooking_AndPublishesOnce()
@@ -254,8 +249,6 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
         await using (var db = NewDb())
             await Service(db).ReplyAsHostAsync(world.BookingId, "ciao", "key-00000007", HostUser);
 
-        // Answering is reading: both the row of the test and the one the alert wrote are read, and the reply tells the sessions once (a second
-        // reply, with nothing left unread, would tell nobody: see MarkRead_NothingUnreadToClear_PublishesNothing).
         Assert.NotNull((await ReloadAsync(mine)).ReadAt);
         await using (var check = NewDb())
         {
@@ -266,6 +259,45 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
 
         _publisher.Verify(p => p.PublishAsync(HostUser, PushTypes.GuestMessage, world.BookingId, It.IsAny<CancellationToken>()), Times.Once);
         _publisher.VerifyNoOtherCalls();
+    }
+
+    [PostgresFact]
+    public async Task ReplyAsAutomation_AnswersNobody_TheQuestionOfTheGuestStaysUnreadAndWaiting_UntilAPersonAnswers()
+    {
+        var world = await SeedAsync();
+        await SendAsGuestAsync(world, "uno", "key-00000020");
+        _clock.Advance(TimeSpan.FromMinutes(5));
+
+        await using (var db = NewDb())
+            await Service(db).ReplyAsAutomationAsync(world.BookingId, "Benvenuti (TEST)", "sm-00000000000000000000000000000020");
+
+        await using (var check = NewDb())
+        {
+            var thread = await check.GuestThreads.AsNoTracking().SingleAsync(t => t.BookingId == world.BookingId);
+            Assert.Null(thread.HostReadAt);
+            Assert.Null(thread.LastHostMessageAt);
+            Assert.Equal(Now.AddMinutes(5), thread.LastMessageAt);
+            var automatic = await check.GuestMessages.AsNoTracking().SingleAsync(m => m.ThreadId == thread.Id && m.Sender == GuestMessageSender.Host);
+            Assert.Equal(MessageOrigin.Automation, automatic.Origin);
+            Assert.Null(automatic.AuthorUserId);
+        }
+
+        await using (var db = NewDb())
+        {
+            var waiting = await Service(db).GetForHostAsync(world.BookingId);
+            Assert.Equal(1, waiting.UnreadCount);
+            Assert.True(waiting.NeedsReply);
+        }
+
+        await using (var db = NewDb())
+            await Service(db).ReplyAsHostAsync(world.BookingId, "Ciao", "key-00000021", HostUser);
+
+        await using (var db = NewDb())
+        {
+            var answered = await Service(db).GetForHostAsync(world.BookingId);
+            Assert.Equal(0, answered.UnreadCount);
+            Assert.False(answered.NeedsReply);
+        }
     }
 
     [PostgresFact]
@@ -281,8 +313,6 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
 
         Assert.Equal(0, view.UnreadCount);
     }
-
-    // ─── Unread per booking ───
 
     [PostgresFact]
     public async Task ListUnreadForHost_OpenThreadsWithUnreadMessages_GiveCountersOnly_AndReadingEmptiesThem()
@@ -326,8 +356,6 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
         Assert.Single(await service.ListUnreadForHostAsync(new HostScope(world.OrgId)));
     }
 
-    // ─── The assistant (E05/F05/US02/T01) ───
-
     [PostgresFact]
     public async Task SendAsGuest_RecordsTheEventOfTheMessageForTheAssistant_InTheSameSave_AndAReplayRecordsNoSecond()
     {
@@ -360,6 +388,66 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task PortalGuideReplyWritesOnceAndDoesNotQueueADraftOrHostAlert()
+    {
+        var world = await SeedAsync();
+        await using var db = NewDb();
+        var booking = await db.Bookings.Include(b => b.Property).Include(b => b.Org).Include(b => b.Guest).SingleAsync(b => b.Id == world.BookingId);
+        var service = PortalService(db);
+
+        var first = await service.SendFromPortalAsync(booking, "Where can I park?", "key-guide-first", "Automatic house-guide reply", CancellationToken.None);
+        var replay = await service.SendFromPortalAsync(booking, "Where can I park?", "key-guide-first", "Automatic house-guide reply", CancellationToken.None);
+
+        Assert.Equal(first.Message.Id, replay.Message.Id);
+        Assert.True(replay.Replayed);
+        var hostView = await service.GetForHostAsync(world.BookingId);
+        Assert.Collection(hostView.Messages,
+            message => Assert.Equal(GuestMessageSender.Guest, message.Sender),
+            message => Assert.Equal("Automatic house-guide reply", message.Text));
+        Assert.False(hostView.NeedsReply);
+        Assert.Equal(0, hostView.UnreadCount);
+        Assert.Empty(_push.Invocations);
+        Assert.False(await db.OutboxEvents.AnyAsync(e => e.EventType == DomainEventType.GuestMessageReceived));
+    }
+
+    [PostgresFact]
+    public async Task PortalGuideReplyKeepsAnEarlierUnansweredQuestionInHostTriage()
+    {
+        var world = await SeedAsync();
+        await using var db = NewDb();
+        var booking = await db.Bookings.Include(b => b.Property).Include(b => b.Org).Include(b => b.Guest).SingleAsync(b => b.Id == world.BookingId);
+        var service = PortalService(db);
+
+        const string localAnswer = "I’ll check and get back to you.";
+        var inbound = await service.SendFromPortalAsync(booking, "May I change my stay?", "key-guide-human", null, CancellationToken.None, localAnswer);
+        var retry = await service.SendFromPortalAsync(booking, "May I change my stay?", "key-guide-human", null, CancellationToken.None, localAnswer);
+        Assert.True(retry.Replayed);
+        var draft = Assert.Single(await db.ApprovalQueueItems.Where(i => i.OrgId == booking.OrgId).ToListAsync());
+        Assert.Equal(inbound.Message.Id, draft.ItemId);
+        Assert.Equal(booking.PropertyId, draft.PropertyId);
+        Assert.Equal(MessageThreadKey.ForDirect(booking.Id).ToString(), draft.ThreadKey);
+        Assert.Equal(ApprovalStatus.Pending, draft.Status);
+        Assert.Equal(localAnswer, draft.ContentText);
+        Assert.False(draft.IsAiGenerated);
+        Assert.False(await db.GuestMessages.AnyAsync(m => m.Text == localAnswer));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await service.SendFromPortalAsync(booking, "Where can I park?", "key-guide-second", "Automatic house-guide reply", CancellationToken.None);
+
+        var hostView = await service.GetForHostAsync(world.BookingId);
+        Assert.True(hostView.NeedsReply);
+        Assert.Single(_push.Invocations);
+        Assert.False(await db.OutboxEvents.AnyAsync(e => e.EventType == DomainEventType.GuestMessageReceived));
+    }
+
+    private GuestMessageService PortalService(AppDbContext db)
+    {
+        var flags = new Mock<IFeatureFlags>();
+        flags.Setup(f => f.IsEnabled(FeatureFlags.GuestPortal)).Returns(true);
+        flags.Setup(f => f.IsEnabled(FeatureFlags.GuestPortalAutoReplies)).Returns(true);
+        return Service(db, new DomainEventRecorder(db, NullTenantContext.Instance, _clock), flags: flags.Object);
+    }
+
+    [PostgresFact]
     public async Task ReplyAsHost_ByAPerson_TellsTheObserversOfTheReplies_AnAnswerWithNoUserDoesNot()
     {
         var world = await SeedAsync();
@@ -373,13 +461,11 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
         observer.Verify(o => o.OnHostReplyAsync(world.OrgId, MessageThreadKey.ForDirect(world.BookingId), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ─── Helpers ───
-
     private sealed record World(Guid OrgId, Guid BookingId, Guid PropertyId, string HostEmail);
 
     private AppDbContext NewDb() => _database!.CreateContext();
 
-    private GuestMessageService Service(AppDbContext db, IDomainEventRecorder? events = null, IEnumerable<IThreadReplyObserver>? replyObservers = null)
+    private GuestMessageService Service(AppDbContext db, IDomainEventRecorder? events = null, IEnumerable<IThreadReplyObserver>? replyObservers = null, IFeatureFlags? flags = null)
     {
         var links = new PublicSiteLinks(Options.Create(new PublicSiteOptions { PublicSiteBaseUrl = "https://public.example.test/" }));
         var delivery = new HostMessageAlertDelivery(
@@ -401,7 +487,8 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
             NullLogger<GuestMessageService>.Instance,
             _clock,
             events,
-            replyObservers);
+            replyObservers,
+            flags: flags);
     }
 
     private async Task<World> SeedAsync(bool collaboratorInChargeWithoutAccess = false)
@@ -413,7 +500,6 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
         OrgTeamTestData.AddUser(db, OtherUser, org.Id, UserRole.PropertyOwner);
         if (collaboratorInChargeWithoutAccess)
         {
-            // The host is the owner of the org; the other person is a collaborator "Solo alcuni" with no property, named in charge of this one.
             OrgTeamTestData.AddMember(db, HostUser, org.Id, OrgRole.Owner);
             OrgTeamTestData.AddMember(db, OtherUser, org.Id, OrgRole.Collaborator).PropertyScope = PropertyScope.Selected;
         }
@@ -440,7 +526,6 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
         return new World(org.Id, booking, property.Id, host.Email);
     }
 
-    /// <summary>The user chooses the email next to the defaults of a new guest message (a push and the counter).</summary>
     private async Task ChooseEmailAsync(string userId)
     {
         await using var db = NewDb();
@@ -487,10 +572,8 @@ public class GuestMessageNotificationsPostgresTests : IAsyncLifetime
         return await Service(db).SendAsGuestAsync(booking, text, key);
     }
 
-    /// <summary>A message in a thread that is closed by now: written when the clock was inside the stay, then the clock moved on.</summary>
     private async Task SendClosedThreadMessageAsync(World closed)
     {
-        // The service refuses to take a message on a closed thread, so the row is written directly, as an older message would be.
         await using var db = NewDb();
         var thread = new GuestThread
         {

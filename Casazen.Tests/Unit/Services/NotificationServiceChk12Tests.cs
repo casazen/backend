@@ -83,8 +83,6 @@ public class NotificationServiceChk12Tests : IDisposable
         Assert.Equal(PushAudience.BookingHosts(booking.Id), push.Audience);
         Assert.Equal($"/bookings/{booking.Id}", push.Payload.Route);
 
-        // What the host reads: the property and the day, and nothing of the guest, in the email and in the push. The service writes in the default culture
-        // (Italian); the English texts of the same templates, with the inputs the service gives them, are scanned by the next tests.
         AssertNoGuestData(new[] { email.Content.Subject, email.Content.HtmlBody, push.Payload.Title, push.Payload.Body }, booking);
         Assert.Contains("Villa Rosa", email.Content.Subject, StringComparison.Ordinal);
         Assert.Contains("05/11/2026", email.Content.Subject, StringComparison.Ordinal);
@@ -101,7 +99,6 @@ public class NotificationServiceChk12Tests : IDisposable
         var english = CultureInfo.GetCultureInfo("en");
         var link = EmailTestHelpers.Links().HostBooking(booking.Id);
 
-        // The inputs NotificationService gives the templates: the property, the arrival day, the legal deadline of a short stay and the link; never the guest.
         var email = kind switch
         {
             StayAlertKind.ReceiptMissing => EmailTemplates.ReceiptMissing(english, "Villa Rosa", booking.CheckInDate, link),
@@ -143,7 +140,6 @@ public class NotificationServiceChk12Tests : IDisposable
         Assert.All(emails, e => Assert.Contains("Villa Rosa", e.Subject, StringComparison.Ordinal));
     }
 
-    /// <summary>What the host reads names the property and the day and nothing of the guest: no name, no address, no booking code.</summary>
     private static void AssertNoGuestData(IEnumerable<string> texts, Booking booking) =>
         Assert.All(texts, text =>
         {
@@ -185,7 +181,6 @@ public class NotificationServiceChk12Tests : IDisposable
 
         await Service().SendComplianceAlertAsync(alert, ["host@example.com", "HOST@example.com", "", "admin@example.com"], key);
 
-        // Distinct addresses only (the same address in another case is the same one), none blank.
         Assert.Equal(["host@example.com", "admin@example.com"], _emails.Queued.Select(e => e.To!).ToArray());
         var email = _emails.Queued[0];
         Assert.Equal("compliance-period-alert", email.Template);
@@ -215,6 +210,38 @@ public class NotificationServiceChk12Tests : IDisposable
         Assert.Equal("Invio automatico non attivo - Villa Rosa", email.Content.Subject);
         Assert.DoesNotContain(GuestFirstName, email.Content.HtmlBody, StringComparison.Ordinal);
         Assert.Equal(PushTypes.ConnectionInactive, Assert.Single(_push.Queued).Payload.Type);
+    }
+
+    // The push of an alert about the notification of the guests to the police is for the hosts who can act on it (alloggiati.submit); every other alert is for the hosts of the property, as it always was.
+    [Theory]
+    [InlineData(ComplianceAlertType.TicinoNotification, ComplianceAlertKind.TicinoFileToPrepare, true)]
+    [InlineData(ComplianceAlertType.TicinoNotification, ComplianceAlertKind.TicinoOverdue, true)]
+    [InlineData(ComplianceAlertType.SwissNotification, ComplianceAlertKind.SwissNotificationToPrepare, true)]
+    [InlineData(ComplianceAlertType.SwissNotification, ComplianceAlertKind.SwissNotificationOverdue, true)]
+    [InlineData(ComplianceAlertType.IstatPeriod, ComplianceAlertKind.PeriodOverdue, false)]
+    [InlineData(ComplianceAlertType.TouristTaxPeriod, ComplianceAlertKind.PeriodDeadlineApproaching, false)]
+    [InlineData(ComplianceAlertType.ConnectionInactive, ComplianceAlertKind.ConnectionInactive, false)]
+    public async Task SendComplianceAlertAsync_OnlyThePoliceNotificationAlerts_GoToTheHostsWhoCanActOnThem(ComplianceAlertType type, ComplianceAlertKind kind, bool forWhoCanAct)
+    {
+        var (_, propertyId) = await SeedAsync();
+        var alert = new ComplianceAlert(
+            type,
+            propertyId,
+            kind,
+            Period: "2026-10",
+            DeadlineDay: new DateOnly(2026, 11, 10),
+            ArrivalDay: new DateOnly(2026, 11, 19),
+            DueAtUtc: new DateTime(2026, 11, 20, 14, 0, 0, DateTimeKind.Utc));
+
+        await Service().SendComplianceAlertAsync(alert, ["host@example.com"], "key-audience");
+
+        var push = Assert.Single(_push.Queued);
+        Assert.Equal(
+            forWhoCanAct ? PushAudience.PropertyHosts(propertyId, ComplianceAlertAudience.AlloggiatiSubmit) : PushAudience.PropertyHosts(propertyId),
+            push.Audience);
+        Assert.Equal(forWhoCanAct, push.Audience.RequiredPermission is not null);
+
+        Assert.Equal("host@example.com", Assert.Single(_emails.Queued).To);
     }
 
     [Fact]

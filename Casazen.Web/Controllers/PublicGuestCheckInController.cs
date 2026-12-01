@@ -1,7 +1,8 @@
+using Casazen.Core.GuestPortal;
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
-using Casazen.Infrastructure.Services;
 using Casazen.Web.DTOs.Alloggiati;
 using Casazen.Web.DTOs.CheckIn;
 using Casazen.Web.Infrastructure;
@@ -13,14 +14,10 @@ using Microsoft.Extensions.Localization;
 
 namespace Casazen.Web.Controllers;
 
-/// <summary>
-/// Public (no-auth) guest check-in portal endpoints (AC3-AC5, AC8, US-020).
-/// Route: api/public/checkin/{token}
-/// </summary>
 [ApiController]
 [Route("api/public/checkin")]
 [AllowAnonymous]
-public class PublicGuestCheckInController(
+public partial class PublicGuestCheckInController(
     IGuestCheckInService checkInService,
     IAlloggiatiCodeTableService codeTableService,
     ICheckInDocumentReader documentReader,
@@ -33,22 +30,14 @@ public class PublicGuestCheckInController(
     ICheckInLegalTexts? legalTexts = null,
     IAccessCodeService? accessCodes = null) : ControllerBase
 {
-    /// <summary>Problem code of a submit on a session the guest has already completed (409).</summary>
     public const string AlreadySubmittedCode = "checkin_already_submitted";
 
-    /// <summary>Problem code of a language the page does not offer (400).</summary>
     public const string LanguageUnsupportedCode = "language_unsupported";
 
-    /// <summary>Problem code of a selfie without a recorded biometric consent (409, ADR-013-R9).</summary>
     public const string BiometricConsentRequiredCode = "biometric_consent_required";
 
-    /// <summary>Problem code of a consent that refers to a version the registry of the legal texts does not serve now (422, E22/F01/US02/T02).</summary>
     public const string BiometricConsentVersionUnknownCode = "biometric_consent_version_unknown";
 
-    /// <summary>
-    /// Extension of the 400 of the submit (NF-40): a map from each field key (<c>Guests[1].DocumentNumber</c>) to the message key of
-    /// <see cref="CheckInValidationKeys"/>, so the page, in five languages, translates the error itself.
-    /// </summary>
     public const string ValidationCodesExtension = "codes";
 
     /// <summary>
@@ -58,19 +47,14 @@ public class PublicGuestCheckInController(
     /// </summary>
     public const int MaxImageRequestBytes = 10_000_000;
 
-    /// <summary>
-    /// Largest request of <c>/selfie</c> (15 MB, E22/F01/US01/T02): the selfie and, for a property that keeps no document (Ticino), the pictures of the document read
-    /// before, the front and the back of a card, so three pictures with the budget each of them always had (5 MB: 10 MB were for the two of before). Buffered in
-    /// memory up to this size like <see cref="MaxImageRequestBytes"/>, never in a temporary file (ADR-013-R2). A request over it is refused by the server with 413.
-    /// </summary>
-    public const int MaxSelfieRequestBytes = 15_000_000;
+    public const int MaxSelfieRequestBytes = 4 * CheckInDocumentLimits.MaxImageBytes + 64 * 1024;
 
     private static readonly string[] AllowedImageTypes = ["image/jpeg", "image/jpg", "image/png"];
 
     /// <summary>
     /// Returns booking context for the guest form. Transitions session Inviato→InCompilazione on first open.
-    /// Before completion the guests on file are returned with masked document numbers; after completion only the status is
-    /// returned (no booking data, no PII), so the guest still sees that the check-in is done (A5-28). While
+    /// Before completion the guests on file are returned with masked document numbers; after completion only the status and the
+    /// slug of the org (public data, <c>orgSlug</c>) are returned (no booking data, no PII), so the guest still sees that the check-in is done (A5-28). While
     /// <see cref="FeatureFlags.CheckInIdentityVerification"/> is on, an open session also says whether the property keeps no document
     /// (<c>documentNotArchived</c>, ADR-013-R15) and where the identity verification stands (E03/F04/US02/T04).
     /// </summary>
@@ -83,12 +67,13 @@ public class PublicGuestCheckInController(
             return NotFound();
 
         if (view.IsCompleted)
-            return Ok(new PublicCheckInContextResponse { Completed = true, Status = view.Status.ToString() });
+            return Ok(new PublicCheckInContextResponse { Completed = true, Status = view.Status.ToString(), OrgSlug = view.OrgSlug });
 
         var response = new PublicCheckInContextResponse
         {
             Completed = false,
             Status = view.Status.ToString(),
+            OrgSlug = view.OrgSlug,
             SessionId = view.SessionId,
             PropertyName = view.PropertyName,
             CheckInDate = view.CheckInDate,
@@ -99,10 +84,10 @@ public class PublicGuestCheckInController(
             PrivacyNoticeVersion = view.PrivacyNoticeVersion,
             PrivacyNoticeOrgSlug = view.PrivacyNoticeOrgSlug,
             MarketingConsentVersion = view.MarketingConsentVersion,
-            // Two booleans, never the data (E06/F02/US01/T03): the link is anonymous.
             InvoiceRequested = view.InvoiceRequested,
             HasInvoiceData = view.HasInvoiceData,
             RequiredGuestFields = view.RequiredGuestFields ?? [],
+            AskVehiclePlate = view.AskVehiclePlate,
             Language = GuestLanguages.Resolve(view.Language, Request.Headers.AcceptLanguage.ToString()),
             SupportedLanguages = GuestLanguages.Supported,
         };
@@ -115,14 +100,17 @@ public class PublicGuestCheckInController(
             response.IdentityVerification = PublicIdentityVerificationStateDto.From(state);
         }
 
+        if (PortalCheckInSessions.IsProof(token)
+            && await checkInService.GetSessionByTokenAsync(token) is { } portalSession)
+        {
+            var rules = portalSession.Booking.Property.HouseRules;
+            response.HouseRulesVersion = GuestHouseGuide.RulesVersion(rules);
+            response.HouseRules = response.HouseRulesVersion is null ? null : rules;
+        }
+
         return Ok(response);
     }
 
-    /// <summary>
-    /// Saves the language the guest chose on the page (NF-40: <c>it</c>, <c>en</c>, <c>de</c>, <c>fr</c>, <c>es</c>); the page and the emails
-    /// of the session use it. 400 <c>language_unsupported</c> for another language, 404 for an unknown or expired link, 409
-    /// <c>checkin_already_completed</c> once the guest submitted.
-    /// </summary>
     [HttpPut("{token}/language")]
     [EnableRateLimiting(RateLimitPolicies.GuestCheckIn)]
     public async Task<ActionResult<PublicCheckInLanguageResponse>> SetLanguage(
@@ -166,14 +154,27 @@ public class PublicGuestCheckInController(
     }
 
     /// <summary>
-    /// Reads the front and optional back of a document and returns the fields the guest can confirm. The photos are not stored.
-    /// A missing provider or an unreadable picture answers 200 with <c>read: false</c> so the guest can type the data.
+    /// Reads one identity-document photo and returns the fields the guest can confirm. The photo is not stored, and it is read in the process whatever the flags
+    /// (E70/F02/US02/T01). A missing provider or an unreadable picture answers 200 with <c>read: false</c> so the guest can type the data.
+    /// <para>
+    /// With the self-hosted flow on (<see cref="FeatureFlags.CheckInIdentityVerification"/> and <see cref="FeatureFlags.CheckInIdentitySelfHosted"/>, E71/F01/US03/T01) the answer
+    /// also carries <c>fields</c> (<c>name</c>, <c>value</c>, <c>side</c>, <c>zone</c>, <c>confidence</c>, <c>source</c> of every value the zones of the card gave), <c>missing</c> (the
+    /// fields of the check-in the guest has still to type) and <c>source</c> <c>local</c>. The values go to the guest who sent the photo, and only when the photo is of a guest of the
+    /// stay (a photo of anybody else answers <c>guest_mismatch</c> with none); they are never stored, logged or put in a job. With the flow off the answer is the one of before.
+    /// The face of the document is looked for (to find the portrait and to turn the card) only for a guest the verification is offered to who gave the current consent; before the
+    /// consent, for a minor and after a refusal no face detector is asked and the card is read as it lies.
+    /// </para>
     /// </summary>
     [HttpPost("{token}/read-document")]
     [EnableRateLimiting(RateLimitPolicies.GuestCheckIn)]
-    [RequestSizeLimit(2 * CheckInDocumentLimits.MaxImageBytes + 64 * 1024)]
-    [RequestFormLimits(MemoryBufferThreshold = 2 * CheckInDocumentLimits.MaxImageBytes + 64 * 1024)]
-    public async Task<ActionResult<CheckInDocumentReadResponse>> ReadDocument(string token, IFormFile? file, [FromServices] IStayGuestService stayGuests, IFormFile? back = null)
+    [RequestSizeLimit(CheckInDocumentLimits.MaxImageBytes + 64 * 1024)]
+    [RequestFormLimits(MemoryBufferThreshold = CheckInDocumentLimits.MaxImageBytes + 64 * 1024)]
+    public async Task<ActionResult<CheckInDocumentReadResponse>> ReadDocument(
+        string token,
+        IFormFile? file,
+        [FromServices] IStayGuestService stayGuests,
+        [FromForm] bool aiReviewConsent = false,
+        [FromServices] IDocumentAiReviewer? aiReviewer = null)
     {
         var session = await checkInService.GetSessionByTokenAsync(token);
         if (session is null)
@@ -183,27 +184,67 @@ public class PublicGuestCheckInController(
             return this.ApiProblem(StatusCodes.Status400BadRequest, "checkin_document_missing", "CheckInDocumentMissing");
 
         await using var stream = file.OpenReadStream();
-        if (back is { Length: 0 })
-            return this.ApiProblem(StatusCodes.Status400BadRequest, "checkin_document_missing", "CheckInDocumentMissing");
+        var zonedPrefill = SelfHostedIdentityOn();
+        CheckInZonedRead? zoned = null;
+        CheckInDocumentRead read;
+        if (zonedPrefill)
+        {
+            var state = await verificationFlow.GetStateAsync(session, HttpContext.RequestAborted);
+            var lookForPortrait = state is { BiometricOffered: true, ConsentRecorded: true };
+            zoned = await documentReader.ReadZonedAsync(stream, lookForPortrait, HttpContext.RequestAborted);
+            read = zoned.Read;
+        }
+        else
+        {
+            read = await documentReader.ReadAsync(stream, HttpContext.RequestAborted);
+        }
 
-        await using var backStream = back?.OpenReadStream();
-        var read = backStream is null
-            ? await documentReader.ReadAsync(stream, HttpContext.RequestAborted)
-            : await documentReader.ReadPairAsync(stream, backStream, HttpContext.RequestAborted);
         if (read.Reason is "unsupported_file" or "too_large")
             return this.ApiProblem(StatusCodes.Status400BadRequest, $"checkin_document_{read.Reason}", "CheckInDocumentRejected");
 
+        IReadOnlyList<string> aiFilled = [];
+        if (aiReviewConsent && aiReviewer is not null && featureFlags.IsEnabled(FeatureFlags.CheckInAiDocumentReview))
+        {
+            var missing = CheckInPrefillFields.MissingFrom(read.Fields, zoned?.Fields ?? []);
+            if (missing.Count > 0)
+            {
+                await using var again = file.OpenReadStream();
+                var review = await aiReviewer.ReviewAsync(again, missing, HttpContext.RequestAborted);
+                if (review.Filled.Count > 0)
+                {
+                    read = read with { Read = true, Reason = null, Fields = review.FillMissing(read.Fields) };
+                    aiFilled = review.Filled;
+                }
+
+                logger.LogInformation("Check-in document AI review for session {SessionId}: consent given, {Filled} fields filled", session.Id, aiFilled.Count);
+            }
+        }
+
         var response = CheckInDocumentReadResponse.From(read);
+        if (aiFilled.Count > 0)
+            response.AiFilled = aiFilled;
         if (read.Fields is { } fields)
         {
             var roster = await stayGuests.GetForBookingAsync(session.Booking, HttpContext.RequestAborted);
-            var match = CheckInGuestMatch.Find(roster.Take(Math.Max(1, session.Booking.NumberOfGuests)).ToList(), fields);
+            var booked = roster.Take(Math.Max(1, session.Booking.NumberOfGuests)).ToList();
+            var match = CheckInGuestMatch.Find(booked, fields);
+            // A name close to a booked guest (a letter misread, the two names the other way round) is not refused: the guest confirms it.
+            match ??= CheckInGuestMatch.Nearest(booked, fields) is { } near ? (near.Position, true) : null;
+
             if (match is null)
-                return Ok(CheckInDocumentReadResponse.From(CheckInDocumentRead.Failed("guest_mismatch")));
+            {
+                var mismatch = CheckInDocumentReadResponse.From(CheckInDocumentRead.Failed("guest_mismatch"));
+                return Ok(zonedPrefill ? mismatch.WithZoned([], CheckInPrefillFields.Asked) : mismatch);
+            }
 
             response.GuestPosition = match.Value.Position;
             response.ConfirmGuest = match.Value.Confirm;
         }
+
+        if (zoned is not null)
+            response.WithZoned(
+                read.Read && read.Fields is not null ? zoned.Fields : [],
+                read.Read && read.Fields is not null ? CheckInPrefillFields.MissingFrom(read.Fields, zoned.Fields) : CheckInPrefillFields.Asked);
 
         return Ok(response);
     }
@@ -252,7 +293,9 @@ public class PublicGuestCheckInController(
             MarketingEmail = request.MarketingEmail,
             ConsentIpAddress = ip,
             PrivacyNoticeAcknowledged = request.PrivacyNoticeAcknowledged,
+            HouseRulesVersion = request.HouseRulesVersion,
             Invoice = request.Invoice?.ToInput(),
+            VehiclePlate = request.VehiclePlate,
         };
 
         var result = await checkInService.SubmitAsync(token, submitRequest);
@@ -262,7 +305,6 @@ public class PublicGuestCheckInController(
 
         if (result.ValidationErrors.Count > 0)
         {
-            // The field keys stay as before; "codes" adds the message key of each, which the page translates in its own language.
             var codes = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var error in result.ValidationErrors)
             {
@@ -291,8 +333,6 @@ public class PublicGuestCheckInController(
             }
             catch (Exception ex)
             {
-                // The guest's data is saved: the host check-in schedules it again, and from the arrival day the booking
-                // shows "to send manually" anyway.
                 logger.LogError(ex, "Alloggiati report of booking {BookingId} could not be scheduled", result.BookingId);
             }
         }
@@ -352,7 +392,9 @@ public class PublicGuestCheckInController(
     /// organization, a minor, or no text of the consent approved in production) nothing is recorded and the answer is <c>operator</c>. 400 <c>biometric_consent_answer_required</c> without
     /// <c>consentGiven</c>, 400 <c>biometric_consent_version_required</c> for a consent without its version (at most 50 characters), 422
     /// <c>biometric_consent_version_unknown</c> for a version the registry does not serve now (the page reads the texts again); 404 for an
-    /// unknown, expired or completed link. Behind <see cref="FeatureFlags.CheckInIdentityVerification"/>, off by default.
+    /// unknown, expired or completed link. Behind <see cref="FeatureFlags.CheckInIdentityVerification"/>, off by default. With
+    /// <see cref="FeatureFlags.CheckInIdentitySelfHosted"/> on too (E70/F02/US01/T01) the answer also records the choice of the guest (<c>automatic</c> or
+    /// <c>assisted</c>) and opens the identity step when <c>.../identity/open</c> was not called, with the served consent as the notice; the contract is unchanged.
     /// </summary>
     [HttpPost("{token}/biometric-consent")]
     [FeatureGate(FeatureFlags.CheckInIdentityVerification)]
@@ -368,7 +410,9 @@ public class PublicGuestCheckInController(
         if (session is null)
             return NotFound();
 
-        var result = await verificationFlow.RecordConsentAsync(session, consentGiven, request.ConsentVersion, HttpContext.RequestAborted);
+        var result = SelfHostedIdentityOn()
+            ? await verificationFlow.RecordConsentAsync(session, consentGiven, request.ConsentVersion, RequestChannel(), HttpContext.RequestAborted)
+            : await verificationFlow.RecordConsentAsync(session, consentGiven, request.ConsentVersion, HttpContext.RequestAborted);
         if (result.Status == BiometricConsentStatus.VersionRequired)
             return this.ApiProblem(StatusCodes.Status400BadRequest, "biometric_consent_version_required", "CheckInBiometricConsentVersionRequired");
 
@@ -405,7 +449,7 @@ public class PublicGuestCheckInController(
     /// </summary>
     [HttpPost("{token}/document")]
     [FeatureGate(FeatureFlags.CheckInIdentityVerification)]
-    [EnableRateLimiting(RateLimitPolicies.GuestCheckIn)]
+    [EnableRateLimiting(RateLimitPolicies.GuestIdentityUpload)]
     [RequestSizeLimit(MaxImageRequestBytes)]
     [RequestFormLimits(MemoryBufferThreshold = MaxImageRequestBytes, MultipartBodyLengthLimit = MaxImageRequestBytes)]
     public async Task<ActionResult<DocumentUploadResponse>> UploadDocument(
@@ -416,6 +460,9 @@ public class PublicGuestCheckInController(
         var session = await checkInService.GetSessionByTokenAsync(token);
         if (session is null)
             return NotFound();
+
+        if (await RefuseClosedIdentityAsync(session) is { } closed)
+            return closed;
 
         if (session.BiometricOutcome == Casazen.Core.Entities.Enums.BiometricOutcome.Accept)
             return this.ApiProblem(StatusCodes.Status409Conflict, "identity_already_verified", "CheckInIdentityAlreadyVerified");
@@ -431,7 +478,6 @@ public class PublicGuestCheckInController(
 
         try
         {
-            // Read in memory only (ADR-013-R2): the multipart body is buffered in memory, the service zeroes its copy.
             await using var image = document.OpenReadStream();
             var result = await verificationFlow.SubmitDocumentAsync(session, image, documentSide, HttpContext.RequestAborted);
             var reading = result.Reading;
@@ -474,10 +520,31 @@ public class PublicGuestCheckInController(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // The type only: a message could carry what was being read.
             logger.LogError("Error processing document upload for session {SessionId} ({ErrorType})", session.Id, ex.GetType().Name);
             return this.ApiProblem(StatusCodes.Status500InternalServerError, "document_processing_failed", "CheckInDocumentProcessingFailed");
         }
+    }
+
+    [HttpPost("{token}/selfie-challenge")]
+    [FeatureGate(FeatureFlags.CheckInIdentityVerification)]
+    [EnableRateLimiting(RateLimitPolicies.GuestCheckIn)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<SelfieChallenge>> IssueSelfieChallenge(string token)
+    {
+        var session = await checkInService.GetSessionByTokenAsync(token);
+        if (session is null)
+            return NotFound();
+
+        if (await RefuseClosedIdentityAsync(session) is { } closed)
+            return closed;
+
+        if (SelfHostedIdentityOn())
+            return PresenceSequenceRequired();
+
+        var challenge = await verificationFlow.IssueSelfieChallengeAsync(session, HttpContext.RequestAborted);
+        if (challenge is null)
+            return this.ApiProblem(StatusCodes.Status409Conflict, "selfie_challenge_unavailable", "CheckInSelfieChallengeUnavailable");
+        return Ok(challenge);
     }
 
     /// <summary>
@@ -493,8 +560,12 @@ public class PublicGuestCheckInController(
     /// A document of two sides (E22/F01/US01/T02, <c>side</c> <c>front</c> and <c>back</c> of <c>/document</c>): <c>documentPhoto</c> is the front (the face)
     /// and, for a property in Ticino, which keeps nothing, <c>documentPhotoBack</c> is the back; both are the pictures that were read, or 400
     /// <c>document_photo_required</c> and 409 <c>document_photo_mismatch</c>. Elsewhere neither is needed. 409 <c>document_check_required</c> also while
-    /// the face or the MRZ of such a document is still missing, with no attempt spent. The whole request is at most <see cref="MaxSelfieRequestBytes"/> (15 MB,
-    /// the 5 MB of each of three pictures); over it the server answers 413.
+    /// the face or the MRZ of such a document is still missing, with no attempt spent. Send the frontal <c>selfie</c>, the requested <c>turnedSelfie</c> and
+    /// the <c>challengeToken</c> issued by <c>/selfie-challenge</c>. A missing, expired or consumed challenge returns 409 <c>selfie_challenge_required</c>.
+    /// </para>
+    /// <para>
+    /// With <see cref="FeatureFlags.CheckInIdentitySelfHosted"/> on (E73/F01/US01/T02, AC-NF192-4) this route is closed: 409 <c>presence_sequence_required</c> before anything is read
+    /// (409 <c>identity_already_closed</c> for a closed verification); the presence sequence of <c>/presence</c> takes its place.
     /// </para>
     /// </summary>
     [HttpPost("{token}/selfie")]
@@ -506,16 +577,28 @@ public class PublicGuestCheckInController(
         string token,
         [FromForm] IFormFile selfie,
         [FromForm] IFormFile? documentPhoto = null,
-        [FromForm] IFormFile? documentPhotoBack = null)
+        [FromForm] IFormFile? documentPhotoBack = null,
+        [FromForm] IFormFile? turnedSelfie = null,
+        [FromForm] string? challengeToken = null)
     {
         var session = await checkInService.GetSessionByTokenAsync(token);
         if (session is null)
             return NotFound();
 
+        if (await RefuseClosedIdentityAsync(session) is { } closed)
+            return closed;
+
+        if (SelfHostedIdentityOn())
+            return PresenceSequenceRequired();
+
         if (selfie == null || selfie.Length == 0)
             return this.ApiProblem(StatusCodes.Status400BadRequest, "selfie_required", "CheckInSelfieRequired");
 
-        if (!IsImage(selfie))
+        if (selfie.Length > CheckInDocumentLimits.MaxImageBytes || turnedSelfie?.Length > CheckInDocumentLimits.MaxImageBytes
+            || documentPhoto?.Length > CheckInDocumentLimits.MaxImageBytes || documentPhotoBack?.Length > CheckInDocumentLimits.MaxImageBytes)
+            return this.ApiProblem(StatusCodes.Status413PayloadTooLarge, "selfie_image_too_large", "CheckInSelfieImageTooLarge");
+
+        if (!IsImage(selfie) || (turnedSelfie is not null && (turnedSelfie.Length == 0 || !IsImage(turnedSelfie))))
             return this.ApiProblem(StatusCodes.Status400BadRequest, "selfie_type_unsupported", "CheckInSelfieTypeUnsupported");
 
         if (documentPhoto is not null && (documentPhoto.Length == 0 || !IsImage(documentPhoto)))
@@ -527,11 +610,12 @@ public class PublicGuestCheckInController(
         SelfieStepResult result;
         try
         {
-            // ADR-013-R1: in the request, not in a job. ADR-013-R2: in memory only, zeroed by the agent and the pipeline.
             await using var selfieStream = selfie.OpenReadStream();
             await using var documentStream = documentPhoto?.OpenReadStream();
             await using var documentBackStream = documentPhotoBack?.OpenReadStream();
-            result = await verificationFlow.SubmitSelfieAsync(session, selfieStream, documentStream, documentBackStream, HttpContext.RequestAborted);
+            await using var turnedStream = turnedSelfie?.OpenReadStream();
+            result = await verificationFlow.SubmitChallengedSelfieAsync(session, selfieStream, turnedStream, challengeToken,
+                documentStream, documentBackStream, HttpContext.RequestAborted);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -541,6 +625,8 @@ public class PublicGuestCheckInController(
 
         return result.Status switch
         {
+            SelfieStepStatus.ChallengeRequired =>
+                this.ApiProblem(StatusCodes.Status409Conflict, "selfie_challenge_required", "CheckInSelfieChallengeRequired"),
             SelfieStepStatus.ConsentRequired =>
                 this.ApiProblem(StatusCodes.Status409Conflict, BiometricConsentRequiredCode, "CheckInBiometricConsentRequired"),
             SelfieStepStatus.DocumentRequired =>
@@ -564,7 +650,8 @@ public class PublicGuestCheckInController(
     /// <summary>
     /// The guest asks for a person (E03/F04/US02/T04, GDPR art. 22, AC-NF51-11): at any step, also after a retry or a failed attempt. The
     /// operators who decide the verifications of the property are alerted at once; a photo of the document kept for the comparison is deleted.
-    /// 404 for an unknown, expired or completed link. Behind <see cref="FeatureFlags.CheckInIdentityVerification"/>, off by default.
+    /// 404 for an unknown, expired or completed link. Behind <see cref="FeatureFlags.CheckInIdentityVerification"/>, off by default. Always available, also once
+    /// a self-hosted verification is closed; on an opened one it records the switch to the assisted path (E70/F02/US01/T01).
     /// </summary>
     [HttpPost("{token}/request-operator")]
     [FeatureGate(FeatureFlags.CheckInIdentityVerification)]

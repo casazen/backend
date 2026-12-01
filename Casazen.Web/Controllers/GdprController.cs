@@ -1,5 +1,10 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Models;
+using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
+using Casazen.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.Orgs;
@@ -31,7 +36,51 @@ public class GdprController(
     IOrgActivityService orgActivity,
     ILogger<GdprController> logger) : ControllerBase
 {
-    /// <summary>Consents with their versions, retention per category and status of the guest's data.</summary>
+    [HttpGet("guests/{id:guid}/portal-requests")]
+    [FeatureGate(FeatureFlags.GuestPortal)]
+    [Authorize(Policy = CasazenPolicies.GuestManage)]
+    [PrivateAnswer]
+    public async Task<IActionResult> GetPortalRequests(Guid id, [FromServices] AppDbContext db, CancellationToken ct)
+    {
+        if (await ResolveGuestReachAsync(id) is not { } reach)
+            return NotFound();
+        if (!await IsAllowedAsync(reach.OrgId, GuestOperations.Manage))
+            return Forbid();
+
+        var requests = await OpenPortalRequests(db, reach.Scope, id).AsNoTracking()
+            .OrderBy(r => r.Deadline).Take(50)
+            .Select(r => new { r.Id, r.ActivityType, r.Deadline }).ToListAsync(ct);
+        return Ok(requests);
+    }
+
+    [HttpPost("guests/{id:guid}/portal-requests/{requestId:guid}/complete")]
+    [FeatureGate(FeatureFlags.GuestPortal)]
+    [Authorize(Policy = CasazenPolicies.GuestManage)]
+    [PrivateAnswer]
+    public async Task<IActionResult> CompletePortalRequest(Guid id, Guid requestId, [FromServices] AppDbContext db,
+        [FromServices] IInternalActivityService activities, CancellationToken ct)
+    {
+        if (await ResolveGuestReachAsync(id) is not { } reach)
+            return NotFound();
+        if (!await IsAllowedAsync(reach.OrgId, GuestOperations.Manage))
+            return Forbid();
+        if (!await OpenPortalRequests(db, reach.Scope, id).AnyAsync(r => r.Id == requestId, ct))
+            return NotFound();
+
+        await activities.CloseAsync(requestId, User.GetUserId()!, ct);
+        return NoContent();
+    }
+
+    private static IQueryable<InternalActivity> OpenPortalRequests(AppDbContext db, HostScope scope, Guid guestId)
+    {
+        var bookings = db.Bookings.InScope(scope).Where(b => b.OrgId == scope.OrgId && b.GuestId == guestId);
+        return db.InternalActivities.InScope(scope).Where(r => r.OrgId == scope.OrgId
+            && r.EntityType == InternalActivity.BookingEntityType && r.CompletedAt == null
+            && (r.ActivityType == nameof(ActivityType.GuestDataCopyRequested)
+                || r.ActivityType == nameof(ActivityType.GuestDataErasureRequested))
+            && bookings.Any(b => b.Id == r.EntityId));
+    }
+
     [HttpGet("guests/{id:guid}")]
     [Authorize(Policy = CasazenPolicies.GuestRead)]
     [ProducesResponseType(typeof(GuestPrivacySummary), StatusCodes.Status200OK)]
@@ -87,7 +136,6 @@ public class GdprController(
         return NoContent();
     }
 
-    /// <summary>Anonymization without deletion: 204, also when already anonymized; 409 while a stay is open.</summary>
     [HttpPost("guests/{id:guid}/anonymize")]
     [Authorize(Policy = CasazenPolicies.GuestManage)]
     public async Task<IActionResult> AnonymizeGuestData(Guid id)
@@ -102,11 +150,6 @@ public class GdprController(
         return NoContent();
     }
 
-    /// <summary>
-    /// Marketing consent (A5-14): the host can only withdraw it, on the guest's documented request (<c>note</c>).
-    /// <c>marketingConsent: true</c> answers 422 <c>gdpr_marketing_consent_host_grant_forbidden</c>; a withdrawal without
-    /// note 422 <c>gdpr_marketing_withdrawal_note_required</c>.
-    /// </summary>
     [HttpPut("guests/{id:guid}/consent")]
     [Authorize(Policy = CasazenPolicies.GuestManage)]
     public async Task<IActionResult> UpdateConsent(Guid id, [FromBody] UpdateConsentRequest request)
@@ -138,7 +181,6 @@ public class GdprController(
         if (orgId is null)
             return NotFound();
 
-        // No scope (a deactivated member, a member of another org) is no reach: never widened to the whole org.
         if (await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, cancellationToken) is not { } scope)
             return Forbid();
 
@@ -182,10 +224,6 @@ public class GdprController(
         return reach?.OrgId;
     }
 
-    /// <summary>
-    /// <see cref="ResolveGuestOrgAsync"/> with the reach it was decided on: the org and the scope of the caller, for the answers that
-    /// narrow their content by it (the messages of the export).
-    /// </summary>
     private async Task<(Guid OrgId, HostScope Scope)?> ResolveGuestReachAsync(Guid guestId)
     {
         var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(HttpContext.RequestAborted);
@@ -211,6 +249,4 @@ public class GdprController(
     }
 }
 
-/// <param name="MarketingConsent">Only <c>false</c> is accepted from the host (withdrawal).</param>
-/// <param name="Note">The guest's request to withdraw (date, channel): required; stored up to 500 characters.</param>
 public record UpdateConsentRequest(bool MarketingConsent, string? Note = null);

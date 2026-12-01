@@ -6,11 +6,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
 
-/// <summary>
-/// E03/F02/US02 (NF-52): the services of the alert stages and of the monthly summary are registered, each scoped, each with its implementation. Every line of this
-/// list is a change someone makes on purpose: the port that says who is told, the source of the tourist tax deadline day (which answers «not known» until the
-/// plan decides where the day comes from), the follow-up of a stage, and the two services.
-/// </summary>
 public class ComplianceAlertRegistrationTests
 {
     [Fact]
@@ -25,6 +20,8 @@ public class ComplianceAlertRegistrationTests
                      (typeof(IComplianceAlertRecipientResolver), typeof(ComplianceAlertRecipientResolver)),
                      (typeof(ITouristTaxDeadlineSource), typeof(NoTouristTaxDeadlineSource)),
                      (typeof(IComplianceAlertFollowUp), typeof(ComplianceAlertFollowUp)),
+                     (typeof(ITicinoNotificationService), typeof(TicinoNotificationService)),
+                     (typeof(ISwissNotificationService), typeof(SwissNotificationService)),
                      (typeof(IComplianceAlertService), typeof(ComplianceAlertService)),
                      (typeof(IStayAlertService), typeof(StayAlertService)),
                      (typeof(IComplianceMonthlySummaryService), typeof(ComplianceMonthlySummaryService)),

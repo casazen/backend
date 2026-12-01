@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Casazen.Core.Entities;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Integration.Postgres;
+using IdentityMigrationTests = Casazen.Tests.Integration.AddSelfHostedIdentityVerificationMigrationPostgresTests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -40,6 +41,10 @@ public class LegacyRowsSchemaTests
     private const string Sr07a = "AddPropertyWizardFields";
     private const string Db01 = "AddPublicSiteFontAndThemeIds";
     private const string Db11a = "AddPropertySiteProfile";
+    private const string E40 = "AddHostSurfaces";
+    private const string E70 = "AddSelfHostedIdentityVerification";
+    private const string E70SessionRows = nameof(IdentityMigrationTests) + ".Session";
+    private const string E70LogRows = nameof(IdentityMigrationTests) + ".Log";
     private const string Latest = "*";
 
     private static readonly Regex InsertShape = new(
@@ -65,14 +70,12 @@ public class LegacyRowsSchemaTests
         [nameof(LegacyOrgInvitationRows)] = LegacyOrgInvitationRows.Statement(new OrgInvitation()),
         [RentScheduleRows] = LegacyRentRows.ScheduleStatement(new Casazen.Core.Entities.RentSchedule()),
         [RentInstallmentRows] = LegacyRentRows.InstallmentStatement(new RentLedgerEntry()),
+        [E70SessionRows] = IdentityMigrationTests.LegacySessionStatement(Guid.Empty, Guid.Empty, Guid.Empty),
+        [E70LogRows] = IdentityMigrationTests.LegacyLogStatement(Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty),
     };
 
     private static IReadOnlyList<SchemaStep> Steps => LazySteps.Value;
 
-    /// <summary>
-    /// Every use of a helper in the PostgreSQL tests: the helper and the migration under test (the rows are written at the
-    /// schema right before it); <c>*</c> = a fully migrated database (the "old writer" check of the rental mode tests).
-    /// </summary>
     public static TheoryData<string, string> Uses => new()
     {
         { nameof(LegacyOrgRows), "AddStayGuestsAndAlloggiatiCodeTables" },
@@ -125,9 +128,15 @@ public class LegacyRowsSchemaTests
         { nameof(LegacyOrgRows), Db01 },
         { nameof(LegacyOrgRows), Db11a },
         { nameof(LegacyPropertyRows), Db11a },
+        { nameof(LegacyOrgRows), E40 },
+        { nameof(LegacyOrgRows), E70 },
+        { nameof(LegacyPropertyRows), E70 },
+        { nameof(LegacyGuestRows), E70 },
+        { nameof(LegacyBookingRows), E70 },
+        { E70SessionRows, E70 },
+        { E70LogRows, E70 },
     };
 
-    /// <summary>The first migration after which each helper is valid (see the summary of each helper).</summary>
     public static TheoryData<string, string> FirstValidAfter => new()
     {
         { nameof(LegacyPropertyRows), "AddOrgIdNullable" },
@@ -156,8 +165,6 @@ public class LegacyRowsSchemaTests
     [MemberData(nameof(FirstValidAfter))]
     public void Statement_AtTheStatedFirstMigration_IsValidAndTheOneBeforeIsNot(string helper, string first)
     {
-        // The summary of each helper states the point it applies from: valid right after it, refused right before it. A
-        // checker that cannot fail would prove nothing, this is also its sensitivity test.
         Assert.Empty(Problems(MigrationSchemaReplay.Step(Steps, first), Statements[helper]));
         Assert.NotEmpty(Problems(MigrationSchemaReplay.StepBefore(Steps, first), Statements[helper]));
     }
@@ -228,7 +235,6 @@ public class LegacyRowsSchemaTests
         Assert.True(differences.Count == 0, string.Join(Environment.NewLine, differences));
     }
 
-    /// <summary>What is wrong with an INSERT written at the schema of one migration point (empty = it fits).</summary>
     private static List<string> Problems(SchemaStep step, FormattableString statement)
     {
         var problems = new List<string>();
@@ -260,7 +266,6 @@ public class LegacyRowsSchemaTests
         return problems;
     }
 
-    /// <summary>Splits a VALUES list at the commas that are not inside parentheses, brackets or quotes.</summary>
     private static List<string> SplitTopLevel(string values)
     {
         var parts = new List<string>();

@@ -4,11 +4,6 @@ using Casazen.Core.Exceptions;
 
 namespace Casazen.Core.Services;
 
-/// <summary>
-/// What a template of the host can say about the conversation it is used in (E05/F02/US02/T02): each member is the value of one variable, or
-/// <c>null</c> when this conversation has none (a request with no booking has no dates, a property with no check-in time has no time). The dates are
-/// the Rome dates of the stay and the times are the ones on the clock of the property (<c>Property.CheckInFrom</c>, <c>CheckOutBy</c>).
-/// </summary>
 public sealed record MessageTemplateValues(
     string? GuestName,
     string? PropertyName,
@@ -17,14 +12,20 @@ public sealed record MessageTemplateValues(
     DateOnly? CheckOutDate,
     TimeOnly? CheckInTime,
     TimeOnly? CheckOutTime,
-    string? HostName);
+    string? HostName,
+    string? CheckInLink = null,
+    string? CheckInMethod = null,
+    string? AccessCode = null,
+    string? PropertyAddress = null,
+    string? ReviewLink = null);
 
 /// <summary>
 /// Replaces the variables of a template of the host with the values of a conversation (E05/F02/US02/T02, NF-63), pure: no database, no clock. A
-/// variable is <c>{{name}}</c> (spaces inside the braces are allowed, the case of the name is not); the names are the eight of <see cref="Variables"/>.
+/// variable is <c>{{name}}</c> (spaces inside the braces are allowed, the case of the name is not); the names are the thirteen of <see cref="Variables"/>: the eight of a conversation and, since
+/// the scheduled messages (E05/F07/US01), the check-in method, the check-in link, the access code, the address of the property and the review link.
 /// </summary>
 /// <remarks>
-/// <para><b>Never a literal variable in the text.</b> A name that is not one of the eight, or a brace that opens or closes nothing, is 422
+/// <para><b>Never a literal variable in the text.</b> A name that is not one of the thirteen, or a brace that opens or closes nothing, is 422
 /// <c>template_variable_unknown</c>; a variable the conversation has no value for is 422 <c>template_variable_missing</c> naming it. The text that comes
 /// out has no <c>{{</c> of the template left in it: the replacement is made in one pass, so a value that looks like a variable (a guest called
 /// <c>{{host_name}}</c>) is not replaced again.</para>
@@ -43,16 +44,22 @@ public static partial class MessageTemplateRenderer
     public const string CheckOutTimeVariable = "check_out_time";
     public const string HostNameVariable = "host_name";
 
-    /// <summary>The 422 of a name that is not one of the variables (or of a brace that opens or closes nothing).</summary>
+    public const string CheckInLinkVariable = "check_in_link";
+
+    public const string CheckInMethodVariable = "check_in_method";
+
+    public const string AccessCodeVariable = "access_code";
+
+    public const string PropertyAddressVariable = "property_address";
+
+    public const string ReviewLinkVariable = "review_link";
+
     public const string UnknownCode = "template_variable_unknown";
 
-    /// <summary>The 422 of a variable the conversation has no value for.</summary>
     public const string MissingCode = "template_variable_missing";
 
-    /// <summary>The longest fragment of a template that an error repeats back (the host wrote it, but a message must stay short).</summary>
     private const int FragmentMaxLength = 40;
 
-    /// <summary>The variables a template may use, in the order the screens list them.</summary>
     public static IReadOnlyList<string> Variables { get; } =
     [
         GuestNameVariable,
@@ -63,13 +70,13 @@ public static partial class MessageTemplateRenderer
         CheckInTimeVariable,
         CheckOutTimeVariable,
         HostNameVariable,
+        CheckInLinkVariable,
+        CheckInMethodVariable,
+        AccessCodeVariable,
+        PropertyAddressVariable,
+        ReviewLinkVariable,
     ];
 
-    /// <summary>
-    /// The variables a body uses, each once, in the order they first appear, lower case. 422 <see cref="UnknownCode"/> for a name that is not one of
-    /// <see cref="Variables"/> or a brace left alone: what a template is saved with is checked here, so a host learns of a typo when it writes the
-    /// template and not in front of a guest.
-    /// </summary>
     public static IReadOnlyList<string> VariablesOf(string body)
     {
         ArgumentNullException.ThrowIfNull(body);
@@ -89,8 +96,15 @@ public static partial class MessageTemplateRenderer
         return used;
     }
 
-    /// <summary>The text of <paramref name="body"/> with every variable replaced (see the remarks of the class for what is refused).</summary>
-    /// <param name="culture">The language of the template: how the dates are written.</param>
+    public static IReadOnlyList<string> MissingVariables(string body, MessageTemplateValues values, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        ArgumentNullException.ThrowIfNull(values);
+        ArgumentNullException.ThrowIfNull(culture);
+
+        return [.. VariablesOf(body).Where(name => string.IsNullOrWhiteSpace(ValueOf(name, values, culture)))];
+    }
+
     public static string Render(string body, MessageTemplateValues values, CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(body);
@@ -150,7 +164,6 @@ public static partial class MessageTemplateRenderer
         return GuestMessageRules.NormalizeText(text) ?? string.Empty;
     }
 
-    /// <summary>The value of a variable as it is written in the text; <c>null</c> when the conversation has none.</summary>
     private static string? ValueOf(string name, MessageTemplateValues values, CultureInfo culture) => name switch
     {
         GuestNameVariable => values.GuestName,
@@ -161,13 +174,16 @@ public static partial class MessageTemplateRenderer
         CheckInTimeVariable => Time(values.CheckInTime),
         CheckOutTimeVariable => Time(values.CheckOutTime),
         HostNameVariable => values.HostName,
+        CheckInLinkVariable => values.CheckInLink,
+        CheckInMethodVariable => values.CheckInMethod,
+        AccessCodeVariable => values.AccessCode,
+        PropertyAddressVariable => values.PropertyAddress,
+        ReviewLinkVariable => values.ReviewLink,
         _ => null,
     };
 
-    // A DateOnly takes only the specifiers of a date: the day, the month by name and the year.
     private static string? Date(DateOnly? date, CultureInfo culture) => date?.ToString("d MMMM yyyy", culture);
 
-    // A TimeOnly takes only the specifiers of a time.
     private static string? Time(TimeOnly? time) => time?.ToString("HH:mm", CultureInfo.InvariantCulture);
 
     private static string NameOf(Match match) => match.Groups["name"].Value.Trim().ToLowerInvariant();
@@ -188,22 +204,18 @@ public static partial class MessageTemplateRenderer
     private static DomainRuleException Missing(string name) =>
         new(MissingCode, "MessageTemplateVariableMissing", name);
 
-    /// <summary>The start of a fragment of the template, on one line, short enough to repeat in an error.</summary>
     private static string Shown(string fragment)
     {
         var line = string.Join(' ', fragment.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         return line.Length <= FragmentMaxLength ? line : line[..FragmentMaxLength];
     }
 
-    // {{ name }}: anything between the braces but a brace, so a name with a space or a sign is seen (and refused as unknown), not left in the text.
     [GeneratedRegex(@"\{\{(?<name>[^{}]*)\}\}", RegexOptions.CultureInvariant)]
     private static partial Regex Variable();
 
-    // Spaces or tabs before a punctuation mark, left where a variable was taken out («Ciao , grazie»).
     [GeneratedRegex(@"[ \t]+([,.;:!?])", RegexOptions.CultureInvariant)]
     private static partial Regex SpaceBeforePunctuation();
 
-    // Two or more spaces or tabs in a row on one line.
     [GeneratedRegex(@"[ \t]{2,}", RegexOptions.CultureInvariant)]
     private static partial Regex DoubleSpace();
 }

@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.OrgTeam;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -12,9 +13,16 @@ namespace Casazen.Infrastructure.Services;
 /// <remarks>
 /// The defaults live on the profile of the issuer of the organization (<see cref="OrgFiscalIssuerProfile.PortalAccountHolder"/>,
 /// <see cref="OrgFiscalIssuerProfile.RechargePortalCommissions"/>), the holders of the listings in <see cref="PropertyChannelAccountHolder"/>. The logs carry ids
-/// and counts only.
+/// and counts only. The waiver of the recharge (FIX/BE-V2-NO-RECHARGE), whether a save of the defaults or a bulk write of the holders starts it, is acknowledged in the activity
+/// log of the organization (<paramref name="activityLog"/>), in the save of the change: a line <see cref="OrgActivityType.OrgSettingsChanged"/> with the part
+/// <see cref="PortalAccountErrors.RechargeWaiverActivityPart"/>, whose actor and instant are who acknowledged it and when (the place the other settings of an organization
+/// record their changes; no column of its own).
 /// </remarks>
-public sealed class PortalAccountSettingsService(AppDbContext db, TimeProvider time, ILogger<PortalAccountSettingsService> logger) : IPortalAccountSettingsService
+public sealed class PortalAccountSettingsService(
+    AppDbContext db,
+    TimeProvider time,
+    ILogger<PortalAccountSettingsService> logger,
+    IActivityLog? activityLog = null) : IPortalAccountSettingsService
 {
     public async Task<PortalAccountSettings> GetAsync(Guid orgId, CancellationToken ct = default)
     {
@@ -36,9 +44,16 @@ public sealed class PortalAccountSettingsService(AppDbContext db, TimeProvider t
         }
 
         var profile = await db.OrgFiscalIssuerProfiles.OfOrganization(orgId).FirstOrDefaultAsync(ct);
+
+        // The waiver of the recharge (decision 1 of 20/11/2026): with the recharge off the commissions of the accounts the agency holds are its own cost and the owners are not
+        // charged them. The law gives the agency their reimbursement (art. 1720 c.c., art. 402 CO), so a save that starts the waiver (after it: the recharge off and an account of
+        // the agency, its default or the one of a listing; before it: not so) needs the explicit acknowledgement, checked before anything is written.
+        var startsWaiver = await StartsRechargeWaiverAsync(orgId, profile, command, ct);
+        if (startsWaiver && command.AcknowledgeRechargeWaiver != true)
+            throw new DomainRuleException(PortalAccountErrors.RechargeWaiverNotAcknowledged, "RechargeWaiverNotAcknowledged");
+
         if (profile is null)
         {
-            // An organization that never opened the wizard gets a draft profile: everything else stays empty until the wizard says it.
             profile = new OrgFiscalIssuerProfile { OrgId = orgId };
             db.OrgFiscalIssuerProfiles.Add(profile);
         }
@@ -49,12 +64,58 @@ public sealed class PortalAccountSettingsService(AppDbContext db, TimeProvider t
             profile.RechargePortalCommissions = recharge;
         profile.UpdatedAt = time.GetUtcNow().UtcDateTime;
         profile.UpdatedByUserId = userId;
+
+        if (startsWaiver)
+            RecordWaiver(orgId, userId);
+
         await db.SaveChangesAsync(ct);
 
+        if (startsWaiver)
+            logger.LogInformation("The recharge of the portal commissions of org {OrgId} was waived by {UserId}, acknowledged", orgId, userId);
         logger.LogInformation(
             "Portal account settings of org {OrgId} saved by {UserId}: holder {Holder}, recharge {Recharge}",
             orgId, userId, profile.PortalAccountHolder, profile.RechargePortalCommissions);
         return new PortalAccountSettings(profile.PortalAccountHolder, profile.RechargePortalCommissions);
+    }
+
+    private async Task<bool> StartsRechargeWaiverAsync(Guid orgId, OrgFiscalIssuerProfile? profile, PortalAccountSettingsCommand command, CancellationToken ct)
+    {
+        var holderBefore = profile?.PortalAccountHolder ?? PortalAccountHolders.Defaults.Default;
+        var rechargeBefore = profile?.RechargePortalCommissions ?? PortalAccountHolders.Defaults.RechargePortalCommissions;
+        var holderAfter = command.PortalAccountHolder ?? holderBefore;
+        var rechargeAfter = command.RechargePortalCommissions ?? rechargeBefore;
+        if (rechargeAfter)
+            return false;
+
+        var listingOfTheAgency = await db.PropertyChannelAccountHolders.AsNoTracking()
+            .AnyAsync(h => h.OrgId == orgId && h.Holder == PortalAccountHolder.Agency, ct);
+        return Waived(rechargeAfter, holderAfter, listingOfTheAgency) && !Waived(rechargeBefore, holderBefore, listingOfTheAgency);
+    }
+
+    private async Task<bool> StartsRechargeWaiverAsync(Guid orgId, IReadOnlyList<ChannelAccountHolderCommand> commands, CancellationToken ct)
+    {
+        var profile = await db.OrgFiscalIssuerProfiles.AsNoTracking().OfOrganization(orgId).FirstOrDefaultAsync(ct);
+        var recharge = profile?.RechargePortalCommissions ?? PortalAccountHolders.Defaults.RechargePortalCommissions;
+        var holder = profile?.PortalAccountHolder ?? PortalAccountHolders.Defaults.Default;
+        if (recharge || holder == PortalAccountHolder.Agency || !commands.Any(c => c.Holder == PortalAccountHolder.Agency))
+            return false;
+
+        var listingBefore = await db.PropertyChannelAccountHolders.AsNoTracking()
+            .AnyAsync(h => h.OrgId == orgId && h.Holder == PortalAccountHolder.Agency, ct);
+        return Waived(recharge, holder, listingOfTheAgency: true) && !Waived(recharge, holder, listingBefore);
+    }
+
+    private static bool Waived(bool recharge, PortalAccountHolder defaultHolder, bool listingOfTheAgency) =>
+        !recharge && (defaultHolder == PortalAccountHolder.Agency || listingOfTheAgency);
+
+    private void RecordWaiver(Guid orgId, string? userId)
+    {
+        activityLog?.Record(OrgActivity.Of(
+            orgId,
+            OrgActivityType.OrgSettingsChanged,
+            userId is { Length: > 0 and <= OrgActivityCatalog.MaxIdLength } ? userId : null,
+            orgId.ToString(),
+            (OrgActivityDetailKeys.Part, PortalAccountErrors.RechargeWaiverActivityPart)));
     }
 
     public async Task<IReadOnlyList<ChannelAccountHolderView>> ListAccountHoldersAsync(Guid orgId, CancellationToken ct = default)
@@ -83,9 +144,9 @@ public sealed class PortalAccountSettingsService(AppDbContext db, TimeProvider t
         Guid orgId,
         IReadOnlyList<ChannelAccountHolderCommand>? commands,
         string? userId,
+        bool acknowledgeRechargeWaiver = false,
         CancellationToken ct = default)
     {
-        // An empty list is never «all the listings», and never «none» either: it is refused.
         if (commands is null || commands.Count == 0 || commands.Count > PortalAccountErrors.MaxAccountHolders)
             throw Invalid(null, "items");
 
@@ -103,7 +164,6 @@ public sealed class PortalAccountSettingsService(AppDbContext db, TimeProvider t
                 throw Invalid(i, "channel");
         }
 
-        // Every property named is one of the org (a property of another org, or one that does not exist, is refused with its index: nothing is written).
         var propertyIds = commands.Select(c => c.PropertyId).Distinct().ToList();
         var known = (await db.Properties.AsNoTracking()
                 .Where(p => p.OrgId == orgId && propertyIds.Contains(p.Id))
@@ -115,6 +175,10 @@ public sealed class PortalAccountSettingsService(AppDbContext db, TimeProvider t
             if (!known.Contains(commands[i].PropertyId))
                 throw Invalid(i, "propertyId");
         }
+
+        var startsWaiver = await StartsRechargeWaiverAsync(orgId, commands, ct);
+        if (startsWaiver && !acknowledgeRechargeWaiver)
+            throw new DomainRuleException(PortalAccountErrors.RechargeWaiverNotAcknowledged, "RechargeWaiverNotAcknowledged");
 
         var rows = await db.PropertyChannelAccountHolders
             .Where(h => h.OrgId == orgId && propertyIds.Contains(h.PropertyId))
@@ -158,16 +222,20 @@ public sealed class PortalAccountSettingsService(AppDbContext db, TimeProvider t
             }
         }
 
+        if (startsWaiver)
+            RecordWaiver(orgId, userId);
+
         try
         {
             await db.SaveChangesAsync(ct);
         }
         catch (DbUpdateException ex) when (OrgTeamAccess.IsUniqueViolation(ex, PropertyChannelAccountHolder.PropertyChannelIndexName))
         {
-            // Another save of the same listing and portal came first: nothing of this one is written, the caller reads the list again.
             throw new DomainConflictException(PortalAccountErrors.AccountHoldersConflict, "ChannelAccountHoldersConflict");
         }
 
+        if (startsWaiver)
+            logger.LogInformation("The recharge of the portal commissions of org {OrgId} was waived by {UserId} with the holders of the listings, acknowledged", orgId, userId);
         logger.LogInformation(
             "Channel account holders of org {OrgId} saved by {UserId}: {Written} written, {Removed} back to the default",
             orgId, userId, written, removed);

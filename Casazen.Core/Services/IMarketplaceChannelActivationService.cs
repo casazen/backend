@@ -23,12 +23,6 @@ namespace Casazen.Core.Services;
 /// </remarks>
 public interface IMarketplaceChannelActivationService
 {
-    /// <summary>
-    /// What the portal asks of the person (from its flags in the portal cache) and the link state of the property. A property that is not linked is
-    /// answered as such, not refused: the wizard leads to the connect wizard first. The plan carries no address of the channel manager's panel.
-    /// </summary>
-    /// <exception cref="Casazen.Core.Exceptions.NotFoundException"><c>marketplace_portal_unknown</c>, <c>marketplace_property_not_found</c>.</exception>
-    /// <exception cref="Casazen.Core.Exceptions.DomainConflictException"><c>marketplace_octorate_not_connected</c>.</exception>
     Task<MarketplaceActivationPlan> GetPlanAsync(
         Guid orgId,
         HostScope scope,
@@ -53,30 +47,12 @@ public interface IMarketplaceChannelActivationService
         MarketplaceActivationStart request,
         CancellationToken ct = default);
 
-    /// <summary>
-    /// Reads the connection from the channel manager and answers the status, whether the access on the panel is done (so the wizard continues after the
-    /// person came back), the last sync and the last error code. Changes nothing.
-    /// </summary>
     Task<MarketplaceActivationState> GetStateAsync(Guid orgId, HostScope scope, Guid activationId, CancellationToken ct = default);
 
-    /// <summary>
-    /// Imports the rooms, the reservations and the calendar of the channel into the channel manager (the imports are asynchronous there) and answers
-    /// the state. A channel that needs the access on the panel is not asked before the person gave it. Each of the three is called only when its D6 flag
-    /// is on for the channel: the verified ones run in order and the import stops at the first that is not.
-    /// </summary>
-    /// <exception cref="Casazen.Core.Exceptions.DomainConflictException">
-    /// <c>d6_operation_unverified</c>, <c>marketplace_panel_access_pending</c>, <c>marketplace_connection_missing</c> (the connection is no longer on the
-    /// channel manager: the activation was freed and a new start makes a connection).
-    /// </exception>
     Task<MarketplaceActivationState> ImportAsync(Guid orgId, HostScope scope, Guid activationId, CancellationToken ct = default);
 
-    /// <summary>The rooms of the channel and the products of the listing, with the proposals of CasaZen (the same normalised name, else none).</summary>
     Task<MarketplaceActivationMapping> GetMappingAsync(Guid orgId, HostScope scope, Guid activationId, CancellationToken ct = default);
 
-    /// <summary>
-    /// Saves the mapping the person chose and completes it on the channel manager. An empty choice is a 422, never «all»; a room that is not the
-    /// channel's, or a product that is not the listing's, is a 422.
-    /// </summary>
     Task<MarketplaceActivationState> SaveMappingAsync(
         Guid orgId,
         HostScope scope,
@@ -84,13 +60,5 @@ public interface IMarketplaceChannelActivationService
         IReadOnlyList<MarketplaceRoomChoice> choices,
         CancellationToken ct = default);
 
-    /// <summary>
-    /// Marks the connection connected, verifies it and, once it works, switches the calendar and reservation pulls on. Active only when the channel
-    /// manager shows the connection working; otherwise To fix with the error code. Needs at least one room mapped (D6), and the D6 flag of «mark
-    /// connected» for the channel, which also covers the switching on of the pulls.
-    /// </summary>
-    /// <exception cref="Casazen.Core.Exceptions.DomainConflictException">
-    /// <c>d6_operation_unverified</c>, <c>marketplace_panel_access_pending</c>, <c>marketplace_connection_missing</c>.
-    /// </exception>
     Task<MarketplaceActivationState> ActivateAsync(Guid orgId, HostScope scope, Guid activationId, CancellationToken ct = default);
 }

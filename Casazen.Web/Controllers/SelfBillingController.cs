@@ -12,15 +12,16 @@ namespace Casazen.Web.Controllers;
 
 /// <summary>
 /// The self-billed invoices (TD17) of the commissions that foreign portals charge an Italian account holder (E17/F01/US03/T01, NF-116): the list and the detail of the month
-/// (the drafts and the issued ones), the drafts of a month made from the owner ledger, the issue of a draft and the discard of a draft. Every action needs
-/// <c>agency.invoice.manage</c> (create and issue invoices, agency plan) and <c>Features:FiscalDocumentIssuance</c> (404 while it is off). The PDF and the XML of a TD17 are the ones of
-/// every fiscal document (<c>GET api/fiscal/documents/{id}/pdf</c> and <c>/xml</c>, a document without a booking: the whole org only); once issued its state towards the SDI is
-/// <c>to_send</c> like every Italian electronic invoice, and the SDI port sends it.
+/// (the drafts and the issued ones, the originals a correction replaced and the replacements closed as «non più dovuta»), the drafts of a month made from the owner ledger, the issue of a draft, the discard of a
+/// draft, the correction of a TD17 the SDI rejected and the closing of its replacement when the month no longer supports it. Every action needs <c>agency.invoice.manage</c> (create and issue invoices, agency plan)
+/// and <c>Features:FiscalDocumentIssuance</c> (404 while it is off). The PDF
+/// and the XML of a TD17 are the ones of every fiscal document (<c>GET api/fiscal/documents/{id}/pdf</c> and <c>/xml</c>, a document without a booking: the whole org only); once issued its
+/// state towards the SDI is <c>to_send</c> like every Italian electronic invoice, and the SDI port sends it.
 /// </summary>
 /// <remarks>
 /// A TD17 spans the properties of a holder, like the owner accounting it comes from: a caller restricted to some properties is refused (403) even with the permission, on every
 /// action, reads included. A document of another org, and any document that is not a TD17, is 404. The endpoints of the guest documents (<c>api/fiscal/documents</c>) refuse to
-/// change a TD17 (422 <c>document_self_billing</c>).
+/// change a TD17 (422 <c>document_self_billing</c>, and <c>self_billing_not_correctable</c> for <c>POST …/sdi/correct</c>: the correction of a TD17 is <c>POST {id}/correct</c> here).
 /// </remarks>
 [ApiController]
 [Route("api/fiscal/self-billing")]
@@ -28,6 +29,7 @@ namespace Casazen.Web.Controllers;
 [FeatureGate(FeatureFlags.FiscalDocumentIssuance)]
 public class SelfBillingController(
     ISelfBillingService selfBilling,
+    IFiscalDocumentCorrectionService corrections,
     IOrgContextResolver orgContextResolver,
     IHostScopeResolver hostScopeResolver) : ControllerBase
 {
@@ -56,7 +58,6 @@ public class SelfBillingController(
         return Ok(rows.Select(SelfBillingListItemDto.From).ToList());
     }
 
-    /// <summary>One TD17 with its lines (one for each property). 404 <c>fiscal_document_not_found</c> for a document of another org or one that is not a TD17.</summary>
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(SelfBillingDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -69,12 +70,6 @@ public class SelfBillingController(
         return Ok(SelfBillingDto.From(await selfBilling.GetAsync(orgId, id, HttpContext.RequestAborted)));
     }
 
-    /// <summary>
-    /// The drafts of a month (<c>{ period: "yyyy-MM" }</c>) for every holder and portal that needs a TD17: made, or made again, with the counts, one row for each TD17 (with the
-    /// part of its amount that is an estimate), the holders that need one and cannot get one yet (<c>failed</c>) and the commissions that are not self-billed (<c>notDue</c>) with the
-    /// reason, and <c>ledgerPosted</c> (false: the owner ledger of the month has no line yet, post the month first). 422 <c>self_billing_period_invalid</c>,
-    /// <c>self_billing_period_not_ended</c> (the month is not over), <c>self_billing_not_configured</c>.
-    /// </summary>
     [HttpPost("drafts")]
     [ProducesResponseType(typeof(SelfBillingGenerationDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -116,10 +111,6 @@ public class SelfBillingController(
         return Ok(SelfBillingDto.From(issued));
     }
 
-    /// <summary>
-    /// The draft of a TD17 discarded (no number is consumed): its holder, portal and month are free for a new draft. 404 for a document of another org or one that is not a TD17;
-    /// 422 <c>document_not_draft</c>.
-    /// </summary>
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -134,15 +125,57 @@ public class SelfBillingController(
         return NoContent();
     }
 
-    /// <summary>The caller's org, only when its reach is the whole org.</summary>
-    private async Task<Guid?> OrgAsync()
+    /// <summary>
+    /// Starts the correction of a TD17 the SDI rejected («Correggi e rimanda», FIX/BE-TD17-CORRECTION): for the tax office it was never issued, so it is replaced by a draft that holds its series
+    /// and its number, and the rejected one keeps its number for the history, gives it up and becomes <c>Discarded</c>. Answers <c>201</c> with the replacement draft, the detail of
+    /// <c>GET {id}</c> (its <c>invoice.replacesDocumentId</c> names the rejected TD17); a second call answers the same draft. Nothing is issued and nothing is sent to the SDI: the host fixes what the
+    /// SDI refused (the issuer profile, the data of the portal; the reason is on <c>GET api/fiscal/documents/{id}/sdi</c>), makes the drafts of the month again (<c>POST drafts</c>) when the file
+    /// needs it, and issues the draft with <c>POST {id}/issue</c>, which uses the number it holds and leaves it <c>to_send</c>; it is sent as any other (<c>POST api/fiscal/documents/{id}/sdi/submit</c>).
+    /// Behind <c>Features:SdiSubmission</c> too (404 while it is off), like the correction of an invoice to a guest. 404 <c>fiscal_document_not_found</c> (another org, not a TD17); 422
+    /// <c>self_billing_not_correctable</c> (not issued and rejected by the SDI, or an issued credit note); 403 without the whole org.
+    /// </summary>
+    [HttpPost("{id:guid}/correct")]
+    [FeatureGate(FeatureFlags.SdiSubmission)]
+    [ProducesResponseType(typeof(SelfBillingDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<SelfBillingDto>> Correct(Guid id)
     {
-        var ct = HttpContext.RequestAborted;
-        var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(ct);
-        if (orgId is null)
-            return null;
+        if (await OrgAsync() is not { } orgId)
+            return Forbid();
 
-        var scope = await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, ct);
-        return scope is { IsOrgWide: true } ? orgId : null;
+        var ct = HttpContext.RequestAborted;
+        var replacement = await corrections.StartSelfBillingCorrectionAsync(orgId, id, User.GetUserId(), ct);
+        var detail = await selfBilling.GetAsync(orgId, replacement.Id, ct);
+        return CreatedAtAction(nameof(Get), new { id = replacement.Id }, SelfBillingDto.From(detail));
     }
+
+    /// <summary>
+    /// The exit of the replacement draft of a rejected TD17 that the month no longer supports («Chiusa, non più dovuta», FIX/BE-TD17-JOB-EXIT): <c>{ reason, note? }</c>, <c>reason</c> one of
+    /// <c>portal_credit_note</c>, <c>holder_no_longer_subject</c> or <c>duplicate_or_error</c> (mandatory), <c>note</c> a short free text. The draft becomes <c>Discarded</c> with the reason, the caller and the day
+    /// recorded and <b>keeps its number</b>: it stays reserved, is never given to another document and is listed in the register of the unused numbers of the accountant package. The rejected original stays as
+    /// history (an internal outcome of CasaZen, never «scarto confermato»). Only for a draft that replaces a rejected TD17 and that the system reports as kept (<c>keptReason</c> of the list and the detail); the
+    /// generic discard (<c>DELETE {id}</c>) stays refused for it. Answers <c>200</c> with the detail of the closed draft (<c>invoice.closedReason</c>, <c>closedAt</c>, <c>closedBy</c>, <c>closedNote</c>); the same
+    /// call again with the same reason answers the same closed draft. Behind <c>Features:SdiSubmission</c> too (404 while it is off), like the correction that makes such a draft. 404
+    /// <c>fiscal_document_not_found</c> (another org, not a TD17); 422 <c>close_reason_required</c>, <c>close_note_too_long</c>, <c>self_billing_already_closed</c> (already closed with another reason), <c>self_billing_not_closable</c> (not the replacement of a rejected TD17, one the month
+    /// still supports); 403 without the whole org.
+    /// </summary>
+    [HttpPost("{id:guid}/close-not-due")]
+    [FeatureGate(FeatureFlags.SdiSubmission)]
+    [ProducesResponseType(typeof(SelfBillingDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<SelfBillingDto>> CloseNotDue(Guid id, [FromBody] CloseSelfBillingNotDueRequest request)
+    {
+        if (await OrgAsync() is not { } orgId)
+            return Forbid();
+
+        var closed = await selfBilling.CloseNotDueAsync(orgId, id, request.Reason, request.Note, User.GetUserId(), HttpContext.RequestAborted);
+        return Ok(SelfBillingDto.From(closed));
+    }
+
+    private Task<Guid?> OrgAsync() =>
+        HostCallerResolver.OrgWideAsync(User, orgContextResolver, hostScopeResolver, HttpContext.RequestAborted);
 }

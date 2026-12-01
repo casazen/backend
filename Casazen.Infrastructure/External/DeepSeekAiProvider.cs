@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -10,20 +11,18 @@ using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.External;
 
-/// <summary>
-/// DeepSeek chat completions. No cache of its own (A8-25): a caller that may reuse an answer asks
-/// <see cref="IAiResponseCache"/> first, which is bounded and expires; <c>cacheKey</c> is only the label of the request.
-/// </summary>
 public class DeepSeekAiProvider(
     IHttpClientFactory httpClientFactory,
     IOptions<AiOptions> options,
     ILogger<DeepSeekAiProvider> logger) : IAiProvider
 {
-    /// <summary>
-    /// HTTP client of the calls made with an <see cref="AiRequest"/>: a model that reads photos and writes a long text takes longer than the
-    /// 30 seconds of the client of the text calls (<c>AiProviderRegistration</c>).
-    /// </summary>
     public const string LongCallHttpClientName = "AiLongCall";
+
+    public const string DroppedFieldsHeader = "x-aihub-dropped-params";
+
+    private static readonly ConcurrentDictionary<string, int> ReasoningOffLevels = new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly ConcurrentDictionary<string, byte> DroppedFieldsReported = new(StringComparer.OrdinalIgnoreCase);
 
     public Task<AiGenerationResult> GenerateAsync(
         string prompt,
@@ -32,7 +31,6 @@ public class DeepSeekAiProvider(
         CancellationToken cancellationToken = default) =>
         GenerateAsync(prompt, tier, cacheKey, options.Value, cancellationToken);
 
-    /// <summary>Same call, with the settings in effect (server configuration or the admin override).</summary>
     public async Task<AiGenerationResult> GenerateAsync(
         string prompt,
         AiModelTier tier,
@@ -46,30 +44,21 @@ public class DeepSeekAiProvider(
             return new AiGenerationResult(string.Empty, 0, 0, tier, FromCache: false, ProviderConfigured: false);
         }
 
-        // FD-21 (PO 2026-10-08): scrub PII from every prompt before it leaves CasaZen.
         prompt = PiiScrubber.Scrub(prompt);
 
         if (config.UsesAnthropicMessages())
             return await GenerateAnthropicAsync(prompt, tier, config, cancellationToken);
 
-        var baseUrl = config.OpenAiBaseUrl.TrimEnd('/');
-        var payload = new
+        var payload = new Dictionary<string, object?>
         {
-            model = config.Model,
-            messages = new[] { new { role = "user", content = prompt } },
-            max_tokens = config.MaxCompletionTokens,
-            temperature = 0.2,
+            ["model"] = config.Model,
+            ["messages"] = new[] { new { role = "user", content = prompt } },
+            ["max_tokens"] = config.MaxCompletionTokens,
+            ["temperature"] = 0.2,
         };
 
         var client = httpClientFactory.CreateClient("DeepSeek");
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/chat/completions");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey);
-        request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-
-        using var response = await client.SendAsync(request, cancellationToken);
-        response.EnsureSuccessStatusCode();
-
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        var json = await PostChatAsync(client, config, payload, walkLevels: true, cancellationToken);
         var content = ExtractCompletionContent(json);
         var (promptTokens, completionTokens) = ExtractUsage(json);
         return new AiGenerationResult(content, promptTokens, completionTokens, tier, false);
@@ -131,7 +120,6 @@ public class DeepSeekAiProvider(
             return new AiGenerationResult(string.Empty, 0, 0, tier, FromCache: false, ProviderConfigured: false);
         }
 
-        // FD-21 (PO 2026-10-08): scrub PII from every prompt before it leaves CasaZen.
         var scrubbed = request with
         {
             Prompt = PiiScrubber.Scrub(request.Prompt),
@@ -242,26 +230,98 @@ public class DeepSeekAiProvider(
             ["max_tokens"] = maxTokens,
             ["temperature"] = request.Temperature ?? 0.2,
         };
-        if (request.DisableThinking
-            && string.Equals(config.Provider, AiOptions.DeepSeekProvider, StringComparison.OrdinalIgnoreCase)
-            && (config.Model.StartsWith("deepseek-v4-", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(config.Model, "deepseek-flash", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(config.Model, "deepseek-pro", StringComparison.OrdinalIgnoreCase)))
+
+        var json = await PostChatAsync(client, config, payload, walkLevels: images.Count == 0, cancellationToken);
+
+        var (promptTokens, completionTokens) = ExtractUsage(json);
+        var content = ExtractCompletionContent(json);
+        if (string.IsNullOrWhiteSpace(content) && string.Equals(ExtractFinishReason(json), "length", StringComparison.OrdinalIgnoreCase))
         {
-            payload["thinking"] = new { type = "disabled" };
+            logger.LogWarning(
+                "AI provider {Provider} answered nothing: model {Model} used its whole completion limit of {MaxTokens} tokens ({CompletionTokens} reported) before the answer, although the request asked for no reasoning ({Switches})",
+                config.Provider, config.Model, maxTokens, completionTokens, ReasoningOff.Describe(ReasoningOff.LevelsFor(config)[ReasoningLevel(config)]));
         }
 
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"{config.OpenAiBaseUrl.TrimEnd('/')}/chat/completions");
+        return new AiGenerationResult(content, promptTokens, completionTokens, tier, FromCache: false, ImagesRead: images.Count);
+    }
+
+    private async Task<string> PostChatAsync(
+        HttpClient client,
+        AiOptions config,
+        Dictionary<string, object?> payload,
+        bool walkLevels,
+        CancellationToken cancellationToken)
+    {
+        var url = $"{config.OpenAiBaseUrl.TrimEnd('/')}/chat/completions";
+        var levels = ReasoningOff.LevelsFor(config);
+        var start = ReasoningLevel(config);
+
+        for (var level = start; ; level++)
+        {
+            var body = new Dictionary<string, object?>(payload);
+            ReasoningOff.Apply(body, levels[level]);
+            try
+            {
+                var json = await PostChatCompletionAsync(client, url, config, body, cancellationToken);
+                if (level > start)
+                {
+                    ReasoningOffLevels[ReasoningOff.EndpointKey(config)] = level;
+                    logger.LogWarning(
+                        "AI provider {Provider} refused the switches that turn the reasoning of model {Model} off ({Refused}): they are sent as {Switches} from now on",
+                        config.Provider, config.Model, ReasoningOff.Describe(levels[level - 1]), ReasoningOff.Describe(levels[level]));
+                }
+
+                return json;
+            }
+            catch (HttpRequestException ex) when (walkLevels && level < levels.Length - 1 && ex.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity)
+            {
+                continue;
+            }
+        }
+    }
+
+    private async Task<string> PostChatCompletionAsync(
+        HttpClient client,
+        string url,
+        AiOptions config,
+        Dictionary<string, object?> payload,
+        CancellationToken cancellationToken)
+    {
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, url);
         httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey);
         httpRequest.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
         using var response = await client.SendAsync(httpRequest, cancellationToken);
+        ReportDroppedFields(response, url, config);
         response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync(cancellationToken);
+    }
 
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
-        var (promptTokens, completionTokens) = ExtractUsage(json);
-        return new AiGenerationResult(
-            ExtractCompletionContent(json), promptTokens, completionTokens, tier, FromCache: false, ImagesRead: images.Count);
+    private void ReportDroppedFields(HttpResponseMessage response, string url, AiOptions config)
+    {
+        if (!response.Headers.TryGetValues(DroppedFieldsHeader, out var values))
+            return;
+
+        var dropped = string.Join(", ", values).Trim();
+        if (dropped.Length == 0 || !DroppedFieldsReported.TryAdd($"{url}|{config.Model}|{dropped}", 0))
+            return;
+
+        logger.LogWarning("The AI server dropped these fields of the request to model {Model}: {Fields}", config.Model, dropped);
+    }
+
+    private static int ReasoningLevel(AiOptions config) =>
+        Math.Min(ReasoningOffLevels.GetValueOrDefault(ReasoningOff.EndpointKey(config)), ReasoningOff.LevelsFor(config).Length - 1);
+
+    public static string? ExtractFinishReason(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.TryGetProperty("choices", out var choices)
+               && choices.ValueKind == JsonValueKind.Array
+               && choices.GetArrayLength() > 0
+               && choices[0].TryGetProperty("finish_reason", out var reason)
+               && reason.ValueKind == JsonValueKind.String
+            ? reason.GetString()
+            : null;
     }
 
     public static string ExtractCompletionContent(string json)
@@ -274,10 +334,6 @@ public class DeepSeekAiProvider(
         return message.TryGetProperty("content", out var contentEl) ? contentEl.GetString() ?? string.Empty : string.Empty;
     }
 
-    /// <summary>
-    /// <c>usage.prompt_tokens</c> / <c>usage.completion_tokens</c> of a chat completion (A8-07), <c>(0, 0)</c> when the
-    /// response has no usage block: the budget guard then estimates them.
-    /// </summary>
     public static (int PromptTokens, int CompletionTokens) ExtractUsage(string json)
     {
         using var doc = JsonDocument.Parse(json);

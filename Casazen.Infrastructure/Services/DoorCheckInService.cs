@@ -16,14 +16,19 @@ namespace Casazen.Infrastructure.Services;
 /// (<see cref="AlloggiatiStatusRules.ActiveBookingStatuses"/> without the stays already checked out, and no no-show mark), that arrive yesterday, today or tomorrow or are in
 /// progress (<see cref="DoorCheckInRules.IsAtTheDoor"/>, days of Europe/Rome), with the arrival date the guest typed and, as it typed, the booking code or the surname of the
 /// booker or of a guest who leaves a document. It is found only when <b>exactly one</b> stay matches: a surname that two stays share opens none.</para>
+/// <para><b>The link</b> is the open link of the stay, renewed in place (<see cref="IGuestCheckInService.ReissueLinkAsync"/>): a new token and a new expiry on the same session, so the old
+/// link dies but the consent, the document read, the language and the attempts of the face check already spent stay with the guest; a stay with no open link gets a new session.</para>
 /// <para><b>Privacy.</b> Nothing but the token leaves, and every way of not finding a stay is the same <see cref="DoorCheckInResult.NotFound"/>. The log says the property and the
-/// outcome, never a code, a surname or a date that was typed. The rate limit is the policy of the endpoint.</para>
+/// outcome, never a code, a surname or a date that was typed. The rate limits are the ones of the endpoint (per client IP); next to them the failed attempts of each door are counted
+/// for every client together (<see cref="IDoorCheckInFailureTracker"/>, <see cref="DoorCheckInRules.FailureLimit"/> within <see cref="DoorCheckInRules.FailureWindow"/>): a door that had them is
+/// closed to everybody, with the same <see cref="DoorCheckInResult.NotFound"/>, the right data included; the attempts that open never count.</para>
 /// </remarks>
 public sealed class DoorCheckInService(
     AppDbContext db,
     IGuestCheckInService checkIn,
     ILogger<DoorCheckInService> logger,
-    TimeProvider? timeProvider = null) : IDoorCheckInService
+    TimeProvider? timeProvider = null,
+    IDoorCheckInFailureTracker? failures = null) : IDoorCheckInService
 {
     /// <summary>Attempts to make or replace a token when another request wins at the same time (or, one in 2^192, makes the same token).</summary>
     private const int MaxAttempts = 3;
@@ -48,7 +53,6 @@ public sealed class DoorCheckInService(
             if (!string.IsNullOrEmpty(property.DoorToken))
                 return property.DoorToken;
 
-            // False: another request set the token first (or the property is gone): look again and answer what is stored.
             var token = PropertyDoorTokens.New();
             if (await SetFirstTokenAsync(orgId, propertyId, token, cancellationToken))
                 return token;
@@ -74,7 +78,6 @@ public sealed class DoorCheckInService(
             }
             catch (DbUpdateException) when (attempt < MaxAttempts)
             {
-                // One in 2^192: the same token as another property. Look again with a new one.
                 db.Entry(property).State = EntityState.Detached;
             }
         }
@@ -84,7 +87,6 @@ public sealed class DoorCheckInService(
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        // A made-up token never reaches the database; a date that was not typed is not a stay.
         if (!PropertyDoorTokens.IsWellFormed(doorToken) || input.ArrivalDate is not { } arrival)
             return DoorCheckInResult.NotFound;
 
@@ -110,11 +112,16 @@ public sealed class DoorCheckInService(
         if (property is null)
             return DoorCheckInResult.NotFound;
 
+        if (failures?.IsLocked(doorToken) == true)
+        {
+            logger.LogInformation("Door check-in of property {PropertyId}: the door is closed, too many failed attempts", property.Id);
+            return DoorCheckInResult.NotFound;
+        }
+
         var today = _clock.TodayInRomeAsDateOnly();
         var windowStart = RomeCalendar.StartOfDayUtc(today.AddDays(-1));
         var windowEnd = RomeCalendar.StartOfDayUtc(today.AddDays(2));
 
-        // Only the stays of the property the door token names, within a margin of the days the door serves (the exact days are decided below).
         var stays = await db.Bookings.AsNoTracking()
             .Where(b => b.PropertyId == property.Id
                 && DoorStatuses.Contains(b.Status)
@@ -144,32 +151,28 @@ public sealed class DoorCheckInService(
             .Take(2)
             .ToList();
 
-        // Not one stay, or more than one: the same answer, so the door never says which part of the data was wrong.
         if (matches.Count != 1)
         {
             logger.LogInformation("Door check-in of property {PropertyId}: no stay matched", property.Id);
+            RecordFailure(doorToken, property.Id);
             return DoorCheckInResult.NotFound;
         }
 
         var stay = matches[0];
 
-        // A check-in that is complete has no identity step left to reach: the link of a completed session would answer 404 anyway.
         var current = await checkIn.GetSessionForBookingAsync(stay.Id);
         if (current?.IsCompleted == true)
         {
             logger.LogInformation("Door check-in of property {PropertyId}: the stay has no check-in left to do", property.Id);
+            RecordFailure(doorToken, property.Id);
             return DoorCheckInResult.NotFound;
         }
 
-        var link = await checkIn.IssueLinkAsync(stay.Id, stay.OrgId);
+        var link = await checkIn.ReissueLinkAsync(stay.Id, stay.OrgId);
         logger.LogInformation("Door check-in of property {PropertyId}: a link was issued for booking {BookingId}", property.Id, stay.Id);
         return new DoorCheckInResult(link.Token);
     }
 
-    /// <summary>
-    /// Sets the first token of a property: true when this call did, false when the property already has one (another request was faster) or is gone. A relational
-    /// database does it with one conditional update; the in-memory database of the unit tests, which has none, with the tracked entity.
-    /// </summary>
     private async Task<bool> SetFirstTokenAsync(Guid orgId, Guid propertyId, string token, CancellationToken cancellationToken)
     {
         var now = UtcNow();
@@ -193,6 +196,16 @@ public sealed class DoorCheckInService(
         property.UpdatedAt = now;
         await db.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    private void RecordFailure(string doorToken, Guid propertyId)
+    {
+        if (failures?.RecordFailure(doorToken) == true)
+        {
+            logger.LogWarning(
+                "Door check-in of property {PropertyId}: {Limit} failed attempts, the door is closed until some of them are out of the window",
+                propertyId, DoorCheckInRules.FailureLimit);
+        }
     }
 
     private DateTime UtcNow() => _clock.GetUtcNow().UtcDateTime;

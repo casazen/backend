@@ -9,7 +9,6 @@ using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Services;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Web.BackgroundJobs;
@@ -42,7 +41,8 @@ public class GuestCheckInSendJob(
     IOptions<GuestCheckInOptions> options,
     ILogger<GuestCheckInSendJob> logger,
     TimeProvider? timeProvider = null,
-    ICheckInLinkDeliveryService? deliveries = null)
+    ICheckInLinkDeliveryService? deliveries = null,
+    IBookingFlowSettingsService? flowSettings = null)
 {
     private static readonly GuestCheckInSessionStatus[] OpenStatuses =
     [
@@ -67,15 +67,11 @@ public class GuestCheckInSendJob(
             return;
         }
 
-        // A5-27: a link past its validity is expired, so it neither blocks a new link nor shows as open to the host.
         await checkInService.ExpireStaleSessionsAsync();
 
         var now = _clock.GetUtcNow().UtcDateTime;
         var today = _clock.TodayInRome();
-        // Calendar window in Europe/Rome (QA-CLOCK): arrivals from today to today + SendWindowDays, whatever the hour
-        // of the run, as the guest page opens the check-in (GuestBookingLookupService). An instant bound would drop the
-        // last day of the window between 22:00 and 24:00 UTC, when Rome is already on the next day.
-        var windowEnd = today.AddDays(options.Value.SendWindowDays);
+        var windowEnd = today.AddDays(flowSettings is null ? options.Value.SendWindowDays : Math.Max(options.Value.SendWindowDays, MaxLinkDays));
 
         var bookings = await db.Bookings
             .AsNoTracking()
@@ -88,18 +84,39 @@ public class GuestCheckInSendJob(
                  b.CheckOutDate >= today))
             .ToListAsync();
 
+        var flows = await FlowsOfAsync(bookings);
+        bookings = bookings
+            .Where(b => b.Status == BookingStatus.CheckedIn
+                ? SendsLinks(flows, b.OrgId)
+                : SendsLinks(flows, b.OrgId) && b.CheckInDate <= today.AddDays(DaysBefore(flows, b.OrgId)))
+            .ToList();
+
         if (bookings.Count > 0)
             await SendLinksAsync(bookings, now);
 
         await RemindAsync(today, now);
     }
 
-    /// <summary>First stage: the link of the stays that have none usable.</summary>
+    private int MaxLinkDays => Math.Clamp(
+        options.Value.SessionLifetimeDays,
+        GuestCheckInOptions.MinSessionLifetimeDays,
+        GuestCheckInOptions.MaxSessionLifetimeDays);
+
+    private async Task<IReadOnlyDictionary<Guid, BookingFlowSettingsView>?> FlowsOfAsync(IReadOnlyCollection<Booking> bookings) =>
+        flowSettings is null || bookings.Count == 0
+            ? null
+            : await flowSettings.GetManyAsync(bookings.Select(b => b.OrgId).ToList());
+
+    private static bool SendsLinks(IReadOnlyDictionary<Guid, BookingFlowSettingsView>? flows, Guid orgId) =>
+        flows is null || !flows.TryGetValue(orgId, out var flow) || flow.SendsCheckInLink;
+
+    private int DaysBefore(IReadOnlyDictionary<Guid, BookingFlowSettingsView>? flows, Guid orgId) =>
+        flows is not null && flows.TryGetValue(orgId, out var flow) ? flow.CheckInLinkDaysBefore : options.Value.SendWindowDays;
+
     private async Task SendLinksAsync(List<Booking> bookings, DateTime now)
     {
         var bookingIds = bookings.Select(b => b.Id).ToList();
 
-        // A usable link (open and not expired) or a completed check-in: nothing to send.
         var coveredBookingIds = await db.GuestCheckInSessions
             .Where(s =>
                 bookingIds.Contains(s.BookingId) &&
@@ -109,7 +126,6 @@ public class GuestCheckInSendJob(
             .Distinct()
             .ToListAsync();
 
-        // Communication already sent (receipt) or declared sent by the host: no guest data to collect.
         var completedReportBookingIds = await db.AlloggiatiWebReports
             .Where(r =>
                 bookingIds.Contains(r.BookingId) &&
@@ -125,14 +141,11 @@ public class GuestCheckInSendJob(
         if (candidates.Count == 0)
             return;
 
-        // E03/F04/US02: a stay whose identity verification is with an operator (rejected by one, or a hand-off still open) gets no new link: a new
-        // session would start the verification again and could open the lock code against the decision of a person.
         var withOperator = await VerificationHandOff.BookingsWithOperatorAsync(db, candidates.Select(b => b.Id).ToList(), CancellationToken.None);
         candidates = candidates.Where(b => !withOperator.Contains(b.Id)).ToList();
         if (candidates.Count == 0)
             return;
 
-        // Guest data already complete (entered by the host, CO-09): the stay no longer needs the guest's link.
         var guestsByBooking = await stayGuests.GetForBookingsAsync(candidates);
 
         foreach (var booking in candidates)
@@ -192,12 +205,13 @@ public class GuestCheckInSendJob(
             .Include(b => b.Guest)
             .Where(b => b.Status == BookingStatus.Confirmed && b.CheckInDate >= today && b.CheckInDate <= windowEnd)
             .ToListAsync();
+        var flows = await FlowsOfAsync(bookings);
+        bookings = bookings.Where(b => SendsLinks(flows, b.OrgId)).ToList();
         if (bookings.Count == 0)
             return;
 
         var bookingIds = bookings.Select(b => b.Id).ToList();
 
-        // One reminder per stay, whatever the number of runs; none once the guest completed the check-in.
         var notToRemind = await db.GuestCheckInSessions
             .Where(s =>
                 bookingIds.Contains(s.BookingId) &&
@@ -206,7 +220,6 @@ public class GuestCheckInSendJob(
             .Distinct()
             .ToListAsync();
 
-        // The latest link of each stay: a reminder only after a link issued before today.
         var todayInRome = DateOnly.FromDateTime(today);
         var latestLinks = (await db.GuestCheckInSessions
                 .Where(s => bookingIds.Contains(s.BookingId))
@@ -217,7 +230,6 @@ public class GuestCheckInSendJob(
         notToRemind.AddRange(bookingIds.Where(id =>
             !latestLinks.TryGetValue(id, out var issuedAt) || RomeCalendar.DateInRome(issuedAt) >= todayInRome));
 
-        // The communication sent (receipt) or declared sent: no guest data to collect.
         var reported = await db.AlloggiatiWebReports
             .Where(r =>
                 bookingIds.Contains(r.BookingId) &&
@@ -231,8 +243,6 @@ public class GuestCheckInSendJob(
         if (candidates.Count == 0)
             return;
 
-        // E03/F04/US02: nor is a stay whose identity verification is with an operator reminded: the new link replaces the session that holds the
-        // consent, the attempts and the hand-off, and the guest would start the verification again.
         var withOperator = await VerificationHandOff.BookingsWithOperatorAsync(db, candidates.Select(b => b.Id).ToList(), CancellationToken.None);
         candidates = candidates.Where(b => !withOperator.Contains(b.Id)).ToList();
         if (candidates.Count == 0)
@@ -265,7 +275,6 @@ public class GuestCheckInSendJob(
 
             try
             {
-                // The language of the latest session where the guest chose one (a link the host issued later has none of its own).
                 var language = await db.GuestCheckInSessions
                     .Where(s => s.BookingId == booking.Id && s.Language != null)
                     .OrderByDescending(s => s.CreatedAt)
@@ -274,7 +283,6 @@ public class GuestCheckInSendJob(
 
                 var link = await checkInService.IssueLinkAsync(booking.Id, booking.OrgId);
 
-                // Marked before the email is queued: the email job reads the mark to write the reminder, and a second run finds it.
                 var session = await db.GuestCheckInSessions.SingleAsync(s => s.Id == link.SessionId);
                 session.Language = language;
                 session.ReminderSentAt = now;

@@ -19,18 +19,14 @@ namespace Casazen.Core.Services;
 /// </remarks>
 public interface ICheckInWizardService
 {
-    /// <summary>Everything the six steps show, with the step to open (<see cref="CheckInState.SuggestedStep"/>). Other tasks read it too.</summary>
     Task<CheckInState> GetStateAsync(Guid bookingId, CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Replaces the guests of the stay with the host as author (<see cref="IStayGuestService.ReplaceAsync"/>): the input is the whole truth, the
-    /// exemption codes of the tourist tax included. Invalid data gives the field errors and saves nothing.
-    /// </summary>
     Task<CheckInSaveResult> SaveGuestsAsync(
         Guid bookingId,
         IReadOnlyList<StayGuestInput> guests,
         string userId,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        string? vehiclePlate = null);
 
     /// <summary>
     /// Confirms the wizard: 422 <c>checkin_not_ready</c> with the blocking issues (extension <c>issues</c>) when any exists; otherwise confirms the
@@ -39,7 +35,6 @@ public interface ICheckInWizardService
     Task<CheckInConfirmation> ConfirmAsync(Guid bookingId, string userId, CancellationToken cancellationToken);
 }
 
-/// <summary>The steps of the wizard, in order.</summary>
 public static class CheckInWizardSteps
 {
     public const string Guests = "guests";
@@ -50,13 +45,10 @@ public static class CheckInWizardSteps
     public const string Result = "result";
 }
 
-/// <summary>The codes of the wizard.</summary>
 public static class CheckInWizardCodes
 {
-    /// <summary>The confirmation found blocking issues (422).</summary>
     public const string NotReady = "checkin_not_ready";
 
-    /// <summary>The extension of the 422 that lists the blocking issues.</summary>
     public const string IssuesExtension = "issues";
 }
 
@@ -64,7 +56,10 @@ public static class CheckInWizardCodes
 /// <param name="Booking">The booking: property, dates, nights, source, declared guests, status.</param>
 /// <param name="Attendance">Expected, arrived, departed, no-show or inactive.</param>
 /// <param name="Guests">The guests in record order; the booker shown before any guest is registered has <see cref="StayGuest.Id"/> empty.</param>
-/// <param name="RequiredGuestFields">The statistical fields the region requires, from the ISTAT region table (none when it says none or is not verified).</param>
+/// <param name="RequiredGuestFields">
+/// The guest fields the regime requires: the statistical fields the region requires, from the ISTAT region table (none when it says none or is not
+/// verified), and in canton Ticino the names of <see cref="TicinoCheckInFields.Required"/> (NF-132).
+/// </param>
 /// <param name="Issues">What the checks found.</param>
 /// <param name="Tax">The tourist tax of the stay; null when it cannot be worked out now.</param>
 /// <param name="Sender">Who sends the police communications of the property.</param>
@@ -72,6 +67,7 @@ public static class CheckInWizardCodes
 /// <param name="Alloggiati">The Alloggiati communication of the stay.</param>
 /// <param name="Capabilities">What the host can do now.</param>
 /// <param name="SuggestedStep">The first step with something to do (<see cref="CheckInWizardSteps"/>).</param>
+/// <param name="AskVehiclePlate">The plate of the car is asked for the stay (optional): the property is in canton Ticino (NF-132).</param>
 public sealed record CheckInState(
     CheckInBookingView Booking,
     StayAttendance Attendance,
@@ -83,9 +79,9 @@ public sealed record CheckInState(
     OctorateCheckInView Octorate,
     AlloggiatiStatusInfo Alloggiati,
     CheckInCapabilities Capabilities,
-    string SuggestedStep);
+    string SuggestedStep,
+    bool AskVehiclePlate = false);
 
-/// <summary>The booking of the wizard.</summary>
 public sealed record CheckInBookingView(
     Guid BookingId,
     Guid PropertyId,
@@ -96,7 +92,8 @@ public sealed record CheckInBookingView(
     BookingSource Source,
     int DeclaredGuests,
     BookingStatus Status,
-    DateTime? NoShowAt);
+    DateTime? NoShowAt,
+    string? VehiclePlate = null);
 
 /// <summary>What the host can do now.</summary>
 /// <param name="DocumentReading">The reading of a document photo is available (<c>Features:CheckInIdentityVerification</c>).</param>
@@ -105,7 +102,6 @@ public sealed record CheckInBookingView(
 /// <param name="OctorateTaxValues">The tourist tax values travel to Octorate with the guests (<c>Octorate:WriteCityTaxValues</c>, mirrored booking).</param>
 public sealed record CheckInCapabilities(bool DocumentReading, bool CanRegisterArrival, bool CanMarkNoShow, bool OctorateTaxValues);
 
-/// <summary>The outcome of <see cref="ICheckInWizardService.SaveGuestsAsync"/>: the field errors, or the new state.</summary>
 public sealed record CheckInSaveResult(IReadOnlyList<StayGuestFieldError> Errors, CheckInState? State)
 {
     public bool Success => Errors.Count == 0;
@@ -122,27 +118,18 @@ public sealed record CheckInConfirmation(
     CheckInAlloggiatiNext Alloggiati,
     CheckInState State);
 
-/// <summary>The tourist tax of the confirmation: <paramref name="Saved"/>, or the code of why not (<c>tax_not_calculable</c>, ...).</summary>
 public sealed record CheckInTaxOutcome(bool Saved, string? Reason);
 
-/// <summary>What happens next to the police communication of the stay.</summary>
 public enum CheckInAlloggiatiNextStep
 {
-    /// <summary>The channel manager is the sender: Octorate transmits the guests sent with <c>draft = false</c>.</summary>
     ChannelManagerSends = 0,
 
     /// <summary>The host sends it on the Alloggiati Web portal, with the guide (CasaZen does not send in this release).</summary>
     Manual = 1,
 
-    /// <summary>It was already sent (receipt or the host's declaration).</summary>
     AlreadySent = 2,
 
-    /// <summary>
-    /// There is no police communication: the property is outside Italy, or the stay owes none (a no-show, a request still waiting or a cancelled
-    /// booking: the guests never came).
-    /// </summary>
     NotApplicable = 3,
 }
 
-/// <summary>The police communication line of the confirmation.</summary>
 public sealed record CheckInAlloggiatiNext(CheckInAlloggiatiNextStep Step, ComplianceSenderType Sender);

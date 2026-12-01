@@ -10,59 +10,32 @@ namespace Casazen.Core.Entities.Enums;
 /// </summary>
 public enum OrgActivityType
 {
-    // ─── People (account) ────────────────────────────────────────────────────────────────────────────────
-
-    /// <summary>A person was invited. Subject: the invitation. Details: the role.</summary>
     MemberInvited = 1,
 
-    /// <summary>A pending invitation was withdrawn. Subject: the invitation. Details: the role.</summary>
     InvitationRevoked = 2,
 
-    /// <summary>The invited person accepted and became a member (the actor is that person). Subject: the invitation. Details: the role.</summary>
     InvitationAccepted = 3,
 
-    /// <summary>A member was given another role. Subject: the member. Details: the role before and after.</summary>
     MemberRoleChanged = 4,
 
-    /// <summary>A member was deactivated. Subject: the member. Details: its role.</summary>
     MemberDeactivated = 5,
 
-    /// <summary>A deactivated member got its access back. Subject: the member. Details: its role.</summary>
     MemberReactivated = 6,
 
-    /// <summary>A member was taken out of the org. Subject: the member. Details: its role.</summary>
     MemberRemoved = 7,
 
-    /// <summary>
-    /// The properties a member reaches were changed (AM-03: who gave what to whom). Subject: the member. Details: the scope
-    /// the member now has and how many properties were given and taken away.
-    /// </summary>
     MemberPropertyAccessChanged = 8,
 
-    /// <summary>
-    /// A member asked the administrators for access to an area or a page. The actor is the member; the note it wrote goes in
-    /// the email to the administrators and nowhere else. Subject: the org. Details: the area or page asked for.
-    /// </summary>
     AccessRequested = 9,
 
-    /// <summary>
-    /// The areas a member works in were changed (AM-02c). Subject: the member. Details: the areas before and after, and how many
-    /// properties lost their person in charge with it (only when some did).
-    /// </summary>
     MemberAreasChanged = 10,
 
-    // ─── Plan and organization (account) ─────────────────────────────────────────────────────────────────
-
-    /// <summary>The plan of the org changed. Subject: the org. Details: the tier before and after, and who or what changed it.</summary>
     PlanChanged = 20,
 
-    /// <summary>The name of the org was changed. Subject: the org. No details: the name itself is never recorded.</summary>
     OrgNameChanged = 21,
 
-    /// <summary>The public address (slug) of the org was changed. Subject: the org. No details: the slug itself is never recorded.</summary>
     OrgSlugChanged = 22,
 
-    /// <summary>Tier was assigned to the org (admin-only in phase 1, ADR-010-R7). Subject: the org. Details: to-tier.</summary>
     TierAssigned = 23,
 
     /// <summary>
@@ -70,25 +43,18 @@ public enum OrgActivityType
     /// language of the account. Subject: the org. No details: neither what changed nor the values are recorded. The contact email
     /// is not part of it (it has never had a line: the log would carry an address). It is the line of the other settings of the org
     /// too: the supplier backups, and, since E22/F01/US01/T03, the biometric settings (a change by an administrator of the org, and
-    /// the calibration of the thresholds that a platform administrator marks, whose actor is the staff user).
+    /// the calibration of the thresholds that a platform administrator marks, whose actor is the staff user). Since FIX/BE-V2-NO-RECHARGE
+    /// it records the acknowledged waiver of the recharge of the portal commissions too, the only line with a detail: the <c>part</c>
+    /// <c>portalCommissionRechargeWaiver</c> (the actor is who acknowledged it).
     /// </summary>
     OrgSettingsChanged = 24,
 
     // ─── Property mode (PM-02, written since AM-02c) ─────────────────────────────────────────────────────
 
-    /// <summary>
-    /// A change of the rental mode of a property was scheduled (AM-02c, written by <c>PropertyModeService</c>). Subject: the
-    /// property. Details: the mode before and after and the day it takes effect. The area is the one of the mode the property is in.
-    /// </summary>
     PropertyModeChangeScheduled = 40,
 
-    /// <summary>A scheduled change of mode was cancelled (AM-02c). Subject: the property. Details: the mode before and after. The area is the property's.</summary>
     PropertyModeChangeCancelled = 41,
 
-    /// <summary>
-    /// The mode of a property changed (AM-02c; the daily job: no actor). Subject: the property. Details: the mode before and
-    /// after. The area is the one of the mode the property is in now.
-    /// </summary>
     PropertyModeChanged = 42,
 
     /// <summary>
@@ -99,20 +65,11 @@ public enum OrgActivityType
     /// </summary>
     PropertyActivatedWithReminders = 43,
 
-    // ─── Trusted suppliers (reserved: the host's trusted suppliers) ──────────────────────────────────────
-
-    /// <summary><i>Reserved.</i> A supplier was added to the trusted ones of the org. Subject: the supplier.</summary>
     TrustedSupplierAdded = 60,
 
-    /// <summary><i>Reserved.</i> A supplier was removed from the trusted ones. Subject: the supplier.</summary>
     TrustedSupplierRemoved = 61,
 
-    // ─── ConcordatoFacile (account) ──────────────────────────────────────────────────────────────────────
-
-    /// <summary>An admin manually granted a ConcordatoFacile gift to an org. Subject: the org. No details.</summary>
     AdminGrantedConcordatoFacileGift = 70,
-
-    // ─── Police and ISTAT communications (short rent, E03/F01/US05/T02) ───────────────────────────────
 
     /// <summary>
     /// Who sends the police (Alloggiati Web) and ISTAT communications of a property changed (ADR-029-R4: the audit of the switch),
@@ -127,13 +84,7 @@ public enum OrgActivityType
     /// </summary>
     AlloggiatiDelegationGranted = 81,
 
-    /// <summary>
-    /// The org revoked the delegation: no new send, the receipts already acquired stay retrievable. Written by
-    /// <c>AlloggiatiDelegationService.RevokeAsync</c>. Subject: the org. No details.
-    /// </summary>
     AlloggiatiDelegationRevoked = 82,
-
-    // ─── Compliance handoff to the channel manager (E03/F05/US01/T01, CHK-15) ────────────────────────────
 
     /// <summary>
     /// A host started the guided check of an Alloggiati or ISTAT outcome in the connected area of Octorate (the «Cassetto Compliance»):
@@ -142,8 +93,6 @@ public enum OrgActivityType
     /// <c>Istat</c>), the opaque handoff id, and, when the request had them, the booking id and the period. The area is short-rent.
     /// </summary>
     OctorateComplianceHandoffStarted = 100,
-
-    // ─── «Do it for me» (account, E10/F01/US03/T01, NF-15) ─────────────────────────────────────────────
 
     /// <summary>
     /// A host asked CasaZen support to do a part, or a step of the Octorate panel, of the activation for it («Do it for me», UX-15, AC-NF15-1).
@@ -163,8 +112,6 @@ public enum OrgActivityType
     /// </summary>
     OnboardingAssistUpdated = 111,
 
-    // ─── Messages to the guests (hub of messages, E05/F02/US02/T01) ──────────────────────────────────────
-
     /// <summary>
     /// The contact of the guest of ONE booking was read from the channel manager to write to the guest (<c>POST /rest/v2/reservation/{acc}/{refer}/contactInfo</c>:
     /// Octorate releases the address only on request and records every read, so CasaZen records who asked as well). Written by
@@ -172,8 +119,6 @@ public enum OrgActivityType
     /// Details: the purpose (<c>message_to_guest</c>). The area is short-rent. Never the address, the phone number or a word of the message.
     /// </summary>
     ContactInfoRead = 120,
-
-    // ─── Owner onboarding of an agency (E10/F02/US02) ────────────────────────────────────────────────────
 
     /// <summary>
     /// An owner file was imported and changed something (owners created or completed, ownership periods written). Written by
@@ -190,8 +135,6 @@ public enum OrgActivityType
     /// </summary>
     OwnerInvitationChanged = 140,
 
-    // ─── Owner portal operations (E07/F07/US01, NF-111) ──────────────────────────────────────────────────
-
     /// <summary>
     /// Something of the owner portal operations of an agency changed (E07/F07/US01): an owner stay was requested, approved, rejected, withdrawn or
     /// cancelled, its block was acknowledged or refused by the channel manager or sent again; a rule of the owner stays was saved or removed; and,
@@ -201,4 +144,11 @@ public enum OrgActivityType
     /// text or an amount. One event for the whole feature: the catalog is closed (AM-D18).
     /// </summary>
     OwnerPortalChanged = 150,
+
+    /// <summary>
+    /// A reviewer opened one picture of the evidence kept for the review of a self-hosted identity verification (the crop of the portrait of the document or a frame
+    /// chosen by the server). Written by <c>IdentityReviewEvidenceStore.ReadAsync</c>, in its own save, BEFORE the picture is served: no line, no picture. Subject: the
+    /// booking. Details: the <c>part</c>, the kind of the picture (<c>documentPortrait</c> or <c>frame</c>). Never the picture, its address or a value of the guest.
+    /// </summary>
+    IdentityEvidenceViewed = 151,
 }

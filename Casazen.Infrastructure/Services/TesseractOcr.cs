@@ -6,43 +6,27 @@ using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Services;
 
-/// <summary>The text reader cannot run: the library or a language file is not there, or its SHA-256 is not the pinned one (ADR-013-R8).</summary>
 public sealed class DocumentReaderUnavailableException(string reasonCode) : InvalidOperationException("The document text reader is not available.")
 {
-    /// <summary>Why, as a code (<c>library_missing</c>, <c>hash_mismatch</c>, <c>file_missing</c>, ...).</summary>
     public string ReasonCode { get; } = reasonCode;
 }
 
-/// <summary>Reads the characters of one line of the machine readable zone of a document (OCR-B).</summary>
 public interface IMrzTextReader
 {
-    /// <summary>
-    /// The text of the strip, which holds a single line, or null when nothing was read. The strip is read from memory: no file. Throws
-    /// <see cref="DocumentReaderUnavailableException"/> when the reader cannot run at all.
-    /// </summary>
     Task<string?> ReadLineAsync(GrayBitmap strip, CancellationToken cancellationToken);
 }
 
-/// <summary>Reads the printed text of a whole document page (the visual zone).</summary>
 public interface IPageTextReader
 {
-    /// <summary>
-    /// The text of the page, or null when nothing was read. The page is read from memory: no file. Throws
-    /// <see cref="DocumentReaderUnavailableException"/> when the reader cannot run at all.
-    /// </summary>
     Task<string?> ReadPageAsync(GrayBitmap page, CancellationToken cancellationToken);
+
+    Task<string?> ReadLayoutAsync(GrayBitmap page, bool sparse, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
 }
 
-/// <summary>
-/// The C interface of Tesseract (<c>capi.h</c>), bound at run time to the library installed in the image (the package that already serves the
-/// energy certificate). Only the dozen calls the readers need. The picture goes in as raw pixels from memory: nothing is written to disk. The
-/// library is not loaded until a reader is used, and its absence is a code, not a crash.
-/// </summary>
 internal static class TesseractNative
 {
     private static readonly Lazy<Api?> Library = new(Load, LazyThreadSafetyMode.ExecutionAndPublication);
 
-    /// <summary>The bound library, or null when no Tesseract was found on this machine.</summary>
     public static Api? Get() => Library.Value;
 
     private static Api? Load()
@@ -69,7 +53,6 @@ internal static class TesseractNative
             }
             catch (EntryPointNotFoundException)
             {
-                // A library with that name that is not Tesseract: try the next name.
             }
         }
 
@@ -149,31 +132,33 @@ internal static class TesseractNative
 /// </summary>
 internal sealed class TesseractPool : IDisposable
 {
-    private const int PixelsPerInch = 300;
+    private const int DefaultPixelsPerInch = 300;
 
     private readonly TesseractNative.Api _api;
     private readonly string _dataPath;
     private readonly string _languages;
     private readonly int _pageSegMode;
+    private readonly int _pixelsPerInch;
     private readonly string? _whitelist;
     private readonly SemaphoreSlim _slots;
     private readonly ConcurrentBag<IntPtr> _idle = [];
     private readonly ConcurrentBag<IntPtr> _all = [];
 
-    public TesseractPool(TesseractNative.Api api, string dataPath, string languages, int pageSegMode, string? whitelist, int size)
+    public TesseractPool(TesseractNative.Api api, string dataPath, string languages, int pageSegMode, string? whitelist, int size,
+        int pixelsPerInch = DefaultPixelsPerInch)
     {
         _api = api;
         _dataPath = dataPath;
         _languages = languages;
         _pageSegMode = pageSegMode;
+        _pixelsPerInch = pixelsPerInch;
         _whitelist = whitelist;
         _slots = new SemaphoreSlim(size, size);
-        // The first engine is created now, so a language file the library cannot load is found before the first document.
         var first = CreateEngine();
         _idle.Add(first);
     }
 
-    public async Task<string?> ReadAsync(GrayBitmap image, CancellationToken cancellationToken)
+    public async Task<string?> ReadAsync(GrayBitmap image, CancellationToken cancellationToken, int? segmentation = null)
     {
         await _slots.WaitAsync(cancellationToken);
         var engine = IntPtr.Zero;
@@ -182,6 +167,7 @@ internal sealed class TesseractPool : IDisposable
             if (!_idle.TryTake(out engine))
                 engine = CreateEngine();
 
+            _api.SetPageSegMode(engine, segmentation ?? _pageSegMode);
             var handle = engine;
             return await Task.Run(() => Recognize(handle, image), CancellationToken.None);
         }
@@ -235,7 +221,7 @@ internal sealed class TesseractPool : IDisposable
         {
             Marshal.Copy(image.Pixels, 0, buffer, length);
             _api.SetImage(engine, buffer, image.Width, image.Height, 1, image.Width);
-            _api.SetSourceResolution(engine, PixelsPerInch);
+            _api.SetSourceResolution(engine, _pixelsPerInch);
             var text = _api.GetUtf8Text(engine);
             if (text == IntPtr.Zero)
                 return null;
@@ -259,10 +245,6 @@ internal sealed class TesseractPool : IDisposable
     }
 }
 
-/// <summary>
-/// Creates a <see cref="TesseractPool"/> once the language files are proved (ADR-013-R8) and keeps it; a failure is remembered for five minutes,
-/// so a document that arrives while the files are wrong costs one check, not one per request.
-/// </summary>
 internal sealed class LazyTesseractPool(
     Func<CancellationToken, Task<TesseractPool>> create,
     ILogger logger,
@@ -317,11 +299,6 @@ internal sealed class LazyTesseractPool(
     }
 }
 
-/// <summary>
-/// The OCR-B reader of the lines of the MRZ (E03/F04/US01/T02): Tesseract in process, one line at a time (page-segmentation mode 7), only the
-/// characters of the MRZ allowed. The language file is an external model file with a pinned SHA-256 (ADR-013-R8); without the library or with a
-/// file that is not the pinned one the reader is unavailable and the document goes to the guided manual entry.
-/// </summary>
 public sealed class TesseractMrzTextReader : IMrzTextReader, IDisposable
 {
     private const int PageSegmentationSingleLine = 7;
@@ -374,13 +351,10 @@ public sealed class TesseractMrzTextReader : IMrzTextReader, IDisposable
     public void Dispose() => _pool.Dispose();
 }
 
-/// <summary>
-/// The reader of the printed fields of a document (the visual zone): Tesseract in process with the Italian and English language files, whole
-/// page, from memory. The files are external model files with a pinned SHA-256 (ADR-013-R8), like the OCR-B file.
-/// </summary>
 public sealed class TesseractPageTextReader : IPageTextReader, IDisposable
 {
     private const int PageSegmentationAuto = 3;
+    private const int PhotoPixelsPerInch = 96;
 
     private readonly LazyTesseractPool _pool;
 
@@ -411,7 +385,7 @@ public sealed class TesseractPageTextReader : IPageTextReader, IDisposable
                     "+",
                     System.IO.Path.GetFileNameWithoutExtension(italian.Path),
                     System.IO.Path.GetFileNameWithoutExtension(english.Path));
-                return new TesseractPool(api, folder, languages, PageSegmentationAuto, null, settings.MaxConcurrency);
+                return new TesseractPool(api, folder, languages, PageSegmentationAuto, null, settings.MaxConcurrency, PhotoPixelsPerInch);
             },
             logger,
             "visual-zone");
@@ -421,6 +395,12 @@ public sealed class TesseractPageTextReader : IPageTextReader, IDisposable
     {
         var pool = await _pool.GetAsync(cancellationToken);
         return await pool.ReadAsync(page, cancellationToken);
+    }
+
+    public async Task<string?> ReadLayoutAsync(GrayBitmap page, bool sparse, CancellationToken cancellationToken)
+    {
+        var pool = await _pool.GetAsync(cancellationToken);
+        return await pool.ReadAsync(page, cancellationToken, sparse ? 11 : 6);
     }
 
     public void Dispose() => _pool.Dispose();

@@ -43,9 +43,9 @@ public sealed class MessageDraftApprovalAction(IMessageReplyService replies, ILo
         if (!MessageThreadKey.TryParse(item.ThreadKey, out var key))
             return ApprovalActionResult.Failed(MessageThreadKey.InvalidCode);
 
-        var edited = item.EditedContentText is not null;
-        var origin = edited ? MessageOrigin.Person : MessageOrigin.Assistant;
-        var ruleCode = !edited && !string.IsNullOrWhiteSpace(item.SituationCode) ? item.SituationCode : null;
+        var hostSelected = item.EditedContentText is not null || item.ContentVersion == ApprovalQueueRules.PortalLocalDraftVersion;
+        var origin = hostSelected ? MessageOrigin.Person : MessageOrigin.Assistant;
+        var ruleCode = !hostSelected && !string.IsNullOrWhiteSpace(item.SituationCode) ? item.SituationCode : null;
         var scope = new HostScope(item.OrgId);
 
         try
@@ -54,7 +54,6 @@ public sealed class MessageDraftApprovalAction(IMessageReplyService replies, ILo
             {
                 var result = await replies.ReplyAsync(scope, key, finalText, ApprovalQueueRules.SendKeyOf(item.Id, finalText, attempt), userId, origin, ruleCode, ct);
 
-                // The same key found a message of this item that the channel refused: it did not go out, and the next key sends it again.
                 if (result is { Replayed: true, State: OtaMessageDeliveryState.Error })
                     continue;
 
@@ -94,6 +93,5 @@ public sealed class MessageDraftApprovalAction(IMessageReplyService replies, ILo
         return ApprovalActionResult.Failed(ApprovalQueueRules.SendAttemptsExhaustedCode);
     }
 
-    /// <summary>A message needs no undoing when its draft is rejected: nothing was sent.</summary>
     public Task OnRejectedAsync(ApprovalQueueItem item, string reason, string userId, CancellationToken ct) => Task.CompletedTask;
 }

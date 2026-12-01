@@ -21,21 +21,8 @@ public static class FeatureFlags
     /// </summary>
     public const string OtaPartnerApi = "OtaPartnerApi";
 
-    /// <summary>
-    /// D11: AI supplier discovery (US-014, in freeze): <c>POST api/service-requests/match-supplier</c>, the external
-    /// web search and the LLM extraction of "nearby businesses" (<c>IAiSupplierDiscoveryService</c>) and the AI match
-    /// reason. Off: the endpoint answers 404 and no call reaches the AI provider. The manual service request
-    /// (<c>POST api/service-requests</c> with a chosen supplier) is not behind this flag.
-    /// </summary>
     public const string AiSupplierDiscovery = "AiSupplierDiscovery";
 
-    /// <summary>
-    /// D15 / LT-01: RLI filing through an external provider (Openapi DocuEngine, docs/integrations/rli-esign.md), off
-    /// until the legal opinion on the provider's filing professional and a real provider client exist. Off:
-    /// <c>POST api/leases/{id}/registration</c> answers 404, the <c>lease-registration-status-poll</c> job is not
-    /// registered and no call reaches the provider. The manual registration (the landlord files on the official
-    /// channel and records number, date and receipt) is not behind this flag and is the default path.
-    /// </summary>
     public const string RliProvider = "RliProvider";
 
     /// <summary>
@@ -103,12 +90,6 @@ public static class FeatureFlags
     /// </summary>
     public const string SeoSignupCta = "SeoSignupCta";
 
-    /// E01/F01/US01 (ADR-010): B2B agency tier features including property owner registry, owner portal access,
-    /// monthly statements, withholding tax management, wire transfers, invoicing, internal staff activities,
-    /// and trusted supplier management. Off (default): <c>agency.*</c> policies return 403 feature_requires_agency_tier,
-    /// agency endpoints return 404, and frontend B2B routes are hidden. Gates all features requiring
-    /// <c>Org.PlanTier == PlanTier.Agency</c>.
-    /// </summary>
     public const string AgencyTier = "AgencyTier";
 
     /// <summary>
@@ -122,15 +103,47 @@ public static class FeatureFlags
     public const string ConcordatoFacile = "ConcordatoFacile";
 
     /// <summary>
-    /// DEB-01 (2026-10-31): the reading of the identity document (MRZ, OCR, NF-10) and the selfie check (liveness, face match, NF-11,
-    /// ADR-013) of the guest's check-in page, <c>POST api/public/checkin/{token}/document</c> and <c>POST …/selfie</c>. <b>Off by
-    /// default</b>: the services behind them are placeholders (MRZ and OCR never read anything, the liveness is always true, the face
-    /// similarity is a fixed 0.75), so a public endpoint would hand out made-up results. Off, both answer 404 before anything of the
-    /// request is read, so no image reaches the application. The guest's data is entered by hand (<c>POST api/public/checkin/{token}</c>,
-    /// not behind this flag). Turn it on only once real models replace the placeholders and the assessment of the biometric data
-    /// (art. 9 GDPR) is done.
+    /// DEB-01 (2026-10-31), E03/F04, E22/F01: the identity step of the guest's check-in page: the legal texts and the biometric consent, the reading of the
+    /// identity document (MRZ, OCR, NF-10, <c>POST api/public/checkin/{token}/document</c>), the selfie check (liveness, face match, NF-11, ADR-013,
+    /// <c>…/selfie-challenge</c> and <c>…/selfie</c>) and the request for a person. <b>Off by default</b>. The models run in the web process (ONNX Runtime on the
+    /// CPU: YuNet, MiniFASNetV2, SFace, and the Tesseract data of the MRZ and of the printed fields); they are bundled with the application and pinned by SHA-256
+    /// (<c>Biometrics:*:Sha256</c>, <c>MrzOcr:*:Sha256</c>): a file that is missing or has another hash is not used and every verification goes to a person
+    /// (<c>docs/runbooks/biometric-models.md</c>). Off, those endpoints answer 404 before anything of the request is read, so no image reaches the application;
+    /// the guest's data is entered by hand (<c>POST api/public/checkin/{token}</c>, not behind this flag). Turn it on only once the thresholds are calibrated on
+    /// real data, the legal texts are approved and the assessment of the biometric data (art. 9 GDPR) is done. The self-hosted flow of E70-E74
+    /// (<see cref="CheckInIdentitySelfHosted"/>) works only together with it.
     /// </summary>
     public const string CheckInIdentityVerification = "CheckInIdentityVerification";
+
+    /// <summary>
+    /// E70-E74 (NF-188..NF-199, product decisions D1-D14 of 2026-11-27): the self-hosted identity verification of the check-in, <b>off by default</b>. On, and
+    /// only together with <see cref="CheckInIdentityVerification"/> (alone it does nothing), the identity step follows the self-hosted flow: the verification is
+    /// bound to one guest of the session, the document is checked against the registry of the formats (the Italian electronic identity card first), the prefill is
+    /// read locally by zones, the presence is proven by a challenge and a sequence of frames, and a versioned policy file decides; its decision is recorded as the
+    /// shadow decision and a person decides, unless the segment (property × format × channel) is qualified and <see cref="CheckInIdentityAutoApproval"/> is on.
+    /// Off, the identity step is the one of E03/F04 and E22/F01, unchanged. E70/F01/US01/T01 owns the flag: the other tasks of E70-E74 only read it. It needs no
+    /// variable to start (the section <c>IdentityVerification</c> has committed defaults). The frontend reads the key <c>checkInIdentitySelfHosted</c>.
+    /// </summary>
+    public const string CheckInIdentitySelfHosted = "CheckInIdentitySelfHosted";
+
+    public const string CheckInIdentityAutoApproval = "CheckInIdentityAutoApproval";
+
+    /// <summary>
+    /// E70-E74 (NF-195, D9, ADR-013-R20): the minimal evidence kept for the person who reviews a verification (the crop of the portrait of the document and at
+    /// most <c>IdentityVerification:Evidence:MaxFrames</c> frames chosen by the server), encrypted, with a short time to live
+    /// (<c>IdentityVerification:Evidence:RetentionHours</c>), never an embedding and never for a property in Ticino, <b>off by default</b>. Off, nothing is kept,
+    /// as today. It works only with <see cref="CheckInIdentitySelfHosted"/> and <see cref="CheckInIdentityVerification"/> on. E70/F01/US01/T01 owns the flag. It
+    /// needs no variable to start. The frontend reads the key <c>checkInIdentityReviewEvidence</c>.
+    /// </summary>
+    public const string CheckInIdentityReviewEvidence = "CheckInIdentityReviewEvidence";
+
+    /// <summary>
+    /// <b>On by default</b> (decision of 2026-11-28; every other flag is off): it only offers the guest the choice. The guest who chooses the automatic validation lets the AI
+    /// provider of the platform (<c>Ai:Provider</c>, the same key as every AI function) read the fields the local reading did not find. The photo leaves the process only with that
+    /// explicit choice, and the values it gives are marked for the guest to check. Off, or without the choice, the document is read in the process only. The frontend reads the key
+    /// <c>checkInAiDocumentReview</c>.
+    /// </summary>
+    public const string CheckInAiDocumentReview = "CheckInAiDocumentReview";
 
     /// <summary>
     /// E02/F01/US02/T01 (ADR-023): the Octorate connector, <b>off by default</b> until the sandbox is validated. Off, every endpoint of
@@ -154,6 +167,8 @@ public static class FeatureFlags
     /// <c>docs/runbooks/crm-marketing.md</c>.
     /// </summary>
     public const string CrmMarketing = "CrmMarketing";
+
+    public const string MarketingGuestInterestAi = "MarketingGuestInterestAi";
 
     /// <summary>
     /// E10/F01/US01/T02 (NF-104..NF-107): the activation of CasaZen with Octorate, <b>off by default</b> until the plan, the flows and the
@@ -243,13 +258,6 @@ public static class FeatureFlags
     /// </summary>
     public const string OwnerInvoicing = "OwnerInvoicing";
 
-    /// <summary>
-    /// E15/F01/US01/T01 (NF-101, NF-87, NF-115, D11, D15): the accountant package, one ZIP of a month or a year in a fixed structure and the agency summary, <b>off by
-    /// default</b> and turned on only in the test environment until the accountant confirms the ⚖ choices that shape the files (the Swiss purchase tax on the portal
-    /// commissions, the Italian register of the sales). Off, <c>GET api/accountant-package</c> and <c>GET api/accountant-package/agency-summary</c> answer 404 before
-    /// authentication. It needs no variable to start; the caps of the ZIP are the ones of the document archive (<c>DocumentArchive:MaxExportFiles</c>,
-    /// <c>DocumentArchive:MaxExportBytes</c>). The frontend reads the key <c>accountantPackage</c>.
-    /// </summary>
     public const string AccountantPackage = "AccountantPackage";
 
     /// <summary>
@@ -332,7 +340,76 @@ public static class FeatureFlags
     /// </summary>
     public const string PurgeDocumentsAfterReceipt = "PurgeDocumentsAfterReceipt";
 
-    /// <summary>Every flag, in the order exposed to the frontend.</summary>
+    /// <summary>
+    /// E05/F07/US01/T01 (NF-71, MSG-11, ADR-022-R11): the scheduled messages of the routines, <b>off by default</b> and turned on only in the test environment until the product owner
+    /// confirms the send window and the retry times (<c>Messaging:ScheduledMessages</c>). Off, nothing is planned (the hourly job <c>scheduled-message-plan</c> and the handler of the booking
+    /// events do nothing), the sweep <c>scheduled-message-sweep</c> is not scheduled, the three endpoints of <c>ScheduledMessagesController</c> answer 404 before authentication, and the
+    /// action <c>MessageToGuest</c> of a routine does what it did before (it writes to the conversation of the booking with the template it names, no row of the plan, no variable of the
+    /// check-in link or of the access code). On, the action goes through the plan: the message is planned for each booking, edited or skipped by the host, and sent once, whichever of the
+    /// routine, the sweep and «Send now» reaches it first. It works on the routines, so it also needs <see cref="Routines"/> on: with the module of the routines closed nothing is planned or
+    /// sent, whatever this flag says. It needs no variable to start. The frontend reads the key <c>scheduledMessages</c>.
+    /// </summary>
+    public const string ScheduledMessages = "ScheduledMessages";
+
+    /// <summary>
+    /// E40 (NF-140..NF-143, site integration plan §5.8-§5.10): the guest area, the owner portal and the links on the agency's own domain, <b>off by default</b>. Off, every org is
+    /// served exactly as before: <c>GET api/public/resolve-host</c> reports no surface (<c>surfaces</c> and <c>ownerLoginReady</c> false), <c>GET api/orgs/{orgId}/domain</c> has no
+    /// <c>surfaces</c> block and <c>PUT api/orgs/{orgId}/domain/surfaces</c> answers 404 before authentication, the links of the e-mails stay on the CasaZen domain and the CORS of a
+    /// verified domain covers <c>/api/public</c> and <c>/api/legal</c> only. On, an org with a verified custom domain it pays for chooses what its domain serves besides the
+    /// booking site (<c>HostSurfaceRules</c>); a platform subdomain never serves more. It needs no variable to start. The frontend reads the key <c>whiteLabelHost</c>.
+    /// </summary>
+    public const string WhiteLabelHost = "WhiteLabelHost";
+
+    /// <summary>
+    /// E40 (NF-141, site integration plan §5.7): the automatic registration of the callback, logout and web-origin URLs of each verified domain in the shared Auth0 tenant through
+    /// the Management API, <b>off by default</b>: it needs Management credentials with <c>update:clients</c>. Off, the owner sign-in on an agency domain waits for CasaZen (the state
+    /// <c>Pending</c>, shown as <c>ownerLoginAutomatic: false</c> in the domain settings) and the step is done by hand following the runbook. It works only with
+    /// <see cref="WhiteLabelHost"/> on. The frontend reads the key <c>auth0HostSync</c>.
+    /// </summary>
+    public const string Auth0HostSync = "Auth0HostSync";
+
+    /// <summary>
+    /// E41-E43 (NF-144..NF-149, site integration plan §5.2-§5.4): the embeddable booking pages, the page «Incorpora nel tuo sito», the WordPress plugin and the Google Tag Manager
+    /// container of the agency, <b>off by default</b>. Off, <c>GET api/public/resolve-host</c> and <c>GET api/public/orgs/{slug}</c> report <c>embedEnabled</c> false,
+    /// <c>resolve-host</c> gives no container id (<c>tracking.gtmContainerId</c> null), <c>GET api/orgs/{orgId}/domain</c> has no <c>tracking</c> block and
+    /// <c>PUT api/orgs/{orgId}/domain/tracking</c> answers 404 before authentication. It needs no variable to start. The frontend reads the key <c>siteEmbed</c>.
+    /// </summary>
+    public const string SiteEmbed = "SiteEmbed";
+
+    /// <summary>
+    /// E30/F02/US01/T01 (NF-127, D9, casazen/backend#979): the staged alerts about the 24 hours of the notification of the guests of a Ticino property to the
+    /// cantonal police, <b>off by default</b> and turned on only in the test environment until the product owner has seen them on a real arrival. Off, the hourly
+    /// <c>stay-alerts</c> job reads no Ticino day and writes no alert state, and nothing is queued: no e-mail, no push, no entry of the bell. On, every
+    /// arrival day of a Ticino property that is not closed (no receipt of the portal, and the declaration when it exists) gets three stages, each sent once:
+    /// the arrival day («prepare the file»), six hours before the deadline, and overdue followed by at most two reminders, to the contact address of the organization
+    /// (the one e-mail) and to the person in charge of the property and the administrators of the organization who also hold <c>alloggiati.submit</c>, the permission that declares the day
+    /// (push, bell and the live update of the open pages, the types <c>ticino-notification-due</c> and <c>ticino-notification-overdue</c>; <c>ComplianceAlertAudience</c>). The cockpit section of the days to notify (<c>ticinoNotifications</c>) is not behind it. Independent of
+    /// <see cref="ComplianceTrafficLight"/>. It needs no variable to start. The thresholds are <c>Compliance__Ticino*</c>. The same job and flag also run the alerts of the arrival
+    /// days of a property in another canton (E31/F02/US01/T01, <c>swiss-notification-due</c> and <c>swiss-notification-overdue</c>, the same thresholds), for the days that
+    /// <see cref="GuestRegistrationRegimes"/> lets the assisted notification list.
+    /// </summary>
+    public const string TicinoNotificationAlerts = "TicinoNotificationAlerts";
+
+    /// <summary>
+    /// E29/F02/US01/T01 (NF-125, D3, D5, D12, casazen/backend#979): the regimes of the registration of the guests of Italy and of the 26 cantons, <b>off by default</b> and
+    /// turned on only in the test environment until the product owner has read what the catalog says of a canton. Off, <c>GET</c> and <c>PUT api/properties/{id}/guest-registration</c>
+    /// answer 404 before authentication, nothing reads the host's setting of a property (<c>Properties.GuestNotificationOverride</c>: the one resolver answers as if it were
+    /// empty) and Ticino behaves exactly as before. On, the card of a property says what its place asks (obligation, channel, deadline, retention, sources and how certain they
+    /// are, and what CasaZen does) and whether CasaZen treats the duty as required, not required or left to the host (<c>Ask</c>): only a regime verified as an obligation to report
+    /// to an authority that covers private rentals is <c>Required</c> by default, any other canton is <c>Ask</c>. It also gates the assisted notification of the other cantons
+    /// (E31/F02/US01/T01, NF-131): <c>GET api/properties/{id}/swiss/notification-day</c> and <c>POST</c> and <c>DELETE …/swiss/notification-declare</c> (404 before authentication while off)
+    /// and the cockpit section <c>swissNotifications</c> (empty while off), and the guest register of any Swiss property (E31/F01/US01/T01, NF-130): <c>GET api/properties/{id}/swiss/guest-register</c>
+    /// and <c>…/guest-register/info</c> (404 before authentication while off). The readiness of a Swiss property (the municipality, the structure
+    /// number of Ticino) is <b>not</b> behind it. It needs no variable to start. The frontend reads the key <c>guestRegistrationRegimes</c>.
+    /// </summary>
+    public const string GuestRegistrationRegimes = "GuestRegistrationRegimes";
+
+    public const string GuestPortal = "GuestPortal";
+
+    public const string GuestPortalSupplierServices = "GuestPortalSupplierServices";
+
+    public const string GuestPortalAutoReplies = "GuestPortalAutoReplies";
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -365,5 +442,19 @@ public static class FeatureFlags
         SdiSubmission,
         TaxReportingExports,
         PurgeDocumentsAfterReceipt,
+        ScheduledMessages,
+        WhiteLabelHost,
+        Auth0HostSync,
+        SiteEmbed,
+        TicinoNotificationAlerts,
+        GuestRegistrationRegimes,
+        GuestPortal,
+        GuestPortalSupplierServices,
+        GuestPortalAutoReplies,
+        MarketingGuestInterestAi,
+        CheckInIdentitySelfHosted,
+        CheckInIdentityAutoApproval,
+        CheckInIdentityReviewEvidence,
+        CheckInAiDocumentReview,
     ];
 }

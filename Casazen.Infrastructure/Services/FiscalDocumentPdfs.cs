@@ -22,11 +22,14 @@ namespace Casazen.Infrastructure.Services;
 /// <item><b>Currency.</b> The currency of the document, named in the headers: this code never writes one.</item>
 /// <item><b>Courtesy copy.</b> A document with FatturaPA XML says it is the courtesy copy of the electronic invoice; a draft carries the watermark of a
 /// draft.</item>
+/// <item><b>The tourist tax of a portal.</b> The document of a booking of a portal that left the tourist tax to the host is not «paid» for that line, unless the collection of the stay (E25)
+/// records it as collected (<see cref="FiscalDocumentPortalCollection"/>, FIX/BE-PORTAL-TAXLINE): the line carries «da pagare in struttura» (the Swiss layout, which says «tassa», has its own words), and the
+/// payment says what the portal collected and what is still to collect at the property, and that the amount is an estimate for which the property issues a separate numbered receipt when it collects it
+/// (FIX/BE-IT-TOURISTTAX-DEFAULTS). Every other document says what it said before.</item>
 /// </list>
 /// </remarks>
 public static class FiscalDocumentPdfs
 {
-    /// <summary>The PDF of <paramref name="document"/> with the issuer as <paramref name="issuer"/> and <paramref name="org"/> say now (a draft).</summary>
     public static PdfDocumentContent Pdf(
         FiscalDocument document,
         OrgFiscalIssuerProfile? issuer,
@@ -36,11 +39,6 @@ public static class FiscalDocumentPdfs
         FiscalDocument? credited = null) =>
         Pdf(document, FiscalIssuerSnapshot.From(issuer, org), texts, language, credited);
 
-    /// <summary>
-    /// The PDF of <paramref name="document"/> issued by <paramref name="issuer"/> (the snapshot of the document, or the profile of today for a draft);
-    /// <paramref name="propertyName"/> is the name of the property of the stay, when there is one; <paramref name="settlement"/> how an issued owner invoice is
-    /// paid (E14/F01/US01/T02: offset in the statement, or to pay, with the QR-bill of a Swiss one).
-    /// </summary>
     public static PdfDocumentContent Pdf(
         FiscalDocument document,
         FiscalIssuerSnapshot issuer,
@@ -91,6 +89,7 @@ public static class FiscalDocumentPdfs
         if (SelfBillingPeriodLabel(document) is { } selfBillingPeriod)
             blocks.Add(new PdfParagraph(texts.Get("FiscalDocPdfSelfBillingPeriod", language, selfBillingPeriod)));
 
+        var split = FiscalDocumentPortalCollection.SplitOf(document);
         var lines = document.Lines.OrderBy(l => l.LineNumber).ToList();
         blocks.Add(new PdfHeading(texts.Get("FiscalDocPdfLinesHeading", language)));
         blocks.Add(new PdfTable(
@@ -104,7 +103,7 @@ public static class FiscalDocumentPdfs
             ],
             lines.Select(l => Row(
                     l.LineNumber.ToString(CultureInfo.InvariantCulture),
-                    l.Description,
+                    DescriptionOf(document, split, l, texts, language),
                     l.Quantity.ToString("0.##", DocumentLanguages.CultureOf(language)),
                     DocumentLanguages.Money(l.UnitPrice, language),
                     DocumentLanguages.Money(l.TotalPrice, language),
@@ -146,15 +145,13 @@ public static class FiscalDocumentPdfs
             ],
             totals));
 
-        // ⚖ I4: a document with a stamp duty says how it is paid (see StampDutyLine).
         if (document.StampDuty > 0m && StampDutyLine(issuer, texts, language) is { } stamp)
             blocks.Add(new PdfParagraph(stamp));
 
         if (document.Purpose == FiscalDocumentPurpose.GuestStay)
-            blocks.Add(new PdfParagraph(texts.Get("FiscalDocPdfPayment", language, PaymentLabel(document.PaymentState, texts, language))));
+            blocks.AddRange(PaymentBlocks(document, split, texts, language));
         else if (document.Purpose == FiscalDocumentPurpose.OwnerInvoice && document.Kind != DocumentKind.CreditNote && settlement is not null)
         {
-            // An Italian owner invoice has no QR-bill: offset in the statement, or to pay as the property manager says.
             blocks.AddRange(OwnerInvoicePaymentLines(document, settlement, texts, language, DocumentLanguages.Money(settlement.AmountDue, language), qrBill: false));
         }
 
@@ -188,11 +185,6 @@ public static class FiscalDocumentPdfs
             yield return line;
     }
 
-    /// <summary>
-    /// How the stamp duty of a document is paid (⚖ I4): the authorization of the virtual stamp or the number of the physical one of its issuer, the virtual stamp
-    /// the issuer confirmed, else that it is still to be paid; <c>null</c> (nothing printed) for a snapshot written before the issuer said it, so a document issued
-    /// before stays as it was.
-    /// </summary>
     internal static string? StampDutyLine(FiscalIssuerSnapshot issuer, IDocumentTexts texts, string language)
     {
         ArgumentNullException.ThrowIfNull(issuer);
@@ -209,10 +201,6 @@ public static class FiscalDocumentPdfs
         };
     }
 
-    /// <summary>
-    /// What the document of an owner adds below its issuer (E17/F01/US01/T02): the co-owners with their shares (⚖ I6) and «Emessa tramite <agenzia> per conto del
-    /// proprietario». Nothing for a document the organization issues in its own name.
-    /// </summary>
     internal static IEnumerable<string> OwnerIssuerLines(FiscalIssuerSnapshot issuer, IDocumentTexts texts, string language)
     {
         if (issuer.CoOwners is { Count: > 1 } coOwners)
@@ -250,10 +238,6 @@ public static class FiscalDocumentPdfs
             yield return texts.Get("FiscalDocPdfFiscalCode", language, document.RecipientFiscalCode);
     }
 
-    /// <summary>
-    /// What an issued owner invoice says of its payment (E14/F01/US01/T02): «Compensata nel rendiconto del MM/yyyy» when the statement offsets it, the credit
-    /// when it was credited, else the amount to pay and, without a QR-bill (<paramref name="qrBill"/> false), «Pagamento su indicazione del gestore».
-    /// </summary>
     internal static IEnumerable<PdfBlock> OwnerInvoicePaymentLines(
         FiscalDocument document,
         OwnerInvoiceSettlement settlement,
@@ -278,7 +262,6 @@ public static class FiscalDocumentPdfs
         }
     }
 
-    /// <summary>The month of the services of an owner invoice (or of its credit note), <c>MM/yyyy</c>; <c>null</c> for any other document.</summary>
     internal static string? OwnerInvoicePeriodLabel(FiscalDocument document) =>
         document.Purpose == FiscalDocumentPurpose.OwnerInvoice && document.PeriodYear is { } year && document.PeriodMonth is { } month
             ? PeriodLabel(year, month)
@@ -290,11 +273,9 @@ public static class FiscalDocumentPdfs
             ? PeriodLabel(year, month)
             : null;
 
-    /// <summary>A month as <c>MM/yyyy</c>.</summary>
     internal static string PeriodLabel(int year, int month) =>
         string.Create(CultureInfo.InvariantCulture, $"{month:00}/{year:0000}");
 
-    /// <summary>The word of the kind of a document (invoice, receipt, credit note, proforma): also the one of the list exported to CSV and Excel.</summary>
     internal static string KindLabel(DocumentKind kind, IDocumentTexts texts, string language) => kind switch
     {
         DocumentKind.Receipt => texts.Get("FiscalDocPdfKindReceipt", language),
@@ -309,6 +290,47 @@ public static class FiscalDocumentPdfs
         FiscalDocumentPaymentState.ToCollect => texts.Get("FiscalDocPdfPaymentToCollect", language),
         _ => texts.Get("FiscalDocPdfPaymentUnknown", language),
     };
+
+    /// <summary>
+    /// «Pagamento: …» of the document of a stay: its payment state, as it always was. The document of a booking of a portal that left a tourist tax to the host
+    /// (<paramref name="split"/>, FIX/BE-PORTAL-TAXLINE) says instead what the portal collected and, in a paragraph of its own, the tax still to collect at the property, and in a
+    /// third that the amount is an estimate and that the property issues a separate numbered receipt when it collects it (FIX/BE-IT-TOURISTTAX-DEFAULTS, decision 2 of 2026-11-20).
+    /// </summary>
+    private static IEnumerable<PdfBlock> PaymentBlocks(FiscalDocument document, PortalCollectionSplit? split, IDocumentTexts texts, string language)
+    {
+        if (split is null)
+        {
+            yield return new PdfParagraph(texts.Get("FiscalDocPdfPayment", language, PaymentLabel(document.PaymentState, texts, language)));
+            yield break;
+        }
+
+        var collected = split.PaidViaPortal > 0m
+            ? texts.Get("FiscalDocPdfPaymentPortalPart", language, document.Currency, DocumentLanguages.Money(split.PaidViaPortal, language))
+            : PaymentLabel(FiscalDocumentPaymentState.ToCollect, texts, language);
+        yield return new PdfParagraph(texts.Get("FiscalDocPdfPayment", language, collected));
+        yield return new PdfParagraph(texts.Get("FiscalDocPdfToCollectAtProperty", language, document.Currency, DocumentLanguages.Money(split.ToCollectAtTheProperty, language)));
+        yield return new PdfParagraph(texts.Get("FiscalDocPdfToCollectReceiptNote", language));
+    }
+
+    /// <summary>
+    /// The description of a line in the Italian layout: as stored, except the line of the tourist tax of a document paid through a portal. While some of that tax is still to collect
+    /// (<paramref name="split"/>, FIX/BE-PORTAL-TAXLINE) it says «Imposta di soggiorno da pagare in struttura» (a document made before FIX/BE-IT-TOURISTTAX-DEFAULTS stored «riscossa per conto del
+    /// comune», which would say the opposite; a document made since stores the right words); once the stay records all of it as collected it says what a tax the host collected says («riscossa per
+    /// conto del comune»), even though the document was made with «da pagare»: a tax that is still to be paid is never described as collected and the other way round, and the Italian layout says
+    /// «imposta» throughout, never «riscossa» together with «da riscuotere».
+    /// </summary>
+    private static string DescriptionOf(FiscalDocument document, PortalCollectionSplit? split, FiscalDocumentLine line, IDocumentTexts texts, string language)
+    {
+        if (split?.IsToCollect(line) == true)
+            return texts.Get("FiscalDocLineTouristTaxToCollect", language);
+
+        return line.LineType == FiscalLineType.TouristTax && FiscalDocumentPortalCollection.TaxLeftToTheHost(document) > 0m
+            ? texts.Get("FiscalDocLineTouristTax", language)
+            : line.Description;
+    }
+
+    internal static string WithToCollectNote(PortalCollectionSplit? split, FiscalDocumentLine line, string description, IDocumentTexts texts, string language, string noteKey) =>
+        split?.IsToCollect(line) == true ? texts.Get(noteKey, language, description) : description;
 
     private static IReadOnlyList<string> Row(params string[] cells) => cells;
 

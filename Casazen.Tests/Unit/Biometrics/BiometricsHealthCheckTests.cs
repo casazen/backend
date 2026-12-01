@@ -21,10 +21,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Biometrics;
 
-/// <summary>
-/// E22/F01/US01/T01: the <c>biometrics</c> health entry and <c>GET api/admin/biometrics/status</c> say which model is missing and why, without ever taking
-/// the instance out of rotation and without a path, a hash or an address in the answer. Both read the same <see cref="IBiometricModelStatusReader"/>.
-/// </summary>
 public sealed class BiometricsHealthCheckTests : IDisposable
 {
     private const string SecretPath = "MlModels/biometrics/never-shown-path.onnx";
@@ -40,8 +36,6 @@ public sealed class BiometricsHealthCheckTests : IDisposable
         if (Directory.Exists(_folder))
             Directory.Delete(_folder, recursive: true);
     }
-
-    // ─── The proofs of the brief ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Proof (data): the operator path is never blocked by the models. Whatever the state of the store (not loaded, loading, ready, unavailable as a whole
@@ -85,11 +79,6 @@ public sealed class BiometricsHealthCheckTests : IDisposable
         Assert.Contains(HealthCheckExtensions.ReadyTag, registration.Tags);
     }
 
-    /// <summary>
-    /// Proof (permission): the status is for the platform administrators only. The route sits under <see cref="CasazenPolicies.AdminOnly"/> and nothing else
-    /// opens it (no <c>[AllowAnonymous]</c>, no host policy); the real registered policy refuses the owner of an organization and every caller that is not an
-    /// administrator, while the administrator passes (the positive control).
-    /// </summary>
     [Fact]
     public async Task AdminBiometricsStatus_AdminOnly_Test()
     {
@@ -103,9 +92,10 @@ public sealed class BiometricsHealthCheckTests : IDisposable
             .Where(m => m.GetCustomAttributes<HttpMethodAttribute>(inherit: true).Any())
             .ToList();
 
-        // The status (E22/F01/US01/T01) and the calibration of the thresholds of an organization (E22/F01/US01/T03): both for the platform administrators only.
-        Assert.Equal(["GetStatus", "MarkCalibrated"], routed.Select(a => a.Name).Order(StringComparer.Ordinal));
-        Assert.Equal(["GET", "PUT"], routed.Select(a => a.GetCustomAttribute<HttpMethodAttribute>()!.HttpMethods.Single()).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["GetStatus", "MarkCalibrated", "QualifySegment", "RevokeSegmentQualification"],
+            routed.Select(a => a.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["DELETE", "GET", "PUT", "PUT"], routed.Select(a => a.GetCustomAttribute<HttpMethodAttribute>()!.HttpMethods.Single()).Order(StringComparer.Ordinal));
         Assert.All(routed, action =>
         {
             Assert.Empty(action.GetCustomAttributes<AllowAnonymousAttribute>(inherit: true));
@@ -136,8 +126,6 @@ public sealed class BiometricsHealthCheckTests : IDisposable
         await ((IAuthorizationHandler)requirement).HandleAsync(admin);
         Assert.True(admin.HasSucceeded, "The platform administrator does not pass the policy of the models status.");
     }
-
-    // ─── What the answers say ────────────────────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task BiometricsHealth_FlagOff_IsHealthyWhateverTheFilesAre()
@@ -225,7 +213,8 @@ public sealed class BiometricsHealthCheckTests : IDisposable
         Assert.DoesNotContain(PinnedHash, json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(DownloadAddress, json);
         using var document = JsonDocument.Parse(json);
-        Assert.Equal(["enabled", "models", "reasonCode", "state"], document.RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+
+        Assert.Equal(["enabled", "models", "reasonCode", "retention", "state"], document.RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         foreach (var model in document.RootElement.GetProperty("models").EnumerateArray())
         {
             Assert.Equal(
@@ -251,7 +240,90 @@ public sealed class BiometricsHealthCheckTests : IDisposable
         Assert.All(status.Models.Where(m => m.Role != BiometricModelRoles.MrzOcr), m => Assert.Null(m.Code));
     }
 
-    // ─── Fixtures ────────────────────────────────────────────────────────────────────────────────────────
+    /// <summary>
+    /// Proof (data): a candidate never changes the health. In every situation of the store, with the flag on or off, with the files pinned or not, and whatever the candidates are (not configured,
+    /// configured and loaded, failed with a code, not valid, not looked at yet), the state of the set, its reason, the entries of the three models and the entry of the health check are exactly the
+    /// ones they are with no candidate at all: <c>Healthy</c> where it was healthy, <c>Degraded</c> with the same description where it was degraded.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Situations))]
+    public async Task BiometricsHealth_TheOptionalCandidates_NeverChangeTheEntryTheStateOrTheModels_Test(string situation, bool featureOn, BiometricModelsSnapshot snapshot, bool pinned)
+    {
+        var baselineReader = Reader(featureOn, snapshot, pinned);
+        var baseline = baselineReader.Read();
+        var baselineHealth = await new BiometricsHealthCheck(baselineReader).CheckHealthAsync(new HealthCheckContext());
+
+        foreach (var mode in new[] { "not configured", "loaded", "failed", "not valid", "not looked at yet" })
+        {
+            var configured = mode != "not configured";
+            var withCandidates = snapshot with { Candidates = CandidateInfos(mode) };
+            var reader = Reader(featureOn, withCandidates, pinned, configure: options => ConfigureCandidates(options, configured));
+
+            var status = reader.Read();
+            var health = await new BiometricsHealthCheck(reader).CheckHealthAsync(new HealthCheckContext());
+
+            Assert.Equal(baseline.State, status.State);
+            Assert.Equal(baseline.ReasonCode, status.ReasonCode);
+            Assert.Equal(baseline.Models, status.Models);
+            Assert.Equal(baselineHealth.Status, health.Status);
+            Assert.True(baselineHealth.Description == health.Description, $"{situation}, candidates {mode}: the health description changed");
+            Assert.DoesNotContain("candidate", health.Description, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void Describe_TheOptionalCandidates_AreListedApart_WithTheirOwnState()
+    {
+        var snapshot = Ready();
+        var options = new BiometricModelOptions();
+        File.WriteAllBytes(System.IO.Path.Combine(_folder, "ocrb.traineddata"), [1]);
+        var mrz = new MrzOcrOptions { Mrz = new ModelFileOptions { Name = "OCR-B", Path = "ocrb.traineddata", Sha256 = PinnedHash } };
+
+        var none = BiometricModelStatuses.Describe(true, snapshot, options, mrz, _folder);
+        Assert.Equal(BiometricModelStatusStates.Ready, none.State);
+        Assert.Equal([BiometricModelRoles.AntiSpoofingCandidate, BiometricModelRoles.FaceRecognitionCandidate], none.Candidates.Select(candidate => candidate.Role));
+        Assert.All(none.Candidates, candidate => Assert.Equal(BiometricModelStatusStates.NotConfigured, candidate.State));
+        Assert.Equal(4, none.Models.Count);
+
+        options.FaceRecognitionCandidate = new FaceRecognitionCandidateOptions { Name = "Candidate", Version = "1", License = "MIT", Path = SecretPath, Sha256 = PinnedHash };
+        var loading = BiometricModelStatuses.Describe(true, snapshot, options, mrz, _folder);
+        var loaded = BiometricModelStatuses.Describe(true, snapshot with { Candidates = [Info(BiometricModelRoles.FaceRecognitionCandidate, loaded: true, null)] }, options, mrz, _folder);
+        var failed = BiometricModelStatuses.Describe(true, snapshot with { Candidates = [Info(BiometricModelRoles.FaceRecognitionCandidate, loaded: false, "hash_mismatch")] }, options, mrz, _folder);
+        var never = BiometricModelStatuses.Describe(true, new BiometricModelsSnapshot(BiometricModelsState.Unavailable, "file_missing", []), options, mrz, _folder);
+        var off = BiometricModelStatuses.Describe(false, snapshot, options, mrz, _folder);
+
+        BiometricModelStatus Recognition(BiometricModelsStatus status) => status.Candidates.Single(candidate => candidate.Role == BiometricModelRoles.FaceRecognitionCandidate);
+
+        Assert.Equal(BiometricModelStatusStates.Loading, Recognition(loading).State);
+        Assert.Equal(BiometricModelStatusStates.Ready, Recognition(loaded).State);
+        Assert.Equal((BiometricModelStatusStates.Failed, "hash_mismatch"), (Recognition(failed).State, Recognition(failed).Code));
+        Assert.Equal((BiometricModelStatusStates.Failed, "not_loaded"), (Recognition(never).State, Recognition(never).Code));
+        Assert.Equal(BiometricModelStatusStates.Disabled, Recognition(off).State);
+        Assert.True(Recognition(loaded).Pinned);
+        Assert.Equal(BiometricModelStatusStates.NotConfigured, none.Candidates[0].State);
+
+        Assert.All(new[] { loading, loaded, failed }, status => Assert.Equal(none.State, status.State));
+        Assert.All(new[] { loading, loaded, failed }, status => Assert.Equal(none.Models, status.Models));
+    }
+
+    private static List<BiometricModelInfo> CandidateInfos(string mode)
+    {
+        BiometricModelInfo[] roles =
+        [
+            Info(BiometricModelRoles.AntiSpoofingCandidate, loaded: mode == "loaded", mode switch { "not configured" => BiometricModelStatusStates.NotConfigured, "failed" => "hash_mismatch", "not valid" => "config_invalid", _ => null }),
+            Info(BiometricModelRoles.FaceRecognitionCandidate, loaded: mode == "loaded", mode switch { "not configured" => BiometricModelStatusStates.NotConfigured, "failed" => "file_missing", "not valid" => "config_invalid", _ => null }),
+        ];
+        return mode == "not looked at yet" ? [] : [.. roles];
+    }
+
+    private static void ConfigureCandidates(BiometricModelOptions options, bool configured)
+    {
+        if (!configured)
+            return;
+
+        options.AntiSpoofingCandidate = new AntiSpoofingCandidateOptions { Name = "Presence candidate", Version = "1", License = "MIT", Path = SecretPath, Sha256 = PinnedHash };
+        options.FaceRecognitionCandidate = new FaceRecognitionCandidateOptions { Name = "Recognition candidate", Version = "1", License = "MIT", Path = SecretPath, Sha256 = PinnedHash };
+    }
 
     public static TheoryData<string, bool, BiometricModelsSnapshot, bool> Situations()
     {
@@ -288,7 +360,7 @@ public sealed class BiometricsHealthCheckTests : IDisposable
         return data;
     }
 
-    private BiometricModelStatusReader Reader(bool featureOn, BiometricModelsSnapshot snapshot, bool pinned, bool ocrFile = false)
+    private BiometricModelStatusReader Reader(bool featureOn, BiometricModelsSnapshot snapshot, bool pinned, bool ocrFile = false, Action<BiometricModelOptions>? configure = null)
     {
         var ocrPath = System.IO.Path.Combine(_folder, "ocrb.traineddata");
         if (ocrFile)
@@ -300,6 +372,7 @@ public sealed class BiometricsHealthCheckTests : IDisposable
             AntiSpoofing = Spec("MiniFASNetV2", pinned),
             FaceRecognition = Spec("AuraFace-v1", pinned, "Apache-2.0"),
         };
+        configure?.Invoke(biometrics);
         var mrz = new MrzOcrOptions { Mrz = new ModelFileOptions { Name = "OCR-B", Path = ocrPath, Sha256 = pinned ? PinnedHash : string.Empty } };
         return new BiometricModelStatusReader(
             new StoreWithSnapshot(snapshot),

@@ -1,3 +1,4 @@
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
@@ -61,7 +62,6 @@ public sealed class PublicReviewService(
             .Select(g => new { Count = g.Count(), Sum = g.Sum(r => (long)r.Rating) })
             .FirstOrDefaultAsync(cancellationToken);
 
-        // Nothing is shown for a property without reviews: not a zero, not an empty star.
         return stats is null || stats.Count == 0
             ? null
             : new PublicRatingSummary(stats.Count, ReviewRules.Average(stats.Sum, stats.Count));
@@ -70,16 +70,24 @@ public sealed class PublicReviewService(
     public async Task<ReviewLinkInfo> GetLinkInfoAsync(Guid bookingId, string token, CancellationToken cancellationToken = default)
     {
         var booking = await LoadBookingOfLinkAsync(bookingId, token, cancellationToken);
+        return await ReviewInfoAsync(booking, guestPortal: false, cancellationToken);
+    }
+
+    public async Task<ReviewLinkInfo> GetPortalReviewAsync(PortalContext portal, CancellationToken ct = default) =>
+        await ReviewInfoAsync(await LoadBookingOfPortalAsync(portal, ct), guestPortal: true, ct);
+
+    private async Task<ReviewLinkInfo> ReviewInfoAsync(LinkBooking booking, bool guestPortal, CancellationToken cancellationToken)
+    {
 
         var existing = await db.Reviews
             .AsNoTracking()
-            .Where(r => r.BookingId == bookingId)
+            .Where(r => r.BookingId == booking.Id && r.OrgId == booking.OrgId)
             .Select(ProjectPublic)
             .FirstOrDefaultAsync(cancellationToken);
         if (existing is not null)
             return new ReviewLinkInfo(booking.PropertyName, booking.CheckInDate, booking.CheckOutDate, ToPublic(existing));
 
-        EnsureCanBeReviewed(booking);
+        EnsureCanBeReviewed(booking, guestPortal);
         return new ReviewLinkInfo(booking.PropertyName, booking.CheckInDate, booking.CheckOutDate, null);
     }
 
@@ -91,6 +99,14 @@ public sealed class PublicReviewService(
     {
         ArgumentNullException.ThrowIfNull(command);
         var booking = await LoadBookingOfLinkAsync(bookingId, token, cancellationToken);
+        return await SubmitAsync(booking, command, guestPortal: false, cancellationToken);
+    }
+
+    public async Task<PublicReview> SubmitPortalReviewAsync(PortalContext portal, SubmitReviewCommand command, CancellationToken ct = default) =>
+        await SubmitAsync(await LoadBookingOfPortalAsync(portal, ct), command, guestPortal: true, ct);
+
+    private async Task<PublicReview> SubmitAsync(LinkBooking booking, SubmitReviewCommand command, bool guestPortal, CancellationToken cancellationToken)
+    {
 
         if (command.Rating is < ReviewRules.MinRating or > ReviewRules.MaxRating)
             throw new DomainRuleException("review_rating_invalid", "ReviewRatingInvalid");
@@ -99,10 +115,10 @@ public sealed class PublicReviewService(
         if (text is not null && text.Length > ReviewRules.TextMaxLength)
             throw new DomainRuleException("review_text_too_long", "ReviewTextTooLong");
 
-        if (await db.Reviews.AnyAsync(r => r.BookingId == bookingId, cancellationToken))
+        if (await db.Reviews.AnyAsync(r => r.BookingId == booking.Id && r.OrgId == booking.OrgId, cancellationToken))
             throw AlreadySubmitted();
 
-        EnsureCanBeReviewed(booking);
+        EnsureCanBeReviewed(booking, guestPortal);
 
         var now = _clock.GetUtcNow().UtcDateTime;
         var review = new Review
@@ -120,7 +136,6 @@ public sealed class PublicReviewService(
 
         db.Reviews.Add(review);
 
-        // In the unit of work of the review, so a review that is refused leaves no event and one that is saved leaves exactly one: ids only (ADR-022-R21).
         domainEvents?.Record(
             DomainEventType.ReviewReceived,
             review.Id,
@@ -133,7 +148,6 @@ public sealed class PublicReviewService(
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            // The same link opened twice: the other submission committed first. Neither the review nor its event stays in the unit of work.
             db.Entry(review).State = EntityState.Detached;
             foreach (var entry in db.ChangeTracker.Entries<OutboxEvent>().Where(e => e.State == EntityState.Added && e.Entity.EntityId == review.Id).ToList())
                 entry.State = EntityState.Detached;
@@ -141,14 +155,13 @@ public sealed class PublicReviewService(
             throw AlreadySubmitted();
         }
 
-        logger.LogInformation("Review {ReviewId} of booking {BookingId} published, rating {Rating}", review.Id, bookingId, review.Rating);
+        logger.LogInformation("Review {ReviewId} of booking {BookingId} published, rating {Rating}", review.Id, booking.Id, review.Rating);
 
         return new PublicReview(
             review.Id, review.Rating, review.Text, review.AuthorName, ReviewRules.StayMonthOf(review.StayEndedOn),
             review.PublishedAt, review.HostReply, review.HostRepliedAt);
     }
 
-    // The public reviews of a property: published ones and reported ones (they stay visible until the staff decides), never a removed one.
     private IQueryable<Review> PublicReviews(Guid orgId, Guid propertyId) =>
         db.Reviews
             .AsNoTracking()
@@ -159,7 +172,6 @@ public sealed class PublicReviewService(
         if (string.IsNullOrWhiteSpace(propertySlugOrId))
             return null;
 
-        // The same rule as the property page: a property that is not on the site has no reviews on it either.
         var query = db.Properties
             .AsNoTracking()
             .Where(PublicListing.IsPublished)
@@ -186,9 +198,17 @@ public sealed class PublicReviewService(
         return booking ?? throw InvalidLink();
     }
 
-    private void EnsureCanBeReviewed(LinkBooking booking)
+    private async Task<LinkBooking> LoadBookingOfPortalAsync(PortalContext portal, CancellationToken ct) =>
+        await db.Bookings.AsNoTracking()
+            .Where(b => b.Id == portal.BookingId && b.OrgId == portal.OrgId && b.PropertyId == portal.PropertyId
+                && b.NoShowAt == null && b.Guest.DataAnonymizedDate == null)
+            .Select(b => new LinkBooking(b.Id, b.OrgId, b.PropertyId, b.Property.Name, b.CheckInDate,
+                b.CheckOutDate, b.Status, b.Source, b.Guest.FirstName))
+            .SingleOrDefaultAsync(ct) ?? throw InvalidLink();
+
+    private void EnsureCanBeReviewed(LinkBooking booking, bool guestPortal)
     {
-        var eligibility = ReviewRules.Evaluate(booking.Source, booking.Status, booking.CheckOutDate, _clock.TodayInRomeAsDateOnly());
+        var eligibility = ReviewRules.Evaluate(booking.Source, booking.Status, booking.CheckOutDate, _clock.TodayInRomeAsDateOnly(), guestPortal);
         if (eligibility != ReviewEligibility.Eligible)
             throw new DomainConflictException("review_not_available", "ReviewNotAvailable");
     }

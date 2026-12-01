@@ -20,11 +20,6 @@ namespace Casazen.Core.Services;
 /// </remarks>
 public interface IMessageHubService
 {
-    /// <summary>
-    /// The conversations the scope reaches, both sources in one list, the one with the latest message first, paged in SQL (one statement
-    /// concatenates the two projections). <paramref name="page"/> starts at 1 and <paramref name="pageSize"/> is clamped to
-    /// <see cref="GuestMessageRules.MaxPageSize"/>.
-    /// </summary>
     Task<MessageHubPage> ListAsync(
         HostScope scope,
         MessageHubFilter filter,
@@ -32,34 +27,18 @@ public interface IMessageHubService
         int pageSize,
         CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// One conversation: its messages (the latest <see cref="GuestMessageRules.TranscriptMaxMessages"/>, oldest first), the booking card, the
-    /// link to the customer and what the host may do in it. <paramref name="includeAmounts"/> is false for a caller without <c>payment.read</c>
-    /// (SR-D7): the card then carries no money. <see cref="Exceptions.NotFoundException"/> <c>thread_not_found</c> (404) when the conversation does
-    /// not exist, is of another org or is out of the reach of the scope, or when a direct booking has no thread.
-    /// </summary>
     Task<MessageThreadView> GetThreadAsync(
         HostScope scope,
         MessageThreadKey key,
         bool includeAmounts,
         CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Marks the messages of the guest as read by the host: direct through <see cref="IGuestMessageService.MarkReadAsync"/>, a conversation of a
-    /// channel by setting <c>ReadAt</c> on its inbound messages and recounting <c>UnreadCount</c>. Answers how many are still unread. The same 404 as
-    /// <see cref="GetThreadAsync"/>.
-    /// </summary>
     Task<MessageHubReadResult> MarkReadAsync(
         HostScope scope,
         MessageThreadKey key,
         string? userId,
         CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// The conversations with something the host has not read, with how many, for the badges: counters only, never a name or a text. Direct ones are
-    /// the open threads of <see cref="IGuestMessageService.ListUnreadForHostAsync"/> (at most <see cref="GuestMessageRules.UnreadThreadsMax"/>);
-    /// with <paramref name="includeOta"/> the conversations of the channels follow, at most as many, the latest first.
-    /// </summary>
     Task<IReadOnlyList<MessageHubUnreadThread>> ListUnreadAsync(
         HostScope scope,
         bool includeOta,
@@ -84,21 +63,30 @@ public interface IMessageHubService
     /// Ordered by property name.
     /// </summary>
     Task<IReadOnlyList<MessageChannelStatus>> GetChannelStatusAsync(HostScope scope, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// One review of the list <c>kind=review</c> (E05/F06/US01/T03, NF-69): the stars and the categories, the words of the guest, the host's reply and where it stands, the host's own review
+    /// (a review of a channel only) and its window, the booking card and what the channel allows (<see cref="OtaReviewCapabilitiesView"/>: for a review of a channel the table of
+    /// <see cref="OtaReviewCapabilities"/> narrowed by the connector and the listing; for one of the booking site a reply once and no review of the host). <paramref name="key"/> has to be the key of a
+    /// review (<see cref="MessageThreadKey.IsReview"/>), and <paramref name="includeAmounts"/> is false for a caller without <c>payment.read</c>, as for a conversation. <see cref="Exceptions.NotFoundException"/>
+    /// <c>thread_not_found</c> (404) for the key of a conversation, and for a review that is not there, is of another org or is out of the reach of the scope (a review of a channel nobody
+    /// published yet is not there either).
+    /// </summary>
+    Task<ReviewThreadView> GetReviewThreadAsync(
+        HostScope scope,
+        MessageThreadKey key,
+        bool includeAmounts,
+        CancellationToken cancellationToken = default);
 }
 
-/// <summary>The codes of <see cref="MessageChannelStatus.Status"/>.</summary>
 public static class MessageChannelStatuses
 {
-    /// <summary>The most recent completed synchronization of the listing succeeded.</summary>
     public const string Available = "available";
 
-    /// <summary>The listing has not completed or failed a synchronization yet.</summary>
     public const string PendingSync = "pending_sync";
 
-    /// <summary>The <c>chat</c> module is not in the license of the listing (<c>chat_not_licensed</c>): its messages cannot be read, and the host cannot answer in it yet.</summary>
     public const string WaitingPermission = "waiting_permission";
 
-    /// <summary>The last pass over the listing failed for another reason (Octorate did not answer, a refusal): the next pass reads it again.</summary>
     public const string Error = "error";
 }
 
@@ -108,7 +96,6 @@ public static class MessageChannelStatuses
 /// </summary>
 public sealed record MessageChannelStatus(Guid PropertyId, string PropertyName, string Status, DateTime? LastCheckedAt);
 
-/// <summary>The channel of a conversation of the hub: the direct one, or one of the four channels with an integrated chat. The numbers of the channels are those of <see cref="OtaChannel"/>.</summary>
 public enum MessageHubChannel
 {
     Direct = 0,
@@ -119,14 +106,14 @@ public enum MessageHubChannel
     Storefront = 5,
 }
 
-/// <summary>What a conversation is about: a reservation, or a request with no booking yet (an inquiry). The numbers are those of <see cref="OtaThreadKind"/>; a direct conversation is always a reservation.</summary>
 public enum MessageHubThreadKind
 {
     Reservation = 1,
     Request = 2,
+
+    Review = 3,
 }
 
-/// <summary>Whether the conversation is still being worked on: open, closed (a direct thread past the seventh day after the check-out) or archived on the channel manager.</summary>
 public enum MessageHubThreadState
 {
     Open = 0,
@@ -143,7 +130,7 @@ public enum MessageHubThreadState
 /// <param name="Channel">The conversations of one channel, or the direct ones.</param>
 /// <param name="BookingId">The conversation of one booking.</param>
 /// <param name="Unread">True: with messages the host has not read. False: with none.</param>
-/// <param name="Kind">Reservations, or requests (a direct conversation is a reservation).</param>
+/// <param name="Kind">Reservations, or requests (a direct conversation is a reservation); <see cref="MessageHubThreadKind.Review"/> lists the reviews and nothing else (the default view has none).</param>
 /// <param name="Query">A piece of the name of the guest, of the booking code or of the name of the property.</param>
 public sealed record MessageHubFilter(
     bool? NeedsReply = null,
@@ -154,14 +141,9 @@ public sealed record MessageHubFilter(
     MessageHubThreadKind? Kind = null,
     string? Query = null)
 {
-    /// <summary>The longest text of <see cref="Query"/> that counts: a name or a code never needs more.</summary>
     public const int QueryMaxLength = 64;
 }
 
-/// <summary>
-/// One row of the list of the hub. The preview is the start of the last message of the conversation (any of its authors), for the host only;
-/// <paramref name="CheckInDate"/> and <paramref name="CheckOutDate"/> are the instants stored on the booking (the API shows them as Rome dates).
-/// </summary>
 public sealed record MessageHubThreadSummary(
     MessageThreadKey Key,
     MessageThreadSource Source,
@@ -180,23 +162,15 @@ public sealed record MessageHubThreadSummary(
     MessageOrigin? LastMessageOrigin,
     string? Preview,
     int UnreadCount,
-    bool NeedsReply);
+    bool NeedsReply,
+    decimal? Rating = null);
 
-/// <summary>A page of the list of the hub.</summary>
 public sealed record MessageHubPage(IReadOnlyList<MessageHubThreadSummary> Items, int TotalCount, int Page, int PageSize);
 
-/// <summary>A conversation with <paramref name="UnreadCount"/> (at least 1) messages of the guest the host has not read; <paramref name="BookingId"/> is the booking it is about, when there is one.</summary>
 public sealed record MessageHubUnreadThread(MessageThreadKey Key, Guid? BookingId, int UnreadCount);
 
-/// <summary>What is left unread in a conversation once the host marked it read.</summary>
 public sealed record MessageHubReadResult(MessageThreadKey Key, int UnreadCount);
 
-/// <summary>
-/// A message of a conversation. <paramref name="Origin"/> is the guest, a person of the host side or the assistant; <paramref name="RuleCode"/> is the
-/// situation an assistant message answered (<c>null</c> for the others, and for every direct message until the assistant writes there too);
-/// <paramref name="DeliveryState"/> is where an outbound message of a channel is on its way to the guest (<c>null</c> for the others);
-/// <paramref name="AttachmentContentType"/> is the type of its file when it has one, which the client opens through the proxy and never by an address.
-/// </summary>
 public sealed record MessageHubMessage(
     Guid Id,
     OtaMessageDirection Direction,
@@ -216,10 +190,6 @@ public sealed record MessageHubMessage(
 /// </summary>
 public sealed record MessageBookingAmounts(decimal? Total, decimal? Paid, decimal? Commission, decimal? Net, decimal? Balance);
 
-/// <summary>
-/// The booking beside a conversation (ADR-032-R8, AC-NF61-3): the code, the guest, the stay as instants (the API shows Rome dates), the people, the
-/// state, where it came from and the amounts. <paramref name="Amounts"/> is <c>null</c> for a caller who may not read payments.
-/// </summary>
 public sealed record MessageBookingCard(
     Guid BookingId,
     string BookingCode,
@@ -252,10 +222,8 @@ public sealed record MessageThreadActions(
     bool AutoReplyAllowed,
     string? Reason)
 {
-    /// <summary>The conversation has no confirmed property mapping, so nothing is written to the channel (the same code the reply answers with, 409).</summary>
     public const string MappingNotConfirmedReason = "mapping_not_confirmed";
 
-    /// <summary>The direct thread is past the seventh day after the check-out (the same code the reply answers with, 409).</summary>
     public const string ThreadClosedReason = "thread_closed";
 
     /// <summary>
@@ -269,10 +237,30 @@ public sealed record MessageThreadActions(
 }
 
 /// <summary>
-/// One conversation with everything the screen shows beside it. <paramref name="CustomerGuestId"/> is the guest of the booking, for the link to the
-/// profile (the route is built by the client; <c>null</c> for a request, which has no booking). <paramref name="HasEarlierMessages"/> is true when the
-/// conversation has more messages than the latest ones it carries.
+/// One review with everything the screen shows beside it (E05/F06/US01/T03). The words of the guest and of the host are personal data: for the host only, never logged.
+/// <paramref name="Rating"/> is 1 to 5 (to one decimal for a channel); <paramref name="HostReview"/> is <c>null</c> for a review of the booking site, which has no review of the host;
+/// <paramref name="LastSyncedAt"/> and <paramref name="LastSyncError"/> say how the last read of the channel manager went (<c>null</c> for the booking site).
 /// </summary>
+public sealed record ReviewThreadView(
+    MessageThreadKey Key,
+    MessageThreadSource Source,
+    MessageHubChannel Channel,
+    Guid PropertyId,
+    string? PropertyName,
+    Guid BookingId,
+    string? GuestName,
+    DateTime? PublishedAt,
+    decimal? Rating,
+    IReadOnlyList<ReviewCategoryRating> CategoryRatings,
+    string? Text,
+    ReviewReplyView Reply,
+    OtaHostReviewView? HostReview,
+    MessageBookingCard? Booking,
+    Guid? CustomerGuestId,
+    OtaReviewCapabilitiesView Capabilities,
+    DateTime? LastSyncedAt,
+    string? LastSyncError);
+
 public sealed record MessageThreadView(
     MessageThreadKey Key,
     MessageThreadSource Source,

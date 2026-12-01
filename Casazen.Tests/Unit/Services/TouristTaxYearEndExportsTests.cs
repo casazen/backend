@@ -54,7 +54,6 @@ public sealed class TouristTaxYearEndExportsTests
         var roma = SeedProperty(db, orgId, "Casa Roma", "Roma");
         var lugano = SeedProperty(db, orgId, "Casa Lugano", "Lugano", country: "CH");
 
-        // Milano: 57.35 (one guest is a minor) and 9.55 recorded; a stay whose guests are all exempt, one the channel collects (declared), one never calculated. Roma: 72.10.
         var taxed = SeedStay(db, loft, Day(2026, 3, 2), nights: 3, touristTax: 57.35m);
         SeedRecord(db, orgId, taxed, confirmed: true, collector: TouristTaxCollector.Host, guests: [(TouristTaxExemptionKind.None, null), (TouristTaxExemptionKind.Age, TouristTaxExemptionReason.MinorAgeCode)]);
         SeedStay(db, bilocale, Day(2026, 3, 20), nights: 2, touristTax: 9.55m);
@@ -66,16 +65,13 @@ public sealed class TouristTaxYearEndExportsTests
         SeedStay(db, roma, Day(2026, 2, 10), nights: 4, touristTax: 72.10m);
         SeedStay(db, lugano, Day(2026, 3, 3), nights: 2, touristTax: 8m);
 
-        // A no-show owes nothing (its guests never came): not a stay, not a night, not a tax, in the declaration as in every reader of the stays.
         SeedStay(db, loft, Day(2026, 7, 7), nights: 2, touristTax: 99m, noShow: true);
 
-        // Payments: Milano in two instalments, each of a quarter (40.00 + 20.00), and one for March and April together (3.00): inside the year, inside no quarter. Roma 0.10 too much; Como, with no stays, 5.
         SeedPayment(db, orgId, "Milano", new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 31), 40m, new DateOnly(2026, 4, 10));
         SeedPayment(db, orgId, "Milano", new DateOnly(2026, 4, 1), new DateOnly(2026, 6, 30), 20m, new DateOnly(2026, 7, 10));
         SeedPayment(db, orgId, "Milano", new DateOnly(2026, 3, 1), new DateOnly(2026, 4, 30), 3m, new DateOnly(2026, 5, 10));
         SeedPayment(db, orgId, "Roma", new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 31), 72.20m, new DateOnly(2026, 4, 12));
         SeedPayment(db, orgId, "Como", new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 31), 5m, new DateOnly(2026, 4, 12));
-        // A payment of 2025 is not of this year; another org's payment is nobody's here.
         SeedPayment(db, orgId, "Milano", new DateOnly(2025, 10, 1), new DateOnly(2025, 12, 31), 99m, new DateOnly(2026, 1, 10));
         SeedPayment(db, Guid.NewGuid(), "Milano", new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 31), 77m, new DateOnly(2026, 4, 10));
         await db.SaveChangesAsync();
@@ -104,7 +100,6 @@ public sealed class TouristTaxYearEndExportsTests
         Assert.Equal((1, 0), (romaRow.TaxedStays, romaRow.StaysWithoutAmount.Count));
         Assert.Equal(new TouristTaxSummaryTotals(6, 13, 12, 139.00m, 3, 140.20m, -1.20m), declaration.Total);
 
-        // The account of the agent by quarter: what each comune is owed in a quarter and what was remitted for it, and the line of the year; the quarters add up to the year for what is owed.
         var account = await sut.GetAgentAccountAsync(new HostScope(orgId), 2026, TouristTaxAccountPeriod.Quarter);
         var milanoRows = account.Rows.Where(r => r.Comune == "Milano").ToList();
         Assert.Equal(["2026-Q1", "2026-Q2", "2026-Q3", "2026"], milanoRows.Select(r => r.Period));
@@ -116,7 +111,6 @@ public sealed class TouristTaxYearEndExportsTests
         var months = await sut.GetAgentAccountAsync(new HostScope(orgId), 2026, TouristTaxAccountPeriod.Month);
         Assert.Equal(["2026-03", "2026-05", "2026-06", "2026-09", "2026"], months.Rows.Where(r => string.Equals(r.Comune, "Milano", StringComparison.OrdinalIgnoreCase) && r.Stays > 0).Select(r => r.Period));
 
-        // The files: the same figures in the CSV and in the Excel file, in the language of the request.
         var texts = new ResxDocumentTexts();
         var csv = Encoding.UTF8.GetString(TouristTaxYearEndExports.DeclarationCsv(declaration, texts, DocumentLanguages.Italian));
         Assert.Contains("Milano;5;9;10;2;3;1;1;1;0;66,90;63,00;3,90;Da versare;Importo incompleto", csv, StringComparison.Ordinal);
@@ -149,10 +143,10 @@ public sealed class TouristTaxYearEndExportsTests
         var orgId = Guid.NewGuid();
         await using var db = CreateDb();
         SeedOrg(db, orgId);
-        db.SwissMunicipalities.Add(new SwissMunicipality { MunicipalityCode = "5113", CantonCode = "TI", OfficialName = "Lugano" });
+        db.SwissMunicipalities.Add(new SwissMunicipality { MunicipalityCode = "5192", CantonCode = "TI", OfficialName = "Lugano" });
         db.SwissMunicipalities.Add(new SwissMunicipality { MunicipalityCode = "261", CantonCode = "ZH", OfficialName = "Zürich" });
-        var casa = SeedProperty(db, orgId, "Casa Lugano", "Lugano", country: "CH", municipality: "5113");
-        var vuota = SeedProperty(db, orgId, "Casa Vuota Lugano", "Lugano", country: "CH", municipality: "5113");
+        var casa = SeedProperty(db, orgId, "Casa Lugano", "Lugano", country: "CH", municipality: "5192");
+        var vuota = SeedProperty(db, orgId, "Casa Vuota Lugano", "Lugano", country: "CH", municipality: "5192");
         var zurigo = SeedProperty(db, orgId, "Casa Zurigo", "Zürich", country: "CH", municipality: "261");
         var senzaComune = SeedProperty(db, orgId, "Villa Senza Comune", "Chiasso", country: "CH", municipality: null);
 
@@ -184,7 +178,6 @@ public sealed class TouristTaxYearEndExportsTests
         var empty = count.Properties[1];
         Assert.Equal((0, 0, 0m), (empty.Stays, empty.Nights, empty.TouristTax));
 
-        // A property in Switzerland whose canton is not known may be in Ticino: it is in the count with its stays and flagged, never dropped in silence; a property of Ticino is not flagged.
         var unknown = count.Properties[2];
         Assert.Equal((true, 1, 2, 1, 2), (unknown.CantonUnknown, unknown.Stays, unknown.Nights, unknown.StaysWithoutDocument, unknown.NightsWithoutDocument));
         Assert.All(count.Properties.Take(2), p => Assert.False(p.CantonUnknown));
@@ -192,7 +185,7 @@ public sealed class TouristTaxYearEndExportsTests
         var texts = new ResxDocumentTexts();
         var csv = Encoding.UTF8.GetString(TouristTaxYearEndExports.TicinoCsv(count, texts, DocumentLanguages.Italian));
         Assert.Contains("05/01/2027", csv, StringComparison.Ordinal);
-        Assert.Contains("Casa Lugano;Via Test 1;Lugano;5113;4;11;1;3;2;6;1;2;CHF;12,00", csv, StringComparison.Ordinal);
+        Assert.Contains("Casa Lugano;Via Test 1;Lugano;5192;4;11;1;3;2;6;1;2;CHF;12,00", csv, StringComparison.Ordinal);
         Assert.Contains("Villa Senza Comune;Via Test 1;Chiasso;;1;2;0;0;0;0;1;2;CHF;0,00;Cantone non determinato", csv, StringComparison.Ordinal);
         Assert.DoesNotContain("Zurigo", csv, StringComparison.Ordinal);
         Assert.True(TouristTaxYearEndExports.TicinoXlsx(count, texts, DocumentLanguages.English).Length > 0);
@@ -200,10 +193,54 @@ public sealed class TouristTaxYearEndExportsTests
         Assert.Empty((await sut.GetTicinoYearlyCountAsync(new HostScope(Guid.NewGuid()), 2026)).Properties);
     }
 
-    /// <summary>
-    /// Permission and data: the year-end data of the whole org (a declaration of some of the properties would be false, the payments belong to the org) is refused to a caller that reaches only some of
-    /// them, before anything is read; a year the reports do not support is refused; and the rules that say why a stay has no amount and what an exempt guest is counted under hold.
-    /// </summary>
+    [Fact]
+    public async Task TouristTaxYear_TicinoCount_ReadsTheCantonFromTheOneResolver_Test()
+    {
+        var orgId = Guid.NewGuid();
+        await using var db = CreateDb();
+        SeedOrg(db, orgId);
+        db.SwissMunicipalities.AddRange(
+            new SwissMunicipality { MunicipalityCode = "5192", CantonCode = "TI", OfficialName = "Lugano" },
+            new SwissMunicipality { MunicipalityCode = "5196", CantonCode = "TI", OfficialName = "Massagno" },
+            new SwissMunicipality { MunicipalityCode = "261", CantonCode = "ZH", OfficialName = "Zürich" });
+        db.SwissLocalities.AddRange(
+            Locality("6900", "00", "Lugano", "5192", "TI"),
+            Locality("6900", "05", "Massagno", "5196", "TI"),
+            Locality("8001", "00", "Zürich", "261", "ZH"));
+        var derived = SeedProperty(db, orgId, "Casa Derivata", "Lugano", country: "CH");
+        derived.PostalCode = "6900";
+        var ambiguous = SeedProperty(db, orgId, "Casa Ambigua", "Ticino", country: "CH");
+        ambiguous.PostalCode = "6900";
+        var zurich = SeedProperty(db, orgId, "Casa Zurigo", "Zürich", country: "CH");
+        zurich.PostalCode = "8001";
+        SeedStay(db, derived, Day(2026, 5, 1), nights: 2, touristTax: 0m);
+        await db.SaveChangesAsync();
+
+        var count = await CreateService(db).GetTicinoYearlyCountAsync(new HostScope(orgId), 2026);
+
+        Assert.Equal(["Casa Ambigua", "Casa Derivata"], count.Properties.Select(p => p.PropertyName));
+        Assert.True(count.Properties[0].CantonUnknown);
+        Assert.False(count.Properties[0].MunicipalityDerived);
+        Assert.Null(count.Properties[0].MunicipalityCode);
+        Assert.False(count.Properties[1].CantonUnknown);
+        Assert.True(count.Properties[1].MunicipalityDerived);
+        Assert.Equal("5192", count.Properties[1].MunicipalityCode);
+        Assert.Null((await db.Properties.AsNoTracking().SingleAsync(p => p.Id == derived.Id)).SwissMunicipalityCode);
+
+        var csv = Encoding.UTF8.GetString(TouristTaxYearEndExports.TicinoCsv(count, new ResxDocumentTexts(), DocumentLanguages.Italian));
+        Assert.Contains("Casa Derivata;Via Test 1;Lugano;5192;1;2;0;0;0;0;1;2;CHF;0,00;Comune ricavato da CAP e località", csv, StringComparison.Ordinal);
+    }
+
+    private static SwissLocality Locality(string postalCode, string addOn, string name, string municipality, string canton) => new()
+    {
+        PostalCode = postalCode,
+        AddOn = addOn,
+        Name = name,
+        NormalizedName = SwissLocality.NormalizeName(name),
+        MunicipalityCode = municipality,
+        CantonCode = canton,
+    };
+
     [Fact]
     public async Task TouristTaxYearEnd_NeedsTheWholeOrgAndTheRulesHold_Test()
     {
@@ -236,7 +273,6 @@ public sealed class TouristTaxYearEndExportsTests
             Assert.Equal("fiscal_report_period_invalid", (await Assert.ThrowsAsync<FiscalValidationException>(ask)).Code);
         }
 
-        // Why a stay has no amount: no record at all, a tax never confirmed or never calculated, the channel that collects, every guest exempt, a tax that is nothing.
         var paying = new TouristTaxGuestFact(TouristTaxExemptionKind.None, null);
         var exempt = new TouristTaxGuestFact(TouristTaxExemptionKind.Host, TouristTaxExemptionReason.HealthCareCode);
         Assert.Equal(TouristTaxStayReasons.NotCalculated, TouristTaxYearEndRules.NoAmountReasonOf(null));
@@ -247,13 +283,11 @@ public sealed class TouristTaxYearEndExportsTests
         Assert.Equal(TouristTaxStayReasons.Exempt, TouristTaxYearEndRules.NoAmountReasonOf(new TouristTaxStayFacts(true, TouristTaxQuoteStatus.Calculated, TouristTaxCollector.Host, null, [exempt, exempt])));
         Assert.Equal(TouristTaxStayReasons.NoTaxDue, TouristTaxYearEndRules.NoAmountReasonOf(new TouristTaxStayFacts(true, TouristTaxQuoteStatus.Calculated, TouristTaxCollector.Host, null, [paying, exempt])));
 
-        // What an exempt guest is counted under: nothing for a paying guest, the age, the code the host chose, and «erased» once the reason went with the guest's data.
         Assert.Null(TouristTaxYearEndRules.ExemptionReasonOf(paying));
         Assert.Equal(TouristTaxExemptionReason.MinorAgeCode, TouristTaxYearEndRules.ExemptionReasonOf(new TouristTaxGuestFact(TouristTaxExemptionKind.Age, null)));
         Assert.Equal(TouristTaxExemptionReason.HealthCareCode, TouristTaxYearEndRules.ExemptionReasonOf(exempt));
         Assert.Equal(TouristTaxExemptionKinds.Erased, TouristTaxYearEndRules.ExemptionReasonOf(new TouristTaxGuestFact(TouristTaxExemptionKind.Host, null)));
 
-        // The periods of the account of the agent, and the day Ticino wants its count.
         Assert.Equal(
             [("2026-Q1", new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 31)), ("2026-Q2", new DateOnly(2026, 4, 1), new DateOnly(2026, 6, 30)), ("2026-Q3", new DateOnly(2026, 7, 1), new DateOnly(2026, 9, 30)), ("2026-Q4", new DateOnly(2026, 10, 1), new DateOnly(2026, 12, 31))],
             TouristTaxYearEndRules.PeriodsOf(2026, TouristTaxAccountPeriod.Quarter));
@@ -278,7 +312,6 @@ public sealed class TouristTaxYearEndExportsTests
         SeedOrg(db, orgId);
         var loft = SeedProperty(db, orgId, "Loft Milano", "Milano");
 
-        // A minor and a guest exempt for a health reason, two residents, and a guest whose reason was erased with the data.
         var health = SeedStay(db, loft, Day(2026, 3, 2), nights: 3, touristTax: 20m);
         SeedRecord(db, orgId, health, confirmed: true, collector: TouristTaxCollector.Host, guests: [(TouristTaxExemptionKind.Age, TouristTaxExemptionReason.MinorAgeCode), (TouristTaxExemptionKind.Host, TouristTaxExemptionReason.HealthCareCode)]);
         var residents = SeedStay(db, loft, Day(2026, 5, 10), nights: 1, touristTax: 0m);
@@ -287,7 +320,6 @@ public sealed class TouristTaxYearEndExportsTests
         SeedRecord(db, orgId, erased, confirmed: true, collector: TouristTaxCollector.Host, guests: [(TouristTaxExemptionKind.Host, null)]);
         await db.SaveChangesAsync();
 
-        // The data: with guest.read every reason, without it the age and «restricted», with the counts of the reasons it folds (3 stays, 4 guests, 7 nights of guests).
         var data = await CreateService(db).GetDeclarationAsync(new HostScope(orgId), 2026, holdsGuestRead);
         var counts = Assert.Single(data.Comuni).Exemptions.Select(r => (r.Reason, r.Stays, r.Guests, r.GuestNights)).ToList();
         List<(string Reason, int Stays, int Guests, int GuestNights)> expected = holdsGuestRead
@@ -295,7 +327,6 @@ public sealed class TouristTaxYearEndExportsTests
             : [(TouristTaxExemptionReason.MinorAgeCode, 1, 1, 3), (TouristTaxExemptionKinds.Restricted, 3, 4, 7)];
         Assert.Equal(expected, counts);
 
-        // The file the controller answers: the reasons in words only for who holds guest.read, the permission asked as the policy of the area (never the one of the payments).
         var authorization = new Mock<IAuthorizationService>();
         authorization
             .Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<object?>(), CasazenPolicies.GuestRead))
@@ -414,7 +445,6 @@ public sealed class TouristTaxYearEndExportsTests
         return booking;
     }
 
-    /// <summary>What a stay stores of its tourist tax: a record, confirmed or only declared, and the guests with the kind of their exemption and its reason.</summary>
     private static void SeedRecord(
         AppDbContext db,
         Guid orgId,
@@ -455,7 +485,6 @@ public sealed class TouristTaxYearEndExportsTests
             RecordedByUserId = "auth0|host",
         });
 
-    /// <summary>An issued document of a stay (a guest document) with a tourist tax line of <paramref name="tax"/> when it is above zero, and a line of the stay.</summary>
     private static void SeedDocument(AppDbContext db, Guid orgId, Property property, Booking booking, FiscalDocumentKind kind, string currency, decimal tax)
     {
         var lines = new List<FiscalDocumentLine> { new() { OrgId = orgId, LineNumber = 1, LineType = FiscalLineType.Accommodation, Description = "TEST soggiorno", Quantity = 1m, UnitPrice = 100m, TotalPrice = 100m } };

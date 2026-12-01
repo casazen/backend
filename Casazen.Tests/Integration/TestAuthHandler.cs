@@ -6,11 +6,6 @@ using Microsoft.Extensions.Options;
 
 namespace Casazen.Tests.Integration;
 
-/// <summary>
-/// Test authentication handler activated when the Authorization header is present.
-/// User id and roles are supplied via X-Test-User and X-Test-Roles headers; X-Test-Email and X-Test-Email-Verified add
-/// the email claims.
-/// </summary>
 public class TestAuthHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
@@ -24,6 +19,12 @@ public class TestAuthHandler(
         if (!Request.Headers.ContainsKey("Authorization"))
             return Task.FromResult(AuthenticateResult.NoResult());
 
+        if (Request.Headers.Authorization.ToString()
+            .StartsWith("Bearer " + Casazen.Core.SiteConnections.SiteConnectionTokens.CredentialPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return Task.FromResult(AuthenticateResult.NoResult());
+        }
+
         var userId = Request.Headers["X-Test-User"].FirstOrDefault() ?? DefaultUserId;
         var rolesHeader = Request.Headers["X-Test-Roles"].FirstOrDefault();
         var email = Request.Headers["X-Test-Email"].FirstOrDefault();
@@ -36,7 +37,6 @@ public class TestAuthHandler(
             claims.Add(new Claim(ClaimTypes.Email, email));
         }
 
-        // Auth0 Action claim (runbook auth0.md §6), a JSON boolean in real access tokens.
         if (!string.IsNullOrWhiteSpace(emailVerified))
             claims.Add(new Claim("https://casazen.app/email_verified", emailVerified, ClaimValueTypes.Boolean));
 
@@ -45,8 +45,6 @@ public class TestAuthHandler(
             foreach (var role in rolesHeader.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 claims.Add(new Claim(ClaimTypes.Role, role));
-                // Mirror the Auth0 custom-roles claim so context-permission fallback resolves
-                // (ContextAuthorizationService reads "https://casazen.app/roles"), matching prod JWTs.
                 claims.Add(new Claim("https://casazen.app/roles", role));
             }
         }

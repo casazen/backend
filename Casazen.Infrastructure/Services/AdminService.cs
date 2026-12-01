@@ -1,8 +1,6 @@
 using System.Text.RegularExpressions;
 using Casazen.Core.Entities;
-using Casazen.Core.Enums;
 using Casazen.Core.Regulatory;
-using Casazen.Core.Repositories;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -46,8 +44,6 @@ public class AdminService(
         // IgnoreQueryFilters() — audited here as privileged cross-org access (#202 F-H1).
         LogPrivilegedCrossOrgRead(nameof(GetStatsAsync));
 
-        // Properties (tenant filter bypassed — platform-wide): counted in SQL, never materialized in full (A1-27).
-        // Soft-deleted ones stay out (PC-05): only the tenant filter is bypassed.
         var propertiesQuery = dbContext.Properties.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
         var totalProperties = await propertiesQuery.CountAsync();
         var activeProperties = await propertiesQuery.CountAsync(p => p.IsActive);
@@ -65,28 +61,21 @@ public class AdminService(
         var cinMissing = await cinQuery.CountAsync(p => p.CinCode == null || p.CinCode == "");
         var cinInvalid = cinTotal - cinValid - cinMissing;
 
-        // Bookings — server-side aggregates to avoid loading full table (filter bypassed — platform-wide)
         var totalBookings = await dbContext.Bookings.IgnoreQueryFilters().CountAsync();
         var bookingsThisMonth = await dbContext.Bookings.IgnoreQueryFilters().CountAsync(b => b.CreatedAt >= startOfMonth);
-        // Check-in is date-only: compared with today's date in Europe/Rome, not with the UTC instant (QA-CLOCK).
         var today = _clock.TodayInRome();
         var upcomingCheckIns = await dbContext.Bookings.IgnoreQueryFilters().CountAsync(b =>
             b.Status == BookingStatus.Confirmed && b.CheckInDate > today);
 
-        // Revenue — sum of completed payments (filter bypassed — platform-wide)
         var totalRevenue = await dbContext.Payments
             .IgnoreQueryFilters()
             .Where(p => p.Status == PaymentStatus.Completed)
             .SumAsync(p => (decimal?)p.Amount) ?? 0m;
 
-        // OTA sync health — server-side aggregates; DateTime.MinValue means never synced
-        // (filter bypassed — platform-wide; OtaIntegrations is tenant-scoped since TN-2)
-        var otaSyncCutoff = now - OtaSyncThreshold;
-        var otaNever = await dbContext.OtaIntegrations.IgnoreQueryFilters().CountAsync(o => o.LastSyncAt == default);
-        var otaSynced = await dbContext.OtaIntegrations.IgnoreQueryFilters().CountAsync(o =>
-            o.LastSyncAt != default && o.LastSyncAt >= otaSyncCutoff);
-        var otaFailed = await dbContext.OtaIntegrations.IgnoreQueryFilters().CountAsync(o =>
-            o.LastSyncAt != default && o.LastSyncAt < otaSyncCutoff);
+        var cutoff = _clock.GetUtcNow().UtcDateTime - OtaSyncThreshold;
+        var otaNever = await OtaIntegrationsByStatus("neverSynced", cutoff).CountAsync();
+        var otaSynced = await OtaIntegrationsByStatus("synced", cutoff).CountAsync();
+        var otaFailed = await OtaIntegrationsByStatus("failed", cutoff).CountAsync();
 
         return new AdminStats(
             TotalProperties: totalProperties,
@@ -104,17 +93,44 @@ public class AdminService(
             OtaNeverSynced: otaNever);
     }
 
+    private IQueryable<OtaIntegration> OtaIntegrationsByStatus(string status, DateTime cutoff)
+    {
+        var integrations = dbContext.OtaIntegrations.IgnoreQueryFilters().AsNoTracking();
+        return status switch
+        {
+            "neverSynced" => integrations.Where(row => row.LastSyncAt == default),
+            "synced" => integrations.Where(row => row.LastSyncAt != default && row.LastSyncAt >= cutoff),
+            "failed" => integrations.Where(row => row.LastSyncAt != default && row.LastSyncAt < cutoff),
+            _ => throw new ArgumentOutOfRangeException(nameof(status))
+        };
+    }
+
+    public async Task<(IEnumerable<OtaSyncItem> Items, int TotalCount)> GetOtaSyncAsync(
+        string status, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        LogPrivilegedCrossOrgRead(nameof(GetOtaSyncAsync));
+        var query = OtaIntegrationsByStatus(status, _clock.GetUtcNow().UtcDateTime - OtaSyncThreshold);
+        var total = await query.CountAsync(cancellationToken);
+        var offset = ((long)page - 1) * pageSize;
+        if (offset >= total) return ([], total);
+
+        var rows = await query.OrderBy(row => row.LastSyncAt).ThenBy(row => row.Id)
+            .Skip((int)offset).Take(pageSize)
+            .Select(row => new OtaSyncItem(row.Id, row.Property.Name, row.Platform,
+                row.LastSyncAt == default ? null : row.LastSyncAt))
+            .ToListAsync(cancellationToken);
+        return (rows, total);
+    }
+
     public async Task<(IEnumerable<CinComplianceItem> Items, int TotalCount)> GetCinComplianceAsync(
         string? cinStatus, int page, int pageSize)
     {
-        // Validate cinStatus
         if (!string.IsNullOrWhiteSpace(cinStatus) &&
             cinStatus != "valid" && cinStatus != "missing" && cinStatus != "invalid")
         {
             throw new ArgumentException($"Unknown cinStatus value '{cinStatus}'", nameof(cinStatus));
         }
 
-        // A page below 1 would turn into a negative OFFSET, which Postgres rejects with a 500 (A1-26).
         page = Math.Max(page, 1);
 
         // Platform-wide admin read (AdminOnly): the CIN-compliance (D.L. 145/2023) report covers
@@ -153,8 +169,6 @@ public class AdminService(
             .Select(p => new { p.Id, p.Name, p.OwnerId, p.CinCode, p.City })
             .ToListAsync();
 
-        // Owner emails resolved only for this page (best-effort; user may not exist in DB yet), not for every
-        // property on the platform.
         var ownerIds = pageItems.Select(p => p.OwnerId).Distinct().ToList();
         var userMap = (await dbContext.Users
                 .Where(u => ownerIds.Contains(u.Id))
@@ -202,7 +216,6 @@ public class AdminService(
                     }
                     catch (Exception ex)
                     {
-                        // A single job's detail lookup failing does not invalidate the whole listing.
                         logger.LogDebug(ex, "Could not retrieve job details for {JobId}", job.LastJobId);
                     }
                 }

@@ -81,7 +81,6 @@ public class PropertiesController(
         [FromQuery] string? mode = null,
         [FromQuery] string? view = null)
     {
-        // Never log the claims or the identity name: they carry email and name (FD-17, A2-32).
         var userId = GetAuthenticatedUserId();
         if (string.IsNullOrEmpty(userId))
         {
@@ -89,7 +88,6 @@ public class PropertiesController(
             return Unauthorized();
         }
 
-        // A blank value is the same as no filter; a value that is not a mode is a 400, never a silent "every property".
         RentalMode? modeFilter = null;
         if (!string.IsNullOrWhiteSpace(mode))
         {
@@ -99,7 +97,6 @@ public class PropertiesController(
             modeFilter = parsedMode;
         }
 
-        // Same for the view: a value that is not a view is a 400, never silently the plain list.
         var overviewRequested = false;
         if (!string.IsNullOrWhiteSpace(view))
         {
@@ -120,7 +117,6 @@ public class PropertiesController(
         if (!overviewRequested)
             return Ok(properties.Select(property => PropertyResponse.From(property)).ToList());
 
-        // The rows the caller's scope reached, and nothing else, are described: the overview never widens the list.
         var rows = properties.ToList();
         var overviewService = HttpContext.RequestServices.GetRequiredService<IPropertyOverviewService>();
         var overviews = await overviewService.DescribeAsync(rows, HttpContext.RequestAborted);
@@ -179,13 +175,14 @@ public class PropertiesController(
 
         await AuditPrivilegedAccessIfNeededAsync(userId, id, property.OwnerId, GetUserRoles(), "Property.Read");
 
-        return Ok(PropertyResponse.From(property));
+        // casazen/backend#979, E29/F01/US01/T02: where the one resolver places the property (the stored Swiss municipality, or the one its postal code
+        // and city give): the edit form shows the identifier of the Ticino police portal only in Ticino, and proposes a derived municipality for
+        // confirmation. Reading never stores it.
+        var swissPlaces = HttpContext?.RequestServices?.GetService<IPropertySwissPlaceResolver>();
+        var swissPlace = swissPlaces is null ? null : await swissPlaces.ResolveAsync(property, HttpContext!.RequestAborted);
+        return Ok(PropertyResponse.From(property, swissPlace: swissPlace));
     }
 
-    /// <summary>
-    /// The cancellation policies a short-stay property can reference (<see cref="UpdatePropertyRequest.CancellationPolicyId"/>),
-    /// by name. The catalog is global, not per org.
-    /// </summary>
     [HttpGet("cancellation-policies")]
     [Authorize(Policy = CasazenPolicies.PropertyRead)]
     [ProducesResponseType(typeof(IReadOnlyList<CancellationPolicyOptionDto>), StatusCodes.Status200OK)]
@@ -210,6 +207,8 @@ public class PropertiesController(
     /// <response code="409"><c>duplicate_property_address</c>: an active property of the org has the same address and unit
     /// (several apartments of one building differ by <c>unit</c>; another org's property never conflicts, A2-19), or a
     /// duplicate slug within the organization.</response>
+    /// <response code="422"><c>swiss_municipality_not_applicable</c>: a Swiss municipality sent for the property this request creates, which is
+    /// Italian (E29/F01/US01/T02); the comune errors of SU-04.</response>
     [HttpPost]
     [Authorize(Policy = CasazenPolicies.SharedPropertyWrite)]
     [ProducesResponseType(typeof(Property), StatusCodes.Status201Created)]
@@ -222,7 +221,6 @@ public class PropertiesController(
         if (string.IsNullOrEmpty(userId))
             return Unauthorized();
 
-        // Resolve org; auto-provision Starter org for legacy users who have roles but no OrgId (#217).
         var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(HttpContext.RequestAborted);
         if (orgId is null)
         {
@@ -232,7 +230,6 @@ public class PropertiesController(
 
         logger.LogInformation("Creating property for user: {UserId}", userId);
         var property = request.ToProperty(userId);
-        // AC7: tenant key is server-set from the caller's org, never client-supplied.
         property.OrgId = orgId.Value;
 
         // The comune chosen from the official ISTAT list (SU-04): validated against it, the region follows it.
@@ -241,6 +238,15 @@ public class PropertiesController(
             var comune = await comuneResolver.ResolveAsync(request.ComuneIstatCode, HttpContext.RequestAborted);
             property.ComuneIstatCode = comune.IstatCode;
             property.RegionCode = comune.RegionCode;
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.SwissMunicipalityCode))
+        {
+            if (!SwissPlace.IsSwissCountry(property.Country))
+                return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, SwissPlaceErrorCodes.NotApplicable, SwissPlaceErrorCodes.NotApplicableMessageKey);
+
+            var municipality = await SwissPlaces().RequireMunicipalityAsync(request.SwissMunicipalityCode, HttpContext.RequestAborted);
+            property.SwissMunicipalityCode = municipality.MunicipalityCode;
         }
 
         // AC8: the org's plan limit is enforced server-side, and the check and the insert are one atomic
@@ -281,7 +287,10 @@ public class PropertiesController(
     /// <response code="404">No property with this id in the caller's org.</response>
     /// <response code="409">Slug already used in the org, or city change after a canone concordato registration.</response>
     /// <response code="422"><c>cancellation_policy_not_found</c>: the cancellation policy does not exist;
-    /// <c>property_rental_mode_change_not_allowed</c>: <c>rentalMode</c> is not the stored one (PM-01).</response>
+    /// <c>property_rental_mode_change_not_allowed</c>: <c>rentalMode</c> is not the stored one (PM-01);
+    /// <c>swiss_municipality_not_applicable</c>: a Swiss municipality for a property that is not in Switzerland;
+    /// <c>swiss_municipality_unknown</c> / <c>swiss_places_unavailable</c>: a number the official directory does not have, or no directory
+    /// loaded (E29/F01/US01/T02).</response>
     [HttpPut("{id}")]
     [Authorize(Policy = CasazenPolicies.SharedPropertyWrite)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -296,7 +305,6 @@ public class PropertiesController(
         if (string.IsNullOrEmpty(userId))
             return Unauthorized();
 
-        // The row alone: saving it must not write back the bookings or OTA integrations of the property (A2-04).
         var existing = await propertyService.GetPropertyRecordAsync(id);
         if (existing == null)
             return NotFound();
@@ -341,31 +349,48 @@ public class PropertiesController(
         }
         else if (cityChanged && existing.ComuneIstatCode is not null)
         {
-            // The city was rewritten without choosing a comune: the stored code no longer says where the property is.
             clearComune = true;
+        }
+
+        var correctedCountry = await ImportedDraftCountryCorrectionAsync(existing, request.Country);
+
+        // E29/F01/US01/T02 (NF-124): the Swiss municipality of the official directory, stored only when the caller sent it (the host confirmed it in
+        // the form: a place derived from the postal code is never stored by a save that does not send it), only for a property in Switzerland. A city
+        // or a postal code rewritten without it clears it, as for the comune: the number no longer says where the property is.
+        SwissPlace? chosenSwissMunicipality = null;
+        var clearSwissMunicipality = false;
+        if (request.SwissMunicipalityCodeSent)
+        {
+            if (string.IsNullOrWhiteSpace(request.SwissMunicipalityCode))
+                clearSwissMunicipality = true;
+            else if (correctedCountry is not null || !IsTheStoredSwissMunicipality(existing, request.SwissMunicipalityCode))
+            {
+                if (!SwissPlace.IsSwissCountry(correctedCountry ?? existing.Country))
+                    return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, SwissPlaceErrorCodes.NotApplicable, SwissPlaceErrorCodes.NotApplicableMessageKey);
+
+                chosenSwissMunicipality = await SwissPlaces().RequireMunicipalityAsync(request.SwissMunicipalityCode, HttpContext.RequestAborted);
+            }
+        }
+        else if (existing.SwissMunicipalityCode is not null
+            && (cityChanged || (request.PostalCode is { } newPostalCode && IsPostalCodeChange(existing.PostalCode, newPostalCode))))
+        {
+            clearSwissMunicipality = true;
         }
 
         request.ApplyTo(existing);
 
-        // A host can correct the country on an imported draft before activation. Active properties keep the existing contract.
-        if (!existing.IsActive && request.Country is { } country && country != existing.Country)
+        if (correctedCountry is { } country)
         {
-            var database = HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-            var imported = await database.OctorateListingMappings.AnyAsync(m => m.OrgId == existing.OrgId &&
-                m.PropertyId == existing.Id && m.Status == OctorateMappingStatus.Confirmed, HttpContext.RequestAborted);
-            if (imported)
+            existing.Country = country;
+            existing.Currency = country == "CH" ? "CHF" : "EUR";
+            existing.Timezone = country == "CH" ? "Europe/Zurich" : "Europe/Rome";
+            existing.ComuneIstatCode = null;
+            existing.SwissMunicipalityCode = null;
+            existing.RegionCode = null;
+            if (country == "CH")
             {
-                existing.Country = country;
-                existing.Currency = country == "CH" ? "CHF" : "EUR";
-                existing.Timezone = country == "CH" ? "Europe/Zurich" : "Europe/Rome";
-                existing.ComuneIstatCode = null;
-                existing.SwissMunicipalityCode = null;
-                existing.RegionCode = null;
-                if (country == "CH")
-                {
-                    chosenComune = null;
-                    clearComune = true;
-                }
+                chosenComune = null;
+                clearComune = true;
             }
         }
         if (chosenComune is not null)
@@ -378,6 +403,11 @@ public class PropertiesController(
             existing.ComuneIstatCode = null;
             existing.RegionCode = null;
         }
+
+        if (chosenSwissMunicipality is not null)
+            existing.SwissMunicipalityCode = chosenSwissMunicipality.MunicipalityCode;
+        else if (clearSwissMunicipality)
+            existing.SwissMunicipalityCode = null;
 
         await propertyService.UpdatePropertyAsync(existing);
         if (chosenComune is not null)
@@ -469,6 +499,28 @@ public class PropertiesController(
     private static bool IsCityChange(string currentCity, string requestedCity) =>
         !string.Equals(currentCity.Trim(), requestedCity.Trim(), StringComparison.OrdinalIgnoreCase);
 
+    private static bool IsPostalCodeChange(string? currentPostalCode, string requestedPostalCode) =>
+        !string.Equals(Compact(currentPostalCode), Compact(requestedPostalCode), StringComparison.OrdinalIgnoreCase);
+
+    private static string Compact(string? value) => string.Concat((value ?? string.Empty).Where(c => !char.IsWhiteSpace(c)));
+
+    private static bool IsTheStoredSwissMunicipality(Property existing, string sent) =>
+        SwissPlaceCodes.NormalizeMunicipalityCode(sent) is { } code
+        && string.Equals(code, SwissPlaceCodes.NormalizeMunicipalityCode(existing.SwissMunicipalityCode), StringComparison.Ordinal);
+
+    private async Task<string?> ImportedDraftCountryCorrectionAsync(Property existing, string? requestedCountry)
+    {
+        if (existing.IsActive || requestedCountry is null || requestedCountry == existing.Country)
+            return null;
+
+        var database = HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+        var imported = await database.OctorateListingMappings.AnyAsync(m => m.OrgId == existing.OrgId &&
+            m.PropertyId == existing.Id && m.Status == OctorateMappingStatus.Confirmed, HttpContext.RequestAborted);
+        return imported ? requestedCountry : null;
+    }
+
+    private IPropertySwissPlaceResolver SwissPlaces() => HttpContext.RequestServices.GetRequiredService<IPropertySwissPlaceResolver>();
+
     /// <summary>
     /// CIN status of the properties the caller sees in <c>GET /api/properties</c> (TN-3 scope, MO-12): the owner's own,
     /// every property of the org for an org-wide role, so a PropertyManager gets the summary of the properties it handles.
@@ -546,14 +598,6 @@ public class PropertiesController(
         return NoContent();
     }
 
-    /// <summary>
-    /// Cadastral identification of the unit (LT-10): sheet (foglio), parcel (particella), subaltern, category and income
-    /// (rendita). Used by the lease contract and, for the sheet, to find the canone concordato zone. Shared by
-    /// short-rent hosts and long-term landlords. Only lengths are validated.
-    /// </summary>
-    /// <response code="204">Saved.</response>
-    /// <response code="403">The caller may not edit this property.</response>
-    /// <response code="404">No property with this id in the caller's org.</response>
     [HttpPut("{id:guid}/cadastral")]
     [Authorize(Policy = CasazenPolicies.SharedPropertyWrite)]
     public async Task<IActionResult> UpdateCadastral(Guid id, [FromBody] UpdatePropertyCadastralRequest request)
@@ -615,18 +659,11 @@ public class PropertiesController(
 
         await AuditPrivilegedAccessIfNeededAsync(userId, id, existing.OwnerId, roles, "Property.Delete");
 
-        // 409 property_has_upcoming_bookings / property_has_active_leases: ProblemDetails from the error middleware (FD-05).
         await propertyService.DeletePropertyAsync(id);
         logger.LogInformation("Property soft-deleted: {PropertyId} by user {UserId}", id, userId);
         return NoContent();
     }
 
-    /// <summary>
-    /// The public search across orgs (BK-20, A8-13): published properties of active orgs, cheapest first within a city, at
-    /// most 50. Every filter is optional: <c>city</c> (part of the name), <c>bedrooms</c> and <c>bathrooms</c> (at least),
-    /// <c>guests</c> (sleeps at least), <c>minPrice</c> and <c>maxPrice</c> (nightly rate). Each result carries
-    /// <c>orgSlug</c>, which with <c>slug</c> gives <c>/book/{orgSlug}/property/{slug}</c>. A value out of range is a 400.
-    /// </summary>
     [HttpGet("search")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.PublicRead)]
@@ -662,15 +699,6 @@ public class PropertiesController(
         return Ok(property);
     }
 
-    // ─── Photo gallery (PC-04, A2-26) ────────────────────────────────────────────
-
-    /// <summary>
-    /// The photo gallery of a property: the photos in display order (absolute public URLs; the first is the cover) and
-    /// the upload rules. Short-rent only, like every short-stay side of the property.
-    /// </summary>
-    /// <response code="200">The gallery.</response>
-    /// <response code="403">The caller may not read this property (TN-3).</response>
-    /// <response code="404">No property with this id in the caller's org.</response>
     [HttpGet("{id:guid}/images")]
     [Authorize(Policy = CasazenPolicies.PropertyRead)]
     [ProducesResponseType(typeof(PropertyPhotosResponse), StatusCodes.Status200OK)]
@@ -803,10 +831,6 @@ public class PropertiesController(
         return Ok(PropertyPhotosResponse.From(gallery));
     }
 
-    /// <summary>
-    /// TN-3 check of the photo endpoints: the property of the caller's org (the tenant filter hides another org's one, so
-    /// 404), the host permission for the row (403), and the audit of an org-wide role acting on a colleague's property.
-    /// </summary>
     private async Task<(Property? Property, ActionResult? Denied)> AuthorizePropertyAsync(
         Guid id,
         HostOperationRequirement operation,
@@ -834,8 +858,6 @@ public class PropertiesController(
         return (property, null);
     }
 
-    // ─── Detail + Documents ──────────────────────────────────────────────────────
-
     /// <summary>
     /// Returns the full detail view of a property, including documents, OTA integrations (no API keys), and bookings summary.
     /// </summary>
@@ -857,7 +879,6 @@ public class PropertiesController(
         if (string.IsNullOrEmpty(userId))
             return Unauthorized();
 
-        // TN-3: the row is checked before its bookings and documents are read; another org's property is 404.
         var property = await propertyService.GetPropertyRecordAsync(id);
         if (property == null)
             return NotFound();
@@ -1063,7 +1084,6 @@ public class PropertiesController(
         return Ok(ToUploadDto(await documentService.ReadApeIdentificationAsync(document)));
     }
 
-    /// <summary>A document just stored or read again, with what the reading of an APE found (localized names of the data not read).</summary>
     private PropertyDocumentDto ToUploadDto(PropertyDocumentUpload upload)
     {
         var dto = ToDocumentDto(upload.Document);
@@ -1144,7 +1164,6 @@ public class PropertiesController(
         if (string.IsNullOrEmpty(userId))
             return (null, Unauthorized());
 
-        // Tenant query filter: another org's property is invisible here → 404, never its file.
         var property = await propertyService.GetPropertyAsync(propertyId);
         if (property == null)
             return (null, NotFound());
@@ -1258,7 +1277,6 @@ public class PropertiesController(
         };
     }
 
-    /// <summary>Export link, block count and import feeds of the property.</summary>
     [HttpGet("{id:guid}/ical/status")]
     [Authorize(Policy = CasazenPolicies.PropertyRead)]
     [ProducesResponseType(typeof(PropertyIcalStatusDto), StatusCodes.Status200OK)]
@@ -1282,7 +1300,6 @@ public class PropertiesController(
         });
     }
 
-    /// <summary>Import feeds of the property, oldest first; each with its own sync state and a masked URL.</summary>
     [HttpGet("{id:guid}/ical/feeds")]
     [Authorize(Policy = CasazenPolicies.PropertyRead)]
     [ProducesResponseType(typeof(IReadOnlyList<PropertyIcalFeedDto>), StatusCodes.Status200OK)]
@@ -1333,7 +1350,6 @@ public class PropertiesController(
         }
         catch (DomainRuleException ex) when (ex.Code is ICalErrorCodes.InvalidUrl or ICalFeedErrorCodes.InvalidLabel)
         {
-            // Malformed input, not a business rule: 400 like the other validation errors.
             return this.ApiProblem(StatusCodes.Status400BadRequest, ex.Code, ex.MessageKey, [.. ex.MessageArgs]);
         }
 
@@ -1341,7 +1357,6 @@ public class PropertiesController(
         return Accepted(BuildIcalFeedDto(feed, blockCount: 0, localizer));
     }
 
-    /// <summary>Removes an import feed and the blocks it imported (only those): 204; 404 <c>ical_feed_not_found</c>.</summary>
     [HttpDelete("{id:guid}/ical/feeds/{feedId:guid}")]
     [Authorize(Policy = CasazenPolicies.PropertyWrite)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -1360,10 +1375,6 @@ public class PropertiesController(
         return NoContent();
     }
 
-    /// <summary>
-    /// "Sync now" of one import feed: 202 with status <c>Syncing</c> and a queued job, or the current state when a sync
-    /// is already queued; 404 <c>ical_feed_not_found</c>.
-    /// </summary>
     [HttpPost("{id:guid}/ical/feeds/{feedId:guid}/sync")]
     [Authorize(Policy = CasazenPolicies.PropertyWrite)]
     [ProducesResponseType(typeof(PropertyIcalFeedDto), StatusCodes.Status202Accepted)]
@@ -1434,8 +1445,6 @@ public class PropertiesController(
         });
     }
 
-    // TN-3 resource-based check of the property for the iCal actions: 404 when the property is not visible (other
-    // org), 403 when visible but the operation is not allowed.
     private async Task<(Property Property, ActionResult? Denied)> AuthorizeIcalAsync(
         Guid propertyId,
         HostOperationRequirement operation,
@@ -1484,7 +1493,6 @@ public class PropertiesController(
         }
         catch (Exception ex)
         {
-            // The feed is saved: the recurring property-ical-sync job (every 15 minutes) syncs it anyway.
             logger.LogError(ex, "Could not queue the sync of iCal feed {FeedId}", feedId);
         }
     }
@@ -1518,8 +1526,6 @@ public class PropertiesController(
             DeprecatedAt = feed.DeprecatedAt,
         };
     }
-
-    // ─── Compliance activation wizard (#295) ───────────────────────────────────
 
     [HttpGet("{id:guid}/compliance/activation")]
     [Authorize(Policy = CasazenPolicies.PropertyRead)]
@@ -1612,7 +1618,6 @@ public class PropertiesController(
             Message = localizer[blocker.MessageKey, blocker.MessageArgs.ToArray()].Value,
         };
 
-    /// <summary>Code of the 409 of <see cref="CompleteComplianceActivation"/> when blocking steps are left.</summary>
     internal const string ActivationBlockedCode = "property_activation_blocked";
 
     /// <summary>
@@ -1678,8 +1683,6 @@ public class PropertiesController(
             return NotFound();
         }
     }
-
-    // ─── D.L. 145/2023 safety checklist (CO-07) ────────────────────────────────
 
     /// <summary>
     /// Safety checklist of the property (D.L. 145/2023 art. 13-ter): facts, answers, items "not applicable" with their
@@ -1812,8 +1815,6 @@ public class PropertiesController(
         Message = localizer[issue.MessageKey, issue.MessageArgs.ToArray()].Value,
     };
 
-    // TN-3 resource-based check of a short-stay property for the compliance actions touched by CO-07: 404 when the
-    // property is not visible (other org), 403 when visible but the operation is not allowed.
     private async Task<ActionResult?> AuthorizeShortStayPropertyAsync(Guid propertyId, HostOperationRequirement operation)
     {
         var property = await propertyService.GetPropertyAsync(propertyId);
@@ -1831,10 +1832,8 @@ public class PropertiesController(
         return null;
     }
 
-    /// <summary>The value of <c>?view=</c> that adds the state, what is missing and the nights to each row of the list (SR-07a).</summary>
     internal const string OverviewView = "overview";
 
-    /// <summary>403 of a create over the org's plan limit; the frontend branches on it (<c>isPlanLimitError</c>).</summary>
     internal const string PlanLimitReachedCode = "plan_limit_reached";
     internal const string CityLockedCode = "property_city_locked";
 }

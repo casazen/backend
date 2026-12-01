@@ -322,10 +322,10 @@
     <value>Il periodo non può superare {0} giorni.</value>
   </data>
   <data name="SwissReceiptTypeRequired" xml:space="preserve">
-    <value>Indica il tipo di ricevuta: Police oppure OTR.</value>
+    <value>Indica il tipo di documento: Police, OTR, ParentalAuthorization oppure GroupSheet.</value>
   </data>
   <data name="SwissReceiptTypeInvalid" xml:space="preserve">
-    <value>Tipo di ricevuta non valido: usa «Police» (notifica alla polizia) oppure «OTR» (rapporto dei pernottamenti).</value>
+    <value>Tipo di documento non valido: usa «Police» (notifica alla polizia), «OTR» (rapporto dei pernottamenti), «ParentalAuthorization» (autorizzazione dei genitori di un minore non accompagnato) oppure «GroupSheet» (scheda del gruppo).</value>
   </data>
   <data name="SwissReceiptReferenceRequired" xml:space="preserve">
     <value>Indica il riferimento dell'invio, per esempio il numero di conferma del portale.</value>
@@ -338,6 +338,21 @@
   </data>
   <data name="SwissReceiptFileInvalid" xml:space="preserve">
     <value>Il file della ricevuta è vuoto oppure supera {0} MB.</value>
+  </data>
+  <data name="SwissReceiptDateTooOld" xml:space="preserve">
+    <value>La data indicata è di oltre {0} anni fa: un documento di questo tipo si conserva {0} anni dalla sua data e la conservazione automatica lo cancellerebbe subito. Controlla la data (il giorno di arrivo).</value>
+  </data>
+  <data name="SwissArrivalDayRequired" xml:space="preserve">
+    <value>Indica il giorno di arrivo.</value>
+  </data>
+  <data name="TicinoDayAlreadyDeclared" xml:space="preserve">
+    <value>Questo giorno risulta già notificato alla Polizia cantonale: dichiarato come caricato oppure con una ricevuta registrata. Caricare di nuovo il file sul portale può creare dei doppioni. Genera il file solo se serve davvero e conferma.</value>
+  </data>
+  <data name="TicinoDeclarationDayInFuture" xml:space="preserve">
+    <value>Non puoi dichiarare come notificato un giorno che non è ancora iniziato: gli ospiti devono ancora arrivare.</value>
+  </data>
+  <data name="TicinoDeclarationReceiptInvalid" xml:space="preserve">
+    <value>La ricevuta indicata non è una ricevuta della Polizia di questo immobile per questo giorno di arrivo.</value>
   </data>
   <data name="BookingNotFound" xml:space="preserve">
     <value>Prenotazione non trovata</value>
@@ -1516,6 +1531,9 @@
   <data name="CheckInTaxExemptionInvalid" xml:space="preserve">
     <value>Questo motivo di esenzione dall'imposta di soggiorno non si può scegliere.</value>
   </data>
+  <data name="CheckInVehiclePlateInvalid" xml:space="preserve">
+    <value>Targa non valida: usa lettere, cifre e trattini, al massimo {0} caratteri.</value>
+  </data>
   <data name="CheckInDocumentProcessingFailed" xml:space="preserve">
     <value>Elaborazione del documento non riuscita. Riprova o inserisci i dati manualmente.</value>
   </data>
@@ -1534,6 +1552,12 @@
   <data name="BiometricSettingsAttemptsOutOfRange" xml:space="preserve">
     <value>I tentativi devono essere da {0} a {1}.</value>
   </data>
+  <data name="BookingFlowDaysOutOfRange" xml:space="preserve">
+    <value>Il link del check-in può partire da 0 a {0} giorni prima dell’arrivo.</value>
+  </data>
+  <data name="BookingFlowValueInvalid" xml:space="preserve">
+    <value>Scegli una delle opzioni proposte per ogni passaggio.</value>
+  </data>
   <data name="VerificationVideoCallUrlInvalid" xml:space="preserve">
     <value>Il link della videochiamata deve essere un indirizzo https assoluto, senza spazi né credenziali e di al massimo {0} caratteri.</value>
   </data>
@@ -1551,6 +1575,15 @@
   </data>
   <data name="CheckInSelfieProcessingFailed" xml:space="preserve">
     <value>Elaborazione del selfie non riuscita. Riprova.</value>
+  </data>
+  <data name="CheckInSelfieChallengeUnavailable" xml:space="preserve">
+    <value>Completa prima il consenso e la lettura del documento.</value>
+  </data>
+  <data name="CheckInSelfieChallengeRequired" xml:space="preserve">
+    <value>Avvia una nuova acquisizione e segui il movimento indicato.</value>
+  </data>
+  <data name="CheckInSelfieImageTooLarge" xml:space="preserve">
+    <value>Ogni immagine può occupare al massimo 5 MiB.</value>
   </data>
   <data name="CheckInSelfieRequired" xml:space="preserve">
     <value>Il selfie è obbligatorio per la verifica biometrica.</value>
@@ -1722,6 +1755,15 @@
   </data>
   <data name="GuestBookingEmailInvalid" xml:space="preserve">
     <value>Indirizzo email non valido.</value>
+  </data>
+  <data name="GuestSessionProofRequired" xml:space="preserve">
+    <value>Inserisci l'indirizzo email con cui hai prenotato oppure le ultime 4 cifre del tuo numero di telefono.</value>
+  </data>
+  <data name="GuestSessionProofExclusive" xml:space="preserve">
+    <value>Usa l'indirizzo email oppure le ultime 4 cifre del telefono, non entrambi.</value>
+  </data>
+  <data name="GuestSessionPhoneLast4Invalid" xml:space="preserve">
+    <value>Inserisci solo le ultime 4 cifre del numero di telefono con cui hai prenotato.</value>
   </data>
   <data name="PublicPropertyNotFound" xml:space="preserve">
     <value>Questo alloggio non è disponibile per la prenotazione online.</value>
@@ -3280,8 +3322,29 @@
   <data name="OrgDomainNotConfigured" xml:space="preserve">
     <value>Per questa organizzazione non è configurato alcun dominio personalizzato.</value>
   </data>
+  <data name="OrgGtmContainerIdInvalid" xml:space="preserve">
+    <value>L'identificativo del contenitore Google Tag Manager non è valido: deve essere GTM- seguito da 4-12 lettere o cifre (ad esempio GTM-ABC123).</value>
+  </data>
   <data name="OrgDomainVerificationFailed" xml:space="preserve">
     <value>Verifica del dominio non riuscita.</value>
+  </data>
+  <data name="OrgDomainNotVerified" xml:space="preserve">
+    <value>Il dominio personalizzato non è ancora verificato: l'accesso dei proprietari si abilita solo su un dominio verificato.</value>
+  </data>
+  <data name="OwnerLoginStateInvalid" xml:space="preserve">
+    <value>Stato non valido: usa NotRequested, Pending, Ready o Failed.</value>
+  </data>
+  <data name="SiteConnectionInvalidRequest" xml:space="preserve">
+    <value>La richiesta di collegamento del sito non è valida: riprova «Connetti a CasaZen» dal plugin del sito.</value>
+  </data>
+  <data name="SiteConnectionInvalidGrant" xml:space="preserve">
+    <value>Il codice di collegamento non è valido o è scaduto: riprova «Connetti a CasaZen» dal plugin del sito.</value>
+  </data>
+  <data name="SiteConnectionNotFound" xml:space="preserve">
+    <value>Il sito collegato non è stato trovato.</value>
+  </data>
+  <data name="SitePublicAddressNotConfigured" xml:space="preserve">
+    <value>L'indirizzo pubblico di CasaZen non è configurato su questo ambiente: il plugin non sa quale indirizzo usare. Riprova più tardi o contatta l'assistenza.</value>
   </data>
   <data name="OrgAccessDenied" xml:space="preserve">
     <value>Accesso negato a questa organizzazione.</value>
@@ -3953,7 +4016,25 @@
     <value>Questa conversazione non si può scrivere da CasaZen: il channel manager non indica chi scrive o l’identificativo della conversazione sul canale. Rispondi dal canale.</value>
   </data>
   <data name="MessageTemplateVariableUnknown" xml:space="preserve">
-    <value>Il modello usa «{0}», che non è una variabile valida. Quelle valide sono guest_name, property_name, booking_code, check_in_date, check_out_date, check_in_time, check_out_time e host_name, scritte tra doppie parentesi graffe.</value>
+    <value>Il modello usa «{0}», che non è una variabile valida. Quelle valide sono guest_name, property_name, booking_code, check_in_date, check_out_date, check_in_time, check_out_time, host_name, check_in_link, check_in_method, access_code, property_address e review_link, scritte tra doppie parentesi graffe.</value>
+  </data>
+  <data name="ScheduledMessageNotFound" xml:space="preserve">
+    <value>Il messaggio programmato non esiste o non è alla tua portata.</value>
+  </data>
+  <data name="ScheduledMessageNotEditable" xml:space="preserve">
+    <value>Il messaggio è già stato inviato, saltato, annullato o è scaduto: non si può più modificare né saltare.</value>
+  </data>
+  <data name="ScheduledMessageNotSendable" xml:space="preserve">
+    <value>Il messaggio è già stato inviato, saltato, annullato o è scaduto: non si può più inviare.</value>
+  </data>
+  <data name="ScheduledMessageBlocked" xml:space="preserve">
+    <value>Il messaggio non può partire: manca un dato (per esempio il codice d’accesso di un ospite non ancora verificato, o una variabile senza valore). Correggi il testo o completa il dato e riprova.</value>
+  </data>
+  <data name="ScheduledMessageInProgress" xml:space="preserve">
+    <value>Il messaggio è in invio in questo momento e non viene mai inviato due volte. Riprova tra un minuto.</value>
+  </data>
+  <data name="ScheduledMessageChanged" xml:space="preserve">
+    <value>Qualcuno ha modificato il messaggio mentre lo stavi cambiando. Ricarica la pagina e riprova.</value>
   </data>
   <data name="MessageTemplateVariableMissing" xml:space="preserve">
     <value>Per questa conversazione non c’è un valore per «{0}»: scegli un altro modello o completa il testo a mano.</value>
@@ -4030,6 +4111,18 @@
   </data>
   <data name="TrustedSupplierNotFound" xml:space="preserve">
     <value>Fornitore di fiducia non trovato</value>
+  </data>
+  <data name="TrustedSupplierInviteEmailInvalid" xml:space="preserve">
+    <value>Inserisci un indirizzo email valido per il fornitore.</value>
+  </data>
+  <data name="TrustedSupplierPropertyInvalid" xml:space="preserve">
+    <value>Uno degli immobili scelti non esiste o non è della tua organizzazione.</value>
+  </data>
+  <data name="TrustedSupplierInviteComuneMissing" xml:space="preserve">
+    <value>Per invitare un fornitore aggiungi prima un immobile con il suo comune: l'invito vale per il comune dei tuoi immobili.</value>
+  </data>
+  <data name="TrustedSupplierAlreadyAdded" xml:space="preserve">
+    <value>Questo fornitore è già tra i tuoi fornitori di fiducia.</value>
   </data>
   <data name="ApprovalItemNotFound" xml:space="preserve">
     <value>Elemento da approvare non trovato</value>
@@ -4262,6 +4355,9 @@
   </data>
   <data name="WireDebitAccountMissing" xml:space="preserve">
     <value>Nel profilo emittente manca l'IBAN del conto da addebitare: inseriscilo nella configurazione «Fatturazione». Nessun batch è stato salvato.</value>
+  </data>
+  <data name="WireDebitIbanNotSwiss" xml:space="preserve">
+    <value>L'IBAN del conto da addebitare, nel profilo emittente, non è svizzero né del Liechtenstein: un bonifico in CHF è un pagamento nazionale e una banca svizzera lo esegue solo da un suo conto. Inserisci un IBAN svizzero o del Liechtenstein nella configurazione «Fatturazione». Nessun batch è stato salvato.</value>
   </data>
   <data name="WireOwnerAddressMissing" xml:space="preserve">
     <value>{0} proprietari non hanno un indirizzo completo (via, CAP, località e paese), che il file di bonifico richiede: completa i dati dei proprietari indicati. Nessun batch è stato salvato.</value>
@@ -6382,6 +6478,15 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="FiscalDocPdfPaymentUnknown" xml:space="preserve">
     <value>non indicato</value>
   </data>
+  <data name="FiscalDocPdfPaymentPortalPart" xml:space="preserve">
+    <value>pagato tramite il portale per {0} {1}</value>
+  </data>
+  <data name="FiscalDocPdfToCollectAtProperty" xml:space="preserve">
+    <value>Imposta di soggiorno da pagare in struttura: {0} {1}</value>
+  </data>
+  <data name="FiscalDocPdfToCollectReceiptNote" xml:space="preserve">
+    <value>L'importo dell'imposta di soggiorno è una stima: quando la incassa, la struttura rilascia una ricevuta separata e numerata.</value>
+  </data>
   <data name="FiscalDocPdfCourtesyCopy" xml:space="preserve">
     <value>Copia di cortesia della fattura elettronica: il documento valido ai fini fiscali è il file XML trasmesso al Sistema di Interscambio.</value>
   </data>
@@ -6408,6 +6513,12 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="FiscalDocPdfChToCollect" xml:space="preserve">
     <value>Da incassare</value>
+  </data>
+  <data name="FiscalDocPdfChPaidPortalPart" xml:space="preserve">
+    <value>Pagata tramite il portale: {0} {1}</value>
+  </data>
+  <data name="FiscalDocPdfChToCollectAtProperty" xml:space="preserve">
+    <value>Tassa di soggiorno da riscuotere in struttura: {0} {1}</value>
   </data>
   <data name="FiscalDocumentNotFound" xml:space="preserve">
     <value>Documento fiscale non trovato.</value>
@@ -6490,6 +6601,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="FiscalDocLineLodging" xml:space="preserve">
     <value>Soggiorno di {0} notti</value>
   </data>
+  <data name="FiscalDocLineLodgingTaxByPortal" xml:space="preserve">
+    <value>Soggiorno di {0} notti. Imposta di soggiorno incassata dal portale (per le esenzioni rivolgersi al portale)</value>
+  </data>
   <data name="FiscalDocLineCleaning" xml:space="preserve">
     <value>Pulizie finali</value>
   </data>
@@ -6498,6 +6612,12 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="FiscalDocLineTouristTaxCh" xml:space="preserve">
     <value>Tassa di soggiorno (non soggetta all'IVA)</value>
+  </data>
+  <data name="FiscalDocLineTouristTaxToCollect" xml:space="preserve">
+    <value>Imposta di soggiorno da pagare in struttura</value>
+  </data>
+  <data name="FiscalDocLineToCollectNoteCh" xml:space="preserve">
+    <value>{0} - tassa da riscuotere in struttura</value>
   </data>
   <data name="FiscalDocLineCredit" xml:space="preserve">
     <value>Storno del documento {0}: {1}</value>
@@ -6824,7 +6944,22 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>L'autofattura TD17 si prepara, si emette e si scarta dalle autofatture.</value>
   </data>
   <data name="SelfBillingNotCorrectable" xml:space="preserve">
-    <value>Un'autofattura TD17 non si corregge da qui: se lo SDI l'ha respinta, il motivo si legge nelle autofatture e come sistemarla si decide con il commercialista.</value>
+    <value>Un'autofattura TD17 non si corregge da qui: se lo SDI l'ha respinta, correggila e rimandala dalle autofatture.</value>
+  </data>
+  <data name="SelfBillingCorrectionNotApplicable" xml:space="preserve">
+    <value>Si corregge così solo un'autofattura TD17 scartata dallo SDI e senza una nota di credito emessa.</value>
+  </data>
+  <data name="SelfBillingNotClosable" xml:space="preserve">
+    <value>Si chiude come non più dovuta solo la bozza sostitutiva di un'autofattura TD17 scartata dallo SDI che il mese non sostiene più: se i suoi dati sono ancora validi, emettila.</value>
+  </data>
+  <data name="SelfBillingAlreadyClosed" xml:space="preserve">
+    <value>Questa bozza è già stata chiusa con un altro motivo: il motivo e l'utente registrati non si cambiano.</value>
+  </data>
+  <data name="SelfBillingCloseReasonRequired" xml:space="preserve">
+    <value>Indica il motivo della chiusura: nota di credito del portale, titolare non più soggetto passivo, oppure duplicato o errore.</value>
+  </data>
+  <data name="SelfBillingCloseNoteTooLong" xml:space="preserve">
+    <value>La nota è troppo lunga: al massimo {0} caratteri.</value>
   </data>
   <data name="SelfBillingLineCommissions" xml:space="preserve">
     <value>Commissioni di intermediazione {0} - {1} - {2}</value>
@@ -6843,6 +6978,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="BillingChannelsInvalid" xml:space="preserve">
     <value>L'impostazione dei portali non è valida: controlla il campo indicato.</value>
+  </data>
+  <data name="RechargeWaiverNotAcknowledged" xml:space="preserve">
+    <value>Senza riaddebito le commissioni dei portali sugli account intestati all'agenzia restano a carico dell'agenzia e non vengono addebitate ai proprietari: conferma la rinuncia per salvare.</value>
   </data>
   <data name="ChannelAccountHoldersInvalid" xml:space="preserve">
     <value>L'elenco degli intestatari degli account dei portali non è valido: controlla la riga e il campo indicati.</value>
@@ -7345,6 +7483,12 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="StatementFileChannelFeesAgencyInvoice" xml:space="preserve">
     <value>Commissioni del portale riaddebitate dal gestore (fattura n. {0})</value>
   </data>
+  <data name="StatementFileChannelFeesAgencyNotRecharged" xml:space="preserve">
+    <value>Commissione del portale sostenuta dall'agenzia, non addebitata al proprietario</value>
+  </data>
+  <data name="StatementFileChannelFeesAgencyCharged" xml:space="preserve">
+    <value>Commissioni del portale (account del portale intestato al gestore, senza riaddebito in fattura)</value>
+  </data>
   <data name="StatementFileCommissionInvoice" xml:space="preserve">
     <value>Fattura del gestore n. {0}</value>
   </data>
@@ -7542,6 +7686,84 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="AccPkgOutsideOther" xml:space="preserve">
     <value>Altre operazioni senza IVA</value>
+  </data>
+  <data name="AccPkgSelfBilledRegisterTitle" xml:space="preserve">
+    <value>Autofatture TD17 (integrazione dell'IVA sulle fatture dei portali esteri), dal {1} al {2}, per data di emissione. Emittente: {0}</value>
+  </data>
+  <data name="AccPkgColSupplier" xml:space="preserve">
+    <value>Fornitore estero (cedente)</value>
+  </data>
+  <data name="AccPkgColSupplierCountry" xml:space="preserve">
+    <value>Paese del fornitore</value>
+  </data>
+  <data name="AccPkgColSupplierVat" xml:space="preserve">
+    <value>Partita IVA del fornitore</value>
+  </data>
+  <data name="AccPkgClassSelfBilled" xml:space="preserve">
+    <value>Autofatture TD17</value>
+  </data>
+  <data name="AccPkgVatSelfBilledOmittedTitle" xml:space="preserve">
+    <value>Autofatture TD17 non incluse in questo file</value>
+  </data>
+  <data name="AccPkgSelfBilledRejectedTitle" xml:space="preserve">
+    <value>Autofatture TD17 scartate dal SDI, escluse dalle cifre</value>
+  </data>
+  <data name="AccPkgSelfBilledRejectedReason" xml:space="preserve">
+    <value>Autofatture TD17 scartate dal SDI: {0}. Una fattura scartata si considera non emessa: è elencata nel registro delle autofatture con il suo stato, ma non entra nei totali per aliquota né nell'IVA e non ha PDF o XML.</value>
+  </data>
+  <data name="AccPkgPortalCommissionsTitle" xml:space="preserve">
+    <value>Commissioni dei portali sui conti intestati all'agenzia (V2), dal {0} al {1}, come le registra il libro mastro dei proprietari, per mese del rendiconto, proprietario e canale; la colonna Trattamento dice se l'agenzia le riaddebita al proprietario con la sua fattura o le sostiene</value>
+  </data>
+  <data name="AccPkgPortalCommissionsTotalsTitle" xml:space="preserve">
+    <value>Totali per canale e valuta</value>
+  </data>
+  <data name="AccPkgColPortalCommission" xml:space="preserve">
+    <value>Commissione del portale</value>
+  </data>
+  <data name="AccPkgColTreatment" xml:space="preserve">
+    <value>Trattamento</value>
+  </data>
+  <data name="AccPkgTreatmentRecharged" xml:space="preserve">
+    <value>Riaddebitata al proprietario</value>
+  </data>
+  <data name="AccPkgTreatmentBorne" xml:space="preserve">
+    <value>A carico dell'agenzia</value>
+  </data>
+  <data name="AccPkgUnusedNumbersTitle" xml:space="preserve">
+    <value>Numeri delle autofatture TD17 non utilizzati (bozze sostitutive chiuse come non più dovute), dal {0} al {1}, per data di chiusura. Ogni numero resta riservato e non viene riassegnato: è un buco documentato nella serie dell'emittente</value>
+  </data>
+  <data name="AccPkgColRejectedOn" xml:space="preserve">
+    <value>Data del documento scartato</value>
+  </data>
+  <data name="AccPkgColClosedOn" xml:space="preserve">
+    <value>Chiusa il</value>
+  </data>
+  <data name="AccPkgColCloseReason" xml:space="preserve">
+    <value>Motivo della chiusura</value>
+  </data>
+  <data name="AccPkgColCloseNote" xml:space="preserve">
+    <value>Nota</value>
+  </data>
+  <data name="AccPkgColOriginalSdi" xml:space="preserve">
+    <value>Esito SDI del documento originale</value>
+  </data>
+  <data name="AccPkgColSdiErrorCode" xml:space="preserve">
+    <value>Codice di scarto SDI</value>
+  </data>
+  <data name="AccPkgColClosedBy" xml:space="preserve">
+    <value>Chiusa da</value>
+  </data>
+  <data name="AccPkgUserNoLongerPresent" xml:space="preserve">
+    <value>utente non più presente</value>
+  </data>
+  <data name="AccPkgCloseReasonPortalCreditNote" xml:space="preserve">
+    <value>Nota di credito del portale</value>
+  </data>
+  <data name="AccPkgCloseReasonHolderNoLongerSubject" xml:space="preserve">
+    <value>Titolare non più soggetto passivo</value>
+  </data>
+  <data name="AccPkgCloseReasonDuplicateOrError" xml:space="preserve">
+    <value>Duplicato o errore</value>
   </data>
   <data name="AccPkgStatementsTitle" xml:space="preserve">
     <value>Rendiconti pubblicati ai proprietari, per mese di competenza (ultima versione pubblicata)</value>
@@ -7811,13 +8033,13 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Commissioni dei portali sui conti intestati all'agenzia, per mese di competenza (dal libro dei proprietari)</value>
   </data>
   <data name="AccPkgSumMarginTitle" xml:space="preserve">
-    <value>Margine = provvigioni e riaddebiti fatturati (imponibile) meno le commissioni dei portali a carico dell'agenzia</value>
+    <value>Margine = provvigioni e riaddebiti fatturati (imponibile) meno le commissioni dei portali sui conti intestati all'agenzia: quelle riaddebitate rientrano con i riaddebiti, quelle non riaddebitate restano a carico dell'agenzia e contano una volta sola</value>
   </data>
   <data name="AccPkgSumMargin" xml:space="preserve">
     <value>Margine</value>
   </data>
   <data name="AccPkgSumPortalBorne" xml:space="preserve">
-    <value>Commissioni dei portali a carico dell'agenzia</value>
+    <value>Commissioni dei portali sui conti dell'agenzia</value>
   </data>
   <data name="AccPkgSumOwnersTitle" xml:space="preserve">
     <value>Report per proprietario: ricavo e occupazione degli immobili, per competenza</value>
@@ -8505,4 +8727,406 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="AgentTrainingGeneration" xml:space="preserve">
     <value>L’AI non ha generato scenari validi. Specifica i criteri per eseguire e per saltare l’azione, poi riprova.</value>
   </data>
+  <!-- E05/F06/US01/T02 (NF-69, OCT-12): the reviews of the channels. No supplier is named: «channel manager» only. -->
+  <data name="OtaReviewNotFound" xml:space="preserve">
+    <value>La recensione non esiste oppure non è accessibile.</value>
+  </data>
+  <data name="OtaReviewChannelNotIntegrated" xml:space="preserve">
+    <value>Per questo canale le recensioni non sono collegate a CasaZen: da qui non si possono leggere né rispondere.</value>
+  </data>
+  <data name="OtaReviewChannelNotSupported" xml:space="preserve">
+    <value>Da CasaZen si può rispondere alle recensioni di Airbnb e scrivere la propria recensione dell’ospite solo per Airbnb.</value>
+  </data>
+  <data name="OtaReviewNotPublished" xml:space="preserve">
+    <value>La recensione dell’ospite non è ancora pubblicata sul canale: per ora non c’è nulla a cui rispondere.</value>
+  </data>
+  <data name="OtaReviewWindowClosed" xml:space="preserve">
+    <value>Il periodo per scrivere la tua recensione dell’ospite non è aperto.</value>
+  </data>
+  <data name="OtaReviewActionNotAllowed" xml:space="preserve">
+    <value>Il canale non ha accettato l’operazione: non è consentita oppure è già stata fatta. Aggiorna le recensioni della prenotazione per vedere lo stato reale.</value>
+  </data>
+  <data name="OtaReviewReplyAlreadySent" xml:space="preserve">
+    <value>Hai già risposto a questa recensione.</value>
+  </data>
+  <data name="OtaReviewHostReviewAlreadySent" xml:space="preserve">
+    <value>Hai già scritto la tua recensione dell’ospite.</value>
+  </data>
+  <data name="OtaReviewActionUnconfirmed" xml:space="preserve">
+    <value>Un tentativo precedente non è ancora stato confermato dal canale: CasaZen lo verifica da sola, e solo dopo un’ora lo segna come non consegnato. Aspetta prima di riprovare.</value>
+  </data>
+  <data name="OtaReviewHostReviewInvalid" xml:space="preserve">
+    <value>La tua recensione dell’ospite non è valida: servono almeno un voto intero da 1 a 5 per una categoria e il testo.</value>
+  </data>
+  <data name="OtaReviewRefreshTooSoon" xml:space="preserve">
+    <value>Le recensioni di questa prenotazione sono state lette da poco: riprova tra qualche minuto.</value>
+  </data>
+  <data name="OtaReviewBookingNotReviewable" xml:space="preserve">
+    <value>Per questa prenotazione non ci sono recensioni da leggere: il soggiorno non c’è stato (prenotazione annullata o ospite non presentato) oppure non ha un riferimento utilizzabile sul canale.</value>
+  </data>
+  <data name="OctorateReviewNotAvailable" xml:space="preserve">
+    <value>Le recensioni di questo immobile non sono disponibili nel channel manager (di solito manca un permesso o il canale non è collegato): per ora non si possono leggere.</value>
+  </data>
+  <data name="OctorateReviewActionNotAllowed" xml:space="preserve">
+    <value>Il channel manager ha rifiutato l’operazione sulla recensione: non è consentita oppure è già stata fatta.</value>
+  </data>
+  <data name="TicinoStructureIdInvalid" xml:space="preserve">
+    <value>Il numero identificativo LEAR / NO-LEAR non è valido: da 3 a 20 lettere e cifre, con trattini singoli (es. NL-12345678).</value>
+  </data>
+  <data name="TicinoStructureIdMissing" xml:space="preserve">
+    <value>Inserisci il numero identificativo LEAR / NO-LEAR della struttura, ricevuto da Ticino Turismo: senza, il portale delle notifiche rifiuta il file.</value>
+  </data>
+  <data name="TicinoNotificationEmpty" xml:space="preserve">
+    <value>Nessun ospite di questo giorno ha i dati completi per la notifica: completa i dati indicati e riprova.</value>
+  </data>
+  <data name="TicinoXmlNotAvailable" xml:space="preserve">
+    <value>Il file XML non è disponibile per questi ospiti (CAP non numerico o paese di residenza mancante): scarica il file CSV.</value>
+  </data>
+  <data name="TicinoFileFormatInvalid" xml:space="preserve">
+    <value>Formato del file non valido: scegli CSV o XML.</value>
+  </data>
+  <data name="SwissPlacesQueryTooLong" xml:space="preserve">
+    <value>La ricerca di una località può avere al massimo 100 caratteri.</value>
+  </data>
+  <data name="SwissMunicipalityUnknown" xml:space="preserve">
+    <value>Questo numero non corrisponde a nessun comune svizzero dell'elenco ufficiale.</value>
+  </data>
+  <data name="SwissMunicipalityCodeInvalid" xml:space="preserve">
+    <value>Indica il comune svizzero con il suo numero ufficiale UST, di una a quattro cifre (per esempio 5192 per Lugano).</value>
+  </data>
+  <data name="SwissMunicipalityNotApplicable" xml:space="preserve">
+    <value>Il comune svizzero si indica solo per un immobile in Svizzera.</value>
+  </data>
+  <data name="SwissPlacesUnavailable" xml:space="preserve">
+    <value>L'elenco ufficiale dei comuni svizzeri non è ancora caricato: il comune non si può verificare. Riprova più tardi.</value>
+  </data>
+  <data name="TtTicinoNoteMunicipalityDerived" xml:space="preserve">
+    <value>Comune ricavato da CAP e località, da confermare nella scheda dell'immobile</value>
+  </data>
+  <data name="TicinoNotAGroup" xml:space="preserve">
+    <value>Questo soggiorno non è un gruppo di almeno {0} persone (capogruppo e membri del gruppo): la scheda del gruppo non serve.</value>
+  </data>
+  <data name="GuestRegisterNotAvailable" xml:space="preserve">
+    <value>Il registro degli ospiti da scaricare è per gli immobili in Svizzera: per un immobile in Italia il registro è il file di Alloggiati Web.</value>
+  </data>
+  <data name="GuestRegisterFormatInvalid" xml:space="preserve">
+    <value>Formato del registro non valido: è disponibile solo il CSV.</value>
+  </data>
+  <data name="GuestRegisterColArrival" xml:space="preserve">
+    <value>Arrivo</value>
+  </data>
+  <data name="GuestRegisterColDeparture" xml:space="preserve">
+    <value>Partenza</value>
+  </data>
+  <data name="GuestRegisterColLastName" xml:space="preserve">
+    <value>Cognome</value>
+  </data>
+  <data name="GuestRegisterColFirstName" xml:space="preserve">
+    <value>Nome</value>
+  </data>
+  <data name="GuestRegisterColBirthDate" xml:space="preserve">
+    <value>Data di nascita</value>
+  </data>
+  <data name="GuestRegisterColNationality" xml:space="preserve">
+    <value>Nazionalità</value>
+  </data>
+  <data name="GuestRegisterColDocumentType" xml:space="preserve">
+    <value>Tipo documento</value>
+  </data>
+  <data name="GuestRegisterColDocumentNumber" xml:space="preserve">
+    <value>Numero documento</value>
+  </data>
+  <data name="GuestRegisterColStreet" xml:space="preserve">
+    <value>Indirizzo</value>
+  </data>
+  <data name="GuestRegisterColPostalCode" xml:space="preserve">
+    <value>CAP</value>
+  </data>
+  <data name="GuestRegisterColCity" xml:space="preserve">
+    <value>Località</value>
+  </data>
+  <data name="GuestRegisterColCountry" xml:space="preserve">
+    <value>Paese</value>
+  </data>
+  <data name="GuestRegisterColVehiclePlate" xml:space="preserve">
+    <value>Targa</value>
+  </data>
+  <data name="GuestRegisterColBookingCode" xml:space="preserve">
+    <value>Codice prenotazione</value>
+  </data>
+  <data name="GuestRegisterColMinor" xml:space="preserve">
+    <value>Minorenne</value>
+  </data>
+  <data name="GuestRegisterColSignature" xml:space="preserve">
+    <value>Firma</value>
+  </data>
+  <data name="GuestRegisterYes" xml:space="preserve">
+    <value>Sì</value>
+  </data>
+  <data name="GuestRegisterDocumentPassport" xml:space="preserve">
+    <value>Passaporto</value>
+  </data>
+  <data name="GuestRegisterDocumentIdentityCard" xml:space="preserve">
+    <value>Carta d'identità</value>
+  </data>
+  <data name="GuestRegisterDocumentOther" xml:space="preserve">
+    <value>Altro</value>
+  </data>
+  <data name="GuestPortalBookingNotEligible" xml:space="preserve">
+    <value>Il link del soggiorno si crea solo per le prenotazioni confermate, in corso o concluse: non per una richiesta, una prenotazione annullata o un ospite che non si è presentato.</value>
+  </data>
+  <data name="GuestPortalStayEnded" xml:space="preserve">
+    <value>Il soggiorno è finito da più di 30 giorni: il link del soggiorno non si può più creare.</value>
+  </data>
+  <data name="GuestPortalLinkInvalid" xml:space="preserve">
+    <value>Questo link del soggiorno non è valido o non è più attivo: chiedi all’host il link aggiornato.</value>
+  </data>
+  <data name="GuestPortalNoGuestEmail" xml:space="preserve">
+    <value>L’ospite di questa prenotazione non ha un indirizzo e-mail a cui scrivere: copia il link del soggiorno e mandaglielo tu, per esempio nella chat del portale da cui arriva la prenotazione.</value>
+  </data>
+  <data name="GuestPortalEmailNotSent" xml:space="preserve">
+    <value>L’e-mail non è partita: l’invio delle e-mail non è disponibile in questo momento. Riprova più tardi o copia il link del soggiorno e mandaglielo tu.</value>
+  </data>
+  <data name="ActivationStepGuestRegistration" xml:space="preserve">
+    <value>Notifica degli ospiti</value>
+  </data>
+  <data name="SwissMunicipalityMissing" xml:space="preserve">
+    <value>Indica il comune svizzero dell'immobile: dal comune si ricava il cantone e quindi le regole sulla notifica degli ospiti.</value>
+  </data>
+  <data name="GuestRegistrationOverrideNotApplicable" xml:space="preserve">
+    <value>Questa impostazione vale solo per gli immobili in Svizzera: in Italia i dati degli ospiti si comunicano sempre alla Questura.</value>
+  </data>
+  <data name="SwissNotificationNotApplicable" xml:space="preserve">
+    <value>Per questo immobile CasaZen non prepara la notifica degli ospiti all'autorità cantonale: o si trova in Ticino (che ha la sua sezione), o il suo cantone chiede solo di tenere un registro, o il cantone non è noto.</value>
+  </data>
+  <data name="SwissDeclarationDayInFuture" xml:space="preserve">
+    <value>Non puoi dichiarare come notificato un giorno che non è ancora iniziato: gli ospiti devono ancora arrivare.</value>
+  </data>
+  <data name="GuestRegistrationCountryNotSupported" xml:space="preserve">
+    <value>Per il paese di questo immobile CasaZen non ha regole sulla notifica degli ospiti.</value>
+  </data>
+  <data name="GuestRegistrationOverrideRequired" xml:space="preserve">
+    <value>Indica se la notifica degli ospiti è richiesta o non richiesta, oppure null per seguire le regole del cantone.</value>
+  </data>
+  <data name="GuestRegimeDeadlineNotVerified" xml:space="preserve">
+    <value>La scadenza non è verificata: chiedi alla polizia cantonale.</value>
+  </data>
+  <data name="GuestRegimeDeadlineNoSubmission" xml:space="preserve">
+    <value>Nessun termine di invio: il registro si tiene a disposizione della polizia.</value>
+  </data>
+  <data name="GuestRegime_IT_Deadline" xml:space="preserve">
+    <value>Entro 24 ore dall'arrivo, entro 6 ore per i soggiorni non superiori a 24 ore.</value>
+  </data>
+  <data name="GuestRegime_CH_AG_Deadline" xml:space="preserve">
+    <value>Nessun termine di invio; a chi vada consegnato il registro non è verificato.</value>
+  </data>
+  <data name="GuestRegime_CH_BS_Deadline" xml:space="preserve">
+    <value>Inserimento ogni giorno; la fonte non indica un orario limite.</value>
+  </data>
+  <data name="GuestRegime_CH_GE_Deadline" xml:space="preserve">
+    <value>Per gli affitti privati: al più presto, appena l'ospite ha preso possesso dell'alloggio. Per gli hotel: ogni giorno.</value>
+  </data>
+  <data name="GuestRegime_CH_NE_Deadline" xml:space="preserve">
+    <value>Ogni giorno (alberghi e para-alberghi); la fonte non indica un orario limite.</value>
+  </data>
+  <data name="GuestRegime_CH_NW_Deadline" xml:space="preserve">
+    <value>Almeno una volta alla settimana; la scheda si compila all'arrivo.</value>
+  </data>
+  <data name="GuestRegime_CH_SH_Deadline" xml:space="preserve">
+    <value>Ogni giorno entro le 02:00; la fonte non dice a quale giorno si riferisce l'orario.</value>
+  </data>
+  <data name="GuestRegime_CH_VD_Deadline" xml:space="preserve">
+    <value>Nessun termine di invio: il registro si tiene a disposizione dell'autorità.</value>
+  </data>
+  <data name="GuestRegime_CH_ZG_Deadline" xml:space="preserve">
+    <value>La scheda si compila all'arrivo dell'ospite; le fonti non citano una finestra di 24 ore.</value>
+  </data>
+  <data name="GuestRegime_IT_Summary" xml:space="preserve">
+    <value>In Italia i dati degli ospiti si comunicano alla Questura tramite Alloggiati Web entro 24 ore dall'arrivo (entro 6 ore per i soggiorni non superiori a 24 ore), anche negli affitti brevi. CasaZen prepara il file e mostra le scadenze.</value>
+  </data>
+  <data name="GuestRegime_CH_TI_Summary" xml:space="preserve">
+    <value>In Ticino chi alloggia gli ospiti li notifica alla Polizia cantonale entro 24 ore dall'arrivo, in forma elettronica sul portale ufficiale delle notifiche; vale anche per le strutture esenti dalla LEAR. CasaZen prepara il file di caricamento nel formato ufficiale, il gestore lo carica con il proprio accesso. I moduli dei gruppi e le autorizzazioni dei genitori vanno conservati 5 anni.</value>
+  </data>
+  <data name="GuestRegime_CH_AG_Summary" xml:space="preserve">
+    <value>In Argovia chi offre alloggio a titolo professionale tiene un registro degli ospiti (su carta o elettronico, formato libero) e lo conserva 5 anni. La fonte non dice a chi vada consegnato né se valga per gli affitti privati: verifica con il comune o la polizia.</value>
+  </data>
+  <data name="GuestRegime_CH_AI_Summary" xml:space="preserve">
+    <value>Ad Appenzello Interno tenere un elenco degli ospiti (generalità e provenienza) è una facoltà del titolare, non un obbligo: gli ospiti devono dare dati veritieri e la polizia può controllare l'elenco in ogni momento. Resta l'obbligo federale di annunciare gli ospiti stranieri.</value>
+  </data>
+  <data name="GuestRegime_CH_AR_Summary" xml:space="preserve">
+    <value>Ad Appenzello Esterno i gestori fanno compilare una scheda agli ospiti e tengono i dati a disposizione della polizia cantonale per 5 anni; la forma è libera (esiste un modello Excel) e non si invia nulla. Non è chiaro per quali ospiti, né se valga per gli affitti privati: verifica con la polizia.</value>
+  </data>
+  <data name="GuestRegime_CH_BE_Summary" xml:space="preserve">
+    <value>A Berna il gestore tiene un registro degli ospiti che pernottano (anche solo elettronico), da conservare almeno 5 anni e da mostrare alla polizia cantonale, che può consultarlo e confrontarlo con i suoi sistemi. Non risulta un invio periodico obbligatorio. Per gli affitti privati e per la scadenza le fonti non dicono: verifica con la polizia.</value>
+  </data>
+  <data name="GuestRegime_CH_BL_Summary" xml:space="preserve">
+    <value>A Basilea Campagna ogni ospite che pernotta compila e firma a mano una scheda e mostra un documento valido; il gestore la conserva (10 anni secondo l'ente turistico, da ricontrollare) e la polizia la controlla in caso di necessità. Un testo del 2014 prevedeva l'invio alla polizia entro 24 ore: l'invio sistematico sembra superato, ma non è verificato.</value>
+  </data>
+  <data name="GuestRegime_CH_BS_Summary" xml:space="preserve">
+    <value>A Basilea Città i dati degli ospiti vanno inseriti ogni giorno, completi e veritieri, nel sistema cantonale di notifica elettronica (portale con accesso personale, oppure interfaccia dal gestionale); servono alla polizia, alla tassa di soggiorno e alla statistica. La fonte non dice se vale per gli affitti privati: verifica con il cantone.</value>
+  </data>
+  <data name="GuestRegime_CH_FR_Summary" xml:space="preserve">
+    <value>A Friburgo alberghi e para-alberghi (oltre 5 persone) tengono un registro e trasmettono il bollettino d'arrivo alla Polizia cantonale e all'Unione friburghese del turismo; dal 1.1.2023 la sua piattaforma di registrazione è obbligatoria anche per chi affitta chalet e appartamenti. Non è verificato se il bollettino valga per gli affitti privati né se la piattaforma lo sostituisca.</value>
+  </data>
+  <data name="GuestRegime_CH_GE_Summary" xml:space="preserve">
+    <value>A Ginevra gli hotel trasmettono ogni giorno un file di arrivi alla polizia. Per gli affitti brevi privati vale per gli ospiti stranieri (meno di 90 giorni secondo la pagina del cantone): il locatore si registra con un conto cantonale verificato, scrive alla polizia e riceve un codice di registrazione con le istruzioni; formato e canale dei dati degli ospiti non sono descritti. Una riforma è in discussione.</value>
+  </data>
+  <data name="GuestRegime_CH_GL_Summary" xml:space="preserve">
+    <value>A Glarona chi alloggia ospiti a titolo professionale tiene un registro (scheda compilata e firmata dall'ospite su documento ufficiale), da conservare 3 anni; la polizia cantonale lo riceve solo su richiesta. Per gli affitti brevi privati la fonte non lo dice: verifica con il comune.</value>
+  </data>
+  <data name="GuestRegime_CH_GR_Summary" xml:space="preserve">
+    <value>Nei Grigioni vale per gli ospiti stranieri: modulo ufficiale firmato dall'ospite, con tipo e numero del documento annotati dal gestore, da conservare 1 anno e mostrare alla polizia; l'invio alla polizia entro 24 ore è stato abolito. Per gli affitti brevi privati non è verificato.</value>
+  </data>
+  <data name="GuestRegime_CH_JU_Summary" xml:space="preserve">
+    <value>Nel Giura chi ospita fa compilare una scheda all'arrivo e tiene un elenco degli ospiti in un registro che polizia e autorità della tassa di soggiorno possono consultare; la polizia cantonale pubblica un modulo PDF «Bulletin d'hôtel» che si compila e si invia con un pulsante, ma la pagina non dice a chi arrivi. La legge cantonale esclude gli alloggi di vacanza senza servizi alberghieri, ma resta l'obbligo federale per gli ospiti stranieri.</value>
+  </data>
+  <data name="GuestRegime_CH_LU_Summary" xml:space="preserve">
+    <value>A Lucerna le strutture compilano una scheda dell'ospite dal documento d'identità, la fanno firmare e la conservano 5 anni a disposizione della polizia: non si invia nulla. Per gli affitti brevi senza patente vale per gli ospiti stranieri (fonti parziali).</value>
+  </data>
+  <data name="GuestRegime_CH_NE_Summary" xml:space="preserve">
+    <value>A Neuchâtel alberghi e para-alberghi trasmettono ogni giorno alla polizia nome, cognome e data di nascita degli ospiti, verificati su un documento, tramite il Guichet unique (inserimento o importazione). Per gli alloggi di vacanza la trasmissione giornaliera non è confermata dal testo di legge, ma un rapporto del Consiglio di Stato dice che gli ospiti vanno dichiarati ogni giorno.</value>
+  </data>
+  <data name="GuestRegime_CH_NW_Summary" xml:space="preserve">
+    <value>A Nidvaldo ogni ospite compila una scheda ufficiale all'arrivo e il gestore consegna le schede, o i dati elettronici, alla polizia cantonale almeno una volta alla settimana; l'obbligo vale anche per gli appartamenti di vacanza. Il formato elettronico si chiede alla polizia cantonale.</value>
+  </data>
+  <data name="GuestRegime_CH_OW_Summary" xml:space="preserve">
+    <value>A Obvaldo il controllo degli ospiti che pernottano va tenuto a disposizione della polizia (legge sul turismo, art. 22). Una revisione in corso prevede la registrazione entro 12 ore, la conservazione per 1 anno e la possibile trasmissione elettronica alla polizia; non è verificato se la revisione sia già in vigore. Per gli affitti privati non è verificato.</value>
+  </data>
+  <data name="GuestRegime_CH_SG_Summary" xml:space="preserve">
+    <value>A San Gallo i gestori fanno compilare e firmare la scheda dell'ospite e la consegnano alla polizia su richiesta (almeno 5 anni per gli ospiti stranieri); l'ente turistico offre un sistema online (inserimento, link per l'ospite, interfaccia dal gestionale). Non è descritto nessun invio alla polizia; per gli affitti privati non è esplicitato.</value>
+  </data>
+  <data name="GuestRegime_CH_SH_Summary" xml:space="preserve">
+    <value>A Sciaffusa la notifica elettronica è obbligatoria dal 1.2.2024 per tutti i gestori, anche per chi affitta appartamenti privati tramite piattaforme online: ogni ospite si registra ogni giorno sul portale cantonale (inserimento singolo, file Excel collettivo o interfaccia dal gestionale). La scheda cartacea è sostituita.</value>
+  </data>
+  <data name="GuestRegime_CH_SO_Summary" xml:space="preserve">
+    <value>A Soletta chi ha un'autorizzazione di esercizio per alloggiare ospiti tiene un registro delle schede degli ospiti, conservato 3 anni in azienda a disposizione della polizia: non si invia nulla. Per gli affitti privati vale se l'attività è professionale (fonti parziali).</value>
+  </data>
+  <data name="GuestRegime_CH_SZ_Summary" xml:space="preserve">
+    <value>A Svitto l'obbligo riguarda gli ospiti stranieri, anche negli affitti tramite piattaforme online: chi li alloggia a pagamento fa compilare e firmare il modulo di notifica e lo conserva, a disposizione della polizia cantonale, per almeno 2 anni (raccomandazione). Non si invia nulla e per gli ospiti svizzeri non c'è obbligo.</value>
+  </data>
+  <data name="GuestRegime_CH_TG_Summary" xml:space="preserve">
+    <value>In Turgovia i dati degli ospiti si trasmettono in forma elettronica alla Polizia cantonale (Hotelkontrolle): dal gestionale oppure, per chi non ne ha uno, con un file CSV compilato a mano e inviato per e-mail con un codice struttura da chiedere alla polizia. Scadenza e formato non sono verificati.</value>
+  </data>
+  <data name="GuestRegime_CH_UR_Summary" xml:space="preserve">
+    <value>A Uri il controllo degli ospiti si tiene in struttura a uso della polizia cantonale: l'ospite si iscrive all'arrivo, con un documento da verificare. Non risultano un modulo ufficiale né una procedura online, e non è chiaro se vada inviato; la legge non fissa la conservazione e un parere dell'ufficio per la protezione dei dati (2020) indica al massimo 1 anno. Fonti parziali.</value>
+  </data>
+  <data name="GuestRegime_CH_VD_Summary" xml:space="preserve">
+    <value>Nel Vaud chi affitta a breve termine, anche in privato, si annuncia al comune e tiene un registro degli ospiti con copia del documento d'identità e periodi esatti di soggiorno, a disposizione dell'autorità (dal 1.7.2022); non c'è nessun invio alla polizia. CasaZen non conserva le immagini dei documenti: la copia resta al gestore.</value>
+  </data>
+  <data name="GuestRegime_CH_VS_Summary" xml:space="preserve">
+    <value>In Vallese i titolari di un'autorizzazione di esercizio fanno compilare un bollettino d'arrivo approvato dalla polizia cantonale e tengono un registro degli ospiti, che la polizia può consultare. Gli alloggi senza servizi alberghieri sono esclusi da questa legge e, secondo la pagina del cantone, devono annunciarsi al comune (non confermato).</value>
+  </data>
+  <data name="GuestRegime_CH_ZG_Summary" xml:space="preserve">
+    <value>A Zugo chi alloggia ospiti a pagamento, anche tramite piattaforme online, segnala ogni ospite alla Polizia di Zugo all'arrivo, sul portale web ufficiale (con un account cantonale gratuito) o consegnando la scheda a un posto di polizia. Campi richiesti e conservazione non sono verificati.</value>
+  </data>
+  <data name="GuestRegime_CH_ZH_Summary" xml:space="preserve">
+    <value>A Zurigo le strutture tengono un controllo degli ospiti e rilasciano le schede di notifica; la trasmissione alla polizia cantonale è elettronica e vale anche per gli affitti brevi commerciali, anche tramite piattaforme online (il confine di «commerciale» non è definito). Scadenza e modalità di accesso non sono verificate: chiedi alla polizia cantonale.</value>
+  </data>
+  <data name="GuestRegime_CH_UNKNOWN_Summary" xml:space="preserve">
+    <value>Non sappiamo in quale cantone si trova l'immobile (comune mancante o non univoco): indica il comune per vedere le regole del suo cantone. Resta l'obbligo federale di annunciare all'autorità cantonale gli ospiti stranieri alloggiati a pagamento.</value>
+  </data>
+  <data name="CleaningVatAnswerInvalid" xml:space="preserve">
+    <value>Indica se la ditta di pulizie ha applicato l'IVA: Sì, No o Non lo so.</value>
+  </data>
+  <data name="CleaningVatNotCompleted" xml:space="preserve">
+    <value>La pulizia non è ancora completata: l'IVA della ditta si indica sulla fattura di una pulizia completata.</value>
+  </data>
+  <data name="CleaningVatRateUnknown" xml:space="preserve">
+    <value>Per il giorno di questa pulizia non c'è un'aliquota IVA ordinaria del paese in cui è stata fatta: rispondi No o Non lo so.</value>
+  </data>
+  <data name="CleaningVatRememberUnknown" xml:space="preserve">
+    <value>«Non lo so» non si può ricordare per la ditta: togli «Ricorda per questa ditta» oppure rispondi Sì o No.</value>
+  </data>
+  <data name="CleaningVatRememberForbidden" xml:space="preserve">
+    <value>Solo chi gestisce tutta l'organizzazione può ricordare la risposta per la ditta: rispondi solo per questa pulizia.</value>
+  </data>
+  <data name="GuestHouseRulesAcknowledgementRequired" xml:space="preserve">
+    <value>Leggi e accetta la versione corrente delle regole della casa.</value>
+  </data>
+  <data name="MarketplaceMappingPending" xml:space="preserve">
+    <value>Le associazioni non risultano ancora confermate. Verificale e riprova.</value>
+  </data>
+  <data name="MarketplaceReservationImportUnknown" xml:space="preserve">
+    <value>L’esito dell’importazione delle prenotazioni è incerto. Chiedi allo staff di verificarlo.</value>
+  </data>
+  <data name="MarketplaceReservationImportIncomplete" xml:space="preserve">
+    <value>La lettura delle prenotazioni è incompleta. Riprova.</value>
+  </data>
+  <data name="MarketplaceCalendarPending" xml:space="preserve">
+    <value>Prezzi e disponibilità non sono ancora verificati. Controlla il calendario e riprova.</value>
+  </data>
+  <data name="MarketplaceCalendarSourceRequired" xml:space="preserve">
+    <value>Il calendario è vuoto. Chiedi allo staff di indicare il portale da usare per il primo import.</value>
+  </data>
+  <data name="MarketplaceActivationBusy" xml:space="preserve">
+    <value>È in corso un’altra operazione per questa struttura. Riprova tra poco.</value>
+  </data>
+  <data name="MarketplaceConnectionUnconfirmed" xml:space="preserve">
+    <value>L’esito del collegamento è incerto. Chiedi allo staff di verificarlo prima di riprovare.</value>
+  </data>
+  <data name="PropertyImportInvalid" xml:space="preserve">
+    <value>I dati importati non sono validi.</value>
+  </data>
+  <data name="PropertyImportSourceAssigned" xml:space="preserve">
+    <value>L’identità sorgente è già associata a una scheda.</value>
+  </data>
+  <data name="OctoratePreparationUnavailable" xml:space="preserve"><value>La preparazione della struttura richiede una verifica dello staff.</value></data>
+  <data name="PropertyActivationServicesUnavailable" xml:space="preserve"><value>Verifica i portali richiesti e lo stato della pubblicazione prima di proseguire.</value></data>
+  <data name="GuestStayChangeInvalid" xml:space="preserve"><value>La modifica del soggiorno non è disponibile per queste date o questo numero di ospiti.</value></data>
+  <data name="GuestStayChangeStale" xml:space="preserve"><value>Il soggiorno o il preventivo è cambiato. Serve una nuova richiesta.</value></data>
+  <data name="GuestStayChangePending" xml:space="preserve"><value>C’è già una richiesta di modifica in attesa.</value></data>
+  <data name="GuestHostExtraUnavailable" xml:space="preserve"><value>Questo extra non è disponibile per il soggiorno.</value></data>
+  <data name="SupplierInviteIdentityInvalid" xml:space="preserve">
+    <value>Verifica partita IVA, codice fiscale e numero di telefono.</value>
+  </data>
+  <data name="SupplierIdentityReviewClosed" xml:space="preserve">
+    <value>La richiesta è già stata gestita oppure è scaduta.</value>
+  </data>
+  <data name="SupplierIdentityChoiceInvalid" xml:space="preserve">
+    <value>Seleziona un profilo tra quelli verificati oppure archivia la richiesta.</value>
+  </data>
+  <data name="marketing_invalid_scope" xml:space="preserve"><value>Seleziona un pubblico della tua organizzazione.</value></data>
+  <data name="marketing_invalid_condition" xml:space="preserve"><value>Controlla i campi, gli operatori e i valori delle regole del pubblico.</value></data>
+  <data name="segment_not_found" xml:space="preserve"><value>Il pubblico selezionato non è disponibile.</value></data>
+  <data name="property_not_found" xml:space="preserve"><value>La struttura selezionata non è disponibile.</value></data>
+  <data name="marketing_import_busy" xml:space="preserve"><value>Un altro import ha aggiornato gli stessi contatti. Riprova con lo stesso file.</value></data>
+  <data name="marketing_invalid_mapping" xml:space="preserve"><value>Controlla l’abbinamento delle colonne del file.</value></data>
+  <data name="marketing_invalid_source" xml:space="preserve"><value>Indica la fonte che documenta la base giuridica dei contatti importati.</value></data>
+  <data name="marketing_invalid_basis" xml:space="preserve"><value>Seleziona una base giuridica valida per questi contatti.</value></data>
+  <data name="marketing_categories_changed" xml:space="preserve"><value>Le categorie sono cambiate. Ricarica la scheda prima di salvare.</value></data>
+  <data name="marketing_ai_unavailable" xml:space="preserve"><value>Il servizio AI non è disponibile. Riprova più tardi.</value></data>
+  <data name="marketing_ai_invalid" xml:space="preserve"><value>La risposta AI non è utilizzabile. Riprova o modifica la richiesta.</value></data>
+  <data name="marketing_ai_quota_exhausted" xml:space="preserve"><value>La quota AI mensile dell’organizzazione è esaurita.</value></data>
+  <data name="marketing_asset_not_found" xml:space="preserve"><value>La proposta selezionata non è disponibile.</value></data>
+  <data name="marketing_brief_invalid" xml:space="preserve"><value>Controlla il canale e il testo della proposta.</value></data>
+  <data name="marketing_city_required" xml:space="preserve"><value>Aggiungi il comune della struttura prima di cercare eventi.</value></data>
+  <data name="marketing_email_required" xml:space="preserve"><value>Seleziona una proposta email o newsletter.</value></data>
+  <data name="marketing_event_period_invalid" xml:space="preserve"><value>Scegli un intervallo valido di massimo 180 giorni.</value></data>
+  <data name="marketing_search_unavailable" xml:space="preserve"><value>La ricerca degli eventi non è disponibile. Riprova più tardi.</value></data>
+  <data name="marketing_settings_invalid" xml:space="preserve"><value>Controlla i valori delle impostazioni marketing e le strutture selezionate.</value></data>
+  <data name="marketing_voice_invalid" xml:space="preserve"><value>Fornisci testi di esempio o un indirizzo web HTTPS valido.</value></data>
+  <data name="AlloggiatiDirectSender" xml:space="preserve"><value>Per questo soggiorno CasaZen invia i dati ad Alloggiati Web. Consulta lo stato dell’invio diretto.</value></data>
+  <data name="Ross1000StructureLocked" xml:space="preserve"><value>La struttura usa l’invio diretto. Mantieni lo stesso codice ROSS1000 per aggiornare le credenziali.</value></data>
+  <data name="Ross1000SenderCutoverInProgress" xml:space="preserve"><value>È in corso un cambio di mittente. Riprova al termine.</value></data>
+  <data name="CheckInIdentityAlreadyClosed" xml:space="preserve"><value>La verifica dell’identità di questo check-in è chiusa: non si possono inviare altri passaggi. Puoi sempre chiedere l’aiuto di una persona.</value></data>
+  <data name="CheckInIdentityNoticeVersionUnknown" xml:space="preserve"><value>L’informativa sulla verifica dell’identità non è più quella in vigore. Ricarica la pagina e leggi il testo aggiornato.</value></data>
+  <data name="IdentitySegmentInvalid" xml:space="preserve"><value>Il segmento non è valido: controlla il formato del documento, il canale e la struttura.</value></data>
+  <data name="IdentitySegmentReasonRequired" xml:space="preserve"><value>Per sospendere un segmento indica un motivo di al massimo {0} caratteri.</value></data>
+  <data name="IdentitySegmentNotQualified" xml:space="preserve"><value>Il segmento non è qualificato per la politica e i pesi dei modelli in vigore: resta in osservazione e decide una persona.</value></data>
+  <data name="IdentitySegmentQualificationInvalid" xml:space="preserve"><value>La qualificazione non è valida: servono la versione della politica, gli SHA-256 della politica, dei pesi e del report e un livello di garanzia noto.</value></data>
+  <data name="IdentitySegmentQualificationMismatch" xml:space="preserve"><value>La versione o le impronte indicate non sono quelle della politica e dei pesi in vigore: il segmento non viene qualificato.</value></data>
+  <data name="IdentitySegmentPolicyProvisional" xml:space="preserve"><value>La politica in vigore è provvisoria: nessun segmento si può qualificare finché non viene pubblicata una politica calibrata.</value></data>
+  <data name="IdentitySegmentFingerprintUnavailable" xml:space="preserve"><value>La politica o i modelli non sono disponibili in questo momento: il segmento non si può qualificare.</value></data>
+  <!-- E72/F01/US01/T01 (NF-192): the presence challenge of the self-hosted identity step. The page translates the codes; these are the details of the problem (the closed verification answers with CheckInIdentityAlreadyClosed above). -->
+  <data name="CheckInPresenceChallengeUnavailable" xml:space="preserve"><value>Ora non è possibile avviare la prova di presenza. Puoi continuare con una persona.</value></data>
+  <!-- E73/F01/US01/T02 (NF-192, NF-194): the presence of the self-hosted identity step and its closure. The page translates the codes; these are the details of the problem. -->
+  <data name="CheckInPresenceSequenceRequired" xml:space="preserve"><value>Per verificare l’identità serve ora la prova di presenza con la fotocamera. Ricarica la pagina per continuare.</value></data>
+  <data name="CheckInPresenceChallengeRequired" xml:space="preserve"><value>La prova di presenza non è più valida. Avviane una nuova.</value></data>
+  <data name="CheckInPresenceChallengeExpired" xml:space="preserve"><value>Il tempo per la prova di presenza è scaduto. Avviane una nuova e ripeti i movimenti.</value></data>
+  <data name="CheckInIdempotencyKeyRequired" xml:space="preserve"><value>La richiesta non ha una chiave di invio valida. Riprova dalla pagina del check-in.</value></data>
+  <data name="CheckInPresenceSequenceInvalid" xml:space="preserve"><value>La registrazione non è valida. Ripeti la prova di presenza.</value></data>
+  <data name="CheckInPresenceSequenceTooLarge" xml:space="preserve"><value>La registrazione è troppo grande. Ripeti la prova di presenza.</value></data>
+  <data name="CheckInPresenceProcessingFailed" xml:space="preserve"><value>Non è stato possibile elaborare la prova di presenza. Riprova tra poco: puoi sempre chiedere l’aiuto di una persona.</value></data>
+  <!-- E73/F01/US02/T02 (NF-195): the evidence of the reviewer of an identity verification. One title for every case, so it never says whether an evidence exists. -->
+  <data name="IdentityEvidenceNotFound" xml:space="preserve"><value>Evidenza della verifica non trovata o non più disponibile.</value></data>
 </root>

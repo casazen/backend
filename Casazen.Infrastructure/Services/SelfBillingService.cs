@@ -17,7 +17,8 @@ namespace Casazen.Infrastructure.Services;
 /// <inheritdoc cref="ISelfBillingService"/>
 /// <remarks>
 /// <list type="bullet">
-/// <item><b>The base is the ledger.</b> The commissions are the <see cref="OwnerLedgerEntryType.ChannelFee"/> lines of the owner ledger of the month (the ledger decides which
+/// <item><b>The base is the ledger.</b> The commissions are the channel fee lines of the owner ledger of the month, whoever bears them (<see cref="OwnerLedgerEntryType.ChannelFee"/>,
+/// and <see cref="OwnerLedgerEntryType.ChannelFeeBorneByAgency"/> for an account the agency holds and does not recharge: the TD17 does not depend on the recharge; the ledger decides which
 /// stays are active and what the portal kept; a reversal and the line it reverses cancel out), in the currency of the stay, never read from the bookings again. The portal of a
 /// stay is its booking source, the holder of its account is <see cref="IPortalAccountHolderResolver"/>'s, and for an account held by the owner the owner is the one who signs for
 /// the property on the check-out day (<see cref="DocumentPlanRules.SignatoryOf"/>): the same owner whose receipt or invoice the document plan makes for the stay.</item>
@@ -29,10 +30,12 @@ namespace Casazen.Infrastructure.Services;
 /// <item><b>Only active stays.</b> The ledger is posted by hand (the month-end posting), so the line of a stay cancelled or marked no-show since is still alive until the next posting:
 /// the bookings are read for their channel, their check-out day and whether they are active now (<see cref="AlloggiatiStatusRules.ActiveBookingStatuses"/> and no no-show, the one definition),
 /// and a stay that is not is reported as not due (<see cref="SelfBillingNotDueReasons.StayNotActive"/>), in the drafts and at the issue.</item>
+/// <item><b>The «Da fare» of the drafts and the monthly run</b> (FIX/BE-TD17-ALERTS, <c>SelfBillingService.MonthlyDrafts.cs</c>): the generation, the issue and the discard keep the
+/// item of the month in step with the drafts that are left (<paramref name="activities"/>, nothing without it); only the monthly run raises it.</item>
 /// <item><b>Logs</b> carry ids and counts: never a name, a VAT number or an amount.</item>
 /// </list>
 /// </remarks>
-public sealed class SelfBillingService(
+public sealed partial class SelfBillingService(
     AppDbContext db,
     IFiscalDocumentService documents,
     IDocumentIssuerService issuers,
@@ -41,17 +44,19 @@ public sealed class SelfBillingService(
     IDocumentTexts texts,
     IOptions<SelfBillingOptions> options,
     TimeProvider time,
-    ILogger<SelfBillingService> logger) : ISelfBillingService
+    ILogger<SelfBillingService> logger,
+    IInternalActivityService? activities = null) : ISelfBillingService
 {
-    /// <summary>The most TD17 one call of the list answers (the newest periods first).</summary>
     public const int MaxListRows = 1000;
 
-    /// <summary>The language of the lines of a document (the descriptions are stored with it, as for the other documents CasaZen issues).</summary>
     private const string LineLanguage = DocumentLanguages.Italian;
 
     private DateTime UtcNow => time.GetUtcNow().UtcDateTime;
 
-    public async Task<SelfBillingGeneration> CreateDraftsForPeriodAsync(Guid orgId, int year, int month, string? userId, CancellationToken ct = default)
+    public Task<SelfBillingGeneration> CreateDraftsForPeriodAsync(Guid orgId, int year, int month, string? userId, CancellationToken ct = default) =>
+        GenerateDraftsAsync(orgId, year, month, userId, onlyMissing: false, ct);
+
+    private async Task<SelfBillingGeneration> GenerateDraftsAsync(Guid orgId, int year, int month, string? userId, bool onlyMissing, CancellationToken ct)
     {
         if (year is < 2000 or > 2100 || month is < 1 or > 12)
             throw new DomainRuleException(SelfBillingErrors.PeriodInvalid, "SelfBillingPeriodInvalid");
@@ -65,7 +70,7 @@ public sealed class SelfBillingService(
         var live = await db.FiscalDocuments
             .Include(d => d.Lines)
             .Where(d => d.OrgId == orgId && d.Purpose == FiscalDocumentPurpose.SelfBilling && d.PeriodYear == year && d.PeriodMonth == month
-                        && d.Status != FiscalDocumentStatus.Discarded && d.Kind != DocumentKind.CreditNote)
+                        && (onlyMissing || d.Status != FiscalDocumentStatus.Discarded) && d.Kind != DocumentKind.CreditNote)
             .ToListAsync(ct);
 
         var last = new DateOnly(year, month, 1).AddMonths(1).AddDays(-1);
@@ -73,12 +78,16 @@ public sealed class SelfBillingService(
         int created = 0, updated = 0, alreadyIssued = 0, discarded = 0;
         var outcomes = new List<SelfBillingOutcome>();
         var matched = new HashSet<Guid>();
+        var matches = MatchGroups(plan.Groups, live);
         foreach (var group in plan.Groups)
         {
             var composition = Compose(group, names, year, month, last);
-            var existing = live.FirstOrDefault(d => IsDocumentOf(d, group));
+            var existing = matches.GetValueOrDefault(group);
             if (existing is not null)
                 matched.Add(existing.Id);
+
+            if (onlyMissing && existing is not null)
+                continue;
 
             if (existing is { Status: FiscalDocumentStatus.Issued })
             {
@@ -96,7 +105,6 @@ public sealed class SelfBillingService(
             };
             if (existing is not null)
             {
-                // The lines of a draft that exists are replaced: the old ones are removed, the new ones added through their set, never left to the collection.
                 foreach (var line in draft.Lines.ToList())
                     db.FiscalDocumentLines.Remove(line);
             }
@@ -120,18 +128,37 @@ public sealed class SelfBillingService(
             outcomes.Add(OutcomeOf(draft, group, existing is null ? SelfBillingResults.Created : SelfBillingResults.Updated, changedSinceIssue: false));
         }
 
-        // A draft the ledger no longer supports (its commissions are gone, its holder or its portal changed) is dropped: it has no number, and the month shows what is true.
-        foreach (var stale in live.Where(d => d.Status == FiscalDocumentStatus.Draft && !matched.Contains(d.Id)))
+        // A draft the ledger no longer supports (its commissions are gone, its holder or its portal changed) is dropped: it has no number, and the month shows what is true. The monthly run
+        // touches no draft that exists. The exception is the replacement of a TD17 the SDI rejected (FIX/BE-TD17-CORRECTION): it holds the number that TD17 gave up, so dropping it would leave a hole
+        // in the numbering of the series and the rejected TD17 could not be corrected again. It is kept as it is (the accountant decides what the number is for), and the answer says why it cannot be
+        // issued (Kept); the warning carries ids and a code only.
+        var held = new List<FiscalDocument>();
+        if (!onlyMissing)
         {
-            stale.Status = FiscalDocumentStatus.Discarded;
-            stale.UpdatedAt = UtcNow;
-            discarded++;
+            foreach (var stale in live.Where(d => d.Status == FiscalDocumentStatus.Draft && !matched.Contains(d.Id)))
+            {
+                if (FiscalDocumentService.HoldsAReplacedNumber(stale))
+                {
+                    held.Add(stale);
+                    continue;
+                }
+
+                stale.Status = FiscalDocumentStatus.Discarded;
+                stale.UpdatedAt = UtcNow;
+                discarded++;
+            }
         }
+
+        var kept = await KeptOfAsync(orgId, held, plan, ct);
+        foreach (var entry in kept)
+            logger.LogWarning("Self-billed invoice draft {DocumentId} of org {OrgId} holds the number of a rejected TD17 and nothing gives it a TD17 now ({Reason}): kept, not discarded", entry.DocumentId, orgId, entry.Reason);
 
         if (discarded > 0)
             await db.SaveChangesAsync(ct);
         if (transaction is not null)
             await transaction.CommitAsync(ct);
+
+        await TrySyncDraftsTodoAsync(orgId, year, month, plan.Failed.Count, ct);
 
         logger.LogInformation(
             "Self-billed invoice drafts of org {OrgId} for {Year}-{Month} by {UserId}: {Created} made, {Updated} made again, {Issued} issued already, {Discarded} discarded, {Failed} holders refused, {NotDue} commissions not due, {Ignored} portal entries ignored",
@@ -140,7 +167,7 @@ public sealed class SelfBillingService(
         // The drafts only read the ledger, which is posted by hand (the month-end posting of the owner accounting): a month with no line in it has nothing to invoice, and the answer says so
         // instead of an empty list that reads as «nothing is due».
         var ledgerPosted = await db.OwnerLedgerEntries.AsNoTracking().AnyAsync(e => e.OrgId == orgId && e.PeriodYear == year && e.PeriodMonth == month, ct);
-        return new SelfBillingGeneration(year, month, created, updated, alreadyIssued, discarded, outcomes, plan.Failed, plan.NotDue, ledgerPosted);
+        return new SelfBillingGeneration(year, month, created, updated, alreadyIssued, discarded, outcomes, plan.Failed, plan.NotDue, ledgerPosted, kept.Count == 0 ? null : kept);
     }
 
     public async Task<IReadOnlyList<SelfBillingRow>> ListAsync(Guid orgId, SelfBillingCriteria criteria, CancellationToken ct = default)
@@ -148,7 +175,8 @@ public sealed class SelfBillingService(
         ArgumentNullException.ThrowIfNull(criteria);
 
         var query = db.FiscalDocuments.AsNoTracking()
-            .Where(d => d.OrgId == orgId && d.Purpose == FiscalDocumentPurpose.SelfBilling && d.Kind != DocumentKind.CreditNote && d.Status != FiscalDocumentStatus.Discarded);
+            .Where(d => d.OrgId == orgId && d.Purpose == FiscalDocumentPurpose.SelfBilling && d.Kind != DocumentKind.CreditNote
+                        && (d.Status != FiscalDocumentStatus.Discarded || d.ClosedNotDueAt != null || db.FiscalDocuments.Any(r => r.OrgId == orgId && r.ReplacesDocumentId == d.Id)));
         if (criteria.Year is { } year && criteria.Month is { } month)
             query = query.Where(d => d.PeriodYear == year && d.PeriodMonth == month);
 
@@ -159,8 +187,9 @@ public sealed class SelfBillingService(
             .Take(MaxListRows)
             .ToListAsync(ct);
         var info = await HolderInfoAsync(orgId, found, ct);
+        var corrections = await CorrectionFactsAsync(orgId, found, ct);
         return found
-            .Select(d => RowOf(d, info))
+            .Select(d => RowOf(d, info, corrections))
             .OrderByDescending(r => r.PeriodYear)
             .ThenByDescending(r => r.PeriodMonth)
             .ThenBy(r => r.HolderName, StringComparer.CurrentCultureIgnoreCase)
@@ -218,22 +247,25 @@ public sealed class SelfBillingService(
         }
 
         var issued = await documents.IssueSelfBillingAsync(draft.Id, composition.Rule, options.Value.EffectiveSeriesPattern, userId, ct);
+
+        await TrySyncDraftsTodoAsync(orgId, year, month, null, ct);
         return await DetailOfAsync(orgId, issued, 0m, ct);
     }
 
     public async Task DiscardDraftAsync(Guid orgId, Guid documentId, CancellationToken ct = default)
     {
         var found = await db.FiscalDocuments.AsNoTracking()
-            .AnyAsync(d => d.Id == documentId && d.OrgId == orgId && d.Purpose == FiscalDocumentPurpose.SelfBilling && d.Kind != DocumentKind.CreditNote, ct);
-        if (!found)
-            throw DocumentNotFound(documentId);
+            .Where(d => d.Id == documentId && d.OrgId == orgId && d.Purpose == FiscalDocumentPurpose.SelfBilling && d.Kind != DocumentKind.CreditNote)
+            .Select(d => new { d.PeriodYear, d.PeriodMonth })
+            .FirstOrDefaultAsync(ct)
+            ?? throw DocumentNotFound(documentId);
 
         await documents.DiscardSelfBillingDraftAsync(documentId, ct);
+
+        if (found.PeriodYear is { } year && found.PeriodMonth is { } month)
+            await TrySyncDraftsTodoAsync(orgId, year, month, null, ct);
     }
 
-    // ---------------------------------------------------------------- the plan: who needs a TD17 for which commissions
-
-    /// <summary>One group of commissions that makes one TD17: a holder, a portal entity, the net of each property and what is known of the amounts.</summary>
     private sealed class Group(HolderOfAccount holder, SelfBillingPortal portal)
     {
         public HolderOfAccount Holder { get; } = holder;
@@ -249,10 +281,8 @@ public sealed class SelfBillingService(
         public decimal Taxable => PropertyNets.Values.Where(net => net > 0m).Sum();
     }
 
-    /// <summary>The issuer a TD17 is made for: the agency (<see cref="OwnerId"/> <c>null</c>) or an owner, with the issuer profile it is issued on.</summary>
     private sealed record HolderOfAccount(SelfBillingHolderKind Kind, Guid? OwnerId, OrgFiscalIssuerProfile Profile);
 
-    /// <summary>What a holder is for the TD17: ready, not subject to it (the reason), or subject and not able yet (the code and the fields it misses).</summary>
     private sealed record HolderCheck(HolderOfAccount? Holder, string? NotDue, string? FailureCode, IReadOnlyList<string> Fields, SelfBillingHolderKind Kind, Guid? OwnerId)
     {
         public static HolderCheck Ready(HolderOfAccount holder) => new(holder, null, null, [], holder.Kind, holder.OwnerId);
@@ -279,8 +309,8 @@ public sealed class SelfBillingService(
         // The commissions of the month, as the ledger has them: the owner's share of the commission of each stay, a reversal and the line it reverses cancelling out. In the
         // currency of the stay (the share of the owner in it), so that nothing is converted.
         var fees = await db.OwnerLedgerEntries.AsNoTracking()
-            .Where(e => e.OrgId == orgId && e.EntryType == OwnerLedgerEntryType.ChannelFee && e.PeriodYear == year && e.PeriodMonth == month
-                        && e.PropertyId != null && e.SourceId != null)
+            .Where(e => e.OrgId == orgId && (e.EntryType == OwnerLedgerEntryType.ChannelFee || e.EntryType == OwnerLedgerEntryType.ChannelFeeBorneByAgency)
+                        && e.PeriodYear == year && e.PeriodMonth == month && e.PropertyId != null && e.SourceId != null)
             .Select(e => new FeeLine(e.PropertyId!.Value, e.SourceId!.Value, e.PropertyOwnerId, e.OriginalCurrency, e.OriginalAmount, e.RuleVersion))
             .ToListAsync(ct);
         if (fees.Count == 0)
@@ -314,8 +344,6 @@ public sealed class SelfBillingService(
                 continue;
             }
 
-            // The ledger is posted by hand: the line of a stay that was cancelled or marked no-show after the posting is alive until the next one. Only an active stay (the one definition
-            // of the code, as the owner ledger plans it) is integrated, so the draft and the issue never invoice a commission nobody owes.
             if (!AlloggiatiStatusRules.ActiveBookingStatuses.Contains(stay.Status) || stay.NoShowAt is not null)
             {
                 AddNotDue(SelfBillingNotDueReasons.StayNotActive, stay.Source.ToString());
@@ -335,7 +363,6 @@ public sealed class SelfBillingService(
                 continue;
             }
 
-            // The holder of the account of this listing on this portal (⚖ I10): the agency, or the owner who signs for the property on the check-out day.
             var propertyId = stayFees.First().PropertyId;
             HolderCheck check;
             if (holderMap.Resolve(propertyId, channel) == PortalAccountHolder.Agency)
@@ -375,7 +402,6 @@ public sealed class SelfBillingService(
             group.PropertyNets[propertyId] = group.PropertyNets.GetValueOrDefault(propertyId) + amount;
             group.Stays.Add(stayFees.Key);
 
-            // What did not come from the figure of the portal itself (a rule of the agency, the default of the channel) is an estimate: the host checks it before the issue.
             group.Estimated += -stayFees.Where(f => OwnerReconciliationRules.SourceOf(f.RuleVersion) != ChannelCommissionSource.Portal).Sum(f => f.Amount);
 
             void AddNotDue(string why, string channelName)
@@ -386,7 +412,6 @@ public sealed class SelfBillingService(
             }
         }
 
-        // A TD17 needs something to invoice: the groups whose commissions net to nothing (a stay fully reversed) are no document.
         plan.Groups.AddRange(groups.Values
             .Where(g => g.Taxable > 0m)
             .OrderBy(g => g.Holder.Kind)
@@ -455,7 +480,6 @@ public sealed class SelfBillingService(
     private static bool IsItalian(OrgFiscalIssuerProfile profile) =>
         string.Equals(profile.CountryCode?.Trim(), FiscalDocumentRules.Italy, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The ownerships and the mandates of the properties of the month, the issuer profiles and the registry of their owners.</summary>
     private sealed record OwnerContext(
         IReadOnlyDictionary<Guid, List<OwnershipFacts>> OwnershipsByProperty,
         IReadOnlyList<OwnerMandate> Mandates,
@@ -482,10 +506,6 @@ public sealed class SelfBillingService(
         return new OwnerContext(ownerships.GroupBy(o => o.PropertyId).ToDictionary(g => g.Key, g => g.ToList()), mandates, profiles, owners);
     }
 
-    /// <summary>
-    /// The owner who signs for the property on <paramref name="day"/> (the rule of the document plan); without an ownership in force the smallest owner id among the owners the
-    /// ledger shared the commission with, so a stay is never left without a holder.
-    /// </summary>
     private static Guid SignatoryOf(OwnerContext context, Guid propertyId, DateOnly day, IEnumerable<Guid> ledgerOwners)
     {
         var active = context.OwnershipsByProperty.GetValueOrDefault(propertyId, [])
@@ -494,8 +514,6 @@ public sealed class SelfBillingService(
             .ToList();
         return DocumentPlanRules.SignatoryOf(active, context.Mandates, day)?.OwnerId ?? ledgerOwners.Min();
     }
-
-    // ---------------------------------------------------------------- the document
 
     /// <summary>What a draft is made of: the rule of the TD17 and its amounts (the net of each property, the VAT integrated on top).</summary>
     private sealed record Composition(FiscalTaxRule Rule, FiscalDocumentAmounts Amounts);
@@ -509,7 +527,6 @@ public sealed class SelfBillingService(
         var rate = rule.RateOf(FiscalLineType.Commission);
         var period = FiscalDocumentPdfs.PeriodLabel(year, month);
 
-        // One line for each property, by name: the net commission of its stays of the month (what nets to nothing or less is not something to integrate).
         var lines = group.PropertyNets
             .Where(net => net.Value > 0m)
             .OrderBy(net => names.GetValueOrDefault(net.Key, string.Empty), StringComparer.Ordinal)
@@ -569,10 +586,102 @@ public sealed class SelfBillingService(
         FiscalDocumentService.ApplyAmounts(draft, composition.Amounts);
     }
 
-    /// <summary>The document is the live TD17 of <paramref name="group"/>: made on the profile of its holder, for the legal entity of its portal.</summary>
     private static bool IsDocumentOf(FiscalDocument document, Group group) =>
         document.IssuerProfileId == group.Holder.Profile.Id
         && string.Equals(SelfBillingRules.PortalKey(document.RecipientCountryCode, document.RecipientVatNumber), group.Portal.Key, StringComparison.Ordinal);
+
+    /// <summary>
+    /// The live TD17 of each group of the plan. First by the key (<see cref="IsDocumentOf"/>: the holder and the legal entity of the portal, its country and VAT number). Then, for a group left without one,
+    /// the draft that holds the number of a rejected TD17 (FIX/BE-TD17-CORRECTION) of the same holder and the same legal name of the portal, that no other group took: the host put the VAT number or the
+    /// country of the portal right in <c>SelfBilling:Portals</c> after the rejection (the cause of it, typically), so the key of the portal changed and the TD17 did not. Without this the month would make a
+    /// second draft for the same holder, portal and month, with a number of its own, and leave the replacement holding its number for ever (it can be neither issued nor discarded). The draft adopted is made
+    /// again as any draft is (its portal, VAT number and country become the ones of the settings; its series and number never change). A draft of another legal name is never adopted: the number of the
+    /// TD17 of a portal is not handed to the TD17 of another (what a number is for when its draft has no TD17 any more is the accountant's call). The first pass takes every key before the second one
+    /// takes any draft, so the order of the groups never lets a group take the draft of another.
+    /// </summary>
+    private static Dictionary<Group, FiscalDocument> MatchGroups(IReadOnlyList<Group> groups, IReadOnlyList<FiscalDocument> live)
+    {
+        var matches = new Dictionary<Group, FiscalDocument>();
+        foreach (var group in groups)
+        {
+            if (live.FirstOrDefault(d => IsDocumentOf(d, group)) is { } existing)
+                matches[group] = existing;
+        }
+
+        var taken = matches.Values.Select(d => d.Id).ToHashSet();
+        foreach (var group in groups.Where(g => !matches.ContainsKey(g)))
+        {
+            var adopted = live
+                .Where(d => d.Status == FiscalDocumentStatus.Draft && FiscalDocumentService.HoldsAReplacedNumber(d) && !taken.Contains(d.Id)
+                            && d.IssuerProfileId == group.Holder.Profile.Id && SamePortalName(d.RecipientName, group.Portal.Name))
+                .OrderBy(d => d.CreatedAt)
+                .ThenBy(d => d.Id)
+                .FirstOrDefault();
+            if (adopted is null)
+                continue;
+
+            matches[group] = adopted;
+            taken.Add(adopted.Id);
+        }
+
+        return matches;
+    }
+
+    private static bool SamePortalName(string? a, string? b) =>
+        !string.IsNullOrWhiteSpace(a) && string.Equals(a.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private async Task<IReadOnlyList<SelfBillingKept>> KeptOfAsync(Guid orgId, IReadOnlyList<FiscalDocument> held, Plan plan, CancellationToken ct)
+    {
+        if (held.Count == 0)
+            return [];
+
+        var info = await HolderInfoAsync(orgId, held, ct);
+        var kept = new List<SelfBillingKept>();
+        foreach (var draft in held)
+        {
+            var holder = HolderOf(draft, info);
+            kept.Add(new SelfBillingKept(draft.Id, holder.Kind, holder.OwnerId, draft.RecipientName ?? string.Empty, draft.Number, KeptReasonOf(draft, holder, plan)));
+        }
+
+        return kept;
+    }
+
+    /// <summary>
+    /// Why a draft that holds the number of a rejected TD17 gets no TD17 from the month now, in the order the host puts it right: its portal is not in the settings (<see cref="SelfBillingKeptReasons.PortalNotConfigured"/>);
+    /// its holder cannot issue (the code of its failure, <c>issuer_profile_incomplete</c> or <c>owner_issuer_missing</c>); otherwise the ledger gives it nothing (<see cref="SelfBillingKeptReasons.NotInLedger"/>).
+    /// </summary>
+    private string KeptReasonOf(FiscalDocument draft, HolderInfo holder, Plan plan)
+    {
+        var key = SelfBillingRules.PortalKey(draft.RecipientCountryCode, draft.RecipientVatNumber);
+        if (!options.Value.ConfiguredPortals().Values.Any(p => string.Equals(p.Key, key, StringComparison.Ordinal)))
+            return SelfBillingKeptReasons.PortalNotConfigured;
+
+        var failure = plan.Failed.FirstOrDefault(f => f.HolderKind == holder.Kind && f.HolderOwnerId == holder.OwnerId);
+        return failure?.Code ?? SelfBillingKeptReasons.NotInLedger;
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, string>> KeptReasonsAsync(Guid orgId, IReadOnlyList<FiscalDocument> held, CancellationToken ct)
+    {
+        var reasons = new Dictionary<Guid, string>();
+        if (held.Count == 0)
+            return reasons;
+
+        var info = await HolderInfoAsync(orgId, held, ct);
+        foreach (var month in held.GroupBy(d => (Year: d.PeriodYear!.Value, Month: d.PeriodMonth!.Value)))
+        {
+            var (year, calendarMonth) = month.Key;
+            var plan = await PlanAsync(orgId, year, calendarMonth, ct);
+            var live = await db.FiscalDocuments.AsNoTracking()
+                .Where(d => d.OrgId == orgId && d.Purpose == FiscalDocumentPurpose.SelfBilling && d.PeriodYear == year && d.PeriodMonth == calendarMonth
+                            && d.Status != FiscalDocumentStatus.Discarded && d.Kind != DocumentKind.CreditNote)
+                .ToListAsync(ct);
+            var given = MatchGroups(plan.Groups, live).Values.Select(d => d.Id).ToHashSet();
+            foreach (var draft in month.Where(d => !given.Contains(d.Id)))
+                reasons[draft.Id] = KeptReasonOf(draft, HolderOf(draft, info), plan);
+        }
+
+        return reasons;
+    }
 
     /// <summary>
     /// The draft still is what the ledger gives today (<paramref name="expected"/> is the document made now): the issuer, the version of the settings, the supplier and where the
@@ -618,21 +727,68 @@ public sealed class SelfBillingService(
         EstimateOf(group),
         changedSinceIssue);
 
-    // ---------------------------------------------------------------- rows
-
-    /// <summary>The holder of a TD17 as its row shows it: agency or owner, and the legal name.</summary>
     private sealed record HolderInfo(SelfBillingHolderKind Kind, Guid? OwnerId, string Name);
 
     private async Task<SelfBillingDetail> DetailOfAsync(Guid orgId, FiscalDocument document, decimal estimated, CancellationToken ct)
     {
         var info = await HolderInfoAsync(orgId, [document], ct);
-        return new SelfBillingDetail(document, RowOf(document, info), estimated);
+        return new SelfBillingDetail(document, RowOf(document, info, await CorrectionFactsAsync(orgId, [document], ct)), estimated);
     }
 
-    /// <summary>
-    /// The estimate of a draft as the plan gives it now (the figure the issue asks to accept), recomputed as the issue does; 0 for a document that is not a draft and for a draft the ledger no
-    /// longer supports (the next generation drops it).
-    /// </summary>
+    private sealed record CorrectionFacts(
+        IReadOnlySet<Guid> Credited,
+        IReadOnlyDictionary<Guid, Guid> ReplacedBy,
+        IReadOnlyDictionary<Guid, string> Kept,
+        IReadOnlyDictionary<string, string> ClosedBy)
+    {
+        public static CorrectionFacts None { get; } = new(new HashSet<Guid>(), new Dictionary<Guid, Guid>(), new Dictionary<Guid, string>(), new Dictionary<string, string>());
+    }
+
+    private async Task<CorrectionFacts> CorrectionFactsAsync(Guid orgId, IReadOnlyCollection<FiscalDocument> found, CancellationToken ct)
+    {
+        var rejected = found.Where(d => d.Status == FiscalDocumentStatus.Issued && d.SdiStatus == FiscalDocumentSdiStatuses.Rejected).Select(d => d.Id).ToList();
+        var discarded = found.Where(d => d.Status == FiscalDocumentStatus.Discarded).Select(d => d.Id).ToList();
+        var held = found.Where(d => d.Status == FiscalDocumentStatus.Draft && FiscalDocumentService.HoldsAReplacedNumber(d) && d.PeriodYear != null && d.PeriodMonth != null).ToList();
+        if (rejected.Count == 0 && discarded.Count == 0 && held.Count == 0)
+            return CorrectionFacts.None;
+
+        var credited = new HashSet<Guid>();
+        if (rejected.Count > 0)
+        {
+            credited.UnionWith(await db.FiscalDocuments.AsNoTracking()
+                .Where(c => c.OrgId == orgId && c.CreditedDocumentId != null && rejected.Contains(c.CreditedDocumentId.Value) && c.Status == FiscalDocumentStatus.Issued)
+                .Select(c => c.CreditedDocumentId!.Value)
+                .ToListAsync(ct));
+        }
+
+        var replacedBy = new Dictionary<Guid, Guid>();
+        if (discarded.Count > 0)
+        {
+            var replacements = await db.FiscalDocuments.AsNoTracking()
+                .Where(r => r.OrgId == orgId && r.ReplacesDocumentId != null && discarded.Contains(r.ReplacesDocumentId.Value))
+                .OrderBy(r => r.CreatedAt)
+                .Select(r => new { Original = r.ReplacesDocumentId!.Value, r.Id })
+                .ToListAsync(ct);
+            foreach (var replacement in replacements)
+                replacedBy[replacement.Original] = replacement.Id;
+        }
+
+        return new CorrectionFacts(credited, replacedBy, await KeptReasonsAsync(orgId, held, ct), await ClosersOfAsync(found, ct));
+    }
+
+    private async Task<IReadOnlyDictionary<string, string>> ClosersOfAsync(IReadOnlyCollection<FiscalDocument> found, CancellationToken ct)
+    {
+        var ids = found.Where(d => d.ClosedNotDueAt != null && d.ClosedNotDueByUserId != null).Select(d => d.ClosedNotDueByUserId!).Distinct(StringComparer.Ordinal).ToList();
+        if (ids.Count == 0)
+            return new Dictionary<string, string>();
+
+        var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.FirstName, u.LastName }).ToListAsync(ct);
+        return users
+            .Select(u => (u.Id, Name: $"{u.FirstName} {u.LastName}".Trim()))
+            .Where(u => u.Name.Length > 0)
+            .ToDictionary(u => u.Id, u => u.Name, StringComparer.Ordinal);
+    }
+
     private async Task<decimal> EstimatedAmountOfAsync(Guid orgId, FiscalDocument document, CancellationToken ct)
     {
         if (document.Status != FiscalDocumentStatus.Draft || document.PeriodYear is not { } year || document.PeriodMonth is not { } month)
@@ -643,7 +799,6 @@ public sealed class SelfBillingService(
         return group is null ? 0m : EstimateOf(group);
     }
 
-    /// <summary>The part of the taxable amount of a group that is an estimate (a rule of the agency or a default, not the figure of the portal), never more than what is invoiced.</summary>
     private static decimal EstimateOf(Group group) => Math.Clamp(group.Estimated, 0m, group.Taxable);
 
     private async Task<IReadOnlyDictionary<Guid, HolderInfo>> HolderInfoAsync(Guid orgId, IReadOnlyCollection<FiscalDocument> found, CancellationToken ct)
@@ -662,12 +817,15 @@ public sealed class SelfBillingService(
                 Clean(p.LegalName) ?? orgName));
     }
 
-    private SelfBillingRow RowOf(FiscalDocument document, IReadOnlyDictionary<Guid, HolderInfo> info)
-    {
-        var holder = document.IssuerProfileId is { } id && info.TryGetValue(id, out var found) ? found : new HolderInfo(SelfBillingHolderKind.Agency, null, string.Empty);
+    private static HolderInfo HolderOf(FiscalDocument document, IReadOnlyDictionary<Guid, HolderInfo> info) =>
+        document.IssuerProfileId is { } id && info.TryGetValue(id, out var found) ? found : new HolderInfo(SelfBillingHolderKind.Agency, null, string.Empty);
 
-        // An issued document names its holder as it was at the issue, never as the profile says today.
-        var name = document.Status == FiscalDocumentStatus.Issued && FiscalIssuerSnapshot.FromJson(document.IssuerSnapshot) is { } snapshot && snapshot.DisplayName.Length > 0
+    private SelfBillingRow RowOf(FiscalDocument document, IReadOnlyDictionary<Guid, HolderInfo> info, CorrectionFacts corrections)
+    {
+        var holder = HolderOf(document, info);
+
+        var wasIssued = document.Status is FiscalDocumentStatus.Issued or FiscalDocumentStatus.Discarded;
+        var name = wasIssued && FiscalIssuerSnapshot.FromJson(document.IssuerSnapshot) is { } snapshot && snapshot.DisplayName.Length > 0
             ? snapshot.DisplayName
             : holder.Name;
         var year = document.PeriodYear ?? 0;
@@ -689,7 +847,15 @@ public sealed class SelfBillingService(
             document.VatAmount,
             document.Total,
             document.Currency,
-            document.SdiStatus);
+            document.SdiStatus,
+            SelfBillingRules.IsCorrectable(document, corrections.Credited.Contains(document.Id)),
+            document.ReplacesDocumentId,
+            corrections.ReplacedBy.TryGetValue(document.Id, out var replacedBy) ? replacedBy : null,
+            corrections.Kept.TryGetValue(document.Id, out var kept) ? kept : null,
+            document.ClosedNotDueReason,
+            document.ClosedNotDueAt,
+            document.ClosedNotDueByUserId is { } closer && corrections.ClosedBy.TryGetValue(closer, out var closedBy) ? closedBy : null,
+            document.ClosedNotDueNote);
     }
 
     private async Task<Dictionary<Guid, string>> PropertyNamesAsync(Guid orgId, IReadOnlyList<Guid> propertyIds, CancellationToken ct) =>
@@ -699,8 +865,6 @@ public sealed class SelfBillingService(
                 .IgnoreQueryFilters([AppDbContext.SoftDeleteQueryFilter])
                 .Where(p => p.OrgId == orgId && propertyIds.Contains(p.Id))
                 .ToDictionaryAsync(p => p.Id, p => p.Name, ct);
-
-    // ---------------------------------------------------------------- helpers
 
     /// <summary>
     /// The month is over (Europe/Rome, as the close of an owner's month asks): a TD17 integrates the commissions of a whole month and an issued one is not completed afterwards, so neither the

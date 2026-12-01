@@ -26,31 +26,40 @@ public class AccountantPackageNpgsqlTranslationTests
         _ => new HostScope(OrgId),
     };
 
-    /// <summary>Every read of the package that the web layer reaches through the scope of the caller or the org, by the name the failure reports.</summary>
     private static readonly Dictionary<string, Func<AppDbContext, HostScope, Task>> Calls = new()
     {
         ["guest-documents-count"] = (db, scope) => AccountantPackageFacts.IssuedDocuments(db, scope, Year, FiscalDocumentPurpose.GuestStay).CountAsync(),
         ["guest-documents"] = (db, scope) => AccountantPackageFacts.ReadAsync(db, scope, Year, FiscalDocumentPurpose.GuestStay, CancellationToken.None),
         ["owner-invoices"] = (db, scope) => AccountantPackageFacts.ReadAsync(db, scope, Year, FiscalDocumentPurpose.OwnerInvoice, CancellationToken.None),
+        ["self-billed-documents"] = (db, scope) => AccountantPackageFacts.ReadAsync(db, scope, Year, FiscalDocumentPurpose.SelfBilling, CancellationToken.None),
+        ["self-billed-with-files-count"] = (db, scope) => AccountantPackageFacts.IssuedSelfBilledWithFiles(db, scope, Year).CountAsync(),
+        ["self-billed-suppliers"] = (db, _) => AccountantPackageFacts.SelfBilledSuppliersAsync(db, OrgId, [Guid.NewGuid()], CancellationToken.None),
+        ["unused-numbers"] = (db, _) => AccountantPackageFacts.UnusedNumbersAsync(db, OrgId, Year, CancellationToken.None),
+        ["rejected-originals"] = (db, _) => AccountantPackageFacts.RejectedOriginalsAsync(db, OrgId, [Guid.NewGuid()], CancellationToken.None),
+        ["user-names"] = (db, _) => AccountantPackageFacts.UserNamesAsync(db, ["auth0|chiusura"], CancellationToken.None),
         ["current-issuer"] = (db, _) => AccountantPackageFacts.CurrentIssuerAsync(db, OrgId, CancellationToken.None),
         ["owner-names"] = (db, _) => AccountantPackageFacts.OwnerNamesAsync(db, OrgId, [Guid.NewGuid()], CancellationToken.None),
         ["swiss-cantons"] = (db, _) => AccountantPackageFacts.SwissCantonsAsync(db, OrgId, [Guid.NewGuid()], CancellationToken.None),
         ["portal-commissions"] = (db, _) => AccountantPackageFacts.PortalCommissionsBorneAsync(db, new PortalAccountHolderResolver(db), OrgId, Year, CancellationToken.None),
+        ["portal-commission-lines"] = (db, _) => AccountantPackageFacts.PortalCommissionLinesAsync(db, new PortalAccountHolderResolver(db), OrgId, Year, CancellationToken.None),
     };
 
-    /// <summary>
-    /// How many statements each call sends at least (the probe must have reached them, or it proved nothing). The invoices to the owners are read only by a scope that reaches the whole org: for
-    /// any other the query is <c>WHERE false</c>, which EF may answer without sending it.
-    /// </summary>
     private static readonly Dictionary<string, int> MinimumStatements = new()
     {
         ["guest-documents-count"] = 1,
         ["guest-documents"] = 1,
         ["owner-invoices"] = 0,
+        ["self-billed-documents"] = 0,
+        ["self-billed-with-files-count"] = 0,
+        ["self-billed-suppliers"] = 1,
+        ["unused-numbers"] = 1,
+        ["rejected-originals"] = 1,
+        ["user-names"] = 1,
         ["current-issuer"] = 2,
         ["owner-names"] = 1,
         ["swiss-cantons"] = 1,
         ["portal-commissions"] = 1,
+        ["portal-commission-lines"] = 1,
     };
 
     public static TheoryData<string, string> EveryCallWithEveryScope()

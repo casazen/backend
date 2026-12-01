@@ -1,14 +1,18 @@
 using Casazen.Core.Entities;
-using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
+using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.SiteDocuments;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Data.Encryption;
 using Casazen.Infrastructure.Services;
+using Casazen.Tests.Unit.Logging;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Moq;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
@@ -95,6 +99,146 @@ public class GuestCheckInServiceTests
         Assert.Null((await svc.GetPublicViewAsync(token))?.PrivacyNoticeOrgSlug);
     }
 
+    private static async Task<Casazen.Core.Entities.Org> AddOrgAsync(Seed seed, string slug)
+    {
+        var org = new Casazen.Core.Entities.Org { Id = seed.OrgId, Slug = slug, Name = slug, DisplayName = slug };
+        seed.Db.Orgs.Add(org);
+        await seed.Db.SaveChangesAsync();
+        return org;
+    }
+
+    private static async Task<(Guid BookingId, Guid OrgId)> AddStayOfAnotherOrgAsync(AppDbContext db, string slug)
+    {
+        var orgId = Guid.NewGuid();
+        var guestId = Guid.NewGuid();
+        var propertyId = Guid.NewGuid();
+        var bookingId = Guid.NewGuid();
+
+        db.Orgs.Add(new Casazen.Core.Entities.Org { Id = orgId, Slug = slug, Name = slug, DisplayName = slug });
+        db.Guests.Add(new Guest { Id = guestId, FirstName = "Anna", LastName = "Bianchi", Email = "anna@example.com" });
+        db.Properties.Add(new Property
+        {
+            Id = propertyId,
+            OrgId = orgId,
+            OwnerId = "owner-other",
+            Name = "Other Property",
+            Address = "Via Milano 2",
+            City = "Milano",
+            PostalCode = "20100",
+            NightlyRate = 100m,
+            IsActive = true,
+        });
+        db.Bookings.Add(new Booking
+        {
+            Id = bookingId,
+            PropertyId = propertyId,
+            NumberOfGuests = 1,
+            GuestId = guestId,
+            OrgId = orgId,
+            CheckInDate = TimeProvider.System.TodayInRome().AddDays(3),
+            CheckOutDate = TimeProvider.System.TodayInRome().AddDays(6),
+            Status = BookingStatus.Confirmed,
+            Source = BookingSource.Direct,
+        });
+
+        await db.SaveChangesAsync();
+        return (bookingId, orgId);
+    }
+
+    [Fact]
+    public async Task GetPublicView_PublishedPrivacyNotice_ReturnsTheOrgSlugAndTheNoticeSlug()
+    {
+        await using var seed = await SeedAsync();
+        var org = await AddOrgAsync(seed, "agenzia-uno");
+        seed.Db.OrgSiteDocuments.Add(new OrgSiteDocument { Org = org, Kind = OrgSiteDocumentKind.Privacy, Version = 1 });
+        await seed.Db.SaveChangesAsync();
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
+
+        var view = await svc.GetPublicViewAsync(token);
+
+        Assert.NotNull(view);
+        Assert.Equal("agenzia-uno", view.OrgSlug);
+        Assert.Equal("agenzia-uno", view.PrivacyNoticeOrgSlug);
+    }
+
+    [Fact]
+    public async Task GetPublicView_WithdrawnPrivacyNotice_ReturnsTheOrgSlugAndNoNoticeSlug()
+    {
+        await using var seed = await SeedAsync();
+        var org = await AddOrgAsync(seed, "agenzia-uno");
+        seed.Db.OrgSiteDocuments.Add(new OrgSiteDocument
+        {
+            Org = org,
+            Kind = OrgSiteDocumentKind.Privacy,
+            Version = 1,
+            WithdrawnAt = DateTime.UtcNow,
+        });
+        await seed.Db.SaveChangesAsync();
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
+
+        var view = await svc.GetPublicViewAsync(token);
+
+        Assert.NotNull(view);
+        Assert.Equal("agenzia-uno", view.OrgSlug);
+        Assert.Null(view.PrivacyNoticeOrgSlug);
+    }
+
+    [Fact]
+    public async Task GetPublicView_NoPrivacyNotice_ReturnsTheOrgSlugAndNoNoticeSlug()
+    {
+        await using var seed = await SeedAsync();
+        await AddOrgAsync(seed, "agenzia-uno");
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
+
+        var view = await svc.GetPublicViewAsync(token);
+
+        Assert.NotNull(view);
+        Assert.False(view.IsCompleted);
+        Assert.Equal("agenzia-uno", view.OrgSlug);
+        Assert.Null(view.PrivacyNoticeOrgSlug);
+    }
+
+    [Fact]
+    public async Task GetPublicView_CompletedSession_ReturnsTheOrgSlugAndNothingOfTheStay()
+    {
+        await using var seed = await SeedAsync();
+        var org = await AddOrgAsync(seed, "agenzia-uno");
+        seed.Db.OrgSiteDocuments.Add(new OrgSiteDocument { Org = org, Kind = OrgSiteDocumentKind.Privacy, Version = 1 });
+        await seed.Db.SaveChangesAsync();
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
+        Assert.True((await svc.SubmitAsync(token, BuildValidSubmitRequest())).Success);
+
+        var view = await svc.GetPublicViewAsync(token);
+
+        Assert.NotNull(view);
+        Assert.True(view.IsCompleted);
+        Assert.Equal(GuestCheckInSessionStatus.Completo, view.Status);
+        Assert.Equal("agenzia-uno", view.OrgSlug);
+        Assert.Null(view.PrivacyNoticeOrgSlug);
+        Assert.Null(view.SessionId);
+        Assert.Null(view.PropertyName);
+        Assert.Null(view.CheckInDate);
+        Assert.Null(view.Guests);
+    }
+
+    [Fact]
+    public async Task GetPublicView_TwoOrgsInTheSameDatabase_EachLinkCarriesTheSlugOfItsOwnOrg()
+    {
+        await using var seed = await SeedAsync();
+        await AddOrgAsync(seed, "agenzia-uno");
+        var other = await AddStayOfAnotherOrgAsync(seed.Db, "agenzia-due");
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var ownToken = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
+        var otherToken = await svc.CreateSessionAsync(other.BookingId, other.OrgId);
+
+        Assert.Equal("agenzia-uno", (await svc.GetPublicViewAsync(ownToken))?.OrgSlug);
+        Assert.Equal("agenzia-due", (await svc.GetPublicViewAsync(otherToken))?.OrgSlug);
+    }
+
     [Fact]
     public async Task CreateSession_StoresHashedToken_ReturnsRawToken()
     {
@@ -104,10 +248,10 @@ public class GuestCheckInServiceTests
         var rawToken = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         Assert.NotNull(rawToken);
-        Assert.Equal(64, rawToken.Length); // 32 bytes ΓåÆ 64 hex chars
+        Assert.Equal(64, rawToken.Length);
 
         var session = await seed.Db.GuestCheckInSessions.FirstAsync();
-        Assert.NotEqual(rawToken, session.TokenHash); // hash differs from raw
+        Assert.NotEqual(rawToken, session.TokenHash);
         Assert.Equal(GuestCheckInSessionStatus.Inviato, session.Status);
     }
 
@@ -193,13 +337,13 @@ public class GuestCheckInServiceTests
     [InlineData("CheckInPrivacyAcknowledgementRequired")]
     [InlineData("CheckInBookingCapacity")]
     [InlineData("CheckInBookedGuestMismatch")]
-    [InlineData("CheckInDocumentNumberPlausibility")]
+    [InlineData("CheckInDocumentNumberInvalid")]
     public async Task Submit_RejectsInconsistentRegistrationBeforeSaving(string reason)
     {
         await using var seed = await SeedAsync();
         var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
         var token = await service.CreateSessionAsync(seed.BookingId, seed.OrgId);
-        var request = BuildValidSubmitRequest(documentNumber: reason == "CheckInDocumentNumberPlausibility" ? "ASDFGH" : "AB123456");
+        var request = BuildValidSubmitRequest(documentNumber: reason == "CheckInDocumentNumberInvalid" ? "ASDFGH" : "AB1234567");
         if (reason == "CheckInPrivacyAcknowledgementRequired")
             request.PrivacyNoticeAcknowledged = false;
         if (reason == "CheckInBookingCapacity")
@@ -263,7 +407,7 @@ public class GuestCheckInServiceTests
         await using var seed = await SeedAsync();
         var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
-        _ = await svc.GetSessionByTokenAsync(token); // advance to InCompilazione
+        _ = await svc.GetSessionByTokenAsync(token);
 
         var result = await svc.SubmitAsync(token, BuildValidSubmitRequest());
 
@@ -279,7 +423,6 @@ public class GuestCheckInServiceTests
         Assert.Equal("YA1234567", guest!.DocumentNumber);
         Assert.Equal(Gender.Male, guest.Gender);
 
-        // CO-12: the stay's guest line, linked to the booker.
         var stayGuest = await seed.Db.StayGuests.SingleAsync();
         Assert.Equal(StayGuestType.SingleGuest, stayGuest.Type);
         Assert.Equal(0, stayGuest.Position);
@@ -448,9 +591,6 @@ public class GuestCheckInServiceTests
         Assert.True(secondResult.Duplicate);
     }
 
-    // ─── The hosts are told (push, bell, live message) ───
-
-    /// <summary>What a service asks of <see cref="IPushNotificationService"/>; it can be made to fail.</summary>
     private sealed class RecordingPush : IPushNotificationService
     {
         public List<(string Key, PushAudience Audience, PushNotificationPayload Payload)> Calls { get; } = [];
@@ -486,7 +626,6 @@ public class GuestCheckInServiceTests
         Assert.Equal(seed.BookingId, payload.BookingId);
         Assert.Equal(PushRoutes.Booking(seed.BookingId), payload.Route);
         Assert.Contains("Test Property", payload.Body);
-        // The lock screen never carries a guest's name, the booker's or one typed in the form.
         foreach (var name in new[] { "Mario", "Rossi", "Luigi", "Verdi" })
             Assert.DoesNotContain(name, payload.Title + payload.Body);
     }
@@ -530,7 +669,6 @@ public class GuestCheckInServiceTests
 
         var result = await svc.SubmitAsync(token, BuildValidSubmitRequest());
 
-        // The guest's data is saved and the guest is told it worked: telling the hosts is best effort.
         Assert.True(result.Success);
         Assert.Equal(GuestCheckInSessionStatus.Completo, (await seed.Db.GuestCheckInSessions.SingleAsync()).Status);
     }
@@ -662,12 +800,29 @@ public class GuestCheckInServiceTests
         var record = await seed.Db.MarketingConsentRecords.AsNoTracking().SingleAsync();
         Assert.Equal((email, whatsApp, false), (record.ConsentEmail, record.ConsentWhatsApp, record.EmailConfirmed));
         Assert.Equal(
-            ("marketing.luigi@example.it", "marketing-v2", now.UtcDateTime, "203.0.113.7"),
+            (email ? "marketing.luigi@example.it" : null, "marketing-v2", now.UtcDateTime, "203.0.113.7"),
             (record.MarketingEmail, record.ConsentTextVersion, record.ConsentTimestamp, record.IpAddress));
         Assert.Equal((seed.OrgId, seed.BookingId, seed.GuestId), (record.OrgId, record.BookingId, record.GuestId));
         var guest = await seed.Db.Guests.AsNoTracking().SingleAsync(g => g.Id == seed.GuestId);
         Assert.False(guest.MarketingConsent);
         Assert.DoesNotContain(await seed.Db.GuestConsentRecords.ToListAsync(), r => r.Purpose == GuestConsentPurpose.Marketing);
+    }
+
+    [Fact]
+    public async Task Submit_WhatsAppOnly_NeedsNoAddressAndCompletesTheCheckIn()
+    {
+        await using var seed = await SeedAsync();
+        var svc = NewServiceWithVersions(seed.Db, DateTimeOffset.UtcNow);
+        var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
+        var request = BuildValidSubmitRequest();
+        request.MarketingConsentWhatsApp = true;
+        request.MarketingEmail = null;
+
+        var result = await svc.SubmitAsync(token, request);
+
+        Assert.True(result.Success);
+        var record = await seed.Db.MarketingConsentRecords.AsNoTracking().SingleAsync();
+        Assert.Equal((true, false, (string?)null), (record.ConsentWhatsApp, record.EmailConfirmed, record.MarketingEmail));
     }
 
     [Fact]
@@ -713,7 +868,7 @@ public class GuestCheckInServiceTests
         var svc = NewServiceWithVersions(seed.Db, DateTimeOffset.UtcNow);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var request = BuildValidSubmitRequest();
-        request.MarketingConsentWhatsApp = true;
+        request.MarketingConsentEmail = true;
         request.MarketingEmail = email;
 
         var result = await svc.SubmitAsync(token, request);
@@ -763,7 +918,6 @@ public class GuestCheckInServiceTests
         AssertSingleError(result, null, nameof(GuestCheckInSubmitRequest.MarketingConsentEmail), CheckInValidationKeys.MarketingConsentMinor);
         Assert.Empty(await seed.Db.MarketingConsentRecords.ToListAsync());
 
-        // On the day of the 18th birthday the booker is of age and consents.
         var adult = BuildValidSubmitRequest(dateOfBirth: new DateTime(2008, 10, 1, 0, 0, 0, DateTimeKind.Utc));
         adult.MarketingConsentEmail = true;
         adult.MarketingEmail = "luigi@example.it";
@@ -991,6 +1145,186 @@ public class GuestCheckInServiceTests
         Assert.Single(sessions, s => s.Status == GuestCheckInSessionStatus.Completo);
         Assert.Single(sessions, s => s.Status == GuestCheckInSessionStatus.Inviato);
     }
+
+    [Fact]
+    public async Task GetPublicView_TicinoProperty_AsksTheFieldsOfThePoliceFileAndThePlate_OtherPropertiesNot()
+    {
+        await using var ticino = await SeedTicinoAsync(capacity: 2);
+        await using var rome = await SeedAsync(capacity: 2);
+        var ticinoService = new GuestCheckInService(ticino.Db, NullLogger<GuestCheckInService>.Instance);
+        var romeService = new GuestCheckInService(rome.Db, NullLogger<GuestCheckInService>.Instance);
+
+        var ticinoView = await ticinoService.GetPublicViewAsync(await ticinoService.CreateSessionAsync(ticino.BookingId, ticino.OrgId));
+        var romeView = await romeService.GetPublicViewAsync(await romeService.CreateSessionAsync(rome.BookingId, rome.OrgId));
+
+        Assert.NotNull(ticinoView);
+        Assert.True(ticinoView.AskVehiclePlate);
+        Assert.Equal(TicinoCheckInFields.Required, ticinoView.RequiredGuestFields);
+        Assert.NotNull(romeView);
+        Assert.False(romeView.AskVehiclePlate);
+        Assert.Empty(romeView.RequiredGuestFields!);
+    }
+
+    [Fact]
+    public async Task Submit_Ticino_TheSecondAdultNeedsADocument_ThenTheDocumentTheHomeAndThePlateAreSaved()
+    {
+        await using var seed = await SeedTicinoAsync(capacity: 3);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
+        var child = Member("Luca", dateOfBirth: new DateTime(2019, 6, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        var refused = await svc.SubmitAsync(token, new GuestCheckInSubmitRequest { Guests = [TicinoHead("Via Test Nassa 15"), Member("Anna"), child] });
+
+        Assert.False(refused.Success);
+        Assert.Equal(["1.DocumentType", "1.DocumentNumber"], refused.ValidationErrors.Select(e => $"{e.Index}.{e.Field}"));
+        Assert.Empty(seed.Db.StayGuests);
+
+        var saved = await svc.SubmitAsync(token, new GuestCheckInSubmitRequest
+        {
+            Guests = [TicinoHead("Via Test Nassa 15"), Member("Anna", documentNumber: "AB1234567"), child],
+            VehiclePlate = " ti 123 456 ",
+        });
+
+        Assert.True(saved.Success, string.Join(", ", saved.ValidationErrors.Select(e => $"{e.Index}.{e.Field}")));
+        var rows = await seed.Db.StayGuests.AsNoTracking().OrderBy(s => s.Position).ToListAsync();
+        Assert.Equal(
+            ("Via Test Nassa 15", "CH-6900", "Bellinzona"),
+            (rows[0].ResidenceStreet, rows[0].ResidencePostalCode, rows[0].ResidenceCityName));
+        Assert.Equal((GuestDocumentType.Passport, "AB1234567"), (rows[1].DocumentType!.Value, rows[1].DocumentNumber));
+        Assert.Null(rows[2].DocumentType);
+        Assert.Equal(string.Empty, rows[2].DocumentNumber);
+        Assert.Equal("TI123456", (await seed.Db.Bookings.AsNoTracking().SingleAsync(b => b.Id == seed.BookingId)).VehiclePlate);
+    }
+
+    [Fact]
+    public async Task Submit_AnInvalidPlate_IsAFieldErrorAndNothingIsSaved()
+    {
+        await using var seed = await SeedTicinoAsync(capacity: 1);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
+        var request = BuildValidSubmitRequest();
+        request.VehiclePlate = "TI 12/34";
+
+        var result = await svc.SubmitAsync(token, request);
+
+        AssertSingleError(result, null, StayGuestService.VehiclePlateField, CheckInValidationKeys.VehiclePlateInvalid);
+        Assert.Empty(seed.Db.StayGuests);
+        Assert.Null((await seed.Db.Bookings.AsNoTracking().SingleAsync()).VehiclePlate);
+    }
+
+    [Fact]
+    public async Task StayGuestSwissFields_NoPersonalDataInLogs_Test()
+    {
+        await using var seed = await SeedTicinoAsync(capacity: 2);
+        var logger = new CapturingLogger<GuestCheckInService>();
+        var svc = new GuestCheckInService(seed.Db, logger);
+        var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
+
+        var result = await svc.SubmitAsync(token, new GuestCheckInSubmitRequest
+        {
+            Guests = [TicinoHead("Via Test Nassa 15"), Member("Anna", documentNumber: "AB1234567")],
+            VehiclePlate = "TITEST99",
+        });
+
+        Assert.True(result.Success, string.Join(", ", result.ValidationErrors.Select(e => $"{e.Index}.{e.Field}")));
+        Assert.NotEmpty(logger.Entries);
+        foreach (var personal in new[] { "Via Test Nassa", "CH-6900", "Bellinzona", "TITEST99", "AB1234567" })
+            Assert.DoesNotContain(personal, logger.AllOutput, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void StayGuestSwissFields_AreEncryptedAtRest_LikeTheDocument()
+    {
+        using var db = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options,
+            tenantContext: null,
+            EncryptionProvider);
+        (Type Entity, string Property, string Value)[] columns =
+        [
+            (typeof(StayGuest), nameof(StayGuest.ResidenceStreet), "Via Test Nassa 15"),
+            (typeof(StayGuest), nameof(StayGuest.ResidencePostalCode), "CH-6900"),
+            (typeof(StayGuest), nameof(StayGuest.ResidenceCityName), "Bellinzona"),
+            (typeof(Booking), nameof(Booking.VehiclePlate), "TITEST99"),
+        ];
+
+        foreach (var (entity, property, value) in columns)
+        {
+            var column = db.Model.FindEntityType(entity)!.FindProperty(property)!;
+            var converter = Assert.IsType<EncryptedStringConverter>(column.GetValueConverter());
+            Assert.Null(column.GetMaxLength());
+
+            var stored = (string)converter.ConvertToProvider(value)!;
+            Assert.StartsWith(EncryptedColumns.ProtectedPayloadPrefix, stored, StringComparison.Ordinal);
+            Assert.NotEqual(value, stored);
+            Assert.Equal(value, converter.ConvertFromProvider(stored));
+            Assert.Contains(EncryptedColumns.All, c => c.EntityType == entity && c.Property == property && c.Purpose == EncryptedColumns.GuestDocumentPurpose);
+        }
+    }
+
+    [Fact]
+    public async Task StayGuestSwissFields_AreErasedWithTheGuestsOfTheStay()
+    {
+        await using var seed = await SeedTicinoAsync(capacity: 1);
+        var booking = await seed.Db.Bookings.SingleAsync();
+        booking.VehiclePlate = "TITEST99";
+        seed.Db.StayGuests.Add(new StayGuest
+        {
+            BookingId = booking.Id,
+            OrgId = booking.OrgId,
+            Position = 0,
+            FirstName = "Test",
+            LastName = "Bernasconi",
+            ResidenceStreet = "Via Test Nassa 15",
+            ResidencePostalCode = "CH-6900",
+            ResidenceCityName = "Bellinzona",
+        });
+        await seed.Db.SaveChangesAsync();
+        var eraser = new GuestDataEraser(seed.Db, Mock.Of<IFileStorage>(), NullLogger<GuestDataEraser>.Instance);
+
+        await eraser.AnonymizeStayGuestsOfBookingsAsync([booking.Id], DateTime.UtcNow, CancellationToken.None);
+        await seed.Db.SaveChangesAsync();
+
+        var row = await seed.Db.StayGuests.AsNoTracking().SingleAsync();
+        Assert.Null(row.ResidenceStreet);
+        Assert.Null(row.ResidencePostalCode);
+        Assert.Null(row.ResidenceCityName);
+        Assert.Null((await seed.Db.Bookings.AsNoTracking().SingleAsync()).VehiclePlate);
+    }
+
+    private static readonly IDataProtectionProvider EncryptionProvider = TestDataProtection.Shared;
+
+    private static async Task<Seed> SeedTicinoAsync(int capacity)
+    {
+        var seed = await SeedAsync(capacity);
+        var property = await seed.Db.Properties.SingleAsync();
+        property.Country = "CH";
+        property.City = "Lugano";
+        property.PostalCode = "6900";
+        property.SwissMunicipalityCode = "5192";
+        if (!await seed.Db.SwissMunicipalities.AnyAsync(m => m.MunicipalityCode == "5192"))
+            seed.Db.SwissMunicipalities.Add(new SwissMunicipality { MunicipalityCode = "5192", CantonCode = "TI", OfficialName = "Lugano (TEST)" });
+        await seed.Db.SaveChangesAsync();
+        return seed;
+    }
+
+    private static StayGuestInput TicinoHead(string? street) => new()
+    {
+        Type = "HeadOfFamily",
+        FirstName = "Mario",
+        LastName = "Rossi",
+        DateOfBirth = new DateTime(1990, 5, 15, 0, 0, 0, DateTimeKind.Utc),
+        Gender = Gender.Male,
+        BornInItaly = true,
+        BirthComuneName = "Roma",
+        BirthProvince = "rm",
+        CitizenshipName = "Italia",
+        DocumentType = "Passport",
+        DocumentNumber = "YA1234567",
+        DocumentIssuePlaceName = "Roma",
+        ResidenceStreet = street,
+        ResidencePostalCode = street is null ? null : " ch-6900 ",
+        ResidenceCityName = street is null ? null : "Bellinzona",
+    };
 
     private static async Task<Guid> AddBookingSharingGuestAsync(AppDbContext db, Guid guestId)
     {

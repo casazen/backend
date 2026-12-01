@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Multitenancy;
+using Casazen.Core.TouristTax;
 
 namespace Casazen.Core.Entities;
 
@@ -36,16 +37,12 @@ namespace Casazen.Core.Entities;
 [Table("OrgFiscalIssuerProfiles")]
 public class OrgFiscalIssuerProfile : ITenantOwned
 {
-    /// <summary>Name of the unique index on <see cref="OrgId"/> among the profiles of the organizations (<see cref="PropertyOwnerId"/> <c>null</c>): one for each.</summary>
     public const string OrgIndexName = "UIX_OrgFiscalIssuerProfiles_OrgId";
 
-    /// <summary>Name of the unique index on <see cref="PropertyOwnerId"/> where it is set: one profile for each owner who issues.</summary>
     public const string OwnerIndexName = "UIX_OrgFiscalIssuerProfiles_PropertyOwnerId";
 
-    /// <summary>The longest <see cref="FiscalCode"/>: the 16 characters of the code of a person (a company has 11 digits).</summary>
     public const int FiscalCodeMaxLength = 16;
 
-    /// <summary>The longest <see cref="VatNumber"/> as stored (without spaces; the country prefix of a foreign number included).</summary>
     public const int VatNumberMaxLength = 28;
 
     public const int LegalNameMaxLength = 200;
@@ -56,38 +53,29 @@ public class OrgFiscalIssuerProfile : ITenantOwned
     public const int ProvinceMaxLength = 2;
     public const int CountryCodeMaxLength = 2;
 
-    /// <summary>Longest <see cref="FatturaPaRegimeCode"/>: <c>RF01</c>, <c>RF19</c>.</summary>
     public const int FatturaPaRegimeCodeMaxLength = 4;
 
-    /// <summary>Length of <see cref="IssuerSdiRecipientCode"/>: 7 letters or digits.</summary>
     public const int SdiRecipientCodeMaxLength = 7;
 
     public const int PecMaxLength = 254;
 
-    /// <summary>Length of <see cref="SwissVatNumber"/> as stored: <c>CHE-123.456.789</c>.</summary>
     public const int SwissVatNumberMaxLength = 15;
 
-    /// <summary>The longest IBAN (ISO 13616), checked on input: the encrypted columns have no length.</summary>
     public const int IbanMaxLength = 34;
 
-    /// <summary>The longest series pattern: a series has at most 10 characters (<c>FiscalNumberFormat.SeriesMaxLength</c>).</summary>
     public const int SeriesMaxLength = 10;
 
-    /// <summary>The longest <see cref="StampDutyReference"/>.</summary>
     public const int StampDutyReferenceMaxLength = 60;
 
     public const int UpdatedByUserIdMaxLength = 255;
 
-    /// <summary>The country of an issuer that does not say: Italy.</summary>
     public const string DefaultCountryCode = "IT";
 
-    /// <summary>The series pattern of the invoices of the property manager to the owners when the profile has none: <c>PM</c> and the year.</summary>
     public const string DefaultOwnerInvoiceSeries = "PM{year}";
 
     [Key]
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    /// <summary>Tenant key (TN-2): the organization the profile is of (for an owner, the agency of the owner). Unique among the profiles of the organizations.</summary>
     public Guid OrgId { get; set; }
 
     /// <summary>
@@ -96,22 +84,12 @@ public class OrgFiscalIssuerProfile : ITenantOwned
     /// </summary>
     public Guid? PropertyOwnerId { get; set; }
 
-    /// <summary>
-    /// Who issues the documents: always <see cref="DocumentIssuerMode.CasaZen"/> (decision of 2026-11-14). The retired values are refused by the API and the
-    /// migration <c>AddSoleIssuerModel</c> moved every stored row to CasaZen.
-    /// </summary>
     public DocumentIssuerMode IssuerMode { get; set; } = DocumentIssuerMode.CasaZen;
 
-    /// <summary>The fiscal regime of the issuer; <c>null</c> until it says it. It must be one of its country (<see cref="CountryCode"/>).</summary>
     public DocumentRegime? DocumentRegime { get; set; }
 
-    /// <summary>The legal name of the issuer: the denomination of the company, or «First Last». <b>Encrypted at rest</b> (at most <see cref="LegalNameMaxLength"/>).</summary>
     public string? LegalName { get; set; }
 
-    /// <summary>
-    /// The Italian fiscal code of an owner who issues (16 characters for a person, 11 digits for a company); <c>null</c> for the profile of the organization,
-    /// whose code is on <see cref="Org"/>. <b>Encrypted at rest.</b>
-    /// </summary>
     public string? FiscalCode { get; set; }
 
     /// <summary>
@@ -120,23 +98,17 @@ public class OrgFiscalIssuerProfile : ITenantOwned
     /// </summary>
     public string? VatNumber { get; set; }
 
-    /// <summary>The street of the structured address. <b>Encrypted at rest</b> (at most <see cref="AddressStreetMaxLength"/>).</summary>
     public string? AddressStreet { get; set; }
 
-    /// <summary>The house number. <b>Encrypted at rest</b> (at most <see cref="AddressCivicMaxLength"/>).</summary>
     public string? AddressCivic { get; set; }
 
-    /// <summary>The postal code. <b>Encrypted at rest</b> (at most <see cref="PostalCodeMaxLength"/>).</summary>
     public string? PostalCode { get; set; }
 
-    /// <summary>The city or comune. <b>Encrypted at rest</b> (at most <see cref="CityMaxLength"/>).</summary>
     public string? City { get; set; }
 
-    /// <summary>The two letters of the Italian province; <c>null</c> for an issuer abroad.</summary>
     [MaxLength(ProvinceMaxLength)]
     public string? Province { get; set; }
 
-    /// <summary>ISO 3166-1 alpha-2 code of the country of the issuer: <c>IT</c> (the default) or <c>CH</c> decide the regimes and the tax rules.</summary>
     [Required, MaxLength(CountryCodeMaxLength)]
     public string CountryCode { get; set; } = DefaultCountryCode;
 
@@ -151,7 +123,6 @@ public class OrgFiscalIssuerProfile : ITenantOwned
     [MaxLength(SdiRecipientCodeMaxLength)]
     public string? IssuerSdiRecipientCode { get; set; }
 
-    /// <summary>The PEC of the issuer, lower case; <c>null</c> when it has none. <b>Encrypted at rest</b> (at most <see cref="PecMaxLength"/>).</summary>
     public string? IssuerPec { get; set; }
 
     /// <summary>
@@ -164,26 +135,18 @@ public class OrgFiscalIssuerProfile : ITenantOwned
     [MaxLength(SwissVatNumberMaxLength)]
     public string? SwissVatNumber { get; set; }
 
-    /// <summary>The IBAN the issuer is paid on (mod-97 checked, upper case, no spaces). <b>Encrypted at rest.</b></summary>
     public string? Iban { get; set; }
 
-    /// <summary>The QR-IBAN of a Swiss issuer (an IBAN of CH or LI whose institution id is 30000 to 31999), for the QR-bill. <b>Encrypted at rest.</b></summary>
     public string? QrIban { get; set; }
 
     /// <summary>How the VAT of the stay is applied (⚖ I1): the rate of the rule, or the exemption of art. 10 (Italy).</summary>
     public StayVatTreatment StayVatTreatment { get; set; } = StayVatTreatment.Standard;
 
-    /// <summary>How the final cleaning is taxed (⚖ C2): with the stay, or as a service.</summary>
     public CleaningFeeTreatment CleaningFeeTreatment { get; set; } = CleaningFeeTreatment.FollowsStay;
 
-    /// <summary>
-    /// The series pattern of the documents to the guests (<c>{year}</c> is the year of the issue): at most 10 characters; <c>null</c> = the default pattern,
-    /// the year (<c>FiscalNumberFormat.DefaultPattern</c>).
-    /// </summary>
     [MaxLength(SeriesMaxLength)]
     public string? GuestDocumentSeries { get; set; }
 
-    /// <summary>The series pattern of the invoices to the owners (E14): at most 10 characters; <c>null</c> = <see cref="DefaultOwnerInvoiceSeries"/>.</summary>
     [MaxLength(SeriesMaxLength)]
     public string? OwnerInvoiceSeries { get; set; }
 
@@ -199,10 +162,8 @@ public class OrgFiscalIssuerProfile : ITenantOwned
     /// </summary>
     public bool RechargePortalCommissions { get; set; } = true;
 
-    /// <summary>The documents to the guests are issued without the confirmation of a person (E12). Off by default.</summary>
     public bool AutoIssueGuestDocuments { get; set; }
 
-    /// <summary>An issued document is sent to the guest by e-mail (E12/F01/US02). Off by default.</summary>
     public bool EmailGuestDocuments { get; set; }
 
     /// <summary>
@@ -210,6 +171,9 @@ public class OrgFiscalIssuerProfile : ITenantOwned
     /// <c>PlatformCollectedTouristTaxChannels</c>). <c>null</c> = nothing confirmed yet (no channel is listed; for Switzerland the default of the
     /// configuration applies); <c>[]</c> = the issuer confirmed that no portal collects it (E11/F01/US01/T04). Read through
     /// <see cref="PlatformCollectedTouristTaxChannels"/>, confirmed through <see cref="ConfirmPlatformCollectedTouristTaxChannels"/>.
+    /// An Italian issuer that confirmed a portal for one comune (<see cref="PortalTouristTaxComuni"/>, FIX/BE-IT-TOURISTTAX-DEFAULTS) has the same column as an object,
+    /// <c>{"channels":[...],"comuni":[{"channel":"Airbnb","comuneIstat":"015146"}]}</c> (no <c>channels</c> member while the list for every comune is not confirmed): no migration, and an
+    /// issuer with no such confirmation keeps the plain array it always had, byte for byte.
     /// </summary>
     [Column("PlatformCollectedTouristTaxChannels", TypeName = "jsonb")]
     public string? PlatformCollectedTouristTaxChannelsJson { get; set; }
@@ -224,9 +188,7 @@ public class OrgFiscalIssuerProfile : ITenantOwned
     public IReadOnlyList<BookingSource> PlatformCollectedTouristTaxChannels
     {
         get => ChannelsOf(PlatformCollectedTouristTaxChannelsJson);
-        set => PlatformCollectedTouristTaxChannelsJson = value is { Count: > 0 }
-            ? JsonSerializer.Serialize(value.Distinct().Order().Select(source => source.ToString()))
-            : null;
+        set => PlatformCollectedTouristTaxChannelsJson = ComposePlatformCollected(value is { Count: > 0 } ? value : null, PortalTouristTaxComuni);
     }
 
     /// <summary>
@@ -235,16 +197,26 @@ public class OrgFiscalIssuerProfile : ITenantOwned
     /// does it only while this is false: a confirmed empty list means «no portal collects it», never «use the default».
     /// </summary>
     [NotMapped]
-    public bool PlatformCollectedTouristTaxChannelsConfirmed => PlatformCollectedTouristTaxChannelsJson is not null;
+    public bool PlatformCollectedTouristTaxChannelsConfirmed => ReadPlatformCollected(PlatformCollectedTouristTaxChannelsJson).ChannelsGiven;
 
-    /// <summary>
-    /// Confirms the channels whose portal collects the tourist tax itself: the list as it is (without duplicates), an empty one included, which is stored
-    /// as <c>[]</c> and says that no portal collects it.
-    /// </summary>
     public void ConfirmPlatformCollectedTouristTaxChannels(IEnumerable<BookingSource> channels)
     {
         ArgumentNullException.ThrowIfNull(channels);
-        PlatformCollectedTouristTaxChannelsJson = JsonSerializer.Serialize(channels.Distinct().Order().Select(source => source.ToString()));
+        PlatformCollectedTouristTaxChannelsJson = ComposePlatformCollected(channels.Distinct().ToList(), PortalTouristTaxComuni);
+    }
+
+    /// <summary>
+    /// The portals the issuer confirmed for one comune (the proposal «Airbnb incassa a Milano», FIX/BE-IT-TOURISTTAX-DEFAULTS): the channel and the ISTAT code of the comune. They count only for a
+    /// property in that comune, never for the other comuni of the issuer, and are kept apart from <see cref="PlatformCollectedTouristTaxChannels"/> (the portals that collect it in every comune).
+    /// </summary>
+    [NotMapped]
+    public IReadOnlyList<PortalComune> PortalTouristTaxComuni => PortalComuniOf(PlatformCollectedTouristTaxChannelsJson);
+
+    public void ConfirmPortalTouristTaxComuni(IEnumerable<PortalComune> comuni)
+    {
+        ArgumentNullException.ThrowIfNull(comuni);
+        var current = ReadPlatformCollected(PlatformCollectedTouristTaxChannelsJson);
+        PlatformCollectedTouristTaxChannelsJson = ComposePlatformCollected(current.ChannelsGiven ? current.Channels : null, [.. comuni]);
     }
 
     /// <summary>
@@ -261,48 +233,104 @@ public class OrgFiscalIssuerProfile : ITenantOwned
     /// </summary>
     public bool StayIssuedByOwner { get; set; }
 
-    /// <summary>The issuer confirmed the agreement for the electronic conservation of its documents (Italy, a reminder of the wizard).</summary>
     public bool ConservationAgreementConfirmed { get; set; }
 
-    /// <summary>The issuer confirmed how it pays the stamp duty (virtual authorization or physical stamp; Italy, a reminder of the wizard).</summary>
     public bool VirtualStampConfirmed { get; set; }
 
-    /// <summary>
-    /// When the wizard was completed with nothing missing (UTC); <c>null</c> while the profile is a draft. In the billing setup (E11/F01/US01/T04) it is also
-    /// the confirmation of the step «Emissione» (the automatic issue has no «not chosen» state): set by saving that step while the profile can issue, and cleared
-    /// by the issuer service whenever the profile stops being complete.
-    /// </summary>
     public DateTime? ConfirmedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
-    /// <summary>The person who saved the profile last.</summary>
     [MaxLength(UpdatedByUserIdMaxLength)]
     public string? UpdatedByUserId { get; set; }
 
-    /// <summary>True for the profile of an owner who issues (<see cref="PropertyOwnerId"/> set), false for the profile of the organization.</summary>
     [NotMapped]
     public bool IsOwnerProfile => PropertyOwnerId is not null;
 
-    /// <summary>The channels of a stored JSON array of <see cref="BookingSource"/> names; an unreadable value is no channel.</summary>
-    public static IReadOnlyList<BookingSource> ChannelsOf(string? json)
+    public static IReadOnlyList<BookingSource> ChannelsOf(string? json) => ReadPlatformCollected(json).Channels;
+
+    public static IReadOnlyList<PortalComune> PortalComuniOf(string? json) => ReadPlatformCollected(json).Comuni;
+
+    public static bool IsIstatCode(string? code) => code is { Length: 6 } && code.All(char.IsAsciiDigit);
+
+    private sealed record PlatformCollectedSetting(bool ChannelsGiven, IReadOnlyList<BookingSource> Channels, IReadOnlyList<PortalComune> Comuni);
+
+    private static PlatformCollectedSetting ReadPlatformCollected(string? json)
     {
+        if (json is null)
+            return new PlatformCollectedSetting(false, [], []);
+
         if (string.IsNullOrWhiteSpace(json))
-            return [];
+            return new PlatformCollectedSetting(true, [], []);
 
         try
         {
-            var names = JsonSerializer.Deserialize<string[]>(json) ?? [];
-            return names
-                .Select(name => Enum.TryParse<BookingSource>(name, ignoreCase: false, out var source) && Enum.IsDefined(source) ? source : (BookingSource?)null)
-                .OfType<BookingSource>()
-                .Distinct()
-                .ToList();
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Array)
+                return new PlatformCollectedSetting(true, ChannelNamesOf(root), []);
+
+            if (root.ValueKind != JsonValueKind.Object)
+                return new PlatformCollectedSetting(true, [], []);
+
+            var given = root.TryGetProperty("channels", out var channels) && channels.ValueKind == JsonValueKind.Array;
+            var comuni = root.TryGetProperty("comuni", out var list) && list.ValueKind == JsonValueKind.Array ? PortalComuniIn(list) : [];
+            return new PlatformCollectedSetting(given, given ? ChannelNamesOf(channels) : [], comuni);
         }
         catch (JsonException)
         {
-            return [];
+            return new PlatformCollectedSetting(true, [], []);
         }
+    }
+
+    private static List<BookingSource> ChannelNamesOf(JsonElement array) =>
+        array.EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.String)
+            .Select(item => Enum.TryParse<BookingSource>(item.GetString(), ignoreCase: false, out var source) && Enum.IsDefined(source) ? source : (BookingSource?)null)
+            .OfType<BookingSource>()
+            .Distinct()
+            .ToList();
+
+    private static List<PortalComune> PortalComuniIn(JsonElement list)
+    {
+        var comuni = new List<PortalComune>();
+        foreach (var item in list.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object
+                || !item.TryGetProperty("channel", out var channel) || channel.ValueKind != JsonValueKind.String
+                || !item.TryGetProperty("comuneIstat", out var istat) || istat.ValueKind != JsonValueKind.String)
+            {
+                continue;
+            }
+
+            var code = istat.GetString();
+            if (!Enum.TryParse<BookingSource>(channel.GetString(), ignoreCase: false, out var source) || !Enum.IsDefined(source) || !IsIstatCode(code))
+                continue;
+
+            var comune = new PortalComune(source, code!);
+            if (!comuni.Contains(comune))
+                comuni.Add(comune);
+        }
+
+        return comuni;
+    }
+
+    private static string? ComposePlatformCollected(IReadOnlyList<BookingSource>? channels, IReadOnlyList<PortalComune> comuni)
+    {
+        var names = channels?.Distinct().Order().Select(source => source.ToString()).ToList();
+        var confirmed = comuni
+            .Where(comune => IsIstatCode(comune.ComuneIstat))
+            .Distinct()
+            .OrderBy(comune => comune.Channel)
+            .ThenBy(comune => comune.ComuneIstat, StringComparer.Ordinal)
+            .Select(comune => new { channel = comune.Channel.ToString(), comuneIstat = comune.ComuneIstat })
+            .ToList();
+        if (confirmed.Count == 0)
+            return names is null ? null : JsonSerializer.Serialize(names);
+
+        return names is null
+            ? JsonSerializer.Serialize(new { comuni = confirmed })
+            : JsonSerializer.Serialize(new { channels = names, comuni = confirmed });
     }
 }
 
@@ -312,14 +340,12 @@ public class OrgFiscalIssuerProfile : ITenantOwned
 /// </summary>
 public static class OrgFiscalIssuerProfileQueries
 {
-    /// <summary>The profile of the organization <paramref name="orgId"/> itself: its <c>OrgId</c> and no owner.</summary>
     public static IQueryable<OrgFiscalIssuerProfile> OfOrganization(this IQueryable<OrgFiscalIssuerProfile> profiles, Guid orgId)
     {
         ArgumentNullException.ThrowIfNull(profiles);
         return profiles.Where(profile => profile.OrgId == orgId && profile.PropertyOwnerId == null);
     }
 
-    /// <summary>The profiles of organizations only (no owner's), of every org the query reaches.</summary>
     public static IQueryable<OrgFiscalIssuerProfile> OfOrganizations(this IQueryable<OrgFiscalIssuerProfile> profiles)
     {
         ArgumentNullException.ThrowIfNull(profiles);

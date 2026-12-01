@@ -87,7 +87,11 @@ public sealed record IstatRegionRuleUpdate(
 /// <param name="RequiredGuestFields">The statistical fields the region requires: empty when it requires none or the row is not verified.</param>
 /// <param name="RequiredGuestFieldsKnown">False when the row is not verified: then no field is asked, and none can be said to be not required.</param>
 /// <param name="Coverage">Whether the channel manager covers the region; <see cref="IstatCoverage.Unknown"/> unless the staff verified it.</param>
-/// <param name="IstatSender">Who sends the ISTAT communication of the property: always the Alloggiati sender.</param>
+/// <param name="IstatSender">
+/// Who sends the ISTAT communication of the property: the Alloggiati sender, except that it is <see cref="ComplianceSenderType.Manual"/> where the
+/// channel manager does not cover the region (<see cref="IstatCoverage.NotCovered"/>): the host uses the portal of the region, as the next step says and as
+/// the cockpit shows (<see cref="Casazen.Core.Regulatory.IstatRegionResolver.IstatSenderFor"/>).
+/// </param>
 /// <param name="NextStep">What the host does next; null when <paramref name="Applies"/> is false.</param>
 /// <param name="AssistContext">The context of the «Do it for me» request when the next step is to ask support (<c>panelIstat</c>); null otherwise.</param>
 /// <param name="SourceUrl">The source of the row; null when no row applies.</param>
@@ -112,24 +116,17 @@ public sealed record IstatCoverageView(
     string? SourceUrl,
     DateTime? VerifiedAt);
 
-/// <summary>The stable codes of the errors of the region table.</summary>
 public static class IstatRegionErrors
 {
-    /// <summary>The territory is not a row of the table (404).</summary>
     public const string NotFoundCode = "istat_region_not_found";
 
-    /// <summary>The source is not an absolute https address (422).</summary>
     public const string SourceInvalidCode = "istat_region_source_invalid";
 
-    /// <summary>The portal is not an absolute https address (422).</summary>
     public const string PortalInvalidCode = "istat_region_portal_invalid";
 
-    /// <summary>A monthly deadline without a day from 1 to 31, or a day on another kind (422).</summary>
     public const string DeadlineInvalidCode = "istat_region_deadline_invalid";
 
-    /// <summary>A name that is not a statistical field of the lists (422).</summary>
     public const string FieldsInvalidCode = "istat_region_fields_invalid";
 
-    /// <summary>The kind of row the audit trail names: <c>RegulatoryDataAuditEntry.EntityType</c>.</summary>
     public const string AuditEntityType = "IstatRegionRule";
 }

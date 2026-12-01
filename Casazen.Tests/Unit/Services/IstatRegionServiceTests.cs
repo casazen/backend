@@ -14,6 +14,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Data.Seeds;
 using Casazen.Infrastructure.Services;
 using Casazen.Tests.Unit.Authorization;
+using Casazen.Tests.Unit.Logging;
 using Casazen.Web.Authorization;
 using Casazen.Web.Controllers;
 using Casazen.Web.DTOs.Compliance;
@@ -26,6 +27,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
@@ -67,14 +69,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
 
     public async Task DisposeAsync() => await _db.DisposeAsync();
 
-    // ─── The proofs of the brief ─────────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// Proof (permission): only the platform staff changes the table. The controller that lists and saves it sits under <see cref="CasazenPolicies.AdminOnly"/>
-    /// and nothing else, with two actions (GET and PUT); the only other controller that takes the service is the one of the property, which has one GET under
-    /// the property read; the registered policy refuses every role but the administrator; and a save by a staff member reaches the service with its id and
-    /// leaves a line of the audit trail, while a caller with no id writes nothing.
-    /// </summary>
     [Fact]
     public async Task IstatRegions_AdminOnly_Test()
     {
@@ -91,7 +85,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
             Assert.DoesNotContain(action.GetCustomAttributes<AuthorizeAttribute>(inherit: true), a => a.Policy != CasazenPolicies.AdminOnly);
         });
 
-        // Nobody else writes the table: the other controller that takes the service is the property's, which only reads, for the caller who reads the property.
         var takers = admin.Assembly.GetTypes()
             .Where(type => typeof(ControllerBase).IsAssignableFrom(type))
             .Where(type => type.GetConstructors().Any(c => c.GetParameters().Any(p => p.ParameterType == typeof(IIstatRegionService))))
@@ -102,7 +95,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
         Assert.Equal([CasazenPolicies.PropertyRead], property.GetCustomAttributes<AuthorizeAttribute>(inherit: true).Select(a => a.Policy));
         Assert.Equal(["GET"], RoutedActions(property).SelectMany(a => a.GetCustomAttributes<HttpMethodAttribute>()).SelectMany(h => h.HttpMethods));
 
-        // The registered policy refuses every role but the administrator (the positive control).
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddCasazenAuthorization();
@@ -121,7 +113,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
         await ((IAuthorizationHandler)requirement).HandleAsync(staff);
         Assert.True(staff.HasSucceeded, "The platform administrator does not pass the policy of the ISTAT region table.");
 
-        // A save reaches the service with the id of the staff member and leaves its audit line; a caller with no id is refused and writes nothing.
         var request = new UpdateIstatRegionRequest
         {
             RegionIstatCode = "03",
@@ -154,7 +145,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
     {
         var service = Service();
 
-        // The seed, as the migration writes it and as the database now holds it.
         Assert.All(IstatRegionRuleSeed.Build(), AssertSeededRowIsToVerify);
         var table = await service.ListAsync(Ct);
         Assert.Equal(21, table.Count);
@@ -167,8 +157,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
         Assert.Equal((IstatCoverage.Unknown, IstatNextStep.AskSupport, OnboardingAssistContexts.PanelIstat), (seeded.Coverage, seeded.NextStep, seeded.AssistContext));
         Assert.Null(seeded.VerifiedAt);
 
-        // No comune, a comune the list does not have, and a comune of a territory with no row (the region 04 has only its two provinces): unknown as well,
-        // never the row of a neighbour.
         foreach (var comune in new string?[] { null, "123456", "999001" })
         {
             var unknown = await service.GetCoverageAsync((await AddPropertyAsync(comune)).Id, Ct);
@@ -178,20 +166,16 @@ public class IstatRegionServiceTests : IAsyncLifetime
             Assert.Empty(unknown.RequiredGuestFields);
         }
 
-        // A house outside Italy has nothing to do with the regional flows: no next step, nothing covered.
         var abroad = await service.GetCoverageAsync((await AddPropertyAsync("013075", country: "CH")).Id, Ct);
         Assert.Equal((false, IstatCoverage.Unknown), (abroad.Applies, abroad.Coverage));
         Assert.Null(abroad.NextStep);
         Assert.Null(abroad.RegionIstatCode);
 
-        // The autonomous provinces answer with their own row; a comune of the region 04 takes the row of its province.
         var bolzano = await service.GetCoverageAsync((await AddPropertyAsync("021008")).Id, Ct);
         var trento = await service.GetCoverageAsync((await AddPropertyAsync("022205")).Id, Ct);
         Assert.Equal(("04", "BZ", "Provincia autonoma di Bolzano"), (bolzano.RegionIstatCode, bolzano.ProvinceCode, bolzano.RegionName));
         Assert.Equal(("04", "TN", "Provincia autonoma di Trento"), (trento.RegionIstatCode, trento.ProvinceCode, trento.RegionName));
 
-        // Only the staff turns a row into covered (and then the host connects it in the panel), or into not covered (the portal of the region); the other
-        // regions stay as seeded, and a row put back to unknown asks support again.
         await service.UpdateAsync(Update("03", coverage: IstatCoverage.Covered), Staff, Ct);
         var covered = await service.GetCoverageAsync(como.Id, Ct);
         Assert.Equal(IstatCoverage.Covered, covered.Coverage);
@@ -207,7 +191,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
         var again = await service.GetCoverageAsync(como.Id, Ct);
         Assert.Equal((IstatCoverage.Unknown, IstatNextStep.AskSupport), (again.Coverage, again.NextStep));
 
-        // The pure rule: nothing but a verified «covered» connects in the panel.
         Assert.Equal(IstatNextStep.ConnectInPanel, IstatRegionResolver.NextStep(IstatCoverage.Covered));
         Assert.Equal(IstatNextStep.ManualPortal, IstatRegionResolver.NextStep(IstatCoverage.NotCovered));
         Assert.Equal(IstatNextStep.AskSupport, IstatRegionResolver.NextStep(IstatCoverage.Unknown));
@@ -215,12 +198,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
         Assert.Equal(IstatCoverage.Unknown, new IstatRegionRule().OctorateCoverage);
     }
 
-    /// <summary>
-    /// Proof (privacy, data minimization): the guest page asks a statistical field only where the region requires it. With the seeded table (no row requires
-    /// one) nobody is asked any; once the staff says a region requires two of them, the guests of that region are asked exactly those, in the order of the
-    /// lists, and the guests of another region, of a house with no comune and of a region whose row says «verified: none required» or is not verified
-    /// are asked none; a field that is not one of the three is refused and changes nothing.
-    /// </summary>
     [Fact]
     public async Task IstatRequiredFields_OnlyWhenRegionRequires_Test()
     {
@@ -229,11 +206,9 @@ public class IstatRegionServiceTests : IAsyncLifetime
         var toscana = await AddPropertyAsync("048017");
         var noComune = await AddPropertyAsync(null);
 
-        // The seeded table: nothing is asked anywhere.
         foreach (var property in new[] { lombardia, toscana, noComune })
             Assert.Empty(await PublicFieldsAsync(property));
 
-        // Lombardia requires two fields (named in any order, once repeated): exactly those are asked, and only of its own guests.
         await service.UpdateAsync(Update("03", fields: ["TravelWay", "TourismType", "tourismtype"]), Staff, Ct);
         Assert.Equal(["TourismType", "TravelWay"], await PublicFieldsAsync(lombardia));
         Assert.Empty(await PublicFieldsAsync(toscana));
@@ -242,7 +217,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
         Assert.Equal(["TourismType", "TravelWay"], coverage.RequiredGuestFields);
         Assert.True(coverage.RequiredGuestFieldsKnown);
 
-        // «Verified: none required» asks nothing, and so does a row that is not verified (null), which says it is not known.
         await service.UpdateAsync(Update("03", fields: []), Staff, Ct);
         Assert.Empty(await PublicFieldsAsync(lombardia));
         Assert.True((await service.GetCoverageAsync(lombardia.Id, Ct)).RequiredGuestFieldsKnown);
@@ -250,20 +224,16 @@ public class IstatRegionServiceTests : IAsyncLifetime
         Assert.Empty(await PublicFieldsAsync(lombardia));
         Assert.False((await service.GetCoverageAsync(lombardia.Id, Ct)).RequiredGuestFieldsKnown);
 
-        // A name that is not a statistical field of the lists is refused, and the row keeps what it had.
         await service.UpdateAsync(Update("03", fields: ["EducationLevel"]), Staff, Ct);
         var refused = await Assert.ThrowsAsync<DomainRuleException>(() => service.UpdateAsync(Update("03", fields: ["EducationLevel", "Religion"]), Staff, Ct));
         Assert.Equal(IstatRegionErrors.FieldsInvalidCode, refused.Code);
         Assert.Equal(["EducationLevel"], await PublicFieldsAsync(lombardia));
         Assert.Equal("EducationLevel", (await _db.IstatRegionRules.AsNoTracking().SingleAsync(r => r.RegionIstatCode == "03", Ct)).RequiredGuestFields);
 
-        // The pure rule: no row, no field.
         Assert.Empty(IstatRegionResolver.RequiredFields(null));
         Assert.Empty(IstatRegionResolver.RequiredFields(new IstatRegionRule()));
         Assert.Equal(["TravelWay"], IstatRegionResolver.RequiredFields(new IstatRegionRule { RequiredGuestFields = "Nope,TravelWay" }));
     }
-
-    // ─── The property endpoint ───────────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Proof (permission): the coverage of a property is read only by who reaches the property. The row-level check of the property runs with the production
@@ -323,13 +293,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
         Assert.Equal("api/properties/{propertyId:guid}/istat-coverage", controller.GetCustomAttribute<RouteAttribute>()!.Template);
     }
 
-    // ─── What the seed holds, what a save does ───────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// The seed is the matrix of the runbook and nothing more: a row for each of the 19 regions with one portal and for the two autonomous provinces (none
-    /// for the region 04), with a monthly deadline only where the sources name the day (Lombardia, Valle d'Aosta and Umbria the 5th, Basilicata the 10th), a
-    /// portal address only where they name it, no region that the sources do not identify given a system (Molise), and no statistical field required.
-    /// </summary>
     [Fact]
     public void IstatRegionSeed_IsTheRunbookMatrix_NothingIsGuessed()
     {
@@ -359,10 +322,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
         Assert.All(rows, r => Assert.Null(r.RequiredGuestFields));
     }
 
-    /// <summary>
-    /// A save replaces what the row holds, stamps it (who, when, verified now) and leaves one line of the audit trail with what changed; saving the same
-    /// values again is a verification and says so; and a save never creates a row.
-    /// </summary>
     [Fact]
     public async Task IstatRegions_Update_StampsTheRow_AndLeavesOneAuditLinePerSave()
     {
@@ -386,7 +345,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
         Assert.Contains("requiredGuestFields: (none) -> EducationLevel", first.Changes, StringComparison.Ordinal);
         Assert.Contains("verifiedAt: (none) -> 2026-11-15", first.Changes, StringComparison.Ordinal);
 
-        // The same values again, checked on another day: only the verification is recorded.
         _clock.Advance(TimeSpan.FromDays(2));
         var recheck = update with
         {
@@ -403,11 +361,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
         Assert.Equal(21, await _db.IstatRegionRules.CountAsync(Ct));
     }
 
-    /// <summary>
-    /// What cannot be verified is refused and writes nothing: a source or a portal that is not an https address, a monthly deadline without a day (or with
-    /// one outside 1 to 31) and a day on a deadline that is not monthly, and a territory that is not in the table (a province that has no row, the region
-    /// 04 that has none of its own).
-    /// </summary>
     [Fact]
     public async Task IstatRegions_Update_RefusesWhatCannotBeVerified_AndWritesNothing()
     {
@@ -443,12 +396,34 @@ public class IstatRegionServiceTests : IAsyncLifetime
         Assert.Empty(await _db.RegulatoryDataAuditEntries.AsNoTracking().ToListAsync(Ct));
         Assert.Equal(21, await _db.IstatRegionRules.CountAsync(Ct));
 
-        // The province rows are found by their plate code, in either case.
         var province = await service.UpdateAsync(Update("04", province: "tn", coverage: IstatCoverage.NotCovered), Staff, Ct);
         Assert.Equal(("04", "TN", IstatCoverage.NotCovered), (province.RegionIstatCode, province.ProvinceCode, province.OctorateCoverage));
     }
 
-    // ─── The deadline of the cockpit ─────────────────────────────────────────────────────────────────────
+    [Fact]
+    public async Task IstatRegions_Update_AnUpperCaseHttpsScheme_IsStoredInLowerCase_AndAnAddressWithoutTheSlashesIsRefused()
+    {
+        var service = Service();
+
+        var saved = await service.UpdateAsync(
+            Update("03", source: "HTTPS://WWW.Example.gov.it/Flussi", portal: "Https://Portale.example.it/Guida"), Staff, Ct);
+
+        Assert.Equal(("https://WWW.Example.gov.it/Flussi", "https://Portale.example.it/Guida"), (saved.SourceUrl, saved.PortalUrl));
+        var stored = await _db.IstatRegionRules.AsNoTracking().SingleAsync(r => r.RegionIstatCode == "03" && r.ProvinceCode == null, Ct);
+        Assert.StartsWith("https://", stored.SourceUrl, StringComparison.Ordinal);
+        Assert.StartsWith("https://", stored.PortalUrl, StringComparison.Ordinal);
+
+        foreach (var address in new[] { "https:example.gov.it", "https:/example.gov.it", "https:\\\\example.gov.it", "https://", "HTTPS://" })
+        {
+            var source = await Assert.ThrowsAsync<DomainRuleException>(() => service.UpdateAsync(Update("03", source: address), Staff, Ct));
+            Assert.Equal(IstatRegionErrors.SourceInvalidCode, source.Code);
+            var portal = await Assert.ThrowsAsync<DomainRuleException>(() => service.UpdateAsync(Update("03", portal: address), Staff, Ct));
+            Assert.Equal(IstatRegionErrors.PortalInvalidCode, portal.Code);
+        }
+
+        var after = await _db.IstatRegionRules.AsNoTracking().SingleAsync(r => r.RegionIstatCode == "03" && r.ProvinceCode == null, Ct);
+        Assert.Equal(("https://WWW.Example.gov.it/Flussi", "https://Portale.example.it/Guida"), (after.SourceUrl, after.PortalUrl));
+    }
 
     /// <summary>
     /// The deadline of the ISTAT month is the monthly day of the row of the table (none for a daily or unknown one, none for a region with no row), and
@@ -469,7 +444,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
         Assert.Equal(12, IstatRegionResolver.DeadlineDay(new IstatRegionRule(), "LOM", overrides));
         Assert.Equal(5, IstatRegionResolver.DeadlineDay(monthly, "TOS", overrides));
 
-        // The answer for a property: the table's day, then the configured one for its region only.
         var service = Service();
         var como = await AddPropertyAsync("013075");
         var firenze = await AddPropertyAsync("048017");
@@ -521,31 +495,191 @@ public class IstatRegionServiceTests : IAsyncLifetime
             await db.SaveChangesAsync(Ct);
         }
 
-        // No row, then a row whose deadline is daily or unknown: «to define», no item (the clock is 6 November, 11:00 in Rome).
         Assert.Null(await IstatItemAsync());
         await SetRowAsync(IstatDeadlineKind.Daily, null);
         Assert.Null(await IstatItemAsync());
 
-        // The monthly day 5: October's communication was due on 5 November, so it is red.
         await SetRowAsync(IstatDeadlineKind.Monthly, 5);
         var overdue = Assert.IsType<ComplianceStatusItem>(await IstatItemAsync());
         Assert.Equal((ComplianceLight.Red, ComplianceReasonCodes.DeadlineOverdue), (overdue.Verdict.Light, overdue.Verdict.Reason));
         Assert.Equal(RomeCalendar.StartOfDayUtc(new DateOnly(2026, 11, 5)), overdue.DueAt);
 
-        // The day 10 of the table: still open on the 6th.
         await SetRowAsync(IstatDeadlineKind.Monthly, 10);
         var open = Assert.IsType<ComplianceStatusItem>(await IstatItemAsync());
         Assert.Equal((ComplianceLight.Yellow, ComplianceReasonCodes.PeriodOpen), (open.Verdict.Light, open.Verdict.Reason));
         Assert.Equal(RomeCalendar.StartOfDayUtc(new DateOnly(2026, 11, 10)), open.DueAt);
 
-        // The configuration wins over the table, and alone is enough for a region the table does not date.
         world.Options.IstatDeadlineDays["LOM"] = 20;
         Assert.Equal(RomeCalendar.StartOfDayUtc(new DateOnly(2026, 11, 20)), (await IstatItemAsync())!.DueAt);
         await SetRowAsync(IstatDeadlineKind.Unknown, null);
         Assert.Equal(RomeCalendar.StartOfDayUtc(new DateOnly(2026, 11, 20)), (await IstatItemAsync())!.DueAt);
     }
 
-    // ─── Helpers ─────────────────────────────────────────────────────────────────────────────────────────
+    [Fact]
+    public void IstatDeadlineDay_AConfiguredDayOutsideTheMonth_IsIgnored_AndReported()
+    {
+        var monthly = new IstatRegionRule { DeadlineKind = IstatDeadlineKind.Monthly, DeadlineDay = 5 };
+        var reported = new List<(string Region, int Day)>();
+        int[] invalid = [0, -3, 32, 40, int.MaxValue];
+
+        foreach (var day in invalid)
+        {
+            var overrides = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["lom"] = day };
+            Assert.Equal(5, IstatRegionResolver.DeadlineDay(monthly, "LOM", overrides, (region, configured) => reported.Add((region, configured))));
+            Assert.Null(IstatRegionResolver.DeadlineDay(new IstatRegionRule(), "LOM", overrides));
+        }
+
+        Assert.All(reported, entry => Assert.Equal("LOM", entry.Region));
+        Assert.Equal(invalid, reported.Select(entry => entry.Day));
+
+        reported.Clear();
+        foreach (var day in new[] { 1, 17, 31 })
+        {
+            var overrides = new Dictionary<string, int> { ["LOM"] = day };
+            Assert.Equal(day, IstatRegionResolver.DeadlineDay(monthly, "LOM", overrides, (region, configured) => reported.Add((region, configured))));
+        }
+
+        Assert.Empty(reported);
+    }
+
+    /// <summary>
+    /// The coverage of a property and the ISTAT item of the cockpit both ignore a day configured for a region that is not a day of the month: the coverage
+    /// answers the day of the table (or none) and warns, naming the region and the day and nothing else; the item keeps the table's day instead of vanishing.
+    /// </summary>
+    [Fact]
+    public async Task IstatDeadlineOverride_OutsideTheMonth_IsIgnoredByTheCoverageAndTheCockpit_WithAWarning()
+    {
+        var log = new CapturingLogger<IstatRegionService>();
+        var service = Service(logger: log);
+        var como = await AddPropertyAsync("013075");
+        var firenze = await AddPropertyAsync("048017");
+        _compliance.IstatDeadlineDays["LOM"] = 40;
+        _compliance.IstatDeadlineDays["TOS"] = 0;
+
+        var lombardia = await service.GetCoverageAsync(como.Id, Ct);
+        var toscana = await service.GetCoverageAsync(firenze.Id, Ct);
+
+        Assert.Equal((IstatDeadlineKind.Monthly, 5), (lombardia.DeadlineKind, lombardia.DeadlineDay));
+        Assert.Equal(IstatDeadlineKind.Unknown, toscana.DeadlineKind);
+        Assert.Null(toscana.DeadlineDay);
+
+        var warnings = log.Entries.Where(entry => entry.Level == LogLevel.Warning).ToList();
+        Assert.Equal(2, warnings.Count);
+        Assert.Contains(warnings, entry => entry.Values["RegionCode"] is "LOM" && entry.Values["ConfiguredDay"] is 40);
+        Assert.Contains(warnings, entry => entry.Values["RegionCode"] is "TOS" && entry.Values["ConfiguredDay"] is 0);
+        Assert.DoesNotContain(
+            warnings,
+            entry => entry.Message.Contains(como.Id.ToString(), StringComparison.OrdinalIgnoreCase) || entry.Message.Contains(_org.ToString(), StringComparison.OrdinalIgnoreCase));
+
+        var world = await ComplianceStatusServiceTests.World.SeedAsync();
+        await world.AddComuneAsync("015146", regionIstatCode: "03");
+        world.Granted.ComuneIstatCode = "015146";
+        world.Granted.City = "Milano";
+        await world.SaveAsync(world.Granted);
+        await world.AddStayAsync(world.Granted, checkInOffset: -10, nights: 2, status: BookingStatus.CheckedOut, touristTax: 12m);
+        await using (var db = world.Db())
+        {
+            db.IstatRegionRules.Add(new IstatRegionRule
+            {
+                RegionIstatCode = "03",
+                RegionName = "Lombardia",
+                SourceUrl = Source,
+                DeadlineKind = IstatDeadlineKind.Monthly,
+                DeadlineDay = 10,
+            });
+            await db.SaveChangesAsync(Ct);
+        }
+
+        foreach (var day in new[] { 0, 32, 99 })
+        {
+            world.Options.IstatDeadlineDays["LOM"] = day;
+            await using var db = world.Db();
+            var status = await world.StatusService(db).EvaluateAsync(world.OrgWide, Ct);
+            var item = Assert.Single(status.Items, i => i.Kind == ComplianceItemKind.Istat && i.Period == "2026-10");
+            Assert.Equal((ComplianceLight.Yellow, ComplianceReasonCodes.PeriodOpen), (item.Verdict.Light, item.Verdict.Reason));
+            Assert.Equal(RomeCalendar.StartOfDayUtc(new DateOnly(2026, 11, 10)), item.DueAt);
+        }
+    }
+
+    /// <summary>
+    /// The one rule of the sender of the ISTAT communication: only the channel manager, and only where the table says it does not cover the region, gives
+    /// way to the host (manual). A region covered or not verified, and every other sender, are left as they are.
+    /// </summary>
+    [Fact]
+    public void IstatSenderFor_OnlyTheChannelManagerWhereItDoesNotCoverTheRegion_BecomesManual()
+    {
+        Assert.Equal(ComplianceSenderType.Manual, IstatRegionResolver.IstatSenderFor(ComplianceSenderType.ChannelManager, IstatCoverage.NotCovered));
+        Assert.Equal(ComplianceSenderType.ChannelManager, IstatRegionResolver.IstatSenderFor(ComplianceSenderType.ChannelManager, IstatCoverage.Covered));
+        Assert.Equal(ComplianceSenderType.ChannelManager, IstatRegionResolver.IstatSenderFor(ComplianceSenderType.ChannelManager, IstatCoverage.Unknown));
+        foreach (var coverage in Enum.GetValues<IstatCoverage>())
+        {
+            Assert.Equal(ComplianceSenderType.Manual, IstatRegionResolver.IstatSenderFor(ComplianceSenderType.Manual, coverage));
+            Assert.Equal(ComplianceSenderType.CasaZen, IstatRegionResolver.IstatSenderFor(ComplianceSenderType.CasaZen, coverage));
+        }
+    }
+
+    /// <summary>
+    /// Where the channel manager does not cover the region it does not send the ISTAT communication, so the property is not «handled outside»: the cockpit
+    /// asks the host for the monthly proof (the period is open, no handoff to the panel) and the coverage of the property says the sender is manual and the
+    /// next step the portal of the region, the two answers of the same rule. Where the region is covered or not verified, the channel manager keeps it and both
+    /// answers say so; after the deadline the item is red whoever sends.
+    /// </summary>
+    [Fact]
+    public async Task IstatSender_WhereTheChannelManagerDoesNotCoverTheRegion_IsManual_ForTheCockpitAndForTheCoverage()
+    {
+        var world = await ComplianceStatusServiceTests.World.SeedAsync();
+        await world.AddComuneAsync("015146", regionIstatCode: "03");
+        world.Granted.ComuneIstatCode = "015146";
+        world.Granted.City = "Milano";
+        await world.SaveAsync(world.Granted);
+        await world.AddStayAsync(world.Granted, checkInOffset: -10, nights: 2, status: BookingStatus.CheckedOut, touristTax: 12m);
+        world.Senders[world.Granted.Id] = ComplianceSenderType.ChannelManager;
+
+        async Task SetRowAsync(IstatCoverage coverage, int day)
+        {
+            await using var db = world.Db();
+            var row = await db.IstatRegionRules.FirstOrDefaultAsync(r => r.RegionIstatCode == "03", Ct);
+            if (row is null)
+            {
+                row = new IstatRegionRule { RegionIstatCode = "03", RegionName = "Lombardia", SourceUrl = Source };
+                db.IstatRegionRules.Add(row);
+            }
+
+            row.DeadlineKind = IstatDeadlineKind.Monthly;
+            row.DeadlineDay = day;
+            row.OctorateCoverage = coverage;
+            await db.SaveChangesAsync(Ct);
+        }
+
+        async Task<(ComplianceStatusItem Item, IstatCoverageView Coverage)> AnswersAsync()
+        {
+            await using var db = world.Db();
+            var status = await world.StatusService(db).EvaluateAsync(world.OrgWide, Ct);
+            var item = status.Items.Single(i => i.Kind == ComplianceItemKind.Istat && i.Period == "2026-10");
+            var coverage = await Service(ComplianceSenderType.ChannelManager, db).GetCoverageAsync(world.Granted.Id, Ct);
+            return (item, coverage);
+        }
+
+        foreach (var coverage in new[] { IstatCoverage.Unknown, IstatCoverage.Covered })
+        {
+            await SetRowAsync(coverage, day: 10);
+            var (item, answer) = await AnswersAsync();
+            Assert.Equal((ComplianceLight.Yellow, ComplianceReasonCodes.ExternalVerificationRequired), (item.Verdict.Light, item.Verdict.Reason));
+            Assert.Equal(OctorateHandoffTopic.Istat, item.Verdict.HandoffTopic);
+            Assert.Equal(ComplianceSenderType.ChannelManager, answer.IstatSender);
+        }
+
+        await SetRowAsync(IstatCoverage.NotCovered, day: 10);
+        var (open, manual) = await AnswersAsync();
+        Assert.Equal((ComplianceLight.Yellow, ComplianceReasonCodes.PeriodOpen), (open.Verdict.Light, open.Verdict.Reason));
+        Assert.Null(open.Verdict.HandoffTopic);
+        Assert.Equal(ComplianceCockpitAction.UploadIstatProof, open.Action);
+        Assert.Equal((ComplianceSenderType.Manual, IstatNextStep.ManualPortal), (manual.IstatSender, manual.NextStep));
+
+        await SetRowAsync(IstatCoverage.NotCovered, day: 5);
+        var (overdue, _) = await AnswersAsync();
+        Assert.Equal((ComplianceLight.Red, ComplianceReasonCodes.DeadlineOverdue), (overdue.Verdict.Light, overdue.Verdict.Reason));
+    }
 
     private static void AssertSeededRowIsToVerify(IstatRegionRule row)
     {
@@ -558,18 +692,21 @@ public class IstatRegionServiceTests : IAsyncLifetime
             Assert.StartsWith("https://", row.PortalUrl, StringComparison.Ordinal);
     }
 
-    private IstatRegionService Service()
+    private IstatRegionService Service(
+        ComplianceSenderType sender = ComplianceSenderType.Manual,
+        AppDbContext? db = null,
+        ILogger<IstatRegionService>? logger = null)
     {
         var senders = new Mock<IPropertySenderStore>();
         senders
             .Setup(s => s.GetAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Guid id, CancellationToken _) => new PropertySenderInfo(
-                id, _org, ComplianceSenderType.Manual, ComplianceSenderType.Manual, SenderSource.DefaultNotConnected, true, null, null));
+                id, _org, sender, sender, SenderSource.DefaultNotConnected, true, null, null));
         return new IstatRegionService(
-            _db,
+            db ?? _db,
             senders.Object,
             Microsoft.Extensions.Options.Options.Create(_compliance),
-            NullLogger<IstatRegionService>.Instance,
+            logger ?? NullLogger<IstatRegionService>.Instance,
             _clock);
     }
 
@@ -608,7 +745,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
         return property;
     }
 
-    /// <summary>The statistical fields the guest page of a stay of <paramref name="property"/> asks, read through the public link of a new session.</summary>
     private async Task<IReadOnlyList<string>> PublicFieldsAsync(Property property)
     {
         var guest = new Guest { Id = Guid.NewGuid(), FirstName = "Mario", LastName = "Rossi", Email = $"{Guid.NewGuid():N}@example.com" };
@@ -634,7 +770,6 @@ public class IstatRegionServiceTests : IAsyncLifetime
         return view.RequiredGuestFields ?? [];
     }
 
-    /// <summary>The rows of the table as a comparable text, to prove that a refused save left every one as it was.</summary>
     private async Task<List<string>> SnapshotAsync()
     {
         var rows = await _db.IstatRegionRules.AsNoTracking().OrderBy(r => r.Id).ToListAsync(Ct);

@@ -20,12 +20,54 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.BackgroundJobs;
 
-/// <summary>
-/// Daily check-in link job and the link email job (US-020, CO-09): a failed email keeps the link usable and tells the host
-/// (A5-26), an expired link is replaced (A5-27), complete guest data needs no link.
-/// </summary>
 public class GuestCheckInSendJobTests
 {
+    [Fact]
+    public async Task ExecuteAsync_OrgFlowManual_IssuesNoLink()
+    {
+        await using var db = CreateContext();
+        var booking = await SeedBookingEntityAsync(db, BookingStatus.Confirmed, daysUntilCheckIn: 1);
+        db.BookingFlowSettings.Add(new BookingFlowSettings { OrgId = booking.OrgId, CheckInLinkMode = BookingFlowMode.Manual, CheckInLinkDaysBefore = 3 });
+        await db.SaveChangesAsync();
+        var harness = new Harness(db, EmailResult(EmailSendResult.Sent()));
+
+        await harness.RunSendJobAsync(withFlow: true);
+
+        Assert.False(await db.GuestCheckInSessions.AnyAsync(s => s.BookingId == booking.Id));
+        Assert.Empty(harness.QueuedJobs);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_OrgFlowFiveDaysBefore_IssuesLinksWithinTheOrgWindowOnly()
+    {
+        await using var db = CreateContext();
+        var withinOrgWindow = await SeedBookingEntityAsync(db, BookingStatus.Confirmed, daysUntilCheckIn: 5);
+        var beyondOrgWindow = await SeedBookingEntityAsync(db, BookingStatus.Confirmed, daysUntilCheckIn: 6);
+        db.BookingFlowSettings.Add(new BookingFlowSettings { OrgId = withinOrgWindow.OrgId, CheckInLinkMode = BookingFlowMode.Automatic, CheckInLinkDaysBefore = 5 });
+        db.BookingFlowSettings.Add(new BookingFlowSettings { OrgId = beyondOrgWindow.OrgId, CheckInLinkMode = BookingFlowMode.Automatic, CheckInLinkDaysBefore = 5 });
+        await db.SaveChangesAsync();
+        var harness = new Harness(db, EmailResult(EmailSendResult.Sent()));
+
+        await harness.RunSendJobAsync(withFlow: true);
+
+        Assert.True(await db.GuestCheckInSessions.AnyAsync(s => s.BookingId == withinOrgWindow.Id));
+        Assert.False(await db.GuestCheckInSessions.AnyAsync(s => s.BookingId == beyondOrgWindow.Id));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_OrgWithoutFlow_SendsWithTheDefaultWindow()
+    {
+        await using var db = CreateContext();
+        var lastDay = await SeedBookingEntityAsync(db, BookingStatus.Confirmed, daysUntilCheckIn: 3);
+        var beyond = await SeedBookingEntityAsync(db, BookingStatus.Confirmed, daysUntilCheckIn: 4);
+        var harness = new Harness(db, EmailResult(EmailSendResult.Sent()));
+
+        await harness.RunSendJobAsync(withFlow: true);
+
+        Assert.True(await db.GuestCheckInSessions.AnyAsync(s => s.BookingId == lastDay.Id));
+        Assert.False(await db.GuestCheckInSessions.AnyAsync(s => s.BookingId == beyond.Id));
+    }
+
     [Fact]
     public async Task ExecuteAsync_EmailRejected_KeepsLinkOpenWithFailedEmailAndIssuesNoSecondLink()
     {
@@ -45,10 +87,6 @@ public class GuestCheckInSendJobTests
         harness.Email.Verify(s => s.SendEmailAsync(booking.Guest.Email, It.IsAny<string>(), It.IsAny<string>()), Times.Once);
     }
 
-    /// <summary>
-    /// QA-CLOCK: the send window is a Europe/Rome calendar window (today .. today + SendWindowDays) at any hour of the run.
-    /// At 23:30 UTC Rome is already on the next day: an instant bound (now + days) dropped the last day of the window.
-    /// </summary>
     [Theory]
     [InlineData("2026-09-24T12:00:00Z")]
     [InlineData("2026-09-24T23:30:00Z")]
@@ -258,10 +296,6 @@ public class GuestCheckInSendJobTests
         Assert.Equal(GuestCheckInSessionStatus.Inviato, session.Status);
     }
 
-    /// <summary>
-    /// NF-40, AC-NF40-3: a guest who never opened the link gets ONE reminder before arrival, with a new link in the language chosen on the
-    /// page, whatever the number of runs: two runs on the same day and a run the next day queue one reminder for the stay.
-    /// </summary>
     [Fact]
     public async Task GuestCheckInReminder_OneReminderPerStay_Test()
     {
@@ -284,16 +318,11 @@ public class GuestCheckInSendJobTests
         Assert.Single(today.QueuedJobs);
         Assert.Empty(tomorrow.QueuedJobs);
 
-        // The email of that link is the reminder, in the guest's language.
         await today.RunQueuedEmailJobsAsync();
         var (_, subject, _) = Assert.Single(today.SentEmails);
         Assert.StartsWith("Erinnerung", subject, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// NF-40, AC-NF40-3 (privacy): the reminder is transactional. It goes to the booker's contact e-mail only (never to the marketing address
-    /// the booker gave for the offers) and carries no marketing block: the check-in link is its only link, with no offer nor unsubscribe text.
-    /// </summary>
     [Fact]
     public async Task GuestCheckInReminder_OnlyBookerContact_NoMarketing_Test()
     {
@@ -333,14 +362,9 @@ public class GuestCheckInSendJobTests
         Assert.DoesNotContain("offert", html, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>
-    /// 08:00 UTC of a day near today in Rome (the email job checks the link against the real clock): the time of the daily run, on the Rome
-    /// calendar date (QA-CLOCK).
-    /// </summary>
     private static FixedTimeProvider ClockAtEightUtc(int daysFromToday) =>
         new(new DateTimeOffset(TimeProvider.System.TodayInRome().AddDays(daysFromToday).AddHours(8), TimeSpan.Zero));
 
-    /// <summary>A link the guest received two days before the run and never opened.</summary>
     private static GuestCheckInSession EarlierLink(Booking booking, TimeProvider clock, string? language)
     {
         var now = clock.GetUtcNow().UtcDateTime;
@@ -380,7 +404,6 @@ public class GuestCheckInSendJobTests
         EnteredByUserId = "auth0|owner",
     };
 
-    /// <summary>Real services on the in-memory database; Hangfire and the email provider are recorded.</summary>
     private sealed class Harness
     {
         private readonly AppDbContext _db;
@@ -434,7 +457,7 @@ public class GuestCheckInSendJobTests
         public GuestCheckInLinkEmailJob EmailJob() =>
             new(_db, Email.Object, EmailTestHelpers.Links(_publicSiteBaseUrl), _jobs.Object, NullLogger<GuestCheckInLinkEmailJob>.Instance);
 
-        public Task RunSendJobAsync() =>
+        public Task RunSendJobAsync(bool withFlow = false) =>
             new GuestCheckInSendJob(
                 _db,
                 CheckIn,
@@ -443,7 +466,10 @@ public class GuestCheckInSendJobTests
                 EmailTestHelpers.Links(_publicSiteBaseUrl),
                 _options,
                 Mock.Of<ILogger<GuestCheckInSendJob>>(),
-                _clock).ExecuteAsync();
+                _clock,
+                flowSettings: withFlow
+                    ? new BookingFlowSettingsService(_db, _options, _clock, NullLogger<BookingFlowSettingsService>.Instance)
+                    : null).ExecuteAsync();
 
         public async Task RunQueuedEmailJobsAsync()
         {

@@ -14,8 +14,6 @@ public record AiGenerationResult(
     string Content, int PromptTokens, int CompletionTokens, AiModelTier TierUsed, bool FromCache,
     bool ProviderConfigured = true, int ImagesRead = 0);
 
-/// <summary>An image sent with a prompt to a model that can read it (vision): the bytes and their content type.</summary>
-/// <param name="MediaType"><c>image/jpeg</c>, <c>image/png</c> or <c>image/webp</c>.</param>
 public sealed record AiImage(string MediaType, byte[] Data);
 
 /// <summary>
@@ -28,29 +26,23 @@ public sealed record AiImage(string MediaType, byte[] Data);
 /// <param name="SystemPrompt">The rules of the answer; <c>null</c> = none.</param>
 /// <param name="Temperature"><c>null</c> = the provider default of the platform (0.2 for the chat completions).</param>
 /// <param name="MaxCompletionTokens"><c>null</c> = <c>Ai:MaxCompletionTokens</c>.</param>
-/// <param name="DisableThinking">Request a direct answer when the provider supports switching reasoning off.</param>
 public sealed record AiRequest(
     string Prompt,
     IReadOnlyList<AiImage> Images,
     string? SystemPrompt = null,
     double? Temperature = null,
-    int? MaxCompletionTokens = null,
-    bool DisableThinking = false)
+    int? MaxCompletionTokens = null)
 {
-    /// <summary>The instructions and the request as one text, for a provider that takes a single prompt.</summary>
     public string ToTextPrompt() =>
         string.IsNullOrWhiteSpace(SystemPrompt) ? Prompt : $"{SystemPrompt}\n\n{Prompt}";
 }
 
+/// <summary>Every call asks the model for a direct answer: the provider switches the reasoning of the model off, because the short limits of the calls are spent on the reasoning and nothing is answered.</summary>
 public interface IAiProvider
 {
     Task<AiGenerationResult> GenerateAsync(
         string prompt, AiModelTier tier, string cacheKey, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// A call with instructions and images (<see cref="AiRequest"/>). This default sends the text alone and reads no image
-    /// (<see cref="AiGenerationResult.ImagesRead"/> 0): a provider that can read images overrides it.
-    /// </summary>
     Task<AiGenerationResult> GenerateAsync(
         AiRequest request, AiModelTier tier, string cacheKey, CancellationToken cancellationToken = default) =>
         GenerateAsync(request.ToTextPrompt(), tier, cacheKey, cancellationToken);

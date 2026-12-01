@@ -59,7 +59,6 @@ public sealed class OctoratePropertyCreator(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
-        // The property is read through the tenant filter: in a request only the caller's org has it, in a job (no tenant) the reach below decides.
         var property = await db.Properties.AsNoTracking().FirstOrDefaultAsync(p => p.Id == propertyId, ct);
         if (property is null
             || !await hostScopeResolver.CanReachPropertyAsync(userId, tokenRoles ?? NoTokenRoles, property.OrgId, property.Id, property.OwnerId, ct))
@@ -68,8 +67,11 @@ public sealed class OctoratePropertyCreator(
         }
 
         var orgId = property.OrgId;
+        var environment = OctorateEnvironments.Of(hostEnvironment);
+        if (await db.OctorateConnections.AsNoTracking()
+            .AnyAsync(c => c.OrgId == orgId && c.Environment == environment && c.UsesMasterAccount, ct))
+            throw new DomainConflictException("octorate_managed_by_staff", "OctoratePreparationUnavailable");
 
-        // Only new inventory is ever created (D6): the declaration of a person, not the absence of a mapping.
         await scenarios.EnsureNewInventoryAsync(orgId, propertyId, ct);
 
         if (await db.OctorateListingMappings
@@ -104,11 +106,8 @@ public sealed class OctoratePropertyCreator(
             throw PropertyInvalid(ex.Fields);
         }
 
-        // The refresh token arrives once: saved before anything else can fail (it creates the connection of the org when there is none).
         await tokens.SaveTokensAsync(orgId, new OctorateTokenResponse(null, created.RefreshToken, null), ct);
 
-        // The new accommodation is read back with the connection just made and becomes a Confirmed mapping of the property. The room of the unit is
-        // created by the publication, which then sets it.
         await mappings.RefreshAsync(orgId, ct);
         await mappings.ConfirmAsync(orgId, created.AccommodationId, propertyId, null, userId, ct, tokenRoles);
 
@@ -119,21 +118,40 @@ public sealed class OctoratePropertyCreator(
         return created.AccommodationId;
     }
 
-    /// <summary>
-    /// The data of the new accommodation, checked before the call: the country, the position, the address and the contact of the organization.
-    /// Every field that is missing is named, so the wizard shows them all at once on their steps.
-    /// </summary>
+    internal async Task<OctoratePropertyCreate> BuildPreparationRequestAsync(
+        Property property, string userId, string billingNetworkName, CancellationToken ct) =>
+        (await BuildRequestAsync(property, userId, connected: false, ct)) with
+        {
+            BillingNetworkName = billingNetworkName,
+            AcceptDuplicateContactEmail = true,
+        };
+
+    internal static List<OctorateFieldError> PropertyErrors(Property property, string? email, string? phone)
+    {
+        var errors = new List<OctorateFieldError>();
+        void Require(bool present, string field)
+        {
+            if (!present)
+                errors.Add(new OctorateFieldError(field, "required"));
+        }
+
+        var country = property.Country?.Trim().ToUpperInvariant();
+        Require(!string.IsNullOrWhiteSpace(property.Name), "name");
+        Require(!string.IsNullOrWhiteSpace(property.Address), "address");
+        Require(!string.IsNullOrWhiteSpace(property.City), "city");
+        Require(!string.IsNullOrWhiteSpace(property.PostalCode), "zipCode");
+        Require(country is { Length: 2 } && country.All(char.IsAsciiLetterUpper), "country");
+        Require(property is { Latitude: >= -90m and <= 90m, Longitude: >= -180m and <= 180m }
+            && !(property.Latitude == 0m && property.Longitude == 0m), "location");
+        Require(!string.IsNullOrWhiteSpace(email) && new EmailAddressAttribute().IsValid(email.Trim()), "contact.email");
+        Require(!string.IsNullOrWhiteSpace(phone), "contact.phone");
+        return errors;
+    }
+
     private async Task<OctoratePropertyCreate> BuildRequestAsync(Property property, string userId, bool connected, CancellationToken ct)
     {
         var org = await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == property.OrgId, ct);
         var person = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
-
-        var invalid = new List<OctorateFieldError>();
-        void Require(bool ok, string field, string message)
-        {
-            if (!ok)
-                invalid.Add(new OctorateFieldError(field, message));
-        }
 
         var country = property.Country?.Trim().ToUpperInvariant();
         var name = property.Name?.Trim();
@@ -142,19 +160,11 @@ public sealed class OctoratePropertyCreator(
         var firstName = person?.FirstName?.Trim();
         var lastName = person?.LastName?.Trim();
 
-        Require(!string.IsNullOrEmpty(name), "name", "required");
-        Require(!string.IsNullOrWhiteSpace(property.Address), "address", "required");
-        Require(!string.IsNullOrWhiteSpace(property.City), "city", "required");
-        Require(!string.IsNullOrWhiteSpace(property.PostalCode), "zipCode", "required");
-        Require(country is { Length: 2 } && country.All(char.IsAsciiLetterUpper), "country", "required");
-        Require(
-            property is { Latitude: >= -90m and <= 90m, Longitude: >= -180m and <= 180m } && !(property.Latitude == 0m && property.Longitude == 0m),
-            "location",
-            "required");
-        Require(!string.IsNullOrEmpty(email) && new EmailAddressAttribute().IsValid(email), "contact.email", "required");
-        Require(!string.IsNullOrEmpty(phone), "contact.phone", "required");
-        Require(!string.IsNullOrEmpty(firstName), "contact.firstName", "required");
-        Require(!string.IsNullOrEmpty(lastName), "contact.lastName", "required");
+        var invalid = PropertyErrors(property, email, phone);
+        if (string.IsNullOrEmpty(firstName))
+            invalid.Add(new OctorateFieldError("contact.firstName", "required"));
+        if (string.IsNullOrEmpty(lastName))
+            invalid.Add(new OctorateFieldError("contact.lastName", "required"));
         if (invalid.Count > 0)
             throw PropertyInvalid(invalid);
 
@@ -202,7 +212,6 @@ public sealed class OctoratePropertyCreator(
         }
     }
 
-    /// <summary>Whether the org has a usable connection to Octorate in this environment (a new host has none, and the creation returns the token).</summary>
     private Task<bool> IsConnectedAsync(Guid orgId, CancellationToken ct)
     {
         var environment = OctorateEnvironments.Of(hostEnvironment);

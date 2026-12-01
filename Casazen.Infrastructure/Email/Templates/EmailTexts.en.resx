@@ -15,6 +15,9 @@
   <data name="Layout_Footer" xml:space="preserve">
     <value>CasaZen — short-term rental management</value>
   </data>
+  <data name="Layout_PoweredBy" xml:space="preserve">
+    <value>Powered by CasaZen</value>
+  </data>
   <data name="Format_Date" xml:space="preserve">
     <value>d MMMM yyyy</value>
   </data>
@@ -320,6 +323,108 @@
   </data>
   <data name="CompliancePush_Connection_Body" xml:space="preserve">
     <value>{0}: automatic sending is not active and a guest is about to arrive.</value>
+  </data>
+  <data name="TicinoNotificationAlert_FileToPrepare_Subject" xml:space="preserve">
+    <value>Police notification to prepare - {0} ({1})</value>
+  </data>
+  <data name="TicinoNotificationAlert_FileToPrepare_Body" xml:space="preserve">
+    <value>It is time to prepare the notification to the Ticino cantonal police of the guests arriving on &lt;strong&gt;{1}&lt;/strong&gt; at &lt;strong&gt;{0}&lt;/strong&gt;: it is due within 24 hours of arrival, for CasaZen by &lt;strong&gt;{2}&lt;/strong&gt;.</value>
+  </data>
+  <data name="TicinoNotificationAlert_Approaching_Subject" xml:space="preserve">
+    <value>Police notification due soon - {0} ({1})</value>
+  </data>
+  <data name="TicinoNotificationAlert_Approaching_Body" xml:space="preserve">
+    <value>The notification to the Ticino cantonal police of the guests arriving on &lt;strong&gt;{1}&lt;/strong&gt; at &lt;strong&gt;{0}&lt;/strong&gt; is due on &lt;strong&gt;{2}&lt;/strong&gt; and CasaZen does not show it as done yet.</value>
+  </data>
+  <data name="TicinoNotificationAlert_Overdue_Subject" xml:space="preserve">
+    <value>Police notification overdue - {0} ({1})</value>
+  </data>
+  <data name="TicinoNotificationAlert_Overdue_Body" xml:space="preserve">
+    <value>The deadline to notify the Ticino cantonal police of the guests arriving on &lt;strong&gt;{1}&lt;/strong&gt; at &lt;strong&gt;{0}&lt;/strong&gt; was &lt;strong&gt;{2}&lt;/strong&gt; and CasaZen does not show the notification as done.</value>
+  </data>
+  <data name="TicinoNotificationAlert_Missing" xml:space="preserve">
+    <value>Data still missing for the file: {0}.</value>
+  </data>
+  <data name="TicinoNotificationAlert_Action" xml:space="preserve">
+    <value>Download the file from the Compliance page of CasaZen and upload it on the cantonal police portal, then record in CasaZen that the day was notified: you will get no more reminders for that day.</value>
+  </data>
+  <data name="TicinoNotificationPush_Due_Title" xml:space="preserve">
+    <value>Police notification to do</value>
+  </data>
+  <data name="TicinoNotificationPush_Due_Body" xml:space="preserve">
+    <value>{0}: the guests arriving on {1} must be notified to the cantonal police by {2}.</value>
+  </data>
+  <data name="TicinoNotificationPush_Overdue_Title" xml:space="preserve">
+    <value>Police notification overdue</value>
+  </data>
+  <data name="TicinoNotificationPush_Overdue_Body" xml:space="preserve">
+    <value>{0}: the notification of the guests arriving on {1} is not shown as done.</value>
+  </data>
+  <data name="TicinoNotificationPush_Missing" xml:space="preserve">
+    <value>Missing: {0}.</value>
+  </data>
+  <data name="TicinoMissing_structureId" xml:space="preserve">
+    <value>structure identifier</value>
+  </data>
+  <data name="TicinoMissing_guests" xml:space="preserve">
+    <value>guests not registered yet</value>
+  </data>
+  <data name="TicinoMissing_firstName" xml:space="preserve">
+    <value>first name</value>
+  </data>
+  <data name="TicinoMissing_lastName" xml:space="preserve">
+    <value>last name</value>
+  </data>
+  <data name="TicinoMissing_birthDate" xml:space="preserve">
+    <value>date of birth</value>
+  </data>
+  <data name="TicinoMissing_nationality" xml:space="preserve">
+    <value>nationality</value>
+  </data>
+  <data name="TicinoMissing_documentType" xml:space="preserve">
+    <value>document type</value>
+  </data>
+  <data name="TicinoMissing_other" xml:space="preserve">
+    <value>other data</value>
+  </data>
+  <data name="SwissNotificationAlert_ToPrepare_Subject" xml:space="preserve">
+    <value>Guest notification to the authority to prepare - {0} ({1})</value>
+  </data>
+  <data name="SwissNotificationAlert_ToPrepare_Body" xml:space="preserve">
+    <value>It is time to prepare the notification to the cantonal authority of the guests arriving on &lt;strong&gt;{1}&lt;/strong&gt; at &lt;strong&gt;{0}&lt;/strong&gt;: for CasaZen it is due by &lt;strong&gt;{2}&lt;/strong&gt;. CasaZen does not transmit it: it prepares the data for you to copy onto the official portal.</value>
+  </data>
+  <data name="SwissNotificationAlert_Approaching_Subject" xml:space="preserve">
+    <value>Guest notification to the authority due soon - {0} ({1})</value>
+  </data>
+  <data name="SwissNotificationAlert_Approaching_Body" xml:space="preserve">
+    <value>The notification to the cantonal authority of the guests arriving on &lt;strong&gt;{1}&lt;/strong&gt; at &lt;strong&gt;{0}&lt;/strong&gt; is due on &lt;strong&gt;{2}&lt;/strong&gt; and CasaZen does not show it as declared yet.</value>
+  </data>
+  <data name="SwissNotificationAlert_Overdue_Subject" xml:space="preserve">
+    <value>Guest notification to the authority overdue - {0} ({1})</value>
+  </data>
+  <data name="SwissNotificationAlert_Overdue_Body" xml:space="preserve">
+    <value>The deadline to notify the cantonal authority of the guests arriving on &lt;strong&gt;{1}&lt;/strong&gt; at &lt;strong&gt;{0}&lt;/strong&gt; was &lt;strong&gt;{2}&lt;/strong&gt; and CasaZen does not show the notification as declared.</value>
+  </data>
+  <data name="SwissNotificationAlert_Missing" xml:space="preserve">
+    <value>Data still missing: {0}.</value>
+  </data>
+  <data name="SwissNotificationAlert_Action" xml:space="preserve">
+    <value>Open the Compliance page of CasaZen: you will find the data ready to copy and the link to the official portal of the canton. After making the notification, declare in CasaZen that the day was notified: you will get no more reminders for that day.</value>
+  </data>
+  <data name="SwissNotificationPush_Due_Title" xml:space="preserve">
+    <value>Guest notification to do</value>
+  </data>
+  <data name="SwissNotificationPush_Due_Body" xml:space="preserve">
+    <value>{0}: the guests arriving on {1} must be notified to the cantonal authority by {2}.</value>
+  </data>
+  <data name="SwissNotificationPush_Overdue_Title" xml:space="preserve">
+    <value>Guest notification overdue</value>
+  </data>
+  <data name="SwissNotificationPush_Overdue_Body" xml:space="preserve">
+    <value>{0}: the notification of the guests arriving on {1} is not shown as done.</value>
+  </data>
+  <data name="SwissNotificationPush_Missing" xml:space="preserve">
+    <value>Missing: {0}.</value>
   </data>
   <data name="ComplianceSummary_Subject_NoStays" xml:space="preserve">
     <value>Compliance for {0}: no stays</value>
@@ -805,7 +910,10 @@
     <value>The stay dates changed: the cleaning is already taken, decide whether to move or cancel it</value>
   </data>
   <data name="TodoReason_CleaningVatToState" xml:space="preserve">
-    <value>The cleaning to recharge to the owner has no VAT stated: state it (and the amount, if it is missing) before closing the statement</value>
+    <value>Cleaning to recharge to the owner: did the cleaning company apply VAT on this invoice?</value>
+  </data>
+  <data name="TodoReason_CleaningVatToStateAgain" xml:space="preserve">
+    <value>The month is closed and the VAT of this cleaning is still not stated: did the cleaning company apply VAT on this invoice?</value>
   </data>
   <data name="OwnerLedger_CleaningRecharge" xml:space="preserve">
     <value>Cleaning of {0}</value>
@@ -864,6 +972,24 @@
   <data name="Push_GuestCheckInCompleted_Body" xml:space="preserve">
     <value>{0}: a guest completed the online check-in.</value>
   </data>
+  <data name="Push_BookingFlowArrival_Title" xml:space="preserve">
+    <value>Arrival registered automatically</value>
+  </data>
+  <data name="Push_BookingFlowArrival_Body" xml:space="preserve">
+    <value>{0}: the arrival day is over, we registered the guest's arrival.</value>
+  </data>
+  <data name="Push_BookingFlowDeparture_Title" xml:space="preserve">
+    <value>Departure registered automatically</value>
+  </data>
+  <data name="Push_BookingFlowDeparture_Body" xml:space="preserve">
+    <value>{0}: the check-out time has passed, we registered the departure.</value>
+  </data>
+  <data name="Push_BookingFlowPropertyReady_Title" xml:space="preserve">
+    <value>Property ready for the next guest</value>
+  </data>
+  <data name="Push_BookingFlowPropertyReady_Body" xml:space="preserve">
+    <value>{0}: the cleaning is done, the property is ready for the next guest.</value>
+  </data>
   <data name="Push_AssistVerified_Title" xml:space="preserve">
     <value>The connection is active</value>
   </data>
@@ -875,6 +1001,24 @@
   </data>
   <data name="Push_AssistDeclared_Body" xml:space="preserve">
     <value>CasaZen support says it completed the connection you asked for. If something does not work, reopen the request.</value>
+  </data>
+  <data name="Push_DomainVerified_Title" xml:space="preserve">
+    <value>Domain verified</value>
+  </data>
+  <data name="Push_DomainVerified_Body" xml:space="preserve">
+    <value>Your domain is active: the booking site now answers on your own address.</value>
+  </data>
+  <data name="Push_OwnerLoginReady_Title" xml:space="preserve">
+    <value>Owner sign-in enabled</value>
+  </data>
+  <data name="Push_OwnerLoginReady_Body" xml:space="preserve">
+    <value>Owners can now sign in to their portal on your domain.</value>
+  </data>
+  <data name="Push_OwnerLoginFailed_Title" xml:space="preserve">
+    <value>Owner sign-in not enabled</value>
+  </data>
+  <data name="Push_OwnerLoginFailed_Body" xml:space="preserve">
+    <value>The owner sign-in could not be enabled on your domain. Try again from the domain settings.</value>
   </data>
   <data name="Push_CheckoutReminder_Title" xml:space="preserve">
     <value>Check-out reminder</value>
@@ -2704,6 +2848,10 @@
     <value>If the button does not work, copy this link into your browser:</value>
   </data>
   <data name="BookingPaymentLink_Secure" xml:space="preserve">
+    <value>The payment takes place on a secure page and goes straight to your host. If you receive a new link, always use the latest one: the previous one no longer works.</value>
+  </data>
+  <!-- E50/F01/US03/T01: the sentence above as it was written before the guest portal, naming the payment provider. It is NOT a text of the guests (no guest prefix): it stays only so that the CasaZen e-mail of today (no brand of the host) is identical to the byte while Features:GuestPortal is off. The e-mail with the brand reads BookingPaymentLink_Secure. -->
+  <data name="Legacy_BookingPaymentLink_Secure" xml:space="preserve">
     <value>The payment takes place on a secure Stripe page and goes straight to your host. If you receive a new link, always use the latest one: the previous one no longer works.</value>
   </data>
   <data name="BookingPaymentLink_NotYou" xml:space="preserve">
@@ -2735,6 +2883,15 @@
   </data>
   <data name="TodoReason_CompanyTenantDecision" xml:space="preserve">
     <value>The tenant is a company and the property belongs to a private owner: decide whether the stay stays a short let (with the withholding) or not. The tax agency (circular 24/E of 2017) says the short-let regime does not apply when the tenant is a company; the Court of Cassation (12395/2024) says only the landlord counts, if the use is residential. Check with the accountant and record the decision.</value>
+  </data>
+  <data name="TodoReason_SelfBillingRejected" xml:space="preserve">
+    <value>The SDI rejected a self-billed invoice (TD17): for the tax office it counts as not issued. Open it in the self-billed invoices to see its state and decide with your accountant how to correct it.</value>
+  </data>
+  <data name="TodoReason_SelfBillingDraftsToReview" xml:space="preserve">
+    <value>The self-billed invoices (TD17) of the month are ready as drafts: check the amounts against the portals' invoices and issue them by the deadline.</value>
+  </data>
+  <data name="TodoReason_SelfBillingDraftsRefused" xml:space="preserve">
+    <value>Some of the month's self-billed invoices (TD17) are ready as drafts, but at least one holder could not get theirs because the details of its issuer profile are missing: fill them in and make the drafts again from the self-billed invoices page, then check the amounts and issue everything by the deadline.</value>
   </data>
   <data name="OwnerContactInvitation_Subject" xml:space="preserve">
     <value>Invitation to the owner portal of {0}</value>
@@ -2803,6 +2960,44 @@
   </data>
   <data name="Push_CheckInLinkFailed_Body" xml:space="preserve">
     <value>{0}: the check-in link did not reach the guest automatically. Open the booking, copy it and send it yourself.</value>
+  </data>
+  <!-- E05/F06/US01/T02 (NF-69): the pushes to the host about the reviews of the channels: a review appeared, and a reply or a host review that did not reach the channel. The property
+       only: never the guest, the mark or a word of the review. No supplier is named. -->
+  <data name="Push_OtaReviewReceived_Title" xml:space="preserve">
+    <value>New review</value>
+  </data>
+  <data name="Push_OtaReviewReceived_Body" xml:space="preserve">
+    <value>{0}: a guest left a review. Open the booking to read it and reply.</value>
+  </data>
+  <data name="Push_OtaReviewActionFailed_Title" xml:space="preserve">
+    <value>Reply to the review not delivered</value>
+  </data>
+  <data name="Push_OtaReviewActionFailed_Body" xml:space="preserve">
+    <value>{0}: your reply or your review did not reach the channel. Open the booking and try again.</value>
+  </data>
+  <data name="Push_TicinoNotificationDeclared_Title" xml:space="preserve">
+    <value>Police notification declared</value>
+  </data>
+  <data name="Push_TicinoNotificationDeclared_Body" xml:space="preserve">
+    <value>{0}: the notification of the guests arriving on {1} was declared as uploaded to the cantonal police portal.</value>
+  </data>
+  <data name="Push_TicinoNotificationUndone_Title" xml:space="preserve">
+    <value>Notification declaration undone</value>
+  </data>
+  <data name="Push_TicinoNotificationUndone_Body" xml:space="preserve">
+    <value>{0}: the declaration of the notification of the guests arriving on {1} was undone: the day is to be notified again.</value>
+  </data>
+  <data name="Push_SwissNotificationDeclared_Title" xml:space="preserve">
+    <value>Guest notification declared</value>
+  </data>
+  <data name="Push_SwissNotificationDeclared_Body" xml:space="preserve">
+    <value>{0}: the notification of the guests arriving on {1} was declared as made to the cantonal authority.</value>
+  </data>
+  <data name="Push_SwissNotificationUndone_Title" xml:space="preserve">
+    <value>Notification declaration undone</value>
+  </data>
+  <data name="Push_SwissNotificationUndone_Body" xml:space="preserve">
+    <value>{0}: the declaration of the notification of the guests arriving on {1} was undone: the day is to be notified again.</value>
   </data>
   <data name="TodoReason_CheckInLinkToSend" xml:space="preserve">
     <value>The check-in link has not reached the guest yet: copy it from the booking and send it yourself.</value>
@@ -2875,4 +3070,22 @@
   </data>
   <data name="Guest_InvoiceRequest" xml:space="preserve"><value>Do you need an invoice for this stay? Contact the property using your booking details and specify the invoice recipient.</value></data>
   <data name="Guest_InvoiceCta" xml:space="preserve"><value>Request an invoice</value></data>
+  <!-- E50/F01/US03/T03 (NF-152): the stay link of the guest portal in the confirmation, in «Prepara il tuo arrivo» and in the message of the portal chat. -->
+  <data name="Guest_StayLinkCta" xml:space="preserve"><value>Open your stay</value></data>
+  <data name="GuestBookingConfirmed_StayLink" xml:space="preserve"><value>Your stay has a personal space, no password needed: prepare your arrival there and find everything you need.</value></data>
+  <data name="GuestPrepareArrival_Subject" xml:space="preserve"><value>Prepare your arrival — {0}</value></data>
+  <data name="GuestPrepareArrival_Heading" xml:space="preserve"><value>Prepare your arrival</value></data>
+  <data name="GuestPrepareArrival_Greeting" xml:space="preserve"><value>Dear {0},</value></data>
+  <data name="GuestPrepareArrival_Body" xml:space="preserve"><value>Your stay at &lt;strong&gt;{0}&lt;/strong&gt; starts on &lt;strong&gt;{1}&lt;/strong&gt;. In your personal space, no password needed, you can prepare your arrival at your own pace and find everything you need.</value></data>
+  <data name="GuestCheckInChat_StayLink" xml:space="preserve"><value>Everything about your stay is here: {0}</value></data>
+  <data name="Push_ScheduledMessageIssue_Title" xml:space="preserve"><value>Scheduled message needs a look</value></data>
+  <data name="Push_ScheduledMessageIssue_Body" xml:space="preserve"><value>A scheduled message for a guest did not go out or needs your attention. Open the booking to see what happened.</value></data>
+  <data name="Push_ScheduledMessageIssueProperty_Body" xml:space="preserve"><value>{0}: a scheduled message for a guest did not go out or needs your attention. Open the booking to see what happened.</value></data>
+  <data name="HostScheduledMessageIssue_Subject" xml:space="preserve"><value>A scheduled message needs your attention</value></data>
+  <data name="HostScheduledMessageIssue_Body" xml:space="preserve"><value>A scheduled message for a guest did not go out, or went out at an unusual hour.</value></data>
+  <data name="HostScheduledMessageIssue_BodyProperty" xml:space="preserve"><value>A scheduled message for a guest of &lt;strong&gt;{0}&lt;/strong&gt; did not go out, or went out at an unusual hour.</value></data>
+  <data name="HostScheduledMessageIssue_How" xml:space="preserve"><value>Open the booking in CasaZen to see what happened: you can fix the text, skip the message or send it now. To protect the guests' data, the text is not in this email.</value></data>
+  <data name="HostScheduledMessageIssue_Cta" xml:space="preserve"><value>Open the booking</value></data>
+  <data name="HostScheduledMessageIssue_LinkFallback" xml:space="preserve"><value>If the button does not work, copy this link into your browser:</value></data>
+  <data name="HostScheduledMessageIssue_Why" xml:space="preserve"><value>You receive this email because you chose to be told when a scheduled message for a guest does not go out or goes out at an unusual hour. We send one for each message. You can change this in the notification preferences of your profile.</value></data>
 </root>

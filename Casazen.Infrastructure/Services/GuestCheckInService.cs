@@ -1,3 +1,6 @@
+using Casazen.Core.GuestPortal;
+using Casazen.Core.Exceptions;
+using Casazen.Infrastructure.GuestPortal;
 using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
@@ -37,16 +40,19 @@ public class GuestCheckInService(
     ICrmContactIndex? contactIndex = null,
     IOptions<CrmOptions>? crmOptions = null,
     IInvoiceDataService? invoiceDataService = null,
-    ICheckInLinkDeliveryService? linkDeliveries = null) : IGuestCheckInService
+    ICheckInLinkDeliveryService? linkDeliveries = null,
+    ITicinoNotificationService? ticinoNotifications = null,
+    PortalCheckInSessions? portalSessions = null) : IGuestCheckInService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+
+    private readonly ITicinoNotificationService _ticino = ticinoNotifications ?? new TicinoNotificationService(db);
 
     // The answer to «Ti serve la fattura?» (FIS-01): the container gives the service that records its event; built by hand it records none.
     private readonly IInvoiceDataService _invoiceData = invoiceDataService ?? new InvoiceDataService(db, timeProvider: timeProvider);
     private readonly GuestCheckInOptions _options = options?.Value ?? new GuestCheckInOptions();
     private readonly GdprOptions _gdpr = gdprOptions?.Value ?? new GdprOptions();
 
-    // Existing deployments can supply their own text versions across guest portals.
     private string? PrivacyVersion => GdprOptions.Normalize(_gdpr.PrivacyNoticeVersion) ?? GdprOptions.Normalize(_options.PrivacyNoticeVersion);
     private string? MarketingVersion => GdprOptions.Normalize(_gdpr.MarketingConsentVersion) ?? GdprOptions.Normalize(_options.MarketingConsentVersion);
 
@@ -54,7 +60,10 @@ public class GuestCheckInService(
         codeTableService ?? new AlloggiatiCodeTableService(db, NullLogger<AlloggiatiCodeTableService>.Instance);
 
     private readonly IStayGuestService _stayGuests = stayGuestService
-        ?? new StayGuestService(db, codeTableService ?? new AlloggiatiCodeTableService(db, NullLogger<AlloggiatiCodeTableService>.Instance));
+        ?? new StayGuestService(
+            db,
+            codeTableService ?? new AlloggiatiCodeTableService(db, NullLogger<AlloggiatiCodeTableService>.Instance),
+            ticinoNotifications: ticinoNotifications);
 
     /// <summary>Attempts of <see cref="IssueLinkAsync"/> when another link of the booking is issued at the same time.</summary>
     private const int MaxIssueAttempts = 3;
@@ -63,7 +72,6 @@ public class GuestCheckInService(
     private const int DocumentNumberVisibleChars = 3;
     private const int DocumentNumberMinLengthForVisibleChars = 6;
 
-    /// <summary>Longest marketing e-mail stored: the column <see cref="MarketingConsentRecord.MarketingEmail"/>.</summary>
     private const int MarketingEmailMaxLength = 255;
 
     private static readonly GuestCheckInSessionStatus[] OpenLinkStatuses =
@@ -103,6 +111,49 @@ public class GuestCheckInService(
         }
     }
 
+    public async Task<IssuedCheckInLink> ReissueLinkAsync(Guid bookingId, Guid orgId)
+    {
+        var now = UtcNow();
+        var open = await db.GuestCheckInSessions
+            .Where(s => s.BookingId == bookingId && s.OrgId == orgId && OpenLinkStatuses.Contains(s.Status) && s.ExpiresAt >= now)
+            .ToListAsync();
+
+        IssuedCheckInLink link;
+        if (open.Count == 0)
+        {
+            link = await IssueLinkAsync(bookingId, orgId);
+        }
+        else
+        {
+            var kept = open
+                .OrderByDescending(s => s.Status == GuestCheckInSessionStatus.InCompilazione)
+                .ThenByDescending(s => s.CreatedAt)
+                .First();
+
+            var rawToken = GenerateToken();
+            kept.TokenHash = ComputeSha256Hex(rawToken);
+            kept.ExpiresAt = now.Add(_options.SessionLifetime);
+
+            kept.LinkEmailStatus = GuestCheckInLinkEmailStatus.NotRequested;
+            kept.LinkEmailError = null;
+            kept.SentAt = null;
+            kept.UpdatedAt = now;
+
+            foreach (var other in open.Where(s => s.Id != kept.Id))
+            {
+                other.Status = GuestCheckInSessionStatus.Scaduto;
+                other.UpdatedAt = now;
+            }
+
+            await db.SaveChangesAsync();
+            logger.LogInformation("Check-in link of booking {BookingId} renewed on session {SessionId}", bookingId, kept.Id);
+            link = new IssuedCheckInLink(kept.Id, rawToken, kept.ExpiresAt);
+        }
+
+        await EndLinkDeliveryAsync(orgId, bookingId, CheckInLinkEndReasons.LinkReplaced);
+        return link;
+    }
+
     public async Task<int> ExpireStaleSessionsAsync(CancellationToken cancellationToken = default)
     {
         var now = UtcNow();
@@ -125,7 +176,6 @@ public class GuestCheckInService(
         return stale.Count;
     }
 
-    /// <summary>SHA-256 hex of a raw token: the only form stored (<see cref="GuestCheckInSession.TokenHash"/>).</summary>
     public static string HashToken(string token) => ComputeSha256Hex(token);
 
     private async Task<IssuedCheckInLink> AddSessionAsync(Guid bookingId, Guid orgId)
@@ -140,7 +190,6 @@ public class GuestCheckInService(
             TokenHash = ComputeSha256Hex(rawToken),
             ExpiresAt = now.Add(_options.SessionLifetime),
             Status = GuestCheckInSessionStatus.Inviato,
-            // Set when an email is actually handed to the provider (CO-09): a link to copy is not "sent".
             SentAt = null,
             LinkEmailStatus = GuestCheckInLinkEmailStatus.NotRequested,
             CreatedAt = now,
@@ -183,11 +232,12 @@ public class GuestCheckInService(
         if (session is null)
             return null;
 
-        // After submission the link (possibly forwarded) shows only that the check-in is done (A5-28).
-        if (IsCompleted(session.Status))
-            return new GuestCheckInPublicView { Status = session.Status, IsCompleted = true };
-
         var booking = session.Booking;
+        var orgSlug = await GetOrgSlugAsync(booking.OrgId);
+
+        if (IsCompleted(session.Status))
+            return new GuestCheckInPublicView { Status = session.Status, IsCompleted = true, OrgSlug = orgSlug };
+
         var guests = await _stayGuests.GetForBookingAsync(booking);
         var tables = await _codeTables.GetStatusAsync();
 
@@ -199,11 +249,13 @@ public class GuestCheckInService(
             .OrderByDescending(d => d.Version)
             .Select(d => d.WithdrawnAt == null ? d.Org.Slug : null)
             .FirstOrDefaultAsync();
+        var inTicino = await _ticino.IsPropertyInTicinoAsync(booking.PropertyId);
         return new GuestCheckInPublicView
         {
             InvoiceRequested = invoice?.InvoiceRequested ?? false,
             HasInvoiceData = invoice?.HasRecipientData ?? false,
             Status = session.Status,
+            OrgSlug = orgSlug,
             SessionId = session.Id,
             PropertyName = booking.Property.Name,
             CheckInDate = booking.CheckInDate,
@@ -216,10 +268,21 @@ public class GuestCheckInService(
             MarketingConsentVersion = MarketingVersion,
 
             // Data minimization (ADR-030-R1): the page asks a statistical field only where the region requires it, as the ISTAT region table says
-            // (E21/F01/US01/T01): none for a comune that is not in the list, for a region without a row and for a row that is not verified.
-            RequiredGuestFields = await RequiredGuestFieldsAsync(booking.Property.ComuneIstatCode),
+            // (E21/F01/US01/T01): none for a comune that is not in the list, for a region without a row and for a row that is not verified. A property
+            // in canton Ticino asks the fields of the police file too (NF-132): the document of every adult, the home and the plate.
+            RequiredGuestFields = TicinoCheckInFields.AskedOf(await RequiredGuestFieldsAsync(booking.Property.ComuneIstatCode), inTicino),
+            AskVehiclePlate = inTicino,
             Language = session.Language,
         };
+    }
+
+    private async Task<string?> GetOrgSlugAsync(Guid orgId)
+    {
+        return await db.Orgs
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(o => o.Id == orgId)
+            .Select(o => o.Slug)
+            .FirstOrDefaultAsync();
     }
 
     /// <summary>The statistical fields the region of the property requires of its guests: the ones its row of the region table names, none otherwise.</summary>
@@ -277,18 +340,15 @@ public class GuestCheckInService(
         ResidenceProvince = guest.ResidenceProvince,
         ResidenceCountryCode = guest.ResidenceCountryCode,
         ResidenceCountryName = guest.ResidenceCountryName,
+
+        ResidenceStreet = guest.ResidenceStreet,
+        ResidencePostalCode = guest.ResidencePostalCode,
+        ResidenceCityName = guest.ResidenceCityName,
         TourismType = guest.TourismType,
         TravelWay = guest.TravelWay,
         EducationLevel = guest.EducationLevel,
-
-        // Never the tourist tax exemption: the host's decision, not shown on the guest page.
     };
 
-    /// <summary>
-    /// Masks a document number for the public prefill: only the last <see cref="DocumentNumberVisibleChars"/>
-    /// characters stay visible, and only when the number is long enough that they do not reveal most of it.
-    /// The number of hidden characters is fixed, so the mask does not leak the length. Null when there is none.
-    /// </summary>
     public static string? MaskDocumentNumber(string? documentNumber)
     {
         var value = documentNumber?.Trim();
@@ -307,12 +367,16 @@ public class GuestCheckInService(
     private async Task<GuestCheckInSession?> GetUsableSessionByTokenAsync(string token)
     {
         var tokenHash = ComputeSha256Hex(token);
-        var session = await db.GuestCheckInSessions
+        var sessions = db.GuestCheckInSessions.Where(s => s.TokenHash == tokenHash);
+        if (portalSessions is not null && PortalCheckInSessions.IsProof(token))
+            sessions = await portalSessions.ResolveAsync(token);
+
+        var session = await sessions
             .Include(s => s.Booking)
                 .ThenInclude(b => b.Property)
             .Include(s => s.Booking)
                 .ThenInclude(b => b.Guest)
-            .FirstOrDefaultAsync(s => s.TokenHash == tokenHash);
+            .FirstOrDefaultAsync();
 
         if (session is null)
             return null;
@@ -323,7 +387,6 @@ public class GuestCheckInService(
         if (!IsBookingEligibleForPublicCheckIn(session.Booking.Status))
             return null;
 
-        // Advance Inviato->InCompilazione on first open/submit.
         if (session.Status == GuestCheckInSessionStatus.Inviato)
         {
             session.Status = GuestCheckInSessionStatus.InCompilazione;
@@ -369,6 +432,11 @@ public class GuestCheckInService(
         if (IsCompleted(session.Status))
             return new GuestCheckInSubmitResult { Success = false, Duplicate = true, SessionId = session.Id };
 
+        var houseRulesVersion = PortalCheckInSessions.IsProof(token)
+            ? GuestHouseGuide.RulesVersion(session.Booking.Property.HouseRules) : null;
+        if (houseRulesVersion is not null && request.HouseRulesVersion != houseRulesVersion)
+            throw new DomainConflictException("guest_house_rules_acknowledgement_required", "GuestHouseRulesAcknowledgementRequired");
+
         // The marketing consent is offered only with a versioned text (Gdpr:MarketingConsentVersion, CO-15). The per-channel
         // consent (NF-05) is checked here too, and its errors come with the ones of the guests: one answer, every error.
         var marketingVersion = MarketingVersion;
@@ -376,8 +444,9 @@ public class GuestCheckInService(
 
         // Every guest: kinds and order, document only for single guests and heads, shape of the codes.
         var groupLeaderOnly = session.Booking.NumberOfGuests > 1 && request.Guests.Count == 1
-            && string.Equals(request.Guests[0].Type?.Trim(), nameof(StayGuestType.HeadOfGroup), StringComparison.OrdinalIgnoreCase);
-        var guestErrors = (await _stayGuests.ValidateAsync(request.Guests))
+            && string.Equals(request.Guests[0].Type?.Trim(), nameof(StayGuestType.HeadOfGroup), StringComparison.OrdinalIgnoreCase)
+            && !await _ticino.IsPropertyInTicinoAsync(session.Booking.PropertyId);
+        var guestErrors = (await _stayGuests.ValidateAsync(session.Booking, request.Guests))
             .Where(error => !groupLeaderOnly || error.MessageKey != CheckInValidationKeys.HeadWithoutMembers)
             .ToList();
         if (request.PrivacyNoticeAcknowledged == false)
@@ -387,6 +456,8 @@ public class GuestCheckInService(
         var capacity = Math.Max(1, session.Booking.NumberOfGuests);
         if (request.Guests.Count > capacity)
             guestErrors.Add(new(null, nameof(request.Guests), "CheckInBookingCapacity", capacity));
+        if (!VehiclePlates.IsValid(VehiclePlates.Normalize(request.VehiclePlate)))
+            guestErrors.Add(new(null, StayGuestService.VehiclePlateField, CheckInValidationKeys.VehiclePlateInvalid, VehiclePlates.MaxLength));
         var alloggiatiRosterIncomplete = false;
         if (guestErrors.Count == 0)
         {
@@ -406,12 +477,13 @@ public class GuestCheckInService(
                     (!string.IsNullOrWhiteSpace(booked.LastName) && !CheckInGuestMatch.SameName(booked.LastName, entry?.LastName)))
                     guestErrors.Add(new(booked.Position, nameof(StayGuestInput.FirstName), "CheckInBookedGuestMismatch"));
             }
+
+            var withDocument = await GuestsWithDocumentAsync(session.Booking, request.Guests);
             for (var i = 0; i < request.Guests.Count; i++)
             {
                 var entry = request.Guests[i];
                 var number = AlloggiatiRecordRules.NormalizeDocumentNumber(entry.DocumentNumber);
-                if (Enum.TryParse<StayGuestType>(entry.Type, true, out var kind) && AlloggiatiRecordRules.RequiresDocument(kind)
-                    && (number.Length < 4 || !number.Any(char.IsAsciiDigit)))
+                if (withDocument.Contains(i) && (number.Length < 4 || !number.Any(char.IsAsciiDigit)))
                     guestErrors.Add(new(i, nameof(entry.DocumentNumber), "CheckInDocumentNumberPlausibility"));
             }
         }
@@ -428,21 +500,17 @@ public class GuestCheckInService(
         var now = UtcNow();
         var guest = await EnsureBookingOwnsMutableGuestAsync(session, now);
 
-        // Stages the rows: the session is completed in the same SaveChanges.
-        var saved = await _stayGuests.ReplaceAsync(session.Booking, request.Guests, StayGuestAuthor.GuestPortal, save: false);
+        var saved = await _stayGuests.ReplaceAsync(
+            session.Booking, request.Guests, StayGuestAuthor.GuestPortal, save: false, vehiclePlate: request.VehiclePlate);
         if (!saved.Success)
             return new GuestCheckInSubmitResult { Success = false, ValidationErrors = saved.Errors };
 
-        // The first guest is the booker's own registration (prefilled from the booker): its data stays on the booker's
-        // record as before CO-12, so the guest views keep showing it.
         CopyToBooker(saved.Guests[0], guest);
 
         RecordPrivacyChoices(guest, session.Booking, request, marketingVersion, marketingEmail, now);
         guest.DataProcessingPurpose = "Alloggiati Web guest registration (TULPS Art. 109)";
         guest.UpdatedAt = now;
 
-        // The «yes» and the data, staged in the unit of work of the check-in: they are saved by the same SaveChanges, with the guests and the session.
-        // The data fills what the host did not write and never overwrites it (the source CheckIn is below Host).
         if (invoice is not null)
         {
             if (invoice.Data.HasContent)
@@ -453,6 +521,7 @@ public class GuestCheckInService(
 
         session.Status = GuestCheckInSessionStatus.Completo;
         session.CompletedAt = now;
+        session.AcceptedHouseRulesVersion = houseRulesVersion;
         session.UpdatedAt = now;
 
         await db.SaveChangesAsync();
@@ -461,8 +530,6 @@ public class GuestCheckInService(
             "Guest check-in submitted for session {SessionId}, booking {BookingId}: {GuestCount} guests",
             session.Id, session.BookingId, saved.Guests.Count);
 
-        // NF-90: the consent the guest ticked becomes a contact of the CRM and its double opt-in e-mail goes out. After the check-in is saved
-        // and never fatal for it: the record of the consent is already in the check-in.
         await RecordCrmConsentsAsync(session.Booking, guest, request, marketingVersion, marketingEmail, now);
 
         PushToHosts(session);
@@ -508,10 +575,6 @@ public class GuestCheckInService(
         }
     }
 
-    /// <summary>
-    /// The guest completed the check-in: the delivery of its link, if the booking had one that waited (E23/F01/US01/T01), is over, and the host's «To do» to carry the link is closed.
-    /// Best effort after the check-in is saved: whatever goes wrong here is logged and never fails the guest's submit.
-    /// </summary>
     private async Task EndLinkDeliveryAsync(GuestCheckInSession session)
     {
         if (linkDeliveries is null)
@@ -527,10 +590,28 @@ public class GuestCheckInService(
         }
     }
 
+    /// <summary>
+    /// The delivery of the link of a booking, if it had one that waited (E23/F01/US01/T01), ends because <paramref name="reason"/> (a link replaced the one it carried), and the host's «To do» to
+    /// carry the link closes. Best effort after the link is saved: whatever goes wrong here is logged and never fails the new link.
+    /// </summary>
+    private async Task EndLinkDeliveryAsync(Guid orgId, Guid bookingId, string reason)
+    {
+        if (linkDeliveries is null)
+            return;
+
+        try
+        {
+            await linkDeliveries.EndAsync(orgId, bookingId, reason);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "The delivery of the link of booking {BookingId} could not be ended ({Reason})", bookingId, reason);
+        }
+    }
+
     public async Task<string> RegenerateTokenAsync(Guid bookingId, Guid orgId) =>
         (await IssueLinkAsync(bookingId, orgId)).Token;
 
-    /// <summary>Expires every open link of the booking: a new link replaces them (the unique index allows one per status).</summary>
     private async Task ExpireOpenSessionsAsync(Guid bookingId)
     {
         var openSessions = await db.GuestCheckInSessions
@@ -643,12 +724,15 @@ public class GuestCheckInService(
         if (channels.Count == 0)
             return (errors, null);
 
-        // Minors are excluded (Q1-05, AC-NF05-3): the consent is the booker's, the first guest of the list.
         if (request.Guests.FirstOrDefault()?.DateOfBirth is { } dateOfBirth
             && AlloggiatiRecordRules.IsMinor(dateOfBirth, _clock.TodayInRome()) == true)
         {
             errors.AddRange(channels.Select(field => new StayGuestFieldError(null, field, CheckInValidationKeys.MarketingConsentMinor)));
         }
+
+        // An address is asked only for the e-mail channel, which is where the confirmation e-mail goes: a WhatsApp consent needs none.
+        if (!request.MarketingConsentEmail)
+            return (errors, null);
 
         var email = NormalizeMarketingEmail(request.MarketingEmail);
         if (email is null)
@@ -662,11 +746,6 @@ public class GuestCheckInService(
         return (errors, errors.Count == 0 ? email : null);
     }
 
-    /// <summary>
-    /// The marketing e-mail as it is stored: trimmed and lowercase, the form the suppression list hashes
-    /// (<see cref="ShowcaseBookingRules.NormalizeEmail"/>). Null when it is missing or is not a plain address: no display
-    /// name, no spaces, a host with a dot, at most <see cref="MarketingEmailMaxLength"/> characters.
-    /// </summary>
     public static string? NormalizeMarketingEmail(string? value)
     {
         var email = value?.Trim();
@@ -742,15 +821,15 @@ public class GuestCheckInService(
             guest.MarketingConsentDate = now;
         }
 
-        // NF-05: validated before, so a marketing e-mail means at least one channel ticked and a versioned text.
-        if (marketingEmail is not null && marketingVersion is not null)
+        var anyChannel = request.MarketingConsentEmail || request.MarketingConsentWhatsApp;
+        if (anyChannel && marketingVersion is not null)
         {
             db.MarketingConsentRecords.Add(new MarketingConsentRecord
             {
                 OrgId = booking.OrgId,
                 BookingId = booking.Id,
                 GuestId = guest.Id,
-                MarketingEmail = marketingEmail,
+                MarketingEmail = request.MarketingConsentEmail ? marketingEmail : null,
                 ConsentEmail = request.MarketingConsentEmail,
                 ConsentWhatsApp = request.MarketingConsentWhatsApp,
                 EmailConfirmed = false,
@@ -840,7 +919,28 @@ public class GuestCheckInService(
         }
     }
 
-    /// <summary>Copies the first guest's registration on the booker's record (identity and document, as before CO-12).</summary>
+    /// <summary>
+    /// The positions of the guests whose document the check-in asks: a single guest or a head (the Alloggiati record) and, in canton Ticino, every guest
+    /// the police file notifies on their own row (NF-132, <see cref="TicinoPoliceFile.NotifiedPositions"/>).
+    /// </summary>
+    private async Task<HashSet<int>> GuestsWithDocumentAsync(Booking booking, IReadOnlyList<StayGuestInput> guests)
+    {
+        var kinds = guests
+            .Select(g => Enum.TryParse<StayGuestType>(g.Type, true, out var kind) && Enum.IsDefined(kind) ? kind : (StayGuestType?)null)
+            .ToList();
+        var positions = Enumerable.Range(0, guests.Count)
+            .Where(i => kinds[i] is { } kind && AlloggiatiRecordRules.RequiresDocument(kind))
+            .ToHashSet();
+        if (await _ticino.IsPropertyInTicinoAsync(booking.PropertyId))
+        {
+            positions.UnionWith(TicinoPoliceFile.NotifiedPositions(
+                guests.Select((g, i) => (i, kinds[i] ?? StayGuestType.SingleGuest, g.DateOfBirth is { } born ? DateOnly.FromDateTime(born) : (DateOnly?)null)),
+                DateOnly.FromDateTime(booking.CheckInDate)));
+        }
+
+        return positions;
+    }
+
     private static void CopyToBooker(StayGuest first, Guest booker)
     {
         booker.FirstName = first.FirstName;

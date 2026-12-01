@@ -14,11 +14,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Controllers;
 
-/// <summary>
-/// <c>GET api/compliance/summary</c> with the traffic light (E03/F02/US01/T03, NF-52): the light, the reason, the period, the evidence and the
-/// handoff topic reach the client, the new sections are named, and everything an older client reads is still there under the same names
-/// (the contract is add-only).
-/// </summary>
 public class ComplianceSummaryMappingTests
 {
     private static readonly Guid OrgId = Guid.Parse("6d5c4b3a-2918-4f7e-8d6c-5b4a39281702");
@@ -60,11 +55,18 @@ public class ComplianceSummaryMappingTests
             EvidenceSource = ComplianceEvidenceSources.ManualUpload,
             LastVerifiedAt = verifiedAt,
         };
+        var swissDueAt = new DateTime(2026, 11, 20, 1, 0, 0, DateTimeKind.Utc);
+        var swiss = ComplianceSummaryItem.ForProperty(ComplianceCockpitAction.NotifyGuestsAuthority, propertyId, "Casa Rosa") with
+        {
+            DueAt = swissDueAt,
+            Period = "2026-11-19",
+        };
         var empty = new ComplianceSummarySection(0, []);
         var summary = new ComplianceSummaryResult(empty, empty, empty, empty, new ComplianceSummarySection(1, [old]), empty)
         {
             ReceiptsToUpload = new ComplianceSummarySection(1, [entrusted]),
             PeriodItems = new ComplianceSummarySection(0, [period]),
+            SwissNotifications = new ComplianceSummarySection(1, [swiss]),
         };
 
         var wizard = new Mock<IComplianceWizardService>();
@@ -90,11 +92,10 @@ public class ComplianceSummaryMappingTests
         var ok = Assert.IsType<OkObjectResult>((await controller.GetSummary(CancellationToken.None)).Result);
         var dto = Assert.IsType<ComplianceSummaryDto>(ok.Value);
 
-        // The fields of the item that an older client reads are the same, under the same names.
         using var document = JsonDocument.Parse(JsonSerializer.Serialize(dto, Json));
         var root = document.RootElement;
         string[] older = ["propertiesPending", "guestCheckInsIncomplete", "checkoutsDue", "alloggiatiFailures", "alloggiatiManualRequired", "turnoversPending"];
-        string[] added = ["identityPending", "receiptsToUpload", "manualSendsRequired", "connectionsToFix", "periodItems"];
+        string[] added = ["identityPending", "receiptsToUpload", "manualSendsRequired", "connectionsToFix", "periodItems", "ticinoNotifications", "swissNotifications"];
         foreach (var name in older.Concat(added))
             Assert.True(root.TryGetProperty(name, out var section) && section.TryGetProperty("count", out _) && section.TryGetProperty("items", out _), name);
 
@@ -106,7 +107,6 @@ public class ComplianceSummaryMappingTests
         Assert.Equal(dueAt, first.GetProperty("dueAt").GetDateTime());
         Assert.True(first.TryGetProperty("propertyId", out _) && first.TryGetProperty("missing", out _));
 
-        // The new members: the light and the reason on an item of the older sections too.
         Assert.Equal(("Red", ComplianceReasonCodes.DeadlineOverdue, "Missing"),
             (first.GetProperty("light").GetString(), first.GetProperty("reason").GetString(), first.GetProperty("evidenceClass").GetString()));
         Assert.Equal(JsonValueKind.Null, first.GetProperty("period").ValueKind);
@@ -125,5 +125,14 @@ public class ComplianceSummaryMappingTests
         Assert.Equal(JsonValueKind.Null, tax.GetProperty("bookingId").ValueKind);
         Assert.Equal(verifiedAt, tax.GetProperty("lastVerifiedAt").GetDateTime());
         Assert.Equal(0, root.GetProperty("periodItems").GetProperty("count").GetInt32());
+
+        Assert.Equal(1, root.GetProperty("swissNotifications").GetProperty("count").GetInt32());
+        var notification = root.GetProperty("swissNotifications").GetProperty("items")[0];
+        Assert.Equal(("NotifyGuestsAuthority", "Casa Rosa", "2026-11-19"), (notification.GetProperty("action").GetString(), notification.GetProperty("label").GetString(), notification.GetProperty("period").GetString()));
+        Assert.Equal(propertyId, notification.GetProperty("propertyId").GetGuid());
+        Assert.Equal(propertyId, notification.GetProperty("id").GetGuid());
+        Assert.Equal(JsonValueKind.Null, notification.GetProperty("bookingId").ValueKind);
+        Assert.Equal(swissDueAt, notification.GetProperty("dueAt").GetDateTime());
+        Assert.Equal(0, root.GetProperty("ticinoNotifications").GetProperty("count").GetInt32());
     }
 }

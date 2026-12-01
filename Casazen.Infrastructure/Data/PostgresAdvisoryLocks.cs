@@ -22,30 +22,28 @@ namespace Casazen.Infrastructure.Data;
 /// </remarks>
 internal static class PostgresAdvisoryLocks
 {
-    /// <summary>First integer of the lock key: what the lock protects.</summary>
+    internal static (Scope, string) TrustedSupplierRelation(Guid hostOrgId, Guid supplierOrgId) =>
+        (Scope.TrustedSupplierRelation, $"{hostOrgId:N}:{supplierOrgId:N}");
+
     internal enum Scope
     {
-        /// <summary>Org provisioning of one user (one org per user).</summary>
         OrgProvisioningUser = 1_001,
 
+        InstitutionalSenderCutover = 21_145,
         StorefrontChat = 1_948,
+        GuestHostExtra = 1_957,
+        TrustedSupplierRelation = 1_975,
 
-        /// <summary>Allocation of one org slug (unique <c>Orgs.Slug</c>).</summary>
         OrgSlug = 1_002,
 
-        /// <summary>Property count and insert of one org (plan limit).</summary>
         OrgPropertySlot = 1_003,
 
-        /// <summary>Stripe Checkout of one org's plan: at most one subscription per org (A1-10).</summary>
         OrgBillingCheckout = 1_004,
 
-        /// <summary>Refunds of one payment: the refundable amount is checked and reserved one request at a time (BK-02).</summary>
         PaymentRefund = 1_005,
 
-        /// <summary>Cancellation of one booking: a double click cancels and refunds once (BK-02).</summary>
         BookingCancellation = 1_006,
 
-        /// <summary>One replacement-photo request per booking across link creation, email queueing and hand-off resolution.</summary>
         VerificationPhotoRequest = 1_954,
 
         /// <summary>
@@ -55,13 +53,10 @@ internal static class PostgresAdvisoryLocks
         /// </summary>
         BookingPayment = 1_340,
 
-        /// <summary>Acceptance of one supplier invite (key: token hash): an invite is used at most once (SU-01).</summary>
         SupplierInvite = 1_007,
 
-        /// <summary>Claim of one supplier profile (key: supplier org id): at most one account is linked (SU-02).</summary>
         SupplierClaim = 1_008,
 
-        /// <summary>Deactivation of any user (single key): the last active platform admin is never deactivated (PL-03).</summary>
         UserDeactivation = 1_009,
 
         /// <summary>
@@ -78,28 +73,12 @@ internal static class PostgresAdvisoryLocks
         /// </summary>
         StayAlertsRun = 1_011,
 
-        /// <summary>
-        /// Stripe Connect account of one org (key: org id): two clicks on "Collega Stripe" create one Express account
-        /// (BK-09, A3-19).
-        /// </summary>
         OrgConnectAccount = 1_012,
 
-        /// <summary>
-        /// Seasonal price suggestions of one property (key: property id): the nightly job, the manual recalculation and a
-        /// configuration save never upsert the same dates at once (PC-15).
-        /// </summary>
         SeasonalPriceSuggestions = 1_019,
 
-        /// <summary>
-        /// Compliance status of one property (key: property id): a host request and the nightly check suspend it once
-        /// and email the host once (CO-06, A5-20).
-        /// </summary>
         PropertyComplianceStatus = 1_030,
 
-        /// <summary>
-        /// One run of the compliance check of every active property (single key, session lock held for the whole run):
-        /// the nightly job and the one-shot command never run together (CO-06, A5-36).
-        /// </summary>
         PropertyComplianceCheckRun = 1_031,
 
         /// <summary>
@@ -114,16 +93,8 @@ internal static class PostgresAdvisoryLocks
         /// </summary>
         CinDeadlineAlertsRun = 1_042,
 
-        /// <summary>
-        /// One run of the supplier repair <c>fix-orphaned</c> (single key): two admin runs never merge the same duplicate
-        /// profiles at once (SU-14, A4-22). The run also takes <see cref="SupplierClaim"/> for every profile it merges.
-        /// </summary>
         SupplierMaintenance = 1_054,
 
-        /// <summary>
-        /// Availability days of one supplier (key: supplier org id): the iCal sync (15-minute job, first sync, "sync
-        /// now") and the supplier's manual changes never write the same days at once (SU-15).
-        /// </summary>
         SupplierCalendarSync = 1_065,
 
         /// <summary>
@@ -235,11 +206,6 @@ internal static class PostgresAdvisoryLocks
         /// </summary>
         ServiceRequestPayment = 1_320,
 
-        /// <summary>
-        /// The people of one org (key: org id): adding, changing, deactivating or removing a member, and the owner's
-        /// creation, run one at a time, so the owner rule is decided on rows nobody else is changing (AM-01). The seat
-        /// count is decided under <see cref="OrgSeats"/>, which the callers take <b>before</b> this one (AM-02).
-        /// </summary>
         OrgMembership = 1_401,
 
         /// <summary>
@@ -273,24 +239,12 @@ internal static class PostgresAdvisoryLocks
         /// </summary>
         OrgActivityRetention = 1_405,
 
-        /// <summary>
-        /// The host invites of one inviter org, or of one admin (key: org id, or user id for an admin): the daily quota, the
-        /// pending cap and the duplicate check are decided one request at a time, so the last invite of the day is given to one
-        /// request only.
-        /// </summary>
         HostInviteQuota = 1_410,
 
-        /// <summary>Acceptance of one host invite (key: token hash): an invite is used at most once.</summary>
         HostInviteAccept = 1_411,
 
-        /// <summary>One run of the retention of the host invites (single key, session lock held for the whole run).</summary>
         HostInviteRetention = 1_412,
 
-        /// <summary>
-        /// The access requests of one person of one org (key: org id and user id, AM-02b): the count of the requests of the last
-        /// 24 hours, read from the activity log, and the line that records the next one run one at a time, so the daily limit
-        /// holds across requests and API instances.
-        /// </summary>
         OrgAccessRequest = 1_406,
 
         /// <summary>
@@ -319,10 +273,6 @@ internal static class PostgresAdvisoryLocks
         /// </summary>
         OpenapiLeaseRegistrationCheckout = 1_212,
 
-        /// <summary>
-        /// The privacy acceptance of one lease for the ConcordatoFacile form (key: lease id, <c>leaseId.ToString("N")</c>): two requests at
-        /// the same time write one event, not two (CF-BE).
-        /// </summary>
         ConcordatoFacilePrivacy = 1_210,
 
         /// <summary>
@@ -432,16 +382,8 @@ internal static class PostgresAdvisoryLocks
         /// </summary>
         MarketplaceChannelActivation = 20_931,
 
-        /// <summary>
-        /// One condominium (key: condominium id): preventivo, consuntivo, rates and the prior-year balance are decided
-        /// one request at a time, so two confirms cannot issue two plans or two balances.
-        /// </summary>
         Condominium = 21_042,
 
-        /// <summary>
-        /// The euro debit of one tenant maintenance request (key: request id). Two pays wait, then the second
-        /// joins the debit the first saved. A failed debit is a new key only after that failed row is recorded.
-        /// </summary>
         MaintenancePayment = 21_043,
 
         /// <summary>
@@ -451,10 +393,6 @@ internal static class PostgresAdvisoryLocks
         /// </summary>
         FiscalNumbering = 1_601,
 
-        /// <summary>
-        /// The owner accounting of one org (key: <c>{orgId:N}</c>, E06/F05/US02/T02, NF-110): the posting of a month, the generation of a version and
-        /// the close are taken one at a time, so two postings never post the same facts twice and a close never reads a month being posted.
-        /// </summary>
         OwnerAccounting = 1_603,
 
         /// <summary>
@@ -512,6 +450,28 @@ internal static class PostgresAdvisoryLocks
         /// 24_000 to 24_099 are the cleaning at check-out (epic E24).
         /// </summary>
         CleaningAutomation = 24_011,
+
+        /// <summary>
+        /// The reviews of one booking of a channel (key: <c>{orgId:N}:{bookingId:N}</c>, E05/F06/US01/T02): the write of a read of the channel manager and the saving of a reply or of
+        /// the host's own review are taken one at a time and held until the commit, never across the call to Octorate, so a double click, the job of the reviews and the button «Refresh»
+        /// do not undo each other's state and a reply is saved, and sent, once. The values 20_500 to 20_599 are the messages hub (epic E05); 20_511 is
+        /// <see cref="OtaMessageThread"/>, and this one is 20_541 because the neighbours of the same feature pick their own.
+        /// </summary>
+        OtaReview = 20_541,
+
+        SwissPlacesSeed = 29_011,
+
+        PropertyImportReview = 29_026,
+
+        PropertyPreparation = 29_027,
+
+        /// <summary>
+        /// The callback, logout and web-origin lists of the SPA application of the environment in the shared Auth0 tenant (key: the client id of the application,
+        /// <c>Auth0:HostSync:ClientId</c>, E40/F01/US02/T01, NF-141): the registration and the removal of the host of an agency read the lists, write them back in one
+        /// call and read them again one at a time, held until the end (the calls to Auth0 included), so two hosts registered at once by two instances never write
+        /// each other's lists away. The values 40_000 to 40_099 are the site integration (epic E40); 40_021 is its F01/US02.
+        /// </summary>
+        Auth0HostRegistration = 40_021,
     }
 
     public static bool IsSupported(DbContext context) => context.Database.IsNpgsql();
@@ -560,10 +520,6 @@ internal static class PostgresAdvisoryLocks
         return transaction;
     }
 
-    /// <summary>
-    /// True when the context carries the parallel-save test interceptor: advisory locks must stay off so both
-    /// parties can reach <c>SaveChanges</c> without one waiting on the other's transaction lock.
-    /// </summary>
     private static bool ParallelSaveHarnessIsActive(DbContext context)
     {
         var core = context.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>();
@@ -583,7 +539,8 @@ internal static class PostgresAdvisoryLocks
         DbContext context,
         Scope scope,
         string key,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool shared = false)
     {
         if (!IsSupported(context))
             return NoLock.Instance;
@@ -593,11 +550,12 @@ internal static class PostgresAdvisoryLocks
         await context.Database.OpenConnectionAsync(cancellationToken);
         try
         {
-            var acquired = await context.Database
-                .SqlQuery<bool>($"SELECT pg_try_advisory_lock({scopeId}, {keyHash}) AS \"Value\"")
-                .SingleAsync(cancellationToken);
+            var attempt = shared
+                ? context.Database.SqlQuery<bool>($"SELECT pg_try_advisory_lock_shared({scopeId}, {keyHash}) AS \"Value\"")
+                : context.Database.SqlQuery<bool>($"SELECT pg_try_advisory_lock({scopeId}, {keyHash}) AS \"Value\"");
+            var acquired = await attempt.SingleAsync(cancellationToken);
             if (acquired)
-                return new SessionLock(context, scopeId, keyHash);
+                return new SessionLock(context, scopeId, keyHash, shared);
         }
         catch
         {
@@ -609,22 +567,22 @@ internal static class PostgresAdvisoryLocks
         return null;
     }
 
-    /// <summary>Stable across processes and releases (unlike <see cref="string.GetHashCode()"/>).</summary>
     internal static int Hash(string key) =>
         BinaryPrimitives.ReadInt32LittleEndian(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 
-    private sealed class SessionLock(DbContext context, int scopeId, int keyHash) : IAsyncDisposable
+    private sealed class SessionLock(DbContext context, int scopeId, int keyHash, bool shared) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {
             try
             {
-                await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_unlock({scopeId}, {keyHash})");
+                if (shared)
+                    await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_unlock_shared({scopeId}, {keyHash})");
+                else
+                    await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_unlock({scopeId}, {keyHash})");
             }
             finally
             {
-                // Back to the pool only after the unlock; if the unlock failed the connection is broken and closing it
-                // ends the session, which releases the lock anyway.
                 await context.Database.CloseConnectionAsync();
             }
         }
