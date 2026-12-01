@@ -8703,6 +8703,8 @@ Once active, the function works on the data the channel manager already holds.</
     <value>This activity updates automatically when its linked process is completed.</value>
   </data>
   <data name="CheckInBookingCapacity" xml:space="preserve"><value>This reservation allows up to {0} guests.</value></data>
+  <data name="CheckInBookingGuestCount" xml:space="preserve"><value>Enter the details of all guests on the reservation ({0}).</value></data>
+  <data name="CheckInAlloggiatiAdultRequired" xml:space="preserve"><value>A single guest, head of family or group leader must be at least 18 on arrival.</value></data>
   <data name="CheckInBookedGuestMismatch" xml:space="preserve"><value>The name must match the reservation. Contact the property to correct the booking.</value></data>
   <data name="CheckInDocumentNumberPlausibility" xml:space="preserve"><value>Check the number printed on the document, including the digits.</value></data>
   <data name="CheckInIdentityIncomplete" xml:space="preserve"><value>Complete the identity check before submitting your details.</value></data>

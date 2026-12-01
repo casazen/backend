@@ -86,4 +86,22 @@ public class GuestAreaController(IGuestSessionService sessions, IFeatureFlags fe
 
         return Ok(GuestBookingLookupResponse.From(await sessions.GetBookingAsync(ticket, code, cancellationToken)));
     }
+    [HttpGet("bookings/{code}/access-code")]
+    [EnableRateLimiting(RateLimitPolicies.PublicBookingLookup)]
+    public async Task<IActionResult> GetAccessCode(
+        string code, [FromServices] IAccessCodeService accessCodes, CancellationToken cancellationToken)
+    {
+        var ticket = User.GetGuestSessionTicket();
+        if (ticket is null)
+            return Unauthorized();
+
+        var view = await sessions.GetBookingAsync(ticket, code, cancellationToken);
+        if (view.CheckIn.Status != GuestCheckInAccessStatus.Completed)
+            return NoContent();
+
+        var booking = await sessions.FindBookingAsync(ticket, code, cancellationToken);
+        var accessCode = await accessCodes.ReleaseToGuestAsync(
+            booking.Id, AccessCodeReleaseChannels.Screen, cancellationToken);
+        return accessCode is null ? NoContent() : Ok(new { accessCode });
+    }
 }

@@ -20,7 +20,7 @@ public class PublicCheckInMarketingConsentIntegrationTests : IClassFixture<Marke
     [Fact]
     public async Task Submit_EmailChannelTicked_RejectsAMissingEmailThenStoresOnlyThatChannelNotConfirmed()
     {
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
         var token = await CreateSessionAsync(seed.BookingId);
         using var client = _factory.CreateClient();
 

@@ -12,7 +12,6 @@ using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
-using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.Identity;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -27,7 +26,7 @@ namespace Casazen.Infrastructure.Services;
 /// <see cref="AlloggiatiRecordRules.RequiresDocument"/>), or the booker when nobody is registered yet. A minor (by the check-in data or by the
 /// MRZ) is never processed: the operator takes over (ADR-013-R9).</para>
 /// <para><b>Settings</b>: the <see cref="BiometricSettings"/> row of the org, or the ADR-013-R13 default (enabled on the Agency plan only,
-/// thresholds 0.85 / 0.70, 3 attempts, provisional). Switched off: no biometric processing, the operator takes over.</para>
+/// thresholds 0.80 / 0.70, 3 attempts, provisional). Switched off: no biometric processing, the operator takes over.</para>
 /// <para><b>Document</b>: read once per upload (the MRZ, then the printed fields). Its checks against the check-in data are kept on the session
 /// as flags and the SHA-256 of the picture (<see cref="GuestCheckInSession.DocumentCheckJson"/>), never a value read. Outside Ticino, after the
 /// consent, the picture is kept encrypted (Data Protection, purpose <see cref="DocumentImageContentPurpose"/>) in the private bucket with a
@@ -38,8 +37,7 @@ namespace Casazen.Infrastructure.Services;
 /// from any side, and the step is complete when both were found across them; the guidance says which side is missing. Both pictures follow the rules of
 /// one: encrypted in the private bucket until the verification is over and then deleted, none kept in Ticino (where both come again with the selfie).
 /// A side taken again is not a new attempt: the attempts are the complete document and selfie tries.</para>
-/// <para><b>Lock code</b>: only on <c>ok</c>, through the gate of <see cref="IAccessCodeService"/> (channels <c>checkin-screen</c> and
-/// <c>email</c>); a retry, a review, a refusal, a request for the operator or an error release and send nothing.</para>
+/// <para>Access codes are released by the completed check-in and the authenticated guest area.</para>
 /// <para><b>Booking, not only session</b>: a booking whose verification is with an operator (rejected by one, or a hand-off still open,
 /// <see cref="VerificationHandOff"/>) answers <c>operator</c> in <b>any</b> session of it, a new link included: the daily jobs and the host replace
 /// the session, never the decision of a person. The operator opens the way again by asking for a new photo from the queue.</para>
@@ -91,7 +89,12 @@ public sealed partial class IdentityVerificationFlowService(
 {
     public const string DocumentImageContentPurpose = "Casazen.DocumentImage.Content";
 
-    public static readonly VerificationPolicy DefaultPolicy = new(0.85, 0.70, 3, Provisional: true);
+    /// <summary>The thresholds of an organization without settings (ADR-013-R13), never calibrated.</summary>
+    public static readonly VerificationPolicy DefaultPolicy = new(
+        (double)BiometricSettingsRules.DefaultAcceptThreshold,
+        (double)BiometricSettingsRules.DefaultEscalateThreshold,
+        BiometricSettingsRules.DefaultMaxAttempts,
+        Provisional: true);
 
     internal const int MaxImageBytes = 12_000_000;
 
@@ -621,7 +624,10 @@ public sealed partial class IdentityVerificationFlowService(
                 await DeleteStoredDocumentAsync(session, ct);
                 await db.SaveChangesAsync(ct);
 
-                return Done(IdentityVerificationGuestResults.Ok, [], Remaining(session, policy), null);
+                // The verification is over: the "To do" of an earlier hand-off of the booking (the operator asked for a new photo, and it passed
+                // on its own) has nothing left to wait for.
+                await alerts.ResolveAsync(session.OrgId, session.BookingId, ct);
+                return Done(IdentityVerificationGuestResults.Ok, [], Remaining(session, policy), null, await CodeHoldReasonAsync(session, ct));
 
             case IdentityVerificationResult.Review:
                 await DeleteStoredDocumentAsync(session, ct);
@@ -643,38 +649,11 @@ public sealed partial class IdentityVerificationFlowService(
         }
     }
 
-    private async Task<string?> ReleaseCodeAsync(GuestCheckInSession session, CancellationToken ct)
-    {
-        var code = await accessCodes.ReleaseToGuestAsync(session.BookingId, AccessCodeReleaseChannels.CheckInScreen, ct);
-        if (code is null)
-        {
-            logger.LogInformation("Identity verification of session {SessionId} passed: no lock code was released (none set, or held back)", session.Id);
-            return null;
-        }
-
-        var booking = session.Booking;
-        var guest = booking.Guest;
-        if (guest is null || string.IsNullOrWhiteSpace(guest.Email))
-            return code;
-
-        var emailed = await accessCodes.ReleaseToGuestAsync(session.BookingId, AccessCodeReleaseChannels.Email, ct);
-        if (emailed is null)
-            return code;
-
-        var branding = await emailBranding.ForOrgOrNullAsync(session.OrgId, ct);
-        var email = EmailTemplates.GuestAccessCode(
-            EmailTemplates.GuestAccessCodeCulture(session.Language),
-            $"{guest.FirstName} {guest.LastName}".Trim(),
-            booking.Property.Name,
-            booking.CheckInDate,
-            emailed,
-            branding);
-        if (!emailQueue.Enqueue(guest.Email, email, EmailTemplates.Names.GuestAccessCode))
-            logger.LogWarning("Access code e-mail of session {SessionId} not queued", session.Id);
-
-        return code;
-    }
-
+    /// <summary>
+    /// Hands the verification to an operator: the time of the request on the session and, the first time only, the alert (the "To do" is saved
+    /// with the session). A later reason does not alert again, and neither does a new session of a booking whose hand-off is still open: the
+    /// operators were told and nobody decided yet, and the booking has one "To do". After a decision a new request alerts again.
+    /// </summary>
     private async Task ToOperatorAsync(GuestCheckInSession session, string reason, CancellationToken ct)
     {
         CloseIdentitySession(session, IdentityOutcomeOf(reason));
@@ -743,8 +722,8 @@ public sealed partial class IdentityVerificationFlowService(
     /// Why a passed verification came with no lock code although the property has one (E25/F01/US01/T01): the code is held back until the tourist tax is paid, and
     /// the guest is told so (<see cref="AccessCodeHoldReasons"/>) instead of seeing nothing. <c>null</c> when a code came or nothing holds it back.
     /// </summary>
-    private async Task<string?> HoldReasonAsync(GuestCheckInSession session, string? releasedCode, CancellationToken ct) =>
-        releasedCode is null ? await accessCodes.GetHoldReasonAsync(session.BookingId, ct) : null;
+    private Task<string?> CodeHoldReasonAsync(GuestCheckInSession session, CancellationToken ct) =>
+        accessCodes.GetHoldReasonAsync(session.BookingId, ct);
 
     private static SelfieStepResult Refused(SelfieStepStatus status, GuestCheckInSession session, VerificationPolicy policy) =>
         new(status, IdentityVerificationGuestResults.Retry, [], Remaining(session, policy), null);

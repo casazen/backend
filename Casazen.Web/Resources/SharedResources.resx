@@ -8703,6 +8703,8 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Questa attività si aggiorna automaticamente quando completi la procedura collegata.</value>
   </data>
   <data name="CheckInBookingCapacity" xml:space="preserve"><value>La prenotazione prevede al massimo {0} ospiti.</value></data>
+  <data name="CheckInBookingGuestCount" xml:space="preserve"><value>Inserisci i dati di tutti gli ospiti della prenotazione ({0}).</value></data>
+  <data name="CheckInAlloggiatiAdultRequired" xml:space="preserve"><value>Per l’ospite singolo, il capofamiglia o il capogruppo serve una persona maggiorenne alla data di arrivo.</value></data>
   <data name="CheckInBookedGuestMismatch" xml:space="preserve"><value>Il nome deve corrispondere a quello della prenotazione. Per correggere la prenotazione contatta la struttura.</value></data>
   <data name="CheckInDocumentNumberPlausibility" xml:space="preserve"><value>Controlla il numero stampato sul documento, comprese le cifre.</value></data>
   <data name="CheckInIdentityIncomplete" xml:space="preserve"><value>Completa la verifica dell’identità prima di inviare i dati.</value></data>

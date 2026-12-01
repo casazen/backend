@@ -359,6 +359,25 @@ public class GuestCheckInServiceTests
         Assert.Empty(await seed.Db.StayGuests.ToListAsync());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Submit_PartialGroup_RequiresEveryoneBeforeCompleting(bool includeOneMember)
+    {
+        await using var seed = await SeedAsync(capacity: 3);
+        var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var token = await service.CreateSessionAsync(seed.BookingId, seed.OrgId);
+        var request = BuildValidSubmitRequest(type: "HeadOfGroup");
+        if (includeOneMember)
+            request.Guests = [request.Guests[0], Member("Anna", type: "GroupMember")];
+
+        var result = await service.SubmitAsync(token, request);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.ValidationErrors, error => error.MessageKey == "CheckInBookingGuestCount");
+        Assert.Empty(await seed.Db.StayGuests.ToListAsync());
+    }
+
     [Fact]
     public async Task Submit_ValidDataWithConsent_ReturnsSuccess()
     {
@@ -390,18 +409,20 @@ public class GuestCheckInServiceTests
         Assert.Equal("RM", stayGuest.BirthProvince);
     }
 
-    [Fact]
-    public async Task Submit_FamilyOfThree_SavesOneRowPerGuestInOrderAndDocumentOnlyForTheHead()
+    [Theory]
+    [InlineData("HeadOfFamily", "FamilyMember")]
+    [InlineData("HeadOfGroup", "GroupMember")]
+    public async Task Submit_PartyOfThree_SavesOneRowPerGuestInOrderAndDocumentOnlyForTheHead(string headType, string memberType)
     {
         await using var seed = await SeedAsync(capacity: 3);
         var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
-        var request = BuildValidSubmitRequest(type: "HeadOfFamily");
+        var request = BuildValidSubmitRequest(type: headType);
         request.Guests =
         [
             request.Guests[0],
-            Member("Anna", documentNumber: "IGNORED123"),
-            Member("Luca", dateOfBirth: new DateTime(2019, 6, 1)),
+            Member("Anna", documentNumber: "IGNORED123", type: memberType),
+            Member("Luca", dateOfBirth: new DateTime(2019, 6, 1), type: memberType),
         ];
 
         var result = await svc.SubmitAsync(token, request);
@@ -409,8 +430,8 @@ public class GuestCheckInServiceTests
         Assert.True(result.Success, string.Join(", ", result.ValidationErrors.Select(e => $"{e.Index}.{e.Field}")));
         var rows = await seed.Db.StayGuests.OrderBy(s => s.Position).ToListAsync();
         Assert.Equal(
-            new[] { StayGuestType.HeadOfFamily, StayGuestType.FamilyMember, StayGuestType.FamilyMember },
-            rows.Select(r => r.Type));
+            new[] { headType, memberType, memberType },
+            rows.Select(r => r.Type.ToString()));
         Assert.Equal(new[] { "Mario", "Anna", "Luca" }, rows.Select(r => r.FirstName));
         Assert.Equal("YA1234567", rows[0].DocumentNumber);
         Assert.All(rows.Skip(1), r =>
@@ -419,6 +440,23 @@ public class GuestCheckInServiceTests
             Assert.Null(r.DocumentType);
             Assert.Null(r.GuestId);
         });
+    }
+
+    [Fact]
+    public async Task Submit_GroupLeaderUnderEighteenOnArrival_ReturnsDateOfBirthError()
+    {
+        await using var seed = await SeedAsync(capacity: 2);
+        var booking = (await seed.Db.Bookings.FindAsync(seed.BookingId))!;
+        var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var token = await service.CreateSessionAsync(seed.BookingId, seed.OrgId);
+        var request = BuildValidSubmitRequest(type: "HeadOfGroup", dateOfBirth: booking.CheckInDate.AddYears(-18).AddDays(1));
+        request.Guests = [request.Guests[0], Member("Anna", type: "GroupMember")];
+
+        var result = await service.SubmitAsync(token, request);
+
+        Assert.False(result.Success);
+        AssertSingleError(result, 0, nameof(StayGuestInput.DateOfBirth), "CheckInAlloggiatiAdultRequired");
+        Assert.Empty(await seed.Db.StayGuests.ToListAsync());
     }
 
     [Fact]
@@ -1352,9 +1390,9 @@ public class GuestCheckInServiceTests
         ],
         };
 
-    private static StayGuestInput Member(string firstName, string? documentNumber = null, DateTime? dateOfBirth = null) => new()
+    private static StayGuestInput Member(string firstName, string? documentNumber = null, DateTime? dateOfBirth = null, string type = "FamilyMember") => new()
     {
-        Type = "FamilyMember",
+        Type = type,
         FirstName = firstName,
         LastName = "Verdi",
         DateOfBirth = dateOfBirth ?? new DateTime(1992, 1, 20, 0, 0, 0, DateTimeKind.Utc),

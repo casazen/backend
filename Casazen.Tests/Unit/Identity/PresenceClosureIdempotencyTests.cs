@@ -196,7 +196,7 @@ public sealed class PresenceClosureIdempotencyTests
         Assert.True(dropped.IsCancellationRequested);
         Assert.Equal(approval ? IdentityVerificationGuestResults.Ok : IdentityVerificationGuestResults.Operator, answer.Result);
         Assert.Empty(world.Storage.Objects);
-        Assert.Equal(approval ? "4321" : null, answer.LockCode);
+        Assert.Null(answer.LockCode);
         var saved = await world.ReadBackAsync(session.Id);
         if (approval)
         {
@@ -268,7 +268,7 @@ public sealed class PresenceClosureIdempotencyTests
 
         Assert.True(again.Replayed);
         Assert.Equal(approval ? IdentityVerificationGuestResults.Ok : IdentityVerificationGuestResults.Operator, again.Result);
-        Assert.Equal(approval ? "4321" : null, again.LockCode);
+        Assert.Null(again.LockCode);
         Assert.Empty(world.Storage.Objects);
         Assert.Equal(approval ? 0 : 1, world.Alerts.Raised.Count);
         await using var read = world.NewContext();
@@ -315,7 +315,7 @@ public sealed class PresenceClosureIdempotencyTests
         Assert.Equal(firstBody, againBody);
         using var json = JsonDocument.Parse(firstBody);
         Assert.Equal("ok", json.RootElement.GetProperty("result").GetString());
-        Assert.Equal("4321", json.RootElement.GetProperty("lockCode").GetString());
+        Assert.True(!json.RootElement.TryGetProperty("lockCode", out var code) || code.ValueKind == JsonValueKind.Null);
         Assert.Single(await world.LogRowsAsync(session));
     }
 

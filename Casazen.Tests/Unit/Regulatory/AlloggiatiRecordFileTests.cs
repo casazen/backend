@@ -56,12 +56,15 @@ public class AlloggiatiRecordFileTests
         Assert.Equal(1, result.LineCount);
     }
 
-    [Fact]
-    public void Build_FamilyOfThree_HeadFirstMembersWithBlankDocumentSeparatedByCrLfAndNoneAfterTheLast()
+    [Theory]
+    [InlineData(StayGuestType.HeadOfFamily, "17", StayGuestType.FamilyMember, "19")]
+    [InlineData(StayGuestType.HeadOfGroup, "18", StayGuestType.GroupMember, "20")]
+    public void Build_PartyOfThree_HeadFirstMembersWithBlankDocumentSeparatedByCrLfAndNoneAfterTheLast(
+        StayGuestType headType, string headCode, StayGuestType memberType, string memberCode)
     {
-        var head = SingleGuest(position: 0, type: StayGuestType.HeadOfFamily, typeCode: "17");
-        var wife = Member(position: 1, "BIANCHI", "ANNA", Gender.Female, StayGuestType.FamilyMember, "19");
-        var son = Member(position: 2, "ROSSI", "LUCA", Gender.Male, StayGuestType.FamilyMember, "19");
+        var head = SingleGuest(position: 0, type: headType, typeCode: headCode);
+        var wife = Member(position: 1, "BIANCHI", "ANNA", Gender.Female, memberType, memberCode);
+        var son = Member(position: 2, "ROSSI", "LUCA", Gender.Male, memberType, memberCode);
 
         var result = AlloggiatiRecordFile.Build([head, wife, son]);
 
@@ -69,9 +72,9 @@ public class AlloggiatiRecordFileTests
         var lines = result.Text!.Split("\r\n");
         Assert.Equal(3, lines.Length);
         Assert.All(lines, line => Assert.Equal(168, line.Length));
-        Assert.StartsWith("17", lines[0]);
-        Assert.StartsWith("19", lines[1]);
-        Assert.StartsWith("19", lines[2]);
+        Assert.StartsWith(headCode, lines[0]);
+        Assert.StartsWith(memberCode, lines[1]);
+        Assert.StartsWith(memberCode, lines[2]);
         Assert.All(lines.Skip(1), line => Assert.Equal(new string(' ', 34), line[134..]));
         Assert.Equal("IDENT", lines[0][134..139]);
         Assert.Equal("BIANCHI", lines[1][14..63].TrimEnd());

@@ -81,7 +81,7 @@ public class IdentityPolicyFileCoherenceTests
     }
 
     [Fact]
-    public void TheDefaultPolicy_IsProvisional_AndCopiesTodaysProvisionalDefaults()
+    public void TheDefaultSelfHostedPolicy_IsProvisional_AndKeepsItsVersionedThreshold()
     {
         var options = CommittedOptions();
         var file = Path.Combine(IdentityPolicyTestFiles.SourceFolder(), Path.GetFileName(options.PolicyFile));
@@ -90,7 +90,7 @@ public class IdentityPolicyFileCoherenceTests
         var policy = IdentityConfigurationJson.ReadStrict<IdentityDecisionPolicy>(canonical)!;
 
         Assert.True(policy.Provisional);
-        Assert.Equal((double)BiometricSettingsRules.DefaultAcceptThreshold, policy.Match.Accept);
+        Assert.Equal(0.85d, policy.Match.Accept);
         Assert.Equal((double)BiometricSettingsRules.DefaultEscalateThreshold, policy.Match.ReviewFloor);
         Assert.Equal(new BiometricModelOptions().LivenessThreshold, policy.Presence.Liveness.MinScore);
         Assert.Equal(1, policy.Closure.GuidedRetries);

@@ -65,17 +65,13 @@ public class VerificationOperatorDecisionProofTests
         Assert.Empty(emails);
         Assert.False(await db.AccessCodeReleaseLogs.AnyAsync());
 
+        // The approval is logged. The guest reads the code from the portal.
         Assert.True(await service.RecordManualVerificationAsync(approved, scope, true, null, Operator));
         var approval = await db.BiometricVerificationLogs.SingleAsync(l => l.BookingId == approved);
         Assert.Equal(VerificationMethod.Operator, approval.Method);
         Assert.Equal(BiometricOutcome.Accept, approval.Outcome);
-        var release = await db.AccessCodeReleaseLogs.SingleAsync();
-        Assert.Equal(approved, release.BookingId);
-        Assert.Equal(AccessCodeReleaseChannels.Operator, release.Channel);
-        var sent = Assert.Single(emails);
-        Assert.Equal("guest.approved@example.com", sent.To);
-        Assert.Equal(EmailTemplates.Names.GuestAccessCode, sent.Template);
-        Assert.Contains(LockCode, sent.Content.HtmlBody, StringComparison.Ordinal);
+        Assert.False(await db.AccessCodeReleaseLogs.AnyAsync());
+        Assert.Empty(emails);
 
         Assert.Empty(await service.GetPendingVerificationsAsync(Operator, scope));
         Assert.False(await service.RecordManualVerificationAsync(approved, scope, true, null, Operator));

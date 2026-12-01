@@ -58,18 +58,9 @@ public sealed partial class IdentityVerificationFlowService
         if (decision.Result != IdentityVerificationGuestResults.Ok)
             return decision;
 
-        string? code;
-        if (alreadyVerified)
-        {
-            // The guest may have paid the tourist tax since the original acceptance. Do not run another comparison or send another e-mail.
-            code = await accessCodes.ReleaseToGuestAsync(session.BookingId, AccessCodeReleaseChannels.CheckInScreen, ct);
-        }
-        else
-        {
+        if (!alreadyVerified)
             await alerts.ResolveAsync(session.OrgId, session.BookingId, ct);
-            code = await ReleaseCodeAsync(session, ct);
-        }
-        return decision with { LockCode = code, LockCodeHeld = await HoldReasonAsync(session, code, ct) };
+        return decision with { LockCodeHeld = await CodeHoldReasonAsync(session, ct) };
     }
 
     private IDataProtector PoseProtector(GuestCheckInSession session, int attempt) =>

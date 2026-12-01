@@ -134,7 +134,7 @@ public sealed class SyntheticSelfieRegressionTests
         var qualified = await world.ReadyStayAsync();
         var (approved, _, _) = await world.AttemptAsync(qualified, steps => SequenceTestFrames.Genuine(world.Policy, steps), liveness: 0.99, similarity: 0.99);
         Assert.Equal(IdentityVerificationGuestResults.Ok, approved.Result);
-        Assert.Equal("4321", approved.LockCode);
+        Assert.Null(approved.LockCode);
         var approvalRow = Assert.Single(await world.LogRowsAsync(qualified));
         Assert.Equal((BiometricOutcome.Accept, BiometricOutcome.Accept, IdentityDecisionMode.Automatic), (approvalRow.Outcome, approvalRow.ShadowOutcome, approvalRow.DecisionMode));
     }

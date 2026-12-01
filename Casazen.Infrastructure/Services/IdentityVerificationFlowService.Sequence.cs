@@ -380,9 +380,8 @@ public sealed partial class IdentityVerificationFlowService
             await DeleteStoredDocumentAsync(session, ct);
             await db.SaveChangesAsync(ct);
             await alerts.ResolveAsync(session.OrgId, session.BookingId, ct);
-            var code = await ReleaseCodeAsync(session, ct);
-            var held = await HoldReasonAsync(session, code, ct);
-            return Answered(IdentityVerificationGuestResults.Ok, [], await GetStateAsync(session, ct), code, held);
+            var held = await CodeHoldReasonAsync(session, ct);
+            return Answered(IdentityVerificationGuestResults.Ok, [], await GetStateAsync(session, ct), lockCodeHeld: held);
         }
 
         await OnReviewCommittedAsync(session, decision, buffers, closure.Evidence, closure.LogId, ct);
@@ -566,24 +565,15 @@ public sealed partial class IdentityVerificationFlowService
     }
 
     /// <summary>
-    /// The answer of an attempt already answered: the same result and guidance, the state now and, for an approval, the lock code of the screen again (as a passed selfie sent again
-    /// had it: no new comparison, no new e-mail). Nothing of the frames is read; what the request that decided left undone after its save is finished first (the operators told once, the
-    /// kept pictures deleted).
+    /// Returns the recorded result and current state. Any interrupted effects of the original attempt are completed first.
     /// </summary>
     private async Task<PresenceStepResult> AnswerReplayAsync(GuestCheckInSession session, PresenceReplay replay, CancellationToken ct)
     {
         await FinishInterruptedEffectsAsync(session, replay.Result);
 
-        string? code = null;
-        string? held = null;
-        if (string.Equals(replay.Result, IdentityVerificationGuestResults.Ok, StringComparison.Ordinal))
-        {
-            code = await accessCodes.ReleaseToGuestAsync(session.BookingId, AccessCodeReleaseChannels.CheckInScreen, ct);
-            held = await HoldReasonAsync(session, code, ct);
-        }
-
+        var held = replay.Result == IdentityVerificationGuestResults.Ok ? await CodeHoldReasonAsync(session, ct) : null;
         logger.LogInformation("Presence of session {SessionId}: the attempt of this key was answered again ({Result})", session.Id, replay.Result);
-        return Answered(replay.Result, replay.Guidance, await GetStateAsync(session, ct), code, held) with { Replayed = true };
+        return Answered(replay.Result, replay.Guidance, await GetStateAsync(session, ct), lockCodeHeld: held) with { Replayed = true };
     }
 
     private static PresenceStepResult NotRun(PresenceStepStatus status, IdentityVerificationState? state = null) =>

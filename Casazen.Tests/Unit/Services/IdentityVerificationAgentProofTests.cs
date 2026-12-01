@@ -94,7 +94,13 @@ public class IdentityVerificationAgentProofTests
             Assert.True(outcome.OperatorPathOpen, $"'{check}' must leave the way to a person open");
         }
 
-        Assert.Equal(BiometricOutcome.Escalate, (await VerifyAsync(Face(similarity: 0.78), GoodDocument, [OneFace])).BiometricOutcome);
+        // The mapping of ADR-013: a review is Escalate, a failed attempt is Reject and goes to the operator at the last one.
+        var uncertain = await VerifyAsync(Face(similarity: 0.78), GoodDocument, [OneFace]);
+        Assert.Equal(IdentityVerificationGuestResults.Retry, uncertain.GuestResult);
+        Assert.Contains(CaptureGuidanceCodes.RetakeSelfie, uncertain.GuidanceCodes);
+        var uncertainLast = await VerifyAsync(Face(similarity: 0.78), GoodDocument, [OneFace], attempt: 3);
+        Assert.Equal(IdentityVerificationGuestResults.Operator, uncertainLast.GuestResult);
+        Assert.Equal(BiometricOutcome.Escalate, uncertainLast.BiometricOutcome);
         var lastFailed = await VerifyAsync(Face(similarity: 0.2), GoodDocument, [OneFace], attempt: 3);
         Assert.Equal(BiometricOutcome.Reject, lastFailed.BiometricOutcome);
         Assert.Equal(IdentityVerificationGuestResults.Operator, lastFailed.GuestResult);

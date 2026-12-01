@@ -127,7 +127,7 @@ public class IdentityTwoSidedDocumentTests
     }
 
     [Fact]
-    public async Task AlreadyVerifiedGuestCanRecoverTheCodeAfterTheTaxIsPaidWithoutAnotherComparison()
+    public async Task AlreadyVerifiedGuestSeesTheTaxHoldClearWithoutAnotherComparisonOrEarlyCode()
     {
         await using var world = await World.CreateAsync();
         var session = await world.ConsentedStayAsync();
@@ -147,7 +147,7 @@ public class IdentityTwoSidedDocumentTests
         Assert.Equal("tourist_tax_due", stillHeld.LockCodeHeld);
         world.SetCodeHeld(false);
         var paid = await flow.SubmitSelfieAsync(session, ignoredPhoto, null, CancellationToken.None);
-        Assert.Equal(LockCode, paid.LockCode);
+        Assert.Null(paid.LockCode);
         Assert.Null(paid.LockCodeHeld);
         Assert.Equal(1, world.Pose.Calls);
         Assert.Equal(1, world.Agent.Calls);
@@ -193,7 +193,7 @@ public class IdentityTwoSidedDocumentTests
         world.Agent.Next(Outcome(IdentityVerificationResult.Ok));
         var ok = await world.SelfieAsync(session);
         Assert.Equal(IdentityVerificationGuestResults.Ok, ok.Result);
-        Assert.Equal(LockCode, ok.LockCode);
+        Assert.Null(ok.LockCode);
         Assert.Equal(front, world.Agent.LastDocumentPhoto);
         Assert.True(world.Agent.LastDocument!.MrzRead);
         Assert.True(world.Agent.LastDocument.CheckDigitsValid);
@@ -389,7 +389,7 @@ public class IdentityTwoSidedDocumentTests
 
         var ok = await world.SelfieAsync(session, front: front, back: back);
         Assert.Equal(IdentityVerificationGuestResults.Ok, ok.Result);
-        Assert.Equal(LockCode, ok.LockCode);
+        Assert.Null(ok.LockCode);
         Assert.Equal(front, world.Agent.LastDocumentPhoto);
         Assert.Equal(0, world.Storage.Puts);
         Assert.Empty(await world.Db.DocumentImages.ToListAsync());
@@ -780,7 +780,6 @@ public class IdentityTwoSidedDocumentTests
         private World()
         {
             Db = new AppDbContext(_options, null, _dataProtection);
-            _queue.Setup(q => q.Enqueue(It.IsAny<string?>(), It.IsAny<EmailContent>(), It.IsAny<string>())).Returns(true);
             _codes.Setup(c => c.ReleaseToGuestAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(LockCode);
         }
 

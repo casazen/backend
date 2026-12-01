@@ -56,7 +56,7 @@ public static class BiometricSettingsRules
 
     public const int Decimals = 4;
 
-    public const decimal DefaultAcceptThreshold = 0.85m;
+    public const decimal DefaultAcceptThreshold = 0.80m;
     public const decimal DefaultEscalateThreshold = 0.70m;
     public const int DefaultMaxAttempts = 3;
 

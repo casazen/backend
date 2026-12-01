@@ -112,7 +112,7 @@ public class PublicGuestCheckInIntegrationTests : IClassFixture<CasazenWebApplic
     public async Task GetContext_AfterCompletion_ReturnsOnlyCompletedStatusWithoutPii()
     {
         Assert.True(_factory.UsesPostgreSql);
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
         var token = await CreateSessionAsync(seed.BookingId);
         var client = _factory.CreateClient();
         _ = await client.GetAsync($"/api/public/checkin/{token}");
@@ -153,7 +153,7 @@ public class PublicGuestCheckInIntegrationTests : IClassFixture<CasazenWebApplic
     [Fact]
     public async Task Submit_FrontendSamplePayload_Returns200AndCompletesSession()
     {
-        var (token, sessionId, guestId) = await SeedSessionAsync();
+        var (token, sessionId, guestId) = await SeedSessionAsync(numberOfGuests: 2);
         var client = _factory.CreateClient();
         var payload = await File.ReadAllTextAsync(
             Path.Combine(System.AppContext.BaseDirectory, "Fixtures", "public-checkin-submit.frontend.json"));
@@ -373,9 +373,10 @@ public class PublicGuestCheckInIntegrationTests : IClassFixture<CasazenWebApplic
     }
 
     private async Task<(string Token, Guid SessionId, Guid GuestId)> SeedSessionAsync(
-        BookingStatus bookingStatus = BookingStatus.Confirmed)
+        BookingStatus bookingStatus = BookingStatus.Confirmed,
+        int numberOfGuests = 1)
     {
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: numberOfGuests);
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();

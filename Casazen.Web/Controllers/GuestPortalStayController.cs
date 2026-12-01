@@ -39,10 +39,13 @@ public sealed class GuestPortalStayController(AppDbContext db, PortalCheckInSess
             return LinkInvalid();
 
         var guide = guides.Read(portal.PropertyId, row.GuestHouseGuideJson).ForVisitor(portal.CanSeeReserved);
+        var identityVerification = flags.IsEnabled(FeatureFlags.CheckInIdentityVerification);
+        var accessCodeAvailable = portal.CanSeeReserved && identityVerification
+            && await accessCodes.GetReleasableCodeAsync(portal.BookingId, AccessCodeReleaseChannels.Screen, ct) is not null;
         if (portal.CanSeeReserved && !string.IsNullOrWhiteSpace(guide.Access))
         {
-            var accessAllowed = flags.IsEnabled(FeatureFlags.CheckInIdentityVerification)
-                ? await accessCodes.GetReleasableCodeAsync(portal.BookingId, AccessCodeReleaseChannels.Screen, ct) is not null
+            var accessAllowed = identityVerification
+                ? accessCodeAvailable
                 : await accessCodes.GetHoldReasonAsync(portal.BookingId, ct) is null;
             if (!accessAllowed)
                 guide = guide with { Access = null };
@@ -57,7 +60,7 @@ public sealed class GuestPortalStayController(AppDbContext db, PortalCheckInSess
             clock.GetUtcNow().UtcDateTime, guestPortal: true) == GuestThreadState.Open;
 
         return new StayDetails(row.Address, row.HouseRules, row.ExpectedArrivalTime,
-            canEdit && row.NoShowAt is null, available && row.NoShowAt is null, guide, portal.IsOta ? portal.Source.ToString() : null, reviewAvailable, chatOpen);
+            canEdit && row.NoShowAt is null, available && row.NoShowAt is null, guide, portal.IsOta ? portal.Source.ToString() : null, reviewAvailable, chatOpen, accessCodeAvailable);
     }
 
     [HttpPost("access-code")]
@@ -93,7 +96,7 @@ public sealed class GuestPortalStayController(AppDbContext db, PortalCheckInSess
     }
 
     public sealed record StayDetails(string? Address, string HouseRules, string? ArrivalTime, bool CanEditArrival, bool CheckInAvailable, GuestHouseGuide Guide,
-        string? BookingChannel, bool ReviewAvailable, bool ChatOpen);
+        string? BookingChannel, bool ReviewAvailable, bool ChatOpen, bool AccessCodeAvailable = false);
 
     public sealed record ArrivalRequest(string? Time);
 }

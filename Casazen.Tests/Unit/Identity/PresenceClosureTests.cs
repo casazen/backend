@@ -102,7 +102,7 @@ public sealed class PresenceClosureTests
         var answer = await world.Flow().SubmitPresenceSequenceAsync(session, PresenceClosureKit.Submission(PresenceClosureKit.NewKey(), token), Ct);
 
         Assert.Equal(IdentityVerificationGuestResults.Ok, answer.Result);
-        Assert.Equal("4321", answer.LockCode);
+        Assert.Null(answer.LockCode);
         var row = Assert.Single(await world.LogRowsAsync(session));
         Assert.Equal((BiometricOutcome.Accept, BiometricOutcome.Accept, IdentityDecisionMode.Automatic), (row.Outcome, row.ShadowOutcome, row.DecisionMode));
         var saved = await world.ReadBackAsync(session.Id);
@@ -114,7 +114,7 @@ public sealed class PresenceClosureTests
         Assert.Empty(world.Storage.Objects);
         Assert.Equal([(session.OrgId, session.BookingId)], world.Alerts.Resolved);
         Assert.Empty(world.Alerts.Raised);
-        world.AccessCodes.Verify(codes => codes.ReleaseToGuestAsync(session.BookingId, AccessCodeReleaseChannels.CheckInScreen, It.IsAny<CancellationToken>()), Times.Once);
+        world.AccessCodes.Verify(codes => codes.ReleaseToGuestAsync(session.BookingId, AccessCodeReleaseChannels.CheckInScreen, It.IsAny<CancellationToken>()), Times.Never);
         Assert.Equal(IdentityVerificationSteps.Done, answer.State!.Step);
         Assert.Equal(IdentityVerificationGuestResults.Ok, answer.State.Outcome);
     }

@@ -317,7 +317,8 @@ public class GuestGdprPostgresTests : IClassFixture<CasazenWebApplicationFactory
             checkOut: new DateTime(2026, 10, 12, 0, 0, 0, DateTimeKind.Utc),
             marketingConsent: false,
             withStayData: false,
-            status: BookingStatus.Confirmed);
+            status: BookingStatus.Confirmed,
+            numberOfGuests: 1);
         var options = Options.Create(new GdprOptions { PrivacyNoticeVersion = "notice-2026-10", MarketingConsentVersion = "marketing-2026-10" });
 
         await using (var scope = NewScope(out var db))
@@ -607,7 +608,8 @@ public class GuestGdprPostgresTests : IClassFixture<CasazenWebApplicationFactory
         bool marketingConsent = true,
         DateTime? marketingGrantedAt = null,
         bool withStayData = true,
-        BookingStatus status = BookingStatus.CheckedOut)
+        BookingStatus status = BookingStatus.CheckedOut,
+        int numberOfGuests = 3)
     {
         owner ??= $"auth0|co15-{Guid.NewGuid():N}";
         var property = await _factory.SeedPropertyAsync(owner);
@@ -648,7 +650,7 @@ public class GuestGdprPostgresTests : IClassFixture<CasazenWebApplicationFactory
             GuestId = guest.Id,
             CheckInDate = checkOut.AddDays(-3),
             CheckOutDate = checkOut,
-            NumberOfGuests = 3,
+            NumberOfGuests = numberOfGuests,
             Status = status,
             Source = BookingSource.Direct,
             BasePrice = 480m,

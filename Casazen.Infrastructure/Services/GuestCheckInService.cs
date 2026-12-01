@@ -11,6 +11,7 @@ using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.SiteDocuments;
 using Casazen.Core.Suppliers;
+using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email.Templates;
@@ -442,6 +443,7 @@ public class GuestCheckInService(
         var marketingVersion = MarketingVersion;
         var (consentErrors, marketingEmail) = ValidateMarketingConsent(request, marketingVersion);
 
+        // Every guest: kinds and order, document only for single guests and heads, shape of the codes.
         var guestErrors = (await _stayGuests.ValidateAsync(session.Booking, request.Guests)).ToList();
         if (request.PrivacyNoticeAcknowledged == false)
             guestErrors.Add(new(null, nameof(request.PrivacyNoticeAcknowledged), "CheckInPrivacyAcknowledgementRequired"));
@@ -450,6 +452,8 @@ public class GuestCheckInService(
         var capacity = Math.Max(1, session.Booking.NumberOfGuests);
         if (request.Guests.Count > capacity)
             guestErrors.Add(new(null, nameof(request.Guests), "CheckInBookingCapacity", capacity));
+        else if (request.Guests.Count < capacity)
+            guestErrors.Add(new(null, nameof(request.Guests), "CheckInBookingGuestCount", capacity));
         if (!VehiclePlates.IsValid(VehiclePlates.Normalize(request.VehiclePlate)))
             guestErrors.Add(new(null, StayGuestService.VehiclePlateField, CheckInValidationKeys.VehiclePlateInvalid, VehiclePlates.MaxLength));
         if (guestErrors.Count == 0)
@@ -464,9 +468,15 @@ public class GuestCheckInService(
             }
 
             var withDocument = await GuestsWithDocumentAsync(session.Booking, request.Guests);
+            var useAlloggiati = TouristTaxComune.IsItalianCountry(session.Booking.Property.Country);
             for (var i = 0; i < request.Guests.Count; i++)
             {
                 var entry = request.Guests[i];
+                if (useAlloggiati && Enum.TryParse<StayGuestType>(entry.Type?.Trim(), true, out var type)
+                    && AlloggiatiRecordRules.RequiresDocument(type)
+                    && AlloggiatiRecordRules.IsMinor(entry.DateOfBirth, session.Booking.CheckInDate) == true)
+                    guestErrors.Add(new(i, nameof(entry.DateOfBirth), "CheckInAlloggiatiAdultRequired"));
+
                 var number = AlloggiatiRecordRules.NormalizeDocumentNumber(entry.DocumentNumber);
                 if (withDocument.Contains(i) && (number.Length < 4 || !number.Any(char.IsAsciiDigit)))
                     guestErrors.Add(new(i, nameof(entry.DocumentNumber), "CheckInDocumentNumberPlausibility"));

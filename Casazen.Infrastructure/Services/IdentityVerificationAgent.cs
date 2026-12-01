@@ -151,6 +151,8 @@ public sealed class IdentityVerificationAgent(
         var reasons = new List<VerificationReason> { new(VerificationReasons.Checks.Quality, VerificationReasons.Results.Passed) };
         var guidance = new List<string>();
         var code = face.ReasonCode;
+        if (code is null && (!face.FaceInSelfie || !face.FaceInDocument))
+            code = BiometricReasonCodes.NoFace;
 
         if (code is BiometricReasonCodes.Unavailable or BiometricReasonCodes.Timeout or BiometricReasonCodes.Error
             or BiometricReasonCodes.ThresholdsInvalid)
@@ -239,7 +241,15 @@ public sealed class IdentityVerificationAgent(
             }
             else if (face.Similarity > policy.EscalateThreshold)
             {
-                review = true;
+                if (lastAttempt)
+                {
+                    review = true;
+                }
+                else
+                {
+                    notOk = true;
+                    guidance.Add(CaptureGuidanceCodes.RetakeSelfie);
+                }
                 reasons.Add(new VerificationReason(
                     VerificationReasons.Checks.Similarity, VerificationReasons.Results.BetweenThresholds, similarity, policy.AcceptThreshold));
             }
