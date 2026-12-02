@@ -291,6 +291,36 @@ public sealed class LocalPrefillTests
     }
 
     [Fact]
+    public async Task ReadDocument_RejectsTheFramingEvenWhenOcrCanReadTheGuest()
+    {
+        var world = new Zones();
+        using var card = DocumentImageFactory.Render(Cie, DocumentSide.Front, new DocumentImageFactory.Placement(-100, 70, 480, 303));
+        world.Ocr.Fields = new DocumentOcrResult { HasDocumentEvidence = true, GivenNames = GivenNames, Surname = Surname };
+        var endpoint = new Endpoint(world.Reader(), selfHosted: true, Surname, GivenNames);
+
+        var response = await endpoint.ReadAsync(TestImages.Png(card.Width, card.Height, card.Rgb), captureSide: "front");
+
+        Assert.False(response.Read);
+        Assert.Equal(IdentityGuidanceCodes.DocumentEdgesNotVisible, response.Reason);
+        Assert.Null(response.DocumentSaved);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReadDocument_ReportsWhetherThePhotoWasSaved(bool saved)
+    {
+        var world = new Zones();
+        world.Ocr.Fields = new DocumentOcrResult { HasDocumentEvidence = true, GivenNames = GivenNames, Surname = Surname };
+        var endpoint = new Endpoint(world.Reader(), selfHosted: true, Surname, GivenNames, saved: saved);
+
+        var response = await endpoint.ReadAsync(Picture(DocumentSide.Front), captureSide: "front");
+
+        Assert.True(response.Read);
+        Assert.Equal(saved, response.DocumentSaved);
+    }
+
+    [Fact]
     public async Task ReadDocument_SelfHostedOn_ReturnsTheFieldsTheMissingAndTheLocalSource_ForAGuestOfTheStay()
     {
         var world = new Zones();
@@ -473,7 +503,7 @@ public sealed class LocalPrefillTests
         private readonly PublicGuestCheckInController _controller;
         private readonly Mock<IStayGuestService> _roster = new();
 
-        public Endpoint(ICheckInDocumentReader reader, bool selfHosted, string surname, string givenNames, IdentityVerificationState? state = null)
+        public Endpoint(ICheckInDocumentReader reader, bool selfHosted, string surname, string givenNames, IdentityVerificationState? state = null, bool saved = false)
         {
             var booker = new Guest { Id = Guid.NewGuid(), FirstName = givenNames, LastName = surname };
             var booking = new Booking { Id = Guid.NewGuid(), GuestId = booker.Id, Guest = booker, NumberOfGuests = 1 };
@@ -485,6 +515,7 @@ public sealed class LocalPrefillTests
 
             var flow = new Mock<IIdentityVerificationFlowService>();
             flow.Setup(service => service.GetStateAsync(session, It.IsAny<CancellationToken>())).ReturnsAsync(state ?? StateOf(offered: true, consented: true));
+            flow.Setup(service => service.SaveScannedDocumentAsync(session, It.IsAny<Stream>(), DocumentSide.Front, 0, It.IsAny<CancellationToken>())).ReturnsAsync(saved);
             var flags = new TestFeatureFlags(selfHosted ? [FeatureFlags.CheckInIdentityVerification, FeatureFlags.CheckInIdentitySelfHosted] : [FeatureFlags.CheckInIdentityVerification]);
             _controller = new PublicGuestCheckInController(
                 checkIn.Object,
@@ -502,14 +533,14 @@ public sealed class LocalPrefillTests
 
         public List<string> Logs { get; } = [];
 
-        public async Task<CheckInDocumentReadResponse> ReadAsync(byte[] picture)
+        public async Task<CheckInDocumentReadResponse> ReadAsync(byte[] picture, string? captureSide = null)
         {
             var file = new FormFile(new MemoryStream(picture), 0, picture.Length, "file", "document.png")
             {
                 Headers = new HeaderDictionary(),
                 ContentType = "image/png",
             };
-            var result = await _controller.ReadDocument(Token, file, _roster.Object);
+            var result = await _controller.ReadDocument(Token, file, _roster.Object, captureSide: captureSide);
             return Assert.IsType<CheckInDocumentReadResponse>(Assert.IsType<OkObjectResult>(result.Result).Value);
         }
     }

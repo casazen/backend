@@ -124,6 +124,9 @@ public sealed class PublicIdentityVerificationStateDto
     public IReadOnlyList<string> DocumentSides { get; set; } = [];
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? SavedScanSides { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? DocumentSideNeeded { get; set; }
 
     public bool UsesSavedDocument { get; set; }
@@ -796,6 +799,9 @@ public class CheckInDocumentReadResponse
     public string? Side { get; set; }
     public int? GuestPosition { get; set; }
     public bool ConfirmGuest { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? DocumentSaved { get; set; }
 
     /// <summary>The values read by zone: <c>name</c>, <c>value</c>, <c>side</c>, <c>zone</c>, <c>confidence</c> and <c>source</c> (<c>mrz</c> or <c>viz</c>). Personal data for the guest who sent the photo: never stored or logged.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

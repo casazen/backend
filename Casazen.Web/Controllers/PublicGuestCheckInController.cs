@@ -98,6 +98,12 @@ public partial class PublicGuestCheckInController(
             var state = await verificationFlow.GetStateAsync(session, HttpContext.RequestAborted);
             response.DocumentNotArchived = state.DocumentNotArchived;
             response.IdentityVerification = PublicIdentityVerificationStateDto.From(state);
+            var savedScanSides = new List<string>(2);
+            if (session.EncryptedCheckInDocumentFront is not null)
+                savedScanSides.Add(session.CheckInDocumentIsSingle ? DocumentSides.Single : DocumentSides.Front);
+            if (session.EncryptedCheckInDocumentBack is not null)
+                savedScanSides.Add(DocumentSides.Back);
+            response.IdentityVerification.SavedScanSides = savedScanSides;
         }
 
         if (PortalCheckInSessions.IsProof(token)
@@ -186,12 +192,13 @@ public partial class PublicGuestCheckInController(
 
         await using var stream = file.OpenReadStream();
         var zonedPrefill = SelfHostedIdentityOn();
+        IdentityVerificationState? identityState = null;
         CheckInZonedRead? zoned = null;
         CheckInDocumentRead read;
         if (zonedPrefill)
         {
-            var state = await verificationFlow.GetStateAsync(session, HttpContext.RequestAborted);
-            var lookForPortrait = state is { BiometricOffered: true, ConsentRecorded: true };
+            identityState = await verificationFlow.GetStateAsync(session, HttpContext.RequestAborted);
+            var lookForPortrait = identityState is { BiometricOffered: true, ConsentRecorded: true };
             zoned = await documentReader.ReadZonedAsync(stream, lookForPortrait, HttpContext.RequestAborted);
             read = zoned.Read;
         }
@@ -202,6 +209,9 @@ public partial class PublicGuestCheckInController(
 
         if (read.Reason is "unsupported_file" or "too_large")
             return this.ApiProblem(StatusCodes.Status400BadRequest, $"checkin_document_{read.Reason}", "CheckInDocumentRejected");
+
+        if (captureSide is not null && identityState?.BiometricOffered == true && zoned?.CaptureIssue is { } captureIssue)
+            return Ok(CheckInDocumentReadResponse.From(CheckInDocumentRead.Failed(captureIssue)));
 
         IReadOnlyList<string> aiFilled = [];
         if (aiReviewConsent && aiReviewer is not null && featureFlags.IsEnabled(FeatureFlags.CheckInAiDocumentReview))
@@ -242,10 +252,14 @@ public partial class PublicGuestCheckInController(
 
             if (match is null)
             {
-                if (featureFlags.IsEnabled(FeatureFlags.CheckInIdentityVerification) && read.Read)
-                    await SaveScannedDocumentAsync(session, file, read.Side ?? DocumentSides.Front, null);
-
                 var mismatch = CheckInDocumentReadResponse.From(CheckInDocumentRead.Failed("guest_mismatch"));
+                if (featureFlags.IsEnabled(FeatureFlags.CheckInIdentityVerification) && read.Read)
+                {
+                    var saved = await SaveScannedDocumentAsync(session, file, read.Side ?? DocumentSides.Front, null);
+                    if (captureSide is not null)
+                        mismatch.DocumentSaved = saved;
+                }
+
                 return Ok(zonedPrefill ? mismatch.WithZoned([], CheckInPrefillFields.Asked) : mismatch);
             }
 
@@ -259,18 +273,22 @@ public partial class PublicGuestCheckInController(
                 read.Read && read.Fields is not null ? CheckInPrefillFields.MissingFrom(read.Fields, zoned.Fields) : CheckInPrefillFields.Asked);
 
         if (featureFlags.IsEnabled(FeatureFlags.CheckInIdentityVerification) && read.Read && (response.GuestPosition.HasValue || read.Side is DocumentSides.Front or DocumentSides.Back or DocumentSides.Single))
-            await SaveScannedDocumentAsync(session, file, read.Side, response.GuestPosition);
+        {
+            var saved = await SaveScannedDocumentAsync(session, file, read.Side, response.GuestPosition);
+            if (captureSide is not null && (identityState is null || response.GuestPosition == identityState.VerifyingGuestPosition))
+                response.DocumentSaved = saved;
+        }
 
         return Ok(response);
     }
 
-    private async Task SaveScannedDocumentAsync(Casazen.Core.Entities.GuestCheckInSession session, IFormFile file, string? side, int? guestPosition)
+    private async Task<bool> SaveScannedDocumentAsync(Casazen.Core.Entities.GuestCheckInSession session, IFormFile file, string? side, int? guestPosition)
     {
         if (!DocumentSides.TryParse(side, out var documentSide))
-            return;
+            return false;
 
         await using var scan = file.OpenReadStream();
-        await verificationFlow.SaveScannedDocumentAsync(session, scan, documentSide, guestPosition, HttpContext.RequestAborted);
+        return await verificationFlow.SaveScannedDocumentAsync(session, scan, documentSide, guestPosition, HttpContext.RequestAborted);
     }
 
     [HttpPost("{token}/invoice")]

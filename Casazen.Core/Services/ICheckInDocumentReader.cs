@@ -53,7 +53,7 @@ public sealed record CheckInDocumentFields(
 /// <param name="Read">The reading of the MRZ and of the visual zone, as <see cref="ICheckInDocumentReader.ReadAsync"/> gives it.</param>
 /// <param name="Fields">The values read by zone, each with its side, its zone, its confidence and its source; empty when the card could not be set upright and cut, or nothing was read.</param>
 /// <param name="Missing">The fields of <see cref="CheckInPrefillFields.Asked"/> that neither the reading nor the zones gave, in that order: what the guest must still type.</param>
-public sealed record CheckInZonedRead(CheckInDocumentRead Read, IReadOnlyList<ZonedField> Fields, IReadOnlyList<string> Missing)
+public sealed record CheckInZonedRead(CheckInDocumentRead Read, IReadOnlyList<ZonedField> Fields, IReadOnlyList<string> Missing, string? CaptureIssue = null)
 {
     public override string ToString() => $"CheckInZonedRead {{ Read = {Read.Read}, Fields = {Fields.Count}, Missing = {Missing.Count} }}";
 
