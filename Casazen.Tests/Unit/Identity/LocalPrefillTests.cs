@@ -291,6 +291,22 @@ public sealed class LocalPrefillTests
     }
 
     [Fact]
+    public async Task ReadZoned_RecoversTheCardInsideTheGuideOfAnOlderPortraitFrame()
+    {
+        var world = new Zones();
+        using var card = DocumentImageFactory.Render(Cie, DocumentSide.Front,
+            new DocumentImageFactory.Placement(50, 450, 480, 303), imageWidth: 580, imageHeight: 1200);
+        world.Ocr.Fields = new DocumentOcrResult { HasDocumentEvidence = true, GivenNames = GivenNames, Surname = Surname };
+        world.Zoned.Fields[DocumentSide.Front] = FrontFields();
+
+        var result = await world.Reader().ReadZonedAsync(
+            new MemoryStream(TestImages.Png(card.Width, card.Height, card.Rgb)), lookForPortrait: false, Ct);
+
+        Assert.Null(result.CaptureIssue);
+        Assert.NotEmpty(result.Fields);
+    }
+
+    [Fact]
     public async Task ReadDocument_RejectsTheFramingEvenWhenOcrCanReadTheGuest()
     {
         var world = new Zones();

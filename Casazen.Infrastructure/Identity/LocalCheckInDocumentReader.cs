@@ -162,7 +162,7 @@ public sealed class LocalCheckInDocumentReader(
             DocumentPicture picture;
             try
             {
-                picture = pictures.Open(bytes);
+                picture = pictures.Open(bytes, allowPortraitCrop: true);
             }
             catch (InvalidDataException)
             {
