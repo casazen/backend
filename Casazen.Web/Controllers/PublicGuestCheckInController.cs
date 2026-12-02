@@ -154,7 +154,7 @@ public partial class PublicGuestCheckInController(
     }
 
     /// <summary>
-    /// Reads one identity-document photo and returns the fields the guest can confirm. The photo is not stored, and it is read in the process whatever the flags
+    /// Reads one identity-document photo and returns the fields the guest can confirm. Check-in temporarily keeps an encrypted copy when identity verification is offered. OCR runs in-process whatever the flags
     /// (E70/F02/US02/T01). A missing provider or an unreadable picture answers 200 with <c>read: false</c> so the guest can type the data.
     /// <para>
     /// With the self-hosted flow on (<see cref="FeatureFlags.CheckInIdentityVerification"/> and <see cref="FeatureFlags.CheckInIdentitySelfHosted"/>, E71/F01/US03/T01) the answer
@@ -233,6 +233,9 @@ public partial class PublicGuestCheckInController(
 
             if (match is null)
             {
+                if (featureFlags.IsEnabled(FeatureFlags.CheckInIdentityVerification) && read.Read)
+                    await SaveScannedDocumentAsync(session, file, read.Side ?? DocumentSides.Front, null);
+
                 var mismatch = CheckInDocumentReadResponse.From(CheckInDocumentRead.Failed("guest_mismatch"));
                 return Ok(zonedPrefill ? mismatch.WithZoned([], CheckInPrefillFields.Asked) : mismatch);
             }
@@ -246,7 +249,19 @@ public partial class PublicGuestCheckInController(
                 read.Read && read.Fields is not null ? zoned.Fields : [],
                 read.Read && read.Fields is not null ? CheckInPrefillFields.MissingFrom(read.Fields, zoned.Fields) : CheckInPrefillFields.Asked);
 
+        if (featureFlags.IsEnabled(FeatureFlags.CheckInIdentityVerification) && read.Read && (response.GuestPosition.HasValue || read.Side is DocumentSides.Front or DocumentSides.Back or DocumentSides.Single))
+            await SaveScannedDocumentAsync(session, file, read.Side, response.GuestPosition);
+
         return Ok(response);
+    }
+
+    private async Task SaveScannedDocumentAsync(Casazen.Core.Entities.GuestCheckInSession session, IFormFile file, string? side, int? guestPosition)
+    {
+        if (!DocumentSides.TryParse(side, out var documentSide))
+            return;
+
+        await using var scan = file.OpenReadStream();
+        await verificationFlow.SaveScannedDocumentAsync(session, scan, documentSide, guestPosition, HttpContext.RequestAborted);
     }
 
     [HttpPost("{token}/invoice")]
@@ -454,8 +469,10 @@ public partial class PublicGuestCheckInController(
     [RequestFormLimits(MemoryBufferThreshold = MaxImageRequestBytes, MultipartBodyLengthLimit = MaxImageRequestBytes)]
     public async Task<ActionResult<DocumentUploadResponse>> UploadDocument(
         string token,
-        [FromForm] IFormFile document,
-        [FromForm] string? side = null)
+        [FromForm] IFormFile? document,
+        [FromForm] string? side = null,
+        [FromForm] bool reuseScan = false,
+        [FromForm] bool saveTemporarily = false)
     {
         var session = await checkInService.GetSessionByTokenAsync(token);
         if (session is null)
@@ -470,16 +487,21 @@ public partial class PublicGuestCheckInController(
         if (!DocumentSides.TryParse(side, out var documentSide))
             return this.ApiProblem(StatusCodes.Status400BadRequest, "document_side_invalid", "CheckInDocumentSideInvalid");
 
-        if (document == null || document.Length == 0)
+        if (!reuseScan && (document is null || document.Length == 0))
             return this.ApiProblem(StatusCodes.Status400BadRequest, "document_required", "CheckInDocumentRequired");
 
-        if (!IsImage(document))
+        if (document is not null && !IsImage(document))
             return this.ApiProblem(StatusCodes.Status400BadRequest, "document_type_unsupported", "CheckInDocumentTypeUnsupported");
 
         try
         {
-            await using var image = document.OpenReadStream();
-            var result = await verificationFlow.SubmitDocumentAsync(session, image, documentSide, HttpContext.RequestAborted);
+            await using var image = document?.OpenReadStream();
+            var result = reuseScan || saveTemporarily
+                ? await verificationFlow.SubmitScannedDocumentAsync(session, documentSide, HttpContext.RequestAborted, reuseScan ? null : image)
+                : await verificationFlow.SubmitDocumentAsync(session, image!, documentSide, HttpContext.RequestAborted);
+            if (result is null)
+                return this.ApiProblem(StatusCodes.Status400BadRequest, "document_check_required", "CheckInDocumentRequired");
+
             var reading = result.Reading;
             var fields = reading.Fields;
 
@@ -495,7 +517,7 @@ public partial class PublicGuestCheckInController(
                 Confidence = reading.Confidence,
                 CheckDigitsValid = reading.CheckDigitsValid,
                 RequiresManualReview = reading.RequiresManualReview,
-                Fields = fields is null
+                Fields = reuseScan || fields is null
                     ? null
                     : new ExtractedDocumentFields
                     {
@@ -513,6 +535,7 @@ public partial class PublicGuestCheckInController(
                 Acceptable = result.Acceptable,
                 GuidanceCodes = result.GuidanceCodes,
                 DocumentStored = result.DocumentStored,
+                UsesSavedDocument = result.DocumentStored && (reuseScan || saveTemporarily),
                 DocumentNotArchived = result.DocumentNotArchived,
                 Side = DocumentSides.CodeOf(result.Side),
                 Sides = result.SidesReceived ?? [],

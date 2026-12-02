@@ -3,27 +3,27 @@
   "texts": [
     {
       "kind": "biometric-consent",
-      "version": "checkin-biometric-2026-11-pose",
+      "version": "checkin-biometric-2026-12-temporary-document",
       "status": "draft",
       "approvedBy": null,
       "approvedAt": null,
       "languages": {
-        "it": { "file": "biometric-consent.it.md", "sha256": "58db3ad04086251a28b5289ccc652480a610e8d83d6ebe8eabc0d63133702a86" },
-        "en": { "file": "biometric-consent.en.md", "sha256": "211fb5d54e230d4a2b820d8ecb8bbd90e0d913575fee052fd118d9a145e668ac" },
-        "de": { "file": "biometric-consent.de.md", "sha256": "01a3b43f06441f56012538ee498a6bd5f4c57bdd7b81c893dfb618d38e5f18e0" },
-        "fr": { "file": "biometric-consent.fr.md", "sha256": "a545207d1aaa442f032ccadde5668fdcf81789ef0c1da6961e8b48407ac084a1" },
-        "es": { "file": "biometric-consent.es.md", "sha256": "8d6f04e1f3e49185798ec83c14bcaf0a7db87adedb5f98ec28b4310236d0fa8b" }
+        "it": { "file": "biometric-consent.it.md", "sha256": "da06773d6a50d9910205c313b97a3b08ce2acfd69ef6026fd58e235ef4080564" },
+        "en": { "file": "biometric-consent.en.md", "sha256": "bddb83ead887125c52bc4a8f43825db2e48ca2c537fd7a30a13931555019acce" },
+        "de": { "file": "biometric-consent.de.md", "sha256": "0afce07b491880437ad25edbc429390a7d6cc7cccbbb67d842a3f541ed0e6291" },
+        "fr": { "file": "biometric-consent.fr.md", "sha256": "34272395217ace093d2b2262b509c121e9b214399bdf8a387cbce46805dd9953" },
+        "es": { "file": "biometric-consent.es.md", "sha256": "7c2e46c3037cdc4d1d1c0af3ccbd6d911b12d0aa8e2481be7e6035bbdabefead" }
       }
     },
     {
       "kind": "ticino-notice",
-      "version": "checkin-ticino-2026-11-pose",
+      "version": "checkin-ticino-2026-12-temporary-document",
       "status": "draft",
       "approvedBy": null,
       "approvedAt": null,
       "languages": {
-        "it": { "file": "ticino-notice.it.md", "sha256": "f0010d136dee77bdc820b03fdf51f59e788ba6b128a006cf76cd1d8e03d81a61" },
-        "en": { "file": "ticino-notice.en.md", "sha256": "6a36221d89c99d826f6ef4e9d855c1154f7d730ea788b213b91c987aae5a5f36" }
+        "it": { "file": "ticino-notice.it.md", "sha256": "78dd422f00031d3c88eb28b902cd04ba4099c0b1ad9c38747d3b1a32c1f19c4c" },
+        "en": { "file": "ticino-notice.en.md", "sha256": "45fe8a2cd6810fd3a0a2a557ab99f700fd3a1d4867665eadb53a2cf462c081ad" }
       }
     }
   ]

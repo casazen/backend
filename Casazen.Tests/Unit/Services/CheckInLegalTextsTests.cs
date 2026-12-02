@@ -55,7 +55,7 @@ public sealed class CheckInLegalTextsTests : IDisposable
         var shippedProduction = new CheckInLegalTexts(Config(shipped), Env("Production"), NullLogger<CheckInLegalTexts>.Instance);
         Assert.All(shippedProduction.GetForStay(documentNotArchived: true, "it"), text => Assert.False(text.IsDraft));
         Assert.True(shippedProduction.GetActiveVersion(CheckInLegalTextKinds.BiometricConsent) is null or { IsDraft: false });
-        Assert.True(shippedProduction.FindServedVersion(CheckInLegalTextKinds.BiometricConsent, "checkin-biometric-2026-11-pose") is null or { IsDraft: false });
+        Assert.True(shippedProduction.FindServedVersion(CheckInLegalTextKinds.BiometricConsent, "checkin-biometric-2026-12-temporary-document") is null or { IsDraft: false });
 
         var shippedStaging = new CheckInLegalTexts(Config(shipped), Env("Staging"), NullLogger<CheckInLegalTexts>.Instance);
         var staged = shippedStaging.GetForStay(documentNotArchived: true, "it");
@@ -189,20 +189,20 @@ public sealed class CheckInLegalTextsTests : IDisposable
     }
 
     [Fact]
-    public void LegalTexts_TheConsentPicksTheParagraphOfThePropertyAndTheClosestLanguage()
+    public void LegalTexts_TheConsentDescribesTemporaryStorageAndPicksTheClosestLanguage()
     {
         var registry = new CheckInLegalTexts(
             Config(new Dictionary<string, string?> { ["Legal:ContentPath"] = LegalTextFixtures.ShippedRoot() }),
             Env("Staging"),
             NullLogger<CheckInLegalTexts>.Instance);
 
-        var kept = Assert.Single(registry.GetForStay(documentNotArchived: false, "it"));
-        var notKept = registry.GetForStay(documentNotArchived: true, "it").First(t => t.Kind == CheckInLegalTextKinds.BiometricConsent);
+        var standard = Assert.Single(registry.GetForStay(documentNotArchived: false, "it"));
+        var ticino = registry.GetForStay(documentNotArchived: true, "it").First(t => t.Kind == CheckInLegalTextKinds.BiometricConsent);
 
-        Assert.Contains("conservata cifrata", kept.ContentHtml, StringComparison.Ordinal);
-        Assert.DoesNotContain("conservata cifrata", notKept.ContentHtml, StringComparison.Ordinal);
-        Assert.DoesNotContain("<!--", kept.ContentHtml, StringComparison.Ordinal);
-        Assert.StartsWith("<h3>", kept.ContentHtml, StringComparison.Ordinal);
+        Assert.Contains("mantenuta cifrata", standard.ContentHtml, StringComparison.Ordinal);
+        Assert.Contains("mantenuta cifrata", ticino.ContentHtml, StringComparison.Ordinal);
+        Assert.DoesNotContain("<!--", standard.ContentHtml, StringComparison.Ordinal);
+        Assert.StartsWith("<h3>", standard.ContentHtml, StringComparison.Ordinal);
 
         Assert.Equal("de", registry.GetForStay(documentNotArchived: false, "de").Single().Language);
         var notice = registry.GetForStay(documentNotArchived: true, "de").First(t => t.Kind == CheckInLegalTextKinds.TicinoNotice);

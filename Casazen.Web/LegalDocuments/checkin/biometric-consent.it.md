@@ -6,9 +6,7 @@ Per darti il codice di accesso della struttura, confrontiamo un selfie con la fo
 
 Dopo la foto del documento, scatti una foto del viso guardando la fotocamera. Il sistema ti chiede poi di girare la testa a destra o a sinistra per un secondo scatto. Sul nostro server confrontiamo il primo scatto con il documento e verifichiamo che nei due scatti compaia lo stesso viso nella posizione richiesta. Entrambe le immagini del viso vengono elaborate in memoria e cancellate al termine della verifica.
 
-<!-- if:document-archived -->
-La foto del tuo documento viene conservata cifrata solo fino alla fine del controllo, poi viene cancellata.
-<!-- /if -->
+La foto del documento acquisita nel check-in è mantenuta cifrata per verificare la tua identità e viene cancellata quando completi il check-in o il link scade.
 
 ## La scelta è tua
 

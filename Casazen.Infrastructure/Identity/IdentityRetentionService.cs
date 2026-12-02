@@ -323,11 +323,13 @@ public sealed class IdentityRetentionService(
     {
         var sessions = db.GuestCheckInSessions
             .IgnoreQueryFilters()
-            .Where(session => session.DocumentCheckJson != null
+            .Where(session => ((session.EncryptedCheckInDocumentFront != null || session.EncryptedCheckInDocumentBack != null)
+                                  && (session.ExpiresAt <= now || session.CompletedAt != null || session.Status == GuestCheckInSessionStatus.Scaduto))
+                              || (session.DocumentCheckJson != null
                               && (session.ExpiresAt <= before
                                   || (session.IdentityClosedAt != null
                                       && session.IdentityClosedAt <= before
-                                      && (session.ExpiresAt <= now || session.Status == GuestCheckInSessionStatus.Scaduto))));
+                                      && (session.ExpiresAt <= now || session.Status == GuestCheckInSessionStatus.Scaduto)))));
         return orgId is { } org ? sessions.Where(session => session.OrgId == org) : sessions;
     }
 
@@ -342,7 +344,15 @@ public sealed class IdentityRetentionService(
 
             foreach (var session in batch)
             {
-                session.DocumentCheckJson = null;
+                if (session.ExpiresAt <= now || session.CompletedAt is not null || session.Status == GuestCheckInSessionStatus.Scaduto)
+                {
+                    session.EncryptedCheckInDocumentFront = null;
+                    session.EncryptedCheckInDocumentBack = null;
+                    session.CheckInDocumentIsSingle = false;
+                }
+                if (session.ExpiresAt <= before || (session.IdentityClosedAt <= before
+                    && (session.ExpiresAt <= now || session.Status == GuestCheckInSessionStatus.Scaduto)))
+                    session.DocumentCheckJson = null;
                 session.UpdatedAt = now;
             }
 

@@ -6,9 +6,7 @@ Um Ihnen den Zugangscode der Unterkunft zu geben, vergleichen wir ein Selfie mit
 
 Fotografieren Sie Ihr Dokument und machen Sie ein erstes Foto, auf dem Sie gerade in die Kamera schauen. Drehen Sie dann wie angezeigt den Kopf nach links oder rechts und machen Sie ein zweites Foto. Unser Server vergleicht das erste Foto mit dem Dokument und prüft, ob beide Bilder dasselbe Gesicht in den geforderten Positionen zeigen. Beide Gesichtsfotos werden im Arbeitsspeicher verarbeitet und nach der Prüfung gelöscht.
 
-<!-- if:document-archived -->
-Das Foto Ihres Dokuments wird nur bis zum Ende der Prüfung verschlüsselt aufbewahrt und danach gelöscht.
-<!-- /if -->
+Das beim Check-in aufgenommene Dokumentfoto wird zur Identitätsprüfung verschlüsselt aufbewahrt und gelöscht, sobald Sie den Check-in abschließen oder der Link abläuft.
 
 ## Es ist Ihre Entscheidung
 
