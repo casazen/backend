@@ -56,8 +56,11 @@ public sealed class LocalCheckInDocumentReader(
 
             var (read, machine) = await ReadLocalAsync(bytes!, cancellationToken);
 
-            IReadOnlyList<ZonedField> fields = read.Read ? await ReadZonesAsync(bytes!, machine, lookForPortrait, cancellationToken) : [];
-            return new CheckInZonedRead(read, fields, CheckInPrefillFields.MissingFrom(read.Fields, fields));
+            if (!read.Read)
+                return CheckInZonedRead.Of(read);
+
+            var (fields, captureIssue) = await ReadZonesAsync(bytes!, machine, lookForPortrait, cancellationToken);
+            return new CheckInZonedRead(read, fields, CheckInPrefillFields.MissingFrom(read.Fields, fields), captureIssue);
         }
         finally
         {
@@ -137,18 +140,18 @@ public sealed class LocalCheckInDocumentReader(
     /// side is the one the MRZ or the layout names, with nothing to confirm it from the picture: a picture of the other side has no label next to a value, so it gives nothing.
     /// </para>
     /// </summary>
-    private async Task<IReadOnlyList<ZonedField>> ReadZonesAsync(byte[] bytes, MrzExtractionResult? machine, bool lookForPortrait, CancellationToken ct)
+    private async Task<(IReadOnlyList<ZonedField> Fields, string? CaptureIssue)> ReadZonesAsync(byte[] bytes, MrzExtractionResult? machine, bool lookForPortrait, CancellationToken ct)
     {
         try
         {
             if (zonedServices?.Pictures is not { } pictures || zonedServices.Formats is not { } formats || zonedServices.Sides is not { } sides)
-                return [];
+                return ([], null);
 
             var format = machine is null
                 ? DocumentPictureAnalyzer.DefaultCardFormat(formats.All)
                 : formats.DetectFromMrz(machine.DocumentCode, machine.IssuingState, machine.MrzType);
             if (format is null)
-                return [];
+                return ([], null);
 
             DocumentSide declared;
             if (machine is not null && DocumentSides.TryParse(format.Mrz.Side, out var mrzSide))
@@ -163,23 +166,28 @@ public sealed class LocalCheckInDocumentReader(
             }
             catch (InvalidDataException)
             {
-                return [];
+                return ([], null);
             }
 
             using (picture)
             {
                 var report = picture.Inspect(format, declared, lookForPortrait, ct);
+                var captureIssue = report.Codes.FirstOrDefault(code => code is
+                    IdentityGuidanceCodes.DocumentNotFound or IdentityGuidanceCodes.DocumentEdgesNotVisible);
+                if (captureIssue is not null)
+                    return ([], captureIssue);
+
                 var shown = lookForPortrait ? sides.Classify(report, machine is not null, format) : declared;
                 if (shown is not { } side)
-                    return [];
+                    return ([], null);
 
-                return await picture.ReadFieldsAsync(format, side, report, ct);
+                return (await picture.ReadFieldsAsync(format, side, report, ct), null);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger?.LogWarning("Zoned prefill of a document not run ({ErrorType})", ex.GetType().Name);
-            return [];
+            return ([], null);
         }
     }
 
