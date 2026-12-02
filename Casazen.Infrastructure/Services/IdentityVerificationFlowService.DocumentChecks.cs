@@ -165,7 +165,8 @@ public sealed partial class IdentityVerificationFlowService
         DocumentReading reading,
         CaptureAssessment? assessment,
         OpenedDocumentPicture? opened,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool fromSavedScan)
     {
         var services = StepServices();
         if (services is null)
@@ -271,7 +272,7 @@ public sealed partial class IdentityVerificationFlowService
                 return Answer(await Refuse(RejectionGuidance(assessment, mrzReading)));
 
             IReadOnlyList<ZonedField> fields = [];
-            if (ZonesAreNeeded(format, side, ReadCheck(session), context))
+            if (ZonesAreNeeded(format, side, ReadCheck(session), context.DocumentNotArchived && !fromSavedScan))
                 fields = await picture.ReadFieldsAsync(format, side, report, ct);
 
             return new DocumentPictureStep(
@@ -287,12 +288,12 @@ public sealed partial class IdentityVerificationFlowService
     /// zones are always needed. A format of two sides needs the other side in as well, and kept (outside Ticino) to be read again with this one: the first picture of a card, and every
     /// picture of a property that keeps no document (the two sides are never in memory together), would have their zones read to be thrown away, the heaviest reading of the step.
     /// </summary>
-    private static bool ZonesAreNeeded(DocumentFormat format, DocumentSide side, StoredDocumentCheck? previous, FlowContext context)
+    private static bool ZonesAreNeeded(DocumentFormat format, DocumentSide side, StoredDocumentCheck? previous, bool noSavedSide)
     {
         if (format.Sides.Count == 1)
             return true;
 
-        if (context.DocumentNotArchived)
+        if (noSavedSide)
             return false;
 
         return side switch
@@ -430,7 +431,8 @@ public sealed partial class IdentityVerificationFlowService
         MrzReading mrzReading,
         StoredDocumentPicture? front,
         StoredDocumentPicture? back,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool fromSavedScan)
     {
         var services = StepServices();
         if (services is null)
@@ -444,7 +446,8 @@ public sealed partial class IdentityVerificationFlowService
             if (front is null || back is null)
                 return null;
 
-            var kept = await ReadKeptSideAsync(session, context, services, format, side == DocumentSide.Front ? DocumentSide.Back : DocumentSide.Front, ct);
+            var otherSide = side == DocumentSide.Front ? DocumentSide.Back : DocumentSide.Front;
+            var kept = await ReadKeptSideAsync(session, context, services, format, otherSide, fromSavedScan, ct);
             if (kept is null)
                 return null;
 
@@ -467,15 +470,16 @@ public sealed partial class IdentityVerificationFlowService
     /// they do when the selfie loads the kept picture.
     /// </summary>
     private async Task<KeptSide?> ReadKeptSideAsync(
-        GuestCheckInSession session, FlowContext context, DocumentStepServices services, DocumentFormat format, DocumentSide side, CancellationToken ct)
+        GuestCheckInSession session, FlowContext context, DocumentStepServices services, DocumentFormat format, DocumentSide side,
+        bool fromSavedScan, CancellationToken ct)
     {
-        if (context.DocumentNotArchived)
+        if (context.DocumentNotArchived && !fromSavedScan)
             return null;
 
         byte[]? bytes = null;
         try
         {
-            bytes = await LoadStoredSideAsync(session, side, ct);
+            bytes = fromSavedScan ? LoadScannedDocument(session, side) : await LoadStoredSideAsync(session, side, ct);
             if (bytes is null)
                 return null;
 

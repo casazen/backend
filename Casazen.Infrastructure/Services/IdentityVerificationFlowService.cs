@@ -217,7 +217,114 @@ public sealed partial class IdentityVerificationFlowService(
         return await WithLockedPoseSessionAsync(session, unavailable, () => ReadDocumentAsync(session, image, side, ct), ct);
     }
 
-    private async Task<DocumentStepResult> ReadDocumentAsync(GuestCheckInSession session, Stream image, DocumentSide side, CancellationToken ct)
+    public Task<bool> SaveScannedDocumentAsync(GuestCheckInSession session, Stream image, DocumentSide side, int? guestPosition, CancellationToken ct) =>
+        WithLockedPoseSessionAsync(session, false, async () =>
+        {
+            var context = await ContextAsync(session, ct);
+            if (!context.Enabled || !context.ConsentTextServed || context.IsMinor || context.BoundGuestMissing || InOperatorPath(session, context)
+                || session.BiometricOutcome == BiometricOutcome.Accept
+                || (guestPosition.HasValue && guestPosition.Value != context.VerifyingGuestPosition))
+                return false;
+
+            var bytes = await ImageBytes.ReadAllAsync(image, MaxImageBytes, ct);
+            try
+            {
+                var previous = LoadScannedDocument(session, side);
+                try
+                {
+                    if (previous is not null && bytes.AsSpan().SequenceEqual(previous)
+                        && (side == DocumentSide.Back || session.CheckInDocumentIsSingle == (side == DocumentSide.Single)))
+                        return true;
+                }
+                finally
+                {
+                    ImageBytes.Zero(previous);
+                }
+
+                var protectedImage = ScanProtector(session, side).Protect(bytes);
+                if (side == DocumentSide.Back)
+                    session.EncryptedCheckInDocumentBack = protectedImage;
+                else
+                {
+                    if (side == DocumentSide.Single || session.EncryptedCheckInDocumentFront is not null)
+                        session.EncryptedCheckInDocumentBack = null;
+                    session.CheckInDocumentIsSingle = side == DocumentSide.Single;
+                    session.EncryptedCheckInDocumentFront = protectedImage;
+                }
+
+                if (ReadCheck(session) is { FromSavedScan: true })
+                    session.DocumentCheckJson = null;
+                await db.SaveChangesAsync(ct);
+                return true;
+            }
+            finally
+            {
+                ImageBytes.Zero(bytes);
+            }
+        }, ct);
+
+    public Task<DocumentStepResult?> SubmitScannedDocumentAsync(GuestCheckInSession session, DocumentSide side, CancellationToken ct, Stream? capture = null) =>
+        WithLockedPoseSessionAsync<DocumentStepResult?>(session, null, async () =>
+        {
+            var context = await ContextAsync(session, ct);
+            if (!context.Enabled || context.IsMinor || context.BoundGuestMissing || !HasCurrentConsent(session, context)
+                || InOperatorPath(session, context) || session.BiometricOutcome == BiometricOutcome.Accept)
+                return null;
+
+            if (capture is not null)
+                return await ReadDocumentAsync(session, capture, side, ct, fromSavedScan: true, saveCapture: true);
+
+            var savedSide = side == DocumentSide.Front && session.CheckInDocumentIsSingle ? DocumentSide.Single : side;
+            var photo = LoadScannedDocument(session, savedSide);
+            if (photo is null)
+                return null;
+
+            try
+            {
+                using var image = new MemoryStream(photo, writable: false);
+                return await ReadDocumentAsync(session, image, savedSide, ct, fromSavedScan: true);
+            }
+            finally
+            {
+                ImageBytes.Zero(photo);
+            }
+        }, ct);
+
+    private IDataProtector ScanProtector(GuestCheckInSession session, DocumentSide side) =>
+        dataProtection.CreateProtector("checkin.captured-document.v1", session.OrgId.ToString("N"), session.Id.ToString("N"),
+            side == DocumentSide.Back ? DocumentSides.Back : DocumentSides.Front);
+
+    private byte[]? LoadScannedDocument(GuestCheckInSession session, DocumentSide side)
+    {
+        var encrypted = side == DocumentSide.Back ? session.EncryptedCheckInDocumentBack : session.EncryptedCheckInDocumentFront;
+        return encrypted is null ? null : ScanProtector(session, side).Unprotect(encrypted);
+    }
+
+    private byte[]? LoadVerifiedScannedDocument(GuestCheckInSession session, StoredDocumentCheck check)
+    {
+        if (check.BackSha256 is { } backHash)
+        {
+            var back = LoadScannedDocument(session, DocumentSide.Back);
+            try
+            {
+                if (back is null || !string.Equals(Sha256(back), backHash, StringComparison.Ordinal))
+                    return null;
+            }
+            finally
+            {
+                ImageBytes.Zero(back);
+            }
+        }
+
+        var bytes = LoadScannedDocument(session, DocumentSide.Front);
+        if (bytes is null || string.Equals(Sha256(bytes), check.PhotoSha256, StringComparison.Ordinal))
+            return bytes;
+
+        ImageBytes.Zero(bytes);
+        return null;
+    }
+
+    private async Task<DocumentStepResult> ReadDocumentAsync(GuestCheckInSession session, Stream image, DocumentSide side, CancellationToken ct, bool fromSavedScan = false, bool saveCapture = false)
     {
         var context = await ContextAsync(session, ct);
 
@@ -258,7 +365,7 @@ public sealed partial class IdentityVerificationFlowService(
             DocumentPictureChecks? selfChecks = null;
             if (DocumentStepOn && consented)
             {
-                var step = await CheckDocumentPictureAsync(session, context, bytes, side, mrzReading, reading, assessment, opened, ct);
+                var step = await CheckDocumentPictureAsync(session, context, bytes, side, mrzReading, reading, assessment, opened, ct, fromSavedScan);
                 opened?.Dispose();
                 opened = null;
                 if (step.Answer is { } answer)
@@ -278,6 +385,8 @@ public sealed partial class IdentityVerificationFlowService(
             var now = UtcNow();
 
             var previous = ReadCheck(session);
+            if (previous is not null && previous.FromSavedScan != fromSavedScan)
+                previous = null;
             var proofKey = previous?.ProofKey ?? session.TokenHash;
             var picture = new StoredDocumentPicture(
                 FaceOf(assessment, side),
@@ -339,14 +448,15 @@ public sealed partial class IdentityVerificationFlowService(
                 if (selfChecks.FormatDetected)
                     session.IdentityFormatId = selfChecks.Format.Id;
 
-                coherence = await CheckCoherenceAsync(session, context, selfChecks, side, mrzReading, front, back, ct);
+                coherence = await CheckCoherenceAsync(session, context, selfChecks, side, mrzReading, front, back, ct, fromSavedScan);
             }
 
             var storedCheck = new StoredDocumentCheck(
                 check, frontHash, now, backHash, front, back, side != DocumentSide.Single, context.VerifyingGuestPosition, proofKey,
                 Refusals: selfChecks is null ? previous?.Refusals : WithoutSide(previous?.Refusals, side),
                 Coherence: coherence,
-                RefusedSha256: selfChecks is null ? previous?.RefusedSha256 : WithoutSide(previous?.RefusedSha256, side));
+                RefusedSha256: selfChecks is null ? previous?.RefusedSha256 : WithoutSide(previous?.RefusedSha256, side),
+                FromSavedScan: fromSavedScan);
 
             if (selfChecks is not null)
                 acceptable = acceptable && DocumentComplete(session, storedCheck);
@@ -354,8 +464,22 @@ public sealed partial class IdentityVerificationFlowService(
             session.DocumentCheckJson = JsonSerializer.Serialize(storedCheck, Json);
             session.UpdatedAt = now;
 
-            var stored = false;
-            if (!context.DocumentNotArchived
+            if (saveCapture)
+            {
+                var protectedImage = ScanProtector(session, side).Protect(bytes);
+                if (side == DocumentSide.Back)
+                    session.EncryptedCheckInDocumentBack = protectedImage;
+                else
+                {
+                    session.CheckInDocumentIsSingle = side == DocumentSide.Single;
+                    session.EncryptedCheckInDocumentFront = protectedImage;
+                    if (back is null)
+                        session.EncryptedCheckInDocumentBack = null;
+                }
+            }
+
+            var stored = fromSavedScan;
+            if (!fromSavedScan && !context.DocumentNotArchived
                 && consented
                 && !check.HolderIsMinor
                 && session.BiometricOutcome != BiometricOutcome.Accept
@@ -364,7 +488,7 @@ public sealed partial class IdentityVerificationFlowService(
                 await StoreDocumentSideAsync(session, side, bytes, now, ct);
                 stored = true;
             }
-            else
+            else if (!fromSavedScan)
             {
                 await DeleteStoredDocumentAsync(session, ct);
             }
@@ -478,6 +602,12 @@ public sealed partial class IdentityVerificationFlowService(
                 if (!string.Equals(Sha256(documentBytes), stored.PhotoSha256, StringComparison.Ordinal))
                     return Refused(SelfieStepStatus.DocumentPhotoMismatch, session, policy);
             }
+            else if (stored.FromSavedScan)
+            {
+                documentBytes = LoadVerifiedScannedDocument(session, stored);
+                if (documentBytes is null)
+                    return Refused(SelfieStepStatus.DocumentRequired, session, policy);
+            }
             else if (context.DocumentNotArchived)
             {
                 return Refused(SelfieStepStatus.DocumentPhotoRequired, session, policy);
@@ -489,7 +619,7 @@ public sealed partial class IdentityVerificationFlowService(
                     return Refused(SelfieStepStatus.DocumentRequired, session, policy);
             }
 
-            if (context.DocumentNotArchived && stored.BackSha256 is not null)
+            if (!stored.FromSavedScan && context.DocumentNotArchived && stored.BackSha256 is not null)
             {
                 if (documentPhotoBack is null)
                     return Refused(SelfieStepStatus.DocumentPhotoRequired, session, policy);
@@ -795,7 +925,8 @@ public sealed partial class IdentityVerificationFlowService(
             FormatId: selfHosted ? session.IdentityFormatId : null,
             GuidedRetryAvailable: selfHosted && !closed && !passed && !operatorPath && session.IdentityGuidedRetries < GuidedRetriesOfThePolicy(),
             Closed: closed,
-            Outcome: closed ? GuestOutcomeOf(session.IdentityOutcomeCode, session.OperatorRequestedAt is not null) : null);
+            Outcome: closed ? GuestOutcomeOf(session.IdentityOutcomeCode, session.OperatorRequestedAt is not null) : null,
+            UsesSavedDocument: check?.FromSavedScan == true);
     }
 
     /// <summary>The guided retries the policy offers (<c>closure.guidedRetries</c>); none while the policy is not usable.</summary>
@@ -1286,4 +1417,5 @@ internal sealed record StoredDocumentCheck(
     StoredPresenceChallenge? Presence = null,
     IReadOnlyDictionary<string, int>? Refusals = null,
     IReadOnlyList<DocumentCoherenceCheck>? Coherence = null,
-    IReadOnlyDictionary<string, string>? RefusedSha256 = null);
+    IReadOnlyDictionary<string, string>? RefusedSha256 = null,
+    bool FromSavedScan = false);

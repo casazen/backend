@@ -142,6 +142,7 @@ public class GuestCheckInService(
 
             foreach (var other in open.Where(s => s.Id != kept.Id))
             {
+                ClearScannedDocument(other);
                 other.Status = GuestCheckInSessionStatus.Scaduto;
                 other.UpdatedAt = now;
             }
@@ -164,6 +165,7 @@ public class GuestCheckInService(
 
         foreach (var session in stale)
         {
+            ClearScannedDocument(session);
             session.Status = GuestCheckInSessionStatus.Scaduto;
             session.UpdatedAt = now;
         }
@@ -514,6 +516,7 @@ public class GuestCheckInService(
             await _invoiceData.MarkRequestedAsync(session.BookingId, needInvoice: true, save: false);
         }
 
+        ClearScannedDocument(session);
         session.Status = GuestCheckInSessionStatus.Completo;
         session.CompletedAt = now;
         session.AcceptedHouseRulesVersion = houseRulesVersion;
@@ -605,6 +608,16 @@ public class GuestCheckInService(
     public async Task<string> RegenerateTokenAsync(Guid bookingId, Guid orgId) =>
         (await IssueLinkAsync(bookingId, orgId)).Token;
 
+    private void ClearScannedDocument(GuestCheckInSession session)
+    {
+        session.EncryptedCheckInDocumentFront = null;
+        session.EncryptedCheckInDocumentBack = null;
+        session.CheckInDocumentIsSingle = false;
+        db.Entry(session).Property(s => s.CheckInDocumentIsSingle).IsModified = true;
+        db.Entry(session).Property(s => s.EncryptedCheckInDocumentFront).IsModified = true;
+        db.Entry(session).Property(s => s.EncryptedCheckInDocumentBack).IsModified = true;
+    }
+
     private async Task ExpireOpenSessionsAsync(Guid bookingId)
     {
         var openSessions = await db.GuestCheckInSessions
@@ -616,6 +629,7 @@ public class GuestCheckInService(
         var now = UtcNow();
         foreach (var s in openSessions)
         {
+            ClearScannedDocument(s);
             s.Status = GuestCheckInSessionStatus.Scaduto;
             s.UpdatedAt = now;
         }
@@ -632,6 +646,7 @@ public class GuestCheckInService(
         if (session is null)
             return;
 
+        ClearScannedDocument(session);
         session.Status = GuestCheckInSessionStatus.Scaduto;
         session.UpdatedAt = UtcNow();
         await db.SaveChangesAsync();
@@ -649,6 +664,7 @@ public class GuestCheckInService(
 
         foreach (var session in activeSessions)
         {
+            ClearScannedDocument(session);
             session.Status = GuestCheckInSessionStatus.Scaduto;
             session.UpdatedAt = UtcNow();
         }
@@ -673,6 +689,8 @@ public class GuestCheckInService(
         var now = UtcNow();
         foreach (var session in sentSessions)
         {
+            if (!preserveOneUsableLink)
+                ClearScannedDocument(session);
             session.Status = preserveOneUsableLink
                 ? GuestCheckInSessionStatus.InCompilazione
                 : GuestCheckInSessionStatus.Scaduto;

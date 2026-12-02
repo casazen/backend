@@ -15,6 +15,10 @@ namespace Casazen.Core.Services;
 /// </remarks>
 public interface IIdentityVerificationFlowService
 {
+    Task<bool> SaveScannedDocumentAsync(GuestCheckInSession session, Stream image, DocumentSide side, int? guestPosition, CancellationToken ct);
+
+    Task<DocumentStepResult?> SubmitScannedDocumentAsync(GuestCheckInSession session, DocumentSide side, CancellationToken ct, Stream? capture = null);
+
     Task<IdentityVerificationState> GetStateAsync(GuestCheckInSession session, CancellationToken ct);
 
     Task<BiometricConsentResult> RecordConsentAsync(GuestCheckInSession session, bool consentGiven, string? consentVersion, CancellationToken ct);
@@ -192,7 +196,8 @@ public sealed record IdentityVerificationState(
     string? FormatId = null,
     bool GuidedRetryAvailable = false,
     bool Closed = false,
-    string? Outcome = null)
+    string? Outcome = null,
+    bool UsesSavedDocument = false)
 {
     public bool OperatorPathOpen => true;
 }

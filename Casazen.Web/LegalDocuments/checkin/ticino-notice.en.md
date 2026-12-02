@@ -11,11 +11,11 @@ The controller is the agency that manages the property. CasaZen provides the pla
 ## What we process
 
 - the data you write in the check-in: name, date of birth, citizenship and the details of your document;
-- the photo of your identity document and two photos of your face, only if you agree to the face check.
+- the photo of your identity document and, if you agree to the face check, images of your face.
 
 ## Your document is not archived
 
-For a property in Ticino we do not keep the photo of your document. We use it only to read the data and to compare it with the selfie, then it does not stay on our server. The check-in data stay on record for the legal duties to register guests.
+The document photo captured during check-in is kept encrypted to verify your identity and is deleted when you complete check-in or the link expires. The check-in data stay on record for the legal duties to register guests.
 
 ## The photos are deleted at once
 

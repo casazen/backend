@@ -4162,8 +4162,17 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("CheckInDocumentIsSingle")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("DocumentCheckJson")
                         .HasColumnType("jsonb");
+
+                    b.Property<byte[]>("EncryptedCheckInDocumentBack")
+                        .HasColumnType("bytea");
+
+                    b.Property<byte[]>("EncryptedCheckInDocumentFront")
+                        .HasColumnType("bytea");
 
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");

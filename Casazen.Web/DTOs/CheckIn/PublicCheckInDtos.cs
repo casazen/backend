@@ -126,6 +126,8 @@ public sealed class PublicIdentityVerificationStateDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? DocumentSideNeeded { get; set; }
 
+    public bool UsesSavedDocument { get; set; }
+
     public bool SelfHosted { get; set; }
 
     public bool Opened { get; set; }
@@ -162,6 +164,7 @@ public sealed class PublicIdentityVerificationStateDto
         VerifyingGuestPosition = state.VerifyingGuestPosition,
         DocumentSides = state.DocumentSides ?? [],
         DocumentSideNeeded = state.DocumentSideNeeded,
+        UsesSavedDocument = state.UsesSavedDocument,
         SelfHosted = state.SelfHosted,
         Opened = state.Opened,
         NoticeVersion = state.NoticeVersion,
@@ -722,6 +725,8 @@ public class DocumentUploadResponse
     public IReadOnlyList<string> GuidanceCodes { get; set; } = [];
 
     public bool DocumentStored { get; set; }
+
+    public bool UsesSavedDocument { get; set; }
 
     public bool DocumentNotArchived { get; set; }
 

@@ -11,11 +11,11 @@ Il titolare del trattamento è l'agenzia che gestisce l'alloggio. CasaZen fornis
 ## Quali dati trattiamo
 
 - i dati che scrivi nel check-in: nome, data di nascita, cittadinanza e dati del documento;
-- la foto del tuo documento d'identità e due foto del viso, solo se acconsenti alla verifica con il viso.
+- la foto del tuo documento d'identità e, se acconsenti alla verifica biometrica, le immagini del viso.
 
 ## Il documento non viene archiviato
 
-Per un alloggio in Ticino non conserviamo la foto del tuo documento. La usiamo solo per leggere i dati e per il confronto con il selfie, poi non resta sul nostro server. I dati del check-in restano registrati per gli obblighi di legge sulla registrazione degli ospiti.
+La foto del documento acquisita nel check-in è mantenuta cifrata per verificare la tua identità e viene cancellata quando completi il check-in o il link scade. I dati del check-in restano registrati per gli obblighi di legge sulla registrazione degli ospiti.
 
 ## Le foto vengono cancellate subito
 

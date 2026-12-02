@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Casazen.Core.Entities.Enums;
@@ -68,6 +69,15 @@ public class GuestCheckInSession : ITenantOwned
     /// the first upload.
     /// </summary>
     public string? DocumentCheckJson { get; set; }
+
+    [JsonIgnore]
+    public bool CheckInDocumentIsSingle { get; set; }
+
+    [JsonIgnore]
+    public byte[]? EncryptedCheckInDocumentFront { get; set; }
+
+    [JsonIgnore]
+    public byte[]? EncryptedCheckInDocumentBack { get; set; }
 
     public string? Language { get; set; }
 

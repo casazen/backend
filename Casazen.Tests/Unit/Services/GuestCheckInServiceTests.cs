@@ -384,7 +384,11 @@ public class GuestCheckInServiceTests
         await using var seed = await SeedAsync();
         var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
-        _ = await svc.GetSessionByTokenAsync(token);
+        var pending = (await svc.GetSessionByTokenAsync(token))!;
+        pending.EncryptedCheckInDocumentFront = [1, 2, 3];
+        pending.EncryptedCheckInDocumentBack = [4, 5, 6];
+        await seed.Db.SaveChangesAsync();
+        seed.Db.ChangeTracker.Clear();
 
         var result = await svc.SubmitAsync(token, BuildValidSubmitRequest());
 
@@ -395,6 +399,8 @@ public class GuestCheckInServiceTests
 
         var session = await seed.Db.GuestCheckInSessions.FirstAsync();
         Assert.Equal(GuestCheckInSessionStatus.Completo, session.Status);
+        Assert.Null(session.EncryptedCheckInDocumentFront);
+        Assert.Null(session.EncryptedCheckInDocumentBack);
 
         var guest = await seed.Db.Guests.FindAsync(seed.GuestId);
         Assert.Equal("YA1234567", guest!.DocumentNumber);
@@ -1100,10 +1106,15 @@ public class GuestCheckInServiceTests
         var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
+        var pending = (await svc.GetSessionByTokenAsync(token))!;
+        pending.EncryptedCheckInDocumentFront = [1, 2, 3];
+        await seed.Db.SaveChangesAsync();
+
         await svc.ExpireTokenAsync(token);
 
         var session = await seed.Db.GuestCheckInSessions.SingleAsync();
         Assert.Equal(GuestCheckInSessionStatus.Scaduto, session.Status);
+        Assert.Null(session.EncryptedCheckInDocumentFront);
     }
 
     [Fact]

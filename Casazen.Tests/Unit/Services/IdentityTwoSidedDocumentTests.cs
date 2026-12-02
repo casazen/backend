@@ -360,6 +360,54 @@ public class IdentityTwoSidedDocumentTests
     }
 
     [Fact]
+    public async Task AcquiredSidesAreEncryptedAndReusableAfterReloadWithoutResendingTheDocument()
+    {
+        await using var world = await World.CreateAsync();
+        var propertyId = await world.AddPropertyAsync("CH");
+        var session = await world.ConsentedStayAsync(propertyId);
+        using var front = new MemoryStream(Pic("FACE", 1));
+        using var back = new MemoryStream(Pic("MRZ", 2));
+        var flow = world.Flow();
+
+        Assert.True(await flow.SaveScannedDocumentAsync(session, front, DocumentSide.Front, 0, CancellationToken.None));
+        Assert.True(await flow.SaveScannedDocumentAsync(session, back, DocumentSide.Back, 0, CancellationToken.None));
+        front.Position = 0;
+        Assert.True(await flow.SaveScannedDocumentAsync(session, front, DocumentSide.Front, 0, CancellationToken.None));
+        await world.Db.Entry(session).ReloadAsync();
+
+        Assert.False(front.ToArray().SequenceEqual(session.EncryptedCheckInDocumentFront!));
+        Assert.False(back.ToArray().SequenceEqual(session.EncryptedCheckInDocumentBack!));
+        Assert.False((await flow.SubmitScannedDocumentAsync(session, DocumentSide.Front, CancellationToken.None))!.Acceptable);
+        Assert.True((await flow.SubmitScannedDocumentAsync(session, DocumentSide.Back, CancellationToken.None))!.Acceptable);
+        Assert.True((await flow.GetStateAsync(session, CancellationToken.None)).UsesSavedDocument);
+
+        world.Agent.Next(Outcome(IdentityVerificationResult.Ok));
+        var result = await world.SelfieAsync(session);
+        Assert.Equal(IdentityVerificationGuestResults.Ok, result.Result);
+        Assert.Equal(front.ToArray(), world.Agent.LastDocumentPhoto);
+        Assert.NotNull(session.EncryptedCheckInDocumentFront);
+        Assert.NotNull(session.EncryptedCheckInDocumentBack);
+        Assert.Empty(await world.Db.DocumentImages.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ReusingAPassportFromTheFrontRequestKeepsItSingleSided()
+    {
+        await using var world = await World.CreateAsync();
+        var session = await world.ConsentedStayAsync();
+        var flow = world.Flow();
+        using var photo = new MemoryStream(Pic("FACE-MRZ", 5));
+
+        Assert.True(await flow.SaveScannedDocumentAsync(session, photo, DocumentSide.Single, 0, CancellationToken.None));
+        var result = await flow.SubmitScannedDocumentAsync(session, DocumentSide.Front, CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.True(result.Acceptable);
+        Assert.Equal(DocumentSide.Single, result.Side);
+        Assert.Null(session.EncryptedCheckInDocumentBack);
+    }
+
+    [Fact]
     public async Task TwoSided_TicinoStoresNothing_Test()
     {
         await using var world = await World.CreateAsync();

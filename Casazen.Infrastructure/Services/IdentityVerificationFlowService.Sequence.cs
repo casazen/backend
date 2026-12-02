@@ -142,6 +142,15 @@ public sealed partial class IdentityVerificationFlowService
             if (!string.Equals(Sha256(documentBytes), stored.PhotoSha256, StringComparison.Ordinal))
                 return PresenceClosure.Refused(PresenceStepStatus.DocumentPhotoMismatch);
         }
+        else if (stored.FromSavedScan)
+        {
+            var kept = LoadVerifiedScannedDocument(session, stored);
+            buffers.Document = kept;
+            if (kept is null)
+                return PresenceClosure.Refused(PresenceStepStatus.DocumentRequired);
+
+            documentBytes = kept;
+        }
         else if (context.DocumentNotArchived)
         {
             return PresenceClosure.Refused(PresenceStepStatus.DocumentPhotoRequired);
@@ -156,7 +165,7 @@ public sealed partial class IdentityVerificationFlowService
             documentBytes = kept;
         }
 
-        if (context.DocumentNotArchived && stored.BackSha256 is not null)
+        if (!stored.FromSavedScan && context.DocumentNotArchived && stored.BackSha256 is not null)
         {
             if (submission.DocumentPhotoBack is null)
                 return PresenceClosure.Refused(PresenceStepStatus.DocumentPhotoRequired);
@@ -471,7 +480,8 @@ public sealed partial class IdentityVerificationFlowService
             "Presence of session {SessionId}: the review is handed to a person (outcome {Outcome}, shadow {Shadow}, checks [{Checks}], {Frames} frames, {Chosen} chosen)",
             session.Id, decision.OutcomeCode, decision.Shadow, string.Join(',', notPassed), sequence?.Frames.Count ?? 0, evidence?.Selection?.MatchIndices.Count ?? 0);
 
-        if (reviewEvidence is null || decision.Final != IdentityFinalDecision.Review || !reviewEvidence.EvidenceOn)
+        if (reviewEvidence is null || decision.Final != IdentityFinalDecision.Review || !reviewEvidence.EvidenceOn
+            || ReadCheck(session)?.FromSavedScan == true)
             return;
 
         try
