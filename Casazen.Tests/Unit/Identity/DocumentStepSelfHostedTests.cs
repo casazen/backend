@@ -45,6 +45,31 @@ public sealed class DocumentStepSelfHostedTests
         Options.Create(new IdentityVerificationOptions()), NullLogger<DocumentFormatRegistry>.Instance, System.AppContext.BaseDirectory).Get("it-cie-3.0")!;
 
     [Fact]
+    public async Task SavedCardFrontPreviouslyMarkedSingleCanBeReusedWithItsBack()
+    {
+        await using var world = await World.CreateAsync();
+        var session = await world.ConsentedStayAsync();
+        using var front = new MemoryStream(Picture(DocumentSide.Front));
+        var backBytes = Picture(DocumentSide.Back);
+        using var back = new MemoryStream(backBytes);
+        world.Mrz.Add(backBytes, CieMrz());
+        var flow = world.Flow();
+
+        Assert.True(await flow.SaveScannedDocumentAsync(session, front, DocumentSide.Single, 0, Ct));
+        var first = await flow.SubmitScannedDocumentAsync(session, DocumentSide.Front, Ct);
+        Assert.NotNull(first);
+        Assert.Equal(DocumentSide.Front, first.Side);
+        Assert.Contains(CaptureGuidanceCodes.DocumentBackNeeded, first.GuidanceCodes);
+
+        Assert.True(await flow.SaveScannedDocumentAsync(session, back, DocumentSide.Back, 0, Ct));
+        Assert.NotNull(await flow.SubmitScannedDocumentAsync(session, DocumentSide.Front, Ct));
+        var second = await flow.SubmitScannedDocumentAsync(session, DocumentSide.Back, Ct);
+        Assert.NotNull(second);
+        Assert.True(second.Acceptable);
+        Assert.Equal(IdentityVerificationSteps.Presence, (await flow.GetStateAsync(session, Ct)).Step);
+    }
+
+    [Fact]
     public async Task DocumentStep_FrontThenBack_KeepsTheChecksAsFlags_AndTheDocumentIsCompleteOnlyWithBothSides()
     {
         await using var world = await World.CreateAsync();

@@ -174,7 +174,8 @@ public partial class PublicGuestCheckInController(
         IFormFile? file,
         [FromServices] IStayGuestService stayGuests,
         [FromForm] bool aiReviewConsent = false,
-        [FromServices] IDocumentAiReviewer? aiReviewer = null)
+        [FromServices] IDocumentAiReviewer? aiReviewer = null,
+        [FromForm] string? captureSide = null)
     {
         var session = await checkInService.GetSessionByTokenAsync(token);
         if (session is null)
@@ -218,6 +219,14 @@ public partial class PublicGuestCheckInController(
 
                 logger.LogInformation("Check-in document AI review for session {SessionId}: consent given, {Filled} fields filled", session.Id, aiFilled.Count);
             }
+        }
+
+        if (read.Read && read.Side is null && featureFlags.IsEnabled(FeatureFlags.CheckInIdentityVerification))
+        {
+            var side = captureSide is DocumentSides.Front or DocumentSides.Back or DocumentSides.Single
+                ? captureSide
+                : read.Fields?.DocumentKind == "Passport" ? DocumentSides.Single : DocumentSides.Front;
+            read = read with { Side = side };
         }
 
         var response = CheckInDocumentReadResponse.From(read);
