@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
@@ -1395,7 +1396,7 @@ internal sealed record StoredDocumentPicture(
     bool? GeometryOk = null,
     string? ClassifiedSide = null,
     string? DHash = null,
-    bool AcceptedFromSavedEvidence = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AcceptedFromSavedEvidence = false);
 
 /// <summary>
 /// The checks of the document as the session keeps them (<see cref="GuestCheckInSession.DocumentCheckJson"/>): the flags across the pictures
