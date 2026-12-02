@@ -47,7 +47,8 @@ public sealed partial class IdentityVerificationFlowService
         bool FormatDetected,
         string? ClassifiedSide,
         string DHash,
-        IReadOnlyList<ZonedField> Fields);
+        IReadOnlyList<ZonedField> Fields,
+        bool AcceptedFromSavedEvidence);
 
     private sealed record DocumentPictureStep(DocumentStepResult? Answer, DocumentPictureChecks? Checks);
 
@@ -89,8 +90,8 @@ public sealed partial class IdentityVerificationFlowService
         if (!DocumentStepOn)
             return true;
 
-        return check.Front?.GeometryOk == true
-            && (!check.TwoSided || check.Back?.GeometryOk == true)
+        return check.Front is { GeometryOk: true } or { AcceptedFromSavedEvidence: true }
+            && (!check.TwoSided || check.Back is { GeometryOk: true } or { AcceptedFromSavedEvidence: true })
             && !string.IsNullOrEmpty(session.IdentityFormatId);
     }
 
@@ -166,7 +167,9 @@ public sealed partial class IdentityVerificationFlowService
         CaptureAssessment? assessment,
         OpenedDocumentPicture? opened,
         CancellationToken ct,
-        bool fromSavedScan)
+        bool fromSavedScan,
+        bool canUseSavedPortrait,
+        bool canUseSavedMrz)
     {
         var services = StepServices();
         if (services is null)
@@ -262,13 +265,15 @@ public sealed partial class IdentityVerificationFlowService
             if (pair is not null)
                 codes.Add(pair);
 
-            codes.AddRange(report.Codes);
+            var acceptedFromSavedEvidence = (canUseSavedPortrait || canUseSavedMrz)
+                && report.Codes.Any(IsFramingIssue);
+            codes.AddRange(acceptedFromSavedEvidence ? report.Codes.Where(code => !IsFramingIssue(code)) : report.Codes);
             codes.AddRange(assessment?.GuidanceCodes ?? []);
             var refusal = codes.Distinct(StringComparer.Ordinal).ToList();
             if (refusal.Count > 0)
                 return Answer(await Refuse(refusal));
 
-            if (reading.Method == DocumentReadingMethod.None)
+            if (reading.Method == DocumentReadingMethod.None && !canUseSavedPortrait)
                 return Answer(await Refuse(RejectionGuidance(assessment, mrzReading)));
 
             IReadOnlyList<ZonedField> fields = [];
@@ -277,9 +282,12 @@ public sealed partial class IdentityVerificationFlowService
 
             return new DocumentPictureStep(
                 null,
-                new DocumentPictureChecks(format, detected, shown is { } showed ? DocumentSides.CodeOf(showed) : null, PerceptualHash.ToHex(hash), fields));
+                new DocumentPictureChecks(format, detected, shown is { } showed ? DocumentSides.CodeOf(showed) : null, PerceptualHash.ToHex(hash), fields, acceptedFromSavedEvidence));
         }
     }
+
+    private static bool IsFramingIssue(string code) =>
+        code is IdentityGuidanceCodes.DocumentNotFound or IdentityGuidanceCodes.DocumentEdgesNotVisible;
 
     private static DocumentPictureStep Answer(DocumentStepResult answer) => new(answer, null);
 

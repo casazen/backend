@@ -45,6 +45,29 @@ public sealed class DocumentStepSelfHostedTests
         Options.Create(new IdentityVerificationOptions()), NullLogger<DocumentFormatRegistry>.Instance, System.AppContext.BaseDirectory).Get("it-cie-3.0")!;
 
     [Fact]
+    public async Task AStoredFrontWithAUsablePortraitDoesNotNeedAnotherOcrReading()
+    {
+        await using var world = await World.CreateAsync();
+        world.Ocr = Mock.Of<IDocumentOcrService>();
+        var session = await world.ConsentedStayAsync();
+        var front = Picture(DocumentSide.Front, new DocumentImageFactory.Placement(-100, 70, 480, 303));
+        var back = Picture(DocumentSide.Back);
+        world.Mrz.Add(back, CieMrz());
+        var flow = world.Flow();
+
+        Assert.True(await flow.SaveScannedDocumentAsync(session, new MemoryStream(front), DocumentSide.Front, 0, Ct));
+        Assert.True(await flow.SaveScannedDocumentAsync(session, new MemoryStream(back), DocumentSide.Back, 0, Ct));
+
+        var readable = await flow.SubmitScannedDocumentAsync(session, DocumentSide.Front, Ct);
+        Assert.Contains(CaptureGuidanceCodes.DocumentBackNeeded, readable!.GuidanceCodes);
+        Assert.DoesNotContain(IdentityGuidanceCodes.DocumentEdgesNotVisible, readable.GuidanceCodes);
+
+        var verified = await flow.SubmitScannedDocumentAsync(session, DocumentSide.Back, Ct);
+        Assert.True(verified!.Acceptable);
+        Assert.Equal(IdentityVerificationSteps.Presence, (await flow.GetStateAsync(session, Ct)).Step);
+    }
+
+    [Fact]
     public async Task SavedCardFrontPreviouslyMarkedSingleCanBeReusedWithItsBack()
     {
         await using var world = await World.CreateAsync();
@@ -1032,6 +1055,8 @@ public sealed class DocumentStepSelfHostedTests
 
         public ScriptedAgent Agent { get; } = new();
 
+        public IDocumentOcrService Ocr { get; set; } = new EvidentDocumentOcr();
+
         public ScriptedMrz Mrz { get; } = new();
 
         public ScriptedZonedReader Zoned { get; } = new();
@@ -1111,7 +1136,7 @@ public sealed class DocumentStepSelfHostedTests
                 Mock.Of<IAccessCodeService>(),
                 Mock.Of<IEmailQueue>(),
                 Mrz,
-                new EvidentDocumentOcr(),
+                Ocr,
                 new Roster(),
                 Storage,
                 _dataProtection,

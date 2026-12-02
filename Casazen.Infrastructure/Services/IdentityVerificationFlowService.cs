@@ -367,10 +367,15 @@ public sealed partial class IdentityVerificationFlowService(
                 reading = fromOcr is { HasDocumentEvidence: true } ? FromOcr(fromOcr) : DocumentReading.Nothing;
             }
 
+            var canUseSavedPortrait = fromSavedScan && !saveCapture && side == DocumentSide.Front
+                && assessment is { Assessed: true, Acceptable: true } && DocumentStepOn;
+            var canUseSavedMrz = fromSavedScan && !saveCapture && side == DocumentSide.Back
+                && mrzReading.Result is { CheckDigitsValid: true };
+
             DocumentPictureChecks? selfChecks = null;
             if (DocumentStepOn && consented)
             {
-                var step = await CheckDocumentPictureAsync(session, context, bytes, side, mrzReading, reading, assessment, opened, ct, fromSavedScan);
+                var step = await CheckDocumentPictureAsync(session, context, bytes, side, mrzReading, reading, assessment, opened, ct, fromSavedScan, canUseSavedPortrait, canUseSavedMrz);
                 opened?.Dispose();
                 opened = null;
                 if (step.Answer is { } answer)
@@ -379,7 +384,7 @@ public sealed partial class IdentityVerificationFlowService(
                 selfChecks = step.Checks;
             }
 
-            if (reading.Method == DocumentReadingMethod.None)
+            if (reading.Method == DocumentReadingMethod.None && !canUseSavedPortrait)
             {
                 var existing = ReadCheck(session);
                 return new DocumentStepResult(reading, false, RejectionGuidance(assessment, mrzReading),
@@ -398,9 +403,10 @@ public sealed partial class IdentityVerificationFlowService(
                 QualityOf(assessment),
                 mrzReading.Result is null ? null : Check(mrzReading.Result, context.Identity),
                 DocumentNumberProof(proofKey, reading.Fields?.DocumentNumber),
-                selfChecks is null ? null : true,
+                selfChecks is null ? null : !selfChecks.AcceptedFromSavedEvidence,
                 selfChecks?.ClassifiedSide,
-                selfChecks?.DHash);
+                selfChecks?.DHash,
+                selfChecks?.AcceptedFromSavedEvidence == true);
 
             var kept = side == DocumentSide.Single ? null : previous;
             StoredDocumentPicture? front;
@@ -1388,7 +1394,8 @@ internal sealed record StoredDocumentPicture(
     string? NumberProof = null,
     bool? GeometryOk = null,
     string? ClassifiedSide = null,
-    string? DHash = null);
+    string? DHash = null,
+    bool AcceptedFromSavedEvidence = false);
 
 /// <summary>
 /// The checks of the document as the session keeps them (<see cref="GuestCheckInSession.DocumentCheckJson"/>): the flags across the pictures
