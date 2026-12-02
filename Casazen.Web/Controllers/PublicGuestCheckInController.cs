@@ -210,9 +210,6 @@ public partial class PublicGuestCheckInController(
         if (read.Reason is "unsupported_file" or "too_large")
             return this.ApiProblem(StatusCodes.Status400BadRequest, $"checkin_document_{read.Reason}", "CheckInDocumentRejected");
 
-        if (captureSide is not null && identityState?.BiometricOffered == true && zoned?.CaptureIssue is { } captureIssue)
-            return Ok(CheckInDocumentReadResponse.From(CheckInDocumentRead.Failed(captureIssue)));
-
         IReadOnlyList<string> aiFilled = [];
         if (aiReviewConsent && aiReviewer is not null && featureFlags.IsEnabled(FeatureFlags.CheckInAiDocumentReview))
         {

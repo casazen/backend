@@ -307,18 +307,18 @@ public sealed class LocalPrefillTests
     }
 
     [Fact]
-    public async Task ReadDocument_RejectsTheFramingEvenWhenOcrCanReadTheGuest()
+    public async Task ReadDocument_SavesAReadableScanWhenTheFramingIsUncertain()
     {
         var world = new Zones();
         using var card = DocumentImageFactory.Render(Cie, DocumentSide.Front, new DocumentImageFactory.Placement(-100, 70, 480, 303));
         world.Ocr.Fields = new DocumentOcrResult { HasDocumentEvidence = true, GivenNames = GivenNames, Surname = Surname };
-        var endpoint = new Endpoint(world.Reader(), selfHosted: true, Surname, GivenNames);
+        var endpoint = new Endpoint(world.Reader(), selfHosted: true, Surname, GivenNames, saved: true);
 
         var response = await endpoint.ReadAsync(TestImages.Png(card.Width, card.Height, card.Rgb), captureSide: "front");
 
-        Assert.False(response.Read);
-        Assert.Equal(IdentityGuidanceCodes.DocumentEdgesNotVisible, response.Reason);
-        Assert.Null(response.DocumentSaved);
+        Assert.True(response.Read);
+        Assert.True(response.DocumentSaved);
+        Assert.Equal("front", response.Side);
     }
 
     [Theory]
