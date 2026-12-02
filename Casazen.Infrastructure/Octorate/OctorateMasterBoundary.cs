@@ -1,3 +1,4 @@
+using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
 using Casazen.Infrastructure.Data;
@@ -14,6 +15,12 @@ public sealed class OctorateMasterBoundary(AppDbContext db, IOptions<OctorateOpt
 
     public Task<bool> IsManagedAsync(Guid orgId, CancellationToken ct) =>
         db.OctorateConnections.AsNoTracking().AnyAsync(c => c.OrgId == orgId && c.Environment == _environment && c.UsesMasterAccount, ct);
+
+    public Task<bool> IsAwaitingAssignmentAsync(Guid orgId, CancellationToken ct) =>
+        db.OctoratePreparations.AsNoTracking().AnyAsync(row => row.OrgId == orgId && row.Environment == _environment
+            && row.Status != OctoratePreparationStatus.Ready
+            && db.Properties.Any(p => p.OrgId == orgId && p.Id == row.PropertyId && p.IsActive)
+            && !db.OctorateConnections.Any(c => c.OrgId == orgId && c.Environment == _environment && !c.UsesMasterAccount), ct);
 
     public async Task<string[]?> AssignedAsync(Guid orgId, CancellationToken ct)
     {

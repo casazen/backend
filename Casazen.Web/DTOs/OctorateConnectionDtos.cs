@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Octorate;
 
 namespace Casazen.Web.DTOs;
 
@@ -23,6 +24,10 @@ public sealed record OctorateConnectionResponse(
     int? QuotaRemaining,
     bool QuotaWarning)
 {
+    public IReadOnlyList<HostPreparationRow> StaffPreparation { get; init; } = [];
+    public bool AwaitingStaffAssignment { get; init; }
+    public bool StaffConnectionUnavailable { get; init; }
+
     public static OctorateConnectionResponse From(OctorateConnectionState state)
     {
         ArgumentNullException.ThrowIfNull(state);

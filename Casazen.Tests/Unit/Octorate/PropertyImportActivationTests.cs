@@ -188,6 +188,49 @@ public sealed class PropertyImportActivationTests
         api.Verify(client => client.GetConfigurationAsync(CancellationToken.None), Times.Exactly(2));
     }
 
+    [Fact]
+    public async Task StaffPreparation_ShowsOnlyReachablePropertiesAndProtectsThePendingAssignment()
+    {
+        await using var db = Database();
+        var orgId = Guid.NewGuid();
+        var visible = AddProperty(db, orgId);
+        var restricted = AddProperty(db, orgId);
+        restricted.OwnerId = "other-owner";
+        var differentEnvironment = AddProperty(db, orgId);
+        var otherOrg = AddProperty(db, Guid.NewGuid());
+        foreach (var property in new[] { visible, restricted, differentEnvironment, otherOrg })
+        {
+            property.IsActive = true;
+            db.OctoratePreparations.Add(new OctoratePreparation
+            {
+                BatchId = Guid.NewGuid(),
+                OrgId = property.OrgId,
+                PropertyId = property.Id,
+                Status = OctoratePreparationStatus.WaitingForLicense,
+                Environment = property == differentEnvironment ? OctorateEnvironment.Production : OctorateEnvironment.Test,
+                SupplierReference = property == visible ? "supplier-ticket" : null,
+            });
+        }
+        await db.SaveChangesAsync();
+
+        var host = new Mock<IHostEnvironment>();
+        host.SetupGet(h => h.EnvironmentName).Returns("Staging");
+        var options = Options.Create(new OctorateOptions { MasterOrganizationId = Guid.NewGuid() });
+        var service = new OctoratePreparationService(db, Mock.Of<IOctorateApiClient>(), Mock.Of<IOctorateOrgScope>(), null!,
+            options, host.Object, TimeProvider.System);
+        var boundary = new OctorateMasterBoundary(db, options, host.Object);
+
+        var row = Assert.Single(await service.ForHostAsync(new HostScope(orgId, visible.OwnerId), CancellationToken.None));
+        Assert.Equal(visible.Id, row.PropertyId);
+        Assert.Equal(OctoratePreparationStatus.WaitingForLicense, row.Status);
+        Assert.True(row.HasSupplierReference);
+        Assert.True(await boundary.IsAwaitingAssignmentAsync(orgId, CancellationToken.None));
+
+        db.OctorateConnections.Add(new OctorateConnection { OrgId = orgId, Environment = OctorateEnvironment.Test });
+        await db.SaveChangesAsync();
+        Assert.False(await boundary.IsAwaitingAssignmentAsync(orgId, CancellationToken.None));
+    }
+
     private static AppDbContext Database() => new(new DbContextOptionsBuilder<AppDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString("N")).Options);
 

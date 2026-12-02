@@ -1,3 +1,4 @@
+using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -16,6 +17,8 @@ public sealed record PreparationCandidates(IReadOnlyList<PreparationCandidate> I
 public sealed record PreparationRow(Guid Id, Guid BatchId, Guid OrgId, Guid PropertyId, string PropertyName,
     string Status, string? AccommodationId, string? SupplierReference, string? ErrorCode, DateTime UpdatedAt);
 public sealed record PreparationBatch(Guid Id, IReadOnlyList<PreparationRow> Rows);
+public sealed record HostPreparationRow(Guid PropertyId, string PropertyName, OctoratePreparationStatus Status,
+    bool HasSupplierReference);
 
 public sealed class OctoratePreparationService(
     AppDbContext db,
@@ -138,6 +141,18 @@ public sealed class OctoratePreparationService(
         if (rows.Count == 0)
             throw new NotFoundException("Preparation batch not found.") { Code = "octorate_preparation_not_found" };
         return new PreparationBatch(batchId, await DisplayAsync(rows, ct));
+    }
+
+    public async Task<IReadOnlyList<HostPreparationRow>> ForHostAsync(HostScope hostScope, CancellationToken ct)
+    {
+        var properties = db.Properties.AsNoTracking().Where(p => p.OrgId == hostScope.OrgId && p.IsActive).InScope(hostScope);
+        return await (
+            from row in db.OctoratePreparations.AsNoTracking()
+            join property in properties on row.PropertyId equals property.Id
+            where row.OrgId == hostScope.OrgId && row.Environment == _environment
+            orderby property.Name, property.Id
+            select new HostPreparationRow(property.Id, property.Name, row.Status, row.SupplierReference != null))
+            .ToListAsync(ct);
     }
 
     private async Task<IReadOnlyList<PreparationRow>> DisplayAsync(List<OctoratePreparation> rows, CancellationToken ct)
