@@ -114,7 +114,7 @@ public sealed partial class IdentityVerificationFlowService
     private int MrzWorkingSide => (mrzOptions?.Value ?? new MrzOcrOptions()).MaxWorkingSide;
 
     private async Task<(MrzReading Reading, OpenedDocumentPicture? Opened)> ReadUploadMrzAsync(
-        GuestCheckInSession session, byte[] bytes, DocumentSide side, bool consented, CancellationToken ct)
+        GuestCheckInSession session, byte[] bytes, DocumentSide side, bool consented, bool fromSavedScan, CancellationToken ct)
     {
         var services = DocumentStepOn && consented ? StepServices() : null;
         DocumentFormat? format = null;
@@ -127,7 +127,7 @@ public sealed partial class IdentityVerificationFlowService
         DocumentPicture picture;
         try
         {
-            picture = services.Pictures.Open(bytes);
+            picture = services.Pictures.Open(bytes, allowPortraitCrop: fromSavedScan);
         }
         catch (InvalidDataException)
         {
@@ -224,7 +224,7 @@ public sealed partial class IdentityVerificationFlowService
         {
             try
             {
-                own = services.Pictures.Open(bytes);
+                own = services.Pictures.Open(bytes, allowPortraitCrop: fromSavedScan);
             }
             catch (InvalidDataException)
             {
@@ -487,7 +487,7 @@ public sealed partial class IdentityVerificationFlowService
             IReadOnlyList<ZonedField> fields = [];
             try
             {
-                using var picture = services.Pictures.Open(bytes);
+                using var picture = services.Pictures.Open(bytes, allowPortraitCrop: fromSavedScan);
                 var report = picture.Inspect(format, side, ct);
                 machine = await CardMrzReader.ReadAsync(mrz, picture, report, bytes, MrzWorkingSide, ct);
                 fields = await picture.ReadFieldsAsync(format, side, report, ct);

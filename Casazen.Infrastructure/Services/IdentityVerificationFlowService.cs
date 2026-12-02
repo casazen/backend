@@ -344,7 +344,7 @@ public sealed partial class IdentityVerificationFlowService(
             }
 
             MrzReading mrzReading;
-            (mrzReading, opened) = await ReadUploadMrzAsync(session, bytes, side, consented, ct);
+            (mrzReading, opened) = await ReadUploadMrzAsync(session, bytes, side, consented, fromSavedScan, ct);
 
             // Older OCR responses with no side were stored as single, including the front of a CIE.
             if (fromSavedScan && !saveCapture && side == DocumentSide.Single && mrzReading.Result is null

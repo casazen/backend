@@ -14,11 +14,11 @@ namespace Casazen.Infrastructure.Identity;
 /// </summary>
 public sealed class DocumentPictureAnalyzer(DocumentGeometryInspector geometry, IZonedFieldReader zonedFields, IOptions<BiometricModelOptions> options)
 {
-    public DocumentPicture Open(byte[] encoded)
+    public DocumentPicture Open(byte[] encoded, bool allowPortraitCrop = false)
     {
         ArgumentNullException.ThrowIfNull(encoded);
 
-        return new DocumentPicture(RasterImage.Decode(encoded, options.Value.MaxImagePixels), geometry, zonedFields);
+        return new DocumentPicture(RasterImage.Decode(encoded, options.Value.MaxImagePixels), geometry, zonedFields, allowPortraitCrop);
     }
 
     public static DocumentFormat? DefaultCardFormat(IReadOnlyList<DocumentFormat> formats)
@@ -55,13 +55,15 @@ public sealed class DocumentPicture : IDisposable
     private readonly RasterImage _image;
     private readonly DocumentGeometryInspector _geometry;
     private readonly IZonedFieldReader _zonedFields;
+    private readonly bool _allowPortraitCrop;
     private readonly List<DocumentGeometryReport> _reports = [];
 
-    internal DocumentPicture(RasterImage image, DocumentGeometryInspector geometry, IZonedFieldReader zonedFields)
+    internal DocumentPicture(RasterImage image, DocumentGeometryInspector geometry, IZonedFieldReader zonedFields, bool allowPortraitCrop)
     {
         _image = image;
         _geometry = geometry;
         _zonedFields = zonedFields;
+        _allowPortraitCrop = allowPortraitCrop;
     }
 
     public ulong DHash()
@@ -71,12 +73,33 @@ public sealed class DocumentPicture : IDisposable
 
     public DocumentGeometryReport Inspect(DocumentFormat format, DocumentSide declaredSide, CancellationToken cancellationToken)
     {
-        return Keep(_geometry.Inspect(_image, format, declaredSide, cancellationToken));
+        return Inspect(format, declaredSide, lookForPortrait: true, cancellationToken);
     }
 
     public DocumentGeometryReport Inspect(DocumentFormat format, DocumentSide declaredSide, bool lookForPortrait, CancellationToken cancellationToken)
     {
-        return Keep(_geometry.Inspect(_image, format, declaredSide, lookForPortrait, cancellationToken));
+        var report = Keep(_geometry.Inspect(_image, format, declaredSide, lookForPortrait, cancellationToken));
+        if (!_allowPortraitCrop || _image.Height <= _image.Width || report.EdgesVisible)
+            return report;
+
+        // Older browser builds sent the entire portrait frame, including the space above and below the guide.
+        var cropHeight = (int)Math.Ceiling(_image.Width * 0.88 / format.Layout.AspectRatio * 1.6);
+        if (cropHeight >= _image.Height)
+            return report;
+
+        var top = (_image.Height - cropHeight) / 2;
+        using var crop = _image.Cropped(0, top, _image.Width, cropHeight);
+        var candidate = _geometry.Inspect(crop, format, declaredSide, lookForPortrait, cancellationToken);
+        if (!IsMeasurable(candidate) || candidate.CardBox is not { } box)
+        {
+            candidate.Dispose();
+            return report;
+        }
+
+        return Keep(candidate with
+        {
+            CardBox = box with { Y = (top + box.Y * cropHeight) / _image.Height, H = box.H * cropHeight / _image.Height },
+        });
     }
 
     private DocumentGeometryReport Keep(DocumentGeometryReport report)
