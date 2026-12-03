@@ -72,8 +72,13 @@ public sealed class MarketplaceChannelActivationService(
         var link = await LinkOfAsync(orgId, propertyId, connectionKey, ct);
         var existing = await db.MarketplaceActivations.AsNoTracking()
             .Where(a => a.OrgId == orgId && a.PropertyId == propertyId && a.Kind == kind && a.TargetCode == portal.PortalCode)
-            .Select(a => new { a.Id, a.Status, CanResume = a.OctorateConnectionId != null && a.OctorateConnectionId != ""
-                && a.Status != MarketplaceActivationStatus.Deactivated })
+            .Select(a => new
+            {
+                a.Id,
+                a.Status,
+                CanResume = a.OctorateConnectionId != null && a.OctorateConnectionId != ""
+                && a.Status != MarketplaceActivationStatus.Deactivated
+            })
             .FirstOrDefaultAsync(ct);
 
         var requirements = new List<string>();
