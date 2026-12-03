@@ -448,15 +448,15 @@ public sealed partial class OctoratePreparationService(
             }
 
             var license = await CheckAsync(row, OctoratePreparationOperation.ReadLicense, () => client.GetAccommodationLicenseAsync(acc, ct));
-            var tier = license.Tier?.Trim().ToUpperInvariant() switch
+            var tier = license.Tier?.Trim().ToUpperInvariant();
+            var reportedTier = tier switch
             {
                 null or "" => "missing",
-                "FREE" => "FREE",
-                "PRO" => "PRO",
+                "FREE" or "BASIC" or "PRO" or "ENTERPRISE" or "PREMIUM" => tier,
                 _ => "other",
             };
             logger?.LogInformation("Octorate preparation {PreparationId} license: {Tier}, room limit {RoomsLimit}, expiry {ExpireDay}",
-                row.Id, tier, license.RoomsLimit, license.ExpireDay);
+                row.Id, reportedTier, license.RoomsLimit, license.ExpireDay);
             if (string.IsNullOrWhiteSpace(license.Tier))
             {
                 await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, LicenseUnconfirmed, ct);
