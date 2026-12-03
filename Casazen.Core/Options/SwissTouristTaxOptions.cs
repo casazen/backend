@@ -12,7 +12,7 @@ namespace Casazen.Core.Options;
 /// <remarks>
 /// <list type="bullet">
 /// <item><b>Rules.</b> One rule for each canton and range of dates: the amount per person and night, with the page of the canton it was read from. The shipped
-/// rule is Ticino, CHF 2.00 per person and night from 2025-01-01 for holiday apartments, no age exemption (⚖ C4). A canton without a rule gets no tourist tax
+/// rule is Ticino, CHF 2.00 per taxable person and night from 2025-01-01 for holiday apartments. The stay calculation applies local exemptions. A canton without a rule gets no tourist tax
 /// line of its own (a booking that carries its own amount still does).</item>
 /// <item><b>Platform collected.</b> The channels whose portal collects the tax itself (⚖ C5, <c>Airbnb</c> in Ticino): the document of their bookings has no tourist tax
 /// line. It is the default of a Swiss issuer that has not confirmed its own list yet (<see cref="IGuestDocumentLineBuilder.PlatformCollectedChannelsOf"/>): read, never copied
@@ -34,8 +34,8 @@ public sealed class SwissTouristTaxOptions
     public List<BookingSource> PlatformCollected { get; set; } = [];
 
     /// <summary>
-    /// The tourist tax of a stay of <paramref name="guests"/> people that starts on <paramref name="checkIn"/> and lasts <paramref name="nights"/> nights in
-    /// <paramref name="canton"/>: each night costs the amount of the rule in force on that night, for every guest. <c>null</c> when no rule of the canton covers
+    /// The tourist tax of a stay of <paramref name="guests"/> taxable people that starts on <paramref name="checkIn"/> and lasts <paramref name="nights"/> nights in
+    /// <paramref name="canton"/>: each night costs the amount of the rule in force on that night, for every taxable guest. <c>null</c> when no rule of the canton covers
     /// any night of the stay (nothing is known, never a tax of zero).
     /// </summary>
     public decimal? TaxOf(string? canton, DateOnly checkIn, int nights, int guests)

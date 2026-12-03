@@ -79,6 +79,40 @@ public class GuestDocumentLineBuilderTests
         Assert.Equal(4.00m, taxOverNewYear.GrossAmount);
     }
 
+    [Theory]
+    [InlineData(2013, 11, 14, 12)]
+    [InlineData(2012, 11, 14, 18)]
+    [InlineData(2012, 11, 15, 16)]
+    public async Task SwissTouristTax_TicinoFamily_UsesTheAgeOnEachNight(int year, int month, int day, int expected)
+    {
+        await using var db = NewDb();
+        await SeedSwissOrgAsync(db, []);
+        var property = await AddPropertyAsync(db, swiss: true);
+        var booking = await AddBookingAsync(db, property, BookingSource.Direct, 450m, 0m, touristTax: 0m, guests: 3);
+        await ChangeBookingAsync(db, booking, b => { b.NumberOfAdults = 2; b.NumberOfChildren = 1; });
+        var builder = BuilderOf(db, ShippedSwissTouristTax());
+        var rule = Rule("CH", DocumentRegime.SwissVatRegistered);
+        Assert.Null(TaxOf(await builder.BuildAsync(booking, rule, [])));
+
+        await AddGuestBirthDatesAsync(db, booking, new DateTime(1980, 1, 1), new DateTime(1980, 6, 1), new DateTime(year, month, day));
+
+        Assert.Equal((decimal?)expected, TaxOf(await builder.BuildAsync(booking, rule, [])));
+    }
+
+    [Fact]
+    public async Task SwissTouristTax_TicinoImportedOccupancy_DoesNotTreatInferredAdultsAsVerified()
+    {
+        await using var db = NewDb();
+        await SeedSwissOrgAsync(db, []);
+        var property = await AddPropertyAsync(db, swiss: true);
+        var booking = await AddBookingAsync(db, property, BookingSource.Direct, 450m, 0m, touristTax: 0m, guests: 3);
+        await ChangeBookingAsync(db, booking, b => b.OctorateReservationId = "imported-test");
+        var builder = BuilderOf(db, ShippedSwissTouristTax());
+        var rule = Rule("CH", DocumentRegime.SwissVatRegistered);
+
+        Assert.Null(TaxOf(await builder.BuildAsync(booking, rule, [])));
+    }
+
     /// <summary>
     /// PROOF TEST: money rule. A guest is never charged the tourist tax twice: Switzerland, no line for a channel the profile says collects it (Airbnb in Ticino, whatever the
     /// booking carries, and whether the rule or the booking gives the amount), a line for the channels that do not (Booking.com, direct); Italy, no line when the portal collects
@@ -101,6 +135,7 @@ public class GuestDocumentLineBuilderTests
             var airbnbByRule = await AddBookingAsync(swiss, property, BookingSource.Airbnb, 400m, 0m, touristTax: 0m, guests: 2);
             var bookingCom = await AddBookingAsync(swiss, property, BookingSource.BookingCom, 400m, 0m, touristTax: 0m, guests: 2);
             var direct = await AddBookingAsync(swiss, property, BookingSource.Direct, 400m, 0m, touristTax: 12m, guests: 2);
+            await AddGuestBirthDatesAsync(swiss, bookingCom, new DateTime(1980, 1, 1), new DateTime(1985, 1, 1));
 
             Assert.DoesNotContain((await builder.BuildAsync(airbnbWithTax, rule, profile.PlatformCollectedTouristTaxChannels)).Lines, l => l.LineType == FiscalLineType.TouristTax);
             Assert.DoesNotContain((await builder.BuildAsync(airbnbByRule, rule, profile.PlatformCollectedTouristTaxChannels)).Lines, l => l.LineType == FiscalLineType.TouristTax);
@@ -590,6 +625,7 @@ public class GuestDocumentLineBuilderTests
             CheckInDate = checkIn ?? new DateTime(2026, 11, 14),
             CheckOutDate = checkOut ?? new DateTime(2026, 11, 17),
             NumberOfGuests = guests,
+            NumberOfAdults = guests,
             Status = BookingStatus.CheckedOut,
             Source = source,
             BasePrice = basePrice,
@@ -603,6 +639,18 @@ public class GuestDocumentLineBuilderTests
         db.Bookings.Add(booking);
         await db.SaveChangesAsync();
         return booking.Id;
+    }
+
+    private static async Task AddGuestBirthDatesAsync(AppDbContext db, Guid bookingId, params DateTime[] birthDates)
+    {
+        db.StayGuests.AddRange(birthDates.Select((birthDate, position) => new StayGuest
+        {
+            OrgId = OrgId,
+            BookingId = bookingId,
+            Position = position,
+            DateOfBirth = birthDate,
+        }));
+        await db.SaveChangesAsync();
     }
 
     private static async Task ChangeBookingAsync(AppDbContext db, Guid bookingId, Action<Booking> change)
