@@ -431,6 +431,10 @@ public class GuestDocumentLineBuilderTests
         var property = await AddPropertyAsync(db, swiss: true);
         var airbnb = await AddBookingAsync(db, property, BookingSource.Airbnb, 400m, 0m, touristTax: 0m, guests: 2);
         var bookingCom = await AddBookingAsync(db, property, BookingSource.BookingCom, 400m, 0m, touristTax: 0m, guests: 2);
+        var firstAdult = new DateTime(1980, 1, 1);
+        var secondAdult = new DateTime(1985, 1, 1);
+        await AddGuestBirthDatesAsync(db, airbnb, firstAdult, secondAdult);
+        await AddGuestBirthDatesAsync(db, bookingCom, firstAdult, secondAdult);
         var rule = Rule("CH", DocumentRegime.SwissVatRegistered);
         var builder = BuilderOf(db, ShippedSwissTouristTax());
         var profile = await db.OrgFiscalIssuerProfiles.SingleAsync();

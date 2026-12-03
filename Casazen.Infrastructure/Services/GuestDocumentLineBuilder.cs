@@ -69,9 +69,6 @@ public sealed class GuestDocumentLineBuilder(
                 b.CleaningFee,
                 b.TouristTax,
                 b.NumberOfGuests,
-                b.NumberOfAdults,
-                b.NumberOfChildren,
-                b.OctorateReservationId,
                 b.CheckInDate,
                 b.CheckOutDate,
                 b.OtaCompanyCollect,
@@ -243,10 +240,15 @@ public sealed class GuestDocumentLineBuilder(
         if (stay.TouristTax > 0m)
             return stay.TouristTax;
 
+        var occupancy = await db.Bookings.AsNoTracking()
+            .Where(b => b.OrgId == stay.OrgId && b.Id == stay.Id)
+            .Select(b => new { b.OctorateReservationId, b.NumberOfAdults, b.NumberOfChildren })
+            .FirstOrDefaultAsync(ct);
+        var declaredAllAdults = occupancy is not null && SwissStayTouristTax.DeclaredAllAdults(
+            stay.Source, occupancy.OctorateReservationId, stay.NumberOfGuests, occupancy.NumberOfAdults, occupancy.NumberOfChildren);
         var quote = await SwissStayTouristTax.QuoteAsync(
             db, swissTouristTax.Value, stay.OrgId, stay.Id, stay.SwissMunicipalityCode,
-            stay.CheckIn, stay.CheckOut, stay.NumberOfGuests,
-            SwissStayTouristTax.DeclaredAllAdults(stay.Source, stay.OctorateReservationId, stay.NumberOfGuests, stay.NumberOfAdults, stay.NumberOfChildren), ct);
+            stay.CheckIn, stay.CheckOut, stay.NumberOfGuests, declaredAllAdults, ct);
         return quote.Amount ?? 0m;
     }
 
@@ -267,9 +269,6 @@ public sealed class GuestDocumentLineBuilder(
         decimal CleaningFee,
         decimal TouristTax,
         int NumberOfGuests,
-        int NumberOfAdults,
-        int NumberOfChildren,
-        string? OctorateReservationId,
         DateTime CheckIn,
         DateTime CheckOut,
         bool? OtaCompanyCollect,

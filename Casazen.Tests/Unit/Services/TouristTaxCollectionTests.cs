@@ -715,9 +715,10 @@ public class TouristTaxCollectionTests
             Rules = [new SwissTouristTaxRuleOptions { Canton = "TI", RatePerPersonPerNight = 2.00m, ValidFrom = new DateOnly(2025, 1, 1), SourceUrl = "https://example.test/ti" }],
         };
         var hostCollects = await SeedAsync(db, swiss: true);
-        hostCollects.Booking.NumberOfGuests = 3;
-        hostCollects.Booking.NumberOfAdults = 2;
-        hostCollects.Booking.NumberOfChildren = 1;
+        var family = await db.Bookings.SingleAsync(b => b.Id == hostCollects.Booking.Id);
+        family.NumberOfGuests = 3;
+        family.NumberOfAdults = 2;
+        family.NumberOfChildren = 1;
         await db.SaveChangesAsync();
         var portalCollects = await SeedAsync(db, swiss: true, source: BookingSource.Airbnb);
         var rig = RigWith(db, new RigOptions(Swiss: swiss, PlatformCollected: [BookingSource.Airbnb]));

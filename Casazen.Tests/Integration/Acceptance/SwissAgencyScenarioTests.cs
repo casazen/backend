@@ -50,6 +50,7 @@ public class SwissAgencyScenarioTests
         await using var world = await World.CreateAsync();
         world.At(World.InRome(Day(9, 20), 10));
         var booking = await world.ImportFromChannelManagerAsync(world.BookingComReservation(Day(10, 2), Day(10, 5), 450m, commission: 67.50m));
+        await RegisterTwoAdultsAsync(world, booking);
 
         var stored = await world.BookingAsync(booking);
         Assert.Equal(
@@ -270,10 +271,26 @@ public class SwissAgencyScenarioTests
         await RunTheMainPathAsync(world);
     }
 
+    private static async Task RegisterTwoAdultsAsync(World world, Guid booking)
+    {
+        await using var scope = world.Scope();
+        scope.Db.StayGuests.AddRange(new[] { 1980, 1985 }.Select((year, position) => new StayGuest
+        {
+            OrgId = world.OrgId,
+            BookingId = booking,
+            Position = position,
+            DateOfBirth = new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            FirstName = "TEST",
+            LastName = "Ospite",
+        }));
+        await scope.Db.SaveChangesAsync();
+    }
+
     private static async Task RunTheMainPathAsync(World world)
     {
         world.At(World.InRome(Day(9, 20), 10));
         var portal = await world.ImportFromChannelManagerAsync(world.BookingComReservation(Day(10, 2), Day(10, 5), 450m, commission: 67.50m));
+        await RegisterTwoAdultsAsync(world, portal);
         world.At(World.InRome(Day(9, 25), 10));
         var site = await world.ImportFromChannelManagerAsync(world.AgencySiteReservation(Day(10, 9), Day(10, 12), 390m, touristTax: 12m));
         await world.GiveInvoiceDataAsync(site, "TEST Ospite Sito");
