@@ -7325,6 +7325,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("Environment")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("HasManagedConsent")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("LastSyncedAt")
                         .HasColumnType("timestamp with time zone");
 

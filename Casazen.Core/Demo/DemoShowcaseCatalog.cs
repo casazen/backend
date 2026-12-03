@@ -166,6 +166,7 @@ public static class DemoShowcaseCatalog
         public const string OnboardingActivation = "onboarding-activation";
 
         public const string OctoratePreparation = "octorate-preparation";
+        public const string OctorateAgencyConsent = "octorate-agency-consent";
 
         public const string CalendarDayRules = "calendar-day-rules";
 
@@ -418,6 +419,7 @@ public static class DemoShowcaseCatalog
         Scenario.BookingOtaAmounts,
         Scenario.OnboardingActivation,
         Scenario.OctoratePreparation,
+        Scenario.OctorateAgencyConsent,
         Scenario.CalendarDayRules,
         Scenario.ComplianceTrafficLight,
         Scenario.DocumentArchive,
@@ -2055,7 +2057,8 @@ public static class DemoShowcaseCatalog
     public static IReadOnlyList<DemoOctoratePreparationTemplate> OctoratePreparationExamples { get; } =
     [
         new("TEST-ACC-1", null, OctoratePreparationStatus.WaitingForLicense, null, Scenario.OctoratePreparation),
-        new("TEST-ACC-2", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, "octorate_auth_failed", Scenario.OctoratePreparation),
+        new("TEST-ACC-2", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, "octorate_auth_failed", Scenario.OctorateAgencyConsent,
+            OctoratePreparationOperation.ReadAccommodation, 403),
         new("TEST-ACC-3", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, "octorate_preparation_license_inactive", Scenario.OctoratePreparation),
         new("TEST-ACC-4", "TEST-TICKET-01", OctoratePreparationStatus.Ready, null, Scenario.OctoratePreparation),
     ];
@@ -2066,7 +2069,9 @@ public sealed record DemoOctoratePreparationTemplate(
     string? SupplierReference,
     OctoratePreparationStatus Status,
     string? ErrorCode,
-    string Scenario);
+    string Scenario,
+    OctoratePreparationOperation? LastFailedOperation = null,
+    int? LastUpstreamStatusCode = null);
 
 public sealed record DemoOnboardingActivationTemplate(
     string Key,

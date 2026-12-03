@@ -34,6 +34,9 @@ public class OctorateConnection : ITenantOwned
 
     public bool UsesMasterAccount { get; set; }
 
+    // A managed agency keeps its assignment boundary even when staff obtain a grant specifically for it.
+    public bool HasManagedConsent { get; set; }
+
     public OctorateEnvironment Environment { get; set; }
 
     /// <summary>

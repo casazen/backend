@@ -37,7 +37,12 @@ public static class OctorateServiceCollectionExtensions
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<OctorateOptions>, OctorateOptionsValidator>();
         services.AddScoped<OctorateOAuthStateService>();
-        services.AddScoped<IOctorateConnectService, OctorateConnectService>();
+        services.AddScoped<OctorateConnectService>();
+        services.AddScoped<IOctorateConnectService>(provider => provider.GetRequiredService<OctorateConnectService>());
+        // A redirect from the code exchange must never replay its form (which includes client_secret) to another endpoint.
+        services.AddHttpClient(OctorateManagedConsentService.HttpClientName, OctorateHttp.Configure)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddScoped<OctorateManagedConsentService>();
 
         services.AddScoped<IChannelMappingService, ChannelMappingService>();
 

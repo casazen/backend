@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Multitenancy;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
@@ -9,6 +10,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Octorate;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -378,6 +380,117 @@ public sealed class PropertyImportActivationTests
         Assert.Equal(OctorateMappingStatus.Confirmed, mapping.Status);
     }
 
+    [Fact]
+    public async Task PreparationVerification_ResumesOnlyTheConsentingAgencyWithItsOwnGrant()
+    {
+        await using var db = Database();
+        var ct = CancellationToken.None;
+        var master = Guid.NewGuid();
+        var agency = new Organization { Name = "Agency A", Slug = "agency-a" };
+        var secondAgency = new Organization { Name = "Agency B", Slug = "agency-b" };
+        db.Orgs.AddRange(agency, secondAgency);
+        var property = AddProperty(db, agency.Id);
+        var secondProperty = AddProperty(db, secondAgency.Id);
+        var batch = Guid.NewGuid();
+        OctoratePreparation Awaiting(Property home, string id)
+        {
+            home.IsActive = home.PublishedOnSite = true;
+            return new OctoratePreparation
+            {
+                BatchId = batch,
+                PropertyId = home.Id,
+                OrgId = home.OrgId,
+                Environment = OctorateEnvironment.Test,
+                AccommodationId = id,
+                Status = OctoratePreparationStatus.WaitingForLicense,
+                LastFailedOperation = OctoratePreparationOperation.ReadAccommodation,
+                LastUpstreamStatusCode = 403,
+                ErrorCode = OctorateAuthException.RefusedCode,
+                UpdatedAt = DateTime.UtcNow.AddHours(-1),
+            };
+        }
+        var first = Awaiting(property, "101");
+        var second = Awaiting(secondProperty, "102");
+        var granted = new OctorateConnection
+        {
+            OrgId = agency.Id,
+            Environment = OctorateEnvironment.Test,
+            Status = OctorateConnectionStatus.Connected,
+            UsesMasterAccount = true,
+            HasManagedConsent = true,
+        };
+        var otherEnvironment = new OctorateConnection
+        {
+            OrgId = secondAgency.Id,
+            Environment = OctorateEnvironment.Production,
+            Status = OctorateConnectionStatus.Connected,
+            UsesMasterAccount = true,
+            HasManagedConsent = true,
+        };
+        db.AddRange(first, second, granted, otherEnvironment);
+        await db.SaveChangesAsync(ct);
+
+        var scope = new OctorateOrgScope(NullTenantContext.Instance);
+        var api = new Mock<IOctorateApiClient>(MockBehavior.Strict);
+        var service = PreparationService(db, api, scope, master);
+        void AssertAgencyScope()
+        {
+            Assert.Equal(agency.Id, scope.OrgId);
+            Assert.Equal("101", scope.PreparationAccommodationId);
+        }
+        api.Setup(c => c.GetConfigurationAsync(ct)).ReturnsAsync(() =>
+        {
+            Assert.Equal(master, scope.OrgId);
+            Assert.Null(scope.PreparationAccommodationId);
+            return new OctorateConfiguration("SANDBOX", null, null, null);
+        });
+        api.Setup(c => c.GetPropertyAsync("101", ct)).ReturnsAsync(() =>
+        {
+            AssertAgencyScope();
+            return new OctorateProperty { Id = "101" };
+        });
+        api.Setup(c => c.GetAccommodationLicenseAsync("101", ct)).ReturnsAsync(() =>
+        {
+            AssertAgencyScope();
+            return new OctorateLicense("PRO", new Dictionary<string, bool>(), 1, null);
+        });
+        api.Setup(c => c.GetRoomsAsync("101", ct)).ReturnsAsync(() =>
+        {
+            AssertAgencyScope();
+            return new[] { new OctorateRoom { Id = "201" } };
+        });
+        api.Setup(c => c.GetPropertyAsync("102", ct)).Callback(() =>
+        {
+            Assert.Equal(master, scope.OrgId);
+            Assert.Null(scope.PreparationAccommodationId);
+        }).ThrowsAsync(OctorateAuthException.Refused(403));
+
+        await service.VerifySelectionAsync(batch, first.Id, ct);
+        await service.VerifySelectionAsync(batch, first.Id, ct);
+        api.Verify(c => c.GetPropertyAsync("102", ct), Times.Never);
+        await service.VerifyPendingAsync(ct);
+
+        var mapping = Assert.Single(await db.OctorateListingMappings.ToListAsync(ct));
+        Assert.Equal((granted.Id, agency.Id, property.Id, "101", "201"),
+            (mapping.ConnectionId, mapping.OrgId, mapping.PropertyId, mapping.OctorateAccommodationId, mapping.OctorateProductId));
+        Assert.Equal(OctorateMappingStatus.Confirmed, mapping.Status);
+        Assert.Equal(OctoratePreparationStatus.Ready, first.Status);
+        Assert.Null(first.LastUpstreamStatusCode);
+        Assert.Equal(403, second.LastUpstreamStatusCode);
+        var view = await service.ViewAsync(batch, ct);
+        var firstStaffRow = view.Rows.Single(r => r.Id == first.Id);
+        var secondStaffRow = view.Rows.Single(r => r.Id == second.Id);
+        Assert.Equal(agency.Name, firstStaffRow.OrganizationName);
+        Assert.True(firstStaffRow.CanAuthorizeManagedConsent);
+        Assert.Equal(secondAgency.Name, secondStaffRow.OrganizationName);
+        Assert.True(secondStaffRow.CanAuthorizeManagedConsent);
+        db.OctorateConnections.Add(new OctorateConnection { OrgId = secondAgency.Id, Environment = OctorateEnvironment.Test });
+        await db.SaveChangesAsync(ct);
+        Assert.False((await service.ViewAsync(batch, ct)).Rows.Single(r => r.Id == second.Id).CanAuthorizeManagedConsent);
+        api.Verify(c => c.GetPropertyAsync("101", ct), Times.Once);
+        api.Verify(c => c.GetPropertyAsync("102", ct), Times.Once);
+    }
+
     [Theory]
     [InlineData(false, 403, OctoratePreparationOperation.ReadAccommodation)]
     [InlineData(true, 401, OctoratePreparationOperation.ReadLicense)]
@@ -484,8 +597,10 @@ public sealed class PropertyImportActivationTests
         Assert.Empty(await db.OctorateListingMappings.ToListAsync(ct));
     }
 
-    [Fact]
-    public async Task Preparation_OnlyAcceptsAndVerifiesRealRoomsForTheKnownAccommodation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Preparation_OnlyAcceptsAndVerifiesRealRoomsForTheKnownAccommodation(bool agencyConsent)
     {
         await using var db = Database();
         var property = AddProperty(db, Guid.NewGuid());
@@ -499,14 +614,29 @@ public sealed class PropertyImportActivationTests
             AccommodationId = "property",
             Status = OctoratePreparationStatus.WaitingForLicense,
         };
+        if (agencyConsent)
+            db.OctorateConnections.Add(new OctorateConnection
+            {
+                OrgId = row.OrgId,
+                Environment = OctorateEnvironment.Test,
+                UsesMasterAccount = true,
+                HasManagedConsent = true,
+                Status = OctorateConnectionStatus.Connected,
+            });
         db.OctoratePreparations.Add(row);
         await db.SaveChangesAsync();
         var ct = CancellationToken.None;
         var api = new Mock<IOctorateApiClient>(MockBehavior.Strict);
-        var service = PreparationService(db, api);
+        var master = Guid.NewGuid();
+        var scope = new OctorateOrgScope(NullTenantContext.Instance);
+        var service = PreparationService(db, api, scope, master);
         api.Setup(x => x.GetPropertyAsync("property", ct)).ReturnsAsync(new OctorateProperty { Id = "property", NetworkAccessEnabled = true });
         api.Setup(x => x.GetAccommodationLicenseAsync("property", ct)).ReturnsAsync(new OctorateLicense("PRO", new Dictionary<string, bool>(), 2, null));
-        api.Setup(x => x.GetRoomsAsync("property", ct)).ReturnsAsync([
+        api.Setup(x => x.GetRoomsAsync("property", ct)).Callback(() =>
+        {
+            Assert.Equal(agencyConsent ? row.OrgId : master, scope.OrgId);
+            Assert.Equal(agencyConsent ? "property" : null, scope.PreparationAccommodationId);
+        }).ReturnsAsync([
             new OctorateRoom { Id = "east", Name = "East" }, new OctorateRoom { Id = "west", Name = "West" },
             new OctorateRoom { Id = "rate", Name = property.Name, DerivedFromId = "east" },
         ]);
@@ -517,11 +647,19 @@ public sealed class PropertyImportActivationTests
         Assert.Equal(["east", "west"], (await service.GetOptionsAsync(row.BatchId, row.Id, ct)).Items.Select(x => x.Id));
         await Assert.ThrowsAsync<DomainConflictException>(() => service.SelectRoomAsync(row.BatchId, row.Id, "rate", ct));
         await service.SelectRoomAsync(row.BatchId, row.Id, "west", ct);
-        api.Setup(x => x.GetRoomsAsync("property", ct)).ReturnsAsync([]);
+        api.Setup(x => x.GetRoomsAsync("property", ct)).Callback(() =>
+        {
+            Assert.Equal(agencyConsent ? row.OrgId : master, scope.OrgId);
+            Assert.Equal(agencyConsent ? "property" : null, scope.PreparationAccommodationId);
+        }).ReturnsAsync([]);
         await service.VerifySelectionAsync(row.BatchId, row.Id, ct);
         Assert.Equal(OctoratePreparationStatus.NeedsReview, row.Status);
         Assert.Null(row.ProductCreationRequestedAt);
-        api.Setup(x => x.GetRoomsAsync("property", ct)).ReturnsAsync([new OctorateRoom { Id = "west" }]);
+        api.Setup(x => x.GetRoomsAsync("property", ct)).Callback(() =>
+        {
+            Assert.Equal(agencyConsent ? row.OrgId : master, scope.OrgId);
+            Assert.Equal(agencyConsent ? "property" : null, scope.PreparationAccommodationId);
+        }).ReturnsAsync([new OctorateRoom { Id = "west" }]);
         await service.SelectRoomAsync(row.BatchId, row.Id, "west", ct);
         await service.VerifySelectionAsync(row.BatchId, row.Id, ct);
         await service.SelectRoomAsync(row.BatchId, row.Id, "west", ct);
@@ -529,13 +667,83 @@ public sealed class PropertyImportActivationTests
         Assert.Equal("west", Assert.Single(await db.OctorateListingMappings.ToListAsync(ct)).OctorateProductId);
     }
 
-    private static OctoratePreparationService PreparationService(AppDbContext db, Mock<IOctorateApiClient> api)
+    [Fact]
+    public async Task StaffRoomOptions_ReadsWithTheSavedAgencysGrantWhenTheOperatorBelongsToADifferentOrg()
+    {
+        await using var db = Database();
+        var property = AddProperty(db, Guid.NewGuid());
+        property.IsActive = property.PublishedOnSite = true;
+        var row = new OctoratePreparation
+        {
+            BatchId = Guid.NewGuid(),
+            PropertyId = property.Id,
+            OrgId = property.OrgId,
+            Environment = OctorateEnvironment.Test,
+            Status = OctoratePreparationStatus.NeedsReview,
+            ErrorCode = "octorate_preparation_product_required",
+            AccommodationId = "301",
+        };
+        db.AddRange(row, new OctorateConnection
+        {
+            OrgId = row.OrgId,
+            Environment = row.Environment,
+            UsesMasterAccount = true,
+            HasManagedConsent = true,
+            Status = OctorateConnectionStatus.Connected,
+        });
+        await db.SaveChangesAsync();
+
+        var master = Guid.NewGuid();
+        var ct = CancellationToken.None;
+        using var staffServices = new ServiceCollection()
+            .AddScoped(_ => new StaffReadTenant())
+            .AddScoped<IBackgroundTenantScope>(sp => sp.GetRequiredService<StaffReadTenant>())
+            .AddScoped<IOctorateOrgScope>(sp => new OctorateOrgScope(sp.GetRequiredService<StaffReadTenant>()))
+            .AddScoped<IOctorateApiClient>(sp =>
+            {
+                var reading = sp.GetRequiredService<IOctorateOrgScope>();
+                var client = new Mock<IOctorateApiClient>(MockBehavior.Strict);
+                client.Setup(c => c.GetConfigurationAsync(ct)).ReturnsAsync(() =>
+                {
+                    Assert.Equal(master, reading.OrgId);
+                    return new OctorateConfiguration("SANDBOX", null, null, null);
+                });
+                client.Setup(c => c.GetRoomsAsync("301", ct)).ReturnsAsync(() =>
+                {
+                    Assert.Equal(row.OrgId, reading.OrgId);
+                    Assert.Equal("301", reading.PreparationAccommodationId);
+                    return new[] { new OctorateRoom { Id = "401" } };
+                });
+                return client.Object;
+            }).BuildServiceProvider();
+        var adminOrg = Guid.NewGuid();
+        var caller = new OctorateOrgScope(Mock.Of<ITenantContext>(t => t.FilterEnabled && t.OrgId == adminOrg));
+        var host = Mock.Of<IHostEnvironment>(h => h.EnvironmentName == "Staging");
+        var service = new OctoratePreparationService(db, new Mock<IOctorateApiClient>(MockBehavior.Strict).Object, caller, null!,
+            Options.Create(new OctorateOptions { MasterOrganizationId = master, BillingNetworkName = "network" }), host, TimeProvider.System,
+            staffServices.GetRequiredService<IServiceScopeFactory>());
+
+        await service.SelectRoomAsync(row.BatchId, row.Id, "401", ct);
+
+        Assert.Equal("401", row.ProductSelectionId);
+        Assert.Equal(adminOrg, caller.OrgId);
+    }
+
+    private sealed class StaffReadTenant : IBackgroundTenantScope, ITenantContext
+    {
+        public Guid? OrgId { get; private set; }
+        public bool FilterEnabled => true;
+        public void EnterOrg(Guid orgId) => OrgId = orgId;
+    }
+
+    private static OctoratePreparationService PreparationService(AppDbContext db, Mock<IOctorateApiClient> api,
+        IOctorateOrgScope? scope = null, Guid? master = null)
     {
         api.Setup(x => x.GetConfigurationAsync(CancellationToken.None)).ReturnsAsync(new OctorateConfiguration("SANDBOX", null, null, null));
         var host = new Mock<IHostEnvironment>();
         host.SetupGet(h => h.EnvironmentName).Returns("Staging");
-        return new OctoratePreparationService(db, api.Object, Mock.Of<IOctorateOrgScope>(), null!,
-            Options.Create(new OctorateOptions { MasterOrganizationId = Guid.NewGuid(), BillingNetworkName = "network" }), host.Object, TimeProvider.System);
+        return new OctoratePreparationService(db, api.Object, scope ?? Mock.Of<IOctorateOrgScope>(), null!,
+            Options.Create(new OctorateOptions { MasterOrganizationId = master ?? Guid.NewGuid(), BillingNetworkName = "network" }), host.Object, TimeProvider.System);
     }
 
     private static AppDbContext Database() => new(new DbContextOptionsBuilder<AppDbContext>()

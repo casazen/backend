@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Casazen.Infrastructure.Octorate;
 
@@ -18,32 +20,45 @@ public sealed partial class OctoratePreparationService
         var row = await Rows.AsNoTracking().SingleOrDefaultAsync(r => r.BatchId == batchId && r.Id == rowId, ct) ?? throw MissingRow();
         var property = await ReadPropertyAsync(row, ct);
         var (masterId, billingNetwork) = Settings();
-        using (scope.Use(masterId))
+        var roomAccommodation = row.Status == OctoratePreparationStatus.NeedsReview && row.ErrorCode == RoomRequired
+            ? row.AccommodationId : null;
+        if (roomAccommodation is null && !CanChooseStructure(row))
+            throw Invalid("octorate_preparation_reconcile");
+
+        var configuration = await ReadForStaffAsync(masterId, null, channel => channel.GetConfigurationAsync(ct));
+        OctorateEnvironments.EnsureMatches(ExpectedApiEnvironment, configuration);
+        if (roomAccommodation is not null)
         {
-            if (row is { AccommodationId: not null, Status: OctoratePreparationStatus.NeedsReview, ErrorCode: RoomRequired })
-            {
-                OctorateEnvironments.EnsureMatches(ExpectedApiEnvironment, await client.GetConfigurationAsync(ct));
-                var rooms = await client.GetRoomsAsync(row.AccommodationId, ct);
-                return new(property.Address, property.City, rooms.Where(room => room.IsRoom)
-                    .Select(room => new PreparationOption(room.Id, room.Name)).ToArray());
-            }
-
-            if (!CanChooseStructure(row))
-                throw Invalid("octorate_preparation_reconcile");
-
-            OctorateEnvironments.EnsureMatches(ExpectedApiEnvironment, await client.GetConfigurationAsync(ct));
-            var inventory = await ReadCandidatesAsync(row, property, ct);
-            var matches = inventory.Where(candidate => Matches(property, candidate)
-                && candidate.NetworkAccessEnabled != false
-                && (candidate.BillingNetworkName is null || candidate.BillingNetworkName == billingNetwork)).ToArray();
-            var ids = matches.Select(candidate => candidate.Id).ToArray();
-            var claimed = await Rows.Where(other => other.AccommodationId != null && ids.Contains(other.AccommodationId))
-                .Select(other => other.AccommodationId!).Concat(ConfirmedMappings.Where(mapping => ids.Contains(mapping.OctorateAccommodationId))
-                    .Select(mapping => mapping.OctorateAccommodationId)).ToListAsync(ct);
-            var unavailable = claimed.ToHashSet(StringComparer.Ordinal);
-            return new(property.Address, property.City, matches.Where(candidate => !unavailable.Contains(candidate.Id))
-                .Select(candidate => new PreparationOption(candidate.Id, candidate.Name, candidate.Address, candidate.City)).ToArray());
+            var useAgencyGrant = await HasManagedConsentAsync(row.OrgId, ct);
+            var rooms = await ReadForStaffAsync(useAgencyGrant ? row.OrgId : masterId, useAgencyGrant ? roomAccommodation : null,
+                channel => channel.GetRoomsAsync(roomAccommodation, ct));
+            return new(property.Address, property.City, rooms.Where(room => room.IsRoom)
+                .Select(room => new PreparationOption(room.Id, room.Name)).ToArray());
         }
+
+        var inventory = await ReadForStaffAsync(masterId, null, channel => ReadCandidatesAsync(channel, row, property, ct));
+        var matches = inventory.Where(candidate => Matches(property, candidate)
+            && candidate.NetworkAccessEnabled != false
+            && (candidate.BillingNetworkName is null || candidate.BillingNetworkName == billingNetwork)).ToArray();
+        var ids = matches.Select(candidate => candidate.Id).ToArray();
+        var claimed = await Rows.Where(other => other.AccommodationId != null && ids.Contains(other.AccommodationId))
+            .Select(other => other.AccommodationId!).Concat(ConfirmedMappings.Where(mapping => ids.Contains(mapping.OctorateAccommodationId))
+                .Select(mapping => mapping.OctorateAccommodationId)).ToListAsync(ct);
+        var unavailable = claimed.ToHashSet(StringComparer.Ordinal);
+        return new(property.Address, property.City, matches.Where(candidate => !unavailable.Contains(candidate.Id))
+            .Select(candidate => new PreparationOption(candidate.Id, candidate.Name, candidate.Address, candidate.City)).ToArray());
+    }
+
+    // Unlike a job, an administrative request can already be scoped to the operator's organization.
+    // Derive the credential's organization from the saved preparation and give the read its own tenant scope.
+    private async Task<T> ReadForStaffAsync<T>(Guid orgId, string? accommodationId, Func<IOctorateApiClient, Task<T>> read)
+    {
+        using var services = staffScopes?.CreateScope();
+        var provider = services?.ServiceProvider;
+        provider?.GetRequiredService<IBackgroundTenantScope>().EnterOrg(orgId);
+        var readingScope = provider?.GetRequiredService<IOctorateOrgScope>() ?? scope;
+        using var operation = accommodationId is null ? readingScope.Use(orgId) : readingScope.UsePreparation(orgId, accommodationId);
+        return await read(provider?.GetRequiredService<IOctorateApiClient>() ?? client);
     }
 
     public async Task SelectRoomAsync(Guid batchId, Guid rowId, string roomId, CancellationToken ct)
@@ -63,15 +78,18 @@ public sealed partial class OctoratePreparationService
     }
 
     public Task VerifySelectionAsync(Guid batchId, Guid rowId, CancellationToken ct) =>
-        RunBatchAsync(batchId, null, [rowId], ct, Now);
+        VerifySelectionsAsync(batchId, [rowId], ct);
 
-    private async Task<OctorateProperty[]> ReadCandidatesAsync(OctoratePreparation row, Property property, CancellationToken ct)
+    public Task VerifySelectionsAsync(Guid batchId, Guid[] rowIds, CancellationToken ct) =>
+        RunBatchAsync(batchId, null, rowIds, ct, Now);
+
+    private static async Task<OctorateProperty[]> ReadCandidatesAsync(IOctorateApiClient channel, OctoratePreparation row, Property property, CancellationToken ct)
     {
         var result = new List<OctorateProperty>();
         string[] candidateIds;
         if (row.CandidateAccommodationIdsJson is null)
         {
-            var inventory = await client.GetPropertiesAsync(ct);
+            var inventory = await channel.GetPropertiesAsync(ct);
             var matching = inventory.Where(candidate => NameAndAddressMatch(property, candidate)).ToArray();
             result.AddRange(matching.Where(candidate => !string.IsNullOrWhiteSpace(candidate.City)));
             candidateIds = matching.Where(candidate => string.IsNullOrWhiteSpace(candidate.City)).Select(candidate => candidate.Id).ToArray();
@@ -85,7 +103,7 @@ public sealed partial class OctoratePreparationService
         {
             try
             {
-                var candidate = await client.GetPropertyAsync(id, ct);
+                var candidate = await channel.GetPropertyAsync(id, ct);
                 if (candidate.Id == id)
                     result.Add(candidate);
             }

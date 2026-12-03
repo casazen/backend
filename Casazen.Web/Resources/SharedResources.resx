@@ -9134,4 +9134,6 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="CheckInPresenceProcessingFailed" xml:space="preserve"><value>Non è stato possibile elaborare la prova di presenza. Riprova tra poco: puoi sempre chiedere l’aiuto di una persona.</value></data>
   <!-- E73/F01/US02/T02 (NF-195): the evidence of the reviewer of an identity verification. One title for every case, so it never says whether an evidence exists. -->
   <data name="IdentityEvidenceNotFound" xml:space="preserve"><value>Evidenza della verifica non trovata o non più disponibile.</value></data>
+  <data name="OctorateManagedConsentUnavailable" xml:space="preserve"><value>Il consenso Octorate non è disponibile per questa agenzia. Aggiorna la preparazione e verifica gli immobili da autorizzare.</value></data>
+  <data name="OctorateManagedConsentRefused" xml:space="preserve"><value>Octorate ha rifiutato la verifica con la nuova autorizzazione. Controlla quali strutture vede l’utente che ha dato il consenso.</value></data>
 </root>

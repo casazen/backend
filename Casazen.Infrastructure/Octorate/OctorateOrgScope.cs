@@ -18,7 +18,17 @@ public sealed class OctorateOrgScope(ITenantContext tenantContext) : IOctorateOr
         ?? throw new InvalidOperationException(
             "An Octorate call needs an organization: a job or a handler opens IOctorateOrgScope.Use(orgId) first.");
 
-    public IDisposable Use(Guid orgId)
+    public string? PreparationAccommodationId { get; private set; }
+
+    public IDisposable Use(Guid orgId) => Set(orgId, null);
+
+    public IDisposable UsePreparation(Guid orgId, string accommodationId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(accommodationId);
+        return Set(orgId, accommodationId);
+    }
+
+    private IDisposable Set(Guid orgId, string? accommodationId)
     {
         if (orgId == Guid.Empty)
             throw new ArgumentException("An Octorate call is made for an organization.", nameof(orgId));
@@ -27,14 +37,16 @@ public sealed class OctorateOrgScope(ITenantContext tenantContext) : IOctorateOr
             throw new InvalidOperationException("An authenticated request cannot make Octorate calls for another organization.");
 
         var previous = _used;
+        var previousAccommodation = PreparationAccommodationId;
         _used = orgId;
-        return new Restore(this, previous);
+        PreparationAccommodationId = accommodationId;
+        return new Restore(this, previous, previousAccommodation);
     }
 
     private Guid? RequestOrg() =>
         tenantContext.FilterEnabled && tenantContext.OrgId is { } orgId && orgId != Guid.Empty ? orgId : null;
 
-    private sealed class Restore(OctorateOrgScope scope, Guid? previous) : IDisposable
+    private sealed class Restore(OctorateOrgScope scope, Guid? previous, string? previousAccommodation) : IDisposable
     {
         private bool _disposed;
 
@@ -45,6 +57,7 @@ public sealed class OctorateOrgScope(ITenantContext tenantContext) : IOctorateOr
 
             _disposed = true;
             scope._used = previous;
+            scope.PreparationAccommodationId = previousAccommodation;
         }
     }
 }

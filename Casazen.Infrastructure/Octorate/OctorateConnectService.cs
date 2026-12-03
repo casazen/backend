@@ -49,10 +49,13 @@ public sealed class OctorateConnectService(
         return (left, left <= limit.Value * QuotaWarningShare);
     }
 
-    public async Task<string> StartAsync(Guid orgId, string userId, CancellationToken ct)
+    public Task<string> StartAsync(Guid orgId, string userId, CancellationToken ct) =>
+        StartAsync(orgId, userId, false, ct);
+
+    internal async Task<string> StartAsync(Guid orgId, string userId, bool staffConsent, CancellationToken ct)
     {
         var settings = Settings();
-        var state = await states.CreateAsync(orgId, userId, settings.RedirectUri, ct);
+        var state = await states.CreateAsync(orgId, userId, settings.RedirectUri, ct, staffConsent);
         var separator = settings.AuthorizationEndpoint.Contains('?', StringComparison.Ordinal) ? '&' : '?';
 
         logger.LogInformation("Octorate consent started for org {OrgId} ({Environment})", orgId, Environment);
@@ -62,14 +65,8 @@ public sealed class OctorateConnectService(
 
     public async Task<OctorateConnectResult> CompleteAsync(Guid orgId, string userId, string code, string state, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(code);
-        var settings = Settings();
-
-        var environment = await states.ConsumeAsync(state, orgId, userId, settings.RedirectUri, ct);
-        if (environment != Environment)
-            throw new OctorateWrongEnvironmentException(null);
-
-        var exchanged = await ExchangeAsync(settings, code, ct);
+        var exchanged = await ExchangeConsentAsync(orgId, userId, code, state, false, ct);
+        var environment = Environment;
         await tokens.SaveTokensAsync(orgId, exchanged, ct);
 
         var connection = await db.OctorateConnections.FirstOrDefaultAsync(c => c.OrgId == orgId && c.Environment == environment, ct);
@@ -177,7 +174,20 @@ public sealed class OctorateConnectService(
         return value is null || value.Length <= OctorateConnection.AccountIdMaxLength ? value : value[..OctorateConnection.AccountIdMaxLength];
     }
 
-    private async Task<OctorateTokenResponse> ExchangeAsync(ConnectSettings settings, string code, CancellationToken ct)
+    internal async Task<OctorateTokenResponse> ExchangeConsentAsync(Guid orgId, string userId, string code,
+        string state, bool staffConsent, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        var settings = Settings();
+        var environment = await states.ConsumeAsync(state, orgId, userId, settings.RedirectUri, ct, staffConsent);
+        if (environment != Environment)
+            throw new OctorateWrongEnvironmentException(null);
+
+        var clientName = staffConsent ? OctorateManagedConsentService.HttpClientName : OctorateTokenService.HttpClientName;
+        return await ExchangeAsync(settings, code, clientName, ct);
+    }
+
+    private async Task<OctorateTokenResponse> ExchangeAsync(ConnectSettings settings, string code, string clientName, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, OctorateHttp.Address(settings.ApiBaseUrl, TokenPath))
         {
@@ -194,7 +204,7 @@ public sealed class OctorateConnectService(
         HttpResponseMessage response;
         try
         {
-            response = await httpClientFactory.CreateClient(OctorateTokenService.HttpClientName).SendAsync(request, ct);
+            response = await httpClientFactory.CreateClient(clientName).SendAsync(request, ct);
         }
         catch (HttpRequestException ex)
         {
@@ -211,7 +221,7 @@ public sealed class OctorateConnectService(
             var body = await OctorateHttp.ReadBodyAsync(response, ct);
             if (!response.IsSuccessStatusCode)
             {
-                var errorType = OctorateHttp.ReadError(body).Type;
+                var errorType = OctorateHttp.SafeErrorType(OctorateHttp.ReadError(body).Type, code, settings.ClientSecret);
                 logger.LogWarning("Octorate code exchange refused: HTTP {StatusCode} ({ErrorType})", status, errorType ?? "no type");
                 if (string.Equals(errorType, OctorateWrongEnvironmentException.OctorateErrorType, StringComparison.OrdinalIgnoreCase))
                     throw new OctorateWrongEnvironmentException(status);

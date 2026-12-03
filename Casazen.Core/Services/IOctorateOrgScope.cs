@@ -14,5 +14,9 @@ public interface IOctorateOrgScope
 {
     Guid OrgId { get; }
 
+    string? PreparationAccommodationId { get; }
+
     IDisposable Use(Guid orgId);
+
+    IDisposable UsePreparation(Guid orgId, string accommodationId);
 }
