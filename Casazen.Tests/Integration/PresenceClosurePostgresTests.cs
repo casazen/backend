@@ -199,7 +199,7 @@ public sealed class PresenceClosurePostgresTests : IAsyncLifetime
     {
         var limits = new IdentityVerificationOptions();
         var segments = new Mock<IIdentitySegmentService>();
-        segments.Setup(service => service.ResolveAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+        segments.Setup(service => service.ResolveAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EvidenceBundles.Observation);
         return new IdentityVerificationFlowService(
             db,
