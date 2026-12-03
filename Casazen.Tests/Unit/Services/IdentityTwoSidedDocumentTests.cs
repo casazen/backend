@@ -391,6 +391,30 @@ public class IdentityTwoSidedDocumentTests
     }
 
     [Fact]
+    public async Task ScanningAfterOperatorHandoffDoesNotFailPrefillOrReplaceTheRetainedPhoto()
+    {
+        await using var world = await World.CreateAsync();
+        var session = await world.ConsentedStayAsync();
+        var flow = world.Flow();
+        using var original = new MemoryStream(Pic("FACE", 1));
+        Assert.True(await flow.SaveScannedDocumentAsync(session, original, DocumentSide.Front, 0, CancellationToken.None));
+        var encryptedFront = session.EncryptedCheckInDocumentFront!.ToArray();
+        session.OperatorRequestedAt = world.Clock.GetUtcNow().UtcDateTime;
+        await world.Db.SaveChangesAsync();
+
+        foreach (var side in new[] { DocumentSide.Front, DocumentSide.Back })
+        {
+            using var scan = new MemoryStream(Pic("MRZ", 2));
+            Assert.Null(await flow.SaveScannedDocumentAsync(session, scan, side, 0, CancellationToken.None));
+        }
+
+        await world.Db.Entry(session).ReloadAsync();
+        Assert.Equal(encryptedFront, session.EncryptedCheckInDocumentFront);
+        Assert.Null(session.EncryptedCheckInDocumentBack);
+        Assert.NotNull(session.OperatorRequestedAt);
+    }
+
+    [Fact]
     public async Task ReusingAPassportFromTheFrontRequestKeepsItSingleSided()
     {
         await using var world = await World.CreateAsync();
