@@ -13,6 +13,7 @@ using Casazen.Tests.Integration.Postgres;
 using Casazen.Tests.Unit;
 using Casazen.Web.DTOs.OwnerPortal;
 using Casazen.Web.Resources;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 using DocumentKind = Casazen.Core.Entities.Enums.FiscalDocumentKind;
 using World = Casazen.Tests.Integration.Acceptance.AcceptanceScenarioBuilder;
@@ -50,6 +51,7 @@ public class SwissAgencyScenarioTests
         await using var world = await World.CreateAsync();
         world.At(World.InRome(Day(9, 20), 10));
         var booking = await world.ImportFromChannelManagerAsync(world.BookingComReservation(Day(10, 2), Day(10, 5), 450m, commission: 67.50m));
+        await RegisterTwoAdultsAsync(world, booking);
 
         var stored = await world.BookingAsync(booking);
         Assert.Equal(
@@ -270,10 +272,38 @@ public class SwissAgencyScenarioTests
         await RunTheMainPathAsync(world);
     }
 
+    private static async Task RegisterTwoAdultsAsync(World world, Guid booking)
+    {
+        await using var scope = world.Scope();
+        var roster = await scope.Db.StayGuests
+            .Where(guest => guest.OrgId == world.OrgId && guest.BookingId == booking)
+            .ToDictionaryAsync(guest => guest.Position);
+        for (var position = 0; position < 2; position++)
+        {
+            if (!roster.TryGetValue(position, out var guest))
+            {
+                guest = new StayGuest
+                {
+                    OrgId = world.OrgId,
+                    BookingId = booking,
+                    Position = position,
+                    FirstName = "TEST",
+                    LastName = "Ospite",
+                };
+                scope.Db.StayGuests.Add(guest);
+            }
+            guest.DateOfBirth = new DateTime(1980 + position * 5, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        }
+        await scope.Db.SaveChangesAsync();
+        Assert.Equal(2, await scope.Db.StayGuests.CountAsync(
+            guest => guest.OrgId == world.OrgId && guest.BookingId == booking && guest.DateOfBirth != null));
+    }
+
     private static async Task RunTheMainPathAsync(World world)
     {
         world.At(World.InRome(Day(9, 20), 10));
         var portal = await world.ImportFromChannelManagerAsync(world.BookingComReservation(Day(10, 2), Day(10, 5), 450m, commission: 67.50m));
+        await RegisterTwoAdultsAsync(world, portal);
         world.At(World.InRome(Day(9, 25), 10));
         var site = await world.ImportFromChannelManagerAsync(world.AgencySiteReservation(Day(10, 9), Day(10, 12), 390m, touristTax: 12m));
         await world.GiveInvoiceDataAsync(site, "TEST Ospite Sito");

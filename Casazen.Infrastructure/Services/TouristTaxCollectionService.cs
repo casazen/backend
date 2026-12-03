@@ -632,23 +632,11 @@ public sealed class TouristTaxCollectionService(
         if (platformCollected.Contains(booking.Source))
             return new TaxFigures(TouristTaxCollector.Channel, 0m, 0m, currency, [], TouristTaxQuoteStatus.Calculated);
 
-        var municipality = booking.Property.SwissMunicipalityCode?.Trim();
-        var canton = string.IsNullOrEmpty(municipality)
-            ? null
-            : await db.SwissMunicipalities
-                .AsNoTracking()
-                .Where(m => m.MunicipalityCode == municipality)
-                .Select(m => m.CantonCode)
-                .FirstOrDefaultAsync(ct);
-        var checkIn = RomeCalendar.DateInRome(booking.CheckInDate);
-        var nights = RomeCalendar.DateInRome(booking.CheckOutDate).DayNumber - checkIn.DayNumber;
-        var guests = booking.NumberOfGuests;
-        var rules = swissTouristTax.Value;
-        if (rules.TaxOf(canton, checkIn, nights, guests) is not { } total || rules.TaxOf(canton, checkIn, nights, 1) is not { } each)
-            return new TaxFigures(TouristTaxCollector.Host, null, null, currency, [], TouristTaxQuoteStatus.RateUnavailable);
-
-        var lines = Enumerable.Range(0, guests).Select(position => new TouristTaxGuestLine(position, nights, each, Exempt: false)).ToList();
-        return new TaxFigures(TouristTaxCollector.Host, total, total, currency, lines, TouristTaxQuoteStatus.Calculated);
+        var quote = await SwissStayTouristTax.QuoteAsync(
+            db, swissTouristTax.Value, booking.OrgId, booking.Id, booking.Property.SwissMunicipalityCode,
+            booking.CheckInDate, booking.CheckOutDate, booking.NumberOfGuests,
+            SwissStayTouristTax.DeclaredAllAdults(booking.Source, booking.OctorateReservationId, booking.NumberOfGuests, booking.NumberOfAdults, booking.NumberOfChildren), ct);
+        return new TaxFigures(TouristTaxCollector.Host, quote.Amount, quote.Amount, currency, quote.Guests, quote.Status);
     }
 
     private async Task<TouristTaxCollector?> CollectorAsync(Booking booking, StayTouristTax? record, CancellationToken ct)

@@ -240,16 +240,16 @@ public sealed class GuestDocumentLineBuilder(
         if (stay.TouristTax > 0m)
             return stay.TouristTax;
 
-        var municipality = stay.SwissMunicipalityCode?.Trim();
-        if (string.IsNullOrEmpty(municipality))
-            return 0m;
-
-        var canton = await db.SwissMunicipalities
-            .AsNoTracking()
-            .Where(m => m.MunicipalityCode == municipality)
-            .Select(m => m.CantonCode)
+        var occupancy = await db.Bookings.AsNoTracking()
+            .Where(b => b.OrgId == stay.OrgId && b.Id == stay.Id)
+            .Select(b => new { b.OctorateReservationId, b.NumberOfAdults, b.NumberOfChildren })
             .FirstOrDefaultAsync(ct);
-        return swissTouristTax.Value.TaxOf(canton, DateOnly.FromDateTime(stay.CheckIn), stay.Nights, stay.NumberOfGuests) ?? 0m;
+        var declaredAllAdults = occupancy is not null && SwissStayTouristTax.DeclaredAllAdults(
+            stay.Source, occupancy.OctorateReservationId, stay.NumberOfGuests, occupancy.NumberOfAdults, occupancy.NumberOfChildren);
+        var quote = await SwissStayTouristTax.QuoteAsync(
+            db, swissTouristTax.Value, stay.OrgId, stay.Id, stay.SwissMunicipalityCode,
+            stay.CheckIn, stay.CheckOut, stay.NumberOfGuests, declaredAllAdults, ct);
+        return quote.Amount ?? 0m;
     }
 
     internal static FiscalDocumentGrossLine Line(string description, decimal gross, FiscalLineType type, FiscalTaxRule rule)

@@ -715,6 +715,11 @@ public class TouristTaxCollectionTests
             Rules = [new SwissTouristTaxRuleOptions { Canton = "TI", RatePerPersonPerNight = 2.00m, ValidFrom = new DateOnly(2025, 1, 1), SourceUrl = "https://example.test/ti" }],
         };
         var hostCollects = await SeedAsync(db, swiss: true);
+        var family = await db.Bookings.SingleAsync(b => b.Id == hostCollects.Booking.Id);
+        family.NumberOfGuests = 3;
+        family.NumberOfAdults = 2;
+        family.NumberOfChildren = 1;
+        await db.SaveChangesAsync();
         var portalCollects = await SeedAsync(db, swiss: true, source: BookingSource.Airbnb);
         var rig = RigWith(db, new RigOptions(Swiss: swiss, PlatformCollected: [BookingSource.Airbnb]));
         rig.Stripe
@@ -722,9 +727,23 @@ public class TouristTaxCollectionTests
                 Account, 1200, "chf", It.IsAny<Dictionary<string, string>>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PaymentIntent { Id = "pi_chf", ClientSecret = "pi_chf_secret", Amount = 1200, Currency = "chf", Status = "requires_payment_method" });
 
+        var missingAges = (await rig.Service.GetForGuestAsync(hostCollects.Token))!;
+        Assert.Equal((TouristTaxNotPayableReason.NotComputable, 0m, (decimal?)null), (missingAges.Reason, missingAges.Payable, missingAges.AmountDue));
+        await Assert.ThrowsAsync<DomainConflictException>(() => rig.Service.CreatePaymentIntentAsync(hostCollects.Token));
+
+        db.StayGuests.AddRange(new[] { 40, 35, 13 }.Select((age, position) => new StayGuest
+        {
+            OrgId = hostCollects.Booking.OrgId,
+            BookingId = hostCollects.Booking.Id,
+            Position = position,
+            DateOfBirth = CheckIn.AddYears(-age),
+        }));
+        await db.SaveChangesAsync();
+
         var page = (await rig.Service.GetForGuestAsync(hostCollects.Token))!;
-        Assert.Equal((12.00m, "CHF", 2), (page.Payable, page.Currency, page.Guests.Count));
-        Assert.All(page.Guests, line => Assert.Equal(6.00m, line.Amount));
+        Assert.Equal((12.00m, "CHF", 3), (page.Payable, page.Currency, page.Guests.Count));
+        Assert.All(page.Guests.Take(2), line => Assert.Equal(6.00m, line.Amount));
+        Assert.Equal(new TouristTaxGuestLine(2, 0, 0m, true), page.Guests[2]);
         var session = (await rig.Service.CreatePaymentIntentAsync(hostCollects.Token))!;
         Assert.Equal((12.00m, "CHF"), (session.Amount, session.Currency));
 
