@@ -32,13 +32,16 @@ public sealed partial class MessageHubService(
     ILogger<MessageHubService> logger,
     TimeProvider? timeProvider = null,
     IOtaReviewService? otaReviews = null,
-    IFeatureFlags? flags = null) : IMessageHubService
+    IFeatureFlags? flags = null,
+    WhatsAppChatService? whatsAppChat = null) : IMessageHubService
 {
     public const string ThreadNotFoundCode = "thread_not_found";
 
     public const string MessageNotFoundCode = "message_not_found";
 
     public const string AttachmentUnavailableCode = "attachment_unavailable";
+
+    private bool WhatsAppEnabled => flags?.IsEnabled(FeatureFlags.WhatsAppHub) == true;
 
     private const int DirectSource = (int)MessageThreadSource.Direct;
     private const int OtaSource = (int)MessageThreadSource.Ota;
@@ -61,7 +64,7 @@ public sealed partial class MessageHubService(
 
         var openFrom = RomeCalendar.TodayAt(new DateTimeOffset(now)).AddDays(-GuestMessageRules.ClosedAfterCheckOutDays);
         var reviewsOnly = filter.Kind == MessageHubThreadKind.Review;
-        var rows = Filtered(reviewsOnly ? ReviewRows(scope) : Rows(scope, openFrom), filter);
+        var rows = Filtered(reviewsOnly ? ReviewRows(scope) : Rows(scope, openFrom), filter, scope);
 
         var total = await rows.CountAsync(cancellationToken);
         if (total == 0)
@@ -97,9 +100,11 @@ public sealed partial class MessageHubService(
     {
         ArgumentNullException.ThrowIfNull(scope);
 
-        if (key.IsReview)
+        if (key.IsReview || (key.Source == MessageThreadSource.WhatsApp && !WhatsAppEnabled))
             throw ThreadNotFound();
 
+        if (key.Source == MessageThreadSource.WhatsApp)
+            return await whatsAppChat!.GetForHostAsync(scope, key, cancellationToken);
         if (key.Source == MessageThreadSource.Storefront)
             return await Storefront.GetForHostAsync(scope, key, cancellationToken);
 
@@ -115,9 +120,11 @@ public sealed partial class MessageHubService(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        if (key.IsReview)
+        if (key.IsReview || (key.Source == MessageThreadSource.WhatsApp && !WhatsAppEnabled))
             throw ThreadNotFound();
 
+        if (key.Source == MessageThreadSource.WhatsApp)
+            return await whatsAppChat!.MarkReadAsync(scope, key, cancellationToken);
         if (key.Source == MessageThreadSource.Storefront)
             return await Storefront.MarkReadAsync(scope, key, cancellationToken);
 
@@ -180,6 +187,18 @@ public sealed partial class MessageHubService(
             new MessageThreadKey(MessageThreadSource.Storefront, t.Id), null, t.UnreadCount)));
         if (!includeOta)
             return items;
+
+        if (WhatsAppEnabled)
+        {
+            var whatsApp = await WhatsAppChatService.InHostScope(db, scope).AsNoTracking()
+                .Where(t => t.UnreadCount > 0)
+                .OrderByDescending(t => t.LastMessageAt).ThenBy(t => t.Id)
+                .Take(GuestMessageRules.UnreadThreadsMax)
+                .Select(t => new { t.Id, t.UnreadCount })
+                .ToListAsync(cancellationToken);
+            items.AddRange(whatsApp.Select(t => new MessageHubUnreadThread(
+                new MessageThreadKey(MessageThreadSource.WhatsApp, t.Id), null, t.UnreadCount)));
+        }
 
         var ota = await db.OtaMessageThreads
             .AsNoTracking()
@@ -261,6 +280,7 @@ public sealed partial class MessageHubService(
                 NeedsReply = t.LastGuestMessageAt != null
                     && (t.LastHostMessageAt == null || t.LastHostMessageAt < t.LastGuestMessageAt)
                     && t.Booking.CheckOutDate >= openFrom,
+                BusinessNumber = null,
             });
 
         // The stay a conversation of a channel shows is the one at its own house: a conversation moved to another house by a new mapping must not carry
@@ -290,6 +310,7 @@ public sealed partial class MessageHubService(
                 LastMessageAt = x.Thread.LastMessageAt,
                 UnreadCount = x.Thread.UnreadCount,
                 NeedsReply = !x.Thread.IsArchived && x.Thread.LastMessageDirection == OtaMessageDirection.Inbound,
+                BusinessNumber = null,
             });
 
         var storefront = Storefront.InHostScope(scope).AsNoTracking()
@@ -311,12 +332,36 @@ public sealed partial class MessageHubService(
                 LastMessageAt = t.LastMessageAt,
                 UnreadCount = t.UnreadCount,
                 NeedsReply = t.NeedsReply,
+                BusinessNumber = null,
             });
 
-        return direct.Concat(ota).Concat(storefront);
+        var whatsApp = WhatsAppChatService.InHostScope(db, scope).AsNoTracking()
+            .Select(t => new HubRow
+            {
+                Source = (int)MessageThreadSource.WhatsApp,
+                KeyId = t.Id,
+                Channel = (int)MessageHubChannel.WhatsApp,
+                Kind = (int)MessageHubThreadKind.Request,
+                PropertyId = null,
+                PropertyName = null,
+                BookingId = null,
+                BookingCode = null,
+                GuestName = t.DisplayName,
+                CheckInDate = null,
+                CheckOutDate = null,
+                BookingStatus = null,
+                IsArchived = false,
+                LastMessageAt = t.LastMessageAt,
+                UnreadCount = t.UnreadCount,
+                NeedsReply = t.NeedsReply,
+                BusinessNumber = t.BusinessNumber,
+            });
+
+        var conversations = direct.Concat(ota).Concat(storefront);
+        return WhatsAppEnabled ? conversations.Concat(whatsApp) : conversations;
     }
 
-    private static IQueryable<HubRow> Filtered(IQueryable<HubRow> rows, MessageHubFilter filter)
+    private IQueryable<HubRow> Filtered(IQueryable<HubRow> rows, MessageHubFilter filter, HostScope scope)
     {
         if (filter.NeedsReply is { } needsReply)
             rows = rows.Where(r => r.NeedsReply == needsReply);
@@ -331,7 +376,12 @@ public sealed partial class MessageHubService(
         }
 
         if (filter.BookingId is { } bookingId)
-            rows = rows.Where(r => r.BookingId == bookingId);
+        {
+            var bookings = db.Bookings.Where(b => b.OrgId == scope.OrgId && b.Id == bookingId).InScope(scope);
+            rows = rows.Where(r => r.BookingId == bookingId || (r.Source == (int)MessageThreadSource.WhatsApp &&
+                db.WhatsAppThreadLinks.Any(l => l.OrgId == scope.OrgId && l.ThreadId == r.KeyId && l.BookingId == bookingId)
+                && bookings.Any()));
+        }
 
         if (filter.Unread is { } unread)
             rows = unread ? rows.Where(r => r.UnreadCount > 0) : rows.Where(r => r.UnreadCount == 0);
@@ -445,6 +495,22 @@ public sealed partial class MessageHubService(
             }
         }
 
+        var whatsAppIds = pageRows.Where(r => r.Source == (int)MessageThreadSource.WhatsApp).Select(r => r.KeyId).ToList();
+        if (whatsAppIds.Count > 0)
+        {
+            var latest = await db.WhatsAppThreads.AsNoTracking()
+                .Where(t => t.OrgId == orgId && whatsAppIds.Contains(t.Id))
+                .Select(t => t.Messages.Where(m => m.OrgId == orgId)
+                    .OrderByDescending(m => m.SentAt).ThenByDescending(m => m.Id).FirstOrDefault())
+                .ToListAsync(cancellationToken);
+            foreach (var message in latest.OfType<WhatsAppMessage>())
+            {
+                var key = new MessageThreadKey(MessageThreadSource.WhatsApp, message.ThreadId);
+                var origin = message.Direction == OtaMessageDirection.Inbound ? MessageOrigin.Guest : MessageOrigin.Person;
+                result[key] = new LastMessage(origin, GuestMessageRules.Preview(message.Text));
+            }
+        }
+
         return result;
     }
 
@@ -462,7 +528,7 @@ public sealed partial class MessageHubService(
             StateOf(r, now),
             r.PropertyId,
             r.PropertyName,
-            r.PropertyId is null,
+            r.PropertyId is null && source != MessageThreadSource.WhatsApp,
             r.BookingId,
             r.BookingCode is null ? null : BookingCodes.Format(r.BookingCode),
             string.IsNullOrEmpty(guestName) ? null : guestName,
@@ -473,12 +539,13 @@ public sealed partial class MessageHubService(
             last?.Preview,
             r.UnreadCount,
             r.NeedsReply,
-            rating);
+            rating,
+            r.BusinessNumber);
     }
 
     private static MessageHubThreadState StateOf(HubRow row, DateTime now)
     {
-        if ((MessageThreadSource)row.Source is MessageThreadSource.Storefront or MessageThreadSource.OtaReview or MessageThreadSource.Review)
+        if ((MessageThreadSource)row.Source is MessageThreadSource.Storefront or MessageThreadSource.WhatsApp or MessageThreadSource.OtaReview or MessageThreadSource.Review)
             return MessageHubThreadState.Open;
 
         if ((MessageThreadSource)row.Source == MessageThreadSource.Ota)
@@ -847,6 +914,7 @@ public sealed partial class MessageHubService(
 
         public Guid KeyId { get; set; }
 
+        public string? BusinessNumber { get; set; }
         public int Channel { get; set; }
 
         public int Kind { get; set; }

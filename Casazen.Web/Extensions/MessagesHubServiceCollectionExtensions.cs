@@ -1,4 +1,6 @@
 using Casazen.Core.Services;
+using Casazen.Core.Options;
+using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Services;
 
 namespace Casazen.Web.Extensions;
@@ -18,6 +20,28 @@ public static class MessagesHubServiceCollectionExtensions
 
         services.AddScoped<IMessageHubService, MessageHubService>();
         services.AddScoped<StorefrontChatService>();
+        services.AddOptions<WhatsAppHubOptions>().BindConfiguration("WhatsAppHub")
+            .Validate(o => System.Text.RegularExpressions.Regex.IsMatch(o.ApiVersion, @"^v[0-9]+\.[0-9]+$"))
+            .Validate(o => o.Numbers.Count == 0 || (o.Enabled
+                && o.Numbers.All(n => n.Key.Length is > 0 and <= 32 && n.Key.All(char.IsAsciiDigit)
+                    && n.Value.OrgId != Guid.Empty && !string.IsNullOrWhiteSpace(n.Value.DisplayNumber) && !string.IsNullOrWhiteSpace(n.Value.AccessToken))),
+                "Configure the WhatsApp hub app and a display number, organization and access token for each business number.")
+            .Validate<ICrmContactIndex>((o, index) => !o.Enabled || index.IsConfigured,
+                "Set Crm:ContactIndexKey before enabling the WhatsApp hub.")
+            .ValidateOnStart();
+        services.AddScoped<WhatsAppNumberDirectory>();
+        services.AddScoped<WhatsAppChatService>();
+        services.AddScoped<WhatsAppContextService>();
+        services.AddHttpClient<WhatsAppManagementClient>(ConfigureGraph)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
+        services.AddHttpClient<WhatsAppTextClient>(ConfigureGraph)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
+
+        static void ConfigureGraph(HttpClient client)
+        {
+            client.BaseAddress = new Uri("https://graph.facebook.com/");
+            client.Timeout = TimeSpan.FromSeconds(20);
+        }
 
         services.AddScoped<IMessageReplyService, MessageReplyService>();
 

@@ -246,6 +246,8 @@ public static class FeatureFlags
     /// </summary>
     public const string MessageAssistant = "MessageAssistant";
 
+    public const string WhatsAppHub = "WhatsAppHub";
+
     /// <summary>
     /// E14/F01/US01/T01 (NF-114, D9, D15): the invoices of the property manager to the owners, made by CasaZen from a version of the owner statement, <b>off by
     /// default</b> and turned on only in the test environment until the accountant confirms the ⚖ choices (R4, I10, I11). Off, every endpoint of
@@ -433,6 +435,7 @@ public static class FeatureFlags
         MessageTranslationAi,
         OctorateDocumentImport,
         MessageAssistant,
+        WhatsAppHub,
         OwnerInvoicing,
         AccountantPackage,
         TouristTaxOnlinePayment,

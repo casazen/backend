@@ -106,6 +106,7 @@ public enum MessageContactChannel
     Direct = 2,
 
     Email = 3,
+    WhatsApp = 4,
 }
 
 /// <summary>

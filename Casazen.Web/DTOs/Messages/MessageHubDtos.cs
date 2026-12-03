@@ -27,6 +27,7 @@ public sealed class MessageHubThreadDto
     public MessageHubThreadKind Kind { get; init; }
     public MessageHubThreadState State { get; init; }
     public Guid? PropertyId { get; init; }
+    public string? BusinessNumber { get; init; }
     public string? PropertyName { get; init; }
     public bool Unassigned { get; init; }
     public Guid? BookingId { get; init; }
@@ -50,6 +51,7 @@ public sealed class MessageHubThreadDto
         State = thread.State,
         PropertyId = thread.PropertyId,
         PropertyName = thread.PropertyName,
+        BusinessNumber = thread.BusinessNumber,
         Unassigned = thread.Unassigned,
         BookingId = thread.BookingId,
         BookingCode = thread.BookingCode,
@@ -230,6 +232,8 @@ public sealed class MessageThreadDto
     public MessageHubThreadKind Kind { get; init; }
     public MessageHubThreadState State { get; init; }
     public Guid? PropertyId { get; init; }
+    public string? ContactNumber { get; init; }
+    public string? BusinessNumber { get; init; }
     public string? PropertyName { get; init; }
     public bool Unassigned { get; init; }
     public string? GuestName { get; init; }
@@ -252,6 +256,8 @@ public sealed class MessageThreadDto
         State = thread.State,
         PropertyId = thread.PropertyId,
         PropertyName = thread.PropertyName,
+        BusinessNumber = thread.BusinessNumber,
+        ContactNumber = thread.ContactNumber,
         Unassigned = thread.Unassigned,
         GuestName = thread.GuestName,
         VisitorEmail = thread.VisitorEmail,

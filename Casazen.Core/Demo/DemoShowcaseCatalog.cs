@@ -112,6 +112,7 @@ public static class DemoShowcaseCatalog
         /// TEST: one with the guest of a direct stay waiting for an answer, one of Airbnb about a booking, and a request of Booking.com with no booking
         /// yet. They are rows of the hub only: nothing is read from, or sent to, a channel manager.
         /// </summary>
+        public const string WhatsAppConversation = "whatsapp-conversation";
         public const string MessageHub = "message-hub";
 
         /// <summary>
@@ -403,6 +404,7 @@ public static class DemoShowcaseCatalog
         Scenario.MarketplaceActivationDeclared,
         Scenario.TouristTaxPerGuest,
         Scenario.TouristTaxChannelCollected,
+        Scenario.WhatsAppConversation,
         Scenario.MessageHub,
         Scenario.Reviews,
         Scenario.MessageTemplates,
@@ -1842,6 +1844,9 @@ public static class DemoShowcaseCatalog
     [
         new("attivazione-dichiarata", "partner-di-prova", -3, Scenario.MarketplaceActivationDeclared),
     ];
+
+    public static readonly (string Scenario, string Contact, string Body) WhatsAppExample =
+        (Scenario.WhatsAppConversation, "Fornitore pulizie TEST", "TEST: la pulizia di domani è confermata.");
 
     /// <summary>
     /// The conversations of the hub of messages (E05/F02/US01/T01, NF-61, NF-64), written for the org at reset next to the stays they are about:

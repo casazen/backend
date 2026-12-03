@@ -113,6 +113,7 @@ public static class TestDataEntities
     /// and words that say TEST, no Octorate behind them. It points at the demo house and stay by id with a foreign key that lets go (SET NULL), so the
     /// reset deletes it by its marker before it deletes the houses, or it would stay behind as an unassigned conversation; its messages go with it.
     /// </summary>
+    public const string WhatsAppThread = "WhatsAppThread";
     public const string OtaMessageThread = "OtaMessageThread";
 
     public const string GuestThread = "GuestThread";

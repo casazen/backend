@@ -74,6 +74,7 @@ public class MessageHubNpgsqlTranslationTests
         table.Columns.Add("LastMessageAt", typeof(DateTime));
         table.Columns.Add("UnreadCount", typeof(int));
         table.Columns.Add("NeedsReply", typeof(bool));
+        table.Columns.Add("BusinessNumber", typeof(string));
         var at = new DateTime(2026, 10, 9, 8, 0, 0, DateTimeKind.Utc);
         table.Rows.Add(0, BookingId, 0, 1, PropertyId, "Trullo", BookingId, "7K3M9PQ2XV", "Anna Ross", at, at.AddDays(3), 2, false, at, 1, true);
         table.Rows.Add(1, Guid.NewGuid(), 1, 2, DBNull.Value, DBNull.Value, DBNull.Value, DBNull.Value, "Marta R.", DBNull.Value, DBNull.Value, DBNull.Value, false, at, 0, false);
@@ -86,17 +87,17 @@ public class MessageHubNpgsqlTranslationTests
     {
         var statements = new List<string>();
         await using var db = NpgsqlTranslationProbe.NewContext(statements, count: 2, rows: PageRowsOf);
-        var service = MessageHubTestKit.Service(db);
+        var service = MessageHubTestKit.Service(db, flags: new Casazen.Tests.Unit.Services.TestFeatureFlags(Casazen.Core.Features.FeatureFlags.WhatsAppHub));
 
         await NpgsqlTranslationProbe.AssertTranslatesAsync(() => service.ListAsync(ScopeOf(scope), Filters[filter], 1, 20));
 
         Assert.True(statements.Count >= 6, $"{filter}/{scope}: only {statements.Count} of the 6 statements were reached.");
 
         var page = Assert.Single(statements, IsThePage);
-        Assert.Equal(2, CountOf(page, "UNION ALL"));
+        Assert.Equal(3, CountOf(page, "UNION ALL"));
         Assert.Contains("ORDER BY", page, StringComparison.Ordinal);
         Assert.Contains("OFFSET", page, StringComparison.Ordinal);
-        Assert.Equal(2, CountOf(statements.First(), "UNION ALL"));
+        Assert.Equal(3, CountOf(statements.First(), "UNION ALL"));
         Assert.StartsWith("SELECT COUNT", statements.First().TrimStart(), StringComparison.OrdinalIgnoreCase);
 
         Assert.All(statements, sql => Assert.DoesNotContain("AttachmentUrl", sql, StringComparison.Ordinal));
@@ -110,10 +111,10 @@ public class MessageHubNpgsqlTranslationTests
     {
         var restricted = new List<string>();
         await using (var db = NpgsqlTranslationProbe.NewContext(restricted, count: 1))
-            await NpgsqlTranslationProbe.AssertTranslatesAsync(() => MessageHubTestKit.Service(db).ListAsync(ScopeOf("collaborator"), new MessageHubFilter(), 1, 20));
+            await NpgsqlTranslationProbe.AssertTranslatesAsync(() => MessageHubTestKit.Service(db, flags: new Casazen.Tests.Unit.Services.TestFeatureFlags(Casazen.Core.Features.FeatureFlags.WhatsAppHub)).ListAsync(ScopeOf("collaborator"), new MessageHubFilter(), 1, 20));
         var orgWide = new List<string>();
         await using (var db = NpgsqlTranslationProbe.NewContext(orgWide, count: 1))
-            await NpgsqlTranslationProbe.AssertTranslatesAsync(() => MessageHubTestKit.Service(db).ListAsync(ScopeOf("whole-org"), new MessageHubFilter(), 1, 20));
+            await NpgsqlTranslationProbe.AssertTranslatesAsync(() => MessageHubTestKit.Service(db, flags: new Casazen.Tests.Unit.Services.TestFeatureFlags(Casazen.Core.Features.FeatureFlags.WhatsAppHub)).ListAsync(ScopeOf("whole-org"), new MessageHubFilter(), 1, 20));
 
         var restrictedPage = Assert.Single(restricted, IsThePage);
         var orgWidePage = Assert.Single(orgWide, IsThePage);
@@ -121,7 +122,7 @@ public class MessageHubNpgsqlTranslationTests
         Assert.Equal(3, CountOf(restrictedPage, "PropertyMemberAccesses"));
         Assert.Equal(0, CountOf(orgWidePage, "PropertyMemberAccesses"));
         Assert.Equal(3, CountOf(restrictedPage, "\"OrgId\" = @"));
-        Assert.Equal(3, CountOf(orgWidePage, "\"OrgId\" = @"));
+        Assert.Equal(4, CountOf(orgWidePage, "\"OrgId\" = @"));
     }
 
     private static bool IsThePage(string sql) =>

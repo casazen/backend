@@ -145,6 +145,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.TouristTaxRemittances.Select(tt => tt.Scenario))
             .Concat(DemoShowcaseCatalog.MarketplacePartners.Select(partner => partner.Scenario))
             .Concat(DemoShowcaseCatalog.MarketplaceActivations.Select(activation => activation.Scenario))
+            .Append(DemoShowcaseCatalog.WhatsAppExample.Scenario)
             .Concat(DemoShowcaseCatalog.MessageThreads.Select(thread => thread.Scenario))
             .Concat(DemoShowcaseCatalog.Reviews.Select(review => review.Scenario))
             .Concat(DemoShowcaseCatalog.HostMessageTemplates.Select(template => template.Scenario))

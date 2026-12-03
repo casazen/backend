@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Extensions;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,7 +27,7 @@ public class MessagesHubRegistrationTests
     }
 
     [Fact]
-    public void AddMessagesHub_RegistersTheExpectedInboxAndStorefrontServices()
+    public void AddMessagesHub_RegistersTheExpectedInboxStorefrontAndWhatsAppServices()
     {
         var services = new ServiceCollection();
 
@@ -36,7 +37,8 @@ public class MessagesHubRegistrationTests
         Assert.Equal(typeof(MessageTemplateService), Assert.Single(services, d => d.ServiceType == typeof(IMessageTemplateService)).ImplementationType);
         Assert.Equal(typeof(MessageTranslationService), Assert.Single(services, d => d.ServiceType == typeof(IMessageTranslationService)).ImplementationType);
         Assert.All(
-            new[] { typeof(IMessageHubService), typeof(IMessageReplyService), typeof(IMessageTemplateService), typeof(IMessageTranslationService), typeof(StorefrontChatService) },
+            new[] { typeof(IMessageHubService), typeof(IMessageReplyService), typeof(IMessageTemplateService), typeof(IMessageTranslationService), typeof(StorefrontChatService),
+                typeof(WhatsAppChatService), typeof(WhatsAppContextService) },
             type => Assert.Equal(ServiceLifetime.Scoped, Assert.Single(services, d => d.ServiceType == type).Lifetime));
 
         Assert.Equal(
@@ -47,6 +49,11 @@ public class MessagesHubRegistrationTests
                 nameof(IMessageTranslationService),
                 nameof(IOtaAttachmentFetcher),
                 nameof(StorefrontChatService),
+                nameof(WhatsAppChatService),
+                nameof(WhatsAppContextService),
+                nameof(WhatsAppManagementClient),
+                nameof(WhatsAppNumberDirectory),
+                nameof(WhatsAppTextClient),
             ],
             services.Select(d => d.ServiceType).Where(t => t.Namespace?.StartsWith("Casazen.", StringComparison.Ordinal) == true).Select(t => t.Name).Order());
     }

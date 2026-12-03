@@ -421,6 +421,10 @@ public class AppDbContext(
     public DbSet<ReviewReport> ReviewReports { get; set; } = null!;
     public DbSet<ReviewInvite> ReviewInvites { get; set; } = null!;
 
+    public DbSet<WhatsAppNumberConnection> WhatsAppNumberConnections => Set<WhatsAppNumberConnection>();
+    public DbSet<WhatsAppThreadLink> WhatsAppThreadLinks => Set<WhatsAppThreadLink>();
+    public DbSet<WhatsAppThread> WhatsAppThreads => Set<WhatsAppThread>();
+    public DbSet<WhatsAppMessage> WhatsAppMessages => Set<WhatsAppMessage>();
     public DbSet<StorefrontChatThread> StorefrontChatThreads { get; set; } = null!;
     public DbSet<StorefrontChatMessage> StorefrontChatMessages { get; set; } = null!;
 
@@ -830,6 +834,7 @@ public class AppDbContext(
 
         // A retried send with the same key loses the race on UIX_GuestMessages_ThreadId_IdempotencyKey (23505) and reads the first message.
         modelBuilder.ApplyConfiguration(new GuestMessageConfiguration());
+        WhatsAppConfiguration.Configure(modelBuilder);
         StorefrontChatConfiguration.Configure(modelBuilder);
 
         // ─── The OTA conversations, copied from the channel manager (E05/F01/US01/T01, ADR-032) ───────────────

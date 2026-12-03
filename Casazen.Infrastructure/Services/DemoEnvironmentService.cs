@@ -139,6 +139,9 @@ public class DemoEnvironmentService(
         await RemoveShowcaseMarketplaceAsync(orgId, cancellationToken);
         await RemoveShowcaseTouristTaxRulesAsync(orgId, cancellationToken);
         await RemoveShowcaseReviewsAsync(orgId, cancellationToken);
+        var whatsAppMarkers = Markers().Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase && m.EntityType == TestDataEntities.WhatsAppThread);
+        await db.WhatsAppThreads.IgnoreQueryFilters([Tenant]).Where(t => t.OrgId == orgId && whatsAppMarkers.Any(m => m.EntityId == t.Id)).ExecuteDeleteAsync(cancellationToken);
+        await whatsAppMarkers.ExecuteDeleteAsync(cancellationToken);
         await RemoveShowcaseMessageThreadsAsync(orgId, cancellationToken);
         await RemoveShowcaseMessageTemplatesAsync(orgId, cancellationToken);
         await RemoveShowcaseCrmAsync(orgId, cancellationToken);
@@ -156,6 +159,9 @@ public class DemoEnvironmentService(
         }
 
         await SeedCrmProfilesAsync(orgId, cancellationToken);
+
+        if (featureFlags.IsEnabled(FeatureFlags.WhatsAppHub))
+            await SeedWhatsAppExampleAsync(orgId, cancellationToken);
 
         foreach (var thread in DemoShowcaseCatalog.MessageThreads)
             await CreateMessageThreadAsync(orgId, ownerId, thread, cancellationToken);
@@ -937,6 +943,38 @@ public class DemoEnvironmentService(
         db.PropertyWelcomeLinks.Add(link);
         await db.SaveChangesAsync(cancellationToken);
         await MarkAsync(orgId, TestDataEntities.WelcomeLink, link.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+    }
+
+    private async Task SeedWhatsAppExampleAsync(Guid orgId, CancellationToken ct)
+    {
+        var example = DemoShowcaseCatalog.WhatsAppExample;
+        var now = UtcNow();
+        var thread = new WhatsAppThread
+        {
+            Id = Guid.NewGuid(),
+            OrgId = orgId,
+            PhoneNumberId = "showcase-test",
+            BusinessNumber = "+1 202 555 0100",
+            ContactHash = "showcase-test",
+            Recipient = "12025550101",
+            DisplayName = example.Contact,
+            LastMessageAt = now,
+            LastInboundAt = now,
+            UnreadCount = 1,
+            NeedsReply = true,
+        };
+        thread.Messages.Add(new WhatsAppMessage
+        {
+            Id = Guid.NewGuid(),
+            ThreadId = thread.Id,
+            OrgId = orgId,
+            Text = example.Body,
+            SentAt = now,
+            Direction = OtaMessageDirection.Inbound,
+            IdempotencyKey = example.Scenario,
+        });
+        db.WhatsAppThreads.Add(thread);
+        await MarkAsync(orgId, TestDataEntities.WhatsAppThread, thread.Id, TestDataOrigins.Showcase, example.Scenario, ct);
     }
 
     internal async Task RemoveShowcaseMessageThreadsAsync(Guid orgId, CancellationToken cancellationToken)

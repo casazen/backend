@@ -59,7 +59,8 @@ public sealed class MessageReplyService(
     IMemoryCache cache,
     ILogger<MessageReplyService> logger,
     TimeProvider? timeProvider = null,
-    IEnumerable<IThreadReplyObserver>? replyObservers = null) : IMessageReplyService
+    IEnumerable<IThreadReplyObserver>? replyObservers = null,
+    WhatsAppChatService? whatsAppChat = null) : IMessageReplyService
 {
     public const string MappingNotConfirmedCode = "mapping_not_confirmed";
 
@@ -92,8 +93,14 @@ public sealed class MessageReplyService(
         ArgumentNullException.ThrowIfNull(scope);
         CheckAuthor(origin, ruleCode);
 
-        if (key.IsReview)
+        if (key.IsReview || (key.Source == MessageThreadSource.WhatsApp && !featureFlags.IsEnabled(FeatureFlags.WhatsAppHub)))
             throw ThreadNotFound();
+        if (key.Source == MessageThreadSource.WhatsApp)
+        {
+            if (origin != MessageOrigin.Person)
+                throw ThreadNotFound();
+            return await whatsAppChat!.ReplyAsync(scope, key, idempotencyKey, text, ct);
+        }
 
         if (key.Source == MessageThreadSource.Storefront)
         {
