@@ -1,6 +1,7 @@
 using Casazen.Core.Features;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Jobs;
+using Casazen.Infrastructure.Octorate;
 using Hangfire;
 
 namespace Casazen.Web.BackgroundJobs;
@@ -45,8 +46,15 @@ public static partial class RecurringJobsRegistration
             recurringJobManager.RemoveIfExists(ListingChannelHealthJob.RecurringJobId);
             recurringJobManager.RemoveIfExists(ListingOutsideChangeJob.RecurringJobId);
             recurringJobManager.RemoveIfExists(CalendarChangeProcessJob.RecurringJobId);
+            recurringJobManager.RemoveIfExists(OctoratePreparationService.VerificationJobId);
             return;
         }
+
+        recurringJobManager.AddOrUpdate<OctoratePreparationService>(
+            OctoratePreparationService.VerificationJobId,
+            service => service.VerifyPendingAsync(CancellationToken.None),
+            OctoratePreparationService.VerificationCron,
+            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 
         recurringJobManager.AddOrUpdate<OctorateCheckInRetryJob>(
             OctorateCheckInRetryJob.RecurringJobId,

@@ -2,6 +2,7 @@ using Casazen.Core.Options;
 using Casazen.Infrastructure.Octorate;
 using Microsoft.Extensions.Options;
 using Casazen.Core.Authorization;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
@@ -35,7 +36,8 @@ public sealed class OctorateController(
     IHostScopeResolver hostScopeResolver,
     IAuthorizationService? authorization = null,
     IOptions<OctorateOptions>? options = null,
-    OctorateMasterBoundary? masterBoundary = null) : ControllerBase
+    OctorateMasterBoundary? masterBoundary = null,
+    OctoratePreparationService? preparations = null) : ControllerBase
 {
     /// <summary>Where the org's connection stands, with the quota Octorate reports while it is connected.</summary>
     /// <response code="200">The connection (Disconnected when the org never connected).</response>
@@ -49,7 +51,18 @@ public sealed class OctorateController(
             return NoOrg();
 
         Response.Headers.CacheControl = "private, no-store";
-        return Ok(OctorateConnectionResponse.From(await connectService.GetStatusAsync(orgId, cancellationToken)));
+        var response = OctorateConnectionResponse.From(await connectService.GetStatusAsync(orgId, cancellationToken));
+        if (preparations is null || await hostScopeResolver.ResolveHostScopeAsync(User, orgId, cancellationToken) is not { } scope)
+            return Ok(response);
+
+        return Ok(response with
+        {
+            StaffPreparation = await preparations.ForHostAsync(scope, cancellationToken),
+            AwaitingStaffAssignment = response.Status != OctorateConnectionStatus.Connected
+                && masterBoundary is not null && await masterBoundary.IsAwaitingAssignmentAsync(orgId, cancellationToken),
+            StaffConnectionUnavailable = response.Status != OctorateConnectionStatus.Connected
+                && masterBoundary is not null && await masterBoundary.IsManagedAsync(orgId, cancellationToken),
+        });
     }
 
     /// <summary>The address of the Octorate consent page, with a new single-use state bound to the org, the caller and the callback.</summary>
@@ -61,7 +74,7 @@ public sealed class OctorateController(
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<OctorateConnectStartResponse>> Start(CancellationToken cancellationToken)
     {
-        var (orgId, userId, refusal) = await OrgWideCallerAsync(cancellationToken);
+        var (orgId, userId, refusal) = await OrgWideCallerAsync(cancellationToken, connecting: true);
         if (refusal is not null)
             return refusal;
 
@@ -86,7 +99,7 @@ public sealed class OctorateController(
         [FromBody] OctorateConnectCompleteRequest request,
         CancellationToken cancellationToken)
     {
-        var (orgId, userId, refusal) = await OrgWideCallerAsync(cancellationToken);
+        var (orgId, userId, refusal) = await OrgWideCallerAsync(cancellationToken, connecting: true);
         if (refusal is not null)
             return refusal;
 
@@ -113,7 +126,8 @@ public sealed class OctorateController(
     }
 
     /// <summary>The caller's org and id when it reaches the whole org; otherwise the 403 to answer.</summary>
-    private async Task<(Guid OrgId, string UserId, ObjectResult? Refusal)> OrgWideCallerAsync(CancellationToken cancellationToken)
+    private async Task<(Guid OrgId, string UserId, ObjectResult? Refusal)> OrgWideCallerAsync(
+        CancellationToken cancellationToken, bool connecting = false)
     {
         if (User.GetUserId() is not { Length: > 0 } userId
             || await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken) is not { } orgId)
@@ -123,7 +137,8 @@ public sealed class OctorateController(
 
         if ((options?.Value.MasterOrganizationId == orgId
              && (authorization is null || !(await authorization.AuthorizeAsync(User, null, CasazenPolicies.AdminOnly)).Succeeded))
-            || (masterBoundary is not null && await masterBoundary.IsManagedAsync(orgId, cancellationToken)))
+            || (masterBoundary is not null && (await masterBoundary.IsManagedAsync(orgId, cancellationToken)
+                || (connecting && await masterBoundary.IsAwaitingAssignmentAsync(orgId, cancellationToken)))))
         {
             return (Guid.Empty, string.Empty, this.ApiProblem(
                 StatusCodes.Status403Forbidden, "octorate_managed_by_staff", "OctoratePreparationUnavailable"));

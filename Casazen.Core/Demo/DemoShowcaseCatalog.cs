@@ -165,6 +165,8 @@ public static class DemoShowcaseCatalog
         /// </summary>
         public const string OnboardingActivation = "onboarding-activation";
 
+        public const string OctoratePreparation = "octorate-preparation";
+
         public const string CalendarDayRules = "calendar-day-rules";
 
         /// <summary>
@@ -415,6 +417,7 @@ public static class DemoShowcaseCatalog
         Scenario.CrmWelcomeLink,
         Scenario.BookingOtaAmounts,
         Scenario.OnboardingActivation,
+        Scenario.OctoratePreparation,
         Scenario.CalendarDayRules,
         Scenario.ComplianceTrafficLight,
         Scenario.DocumentArchive,
@@ -2048,7 +2051,22 @@ public static class DemoShowcaseCatalog
             RemindInDays: 3,
             Scenario: Scenario.OnboardingActivation),
     ];
+
+    public static IReadOnlyList<DemoOctoratePreparationTemplate> OctoratePreparationExamples { get; } =
+    [
+        new("TEST-ACC-1", null, OctoratePreparationStatus.WaitingForLicense, null, Scenario.OctoratePreparation),
+        new("TEST-ACC-2", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, null, Scenario.OctoratePreparation),
+        new("TEST-ACC-3", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, "octorate_preparation_license_pending", Scenario.OctoratePreparation),
+        new("TEST-ACC-4", "TEST-TICKET-01", OctoratePreparationStatus.Ready, null, Scenario.OctoratePreparation),
+    ];
 }
+
+public sealed record DemoOctoratePreparationTemplate(
+    string AccommodationId,
+    string? SupplierReference,
+    OctoratePreparationStatus Status,
+    string? ErrorCode,
+    string Scenario);
 
 public sealed record DemoOnboardingActivationTemplate(
     string Key,

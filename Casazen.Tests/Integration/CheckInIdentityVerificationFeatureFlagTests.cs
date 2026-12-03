@@ -45,12 +45,17 @@ public class CheckInIdentityVerificationFeatureFlagTests(CasazenWebApplicationFa
     [Fact]
     public async Task ImageEndpoints_FlagOn_AreReached()
     {
+        var (token, _, _) = await SeedSessionAsync();
         await using var enabled = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
-            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:CheckInIdentityVerification"] = "true" })));
+            config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Features:CheckInIdentityVerification"] = "true",
+                ["Features:CheckInIdentitySelfHosted"] = "false",
+            })));
         using var client = enabled.CreateClient();
 
-        var document = await client.PostAsync($"/api/public/checkin/{Guid.NewGuid():N}/document", FormWithoutImage());
-        var selfie = await client.PostAsync($"/api/public/checkin/{Guid.NewGuid():N}/selfie", FormWithoutImage());
+        var document = await client.PostAsync($"/api/public/checkin/{token}/document", FormWithoutImage());
+        var selfie = await client.PostAsync($"/api/public/checkin/{token}/selfie", FormWithoutImage());
 
         Assert.Equal(HttpStatusCode.BadRequest, document.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, selfie.StatusCode);

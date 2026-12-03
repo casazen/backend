@@ -1,3 +1,4 @@
+using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -16,6 +17,7 @@ public sealed record PreparationCandidates(IReadOnlyList<PreparationCandidate> I
 public sealed record PreparationRow(Guid Id, Guid BatchId, Guid OrgId, Guid PropertyId, string PropertyName,
     string Status, string? AccommodationId, string? SupplierReference, string? ErrorCode, DateTime UpdatedAt);
 public sealed record PreparationBatch(Guid Id, IReadOnlyList<PreparationRow> Rows);
+public sealed record HostPreparationRow(Guid PropertyId, string PropertyName, OctoratePreparationStatus Status);
 
 public sealed class OctoratePreparationService(
     AppDbContext db,
@@ -26,6 +28,8 @@ public sealed class OctoratePreparationService(
     IHostEnvironment host,
     TimeProvider clock)
 {
+    public const string VerificationJobId = "octorate-preparation-verify";
+    public const string VerificationCron = "*/15 * * * *";
     private const string Tenant = AppDbContext.TenantQueryFilter;
     private const string LegacyCreationPreconditionFailed = "octorate_network_unknown";
     private const string CreationPreconditionFailed = "octorate_preparation_create_precondition_failed";
@@ -140,6 +144,18 @@ public sealed class OctoratePreparationService(
         return new PreparationBatch(batchId, await DisplayAsync(rows, ct));
     }
 
+    public async Task<IReadOnlyList<HostPreparationRow>> ForHostAsync(HostScope hostScope, CancellationToken ct)
+    {
+        var properties = db.Properties.AsNoTracking().Where(p => p.OrgId == hostScope.OrgId && p.IsActive).InScope(hostScope);
+        return await (
+            from row in db.OctoratePreparations.AsNoTracking()
+            join property in properties on row.PropertyId equals property.Id
+            where row.OrgId == hostScope.OrgId && row.Environment == _environment
+            orderby property.Name, property.Id
+            select new HostPreparationRow(property.Id, property.Name, row.Status))
+            .ToListAsync(ct);
+    }
+
     private async Task<IReadOnlyList<PreparationRow>> DisplayAsync(List<OctoratePreparation> rows, CancellationToken ct)
     {
         var ids = rows.Select(r => r.PropertyId).ToArray();
@@ -187,11 +203,40 @@ public sealed class OctoratePreparationService(
         await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, null, ct);
     }
 
-    public async Task RunAsync(Guid batchId, string staffUserId, CancellationToken ct)
+    public Task RunAsync(Guid batchId, string staffUserId, CancellationToken ct) =>
+        RunBatchAsync(batchId, staffUserId, null, ct);
+
+    public async Task VerifyPendingAsync(CancellationToken ct)
     {
-        await using var operation = await LockAsync(batchId, ct);
-        var rows = await Rows.Where(r => r.BatchId == batchId && r.Status != OctoratePreparationStatus.Ready)
-            .OrderBy(r => r.PropertyId).ToListAsync(ct);
+        if (options.Value.MasterOrganizationId is null || string.IsNullOrWhiteSpace(options.Value.BillingNetworkName))
+            return;
+
+        var cutoff = Now.AddMinutes(-15);
+        var due = await AwaitingVerification(cutoff).AsNoTracking()
+            .OrderBy(row => row.UpdatedAt).ThenBy(row => row.Id).Take(25)
+            .Select(row => new { row.Id, row.BatchId }).ToListAsync(ct);
+
+        foreach (var batch in due.GroupBy(row => row.BatchId))
+            await RunBatchAsync(batch.Key, null, batch.Select(row => row.Id).ToArray(), ct, cutoff);
+    }
+
+    private IQueryable<OctoratePreparation> AwaitingVerification(DateTime cutoff) =>
+        Rows.Where(row => row.Status == OctoratePreparationStatus.WaitingForLicense
+            && row.AccommodationId != null && row.UpdatedAt <= cutoff);
+
+    private async Task RunBatchAsync(Guid batchId, string? staffUserId, Guid[]? pendingIds, CancellationToken ct,
+        DateTime cutoff = default)
+    {
+        await using var operation = pendingIds is null
+            ? await LockAsync(batchId, ct)
+            : await TryLockAsync(batchId, ct);
+        if (operation is null)
+            return;
+
+        var candidates = pendingIds is null
+            ? Rows.Where(row => row.Status != OctoratePreparationStatus.Ready)
+            : AwaitingVerification(cutoff).Where(row => pendingIds.Contains(row.Id));
+        var rows = await candidates.Where(row => row.BatchId == batchId).OrderBy(row => row.PropertyId).ToListAsync(ct);
         if (rows.Count == 0)
             return;
 
@@ -206,7 +251,7 @@ public sealed class OctoratePreparationService(
                     await UpdateAsync(row, OctoratePreparationStatus.Queued, null, ct);
 
                 var property = await ReadPropertyAsync(row, ct);
-                if (row.AccommodationId is null && (row.Status == OctoratePreparationStatus.Queued ||
+                if (staffUserId is not null && row.AccommodationId is null && (row.Status == OctoratePreparationStatus.Queued ||
                     (row.Status == OctoratePreparationStatus.NeedsReview && row.ErrorCode == "octorate_preparation_invalid_data") ||
                     (row.Status == OctoratePreparationStatus.ReconcileCreation && row.ErrorCode == LegacyCreationPreconditionFailed)))
                 {
@@ -240,7 +285,7 @@ public sealed class OctoratePreparationService(
                     }
                 }
 
-                if (row.AccommodationId is not null && row.SupplierReference is not null)
+                if (row.AccommodationId is not null)
                     await VerifyAsync(row, property, masterId, billingNetwork, ct);
                 else if (row.ErrorCode is EnvironmentCheckFailed or MasterCheckFailed)
                     await UpdateAsync(row, row.Status, null, ct);
@@ -325,6 +370,11 @@ public sealed class OctoratePreparationService(
                 rooms = await client.GetRoomsAsync(acc, ct);
             }
         }
+        if (rooms.Length == 0 && row.ProductCreationRequestedAt > Now.AddHours(-1))
+        {
+            await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, "octorate_preparation_product_pending", ct);
+            return;
+        }
         var matchingRooms = rooms.Where(r => string.Equals(r.Name, property.Name, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
         var product = rooms.Length == 1 ? rooms[0].Id : matchingRooms.Length == 1 ? matchingRooms[0].Id : null;
         if (product is null)
@@ -400,8 +450,10 @@ public sealed class OctoratePreparationService(
             ? (id, network) : throw Invalid("octorate_preparation_not_configured");
 
     private async Task<IAsyncDisposable> LockAsync(Guid batchId, CancellationToken ct) =>
-        await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(db, PostgresAdvisoryLocks.Scope.PropertyPreparation, batchId.ToString("N"), ct)
-        ?? throw Invalid("octorate_preparation_busy");
+        await TryLockAsync(batchId, ct) ?? throw Invalid("octorate_preparation_busy");
+
+    private Task<IAsyncDisposable?> TryLockAsync(Guid batchId, CancellationToken ct) =>
+        PostgresAdvisoryLocks.TryAcquireSessionLockAsync(db, PostgresAdvisoryLocks.Scope.PropertyPreparation, batchId.ToString("N"), ct);
 
     private static bool NameAndAddressMatch(Property p, OctorateProperty external) =>
         string.Equals(p.Name.Trim(), external.Name?.Trim(), StringComparison.OrdinalIgnoreCase)

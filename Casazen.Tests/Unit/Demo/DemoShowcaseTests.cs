@@ -153,6 +153,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.TouristTaxChannelRules.Select(rule => rule.Scenario))
             .Concat(DemoShowcaseCatalog.WelcomeLinks.Select(link => link.Scenario))
             .Concat(DemoShowcaseCatalog.OnboardingActivations.Select(activation => activation.Scenario))
+            .Concat(DemoShowcaseCatalog.OctoratePreparationExamples.Select(preparation => preparation.Scenario))
             .Concat(DemoShowcaseCatalog.LeaseMaintenanceExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.RentLedgerComponentExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.CondominiumCoreExamples.Select(example => example.Scenario))
