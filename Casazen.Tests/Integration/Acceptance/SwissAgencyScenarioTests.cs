@@ -13,6 +13,7 @@ using Casazen.Tests.Integration.Postgres;
 using Casazen.Tests.Unit;
 using Casazen.Web.DTOs.OwnerPortal;
 using Casazen.Web.Resources;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 using DocumentKind = Casazen.Core.Entities.Enums.FiscalDocumentKind;
 using World = Casazen.Tests.Integration.Acceptance.AcceptanceScenarioBuilder;
@@ -274,16 +275,28 @@ public class SwissAgencyScenarioTests
     private static async Task RegisterTwoAdultsAsync(World world, Guid booking)
     {
         await using var scope = world.Scope();
-        scope.Db.StayGuests.AddRange(new[] { 1980, 1985 }.Select((year, position) => new StayGuest
+        var roster = await scope.Db.StayGuests
+            .Where(guest => guest.OrgId == world.OrgId && guest.BookingId == booking)
+            .ToDictionaryAsync(guest => guest.Position);
+        for (var position = 0; position < 2; position++)
         {
-            OrgId = world.OrgId,
-            BookingId = booking,
-            Position = position,
-            DateOfBirth = new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-            FirstName = "TEST",
-            LastName = "Ospite",
-        }));
+            if (!roster.TryGetValue(position, out var guest))
+            {
+                guest = new StayGuest
+                {
+                    OrgId = world.OrgId,
+                    BookingId = booking,
+                    Position = position,
+                    FirstName = "TEST",
+                    LastName = "Ospite",
+                };
+                scope.Db.StayGuests.Add(guest);
+            }
+            guest.DateOfBirth = new DateTime(1980 + position * 5, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        }
         await scope.Db.SaveChangesAsync();
+        Assert.Equal(2, await scope.Db.StayGuests.CountAsync(
+            guest => guest.OrgId == world.OrgId && guest.BookingId == booking && guest.DateOfBirth != null));
     }
 
     private static async Task RunTheMainPathAsync(World world)
