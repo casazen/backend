@@ -81,6 +81,66 @@ public class OctorateTokenRefreshTests
         }
     }
 
+    [Fact]
+    public async Task ManagedConsentSwitchesOnlyTheAgencyAndNeverFallsBackAfterRefusal()
+    {
+        var master = Guid.NewGuid();
+        await using var rig = await Rig.CreateAsync(master);
+        var agency = await rig.Db.OctorateConnections.SingleAsync();
+        agency.UsesMasterAccount = true;
+        rig.Db.OctorateConnections.Add(new OctorateConnection
+        {
+            OrgId = master,
+            Environment = OctorateEnvironment.Test,
+            Status = OctorateConnectionStatus.Connected,
+            EncryptedAccessToken = "previous-network-access",
+            EncryptedRefreshToken = "network-refresh",
+            TokenExpiresAt = new DateTime(2026, 11, 8, 0, 0, 0, DateTimeKind.Utc),
+        });
+        await rig.Db.SaveChangesAsync();
+        Assert.Equal("previous-network-access", await rig.Tokens.GetAccessTokenAsync(OrgA, default));
+
+        // A new code exchange may return only an access token. Discard even the previous agency's refresh token.
+        await rig.Tokens.SaveManagedConsentAsync(OrgA, new("agency-access", null, null), default);
+        Assert.Equal("agency-access", await rig.Tokens.GetAccessTokenAsync(OrgA, default));
+        Assert.True((await rig.ConnectionAsync()).HasManagedConsent);
+        Assert.Null((await rig.ConnectionAsync()).EncryptedRefreshToken);
+        await Assert.ThrowsAsync<OctorateAuthException>(() => rig.Tokens.SaveTokensAsync(OrgA, new("host-access", null, null), default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => rig.Tokens.SaveManagedConsentAsync(master, new("bad", null, null), default));
+
+        await Assert.ThrowsAsync<OctorateAuthException>(() => rig.Tokens.RefreshRejectedTokenAsync(OrgA, "agency-access", default));
+        await Assert.ThrowsAsync<OctorateAuthException>(() => rig.Tokens.GetAccessTokenAsync(OrgA, default));
+        Assert.True((await rig.ConnectionAsync()).HasManagedConsent);
+        Assert.Equal(OctorateConnectionStatus.Disconnected, (await rig.ConnectionAsync()).Status);
+        var parent = await rig.Db.OctorateConnections.IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.OrgId == master);
+        Assert.Equal("previous-network-access", parent.EncryptedAccessToken);
+        Assert.Equal("network-refresh", parent.EncryptedRefreshToken);
+        Assert.Equal(0, rig.Octorate.Calls);
+
+        await rig.Tokens.SaveManagedConsentAsync(OrgA, new("second-agency-access", "second-agency-refresh", null), default);
+        Assert.Equal("second-agency-access", await rig.Tokens.GetAccessTokenAsync(OrgA, default));
+        rig.Octorate.Answer(HttpStatusCode.OK, """{"access_token":"renewed","expires_in":3600}""");
+        Assert.Equal("renewed", await rig.Tokens.RefreshRejectedTokenAsync(OrgA, "second-agency-access", default));
+        Assert.Contains("refresh_token=second-agency-refresh", rig.Octorate.LastForm, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FirstManagedConsentCreatesALocalConnectionAndCannotReplaceIndependentCredentials()
+    {
+        await using var rig = await Rig.CreateAsync(Guid.NewGuid());
+        await Assert.ThrowsAsync<OctorateAuthException>(() => rig.Tokens.SaveManagedConsentAsync(OrgA, new("first-agency", null, null), default));
+        Assert.False((await rig.ConnectionAsync()).HasManagedConsent);
+        Assert.Equal(RefreshToken, (await rig.ConnectionAsync()).EncryptedRefreshToken);
+
+        rig.Db.OctorateConnections.Remove(await rig.Db.OctorateConnections.SingleAsync());
+        await rig.Db.SaveChangesAsync();
+        await rig.Tokens.SaveManagedConsentAsync(OrgA, new("first-agency", null, null), default);
+        var fresh = await rig.ConnectionAsync();
+        Assert.True(fresh.UsesMasterAccount);
+        Assert.True(fresh.HasManagedConsent);
+        Assert.Equal("first-agency", await rig.Tokens.GetAccessTokenAsync(OrgA, default));
+    }
+
     private sealed class Rig : IAsyncDisposable
     {
         private Rig(AppDbContext db, RefreshEndpoint octorate, OctorateTokenService tokens)
@@ -96,7 +156,7 @@ public class OctorateTokenRefreshTests
 
         public OctorateTokenService Tokens { get; }
 
-        public static async Task<Rig> CreateAsync()
+        public static async Task<Rig> CreateAsync(Guid? master = null)
         {
             var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 6, 9, 0, 0, TimeSpan.Zero));
             var tenant = new RequestTenant(OrgA);
@@ -105,6 +165,7 @@ public class OctorateTokenRefreshTests
             var configuration = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
+                    ["Octorate:MasterOrganizationId"] = master?.ToString(),
                     ["Octorate:ApiBaseUrl"] = "https://api.octorate.test/connect",
                     ["Octorate:ClientId"] = "casazen-test-client",
                     ["Octorate:ClientSecret"] = "casazen-test-secret-" + Guid.NewGuid().ToString("N"),

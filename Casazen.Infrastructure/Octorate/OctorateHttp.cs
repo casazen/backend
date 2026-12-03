@@ -82,6 +82,11 @@ public static class OctorateHttp
         }
     }
 
+    internal static string? SafeErrorType(string? type, params string?[] secrets) =>
+        type is { Length: > 0 and <= 64 } && char.IsAsciiLetter(type[0])
+        && type.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')
+        && !secrets.Any(secret => !string.IsNullOrWhiteSpace(secret) && type.Contains(secret.Trim(), StringComparison.Ordinal)) ? type : null;
+
     public static OctorateTokenResponse ReadTokens(string body, DateTime nowUtc, int? octorateStatusCode)
     {
         try

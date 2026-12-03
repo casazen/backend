@@ -212,6 +212,7 @@ public class OtaReviewClientTests
             throw new InvalidOperationException("No token is refused in these tests.");
 
         public Task SaveTokensAsync(Guid orgId, OctorateTokenResponse tokens, CancellationToken ct) => Task.CompletedTask;
+        public Task SaveManagedConsentAsync(Guid orgId, OctorateTokenResponse tokens, CancellationToken ct) => throw new NotSupportedException();
 
         public Task DisconnectAsync(Guid orgId, CancellationToken ct) => Task.CompletedTask;
 

@@ -9134,4 +9134,6 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="CheckInPresenceProcessingFailed" xml:space="preserve"><value>The presence check could not be processed. Try again shortly: you can always ask a person for help.</value></data>
   <!-- E73/F01/US02/T02 (NF-195): the evidence of the reviewer of an identity verification. One title for every case, so it never says whether an evidence exists. -->
   <data name="IdentityEvidenceNotFound" xml:space="preserve"><value>Verification evidence not found or no longer available.</value></data>
+  <data name="OctorateManagedConsentUnavailable" xml:space="preserve"><value>Octorate consent is unavailable for this agency. Refresh preparation and check which properties need authorization.</value></data>
+  <data name="OctorateManagedConsentRefused" xml:space="preserve"><value>Octorate refused verification with the new authorization. Check which properties the user who granted consent can access.</value></data>
 </root>

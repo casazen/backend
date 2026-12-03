@@ -7,6 +7,7 @@ using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -15,9 +16,9 @@ namespace Casazen.Infrastructure.Octorate;
 public sealed record PreparationSelection(Guid OrgId, Guid PropertyId);
 public sealed record PreparationCandidate(Guid OrgId, Guid PropertyId, string OrganizationName, string PropertyName, IReadOnlyList<string> MissingFields);
 public sealed record PreparationCandidates(IReadOnlyList<PreparationCandidate> Items, bool HasMore);
-public sealed record PreparationRow(Guid Id, Guid BatchId, Guid OrgId, Guid PropertyId, string PropertyName,
+public sealed record PreparationRow(Guid Id, Guid BatchId, Guid OrgId, Guid PropertyId, string PropertyName, string? OrganizationName,
     string Status, string? AccommodationId, string? SupplierReference, string? ErrorCode, DateTime UpdatedAt,
-    DateTime? LastCheckedAt, OctoratePreparationOperation? LastFailedOperation, int? LastUpstreamStatusCode);
+    DateTime? LastCheckedAt, OctoratePreparationOperation? LastFailedOperation, int? LastUpstreamStatusCode, bool CanAuthorizeManagedConsent);
 public sealed record PreparationBatch(Guid Id, IReadOnlyList<PreparationRow> Rows);
 public sealed record HostPreparationRow(Guid PropertyId, string PropertyName, OctoratePreparationStatus Status,
     string? Reason, DateTime? LastCheckedAt, DateTime UpdatedAt);
@@ -29,7 +30,8 @@ public sealed partial class OctoratePreparationService(
     OctoratePropertyCreator creator,
     IOptions<OctorateOptions> options,
     IHostEnvironment host,
-    TimeProvider clock)
+    TimeProvider clock,
+    IServiceScopeFactory? staffScopes = null)
 {
     public const string VerificationJobId = "octorate-preparation-verify";
     public const string VerificationCron = "*/15 * * * *";
@@ -188,12 +190,31 @@ public sealed partial class OctoratePreparationService(
 
     private async Task<IReadOnlyList<PreparationRow>> DisplayAsync(List<OctoratePreparation> rows, CancellationToken ct)
     {
-        var ids = rows.Select(r => r.PropertyId).ToArray();
-        var names = await db.Properties.IgnoreQueryFilters([Tenant]).AsNoTracking()
-            .Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
-        return rows.Select(r => new PreparationRow(r.Id, r.BatchId, r.OrgId, r.PropertyId,
-            names.GetValueOrDefault(r.PropertyId, string.Empty), r.Status.ToString(), r.AccommodationId,
-            r.SupplierReference, r.ErrorCode, r.UpdatedAt, r.LastCheckedAt, r.LastFailedOperation, r.LastUpstreamStatusCode)).ToArray();
+        var ids = rows.Select(r => r.Id).ToArray();
+        var masterId = options.Value.MasterOrganizationId.GetValueOrDefault();
+        var connections = db.OctorateConnections.IgnoreQueryFilters([Tenant]).Where(c => c.Environment == _environment);
+        var details = await (
+            from row in Rows.AsNoTracking()
+            where ids.Contains(row.Id)
+            join p in db.Properties.IgnoreQueryFilters([Tenant]) on new { row.OrgId, row.PropertyId } equals new { p.OrgId, PropertyId = p.Id }
+            select new
+            {
+                row.Id,
+                PropertyName = p.Name,
+                OrganizationName = db.Orgs.Where(org => org.Id == row.OrgId).Select(org => org.Name).FirstOrDefault(),
+                CanAuthorize = masterId != Guid.Empty && row.OrgId != Guid.Empty && row.OrgId != masterId && row.AccommodationId != null
+                    && !connections.Any(c => c.OrgId == row.OrgId && !c.UsesMasterAccount)
+                    && ((row.Status != OctoratePreparationStatus.Ready && p.IsActive && p.RentalMode == RentalMode.Short)
+                        || ConfirmedMappings.Any(m => m.OrgId == row.OrgId && m.PropertyId == p.Id && m.OctorateAccommodationId == row.AccommodationId
+                            && connections.Any(c => c.Id == m.ConnectionId && c.OrgId == row.OrgId && c.UsesMasterAccount))),
+            }).ToDictionaryAsync(r => r.Id, ct);
+        return rows.Select(r =>
+        {
+            var detail = details.GetValueOrDefault(r.Id);
+            return new PreparationRow(r.Id, r.BatchId, r.OrgId, r.PropertyId, detail?.PropertyName ?? string.Empty, detail?.OrganizationName,
+                r.Status.ToString(), r.AccommodationId, r.SupplierReference, r.ErrorCode, r.UpdatedAt,
+                r.LastCheckedAt, r.LastFailedOperation, r.LastUpstreamStatusCode, detail?.CanAuthorize == true);
+        }).ToArray();
     }
 
     public async Task RecordSupplierReferenceAsync(Guid batchId, string reference, CancellationToken ct)
@@ -220,14 +241,14 @@ public sealed partial class OctoratePreparationService(
         if (!CanChooseStructure(row))
             throw Invalid("octorate_preparation_reconcile");
         var property = await ReadPropertyAsync(row, ct);
-        using (scope.Use(masterId))
+        var external = await ReadForStaffAsync(masterId, null, async channel =>
         {
-            OctorateEnvironments.EnsureMatches(ExpectedApiEnvironment, await client.GetConfigurationAsync(ct));
-            var external = await client.GetPropertyAsync(accommodationId, ct);
-            if (external.Id != accommodationId || !Matches(property, external) || external.NetworkAccessEnabled == false
-                || (external.BillingNetworkName is { } network && network != billingNetwork))
-                throw Invalid("octorate_preparation_reconcile");
-        }
+            OctorateEnvironments.EnsureMatches(ExpectedApiEnvironment, await channel.GetConfigurationAsync(ct));
+            return await channel.GetPropertyAsync(accommodationId, ct);
+        });
+        if (external.Id != accommodationId || !Matches(property, external) || external.NetworkAccessEnabled == false
+            || (external.BillingNetworkName is { } network && network != billingNetwork))
+            throw Invalid("octorate_preparation_reconcile");
         await using var assignment = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
             (PostgresAdvisoryLocks.Scope.PropertyPreparation, $"assignment-org:{_environment}:{row.OrgId:N}"),
             (PostgresAdvisoryLocks.Scope.PropertyPreparation, $"assignment-acc:{_environment}:{accommodationId}"));
@@ -403,11 +424,12 @@ public sealed partial class OctoratePreparationService(
     private async Task VerifyAsync(OctoratePreparation row, Property property, Guid masterId, string billingNetwork, CancellationToken ct)
     {
         var acc = row.AccommodationId!;
+        var grantUpdatedAt = await ManagedConsentVersionAsync(row.OrgId, ct);
         OctorateRoom[] rooms;
-        using (scope.Use(masterId))
+        using (grantUpdatedAt.HasValue ? scope.UsePreparation(row.OrgId, acc) : scope.Use(masterId))
         {
             var external = await CheckAsync(row, OctoratePreparationOperation.ReadAccommodation, () => client.GetPropertyAsync(acc, ct));
-            if (external.NetworkAccessEnabled == false)
+            if (external.Id != acc || external.NetworkAccessEnabled == false)
             {
                 await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, NetworkAccessDisabled, ct);
                 return;
@@ -463,46 +485,53 @@ public sealed partial class OctoratePreparationService(
         await using var assignment = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
             (PostgresAdvisoryLocks.Scope.PropertyPreparation, $"assignment-org:{_environment}:{row.OrgId:N}"),
             (PostgresAdvisoryLocks.Scope.PropertyPreparation, $"assignment-acc:{_environment}:{acc}"));
+        var connection = await db.OctorateConnections.IgnoreQueryFilters([Tenant]).AsNoTracking()
+            .Where(c => c.OrgId == row.OrgId && c.Environment == _environment)
+            .Select(c => new { c.Id, c.UsesMasterAccount, GrantUpdatedAt = c.HasManagedConsent ? (DateTime?)c.UpdatedAt : null }).SingleOrDefaultAsync(ct);
         if (await IsAssignedAsync(acc, ct) || await IsLinkedAsync(row, ct))
-        {
             await UpdateAsync(row, OctoratePreparationStatus.NeedsReview, "octorate_preparation_already_linked", ct);
-            return;
-        }
-        var connection = await db.OctorateConnections.IgnoreQueryFilters([Tenant])
-            .SingleOrDefaultAsync(c => c.OrgId == row.OrgId && c.Environment == _environment, ct);
-        if (connection is { UsesMasterAccount: false })
-        {
+        else if (connection is { UsesMasterAccount: false })
             await UpdateAsync(row, OctoratePreparationStatus.NeedsReview, "octorate_preparation_existing_account", ct);
-            return;
-        }
-        if (connection is null)
+        else if (connection?.GrantUpdatedAt != grantUpdatedAt)
+            // The agency connection changed while we read the rooms. Verify the same ID with its current grant.
+            await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, null, ct);
+        else
         {
-            connection = new OctorateConnection
+            var connectionId = connection?.Id;
+            if (connectionId is null)
+            {
+                var proxy = new OctorateConnection
+                {
+                    OrgId = row.OrgId,
+                    Environment = _environment,
+                    UsesMasterAccount = true,
+                    Status = OctorateConnectionStatus.Connected,
+                    CreatedAt = Now,
+                    UpdatedAt = Now,
+                };
+                db.OctorateConnections.Add(proxy);
+                connectionId = proxy.Id;
+            }
+            db.OctorateListingMappings.Add(new OctorateListingMapping
             {
                 OrgId = row.OrgId,
-                Environment = _environment,
-                UsesMasterAccount = true,
-                Status = OctorateConnectionStatus.Connected,
-                CreatedAt = Now,
-                UpdatedAt = Now,
-            };
-            db.OctorateConnections.Add(connection);
+                ConnectionId = connectionId.Value,
+                PropertyId = property.Id,
+                OctorateAccommodationId = acc,
+                OctorateProductId = product,
+                Status = OctorateMappingStatus.Confirmed,
+                ConfirmedAt = Now,
+                SnapshotName = property.Name[..Math.Min(property.Name.Length, OctorateListingMapping.SnapshotNameMaxLength)],
+            });
+            await UpdateAsync(row, OctoratePreparationStatus.Ready, null, ct);
         }
-        db.OctorateListingMappings.Add(new OctorateListingMapping
-        {
-            OrgId = row.OrgId,
-            ConnectionId = connection.Id,
-            PropertyId = property.Id,
-            OctorateAccommodationId = acc,
-            OctorateProductId = product,
-            Status = OctorateMappingStatus.Confirmed,
-            ConfirmedAt = Now,
-            SnapshotName = property.Name[..Math.Min(property.Name.Length, OctorateListingMapping.SnapshotNameMaxLength)],
-        });
-        await UpdateAsync(row, OctoratePreparationStatus.Ready, null, ct);
         if (assignment is not null)
             await assignment.CommitAsync(ct);
     }
+
+    private Task<DateTime?> ManagedConsentVersionAsync(Guid orgId, CancellationToken ct) =>
+        db.OctorateConnections.IgnoreQueryFilters([Tenant]).Where(c => c.OrgId == orgId && c.Environment == _environment
+            && c.UsesMasterAccount && c.HasManagedConsent).Select(c => (DateTime?)c.UpdatedAt).SingleOrDefaultAsync(ct);
 
     private Task<bool> IsAssignedAsync(string acc, CancellationToken ct) =>
         ConfirmedMappings.AnyAsync(mapping => mapping.OctorateAccommodationId == acc, ct);

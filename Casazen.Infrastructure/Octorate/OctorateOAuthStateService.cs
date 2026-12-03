@@ -33,7 +33,7 @@ public sealed class OctorateOAuthStateService(
 
     private const int MaxStateLength = 128;
 
-    public async Task<string> CreateAsync(Guid orgId, string userId, string redirectUri, CancellationToken ct)
+    public async Task<string> CreateAsync(Guid orgId, string userId, string redirectUri, CancellationToken ct, bool staffConsent = false)
     {
         if (orgId == Guid.Empty)
             throw new ArgumentException("A consent state belongs to an organization.", nameof(orgId));
@@ -45,7 +45,8 @@ public sealed class OctorateOAuthStateService(
         var now = Now();
         await DeleteExpiredAsync(now, ct);
 
-        var state = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(StateBytes));
+        var random = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(StateBytes));
+        var state = staffConsent ? $"staff.{orgId:N}.{random}" : random;
         db.OctorateOAuthStates.Add(new OctorateOAuthState
         {
             OrgId = orgId,
@@ -65,10 +66,13 @@ public sealed class OctorateOAuthStateService(
     /// address it was created for. Returns the Octorate environment the consent was started in.
     /// </summary>
     /// <exception cref="OctorateOAuthStateInvalidException">Any refusal, always the same.</exception>
-    public async Task<OctorateEnvironment> ConsumeAsync(string state, Guid orgId, string userId, string redirectUri, CancellationToken ct)
+    public async Task<OctorateEnvironment> ConsumeAsync(string state, Guid orgId, string userId, string redirectUri, CancellationToken ct, bool staffConsent = false)
     {
         var presented = state?.Trim();
         if (string.IsNullOrEmpty(presented) || presented.Length > MaxStateLength)
+            throw new OctorateOAuthStateInvalidException();
+
+        if (staffConsent ? !presented.StartsWith($"staff.{orgId:N}.", StringComparison.Ordinal) : presented.Contains('.'))
             throw new OctorateOAuthStateInvalidException();
 
         var hash = HashOf(presented);

@@ -25,6 +25,8 @@ public interface IOctorateTokenService
     /// <exception cref="UnauthorizedAccessException">An authenticated request writes another org's tokens.</exception>
     Task SaveTokensAsync(Guid orgId, OctorateTokenResponse tokens, CancellationToken ct);
 
+    Task SaveManagedConsentAsync(Guid orgId, OctorateTokenResponse tokens, CancellationToken ct);
+
     /// <summary>
     /// A new access token for the org after Octorate refused <paramref name="rejectedAccessToken"/> (403 <c>ApiLoginInvalid</c>): refreshed
     /// under the same lock as <see cref="GetAccessTokenAsync"/>, unless another caller already replaced the rejected token, whose new

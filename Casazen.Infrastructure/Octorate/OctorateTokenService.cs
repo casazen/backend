@@ -92,7 +92,8 @@ public sealed partial class OctorateTokenService(
     {
         ArgumentNullException.ThrowIfNull(tokens);
         EnsureCallerOrg(orgId);
-        if (await FindAsync(orgId, ct) is { UsesMasterAccount: true })
+        await using var assignment = await LockAssignmentAsync(orgId, ct);
+        if (await db.OctorateConnections.AnyAsync(c => c.OrgId == orgId && c.Environment == Environment && c.UsesMasterAccount, ct))
             throw OctorateAuthException.NotConnected();
         if (string.IsNullOrEmpty(tokens.AccessToken) && string.IsNullOrEmpty(tokens.RefreshToken))
             throw new ArgumentException("Octorate answered no token to save.", nameof(tokens));
@@ -111,10 +112,60 @@ public sealed partial class OctorateTokenService(
         connection.UpdatedAt = Now();
         await db.SaveChangesAsync(ct);
 
+        if (assignment is not null)
+            await assignment.CommitAsync(ct);
+
         logger.LogInformation(
             "Octorate tokens saved for org {OrgId}, connection {ConnectionId} ({Environment}, {Status})",
             orgId, connection.Id, connection.Environment, connection.Status);
     }
+
+    public async Task SaveManagedConsentAsync(Guid orgId, OctorateTokenResponse tokens, CancellationToken ct)
+    {
+        EnsureCallerOrg(orgId);
+        ArgumentNullException.ThrowIfNull(tokens);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tokens.AccessToken);
+        if (configuration.GetValue<Guid?>("Octorate:MasterOrganizationId") is not { } masterId || masterId == Guid.Empty || masterId == orgId)
+            throw OctorateAuthException.NotConnected();
+
+        await using var assignment = await LockAssignmentAsync(orgId, ct);
+        var connection = await FindAsync(orgId, ct);
+        if (connection is null)
+        {
+            connection = new OctorateConnection
+            {
+                OrgId = orgId,
+                Environment = Environment,
+                UsesMasterAccount = true,
+                CreatedAt = Now(),
+            };
+            db.OctorateConnections.Add(connection);
+        }
+        else
+        {
+            if (!connection.UsesMasterAccount)
+                throw OctorateAuthException.NotConnected();
+            // Rotation and an in-flight refresh must never overwrite each other's credentials.
+            await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+                db, ct, (PostgresAdvisoryLocks.Scope.OctorateTokenRefresh, connection.Id.ToString("N")));
+            await db.Entry(connection).ReloadAsync(ct);
+        }
+
+        connection.HasManagedConsent = true;
+        connection.EncryptedAccessToken = tokens.AccessToken;
+        // A different Octorate user may have authorized this revision. An older refresh token could restore their inventory.
+        connection.EncryptedRefreshToken = tokens.RefreshToken;
+        connection.TokenExpiresAt = tokens.ExpiresAt;
+        connection.Status = OctorateConnectionStatus.Connected;
+        connection.UpdatedAt = Now();
+        await db.SaveChangesAsync(ct);
+        if (assignment is not null)
+            await assignment.CommitAsync(ct);
+    }
+
+    private Task<IDbContextTransaction?> LockAssignmentAsync(Guid orgId, CancellationToken ct) =>
+        PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
+            (PostgresAdvisoryLocks.Scope.PropertyPreparation, $"assignment-org:{Environment}:{orgId:N}"));
 
     public async Task DisconnectAsync(Guid orgId, CancellationToken ct)
     {
@@ -142,9 +193,9 @@ public sealed partial class OctorateTokenService(
     /// </summary>
     private async Task<string> RefreshAsync(Guid orgId, string? rejectedAccessToken, CancellationToken ct)
     {
-        var connection = await FindForReadAsync(orgId, ct) ?? throw OctorateAuthException.NotConnected();
-
-        await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+        await using var transaction = await LockAssignmentAsync(orgId, ct);
+        var connection = await FindForReadAsync(orgId, ct, track: true) ?? throw OctorateAuthException.NotConnected();
+        await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
             db, ct, (PostgresAdvisoryLocks.Scope.OctorateTokenRefresh, connection.Id.ToString("N")));
 
         await db.Entry(connection).ReloadAsync(ct);
@@ -330,16 +381,18 @@ public sealed partial class OctorateTokenService(
         }
     }
 
-    private async Task<OctorateConnection?> FindForReadAsync(Guid orgId, CancellationToken ct)
+    private async Task<OctorateConnection?> FindForReadAsync(Guid orgId, CancellationToken ct, bool track = false)
     {
-        var connection = await FindAsync(orgId, ct);
-        if (connection is not { UsesMasterAccount: true })
-            return connection;
+        var connections = db.OctorateConnections.AsNoTracking();
+        var connection = await connections.SingleOrDefaultAsync(c => c.OrgId == orgId && c.Environment == Environment, ct);
+        if (connection is not { UsesMasterAccount: true, HasManagedConsent: false })
+            return track && connection is not null ? await FindAsync(orgId, ct) : connection;
         var masterId = configuration.GetValue<Guid?>("Octorate:MasterOrganizationId");
         if (connection.Status != OctorateConnectionStatus.Connected || masterId is null || masterId == orgId)
             return null;
         var environment = Environment;
-        return await db.OctorateConnections.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+        var master = db.OctorateConnections.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
+        return await (track ? master : master.AsNoTracking())
             .SingleOrDefaultAsync(c => c.OrgId == masterId && c.Environment == environment && !c.UsesMasterAccount, ct);
     }
 
@@ -374,8 +427,18 @@ public sealed partial class OctorateTokenService(
         connection.UpdatedAt = Now();
     }
 
-    private bool ExpiresSoon(OctorateConnection connection) =>
-        connection.TokenExpiresAt is not { } expiresAt || expiresAt <= Now() + RefreshWindow;
+    private bool ExpiresSoon(OctorateConnection connection)
+    {
+        if (connection.HasManagedConsent)
+        {
+            // Use the access token just verified by staff until its known expiry or a provider rejection.
+            if (connection.TokenExpiresAt is null)
+                return false;
+            if (string.IsNullOrEmpty(connection.EncryptedRefreshToken))
+                return connection.TokenExpiresAt <= Now();
+        }
+        return connection.TokenExpiresAt is not { } expiresAt || expiresAt <= Now() + RefreshWindow;
+    }
 
     private static bool SameToken(string stored, string rejected) =>
         CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(stored), Encoding.UTF8.GetBytes(rejected));
