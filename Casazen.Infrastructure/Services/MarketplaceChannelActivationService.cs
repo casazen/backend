@@ -72,7 +72,8 @@ public sealed class MarketplaceChannelActivationService(
         var link = await LinkOfAsync(orgId, propertyId, connectionKey, ct);
         var existing = await db.MarketplaceActivations.AsNoTracking()
             .Where(a => a.OrgId == orgId && a.PropertyId == propertyId && a.Kind == kind && a.TargetCode == portal.PortalCode)
-            .Select(a => new { a.Id, a.Status })
+            .Select(a => new { a.Id, a.Status, CanResume = a.OctorateConnectionId != null && a.OctorateConnectionId != ""
+                && a.Status != MarketplaceActivationStatus.Deactivated })
             .FirstOrDefaultAsync(ct);
 
         var requirements = new List<string>();
@@ -92,7 +93,7 @@ public sealed class MarketplaceChannelActivationService(
             propertyId,
             requirements,
             IsCreatable(portal),
-            link is not null,
+            link is not null && (link.CanStart(kind) || existing?.CanResume == true),
             existing?.Id,
             existing?.Status,
             portal.RequiresHotelId ? link?.HotelIdFor(portal.PortalCode) : null,
@@ -122,11 +123,14 @@ public sealed class MarketplaceChannelActivationService(
             a => a.OrgId == orgId && a.PropertyId == request.PropertyId && a.Kind == request.Kind && a.TargetCode == portal.PortalCode,
             ct);
 
-        if (activation is { OctorateConnectionId: not null } && activation.Status != MarketplaceActivationStatus.Deactivated)
+        if (activation is { OctorateConnectionId.Length: > 0, Status: not MarketplaceActivationStatus.Deactivated })
         {
             logger.LogInformation("Marketplace activation {ActivationId} was started already: returned as it is, nothing is created", activation.Id);
             return await StateAsync(orgId, link, activation, ct);
         }
+
+        if (!link.CanStart(request.Kind))
+            throw NotLinked();
 
         var knownHotelId = portal.RequiresHotelId ? link.HotelIdFor(portal.PortalCode) : null;
         var create = ConnectionDataOf(portal, knownHotelId is null ? request : request with { HotelId = knownHotelId });
@@ -581,6 +585,8 @@ public sealed class MarketplaceChannelActivationService(
 
     private sealed record Link(string AccommodationId, string? ProductId, string ChannelIdsJson)
     {
+        public bool CanStart(MarketplaceActivationKind kind) => kind != MarketplaceActivationKind.Channel || !string.IsNullOrWhiteSpace(ProductId);
+
         public string? HotelIdFor(string portalCode)
         {
             using var stored = JsonDocument.Parse(ChannelIdsJson);
@@ -644,7 +650,7 @@ public sealed class MarketplaceChannelActivationService(
         await db.OctorateListingMappings.AsNoTracking()
             .Where(m => m.OrgId == orgId
                         && m.PropertyId == propertyId
-                        && m.ConnectionId == connectionKey
+                        && m.ConnectionId == connectionKey && m.OctorateAccommodationId != ""
                         && m.Status == OctorateMappingStatus.Confirmed)
             .Select(m => new Link(m.OctorateAccommodationId, m.OctorateProductId, m.ChannelIdsJson))
             .FirstOrDefaultAsync(ct);

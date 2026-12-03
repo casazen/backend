@@ -162,8 +162,11 @@ public sealed class PropertyImportActivationTests
         var lastCheck = new DateTime(2026, 12, 3, 7, 30, 0, DateTimeKind.Utc);
         db.OctoratePreparations.Add(new OctoratePreparation
         {
-            OrgId = organization, PropertyId = waiting.Id, Environment = OctorateEnvironment.Test,
-            Status = OctoratePreparationStatus.WaitingForLicense, ErrorCode = "octorate_auth_failed",
+            OrgId = organization,
+            PropertyId = waiting.Id,
+            Environment = OctorateEnvironment.Test,
+            Status = OctoratePreparationStatus.WaitingForLicense,
+            ErrorCode = "octorate_auth_failed",
             LastCheckedAt = lastCheck,
         });
         await db.SaveChangesAsync();
@@ -193,8 +196,11 @@ public sealed class PropertyImportActivationTests
         var connection = new OctorateConnection { OrgId = orgId, Environment = OctorateEnvironment.Test, Status = OctorateConnectionStatus.Connected };
         var mapping = new OctorateListingMapping
         {
-            OrgId = orgId, ConnectionId = connection.Id, PropertyId = property.Id,
-            OctorateAccommodationId = "test-accommodation", Status = OctorateMappingStatus.Confirmed,
+            OrgId = orgId,
+            ConnectionId = connection.Id,
+            PropertyId = property.Id,
+            OctorateAccommodationId = "test-accommodation",
+            Status = OctorateMappingStatus.Confirmed,
         };
         db.AddRange(connection, mapping);
         await db.SaveChangesAsync();
@@ -440,8 +446,11 @@ public sealed class PropertyImportActivationTests
         };
         var claimed = new OctoratePreparation
         {
-            BatchId = Guid.NewGuid(), OrgId = Guid.NewGuid(), PropertyId = Guid.NewGuid(),
-            Environment = OctorateEnvironment.Test, AccommodationId = "known",
+            BatchId = Guid.NewGuid(),
+            OrgId = Guid.NewGuid(),
+            PropertyId = Guid.NewGuid(),
+            Environment = OctorateEnvironment.Test,
+            AccommodationId = "known",
         };
         db.OctoratePreparations.AddRange(row, claimed);
         await db.SaveChangesAsync();
@@ -483,8 +492,12 @@ public sealed class PropertyImportActivationTests
         property.IsActive = property.PublishedOnSite = true;
         var row = new OctoratePreparation
         {
-            BatchId = Guid.NewGuid(), PropertyId = property.Id, OrgId = property.OrgId,
-            Environment = OctorateEnvironment.Test, AccommodationId = "property", Status = OctoratePreparationStatus.WaitingForLicense,
+            BatchId = Guid.NewGuid(),
+            PropertyId = property.Id,
+            OrgId = property.OrgId,
+            Environment = OctorateEnvironment.Test,
+            AccommodationId = "property",
+            Status = OctoratePreparationStatus.WaitingForLicense,
         };
         db.OctoratePreparations.Add(row);
         await db.SaveChangesAsync();

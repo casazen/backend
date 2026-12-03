@@ -282,8 +282,12 @@ public class OctoratePropertyCreatorTests
         await using var db = NewDb();
         db.OctoratePreparations.Add(new OctoratePreparation
         {
-            OrgId = OrgId, PropertyId = propertyId, Environment = OctorateEnvironment.Test,
-            BatchId = Guid.NewGuid(), AccommodationId = "existing-accommodation", Status = OctoratePreparationStatus.WaitingForLicense,
+            OrgId = OrgId,
+            PropertyId = propertyId,
+            Environment = OctorateEnvironment.Test,
+            BatchId = Guid.NewGuid(),
+            AccommodationId = "existing-accommodation",
+            Status = OctoratePreparationStatus.WaitingForLicense,
         });
         await db.SaveChangesAsync();
 

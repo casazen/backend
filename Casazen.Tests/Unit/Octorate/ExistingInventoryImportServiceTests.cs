@@ -405,8 +405,13 @@ public class ExistingInventoryImportServiceTests
         var batch = new OctorateInventoryImportBatch { OrgId = OrgA, CreatedByUserId = UserA };
         batch.Channels.Add(new OctorateInventoryImportChannel
         {
-            OrgId = OrgA, ChannelCode = "142", PanelStepId = Guid.NewGuid(), AccessState = ChannelAccessState.Confirmed,
-            AccessCompletedAt = DateTime.UtcNow, RoomsImportedAt = DateTime.UtcNow, ConnectedAccommodationIdsJson = "[\"1001\"]",
+            OrgId = OrgA,
+            ChannelCode = "142",
+            PanelStepId = Guid.NewGuid(),
+            AccessState = ChannelAccessState.Confirmed,
+            AccessCompletedAt = DateTime.UtcNow,
+            RoomsImportedAt = DateTime.UtcNow,
+            ConnectedAccommodationIdsJson = "[\"1001\"]",
         });
         db.OctorateInventoryImportBatches.Add(batch);
         await db.SaveChangesAsync();
