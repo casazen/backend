@@ -454,9 +454,16 @@ public sealed class PropertyImportActivationTests
             AssertAgencyScope();
             return new OctorateLicense("PRO", new Dictionary<string, bool>(), 1, null);
         });
-        api.Setup(c => c.GetRoomsAsync("101", ct)).ReturnsAsync(() =>
+        var rotated = false;
+        api.Setup(c => c.GetRoomsAsync("101", ct)).Returns(async () =>
         {
             AssertAgencyScope();
+            if (!rotated)
+            {
+                rotated = true;
+                granted.UpdatedAt = granted.UpdatedAt.AddMinutes(1);
+                await db.SaveChangesAsync(ct);
+            }
             return new[] { new OctorateRoom { Id = "201" } };
         });
         api.Setup(c => c.GetPropertyAsync("102", ct)).Callback(() =>
@@ -465,7 +472,10 @@ public sealed class PropertyImportActivationTests
             Assert.Null(scope.PreparationAccommodationId);
         }).ThrowsAsync(OctorateAuthException.Refused(403));
 
-        await service.VerifySelectionAsync(batch, first.Id, ct);
+        await service.VerifySelectionsAsync(batch, [first.Id], ct);
+        Assert.Equal(OctoratePreparationStatus.WaitingForLicense, first.Status);
+        Assert.Empty(await db.OctorateListingMappings.ToListAsync(ct));
+        await service.VerifySelectionsAsync(batch, [first.Id], ct);
         await service.VerifySelectionAsync(batch, first.Id, ct);
         api.Verify(c => c.GetPropertyAsync("102", ct), Times.Never);
         await service.VerifyPendingAsync(ct);
@@ -487,7 +497,7 @@ public sealed class PropertyImportActivationTests
         db.OctorateConnections.Add(new OctorateConnection { OrgId = secondAgency.Id, Environment = OctorateEnvironment.Test });
         await db.SaveChangesAsync(ct);
         Assert.False((await service.ViewAsync(batch, ct)).Rows.Single(r => r.Id == second.Id).CanAuthorizeManagedConsent);
-        api.Verify(c => c.GetPropertyAsync("101", ct), Times.Once);
+        api.Verify(c => c.GetPropertyAsync("101", ct), Times.Exactly(2));
         api.Verify(c => c.GetPropertyAsync("102", ct), Times.Once);
     }
 

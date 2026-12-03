@@ -424,9 +424,9 @@ public sealed partial class OctoratePreparationService(
     private async Task VerifyAsync(OctoratePreparation row, Property property, Guid masterId, string billingNetwork, CancellationToken ct)
     {
         var acc = row.AccommodationId!;
-        var usesAgencyGrant = await HasManagedConsentAsync(row.OrgId, ct);
+        var grantUpdatedAt = await ManagedConsentVersionAsync(row.OrgId, ct);
         OctorateRoom[] rooms;
-        using (usesAgencyGrant ? scope.UsePreparation(row.OrgId, acc) : scope.Use(masterId))
+        using (grantUpdatedAt.HasValue ? scope.UsePreparation(row.OrgId, acc) : scope.Use(masterId))
         {
             var external = await CheckAsync(row, OctoratePreparationOperation.ReadAccommodation, () => client.GetPropertyAsync(acc, ct));
             if (external.Id != acc || external.NetworkAccessEnabled == false)
@@ -487,13 +487,13 @@ public sealed partial class OctoratePreparationService(
             (PostgresAdvisoryLocks.Scope.PropertyPreparation, $"assignment-acc:{_environment}:{acc}"));
         var connection = await db.OctorateConnections.IgnoreQueryFilters([Tenant]).AsNoTracking()
             .Where(c => c.OrgId == row.OrgId && c.Environment == _environment)
-            .Select(c => new { c.Id, c.UsesMasterAccount, c.HasManagedConsent }).SingleOrDefaultAsync(ct);
+            .Select(c => new { c.Id, c.UsesMasterAccount, GrantUpdatedAt = c.HasManagedConsent ? (DateTime?)c.UpdatedAt : null }).SingleOrDefaultAsync(ct);
         if (await IsAssignedAsync(acc, ct) || await IsLinkedAsync(row, ct))
             await UpdateAsync(row, OctoratePreparationStatus.NeedsReview, "octorate_preparation_already_linked", ct);
         else if (connection is { UsesMasterAccount: false })
             await UpdateAsync(row, OctoratePreparationStatus.NeedsReview, "octorate_preparation_existing_account", ct);
-        else if ((connection?.HasManagedConsent == true) != usesAgencyGrant)
-            // A staff consent was saved while this job read the rooms. Verify the same ID with its current grant.
+        else if (connection?.GrantUpdatedAt != grantUpdatedAt)
+            // The agency connection changed while we read the rooms. Verify the same ID with its current grant.
             await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, null, ct);
         else
         {
@@ -529,9 +529,9 @@ public sealed partial class OctoratePreparationService(
             await assignment.CommitAsync(ct);
     }
 
-    private Task<bool> HasManagedConsentAsync(Guid orgId, CancellationToken ct) =>
-        db.OctorateConnections.IgnoreQueryFilters([Tenant]).AnyAsync(c => c.OrgId == orgId && c.Environment == _environment
-            && c.UsesMasterAccount && c.HasManagedConsent, ct);
+    private Task<DateTime?> ManagedConsentVersionAsync(Guid orgId, CancellationToken ct) =>
+        db.OctorateConnections.IgnoreQueryFilters([Tenant]).Where(c => c.OrgId == orgId && c.Environment == _environment
+            && c.UsesMasterAccount && c.HasManagedConsent).Select(c => (DateTime?)c.UpdatedAt).SingleOrDefaultAsync(ct);
 
     private Task<bool> IsAssignedAsync(string acc, CancellationToken ct) =>
         ConfirmedMappings.AnyAsync(mapping => mapping.OctorateAccommodationId == acc, ct);
