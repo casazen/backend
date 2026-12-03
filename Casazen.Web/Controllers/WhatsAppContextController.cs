@@ -53,7 +53,7 @@ public sealed class WhatsAppContextController(IOrgContextResolver orgs, IHostSco
     private async Task<ChatContextAccess> AccessAsync()
     {
         var guests = (await authorization.AuthorizeAsync(User, CasazenPolicies.GuestRead)).Succeeded;
-        var trusted = (await authorization.AuthorizeAsync(User, CasazenPolicies.AgencySupplierManage)).Succeeded;
+        var trusted = (await authorization.AuthorizeAsync(User, CasazenPolicies.TrustedSupplierManage)).Succeeded;
         var properties = (await authorization.AuthorizeAsync(User, CasazenPolicies.PropertyRead)).Succeeded;
         return new(guests, trusted, properties);
     }
