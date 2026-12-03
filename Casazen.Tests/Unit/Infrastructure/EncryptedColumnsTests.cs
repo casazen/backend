@@ -148,6 +148,8 @@ public class EncryptedColumnsTests
                 "SupportVaultSecret.Password:Casazen.SupportVault",
                 "SupportVaultSecret.Username:Casazen.SupportVault",
                 "TaxReportingDataset.PayloadJson:Casazen.TaxReportingDataset",
+                "WhatsAppMessage.Text:Casazen.WhatsApp.Text",
+                "WhatsAppThread.Recipient:Casazen.WhatsApp.Contact",
                 "WireBatch.DebitAccount:Casazen.WireBatch.File",
                 "WireBatch.XmlContent:Casazen.WireBatch.File",
                 "WizardDraft.EncryptedFieldsJson:Casazen.WizardDraft.PII",

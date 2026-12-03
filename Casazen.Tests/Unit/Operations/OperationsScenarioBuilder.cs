@@ -265,6 +265,7 @@ internal sealed partial class OperationsScenarioBuilder : IAsyncDisposable
         services.AddCasazenOctorate(Configuration);
         services.AddCasazenOctorateGuestAutoSend();
         services.AddMessageSync();
+        services.AddSingleton<ICrmContactIndex, CrmContactIndex>();
         services.AddMessagesHub();
         services.AddCheckInLinkDelivery();
         services.AddNotificationPreferences();
