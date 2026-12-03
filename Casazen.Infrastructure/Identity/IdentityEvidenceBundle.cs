@@ -128,6 +128,8 @@ public sealed record IdentityEvidenceBundle(
     int GuidedRetriesUsed,
     int GuidedRetriesAllowed)
 {
+    public bool GuidedCapture { get; init; }
+
     public static IReadOnlyList<string> PresenceChecks { get; } =
     [
         VerificationReasons.Checks.PresenceTiming,

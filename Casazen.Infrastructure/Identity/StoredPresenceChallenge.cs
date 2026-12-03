@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Casazen.Infrastructure.Identity;
 
 /// <summary>
@@ -11,4 +13,23 @@ namespace Casazen.Infrastructure.Identity;
 /// <param name="IssuedAt">When the challenge was issued: a sequence longer than the time since then is not plausible.</param>
 /// <param name="ExpiresAt">When the challenge expires.</param>
 /// <param name="Attempt">The attempt it belongs to (the attempts of the session plus one, when it was issued).</param>
-public sealed record StoredPresenceChallenge(Guid Id, IReadOnlyList<string> Steps, DateTimeOffset IssuedAt, DateTimeOffset ExpiresAt, int Attempt);
+public sealed record StoredPresenceChallenge(Guid Id, IReadOnlyList<string> Steps, DateTimeOffset IssuedAt, DateTimeOffset ExpiresAt, int Attempt, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Guided = false)
+{
+    internal const int GuidedFps = 3;
+    internal const int GuidedLeadInMs = 2100;
+    internal const int GuidedMaxDurationMs = 22000;
+
+    internal IdentityPresencePolicy RulesFor(IdentityPresencePolicy policy) => Guided
+        ? policy with
+        {
+            Challenge = policy.Challenge with { LeadInMs = GuidedLeadInMs },
+            Sequence = policy.Sequence with
+            {
+                TargetFps = GuidedFps,
+                MaxGapMs = 850,
+                MinFrames = Math.Min(12, policy.Sequence.MinFrames),
+                MaxDurationMs = GuidedMaxDurationMs,
+            },
+        }
+        : policy;
+}

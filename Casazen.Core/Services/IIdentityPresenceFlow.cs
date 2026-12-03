@@ -20,6 +20,8 @@ public interface IIdentityPresenceFlow
     /// </summary>
     Task<PresenceChallengeIssue?> IssuePresenceChallengeAsync(GuestCheckInSession session, CancellationToken ct);
 
+    Task<PresenceChallengeIssue?> IssueGuidedPresenceChallengeAsync(GuestCheckInSession session, CancellationToken ct);
+
     /// <summary>
     /// Whether <paramref name="challengeToken"/> is the proof of the challenge stored on <paramref name="session"/> for its current attempt: the proof binds the session,
     /// the token of its link, the attempt, the time of the consent and the challenge, so a proof of another session, attempt, consent or challenge (the one a newer
@@ -30,7 +32,7 @@ public interface IIdentityPresenceFlow
     /// <param name="challengeToken">The proof the page received with the challenge.</param>
     /// <param name="status">Why the proof is not valid, or <see cref="PresenceTokenStatus.Valid"/>.</param>
     /// <returns>True when <paramref name="status"/> is <see cref="PresenceTokenStatus.Valid"/>.</returns>
-    bool TryValidatePresenceToken(GuestCheckInSession session, string? challengeToken, out PresenceTokenStatus status);
+    bool TryValidatePresenceToken(GuestCheckInSession session, string? challengeToken, out PresenceTokenStatus status, bool guidedOnly = false);
 
     /// <summary>
     /// Closes one attempt of the presence (E73/F01/US01/T02, NF-194, ADR-013-R17, R18, R19, decision D8): the frames of <paramref name="submission"/> are read in memory, validated
@@ -138,7 +140,10 @@ public sealed record PresenceChallengeIssue(
     DateTimeOffset ExpiresAt,
     int TargetFps,
     int MaxFrames,
-    int MaxFrameSide);
+    int MaxFrameSide,
+    bool Guided = false,
+    double TurnMinYawDegrees = 0,
+    double NeutralMaxDegrees = 0);
 
 public enum PresenceTokenStatus
 {

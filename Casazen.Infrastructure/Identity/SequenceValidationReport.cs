@@ -49,6 +49,8 @@ public sealed record SequenceValidationReport(
     IReadOnlyList<FrameObservation> Frames,
     IReadOnlyList<StepPeak> StepPeaks)
 {
+    public bool Guided { get; init; }
+
     public bool IsUnavailable => Failures.Any(failure => string.Equals(failure.Check, VerificationReasons.Checks.Processing, StringComparison.Ordinal));
 
     /// <summary>True when the sequence did not pass and every reason is one a new recording can fix: the case for the one guided retry.</summary>

@@ -41,7 +41,7 @@ public sealed class IdentityDecisionEngine
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
             var onlyCorrectable = failed.All(check => check.Correctable) && guidance.Count > 0;
-            if (onlyCorrectable && bundle.GuidedRetriesUsed < bundle.GuidedRetriesAllowed)
+            if (onlyCorrectable && (bundle.GuidedCapture || bundle.GuidedRetriesUsed < bundle.GuidedRetriesAllowed))
                 return new IdentityDecision(IdentityFinalDecision.GuidedRetry, IdentityShadowDecision.Review, reasons, guidance, null, mode);
 
             return Review(reasons, IdentityOutcomeCodes.Review, mode);

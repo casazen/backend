@@ -13,6 +13,52 @@ public class PresenceSequenceValidatorTests
 {
     private static readonly IdentityDecisionPolicy Policy = IdentityTestPolicy.Shipped();
 
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, false, false)]
+    public async Task GuidedTurnsRequireFrontalReferenceAndSustainedClearEvidence(bool spike, bool poorQuality, bool missingReference)
+    {
+        var script = SequenceTestFrames.Genuine(Policy);
+        script.Challenge = script.Challenge with { Guided = true, Steps = [PresenceActions.TurnLeft, PresenceActions.TurnRight] };
+        var firstTurn = Policy.Presence.Pose.TurnMinYawDegrees + 4;
+        for (var index = 0; index < script.Frames.Count; index++)
+        {
+            var frame = script.Frames[index];
+            frame.TimestampMs = index * 333;
+            var yaw = index switch
+            {
+                < 7 when missingReference => 35.0,
+                12 or 13 => firstTurn, // Wrong direction first.
+                29 => -firstTurn,
+                30 when !spike => -firstTurn,
+                39 or 40 => firstTurn,
+                _ => 0.0,
+            };
+            frame.Faces = [SequenceTestFrames.Face(script.Width, script.Height, yaw, 0)];
+            if (poorQuality && index == 30)
+                Array.Clear(frame.Gray);
+        }
+        script.ReceivedAfterIssue = TimeSpan.FromMilliseconds(script.DurationMs + 1000);
+
+        using var run = script.Run(Policy);
+        var report = await Validator(run).ValidateAsync(run.Sequence, run.Challenge, Policy, CancellationToken.None);
+
+        if (spike || poorQuality || missingReference)
+        {
+            Assert.Contains(report.Failures, failure => failure.Code == IdentityGuidanceCodes.PresenceChallengeNotFollowed && failure.Correctable);
+            return;
+        }
+
+        Assert.True(report.Passed);
+        var chosen = new PresenceFrameSelector().Select(run.Sequence, report, Policy);
+        Assert.True(chosen.IsSelected);
+        Assert.Equal([30L * 333, 40L * 333], report.StepPeaks.Select(peak => peak.AnsweredAtMs));
+        Assert.Contains(30, chosen.Frames.LivenessIndices);
+        Assert.Contains(40, chosen.Frames.LivenessIndices);
+    }
+
     [Fact]
     public async Task ValidateAsync_AGenuineSequenceThatAnswersTheChallengeInOrder_Passes()
     {

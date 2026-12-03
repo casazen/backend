@@ -1,6 +1,10 @@
 using Casazen.Core.Features;
 using Casazen.Core.Identity;
 using Casazen.Core.Services;
+using Casazen.Core.Options;
+using Casazen.Infrastructure.Identity;
+using Casazen.Infrastructure.Services;
+using Microsoft.Extensions.Options;
 using Casazen.Web.DTOs.CheckIn;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
@@ -19,7 +23,7 @@ public partial class PublicGuestCheckInController
 
     /// <summary>
     /// A presence challenge for the next attempt of the guest who verifies (E72/F01/US01/T01): <c>{ challengeToken, steps, stepMs, leadInMs, expiresAt, targetFps,
-    /// maxFrames, maxFrameSide }</c>. The steps are several moves drawn at random from the policy (more than one bit), the proof is bound to the session, the attempt and
+    /// maxFrames, maxFrameSide }</c>. The timed flow draws moves from the policy. The guided flow requests both turns in a random order. The proof is bound to the session, the attempt and
     /// the challenge, and a new call replaces the previous challenge, whose proof stops working. Never cached. 404 for an unknown, expired or completed link and, before
     /// anything is read, while <see cref="FeatureFlags.CheckInIdentityVerification"/> or <see cref="FeatureFlags.CheckInIdentitySelfHosted"/> is off; 409
     /// <c>identity_already_closed</c> once the verification is closed; 409 <c>presence_challenge_unavailable</c> with the <c>state</c> of the verification while the session is
@@ -32,7 +36,7 @@ public partial class PublicGuestCheckInController
     [FeatureGate(FeatureFlags.CheckInIdentitySelfHosted)]
     [EnableRateLimiting(RateLimitPolicies.GuestIdentity)]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<ActionResult<PresenceChallengeDto>> IssuePresenceChallenge(string token, [FromServices] IIdentityPresenceFlow presenceFlow)
+    public async Task<ActionResult<PresenceChallengeDto>> IssuePresenceChallenge(string token, [FromServices] IIdentityPresenceFlow presenceFlow, [FromQuery] bool guided = false)
     {
         var session = await checkInService.GetSessionByTokenAsync(token);
         if (session is null)
@@ -41,7 +45,9 @@ public partial class PublicGuestCheckInController
         if (session.IdentityClosedAt is not null)
             return this.ApiProblem(StatusCodes.Status409Conflict, IdentityApiErrors.IdentityAlreadyClosed, "CheckInIdentityAlreadyClosed");
 
-        var challenge = await presenceFlow.IssuePresenceChallengeAsync(session, HttpContext.RequestAborted);
+        var challenge = guided
+            ? await presenceFlow.IssueGuidedPresenceChallengeAsync(session, HttpContext.RequestAborted)
+            : await presenceFlow.IssuePresenceChallengeAsync(session, HttpContext.RequestAborted);
         if (challenge is not null)
             return Ok(PresenceChallengeDto.From(challenge));
 
@@ -51,6 +57,77 @@ public partial class PublicGuestCheckInController
             problem.Extensions["state"] = PublicIdentityVerificationStateDto.From(state);
 
         return unavailable;
+    }
+
+    [HttpPost("{token}/presence-pose")]
+    [FeatureGate(FeatureFlags.CheckInIdentityVerification)]
+    [FeatureGate(FeatureFlags.CheckInIdentitySelfHosted)]
+    [EnableRateLimiting(RateLimitPolicies.GuestPresencePose)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [RequestSizeLimit(320 * 1024)]
+    [RequestFormLimits(MemoryBufferThreshold = 320 * 1024, MultipartBodyLengthLimit = 320 * 1024)]
+    public async Task<IActionResult> ProbePresencePose(
+        string token,
+        [FromServices] IIdentityPresenceFlow presenceFlow,
+        [FromServices] IFaceDetector detector,
+        [FromServices] IdentityPolicyProvider policyProvider,
+        [FromServices] IOptions<BiometricModelOptions> options,
+        [FromForm] string? challengeToken,
+        [FromForm] IFormFile? frame)
+    {
+        var session = await checkInService.GetSessionByTokenAsync(token);
+        if (session is null)
+            return NotFound();
+
+        var ct = HttpContext.RequestAborted;
+        if (session.IdentityClosedAt is not null || !presenceFlow.TryValidatePresenceToken(session, challengeToken, out _, guidedOnly: true))
+            return this.ApiProblem(StatusCodes.Status409Conflict, IdentityApiErrors.PresenceChallengeRequired, "CheckInPresenceChallengeRequired");
+
+        var state = await verificationFlow.GetStateAsync(session, ct);
+        if (state.Step != IdentityVerificationSteps.Presence || !state.ConsentRecorded)
+            return this.ApiProblem(StatusCodes.Status409Conflict, IdentityApiErrors.PresenceChallengeUnavailable, "CheckInPresenceChallengeUnavailable");
+
+        if (frame is null || frame.Length == 0 || !string.Equals(frame.ContentType, "image/jpeg", StringComparison.OrdinalIgnoreCase))
+            return BadRequest();
+
+        await using var stream = frame.OpenReadStream();
+        var bytes = new byte[checked((int)frame.Length)];
+        try
+        {
+            await stream.ReadExactlyAsync(bytes, ct);
+            var settings = options.Value;
+            using var image = RasterImage.Decode(bytes, Math.Min(settings.MaxImagePixels, 720 * 720));
+            if (policyProvider.Snapshot is not { IsReady: true, Policy: { } policy })
+                return StatusCode(StatusCodes.Status503ServiceUnavailable);
+            var scale = Math.Min(1, (double)policy.Presence.Sequence.DetectorMaxSide / Math.Max(image.Width, image.Height));
+            using var resized = scale < 1
+                ? image.Resized(Math.Max(1, (int)Math.Round(image.Width * scale)), Math.Max(1, (int)Math.Round(image.Height * scale)))
+                : null;
+            var shown = resized ?? image;
+            var faces = detector.Detect(shown, settings.DetectionScoreThreshold, ct);
+            if (faces.Count != 1)
+                return Ok(new { guidance = faces.Count == 0 ? CaptureGuidanceCodes.ShowYourFace : CaptureGuidanceCodes.OneFaceOnly });
+            var face = faces[0].Scaled((double)image.Width / shown.Width, (double)image.Height / shown.Height);
+            var quality = CaptureQualityAssessor.AssessSelfie(image, [face], settings);
+            if (!quality.Acceptable)
+                return Ok(new { guidance = quality.GuidanceCodes[0] });
+            var pose = FacePose.Estimate(face);
+            return double.IsFinite(pose.YawDegrees) && double.IsFinite(pose.PitchDegrees)
+                ? Ok(new { yaw = pose.YawDegrees, pitch = pose.PitchDegrees })
+                : NoContent();
+        }
+        catch (InvalidDataException)
+        {
+            return BadRequest();
+        }
+        catch (BiometricUnavailableException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+        finally
+        {
+            Array.Clear(bytes);
+        }
     }
 
     /// <summary>

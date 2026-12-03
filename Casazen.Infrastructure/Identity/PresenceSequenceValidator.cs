@@ -101,7 +101,7 @@ public sealed class PresenceSequenceValidator(
         BiometricModelOptions settings,
         CancellationToken token)
     {
-        var rules = policy.Presence;
+        var rules = challenge.RulesFor(policy.Presence);
         var failures = new List<SequenceFailure>();
 
         CheckTiming(sequence, challenge, rules.Sequence, failures);
@@ -116,7 +116,7 @@ public sealed class PresenceSequenceValidator(
             failures.Count == 0,
             frames.Count,
             string.Join(',', failures.Select(failure => failure.Code ?? failure.Check)));
-        return new SequenceValidationReport(failures.Count == 0, failures, frames, peaks);
+        return new SequenceValidationReport(failures.Count == 0, failures, frames, peaks) { Guided = challenge.Guided };
     }
 
     private static void CheckTiming(FrameSequence sequence, StoredPresenceChallenge challenge, IdentitySequencePolicy rules, List<SequenceFailure> failures)
@@ -203,7 +203,7 @@ public sealed class PresenceSequenceValidator(
             if (faces.Count == 0)
                 return new FrameObservation(frame.Index, frame.TimestampMs, 0, null, double.NaN, double.NaN, false);
 
-            var face = ToFramePixels(faces[0], (double)image.Width / shown.Width, (double)image.Height / shown.Height);
+            var face = faces[0].Scaled((double)image.Width / shown.Width, (double)image.Height / shown.Height);
             if (faces.Count > 1)
                 return new FrameObservation(frame.Index, frame.TimestampMs, faces.Count, face, double.NaN, double.NaN, false);
 
@@ -216,25 +216,6 @@ public sealed class PresenceSequenceValidator(
             gray?.Dispose();
             reduced?.Dispose();
         }
-    }
-
-    private static DetectedFace ToFramePixels(DetectedFace face, double scaleX, double scaleY)
-    {
-        if (scaleX == 1 && scaleY == 1)
-            return face;
-
-        var landmarks = new float[face.Landmarks.Length];
-        for (var index = 0; index < landmarks.Length; index++)
-            landmarks[index] = (float)(face.Landmarks[index] * (index % 2 == 0 ? scaleX : scaleY));
-
-        return new DetectedFace(
-            (float)(face.X * scaleX),
-            (float)(face.Y * scaleY),
-            (float)(face.Width * scaleX),
-            (float)(face.Height * scaleY),
-            face.Score,
-            landmarks,
-            face.AreaRatio);
     }
 
     private static void Compare(GrayBitmap gray, ref GrayBitmap? first, ref double farthest)
@@ -388,6 +369,9 @@ public sealed class PresenceSequenceValidator(
         IdentityPresencePolicy rules,
         List<SequenceFailure> failures)
     {
+        if (challenge.Guided)
+            return CheckGuidedChallenge(frames, challenge, rules, failures);
+
         var peaks = new List<StepPeak>(challenge.Steps.Count);
         var poses = frames.Where(frame => frame.FaceCount == 1 && double.IsFinite(frame.YawDegrees) && double.IsFinite(frame.PitchDegrees)).ToList();
         var leadIn = rules.Challenge.LeadInMs;
@@ -430,6 +414,51 @@ public sealed class PresenceSequenceValidator(
         if (!followed)
             Add(failures, IdentityGuidanceCodes.PresenceChallengeNotFollowed, VerificationReasons.Checks.PresenceChallenge, correctable: true);
 
+        return peaks;
+    }
+
+    private static List<StepPeak> CheckGuidedChallenge(
+        IReadOnlyList<FrameObservation> frames, StoredPresenceChallenge challenge, IdentityPresencePolicy rules, List<SequenceFailure> failures)
+    {
+        var leadIn = rules.Challenge.LeadInMs;
+        var neutral = rules.Pose.NeutralMaxDegrees;
+        var reference = frames.TakeWhile(frame => frame.TimestampMs < leadIn)
+            .Where(frame => frame.QualityOk && Math.Abs(frame.YawDegrees) <= neutral && Math.Abs(frame.PitchDegrees) <= neutral)
+            .Select(frame => frame.YawDegrees).Take(3).ToList();
+
+        var peaks = new List<StepPeak>(challenge.Steps.Count);
+        if (reference.Count == 3)
+        {
+            var baseline = Median(reference);
+            var cursor = 0;
+            foreach (var action in challenge.Steps)
+            {
+                var previousMatched = false;
+                var peak = 0.0;
+                long? answeredAt = null;
+                while (cursor < frames.Count)
+                {
+                    var frame = frames[cursor++];
+                    var departure = Departure(action, frame, baseline, 0);
+                    var usable = frame.TimestampMs >= leadIn && frame.QualityOk && double.IsFinite(departure);
+                    if (usable)
+                        peak = Math.Max(peak, departure);
+                    var matches = usable && departure >= MinimumDeparture(action, rules.Pose);
+                    if (matches && previousMatched)
+                    {
+                        answeredAt = frame.TimestampMs;
+                        break;
+                    }
+                    previousMatched = matches;
+                }
+                peaks.Add(new StepPeak(peaks.Count, action, peak, answeredAt));
+                if (answeredAt is null)
+                    break;
+            }
+        }
+
+        if (peaks.Count == 0 || peaks.Count != challenge.Steps.Count || peaks[^1].AnsweredAtMs is null)
+            Add(failures, IdentityGuidanceCodes.PresenceChallengeNotFollowed, VerificationReasons.Checks.PresenceChallenge, correctable: true);
         return peaks;
     }
 

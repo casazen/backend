@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Casazen.Core.Identity;
 
 namespace Casazen.Infrastructure.Identity;
 
@@ -16,12 +17,19 @@ public sealed class PresenceChallengeIssuer
     /// challenge with another id.
     /// </summary>
     /// <exception cref="ArgumentException">The policy cannot draw a challenge (no move, no step, or a move that must not repeat and has no other to give way to): never a policy the provider accepted.</exception>
-    public StoredPresenceChallenge Issue(IdentityDecisionPolicy policy, int attempt, DateTimeOffset now)
+    public StoredPresenceChallenge Issue(IdentityDecisionPolicy policy, int attempt, DateTimeOffset now, bool guided = false)
     {
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentOutOfRangeException.ThrowIfLessThan(attempt, 1);
 
         var rules = policy.Presence.Challenge;
+        if (guided)
+        {
+            var stepsInOrder = RandomNumberGenerator.GetInt32(2) == 0
+                ? new[] { PresenceActions.TurnLeft, PresenceActions.TurnRight }
+                : new[] { PresenceActions.TurnRight, PresenceActions.TurnLeft };
+            return new StoredPresenceChallenge(Guid.NewGuid(), stepsInOrder, now, now.AddSeconds(rules.LifetimeSeconds), attempt, Guided: true);
+        }
         var actions = rules.Actions;
         if (rules.Steps < 1 || actions.Count < 1 || (rules.NoImmediateRepeat && rules.Steps > 1 && actions.Count < 2))
             throw new ArgumentException("The policy cannot draw a presence challenge.", nameof(policy));

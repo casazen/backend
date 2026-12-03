@@ -30,6 +30,8 @@ public static class RateLimitPolicies
 
     public const string GuestIdentityUpload = "GuestIdentityUpload";
 
+    public const string GuestPresencePose = "GuestPresencePose";
+
     public const string PublicDoorCheckIn = "PublicDoorCheckIn";
 
     public const string PublicTouristTaxCalc = "PublicTouristTaxCalc";

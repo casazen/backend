@@ -175,6 +175,50 @@ public class PresenceMatcherTests
     }
 
     [Fact]
+    public async Task MatchAsync_TwoFacesInOneFullResolutionSelfie_PreventAcceptance()
+    {
+        using var scene = Build([0.98, 0.98, 0.98]);
+        var face = SequenceTestFrames.Face(96, 72);
+        scene.Detector.Add(scene.Sequence.Frames[1].Image, face, face with { X = 0 });
+
+        var result = await Matcher(scene).MatchAsync(scene.Document, scene.Sequence, scene.Indices, Policy, CancellationToken.None);
+
+        Assert.False(result.AcceptPassed);
+        Assert.Equal(0, result.Min);
+        Assert.DoesNotContain(1, scene.Embedder.Embedded);
+    }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(8)]
+    [InlineData(3)]
+    public void DocumentPortrait_AlignsAtOriginalResolutionWhenOrientationWasLost(int orientation)
+    {
+        using var document = TestPictures.Noise(541, 329, 73);
+        using var expected = document.Oriented(orientation);
+        var settings = new BiometricModelOptions { DetectorInputSize = 100 };
+        var previewWidth = orientation == 3 ? 100 : 61;
+        var previewHeight = orientation == 3 ? 61 : 100;
+        var portrait = SequenceTestFrames.Face(previewWidth, previewHeight);
+        var order = new Queue<int>([1, 6, 8, 3]);
+        var detector = new KeyedFaceDetector { Fallback = _ => order.Dequeue() == orientation ? [portrait] : [] };
+
+        var face = DocumentPortrait.Find(detector, document, settings, default, out var rotated);
+        using (rotated)
+        {
+            Assert.NotNull(face);
+            Assert.NotNull(rotated);
+            Assert.Equal((expected.Width, expected.Height), (rotated.Width, rotated.Height));
+            Assert.True(expected.Rgb.AsSpan().SequenceEqual(rotated.Rgb));
+            for (var index = 0; index < portrait.Landmarks.Length; index++)
+            {
+                var ratio = index % 2 == 0 ? (double)expected.Width / previewWidth : (double)expected.Height / previewHeight;
+                Assert.Equal(portrait.Landmarks[index] * ratio, face.Landmarks[index], precision: 4);
+            }
+        }
+    }
+
+    [Fact]
     public async Task MatchAsync_AFrameWithNoFace_CannotMatch_AndCountsAsZero()
     {
         using var scene = Build([0.95, null, 0.95]);

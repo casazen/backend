@@ -140,7 +140,7 @@ public sealed class PresenceMatcher(
     private double Similarity(float[] portraitVector, RasterImage frame, BiometricModelOptions settings, CancellationToken token)
     {
         var faces = detector.Detect(frame, settings.DetectionScoreThreshold, token);
-        if (faces.Count == 0)
+        if (faces.Count != 1)
             return 0;
 
         var vector = embedder.Embed(frame, faces[0], token);

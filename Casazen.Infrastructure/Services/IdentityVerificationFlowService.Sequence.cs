@@ -262,7 +262,8 @@ public sealed partial class IdentityVerificationFlowService
             fault,
             segment,
             session.IdentityGuidedRetries,
-            policy?.Closure.GuidedRetries ?? 0);
+            policy?.Closure.GuidedRetries ?? 0)
+        { GuidedCapture = stored.Presence?.Guided == true };
     }
 
     private IdentityDocumentCoherence CoherenceOf(StoredDocumentCheck stored, string? formatId)
@@ -290,7 +291,8 @@ public sealed partial class IdentityVerificationFlowService
             // A guided retry: the challenge is consumed, the retry counted and the answer of the key kept; no log row, the verification goes on with a new challenge and a new key.
             var guidance = FitGuidance(IdentityVerificationGuestResults.Retry, decision.Guidance);
             session.DocumentCheckJson = JsonSerializer.Serialize(stored with { Presence = null }, Json);
-            session.IdentityGuidedRetries += 1;
+            if (stored.Presence?.Guided != true)
+                session.IdentityGuidedRetries += 1;
             RememberAnswer(session, key, IdentityVerificationGuestResults.Retry, guidance);
             session.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
