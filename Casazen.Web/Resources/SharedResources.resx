@@ -9136,4 +9136,5 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="IdentityEvidenceNotFound" xml:space="preserve"><value>Evidenza della verifica non trovata o non più disponibile.</value></data>
   <data name="OctorateManagedConsentUnavailable" xml:space="preserve"><value>Il consenso Octorate non è disponibile per questa agenzia. Aggiorna la preparazione e verifica gli immobili da autorizzare.</value></data>
   <data name="OctorateManagedConsentRefused" xml:space="preserve"><value>Octorate ha rifiutato la verifica con la nuova autorizzazione. Controlla quali strutture vede l’utente che ha dato il consenso.</value></data>
+  <data name="WhatsAppSetupFailed" xml:space="preserve"><value>Verifica la configurazione WhatsApp Business.</value></data>
 </root>

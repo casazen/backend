@@ -357,6 +357,8 @@ public static class EncryptedColumns
             nameof(OtaReview.GuestReviewText),
             nameof(OtaReview.HostReplyText),
             nameof(OtaReview.HostReviewJson)),
+        new EncryptedEntity<WhatsAppThread>("Casazen.WhatsApp.Contact", nameof(WhatsAppThread.Recipient)),
+        new EncryptedEntity<WhatsAppMessage>("Casazen.WhatsApp.Text", nameof(WhatsAppMessage.Text)),
         new EncryptedEntity<StorefrontChatThread>("Casazen.StorefrontChat.Contact", nameof(StorefrontChatThread.VisitorEmail)),
         new EncryptedEntity<StorefrontChatMessage>("Casazen.StorefrontChat.Text", nameof(StorefrontChatMessage.Text)),
         new EncryptedEntity<FiscalDocument>(

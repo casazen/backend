@@ -14,6 +14,8 @@ public enum MessageThreadSource
     OtaReview = 3,
 
     Review = 4,
+
+    WhatsApp = 5,
 }
 
 /// <summary>
@@ -39,6 +41,8 @@ public readonly record struct MessageThreadKey(MessageThreadSource Source, Guid 
     public const string InvalidCode = "thread_key_invalid";
 
     public const string StorefrontPrefix = "site:";
+
+    public const string WhatsAppPrefix = "wa:";
 
     public const string OtaReviewPrefix = "otareview:";
 
@@ -79,6 +83,11 @@ public readonly record struct MessageThreadKey(MessageThreadSource Source, Guid 
             source = MessageThreadSource.Review;
             rest = value[ReviewPrefix.Length..];
         }
+        else if (value.StartsWith(WhatsAppPrefix, StringComparison.Ordinal))
+        {
+            source = MessageThreadSource.WhatsApp;
+            rest = value[WhatsAppPrefix.Length..];
+        }
         else if (value.StartsWith(StorefrontPrefix, StringComparison.Ordinal))
         {
             source = MessageThreadSource.Storefront;
@@ -108,6 +117,7 @@ public readonly record struct MessageThreadKey(MessageThreadSource Source, Guid 
         (Source switch
         {
             MessageThreadSource.Ota => OtaPrefix,
+            MessageThreadSource.WhatsApp => WhatsAppPrefix,
             MessageThreadSource.Storefront => StorefrontPrefix,
             MessageThreadSource.OtaReview => OtaReviewPrefix,
             MessageThreadSource.Review => ReviewPrefix,

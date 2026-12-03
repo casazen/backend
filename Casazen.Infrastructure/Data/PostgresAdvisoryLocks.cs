@@ -33,6 +33,8 @@ internal static class PostgresAdvisoryLocks
         StorefrontChat = 1_948,
         GuestHostExtra = 1_957,
         TrustedSupplierRelation = 1_975,
+        WhatsAppChat = 1_984,
+        WhatsAppNumber = 1_985,
 
         OrgSlug = 1_002,
 

@@ -104,6 +104,7 @@ public enum MessageHubChannel
     Vrbo = 3,
     Expedia = 4,
     Storefront = 5,
+    WhatsApp = 6,
 }
 
 public enum MessageHubThreadKind
@@ -163,7 +164,8 @@ public sealed record MessageHubThreadSummary(
     string? Preview,
     int UnreadCount,
     bool NeedsReply,
-    decimal? Rating = null);
+    decimal? Rating = null,
+    string? BusinessNumber = null);
 
 public sealed record MessageHubPage(IReadOnlyList<MessageHubThreadSummary> Items, int TotalCount, int Page, int PageSize);
 
@@ -279,4 +281,6 @@ public sealed record MessageThreadView(
     MessageThreadActions Actions,
     IReadOnlyList<MessageHubMessage> Messages,
     bool HasEarlierMessages,
-    string? VisitorEmail = null);
+    string? VisitorEmail = null,
+    string? BusinessNumber = null,
+    string? ContactNumber = null);
