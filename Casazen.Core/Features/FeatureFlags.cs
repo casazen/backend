@@ -119,8 +119,8 @@ public static class FeatureFlags
     /// E70-E74 (NF-188..NF-199, product decisions D1-D14 of 2026-11-27): the self-hosted identity verification of the check-in, <b>off by default</b>. On, and
     /// only together with <see cref="CheckInIdentityVerification"/> (alone it does nothing), the identity step follows the self-hosted flow: the verification is
     /// bound to one guest of the session, the document is checked against the registry of the formats (the Italian electronic identity card first), the prefill is
-    /// read locally by zones, the presence is proven by a challenge and a sequence of frames, and a versioned policy file decides; its decision is recorded as the
-    /// shadow decision and a person decides, unless the segment (property × format × channel) is qualified and <see cref="CheckInIdentityAutoApproval"/> is on.
+    /// read locally by zones, the presence is proven by a challenge and a sequence of frames, and a versioned policy file decides. Automatic approval also requires
+    /// <see cref="CheckInIdentityAutoApproval"/> and honors explicit property or organization segment settings.
     /// Off, the identity step is the one of E03/F04 and E22/F01, unchanged. E70/F01/US01/T01 owns the flag: the other tasks of E70-E74 only read it. It needs no
     /// variable to start (the section <c>IdentityVerification</c> has committed defaults). The frontend reads the key <c>checkInIdentitySelfHosted</c>.
     /// </summary>

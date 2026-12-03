@@ -82,13 +82,14 @@ public static class IdentityGuidanceCodes
     public const string PresenceQuality = "presence_quality";
     public const string PresenceSingleFace = "presence_single_face";
     public const string PresenceChallengeNotFollowed = "presence_challenge_not_followed";
+    public const string VerificationUnavailable = "verification_unavailable";
     public const string PresenceContinuity = "presence_continuity";
 
     public static IReadOnlyList<string> All { get; } =
     [
         DocumentNotFound, DocumentEdgesNotVisible, DocumentLayoutMismatch, DocumentOrientation, DocumentPortraitMissing, DocumentSideDuplicate,
         DocumentWrongSide, DocumentFormatUnsupported, DocumentGlare, DocumentBlur, DocumentFieldConflict, DocumentExpired, DocumentUnreadable,
-        PresenceTooShort, PresenceTiming, PresenceQuality, PresenceSingleFace, PresenceChallengeNotFollowed, PresenceContinuity,
+        PresenceTooShort, PresenceTiming, PresenceQuality, PresenceSingleFace, PresenceChallengeNotFollowed, PresenceContinuity, VerificationUnavailable,
     ];
 }
 

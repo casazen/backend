@@ -128,6 +128,12 @@ public sealed record IdentityEvidenceBundle(
     int GuidedRetriesUsed,
     int GuidedRetriesAllowed)
 {
+    public bool UsesCheckInDocument { get; init; }
+
+    public bool ValidMachineReadableIdentity { get; init; }
+
+    public bool NoFaceInRecording { get; init; }
+
     public bool GuidedCapture { get; init; }
 
     public static IReadOnlyList<string> PresenceChecks { get; } =

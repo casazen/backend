@@ -535,7 +535,7 @@ public sealed class IdentitySessionOpeningTests
             Directory.CreateDirectory(_directory);
             _policy = PresenceClosureKit.Policy(_directory);
             _segments
-                .Setup(segments => segments.ResolveAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .Setup(segments => segments.ResolveAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(EvidenceBundles.Observation);
         }
 

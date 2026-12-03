@@ -39,6 +39,35 @@ public sealed class PresenceClosureTests
     private static readonly CancellationToken Ct = CancellationToken.None;
 
     [Fact]
+    public async Task VerifiedSavedCheckInDocument_CompletesAfterLiveMatchDespiteSparsePrintedText()
+    {
+        await using var world = await PresenceClosureWorld.CreateAsync();
+        world.Segment = EvidenceBundles.Allowed;
+        var session = await world.ReadyStayAsync();
+        var check = PresenceClosureKit.ReadCheck(session);
+        session.DocumentCheckJson = JsonSerializer.Serialize(check with
+        {
+            FromSavedScan = true,
+            Coherence = [.. check.Coherence!.Select(entry => entry.Check == DocumentFormatChecks.SideConsistency
+                ? entry with { Result = DocumentCoherenceResults.Unknown } : entry)],
+        }, JsonSerializerOptions.Web);
+        var protector = world.DataProtection.CreateProtector("checkin.captured-document.v1", session.OrgId.ToString("N"), session.Id.ToString("N"));
+        session.EncryptedCheckInDocumentFront = protector.CreateProtector(DocumentSides.Front).Protect(PresenceClosureKit.FrontPicture);
+        session.EncryptedCheckInDocumentBack = protector.CreateProtector(DocumentSides.Back).Protect(PresenceClosureKit.BackPicture);
+        await world.Db.SaveChangesAsync(Ct);
+
+        var challenge = await world.IssueChallengeAsync(session);
+        var key = PresenceClosureKit.NewKey();
+        var answer = await world.Flow().SubmitPresenceSequenceAsync(session, PresenceClosureKit.Submission(key, challenge), Ct);
+        var replay = await world.Flow().SubmitPresenceSequenceAsync(session, PresenceClosureKit.Submission(key, challenge), Ct);
+        Assert.Equal(IdentityVerificationGuestResults.Ok, answer.Result);
+        Assert.Equal(answer.Result, replay.Result);
+        Assert.True(replay.Replayed);
+        Assert.Equal(BiometricOutcome.Accept, Assert.Single(await world.LogRowsAsync(session)).Outcome);
+        Assert.Empty(world.Alerts.Raised);
+    }
+
+    [Fact]
     public async Task PresenceClosure_ObservationWithPerfectEvidence_RowIsEscalateWithShadowAccept_AndAPersonDecides()
     {
         await using var world = await PresenceClosureWorld.CreateAsync();
@@ -861,7 +890,7 @@ internal sealed class PresenceClosureWorld : IAsyncDisposable
         _policy = PresenceClosureKit.Policy(_directory, pinThePolicy);
         Db = NewContext();
         Segments
-            .Setup(segments => segments.ResolveAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Setup(segments => segments.ResolveAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => Segment);
         AccessCodes
             .Setup(codes => codes.ReleaseToGuestAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))

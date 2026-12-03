@@ -36,7 +36,7 @@ public class IdentityContractsTests
                 "document_not_found", "document_edges_not_visible", "document_layout_mismatch", "document_orientation", "document_portrait_missing",
                 "document_side_duplicate", "document_wrong_side", "document_format_unsupported", "document_glare", "document_blur", "document_field_conflict",
                 "document_expired", "document_unreadable", "presence_too_short", "presence_timing", "presence_quality", "presence_single_face",
-                "presence_challenge_not_followed", "presence_continuity",
+                "presence_challenge_not_followed", "presence_continuity", "verification_unavailable",
             ],
             IdentityGuidanceCodes.All);
         Assert.Equal(
