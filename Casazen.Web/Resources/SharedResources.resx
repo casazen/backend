@@ -4944,6 +4944,9 @@
   <data name="ExistingInventoryAccessPending" xml:space="preserve">
     <value>Prima completa l'accesso ai canali nel pannello del channel manager.</value>
   </data>
+  <data name="ExistingInventoryMappingRequired" xml:space="preserve">
+    <value>Collega prima gli immobili selezionati alle rispettive strutture Octorate.</value>
+  </data>
   <data name="ExistingInventoryMappingPending" xml:space="preserve">
     <value>Prima conferma, importa o rimanda ogni annuncio trovato: ne restano {0} da decidere.</value>
   </data>

@@ -4,47 +4,25 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
-using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Octorate;
 
-/// <summary>
-/// <see cref="IChannelAccessHandoff"/> over the <see cref="OnboardingPanelStep"/> rows of epic E10 (NF-107): the durable handoff of the person
-/// to the Octorate panel for the access to one OTA channel (E02/F01/US03). It is the minimal form of the <c>channelAccess</c> panel step: the
-/// service of the panel steps of E10 owns the callback, the status endpoints and the verifiers, and replaces this class by registering its
-/// own <see cref="IChannelAccessHandoff"/>; until then this one starts the step, checks the access and takes the confirmation.
-/// </summary>
-/// <remarks>
-/// <para><b>Written before it is returned.</b> <see cref="StartAsync"/> saves the step, the single hand-over and the resume point (the batch
-/// and the channel the person comes back to) before it returns the address of the panel, so a person who closes the tab, reloads or changes
-/// device finds the exact step. The address is the page of the connection of the portal on the panel (<see cref="PanelUrlOf"/>:
-/// <c>{Octorate:FrontendBaseUrl}/user/channelmanager/edit.xhtml?portal={code}</c>, verified by the product owner for Booking.com only on
-/// 14/11/2026), or the configured base as it is when the channel code is not a number: absolute https, no fragment, and no query but the portal
-/// code, so it carries no organization, property or person data.</para>
-/// <para><b>How the access is checked.</b> The panel offers no callback for the login to a channel, so the handoff is
-/// <see cref="PanelHandoffMode.ManagedWindow"/> and CasaZen reads, at most once for each backoff window, the connections the org's token
-/// sees: a connection of the channel that is authorized (<see cref="OctorateConnectionSummary.IsAuthorized"/>: <c>ENABLED</c>, never
-/// <c>userLogged</c> alone) is the proof, and completes the step, when it is new to this hand-over: the person logged in on it after the hand-over
-/// began, or it belongs to an accommodation the batch is about, that is one confirmed to a property of the batch or one CasaZen connected to the
-/// channel for the batch on the host's «Collega» (<see cref="IsProofAsync"/>). A connection the org already had working for another property is no
-/// proof. When the checks run out (<see cref="OctorateExistingInventoryOptions.AccessCheckMaxAttempts"/>) without that proof the outcome is stored
-/// as «could not tell» and only then may the person confirm: the confirmation is the fallback, never the normal path.</para>
-/// <para>No credential is ever stored or logged: the nonce column stays empty (no callback), the log lines carry ids and codes.</para>
-/// </remarks>
 public sealed class OnboardingChannelAccessHandoff(
     AppDbContext db,
     IOctorateApiClient client,
     IOctorateOrgScope orgScope,
     IOptions<OctorateOptions> options,
     TimeProvider timeProvider,
-    ILogger<OnboardingChannelAccessHandoff> logger) : IChannelAccessHandoff
+    ILogger<OnboardingChannelAccessHandoff> logger,
+    IHostEnvironment host) : IChannelAccessHandoff
 {
-    public const string ResumeStepCode = "existingInventoryAccess";
-
     public const string PortalPagePath = "user/channelmanager/edit.xhtml";
+
+    private readonly OctorateEnvironment _environment = OctorateEnvironments.Of(host);
 
     public async Task<ChannelAccessHandoffStart> StartAsync(
         Guid orgId,
@@ -52,105 +30,138 @@ public sealed class OnboardingChannelAccessHandoff(
         ChannelAccessResumePoint resume,
         CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(resume);
         var code = CheckedChannel(channelCode);
-        var panelUrl = PanelUrlOf(options.Value.FrontendBaseUrl, code)
+        var panel = PanelUrlOf(options.Value.FrontendBaseUrl, code)
             ?? throw new DomainConflictException("octorate_panel_url_missing", "OctoratePanelUrlMissing");
+        var channel = await ChannelAsync(orgId, resume.BatchId, code, ct) ?? throw VerificationRequired();
 
-        for (var attempt = 0; ; attempt++)
+        await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
+            (PostgresAdvisoryLocks.Scope.OctorateInventoryImport, $"access:{channel.Id:N}"));
+        await db.Entry(channel).ReloadAsync(ct);
+        if (channel.PanelStepId != channel.Id || channel.AccessStartedAt is null)
         {
-            var step = await FindAsync(orgId, code, ct);
-            var now = Now();
-            if (step is null)
-            {
-                step = new OnboardingPanelStep
-                {
-                    OrgId = orgId,
-                    PropertyId = null,
-                    Kind = PanelStepKind.ChannelAccess,
-                    ChannelCode = code,
-                    Status = PanelStepStatus.Started,
-                    HandoffMode = PanelHandoffMode.ManagedWindow,
-                    StartedAt = now,
-                    NextVerificationAt = now.Add(options.Value.ExistingInventory.BackoffAfter(1)),
-                };
-                db.OnboardingPanelSteps.Add(step);
-            }
-            else if (step.Status is PanelStepStatus.Started or PanelStepStatus.NotValid)
-            {
-                step.Status = PanelStepStatus.Started;
-                step.HandoffMode = PanelHandoffMode.ManagedWindow;
-                step.StartedAt = now;
-                step.VerificationAttempts = 0;
-                step.LastVerificationOutcome = null;
-                step.NextVerificationAt = now.Add(options.Value.ExistingInventory.BackoffAfter(1));
-            }
-
-            step.ResumeWizardType = WizardType.OnboardingActivation;
-            step.ResumeDraftEntityId = resume.BatchId;
-            step.ResumeStepCode = ResumeStepCode;
-
-            try
-            {
-                await db.SaveChangesAsync(ct);
-            }
-            catch (DbUpdateException ex) when (attempt == 0 && OrgTeamAccess.IsUniqueViolation(ex, OnboardingPanelStep.StepIndexName))
-            {
-                db.Entry(step).State = EntityState.Detached;
-                continue;
-            }
-
-            logger.LogInformation(
-                "Channel access step {StepId} of org {OrgId} for channel {ChannelCode} started: batch {BatchId}",
-                step.Id, orgId, code, resume.BatchId);
-            return new ChannelAccessHandoffStart(step.Id, step.HandoffMode, panelUrl);
+            channel.PanelStepId = channel.Id;
+            channel.AccessStartedAt = Now();
+            channel.AccessState = ChannelAccessState.Waiting;
+            channel.AccessConfirmedByUserId = null;
+            channel.AccessCompletedAt = null;
+            channel.UpdatedAt = Now();
+            await db.SaveChangesAsync(ct);
         }
+
+        if (transaction is not null)
+            await transaction.CommitAsync(ct);
+        return new ChannelAccessHandoffStart(channel.Id, PanelHandoffMode.ManagedWindow, panel);
     }
 
-    public async Task<ChannelAccessSnapshot> GetAsync(Guid orgId, string channelCode, bool verifyIfDue, CancellationToken ct)
+    public async Task<ChannelAccessSnapshot> GetAsync(Guid orgId, Guid batchId, string channelCode, bool verifyIfDue, CancellationToken ct)
     {
-        var code = CheckedChannel(channelCode);
-        var step = await FindAsync(orgId, code, ct);
-        if (step is null)
+        var channel = await ChannelAsync(orgId, batchId, CheckedChannel(channelCode), ct);
+        if (channel is null || (channel.AccessStartedAt is null && channel.PanelStepId is null))
             return new ChannelAccessSnapshot(null, ChannelAccessState.NotStarted);
 
-        if (verifyIfDue
-            && step.Status == PanelStepStatus.Started
-            && step.LastVerificationOutcome != PanelVerificationOutcomes.Unverifiable
-            && step.NextVerificationAt is { } due
-            && due <= Now())
-        {
-            await VerifyAsync(step, code, ct);
-        }
+        if (verifyIfDue)
+            return await VerifyAsync(channel, force: false, ct);
 
-        return new ChannelAccessSnapshot(step.Id, StateOf(step));
+        return Snapshot(channel);
     }
 
-    public async Task ConfirmAsync(Guid orgId, string userId, string channelCode, CancellationToken ct)
+    public async Task ConfirmAsync(Guid orgId, Guid batchId, string userId, string channelCode, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
-        var code = CheckedChannel(channelCode);
-        var step = await FindAsync(orgId, code, ct)
-            ?? throw new DomainConflictException("panel_step_verification_required", "ChannelAccessVerificationRequired");
-
-        if (step.Status is PanelStepStatus.Verified or PanelStepStatus.Confirmed)
+        var channel = await ChannelAsync(orgId, batchId, CheckedChannel(channelCode), ct) ?? throw VerificationRequired();
+        if (Snapshot(channel).IsComplete)
             return;
+        if (channel.AccessState != ChannelAccessState.NeedsConfirmation
+            || await db.OnboardingPanelSteps.AnyAsync(s => s.OrgId == orgId && s.Kind == PanelStepKind.ChannelAccess
+                && s.PropertyId == null && s.ChannelCode == channel.ChannelCode && s.Status == PanelStepStatus.AssistRequested
+                && (s.ResumeDraftEntityId == null || s.ResumeDraftEntityId == batchId), ct))
+            throw VerificationRequired();
 
-        if (step.Status == PanelStepStatus.NotValid)
+        var verified = await VerifyAsync(channel, force: true, ct);
+        if (!verified.IsComplete)
             throw new DomainConflictException("panel_step_not_valid", "ChannelAccessNotValid");
+    }
 
-        if (step.LastVerificationOutcome != PanelVerificationOutcomes.Unverifiable)
-            throw new DomainConflictException("panel_step_verification_required", "ChannelAccessVerificationRequired");
+    private async Task<ChannelAccessSnapshot> VerifyAsync(OctorateInventoryImportChannel channel, bool force, CancellationToken ct)
+    {
+        await using var handle = await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(
+            db, PostgresAdvisoryLocks.Scope.OctorateInventoryImport, $"access:{channel.Id:N}", ct);
+        if (handle is null)
+            return Snapshot(channel);
+
+        await db.Entry(channel).ReloadAsync(ct);
+        var snapshot = Snapshot(channel);
+        if (snapshot.IsComplete)
+            return snapshot;
 
         var now = Now();
-        step.Status = PanelStepStatus.Confirmed;
-        step.CompletedAt = now;
-        step.CompletedByUserId = userId.Length <= OnboardingPanelStep.UserIdMaxLength ? userId : userId[..OnboardingPanelStep.UserIdMaxLength];
-        step.NextVerificationAt = null;
-        await db.SaveChangesAsync(ct);
+        var started = channel.AccessStartedAt ?? now;
+        var settings = options.Value.ExistingInventory;
+        var deadline = started;
+        var interval = settings.BackoffAfter(1);
+        for (var attempt = 1; attempt <= settings.EffectiveAccessCheckMaxAttempts; attempt++)
+        {
+            var delay = settings.BackoffAfter(attempt);
+            if (deadline <= channel.UpdatedAt)
+                interval = delay;
 
-        logger.LogInformation("Channel access step {StepId} of org {OrgId} for channel {ChannelCode} confirmed by user {UserId}", step.Id, orgId, code, userId);
+            deadline += delay;
+        }
+        if (!force && channel.PanelStepId == channel.Id && now < channel.UpdatedAt + interval)
+            return snapshot;
+
+        var batch = await db.OctorateInventoryImportBatches.AsNoTracking()
+            .SingleAsync(b => b.OrgId == channel.OrgId && b.Id == channel.BatchId, ct);
+        var accommodationIds = await ExistingInventoryImportService.ConfirmedAccommodationsAsync(
+            db, channel.OrgId, ExistingInventoryImportService.ScopeIds(batch), _environment, ct);
+        var state = now >= deadline ? ChannelAccessState.NeedsConfirmation : ChannelAccessState.Verifying;
+        using (orgScope.Use(channel.OrgId))
+        {
+            foreach (var id in accommodationIds)
+            {
+                try
+                {
+                    var connections = await client.ListConnectionsAsync(id, ct);
+                    if (connections.Any(c => c.PortalCode == channel.ChannelCode && c.IsConnected))
+                    {
+                        state = ChannelAccessState.Verified;
+                        break;
+                    }
+                }
+                catch (OctorateException ex)
+                {
+                    logger.LogWarning("Octorate access check for batch {BatchId}, channel {ChannelCode} failed ({Code})",
+                        channel.BatchId, channel.ChannelCode, ex.Code);
+                    if (ex is OctorateRateLimitException)
+                        break;
+                }
+            }
+        }
+
+        channel.AccessStartedAt = started;
+        channel.PanelStepId = channel.Id;
+        channel.AccessState = state;
+        channel.AccessConfirmedByUserId = null;
+        channel.AccessCompletedAt = state == ChannelAccessState.Verified ? now : null;
+        channel.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+        return Snapshot(channel);
     }
+
+    // Before scoped checks the stored id pointed to a panel step shared by every batch of the organization.
+    private static ChannelAccessSnapshot Snapshot(OctorateInventoryImportChannel channel) =>
+        channel.PanelStepId == channel.Id && channel.AccessState != ChannelAccessState.Confirmed
+            && (channel.AccessState != ChannelAccessState.Verified || channel.AccessCompletedAt != null)
+            ? new(channel.Id, channel.AccessState)
+            : new(null, ChannelAccessState.Waiting);
+
+    private Task<OctorateInventoryImportChannel?> ChannelAsync(Guid orgId, Guid batchId, string code, CancellationToken ct) =>
+        db.OctorateInventoryImportChannels.SingleOrDefaultAsync(
+            c => c.OrgId == orgId && c.BatchId == batchId && c.ChannelCode == code, ct);
+
+    private static DomainConflictException VerificationRequired() =>
+        new("panel_step_verification_required", "ChannelAccessVerificationRequired");
 
     /// <summary>
     /// The address of the panel from the configured base: absolute https for a named host, no credentials, no query, no fragment, the default
@@ -197,117 +208,6 @@ public sealed class OnboardingChannelAccessHandoff(
 
         return $"{panel.TrimEnd('/')}/{PortalPagePath}?portal={code}";
     }
-
-    internal static ChannelAccessState StateOf(OnboardingPanelStep step) => step.Status switch
-    {
-        PanelStepStatus.Verified => ChannelAccessState.Verified,
-        PanelStepStatus.Confirmed => ChannelAccessState.Confirmed,
-        PanelStepStatus.NotValid => ChannelAccessState.NotValid,
-        _ when step.LastVerificationOutcome == PanelVerificationOutcomes.Unverifiable => ChannelAccessState.NeedsConfirmation,
-        _ when step.VerificationAttempts > 0 => ChannelAccessState.Verifying,
-        _ => ChannelAccessState.Waiting,
-    };
-
-    /// <summary>
-    /// One check of the access: the attempt is claimed first (the next one is not due before the backoff), then the connections of the org
-    /// are read; an authorized connection of the channel completes the step, and the last attempt without it stores «could not tell». An
-    /// error of Octorate counts as an attempt and decides nothing.
-    /// </summary>
-    private async Task VerifyAsync(OnboardingPanelStep step, string channelCode, CancellationToken ct)
-    {
-        var settings = options.Value.ExistingInventory;
-        var attempt = step.VerificationAttempts + 1;
-        step.VerificationAttempts = attempt;
-        step.NextVerificationAt = Now().Add(settings.BackoffAfter(attempt));
-        await db.SaveChangesAsync(ct);
-
-        var ofChannel = new List<OctorateConnectionSummary>();
-        try
-        {
-            OctorateConnectionSummary[] connections;
-            using (orgScope.Use(step.OrgId))
-                connections = await client.GetOrgConnectionsAsync(ct);
-
-            ofChannel.AddRange(connections.Where(c => string.Equals(c.ChannelId, channelCode, StringComparison.Ordinal) && c.IsAuthorized));
-        }
-        catch (OctorateException ex)
-        {
-            logger.LogWarning(
-                "Channel access check {Attempt} of org {OrgId} for channel {ChannelCode} could not read the connections ({Error})",
-                attempt, step.OrgId, channelCode, ex.Code);
-        }
-
-        var authorized = ofChannel.Count > 0 && await IsProofAsync(step, ofChannel, ct);
-        var now = Now();
-        if (authorized)
-        {
-            step.Status = PanelStepStatus.Verified;
-            step.LastVerificationOutcome = PanelVerificationOutcomes.Verified;
-            step.VerifiedAt = now;
-            step.CompletedAt = now;
-            step.NextVerificationAt = null;
-        }
-        else if (attempt >= settings.EffectiveAccessCheckMaxAttempts)
-        {
-            step.LastVerificationOutcome = PanelVerificationOutcomes.Unverifiable;
-            step.NextVerificationAt = null;
-        }
-
-        await db.SaveChangesAsync(ct);
-    }
-
-    /// <summary>
-    /// Whether an authorized connection of the channel proves the access was given for THIS hand-over. One that was already authorized before the
-    /// person was sent to the panel (the org has a working connection of the channel for another property) says nothing about it, or the step
-    /// would be verified at the first check without the person giving anything. It is a proof when the person logged in on it after the
-    /// hand-over began (<see cref="OctorateConnectionSummary.LoginAt"/>), or when it belongs to an accommodation the batch is about
-    /// (<see cref="BatchAccommodationsAsync"/>): in particular one CasaZen connected to the channel on the host's «Collega», whose connection is
-    /// enabled once the host approved the channel manager on the extranet of the OTA.
-    /// </summary>
-    private async Task<bool> IsProofAsync(OnboardingPanelStep step, IReadOnlyList<OctorateConnectionSummary> authorized, CancellationToken ct)
-    {
-        if (authorized.Any(c => c.LoginAt is { } loggedAt && loggedAt >= step.StartedAt))
-            return true;
-
-        var accommodations = await BatchAccommodationsAsync(step, ct);
-        return authorized.Any(c => accommodations.Contains(c.AccommodationId));
-    }
-
-    /// <summary>
-    /// The accommodations of Octorate the batch of the hand-over is about, the batch being the resume point of the step: the ones CasaZen
-    /// connected to the channel of the step for the batch on the host's «Collega» (recorded on the channel of the batch, whatever its scope), and
-    /// the ones the properties of the batch are confirmed to. The whole inventory names no property, so no confirmed accommodation stands for it:
-    /// there only a connection CasaZen made for it, or a login after the hand-over, proves the access.
-    /// </summary>
-    private async Task<HashSet<string>> BatchAccommodationsAsync(OnboardingPanelStep step, CancellationToken ct)
-    {
-        var accommodations = new HashSet<string>(StringComparer.Ordinal);
-        if (step.ResumeDraftEntityId is not { } batchId)
-            return accommodations;
-
-        var connected = await db.OctorateInventoryImportChannels
-            .AsNoTracking()
-            .Where(c => c.OrgId == step.OrgId && c.BatchId == batchId && c.ChannelCode == step.ChannelCode)
-            .Select(c => c.ConnectedAccommodationIdsJson)
-            .FirstOrDefaultAsync(ct);
-        accommodations.UnionWith(ExistingInventoryImportService.ParseAccommodationIds(connected));
-
-        var batch = await db.OctorateInventoryImportBatches
-            .AsNoTracking()
-            .Where(b => b.OrgId == step.OrgId && b.Id == batchId)
-            .Select(b => new { b.ScopeKind, b.ScopePropertyIdsJson })
-            .FirstOrDefaultAsync(ct);
-        if (batch is null || batch.ScopeKind == OctorateInventoryScopeKind.AllInventory)
-            return accommodations;
-
-        var propertyIds = ExistingInventoryImportService.ParseIds(batch.ScopePropertyIdsJson);
-        accommodations.UnionWith(await ExistingInventoryImportService.ConfirmedAccommodationsAsync(db, step.OrgId, propertyIds, ct));
-        return accommodations;
-    }
-
-    private Task<OnboardingPanelStep?> FindAsync(Guid orgId, string channelCode, CancellationToken ct) =>
-        db.OnboardingPanelSteps.FirstOrDefaultAsync(
-            s => s.OrgId == orgId && s.PropertyId == null && s.Kind == PanelStepKind.ChannelAccess && s.ChannelCode == channelCode, ct);
 
     private static string CheckedChannel(string channelCode)
     {

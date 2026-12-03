@@ -17,6 +17,14 @@ public sealed class PropertyActivationServicesController(
     IOrgContextResolver orgContext,
     IHostScopeResolver scopeResolver) : ControllerBase
 {
+    [HttpGet("~/api/properties/activation-connections")]
+    public async Task<ActionResult<List<PropertyConnectionState>>> Connections(CancellationToken ct)
+    {
+        if (await ScopeAsync(ct) is not { } scope)
+            return Forbid();
+        return Ok(await services.ConnectionsAsync(scope, ct));
+    }
+
     [HttpGet]
     public async Task<ActionResult<PropertyActivationServicesView>> Get(Guid propertyId, CancellationToken ct)
     {

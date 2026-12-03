@@ -49,7 +49,8 @@ public sealed class OctoratePropertyCreator(
     IHostScopeResolver hostScopeResolver,
     IOptions<OctorateOptions> options,
     IHostEnvironment hostEnvironment,
-    ILogger<OctoratePropertyCreator> logger) : IOctoratePropertyCreator
+    ILogger<OctoratePropertyCreator> logger,
+    OctorateMasterBoundary masterBoundary) : IOctoratePropertyCreator
 {
     private static readonly IReadOnlySet<string> NoTokenRoles = new HashSet<string>(StringComparer.Ordinal);
 
@@ -68,8 +69,9 @@ public sealed class OctoratePropertyCreator(
 
         var orgId = property.OrgId;
         var environment = OctorateEnvironments.Of(hostEnvironment);
-        if (await db.OctorateConnections.AsNoTracking()
-            .AnyAsync(c => c.OrgId == orgId && c.Environment == environment && c.UsesMasterAccount, ct))
+        if (await masterBoundary.IsManagedAsync(orgId, ct) || await masterBoundary.IsAwaitingAssignmentAsync(orgId, ct)
+            || await db.OctoratePreparations.AnyAsync(p => p.OrgId == orgId && p.Environment == environment
+                && p.PropertyId == propertyId && p.AccommodationId != null, ct))
             throw new DomainConflictException("octorate_managed_by_staff", "OctoratePreparationUnavailable");
 
         await scenarios.EnsureNewInventoryAsync(orgId, propertyId, ct);

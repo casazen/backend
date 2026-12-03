@@ -8,6 +8,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -16,12 +17,11 @@ namespace Casazen.Infrastructure.Octorate;
 /// <summary>
 /// <see cref="IExistingInventoryImportService"/> (E02/F01/US03, D6, ADR-023, ADR-027): the <c>onOtas</c> scenario of the connect wizard.
 /// It follows the access to each OTA channel (a durable handoff to the Octorate panel, or «Collega da CasaZen» for a portal that needs only the
-/// id of the property on it), the import of the rooms, the mapping of the listings that <see cref="IChannelMappingService"/> proposes, and, for
-/// the listings a person confirmed, the reservations, the calendars and «mark connected».
+/// id of the property on it), then imports rooms, reservations and calendars for confirmed accommodations in the selected properties.
 /// </summary>
 /// <remarks>
 /// <para><b>Never a creation to fix an import.</b> The import calls Octorate for the read of the connections and the four operations of the D6
-/// sequence (<see cref="OctorateD6Operation"/>), plus what <see cref="IChannelMappingService.RefreshAsync"/> reads. The one create is
+/// sequence (<see cref="OctorateD6Operation"/>). The one create is
 /// <see cref="ConnectChannelAsync"/>: the connection of a channel on an accommodation, made only on the host's explicit «Collega», with the id of
 /// the property on the portal the host typed, never a second one of the same channel on an accommodation, and never from a state, an error or a
 /// retry of the import. Nothing here creates a property or a listing, or publishes or pushes content; the guard for the creation of a property on
@@ -45,7 +45,8 @@ public sealed class ExistingInventoryImportService(
     IHostScopeResolver hostScopeResolver,
     IOptions<OctorateOptions> options,
     TimeProvider timeProvider,
-    ILogger<ExistingInventoryImportService> logger) : IExistingInventoryImportService
+    ILogger<ExistingInventoryImportService> logger,
+    IHostEnvironment environment) : IExistingInventoryImportService
 {
     public const int MaxChannelsPerBatch = 20;
 
@@ -63,6 +64,8 @@ public sealed class ExistingInventoryImportService(
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    private readonly OctorateEnvironment _environment = OctorateEnvironments.Of(environment);
+
     private OctorateExistingInventoryOptions Settings => options.Value.ExistingInventory;
 
     public async Task<ExistingInventoryBatchView> CreateBatchAsync(
@@ -78,6 +81,15 @@ public sealed class ExistingInventoryImportService(
         var codes = await ValidChannelsAsync(channelCodes, ct);
         var reach = await ReachAsync(caller, ct);
         var propertyIds = await ResolveScopeAsync(caller, reach, scope, ct);
+
+        var eligible = ConfirmedMappings(db, caller.OrgId, scope.Kind == OctorateInventoryScopeKind.AllInventory ? null : propertyIds, _environment);
+        if (scope.Kind == OctorateInventoryScopeKind.AllInventory)
+            eligible = eligible.Where(m => !db.OctorateInventoryIntents.Any(i => i.OrgId == caller.OrgId
+                && i.PropertyId == m.PropertyId && i.Scenario != OctorateInventoryScenario.OnOtas));
+        var mapped = await eligible.Select(m => m.PropertyId!.Value).Distinct().OrderBy(id => id).ToListAsync(ct);
+        if (mapped.Count == 0 || (scope.Kind != OctorateInventoryScopeKind.AllInventory && mapped.Count != propertyIds.Count))
+            throw MappingRequired();
+        propertyIds = mapped;
 
         var now = Now();
         var batch = new OctorateInventoryImportBatch
@@ -126,8 +138,12 @@ public sealed class ExistingInventoryImportService(
         await AuthorizeAsync(caller, batch, ct);
 
         var changed = false;
-        foreach (var channel in Ordered(batch))
-            changed |= await SyncAccessAsync(batch.OrgId, channel, verifyIfDue: true, ct);
+        if (Ordered(batch).Any(c => c.PanelStepId != null && !HasVerifiedAccess(c) && c.Status != OctorateInventoryImportStatus.Completed)
+            && (await BatchAccommodationsAsync(batch, ct)).Count > 0)
+        {
+            foreach (var channel in Ordered(batch))
+                changed |= await SyncAccessAsync(batch.OrgId, channel, verifyIfDue: true, ct);
+        }
 
         if (changed)
         {
@@ -149,6 +165,7 @@ public sealed class ExistingInventoryImportService(
         await AuthorizeAsync(caller, batch, ct);
         var channel = ChannelOf(batch, channelCode);
 
+        await RequireAccommodationsAsync(batch, ct);
         if (await AccessAlreadyGivenAsync(batch, channel, ct))
             return new ChannelAccessStartResult(channel.ChannelCode, true, null, null);
 
@@ -170,32 +187,37 @@ public sealed class ExistingInventoryImportService(
         await AuthorizeAsync(caller, batch, ct);
         var channel = ChannelOf(batch, channelCode);
 
-        if (await AccessAlreadyGivenAsync(batch, channel, ct))
+        var allowed = await RequireAccommodationsAsync(batch, ct);
+        var unknown = targets.Where(target => !allowed.ContainsKey(target.AccommodationId)).Select(target => target.AccommodationId).ToList();
+        if (unknown.Count > 0)
+            throw AccommodationUnknown(unknown);
+        var accessVerified = await AccessAlreadyGivenAsync(batch, channel, ct);
+        var recorded = ParseAccommodationIds(channel.ConnectedAccommodationIdsJson);
+        if (accessVerified && targets.All(target => recorded.Contains(target.AccommodationId)))
             return await ViewAsync(caller, batch.Id, ct);
 
         await EnsureConnectableAsync(channel.ChannelCode, ct);
-        await EnsureAccommodationsOfTheBatchAsync(batch, targets, ct);
         var created = await ConnectAccommodationsAsync(batch.OrgId, batch.Id, channel, targets, ct);
 
-        await StartAccessStepAsync(batch, channel, ct);
+        if (!accessVerified)
+            await StartAccessStepAsync(batch, channel, ct);
         Audit("channel-connected", batch.OrgId, batch.Id, channel.ChannelCode, created, caller.UserId);
         return await ViewAsync(caller, batch.Id, ct);
     }
 
     private async Task<bool> AccessAlreadyGivenAsync(OctorateInventoryImportBatch batch, OctorateInventoryImportChannel channel, CancellationToken ct)
     {
-        if (channel.AccessCompletedAt is null)
+        if (!HasVerifiedAccess(channel))
         {
-            var snapshot = await handoff.GetAsync(batch.OrgId, channel.ChannelCode, verifyIfDue: false, ct);
-            if (snapshot.IsComplete)
+            var snapshot = await handoff.GetAsync(batch.OrgId, batch.Id, channel.ChannelCode, verifyIfDue: false, ct);
+            if (ApplyAccess(channel, snapshot))
             {
-                ApplyAccess(channel, snapshot);
                 ApplyBatchStatus(batch);
                 await db.SaveChangesAsync(ct);
             }
         }
 
-        return channel.AccessCompletedAt is not null;
+        return HasVerifiedAccess(channel);
     }
 
     private async Task<ChannelAccessHandoffStart> StartAccessStepAsync(
@@ -206,8 +228,9 @@ public sealed class ExistingInventoryImportService(
         var start = await handoff.StartAsync(batch.OrgId, channel.ChannelCode, new ChannelAccessResumePoint(batch.Id, channel.ChannelCode), ct);
         var now = Now();
         channel.PanelStepId = start.StepId;
-        channel.AccessStartedAt = now;
-        channel.AccessState = ChannelAccessState.Waiting;
+        channel.AccessStartedAt ??= now;
+        if (channel.AccessState == ChannelAccessState.NotStarted)
+            channel.AccessState = ChannelAccessState.Waiting;
         SetStatus(channel, OctorateInventoryImportStatus.AwaitingChannelAccess, null);
         ApplyBatchStatus(batch);
         await db.SaveChangesAsync(ct);
@@ -219,7 +242,7 @@ public sealed class ExistingInventoryImportService(
     /// connected or found recorded on the channel of the batch. Returns how many connections were created.
     /// </summary>
     /// <remarks>
-    /// <para><b>Never a second connection.</b> Inside the lock the connections of the org are read once, so a «Collega» that waited for another
+    /// <para><b>Never a second connection.</b> Inside the lock the connections of each previously unrecorded target are read, so a «Collega» that waited for another
     /// one finds the connections that one made; an accommodation the channel of the batch already records is not connected again either (the list
     /// of Octorate may lag just after a create). An accommodation that has a connection of the channel, whatever its state, is only recorded.</para>
     /// <para><b>Nothing forgotten.</b> Each accommodation is saved as soon as its connection is made, without the token of the request (the
@@ -246,34 +269,25 @@ public sealed class ExistingInventoryImportService(
         var created = 0;
         try
         {
-            OctorateConnectionSummary[] connections;
-            using (orgScope.Use(orgId))
-                connections = await client.GetOrgConnectionsAsync(ct);
-
-            var withChannel = connections
-                .Where(c => string.Equals(c.ChannelId, code, StringComparison.Ordinal))
-                .Select(c => c.AccommodationId)
-                .ToHashSet(StringComparer.Ordinal);
-
+            using var scope = orgScope.Use(orgId);
             foreach (var target in targets)
             {
-                if (!withChannel.Contains(target.AccommodationId) && !connected.Contains(target.AccommodationId))
+                if (connected.Contains(target.AccommodationId))
+                    continue;
+                var existing = await client.ListConnectionsAsync(target.AccommodationId, ct);
+                if (!existing.Any(c => c.PortalCode == code))
                 {
-                    using (orgScope.Use(orgId))
-                        await client.CreateConnectionAsync(target.AccommodationId, new OctorateConnectionCreate(code, target.HotelId, null, null), ct);
-
+                    await client.CreateConnectionAsync(target.AccommodationId, new OctorateConnectionCreate(code, target.HotelId, null, null), ct);
                     created++;
                     logger.LogInformation(
                         "Existing inventory of org {OrgId}, batch {BatchId}, channel {ChannelCode}: connection created on accommodation {AccommodationId}",
                         orgId, batchId, code, target.AccommodationId);
                 }
 
-                if (connected.Add(target.AccommodationId))
-                {
-                    channel.ConnectedAccommodationIdsJson = JsonSerializer.Serialize(connected, Json);
-                    channel.UpdatedAt = Now();
-                    await db.SaveChangesAsync(CancellationToken.None);
-                }
+                connected.Add(target.AccommodationId);
+                channel.ConnectedAccommodationIdsJson = JsonSerializer.Serialize(connected, Json);
+                channel.UpdatedAt = Now();
+                await db.SaveChangesAsync(CancellationToken.None);
             }
         }
         catch (Exception ex) when (ex is OctorateException or OperationCanceledException)
@@ -300,51 +314,42 @@ public sealed class ExistingInventoryImportService(
             throw new DomainRuleException("existing_inventory_connect_not_supported", "ExistingInventoryConnectNotSupported");
     }
 
-    /// <summary>
-    /// Every accommodation named is one of the batch: for the whole inventory, one of the org's accommodations CasaZen knows (a row of its mapping)
-    /// that the person did not reject as not one of its properties; for a batch of named properties or of a group, one confirmed to a property of
-    /// the batch (the rule the check of the access uses). Otherwise 422, with the ids that are not.
-    /// </summary>
-    private async Task EnsureAccommodationsOfTheBatchAsync(OctorateInventoryImportBatch batch, IReadOnlyList<ConnectTarget> targets, CancellationToken ct)
+    private async Task<Dictionary<string, Guid>> RequireAccommodationsAsync(OctorateInventoryImportBatch batch, CancellationToken ct)
     {
-        var named = targets.Select(t => t.AccommodationId).ToList();
-        HashSet<string> allowed;
-        if (batch.ScopeKind == OctorateInventoryScopeKind.AllInventory)
-        {
-            var known = await db.OctorateListingMappings
-                .AsNoTracking()
-                .Where(m => m.OrgId == batch.OrgId && m.Status != OctorateMappingStatus.Rejected && named.Contains(m.OctorateAccommodationId))
-                .Select(m => m.OctorateAccommodationId)
-                .ToListAsync(ct);
-            allowed = known.ToHashSet(StringComparer.Ordinal);
-        }
-        else
-        {
-            allowed = await ConfirmedAccommodationsAsync(db, batch.OrgId, PropertyIdsOf(batch), ct);
-        }
-
-        var unknown = named.Where(id => !allowed.Contains(id)).ToList();
-        if (unknown.Count > 0)
-            throw AccommodationUnknown(unknown);
+        var confirmed = await BatchAccommodationsAsync(batch, ct);
+        return confirmed.Count > 0 ? confirmed : throw MappingRequired();
     }
 
-    internal static async Task<HashSet<string>> ConfirmedAccommodationsAsync(
-        AppDbContext db,
-        Guid orgId,
-        IReadOnlyCollection<Guid> propertyIds,
-        CancellationToken ct)
+    private async Task<Dictionary<string, Guid>> BatchAccommodationsAsync(OctorateInventoryImportBatch batch, CancellationToken ct)
     {
-        if (propertyIds.Count == 0)
-            return new HashSet<string>(StringComparer.Ordinal);
-
-        var ids = propertyIds.Distinct().ToList();
-        var confirmed = await db.OctorateListingMappings
-            .AsNoTracking()
-            .Where(m => m.OrgId == orgId && m.Status == OctorateMappingStatus.Confirmed && m.PropertyId != null && ids.Contains(m.PropertyId.Value))
-            .Select(m => m.OctorateAccommodationId)
-            .ToListAsync(ct);
-        return confirmed.ToHashSet(StringComparer.Ordinal);
+        var selected = ScopeIds(batch);
+        var confirmed = await ConfirmedMappings(db, batch.OrgId, selected, _environment)
+            .Select(m => new { m.PropertyId, m.OctorateAccommodationId }).ToListAsync(ct);
+        if (confirmed.Select(m => m.PropertyId).Distinct().Count() != selected.Count)
+            return [];
+        return confirmed.ToDictionary(m => m.OctorateAccommodationId, m => m.PropertyId!.Value, StringComparer.Ordinal);
     }
+
+    private static DomainConflictException MappingRequired() =>
+        new("existing_inventory_mapping_required", "ExistingInventoryMappingRequired");
+
+    private static IQueryable<OctorateListingMapping> ConfirmedMappings(AppDbContext context, Guid orgId,
+        IReadOnlyCollection<Guid>? propertyIds, OctorateEnvironment environment)
+    {
+        var mappings = from mapping in context.OctorateListingMappings.AsNoTracking()
+                       join account in context.OctorateConnections on mapping.ConnectionId equals account.Id
+                       join property in context.Properties on mapping.PropertyId equals (Guid?)property.Id
+                       where mapping.OrgId == orgId && account.OrgId == orgId && property.OrgId == orgId && property.IsActive
+                           && account.Environment == environment && account.Status == OctorateConnectionStatus.Connected
+                           && mapping.Status == OctorateMappingStatus.Confirmed
+                       select mapping;
+        return propertyIds is null ? mappings : mappings.Where(m => propertyIds.Contains(m.PropertyId!.Value));
+    }
+
+    internal static async Task<HashSet<string>> ConfirmedAccommodationsAsync(AppDbContext context, Guid orgId,
+        IReadOnlyCollection<Guid>? propertyIds, OctorateEnvironment environment, CancellationToken ct) =>
+        (await ConfirmedMappings(context, orgId, propertyIds, environment)
+            .Select(m => m.OctorateAccommodationId).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// The accommodations of a «Collega», trimmed and ordered by id (two requests create in the same order): 1 to <see cref="MaxConnectionsPerRequest"/>
@@ -398,11 +403,9 @@ public sealed class ExistingInventoryImportService(
         await AuthorizeAsync(caller, batch, ct);
         var channel = ChannelOf(batch, channelCode);
 
-        await handoff.ConfirmAsync(batch.OrgId, caller.UserId, channel.ChannelCode, ct);
-        var snapshot = await handoff.GetAsync(batch.OrgId, channel.ChannelCode, verifyIfDue: false, ct);
-        if (snapshot.State == ChannelAccessState.Confirmed)
-            channel.AccessConfirmedByUserId = Cut(caller.UserId, OctorateInventoryImportChannel.UserIdMaxLength);
-
+        await RequireAccommodationsAsync(batch, ct);
+        await handoff.ConfirmAsync(batch.OrgId, batch.Id, caller.UserId, channel.ChannelCode, ct);
+        var snapshot = await handoff.GetAsync(batch.OrgId, batch.Id, channel.ChannelCode, verifyIfDue: false, ct);
         ApplyAccess(channel, snapshot);
         ApplyBatchStatus(batch);
         await db.SaveChangesAsync(ct);
@@ -421,6 +424,7 @@ public sealed class ExistingInventoryImportService(
         var batch = await LoadBatchAsync(caller.OrgId, batchId, ct);
         await AuthorizeAsync(caller, batch, ct);
         var retry = NormalizeIds(retryUnknown);
+        var confirmed = await RequireAccommodationsAsync(batch, ct);
 
         foreach (var channel in Ordered(batch))
             await SyncAccessAsync(batch.OrgId, channel, verifyIfDue: true, ct);
@@ -428,7 +432,7 @@ public sealed class ExistingInventoryImportService(
         ApplyBatchStatus(batch);
         await db.SaveChangesAsync(ct);
 
-        var ready = Ordered(batch).Where(NeedsRoomImport).Select(c => c.Id).ToList();
+        var ready = Ordered(batch).Where(c => NeedsRoomImport(c, confirmed.Keys)).Select(c => c.Id).ToList();
         if (ready.Count == 0 && !batch.Channels.Any(c => c.RoomsImportedAt is not null))
             throw new DomainConflictException("existing_inventory_access_pending", "ExistingInventoryAccessPending");
 
@@ -449,18 +453,11 @@ public sealed class ExistingInventoryImportService(
         return await ViewAsync(caller, batch.Id, ct);
     }
 
-    private static bool NeedsRoomImport(OctorateInventoryImportChannel channel) =>
-        channel.AccessCompletedAt is not null
-        && channel.Status != OctorateInventoryImportStatus.Completed
-        && (channel.RoomsImportedAt is null || channel.Items.Any(i => i.RoomsImportedAt is null));
+    private static bool NeedsRoomImport(OctorateInventoryImportChannel channel, IEnumerable<string> accommodations) =>
+        HasVerifiedAccess(channel)
+        && (channel.RoomsImportedAt is null || accommodations.Except(channel.Items.Select(i => i.OctorateAccommodationId)).Any()
+            || (channel.Status != OctorateInventoryImportStatus.Completed && channel.Items.Any(i => i.RoomsImportedAt is null)));
 
-    /// <summary>
-    /// The rooms of one channel: the connections of the channel that Octorate shows as authorized are read (the items are created from them),
-    /// <c>IMPORT_ROOMS</c> is asked for each one that has no stamp, and, once the rooms of at least one are in, the listings of the org are read
-    /// again so the mapping can start. A connection that fails, or whose access is not given, never holds the others back: it keeps its code and
-    /// a later <c>run</c> asks it again. Nothing is created on Octorate. Every step is saved before the next one; a failure that stops the whole
-    /// channel leaves it at the step that failed.
-    /// </summary>
     private async Task RunChannelRoomsAsync(ExistingInventoryCaller caller, Guid batchId, Guid channelId, IReadOnlySet<string> retry, CancellationToken ct)
     {
         var orgId = caller.OrgId;
@@ -474,11 +471,17 @@ public sealed class ExistingInventoryImportService(
             await db.SaveChangesAsync(ct);
         }
 
-        OctorateConnectionSummary[] connections;
+        var authorized = new List<OctorateConnectionSummary>();
+        var accommodations = await RequireAccommodationsAsync(batch, ct);
         try
         {
-            using (orgScope.Use(orgId))
-                connections = await client.GetOrgConnectionsAsync(ct);
+            using var accountScope = orgScope.Use(orgId);
+            foreach (var accommodation in accommodations.Keys.Order(StringComparer.Ordinal))
+            {
+                var connections = await client.ListConnectionsAsync(accommodation, ct);
+                authorized.AddRange(connections.Where(c => c.PortalCode == channel.ChannelCode && c.IsConnected)
+                    .Select(c => new OctorateConnectionSummary(c.ConnectionId, c.PortalCode, accommodation, c.HotelId, c.Status, c.UserLogged, c.LoginAt)));
+            }
         }
         catch (OctorateException ex)
         {
@@ -486,19 +489,19 @@ public sealed class ExistingInventoryImportService(
             return;
         }
 
-        var authorized = connections
-            .Where(c => string.Equals(c.ChannelId, channel.ChannelCode, StringComparison.Ordinal) && c.IsAuthorized)
-            .GroupBy(c => c.Id, StringComparer.Ordinal)
-            .Select(g => g.First())
-            .ToList();
         var rows = await RowsAsync(orgId, ct);
-        var scope = new BatchScope(await IntentsAsync(orgId, ct), ScopeIds(batch), batch.CreatedAt);
+        var scope = new BatchScope(await IntentsAsync(orgId, ct), ScopeIds(batch));
         var audience = await AudienceAsync(caller, rows, ct);
+        authorized = authorized.Where(c => rows.TryGetValue(c.AccommodationId, out var row)
+                && row.Property?.Id == accommodations[c.AccommodationId])
+            .GroupBy(c => c.Id, StringComparer.Ordinal)
+            .Where(group => group.Select(c => c.AccommodationId).Distinct(StringComparer.Ordinal).Count() == 1)
+            .Select(group => group.First()).ToList();
         await AddItemsAsync(batch, channel, authorized, rows, scope, audience, ct);
 
-        var authorizedIds = authorized.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var authorizedIds = authorized.Select(c => (c.AccommodationId, c.Id)).ToHashSet();
         var toImport = channel.Items
-            .Where(i => i.RoomsImportedAt is null && authorizedIds.Contains(i.OctorateConnectionId) && Covers(i.OctorateAccommodationId, rows, scope, audience))
+            .Where(i => i.RoomsImportedAt is null && authorizedIds.Contains((i.OctorateAccommodationId, i.OctorateConnectionId)) && Covers(i.OctorateAccommodationId, rows, scope, audience))
             .OrderBy(i => i.OctorateConnectionId, StringComparer.Ordinal)
             .ToList();
         var failures = new List<Failure>();
@@ -527,7 +530,7 @@ public sealed class ExistingInventoryImportService(
             return;
         }
 
-        if (channel.Items.All(i => i.RoomsImportedAt is null))
+        if (!channel.Items.Any(i => i.RoomsImportedAt is not null && accommodations.ContainsKey(i.OctorateAccommodationId)))
         {
             var why = failures.Count > 0 ? WorstOf(failures) : new Failure(OctorateInventoryErrorCodes.ChannelConnectionNotFound, OctorateInventoryImportStatus.NeedsAttention, false);
             await StopChannelAsync(channel, why, ct);
@@ -536,27 +539,15 @@ public sealed class ExistingInventoryImportService(
 
         if (firstPass || imported > 0)
         {
-            try
-            {
-                await mappings.RefreshAsync(orgId, ct);
-            }
-            catch (OctorateException ex)
-            {
-                await StopChannelAsync(channel, Classify(ex), ct);
-                return;
-            }
-            catch (DomainConflictException ex) when (ex.Code == "octorate_mapping_refresh_conflict")
-            {
-                await StopChannelAsync(channel, new Failure(OctorateInventoryErrorCodes.MappingRefreshConflict, OctorateInventoryImportStatus.NeedsAttention, false), ct);
-                return;
-            }
-
             channel.RoomsImportedAt ??= Now();
             Audit("rooms-imported", orgId, batchId, channel.ChannelCode, imported, null);
         }
 
         // The channel waits for the mapping, unless a command after it has already taken it further: that one owns the state.
-        if (!channel.Items.Any(i => i.OctorateReservationsImportedAt is not null))
+        if (accommodations.Keys.Except(channel.Items.Select(i => i.OctorateAccommodationId)).Any())
+            SetStatus(channel, OctorateInventoryImportStatus.NeedsAttention, OctorateInventoryErrorCodes.ChannelConnectionNotFound);
+        else if (!channel.Items.Any(i => i.OctorateReservationsImportedAt is not null)
+            || channel.ErrorCode == OctorateInventoryErrorCodes.ChannelConnectionNotFound)
             SetStatus(channel, OctorateInventoryImportStatus.AwaitingMapping, null);
 
         channel.UpdatedAt = Now();
@@ -575,9 +566,15 @@ public sealed class ExistingInventoryImportService(
         var batch = await LoadBatchAsync(orgId, batchId, ct);
         await AuthorizeAsync(caller, batch, ct);
 
+        var confirmed = await RequireAccommodationsAsync(batch, ct);
+        foreach (var channel in Ordered(batch).Where(c => c.RoomsImportedAt is not null && !HasVerifiedAccess(c)))
+        {
+            if (await SyncAccessAsync(orgId, channel, verifyIfDue: true, ct))
+                await db.SaveChangesAsync(ct);
+        }
         var leaveNow = NormalizeIds(leaveForLater);
         var retry = NormalizeIds(retryUnknown);
-        var channels = Ordered(batch).Where(c => c.AccessCompletedAt is not null && c.RoomsImportedAt is not null).ToList();
+        var channels = Ordered(batch).Where(c => HasVerifiedAccess(c) && c.RoomsImportedAt is not null).ToList();
         if (channels.Count == 0)
             throw new DomainConflictException("existing_inventory_not_ready", "ExistingInventoryNotReady");
 
@@ -585,7 +582,7 @@ public sealed class ExistingInventoryImportService(
         // out of the batch or left for later, or the command is refused. A listing of a property the caller does not reach is none of its
         // business: it is not decided, not left for later, not declared and not touched.
         var rows = await RowsAsync(orgId, ct);
-        var scope = new BatchScope(await IntentsAsync(orgId, ct), ScopeIds(batch), batch.CreatedAt);
+        var scope = new BatchScope(await IntentsAsync(orgId, ct), ScopeIds(batch));
         var audience = await AudienceAsync(caller, rows, ct);
         var plan = new Dictionary<Guid, ItemPlan>();
         var pending = 0;
@@ -593,6 +590,9 @@ public sealed class ExistingInventoryImportService(
         {
             foreach (var (item, row, decision) in Decisions(channel.Items, rows, leaveNow, scope, audience))
             {
+                if (!confirmed.TryGetValue(item.OctorateAccommodationId, out var propertyId)
+                    || (decision == ItemDecision.Eligible && propertyId != row?.Property?.Id))
+                    continue;
                 plan[item.Id] = new ItemPlan(decision, row?.Property?.Id);
                 if (decision == ItemDecision.Pending)
                     pending++;
@@ -645,7 +645,7 @@ public sealed class ExistingInventoryImportService(
                 continue;
             }
 
-            await ContinueChannelAsync(orgId, batchId, channelId, plan, retry, ct);
+            await ContinueChannelAsync(orgId, batchId, channelId, plan, retry, confirmed.Keys, ct);
         }
 
         await RefreshBatchStatusAsync(orgId, batchId, ct);
@@ -658,6 +658,7 @@ public sealed class ExistingInventoryImportService(
         Guid channelId,
         IReadOnlyDictionary<Guid, ItemPlan> plan,
         IReadOnlySet<string> retry,
+        IEnumerable<string> accommodations,
         CancellationToken ct)
     {
         var failures = new List<Failure>();
@@ -665,6 +666,37 @@ public sealed class ExistingInventoryImportService(
 
         var channel = await LoadChannelAsync(orgId, channelId, ct);
         var eligible = EligibleItems(channel, plan);
+        var pending = eligible.Where(i => i.ConnectedAt is null).GroupBy(i => i.OctorateAccommodationId);
+        var excluded = new HashSet<Guid>();
+        try
+        {
+            using var accountScope = orgScope.Use(orgId);
+            foreach (var group in pending)
+            {
+                var connections = await client.ListConnectionsAsync(group.Key, ct);
+                var active = connections.Where(c => c.PortalCode == channel.ChannelCode && c.IsConnected)
+                    .Select(c => c.ConnectionId).ToHashSet(StringComparer.Ordinal);
+                foreach (var item in group.Where(i => !active.Contains(i.OctorateConnectionId)))
+                {
+                    excluded.Add(item.Id);
+                    item.ErrorCode ??= OctorateInventoryErrorCodes.ChannelConnectionNotFound;
+                    failures.Add(new Failure(item.ErrorCode, OctorateInventoryImportStatus.NeedsAttention, false));
+                }
+            }
+        }
+        catch (OctorateException ex)
+        {
+            await StopChannelAsync(channel, Classify(ex), ct);
+            return;
+        }
+
+        if (excluded.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            plan = plan.Where(pair => !excluded.Contains(pair.Key)).ToDictionary();
+            eligible = EligibleItems(channel, plan);
+        }
+
         var reservationItems = eligible.Where(i => i.ReservationsImportedAt is null && i.OctorateReservationsImportedAt is null).ToList();
         if (eligible.Any(i => i.ReservationsImportedAt is null))
         {
@@ -795,8 +827,11 @@ public sealed class ExistingInventoryImportService(
             .ToList();
         failures.AddRange(roomsMissing.Select(i => new Failure(i.ErrorCode!, OctorateInventoryImportStatus.NeedsAttention, false)));
 
+        if (accommodations.Except(channel.Items.Select(i => i.OctorateAccommodationId)).Any())
+            failures.Add(new Failure(OctorateInventoryErrorCodes.ChannelConnectionNotFound, OctorateInventoryImportStatus.NeedsAttention, false));
+
         var open = EligibleItems(channel, plan).Where(i => i.ConnectedAt is null).ToList();
-        if (open.Count > 0 || roomsMissing.Count > 0)
+        if (open.Count > 0 || failures.Count > 0)
         {
             await StopChannelAsync(channel, WorstOf(failures), ct);
             return;
@@ -942,7 +977,8 @@ public sealed class ExistingInventoryImportService(
     {
         var siblings = await db.OctorateInventoryImportItems
             .AsNoTracking()
-            .Where(i => i.OrgId == orgId && i.OctorateConnectionId == item.OctorateConnectionId && i.Id != item.Id)
+            .Where(i => i.OrgId == orgId && i.OctorateAccommodationId == item.OctorateAccommodationId
+                && i.OctorateConnectionId == item.OctorateConnectionId && i.Id != item.Id)
             .ToListAsync(ct);
         if (siblings.Count == 0)
             return false;
@@ -1028,10 +1064,10 @@ public sealed class ExistingInventoryImportService(
     private static bool Covers(string accommodationId, IReadOnlyDictionary<string, ChannelMappingRow> rows, BatchScope scope, Audience audience)
     {
         if (!rows.TryGetValue(accommodationId, out var row))
-            return true;
+            return false;
 
         var probe = new OctorateInventoryImportItem { OctorateAccommodationId = accommodationId };
-        return audience.Sees(row) && Decide(probe, row, NoIds, scope) is not (ItemDecision.Rejected or ItemDecision.OutOfScope);
+        return audience.Sees(row) && Decide(probe, row, NoIds, scope) == ItemDecision.Eligible;
     }
 
     private static List<(OctorateInventoryImportItem Item, ChannelMappingRow? Row, ItemDecision Decision)> Decisions(
@@ -1067,7 +1103,7 @@ public sealed class ExistingInventoryImportService(
                 return ItemDecision.Rejected;
 
             if (row.Status == OctorateMappingStatus.Confirmed && row.Property is { } property)
-                return InScope(property.Id, row, scope) ? ItemDecision.Eligible : ItemDecision.OutOfScope;
+                return InScope(property.Id, scope) ? ItemDecision.Eligible : ItemDecision.OutOfScope;
         }
 
         return item.LeftForLaterAt is not null || leaveNow.Contains(item.OctorateAccommodationId)
@@ -1076,17 +1112,12 @@ public sealed class ExistingInventoryImportService(
     }
 
     /// <summary>
-    /// A confirmed listing belongs to the batch when its property is declared «already on OTAs» and in the scope of the batch. A property with no
-    /// declaration says nothing about it (every property that existed before the declarations is like that): it belongs to the whole inventory,
-    /// or to a batch of named properties only when the person confirmed the listing to it after the batch began (the import itself made it).
-    /// One declared in another scenario never does.
+    /// Existing batches may predate inventory declarations. Their saved property selection still applies.
     /// </summary>
-    private static bool InScope(Guid propertyId, ChannelMappingRow row, BatchScope scope)
+    private static bool InScope(Guid propertyId, BatchScope scope)
     {
-        if (scope.Intents.TryGetValue(propertyId, out var scenario))
-            return scenario == OctorateInventoryScenario.OnOtas && (scope.PropertyIds is null || scope.PropertyIds.Contains(propertyId));
-
-        return scope.PropertyIds is null || (row.ConfirmedAt is { } confirmedAt && confirmedAt > scope.BatchCreatedAt);
+        return scope.PropertyIds.Contains(propertyId)
+            && (!scope.Intents.TryGetValue(propertyId, out var scenario) || scenario == OctorateInventoryScenario.OnOtas);
     }
 
     private static List<OctorateInventoryImportItem> EligibleItems(OctorateInventoryImportChannel channel, IReadOnlyDictionary<Guid, ItemPlan> plan) =>
@@ -1229,7 +1260,7 @@ public sealed class ExistingInventoryImportService(
         }
 
         var batches = await db.OctorateInventoryImportBatches.AsNoTracking()
-            .Where(b => b.OrgId == orgId && b.ScopeKind != OctorateInventoryScopeKind.AllInventory)
+            .Where(b => b.OrgId == orgId)
             .Select(b => b.ScopePropertyIdsJson)
             .ToListAsync(ct);
         return batches.Any(json => ParseIds(json).Contains(propertyId));
@@ -1508,11 +1539,12 @@ public sealed class ExistingInventoryImportService(
         var hasItems = batch.Channels.Any(c => c.Items.Count > 0);
         var rows = hasItems ? await RowsAsync(orgId, ct) : new Dictionary<string, ChannelMappingRow>(StringComparer.Ordinal);
         var intents = hasItems ? await IntentsAsync(orgId, ct) : new Dictionary<Guid, OctorateInventoryScenario>();
-        var scope = new BatchScope(intents, ScopeIds(batch), batch.CreatedAt);
+        var scope = new BatchScope(intents, ScopeIds(batch));
         var audience = hasItems ? await AudienceAsync(caller, rows, ct) : Audience.Everyone;
+        var allowed = await ConfirmedAccommodationsAsync(db, orgId, ScopeIds(batch), _environment, ct);
         var channels = batch.Channels
             .OrderBy(c => c.ChannelCode, StringComparer.Ordinal)
-            .Select(c => ProjectChannel(c, rows, scope, audience))
+            .Select(c => ProjectChannel(c, rows, scope, audience, allowed))
             .ToList();
         return new ExistingInventoryBatchView(
             batch.Id,
@@ -1531,9 +1563,10 @@ public sealed class ExistingInventoryImportService(
         OctorateInventoryImportChannel channel,
         IReadOnlyDictionary<string, ChannelMappingRow> rows,
         BatchScope scope,
-        Audience audience)
+        Audience audience,
+        IReadOnlySet<string> allowed)
     {
-        var items = channel.Items
+        var items = channel.Items.Where(i => allowed.Contains(i.OctorateAccommodationId))
             .OrderBy(i => i.OctorateAccommodationId, StringComparer.Ordinal)
             .ThenBy(i => i.OctorateConnectionId, StringComparer.Ordinal);
         var decided = Decisions(items, rows, NoIds, scope, audience);
@@ -1578,24 +1611,36 @@ public sealed class ExistingInventoryImportService(
                 Settings.IsVerified(code, OctorateD6Operation.ImportCalendar),
                 Settings.IsVerified(code, OctorateD6Operation.MarkConnected)),
             views,
-            ParseAccommodationIds(channel.ConnectedAccommodationIdsJson));
+            ParseAccommodationIds(channel.ConnectedAccommodationIdsJson).Where(allowed.Contains).ToList());
     }
+
+    private static bool HasVerifiedAccess(OctorateInventoryImportChannel channel) =>
+        channel.AccessCompletedAt is not null && channel.AccessState == ChannelAccessState.Verified && channel.PanelStepId == channel.Id;
 
     private async Task<bool> SyncAccessAsync(Guid orgId, OctorateInventoryImportChannel channel, bool verifyIfDue, CancellationToken ct)
     {
-        if (channel.AccessCompletedAt is not null || channel.Status == OctorateInventoryImportStatus.Completed)
+        if (HasVerifiedAccess(channel))
             return false;
 
         if (channel.PanelStepId is null && channel.Status == OctorateInventoryImportStatus.Draft)
             return false;
 
-        var snapshot = await handoff.GetAsync(orgId, channel.ChannelCode, verifyIfDue, ct);
+        var snapshot = await handoff.GetAsync(orgId, channel.BatchId, channel.ChannelCode, verifyIfDue, ct);
         return ApplyAccess(channel, snapshot);
     }
 
     private bool ApplyAccess(OctorateInventoryImportChannel channel, ChannelAccessSnapshot snapshot)
     {
         var changed = false;
+        var verified = snapshot.State == ChannelAccessState.Verified && snapshot.StepId == channel.Id;
+        if (!verified && (channel.AccessCompletedAt is not null || channel.Status is OctorateInventoryImportStatus.ImportingRooms
+            or OctorateInventoryImportStatus.AwaitingMapping or OctorateInventoryImportStatus.ImportingReservations
+            or OctorateInventoryImportStatus.ImportingCalendar or OctorateInventoryImportStatus.MarkingConnected))
+        {
+            channel.AccessCompletedAt = null;
+            SetStatus(channel, OctorateInventoryImportStatus.AwaitingChannelAccess, null);
+            changed = true;
+        }
         if (channel.AccessState != snapshot.State)
         {
             channel.AccessState = snapshot.State;
@@ -1610,7 +1655,7 @@ public sealed class ExistingInventoryImportService(
 
         var accessError = channel.Status == OctorateInventoryImportStatus.NeedsAttention
                           && channel.ErrorCode == OctorateInventoryErrorCodes.ChannelAccessNotValid;
-        if (snapshot.IsComplete)
+        if (verified)
         {
             channel.AccessCompletedAt ??= Now();
             if (channel.Status is OctorateInventoryImportStatus.Draft or OctorateInventoryImportStatus.AwaitingChannelAccess || accessError)
@@ -1735,8 +1780,7 @@ public sealed class ExistingInventoryImportService(
 
     private static List<Guid> PropertyIdsOf(OctorateInventoryImportBatch batch) => ParseIds(batch.ScopePropertyIdsJson);
 
-    private static HashSet<Guid>? ScopeIds(OctorateInventoryImportBatch batch) =>
-        batch.ScopeKind == OctorateInventoryScopeKind.AllInventory ? null : [.. PropertyIdsOf(batch)];
+    internal static HashSet<Guid> ScopeIds(OctorateInventoryImportBatch batch) => [.. PropertyIdsOf(batch)];
 
     internal static List<Guid> ParseIds(string? json)
     {
@@ -1847,7 +1891,7 @@ public sealed class ExistingInventoryImportService(
 
     private sealed record BookingOutcome(Failure? Failure);
 
-    private sealed record BatchScope(IReadOnlyDictionary<Guid, OctorateInventoryScenario> Intents, IReadOnlySet<Guid>? PropertyIds, DateTime BatchCreatedAt);
+    private sealed record BatchScope(IReadOnlyDictionary<Guid, OctorateInventoryScenario> Intents, IReadOnlySet<Guid> PropertyIds);
 
     /// <summary>
     /// The listings a caller sees, as the mapping list shows them (<c>OctorateMappingController</c>): all of them to a caller who reaches the whole

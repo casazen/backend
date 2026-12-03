@@ -13,9 +13,8 @@ namespace Casazen.Core.Entities;
 /// </summary>
 /// <remarks>
 /// <para>Unique per batch and channel code (<see cref="BatchChannelIndexName"/>). The code is the portal code of the channel manager's
-/// catalog (<c>MarketplacePortal.PortalCode</c>); no name of a channel lives in the code. The access to the channel is the
-/// <c>PanelStepKind.ChannelAccess</c> step of the org for that code (<see cref="PanelStepId"/>, a reference and not a foreign key), whose
-/// callback, status and verification result this row consumes.</para>
+/// catalog (<c>MarketplacePortal.PortalCode</c>). For an access checked on this batch, <see cref="PanelStepId"/> equals this row's id.
+/// Older rows hold the shared panel step id and require a scoped check before import.</para>
 /// <para>Ids, codes and stamps only: no credential, token, access address or payload of Octorate. The id of the property on the portal that
 /// the host typed for «Collega» goes to Octorate in the create of the connection and is not kept here.</para>
 /// </remarks>

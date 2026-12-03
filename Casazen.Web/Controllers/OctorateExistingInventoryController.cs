@@ -40,11 +40,13 @@ public sealed class OctorateExistingInventoryController(
     /// <response code="201">The new batch.</response>
     /// <response code="403">No org, or the whole inventory was asked for by a caller who does not reach the whole org (<c>existing_inventory_needs_whole_org</c>).</response>
     /// <response code="404">A property is not the org's or is not within the caller's reach (<c>octorate_property_not_found</c>); the group does not exist.</response>
+    /// <response code="409"><c>existing_inventory_mapping_required</c>: first link each selected property to an Octorate accommodation on the active account.</response>
     /// <response code="422"><c>existing_inventory_channels_required</c>, <c>existing_inventory_channel_not_supported</c>, <c>existing_inventory_scope_invalid</c> (both properties and group, or an empty list of properties: the whole inventory is asked for by leaving the list out).</response>
     [HttpPost("existing-inventory/batches")]
     [ProducesResponseType(typeof(ExistingInventoryBatchDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<ExistingInventoryBatchDto>> Create(
         [FromBody] CreateExistingInventoryBatchRequest request,
@@ -143,8 +145,7 @@ public sealed class OctorateExistingInventoryController(
     }
 
     /// <summary>
-    /// The person says the access was given. Only after the check stored «could not tell» for the channel; never the normal path: a verified
-    /// access moves the import on by itself.
+    /// Retries the verification of the selected accommodations after an inconclusive check. Octorate must report the portal connection enabled.
     /// </summary>
     /// <response code="200">The batch.</response>
     /// <response code="404">The batch is not the org's or the channel is not in it.</response>

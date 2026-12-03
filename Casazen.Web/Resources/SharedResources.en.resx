@@ -4944,6 +4944,9 @@
   <data name="ExistingInventoryAccessPending" xml:space="preserve">
     <value>First complete the channel access in the channel manager panel.</value>
   </data>
+  <data name="ExistingInventoryMappingRequired" xml:space="preserve">
+    <value>Link the selected properties to their Octorate accommodations first.</value>
+  </data>
   <data name="ExistingInventoryMappingPending" xml:space="preserve">
     <value>First confirm, import or postpone every listing found: {0} are left to decide.</value>
   </data>

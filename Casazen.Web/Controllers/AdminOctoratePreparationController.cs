@@ -57,10 +57,20 @@ public sealed class AdminOctoratePreparationController(OctoratePreparationServic
     [HttpPost("{batchId:guid}/items/{rowId:guid}/reconcile")]
     public async Task<IActionResult> Reconcile(Guid batchId, Guid rowId, ReconcilePreparationInput input, CancellationToken ct)
     {
-        var batch = await preparations.ViewAsync(batchId, ct);
-        if (!batch.Rows.Any(r => r.Id == rowId))
-            return NotFound();
-        jobs.Enqueue<OctoratePreparationService>(svc => svc.ReconcileAsync(batchId, rowId, input.AccommodationId, CancellationToken.None));
+        await preparations.ReconcileAsync(batchId, rowId, input.AccommodationId, ct);
+        jobs.Enqueue<OctoratePreparationService>(svc => svc.VerifySelectionAsync(batchId, rowId, CancellationToken.None));
+        return Accepted();
+    }
+
+    [HttpGet("{batchId:guid}/items/{rowId:guid}/options")]
+    public async Task<ActionResult<PreparationOptions>> Options(Guid batchId, Guid rowId, CancellationToken ct) =>
+        Ok(await preparations.GetOptionsAsync(batchId, rowId, ct));
+
+    [HttpPut("{batchId:guid}/items/{rowId:guid}/room")]
+    public async Task<IActionResult> SelectRoom(Guid batchId, Guid rowId, SelectPreparationRoomInput input, CancellationToken ct)
+    {
+        await preparations.SelectRoomAsync(batchId, rowId, input.RoomId, ct);
+        jobs.Enqueue<OctoratePreparationService>(svc => svc.VerifySelectionAsync(batchId, rowId, CancellationToken.None));
         return Accepted();
     }
 
@@ -71,3 +81,4 @@ public sealed class AdminOctoratePreparationController(OctoratePreparationServic
 public sealed record PreparationBatchInput([Required, MinLength(1), MaxLength(300)] IReadOnlyList<PreparationSelection> Properties);
 public sealed record SupplierReferenceInput([Required, MaxLength(120)] string Reference);
 public sealed record ReconcilePreparationInput([Required, MaxLength(64)] string AccommodationId);
+public sealed record SelectPreparationRoomInput([Required, MaxLength(64)] string RoomId);
