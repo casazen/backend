@@ -951,14 +951,27 @@ public class DemoEnvironmentService(
         var now = UtcNow();
         var thread = new WhatsAppThread
         {
-            Id = Guid.NewGuid(), OrgId = orgId, PhoneNumberId = "showcase-test", BusinessNumber = "+1 202 555 0100",
-            ContactHash = "showcase-test", Recipient = "12025550101", DisplayName = example.Contact,
-            LastMessageAt = now, LastInboundAt = now, UnreadCount = 1, NeedsReply = true,
+            Id = Guid.NewGuid(),
+            OrgId = orgId,
+            PhoneNumberId = "showcase-test",
+            BusinessNumber = "+1 202 555 0100",
+            ContactHash = "showcase-test",
+            Recipient = "12025550101",
+            DisplayName = example.Contact,
+            LastMessageAt = now,
+            LastInboundAt = now,
+            UnreadCount = 1,
+            NeedsReply = true,
         };
         thread.Messages.Add(new WhatsAppMessage
         {
-            Id = Guid.NewGuid(), ThreadId = thread.Id, OrgId = orgId, Text = example.Body, SentAt = now,
-            Direction = OtaMessageDirection.Inbound, IdempotencyKey = example.Scenario,
+            Id = Guid.NewGuid(),
+            ThreadId = thread.Id,
+            OrgId = orgId,
+            Text = example.Body,
+            SentAt = now,
+            Direction = OtaMessageDirection.Inbound,
+            IdempotencyKey = example.Scenario,
         });
         db.WhatsAppThreads.Add(thread);
         await MarkAsync(orgId, TestDataEntities.WhatsAppThread, thread.Id, TestDataOrigins.Showcase, example.Scenario, ct);

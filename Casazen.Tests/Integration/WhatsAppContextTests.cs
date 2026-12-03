@@ -27,8 +27,15 @@ public sealed class WhatsAppContextTests
         var world = await MessageHubTestKit.SeedAsync(db);
         var scope = world.Scope.OrgWide;
         var ct = CancellationToken.None;
-        var thread = new WhatsAppThread { OrgId = scope.OrgId, Recipient = "393341283753", DisplayName = "Contatto",
-            PhoneNumberId = "123", BusinessNumber = "+390001", ContactHash = "test-hash" };
+        var thread = new WhatsAppThread
+        {
+            OrgId = scope.OrgId,
+            Recipient = "393341283753",
+            DisplayName = "Contatto",
+            PhoneNumberId = "123",
+            BusinessNumber = "+390001",
+            ContactHash = "test-hash"
+        };
         var directBooking = world.GrantedDirectBooking;
         var channelBooking = world.GrantedChannelBooking;
         var other = await db.Guests.FirstAsync(g => g.OrgId == world.Scope.OtherOrgId);

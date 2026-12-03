@@ -64,8 +64,16 @@ public sealed class WhatsAppChatService(AppDbContext db, WhatsAppNumberDirectory
 
         db.WhatsAppMessages.Add(new WhatsAppMessage
         {
-            Id = Guid.NewGuid(), OrgId = thread.OrgId, ThreadId = thread.Id, Direction = direction, DeliveryState = delivery,
-            SentAt = timestamp, ReadAt = alreadyRead ? timestamp : null, Text = text, IdempotencyKey = messageKey, ProviderKey = messageKey,
+            Id = Guid.NewGuid(),
+            OrgId = thread.OrgId,
+            ThreadId = thread.Id,
+            Direction = direction,
+            DeliveryState = delivery,
+            SentAt = timestamp,
+            ReadAt = alreadyRead ? timestamp : null,
+            Text = text,
+            IdempotencyKey = messageKey,
+            ProviderKey = messageKey,
         });
         if (direction == OtaMessageDirection.Inbound)
         {
@@ -158,8 +166,13 @@ public sealed class WhatsAppChatService(AppDbContext db, WhatsAppNumberDirectory
 
         thread = new WhatsAppThread
         {
-            Id = Guid.NewGuid(), OrgId = number.OrgId, BusinessNumber = number.DisplayNumber, PhoneNumberId = numberId,
-            ContactHash = contact, Recipient = recipient, DisplayName = name is { Length: > 0 and <= 100 } ? name : $"•••{recipient[^4..]}",
+            Id = Guid.NewGuid(),
+            OrgId = number.OrgId,
+            BusinessNumber = number.DisplayNumber,
+            PhoneNumberId = numberId,
+            ContactHash = contact,
+            Recipient = recipient,
+            DisplayName = name is { Length: > 0 and <= 100 } ? name : $"•••{recipient[^4..]}",
         };
         db.WhatsAppThreads.Add(thread);
         return thread;
@@ -191,8 +204,14 @@ public sealed class WhatsAppChatService(AppDbContext db, WhatsAppNumberDirectory
             // Commit the key before sending. If the worker stops after Meta accepts the POST, a retry must never send it twice.
             message = new WhatsAppMessage
             {
-                Id = Guid.NewGuid(), ThreadId = thread.Id, OrgId = thread.OrgId, Text = body, SentAt = Now(),
-                Direction = OtaMessageDirection.Outbound, DeliveryState = OtaMessageDeliveryState.ManualVerify, IdempotencyKey = messageKey,
+                Id = Guid.NewGuid(),
+                ThreadId = thread.Id,
+                OrgId = thread.OrgId,
+                Text = body,
+                SentAt = Now(),
+                Direction = OtaMessageDirection.Outbound,
+                DeliveryState = OtaMessageDeliveryState.ManualVerify,
+                IdempotencyKey = messageKey,
             };
             db.Add(message);
             thread.LastMessageAt = message.SentAt;

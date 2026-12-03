@@ -33,8 +33,13 @@ public sealed class WhatsAppHubTests
         await db.SaveChangesAsync();
         var scope = new HostScope(org.Id);
         var number = new WhatsAppHubNumber { OrgId = org.Id, DisplayNumber = "+390001", AccessToken = "test", OpeningTemplate = "hello", OpeningText = "Ciao!" };
-        var options = Options.Create(new WhatsAppHubOptions { AppSecret = "app-secret", VerifyToken = "verify", Numbers = { ["123"] = number,
-            ["456"] = new WhatsAppHubNumber { OrgId = org.Id, DisplayNumber = "+390002", AccessToken = "test" } } });
+        var options = Options.Create(new WhatsAppHubOptions
+        {
+            AppSecret = "app-secret",
+            VerifyToken = "verify",
+            Numbers = { ["123"] = number,
+            ["456"] = new WhatsAppHubNumber { OrgId = org.Id, DisplayNumber = "+390002", AccessToken = "test" } }
+        });
         var index = new Mock<ICrmContactIndex>();
         index.Setup(x => x.Hash(It.IsAny<string>())).Returns((string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s))));
         var graph = new Graph();
@@ -72,20 +77,35 @@ public sealed class WhatsAppHubTests
         Assert.IsType<UnauthorizedResult>(await Deliver(payload, false));
         Assert.IsType<OkResult>(await Deliver(payload));
         Assert.IsType<OkResult>(await Deliver(payload));
-        var echo = Event("smb_message_echoes", new { metadata = new { phone_number_id = "123" },
-            message_echoes = new[] { new { to = contact, id = "wamid.echo", timestamp = now, type = "text", text = new { body = "Dall’app" } } } });
-        await Deliver(Event("messages", new { metadata = new { phone_number_id = "123" }, statuses = new[] {
-            new { recipient_id = contact, id = "wamid.echo", timestamp = now, status = "sent" } } }));
+        var echo = Event("smb_message_echoes", new
+        {
+            metadata = new { phone_number_id = "123" },
+            message_echoes = new[] { new { to = contact, id = "wamid.echo", timestamp = now, type = "text", text = new { body = "Dall’app" } } }
+        });
+        await Deliver(Event("messages", new
+        {
+            metadata = new { phone_number_id = "123" },
+            statuses = new[] {
+            new { recipient_id = contact, id = "wamid.echo", timestamp = now, status = "sent" } }
+        }));
         await Deliver(echo);
-        var history = Event("history", new { metadata = new { phone_number_id = "123" }, history = new[] { new {
+        var history = Event("history", new
+        {
+            metadata = new { phone_number_id = "123" },
+            history = new[] { new {
             threads = new[] { new { id = "+" + contact, messages = new[] { new { from = contact, id = "wamid.old",
                 timestamp = DateTimeOffset.UtcNow.AddDays(-3).ToUnixTimeSeconds(), type = "text", text = new { body = "Dallo storico" },
-                history_context = new { status = "READ" } } } } } } } });
+                history_context = new { status = "READ" } } } } } } }
+        });
         await Deliver(history);
         await Deliver(history);
         // A delivery update without callback data for a CasaZen send must not create an extra message.
-        await Deliver(Event("messages", new { metadata = new { phone_number_id = "123" }, statuses = new[] {
-            new { recipient_id = contact, id = "wamid.out.1", timestamp = now, status = "delivered" } } }));
+        await Deliver(Event("messages", new
+        {
+            metadata = new { phone_number_id = "123" },
+            statuses = new[] {
+            new { recipient_id = contact, id = "wamid.out.1", timestamp = now, status = "delivered" } }
+        }));
         var reply = await chat.ReplyAsync(scope, key, "reply-key", "Risposta", ct);
         Assert.Equal(OtaMessageDeliveryState.Sent, reply.State);
         Assert.Equal(new[] { "template", "text" }, graph.Types);

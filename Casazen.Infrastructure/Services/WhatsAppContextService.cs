@@ -40,18 +40,32 @@ public sealed partial class WhatsAppContextService(AppDbContext db, IOptions<Crm
                 .InScope(scope, db.Bookings).Select(g => new Row { Id = g.Id, Name = g.FirstName + " " + g.LastName, Phone = g.PhoneNumber, GuestId = g.Id, ProfileId = g.GuestCrmProfileId });
         if (kind == ChatTarget.Booking)
             return db.Bookings.Where(b => b.OrgId == scope.OrgId && b.Guest.OrgId == scope.OrgId).InScope(scope)
-                .Select(b => new Row { Id = b.Id, Name = b.Guest.FirstName + " " + b.Guest.LastName, Code = b.BookingCode,
+                .Select(b => new Row
+                {
+                    Id = b.Id,
+                    Name = b.Guest.FirstName + " " + b.Guest.LastName,
+                    Code = b.BookingCode,
                     Phone = access.Guests && !b.Guest.IsDeleted && b.Guest.DataAnonymizedDate == null && !b.Guest.ErasureRequested ? b.Guest.PhoneNumber : "",
                     GuestId = b.Guest.IsDeleted || b.Guest.DataAnonymizedDate != null || b.Guest.ErasureRequested ? null : b.GuestId,
                     ProfileId = b.Guest.IsDeleted || b.Guest.DataAnonymizedDate != null || b.Guest.ErasureRequested ? null : b.Guest.GuestCrmProfileId,
-                    CheckIn = b.CheckInDate, Property = b.Property.Name, PropertyId = b.PropertyId });
+                    CheckIn = b.CheckInDate,
+                    Property = b.Property.Name,
+                    PropertyId = b.PropertyId
+                });
 
         var trusted = db.TrustedSuppliers.Where(t => access.TrustedSuppliers && scope.IsOrgWide && t.OrgId == scope.OrgId);
         var jobs = db.ServiceRequests.Where(r => access.Properties && r.OrgId == scope.OrgId && r.RentalContext == ServiceRequestRentalContext.ShortRent).InScope(scope);
         return db.SupplierProfiles.Where(s => trusted.Any(t => t.SupplierOrgId == s.OrgId) || jobs.Any(j => j.SupplierOrgId == s.OrgId))
-            .Select(s => new Row { Id = s.OrgId, Name = s.LegalName, Phone = s.Phone, GuestId = null, ProfileId = null,
+            .Select(s => new Row
+            {
+                Id = s.OrgId,
+                Name = s.LegalName,
+                Phone = s.Phone,
+                GuestId = null,
+                ProfileId = null,
                 LastJobId = jobs.Where(j => j.SupplierOrgId == s.OrgId).OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id)
-                    .Select(j => (Guid?)j.Id).FirstOrDefault() });
+                    .Select(j => (Guid?)j.Id).FirstOrDefault()
+            });
     }
 
     public async Task<ChatContextView> ReadAsync(HostScope scope, Guid threadId, ChatContextAccess access, string? search, CancellationToken ct)
@@ -143,9 +157,15 @@ public sealed partial class WhatsAppContextService(AppDbContext db, IOptions<Crm
         var existing = (await Links(thread).ToListAsync(ct)).SingleOrDefault(l => TargetId(l, kind) == id);
         if (!linked && existing is not null) db.Remove(existing);
         if (linked && existing is null)
-            db.Add(new WhatsAppThreadLink { OrgId = scope.OrgId, ThreadId = threadId,
-                BookingId = kind == ChatTarget.Booking ? id : null, GuestId = kind == ChatTarget.Guest ? id : null,
-                SupplierId = kind == ChatTarget.Supplier ? id : null, LeadId = kind == ChatTarget.Lead ? id : null });
+            db.Add(new WhatsAppThreadLink
+            {
+                OrgId = scope.OrgId,
+                ThreadId = threadId,
+                BookingId = kind == ChatTarget.Booking ? id : null,
+                GuestId = kind == ChatTarget.Guest ? id : null,
+                SupplierId = kind == ChatTarget.Supplier ? id : null,
+                LeadId = kind == ChatTarget.Lead ? id : null
+            });
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
     }
@@ -182,7 +202,11 @@ public sealed partial class WhatsAppContextService(AppDbContext db, IOptions<Crm
     private IQueryable<WhatsAppThreadLink> Links(WhatsAppThread t) => db.WhatsAppThreadLinks.Where(l => l.OrgId == t.OrgId && l.ThreadId == t.Id);
     private static Guid? TargetId(WhatsAppThreadLink l, ChatTarget kind) => kind switch
     {
-        ChatTarget.Guest => l.GuestId, ChatTarget.Booking => l.BookingId, ChatTarget.Supplier => l.SupplierId, ChatTarget.Lead => l.LeadId, _ => null,
+        ChatTarget.Guest => l.GuestId,
+        ChatTarget.Booking => l.BookingId,
+        ChatTarget.Supplier => l.SupplierId,
+        ChatTarget.Lead => l.LeadId,
+        _ => null,
     };
     private static ChatContextItem Item(ChatTarget kind, Row r) =>
         new(kind, r.Id, r.Name.Trim(), r.Code is null ? null : BookingCodes.Format(r.Code), r.CheckIn is { } day ? DateOnly.FromDateTime(day) : null, r.Property, r.PropertyId, r.LastJobId);

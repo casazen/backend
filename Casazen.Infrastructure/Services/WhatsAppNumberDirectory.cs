@@ -24,8 +24,15 @@ public sealed class WhatsAppNumberDirectory(AppDbContext db, IOptions<WhatsAppHu
     private WhatsAppHubNumber? Legacy(string id) => options.Value.Numbers.GetValueOrDefault(id);
 
     private WhatsAppHubNumber? Runtime(WhatsAppNumberConnection row) => row.ProtectedAccessToken is null ? null :
-        new() { OrgId = row.OrgId, DisplayNumber = row.DisplayNumber, OpeningTemplate = row.OpeningTemplate, LanguageCode = row.LanguageCode,
-            OpeningText = row.OpeningText, AccessToken = secrets.Unprotect(row.ProtectedAccessToken) };
+        new()
+        {
+            OrgId = row.OrgId,
+            DisplayNumber = row.DisplayNumber,
+            OpeningTemplate = row.OpeningTemplate,
+            LanguageCode = row.LanguageCode,
+            OpeningText = row.OpeningText,
+            AccessToken = secrets.Unprotect(row.ProtectedAccessToken)
+        };
 
     public async Task<WhatsAppHubNumber?> ResolveAsync(string id, CancellationToken ct)
     {

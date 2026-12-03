@@ -50,44 +50,44 @@ public sealed class WhatsAppWebhookController(IOptions<WhatsAppHubOptions> setti
         {
             if (Value(json.RootElement, "object") != "whatsapp_business_account") return Ok();
             foreach (var entry in Items(json.RootElement, "entry"))
-            foreach (var change in Items(entry, "changes"))
-            {
-                var value = Field(change, "value");
-                var numberId = Value(Field(value, "metadata"), "phone_number_id");
-                if (numberId is null) continue;
-                var field = Value(change, "field");
-                if (field == "history")
+                foreach (var change in Items(entry, "changes"))
                 {
-                    await ReceiveHistoryAsync(numberId, value, ct);
-                    continue;
-                }
-                if (field is not ("messages" or "smb_message_echoes")) continue;
-                var echo = field == "smb_message_echoes";
-                foreach (var msg in Items(value, echo ? "message_echoes" : "messages"))
-                {
-                    var recipient = Recipient(Value(msg, echo ? "to" : "from"));
-                    if (recipient is null || Value(msg, "id") is not { Length: > 0 } id || Timestamp(msg) is not { } time) continue;
-                    var contact = Items(value, "contacts").FirstOrDefault(c => Recipient(Value(c, "wa_id")) == recipient);
-                    await chat.ReceiveAsync(numberId, recipient, Value(Field(contact, "profile"), "name"), id, MessageText(msg),
-                        time, echo ? OtaMessageDirection.Outbound : OtaMessageDirection.Inbound, echo ? OtaMessageDeliveryState.Sent : null, ct);
-                }
-                foreach (var status in Items(value, "statuses"))
-                {
-                    var delivery = Value(status, "status") switch
+                    var value = Field(change, "value");
+                    var numberId = Value(Field(value, "metadata"), "phone_number_id");
+                    if (numberId is null) continue;
+                    var field = Value(change, "field");
+                    if (field == "history")
                     {
-                        "sent" or "delivered" or "read" => OtaMessageDeliveryState.Sent,
-                        "failed" => OtaMessageDeliveryState.Error,
-                        _ => (OtaMessageDeliveryState?)null,
-                    };
-                    if (delivery is null) continue;
-                    if (Value(status, "biz_opaque_callback_data") is { } callback && callback.StartsWith("cz:", StringComparison.Ordinal)
-                        && Guid.TryParse(callback[3..], out var messageId))
-                        await chat.UpdateDeliveryAsync(numberId, messageId, delivery.Value, true, ct, Value(status, "id"));
-                    else if (Recipient(Value(status, "recipient_id")) is { } to && Value(status, "id") is { Length: > 0 } id
-                        && Timestamp(status) is { } time)
-                        await chat.ReceiveAsync(numberId, to, null, id, string.Empty, time, OtaMessageDirection.Outbound, delivery, ct);
+                        await ReceiveHistoryAsync(numberId, value, ct);
+                        continue;
+                    }
+                    if (field is not ("messages" or "smb_message_echoes")) continue;
+                    var echo = field == "smb_message_echoes";
+                    foreach (var msg in Items(value, echo ? "message_echoes" : "messages"))
+                    {
+                        var recipient = Recipient(Value(msg, echo ? "to" : "from"));
+                        if (recipient is null || Value(msg, "id") is not { Length: > 0 } id || Timestamp(msg) is not { } time) continue;
+                        var contact = Items(value, "contacts").FirstOrDefault(c => Recipient(Value(c, "wa_id")) == recipient);
+                        await chat.ReceiveAsync(numberId, recipient, Value(Field(contact, "profile"), "name"), id, MessageText(msg),
+                            time, echo ? OtaMessageDirection.Outbound : OtaMessageDirection.Inbound, echo ? OtaMessageDeliveryState.Sent : null, ct);
+                    }
+                    foreach (var status in Items(value, "statuses"))
+                    {
+                        var delivery = Value(status, "status") switch
+                        {
+                            "sent" or "delivered" or "read" => OtaMessageDeliveryState.Sent,
+                            "failed" => OtaMessageDeliveryState.Error,
+                            _ => (OtaMessageDeliveryState?)null,
+                        };
+                        if (delivery is null) continue;
+                        if (Value(status, "biz_opaque_callback_data") is { } callback && callback.StartsWith("cz:", StringComparison.Ordinal)
+                            && Guid.TryParse(callback[3..], out var messageId))
+                            await chat.UpdateDeliveryAsync(numberId, messageId, delivery.Value, true, ct, Value(status, "id"));
+                        else if (Recipient(Value(status, "recipient_id")) is { } to && Value(status, "id") is { Length: > 0 } id
+                            && Timestamp(status) is { } time)
+                            await chat.ReceiveAsync(numberId, to, null, id, string.Empty, time, OtaMessageDirection.Outbound, delivery, ct);
+                    }
                 }
-            }
         }
         return Ok();
     }
@@ -95,21 +95,21 @@ public sealed class WhatsAppWebhookController(IOptions<WhatsAppHubOptions> setti
     private async Task ReceiveHistoryAsync(string numberId, JsonElement value, CancellationToken ct)
     {
         foreach (var chunk in Items(value, "history"))
-        foreach (var thread in Items(chunk, "threads"))
-        {
-            if (Recipient(Value(thread, "id")) is not { } contact) continue;
-            foreach (var msg in Items(thread, "messages"))
+            foreach (var thread in Items(chunk, "threads"))
             {
-                if (Value(msg, "id") is not { Length: > 0 } id || Timestamp(msg) is not { } time) continue;
-                var inbound = Recipient(Value(msg, "from")) == contact;
-                if (!inbound && Recipient(Value(msg, "to")) != contact) continue;
-                var status = Value(Field(msg, "history_context"), "status")?.ToLowerInvariant();
-                await chat.ReceiveAsync(numberId, contact, null, id, MessageText(msg), time,
-                    inbound ? OtaMessageDirection.Inbound : OtaMessageDirection.Outbound,
-                    inbound ? null : status == "failed" ? OtaMessageDeliveryState.Error : OtaMessageDeliveryState.Sent,
-                    ct, alreadyRead: inbound && status == "read");
+                if (Recipient(Value(thread, "id")) is not { } contact) continue;
+                foreach (var msg in Items(thread, "messages"))
+                {
+                    if (Value(msg, "id") is not { Length: > 0 } id || Timestamp(msg) is not { } time) continue;
+                    var inbound = Recipient(Value(msg, "from")) == contact;
+                    if (!inbound && Recipient(Value(msg, "to")) != contact) continue;
+                    var status = Value(Field(msg, "history_context"), "status")?.ToLowerInvariant();
+                    await chat.ReceiveAsync(numberId, contact, null, id, MessageText(msg), time,
+                        inbound ? OtaMessageDirection.Inbound : OtaMessageDirection.Outbound,
+                        inbound ? null : status == "failed" ? OtaMessageDeliveryState.Error : OtaMessageDeliveryState.Sent,
+                        ct, alreadyRead: inbound && status == "read");
+                }
             }
-        }
     }
 
     private static string? Recipient(string? value)

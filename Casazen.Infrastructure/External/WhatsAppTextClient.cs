@@ -21,7 +21,9 @@ public sealed class WhatsAppTextClient(HttpClient http, IOptions<WhatsAppHubOpti
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", number.AccessToken);
         request.Content = template ? JsonContent.Create(new
         {
-            messaging_product = "whatsapp", to = recipient, type = "template",
+            messaging_product = "whatsapp",
+            to = recipient,
+            type = "template",
             template = new { name = number.OpeningTemplate, language = new { code = number.LanguageCode } },
             biz_opaque_callback_data = $"cz:{messageId:D}",
         }) : JsonContent.Create(new
