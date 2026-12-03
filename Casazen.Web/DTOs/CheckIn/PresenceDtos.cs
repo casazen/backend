@@ -28,6 +28,15 @@ public sealed class PresenceChallengeDto
 
     public int MaxFrameSide { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Guided { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double TurnMinYawDegrees { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double NeutralMaxDegrees { get; set; }
+
     public static PresenceChallengeDto From(PresenceChallengeIssue challenge) => new()
     {
         ChallengeToken = challenge.ChallengeToken,
@@ -38,6 +47,9 @@ public sealed class PresenceChallengeDto
         TargetFps = challenge.TargetFps,
         MaxFrames = challenge.MaxFrames,
         MaxFrameSide = challenge.MaxFrameSide,
+        Guided = challenge.Guided,
+        TurnMinYawDegrees = challenge.TurnMinYawDegrees,
+        NeutralMaxDegrees = challenge.NeutralMaxDegrees,
     };
 }
 

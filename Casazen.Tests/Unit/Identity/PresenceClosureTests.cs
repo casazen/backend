@@ -261,6 +261,39 @@ public sealed class PresenceClosureTests
         Assert.Equal((IdentityOutcomeCodes.Review, 1), (closed.IdentityOutcomeCode, closed.IdentityGuidedRetries));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GuidedCaptureCanBeRetriedWithoutConsumingIdentityAttempts(bool tooFewFrontalFrames)
+    {
+        await using var world = await PresenceClosureWorld.CreateAsync();
+        var session = await world.ReadyStayAsync();
+
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var flow = world.Flow();
+            var issued = await flow.IssueGuidedPresenceChallengeAsync(session, Ct);
+            Assert.NotNull(issued);
+            var guidance = tooFewFrontalFrames ? IdentityGuidanceCodes.PresenceQuality : IdentityGuidanceCodes.PresenceChallengeNotFollowed;
+            var evidence = tooFewFrontalFrames
+                ? new PresenceEvidence(new SequenceValidationReport(true, [], [], []), FrameSelection.NotEnoughFrames().Failure, null, null)
+                : PresenceClosureKit.CorrectableFailure(guidance);
+            world.Collector.Next(evidence);
+
+            var result = await flow.SubmitPresenceSequenceAsync(
+                session, PresenceClosureKit.Submission(PresenceClosureKit.NewKey(), issued.ChallengeToken), Ct);
+
+            Assert.Equal(IdentityVerificationGuestResults.Retry, result.Result);
+            Assert.Contains(guidance, result.Guidance);
+        }
+
+        var saved = await world.ReadBackAsync(session.Id);
+        Assert.Equal(0, saved.IdentityGuidedRetries);
+        Assert.Equal(0, saved.BiometricAttempts);
+        Assert.Null(saved.IdentityClosedAt);
+        Assert.Empty(world.Alerts.Raised);
+    }
+
     [Fact]
     public async Task PresenceClosure_TooDarkInTicino_GetsTheGuidedRetry_AndTheNextAttemptIsReviewedByAPerson()
     {

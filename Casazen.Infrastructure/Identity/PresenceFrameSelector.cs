@@ -50,7 +50,7 @@ public sealed record FrameSelection(SelectedFrames? Frames, SequenceFailure? Fai
 /// <see cref="RandomNumberGenerator"/> among the best <c>match.randomizeAmongTop</c> that remain. A candidate is only offered to the draw when the picks still to make can
 /// be made after it (the farthest the gap allows, found greedily in time order), so the draw never walks into a dead end that another choice would have avoided: the
 /// selection fails only when no set of <c>match.frames</c> frames respects the gap at all.</description></item>
-/// <item><description><b>Liveness frames.</b> The match frames, first (every frame that is compared is also judged); then, if none of them is inside the moves of the challenge (from
+/// <item><description><b>Liveness frames.</b> Every match frame and, for guided capture, each observed turn. For timed capture, if no match frame is inside the moves of the challenge (from
 /// <c>presence.challenge.leadInMs</c> to the end of its last step), one frame that is; then frames spread over the whole sequence (each pick is drawn among the
 /// <c>match.randomizeAmongTop</c> frames farthest in time from the ones already chosen) up to <c>presence.liveness.frames</c>. When the match frames alone are more than that
 /// number, or one more is needed for a frame inside the moves, the set is larger than the policy says, never smaller: a frame that is compared is always judged.</description></item>
@@ -212,7 +212,21 @@ public sealed class PresenceFrameSelector
                 pool.Add(new FrameCandidate(observation.Index, observation.TimestampMs, 0));
         }
 
-        if (!chosen.Any(frame => frame.TimestampMs >= movesStart && frame.TimestampMs <= movesEnd))
+        if (report.Guided)
+        {
+            foreach (var step in report.StepPeaks)
+            {
+                if (chosen.Any(frame => frame.TimestampMs == step.AnsweredAtMs))
+                    continue;
+
+                var index = pool.FindIndex(frame => frame.TimestampMs == step.AnsweredAtMs);
+                if (index < 0)
+                    return null;
+                chosen.Add(pool[index]);
+                pool.RemoveAt(index);
+            }
+        }
+        else if (!chosen.Any(frame => frame.TimestampMs >= movesStart && frame.TimestampMs <= movesEnd))
         {
             var inside = pool.Where(frame => frame.TimestampMs >= movesStart && frame.TimestampMs <= movesEnd).ToList();
             if (inside.Count == 0)

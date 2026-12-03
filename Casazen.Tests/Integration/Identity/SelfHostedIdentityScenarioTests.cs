@@ -19,6 +19,52 @@ public sealed class SelfHostedIdentityScenarioTests(CasazenWebApplicationFactory
     private const string Operator = IdentityVerificationGuestResults.Operator;
 
     [Fact]
+    public async Task GuidedSelfie_RecoversFromAMissingFaceAndValidatesSlowTurnsAgainstTheSavedDocument()
+    {
+        await using var scenario = SelfHostedIdentityScenario.Start(factory);
+        var stay = await scenario.SeedStayAsync();
+        await scenario.QualifySegmentAsync(stay);
+        using var guest = scenario.Guest();
+        await scenario.OpenAndConsentAsync(guest, stay);
+        await scenario.CompleteDocumentAsync(guest, stay);
+
+        var route = $"/api/public/checkin/{stay.Token}";
+        var challenge = await SelfHostedIdentityScenario.ReadOkAsync(await guest.PostAsync(route + "/presence-challenge?guided=true", null));
+        Assert.True(challenge.GetProperty("guided").GetBoolean());
+        var proof = challenge.GetProperty("challengeToken").GetString()!;
+        var steps = challenge.GetProperty("steps").EnumerateArray().Select(step => step.GetString()!).ToArray();
+        var script = scenario.Genuine(steps);
+        var firstYaw = (challenge.GetProperty("turnMinYawDegrees").GetDouble() + 5) * (steps[0] == PresenceActions.TurnLeft ? -1 : 1);
+        for (var index = 0; index < script.Frames.Count; index++)
+        {
+            var frame = script.Frames[index];
+            frame.TimestampMs = index * 333;
+            var yaw = index switch { >= 16 and <= 21 => firstYaw, >= 28 and <= 33 => -firstYaw, _ => 0 };
+            frame.Faces = index == 2 ? [] : [SequenceTestFrames.Face(script.Width, script.Height, yaw, 0)];
+        }
+        script.ReceivedAfterIssue = TimeSpan.FromMilliseconds(script.DurationMs + 1000);
+        scenario.Models.Similarity = 0.99;
+        var sent = scenario.Models.Prepare(script, scenario.Policy, liveness: 0.99);
+
+        async Task<JsonElement> Probe(int index)
+        {
+            using var form = new MultipartFormDataContent();
+            var jpeg = new ByteArrayContent(sent.Jpegs[index]);
+            jpeg.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            form.Add(jpeg, "frame", "pose.jpg");
+            form.Add(new StringContent(proof), "challengeToken");
+            return await SelfHostedIdentityScenario.ReadOkAsync(await guest.PostAsync(route + "/presence-pose", form));
+        }
+
+        Assert.Equal(CaptureGuidanceCodes.ShowYourFace, (await Probe(2)).GetProperty("guidance").GetString());
+        var observed = (await Probe(17)).GetProperty("yaw").GetDouble();
+        Assert.Equal(firstYaw, observed, precision: 3);
+        scenario.Clock.Advance(sent.ReceivedAfterIssue);
+        var attempt = await scenario.SendPresenceAsync(guest, stay, proof, sent, SelfHostedIdentityScenario.NewKey());
+        await scenario.AssertApprovedAsync(stay, attempt);
+    }
+
+    [Fact]
     public async Task S1_Observation_APerfectSequenceGoesToAPerson_AndTheApprovalOfThePersonDeletesTheEvidence()
     {
         await SelfHostedIdentityScripts.MainPathAsync(factory);

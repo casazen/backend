@@ -15,7 +15,27 @@ namespace Casazen.Infrastructure.Services;
 /// <param name="Score">Confidence of the detector, 0 to 1.</param>
 /// <param name="Landmarks">Ten numbers: x and y of the right eye, the left eye, the nose tip, the right and the left corner of the mouth ("right" is the right of the person, so the left side of the picture).</param>
 /// <param name="AreaRatio">Area of the box over the area of the picture, 0 to 1.</param>
-public sealed record DetectedFace(float X, float Y, float Width, float Height, float Score, float[] Landmarks, double AreaRatio);
+public sealed record DetectedFace(float X, float Y, float Width, float Height, float Score, float[] Landmarks, double AreaRatio)
+{
+    public DetectedFace Scaled(double scaleX, double scaleY)
+    {
+        if (scaleX == 1 && scaleY == 1)
+            return this;
+
+        var landmarks = new float[Landmarks.Length];
+        for (var index = 0; index < landmarks.Length; index++)
+            landmarks[index] = (float)(Landmarks[index] * (index % 2 == 0 ? scaleX : scaleY));
+
+        return this with
+        {
+            X = (float)(X * scaleX),
+            Y = (float)(Y * scaleY),
+            Width = (float)(Width * scaleX),
+            Height = (float)(Height * scaleY),
+            Landmarks = landmarks,
+        };
+    }
+}
 
 public sealed record FaceDetectionSummary(int FaceCount, double LargestAreaRatio);
 
@@ -67,8 +87,15 @@ internal static class DocumentPortrait
             }
         }
 
-        if (bestOrientation != 1)
-            rotatedDocument = preview.Oriented(bestOrientation);
+        if (bestOrientation != 1 && face is not null)
+        {
+            // Search on small previews, but align the recognition model on the original portrait pixels.
+            var swapsAxes = bestOrientation is 6 or 8;
+            var scaleX = (double)document.Width / preview.Width;
+            var scaleY = (double)document.Height / preview.Height;
+            face = swapsAxes ? face.Scaled(scaleY, scaleX) : face.Scaled(scaleX, scaleY);
+            rotatedDocument = document.Oriented(bestOrientation);
+        }
         exifOrientation = bestOrientation;
         return face;
     }

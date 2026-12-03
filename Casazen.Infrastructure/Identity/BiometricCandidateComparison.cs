@@ -100,7 +100,7 @@ public sealed class BiometricCandidateComparison(
         try
         {
             var portrait = DocumentPortrait.Find(detector, match.DocumentFront, settings, ct, out rotatedDocument);
-            var faces = match.Frames.Select(frame => detector.Detect(frame, settings.DetectionScoreThreshold, ct).FirstOrDefault()).ToList();
+            var faces = match.Frames.Select(frame => detector.Detect(frame, settings.DetectionScoreThreshold, ct) is [var face] ? face : null).ToList();
             var portraitImage = rotatedDocument ?? match.DocumentFront;
 
             var referenceRun = portrait is null

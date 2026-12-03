@@ -13,8 +13,7 @@ namespace Casazen.Infrastructure.Services;
 /// The presence challenge of the self-hosted flow (E72/F01/US01/T01, NF-192, ADR-013-R17, decision D6): the part of <see cref="IdentityVerificationFlowService"/> that
 /// implements <see cref="IIdentityPresenceFlow"/>. It follows the pattern of the pose challenge of the legacy flow (<c>IssueSelfieChallengeAsync</c>): the challenge is stored
 /// in <c>DocumentCheckJson</c> under the same row lock, and the guest receives a proof made with Data Protection that is bound to the session, the token of its link, the
-/// attempt, the time of the consent and the challenge. What differs: the challenge is several moves drawn by <see cref="Identity.PresenceChallengeIssuer"/> from the policy
-/// (never one bit), and every call replaces the stored one, so a proof that was received earlier stops working.
+/// attempt, the time of the consent and the challenge. Every call replaces the stored one, so a proof that was received earlier stops working.
 /// </summary>
 public sealed partial class IdentityVerificationFlowService : IIdentityPresenceFlow
 {
@@ -22,7 +21,13 @@ public sealed partial class IdentityVerificationFlowService : IIdentityPresenceF
 
     private const int MaxPresenceTokenLength = 2048;
 
-    public Task<PresenceChallengeIssue?> IssuePresenceChallengeAsync(GuestCheckInSession session, CancellationToken ct)
+    public Task<PresenceChallengeIssue?> IssuePresenceChallengeAsync(GuestCheckInSession session, CancellationToken ct) =>
+        IssuePresenceChallengeAsync(session, guided: false, ct);
+
+    public Task<PresenceChallengeIssue?> IssueGuidedPresenceChallengeAsync(GuestCheckInSession session, CancellationToken ct) =>
+        IssuePresenceChallengeAsync(session, guided: true, ct);
+
+    private Task<PresenceChallengeIssue?> IssuePresenceChallengeAsync(GuestCheckInSession session, bool guided, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(session);
 
@@ -57,7 +62,8 @@ public sealed partial class IdentityVerificationFlowService : IIdentityPresenceF
 
             var now = clock.GetUtcNow();
             var attempt = PresenceAttempt(session);
-            var challenge = presenceIssuer.Issue(policy, attempt, now);
+            var challenge = presenceIssuer.Issue(policy, attempt, now, guided);
+            var capture = challenge.RulesFor(policy.Presence);
             session.DocumentCheckJson = JsonSerializer.Serialize(check with { Presence = challenge }, Json);
             await db.SaveChangesAsync(ct);
 
@@ -66,23 +72,26 @@ public sealed partial class IdentityVerificationFlowService : IIdentityPresenceF
             return new PresenceChallengeIssue(
                 proof,
                 challenge.Steps,
-                policy.Presence.Challenge.StepMs,
-                policy.Presence.Challenge.LeadInMs,
+                capture.Challenge.StepMs,
+                capture.Challenge.LeadInMs,
                 challenge.ExpiresAt,
-                policy.Presence.Sequence.TargetFps,
-                Math.Min(policy.Presence.Sequence.MaxFrames, limits.MaxFrames),
-                limits.MaxFrameSide);
+                capture.Sequence.TargetFps,
+                Math.Min(capture.Sequence.MaxFrames, limits.MaxFrames),
+                guided ? Math.Min(720, limits.MaxFrameSide) : limits.MaxFrameSide,
+                challenge.Guided,
+                guided ? capture.Pose.TurnMinYawDegrees : 0,
+                guided ? capture.Pose.NeutralMaxDegrees : 0);
         }, ct);
     }
 
-    public bool TryValidatePresenceToken(GuestCheckInSession session, string? challengeToken, out PresenceTokenStatus status)
+    public bool TryValidatePresenceToken(GuestCheckInSession session, string? challengeToken, out PresenceTokenStatus status, bool guidedOnly = false)
     {
         ArgumentNullException.ThrowIfNull(session);
         status = PresenceTokenStatus.Required;
         if (challengeToken is not { Length: > 0 and <= MaxPresenceTokenLength } || session.BiometricConsentAt is null)
             return false;
 
-        if (ReadCheck(session)?.Presence is not { } challenge || challenge.Attempt != PresenceAttempt(session))
+        if (ReadCheck(session)?.Presence is not { } challenge || challenge.Attempt != PresenceAttempt(session) || (guidedOnly && !challenge.Guided))
             return false;
 
         try

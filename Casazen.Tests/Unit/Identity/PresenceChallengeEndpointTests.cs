@@ -93,6 +93,24 @@ public sealed class PresenceChallengeEndpointTests : IDisposable
         Assert.Equal(session.DocumentCheckJson, reloaded.DocumentCheckJson);
     }
 
+    [Fact]
+    public async Task GuidedChallengeAsksForBothTurnsAndKeepsTheProofBoundToTheSession()
+    {
+        await using var world = await World.CreateAsync(_directory);
+        var session = await world.ReadyStayAsync();
+        var flow = world.Flow();
+
+        var issued = await flow.IssueGuidedPresenceChallengeAsync(session, CancellationToken.None);
+
+        Assert.NotNull(issued);
+        Assert.True(issued.Guided);
+        Assert.Equal([PresenceActions.TurnLeft, PresenceActions.TurnRight], issued.Steps.Order());
+        Assert.True(flow.TryValidatePresenceToken(session, issued.ChallengeToken, out _, guidedOnly: true));
+        var timed = await flow.IssuePresenceChallengeAsync(session, CancellationToken.None);
+        Assert.NotNull(timed);
+        Assert.False(flow.TryValidatePresenceToken(session, timed.ChallengeToken, out _, guidedOnly: true));
+    }
+
     [Theory]
     [InlineData(40, 640, 40, 640)]
     [InlineData(100, 1280, 60, 1280)]

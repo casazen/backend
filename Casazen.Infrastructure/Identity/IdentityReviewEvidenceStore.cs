@@ -364,35 +364,26 @@ public sealed class IdentityReviewEvidenceStore(
 
         RasterImage? document = null;
         RasterImage? rotated = null;
-        RasterImage? upright = null;
         RasterImage? crop = null;
         RasterImage? scaled = null;
         using var budget = new CancellationTokenSource(TimeSpan.FromMilliseconds(settings.VerificationTimeoutMs));
         try
         {
             document = RasterImage.Decode(documentFront, settings.MaxImagePixels);
-            var face = DocumentPortrait.FindOriented(detector, document, settings, budget.Token, out rotated, out var orientation);
+            var face = DocumentPortrait.Find(detector, document, settings, budget.Token, out rotated);
             if (face is null)
             {
                 logger.LogInformation("Review evidence of session {SessionId}: no portrait found on the document (evidence_no_portrait)", sessionId);
                 return null;
             }
 
-            var source = document;
-            var factor = 1.0;
-            if (orientation != 1 && rotated is not null)
-            {
-                upright = document.Oriented(orientation);
-                source = upright;
-                factor = (double)upright.Width / rotated.Width;
-            }
-
+            var source = rotated ?? document;
             var marginX = face.Width * PortraitMargin;
             var marginY = face.Height * PortraitMargin;
-            var left = Math.Max(0, (int)Math.Floor((face.X - marginX) * factor));
-            var top = Math.Max(0, (int)Math.Floor((face.Y - marginY) * factor));
-            var right = Math.Min(source.Width, (int)Math.Ceiling((face.X + face.Width + marginX) * factor));
-            var bottom = Math.Min(source.Height, (int)Math.Ceiling((face.Y + face.Height + marginY) * factor));
+            var left = Math.Max(0, (int)Math.Floor(face.X - marginX));
+            var top = Math.Max(0, (int)Math.Floor(face.Y - marginY));
+            var right = Math.Min(source.Width, (int)Math.Ceiling(face.X + face.Width + marginX));
+            var bottom = Math.Min(source.Height, (int)Math.Ceiling(face.Y + face.Height + marginY));
             if (right - left < 1 || bottom - top < 1)
                 return null;
 
@@ -419,7 +410,6 @@ public sealed class IdentityReviewEvidenceStore(
         {
             scaled?.Dispose();
             crop?.Dispose();
-            upright?.Dispose();
             rotated?.Dispose();
             document?.Dispose();
         }
