@@ -171,17 +171,26 @@ public sealed partial class IdentityVerificationFlowService
         bool canUseSavedPortrait,
         bool canUseSavedMrz)
     {
+        Task<DocumentStepResult> DocumentProblem(string outcome, string reason, string guidance)
+        {
+            if (!fromSavedScan)
+                return HandOffDocumentAsync(session, context, side, outcome, reason, guidance, ct);
+
+            var previous = ReadCheck(session);
+            return Task.FromResult(new DocumentStepResult(DocumentReading.Nothing, false, [guidance], false,
+                context.DocumentNotArchived, side, previous is null ? [] : SidesOf(previous.TwoSided, previous.Front, previous.Back)));
+        }
+
         var services = StepServices();
         if (services is null)
         {
-            logger.LogWarning("Document step of session {SessionId}: the policy of the self-hosted flow is not usable; a person decides", session.Id);
-            return Answer(await HandOffDocumentAsync(
-                session, context, side, IdentityOutcomeCodes.Unavailable, VerificationAlertReasons.TechnicalError, IdentityGuidanceCodes.DocumentUnreadable, ct));
+            logger.LogWarning("Document step of session {SessionId}: the policy of the self-hosted flow is not usable", session.Id);
+            return Answer(await DocumentProblem(IdentityOutcomeCodes.Unavailable, VerificationAlertReasons.TechnicalError, IdentityGuidanceCodes.DocumentUnreadable));
         }
 
         var pictureSha256 = Sha256(bytes);
         var policy = services.Policy;
-        Task<DocumentStepResult> Refuse(IReadOnlyList<string> codes) => RefuseDocumentAsync(session, context, side, codes, pictureSha256, policy, ct);
+        Task<DocumentStepResult> Refuse(IReadOnlyList<string> codes) => RefuseDocumentAsync(session, context, side, codes, pictureSha256, policy, fromSavedScan, ct);
 
         DocumentFormat? format;
         var detected = false;
@@ -196,9 +205,8 @@ public sealed partial class IdentityVerificationFlowService
                     return Answer(await Refuse(RejectionGuidance(assessment, mrzReading)));
                 }
 
-                logger.LogInformation("Document step of session {SessionId}: the format of the document is not in the registry; a person decides", session.Id);
-                return Answer(await HandOffDocumentAsync(
-                    session, context, side, IdentityOutcomeCodes.FormatUnsupported, VerificationAlertReasons.Review, IdentityGuidanceCodes.DocumentFormatUnsupported, ct));
+                logger.LogInformation("Document step of session {SessionId}: the format of the document is not in the registry", session.Id);
+                return Answer(await DocumentProblem(IdentityOutcomeCodes.FormatUnsupported, VerificationAlertReasons.Review, IdentityGuidanceCodes.DocumentFormatUnsupported));
             }
 
             detected = true;
@@ -208,9 +216,8 @@ public sealed partial class IdentityVerificationFlowService
             format = services.Formats.Get(session.IdentityFormatId) ?? DocumentPictureAnalyzer.DefaultCardFormat(services.Formats.All);
             if (format is null)
             {
-                logger.LogWarning("Document step of session {SessionId}: the registry holds no format to check the document as; a person decides", session.Id);
-                return Answer(await HandOffDocumentAsync(
-                    session, context, side, IdentityOutcomeCodes.Unavailable, VerificationAlertReasons.TechnicalError, IdentityGuidanceCodes.DocumentUnreadable, ct));
+                logger.LogWarning("Document step of session {SessionId}: the registry holds no format to check the document as", session.Id);
+                return Answer(await DocumentProblem(IdentityOutcomeCodes.Unavailable, VerificationAlertReasons.TechnicalError, IdentityGuidanceCodes.DocumentUnreadable));
             }
         }
 
@@ -250,9 +257,8 @@ public sealed partial class IdentityVerificationFlowService
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogError("Document geometry of session {SessionId} failed ({ErrorType}); a person decides", session.Id, ex.GetType().Name);
-                return Answer(await HandOffDocumentAsync(
-                    session, context, side, IdentityOutcomeCodes.TechnicalError, VerificationAlertReasons.TechnicalError, IdentityGuidanceCodes.DocumentUnreadable, ct));
+                logger.LogError("Document geometry of session {SessionId} failed ({ErrorType})", session.Id, ex.GetType().Name);
+                return Answer(await DocumentProblem(IdentityOutcomeCodes.TechnicalError, VerificationAlertReasons.TechnicalError, IdentityGuidanceCodes.DocumentUnreadable));
             }
 
             // The side the picture shows by its content, and whether it repeats the other side: the first code, since the guest is asked for the other side either way.
@@ -339,6 +345,7 @@ public sealed partial class IdentityVerificationFlowService
         IReadOnlyList<string> codes,
         string pictureSha256,
         IdentityDecisionPolicy policy,
+        bool fromSavedScan,
         CancellationToken ct)
     {
         var now = UtcNow();
@@ -363,7 +370,7 @@ public sealed partial class IdentityVerificationFlowService
         session.UpdatedAt = now;
 
         var sides = SidesOf(kept.TwoSided, kept.Front, kept.Back);
-        if (refusals[sideCode] > policy.Document.MaxRecapturesPerSide)
+        if (!fromSavedScan && refusals[sideCode] > policy.Document.MaxRecapturesPerSide)
         {
             logger.LogInformation(
                 "Document step of session {SessionId}: the {Side} side was refused {Refusals} times; a person decides", session.Id, sideCode, refusals[sideCode]);

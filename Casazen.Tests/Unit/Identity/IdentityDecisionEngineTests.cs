@@ -20,6 +20,36 @@ public sealed class IdentityDecisionEngineTests
     private readonly IdentityDecisionEngine _engine = new();
 
     [Fact]
+    public void SavedCheckInDocument_VerifiedMachineReadingAndLiveMatchCompleteTheVerification()
+    {
+        var bundle = EvidenceBundles.Perfect(EvidenceBundles.Allowed) with
+        {
+            UsesCheckInDocument = true,
+            ValidMachineReadableIdentity = true,
+            DocumentCoherence = IdentityDocumentCoherence.Unknown,
+        };
+        Assert.Equal(IdentityFinalDecision.AutoApproved, _engine.Decide(bundle).Final);
+        var reviewFloor = IdentityTestPolicy.Shipped().Match.ReviewFloor;
+        foreach (var inconclusive in new[]
+        {
+            bundle with { DocumentComplete = false },
+            bundle with { ValidMachineReadableIdentity = false },
+            bundle with { DocumentCoherence = IdentityDocumentCoherence.IdentifyingConflict },
+            bundle with { Segment = EvidenceBundles.Observation },
+            bundle with { ModelsFault = IdentityModelsFault.TimedOut },
+            bundle with { Presence = [] },
+            bundle with { Match = null },
+            bundle with { Match = EvidenceBundles.Match(reviewFloor, reviewFloor) },
+        })
+            Assert.Equal(IdentityFinalDecision.GuidedRetry, _engine.Decide(inconclusive).Final);
+
+        Assert.Equal(IdentityFinalDecision.Review, _engine.Decide(bundle with { Match = EvidenceBundles.Match(0.1, 0.1) }).Final);
+        Assert.Equal(IdentityFinalDecision.Review, _engine.Decide(bundle with { NoFaceInRecording = true }).Final);
+        var spoof = EvidenceBundles.WithStatus(VerificationReasons.Checks.Liveness, IdentityCheckStatus.Failed, EvidenceBundles.Allowed);
+        Assert.Equal(IdentityFinalDecision.Review, _engine.Decide(spoof with { UsesCheckInDocument = true }).Final);
+    }
+
+    [Fact]
     public void IdentityDecisionEngine_IsPure_NoDependencyNoStateNoClockNoRandomness()
     {
         var type = typeof(IdentityDecisionEngine);

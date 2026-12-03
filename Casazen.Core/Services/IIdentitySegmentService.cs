@@ -5,11 +5,9 @@ namespace Casazen.Core.Services;
 
 /// <summary>
 /// The segments of the self-hosted identity verification (E70/F02/US01/T02, NF-194, NF-191, ADR-013-R19, decision D4): a segment is a property (or every property of
-/// the org) × a format of the registry × a channel (<see cref="IdentityChannels"/>), kept in <c>IdentitySegmentSettings</c>. <b>Observation is the behaviour
-/// everywhere</b>: the decision of the policy is the shadow decision and a person decides. Automatic approval is allowed in a segment only when it is in
-/// <see cref="IdentitySegmentMode.Automatic"/>, qualified for the policy version, the policy hash and the weights hash in force, the policy is calibrated, the format gives
-/// the assurance the segment requires on its channel, and the platform permission (<c>Features:CheckInIdentityAutoApproval</c>, with the self-hosted flow on) is on.
-/// A change of the policy or of a weight takes the segment back to observation by construction (no job, no write); a suspension takes it back by configuration.
+/// the org) × a format of the registry × a channel (<see cref="IdentityChannels"/>). Without an explicit setting, supported channels can use the
+/// calibrated platform policy when automatic approval is enabled and the model fingerprint is available. An explicit setting takes precedence:
+/// observation and suspension disable automatic approval, and automatic settings must match the current policy, weights and required assurance.
 /// </summary>
 /// <remarks>
 /// <para><b>One org, always named.</b> Every method works on the org it is given, with the org in the query: a segment of another org is not found (null, a uniform 404

@@ -17,6 +17,9 @@ public sealed class IdentityDecisionEngine
         var assurancePassed = AssuranceSatisfied(bundle);
         var reasons = Reasons(bundle, presence, assurancePassed);
 
+        if (bundle.UsesCheckInDocument)
+            return DecideCheckIn(bundle, presence, reasons, mode, documentPassed, assurancePassed);
+
         if (bundle.PolicyState != IdentityPolicyState.Ready || bundle.ModelsFault == IdentityModelsFault.NotReady)
             return Review([.. reasons, Processing(VerificationReasons.Results.Unavailable)], IdentityOutcomeCodes.Unavailable, mode);
 
@@ -70,6 +73,53 @@ public sealed class IdentityDecisionEngine
             [],
             IdentityOutcomeCodes.Review,
             IdentityDecisionMode.Observation);
+    }
+
+    private static IdentityDecision DecideCheckIn(IdentityEvidenceBundle bundle, List<CheckOutcome> presence,
+        List<VerificationReason> reasons, IdentityDecisionMode mode, bool documentPassed, bool assurancePassed)
+    {
+        IdentityDecision Retry(params string[] guidance) =>
+            new(IdentityFinalDecision.GuidedRetry, IdentityShadowDecision.Review, reasons, guidance, null, mode);
+
+        if (bundle.PolicyState != IdentityPolicyState.Ready || bundle.ModelsFault != IdentityModelsFault.None
+            || presence.Any(check => check.Status == IdentityCheckStatus.Unavailable))
+        {
+            reasons.Add(Processing(VerificationReasons.Results.Unavailable));
+            return Retry(IdentityGuidanceCodes.VerificationUnavailable);
+        }
+
+        if (bundle.NoFaceInRecording || presence.Any(check => check.Check == VerificationReasons.Checks.Liveness && check.Status == IdentityCheckStatus.Failed))
+            return Review(reasons, IdentityOutcomeCodes.Review, mode);
+
+        if (presence.Any(check => check.Status != IdentityCheckStatus.Passed))
+            return Retry([.. presence.Where(check => check.Status == IdentityCheckStatus.Failed)
+                .Select(check => check.GuidanceCode).OfType<string>().Distinct(StringComparer.Ordinal)]);
+
+        if (bundle.Match is { State: MatchState.Ok, AcceptPassed: false, InReviewBand: false } mismatch && mismatch.Aggregate < mismatch.ReviewFloor)
+            return Review(reasons, IdentityOutcomeCodes.Review, mode);
+
+        if (bundle.Match is null or { State: MatchState.Unavailable })
+            return Retry(IdentityGuidanceCodes.VerificationUnavailable);
+
+        if (bundle.Match.State == MatchState.NoPortrait)
+            return Retry(IdentityGuidanceCodes.DocumentPortraitMissing);
+
+        if (bundle.Match is not { State: MatchState.Ok, AcceptPassed: true })
+            return Retry(IdentityGuidanceCodes.PresenceQuality);
+
+        // Sparse printed OCR can leave cross-side comparisons unknown even when the saved document's
+        // machine-readable identity, checksum, expiry and booking comparison have all passed.
+        var verifiedMachineReading = bundle.DocumentComplete && bundle.ValidMachineReadableIdentity
+            && bundle.DocumentCoherence == IdentityDocumentCoherence.Unknown;
+        if (verifiedMachineReading)
+            reasons.Add(new VerificationReason(VerificationReasons.Checks.MrzConsistency, VerificationReasons.Results.Passed));
+        if (!documentPassed && !verifiedMachineReading)
+            return Retry(IdentityGuidanceCodes.DocumentUnreadable);
+
+        if (!assurancePassed || mode != IdentityDecisionMode.Automatic)
+            return Retry(IdentityGuidanceCodes.VerificationUnavailable);
+
+        return new IdentityDecision(IdentityFinalDecision.AutoApproved, IdentityShadowDecision.Approve, reasons, [], IdentityOutcomeCodes.AutoApproved, mode);
     }
 
     private static IdentityDecision Review(IReadOnlyList<VerificationReason> reasons, string outcomeCode, IdentityDecisionMode mode)

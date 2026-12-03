@@ -263,7 +263,13 @@ public sealed partial class IdentityVerificationFlowService
             segment,
             session.IdentityGuidedRetries,
             policy?.Closure.GuidedRetries ?? 0)
-        { GuidedCapture = stored.Presence?.Guided == true };
+        {
+            GuidedCapture = stored.Presence?.Guided == true,
+            UsesCheckInDocument = stored.FromSavedScan,
+            ValidMachineReadableIdentity = stored.Check.Valid && stored.Check.Consistent
+                && stored.Coherence is { Count: > 0 } comparisons && comparisons.All(check => check.Result != DocumentCoherenceResults.Failed),
+            NoFaceInRecording = evidence?.Validation.Frames is { Count: > 0 } frames && frames.All(frame => frame.FaceCount == 0),
+        };
     }
 
     private IdentityDocumentCoherence CoherenceOf(StoredDocumentCheck stored, string? formatId)

@@ -72,16 +72,16 @@ public sealed class IdentitySegmentServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task IdentitySegment_NoRow_IsObservation()
+    public async Task IdentitySegment_NoRow_UsesCalibratedPolicyForSupportedChannels()
     {
         var resolution = await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.IosSafari, Ct);
 
         Assert.Null(resolution.SegmentId);
-        Assert.Equal(IdentitySegmentMode.Observation, resolution.Mode);
+        Assert.Equal(IdentitySegmentMode.Automatic, resolution.Mode);
         Assert.False(resolution.Qualified);
-        Assert.False(resolution.AutoApprovalAllowed);
+        Assert.True(resolution.AutoApprovalAllowed);
         Assert.Equal(IdentityAssuranceLevels.Consistency, resolution.RequiredAssurance);
-        Assert.Equal(IdentitySegmentReasonCodes.SegmentObservation, resolution.ReasonCode);
+        Assert.Null(resolution.ReasonCode);
 
         Assert.False((await Service().ResolveAsync(_org, _flat, null, IdentityChannels.IosSafari, Ct)).AutoApprovalAllowed);
         Assert.False((await Service().ResolveAsync(_org, _flat, Cie, " ", Ct)).AutoApprovalAllowed);
@@ -215,7 +215,7 @@ public sealed class IdentitySegmentServiceTests : IAsyncLifetime
         Assert.Equal(orgWide, flat.SegmentId);
         Assert.True(flat.AutoApprovalAllowed);
         Assert.Null(otherChannel.SegmentId);
-        Assert.False(otherChannel.AutoApprovalAllowed);
+        Assert.True(otherChannel.AutoApprovalAllowed);
     }
 
     [Fact]

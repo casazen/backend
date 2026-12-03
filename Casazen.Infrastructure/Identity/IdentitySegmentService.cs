@@ -269,7 +269,16 @@ public sealed class IdentitySegmentService(
             row = rows.FirstOrDefault(s => s.PropertyId == propertyId) ?? rows.FirstOrDefault(s => s.PropertyId is null);
         }
 
-        var evaluation = Evaluate(row, Current());
+        var configuration = Current();
+        if (row is null && configuration.AutoApprovalEnabled && configuration.Policy.IsReady
+            && !configuration.Policy.Provisional && configuration.Fingerprint is not null
+            && code is not null && IdentityChannels.All.Contains(code, StringComparer.Ordinal)
+            && formats.AssuranceFor(format, code) is IdentityAssuranceLevels.Consistency or IdentityAssuranceLevels.Cryptographic)
+        {
+            return new SegmentResolution(null, IdentitySegmentMode.Automatic, false, true, IdentityAssuranceLevels.Consistency, null);
+        }
+
+        var evaluation = Evaluate(row, configuration);
         return new SegmentResolution(
             row?.Id,
             row?.Mode ?? IdentitySegmentMode.Observation,
