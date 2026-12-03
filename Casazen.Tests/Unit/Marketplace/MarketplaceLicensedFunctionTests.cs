@@ -576,7 +576,7 @@ public class MarketplaceLicensedFunctionTests
     }
 
     [Fact]
-    public async Task GetAccommodationLicenseAsync_ReadsTheLicenseOfTheWholeCard_WithOneGetAndNothingElse()
+    public async Task GetAccommodationLicenseAsync_RequestsOnlyIdentityAndLicenseInOneGet()
     {
         var h = new OctorateConnectionClientHarness();
         h.Answer(
@@ -596,7 +596,7 @@ public class MarketplaceLicensedFunctionTests
         var request = Assert.Single(h.Requests);
         Assert.Equal(HttpMethod.Get, request.Method);
         Assert.Equal($"{OctorateConnectionClientHarness.BaseAddress}/rest/v1/accommodation/{Acc}", request.Uri.GetLeftPart(UriPartial.Path));
-        Assert.Equal("?fields=all", request.Uri.Query);
+        Assert.Equal("?fields=id,license", Uri.UnescapeDataString(request.Uri.Query));
         Assert.Equal(string.Empty, request.Body);
 
         Assert.Equal(("FREE", 0, new DateOnly(2027, 1, 31)), (license.Tier, license.RoomsLimit, license.ExpireDay));

@@ -25,12 +25,14 @@ public sealed partial class OctoratePreparationService
         if (roomAccommodation is null && !CanChooseStructure(row))
             throw Invalid("octorate_preparation_reconcile");
 
-        var configuration = await ReadForStaffAsync(masterId, null, channel => channel.GetConfigurationAsync(ct));
+        var hasCreationGrant = HasCreationGrant(row);
+        var configuration = hasCreationGrant ? await client.GetPlatformConfigurationAsync(ct) :
+            await ReadForStaffAsync(masterId, null, channel => channel.GetConfigurationAsync(ct));
         OctorateEnvironments.EnsureMatches(ExpectedApiEnvironment, configuration);
         if (roomAccommodation is not null)
         {
-            var useAgencyGrant = (await ManagedConsentVersionAsync(row.OrgId, ct)).HasValue;
-            var rooms = await ReadForStaffAsync(useAgencyGrant ? row.OrgId : masterId, useAgencyGrant ? roomAccommodation : null,
+            var usePreparation = hasCreationGrant || (await ManagedConsentVersionAsync(row.OrgId, ct)).HasValue;
+            var rooms = await ReadForStaffAsync(usePreparation ? row.OrgId : masterId, usePreparation ? roomAccommodation : null,
                 channel => channel.GetRoomsAsync(roomAccommodation, ct));
             return new(property.Address, property.City, rooms.Where(room => room.IsRoom)
                 .Select(room => new PreparationOption(room.Id, room.Name)).ToArray());

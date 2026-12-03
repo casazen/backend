@@ -9,6 +9,7 @@ using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Octorate;
@@ -31,7 +32,8 @@ public sealed partial class OctoratePreparationService(
     IOptions<OctorateOptions> options,
     IHostEnvironment host,
     TimeProvider clock,
-    IServiceScopeFactory? staffScopes = null)
+    IServiceScopeFactory? staffScopes = null,
+    ILogger<OctoratePreparationService>? logger = null)
 {
     public const string VerificationJobId = "octorate-preparation-verify";
     public const string VerificationCron = "*/15 * * * *";
@@ -386,9 +388,12 @@ public sealed partial class OctoratePreparationService(
         try
         {
             var settings = Settings();
-            using (scope.Use(settings.MasterId))
+            checkingConfiguration = true;
+            if (rows.Any(HasCreationGrant))
+                OctorateEnvironments.EnsureMatches(ExpectedApiEnvironment, await client.GetPlatformConfigurationAsync(ct));
+            else
             {
-                checkingConfiguration = true;
+                using var master = scope.Use(settings.MasterId);
                 OctorateEnvironments.EnsureMatches(ExpectedApiEnvironment, await client.GetConfigurationAsync(ct));
             }
             return settings;
@@ -425,11 +430,13 @@ public sealed partial class OctoratePreparationService(
     {
         var acc = row.AccommodationId!;
         var grantUpdatedAt = await ManagedConsentVersionAsync(row.OrgId, ct);
+        var usesCreationGrant = !grantUpdatedAt.HasValue && HasCreationGrant(row);
         OctorateRoom[] rooms;
-        using (grantUpdatedAt.HasValue ? scope.UsePreparation(row.OrgId, acc) : scope.Use(masterId))
+        using (grantUpdatedAt.HasValue || usesCreationGrant ? scope.UsePreparation(row.OrgId, acc) : scope.Use(masterId))
         {
             var external = await CheckAsync(row, OctoratePreparationOperation.ReadAccommodation, () => client.GetPropertyAsync(acc, ct));
-            if (external.Id != acc || external.NetworkAccessEnabled == false)
+            // A creation grant authorizes this exact accommodation independently of its access network.
+            if (external.Id != acc || (!usesCreationGrant && external.NetworkAccessEnabled == false))
             {
                 await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, NetworkAccessDisabled, ct);
                 return;
@@ -441,6 +448,15 @@ public sealed partial class OctoratePreparationService(
             }
 
             var license = await CheckAsync(row, OctoratePreparationOperation.ReadLicense, () => client.GetAccommodationLicenseAsync(acc, ct));
+            var tier = license.Tier?.Trim().ToUpperInvariant() switch
+            {
+                null or "" => "missing",
+                "FREE" => "FREE",
+                "PRO" => "PRO",
+                _ => "other",
+            };
+            logger?.LogInformation("Octorate preparation {PreparationId} license: {Tier}, room limit {RoomsLimit}, expiry {ExpireDay}",
+                row.Id, tier, license.RoomsLimit, license.ExpireDay);
             if (string.IsNullOrWhiteSpace(license.Tier))
             {
                 await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, LicenseUnconfirmed, ct);
@@ -533,6 +549,9 @@ public sealed partial class OctoratePreparationService(
         db.OctorateConnections.IgnoreQueryFilters([Tenant]).Where(c => c.OrgId == orgId && c.Environment == _environment
             && c.UsesMasterAccount && c.HasManagedConsent).Select(c => (DateTime?)c.UpdatedAt).SingleOrDefaultAsync(ct);
 
+    private static bool HasCreationGrant(OctoratePreparation row) =>
+        row.AccommodationId is not null && !string.IsNullOrWhiteSpace(row.EncryptedRefreshToken);
+
     private Task<bool> IsAssignedAsync(string acc, CancellationToken ct) =>
         ConfirmedMappings.AnyAsync(mapping => mapping.OctorateAccommodationId == acc, ct);
 
@@ -569,7 +588,7 @@ public sealed partial class OctoratePreparationService(
         catch (OctorateException exception)
         {
             row.LastCheckedAt = checkedAt;
-            row.LastFailedOperation = operation;
+            row.LastFailedOperation = exception.FromPropertyRefresh ? OctoratePreparationOperation.RefreshPropertyToken : operation;
             row.LastUpstreamStatusCode = exception.OctorateStatusCode;
             throw;
         }

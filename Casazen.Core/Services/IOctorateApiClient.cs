@@ -17,6 +17,7 @@ namespace Casazen.Core.Services;
 public interface IOctorateApiClient
 {
     Task<OctorateConfiguration> GetConfigurationAsync(CancellationToken ct);
+    Task<OctorateConfiguration> GetPlatformConfigurationAsync(CancellationToken ct);
 
     Task<OctorateProperty[]> GetPropertiesAsync(CancellationToken ct);
 

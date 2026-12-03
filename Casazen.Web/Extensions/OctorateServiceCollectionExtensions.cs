@@ -20,8 +20,11 @@ public static class OctorateServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddHttpClient(OctorateTokenService.HttpClientName, OctorateHttp.Configure);
-        services.AddScoped<IOctorateTokenService, OctorateTokenService>();
+        services.AddHttpClient(OctorateTokenService.HttpClientName, OctorateHttp.Configure)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddScoped<OctorateTokenService>();
+        services.AddScoped<IOctorateTokenService>(provider => provider.GetRequiredService<OctorateTokenService>());
+        services.AddScoped<OctoratePropertyGrantService>();
 
         services.AddSingleton<OctoratePartnerTokenCache>();
 
