@@ -223,12 +223,75 @@ public sealed class PropertyImportActivationTests
         var row = Assert.Single(await service.ForHostAsync(new HostScope(orgId, visible.OwnerId), CancellationToken.None));
         Assert.Equal(visible.Id, row.PropertyId);
         Assert.Equal(OctoratePreparationStatus.WaitingForLicense, row.Status);
-        Assert.True(row.HasSupplierReference);
         Assert.True(await boundary.IsAwaitingAssignmentAsync(orgId, CancellationToken.None));
 
         db.OctorateConnections.Add(new OctorateConnection { OrgId = orgId, Environment = OctorateEnvironment.Test });
         await db.SaveChangesAsync();
         Assert.False(await boundary.IsAwaitingAssignmentAsync(orgId, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task PreparationVerification_AssignsExistingAccommodationWithoutSupplierReference()
+    {
+        await using var db = Database();
+        var orgId = Guid.NewGuid();
+        var property = AddProperty(db, orgId);
+        property.IsActive = true;
+        property.PublishedOnSite = true;
+        var row = new OctoratePreparation
+        {
+            BatchId = Guid.NewGuid(),
+            OrgId = orgId,
+            PropertyId = property.Id,
+            Environment = OctorateEnvironment.Test,
+            Status = OctoratePreparationStatus.WaitingForLicense,
+            AccommodationId = "101",
+            UpdatedAt = DateTime.UtcNow.AddDays(-1),
+        };
+        var queued = new OctoratePreparation
+        {
+            BatchId = row.BatchId,
+            OrgId = orgId,
+            PropertyId = AddProperty(db, orgId).Id,
+            Environment = OctorateEnvironment.Test,
+        };
+        db.OctoratePreparations.AddRange(row, queued);
+        await db.SaveChangesAsync();
+
+        var ct = CancellationToken.None;
+        var api = new Mock<IOctorateApiClient>(MockBehavior.Strict);
+        api.Setup(client => client.GetConfigurationAsync(ct)).ReturnsAsync(new OctorateConfiguration("SANDBOX", null, null, null));
+        api.Setup(client => client.GetPropertyAsync("101", ct)).ReturnsAsync(new OctorateProperty { Id = "101", NetworkAccessEnabled = true });
+        api.SetupSequence(client => client.GetAccommodationLicenseAsync("101", ct))
+            .ReturnsAsync(new OctorateLicense("FREE", new Dictionary<string, bool>(), 0, null))
+            .ReturnsAsync(new OctorateLicense("PRO", new Dictionary<string, bool>(), 1, null));
+        api.Setup(client => client.GetRoomsAsync("101", ct)).ReturnsAsync([new OctorateRoom { Id = "201" }]);
+        var host = new Mock<IHostEnvironment>();
+        host.SetupGet(h => h.EnvironmentName).Returns("Staging");
+        var options = new OctorateOptions { MasterOrganizationId = Guid.NewGuid(), BillingNetworkName = "test-network" };
+        var service = new OctoratePreparationService(db, api.Object, Mock.Of<IOctorateOrgScope>(), null!,
+            Options.Create(options), host.Object, TimeProvider.System);
+
+        await service.VerifyPendingAsync(ct);
+        Assert.Equal("octorate_preparation_license_pending", row.ErrorCode);
+        Assert.Empty(await db.OctorateConnections.ToListAsync(ct));
+        await service.VerifyPendingAsync(ct);
+        api.Verify(client => client.GetAccommodationLicenseAsync("101", ct), Times.Once);
+
+        row.UpdatedAt = DateTime.UtcNow.AddDays(-1);
+        await db.SaveChangesAsync(ct);
+        await service.VerifyPendingAsync(ct);
+        await service.VerifyPendingAsync(ct);
+
+        Assert.Equal(OctoratePreparationStatus.Ready, row.Status);
+        Assert.Null(row.SupplierReference);
+        Assert.Equal(OctoratePreparationStatus.Queued, queued.Status);
+        var connection = Assert.Single(await db.OctorateConnections.ToListAsync(ct));
+        Assert.Equal(orgId, connection.OrgId);
+        Assert.True(connection.UsesMasterAccount);
+        var mapping = Assert.Single(await db.OctorateListingMappings.ToListAsync(ct));
+        Assert.Equal((property.Id, "101", "201"), (mapping.PropertyId, mapping.OctorateAccommodationId, mapping.OctorateProductId));
+        Assert.Equal(OctorateMappingStatus.Confirmed, mapping.Status);
     }
 
     private static AppDbContext Database() => new(new DbContextOptionsBuilder<AppDbContext>()
