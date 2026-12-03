@@ -215,7 +215,7 @@ public sealed partial class OctorateTokenService(
             throw OctorateAuthException.NotConnected();
         }
 
-        var outcome = await CallRefreshAsync(connection, refreshToken, ct);
+        var outcome = await CallRefreshAsync(orgId, connection.Id, refreshToken, ct);
         if (outcome.Tokens is not { } tokens)
         {
             await DisconnectRefusedAsync(connection, transaction, outcome.StatusCode, outcome.ErrorType, ct);
@@ -248,7 +248,7 @@ public sealed partial class OctorateTokenService(
     /// untouched; a failure of Octorate (5xx, 429, timeout, network, an answer that cannot be read) is thrown as
     /// <see cref="OctorateServerException"/> and changes nothing.
     /// </summary>
-    private async Task<RefreshOutcome> CallRefreshAsync(OctorateConnection connection, string refreshToken, CancellationToken ct)
+    internal async Task<RefreshOutcome> CallRefreshAsync(Guid orgId, Guid credentialId, string refreshToken, CancellationToken ct)
     {
         var clientId = configuration[ClientIdKey];
         var clientSecret = configuration[ClientSecretKey];
@@ -299,8 +299,8 @@ public sealed partial class OctorateTokenService(
                 // Octorate does not take): the tokens stay, because Octorate gives the refresh token only once and a mistake in the
                 // configuration must not cost every org its connection. Never the body, never a token in the log.
                 logger.LogWarning(
-                    "Octorate refused the refresh of connection {ConnectionId} of org {OrgId} (HTTP {StatusCode}, {ErrorType}): not about the refresh token, the tokens are kept",
-                    connection.Id, connection.OrgId, status, type ?? suggestion ?? "no type");
+                    "Octorate refused the refresh of credential {CredentialId} of org {OrgId} (HTTP {StatusCode}, {ErrorType})",
+                    credentialId, orgId, status, OctorateHttp.SafeErrorType(type ?? suggestion, refreshToken, clientSecret) ?? "unknown");
                 throw OctorateApiClient.ErrorOf(status, type, body);
             }
 
@@ -440,7 +440,7 @@ public sealed partial class OctorateTokenService(
         return connection.TokenExpiresAt is not { } expiresAt || expiresAt <= Now() + RefreshWindow;
     }
 
-    private static bool SameToken(string stored, string rejected) =>
+    internal static bool SameToken(string stored, string rejected) =>
         CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(stored), Encoding.UTF8.GetBytes(rejected));
 
     private void LogAccess(Guid orgId, Guid connectionId) =>
@@ -449,5 +449,5 @@ public sealed partial class OctorateTokenService(
 
     private DateTime Now() => timeProvider.GetUtcNow().UtcDateTime;
 
-    private sealed record RefreshOutcome(OctorateTokenResponse? Tokens, int? StatusCode, string? ErrorType);
+    internal sealed record RefreshOutcome(OctorateTokenResponse? Tokens, int? StatusCode, string? ErrorType);
 }

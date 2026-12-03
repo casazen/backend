@@ -15,6 +15,8 @@ public sealed class OctoratePreparation : ITenantOwned
     [MaxLength(64)]
     public string? AccommodationId { get; set; }
     public string? EncryptedRefreshToken { get; set; }
+    public string? EncryptedAccessToken { get; set; }
+    public DateTime? TokenExpiresAt { get; set; }
     public DateTime? ProductCreationRequestedAt { get; set; }
     [MaxLength(64)]
     public string? ProductSelectionId { get; set; }
@@ -47,4 +49,5 @@ public enum OctoratePreparationOperation
     ReadLicense,
     ReadRooms,
     CreateRoom,
+    RefreshPropertyToken,
 }

@@ -37,6 +37,7 @@ public abstract class OctorateException : Exception
     public int ResponseStatusCode { get; }
 
     public int? OctorateStatusCode { get; }
+    internal bool FromPropertyRefresh { get; set; }
 }
 
 /// <summary>

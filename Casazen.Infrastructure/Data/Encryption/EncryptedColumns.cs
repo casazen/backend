@@ -324,6 +324,7 @@ public static class EncryptedColumns
             nameof(OctorateConnection.EncryptedRefreshToken)),
         new EncryptedEntity<OctoratePreparation>(
             "Casazen.Octorate.Preparation",
+            nameof(OctoratePreparation.EncryptedAccessToken),
             nameof(OctoratePreparation.EncryptedRefreshToken)),
         new EncryptedEntity<PropertyActivationCredential>(
             "Casazen.PropertyActivation.Credential",

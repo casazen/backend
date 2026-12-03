@@ -7745,6 +7745,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("CandidateAccommodationIdsJson")
                         .HasColumnType("text");
 
+                    b.Property<string>("EncryptedAccessToken")
+                        .HasColumnType("text");
+
                     b.Property<string>("EncryptedRefreshToken")
                         .HasColumnType("text");
 
@@ -7783,6 +7786,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("SupplierReference")
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime?>("TokenExpiresAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

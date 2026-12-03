@@ -14,7 +14,7 @@ namespace Casazen.Infrastructure.Octorate;
 /// </remarks>
 public sealed partial class OctorateApiClient
 {
-    private const string LicenseCardFields = "all";
+    private const string LicenseCardFields = "id,license";
 
     private const int MaxLicenseTierLength = 40;
 

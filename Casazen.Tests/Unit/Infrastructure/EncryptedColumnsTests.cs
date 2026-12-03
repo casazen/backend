@@ -63,6 +63,7 @@ public class EncryptedColumnsTests
                 "LeaseContract.TransitoryNeed:Casazen.LeaseContract.TransitoryNeed",
                 "OctorateConnection.EncryptedAccessToken:Casazen.Octorate.OAuth",
                 "OctorateConnection.EncryptedRefreshToken:Casazen.Octorate.OAuth",
+                "OctoratePreparation.EncryptedAccessToken:Casazen.Octorate.Preparation",
                 "OctoratePreparation.EncryptedRefreshToken:Casazen.Octorate.Preparation",
                 // E11/F01/US01/T01: the IBAN and the QR-IBAN of the issuer of an organization; E17/F01/US01/T01: the personal data of an issuer (an owner who
                 // issues is often a private person): legal name, fiscal code, VAT number, street, house number, postal code, city and PEC.

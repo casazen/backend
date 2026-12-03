@@ -10,6 +10,8 @@ using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Octorate;
 
+public readonly record struct OctorateRequestGrant(Guid QuotaOrgId, Guid? PreparationId = null);
+
 public sealed class OctorateMasterBoundary(
     AppDbContext db, IOptions<OctorateOptions> options, IHostEnvironment environment, IOctorateOrgScope? scope = null)
 {
@@ -26,44 +28,65 @@ public sealed class OctorateMasterBoundary(
 
     public async Task<string[]?> AssignedAsync(Guid orgId, CancellationToken ct)
     {
-        var connection = await SharedConnectionAsync(orgId, ct);
-        return connection is null ? null : await Assignments(orgId, connection.Id).Distinct().ToArrayAsync(ct);
+        var connection = await ConnectionAsync(orgId, ct);
+        return connection is { UsesMasterAccount: true }
+            ? await Assignments(orgId, connection.Id).Select(m => m.OctorateAccommodationId).Distinct().ToArrayAsync(ct)
+            : null;
     }
 
-    public async Task<Guid> AuthorizeAsync(Guid orgId, HttpMethod method, Uri target, CancellationToken ct)
+    public async Task<OctorateRequestGrant> AuthorizeAsync(Guid orgId, HttpMethod method, Uri target, CancellationToken ct)
     {
-        var connection = await SharedConnectionAsync(orgId, ct);
-        if (connection is null)
-        {
-            if (scope?.PreparationAccommodationId is not null)
-                throw OctorateAuthException.NotConnected();
-            return orgId;
-        }
-        if (options.Value.MasterOrganizationId is not { } masterId || masterId == orgId)
+        var connection = await ConnectionAsync(orgId, ct);
+        var preparing = scope?.PreparationAccommodationId;
+        if (preparing is null && connection is not { UsesMasterAccount: true })
+            return new(orgId);
+        if (options.Value.MasterOrganizationId is not { } masterId || masterId == Guid.Empty || masterId == orgId
+            || connection is { UsesMasterAccount: false } or { Status: not OctorateConnectionStatus.Connected })
             throw OctorateAuthException.NotConnected();
 
-        var quotaOrg = connection.HasManagedConsent ? orgId : masterId;
         var segments = target.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var rest = Array.IndexOf(segments, "rest");
-        if (rest >= 0 && segments.Skip(rest).ToArray() is ["rest", "v1", "api", "configuration"] && method == HttpMethod.Get)
-            return quotaOrg;
-
         var accommodationId = ReadAccommodation(target, method, segments, rest);
-        if (scope?.PreparationAccommodationId is { } preparing)
+        if (preparing is not null)
         {
-            if (scope.OrgId != orgId || !connection.HasManagedConsent || accommodationId != preparing ||
-                !IsPreparationRoute(segments, rest, method) ||
-                !await db.OctoratePreparations.AnyAsync(row => row.Environment == _environment && row.OrgId == orgId &&
-                    row.AccommodationId == preparing && row.Status != OctoratePreparationStatus.Ready &&
-                    db.Properties.Any(property => property.OrgId == orgId && property.Id == row.PropertyId && property.IsActive), ct))
+            if (scope!.OrgId != orgId || accommodationId != preparing || !IsPreparationRoute(segments, rest, method))
                 throw OctorateAuthException.NotConnected();
-            return quotaOrg;
+            var pending = await ActivePreparations(orgId, preparing)
+                .Where(row => row.Status != OctoratePreparationStatus.Ready)
+                .Select(row => new { row.Id, HasGrant = row.EncryptedRefreshToken != null })
+                .SingleOrDefaultAsync(ct);
+            if (pending is null)
+                throw OctorateAuthException.NotConnected();
+            if (connection?.HasManagedConsent == true)
+                return new(orgId);
+            if (!pending.HasGrant)
+                throw OctorateAuthException.NotConnected();
+            return new(orgId, pending.Id);
         }
 
-        if (accommodationId is null || !await Assignments(orgId, connection.Id).ContainsAsync(accommodationId, ct))
+        var orgGrant = new OctorateRequestGrant(connection!.HasManagedConsent ? orgId : masterId);
+        if (rest >= 0 && segments[rest..] is ["rest", "v1", "api", "configuration"] && method == HttpMethod.Get)
+            return orgGrant;
+        if (accommodationId is null)
             throw OctorateAuthException.NotConnected();
-        return quotaOrg;
+        var propertyId = await Assignments(orgId, connection.Id).Where(m => m.OctorateAccommodationId == accommodationId)
+            .Select(m => m.PropertyId).SingleOrDefaultAsync(ct);
+        if (propertyId is null)
+            throw OctorateAuthException.NotConnected();
+        if (connection.HasManagedConsent)
+            return orgGrant;
+
+        // A later reassignment must never inherit the creation credential of the previous property.
+        var preparationId = await ActivePreparations(orgId, accommodationId)
+            .Where(row => row.PropertyId == propertyId && row.Status == OctoratePreparationStatus.Ready && row.EncryptedRefreshToken != null)
+            .Select(row => (Guid?)row.Id).SingleOrDefaultAsync(ct);
+        return preparationId.HasValue ? new(orgId, preparationId) : orgGrant;
     }
+
+    private IQueryable<OctoratePreparation> ActivePreparations(Guid orgId, string accommodationId) =>
+        db.OctoratePreparations.AsNoTracking().Where(row => row.OrgId == orgId && row.Environment == _environment
+            && row.AccommodationId == accommodationId && db.Properties.Any(property =>
+                property.OrgId == orgId && property.Id == row.PropertyId && property.IsActive && property.RentalMode == RentalMode.Short));
 
     private static bool IsPreparationRoute(string[] segments, int rest, HttpMethod method) =>
         rest >= 0 && segments[(rest + 1)..] switch
@@ -73,18 +96,18 @@ public sealed class OctorateMasterBoundary(
             _ => false,
         };
 
-    private Task<SharedConnection?> SharedConnectionAsync(Guid orgId, CancellationToken ct) =>
-        db.OctorateConnections.AsNoTracking().Where(c => c.OrgId == orgId && c.Environment == _environment && c.UsesMasterAccount)
-            .Select(c => new SharedConnection(c.Id, c.HasManagedConsent)).SingleOrDefaultAsync(ct);
+    private Task<Connection?> ConnectionAsync(Guid orgId, CancellationToken ct) =>
+        db.OctorateConnections.AsNoTracking().Where(c => c.OrgId == orgId && c.Environment == _environment)
+            .Select(c => new Connection(c.Id, c.UsesMasterAccount, c.HasManagedConsent, c.Status)).SingleOrDefaultAsync(ct);
 
-    private sealed record SharedConnection(Guid Id, bool HasManagedConsent);
+    private sealed record Connection(Guid Id, bool UsesMasterAccount, bool HasManagedConsent, OctorateConnectionStatus Status);
 
-    private IQueryable<string> Assignments(Guid orgId, Guid connectionId) =>
+    private IQueryable<OctorateListingMapping> Assignments(Guid orgId, Guid connectionId) =>
         from mapping in db.OctorateListingMappings.AsNoTracking()
         join property in db.Properties.AsNoTracking() on mapping.PropertyId equals (Guid?)property.Id
-        where mapping.OrgId == orgId && property.OrgId == orgId && mapping.ConnectionId == connectionId
+        where mapping.OrgId == orgId && property.OrgId == orgId && property.IsActive && mapping.ConnectionId == connectionId
             && mapping.Status == OctorateMappingStatus.Confirmed
-        select mapping.OctorateAccommodationId;
+        select mapping;
 
     private static string? ReadAccommodation(Uri target, HttpMethod method, string[] segments, int rest)
     {
