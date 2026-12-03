@@ -279,7 +279,7 @@ public partial class PublicGuestCheckInController(
         return Ok(response);
     }
 
-    private async Task<bool> SaveScannedDocumentAsync(Casazen.Core.Entities.GuestCheckInSession session, IFormFile file, string? side, int? guestPosition)
+    private async Task<bool?> SaveScannedDocumentAsync(Casazen.Core.Entities.GuestCheckInSession session, IFormFile file, string? side, int? guestPosition)
     {
         if (!DocumentSides.TryParse(side, out var documentSide))
             return false;

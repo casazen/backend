@@ -324,7 +324,8 @@ public sealed class LocalPrefillTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task ReadDocument_ReportsWhetherThePhotoWasSaved(bool saved)
+    [InlineData(null)]
+    public async Task ReadDocument_ReportsWhetherThePhotoWasSaved(bool? saved)
     {
         var world = new Zones();
         world.Ocr.Fields = new DocumentOcrResult { HasDocumentEvidence = true, GivenNames = GivenNames, Surname = Surname };
@@ -519,7 +520,7 @@ public sealed class LocalPrefillTests
         private readonly PublicGuestCheckInController _controller;
         private readonly Mock<IStayGuestService> _roster = new();
 
-        public Endpoint(ICheckInDocumentReader reader, bool selfHosted, string surname, string givenNames, IdentityVerificationState? state = null, bool saved = false)
+        public Endpoint(ICheckInDocumentReader reader, bool selfHosted, string surname, string givenNames, IdentityVerificationState? state = null, bool? saved = false)
         {
             var booker = new Guest { Id = Guid.NewGuid(), FirstName = givenNames, LastName = surname };
             var booking = new Booking { Id = Guid.NewGuid(), GuestId = booker.Id, Guest = booker, NumberOfGuests = 1 };

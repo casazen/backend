@@ -218,14 +218,14 @@ public sealed partial class IdentityVerificationFlowService(
         return await WithLockedPoseSessionAsync(session, unavailable, () => ReadDocumentAsync(session, image, side, ct), ct);
     }
 
-    public Task<bool> SaveScannedDocumentAsync(GuestCheckInSession session, Stream image, DocumentSide side, int? guestPosition, CancellationToken ct) =>
-        WithLockedPoseSessionAsync(session, false, async () =>
+    public Task<bool?> SaveScannedDocumentAsync(GuestCheckInSession session, Stream image, DocumentSide side, int? guestPosition, CancellationToken ct) =>
+        WithLockedPoseSessionAsync<bool?>(session, false, async () =>
         {
             var context = await ContextAsync(session, ct);
             if (!context.Enabled || !context.ConsentTextServed || context.IsMinor || context.BoundGuestMissing || InOperatorPath(session, context)
-                || session.BiometricOutcome == BiometricOutcome.Accept
+                || session.BiometricOutcome == BiometricOutcome.Accept || (SelfHostedOn && session.IdentityClosedAt is not null)
                 || (guestPosition.HasValue && guestPosition.Value != context.VerifyingGuestPosition))
-                return false;
+                return null;
 
             var bytes = await ImageBytes.ReadAllAsync(image, MaxImageBytes, ct);
             try

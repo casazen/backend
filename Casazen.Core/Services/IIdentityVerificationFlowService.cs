@@ -15,7 +15,8 @@ namespace Casazen.Core.Services;
 /// </remarks>
 public interface IIdentityVerificationFlowService
 {
-    Task<bool> SaveScannedDocumentAsync(GuestCheckInSession session, Stream image, DocumentSide side, int? guestPosition, CancellationToken ct);
+    /// <returns>True for a retained scan, false for a failed save, null when the identity flow does not need this scan.</returns>
+    Task<bool?> SaveScannedDocumentAsync(GuestCheckInSession session, Stream image, DocumentSide side, int? guestPosition, CancellationToken ct);
 
     Task<DocumentStepResult?> SubmitScannedDocumentAsync(GuestCheckInSession session, DocumentSide side, CancellationToken ct, Stream? capture = null);
 
