@@ -890,7 +890,7 @@ internal sealed class PresenceClosureWorld : IAsyncDisposable
         _policy = PresenceClosureKit.Policy(_directory, pinThePolicy);
         Db = NewContext();
         Segments
-            .Setup(segments => segments.ResolveAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Setup(segments => segments.ResolveAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => Segment);
         AccessCodes
             .Setup(codes => codes.ReleaseToGuestAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))

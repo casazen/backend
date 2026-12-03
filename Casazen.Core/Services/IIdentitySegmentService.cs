@@ -5,7 +5,7 @@ namespace Casazen.Core.Services;
 
 /// <summary>
 /// The segments of the self-hosted identity verification (E70/F02/US01/T02, NF-194, NF-191, ADR-013-R19, decision D4): a segment is a property (or every property of
-/// the org) × a format of the registry × a channel (<see cref="IdentityChannels"/>). Without an explicit setting, supported channels can use the
+/// the org) × a format of the registry × a channel (<see cref="IdentityChannels"/>). For saved check-in documents without an explicit setting, supported channels can use the
 /// calibrated platform policy when automatic approval is enabled and the model fingerprint is available. An explicit setting takes precedence:
 /// observation and suspension disable automatic approval, and automatic settings must match the current policy, weights and required assurance.
 /// </summary>
@@ -51,7 +51,7 @@ public interface IIdentitySegmentService
 
     Task<IdentitySegmentView?> RevokeQualificationAsync(Guid orgId, Guid segmentId, string adminUserId, CancellationToken cancellationToken = default);
 
-    Task<SegmentResolution> ResolveAsync(Guid orgId, Guid propertyId, string? formatId, string? channel, CancellationToken cancellationToken = default);
+    Task<SegmentResolution> ResolveAsync(Guid orgId, Guid propertyId, string? formatId, string? channel, bool usesSavedCheckInDocument, CancellationToken cancellationToken = default);
 }
 
 public sealed record SegmentResolution(

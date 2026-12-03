@@ -193,7 +193,7 @@ public sealed partial class IdentityVerificationFlowService
 
         SegmentResolution? segment = null;
         if (snapshot.IsReady)
-            segment = await segments!.ResolveAsync(session.OrgId, session.Booking.PropertyId, session.IdentityFormatId, session.IdentityChannel, ct);
+            segment = await segments!.ResolveAsync(session.OrgId, session.Booking.PropertyId, session.IdentityFormatId, session.IdentityChannel, stored.FromSavedScan, ct);
 
         var decision = decisionEngine!.Decide(BundleOf(session, stored, snapshot, evidence, fault, segment));
         var durationMs = (int)Math.Min(int.MaxValue, Stopwatch.GetElapsedTime(started).TotalMilliseconds);

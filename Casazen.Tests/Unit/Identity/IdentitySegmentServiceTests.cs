@@ -74,7 +74,7 @@ public sealed class IdentitySegmentServiceTests : IAsyncLifetime
     [Fact]
     public async Task IdentitySegment_NoRow_UsesCalibratedPolicyForSupportedChannels()
     {
-        var resolution = await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.IosSafari, Ct);
+        var resolution = await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.IosSafari, usesSavedCheckInDocument: true, Ct);
 
         Assert.Null(resolution.SegmentId);
         Assert.Equal(IdentitySegmentMode.Automatic, resolution.Mode);
@@ -82,9 +82,12 @@ public sealed class IdentitySegmentServiceTests : IAsyncLifetime
         Assert.True(resolution.AutoApprovalAllowed);
         Assert.Equal(IdentityAssuranceLevels.Consistency, resolution.RequiredAssurance);
         Assert.Null(resolution.ReasonCode);
+        var standalone = await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.IosSafari, usesSavedCheckInDocument: false, Ct);
+        Assert.False(standalone.AutoApprovalAllowed);
+        Assert.Equal(IdentitySegmentMode.Observation, standalone.Mode);
 
-        Assert.False((await Service().ResolveAsync(_org, _flat, null, IdentityChannels.IosSafari, Ct)).AutoApprovalAllowed);
-        Assert.False((await Service().ResolveAsync(_org, _flat, Cie, " ", Ct)).AutoApprovalAllowed);
+        Assert.False((await Service().ResolveAsync(_org, _flat, null, IdentityChannels.IosSafari, usesSavedCheckInDocument: true, Ct)).AutoApprovalAllowed);
+        Assert.False((await Service().ResolveAsync(_org, _flat, Cie, " ", usesSavedCheckInDocument: true, Ct)).AutoApprovalAllowed);
     }
 
     [Fact]
@@ -93,7 +96,7 @@ public sealed class IdentitySegmentServiceTests : IAsyncLifetime
         var service = Service();
         var segment = await QualifiedAutomaticAsync(service);
 
-        var resolution = await service.ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, Ct);
+        var resolution = await service.ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, usesSavedCheckInDocument: true, Ct);
 
         Assert.Equal(segment, resolution.SegmentId);
         Assert.Equal(IdentitySegmentMode.Automatic, resolution.Mode);
@@ -111,7 +114,7 @@ public sealed class IdentitySegmentServiceTests : IAsyncLifetime
         foreach (var off in new[] { FeatureFlags.CheckInIdentityAutoApproval, FeatureFlags.CheckInIdentitySelfHosted, FeatureFlags.CheckInIdentityVerification })
         {
             _flags.Set(off, false);
-            var resolution = await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, Ct);
+            var resolution = await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, usesSavedCheckInDocument: true, Ct);
             Assert.False(resolution.AutoApprovalAllowed);
             Assert.Equal(IdentitySegmentReasonCodes.AutoApprovalDisabled, resolution.ReasonCode);
             Assert.False((await Service().ListAsync(_org, Ct)).AutoApprovalEnabled);
@@ -119,7 +122,7 @@ public sealed class IdentitySegmentServiceTests : IAsyncLifetime
         }
 
         Assert.Equivalent(before, await RowAsync(segment));
-        Assert.True((await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, Ct)).AutoApprovalAllowed);
+        Assert.True((await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, usesSavedCheckInDocument: true, Ct)).AutoApprovalAllowed);
     }
 
     [Theory]
@@ -164,7 +167,7 @@ public sealed class IdentitySegmentServiceTests : IAsyncLifetime
                 break;
         }
 
-        var resolution = await resolver.ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, Ct);
+        var resolution = await resolver.ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, usesSavedCheckInDocument: true, Ct);
 
         Assert.False(resolution.AutoApprovalAllowed);
         Assert.Equal(expected, resolution.ReasonCode);
@@ -188,7 +191,7 @@ public sealed class IdentitySegmentServiceTests : IAsyncLifetime
         ];
         foreach (var service in elsewhere)
         {
-            var resolution = await service.ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, Ct);
+            var resolution = await service.ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, usesSavedCheckInDocument: true, Ct);
             Assert.False(resolution.AutoApprovalAllowed);
             Assert.False(resolution.Qualified);
             Assert.Equal(IdentitySegmentReasonCodes.QualificationMismatch, resolution.ReasonCode);
@@ -198,7 +201,7 @@ public sealed class IdentitySegmentServiceTests : IAsyncLifetime
         }
 
         Assert.Equivalent(before, await RowAsync(segment));
-        Assert.True((await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, Ct)).AutoApprovalAllowed);
+        Assert.True((await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, usesSavedCheckInDocument: true, Ct)).AutoApprovalAllowed);
     }
 
     [Fact]
@@ -207,9 +210,9 @@ public sealed class IdentitySegmentServiceTests : IAsyncLifetime
         var orgWide = await QualifiedAutomaticAsync(Service());
         var ofTheVilla = await Service().CreateAsync(_org, _villa, Cie, IdentityChannels.AndroidChrome, "auth0|admin", Ct);
 
-        var villa = await Service().ResolveAsync(_org, _villa, Cie, IdentityChannels.AndroidChrome, Ct);
-        var flat = await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, Ct);
-        var otherChannel = await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.IosSafari, Ct);
+        var villa = await Service().ResolveAsync(_org, _villa, Cie, IdentityChannels.AndroidChrome, usesSavedCheckInDocument: true, Ct);
+        var flat = await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, usesSavedCheckInDocument: true, Ct);
+        var otherChannel = await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.IosSafari, usesSavedCheckInDocument: true, Ct);
 
         Assert.Equal((ofTheVilla.Id, IdentitySegmentReasonCodes.SegmentObservation), (villa.SegmentId!.Value, villa.ReasonCode));
         Assert.Equal(orgWide, flat.SegmentId);
@@ -245,7 +248,7 @@ public sealed class IdentitySegmentServiceTests : IAsyncLifetime
         var automatic = await QualifiedAutomaticAsync(Service(), channel: IdentityChannels.IosSafari);
         var fromAutomatic = await Service().SetModeAsync(_org, automatic, IdentitySegmentMode.Suspended, new string('r', IdentitySegmentRules.SuspendedReasonMaxLength), "auth0|admin", Ct);
         Assert.Equal(IdentitySegmentMode.Suspended, fromAutomatic!.Mode);
-        Assert.False((await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.IosSafari, Ct)).AutoApprovalAllowed);
+        Assert.False((await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.IosSafari, usesSavedCheckInDocument: true, Ct)).AutoApprovalAllowed);
 
         var observed = await Service().SetModeAsync(_org, automatic, IdentitySegmentMode.Observation, "ignored", "auth0|admin", Ct);
         Assert.Null(observed!.SuspendedReason);
@@ -345,7 +348,7 @@ public sealed class IdentitySegmentServiceTests : IAsyncLifetime
         Assert.Null(row.QualifiedWeightsHash);
         Assert.Null(row.QualificationReportSha256);
         Assert.Null(row.QualifiedAt);
-        Assert.False((await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, Ct)).AutoApprovalAllowed);
+        Assert.False((await Service().ResolveAsync(_org, _flat, Cie, IdentityChannels.AndroidChrome, usesSavedCheckInDocument: true, Ct)).AutoApprovalAllowed);
     }
 
     [Fact]
@@ -386,7 +389,7 @@ public sealed class IdentitySegmentServiceTests : IAsyncLifetime
         Assert.Null(await Service().QualifyAsync(_other, segment, current.PolicyVersion, current.PolicyHash, current.WeightsHash, ReportHash, IdentityAssuranceLevels.Consistency, "auth0|staff", Ct));
         Assert.Null(await Service().RevokeQualificationAsync(_other, segment, "auth0|staff", Ct));
         Assert.Empty((await Service().ListAsync(_other, Ct)).Segments);
-        Assert.Null((await Service().ResolveAsync(_other, _otherFlat, Cie, IdentityChannels.AndroidChrome, Ct)).SegmentId);
+        Assert.Null((await Service().ResolveAsync(_other, _otherFlat, Cie, IdentityChannels.AndroidChrome, usesSavedCheckInDocument: true, Ct)).SegmentId);
 
         Assert.Equivalent(before, await RowAsync(segment));
         Assert.DoesNotContain(await _db.OrgActivityEntries.ToListAsync(Ct), entry => entry.OrgId == _other);
