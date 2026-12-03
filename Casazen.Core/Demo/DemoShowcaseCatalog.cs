@@ -2055,8 +2055,8 @@ public static class DemoShowcaseCatalog
     public static IReadOnlyList<DemoOctoratePreparationTemplate> OctoratePreparationExamples { get; } =
     [
         new("TEST-ACC-1", null, OctoratePreparationStatus.WaitingForLicense, null, Scenario.OctoratePreparation),
-        new("TEST-ACC-2", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, null, Scenario.OctoratePreparation),
-        new("TEST-ACC-3", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, "octorate_preparation_license_pending", Scenario.OctoratePreparation),
+        new("TEST-ACC-2", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, "octorate_auth_failed", Scenario.OctoratePreparation),
+        new("TEST-ACC-3", "TEST-TICKET-01", OctoratePreparationStatus.WaitingForLicense, "octorate_preparation_license_inactive", Scenario.OctoratePreparation),
         new("TEST-ACC-4", "TEST-TICKET-01", OctoratePreparationStatus.Ready, null, Scenario.OctoratePreparation),
     ];
 }

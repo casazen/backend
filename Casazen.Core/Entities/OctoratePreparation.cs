@@ -16,10 +16,16 @@ public sealed class OctoratePreparation : ITenantOwned
     public string? AccommodationId { get; set; }
     public string? EncryptedRefreshToken { get; set; }
     public DateTime? ProductCreationRequestedAt { get; set; }
+    [MaxLength(64)]
+    public string? ProductSelectionId { get; set; }
+    public string? CandidateAccommodationIdsJson { get; set; }
     [MaxLength(120)]
     public string? SupplierReference { get; set; }
     [MaxLength(64)]
     public string? ErrorCode { get; set; }
+    public DateTime? LastCheckedAt { get; set; }
+    public OctoratePreparationOperation? LastFailedOperation { get; set; }
+    public int? LastUpstreamStatusCode { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
 
@@ -30,4 +36,15 @@ public enum OctoratePreparationStatus
     WaitingForLicense,
     Ready,
     NeedsReview,
+}
+
+public enum OctoratePreparationOperation
+{
+    ReadConfiguration,
+    ReadInventory,
+    CreateAccommodation,
+    ReadAccommodation,
+    ReadLicense,
+    ReadRooms,
+    CreateRoom,
 }

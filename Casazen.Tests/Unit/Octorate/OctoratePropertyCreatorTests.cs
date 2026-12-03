@@ -275,21 +275,45 @@ public class OctoratePropertyCreatorTests
         _client.Verify(c => c.CreatePropertyAsync(It.IsAny<OctoratePropertyCreate>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task IndependentCreationDoesNotDuplicateAnAccommodationUnderStaffVerification()
+    {
+        var propertyId = await SeedAsync(OctorateInventoryScenario.NewInventory);
+        await using var db = NewDb();
+        db.OctoratePreparations.Add(new OctoratePreparation
+        {
+            OrgId = OrgId,
+            PropertyId = propertyId,
+            Environment = OctorateEnvironment.Test,
+            BatchId = Guid.NewGuid(),
+            AccommodationId = "existing-accommodation",
+            Status = OctoratePreparationStatus.WaitingForLicense,
+        });
+        await db.SaveChangesAsync();
+
+        var exception = await Assert.ThrowsAsync<DomainConflictException>(() => Creator().CreateAsync(propertyId, Publisher, CancellationToken.None));
+        Assert.Equal("octorate_managed_by_staff", exception.Code);
+        _client.VerifyNoOtherCalls();
+    }
+
     private OctoratePropertyCreator Creator(IChannelMappingService? mappings = null, ILogger<OctoratePropertyCreator>? logger = null)
     {
         var host = new Mock<IHostEnvironment>();
         host.SetupGet(h => h.EnvironmentName).Returns("Staging");
+        var db = NewDb();
+        var options = Microsoft.Extensions.Options.Options.Create(new OctorateOptions { OwnerEmailDomain = OwnerDomain });
         return new OctoratePropertyCreator(
-            NewDb(),
+            db,
             _client.Object,
             new OctorateOrgScope(NullTenantContext.Instance),
             _tokens.Object,
             mappings ?? _mappings.Object,
             new InventoryScenarioGuard(NewDb()),
             _scope.Object,
-            Microsoft.Extensions.Options.Options.Create(new OctorateOptions { OwnerEmailDomain = OwnerDomain }),
+            options,
             host.Object,
-            logger ?? NullLogger<OctoratePropertyCreator>.Instance);
+            logger ?? NullLogger<OctoratePropertyCreator>.Instance,
+            new OctorateMasterBoundary(db, options, host.Object));
     }
 
     private ChannelMappingService MappingService(AppDbContext db)

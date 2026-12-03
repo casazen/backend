@@ -426,11 +426,6 @@ public class OnboardingAssistServiceTests : IAsyncLifetime
         Assert.Empty(await _db.OrgActivityEntries.ToListAsync());
     }
 
-    /// <summary>
-    /// Proof (permission, trust): the step support has cannot be confirmed by the host through the other door on the same row either, the handoff of
-    /// the import (E02). Asking for help clears the stored «could not tell», which is what that door lets the confirmation through on; the step
-    /// stays with support and the answer is the one of a step that was never checked.
-    /// </summary>
     [Fact]
     public async Task Request_ForAChannelAccessThatCouldNotBeChecked_RefusesTheConfirmationOfTheImportHandoff()
     {
@@ -449,14 +444,32 @@ public class OnboardingAssistServiceTests : IAsyncLifetime
         var marked = await _db.OnboardingPanelSteps.AsNoTracking().SingleAsync(s => s.Id == step.Id);
         Assert.Equal((PanelStepStatus.AssistRequested, (string?)null, 0), (marked.Status, marked.LastVerificationOutcome, marked.VerificationAttempts));
 
+        var importChannel = new OctorateInventoryImportChannel
+        {
+            OrgId = _world.OrgId,
+            ChannelCode = "booking_xml",
+            AccessState = ChannelAccessState.NeedsConfirmation,
+            AccessStartedAt = _clock.GetUtcNow().UtcDateTime,
+        };
+        importChannel.PanelStepId = importChannel.Id;
+        var batch = new OctorateInventoryImportBatch
+        {
+            OrgId = _world.OrgId,
+            CreatedByUserId = _world.OwnerUserId,
+            Channels = { importChannel },
+        };
+        _db.Add(batch);
+        await _db.SaveChangesAsync();
+
         var handoff = new OnboardingChannelAccessHandoff(
             _db,
             new Mock<IOctorateApiClient>(MockBehavior.Strict).Object,
             new OctorateOrgScope(NullTenantContext.Instance),
             Options.Create(new OctorateOptions { FrontendBaseUrl = "https://panel.octorate.test/" }),
             _clock,
-            NullLogger<OnboardingChannelAccessHandoff>.Instance);
-        var refused = await Assert.ThrowsAsync<DomainConflictException>(() => handoff.ConfirmAsync(_world.OrgId, _world.OwnerUserId, "booking_xml", Ct));
+            NullLogger<OnboardingChannelAccessHandoff>.Instance,
+            Mock.Of<Microsoft.Extensions.Hosting.IHostEnvironment>(h => h.EnvironmentName == "Testing"));
+        var refused = await Assert.ThrowsAsync<DomainConflictException>(() => handoff.ConfirmAsync(_world.OrgId, batch.Id, _world.OwnerUserId, "booking_xml", Ct));
 
         Assert.Equal(OnboardingPanelStepCodes.VerificationRequired, refused.Code);
         var stillWithSupport = await _db.OnboardingPanelSteps.AsNoTracking().SingleAsync(s => s.Id == step.Id);

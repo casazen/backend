@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -15,11 +16,13 @@ public sealed record PreparationSelection(Guid OrgId, Guid PropertyId);
 public sealed record PreparationCandidate(Guid OrgId, Guid PropertyId, string OrganizationName, string PropertyName, IReadOnlyList<string> MissingFields);
 public sealed record PreparationCandidates(IReadOnlyList<PreparationCandidate> Items, bool HasMore);
 public sealed record PreparationRow(Guid Id, Guid BatchId, Guid OrgId, Guid PropertyId, string PropertyName,
-    string Status, string? AccommodationId, string? SupplierReference, string? ErrorCode, DateTime UpdatedAt);
+    string Status, string? AccommodationId, string? SupplierReference, string? ErrorCode, DateTime UpdatedAt,
+    DateTime? LastCheckedAt, OctoratePreparationOperation? LastFailedOperation, int? LastUpstreamStatusCode);
 public sealed record PreparationBatch(Guid Id, IReadOnlyList<PreparationRow> Rows);
-public sealed record HostPreparationRow(Guid PropertyId, string PropertyName, OctoratePreparationStatus Status);
+public sealed record HostPreparationRow(Guid PropertyId, string PropertyName, OctoratePreparationStatus Status,
+    string? Reason, DateTime? LastCheckedAt, DateTime UpdatedAt);
 
-public sealed class OctoratePreparationService(
+public sealed partial class OctoratePreparationService(
     AppDbContext db,
     IOctorateApiClient client,
     IOctorateOrgScope scope,
@@ -35,6 +38,11 @@ public sealed class OctoratePreparationService(
     private const string CreationPreconditionFailed = "octorate_preparation_create_precondition_failed";
     private const string EnvironmentCheckFailed = "octorate_preparation_environment_mismatch";
     private const string MasterCheckFailed = "octorate_preparation_master_check_failed";
+    private const string NetworkAccessDisabled = "octorate_preparation_network_access_disabled";
+    private const string NetworkMismatch = "octorate_preparation_network_mismatch";
+    private const string LicenseInactive = "octorate_preparation_license_inactive";
+    private const string LicenseUnconfirmed = "octorate_preparation_license_unconfirmed";
+    private const string RateLimited = "octorate_rate_limited";
     private readonly OctorateEnvironment _environment = OctorateEnvironments.Of(host);
     private OctorateEnvironment ExpectedApiEnvironment =>
         OctorateEnvironments.ExpectedApiEnvironment(_environment, options.Value.AllowProductionApiInTest);
@@ -60,7 +68,9 @@ public sealed class OctoratePreparationService(
                              && !Rows.Any(row => row.OrgId == property.OrgId && row.PropertyId == property.Id)
                              && !ConfirmedMappings.Any(mapping => mapping.OrgId == property.OrgId && mapping.PropertyId == property.Id)
                          select new { Property = property, OrganizationName = org.Name, org.ContactEmail, org.ContactPhone };
-        if (!string.IsNullOrEmpty(term))
+        if (Guid.TryParse(term, out var propertyId))
+            candidates = candidates.Where(row => row.Property.Id == propertyId);
+        else if (!string.IsNullOrEmpty(term))
             candidates = candidates.Where(row => row.Property.Name.ToLower().Contains(term) || row.OrganizationName.ToLower().Contains(term));
 
         var rows = await candidates.OrderBy(row => row.OrganizationName).ThenBy(row => row.Property.Name).ThenBy(row => row.Property.Id)
@@ -152,9 +162,29 @@ public sealed class OctoratePreparationService(
             join property in properties on row.PropertyId equals property.Id
             where row.OrgId == hostScope.OrgId && row.Environment == _environment
             orderby property.Name, property.Id
-            select new HostPreparationRow(property.Id, property.Name, row.Status))
+            select new HostPreparationRow(property.Id, property.Name, row.Status,
+                HostReason(row.Status, row.ErrorCode, row.LastFailedOperation), row.LastCheckedAt, row.UpdatedAt))
             .ToListAsync(ct);
     }
+
+    public static string? HostReason(OctoratePreparationStatus status, string? errorCode,
+        OctoratePreparationOperation? operation = null) =>
+        status == OctoratePreparationStatus.Ready ? null : errorCode switch
+        {
+            OctorateAuthException.RefusedCode => "AccessRefused",
+            NetworkAccessDisabled or NetworkMismatch => "AccessUnconfirmed",
+            "octorate_not_found" when operation == OctoratePreparationOperation.ReadAccommodation => "AccessUnconfirmed",
+            "octorate_not_found" or OctorateRequestRejectedException.RejectedCode when
+                operation is OctoratePreparationOperation.ReadRooms or OctoratePreparationOperation.CreateRoom => "ProductNeedsReview",
+            LicenseInactive => "LicensePending",
+            LicenseUnconfirmed => "LicenseUnconfirmed",
+            "octorate_preparation_product_pending" => "ProductPending",
+            "octorate_preparation_product_required" => "ProductNeedsReview",
+            "octorate_preparation_license_pending" or "octorate_unavailable" or "octorate_wrong_environment" or RateLimited
+                or EnvironmentCheckFailed or MasterCheckFailed => "VerificationUnavailable",
+            null => null,
+            _ => "StaffReview",
+        };
 
     private async Task<IReadOnlyList<PreparationRow>> DisplayAsync(List<OctoratePreparation> rows, CancellationToken ct)
     {
@@ -163,7 +193,7 @@ public sealed class OctoratePreparationService(
             .Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
         return rows.Select(r => new PreparationRow(r.Id, r.BatchId, r.OrgId, r.PropertyId,
             names.GetValueOrDefault(r.PropertyId, string.Empty), r.Status.ToString(), r.AccommodationId,
-            r.SupplierReference, r.ErrorCode, r.UpdatedAt)).ToArray();
+            r.SupplierReference, r.ErrorCode, r.UpdatedAt, r.LastCheckedAt, r.LastFailedOperation, r.LastUpstreamStatusCode)).ToArray();
     }
 
     public async Task RecordSupplierReferenceAsync(Guid batchId, string reference, CancellationToken ct)
@@ -184,23 +214,34 @@ public sealed class OctoratePreparationService(
     {
         await using var operation = await LockAsync(batchId, ct);
         var (masterId, billingNetwork) = Settings();
-        var row = await Rows.SingleOrDefaultAsync(r => r.BatchId == batchId && r.Id == rowId, ct);
-        if (row is not { Status: OctoratePreparationStatus.ReconcileCreation or OctoratePreparationStatus.NeedsReview, AccommodationId: null })
+        var row = await Rows.SingleOrDefaultAsync(r => r.BatchId == batchId && r.Id == rowId, ct) ?? throw MissingRow();
+        if (row.AccommodationId == accommodationId)
+            return;
+        if (!CanChooseStructure(row))
             throw Invalid("octorate_preparation_reconcile");
         var property = await ReadPropertyAsync(row, ct);
         using (scope.Use(masterId))
         {
             OctorateEnvironments.EnsureMatches(ExpectedApiEnvironment, await client.GetConfigurationAsync(ct));
             var external = await client.GetPropertyAsync(accommodationId, ct);
-            if (!Matches(property, external) || external.NetworkAccessEnabled == false
+            if (external.Id != accommodationId || !Matches(property, external) || external.NetworkAccessEnabled == false
                 || (external.BillingNetworkName is { } network && network != billingNetwork))
                 throw Invalid("octorate_preparation_reconcile");
         }
-        if (await IsAssignedAsync(accommodationId, ct)
+        await using var assignment = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
+            (PostgresAdvisoryLocks.Scope.PropertyPreparation, $"assignment-org:{_environment}:{row.OrgId:N}"),
+            (PostgresAdvisoryLocks.Scope.PropertyPreparation, $"assignment-acc:{_environment}:{accommodationId}"));
+        if (await IsLinkedAsync(row, ct) || await IsAssignedAsync(accommodationId, ct)
             || await Rows.AnyAsync(r => r.Id != row.Id && r.AccommodationId == accommodationId, ct))
             throw Invalid("octorate_preparation_reconcile");
+        if (await db.OctorateConnections.IgnoreQueryFilters([Tenant]).AnyAsync(c =>
+            c.OrgId == row.OrgId && c.Environment == _environment && !c.UsesMasterAccount, ct))
+            throw Invalid("octorate_preparation_existing_account");
         row.AccommodationId = accommodationId;
+        row.CandidateAccommodationIdsJson = null;
         await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, null, ct);
+        if (assignment is not null)
+            await assignment.CommitAsync(ct);
     }
 
     public Task RunAsync(Guid batchId, string staffUserId, CancellationToken ct) =>
@@ -247,7 +288,7 @@ public sealed class OctoratePreparationService(
             try
             {
                 if (row.Status == OctoratePreparationStatus.NeedsReview && row.AccommodationId is null
-                    && row.ErrorCode is EnvironmentCheckFailed or MasterCheckFailed)
+                    && row.ErrorCode is EnvironmentCheckFailed or MasterCheckFailed or RateLimited)
                     await UpdateAsync(row, OctoratePreparationStatus.Queued, null, ct);
 
                 var property = await ReadPropertyAsync(row, ct);
@@ -260,27 +301,35 @@ public sealed class OctoratePreparationService(
                         await UpdateAsync(row, OctoratePreparationStatus.NeedsReview, "octorate_preparation_already_linked", ct);
                         continue;
                     }
+                    if (await db.OctorateConnections.IgnoreQueryFilters([Tenant]).AnyAsync(c =>
+                        c.OrgId == row.OrgId && c.Environment == _environment && !c.UsesMasterAccount, ct))
+                    {
+                        await UpdateAsync(row, OctoratePreparationStatus.NeedsReview, "octorate_preparation_existing_account", ct);
+                        continue;
+                    }
                     var request = await creator.BuildPreparationRequestAsync(property, staffUserId, billingNetwork, ct);
                     using (scope.Use(masterId))
                     {
-                        masterInventory ??= await client.GetPropertiesAsync(ct);
-                        var candidate = masterInventory.FirstOrDefault(p => NameAndAddressMatch(property, p));
-                        if (candidate is not null)
+                        masterInventory ??= await CheckAsync(row, OctoratePreparationOperation.ReadInventory, () => client.GetPropertiesAsync(ct));
+                        var candidateIds = masterInventory.Where(p => NameAndAddressMatch(property, p)).Select(p => p.Id).Distinct().ToArray();
+                        if (candidateIds.Length > 0)
                         {
+                            row.CandidateAccommodationIdsJson = JsonSerializer.Serialize(candidateIds);
                             await UpdateAsync(row, OctoratePreparationStatus.ReconcileCreation, "octorate_preparation_candidate_found", ct);
                             continue;
                         }
                         await UpdateAsync(row, OctoratePreparationStatus.ReconcileCreation, "octorate_preparation_creation_uncertain", ct);
                         try
                         {
-                            var created = await client.CreatePropertyAsync(request, ct);
+                            var created = await CheckAsync(row, OctoratePreparationOperation.CreateAccommodation, () => client.CreatePropertyAsync(request, ct));
                             row.AccommodationId = created.AccommodationId;
                             row.EncryptedRefreshToken = created.RefreshToken;
                             await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, null, CancellationToken.None);
                         }
                         catch (OctorateNetworkUnknownException)
                         {
-                            await UpdateAsync(row, OctoratePreparationStatus.ReconcileCreation, CreationPreconditionFailed, CancellationToken.None);
+                            await UpdateAsync(row, OctoratePreparationStatus.ReconcileCreation, CreationPreconditionFailed,
+                                CancellationToken.None, preserveOperationFailure: true);
                         }
                     }
                 }
@@ -296,6 +345,7 @@ public sealed class OctoratePreparationService(
             }
             catch (OctorateRateLimitException)
             {
+                await UpdateAsync(row, row.Status, RateLimited, CancellationToken.None, preserveOperationFailure: true);
                 throw;
             }
             catch (OctorateException ex)
@@ -303,7 +353,7 @@ public sealed class OctoratePreparationService(
                 var status = ex is OctoratePropertyRejectedException
                     ? OctoratePreparationStatus.NeedsReview : row.Status;
                 var code = ex is OctoratePropertyRejectedException ? "octorate_preparation_invalid_data" : ex.Code;
-                await UpdateAsync(row, status, code, CancellationToken.None);
+                await UpdateAsync(row, status, code, CancellationToken.None, preserveOperationFailure: true);
             }
         }
     }
@@ -311,25 +361,37 @@ public sealed class OctoratePreparationService(
     private async Task<(Guid MasterId, string BillingNetwork)> VerifyMasterAsync(
         IReadOnlyList<OctoratePreparation> rows, CancellationToken ct)
     {
+        var checkingConfiguration = false;
         try
         {
             var settings = Settings();
             using (scope.Use(settings.MasterId))
+            {
+                checkingConfiguration = true;
                 OctorateEnvironments.EnsureMatches(ExpectedApiEnvironment, await client.GetConfigurationAsync(ct));
+            }
             return settings;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            var code = exception is OctorateWrongEnvironmentException ? EnvironmentCheckFailed : MasterCheckFailed;
+            var code = exception switch
+            {
+                OctorateWrongEnvironmentException => EnvironmentCheckFailed,
+                OctorateRateLimitException rateLimit => rateLimit.Code,
+                _ => MasterCheckFailed,
+            };
             var now = Now;
             foreach (var row in rows)
             {
                 if (row.Status == OctoratePreparationStatus.Queued)
                     row.Status = OctoratePreparationStatus.NeedsReview;
-                else if (row.ErrorCode is not (null or EnvironmentCheckFailed or MasterCheckFailed))
+                else if (row.ErrorCode is not (null or EnvironmentCheckFailed or MasterCheckFailed or RateLimited))
                     continue;
 
                 row.ErrorCode = code;
+                row.LastCheckedAt = now;
+                row.LastFailedOperation = checkingConfiguration ? OctoratePreparationOperation.ReadConfiguration : null;
+                row.LastUpstreamStatusCode = (exception as OctorateException)?.OctorateStatusCode;
                 row.UpdatedAt = now;
             }
 
@@ -344,21 +406,36 @@ public sealed class OctoratePreparationService(
         OctorateRoom[] rooms;
         using (scope.Use(masterId))
         {
-            var external = await client.GetPropertyAsync(acc, ct);
-            var license = await client.GetAccommodationLicenseAsync(acc, ct);
-            if (external.NetworkAccessEnabled == false || (external.BillingNetworkName is { } network && network != billingNetwork)
-                || string.IsNullOrWhiteSpace(license.Tier) || license.Tier.Equals("FREE", StringComparison.OrdinalIgnoreCase)
-                || license.RoomsLimit is <= 0 || license.ExpireDay < DateOnly.FromDateTime(Now))
+            var external = await CheckAsync(row, OctoratePreparationOperation.ReadAccommodation, () => client.GetPropertyAsync(acc, ct));
+            if (external.NetworkAccessEnabled == false)
             {
-                await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, "octorate_preparation_license_pending", ct);
+                await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, NetworkAccessDisabled, ct);
                 return;
             }
-            rooms = await client.GetRoomsAsync(acc, ct);
-            if (rooms.Length == 0 && row.ProductCreationRequestedAt is null)
+            if (external.BillingNetworkName is { } network && network != billingNetwork)
+            {
+                await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, NetworkMismatch, ct);
+                return;
+            }
+
+            var license = await CheckAsync(row, OctoratePreparationOperation.ReadLicense, () => client.GetAccommodationLicenseAsync(acc, ct));
+            if (string.IsNullOrWhiteSpace(license.Tier))
+            {
+                await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, LicenseUnconfirmed, ct);
+                return;
+            }
+            if (license.Tier.Equals("FREE", StringComparison.OrdinalIgnoreCase) || license.RoomsLimit is <= 0
+                || license.ExpireDay < DateOnly.FromDateTime(Now))
+            {
+                await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, LicenseInactive, ct);
+                return;
+            }
+            rooms = await CheckAsync(row, OctoratePreparationOperation.ReadRooms, () => client.GetRoomsAsync(acc, ct));
+            if (rooms.Length == 0 && row.ProductCreationRequestedAt is null && row.ProductSelectionId is null)
             {
                 row.ProductCreationRequestedAt = Now;
                 await db.SaveChangesAsync(ct);
-                await client.CreateRoomAsync(acc, new OctorateRoomCreate
+                var room = new OctorateRoomCreate
                 {
                     Name = property.Name,
                     RateNames = new Dictionary<string, string> { ["IT"] = property.Name },
@@ -366,8 +443,9 @@ public sealed class OctoratePreparationService(
                     Bedrooms = property.Bedrooms,
                     Beds = property.Beds ?? property.MaxGuests,
                     Bathrooms = property.Bathrooms,
-                }, ct);
-                rooms = await client.GetRoomsAsync(acc, ct);
+                };
+                await CheckAsync(row, OctoratePreparationOperation.CreateRoom, () => client.CreateRoomAsync(acc, room, ct));
+                rooms = await CheckAsync(row, OctoratePreparationOperation.ReadRooms, () => client.GetRoomsAsync(acc, ct));
             }
         }
         if (rooms.Length == 0 && row.ProductCreationRequestedAt > Now.AddHours(-1))
@@ -375,11 +453,10 @@ public sealed class OctoratePreparationService(
             await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, "octorate_preparation_product_pending", ct);
             return;
         }
-        var matchingRooms = rooms.Where(r => string.Equals(r.Name, property.Name, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
-        var product = rooms.Length == 1 ? rooms[0].Id : matchingRooms.Length == 1 ? matchingRooms[0].Id : null;
+        var product = SelectRoom(rooms, property.Name, row.ProductSelectionId);
         if (product is null)
         {
-            await UpdateAsync(row, OctoratePreparationStatus.NeedsReview, "octorate_preparation_product_required", ct);
+            await UpdateAsync(row, OctoratePreparationStatus.NeedsReview, RoomRequired, ct);
             return;
         }
 
@@ -437,12 +514,36 @@ public sealed class OctoratePreparationService(
         await PublishedShortRentProperties.SingleOrDefaultAsync(p => p.Id == row.PropertyId && p.OrgId == row.OrgId, ct)
         ?? throw new DomainRuleException("octorate_preparation_invalid_data", "PropertyImportInvalid");
 
-    private async Task UpdateAsync(OctoratePreparation row, OctoratePreparationStatus status, string? code, CancellationToken ct)
+    private async Task UpdateAsync(OctoratePreparation row, OctoratePreparationStatus status, string? code, CancellationToken ct,
+        bool preserveOperationFailure = false)
     {
         row.Status = status;
         row.ErrorCode = code;
+        if (!preserveOperationFailure)
+        {
+            row.LastFailedOperation = null;
+            row.LastUpstreamStatusCode = null;
+        }
         row.UpdatedAt = Now;
         await db.SaveChangesAsync(ct);
+    }
+
+    private async Task<T> CheckAsync<T>(OctoratePreparation row, OctoratePreparationOperation operation, Func<Task<T>> check)
+    {
+        var checkedAt = Now;
+        try
+        {
+            var result = await check();
+            row.LastCheckedAt = checkedAt;
+            return result;
+        }
+        catch (OctorateException exception)
+        {
+            row.LastCheckedAt = checkedAt;
+            row.LastFailedOperation = operation;
+            row.LastUpstreamStatusCode = exception.OctorateStatusCode;
+            throw;
+        }
     }
 
     private (Guid MasterId, string BillingNetwork) Settings() =>

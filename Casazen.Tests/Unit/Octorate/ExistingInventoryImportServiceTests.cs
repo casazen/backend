@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -43,7 +44,7 @@ public class ExistingInventoryImportServiceTests
 
     private static readonly string[] AllowedClientCalls =
     [
-        nameof(IOctorateApiClient.GetOrgConnectionsAsync),
+        nameof(IOctorateApiClient.ListConnectionsAsync),
         nameof(IOctorateApiClient.ImportRoomsAsync),
         nameof(IOctorateApiClient.ImportReservationsAsync),
         nameof(IOctorateApiClient.ImportCalendarAsync),
@@ -68,7 +69,7 @@ public class ExistingInventoryImportServiceTests
         var view = await unverified.RunToRoomsAsync();
         Assert.Equal(OctorateInventoryImportStatus.NeedsAttention, view.Status);
         Assert.Equal(OctorateInventoryErrorCodes.D6OperationUnverified, view.Channels[0].ErrorCode);
-        Assert.Equal(1, unverified.Calls(nameof(IOctorateApiClient.GetOrgConnectionsAsync)));
+        Assert.Equal(2, unverified.Calls(nameof(IOctorateApiClient.ListConnectionsAsync)));
         Assert.Equal(0, unverified.Calls(nameof(IOctorateApiClient.ImportRoomsAsync)));
 
         // 2. The rate limit stops the channel at the first room; the retry goes through.
@@ -124,7 +125,7 @@ public class ExistingInventoryImportServiceTests
 
             Assert.All(
                 harness.Mappings.Invocations.Select(i => i.Method.Name).Distinct(),
-                name => Assert.Contains(name, new[] { nameof(IChannelMappingService.ListAsync), nameof(IChannelMappingService.RefreshAsync) }));
+                name => Assert.Contains(name, new[] { nameof(IChannelMappingService.ListAsync) }));
             Assert.All(
                 harness.Bookings.Invocations.Select(i => i.Method.Name).Distinct(),
                 name => Assert.Equal(nameof(IBookingImportService.ImportAllAsync), name));
@@ -362,6 +363,110 @@ public class ExistingInventoryImportServiceTests
     }
 
     [Fact]
+    public async Task PortalRequiresConfirmedPropertyOnConnectedAccountInCurrentEnvironment()
+    {
+        var h = new Harness();
+        await h.SeedAsync(verified: true);
+        var unmapped = await h.AddPropertyAsync(OrgA);
+        await h.AddMappingAsync(OrgA, "1003", OctorateMappingStatus.Proposed, unmapped);
+        await using var db = h.NewDb();
+        var service = h.Service(db);
+        var ct = CancellationToken.None;
+        var refused = await Assert.ThrowsAsync<DomainConflictException>(
+            () => service.CreateBatchAsync(CallerA, ["142"], ExistingInventoryScope.ForProperties([h.Properties[0], unmapped]), ct));
+        Assert.Equal("existing_inventory_mapping_required", refused.Code);
+        Assert.Empty(await db.OctorateInventoryImportBatches.ToListAsync(ct));
+
+        var batch = await service.CreateBatchAsync(CallerA, ["142"], ExistingInventoryScope.AllInventory, ct);
+        Assert.Equal(h.Properties.Order(), batch.PropertyIds.Order());
+        var later = await h.AddPropertyAsync(OrgA);
+        await h.AddMappingAsync(OrgA, "1004", OctorateMappingStatus.Confirmed, later);
+        await Assert.ThrowsAsync<DomainRuleException>(() => service.ConnectChannelAsync(CallerA, batch.Id, "142", [new("1003", "123")], ct));
+        await Assert.ThrowsAsync<DomainRuleException>(() => service.ConnectChannelAsync(CallerA, batch.Id, "142", [new("1004", "123")], ct));
+
+        var account = await db.OctorateConnections.SingleAsync(c => c.OrgId == OrgA);
+        account.Environment = OctorateEnvironment.Production;
+        await db.SaveChangesAsync(ct);
+        await Assert.ThrowsAsync<DomainConflictException>(() => service.StartChannelAccessAsync(CallerA, batch.Id, "142", ct));
+        account.Environment = OctorateEnvironment.Test;
+        account.Status = OctorateConnectionStatus.Disconnected;
+        await db.SaveChangesAsync(ct);
+        await Assert.ThrowsAsync<DomainConflictException>(() => service.RunAsync(CallerA, batch.Id, ct));
+        Assert.Empty(h.Client.Invocations);
+        Assert.Empty(h.Handoff.Started);
+    }
+
+    [Fact]
+    public async Task HistoricalBatchWithoutPropertyScopeOnlyReadsItsSavedStatus()
+    {
+        var h = new Harness();
+        await h.SeedAsync(verified: true);
+        await using var db = h.NewDb();
+        var batch = new OctorateInventoryImportBatch { OrgId = OrgA, CreatedByUserId = UserA };
+        batch.Channels.Add(new OctorateInventoryImportChannel
+        {
+            OrgId = OrgA,
+            ChannelCode = "142",
+            PanelStepId = Guid.NewGuid(),
+            AccessState = ChannelAccessState.Confirmed,
+            AccessCompletedAt = DateTime.UtcNow,
+            RoomsImportedAt = DateTime.UtcNow,
+            ConnectedAccommodationIdsJson = "[\"1001\"]",
+        });
+        db.OctorateInventoryImportBatches.Add(batch);
+        await db.SaveChangesAsync();
+        var service = h.Service(db);
+        var view = await service.GetBatchAsync(CallerA, batch.Id, CancellationToken.None);
+        Assert.Empty(view.PropertyIds);
+        Assert.Empty(Assert.Single(view.Channels).ConnectedAccommodationIds);
+        var refused = await Assert.ThrowsAsync<DomainConflictException>(
+            () => service.ContinueAsync(CallerA, batch.Id, null, CancellationToken.None));
+        Assert.Equal("existing_inventory_mapping_required", refused.Code);
+        Assert.Empty(h.Client.Invocations);
+        Assert.Empty(h.Handoff.Started);
+    }
+
+    [Fact]
+    public async Task ASecondPropertyCanJoinTheImportAfterItsPortalApprovesAccess()
+    {
+        var h = new Harness();
+        await h.SeedAsync(verified: true);
+        h.Connections.RemoveAll(c => c.Id == "502");
+        var batch = await h.RunToRoomsAsync();
+        Assert.Equal(OctorateInventoryErrorCodes.ChannelConnectionNotFound, Assert.Single(batch.Channels).ErrorCode);
+        await using var db = h.NewDb();
+        var service = h.Service(db);
+        var partial = await service.ContinueAsync(CallerA, batch.Id, null, CancellationToken.None);
+        Assert.Equal(1, partial.Channels[0].Counts.Connected);
+        Assert.Equal(OctorateInventoryImportStatus.NeedsAttention, partial.Status);
+
+        h.Connections.Add(Harness.Conn("502", "1002"));
+        await service.RunAsync(CallerA, batch.Id, CancellationToken.None);
+        var complete = await service.ContinueAsync(CallerA, batch.Id, null, CancellationToken.None);
+        Assert.Equal(2, complete.Channels[0].Counts.Connected);
+        Assert.Equal(OctorateInventoryImportStatus.Completed, complete.Status);
+        Assert.Equal(1, h.Calls(nameof(IOctorateApiClient.MarkConnectedAsync), "501"));
+        Assert.Equal(1, h.Calls(nameof(IOctorateApiClient.MarkConnectedAsync), "502"));
+    }
+
+    [Fact]
+    public async Task ADisabledConnectionDoesNotImportOrMarkItsPropertyWhenAnotherIsStillEnabled()
+    {
+        var h = new Harness();
+        await h.SeedAsync(verified: true);
+        var batch = await h.RunToRoomsAsync();
+        h.Connections.RemoveAll(c => c.Id == "502");
+        h.Connections.Add(Harness.Conn("502", "1002") with { Status = "WAITING" });
+        await using var db = h.NewDb();
+        var view = await h.Service(db).ContinueAsync(CallerA, batch.Id, null, CancellationToken.None);
+        Assert.Equal(OctorateInventoryImportStatus.NeedsAttention, view.Status);
+        Assert.Equal(OctorateInventoryErrorCodes.ChannelConnectionNotFound, view.Channels[0].Items.Single(i => i.OctorateAccommodationId == "1002").ErrorCode);
+        Assert.Equal(0, h.Calls(nameof(IOctorateApiClient.ImportReservationsAsync), "502"));
+        Assert.Equal(0, h.Calls(nameof(IOctorateApiClient.MarkConnectedAsync), "502"));
+        Assert.Equal(1, h.Calls(nameof(IOctorateApiClient.MarkConnectedAsync), "501"));
+    }
+
+    [Fact]
     public async Task ExistingInventoryImport_ReachOfTheCallerLimitsWhatIsShownAndTouched_Test()
     {
         var h = new Harness();
@@ -389,8 +494,8 @@ public class ExistingInventoryImportServiceTests
             Assert.Equal("1001", Assert.Single(seen.Channels[0].Items).OctorateAccommodationId);
 
             var whole = await h.Service(db).GetBatchAsync(CallerA, batch.Id, CancellationToken.None);
-            Assert.Equal(2, whole.Channels[0].Counts.Found);
-            Assert.Equal(1, whole.Channels[0].Counts.OutOfScope);
+            Assert.Equal(1, whole.Channels[0].Counts.Found);
+            Assert.Equal(0, whole.Channels[0].Counts.OutOfScope);
         }
 
         await using (var db = h.NewDb())
@@ -407,9 +512,7 @@ public class ExistingInventoryImportServiceTests
         await using (var db = h.NewDb())
         {
             Assert.Empty(await db.OctorateInventoryIntents.Where(i => i.PropertyId == colleagues).ToListAsync());
-            var other = await db.OctorateInventoryImportItems.AsNoTracking().SingleAsync(i => i.OctorateConnectionId == "502");
-            Assert.Null(other.LeftForLaterAt);
-            Assert.Null(other.OctorateReservationsImportedAt);
+            Assert.False(await db.OctorateInventoryImportItems.AsNoTracking().AnyAsync(i => i.OctorateConnectionId == "502"));
         }
 
         h.Rows[1] = Harness.Row("1002", OctorateMappingStatus.Confirmed, colleagues, DateTime.UtcNow.AddHours(1));
@@ -426,14 +529,9 @@ public class ExistingInventoryImportServiceTests
         await using (var db = h.NewDb())
             batch = await h.Service(db).ContinueAsync(CallerA, batch.Id, null, CancellationToken.None);
 
-        Assert.Equal(2, batch.Channels[0].Counts.Connected);
-        Assert.Equal(1, h.Calls(nameof(IOctorateApiClient.ImportReservationsAsync), "502"));
-        Assert.Equal(1, h.Calls(nameof(IOctorateApiClient.MarkConnectedAsync), "502"));
-        await using (var db = h.NewDb())
-        {
-            var declared = await db.OctorateInventoryIntents.AsNoTracking().SingleAsync(i => i.PropertyId == colleagues);
-            Assert.Equal(OctorateInventoryScenario.OnOtas, declared.Scenario);
-        }
+        Assert.Equal(1, batch.Channels[0].Counts.Connected);
+        Assert.Equal(0, h.Calls(nameof(IOctorateApiClient.ImportReservationsAsync), "502"));
+        Assert.Equal(0, h.Calls(nameof(IOctorateApiClient.MarkConnectedAsync), "502"));
     }
 
     [Fact]
@@ -460,7 +558,7 @@ public class ExistingInventoryImportServiceTests
         await using (var db = h.NewDb())
             first = await h.Service(db).RunAsync(CallerA, first.Id, CancellationToken.None);
         Assert.Equal(2, h.Calls(nameof(IOctorateApiClient.ImportRoomsAsync)));
-        Assert.Equal(1, h.Calls(nameof(IOctorateApiClient.GetOrgConnectionsAsync)));
+        Assert.Equal(2, h.Calls(nameof(IOctorateApiClient.ListConnectionsAsync)));
 
         h.Rows.AddRange([Harness.Row("1001", OctorateMappingStatus.Confirmed, properties[0]), Harness.Row("1002", OctorateMappingStatus.Confirmed, properties[1])]);
         h.Failures[(OctorateD6Operation.ImportCalendar, "502")] = new OctorateServerException(503);
@@ -622,7 +720,7 @@ public class ExistingInventoryImportServiceTests
         Assert.Equal(1, h.Calls(nameof(IOctorateApiClient.ImportRoomsAsync), "501"));
         Assert.Equal(1, h.Calls(nameof(IOctorateApiClient.ImportRoomsAsync), "502"));
         Assert.Equal(0, h.Calls(nameof(IOctorateApiClient.ImportRoomsAsync), "505"));
-        Assert.Equal(1, h.Mappings.Invocations.Count(i => i.Method.Name == nameof(IChannelMappingService.RefreshAsync)));
+        h.Mappings.Verify(m => m.RefreshAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
 
         await using (var db = h.NewDb())
             batch = await h.Service(db).RunAsync(CallerA, batch.Id, CancellationToken.None);
@@ -642,14 +740,14 @@ public class ExistingInventoryImportServiceTests
         Assert.Equal(0, h.Calls(nameof(IOctorateApiClient.ImportReservationsAsync), "502"));
 
         h.Failures.Clear();
+        h.Rows[1] = Harness.Row("1002", OctorateMappingStatus.Confirmed, h.Properties[1]);
         await using (var db = h.NewDb())
             batch = await h.Service(db).RunAsync(CallerA, batch.Id, CancellationToken.None, ["1002"]);
 
         Assert.Equal(2, batch.Channels[0].Counts.RoomsImported);
         Assert.Equal(2, h.Calls(nameof(IOctorateApiClient.ImportRoomsAsync), "502"));
-        Assert.Equal(2, h.Mappings.Invocations.Count(i => i.Method.Name == nameof(IChannelMappingService.RefreshAsync)));
+        h.Mappings.Verify(m => m.RefreshAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        h.Rows[1] = Harness.Row("1002", OctorateMappingStatus.Confirmed, h.Properties[1]);
         await using (var db = h.NewDb())
             batch = await h.Service(db).ContinueAsync(CallerA, batch.Id, null, CancellationToken.None);
 
@@ -824,77 +922,34 @@ public class ExistingInventoryImportServiceTests
     }
 
     [Fact]
-    public async Task ChannelAccessHandoff_ConfirmOnlyAfterTheCheckCouldNotTell_Test()
+    public async Task ChannelAccessHandoff_ConfirmationRequiresEnabledConnectionOnMappedProperty()
     {
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 6, 8, 0, 0, TimeSpan.Zero));
-        var connections = new List<OctorateConnectionSummary> { new("501", "142", "1001", "H1", "WAITING", null) };
-        var client = new Mock<IOctorateApiClient>(MockBehavior.Strict);
-        client.Setup(c => c.GetOrgConnectionsAsync(It.IsAny<CancellationToken>())).Returns(() => Task.FromResult(connections.ToArray()));
-        var database = $"channel-access-{Guid.NewGuid():N}";
-        AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(database).Options, NullTenantContext.Instance);
-        OnboardingChannelAccessHandoff Handoff(AppDbContext db) => new(
-            db,
-            client.Object,
-            new OctorateOrgScope(NullTenantContext.Instance),
-            Microsoft.Extensions.Options.Options.Create(new OctorateOptions
-            {
-                FrontendBaseUrl = PanelUrl,
-                ExistingInventory = new OctorateExistingInventoryOptions { AccessCheckMaxAttempts = 2, AccessCheckBackoffSeconds = 1 },
-            }),
-            clock,
-            NullLogger<OnboardingChannelAccessHandoff>.Instance);
+        await using var db = HandoffDb();
+        var (handoff, client, clock) = Handoff(db);
+        var batch = await AddHandoffBatchAsync(db, "1001");
+        OctorateConnectionInfo[] connections = [new("501", "142", "WAITING", null, null)];
+        client.Setup(c => c.ListConnectionsAsync("1001", It.IsAny<CancellationToken>())).Returns(() => Task.FromResult(connections));
 
-        var batchId = Guid.NewGuid();
-        await using var db = NewDb();
-        var handoff = Handoff(db);
-        var start = await handoff.StartAsync(OrgA, "142", new ChannelAccessResumePoint(batchId, "142"), CancellationToken.None);
-
+        var start = await handoff.StartAsync(OrgA, "142", new(batch.Id, "142"), CancellationToken.None);
         Assert.Equal(PanelUrl + "/user/channelmanager/edit.xhtml?portal=142", start.PanelUrl);
         Assert.Equal(PanelHandoffMode.ManagedWindow, start.HandoffMode);
-        var step = await db.OnboardingPanelSteps.AsNoTracking().SingleAsync();
-        Assert.Equal(start.StepId, step.Id);
-        Assert.Equal(PanelStepKind.ChannelAccess, step.Kind);
-        Assert.Equal("142", step.ChannelCode);
-        Assert.Null(step.PropertyId);
-        Assert.Null(step.HandoffNonceHash);
-        Assert.Equal(WizardType.OnboardingActivation, step.ResumeWizardType);
-        Assert.Equal(batchId, step.ResumeDraftEntityId);
-        Assert.Equal(OnboardingChannelAccessHandoff.ResumeStepCode, step.ResumeStepCode);
-
-        var early = await Assert.ThrowsAsync<DomainConflictException>(() => handoff.ConfirmAsync(OrgA, UserA, "142", CancellationToken.None));
+        Assert.Equal(batch.Channels.Single().Id, start.StepId);
+        var early = await Assert.ThrowsAsync<DomainConflictException>(() => handoff.ConfirmAsync(OrgA, batch.Id, UserA, "142", CancellationToken.None));
         Assert.Equal("panel_step_verification_required", early.Code);
-        Assert.Equal(ChannelAccessState.Waiting, (await handoff.GetAsync(OrgA, "142", verifyIfDue: true, CancellationToken.None)).State);
-        client.Verify(c => c.GetOrgConnectionsAsync(It.IsAny<CancellationToken>()), Times.Never);
 
-        clock.Advance(TimeSpan.FromSeconds(5));
-        Assert.Equal(ChannelAccessState.Verifying, (await handoff.GetAsync(OrgA, "142", verifyIfDue: true, CancellationToken.None)).State);
-        await Assert.ThrowsAsync<DomainConflictException>(() => handoff.ConfirmAsync(OrgA, UserA, "142", CancellationToken.None));
-
+        Assert.Equal(ChannelAccessState.Waiting, (await handoff.GetAsync(OrgA, batch.Id, "142", true, CancellationToken.None)).State);
+        client.VerifyNoOtherCalls();
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(ChannelAccessState.Verifying, (await handoff.GetAsync(OrgA, batch.Id, "142", true, CancellationToken.None)).State);
         clock.Advance(TimeSpan.FromMinutes(1));
-        var undecided = await handoff.GetAsync(OrgA, "142", verifyIfDue: true, CancellationToken.None);
-        Assert.Equal(ChannelAccessState.NeedsConfirmation, undecided.State);
-        Assert.False(undecided.IsComplete);
-        await handoff.ConfirmAsync(OrgA, UserA, "142", CancellationToken.None);
-        var confirmed = await handoff.GetAsync(OrgA, "142", verifyIfDue: false, CancellationToken.None);
-        Assert.Equal(ChannelAccessState.Confirmed, confirmed.State);
-        Assert.True(confirmed.IsComplete);
-        Assert.Equal(UserA, (await db.OnboardingPanelSteps.AsNoTracking().SingleAsync()).CompletedByUserId);
-
-        await handoff.StartAsync(OrgA, "274", new ChannelAccessResumePoint(batchId, "274"), CancellationToken.None);
-        clock.Advance(TimeSpan.FromMinutes(1));
-        connections.Add(new OctorateConnectionSummary("502", "142", "1002", "H2", "ENABLED", true));
-        Assert.Equal(ChannelAccessState.Verifying, (await handoff.GetAsync(OrgA, "274", verifyIfDue: true, CancellationToken.None)).State);
-        clock.Advance(TimeSpan.FromMinutes(1));
-        connections.Add(new OctorateConnectionSummary("503", "274", "1001", "H3", "ENABLED", true, clock.GetUtcNow().UtcDateTime));
-        var verified = await handoff.GetAsync(OrgA, "274", verifyIfDue: true, CancellationToken.None);
-        Assert.Equal(ChannelAccessState.Verified, verified.State);
-        await handoff.ConfirmAsync(OrgA, UserA, "274", CancellationToken.None);
-
-        Assert.Null(OnboardingChannelAccessHandoff.ParsePanelUrl("https://panel.example.test/octobook?org=1"));
-        Assert.Null(OnboardingChannelAccessHandoff.ParsePanelUrl("http://panel.example.test/octobook"));
-        Assert.Null(OnboardingChannelAccessHandoff.ParsePanelUrl("https://user:secret@panel.example.test/octobook"));
-        Assert.Null(OnboardingChannelAccessHandoff.ParsePanelUrl("https://127.0.0.1/octobook"));
-        Assert.Equal(PanelUrl, OnboardingChannelAccessHandoff.ParsePanelUrl(PanelUrl));
+        Assert.Equal(ChannelAccessState.NeedsConfirmation, (await handoff.GetAsync(OrgA, batch.Id, "142", true, CancellationToken.None)).State);
+        var refused = await Assert.ThrowsAsync<DomainConflictException>(() => handoff.ConfirmAsync(OrgA, batch.Id, UserA, "142", CancellationToken.None));
+        Assert.Equal("panel_step_not_valid", refused.Code);
+        Assert.Null(batch.Channels.Single().AccessCompletedAt);
+        connections = [new("501", "142", "ENABLED", null, null)];
+        await handoff.ConfirmAsync(OrgA, batch.Id, UserA, "142", CancellationToken.None);
+        Assert.Equal(ChannelAccessState.Verified, (await handoff.GetAsync(OrgA, batch.Id, "142", false, CancellationToken.None)).State);
+        Assert.Null(batch.Channels.Single().AccessConfirmedByUserId);
     }
 
     [Fact]
@@ -913,86 +968,24 @@ public class ExistingInventoryImportServiceTests
     }
 
     [Fact]
-    public async Task ChannelAccessHandoff_AConnectionAlreadyAuthorizedBeforeIsNoProofOfThisAccess_Test()
+    public async Task ChannelAccessHandoff_ParallelBatchesOfSamePortalKeepIndependentProof()
     {
-        // The org already has a working connection of the channel for another property. That is not the access the person was sent to give:
-        // the step must not be verified, and the import must not go on, because of it.
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 6, 8, 0, 0, TimeSpan.Zero));
-        var longBefore = clock.GetUtcNow().UtcDateTime.AddDays(-30);
-        var connections = new List<OctorateConnectionSummary> { new("501", "142", "1001", "H1", "ENABLED", true, longBefore) };
-        var client = new Mock<IOctorateApiClient>(MockBehavior.Strict);
-        client.Setup(c => c.GetOrgConnectionsAsync(It.IsAny<CancellationToken>())).Returns(() => Task.FromResult(connections.ToArray()));
-        var database = $"channel-access-proof-{Guid.NewGuid():N}";
-        AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(database).Options, NullTenantContext.Instance);
-        OnboardingChannelAccessHandoff Handoff(AppDbContext db) => new(
-            db,
-            client.Object,
-            new OctorateOrgScope(NullTenantContext.Instance),
-            Microsoft.Extensions.Options.Options.Create(new OctorateOptions
-            {
-                FrontendBaseUrl = PanelUrl,
-                ExistingInventory = new OctorateExistingInventoryOptions { AccessCheckMaxAttempts = 6, AccessCheckBackoffSeconds = 1 },
-            }),
-            clock,
-            NullLogger<OnboardingChannelAccessHandoff>.Instance);
+        await using var db = HandoffDb();
+        var (handoff, client, clock) = Handoff(db);
+        var first = await AddHandoffBatchAsync(db, "1001");
+        var second = await AddHandoffBatchAsync(db, "1002");
+        client.Setup(c => c.ListConnectionsAsync("1001", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new OctorateConnectionInfo("501", "142", "ENABLED", null, null)]);
+        client.Setup(c => c.ListConnectionsAsync("1002", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new OctorateConnectionInfo("702", "274", "ENABLED", null, null)]);
 
-        var property = Guid.NewGuid();
-        var named = Guid.NewGuid();
-        var whole = Guid.NewGuid();
-        await using var db = NewDb();
-        db.OctorateInventoryImportBatches.AddRange(
-            new OctorateInventoryImportBatch
-            {
-                Id = named,
-                OrgId = OrgA,
-                ScopeKind = OctorateInventoryScopeKind.Properties,
-                ScopePropertyIdsJson = JsonSerializer.Serialize(new[] { property }),
-                CreatedByUserId = UserA,
-            },
-            new OctorateInventoryImportBatch
-            {
-                Id = whole,
-                OrgId = OrgA,
-                ScopeKind = OctorateInventoryScopeKind.AllInventory,
-                CreatedByUserId = UserA,
-            });
-        db.OctorateListingMappings.Add(new OctorateListingMapping
-        {
-            OrgId = OrgA,
-            ConnectionId = Guid.NewGuid(),
-            OctorateAccommodationId = "1002",
-            PropertyId = property,
-            Status = OctorateMappingStatus.Confirmed,
-        });
-        await db.SaveChangesAsync();
-        var handoff = Handoff(db);
-
-        async Task<ChannelAccessState> CheckAsync(string channel)
-        {
-            clock.Advance(TimeSpan.FromMinutes(1));
-            return (await handoff.GetAsync(OrgA, channel, verifyIfDue: true, CancellationToken.None)).State;
-        }
-
-        await handoff.StartAsync(OrgA, "142", new ChannelAccessResumePoint(named, "142"), CancellationToken.None);
-        Assert.Equal(ChannelAccessState.Verifying, await CheckAsync("142"));
-        connections.Add(new OctorateConnectionSummary("502", "142", "1009", "H9", "ENABLED", true, longBefore));
-        Assert.Equal(ChannelAccessState.Verifying, await CheckAsync("142"));
-        connections.Add(new OctorateConnectionSummary("503", "142", "1002", "H2", "ENABLED", true));
-        Assert.Equal(ChannelAccessState.Verified, await CheckAsync("142"));
-
-        await handoff.StartAsync(OrgA, "274", new ChannelAccessResumePoint(named, "274"), CancellationToken.None);
-        connections.Add(new OctorateConnectionSummary("700", "274", "1010", "H10", "ENABLED", true, clock.GetUtcNow().UtcDateTime.AddDays(-10)));
-        Assert.Equal(ChannelAccessState.Verifying, await CheckAsync("274"));
-        clock.Advance(TimeSpan.FromMinutes(1));
-        connections.Add(new OctorateConnectionSummary("701", "274", "1011", "H11", "ENABLED", true, clock.GetUtcNow().UtcDateTime));
-        Assert.Equal(ChannelAccessState.Verified, await CheckAsync("274"));
-
-        await handoff.StartAsync(OrgA, "235", new ChannelAccessResumePoint(whole, "235"), CancellationToken.None);
-        connections.Add(new OctorateConnectionSummary("800", "235", "1002", "H20", "ENABLED", true));
-        Assert.Equal(ChannelAccessState.Verifying, await CheckAsync("235"));
-        Assert.Equal(ChannelAccessState.Verifying, await CheckAsync("235"));
-        connections.Add(new OctorateConnectionSummary("801", "235", "1012", "H21", "ENABLED", true, clock.GetUtcNow().UtcDateTime));
-        Assert.Equal(ChannelAccessState.Verified, await CheckAsync("235"));
+        await handoff.StartAsync(OrgA, "142", new(first.Id, "142"), CancellationToken.None);
+        await handoff.StartAsync(OrgA, "142", new(second.Id, "142"), CancellationToken.None);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(ChannelAccessState.Verified, (await handoff.GetAsync(OrgA, first.Id, "142", true, CancellationToken.None)).State);
+        Assert.Equal(ChannelAccessState.Verifying, (await handoff.GetAsync(OrgA, second.Id, "142", true, CancellationToken.None)).State);
+        Assert.Equal(ChannelAccessState.NotStarted, (await handoff.GetAsync(OrgB, first.Id, "142", true, CancellationToken.None)).State);
+        client.Verify(c => c.GetOrgConnectionsAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -1006,53 +999,73 @@ public class ExistingInventoryImportServiceTests
     }
 
     [Fact]
-    public async Task ChannelAccessHandoff_TheConnectionCasaZenMadeIsTheProofOnceItIsEnabled_Test()
+    public async Task ChannelAccessHandoff_RechecksHistoricalManualConfirmationAndIgnoresLegacyUnscopedIds()
     {
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 14, 8, 0, 0, TimeSpan.Zero));
-        var connections = new List<OctorateConnectionSummary>
-        {
-            new("900", "142", "520897", "FAKE-1", "WAITING", true),
-            new("901", "142", "1009", "H9", "ENABLED", true, clock.GetUtcNow().UtcDateTime.AddDays(-30)),
-        };
-        var client = new Mock<IOctorateApiClient>(MockBehavior.Strict);
-        client.Setup(c => c.GetOrgConnectionsAsync(It.IsAny<CancellationToken>())).Returns(() => Task.FromResult(connections.ToArray()));
-        var database = $"channel-access-collega-{Guid.NewGuid():N}";
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(database).Options, NullTenantContext.Instance);
-        var handoff = new OnboardingChannelAccessHandoff(
-            db,
-            client.Object,
-            new OctorateOrgScope(NullTenantContext.Instance),
-            Microsoft.Extensions.Options.Options.Create(new OctorateOptions
-            {
-                FrontendBaseUrl = PanelUrl,
-                ExistingInventory = new OctorateExistingInventoryOptions { AccessCheckMaxAttempts = 6, AccessCheckBackoffSeconds = 1 },
-            }),
-            clock,
-            NullLogger<OnboardingChannelAccessHandoff>.Instance);
-
-        var whole = Guid.NewGuid();
-        db.OctorateInventoryImportBatches.Add(new OctorateInventoryImportBatch
-        {
-            Id = whole,
-            OrgId = OrgA,
-            ScopeKind = OctorateInventoryScopeKind.AllInventory,
-            CreatedByUserId = UserA,
-            Channels = { new OctorateInventoryImportChannel { OrgId = OrgA, ChannelCode = "142", ConnectedAccommodationIdsJson = """["520897"]""" } },
-        });
+        await using var db = HandoffDb();
+        var (handoff, client, clock) = Handoff(db);
+        var batch = await AddHandoffBatchAsync(db, "1001");
+        var channel = batch.Channels.Single();
+        channel.PanelStepId = Guid.NewGuid();
+        channel.AccessStartedAt = clock.GetUtcNow().UtcDateTime;
+        channel.AccessCompletedAt = channel.AccessStartedAt;
+        channel.AccessState = ChannelAccessState.Confirmed;
+        channel.ConnectedAccommodationIdsJson = """["foreign"]""";
         await db.SaveChangesAsync();
+        client.Setup(c => c.ListConnectionsAsync("1001", It.IsAny<CancellationToken>())).ReturnsAsync([]);
 
-        async Task<ChannelAccessState> CheckAsync()
+        Assert.False((await handoff.GetAsync(OrgA, batch.Id, "142", false, CancellationToken.None)).IsComplete);
+        Assert.False((await handoff.GetAsync(OrgA, batch.Id, "142", true, CancellationToken.None)).IsComplete);
+        Assert.Null(channel.AccessCompletedAt);
+        Assert.Equal(channel.Id, channel.PanelStepId);
+        client.Verify(c => c.ListConnectionsAsync("foreign", It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private static AppDbContext HandoffDb() =>
+        new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options, NullTenantContext.Instance);
+
+    private static (OnboardingChannelAccessHandoff Handoff, Mock<IOctorateApiClient> Client, FakeTimeProvider Clock) Handoff(AppDbContext db)
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 6, 8, 0, 0, TimeSpan.Zero));
+        var client = new Mock<IOctorateApiClient>(MockBehavior.Strict);
+        var options = Microsoft.Extensions.Options.Options.Create(new OctorateOptions
         {
-            clock.Advance(TimeSpan.FromMinutes(1));
-            return (await handoff.GetAsync(OrgA, "142", verifyIfDue: true, CancellationToken.None)).State;
+            FrontendBaseUrl = PanelUrl,
+            ExistingInventory = new OctorateExistingInventoryOptions { AccessCheckMaxAttempts = 2, AccessCheckBackoffSeconds = 1 },
+        });
+        var service = new OnboardingChannelAccessHandoff(db, client.Object, new OctorateOrgScope(NullTenantContext.Instance), options, clock,
+            NullLogger<OnboardingChannelAccessHandoff>.Instance, Mock.Of<Microsoft.Extensions.Hosting.IHostEnvironment>(h => h.EnvironmentName == "Testing"));
+        return (service, client, clock);
+    }
+
+    private static async Task<OctorateInventoryImportBatch> AddHandoffBatchAsync(AppDbContext db, string accommodation)
+    {
+        var property = new Property { OrgId = OrgA, OwnerId = UserA, Name = "Casa", Address = "Via 1", City = "Como" };
+        var connection = await db.OctorateConnections.SingleOrDefaultAsync(c => c.OrgId == OrgA);
+        if (connection is null)
+        {
+            connection = new OctorateConnection { OrgId = OrgA, Environment = OctorateEnvironment.Test, Status = OctorateConnectionStatus.Connected };
+            db.OctorateConnections.Add(connection);
         }
-
-        await handoff.StartAsync(OrgA, "142", new ChannelAccessResumePoint(whole, "142"), CancellationToken.None);
-        Assert.Equal(ChannelAccessState.Verifying, await CheckAsync());
-        Assert.Equal(ChannelAccessState.Verifying, await CheckAsync());
-
-        connections[0] = connections[0] with { Status = "ENABLED" };
-        Assert.Equal(ChannelAccessState.Verified, await CheckAsync());
+        db.Properties.Add(property);
+        db.OctorateListingMappings.Add(new OctorateListingMapping
+        {
+            OrgId = OrgA,
+            ConnectionId = connection.Id,
+            OctorateAccommodationId = accommodation,
+            PropertyId = property.Id,
+            Status = OctorateMappingStatus.Confirmed,
+        });
+        var batch = new OctorateInventoryImportBatch
+        {
+            OrgId = OrgA,
+            ScopeKind = OctorateInventoryScopeKind.Properties,
+            ScopePropertyIdsJson = JsonSerializer.Serialize(new[] { property.Id }),
+            CreatedByUserId = UserA,
+            Channels = { new OctorateInventoryImportChannel { OrgId = OrgA, ChannelCode = "142" } },
+        };
+        db.Add(batch);
+        await db.SaveChangesAsync();
+        return batch;
     }
 
     [Fact]
@@ -1075,10 +1088,10 @@ public class ExistingInventoryImportServiceTests
         Assert.Equal(
             new[] { ("1001", new OctorateConnectionCreate("142", "1234567", null, null)), ("1002", new OctorateConnectionCreate("142", "7654321", null, null)) },
             h.Created.ToArray());
-        Assert.Equal(1, h.Calls(nameof(IOctorateApiClient.GetOrgConnectionsAsync)));
+        Assert.Equal(2, h.Calls(nameof(IOctorateApiClient.ListConnectionsAsync)));
         Assert.All(
             h.Client.Invocations.Select(i => i.Method.Name),
-            name => Assert.Contains(name, new[] { nameof(IOctorateApiClient.GetOrgConnectionsAsync), nameof(IOctorateApiClient.CreateConnectionAsync) }));
+            name => Assert.Contains(name, new[] { nameof(IOctorateApiClient.ListConnectionsAsync), nameof(IOctorateApiClient.CreateConnectionAsync) }));
 
         var channel = batch.Channels[0];
         Assert.Equal(new[] { "1001", "1002" }, channel.ConnectedAccommodationIds);
@@ -1109,7 +1122,9 @@ public class ExistingInventoryImportServiceTests
         var h = new Harness();
         await h.SeedAsync(verified: true);
         await h.PrepareConnectAsync();
-        await h.AddMappingAsync(OrgA, "1003", OctorateMappingStatus.Confirmed, h.Properties[1]);
+        var third = await h.AddPropertyAsync(OrgA);
+        h.Properties.Add(third);
+        await h.AddMappingAsync(OrgA, "1003", OctorateMappingStatus.Confirmed, third);
         h.Connections.Add(new OctorateConnectionSummary("601", "142", "1001", "H601", "WAITING", true));
         h.CreateFailures["1003"] = new OctorateRateLimitException(null);
         ExistingInventoryBatchView batch;
@@ -1320,7 +1335,10 @@ public class ExistingInventoryImportServiceTests
 
         public Harness()
         {
-            Client.Setup(c => c.GetOrgConnectionsAsync(It.IsAny<CancellationToken>())).Returns(() => Task.FromResult(Connections.ToArray()));
+            Handoff = new StubHandoff(NewDb);
+            Client.Setup(c => c.ListConnectionsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Returns((string accommodation, CancellationToken _) => Task.FromResult(Connections.Where(c => c.AccommodationId == accommodation)
+                    .Select(c => new OctorateConnectionInfo(c.Id, c.ChannelId, c.Status, null, null, c.UserLogged, c.LoginAt, HotelId: c.ExternalId)).ToArray()));
             Client.Setup(c => c.ImportRoomsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .Returns((string _, string connection, CancellationToken _) => Act(OctorateD6Operation.ImportRooms, connection));
             Client.Setup(c => c.ImportReservationsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -1331,9 +1349,8 @@ public class ExistingInventoryImportServiceTests
                 .Returns((string _, string connection, CancellationToken _) => Act(OctorateD6Operation.MarkConnected, connection));
 
             Mappings.Setup(m => m.ListAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-                .Returns(() => Task.FromResult<IReadOnlyList<ChannelMappingRow>>([.. Rows]));
-            Mappings.Setup(m => m.RefreshAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-                .Returns(() => Task.FromResult<IReadOnlyList<ChannelMappingRow>>([.. Rows]));
+                .Returns(() => Task.FromResult<IReadOnlyList<ChannelMappingRow>>(Rows.Count > 0 ? [.. Rows] :
+                    Properties.Take(2).Select((property, index) => Row((1001 + index).ToString(), OctorateMappingStatus.Confirmed, property)).ToList()));
 
             Bookings.Setup(b => b.ImportAllAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>(), It.IsAny<BookingImportOptions?>()))
                 .Returns(() => Task.FromResult(new ImportResult(1, 0, 0, [], ImportOutcome.Completed)));
@@ -1345,7 +1362,7 @@ public class ExistingInventoryImportServiceTests
 
         public Mock<IBookingImportService> Bookings { get; } = new(MockBehavior.Strict);
 
-        public StubHandoff Handoff { get; } = new();
+        public StubHandoff Handoff { get; }
 
         public List<OctorateConnectionSummary> Connections { get; } = [];
 
@@ -1382,7 +1399,7 @@ public class ExistingInventoryImportServiceTests
                     ExistingInventory = Capabilities,
                 }),
                 TimeProvider.System,
-                logger ?? NullLogger<ExistingInventoryImportService>.Instance);
+                logger ?? NullLogger<ExistingInventoryImportService>.Instance, Mock.Of<IHostEnvironment>(e => e.EnvironmentName == "Testing"));
 
         public async Task SeedAsync(bool verified)
         {
@@ -1401,6 +1418,8 @@ public class ExistingInventoryImportServiceTests
 
             Properties.Add(await AddPropertyAsync(OrgA));
             Properties.Add(await AddPropertyAsync(OrgA));
+            await AddMappingAsync(OrgA, "1001", OctorateMappingStatus.Confirmed, Properties[0]);
+            await AddMappingAsync(OrgA, "1002", OctorateMappingStatus.Confirmed, Properties[1]);
             Connections.AddRange([Conn("501", "1001"), Conn("502", "1002"), Conn("503", "1001", "274")]);
             Handoff.State = ChannelAccessState.Verified;
             if (verified)
@@ -1435,8 +1454,6 @@ public class ExistingInventoryImportServiceTests
                 await db.SaveChangesAsync();
             }
 
-            await AddMappingAsync(OrgA, "1001", OctorateMappingStatus.Confirmed, Properties[0]);
-            await AddMappingAsync(OrgA, "1002", OctorateMappingStatus.Confirmed, Properties[1]);
             Connections.RemoveAll(c => c.ChannelId == "142");
             Handoff.State = ChannelAccessState.NotStarted;
             Client.Setup(c => c.CreateConnectionAsync(It.IsAny<string>(), It.IsAny<OctorateConnectionCreate>(), It.IsAny<CancellationToken>()))
@@ -1457,10 +1474,16 @@ public class ExistingInventoryImportServiceTests
         public async Task AddMappingAsync(Guid orgId, string accommodation, OctorateMappingStatus status, Guid? propertyId = null)
         {
             await using var db = NewDb();
+            var connection = await db.OctorateConnections.FirstOrDefaultAsync(c => c.OrgId == orgId);
+            if (connection is null)
+            {
+                connection = new OctorateConnection { OrgId = orgId, Environment = OctorateEnvironment.Test, Status = OctorateConnectionStatus.Connected };
+                db.OctorateConnections.Add(connection);
+            }
             db.OctorateListingMappings.Add(new OctorateListingMapping
             {
                 OrgId = orgId,
-                ConnectionId = Guid.NewGuid(),
+                ConnectionId = connection.Id,
                 OctorateAccommodationId = accommodation,
                 PropertyId = propertyId,
                 Status = status,
@@ -1558,29 +1581,36 @@ public class ExistingInventoryImportServiceTests
         }
     }
 
-    private sealed class StubHandoff : IChannelAccessHandoff
+    private sealed class StubHandoff(Func<AppDbContext> newDb) : IChannelAccessHandoff
     {
         public ChannelAccessState State { get; set; } = ChannelAccessState.NotStarted;
 
-        public Guid StepId { get; } = Guid.NewGuid();
+        public Guid StepId { get; private set; }
 
         public List<ChannelAccessResumePoint> Started { get; } = [];
 
-        public Task<ChannelAccessHandoffStart> StartAsync(Guid orgId, string channelCode, ChannelAccessResumePoint resume, CancellationToken ct)
+        public async Task<ChannelAccessHandoffStart> StartAsync(Guid orgId, string channelCode, ChannelAccessResumePoint resume, CancellationToken ct)
         {
+            await using var db = newDb();
+            StepId = await db.OctorateInventoryImportChannels.Where(c => c.OrgId == orgId && c.BatchId == resume.BatchId && c.ChannelCode == channelCode).Select(c => c.Id).SingleAsync(ct);
             Started.Add(resume);
             if (State == ChannelAccessState.NotStarted)
                 State = ChannelAccessState.Waiting;
 
-            return Task.FromResult(new ChannelAccessHandoffStart(StepId, PanelHandoffMode.ManagedWindow, PanelUrl));
+            return new ChannelAccessHandoffStart(StepId, PanelHandoffMode.ManagedWindow, PanelUrl);
         }
 
-        public Task<ChannelAccessSnapshot> GetAsync(Guid orgId, string channelCode, bool verifyIfDue, CancellationToken ct) =>
-            Task.FromResult(new ChannelAccessSnapshot(State == ChannelAccessState.NotStarted ? null : StepId, State));
-
-        public Task ConfirmAsync(Guid orgId, string userId, string channelCode, CancellationToken ct)
+        public async Task<ChannelAccessSnapshot> GetAsync(Guid orgId, Guid batchId, string channelCode, bool verifyIfDue, CancellationToken ct)
         {
-            State = ChannelAccessState.Confirmed;
+            await using var db = newDb();
+            StepId = await db.OctorateInventoryImportChannels.Where(c => c.OrgId == orgId && c.BatchId == batchId && c.ChannelCode == channelCode)
+                .Select(c => c.Id).SingleAsync(ct);
+            return new ChannelAccessSnapshot(State == ChannelAccessState.NotStarted ? null : StepId, State);
+        }
+
+        public Task ConfirmAsync(Guid orgId, Guid batchId, string userId, string channelCode, CancellationToken ct)
+        {
+            State = ChannelAccessState.Verified;
             return Task.CompletedTask;
         }
     }

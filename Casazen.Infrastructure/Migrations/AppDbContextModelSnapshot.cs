@@ -7739,6 +7739,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<Guid>("BatchId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CandidateAccommodationIdsJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("EncryptedRefreshToken")
                         .HasColumnType("text");
 
@@ -7749,11 +7752,24 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTime?>("LastCheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("LastFailedOperation")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("LastUpstreamStatusCode")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime?>("ProductCreationRequestedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ProductSelectionId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<Guid>("PropertyId")
                         .HasColumnType("uuid");

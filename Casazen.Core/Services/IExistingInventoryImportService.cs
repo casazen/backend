@@ -36,8 +36,7 @@ public interface IExistingInventoryImportService
     /// <summary>
     /// Creates a batch for the OTA <paramref name="channelCodes"/> (portal codes of the catalog: unknown or unlisted ones are refused) and
     /// the properties of <paramref name="scope"/>: the whole inventory (the caller reaches the whole org), the properties it named (each of
-    /// the org and within its reach) or a named group of the mixed portfolio. The properties named, or in the group, are declared
-    /// <c>onOtas</c> in the inventory intents. Nothing is called on Octorate.
+    /// the org and within its reach) or a named group of the mixed portfolio. The selected properties must already be linked to Octorate; the batch stores their IDs. Nothing is called on Octorate.
     /// </summary>
     Task<ExistingInventoryBatchView> CreateBatchAsync(
         ExistingInventoryCaller caller,
@@ -61,13 +60,12 @@ public interface IExistingInventoryImportService
     /// of the batch every accommodation connected or found already connected, then starts the access step as
     /// <see cref="StartChannelAccessAsync"/> does. The host's only step left is to approve Octorate on the extranet of the OTA: the step is verified
     /// when Octorate shows one of those connections <c>ENABLED</c>. An accommodation that already has a connection of the channel never gets a
-    /// second one. A channel whose access is already given is returned as it is.
+    /// second one. A repeated request for recorded accommodations is idempotent.
     /// </summary>
     /// <remarks>
     /// 422 <c>existing_inventory_connect_empty</c> (no accommodation, or more than 50), <c>existing_inventory_hotel_id_invalid</c> (an id of 1 to 64
     /// letters, digits, dots, underscores or hyphens is needed, and each accommodation once), <c>existing_inventory_accommodation_unknown</c> (not one
-    /// of the org's accommodations CasaZen knows, a listing the person rejected, or, for a batch of named properties or of a group, not confirmed to
-    /// one of its properties) and <c>existing_inventory_connect_not_supported</c> (the portal needs more than the id); 404 for a batch or a channel
+    /// of the accommodations confirmed to a selected property on the connected account) and <c>existing_inventory_connect_not_supported</c> (the portal needs more than the id); 404 for a batch or a channel
     /// the caller does not have. A refusal of Octorate is its own error, as for every other call, and the connections made before it stay recorded.
     /// </remarks>
     Task<ExistingInventoryBatchView> ConnectChannelAsync(
@@ -80,8 +78,7 @@ public interface IExistingInventoryImportService
     Task<ExistingInventoryBatchView> ConfirmChannelAccessAsync(ExistingInventoryCaller caller, Guid batchId, string channelCode, CancellationToken ct);
 
     /// <summary>
-    /// Imports the rooms of every channel whose access is given (<c>IMPORT_ROOMS</c> on each of its connections), refreshes
-    /// <see cref="IChannelMappingService"/> and stops at <see cref="OctorateInventoryImportStatus.AwaitingMapping"/>. Idempotent: what has a
+    /// Imports rooms for enabled channel connections of the selected, mapped accommodations. Idempotent: what has a
     /// stamp is not asked again. It never creates a property, a listing or a connection, and never pushes content. An operation whose result is
     /// unknown (<c>d6_result_unknown</c>: the answer never came, or the request was closed after the call left) is not asked again by itself:
     /// <paramref name="retryUnknown"/> names (by accommodation id) the listings a person checked in the panel and wants asked again.
@@ -152,27 +149,13 @@ public interface IInventoryScenarioGuard
     Task EnsureNewInventoryAsync(Guid orgId, Guid propertyId, CancellationToken ct);
 }
 
-/// <summary>
-/// The durable handoff of the person to the Octorate panel for the access to one channel (the <c>channelAccess</c> step of the panel steps of
-/// epic E10, NF-107). The import starts it, reads its result and, only after the check stored «could not tell», takes the person's
-/// confirmation. The minimal implementation keeps the step in <c>OnboardingPanelStep</c> and checks the access by reading the connections
-/// of the org; the panel steps service of E10 replaces it by registering its own.
-/// </summary>
 public interface IChannelAccessHandoff
 {
-    /// <summary>
-    /// Creates or reuses the step of the org for the channel, writes the hand-over and the resume point (the batch and the channel) and only
-    /// then returns what the client needs to open the panel. Idempotent. The address carries no organization, property or person data.
-    /// </summary>
     Task<ChannelAccessHandoffStart> StartAsync(Guid orgId, string channelCode, ChannelAccessResumePoint resume, CancellationToken ct);
 
-    Task<ChannelAccessSnapshot> GetAsync(Guid orgId, string channelCode, bool verifyIfDue, CancellationToken ct);
+    Task<ChannelAccessSnapshot> GetAsync(Guid orgId, Guid batchId, string channelCode, bool verifyIfDue, CancellationToken ct);
 
-    /// <summary>
-    /// Takes the confirmation of the person. 409 <c>panel_step_verification_required</c> unless a check stored «could not tell»; 409
-    /// <c>panel_step_not_valid</c> after a check that found the access not valid. Repeating it is harmless.
-    /// </summary>
-    Task ConfirmAsync(Guid orgId, string userId, string channelCode, CancellationToken ct);
+    Task ConfirmAsync(Guid orgId, Guid batchId, string userId, string channelCode, CancellationToken ct);
 }
 
 public sealed record ChannelAccessResumePoint(Guid BatchId, string ChannelCode);
@@ -188,7 +171,7 @@ public sealed record ChannelAccessHandoffStart(Guid StepId, PanelHandoffMode Han
 /// <param name="State">Where the access stands.</param>
 public sealed record ChannelAccessSnapshot(Guid? StepId, ChannelAccessState State)
 {
-    public bool IsComplete => State is ChannelAccessState.Verified or ChannelAccessState.Confirmed;
+    public bool IsComplete => State == ChannelAccessState.Verified;
 }
 
 public sealed record ChannelAccessStartResult(string ChannelCode, bool AlreadyComplete, PanelHandoffMode? HandoffMode, string? PanelUrl);

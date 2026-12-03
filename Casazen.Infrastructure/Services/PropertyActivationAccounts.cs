@@ -47,7 +47,9 @@ public sealed class PropertyActivationAccounts(
                 && p.RentalMode == RentalMode.Short).InScope(scope).ToListAsync(ct);
         if (properties.Count != ids.Length)
             throw NotFound();
-        if (portal is null)
+        if (portal is not null)
+            await services.RequireLinkedAsync(scope.OrgId, ids, ct);
+        else
         {
             if (properties.Any(p => p.Country != "IT"))
                 throw Invalid();

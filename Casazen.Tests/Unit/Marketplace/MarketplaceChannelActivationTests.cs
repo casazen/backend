@@ -202,6 +202,34 @@ public class MarketplaceChannelActivationTests
     }
 
     [Fact]
+    public async Task StartAndPlanRequireARoomForANewPortalAndPreserveExistingConnectionRecovery()
+    {
+        var w = await World.CreateAsync();
+        await using var db = w.NewDb();
+        var mapping = await db.OctorateListingMappings.SingleAsync(m => m.PropertyId == w.PropertyId);
+        var product = mapping.OctorateProductId;
+        mapping.OctorateProductId = null;
+        await db.SaveChangesAsync();
+        var service = w.Service(db);
+        Task<MarketplaceActivationPlan> Plan() =>
+            service.GetPlanAsync(w.OrgA, w.OrgWide, MarketplaceActivationKind.Channel, "142", w.PropertyId);
+
+        Assert.False((await Plan()).PropertyLinked);
+        Assert.Equal("marketplace_property_not_linked", (await Assert.ThrowsAsync<DomainRuleException>(() => w.StartAsync())).Code);
+        Assert.Empty(w.Client.Invocations);
+        Assert.Empty(await db.MarketplaceActivations.ToListAsync());
+
+        mapping.OctorateProductId = product;
+        await db.SaveChangesAsync();
+        var started = await w.StartAsync();
+        mapping.OctorateProductId = null;
+        await db.SaveChangesAsync();
+        Assert.True((await Plan()).PropertyLinked);
+        Assert.Equal(started.ActivationId, (await w.StartAsync()).ActivationId);
+        Assert.Equal(1, await db.MarketplaceActivations.CountAsync());
+    }
+
+    [Fact]
     public async Task StartAsync_Twice_CreatesOneConnectionAndOneActivation()
     {
         var w = await World.CreateAsync();
