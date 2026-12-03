@@ -9,12 +9,8 @@ namespace Casazen.Core.Services;
 /// audit of the switch) and <see cref="IAlloggiatiDelegationService"/> (the delegation of the transmission).
 /// </summary>
 /// <remarks>
-/// <para><b>Senders offered in this release.</b> The channel manager (while the property has a confirmed listing on a connected Octorate
-/// account and <c>Features:OctorateConnector</c> is on) and manual (the host sends the file). The sender «CasaZen sends» is not available:
-/// the Questura accounts it needs are postponed (plan of 2026-11-05), so it cannot be set (422 <see cref="SenderErrorCodes.CasaZenNotAvailable"/>)
-/// and its connection test answers <see cref="SenderConnectionTestOutcome.NotAvailable"/>. Two automatic senders can therefore never be on
-/// together, and the guard against switching to CasaZen while the Octorate police account is still valid (ADR-029-R2) comes back with that
-/// sender.</para>
+/// <para>Manual and Octorate are chosen for the property together. Direct CasaZen transmission is activated separately for each portal.
+/// An explicit handover from the organization settings replaces both effective senders.</para>
 /// <para><b>Never a false «Active».</b> <see cref="SenderState.Active"/> is answered only when Octorate itself says the police account is
 /// valid and its daily automatic send is on, both members read: a member the API does not expose is no proof. What the API does not expose
 /// stays unknown: the state is then <see cref="SenderState.Unverified"/>, or <see cref="SenderState.Declared"/> when the host said it saw
@@ -55,7 +51,8 @@ public interface IPropertySenderService
         string userId,
         CancellationToken ct,
         ComplianceSenderType? istatSender = null,
-        string? delegationTextVersion = null);
+        string? delegationTextVersion = null,
+        ExpectedPropertySenders? expectedSenders = null);
 
     /// <summary>
     /// <see cref="SwitchAsync"/> without the view: the same checks, in the same order and with the same errors, the same consent and the same write
@@ -268,3 +265,5 @@ public static class AlloggiatiDelegationTexts
 
     public const int VersionMaxLength = 40;
 }
+
+public sealed record ExpectedPropertySenders(ComplianceSenderType Alloggiati, ComplianceSenderType Istat);

@@ -46,6 +46,8 @@ public interface IPropertySenderStore
     /// and re-reads the row): nothing of this call is written. When the concurrent write set the same sender, the call answers it.
     /// </remarks>
     Task<PropertySenderInfo> SetAsync(Guid propertyId, ComplianceSenderType sender, string userId, CancellationToken ct);
+
+    Task<PropertySenderInfo> ReplaceDirectAsync(Guid propertyId, ComplianceSenderType sender, string userId, CancellationToken ct);
 }
 
 public enum SenderSource

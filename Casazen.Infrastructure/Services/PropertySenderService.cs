@@ -60,13 +60,14 @@ public sealed class PropertySenderService(
         string userId,
         CancellationToken ct,
         ComplianceSenderType? istatSender = null,
-        string? delegationTextVersion = null)
+        string? delegationTextVersion = null,
+        ExpectedPropertySenders? expectedSenders = null)
     {
-        var stored = await SwitchWithoutViewAsync(propertyId, newSender, confirmed, delegationConsent, userId, ct, istatSender, delegationTextVersion);
+        var stored = await SwitchCoreAsync(propertyId, newSender, confirmed, delegationConsent, userId, ct, istatSender, delegationTextVersion, expectedSenders);
         return await BuildAsync(stored, ct);
     }
 
-    public async Task<PropertySenderInfo> SwitchWithoutViewAsync(
+    public Task<PropertySenderInfo> SwitchWithoutViewAsync(
         Guid propertyId,
         ComplianceSenderType newSender,
         bool confirmed,
@@ -74,7 +75,12 @@ public sealed class PropertySenderService(
         string userId,
         CancellationToken ct,
         ComplianceSenderType? istatSender = null,
-        string? delegationTextVersion = null)
+        string? delegationTextVersion = null) =>
+        SwitchCoreAsync(propertyId, newSender, confirmed, delegationConsent, userId, ct, istatSender, delegationTextVersion, null);
+
+    private async Task<PropertySenderInfo> SwitchCoreAsync(
+        Guid propertyId, ComplianceSenderType newSender, bool confirmed, bool delegationConsent, string userId,
+        CancellationToken ct, ComplianceSenderType? istatSender, string? delegationTextVersion, ExpectedPropertySenders? expectedSenders)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
         if (!Enum.IsDefined(newSender))
@@ -87,13 +93,30 @@ public sealed class PropertySenderService(
         if (delegationConsent)
             RequireDelegationTextInForce(delegationTextVersion);
 
+        await using var gate = await AcquireSenderLockAsync(propertyId, ct);
         var current = await store.GetAsync(propertyId, ct);
-        var grantDelegation = await RequireSwitchAllowedAsync(current, newSender, confirmed, delegationConsent, ct);
+        if (expectedSenders != null && expectedSenders != new ExpectedPropertySenders(current.AlloggiatiSender, current.IstatSender))
+        {
+            if (current.Source == SenderSource.Stored && newSender is ComplianceSenderType.Manual or ComplianceSenderType.ChannelManager
+                && current.AlloggiatiSender == newSender && current.IstatSender == newSender)
+                return current;
+            throw new DomainConflictException(PropertySenderStore.ChangedConcurrentlyCode, "SenderChangedConcurrently");
+        }
 
+        var replaceDirect = expectedSenders != null &&
+            (current.AlloggiatiSender == ComplianceSenderType.CasaZen || current.IstatSender == ComplianceSenderType.CasaZen);
+        var grantDelegation = await RequireSwitchAllowedAsync(current, newSender, confirmed, delegationConsent, ct, replaceDirect);
+
+        await using var transaction = expectedSenders != null && db.Database.IsRelational() && db.Database.CurrentTransaction == null
+            ? await db.Database.BeginTransactionAsync(ct) : null;
         if (grantDelegation)
             await delegation.GrantAsync(current.OrgId, userId, AlloggiatiDelegationTexts.CurrentVersion, ct);
 
-        return await store.SetAsync(propertyId, newSender, userId, ct);
+        var result = replaceDirect
+            ? await store.ReplaceDirectAsync(propertyId, newSender, userId, ct)
+            : await store.SetAsync(propertyId, newSender, userId, ct);
+        if (transaction != null) await transaction.CommitAsync(ct);
+        return result;
     }
 
     public async Task<SenderSwitchCheck> CheckSwitchAsync(
@@ -118,21 +141,22 @@ public sealed class PropertySenderService(
         ComplianceSenderType newSender,
         bool confirmed,
         bool delegationConsent,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool replaceDirect = false)
     {
-        if (current.AlloggiatiSender == ComplianceSenderType.CasaZen || current.IstatSender == ComplianceSenderType.CasaZen)
+        if (!replaceDirect && (current.AlloggiatiSender == ComplianceSenderType.CasaZen || current.IstatSender == ComplianceSenderType.CasaZen))
             throw new DomainConflictException("direct_route_managed_separately", "SenderChangedConcurrently");
         if (!current.Applies)
             throw new DomainRuleException(PropertySenderStore.NotApplicableCode, "SenderNotApplicable");
 
-        // «CasaZen sends» needs the Questura accounts, which are postponed: it is not offered, so two automatic senders cannot meet.
+        // Each direct service has its own credential checks and effective date in DirectPortalRoutes.
         if (newSender == ComplianceSenderType.CasaZen)
             throw new DomainRuleException(SenderErrorCodes.CasaZenNotAvailable, "SenderCasaZenNotAvailable");
 
         if (newSender == ComplianceSenderType.ChannelManager && !await ChannelManagerAvailableAsync(current, ct))
             throw new DomainRuleException(SenderErrorCodes.ChannelManagerNotAvailable, "SenderChannelManagerNotAvailable");
 
-        if (newSender != current.AlloggiatiSender && !confirmed)
+        if ((newSender != current.AlloggiatiSender || newSender != current.IstatSender) && !confirmed)
         {
             throw new DomainConflictException(SenderErrorCodes.SwitchConfirmationRequired, "SenderSwitchConfirmationRequired")
             {
@@ -193,6 +217,7 @@ public sealed class PropertySenderService(
         if (userId.Length > PropertyComplianceSender.UserIdMaxLength)
             throw new ArgumentException("The user id of a declaration is an id of at most 255 characters.", nameof(userId));
 
+        await using var gate = await AcquireSenderLockAsync(propertyId, ct);
         var current = await store.GetAsync(propertyId, ct);
         if (!current.Applies)
             throw new DomainRuleException(PropertySenderStore.NotApplicableCode, "SenderNotApplicable");
@@ -220,11 +245,15 @@ public sealed class PropertySenderService(
         return await BuildAsync(await store.GetAsync(propertyId, ct), ct);
     }
 
+    private async Task<IAsyncDisposable> AcquireSenderLockAsync(Guid propertyId, CancellationToken ct) =>
+        await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(db, PostgresAdvisoryLocks.Scope.InstitutionalSenderCutover,
+            propertyId.ToString("N"), ct) ?? throw new DomainConflictException("direct_sender_busy", "SenderChangedConcurrently");
+
     private async Task<PropertySenderView> BuildAsync(PropertySenderInfo info, CancellationToken ct)
     {
         var accommodationId = info.Applies ? await ConfirmedAccommodationIdAsync(info.PropertyId, info.OrgId, ct) : null;
         var direct = info.AlloggiatiSender == ComplianceSenderType.CasaZen || info.IstatSender == ComplianceSenderType.CasaZen;
-        var channelManagerAvailable = !direct && info.Applies && accommodationId is not null && featureFlags.IsEnabled(FeatureFlags.OctorateConnector);
+        var channelManagerAvailable = info.Applies && accommodationId is not null && featureFlags.IsEnabled(FeatureFlags.OctorateConnector);
 
         PoliceReading? police = null;
         if (info.AlloggiatiSender == ComplianceSenderType.ChannelManager && channelManagerAvailable)

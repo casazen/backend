@@ -1,3 +1,4 @@
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
@@ -12,11 +13,11 @@ namespace Casazen.Web.Controllers;
 /// <summary>
 /// Who sends the police (Alloggiati Web) and ISTAT communications of a property (ADR-029, NF-42, CHK-03, E03/F01/US02/T01): read the
 /// sender and its state, change it, test it and say that the channel manager is activated. One sender per property, never two automatic
-/// ones: ISTAT always follows Alloggiati Web.
+/// ones.
 /// </summary>
 /// <remarks>
-/// <para><b>Senders offered in this release:</b> the channel manager (Octorate) and manual. «CasaZen sends» is not available: it cannot be
-/// chosen (422 <c>sender_casazen_not_available</c>) and its connection test answers <c>NotAvailable</c>.</para>
+/// <para>Alloggiati Web and ISTAT can be activated separately in the institutional routes. An administrator can switch both
+/// back to manual or Octorate from the organization settings.</para>
 /// <para><b>Authorization (TN-3).</b> <see cref="CasazenPolicies.PropertyRead"/> for the read and <see cref="CasazenPolicies.PropertyWrite"/> for every
 /// other action, and the row-level check of the property on each: another org's property (or one that does not exist) answers 404
 /// <c>property_not_found</c>, a property of the org the caller does not reach or may not write answers 403.</para>
@@ -74,10 +75,22 @@ public class PropertySenderController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
-    public async Task<ActionResult<PropertySenderDto>> Switch(
+    public Task<ActionResult<PropertySenderDto>> Switch(
         Guid propertyId,
         [FromBody] SwitchSenderRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        SwitchSenderAsync(propertyId, request, null, cancellationToken);
+
+    [HttpPut("settings")]
+    [FeatureGate(FeatureFlags.InstitutionalSenderSettings)]
+    [Authorize(Policy = CasazenPolicies.OrgBillingAdmin)]
+    [Authorize(Policy = CasazenPolicies.PropertyWrite)]
+    public Task<ActionResult<PropertySenderDto>> SwitchFromSettings(
+        Guid propertyId, [FromBody] SettingsSenderRequest request, CancellationToken cancellationToken) =>
+        SwitchSenderAsync(propertyId, request, request.ExpectedSenders, cancellationToken);
+
+    private async Task<ActionResult<PropertySenderDto>> SwitchSenderAsync(
+        Guid propertyId, SwitchSenderRequest request, ExpectedPropertySenders? expectedSenders, CancellationToken cancellationToken)
     {
         var denied = await AuthorizePropertyAsync(propertyId, PropertyOperations.Write, cancellationToken);
         if (denied is not null)
@@ -103,7 +116,8 @@ public class PropertySenderController(
             userId,
             cancellationToken,
             request.IstatSender,
-            request.DelegationTextVersion);
+            request.DelegationTextVersion,
+            expectedSenders);
         logger.LogInformation("User {UserId} set the sender of property {PropertyId} to {Sender}", userId, propertyId, view.Sender);
 
         if (request.AutoSendGuestsToOctorate is { } value)
@@ -117,7 +131,7 @@ public class PropertySenderController(
 
     /// <summary>
     /// Tests the sender. Channel manager: reads the police account on Octorate; <c>Verified</c> only with its proof, <c>Inactive</c> with
-    /// guidance when Octorate says it does not send, <c>Unverifiable</c> when the API does not say. CasaZen: <c>NotAvailable</c>. Manual:
+    /// guidance when Octorate says it does not send, <c>Unverifiable</c> when the API does not say. Direct CasaZen checks the Questura account. Manual:
     /// <c>NotApplicable</c>. Nothing is transmitted or stored.
     /// </summary>
     /// <response code="200">The result of the test.</response>

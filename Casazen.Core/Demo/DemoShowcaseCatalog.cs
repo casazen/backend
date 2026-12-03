@@ -79,6 +79,7 @@ public static class DemoShowcaseCatalog
         public const string CheckInIdentityVerified = "checkin-identity-verified";
         public const string AlloggiatiSentReceiptPending = "alloggiati-sent-receipt-pending";
         public const string AlloggiatiRegistered = "alloggiati-registered";
+        public const string InstitutionalSenderSettings = "institutional-sender-settings";
         public const string StatementPublished = "statement-published";
         public const string WithholdingSummary = "withholding-summary";
         public const string F24Record = "f24-record";
@@ -383,6 +384,7 @@ public static class DemoShowcaseCatalog
         Scenario.CheckInIdentityVerified,
         Scenario.AlloggiatiSentReceiptPending,
         Scenario.AlloggiatiRegistered,
+        Scenario.InstitutionalSenderSettings,
         Scenario.StatementPublished,
         Scenario.WithholdingSummary,
         Scenario.F24Record,
@@ -1109,7 +1111,7 @@ public static class DemoShowcaseCatalog
             NightlyRate: 160m,
             CleaningFee: 35m,
             Cadastral: null,
-            Scenarios: [Scenario.PublishedLazio, Scenario.AlloggiatiRegistered],
+            Scenarios: [Scenario.PublishedLazio, Scenario.AlloggiatiRegistered, Scenario.InstitutionalSenderSettings],
             Profile: new DemoPropertyProfile(
                 AccommodationType.Apartment, 3, 70, "Casa nel cuore di Trastevere (demo)",
                 new TimeOnly(15, 0), new TimeOnly(10, 30), SmokingPolicy.No, PetsPolicy.Yes, PartiesPolicy.OnRequest,

@@ -111,6 +111,7 @@ public sealed class CheckInOctorateSyncService(
     public const string ReasonWritesBlocked = "writes_blocked";
     public const string ReasonSenderNotApplicable = "sender_not_applicable";
     public const string ReasonSenderNotChannelManager = "sender_not_channel_manager";
+    public const string ReasonDirectSubmission = "direct_submission_exists";
     public const string ReasonNoGuests = "no_guests";
     public const string ReasonSendInProgress = "send_in_progress";
     public const string ReasonBookingNotActive = "booking_not_active";
@@ -174,6 +175,12 @@ public sealed class CheckInOctorateSyncService(
 
         if (sender.AlloggiatiSender == ComplianceSenderType.CasaZen || sender.IstatSender == ComplianceSenderType.CasaZen)
             return Nothing(OctorateCheckInSendState.NotApplicable, ReasonSenderNotChannelManager);
+
+        // A queued retry can resume after the property switches back to Octorate.
+        if (await db.AlloggiatiSendAttempts.AsNoTracking().AnyAsync(a => a.OrgId == booking.OrgId && a.BookingId == booking.Id
+                && a.Mode == AlloggiatiMode.Live && (a.Status == AlloggiatiAttemptStatus.Sending || a.Status == AlloggiatiAttemptStatus.ToVerify
+                    || a.Status == AlloggiatiAttemptStatus.Accepted || a.Status == AlloggiatiAttemptStatus.PartiallyAccepted), cancellationToken))
+            return Nothing(OctorateCheckInSendState.NotApplicable, ReasonDirectSubmission);
 
         var draft = OctorateCheckInMapper.DraftFor(sender.AlloggiatiSender);
         if (draft && !options.Value.SendGuestsWhenSenderIsNotChannelManager)

@@ -26,7 +26,7 @@ public sealed class DirectPortalRoutes(AppDbContext db, TimeProvider clock, IAct
     async Task<DateOnly?> IRoss1000DirectRoute.EffectiveFromAsync(Guid orgId, Guid propertyId, CancellationToken ct)
         => (await ReadAsync(orgId, propertyId, ct)).Istat;
 
-    public async Task<DirectPortalDates> ActivateAsync(Guid orgId, Guid propertyId, bool police, string userId, Func<CancellationToken, Task> checkAndGrant, CancellationToken ct)
+    public async Task<DirectPortalDates> ActivateAsync(Guid orgId, Guid propertyId, bool police, string userId, Func<CancellationToken, Task> checkAndGrant, CancellationToken ct, ExpectedPropertySenders? expectedSenders = null)
     {
         await using var gate = await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(db,
             PostgresAdvisoryLocks.Scope.InstitutionalSenderCutover, propertyId.ToString("N"), ct);
@@ -43,6 +43,8 @@ public sealed class DirectPortalRoutes(AppDbContext db, TimeProvider clock, IAct
         var previous = await senders.GetAsync(propertyId, ct);
         if (!previous.Applies || previous.OrgId != orgId)
             throw new DomainRuleException("sender_not_applicable", "SenderNotApplicable");
+        if (expectedSenders != null && expectedSenders != new ExpectedPropertySenders(previous.AlloggiatiSender, previous.IstatSender))
+            throw new DomainConflictException(PropertySenderStore.ChangedConcurrentlyCode, "SenderChangedConcurrently");
         await checkAndGrant(ct);
         var utcNow = clock.GetUtcNow().UtcDateTime;
         if (row is null)
