@@ -7791,6 +7791,13 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<Guid>("ConnectionId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("ContentSyncedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ContentSyncedHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -7802,6 +7809,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("OctorateContentHashesJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("OctorateProductId")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -7811,6 +7821,13 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<Guid?>("PropertyId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("RatesSyncedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RatesSyncedHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("SnapshotAddress")
                         .HasMaxLength(300)

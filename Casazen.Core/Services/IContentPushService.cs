@@ -45,4 +45,11 @@ public interface IContentPushService
         string userId,
         IReadOnlySet<string>? tokenRoles,
         CancellationToken ct);
+
+    /// <summary>
+    /// Queues a new publication of the channels a property was already published to (<c>Accepted</c> or <c>Published</c>), for the automatic sync of a
+    /// listing CasaZen manages: no person asked, so nothing is queued while a change made outside CasaZen waits for its choice. Answers with the
+    /// channels queued, empty when none.
+    /// </summary>
+    Task<IReadOnlyList<string>> RepublishAsync(Guid propertyId, CancellationToken ct);
 }

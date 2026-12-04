@@ -23,4 +23,11 @@ public interface IOutsideChangeService
         string userId,
         CancellationToken ct,
         IReadOnlySet<string>? tokenRoles = null);
+
+    /// <summary>
+    /// Takes the descriptions the channel manager holds into the property, for a listing CasaZen manages whose texts were changed on Octorate while
+    /// CasaZen's were not: the later change wins. Answers false, changing nothing, when the texts cannot be taken (too long, a property that is not
+    /// a short rent).
+    /// </summary>
+    Task<bool> AdoptDescriptionsAsync(Guid orgId, Guid propertyId, OctorateDescriptions held, CancellationToken ct);
 }

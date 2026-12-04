@@ -31,6 +31,7 @@ public class OctorateListingMapping : ITenantOwned
     public const int SnapshotAddressMaxLength = 300;
     public const int SnapshotCityMaxLength = 100;
     public const int UserIdMaxLength = 255;
+    public const int SyncHashMaxLength = 64;
 
     public const string EmptyJsonArray = "[]";
 
@@ -97,6 +98,20 @@ public class OctorateListingMapping : ITenantOwned
     /// stopped by the rate limit or by an error never leaves a gap behind it.
     /// </summary>
     public DateTime? BookingsImportedThrough { get; set; }
+
+    // The automatic sync of a listing CasaZen manages sends only what changed since its last send, and tells a change made on Octorate from its
+    // own: the fingerprint of what CasaZen sent, and the hashes of the groups Octorate held right after that send.
+    [MaxLength(SyncHashMaxLength)]
+    public string? ContentSyncedHash { get; set; }
+
+    public DateTime? ContentSyncedAt { get; set; }
+
+    public string? OctorateContentHashesJson { get; set; }
+
+    [MaxLength(SyncHashMaxLength)]
+    public string? RatesSyncedHash { get; set; }
+
+    public DateTime? RatesSyncedAt { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

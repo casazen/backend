@@ -45,6 +45,7 @@ public static partial class RecurringJobsRegistration
             recurringJobManager.RemoveIfExists(ListingStatusSyncJob.RecurringJobId);
             recurringJobManager.RemoveIfExists(ListingChannelHealthJob.RecurringJobId);
             recurringJobManager.RemoveIfExists(ListingOutsideChangeJob.RecurringJobId);
+            recurringJobManager.RemoveIfExists(OctorateListingAutoSyncJob.RecurringJobId);
             recurringJobManager.RemoveIfExists(CalendarChangeProcessJob.RecurringJobId);
             recurringJobManager.RemoveIfExists(OctoratePreparationService.VerificationJobId);
             return;
@@ -114,6 +115,12 @@ public static partial class RecurringJobsRegistration
             ListingOutsideChangeJob.RecurringJobId,
             job => job.ExecuteAsync(CancellationToken.None),
             ListingOutsideChangeJob.Cron,
+            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+
+        recurringJobManager.AddOrUpdate<OctorateListingAutoSyncJob>(
+            OctorateListingAutoSyncJob.RecurringJobId,
+            job => job.ExecuteAsync(CancellationToken.None),
+            OctorateListingAutoSyncJob.Cron,
             new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 
         // E08/F05/US02/T02 (NF-36, NF-78): the changes of the calendar that are due (a postponement for quota, a back-off, a retry) are sent, and what the channel manager

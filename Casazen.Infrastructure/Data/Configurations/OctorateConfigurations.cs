@@ -50,6 +50,7 @@ internal sealed class OctorateListingMappingConfiguration : IEntityTypeConfigura
         entity.Property(m => m.SnapshotRoomsJson).HasColumnType("jsonb");
         entity.Property(m => m.CandidatePropertyIdsJson).HasColumnType("jsonb");
         entity.Property(m => m.ChannelIdsJson).HasColumnType("jsonb");
+        entity.Property(m => m.OctorateContentHashesJson).HasColumnType("jsonb");
         entity.HasIndex(m => new { m.OrgId, m.ConnectionId, m.OctorateAccommodationId })
             .IsUnique()
             .HasDatabaseName(OctorateListingMapping.AccommodationIndexName);

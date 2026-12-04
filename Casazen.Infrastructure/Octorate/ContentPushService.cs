@@ -69,6 +69,8 @@ public sealed class ContentPushService(
 {
     internal const string ChannelRowIndexName = "UIX_ListingChannelStates_PropertyId_ChannelCode";
 
+    internal const string AutoSyncUserId = "system:octorate-auto-sync";
+
     private static readonly IReadOnlySet<string> NoTokenRoles = new HashSet<string>(StringComparer.Ordinal);
 
     private static readonly EventId AuditEvent = new(52_261, "ListingPublishAudit");
@@ -190,6 +192,42 @@ public sealed class ContentPushService(
         }
     }
 
+    public async Task<IReadOnlyList<string>> RepublishAsync(Guid propertyId, CancellationToken ct)
+    {
+        var property = await db.Properties.AsNoTracking().FirstOrDefaultAsync(p => p.Id == propertyId, ct);
+        if (property is null)
+            return [];
+
+        var rows = await db.ListingChannelStates
+            .AsNoTracking()
+            .Where(s => s.PropertyId == propertyId)
+            .Select(s => new { s.ChannelCode, s.Status, s.ExternalChangeAt })
+            .ToListAsync(ct);
+
+        // A change made outside CasaZen waits for the person's choice (NF-27): the automatic sync never overwrites it.
+        if (rows.Any(r => r.ExternalChangeAt != null))
+            return [];
+
+        var codes = rows
+            .Where(r => r.Status is ChannelPublishStatus.Accepted or ChannelPublishStatus.Published && options.Value.RuleOf(r.ChannelCode) is not null)
+            .Select(r => r.ChannelCode)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        if (codes.Count == 0)
+            return [];
+
+        await MarkSendingAsync(property, codes, ct);
+        var channelArray = codes.ToArray();
+        var jobId = jobs.Enqueue<ListingPublishJob>(
+            job => job.RunAsync(propertyId, channelArray, false, AutoSyncUserId, Array.Empty<string>(), CancellationToken.None));
+        logger.LogInformation(
+            AuditEvent,
+            "Listing publication queued by the automatic sync: property {PropertyId} of org {OrgId}, {Channels} channel(s) (job {JobId})",
+            propertyId, property.OrgId, codes.Count, jobId);
+        return codes;
+    }
+
     private async Task PushAsync(Property property, List<ListingChannelState> rows, string userId, IReadOnlySet<string>? roles, CancellationToken ct)
     {
         var orgId = property.OrgId;
@@ -254,7 +292,7 @@ public sealed class ContentPushService(
         if (targets.Count == 0)
             return;
 
-        await PushGroupsAsync(property, document, accommodation, product, ct);
+        await PushGroupsAsync(db, client, options.Value, property, document, accommodation, product, ct);
         await photoSync.SendAsync(property, accommodation, ct);
 
         var accepted = new List<(ListingChannelState Row, string? ProcessId)>();
@@ -409,7 +447,15 @@ public sealed class ContentPushService(
         return (accommodation, product);
     }
 
-    private async Task PushGroupsAsync(Property property, SitePropertyProfileDocument document, string accommodation, string product, CancellationToken ct)
+    internal static async Task PushGroupsAsync(
+        AppDbContext db,
+        IOctorateApiClient client,
+        ListingChannelOptions settings,
+        Property property,
+        SitePropertyProfileDocument document,
+        string accommodation,
+        string product,
+        CancellationToken ct)
     {
         await client.UpdatePropertyAsync(accommodation, OctorateContentMapper.PropertyUpdate(property), ct);
 
@@ -426,7 +472,7 @@ public sealed class ContentPushService(
                 await client.UpdateRoomsAsync(accommodation, product, rooms, ct);
         }
 
-        if (options.Value.SendAmenities)
+        if (settings.SendAmenities)
         {
             var amenities = AmenityCatalogMapper.OctorateIds(property.Amenities);
             if (amenities.Count > 0)
@@ -437,7 +483,7 @@ public sealed class ContentPushService(
         if (!rules.IsEmpty)
             await client.UpdateReservationRulesAsync(accommodation, product, rules, ct);
 
-        if (options.Value.SendCancellationPolicy && OctorateContentMapper.CancellationPolicy(property) is { } policy)
+        if (settings.SendCancellationPolicy && OctorateContentMapper.CancellationPolicy(property) is { } policy)
             await client.UpdateCancellationPolicyAsync(accommodation, product, policy, ct);
     }
 

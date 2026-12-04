@@ -143,6 +143,32 @@ public sealed class OutsideChangeService(
         await TakeAsync(property, row, ct);
     }
 
+    public async Task<bool> AdoptDescriptionsAsync(Guid orgId, Guid propertyId, OctorateDescriptions held, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+
+        var property = await db.Properties
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .FirstOrDefaultAsync(p => p.Id == propertyId && p.OrgId == orgId, ct);
+        if (property is null || held.IsEmpty)
+            return false;
+
+        try
+        {
+            await AdoptAsync(property, held, ct);
+        }
+        catch (DomainException ex)
+        {
+            await db.Entry(property).ReloadAsync(ct);
+            logger.LogWarning(
+                "Listing of property {PropertyId}: the descriptions changed on the channel manager could not be taken ({Code})", propertyId, ex.Code);
+            return false;
+        }
+
+        logger.LogInformation("Listing of property {PropertyId}: the descriptions changed on the channel manager were taken", propertyId);
+        return true;
+    }
+
     private async Task TakeAsync(Property property, ListingChannelState row, CancellationToken ct)
     {
         var baseline = ListingChannelBaseline.Parse(row.ContentHashesJson);
