@@ -9,6 +9,7 @@ using Casazen.Infrastructure.Repositories;
 using Casazen.Infrastructure.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Data.Encryption;
+using Casazen.Infrastructure.Octorate;
 using Casazen.Web.BackgroundJobs;
 using Casazen.Web.Configuration;
 using Casazen.Web.Extensions;
@@ -427,6 +428,13 @@ if (hangfireStorage is not null)
             recurringJobManager,
             scope.ServiceProvider.GetRequiredService<IFeatureFlags>(),
             scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<RoutineOptions>>().Value);
+        if (app.Environment.IsStaging() &&
+            Guid.TryParse(app.Configuration[OctorateRoomCreationCheck.PreparationSetting], out var preparationId) &&
+            preparationId != Guid.Empty)
+        {
+            scope.ServiceProvider.GetRequiredService<IBackgroundJobClient>()
+                .Enqueue<OctorateRoomCreationCheck>(check => check.RunAsync(preparationId, CancellationToken.None));
+        }
     });
 }
 

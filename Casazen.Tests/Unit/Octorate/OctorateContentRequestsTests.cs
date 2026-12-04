@@ -95,6 +95,54 @@ public class OctorateContentRequestsTests
     }
 
     [Fact]
+    public void RoomCreateBody_UnpublishedUnitHasNoPublicOrReservationVisibility()
+    {
+        var room = new OctorateRoomCreate { Name = "Apartment", RateNames = new Dictionary<string, string> { ["IT"] = "Apartment" }, Adults = 2 };
+        var hidden = JsonNode.Parse(OctorateContentRequests.RoomCreateBody("101", room, unpublished: true))!;
+        var normal = JsonNode.Parse(OctorateContentRequests.RoomCreateBody("101", room))!;
+
+        foreach (var flag in new[] { "website", "bookingEngine", "calendar", "manualReservations" })
+        {
+            Assert.False(hidden[flag]!.GetValue<bool>());
+            Assert.True(normal[flag]!.GetValue<bool>());
+        }
+        Assert.False(hidden["dormitory"]!.GetValue<bool>());
+        Assert.Equal(1, hidden["quantity"]!.GetValue<int>());
+        Assert.Null(hidden["derivedRule"]);
+    }
+
+    [Theory]
+    [InlineData("""[{"data":{"id":101}}]""")]
+    [InlineData("""{"data":[{"id":"101"}]}""")]
+    [InlineData("""[{"resource":{"href":"/roomrates/101"}}]""")]
+    public void ReadRoomCreationResult_RecognizesProviderProductIdShapes(string body)
+    {
+        Assert.Equal(new OctorateRoomCreationResult(201, "101", null, null), OctorateApiClient.ReadRoomCreationResult(201, body));
+        Assert.Equal(new OctorateRoomCreationResult(200, null, null, null), OctorateApiClient.ReadRoomCreationResult(200, "{}"));
+    }
+
+    [Fact]
+    public void ReadRoomCreationResult_ReturnsAllowlistedReasonsWithoutEchoingProviderContent()
+    {
+        const string body = """{"type":"ApiParamsExemption","message":"secret","nested":[{"field":"dormitory","message":"private name"},{"field":"private address"}]}""";
+        var refused = OctorateApiClient.ReadRoomCreationResult(400, body);
+        Assert.Equal(new OctorateRoomCreationResult(400, null, "ApiParamsExemption", "Invalid room field(s): dormitory"), refused);
+        Assert.Equal(new OctorateRoomCreationResult(403, null, null, null),
+            OctorateApiClient.ReadRoomCreationResult(403, """{"type":"BearerSecret123","message":"user@example.com"}"""));
+    }
+
+    [Theory]
+    [InlineData(200, """[{"error":{"type":"ApiRoomLicenseException","detail":"Numero massimo di camere raggiunto per guest@example.com"}}]""",
+        "ApiRoomLicenseException", "Octorate mentions a room limit.")]
+    [InlineData(200, """{"data":[{"errors":["read only mode"]}]}""", null, "Octorate reports read-only mode.")]
+    [InlineData(400, """{"description":"roomCategory invalid: private value"}""", null, "Octorate mentions the room field roomCategory.")]
+    [InlineData(200, """{"success":false,"error":"hidden supplier data"}""", null, "Octorate reports an item error.")]
+    public void ReadRoomCreationResult_ClassifiesErrorsAtTheResponseItem(int status, string body, string? type, string message)
+    {
+        Assert.Equal(new OctorateRoomCreationResult(status, null, type, message), OctorateApiClient.ReadRoomCreationResult(status, body));
+    }
+
+    [Fact]
     public void TranslateCreateError_ParamsExemptionComesBackByField_AndTheUnknownNetworkIsItsOwnError()
     {
         const string body = """{"type":"ApiParamsExemption","message":"Invalid","nested":[{"machine_name":"zipCode","message":"not valid"},{"machine_name":"country"}]}""";

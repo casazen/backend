@@ -36,6 +36,8 @@ public sealed class ProvisionedApartmentsFactory : CasazenWebApplicationFactory
 
     private sealed class Provider : HttpMessageHandler
     {
+        private int _roomCheckPosts;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var uri = request.RequestUri!;
@@ -50,6 +52,17 @@ public sealed class ProvisionedApartmentsFactory : CasazenWebApplicationFactory
                 return Json(new { access_token = grant.Replace("created-", "access-"), expires_in = 7200 });
             }
 
+            if (request.Method == HttpMethod.Post && path == "/connect/rest/v3/roomrates/404")
+            {
+                Assert.Equal(1, Interlocked.Increment(ref _roomCheckPosts));
+                Assert.Equal("access-404", request.Headers.Authorization?.Parameter);
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+                {
+                    Content = JsonContent.Create(new { type = "ApiQuotaException", message = "Daily quota exhausted" }),
+                };
+                response.Headers.Add("request-id", "19b86eaf-ead9-4ad4-8e53-59ba05980441");
+                return response;
+            }
             Assert.Equal(HttpMethod.Get, request.Method);
             if (path == "/connect/rest/v1/api/configuration")
             {
@@ -75,6 +88,39 @@ public sealed class ProvisionedApartmentsFactory : CasazenWebApplicationFactory
 
 public sealed class OctorateProvisionedApartmentsTests(ProvisionedApartmentsFactory factory) : IClassFixture<ProvisionedApartmentsFactory>
 {
+    [Fact]
+    public async Task UnpublishedRoomSendsOnePostAndReportsItsOwnStatusAndRequestId()
+    {
+        var property = await factory.SeedPropertyAsync("auth0|room-verification");
+        using var services = factory.Services.CreateScope();
+        var db = services.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.OctoratePreparations.Add(new OctoratePreparation
+        {
+            OrgId = property.OrgId,
+            PropertyId = property.Id,
+            BatchId = Guid.NewGuid(),
+            Environment = OctorateEnvironment.Test,
+            Status = OctoratePreparationStatus.NeedsReview,
+            AccommodationId = "404",
+            EncryptedRefreshToken = "created-404",
+            EncryptedAccessToken = "access-404",
+            TokenExpiresAt = new DateTime(2045, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        });
+        await db.SaveChangesAsync();
+        using var scope = services.ServiceProvider.GetRequiredService<IOctorateOrgScope>().UsePreparation(property.OrgId, "404");
+        var client = Assert.IsType<OctorateApiClient>(services.ServiceProvider.GetRequiredService<IOctorateApiClient>());
+        var result = await client.CreateUnpublishedRoomForVerificationAsync("404", new OctorateRoomCreate
+        {
+            Name = "Sample",
+            Adults = 2,
+            RateNames = new Dictionary<string, string> { ["IT"] = "Sample" },
+        }, default);
+        Assert.Equal(429, result.StatusCode);
+        Assert.Equal("ApiQuotaException", result.ErrorType);
+        Assert.Equal("19b86eaf-ead9-4ad4-8e53-59ba05980441", result.RequestId);
+        Assert.Null(result.ProductId);
+    }
+
     [Fact]
     public async Task ScheduledVerificationReadsAllApartmentsAndEnablesOnlyThoseWithAnActiveLicense()
     {

@@ -29,6 +29,7 @@ public static class OctorateServiceCollectionExtensions
         services.AddSingleton<OctoratePartnerTokenCache>();
 
         services.AddHttpClient<IOctorateApiClient, OctorateApiClient>(OctorateHttp.Configure);
+        services.AddScoped(provider => (OctorateApiClient)provider.GetRequiredService<IOctorateApiClient>());
         services.AddScoped<IOctorateOrgScope, OctorateOrgScope>();
         services.AddScoped<OctorateMasterBoundary>();
         services.AddSingleton<OctorateRateLimiter>();
@@ -72,6 +73,7 @@ public static class OctorateServiceCollectionExtensions
         services.AddScoped<OctoratePropertyCreator>();
         services.AddScoped<IOctoratePropertyCreator>(provider => provider.GetRequiredService<OctoratePropertyCreator>());
         services.AddScoped<OctoratePreparationService>();
+        services.AddScoped<OctorateRoomCreationCheck>();
 
         // The publication of a listing (E02/F03/US01/T02, NF-27): the content channels and their rules (ListingChannels), the public photos, the
         // reader of the groups of the content (the baseline of the changes made outside CasaZen), the «To do» of the channels, the service and its

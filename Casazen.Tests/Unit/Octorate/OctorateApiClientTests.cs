@@ -21,6 +21,22 @@ public class OctorateApiClientTests
     private static readonly Guid OrgA = Guid.Parse("0f5b8f0e-1a7e-4c55-9c38-3b0a2f6c1a01");
     private static readonly Guid OrgB = Guid.Parse("7d2c4e91-58b3-4f0a-a6e2-9c1d0b3e4f02");
 
+    [Fact]
+    public async Task UnpublishedRoomCheck_RequiresItsPropertyGrantBeforeSendingAnything()
+    {
+        var h = new Harness();
+        var room = new OctorateRoomCreate { Name = "Apartment", RateNames = new Dictionary<string, string>() };
+        using (h.Scope.UsePreparation(OrgA, "101"))
+        {
+            await Assert.ThrowsAsync<OctorateAuthException>(() => h.Client.CreateUnpublishedRoomForVerificationAsync("102", room, default));
+            var missingGrant = await h.Client.CreateUnpublishedRoomForVerificationAsync("101", room, default);
+            Assert.Null(missingGrant.StatusCode);
+            Assert.Equal(OctorateAuthException.NotConnectedCode, missingGrant.Message);
+        }
+        Assert.Empty(h.Handler.Addresses);
+        Assert.Empty(h.Tokens.RequestedOrgs);
+    }
+
     [Theory]
     [InlineData("{}")]
     [InlineData("""{"data":null}""")]
