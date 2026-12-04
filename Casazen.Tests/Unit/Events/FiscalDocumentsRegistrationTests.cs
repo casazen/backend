@@ -99,6 +99,8 @@ public class FiscalDocumentsRegistrationTests
             (typeof(IOwnerPayoutService), typeof(OwnerPayoutService), ServiceLifetime.Scoped),
 
             (typeof(OwnerPayoutFacts), typeof(OwnerPayoutFacts), ServiceLifetime.Scoped),
+            (typeof(IOwnerCloseDeadlineAlertService), typeof(OwnerCloseDeadlineAlertService), ServiceLifetime.Scoped),
+            (typeof(OwnerCloseDeadlineAlertsJob), typeof(OwnerCloseDeadlineAlertsJob), ServiceLifetime.Scoped),
 
             (typeof(IOwnerMandateService), typeof(OwnerMandateService), ServiceLifetime.Scoped),
             (typeof(OwnerMandateDocuments), typeof(OwnerMandateDocuments), ServiceLifetime.Scoped),
