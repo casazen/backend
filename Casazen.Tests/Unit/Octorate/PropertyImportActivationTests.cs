@@ -538,7 +538,10 @@ public sealed class PropertyImportActivationTests
         var orgId = Guid.NewGuid();
         var connection = new OctorateConnection
         {
-            OrgId = orgId, Environment = OctorateEnvironment.Test, UsesMasterAccount = true, Status = OctorateConnectionStatus.Connected,
+            OrgId = orgId,
+            Environment = OctorateEnvironment.Test,
+            UsesMasterAccount = true,
+            Status = OctorateConnectionStatus.Connected,
         };
         db.Add(connection);
         OctoratePreparation AddReady(string accommodation, string? room)
@@ -546,15 +549,23 @@ public sealed class PropertyImportActivationTests
             var property = AddProperty(db, orgId);
             var row = new OctoratePreparation
             {
-                BatchId = Guid.NewGuid(), OrgId = orgId, PropertyId = property.Id, Environment = OctorateEnvironment.Test,
-                Status = OctoratePreparationStatus.Ready, AccommodationId = accommodation,
+                BatchId = Guid.NewGuid(),
+                OrgId = orgId,
+                PropertyId = property.Id,
+                Environment = OctorateEnvironment.Test,
+                Status = OctoratePreparationStatus.Ready,
+                AccommodationId = accommodation,
             };
             db.Add(row);
             if (room is not null)
                 db.Add(new OctorateListingMapping
                 {
-                    OrgId = orgId, ConnectionId = connection.Id, PropertyId = property.Id, OctorateAccommodationId = accommodation,
-                    OctorateProductId = room, Status = OctorateMappingStatus.Confirmed,
+                    OrgId = orgId,
+                    ConnectionId = connection.Id,
+                    PropertyId = property.Id,
+                    OctorateAccommodationId = accommodation,
+                    OctorateProductId = room,
+                    Status = OctorateMappingStatus.Confirmed,
                 });
             return row;
         }
