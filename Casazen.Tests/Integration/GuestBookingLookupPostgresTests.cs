@@ -462,7 +462,7 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         var hostEmail = await SeedHostWhoChoseTheEmailAsync(orgA);
 
         var path = $"{GuestBookingsPath}/{BookingCodes.Format(own.Code)}/messages";
-        var marker = $"marker-{Guid.NewGuid():N}";
+        var marker = MarkerOf("marker");
         var sent = await PostMessageAsync(path, token, $"{marker} IBAN IT60X0542811101000000123456 grazie", Guid.NewGuid().ToString());
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
         var sentBody = JsonDocument.Parse(await sent.Content.ReadAsStringAsync()).RootElement;
@@ -511,7 +511,7 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(path, null)).StatusCode);
 
         var otherSitePath = $"{GuestBookingsPath}/{BookingCodes.Format(sameCodeOtherSite.Code)}/messages";
-        var otherMarker = $"other-{Guid.NewGuid():N}";
+        var otherMarker = MarkerOf("other");
         Assert.Equal(HttpStatusCode.OK, (await PostMessageAsync(otherSitePath, otherSiteToken, otherMarker, Guid.NewGuid().ToString())).StatusCode);
         using var scope = _factory.Services.CreateScope();
         var messages = scope.ServiceProvider.GetRequiredService<IGuestMessageService>();
@@ -530,6 +530,11 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
             needsReply: null, propertyId: null, page: 1, pageSize: 20);
         Assert.Empty(restricted.Items);
     }
+
+    // Letters only: the hex of a GUID can read as an IBAN with valid check digits (or as a card number) and the message redaction
+    // would then remove part of the marker.
+    private static string MarkerOf(string prefix) =>
+        $"{prefix}-{string.Concat(Guid.NewGuid().ToString("N").Select(c => char.IsAsciiDigit(c) ? (char)('g' + (c - '0')) : c))}";
 
     private async Task<string> OpenGuestSessionAsync(OrgSeed org, BookingSeed booking)
     {

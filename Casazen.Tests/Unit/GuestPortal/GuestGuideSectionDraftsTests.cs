@@ -97,7 +97,7 @@ public class GuestGuideSectionDraftsTests
 
         Assert.Equal("Il check-in è dalle 15:00 alle 20:30, ora locale. Se pensi di arrivare fuori orario, avvisa l’host nella chat del soggiorno.",
             checkIn!.Text);
-        Assert.Contains("si concorda con l’host", checkOut!.Text);
+        Assert.Equal("L’orario di partenza si concorda con l’host. Se vuoi partire più tardi, chiedilo all’host nella chat del soggiorno.", checkOut!.Text);
         Assert.True(checkOut.Text.Length <= 1000);
     }
 

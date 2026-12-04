@@ -84,6 +84,57 @@ public class PropertyTextDraftsTests
     }
 
     [Theory]
+    [InlineData(AccommodationType.TrulloOrMasseria, 1, "Alberobello", "Alloggio ad Alberobello per 1 ospite", "Un alloggio ad Alberobello per 1 ospite")]
+    [InlineData(AccommodationType.LoftOrPenthouse, 0, "Milano", "Alloggio a Milano", "Un alloggio a Milano, con")]
+    public async Task DraftAsync_ListingWithoutTheAi_NamesOnlyWhatTheDataSay(
+        AccommodationType type, int maxGuests, string city, string title, string descriptionStart)
+    {
+        var listing = new Mock<IPropertyListingTextService>();
+        listing.Setup(service => service.SuggestForRequestAsync(It.IsAny<Property>(), null, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ListingTextSuggestion(false, AiSuggestionFallbackReasons.AiNotConfigured, null, null, new ListingTextBasis(0, null, null, null, 0, 0)));
+        var property = Property();
+        property.AccommodationType = type;
+        property.MaxGuests = maxGuests;
+        property.City = city;
+
+        var draft = await Build(Mock.Of<IAiProvider>(), listing.Object).DraftAsync(property, "listing", null, 0, CancellationToken.None);
+
+        Assert.Equal(title, draft!.Fields["listingTitle"]);
+        Assert.StartsWith(descriptionStart, draft.Fields["description"]);
+        Assert.DoesNotContain(" 0 ospiti", draft.Fields["description"]);
+    }
+
+    [Fact]
+    public async Task DraftAsync_ListingWhoseProviderFails_ComposesTheTextFromTheData()
+    {
+        var listing = new Mock<IPropertyListingTextService>();
+        listing.Setup(service => service.SuggestForRequestAsync(It.IsAny<Property>(), null, false, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new System.Text.Json.JsonException("not json"));
+
+        var draft = await Build(Mock.Of<IAiProvider>(), listing.Object).DraftAsync(Property(), "listing", null, 0, CancellationToken.None);
+
+        Assert.Equal("property", draft!.Source);
+        Assert.Equal("Appartamento a Como per 4 ospiti", draft.Fields["listingTitle"]);
+    }
+
+    [Fact]
+    public async Task DraftAsync_HouseRulesForOneGuestOnALateAttempt_UsesTheSingularAndATemperatureTheProvidersAccept()
+    {
+        AiRequest? sent = null;
+        var ai = new Mock<IAiProvider>();
+        ai.Setup(provider => provider.GenerateAsync(It.IsAny<AiRequest>(), AiModelTier.Standard, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback<AiRequest, AiModelTier, string, CancellationToken>((request, _, _, _) => sent = request)
+            .ReturnsAsync(new AiGenerationResult("", 0, 0, AiModelTier.Standard, FromCache: false, ProviderConfigured: false));
+        var property = Property();
+        property.MaxGuests = 1;
+
+        var draft = await Build(ai.Object).DraftAsync(property, "houseRules", null, 20, CancellationToken.None);
+
+        Assert.StartsWith("Può soggiornare al massimo 1 ospite.\n", draft!.Fields["houseRules"]);
+        Assert.InRange(sent!.Temperature!.Value, 0, 1);
+    }
+
+    [Theory]
     [InlineData("rules")]
     [InlineData("")]
     public async Task DraftAsync_UnknownKind_IsNotDrafted(string kind)
