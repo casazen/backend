@@ -46,7 +46,7 @@ public sealed class ProvisionedApartmentsFactory : CasazenWebApplicationFactory
             {
                 var form = QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync(ct));
                 var grant = form["refresh_token"].ToString();
-                Assert.Contains(grant, new[] { "created-101", "created-202" });
+                Assert.Contains(grant, new[] { "created-101", "created-202", "created-303" });
                 return Json(new { access_token = grant.Replace("created-", "access-"), expires_in = 7200 });
             }
 
@@ -54,15 +54,17 @@ public sealed class ProvisionedApartmentsFactory : CasazenWebApplicationFactory
             if (path == "/connect/rest/v1/api/configuration")
             {
                 Assert.Equal("partner", request.Headers.Authorization?.Parameter);
-                return Json(new { environment = "SANDBOX" });
+                return Json(new { environment = "SANDBOX", permissions = new { license = "READONLY" } });
             }
             var id = uri.Segments[^1];
-            Assert.Contains(id, new[] { "101", "202" });
+            Assert.Contains(id, new[] { "101", "202", "303" });
             Assert.Equal($"access-{id}", request.Headers.Authorization?.Parameter);
             if (path == $"/connect/rest/v3/roomrates/{id}")
                 return Json(new[] { new { id = $"room-{id}", name = "Apartment" } });
             Assert.Equal($"/connect/rest/v1/accommodation/{id}", path);
-            return string.IsNullOrEmpty(uri.Query) ? Json(new { id }) :
+            if (string.IsNullOrEmpty(uri.Query))
+                return Json(new { id });
+            return id == "303" ? Json(new { id, license = new { channelManager = "FREE", roomsLimit = 0 } }) :
                 Json(new { id, license = new { channelManager = "PRO", roomsLimit = 1 } });
         }
 
@@ -74,15 +76,16 @@ public sealed class ProvisionedApartmentsFactory : CasazenWebApplicationFactory
 public sealed class OctorateProvisionedApartmentsTests(ProvisionedApartmentsFactory factory) : IClassFixture<ProvisionedApartmentsFactory>
 {
     [Fact]
-    public async Task ScheduledVerificationLinksTwoExistingApartmentsAndKeepsTheirCredentialsSeparateAfterwards()
+    public async Task ScheduledVerificationReadsAllApartmentsAndEnablesOnlyThoseWithAnActiveLicense()
     {
         var first = await factory.SeedPropertyAsync("auth0|provisioning-owner");
         var second = await factory.SeedPropertyAsync("auth0|provisioning-owner");
+        var third = await factory.SeedPropertyAsync("auth0|provisioning-owner");
         var batch = Guid.NewGuid();
         using (var seed = factory.Services.CreateScope())
         {
             var db = seed.ServiceProvider.GetRequiredService<AppDbContext>();
-            foreach (var (property, id) in new[] { (first, "101"), (second, "202") })
+            foreach (var (property, id) in new[] { (first, "101"), (second, "202"), (third, "303") })
             {
                 var published = await db.Properties.IgnoreQueryFilters().SingleAsync(p => p.Id == property.Id);
                 published.PublishedOnSite = true;
@@ -107,8 +110,15 @@ public sealed class OctorateProvisionedApartmentsTests(ProvisionedApartmentsFact
         using var check = factory.Services.CreateScope();
         var database = check.ServiceProvider.GetRequiredService<AppDbContext>();
         var rows = await database.OctoratePreparations.IgnoreQueryFilters().Where(r => r.BatchId == batch).ToListAsync();
-        Assert.Equal(2, rows.Count);
-        Assert.All(rows, row => Assert.Equal(OctoratePreparationStatus.Ready, row.Status));
+        Assert.Equal(3, rows.Count);
+        Assert.All(rows.Where(row => row.AccommodationId != "303"), row => Assert.Equal(OctoratePreparationStatus.Ready, row.Status));
+        var free = Assert.Single(rows, row => row.AccommodationId == "303");
+        Assert.Equal(OctoratePreparationStatus.WaitingForLicense, free.Status);
+        Assert.NotNull(free.AccommodationVerifiedAt);
+        Assert.Equal("FREE", free.VerifiedLicenseTier);
+        Assert.Equal("READONLY", free.LicenseApiPermission);
+        Assert.Equal(0, free.VerifiedRoomsLimit);
+        Assert.Equal(1, free.InventoryRoomCount);
         var mappings = await database.OctorateListingMappings.IgnoreQueryFilters().Where(m => m.OrgId == first.OrgId).ToListAsync();
         Assert.Equal(2, mappings.Count);
         foreach (var mapping in mappings)

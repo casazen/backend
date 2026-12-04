@@ -13,7 +13,10 @@ namespace Casazen.Core.Services;
 /// specification calls it «the calls left», which the sandbox contradicts). What is left is <paramref name="QuotaLimit"/> less this, never the other way round.
 /// </param>
 /// <param name="Category">The application category Octorate assigned (read-only for CasaZen), empty when none.</param>
-public sealed record OctorateConfiguration(string? Environment, int? QuotaLimit, int? QuotaStatus, string? Category);
+public sealed record OctorateConfiguration(string? Environment, int? QuotaLimit, int? QuotaStatus, string? Category)
+{
+    public string? LicensePermission { get; init; }
+}
 
 public sealed record OctorateProperty
 {

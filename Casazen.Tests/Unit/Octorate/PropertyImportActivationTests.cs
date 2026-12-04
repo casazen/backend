@@ -381,7 +381,89 @@ public sealed class PropertyImportActivationTests
     }
 
     [Fact]
-    public async Task PreparationVerification_UsesTheCreationGrantWhenALegacyPropertyInTheBatchIsRefused()
+    public async Task PropertyDetail_SharesReadOnlyLicenseAndInventoryFactsOnlyWithTheOwner()
+    {
+        await using var db = Database();
+        var property = AddProperty(db, Guid.NewGuid());
+        var verifiedAt = new DateTime(2026, 12, 4, 8, 0, 0, DateTimeKind.Utc);
+        db.Add(new OctoratePreparation
+        {
+            OrgId = property.OrgId, PropertyId = property.Id, Environment = OctorateEnvironment.Test,
+            Status = OctoratePreparationStatus.WaitingForLicense, ErrorCode = "octorate_preparation_license_inactive",
+            AccommodationVerifiedAt = verifiedAt, VerifiedLicenseTier = "FREE", VerifiedRoomsLimit = 3,
+            VerifiedLicenseExpiry = new DateOnly(2028, 1, 1), InventoryRoomCount = 1, LicenseApiPermission = "READONLY",
+        });
+        await db.SaveChangesAsync();
+        var host = Mock.Of<IHostEnvironment>(h => h.EnvironmentName == "Staging");
+        var boundary = new OctorateMasterBoundary(db, Options.Create(new OctorateOptions()), host);
+        var activation = new PropertyActivationServices(db, null!, host, boundary);
+        var ct = CancellationToken.None;
+        var detail = await activation.GetAsync(new HostScope(property.OrgId, property.OwnerId), property.Id, ct);
+        Assert.Equal(verifiedAt, detail.AccommodationVerifiedAt);
+        Assert.Equal(("FREE", 3, new DateOnly(2028, 1, 1), 1, "FreeTier"),
+            (detail.VerifiedLicenseTier, detail.VerifiedRoomsLimit, detail.VerifiedLicenseExpiry, detail.InventoryRoomCount, detail.LicenseBlockReason));
+        Assert.Equal("Unlinked", detail.AssociationStatus);
+        await Assert.ThrowsAsync<NotFoundException>(() => activation.GetAsync(new HostScope(Guid.NewGuid()), property.Id, ct));
+    }
+
+    [Theory]
+    [InlineData("FREE", 2, 1, 0, "FREE", "FreeTier")]
+    [InlineData(" basic ", 0, 1, 2, "BASIC", "ZeroRoomLimit")]
+    [InlineData("PRO", 2, -1, null, "PRO", "Expired")]
+    [InlineData(null, 2, 1, 2, null, "UnconfirmedTier")]
+    [InlineData("unlisted", 0, 1, null, "other", "ZeroRoomLimit")]
+    public async Task ProvisionedPropertyWithBlockedLicense_InspectsInventoryAndNeverCreatesOrMapsRooms(
+        string? tier, int roomsLimit, int expiryOffset, int? inventory, string? normalizedTier, string block)
+    {
+        await using var db = Database();
+        var property = AddProperty(db, Guid.NewGuid());
+        property.IsActive = property.PublishedOnSite = true;
+        var row = new OctoratePreparation
+        {
+            BatchId = Guid.NewGuid(), OrgId = property.OrgId, PropertyId = property.Id, Environment = OctorateEnvironment.Test,
+            Status = OctoratePreparationStatus.WaitingForLicense, AccommodationId = "201", EncryptedRefreshToken = "creation-test",
+            InventoryRoomCount = 8,
+        };
+        db.Add(row);
+        await db.SaveChangesAsync();
+        var ct = CancellationToken.None;
+        var api = new Mock<IOctorateApiClient>(MockBehavior.Strict);
+        var service = PreparationService(db, api, new OctorateOrgScope(NullTenantContext.Instance));
+        var expiry = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(expiryOffset);
+        api.Setup(c => c.GetPlatformConfigurationAsync(ct)).ReturnsAsync(new OctorateConfiguration("SANDBOX", null, null, null)
+            { LicensePermission = "READONLY" });
+        api.Setup(c => c.GetPropertyAsync("201", ct)).ReturnsAsync(new OctorateProperty { Id = "201" });
+        api.Setup(c => c.GetAccommodationLicenseAsync("201", ct)).ReturnsAsync(new OctorateLicense(tier, new Dictionary<string, bool>(), roomsLimit, expiry));
+        if (inventory.HasValue)
+            api.Setup(c => c.GetRoomsAsync("201", ct)).ReturnsAsync(inventory == 0 ? [] :
+                [new OctorateRoom { Id = "301" }, new OctorateRoom { Id = "302", DerivedFromId = "301" },
+                    new OctorateRoom { Id = "301" }, new OctorateRoom { Id = "401" }]);
+        else
+            api.Setup(c => c.GetRoomsAsync("201", ct)).ThrowsAsync(OctorateAuthException.Refused(403));
+
+        await service.VerifySelectionAsync(row.BatchId, row.Id, ct);
+
+        db.ChangeTracker.Clear();
+        var staff = Assert.Single((await service.ViewAsync(row.BatchId, ct)).Rows);
+        Assert.NotNull(staff.AccommodationVerifiedAt);
+        Assert.Equal((normalizedTier, roomsLimit, expiry, inventory, block, "READONLY"), (staff.VerifiedLicenseTier, staff.VerifiedRoomsLimit,
+            staff.VerifiedLicenseExpiry, staff.InventoryRoomCount, staff.LicenseBlockReason, staff.LicenseApiPermission));
+        Assert.Equal("WaitingForLicense", staff.Status);
+        Assert.Equal(block == "UnconfirmedTier" ? "octorate_preparation_license_unconfirmed" : "octorate_preparation_license_inactive", staff.ErrorCode);
+        Assert.Equal(inventory.HasValue ? null : OctoratePreparationOperation.ReadRooms, staff.LastFailedOperation);
+        Assert.Equal(inventory.HasValue ? null : 403, staff.LastUpstreamStatusCode);
+        var owner = Assert.Single(await service.ForHostAsync(new HostScope(property.OrgId), ct));
+        Assert.Equal((staff.AccommodationVerifiedAt, inventory, block), (owner.AccommodationVerifiedAt, owner.InventoryRoomCount, owner.LicenseBlockReason));
+        Assert.Empty(await db.OctorateListingMappings.ToListAsync(ct));
+        Assert.Null(await db.OctoratePreparations.Select(r => r.ProductCreationRequestedAt).SingleAsync(ct));
+        api.Verify(c => c.GetRoomsAsync("201", ct), Times.Once);
+        api.Verify(c => c.CreateRoomAsync(It.IsAny<string>(), It.IsAny<OctorateRoomCreate>(), ct), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("PRO", "PRO")]
+    [InlineData("unlisted", "other")]
+    public async Task PreparationVerification_UsesTheCreationGrantWhenALegacyPropertyInTheBatchIsRefused(string tier, string reportedTier)
     {
         await using var db = Database();
         var orgId = Guid.NewGuid();
@@ -419,7 +501,7 @@ public sealed class PropertyImportActivationTests
             Assert.Equal((orgId, "201"), (scope.OrgId, scope.PreparationAccommodationId));
             return new OctorateProperty { Id = "201", NetworkAccessEnabled = false };
         });
-        api.Setup(c => c.GetAccommodationLicenseAsync("201", ct)).ReturnsAsync(new OctorateLicense("PRO", new Dictionary<string, bool>(), 1, null));
+        api.Setup(c => c.GetAccommodationLicenseAsync("201", ct)).ReturnsAsync(new OctorateLicense(tier, new Dictionary<string, bool>(), 1, null));
         api.Setup(c => c.GetRoomsAsync("201", ct)).ReturnsAsync([new OctorateRoom { Id = "301" }]);
         api.Setup(c => c.GetPropertyAsync("202", ct)).Callback(() =>
         {
@@ -432,6 +514,7 @@ public sealed class PropertyImportActivationTests
         api.Verify(c => c.GetConfigurationAsync(ct), Times.Never);
         api.Verify(c => c.GetPlatformConfigurationAsync(ct), Times.Once);
         Assert.Equal(OctoratePreparationStatus.Ready, created.Status);
+        Assert.Equal(reportedTier, created.VerifiedLicenseTier);
         Assert.Equal(403, legacy.LastUpstreamStatusCode);
         var mapping = Assert.Single(await db.OctorateListingMappings.ToListAsync(ct));
         Assert.Equal(("201", "301"), (mapping.OctorateAccommodationId, mapping.OctorateProductId));

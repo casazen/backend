@@ -105,11 +105,16 @@ public sealed partial class OctorateApiClient(
         if (root.ValueKind != JsonValueKind.Object)
             throw new OctorateServerException(null);
 
+        root.TryGetProperty("permissions", out var permissions);
+        var permission = OctorateHttp.StringOf(permissions, "license")?.Trim().ToUpperInvariant();
         return new OctorateConfiguration(
             OctorateHttp.StringOf(root, "environment"),
             IntOf(root, "quotaLimit"),
             IntOf(root, "quotaStatus"),
-            OctorateHttp.StringOf(root, "category"));
+            OctorateHttp.StringOf(root, "category"))
+        {
+            LicensePermission = permission is "NONE" or "READONLY" or "READWRITE" ? permission : null,
+        };
     }
 
     public async Task<OctorateProperty[]> GetPropertiesAsync(CancellationToken ct)
@@ -217,7 +222,12 @@ public sealed partial class OctorateApiClient(
         var id = CheckedAccommodationId(accommodationId);
         using var document = await GetJsonAsync(
             $"/rest/v3/roomrates/{Uri.EscapeDataString(id)}?fields={Uri.EscapeDataString(RoomFields)}", "rooms", ct);
-        return [.. Items(document.RootElement).Select(ReadRoom).OfType<OctorateRoom>()];
+        var items = document.RootElement;
+        if (items.ValueKind == JsonValueKind.Object && items.TryGetProperty("data", out var data))
+            items = data;
+        if (items.ValueKind != JsonValueKind.Array)
+            throw new OctorateServerException(null);
+        return [.. items.EnumerateArray().Select(item => ReadRoom(item) ?? throw new OctorateServerException(null))];
     }
 
     public async Task<OctorateChannelConnection[]> GetConnectionsAsync(string accommodationId, CancellationToken ct)
