@@ -28,6 +28,7 @@ public sealed partial class MarketingStudio
     {
         var property = await db.Properties.Where(p => p.OrgId == scope.OrgId).InScope(scope).SingleOrDefaultAsync(p => p.Id == propertyId, ct)
             ?? throw Invalid("property_not_found");
+        if (await GuestSegmentScope.FindAsync(db, scope, segmentId, ct) is null) throw Invalid("segment_not_found");
         var asset = new MarketingAsset
         {
             OrgId = scope.OrgId,

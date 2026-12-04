@@ -26,6 +26,13 @@ public static class MarketingSegmentRules
         catch (JsonException) { return []; }
     }
 
+    public static IReadOnlyList<string> PropertyReferences(Condition condition) =>
+        (condition.Groups ?? []).Where(group => group?.Rules is not null).SelectMany(group => group.Rules)
+            .Where(rule => rule is { FieldId: "propertyHistory" }).SelectMany(rule => Arguments(rule.Value)).ToList();
+
+    public static bool NamesOnly(Condition condition, IReadOnlySet<Guid> reachable) =>
+        PropertyReferences(condition).All(value => Guid.TryParse(value, out var id) && reachable.Contains(id));
+
     public static IEnumerable<Guid> PropertyIds(GuestCrmProfile profile) =>
         Strings(profile.PropertyIdsJson).Select(value => Guid.TryParse(value, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty);
 

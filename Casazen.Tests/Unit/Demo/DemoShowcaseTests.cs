@@ -136,10 +136,14 @@ public class DemoShowcaseTests
         Assert.NotEmpty(DemoShowcaseCatalog.MarketingStudioAssets);
         Assert.Contains(DemoShowcaseCatalog.MarketingStudioAssets, a => Casazen.Core.Marketing.MarketingChannels.IsEmail(a.Channel));
         Assert.Contains(DemoShowcaseCatalog.MarketingStudioAssets, a => Casazen.Core.Marketing.MarketingChannels.IsSocial(a.Channel) && a.Post is not null);
+        Assert.Contains(DemoShowcaseCatalog.MarketingStudioAssets, a => a.SegmentKey is null);
         Assert.All(DemoShowcaseCatalog.MarketingStudioAssets, asset =>
         {
             Assert.Contains(DemoShowcaseCatalog.Properties, p => p.Key == asset.PropertyKey);
-            Assert.Contains(DemoShowcaseCatalog.GuestSegments, s => s.Key == asset.SegmentKey);
+            if (asset.SegmentKey is null)
+                Assert.False(Casazen.Core.Marketing.MarketingChannels.IsEmail(asset.Channel));
+            else
+                Assert.Contains(DemoShowcaseCatalog.GuestSegments, s => s.Key == asset.SegmentKey);
             Assert.Contains("TEST", asset.Subject, StringComparison.Ordinal);
             Assert.Contains("TEST", asset.Content.Body, StringComparison.Ordinal);
             Assert.Empty(asset.Content.Media);

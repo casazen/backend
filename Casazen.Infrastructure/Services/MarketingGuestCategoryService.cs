@@ -19,20 +19,42 @@ public sealed record MarketingCategories(string[] TripType, string Loyalty, deci
     string[] Period, string[] Channels, double? AverageStayNights, double? AverageLeadDays, string[] Interests,
     string[] SuggestedInterests, string[] DismissedInterests, string[]? TripTypeOverride);
 
+public sealed record InterestSuggestion(string[] SuggestedInterests, int TextsRead, string Outcome)
+{
+    public const string Suggested = "suggested";
+    public const string NoTexts = "noTexts";
+    public const string NoSignals = "noSignals";
+    public const string NoneJustified = "noneJustified";
+}
+
 public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileReadService profiles, IAiProvider ai,
     IFeatureFlags flags, MarketingAiQuota quota, TimeProvider clock)
 {
     private static readonly string[] TripTypes = ["single", "family", "couple", "group", "business", "withPets"];
 
+    // A trailing * matches the start of a word (plurals, verb forms: "concert*" finds "concerti" and "concerts"); the
+    // others match the whole word only, because as prefixes they would catch unrelated words ("mare" in "maresciallo").
     private static readonly Dictionary<string, string[]> Topics = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["music"] = ["music", "musica", "concerto", "concert", "jazz", "musik"],
-        ["cinema"] = ["cinema", "film", "kino"],
-        ["sport"] = ["sport", "tennis", "cycling", "ciclismo", "sci", "ski", "marathon", "maratona"],
-        ["food-and-wine"] = ["gastronomia", "enogastronomia", "degustazione", "wine", "vino", "cucina"],
-        ["nature"] = ["nature", "natura", "wandern", "hiking", "trekking", "escursione"],
-        ["art"] = ["art", "arte", "museum", "museo", "kunst"],
+        ["music"] = ["music*", "musik*", "concert*", "konzert*", "jazz", "festival*", "opera", "orchestr*"],
+        ["cinema"] = ["cinema*", "film*", "kino", "movie*"],
+        ["sport"] = ["sport*", "tennis", "golf", "ciclis*", "cycling", "bici*", "bike*", "fahrrad*", "sci", "ski", "skiing", "snowboard*",
+            "maraton*", "marathon*", "running", "nuot*", "swim*", "surf*", "vela", "sailing", "kayak*", "arrampic*", "climb*", "yoga", "palestra", "gym"],
+        ["food-and-wine"] = ["gastronom*", "enogastronom*", "degust*", "wine*", "vino", "vini", "cantin*", "winery", "wein*", "cucina", "cuisine",
+            "ristorant*", "restaurant*", "trattori*", "osteri*", "cibo", "food*", "olio", "formagg*", "cheese*", "aperitiv*"],
+        ["nature"] = ["natur*", "wandern", "wanderung*", "hiking", "hike", "trekking", "escursion*", "sentier*", "passeggiat*", "bosco", "boschi",
+            "woods", "forest*", "parco", "giardin*", "garden*", "birdwatch*"],
+        ["art"] = ["arte", "art", "arts", "museo", "musei", "museum*", "kunst*", "mostra", "mostre", "exhibition*", "galleri*", "gallery",
+            "pittur*", "painting*", "architett*", "architect*", "teatr*", "theat*"],
+        ["history"] = ["storia", "storic*", "history", "historic*", "castell*", "castle*", "burg", "rovine", "ruins", "archeolog*", "archaeolog*", "mediev*", "medieval*"],
+        ["beach"] = ["mare", "spiagg*", "beach*", "strand", "lido", "sea", "seaside"],
+        ["mountain"] = ["montagn*", "mountain*", "berg", "berge", "alpi", "alpine", "dolomit*", "rifugi*"],
+        ["wellness"] = ["spa", "terme", "thermal*", "therme*", "wellness", "benessere", "massagg*", "massage*", "sauna*"],
+        ["shopping"] = ["shopping", "negozi*", "outlet*", "mercat*", "boutique*"],
+        ["nightlife"] = ["discotec*", "nightlife", "nightclub*", "movida", "pub", "cocktail*"],
     };
+
+    public static IReadOnlyCollection<string> InterestTopics => Topics.Keys;
 
     private async Task<GuestCrmProfile> ProfileAsync(HostScope scope, Guid id, CancellationToken ct)
     {
@@ -98,19 +120,23 @@ public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileRe
         await CommitAsync(ct);
     }
 
-    public async Task<string[]> SuggestAsync(HostScope scope, Guid id, CancellationToken ct)
+    public async Task<InterestSuggestion> SuggestAsync(HostScope scope, Guid id, CancellationToken ct)
     {
         var profile = await ProfileAsync(scope, id, ct);
         if (!flags.IsEnabled(FeatureFlags.MarketingGuestInterestAi))
             throw new DomainForbiddenException("marketing_interest_ai_disabled", "Forbidden");
-        var bookings = profiles.BookingsInScope(scope).Where(b => b.Guest.GuestCrmProfileId == id).Select(b => b.Id);
-        var reviews = await db.Reviews.Where(r => r.OrgId == scope.OrgId && r.Status != ReviewStatus.Removed && bookings.Contains(r.BookingId))
+        var bookings = profiles.BookingsInScope(scope).Where(b => b.Guest.GuestCrmProfileId == id);
+        var bookingIds = bookings.Select(b => b.Id);
+        var reviews = await db.Reviews.Where(r => r.OrgId == scope.OrgId && r.Status != ReviewStatus.Removed && bookingIds.Contains(r.BookingId))
             .OrderByDescending(r => r.PublishedAt).Select(r => r.Text).Take(50).ToListAsync(ct);
-        var messages = await db.GuestMessages.Where(m => m.OrgId == scope.OrgId && m.Sender == GuestMessageSender.Guest && bookings.Contains(m.Thread.BookingId))
+        var messages = await db.GuestMessages.Where(m => m.OrgId == scope.OrgId && m.Sender == GuestMessageSender.Guest && bookingIds.Contains(m.Thread.BookingId))
             .OrderByDescending(m => m.CreatedAt).Select(m => m.Text).Take(50).ToListAsync(ct);
-        var requests = await db.ServiceRequests.Where(r => r.OrgId == scope.OrgId && r.BookingId.HasValue && bookings.Contains(r.BookingId.Value))
+        var requests = await db.ServiceRequests.Where(r => r.OrgId == scope.OrgId && r.BookingId.HasValue && bookingIds.Contains(r.BookingId.Value))
             .OrderByDescending(r => r.CreatedAt).Select(r => r.Notes).Take(50).ToListAsync(ct);
-        var counts = Evidence(reviews.Concat(messages).Concat(requests));
+        var specialRequests = await bookings.Where(b => b.SpecialRequests != "")
+            .OrderByDescending(b => b.CheckInDate).Select(b => b.SpecialRequests).Take(50).ToListAsync(ct);
+        var texts = reviews.Concat(messages).Concat(requests).Concat(specialRequests).Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
+        var counts = Evidence(texts);
         string[] suggested = [];
         if (counts.Count > 0)
         {
@@ -127,7 +153,11 @@ public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileRe
         suggested = suggested.Except(current.DismissedInterests, StringComparer.OrdinalIgnoreCase).Except(current.Interests, StringComparer.OrdinalIgnoreCase).ToArray();
         Save(profile, current with { SuggestedInterests = suggested });
         await CommitAsync(ct);
-        return suggested;
+        var outcome = texts.Count == 0 ? InterestSuggestion.NoTexts
+            : counts.Count == 0 ? InterestSuggestion.NoSignals
+            : suggested.Length == 0 ? InterestSuggestion.NoneJustified
+            : InterestSuggestion.Suggested;
+        return new InterestSuggestion(suggested, texts.Count, outcome);
     }
 
     internal static Dictionary<string, int> Evidence(IEnumerable<string?> texts)
@@ -138,10 +168,15 @@ public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileRe
             if (string.IsNullOrWhiteSpace(text)) continue;
             var words = Regex.Matches(text, @"\p{L}+", RegexOptions.CultureInvariant).Select(m => m.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var (topic, vocabulary) in Topics)
-                if (vocabulary.Any(words.Contains)) counts[topic] = counts.GetValueOrDefault(topic) + 1;
+                if (vocabulary.Any(entry => Mentions(words, entry))) counts[topic] = counts.GetValueOrDefault(topic) + 1;
         }
         return counts;
     }
+
+    private static bool Mentions(HashSet<string> words, string entry) =>
+        entry.EndsWith('*')
+            ? words.Any(word => word.StartsWith(entry[..^1], StringComparison.OrdinalIgnoreCase))
+            : words.Contains(entry);
 
     private void Save(GuestCrmProfile profile, MarketingCategoryChoices choices)
     {

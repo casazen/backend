@@ -266,7 +266,9 @@ public class CampaignService(
         Guid? propertyId, CancellationToken ct)
     {
         CheckScope(orgId, scope);
-        var segment = await db.GuestSegments.AsNoTracking().SingleOrDefaultAsync(s => s.Id == segmentId && s.OrgId == orgId, ct)
+        var segment = (scope.IsOrgWide
+                ? await db.GuestSegments.AsNoTracking().SingleOrDefaultAsync(s => s.Id == segmentId && s.OrgId == orgId, ct)
+                : await GuestSegmentScope.FindAsync(db, scope, segmentId, ct))
             ?? throw new DomainRuleException("segment_not_found", "segment_not_found");
         var condition = JsonSerializer.Deserialize<Condition>(segment.ConditionJson) ??
             throw new DomainRuleException("invalid_condition_json", "marketing_invalid_condition");

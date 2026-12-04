@@ -34,17 +34,23 @@ public sealed partial class MarketingStudio
         return result.Content.Trim();
     }
 
-    public async Task<SegmentSuggestion> SuggestSegmentAsync(HostScope scope, string brief, CancellationToken ct)
+    public async Task<SegmentSuggestion> SuggestSegmentAsync(HostScope scope, string brief, CancellationToken ct, SegmentSuggestion? current = null)
     {
         if (string.IsNullOrWhiteSpace(brief) || brief.Length > 4000) throw Invalid("marketing_brief_invalid");
+        if (current is not null && (string.IsNullOrWhiteSpace(current.Name) || current.Name.Length > GuestSegment.NameMaxLength ||
+                current.Condition is null || JsonSerializer.Serialize(current.Condition, Json).Length > 20000))
+            throw Invalid("marketing_brief_invalid");
         var catalog = MarketingSegmentRules.Fields.Select(f => new { f.FieldId, f.Operators, type = f.Type.ToString() });
-        var prompt = JsonSerializer.Serialize(new { brief, catalog }, Json);
+        var prompt = JsonSerializer.Serialize(new { brief, current, catalog }, Json);
+        var task = current is null
+            ? "Translate this audience description into one supported condition."
+            : "Change the current group as the brief asks: keep the rules the brief does not mention, and keep or adapt the name.";
         await quota.ReserveAsync(scope.OrgId, ct);
-        var result = await ai.GenerateAsync(new AiRequest(prompt, [], "Translate this audience description into one supported condition. Return only JSON {name,condition:{version:'1.0',groups:[{operator:'AND',rules:[{fieldId,operator,value}]}]}}. Use the exact catalog identifiers and meaningful nonempty values. Tag values are arrays. Use only information in the brief and the catalog."),
+        var result = await ai.GenerateAsync(new AiRequest(prompt, [], task + " Return only JSON {name,condition:{version:'1.0',groups:[{operator:'AND',rules:[{fieldId,operator,value}]}]}}. Use the exact catalog identifiers and meaningful nonempty values. Tag values are arrays. Use only information in the brief, the current group and the catalog."),
             AiModelTier.Economy, "audience-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scope.OrgId + prompt))), ct);
         if (!result.ProviderConfigured) throw Invalid("marketing_ai_unavailable");
         var suggestion = Parse<SegmentSuggestion>(result.Content);
-        if (string.IsNullOrWhiteSpace(suggestion.Name) || suggestion.Name.Length > 200 ||
+        if (string.IsNullOrWhiteSpace(suggestion.Name) || suggestion.Name.Length > GuestSegment.NameMaxLength ||
             suggestion.Condition is not { Version: "1.0", Groups.Count: > 0 and <= 12 } condition ||
             condition.Groups.Any(g => g is null || g.Operator is not ("AND" or "OR") || g.Rules is not { Count: > 0 and <= 20 } ||
                 g.Rules.Any(r => r is null || r.Value is null || !MarketingSegmentRules.Fields.Any(f => f.FieldId == r.FieldId && f.Operators.Contains(r.Operator)))))
@@ -75,7 +81,8 @@ public sealed partial class MarketingStudio
         foreach (var property in properties)
         {
             var events = await EventsAsync(scope, new(property, today, today.AddMonths(3)), ct);
-            foreach (var item in events)
+            // A recurring event read from the town's encyclopedia page has no published date yet: no automatic campaign on a guessed day.
+            foreach (var item in events.Where(e => e.Confidence != RecurringConfidence))
             {
                 var key = "event:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{property:D}|{item.Name}|{item.Date:yyyy-MM-dd}")));
                 if (await db.MarketingAssets.AnyAsync(a => a.OrgId == scope.OrgId && a.Occurrence == key, ct)) continue;

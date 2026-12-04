@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -19,9 +20,22 @@ public record EmailPreview(string Subject, string Preheader, string Html);
 public record AssetRevisionView(int Number, string Source, string? Instruction, string Subject, MarketingCreative Content, DateTime CreatedAt);
 
 internal sealed record CreativeCopy(
-    string? Subject, string? Headline, string? Preheader, string? Body, JsonElement? Hashtags, string? CallToAction, string? Html,
-    string? Keywords, string? Audience, string? Budget)
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Subject,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Headline,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Preheader,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Body,
+    JsonElement? Hashtags,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? CallToAction,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Html,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Keywords,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Audience,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Budget)
 {
+    // A social post has no subject: some models leave it empty, and the content still needs a title in the host's list.
+    public string? Title() => !string.IsNullOrWhiteSpace(Subject) ? Subject
+        : !string.IsNullOrWhiteSpace(Headline) ? Headline
+        : Body?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+
     // Models answer with an array, now and then with one string separated by spaces or commas.
     public List<string> Tags() => Hashtags switch
     {
@@ -178,9 +192,9 @@ public sealed partial class MarketingStudio
             AiModelTier.Standard, cacheKey, ct);
         if (!result.ProviderConfigured) throw Invalid("marketing_ai_unavailable");
         var copy = Parse<CreativeCopy>(result.Content);
-        if (string.IsNullOrWhiteSpace(copy.Subject) || (string.IsNullOrWhiteSpace(copy.Body) && string.IsNullOrWhiteSpace(copy.Html)))
+        if (string.IsNullOrWhiteSpace(copy.Body) && string.IsNullOrWhiteSpace(copy.Html))
             throw Invalid("marketing_ai_invalid");
-        return copy;
+        return copy with { Subject = copy.Title() };
     }
 
     private static string Truncate(string? value, int max)

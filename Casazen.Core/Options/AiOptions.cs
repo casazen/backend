@@ -28,6 +28,8 @@ public class AiOptions
 
     public int WebSearchMaxTokens { get; set; } = 4096;
 
+    public AiWebSearchOptions WebSearch { get; set; } = new();
+
     public AiSubprocessorOptions Subprocessor { get; set; } = new();
 
     public bool IsExternalProviderActive() =>
@@ -47,6 +49,19 @@ public class AiOptions
 
     public string ChatBaseUrl() =>
         UsesAnthropicMessages() ? AnthropicBaseUrl?.Trim() ?? string.Empty : OpenAiBaseUrl?.Trim() ?? string.Empty;
+}
+
+// A web search needs a provider with a server-side search tool (Anthropic messages format). The chat model of the
+// platform may be one without it (an OpenAI-compatible gateway), so the search can use its own provider and key.
+public class AiWebSearchOptions
+{
+    public string? Provider { get; set; }
+
+    public string? ApiKey { get; set; }
+
+    public string? BaseUrl { get; set; }
+
+    public string? Model { get; set; }
 }
 
 public class AiSubprocessorOptions

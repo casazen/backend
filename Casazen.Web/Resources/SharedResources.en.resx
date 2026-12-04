@@ -9110,6 +9110,9 @@ Once active, the function works on the data the channel manager already holds.</
   </data>
   <data name="marketing_invalid_scope" xml:space="preserve"><value>Select an audience in your organization.</value></data>
   <data name="marketing_invalid_condition" xml:space="preserve"><value>Check the fields, operators and values in the audience rules.</value></data>
+  <data name="marketing_segment_name_invalid" xml:space="preserve"><value>The group name is required and can have at most {0} characters.</value></data>
+  <data name="segment_in_use" xml:space="preserve"><value>This group is used by campaigns, contents or the newsletter, so it cannot be deleted. You can still change its rules.</value></data>
+  <data name="marketing_segment_required" xml:space="preserve"><value>Choose the group of guests who will receive the e-mail.</value></data>
   <data name="segment_not_found" xml:space="preserve"><value>The selected audience is unavailable.</value></data>
   <data name="property_not_found" xml:space="preserve"><value>The selected property is unavailable.</value></data>
   <data name="marketing_import_busy" xml:space="preserve"><value>Another import updated the same contacts. Retry with the same file.</value></data>
@@ -9150,7 +9153,7 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="marketing_city_required" xml:space="preserve"><value>Add the property's municipality before searching for events.</value></data>
   <data name="marketing_email_required" xml:space="preserve"><value>Select an email or newsletter proposal.</value></data>
   <data name="marketing_event_period_invalid" xml:space="preserve"><value>Choose a valid date range of up to 180 days.</value></data>
-  <data name="marketing_search_unavailable" xml:space="preserve"><value>Event search is unavailable. Try again later.</value></data>
+  <data name="marketing_search_unavailable" xml:space="preserve"><value>Web search is not available right now: write in the details you know.</value></data>
   <data name="marketing_settings_invalid" xml:space="preserve"><value>Check the marketing settings and the selected properties.</value></data>
   <data name="marketing_voice_invalid" xml:space="preserve"><value>Provide writing samples or a valid HTTPS website address.</value></data>
   <data name="AlloggiatiDirectSender" xml:space="preserve"><value>CasaZen sends the guest data for this stay to Alloggiati Web. Check the direct submission status.</value></data>

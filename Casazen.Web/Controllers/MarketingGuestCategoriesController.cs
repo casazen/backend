@@ -30,7 +30,7 @@ public sealed class MarketingGuestCategoriesController(MarketingGuestCategorySer
     [HttpPost("suggest")]
     [AiRateLimit]
     public async Task<IActionResult> Suggest(Guid profileId, CancellationToken ct) =>
-        await ScopeAsync(ct) is not { } scope ? Forbid() : Ok(new { suggestedInterests = await categories.SuggestAsync(scope, profileId, ct) });
+        await ScopeAsync(ct) is not { } scope ? Forbid() : Ok(await categories.SuggestAsync(scope, profileId, ct));
 
     private async Task<HostScope?> ScopeAsync(CancellationToken ct) =>
         await organizations.GetOrProvisionOrgIdAsync(ct) is { } orgId ? await scopes.ResolveHostScopeAsync(User, orgId, ct) : null;

@@ -730,8 +730,8 @@ public static class DemoShowcaseCatalog
             true, CampaignStatus.Sent, -10, -7, -7, 42, 3, Scenario.CampaignSent),
     ];
 
-    // Content of the studio: one e-mail written by the AI and reworked by a prompt and by hand, and one post scheduled on the host's page. No
-    // photo, because the demo houses have none that a network could fetch.
+    // Content of the studio: one e-mail written by the AI and reworked by a prompt and by hand, and one post scheduled on the host's page with no
+    // group, because a public post needs none. No photo, because the demo houses have none that a network could fetch.
     public static IReadOnlyList<DemoMarketingAssetTemplate> MarketingStudioAssets { get; } =
     [
         new("email-autunno", "villa-lago", "ospiti-fedeli", "email", "Autunno sul lago TEST",
@@ -742,7 +742,7 @@ public static class DemoShowcaseCatalog
                 CallToAction: "Scegli le date"),
             [new("ai", "Invito per l'autunno a chi è già stato da noi"), new("ai-refine", "Più calda e più breve"), new("manual", null)],
             null, Scenario.MarketingStudioEmail),
-        new("post-vendemmia", "villa-lago", "ospiti-fedeli", "facebook", "Post vendemmia TEST",
+        new("post-vendemmia", "villa-lago", null, "facebook", "Post vendemmia TEST",
             new Marketing.MarketingCreative(
                 Headline: "Settembre sul lago",
                 Body: "Cene in terrazza, acqua ancora tiepida e meno folla. POST DI TEST, non pubblicato.",
@@ -2779,7 +2779,7 @@ public sealed record DemoCampaignTemplate(
 public sealed record DemoMarketingAssetTemplate(
     string Key,
     string PropertyKey,
-    string SegmentKey,
+    string? SegmentKey,
     string Channel,
     string Subject,
     Marketing.MarketingCreative Content,

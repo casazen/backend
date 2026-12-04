@@ -43,59 +43,134 @@ public class CampaignsController(
     [HttpPost("segments")]
     [ProducesResponseType(typeof(GuestSegmentDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<GuestSegmentDto>> CreateSegment([FromBody] CreateSegmentRequest request)
     {
-        var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(HttpContext.RequestAborted);
-        if (orgId is null)
-            return Unauthorized();
-
-        if (RejectInvalidCondition(request.Condition) is { } invalid)
+        var (scope, refusal) = await ScopeAsync();
+        if (scope is null) return refusal!;
+        if (await RejectInvalidSegmentAsync(scope, request.Name, request.Condition) is { } invalid)
             return invalid;
-
-        var conditionJson = JsonSerializer.Serialize(request.Condition);
 
         var segment = new GuestSegment
         {
-            OrgId = orgId.Value,
-            Name = request.Name,
-            ConditionJson = conditionJson,
+            OrgId = scope.OrgId,
+            Name = request.Name.Trim(),
+            ConditionJson = JsonSerializer.Serialize(request.Condition),
             CreatedAt = DateTime.UtcNow
         };
 
         db.GuestSegments.Add(segment);
         await db.SaveChangesAsync(HttpContext.RequestAborted);
 
-        return Ok(new GuestSegmentDto
-        {
-            Id = segment.Id,
-            Name = segment.Name,
-            Condition = request.Condition,
-            CreatedAt = segment.CreatedAt
-        });
+        return Ok((await DescribeAsync(scope.OrgId, [segment]))[0]);
     }
 
     [HttpGet("segments")]
     [ProducesResponseType(typeof(List<GuestSegmentDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<List<GuestSegmentDto>>> GetSegments()
     {
-        var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(HttpContext.RequestAborted);
-        if (orgId is null)
-            return Unauthorized();
+        var (scope, refusal) = await ScopeAsync();
+        if (scope is null) return refusal!;
+        return Ok(await DescribeAsync(scope.OrgId, await GuestSegmentScope.VisibleAsync(db, scope, HttpContext.RequestAborted)));
+    }
 
-        var segments = await db.GuestSegments
-            .Where(s => s.OrgId == orgId.Value)
-            .OrderByDescending(s => s.CreatedAt)
-            .ToListAsync(HttpContext.RequestAborted);
+    // A campaign not sent yet resolves its recipients at send time, so it follows the new rules; the host is told so
+    // before saving (activeCampaignCount), and a sent campaign keeps its delivery records whatever the group becomes.
+    [HttpPut("segments/{id:guid}")]
+    [ProducesResponseType(typeof(GuestSegmentDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<GuestSegmentDto>> UpdateSegment(Guid id, [FromBody] CreateSegmentRequest request)
+    {
+        var (scope, refusal) = await ScopeAsync();
+        if (scope is null) return refusal!;
+        var segment = await GuestSegmentScope.FindAsync(db, scope, id, HttpContext.RequestAborted);
+        if (segment is null)
+            return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, "segment_not_found", "segment_not_found");
+        if (await RejectInvalidSegmentAsync(scope, request.Name, request.Condition) is { } invalid)
+            return invalid;
 
-        var dtos = segments.Select(s => new GuestSegmentDto
+        segment.Name = request.Name.Trim();
+        segment.ConditionJson = JsonSerializer.Serialize(request.Condition);
+        await db.SaveChangesAsync(HttpContext.RequestAborted);
+        return Ok((await DescribeAsync(scope.OrgId, [segment]))[0]);
+    }
+
+    // Deleting a group would delete the campaigns that use it (cascade) and break the contents and the newsletter that
+    // point to it, so a group in use stays: its rules can still change.
+    [HttpDelete("segments/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> DeleteSegment(Guid id)
+    {
+        var (scope, refusal) = await ScopeAsync();
+        if (scope is null) return refusal!;
+        var segment = await GuestSegmentScope.FindAsync(db, scope, id, HttpContext.RequestAborted);
+        if (segment is null)
+            return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, "segment_not_found", "segment_not_found");
+        var usage = (await DescribeAsync(scope.OrgId, [segment]))[0];
+        if (usage.CampaignCount > 0 || usage.ContentCount > 0 || usage.UsedByNewsletter)
+            return this.ApiProblem(StatusCodes.Status409Conflict, "segment_in_use", "segment_in_use");
+
+        db.GuestSegments.Remove(segment);
+        await db.SaveChangesAsync(HttpContext.RequestAborted);
+        return NoContent();
+    }
+
+    private async Task<List<GuestSegmentDto>> DescribeAsync(Guid orgId, IReadOnlyList<GuestSegment> segments)
+    {
+        var ids = segments.Select(s => s.Id).ToList();
+        var campaigns = await db.Campaigns.Where(c => c.OrgId == orgId && ids.Contains(c.SegmentId))
+            .GroupBy(c => c.SegmentId)
+            .Select(g => new { SegmentId = g.Key, All = g.Count(), Active = g.Count(c => c.Status != CampaignStatus.Sent) })
+            .ToDictionaryAsync(g => g.SegmentId, HttpContext.RequestAborted);
+        var contents = await db.MarketingAssets
+            .Where(a => a.OrgId == orgId && a.SegmentId != null && ids.Contains(a.SegmentId.Value) && a.DismissedAt == null && a.CampaignId == null)
+            .GroupBy(a => a.SegmentId!.Value).Select(g => new { SegmentId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.SegmentId, g => g.Count, HttpContext.RequestAborted);
+        var newsletterJson = await db.MarketingStudioSettings.Where(s => s.OrgId == orgId).Select(s => s.NewsletterJson).SingleOrDefaultAsync(HttpContext.RequestAborted);
+        var newsletterSegment = NewsletterSegmentOf(newsletterJson);
+        return segments.Select(s => new GuestSegmentDto
         {
             Id = s.Id,
             Name = s.Name,
-            Condition = JsonSerializer.Deserialize<Condition>(s.ConditionJson),
-            CreatedAt = s.CreatedAt
+            Condition = GuestSegmentScope.ConditionOf(s),
+            CreatedAt = s.CreatedAt,
+            CampaignCount = campaigns.GetValueOrDefault(s.Id)?.All ?? 0,
+            ActiveCampaignCount = campaigns.GetValueOrDefault(s.Id)?.Active ?? 0,
+            ContentCount = contents.GetValueOrDefault(s.Id),
+            UsedByNewsletter = newsletterSegment == s.Id,
         }).ToList();
+    }
 
-        return Ok(dtos);
+    private static Guid? NewsletterSegmentOf(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try { return JsonSerializer.Deserialize<NewsletterPlan>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))?.SegmentId; }
+        catch (JsonException) { return null; }
+    }
+
+    private async Task<ObjectResult?> RejectInvalidSegmentAsync(HostScope scope, string? name, Condition condition)
+    {
+        var trimmed = name?.Trim() ?? string.Empty;
+        if (trimmed.Length is 0 or > GuestSegment.NameMaxLength)
+            return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, "segment_name_invalid", "marketing_segment_name_invalid", GuestSegment.NameMaxLength);
+        if (RejectInvalidCondition(condition) is { } invalid)
+            return invalid;
+        return await GuestSegmentScope.ReachesAsync(db, scope, condition, HttpContext.RequestAborted)
+            ? null
+            : this.ApiProblem(StatusCodes.Status400BadRequest, "invalid_segment_rules", "marketing_invalid_condition");
+    }
+
+    // A caller without an organization has no session the API knows (401); one whose scope cannot be resolved is a
+    // member who may not act here (403): the web app reads a 401 as an expired session and would ask to sign in again.
+    private async Task<(HostScope? Scope, ActionResult? Refusal)> ScopeAsync()
+    {
+        var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(HttpContext.RequestAborted);
+        if (orgId is null) return (null, Unauthorized());
+        var scope = await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, HttpContext.RequestAborted);
+        return scope is null ? (null, Forbid()) : (scope, null);
     }
 
     [HttpGet("segments/{id}/preview")]
@@ -103,15 +178,10 @@ public class CampaignsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SegmentPreviewDto>> PreviewSegment(Guid id, [FromQuery] Guid? propertyId = null)
     {
-        var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(HttpContext.RequestAborted);
-        if (orgId is null)
-            return Unauthorized();
+        var (scope, refusal) = await ScopeAsync();
+        if (scope is null) return refusal!;
 
-        var scope = await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, HttpContext.RequestAborted);
-        if (scope is null)
-            return Unauthorized();
-
-        var count = await campaignService.PreviewCountAsync(id, orgId.Value, scope, HttpContext.RequestAborted, propertyId);
+        var count = await campaignService.PreviewCountAsync(id, scope.OrgId, scope, HttpContext.RequestAborted, propertyId);
 
         return Ok(new SegmentPreviewDto { Count = count });
     }
@@ -121,18 +191,15 @@ public class CampaignsController(
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<SegmentPreviewDto>> PreviewCondition([FromBody] SegmentPreviewRequest request)
     {
-        var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(HttpContext.RequestAborted);
-        if (orgId is null)
-            return Unauthorized();
+        var (scope, refusal) = await ScopeAsync();
+        if (scope is null) return refusal!;
 
         if (RejectInvalidCondition(request.Condition) is { } invalid)
             return invalid;
+        if (!await GuestSegmentScope.ReachesAsync(db, scope, request.Condition, HttpContext.RequestAborted))
+            return this.ApiProblem(StatusCodes.Status400BadRequest, "invalid_segment_rules", "marketing_invalid_condition");
 
-        var scope = await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, HttpContext.RequestAborted);
-        if (scope is null)
-            return Unauthorized();
-
-        var count = await campaignService.PreviewConditionCountAsync(request.Condition, orgId.Value, scope, HttpContext.RequestAborted, request.PropertyId);
+        var count = await campaignService.PreviewConditionCountAsync(request.Condition, scope.OrgId, scope, HttpContext.RequestAborted, request.PropertyId);
 
         return Ok(new SegmentPreviewDto { Count = count });
     }
@@ -308,6 +375,10 @@ public record GuestSegmentDto
     public required string Name { get; init; }
     public Condition? Condition { get; init; }
     public DateTime CreatedAt { get; init; }
+    public int CampaignCount { get; init; }
+    public int ActiveCampaignCount { get; init; }
+    public int ContentCount { get; init; }
+    public bool UsedByNewsletter { get; init; }
 }
 
 public record SegmentPreviewRequest
