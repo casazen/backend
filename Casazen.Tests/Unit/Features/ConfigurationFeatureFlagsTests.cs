@@ -111,6 +111,7 @@ public class ConfigurationFeatureFlagsTests
                 "CheckInIdentityAutoApproval",
                 "CheckInIdentityReviewEvidence",
                 "CheckInAiDocumentReview",
+                "AskActions",
             },
             FeatureFlags.All);
     }
