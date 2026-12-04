@@ -24,6 +24,12 @@ public static class MarketingServiceCollectionExtensions
         services.AddScoped<MarketingAiQuota>();
         services.AddScoped<MarketingStudio>();
         services.AddScoped<ICampaignService, CampaignService>();
+        services.AddOptions<Casazen.Core.Options.SocialPublishingOptions>()
+            .BindConfiguration(Casazen.Core.Options.SocialPublishingOptions.SectionName);
+        services.AddHttpClient<ISocialPublisher, Casazen.Infrastructure.External.AyrshareSocialPublisher>(
+            Casazen.Infrastructure.External.AyrshareSocialPublisher.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
+        services.AddScoped<MarketingSocialService>();
+        services.AddScoped<Casazen.Infrastructure.Jobs.SocialPostPublishJob>();
 
         return services;
     }

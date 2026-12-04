@@ -358,6 +358,8 @@ public static class EncryptedColumns
             nameof(OtaReview.GuestReviewText),
             nameof(OtaReview.HostReplyText),
             nameof(OtaReview.HostReviewJson)),
+        // The key of the organization's profile at the publishing provider: whoever holds it can post on the host's pages. Never change the purpose.
+        new EncryptedEntity<MarketingSocialConnection>("Casazen.Marketing.SocialProfile", nameof(MarketingSocialConnection.ProfileKey)),
         new EncryptedEntity<WhatsAppThread>("Casazen.WhatsApp.Contact", nameof(WhatsAppThread.Recipient)),
         new EncryptedEntity<WhatsAppMessage>("Casazen.WhatsApp.Text", nameof(WhatsAppMessage.Text)),
         new EncryptedEntity<StorefrontChatThread>("Casazen.StorefrontChat.Contact", nameof(StorefrontChatThread.VisitorEmail)),
@@ -555,18 +557,19 @@ public static class EncryptedColumns
 
         public async Task<int> EncryptLegacyPlaintextAsync(AppDbContext stored, AppDbContext db, CancellationToken ct)
         {
+            var key = GuidKeyOf(stored);
             var ids = await stored.Set<TEntity>()
                 .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Where(StoredInClear())
-                .Select(e => EF.Property<Guid>(e, "Id"))
+                .Select(e => EF.Property<Guid>(e, key))
                 .ToListAsync(ct);
 
             foreach (var batch in ids.Chunk(BatchSize))
             {
                 var rows = await db.Set<TEntity>()
                     .IgnoreQueryFilters()
-                    .Where(e => batch.Contains(EF.Property<Guid>(e, "Id")))
+                    .Where(e => batch.Contains(EF.Property<Guid>(e, key)))
                     .ToListAsync(ct);
 
                 foreach (var row in rows)
@@ -580,6 +583,16 @@ public static class EncryptedColumns
             }
 
             return ids.Count;
+        }
+
+        // Not every encrypted entity is keyed by "Id" (a social connection is keyed by its organization): the rows are found by the
+        // key of the model, which must be a single Guid for the batches below.
+        private static string GuidKeyOf(AppDbContext db)
+        {
+            var key = db.Model.FindEntityType(typeof(TEntity))?.FindPrimaryKey()?.Properties;
+            return key is [{ ClrType: var type, Name: var name }] && type == typeof(Guid)
+                ? name
+                : throw new InvalidOperationException($"{typeof(TEntity).Name} needs a single Guid key to have encrypted columns.");
         }
 
         private Expression<Func<TEntity, bool>> StoredInClear()

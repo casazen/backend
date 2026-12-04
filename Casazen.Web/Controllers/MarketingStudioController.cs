@@ -109,6 +109,38 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
         return Ok(new { asset.Clicks, bookings = revenue.Sum(g => g.count), revenueByCurrency = revenue, asset.ExternalDestination });
     });
 
+    [HttpGet("media")]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    public Task<IActionResult> Media([FromQuery] Guid propertyId, CancellationToken ct) =>
+        WithinScope(async scope => Ok(await studio.MediaAsync(scope, propertyId, ct)));
+
+    [HttpPut("assets/{id:guid}/content")]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    public Task<IActionResult> UpdateContent(Guid id, ContentEdit edit, CancellationToken ct) =>
+        WithinScope(async scope => Ok(ViewAsset(await studio.UpdateContentAsync(scope, id, edit, User.GetUserId(), ct))));
+
+    [HttpPost("assets/{id:guid}/refine")]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    [AiRateLimit]
+    public Task<IActionResult> Refine(Guid id, RefineRequest request, CancellationToken ct) =>
+        WithinScope(async scope => Ok(ViewAsset(await studio.RefineAsync(scope, id, request, User.GetUserId(), ct))));
+
+    [HttpGet("assets/{id:guid}/revisions")]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    public Task<IActionResult> Revisions(Guid id, CancellationToken ct) =>
+        WithinScope(async scope => Ok(await studio.RevisionsAsync(scope, id, ct)));
+
+    [HttpPost("assets/{id:guid}/revisions/{number:int}/restore")]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    public Task<IActionResult> Restore(Guid id, int number, CancellationToken ct) =>
+        WithinScope(async scope => Ok(ViewAsset(await studio.RestoreAsync(scope, id, number, User.GetUserId(), ct))));
+
+    [HttpPost("assets/{id:guid}/email-preview")]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    public Task<IActionResult> EmailPreview(Guid id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] PreviewRequest? request, CancellationToken ct) =>
+        WithinScope(async scope => Ok(await studio.EmailPreviewAsync(scope, id, request, ct)));
+
     private object ViewAsset(MarketingAsset a) => new
     {
         a.Id,
@@ -123,6 +155,9 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
         a.Budget,
         a.ApprovedAt,
         a.CreatedAt,
+        a.UpdatedAt,
+        a.Revision,
+        content = a.ContentJson == null ? null : MarketingStudio.CreativeOf(a),
         sourceEvent = a.SourceEventJson == null ? null : System.Text.Json.JsonSerializer.Deserialize<LocalEvent>(a.SourceEventJson, System.Text.Json.JsonSerializerOptions.Web),
         trackingUrl = studio.TrackingUrl(a)
     };

@@ -157,10 +157,14 @@ public class CampaignsController(
 
         var scope = await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, HttpContext.RequestAborted);
         if (scope == null || (!scope.IsOrgWide && request.PropertyId == null)) return Forbid();
+        // The web app sends what the host typed as plain text: as HTML its line breaks would collapse into one paragraph in the mail client.
+        var body = string.Equals(request.BodyFormat, "text", StringComparison.OrdinalIgnoreCase)
+            ? Casazen.Infrastructure.Marketing.MarketingEmailHtml.Paragraphs(request.Body)
+            : request.Body;
         var campaign = request.PropertyId is { } propertyId
             ? await HttpContext.RequestServices.GetRequiredService<MarketingStudio>().CreatePropertyDraftAsync(scope, propertyId,
-                request.SegmentId, request.Subject, request.Body, request.IsAiGenerated, HttpContext.RequestAborted)
-            : await campaignService.CreateDraftAsync(orgId.Value, request.SegmentId, request.Subject, request.Body, request.IsAiGenerated,
+                request.SegmentId, request.Subject, body, request.IsAiGenerated, HttpContext.RequestAborted)
+            : await campaignService.CreateDraftAsync(orgId.Value, request.SegmentId, request.Subject, body, request.IsAiGenerated,
                 HttpContext.RequestAborted);
 
         return Ok(MapToCampaignDto(campaign));
@@ -324,6 +328,8 @@ public record CreateCampaignRequest
     public required string Subject { get; init; }
     public required string Body { get; init; }
     public bool IsAiGenerated { get; init; }
+    // "text" = a body typed in a plain text box, whose line breaks must survive in the e-mail; anything else is HTML.
+    public string? BodyFormat { get; init; }
 }
 
 public record CampaignDto

@@ -65,6 +65,8 @@ public static class DemoShowcaseCatalog
         public const string CampaignDraft = "campaign-draft";
         public const string CampaignApproved = "campaign-approved";
         public const string CampaignSent = "campaign-sent";
+        public const string MarketingStudioEmail = "marketing-studio-email";
+        public const string MarketingStudioSocial = "marketing-studio-social";
         public const string AgencyPropertiesCrossRegion = "agency-properties-cross-region";
         public const string OwnerShares = "owner-shares";
         public const string OwnerMandate = "owner-mandate";
@@ -393,6 +395,8 @@ public static class DemoShowcaseCatalog
         Scenario.CampaignDraft,
         Scenario.CampaignApproved,
         Scenario.CampaignSent,
+        Scenario.MarketingStudioEmail,
+        Scenario.MarketingStudioSocial,
         Scenario.AgencyPropertiesCrossRegion,
         Scenario.OwnerShares,
         Scenario.OwnerMandate,
@@ -724,6 +728,28 @@ public static class DemoShowcaseCatalog
         new("inviata", "ospiti-fedeli", "Grazie TEST - Fine estate",
             "<p>Grazie per averci scelto quest'estate! <strong>QUESTA È UNA EMAIL DI TEST</strong>.</p>",
             true, CampaignStatus.Sent, -10, -7, -7, 42, 3, Scenario.CampaignSent),
+    ];
+
+    // Content of the studio: one e-mail written by the AI and reworked by a prompt and by hand, and one post scheduled on the host's page. No
+    // photo, because the demo houses have none that a network could fetch.
+    public static IReadOnlyList<DemoMarketingAssetTemplate> MarketingStudioAssets { get; } =
+    [
+        new("email-autunno", "villa-lago", "ospiti-fedeli", "email", "Autunno sul lago TEST",
+            new Marketing.MarketingCreative(
+                Headline: "Il lago ti aspetta, anche in autunno",
+                Preheader: "Un weekend lento con il 10% riservato a chi è già stato da noi (TEST)",
+                Body: "Ciao,\n\nle giornate si accorciano e il lago diventa silenzioso: è il momento giusto per tornare.\n\nQUESTA È UNA EMAIL DI TEST.",
+                CallToAction: "Scegli le date"),
+            [new("ai", "Invito per l'autunno a chi è già stato da noi"), new("ai-refine", "Più calda e più breve"), new("manual", null)],
+            null, Scenario.MarketingStudioEmail),
+        new("post-vendemmia", "villa-lago", "ospiti-fedeli", "facebook", "Post vendemmia TEST",
+            new Marketing.MarketingCreative(
+                Headline: "Settembre sul lago",
+                Body: "Cene in terrazza, acqua ancora tiepida e meno folla. POST DI TEST, non pubblicato.",
+                CallToAction: "Scrivici per le date",
+                Hashtags: ["lago", "autunno", "casazendemo"]),
+            [new("ai", "Post per la fine dell'estate")],
+            SocialPostStatus.Scheduled, Scenario.MarketingStudioSocial),
     ];
 
     public static IReadOnlyList<DemoPropertyTemplate> Properties { get; } =
@@ -2748,6 +2774,20 @@ public sealed record DemoCampaignTemplate(
     int SentCount,
     int ErrorCount,
     string Scenario);
+
+// A scheduled post of the demo never leaves: the demo has no linked social account.
+public sealed record DemoMarketingAssetTemplate(
+    string Key,
+    string PropertyKey,
+    string SegmentKey,
+    string Channel,
+    string Subject,
+    Marketing.MarketingCreative Content,
+    IReadOnlyList<DemoMarketingRevisionTemplate> History,
+    SocialPostStatus? Post,
+    string Scenario);
+
+public sealed record DemoMarketingRevisionTemplate(string Source, string? Instruction);
 
 public sealed record DemoAgencyInvoiceTemplate(
     string Key,

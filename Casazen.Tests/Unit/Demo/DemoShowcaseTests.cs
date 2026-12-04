@@ -131,6 +131,26 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void MarketingStudioAssets_AreValidForTheirChannelAndObviouslyTest()
+    {
+        Assert.NotEmpty(DemoShowcaseCatalog.MarketingStudioAssets);
+        Assert.Contains(DemoShowcaseCatalog.MarketingStudioAssets, a => Casazen.Core.Marketing.MarketingChannels.IsEmail(a.Channel));
+        Assert.Contains(DemoShowcaseCatalog.MarketingStudioAssets, a => Casazen.Core.Marketing.MarketingChannels.IsSocial(a.Channel) && a.Post is not null);
+        Assert.All(DemoShowcaseCatalog.MarketingStudioAssets, asset =>
+        {
+            Assert.Contains(DemoShowcaseCatalog.Properties, p => p.Key == asset.PropertyKey);
+            Assert.Contains(DemoShowcaseCatalog.GuestSegments, s => s.Key == asset.SegmentKey);
+            Assert.Contains("TEST", asset.Subject, StringComparison.Ordinal);
+            Assert.Contains("TEST", asset.Content.Body, StringComparison.Ordinal);
+            Assert.Empty(asset.Content.Media);
+            Assert.NotEmpty(asset.History);
+            Assert.Equal("ai", asset.History[0].Source);
+            Assert.Null(Casazen.Core.Marketing.MarketingChannelRules.Validate(asset.Channel, asset.Subject,
+                Casazen.Core.Marketing.MarketingChannelRules.Normalize(asset.Content), _ => false));
+        });
+    }
+
+    [Fact]
     public void Catalog_CoversEveryScenario_WithUniqueKeys()
     {
         var keys = DemoShowcaseCatalog.Properties.Select(p => p.Key).ToList();
@@ -143,6 +163,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.PropertyOwnerships.Select(o => o.Scenario))
             .Concat(DemoShowcaseCatalog.GuestSegments.Select(s => s.Scenario))
             .Concat(DemoShowcaseCatalog.Campaigns.Select(c => c.Scenario))
+            .Concat(DemoShowcaseCatalog.MarketingStudioAssets.Select(a => a.Scenario))
             .Concat(DemoShowcaseCatalog.AgencyInvoices.Select(inv => inv.Scenario))
             .Concat(DemoShowcaseCatalog.StaffMembers.Select(staff => staff.Scenario))
             .Concat(DemoShowcaseCatalog.Suppliers.Select(sup => sup.Scenario))

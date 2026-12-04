@@ -61,6 +61,7 @@ public class EncryptedColumnsTests
                 "LeaseContract.OpenapiRegistrationData:Casazen.LeaseContract.OpenapiRegistration",
                 "LeaseContract.TransitoryDocumentation:Casazen.LeaseContract.TransitoryNeed",
                 "LeaseContract.TransitoryNeed:Casazen.LeaseContract.TransitoryNeed",
+                "MarketingSocialConnection.ProfileKey:Casazen.Marketing.SocialProfile",
                 "OctorateConnection.EncryptedAccessToken:Casazen.Octorate.OAuth",
                 "OctorateConnection.EncryptedRefreshToken:Casazen.Octorate.OAuth",
                 "OctoratePreparation.EncryptedAccessToken:Casazen.Octorate.Preparation",
@@ -211,6 +212,21 @@ public class EncryptedColumnsTests
 
         Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(
             () => NewConverter(provider).ConvertFromProvider(otaPayload));
+    }
+
+    [Fact]
+    public void All_EveryEncryptedEntity_HasTheSingleGuidKeyTheStartupStepFindsItsRowsBy()
+    {
+        using var db = NewContext(new EphemeralDataProtectionProvider());
+
+        Assert.All(
+            EncryptedColumns.All.Select(c => c.EntityType).Distinct(),
+            type =>
+            {
+                var key = db.Model.FindEntityType(type)?.FindPrimaryKey()?.Properties;
+                Assert.NotNull(key);
+                Assert.Equal(typeof(Guid), Assert.Single(key).ClrType);
+            });
     }
 
     private static EncryptedStringConverter NewConverter(IDataProtectionProvider provider) =>

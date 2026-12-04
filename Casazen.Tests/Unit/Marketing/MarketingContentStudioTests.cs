@@ -1,0 +1,326 @@
+using System.Text.Json;
+using Casazen.Core.Authorization;
+using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
+using Casazen.Core.Marketing;
+using Casazen.Core.Services;
+using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Marketing;
+using Casazen.Infrastructure.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
+using Moq;
+using Xunit;
+
+namespace Casazen.Tests.Unit.Marketing;
+
+public class MarketingContentStudioTests
+{
+    private const string Photo1 = "https://cdn.example.org/villa/1.jpg";
+    private const string Photo2 = "https://cdn.example.org/villa/2.jpg";
+
+    internal sealed class Flags(params string[] enabled) : IFeatureFlags
+    {
+        public bool IsEnabled(string flag) => enabled.Contains(flag);
+    }
+
+    internal sealed record Seed(AppDbContext Db, Guid OrgId, Property Property, GuestSegment Segment);
+
+    internal static async Task<Seed> SeedAsync()
+    {
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)).Options);
+        var org = new OrgEntity { Name = "Host", Slug = "host-" + Guid.NewGuid().ToString("N")[..6] };
+        var property = new Property { OrgId = org.Id, OwnerId = "host", Name = "Villa Aurora", City = "Lucca", Country = "IT", PhotoUrls = [Photo1, Photo2, "http://insecure.example.org/3.jpg"] };
+        var segment = new GuestSegment { OrgId = org.Id, Name = "Ospiti fedeli", ConditionJson = "{}" };
+        db.AddRange(org, property, segment, new MarketingStudioSettings
+        {
+            OrgId = org.Id,
+            Voice = "Caldo e diretto",
+            PropertyUrlsJson = JsonSerializer.Serialize(new Dictionary<Guid, string> { [property.Id] = "https://villa.example.org" })
+        });
+        await db.SaveChangesAsync();
+        return new Seed(db, org.Id, property, segment);
+    }
+
+    internal static MarketingStudio Studio(AppDbContext db, IAiProvider ai, params string[] flags)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["App:ApiBaseUrl"] = "https://api.example" }).Build();
+        var campaigns = Casazen.Tests.Unit.Services.CampaignServiceTests.NewService(db, Mock.Of<Casazen.Infrastructure.External.IEmailService>(),
+            Casazen.Tests.Unit.Services.CampaignServiceTests.Links());
+        return new MarketingStudio(db, ai, Mock.Of<IWebSearchClient>(), null!, new MarketingAiQuota(db, config, TimeProvider.System), config, campaigns,
+            TimeProvider.System, null!, new Flags(flags));
+    }
+
+    internal static Mock<IAiProvider> Ai(params string[] answers)
+    {
+        var provider = new Mock<IAiProvider>();
+        var queue = new Queue<string>(answers);
+        provider.Setup(s => s.GenerateAsync(It.IsAny<AiRequest>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => new AiGenerationResult(queue.Dequeue(), 1, 1, AiModelTier.Standard, false));
+        return provider;
+    }
+
+    private const string InstagramCopy = """
+        {"subject":"Autunno in villa","headline":"Ottobre tra le colline","body":"Vendemmia, camino acceso e cene lente.","callToAction":"Prenota il tuo weekend",
+         "hashtags":["#Lucca","toscana life","Lucca"],"keywords":"","audience":"","budget":""}
+        """;
+
+    private const string EmailCopy = """
+        {"subject":"Il tuo autunno a Lucca","headline":"Torna a casa, in Toscana","preheader":"Un weekend lento ti aspetta","body":"Ciao!\n\nAbbiamo acceso il camino.",
+         "callToAction":"Scopri le date","hashtags":"","keywords":"","audience":"","budget":""}
+        """;
+
+    [Fact]
+    public void CaptionJoinsTheVisiblePartsAsTheNetworkShowsThem()
+    {
+        var creative = new MarketingCreative(Headline: "Titolo", Body: "Testo", CallToAction: "Prenota", Hashtags: ["Lucca", "Toscana"]);
+        Assert.Equal("Titolo\n\nTesto\n\nPrenota\n\n#Lucca #Toscana", MarketingChannelRules.Caption(creative));
+    }
+
+    [Theory]
+    [InlineData("instagram", 31, 0, "marketing_hashtags_invalid")]
+    [InlineData("instagram", 3, 2300, "marketing_body_too_long")]
+    [InlineData("linkedin", 11, 0, "marketing_hashtags_invalid")]
+    [InlineData("email", 1, 0, "marketing_hashtags_invalid")]
+    [InlineData("facebook", 10, 0, null)]
+    public void ChannelRulesFollowTheLimitsOfEachNetwork(string channel, int hashtags, int extraBody, string? expected)
+    {
+        var creative = MarketingChannelRules.Normalize(new MarketingCreative(
+            Body: "Weekend in villa" + new string('a', extraBody),
+            Hashtags: Enumerable.Range(0, hashtags).Select(i => "tag" + i).ToList()));
+        Assert.Equal(expected, MarketingChannelRules.Validate(channel, "Titolo", creative, _ => true));
+    }
+
+    [Fact]
+    public void ChannelRulesRefuseForeignPhotosAndEmailOnlyFieldsOnSocial()
+    {
+        var foreign = new MarketingCreative(Body: "Testo", MediaUrls: ["https://tracker.example.com/p.gif"]);
+        Assert.Equal("marketing_media_invalid", MarketingChannelRules.Validate("instagram", "Titolo", foreign, url => url == Photo1));
+        Assert.Equal("marketing_email_fields_invalid",
+            MarketingChannelRules.Validate("facebook", "Titolo", new MarketingCreative(Body: "Testo", Preheader: "Solo e-mail"), _ => true));
+        Assert.Equal("marketing_subject_invalid", MarketingChannelRules.Validate("email", "Riga\nspezzata", new MarketingCreative(Body: "Testo"), _ => true));
+        Assert.Equal("toscanalife", MarketingChannelRules.NormalizeHashtag("#toscana life!"));
+    }
+
+    [Fact]
+    public void EmailRendererEncodesTheTextAndDrawsTheButtonOnlyWithALink()
+    {
+        var creative = new MarketingCreative(Headline: "<script>alert(1)</script>", Preheader: "Anteprima", Body: "Riga uno\nRiga due\n\nSecondo",
+            CallToAction: "Prenota", MediaUrls: [Photo1]);
+        var html = MarketingEmailHtml.Render(creative, "Villa & Co", "https://api.example/visit");
+        Assert.DoesNotContain("<script>", html);
+        Assert.Contains("&lt;script&gt;", html);
+        Assert.Contains("Riga uno<br>Riga due", html);
+        Assert.Contains("Villa &amp; Co", html);
+        Assert.Contains($"src=\"{Photo1}\"", html);
+        Assert.Contains("href=\"https://api.example/visit\"", html);
+        Assert.Contains("Anteprima", html);
+        Assert.DoesNotContain(">Prenota</a>", MarketingEmailHtml.Render(creative, "Villa", null));
+    }
+
+    [Fact]
+    public void EmailSanitizerKeepsFormattingAndDropsScriptsHandlersSchemesAndForeignImages()
+    {
+        const string dirty = """
+            <h2 onclick="x()">Ciao</h2><script>alert(1)</script><p style="color:red;position:fixed">Testo <a href="javascript:alert(1)">no</a>
+            <a href="https://villa.example.org">sì</a></p><img src="https://tracker.example.com/p.gif"><img src="https://cdn.example.org/villa/1.jpg">
+            <style>p{background:url(https://tracker.example.com)}</style><form><input name="pwd"></form>
+            """;
+        var clean = MarketingEmailHtml.Sanitize(dirty, url => url == Photo1);
+        Assert.Contains("<h2>Ciao</h2>", clean);
+        Assert.DoesNotContain("script", clean);
+        Assert.DoesNotContain("onclick", clean);
+        Assert.DoesNotContain("javascript:", clean);
+        Assert.DoesNotContain("position", clean);
+        Assert.DoesNotContain("tracker.example.com", clean);
+        Assert.DoesNotContain("pwd", clean);
+        Assert.Contains("style=\"color:", clean);
+        Assert.Contains("href=\"https://villa.example.org\" target=\"_blank\"", clean);
+        Assert.Contains(Photo1, clean);
+    }
+
+    [Fact]
+    public async Task GenerationWithTheStudioWritesARichPostWithThePropertyPhotosAndAFirstVersion()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        AiRequest? sent = null;
+        string? cacheKey = null;
+        var ai = Ai(InstagramCopy, InstagramCopy);
+        ai.Setup(s => s.GenerateAsync(It.IsAny<AiRequest>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback<AiRequest, AiModelTier, string, CancellationToken>((request, _, key, _) => (sent, cacheKey) = (request, key))
+            .ReturnsAsync(new AiGenerationResult(InstagramCopy, 1, 1, AiModelTier.Standard, false));
+        var studio = Studio(seed.Db, ai.Object, FeatureFlags.MarketingContentStudio);
+        var scope = new HostScope(seed.OrgId);
+
+        var asset = await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "instagram", "Vendemmia"), default);
+        var firstKey = cacheKey;
+        await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "instagram", "Vendemmia"), default);
+
+        var creative = MarketingStudio.CreativeOf(asset);
+        Assert.Equal("Ottobre tra le colline", creative.Headline);
+        Assert.Equal(["Lucca", "toscanalife"], creative.Tags);
+        Assert.Equal([Photo1, Photo2], creative.Media);
+        Assert.Equal(MarketingChannelRules.Caption(creative), asset.Body);
+        Assert.Equal(1, asset.Revision);
+        Assert.Equal(MarketingStudio.RevisionSources.Generated, (await seed.Db.MarketingAssetRevisions.SingleAsync(r => r.AssetId == asset.Id)).Source);
+        Assert.DoesNotContain(seed.Segment.Name, sent!.Prompt);
+        Assert.True(sent.Temperature > 0.5);
+        Assert.NotEqual(firstKey, cacheKey);
+    }
+
+    [Fact]
+    public async Task ManualEditsAreCheckedVersionedAndRevokeTheApproval()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var studio = Studio(seed.Db, Ai(InstagramCopy).Object, FeatureFlags.MarketingContentStudio);
+        var scope = new HostScope(seed.OrgId);
+        var asset = await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "instagram", "Vendemmia"), default);
+        asset.ApprovedAt = DateTime.UtcNow;
+        await seed.Db.SaveChangesAsync();
+
+        var edited = new MarketingCreative(Headline: "Nuovo titolo", Body: "Testo mio", Hashtags: ["Lucca"], MediaUrls: [Photo2]);
+        await studio.UpdateContentAsync(scope, asset.Id, new ContentEdit("Titolo interno", edited, BaseRevision: 1), "host", default);
+        Assert.Equal(2, asset.Revision);
+        Assert.Null(asset.ApprovedAt);
+        Assert.Equal("Nuovo titolo\n\nTesto mio\n\n#Lucca", asset.Body);
+
+        var stale = await Assert.ThrowsAsync<DomainConflictException>(() =>
+            studio.UpdateContentAsync(scope, asset.Id, new ContentEdit("Titolo", edited, BaseRevision: 1), "host", default));
+        Assert.Equal("marketing_asset_changed", stale.Code);
+        var foreign = await Assert.ThrowsAsync<DomainRuleException>(() => studio.UpdateContentAsync(scope, asset.Id,
+            new ContentEdit("Titolo", edited with { MediaUrls = ["https://tracker.example.com/p.gif"] }), "host", default));
+        Assert.Equal("marketing_media_invalid", foreign.Code);
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            studio.UpdateContentAsync(new HostScope(Guid.NewGuid()), asset.Id, new ContentEdit("Titolo", edited), "host", default));
+    }
+
+    [Fact]
+    public async Task RefineRewritesWhatIsOnScreenAndRestoreBringsBackAVersion()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        const string refined = """
+            {"subject":"Il tuo autunno a Lucca","headline":"Torna a casa","preheader":"Più breve","body":"Camino acceso.","callToAction":"Scopri le date",
+             "html":"<p>Camino <strong>acceso</strong>.</p><img src=\"https://tracker.example.com/p.gif\"><script>x()</script>"}
+            """;
+        AiRequest? sent = null;
+        var ai = Ai(EmailCopy, refined);
+        var studio = Studio(seed.Db, ai.Object, FeatureFlags.MarketingContentStudio);
+        var scope = new HostScope(seed.OrgId);
+        var asset = await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "email", "Autunno"), default);
+        ai.Invocations.Clear();
+        ai.Setup(s => s.GenerateAsync(It.IsAny<AiRequest>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback<AiRequest, AiModelTier, string, CancellationToken>((request, _, _, _) => sent = request)
+            .ReturnsAsync(new AiGenerationResult(refined, 1, 1, AiModelTier.Standard, false));
+
+        var onScreen = MarketingStudio.CreativeOf(asset) with { Html = "<p>Il mio <em>testo</em></p>" };
+        await studio.RefineAsync(scope, asset.Id, new RefineRequest("Più breve", Content: onScreen, BaseRevision: 1), "host", default);
+
+        using (var prompt = JsonDocument.Parse(sent!.Prompt))
+        {
+            Assert.Equal("<p>Il mio <em>testo</em></p>", prompt.RootElement.GetProperty("current").GetProperty("html").GetString());
+            Assert.Equal("Più breve", prompt.RootElement.GetProperty("instruction").GetString());
+        }
+        var creative = MarketingStudio.CreativeOf(asset);
+        Assert.Equal("<p>Camino <strong>acceso</strong>.</p>", creative.Html);
+        Assert.Equal([Photo1], creative.Media);
+        Assert.Equal(2, asset.Revision);
+        var revisions = await studio.RevisionsAsync(scope, asset.Id, default);
+        Assert.Equal([2, 1], revisions.Select(r => r.Number));
+        Assert.Equal("Più breve", revisions[0].Instruction);
+
+        await studio.RestoreAsync(scope, asset.Id, 1, "host", default);
+        Assert.Equal(3, asset.Revision);
+        Assert.Null(MarketingStudio.CreativeOf(asset).Html);
+        Assert.Equal("Torna a casa, in Toscana", MarketingStudio.CreativeOf(asset).Headline);
+        var missing = await Assert.ThrowsAsync<NotFoundException>(() => studio.RestoreAsync(scope, asset.Id, 9, "host", default));
+        Assert.Equal("marketing_revision_not_found", missing.Code);
+        var empty = await Assert.ThrowsAsync<DomainRuleException>(() => studio.RefineAsync(scope, asset.Id, new RefineRequest("  "), "host", default));
+        Assert.Equal("marketing_instruction_invalid", empty.Code);
+    }
+
+    [Fact]
+    public async Task EmailPreviewIsTheSentEmailAndStoresNothing()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var studio = Studio(seed.Db, Ai(EmailCopy).Object, FeatureFlags.MarketingContentStudio);
+        var scope = new HostScope(seed.OrgId);
+        var asset = await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "email", "Autunno"), default);
+
+        var saved = await studio.EmailPreviewAsync(scope, asset.Id, null, default);
+        Assert.Equal("Il tuo autunno a Lucca", saved.Subject);
+        Assert.Contains("Torna a casa, in Toscana", saved.Html);
+        Assert.Contains($"/api/marketing/visit/{asset.Id:D}", saved.Html);
+        Assert.Contains("utm_campaign", saved.Html);
+
+        var draft = MarketingStudio.CreativeOf(asset) with { Html = "<h2>Bozza</h2><script>x()</script>" };
+        var unsaved = await studio.EmailPreviewAsync(scope, asset.Id, new PreviewRequest("Altro oggetto", draft), default);
+        Assert.Equal("Altro oggetto", unsaved.Subject);
+        Assert.Contains("<h2>Bozza</h2>", unsaved.Html);
+        Assert.DoesNotContain("<script>", unsaved.Html);
+        Assert.Equal(1, (await seed.Db.MarketingAssets.AsNoTracking().SingleAsync(a => a.Id == asset.Id)).Revision);
+    }
+
+    [Fact]
+    public async Task ContentOfACampaignInApprovalCannotChange()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var studio = Studio(seed.Db, Ai(EmailCopy).Object, FeatureFlags.MarketingContentStudio);
+        var scope = new HostScope(seed.OrgId);
+        var asset = await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "email", "Autunno"), default);
+        var campaign = new Campaign { OrgId = seed.OrgId, SegmentId = seed.Segment.Id, Subject = "s", Body = "b", Status = CampaignStatus.PendingApproval };
+        seed.Db.Campaigns.Add(campaign);
+        asset.CampaignId = campaign.Id;
+        await seed.Db.SaveChangesAsync();
+
+        var locked = await Assert.ThrowsAsync<DomainConflictException>(() =>
+            studio.UpdateContentAsync(scope, asset.Id, new ContentEdit("Nuovo", MarketingStudio.CreativeOf(asset)), "host", default));
+        Assert.Equal("marketing_asset_locked", locked.Code);
+    }
+
+    [Fact]
+    public async Task ADraftCampaignFollowsTheEditedEmail()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var studio = Studio(seed.Db, Ai(EmailCopy).Object, FeatureFlags.MarketingContentStudio);
+        var scope = new HostScope(seed.OrgId);
+        var asset = await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "email", "Autunno"), default);
+        var campaignId = await studio.DraftAsync(scope, asset.Id, null, default);
+        var campaign = await seed.Db.Campaigns.SingleAsync(c => c.Id == campaignId);
+        Assert.Contains("Torna a casa, in Toscana", campaign.Body);
+
+        await studio.UpdateContentAsync(scope, asset.Id,
+            new ContentEdit("Oggetto nuovo", MarketingStudio.CreativeOf(asset) with { Headline = "Titolo cambiato" }), "host", default);
+        Assert.Equal("Oggetto nuovo", campaign.Subject);
+        Assert.Contains("Titolo cambiato", campaign.Body);
+    }
+
+    [Theory]
+    [InlineData("  Ciao!\n\nAbbiamo acceso il camino.\n", true)]
+    [InlineData("Ciao! Testo riscritto a mano.", false)]
+    public async Task ADraftKeepsTheVisualLayoutUnlessTheWordsChanged(string sentBody, bool keepsLayout)
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var studio = Studio(seed.Db, Ai(EmailCopy).Object, FeatureFlags.MarketingContentStudio);
+        var scope = new HostScope(seed.OrgId);
+        var asset = await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "email", "Autunno"), default);
+        await studio.UpdateContentAsync(scope, asset.Id,
+            new ContentEdit(asset.Subject, MarketingStudio.CreativeOf(asset) with { Html = "<p><strong>Layout</strong> visivo</p>" }), "host", default);
+
+        var campaignId = await studio.DraftAsync(scope, asset.Id, new StudioEdit(asset.Subject, sentBody), default);
+
+        var campaign = await seed.Db.Campaigns.SingleAsync(c => c.Id == campaignId);
+        Assert.Equal(keepsLayout, campaign.Body.Contains("<strong>Layout</strong>", StringComparison.Ordinal));
+        Assert.Equal(keepsLayout, MarketingStudio.CreativeOf(asset).Html is not null);
+    }
+}

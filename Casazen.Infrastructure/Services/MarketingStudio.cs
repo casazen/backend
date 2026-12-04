@@ -6,6 +6,8 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
+using Casazen.Core.Marketing;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.AspNetCore.WebUtilities;
@@ -24,11 +26,13 @@ public record StudioCopy(string Subject, string Body, string Keywords, string Au
 public record StudioEdit(string Subject, string Body);
 
 public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWebSearchClient web, PublicOrgSiteUrls sites,
-    MarketingAiQuota quota, IConfiguration configuration, ICampaignService campaigns, TimeProvider clock, MarketingOpenEvents openEvents)
+    MarketingAiQuota quota, IConfiguration configuration, ICampaignService campaigns, TimeProvider clock, MarketingOpenEvents openEvents,
+    IFeatureFlags? flags = null)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    public static readonly string[] Channels = ["email", "newsletter", "instagram", "facebook", "linkedin",
-        "google-ads", "meta-ads", "linkedin-ads", "microsoft-ads", "chatgpt-ads"];
+    public static readonly string[] Channels = MarketingChannels.All;
+
+    public bool ContentStudioEnabled => flags?.IsEnabled(FeatureFlags.MarketingContentStudio) == true;
 
     public IQueryable<MarketingAsset> Assets(HostScope scope)
     {
@@ -139,6 +143,8 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
             ?? throw Invalid("property_not_found");
         if (!await db.GuestSegments.AnyAsync(s => s.OrgId == scope.OrgId && s.Id == brief.SegmentId, ct)) throw Invalid("segment_not_found");
         var settings = await SettingsAsync(scope, ct);
+        if (ContentStudioEnabled && (MarketingChannels.IsEmail(brief.Channel) || MarketingChannels.IsSocial(brief.Channel)))
+            return await GenerateCreativeAsync(scope, brief, property, settings, occurrence, ct);
         var prompt = JsonSerializer.Serialize(new
         {
             brief.Channel,
@@ -191,8 +197,20 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
         var body = edit?.Body ?? asset.Body;
         if (string.IsNullOrWhiteSpace(subject) || subject.Length > 200 || string.IsNullOrWhiteSpace(body) || body.Length > 20000)
             throw Invalid("marketing_brief_invalid");
-        var html = WebUtility.HtmlEncode(body).Replace("\n", "<br>");
-        html = WithPropertyLink(asset, html);
+        string html;
+        if (asset.ContentJson is not null)
+        {
+            var creative = CreativeOf(asset);
+            // The clients trim the text they send back: only a real change of words drops the visual layout.
+            if (edit?.Body is { } edited && edited.Trim() != creative.Body.Trim()) creative = creative with { Body = edited, Html = null };
+            var property = await db.Properties.SingleAsync(p => p.Id == asset.PropertyId && p.OrgId == asset.OrgId, ct);
+            html = EmailBodyOf(asset, creative, property.Name);
+            asset.ContentJson = JsonSerializer.Serialize(creative, Json);
+        }
+        else
+        {
+            html = WithPropertyLink(asset, Marketing.MarketingEmailHtml.Paragraphs(body));
+        }
         var campaign = await campaigns.CreateDraftAsync(scope.OrgId, asset.SegmentId, subject, html, true, ct, asset.PropertyId);
         asset.CampaignId = campaign.Id;
         asset.Subject = subject;

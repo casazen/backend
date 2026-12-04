@@ -9118,6 +9118,31 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="marketing_invalid_basis" xml:space="preserve"><value>Seleziona una base giuridica valida per questi contatti.</value></data>
   <data name="marketing_categories_changed" xml:space="preserve"><value>Le categorie sono cambiate. Ricarica la scheda prima di salvare.</value></data>
   <data name="marketing_ai_unavailable" xml:space="preserve"><value>Il servizio AI non è disponibile. Riprova più tardi.</value></data>
+  <data name="marketing_subject_invalid" xml:space="preserve"><value>L’oggetto o il titolo interno è obbligatorio, su una riga e al massimo di 200 caratteri.</value></data>
+  <data name="marketing_headline_invalid" xml:space="preserve"><value>Il titolo deve stare su una riga e non superare i 160 caratteri.</value></data>
+  <data name="marketing_cta_invalid" xml:space="preserve"><value>Il testo del pulsante deve stare su una riga e non superare i 60 caratteri.</value></data>
+  <data name="marketing_media_invalid" xml:space="preserve"><value>Le foto devono essere quelle pubbliche dell’immobile e non più di quante ne accetta il canale.</value></data>
+  <data name="marketing_preheader_invalid" xml:space="preserve"><value>Il testo di anteprima deve stare su una riga e non superare i 150 caratteri.</value></data>
+  <data name="marketing_hashtags_invalid" xml:space="preserve"><value>Troppi hashtag per questo canale, o hashtag non validi.</value></data>
+  <data name="marketing_body_too_long" xml:space="preserve"><value>Il testo supera la lunghezza che il canale accetta.</value></data>
+  <data name="marketing_body_required" xml:space="preserve"><value>Il testo del contenuto è obbligatorio.</value></data>
+  <data name="marketing_email_fields_invalid" xml:space="preserve"><value>Anteprima e corpo HTML valgono solo per le e-mail.</value></data>
+  <data name="marketing_channel_not_editable" xml:space="preserve"><value>Questo tipo di contenuto non si modifica nello studio.</value></data>
+  <data name="marketing_asset_changed" xml:space="preserve"><value>Il contenuto è stato modificato nel frattempo: ricarica e riprova.</value></data>
+  <data name="marketing_asset_locked" xml:space="preserve"><value>La campagna è già in approvazione o approvata: il contenuto non si modifica più qui.</value></data>
+  <data name="marketing_asset_scheduled" xml:space="preserve"><value>Il contenuto ha una pubblicazione programmata: annullala prima di modificarlo.</value></data>
+  <data name="marketing_instruction_invalid" xml:space="preserve"><value>Scrivi un’istruzione per l’AI, al massimo di 1000 caratteri.</value></data>
+  <data name="marketing_revision_not_found" xml:space="preserve"><value>La versione richiesta non esiste.</value></data>
+  <data name="marketing_social_unavailable" xml:space="preserve"><value>La pubblicazione sui social non è configurata.</value></data>
+  <data name="marketing_social_provider_error" xml:space="preserve"><value>Il servizio di pubblicazione non ha risposto. Riprova tra poco.</value></data>
+  <data name="marketing_social_org_only" xml:space="preserve"><value>Solo chi gestisce tutta l’organizzazione può collegare gli account social.</value></data>
+  <data name="marketing_social_channel_required" xml:space="preserve"><value>Solo i post social si pubblicano sui social.</value></data>
+  <data name="marketing_social_platform_invalid" xml:space="preserve"><value>Scegli Instagram, Facebook o LinkedIn.</value></data>
+  <data name="marketing_social_not_linked" xml:space="preserve"><value>L’account di questo social non è collegato: collegalo prima di pubblicare.</value></data>
+  <data name="marketing_social_media_required" xml:space="preserve"><value>Instagram richiede almeno una foto.</value></data>
+  <data name="marketing_social_not_cancellable" xml:space="preserve"><value>Questa pubblicazione non si può più annullare.</value></data>
+  <data name="marketing_social_disabled" xml:space="preserve"><value>La pubblicazione sui social è stata disattivata.</value></data>
+  <data name="invalid_schedule_time" xml:space="preserve"><value>Scegli una data e un’ora future.</value></data>
   <data name="marketing_ai_invalid" xml:space="preserve"><value>La risposta AI non è utilizzabile. Riprova o modifica la richiesta.</value></data>
   <data name="marketing_ai_quota_exhausted" xml:space="preserve"><value>La quota AI mensile dell’organizzazione è esaurita.</value></data>
   <data name="marketing_asset_not_found" xml:space="preserve"><value>La proposta selezionata non è disponibile.</value></data>

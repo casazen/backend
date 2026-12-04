@@ -173,6 +173,22 @@ public static class FeatureFlags
     public const string MarketingGuestInterestAi = "MarketingGuestInterestAi";
 
     /// <summary>
+    /// The content studio of the marketing module, <b>off by default</b>: content shaped for each channel (e-mail with cover, title, preheader and
+    /// button; Instagram, Facebook and LinkedIn posts with hook, hashtags and photos), rewritten by the AI on the host's instruction or edited by hand,
+    /// every version kept and restorable, and the preview of the e-mail drawn by the same renderer that sends it. It needs <c>CrmMarketing</c>. Off, the
+    /// endpoints of the content answer 404 and the studio writes the plain copy it wrote before.
+    /// </summary>
+    public const string MarketingContentStudio = "MarketingContentStudio";
+
+    /// <summary>
+    /// The publication of the studio's posts on the host's own Instagram, Facebook and LinkedIn accounts through the provider configured in
+    /// <c>Social:Ayrshare</c>, <b>off by default</b>: the provider is an external sub-processor and a paid plan. It needs <c>CrmMarketing</c> and
+    /// <c>MarketingContentStudio</c>. Off, the endpoints of the social accounts and of the posts answer 404, and a post scheduled before is not
+    /// published: its job marks it failed with <c>marketing_social_disabled</c>.
+    /// </summary>
+    public const string MarketingSocialPublishing = "MarketingSocialPublishing";
+
+    /// <summary>
     /// E10/F01/US01/T02 (NF-104..NF-107): the activation of CasaZen with Octorate, <b>off by default</b> until the plan, the flows and the
     /// panel steps are ready to be shown. Off, every endpoint of epic E10 answers 404 before authentication
     /// (<c>api/onboarding/flows/*</c> and the ones the later tasks of E10 add) <b>except</b> <c>GET api/onboarding/status</c>, which stays
@@ -495,6 +511,8 @@ public static class FeatureFlags
         GuestPortalAutoReplies,
         SupplierCoverageAreas,
         MarketingGuestInterestAi,
+        MarketingContentStudio,
+        MarketingSocialPublishing,
         CheckInIdentitySelfHosted,
         CheckInIdentityAutoApproval,
         CheckInIdentityReviewEvidence,
