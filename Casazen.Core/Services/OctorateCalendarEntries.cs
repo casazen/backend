@@ -21,6 +21,9 @@ public sealed record OctorateCalendarProperty(decimal NightlyRate, decimal Weeke
 /// as <c>Octorate:Calendar:CloseNightsWith</c> says; any other night is sent open (<c>stopSells</c> false, or <c>availability</c> 1). A night something
 /// else holds (a booking, a hold, a block of a channel) is not ours to open or to close: the field is left out, so a stay that CasaZen or the channel
 /// manager took is never reopened by a change of a price.</item>
+/// <item><b>First publication.</b> A room CasaZen has just opened on the channel manager holds no unit: with <c>stopSells</c> alone its open nights are
+/// on sale with nothing to sell, and the calendar sync reads them back as closed. The publication of the room therefore also gives each open night its
+/// one unit; later changes leave the units to the channel manager, which takes them off as reservations arrive.</item>
 /// <item><b>Intervals.</b> Adjacent nights with equal values become one interval.</item>
 /// </list>
 /// </remarks>
@@ -37,6 +40,7 @@ public static class OctorateCalendarEntries
     /// <param name="closedNights">The nights a manual block or a mode-change block closes.</param>
     /// <param name="heldNights">The nights something other than those blocks holds (the sale of the night is not written).</param>
     /// <param name="options">The way the channel manager is closed and the value of «no maximum stay».</param>
+    /// <param name="firstPublication">The change is the publication of a room CasaZen opened: its open nights get their unit.</param>
     public static IReadOnlyList<OctorateCalendarUpdate> Build(
         OctorateCalendarProperty property,
         OctorateBookingTarget target,
@@ -46,7 +50,8 @@ public static class OctorateCalendarEntries
         IReadOnlyDictionary<DateOnly, decimal> hostPrices,
         IReadOnlySet<DateOnly> closedNights,
         IReadOnlySet<DateOnly> heldNights,
-        OctorateCalendarOptions options)
+        OctorateCalendarOptions options,
+        bool firstPublication = false)
     {
         ArgumentNullException.ThrowIfNull(property);
         ArgumentNullException.ThrowIfNull(target);
@@ -61,7 +66,7 @@ public static class OctorateCalendarEntries
         var runStart = from;
         for (var night = from; night <= toInclusive; night = night.AddDays(1))
         {
-            var values = ValuesOf(night, property, rules, hostPrices, closedNights, heldNights, options);
+            var values = ValuesOf(night, property, rules, hostPrices, closedNights, heldNights, options, firstPublication);
             if (current is not null && values == current)
                 continue;
 
@@ -85,7 +90,8 @@ public static class OctorateCalendarEntries
         IReadOnlyDictionary<DateOnly, decimal> hostPrices,
         IReadOnlySet<DateOnly> closedNights,
         IReadOnlySet<DateOnly> heldNights,
-        OctorateCalendarOptions options)
+        OctorateCalendarOptions options,
+        bool firstPublication)
     {
         rules.TryGetValue(night, out var rule);
         var price = StayPricing.NightPrice(night, property.NightlyRate, property.WeekendSurchargePercent, hostPrices);
@@ -97,9 +103,15 @@ public static class OctorateCalendarEntries
         if (!held)
         {
             if (options.CloseNightsWith == OctorateCloseNightsWith.Availability)
+            {
                 availability = closed ? 0 : 1;
+            }
             else
+            {
                 stopSells = closed;
+                if (firstPublication && !closed)
+                    availability = 1;
+            }
         }
 
         return new OctorateCalendarValues(

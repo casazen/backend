@@ -64,6 +64,47 @@ public class OctorateReservationReaderTests
     }
 
     [Fact]
+    public void Read_TheZonedTimesOctorateWrites()
+    {
+        using var document = JsonDocument.Parse("""
+            {
+              "id": 130793545, "refer": "QKTEST0001", "status": "CONFIRMED",
+              "checkin": "2026-11-09T23:00:00+00:00[UTC]", "checkout": "2026-11-11T23:00:00+00:00[UTC]",
+              "updateTime": "2026-11-05T10:15:30+00:00[UTC]", "cancelledTime": 1794218400000
+            }
+            """);
+
+        var reservation = OctorateReservationReader.Read(document.RootElement)!;
+
+        Assert.Equal(new DateTime(2026, 11, 5, 10, 15, 30, DateTimeKind.Utc), reservation.UpdatedAt);
+        Assert.Equal(new DateTime(2026, 11, 9, 10, 0, 0, DateTimeKind.Utc), reservation.CancelledAt);
+        var mapper = new BookingStateMapper();
+        Assert.Equal(new DateTime(2026, 11, 10, 0, 0, 0, DateTimeKind.Utc), mapper.ToStayDate(reservation.CheckIn, "Europe/Rome"));
+        Assert.Equal(new DateTime(2026, 11, 12, 0, 0, 0, DateTimeKind.Utc), mapper.ToStayDate(reservation.CheckOut, "Europe/Rome"));
+    }
+
+    [Theory]
+    [InlineData("2026-11-09T23:00:00+00:00[UTC]", "9999-99-99T99:99:99+99:99[UTC]")]
+    [InlineData("1794265200000", "9999999999999")]
+    [InlineData(null, null)]
+    public void ShapeOf_MasksTheDigitsAndKeepsTheFormat(string? text, string? shape)
+    {
+        Assert.Equal(shape, OctorateJson.ShapeOf(text));
+    }
+
+    [Theory]
+    [InlineData("""{ "expireDay": "2027-11-14T23:00:00+00:00[UTC]" }""")]
+    [InlineData("""{ "expireDay": "2027-11-15T00:00:00+01:00[Europe/Rome]" }""")]
+    [InlineData("""{ "expireDay": "2027-11-14T23:00:00Z" }""")]
+    [InlineData("""{ "expireDay": 1826233200000 }""")]
+    public void DateTimeOf_ReadsTheZonedTimesOctorateWrites(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+
+        Assert.Equal(new DateTime(2027, 11, 14, 23, 0, 0, DateTimeKind.Utc), OctorateApiClient.DateTimeOf(document.RootElement, "expireDay"));
+    }
+
+    [Fact]
     public void Read_AListItemHasNoPaymentsAndNoPriceBreakdown_AndWhatIsMissingIsUnknown()
     {
         using var document = JsonDocument.Parse("""{ "id": "7002", "status": "WAITING", "checkin": "2026-12-01", "checkout": "2026-12-04" }""");

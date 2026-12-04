@@ -93,17 +93,33 @@ internal static partial class OctorateJson
         if (value.ValueKind == JsonValueKind.Number)
             return value.TryGetInt64(out var epoch) ? FromUnixTime(epoch) : null;
 
-        var text = TextOf(value);
-        if (text is null)
+        return InstantOf(TextOf(value));
+    }
+
+    /// <summary>
+    /// An instant written as Unix time (seconds or milliseconds) or as an ISO date and time. Octorate writes its times as Java zoned times,
+    /// <c>2027-11-14T23:00:00+00:00[UTC]</c>: the zone in brackets only names the offset already given, and .NET does not read it.
+    /// </summary>
+    internal static DateTime? InstantOf(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
             return null;
 
-        if (text.Length >= 10 && text.All(char.IsAsciiDigit) && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+        var value = text.Trim();
+        if (value.Length >= 10 && value.All(char.IsAsciiDigit) && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number))
             return FromUnixTime(number);
 
-        return DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
+        if (value.EndsWith(']') && value.IndexOf('[') is > 0 and var zone)
+            value = value[..zone];
+
+        return DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
             ? parsed.UtcDateTime
             : null;
     }
+
+    /// <summary>The form of a value with its digits masked (<c>9999-99-99</c>): it tells a format Octorate wrote without telling the value.</summary>
+    internal static string? ShapeOf(string? text) =>
+        text is null ? null : MaskDigits().Replace(text.Length <= 48 ? text : text[..48], "9");
 
     internal static DateOnly? DateOf(string? text)
     {
@@ -131,4 +147,7 @@ internal static partial class OctorateJson
 
     [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}", RegexOptions.CultureInvariant)]
     private static partial Regex DatePrefix();
+
+    [GeneratedRegex(@"\d", RegexOptions.CultureInvariant)]
+    private static partial Regex MaskDigits();
 }

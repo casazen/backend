@@ -103,10 +103,9 @@ public static class OctorateHttp
             {
                 expiresAt = nowUtc.AddSeconds(seconds);
             }
-            else if (StringOf(root, "expireDate") is { } expireDate
-                     && DateTimeOffset.TryParse(expireDate, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
+            else if (OctorateJson.InstantOf(StringOf(root, "expireDate")) is { } expireDate)
             {
-                expiresAt = parsed.UtcDateTime;
+                expiresAt = expireDate;
             }
 
             return new OctorateTokenResponse(access, refresh, expiresAt);
