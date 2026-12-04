@@ -101,6 +101,7 @@ public class ConfigurationFeatureFlagsTests
                 "Auth0HostSync",
                 "SiteEmbed",
                 "TicinoNotificationAlerts",
+                "OwnerCloseDeadlineAlerts",
                 "GuestRegistrationRegimes",
                 "GuestPortal",
                 "GuestPortalSupplierServices",
@@ -113,6 +114,7 @@ public class ConfigurationFeatureFlagsTests
                 "CheckInIdentityAutoApproval",
                 "CheckInIdentityReviewEvidence",
                 "CheckInAiDocumentReview",
+                "AskActions",
             },
             FeatureFlags.All);
     }

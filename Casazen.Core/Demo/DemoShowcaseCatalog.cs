@@ -367,6 +367,12 @@ public static class DemoShowcaseCatalog
         /// flag on. The two flats of Ticino of <see cref="AgencyPropertiesCrossRegion"/> are Italian-model properties with invented ISTAT codes and show none of this.
         /// </summary>
         public const string SwissGuestRegistration = "swiss-guest-registration";
+
+        /// <summary>
+        /// «Chiedi a CasaZen» prepares a section of the house guide of the villa from its own facts (check-in and check-out times, quiet hours, type, area), with flags
+        /// <c>AskActions</c> and <c>GuestPortal</c> on. The showcase seeds no guide: the host sees the draft, approves or rejects it, and only an approval writes the guide.
+        /// </summary>
+        public const string AskGuideDraft = "ask-guide-draft";
     }
 
     public static IReadOnlyList<string> Scenarios { get; } =
@@ -477,6 +483,7 @@ public static class DemoShowcaseCatalog
         Scenario.BookingFourOrigins,
         Scenario.IstatRegionCoverage,
         Scenario.SwissGuestRegistration,
+        Scenario.AskGuideDraft,
     ];
 
     public static IReadOnlyList<DemoHostInviteTemplate> HostInvites { get; } =
@@ -760,7 +767,7 @@ public static class DemoShowcaseCatalog
             NightlyRate: 180m,
             CleaningFee: 40m,
             Cadastral: null,
-            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.BookingManualLight, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage],
+            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.BookingManualLight, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft],
             Profile: new DemoPropertyProfile(
                 AccommodationType.HouseOrVilla, 5, 140, "Villa sul lago con giardino (demo)",
                 new TimeOnly(15, 0), new TimeOnly(10, 0), SmokingPolicy.No, PetsPolicy.OnRequest, PartiesPolicy.No,

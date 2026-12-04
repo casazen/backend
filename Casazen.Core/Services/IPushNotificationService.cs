@@ -313,6 +313,23 @@ public static class PushDeliveryKeys
 
     public static string OwnerLoginFailed(Guid orgId, DateTime changedAtUtc) => $"owner-login:{orgId:N}:failed:{Stamp(changedAtUtc)}";
 
+    public static string OwnerF24Deadline(Guid orgId, int year, int month, OwnerCloseAlertStage stage) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"owner-f24:{orgId:N}:{year:D4}-{month:D2}:{StageName(stage)}");
+
+    public static string OwnerCuDeadline(Guid orgId, int year, OwnerCloseAlertStage stage) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"owner-cu:{orgId:N}:{year:D4}:{StageName(stage)}");
+
+    public static string OwnerCloseReminder(Guid orgId, int year, int month) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"owner-close:{orgId:N}:{year:D4}-{month:D2}:open");
+
+    private static string StageName(OwnerCloseAlertStage stage) => stage switch
+    {
+        OwnerCloseAlertStage.Soon => "soon",
+        OwnerCloseAlertStage.LastDays => "last",
+        OwnerCloseAlertStage.Overdue => "overdue",
+        _ => throw new ArgumentOutOfRangeException(nameof(stage)),
+    };
+
     private static string Stamp(DateTime utc) => utc.ToString("yyyyMMddHHmmssfff", System.Globalization.CultureInfo.InvariantCulture);
 }
 
@@ -462,6 +479,26 @@ public static class PushTypes
     /// the property and the day: never a guest, a value, a document or the person who did it.
     /// </summary>
     public const string TicinoNotificationDeclared = "ticino-notification-declared";
+
+    /// <summary>
+    /// The F24 of the withholding of the owners of the previous month is due on the 16th (<see cref="OwnerCloseDeadlines"/>): ten days and three days before, unless it is paid or filed. Written
+    /// to the bell of the administrators of the org (<see cref="PushAudienceKind.OrgAdmins"/>) only while <c>OwnerCloseDeadlineAlerts</c> is on; <c>entityId</c> is the org. The month is the one
+    /// before the month of the entry, which the client opens on the tax step of «Chiusura mensile». No push on a phone, no amount, no owner.
+    /// </summary>
+    public const string OwnerF24Deadline = "owner-f24-deadline";
+
+    public const string OwnerF24Overdue = "owner-f24-overdue";
+
+    /// <summary>
+    /// The Certificazione Unica of the withholding of the previous year is due on 16 March: the same stages, audience and channels as <see cref="OwnerF24Deadline"/>, only in March; the year is the one
+    /// before the year of the entry.
+    /// </summary>
+    public const string OwnerCuDeadline = "owner-cu-deadline";
+
+    public const string OwnerCuOverdue = "owner-cu-overdue";
+
+    /// <summary>Owners of the previous month are still open from the 10th: once per org and month, the same audience and channels as <see cref="OwnerF24Deadline"/>.</summary>
+    public const string OwnerCloseReminder = "owner-close-reminder";
 
     public static bool IsTicinoNotification(string? type) => type is TicinoNotificationDue or TicinoNotificationOverdue or TicinoNotificationDeclared;
 

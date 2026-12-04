@@ -14,12 +14,25 @@ namespace Casazen.Infrastructure.Services;
 public sealed record PropertyActivationServicesView(
     string[]? RequiredPortals, string[] PendingPortals, bool ComplianceAvailable, bool ComplianceApplies, string? PreparationStatus,
     string? PreparationReason, DateTime? LastCheckedAt, string AssociationStatus, bool ManagedByStaff, DateTime? AccommodationVerifiedAt,
-    string? VerifiedLicenseTier, int? VerifiedRoomsLimit, DateOnly? VerifiedLicenseExpiry, int? InventoryRoomCount, string? LicenseBlockReason);
+    string? VerifiedLicenseTier, int? VerifiedRoomsLimit, DateOnly? VerifiedLicenseExpiry, int? InventoryRoomCount, string? LicenseBlockReason,
+    OctorateSyncView? Sync = null);
 
 public sealed record PropertyConnectionState(
     Guid PropertyId, string AssociationStatus, string? PreparationStatus, string? PreparationReason, DateTime? LastCheckedAt,
     DateTime? AccommodationVerifiedAt, string? VerifiedLicenseTier, int? VerifiedRoomsLimit, DateOnly? VerifiedLicenseExpiry,
-    int? InventoryRoomCount, string? LicenseBlockReason);
+    int? InventoryRoomCount, string? LicenseBlockReason, bool Synced = false);
+
+public sealed record OctorateSyncStep(string Key, string State);
+
+// Ready means CasaZen and Octorate are in sync. Portals, messages and police and ISTAT sending stay the host's choice and never hold it back.
+public sealed record OctorateSyncView(bool Ready, IReadOnlyList<OctorateSyncStep> Steps, string? Messages);
+
+public static class OctorateSyncStates
+{
+    public const string Done = "done";
+    public const string Pending = "pending";
+    public const string Failed = "failed";
+}
 
 public sealed class PropertyActivationServices(AppDbContext db, IOnboardingAssistService assist, IHostEnvironment host, OctorateMasterBoundary masterBoundary)
 {
@@ -77,12 +90,13 @@ public sealed class PropertyActivationServices(AppDbContext db, IOnboardingAssis
         }
         var connection = (await ConnectionStatesAsync(property.OrgId,
             db.Properties.AsNoTracking().Where(p => p.OrgId == property.OrgId && p.Id == property.Id), ct)).Single();
+        var sync = (await SyncAsync(property.OrgId, [property.Id], ct)).GetValueOrDefault(property.Id);
         var managedByStaff = await masterBoundary.IsManagedAsync(property.OrgId, ct)
             || await masterBoundary.IsAwaitingAssignmentAsync(property.OrgId, ct);
         return new PropertyActivationServicesView(required, pending, property.IsActive && property.PublishedOnSite && required is not null && pending.Length == 0,
             property.Country == "IT", connection.PreparationStatus, connection.PreparationReason,
             connection.LastCheckedAt, connection.AssociationStatus, managedByStaff, connection.AccommodationVerifiedAt, connection.VerifiedLicenseTier,
-            connection.VerifiedRoomsLimit, connection.VerifiedLicenseExpiry, connection.InventoryRoomCount, connection.LicenseBlockReason);
+            connection.VerifiedRoomsLimit, connection.VerifiedLicenseExpiry, connection.InventoryRoomCount, connection.LicenseBlockReason, sync);
     }
 
     private async Task<List<PropertyConnectionState>> ConnectionStatesAsync(Guid orgId, IQueryable<Property> visible, CancellationToken ct)
@@ -109,12 +123,73 @@ public sealed class PropertyActivationServices(AppDbContext db, IOnboardingAssis
                 preparation.VerifiedLicenseExpiry,
                 preparation.InventoryRoomCount,
             }).ToListAsync(ct);
+        var sync = await SyncAsync(orgId, rows.Select(row => row.Id).ToArray(), ct);
         return rows.Select(row => new PropertyConnectionState(row.Id, row.Association, row.Status?.ToString(),
             row.Status is { } status ? OctoratePreparationService.HostReason(status, row.ErrorCode, row.LastFailedOperation) : null, row.LastCheckedAt,
             row.AccommodationVerifiedAt, row.VerifiedLicenseTier, row.VerifiedRoomsLimit, row.VerifiedLicenseExpiry, row.InventoryRoomCount,
             OctoratePreparationService.ObservedLicenseBlock(row.ErrorCode, row.AccommodationVerifiedAt, row.VerifiedLicenseTier,
-                row.VerifiedLicenseExpiry))).ToList();
+                row.VerifiedLicenseExpiry), sync.GetValueOrDefault(row.Id)?.Ready == true)).ToList();
     }
+
+    private async Task<Dictionary<Guid, OctorateSyncView>> SyncAsync(Guid orgId, Guid[] propertyIds, CancellationToken ct)
+    {
+        var environment = OctorateEnvironments.Of(host);
+        var links = (await ConfirmedListings(orgId)
+                .Where(m => m.PropertyId != null && propertyIds.Contains(m.PropertyId.Value))
+                .Select(m => new { PropertyId = m.PropertyId!.Value, m.OctorateProductId, m.BookingsImportedThrough })
+                .ToListAsync(ct))
+            .GroupBy(m => m.PropertyId).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single());
+        var preparations = (await db.OctoratePreparations.AsNoTracking()
+                .Where(row => row.OrgId == orgId && row.Environment == environment && propertyIds.Contains(row.PropertyId))
+                .Select(row => new { row.Id, row.PropertyId, row.Status })
+                .ToListAsync(ct))
+            .GroupBy(row => row.PropertyId).ToDictionary(g => g.Key, g => g.First());
+        var publicationIds = preparations.Values.Select(row => OctorateLinkActivation.PublicationIdOf(row.Id)).ToArray();
+        var publications = await db.CalendarChangeProcesses.AsNoTracking()
+            .Where(process => process.OrgId == orgId && publicationIds.Contains(process.Id))
+            .ToDictionaryAsync(process => process.Id, process => process.State, ct);
+        var messages = (await db.OtaMessageSyncStates.AsNoTracking()
+                .Where(s => s.OrgId == orgId && s.PropertyId != null && propertyIds.Contains(s.PropertyId.Value))
+                .Select(s => new { PropertyId = s.PropertyId!.Value, s.LastError, s.InitialImportCompletedAt, s.LastRecentPassAt, s.UpdatedAt })
+                .ToListAsync(ct))
+            .GroupBy(s => s.PropertyId).ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.UpdatedAt).First());
+
+        var views = new Dictionary<Guid, OctorateSyncView>();
+        foreach (var propertyId in propertyIds)
+        {
+            var link = links.GetValueOrDefault(propertyId);
+            var preparation = preparations.GetValueOrDefault(propertyId);
+            if (link is null && preparation is null)
+                continue;
+
+            var steps = new List<OctorateSyncStep>
+            {
+                new("structure", link is not null ? OctorateSyncStates.Done : OctorateSyncStates.Pending),
+                new("room", string.IsNullOrEmpty(link?.OctorateProductId) ? OctorateSyncStates.Pending : OctorateSyncStates.Done),
+            };
+            // A house linked to the owner's own Octorate account keeps its calendar there: CasaZen publishes only for the houses it prepared.
+            if (preparation is not null)
+                steps.Add(new("calendar", CalendarStateOf(publications.GetValueOrDefault(OctorateLinkActivation.PublicationIdOf(preparation.Id)))));
+            steps.Add(new("bookings", link?.BookingsImportedThrough is null ? OctorateSyncStates.Pending : OctorateSyncStates.Done));
+
+            var message = messages.GetValueOrDefault(propertyId);
+            var messageState = link is null ? null
+                : message?.LastError == OtaMessageSyncErrorCodes.ChatNotLicensed ? "chatNotLicensed"
+                : message?.LastError is not null ? OctorateSyncStates.Failed
+                : message?.InitialImportCompletedAt is not null || message?.LastRecentPassAt is not null ? "active"
+                : OctorateSyncStates.Pending;
+            views[propertyId] = new OctorateSyncView(steps.All(step => step.State == OctorateSyncStates.Done), steps, messageState);
+        }
+        return views;
+    }
+
+    // Octorate accepting the bulk write is the end of the publication: its process API states no status of success (OctorateCalendarOptions).
+    private static string CalendarStateOf(CalendarChangeState? state) => state switch
+    {
+        CalendarChangeState.Sent or CalendarChangeState.Confirmed => OctorateSyncStates.Done,
+        CalendarChangeState.Failed or CalendarChangeState.PartiallySent => OctorateSyncStates.Failed,
+        _ => OctorateSyncStates.Pending,
+    };
 
     internal async Task RequireLinkedAsync(Guid orgId, Guid[] properties, CancellationToken ct)
     {

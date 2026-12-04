@@ -715,6 +715,19 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void AskGuideDraft_TheDemoHouseIsAShortRentWithTheTimesTheArrivalDraftIsBuiltOn()
+    {
+        var house = Assert.Single(
+            DemoShowcaseCatalog.Properties,
+            p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.AskGuideDraft));
+
+        Assert.Contains(DemoShowcaseCatalog.Scenario.AskGuideDraft, DemoShowcaseCatalog.Scenarios);
+        Assert.Equal(RentalMode.Short, house.Mode);
+        Assert.NotNull(house.Profile?.CheckInFrom);
+        Assert.NotNull(house.Profile?.CheckOutBy);
+    }
+
+    [Fact]
     public void PropertyRoomsAndDiscounts_TheDemoHouseHasValidRoomsMatchingItsCounters_AndAWeekAndAMonthDiscount()
     {
         var house = Assert.Single(
