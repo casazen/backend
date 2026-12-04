@@ -9,6 +9,9 @@ using Casazen.Core.SiteProfile;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Octorate;
 using Casazen.Infrastructure.Services;
+using Hangfire;
+using Hangfire.Common;
+using Hangfire.States;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -497,7 +500,8 @@ public sealed class PropertyImportActivationTests
         var ct = CancellationToken.None;
         var api = new Mock<IOctorateApiClient>(MockBehavior.Strict);
         var scope = new OctorateOrgScope(NullTenantContext.Instance);
-        var service = PreparationService(db, api, scope);
+        var jobs = new Mock<IBackgroundJobClient>();
+        var service = PreparationService(db, api, scope, jobs: jobs.Object);
         api.Setup(c => c.GetPlatformConfigurationAsync(ct)).ReturnsAsync(new OctorateConfiguration("SANDBOX", null, null, null));
         api.Setup(c => c.GetPropertyAsync("20318", ct)).ReturnsAsync(new OctorateProperty { Id = "20318" });
         api.Setup(c => c.GetAccommodationLicenseAsync("20318", ct))
@@ -523,6 +527,49 @@ public sealed class PropertyImportActivationTests
             (mapping.PropertyId, mapping.OctorateAccommodationId, mapping.OctorateProductId, mapping.Status));
         Assert.True(Assert.Single(await db.OctorateConnections.ToListAsync(ct)).UsesMasterAccount);
         api.Verify(c => c.CreateRoomAsync(It.IsAny<string>(), It.IsAny<OctorateRoomCreate>(), ct), roomAlreadyCreated ? Times.Never() : Times.Once());
+        jobs.Verify(j => j.Create(It.Is<Job>(job => job.Type == typeof(OctorateLinkActivation) && Equals(job.Args[0], row.Id)), It.IsAny<IState>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task VerifyPending_QueuesTheActivationOfEveryReadyLinkWhoseCalendarWasNeverPublished()
+    {
+        await using var db = Database();
+        var orgId = Guid.NewGuid();
+        var connection = new OctorateConnection
+        {
+            OrgId = orgId, Environment = OctorateEnvironment.Test, UsesMasterAccount = true, Status = OctorateConnectionStatus.Connected,
+        };
+        db.Add(connection);
+        OctoratePreparation AddReady(string accommodation, string? room)
+        {
+            var property = AddProperty(db, orgId);
+            var row = new OctoratePreparation
+            {
+                BatchId = Guid.NewGuid(), OrgId = orgId, PropertyId = property.Id, Environment = OctorateEnvironment.Test,
+                Status = OctoratePreparationStatus.Ready, AccommodationId = accommodation,
+            };
+            db.Add(row);
+            if (room is not null)
+                db.Add(new OctorateListingMapping
+                {
+                    OrgId = orgId, ConnectionId = connection.Id, PropertyId = property.Id, OctorateAccommodationId = accommodation,
+                    OctorateProductId = room, Status = OctorateMappingStatus.Confirmed,
+                });
+            return row;
+        }
+        var unpublished = AddReady("20318", "970168");
+        var published = AddReady("363408", "970344");
+        AddReady("432090", null);
+        db.Add(new CalendarChangeProcess { Id = OctorateLinkActivation.PublicationIdOf(published.Id), OrgId = orgId });
+        await db.SaveChangesAsync();
+        var jobs = new Mock<IBackgroundJobClient>();
+
+        await PreparationService(db, new Mock<IOctorateApiClient>(MockBehavior.Strict), jobs: jobs.Object).VerifyPendingAsync(CancellationToken.None);
+
+        var queued = jobs.Invocations.Select(call => (Job)call.Arguments[0]).ToList();
+        Assert.All(queued, job => Assert.Equal(typeof(OctorateLinkActivation), job.Type));
+        Assert.Equal([unpublished.Id], queued.Select(job => (Guid)job.Args[0]));
     }
 
     [Theory]
@@ -1011,13 +1058,14 @@ public sealed class PropertyImportActivationTests
     }
 
     private static OctoratePreparationService PreparationService(AppDbContext db, Mock<IOctorateApiClient> api,
-        IOctorateOrgScope? scope = null, Guid? master = null, TimeProvider? clock = null)
+        IOctorateOrgScope? scope = null, Guid? master = null, TimeProvider? clock = null, IBackgroundJobClient? jobs = null)
     {
         api.Setup(x => x.GetConfigurationAsync(CancellationToken.None)).ReturnsAsync(new OctorateConfiguration("SANDBOX", null, null, null));
         var host = new Mock<IHostEnvironment>();
         host.SetupGet(h => h.EnvironmentName).Returns("Staging");
         return new OctoratePreparationService(db, api.Object, scope ?? Mock.Of<IOctorateOrgScope>(), null!,
-            Options.Create(new OctorateOptions { MasterOrganizationId = master ?? Guid.NewGuid(), BillingNetworkName = "network" }), host.Object, clock ?? TimeProvider.System);
+            Options.Create(new OctorateOptions { MasterOrganizationId = master ?? Guid.NewGuid(), BillingNetworkName = "network" }), host.Object, clock ?? TimeProvider.System,
+            jobs: jobs);
     }
 
     private static AppDbContext Database() => new(new DbContextOptionsBuilder<AppDbContext>()

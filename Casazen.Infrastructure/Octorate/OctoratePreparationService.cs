@@ -293,6 +293,29 @@ public sealed partial class OctoratePreparationService(
 
         foreach (var batch in due.GroupBy(row => row.BatchId))
             await RunBatchAsync(batch.Key, null, batch.Select(row => row.Id).ToArray(), ct, cutoff);
+        await QueueMissingActivationsAsync(ct);
+    }
+
+    // A preparation that became ready before its activation ran (or whose job was lost) is activated on a later pass: the activation is idempotent.
+    private async Task QueueMissingActivationsAsync(CancellationToken ct)
+    {
+        if (jobs is null)
+            return;
+
+        var ready = await Rows.AsNoTracking()
+            .Where(row => row.Status == OctoratePreparationStatus.Ready && row.AccommodationId != null
+                && ConfirmedMappings.Any(m => m.OrgId == row.OrgId && m.PropertyId == row.PropertyId
+                    && m.OctorateAccommodationId == row.AccommodationId && m.OctorateProductId != null))
+            .OrderBy(row => row.UpdatedAt).Take(100).Select(row => row.Id).ToListAsync(ct);
+        if (ready.Count == 0)
+            return;
+
+        var publications = ready.ToDictionary(OctorateLinkActivation.PublicationIdOf);
+        var publicationIds = publications.Keys.ToArray();
+        var published = await db.CalendarChangeProcesses.IgnoreQueryFilters([Tenant]).AsNoTracking()
+            .Where(process => publicationIds.Contains(process.Id)).Select(process => process.Id).ToListAsync(ct);
+        foreach (var preparationId in publications.Where(p => !published.Contains(p.Key)).Select(p => p.Value))
+            jobs.Enqueue<OctorateLinkActivation>(activation => activation.RunAsync(preparationId, CancellationToken.None));
     }
 
     private IQueryable<OctoratePreparation> AwaitingVerification(DateTime cutoff) =>
