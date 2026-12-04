@@ -64,6 +64,9 @@ internal static class SearchKeyModel
     public static string SupplierProfileKeySql { get; } =
         FoldSql("\"LegalName\"");
 
+    public static string FiscalDocumentKeySql { get; } =
+        FoldSql("coalesce(\"Number\", '')");
+
     public static IReadOnlyList<(Type Entity, string Table, string KeySql, string IndexName)> Keys { get; } =
     [
         (typeof(Property), "Properties", PropertyKeySql, "IX_Properties_SearchKey_Fts"),
@@ -71,6 +74,7 @@ internal static class SearchKeyModel
         (typeof(Party), "Parties", PartyKeySql, "IX_Parties_SearchKey_Fts"),
         (typeof(ServiceRequest), "ServiceRequests", ServiceRequestKeySql, "IX_ServiceRequests_SearchKey_Fts"),
         (typeof(SupplierProfile), "SupplierProfiles", SupplierProfileKeySql, "IX_SupplierProfiles_SearchKey_Fts"),
+        (typeof(FiscalDocument), "FiscalDocuments", FiscalDocumentKeySql, "IX_FiscalDocuments_SearchKey_Fts"),
     ];
 
     public static void Configure(ModelBuilder modelBuilder)

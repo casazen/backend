@@ -49,7 +49,13 @@ internal sealed record SearchWorld(
     Guid CleanersOrgId,
     Guid PlumbersOrgId,
     Guid SuspendedOrgId,
-    Guid IdleOrgId)
+    Guid IdleOrgId,
+    FiscalDocument InvoiceJose,
+    FiscalDocument InvoiceMaria,
+    FiscalDocument InvoiceAnonymized,
+    FiscalDocument OrgDocument,
+    FiscalDocument DraftJose,
+    FiscalDocument ForeignInvoice)
 {
     public HostScope Collaborator => new(OrgId, GrantedToUserId: CollaboratorId);
 
@@ -60,7 +66,7 @@ internal sealed record SearchWorld(
     public HostScope OtherOrg => new(OtherOrgId);
 
     public Casazen.Core.Search.HostSearchAccess Everything(HostScope? scope = null) =>
-        new(scope ?? OrgWide, true, true, true, true, true);
+        new(scope ?? OrgWide, true, true, true, true, true, FiscalDocuments: true);
 }
 
 internal static class SearchScenario
@@ -189,6 +195,15 @@ internal static class SearchScenario
         db.ServiceRequests.AddRange(cleaning, plumbing, boiler, foreignRequest, suspendedRequest);
         await db.SaveChangesAsync();
 
+        var invoiceJose = Document(stayJose, 12, HostScopeScenario.Day(2026, 10, 12));
+        var invoiceMaria = Document(stayMaria, 13, HostScopeScenario.Day(2026, 10, 14));
+        var invoiceAnonymized = Document(stayAnonymous, 15, HostScopeScenario.Day(2026, 10, 4));
+        var orgDocument = Document(orgId, null, null, 14, HostScopeScenario.Day(2026, 10, 1));
+        var draftJose = Document(stayJose, null, null);
+        var foreignInvoice = Document(stayForeign, 12, HostScopeScenario.Day(2026, 10, 13));
+        db.FiscalDocuments.AddRange(invoiceJose, invoiceMaria, invoiceAnonymized, orgDocument, draftJose, foreignInvoice);
+        await db.SaveChangesAsync();
+
         if (computeKeys)
             await SearchKeysForTests.ComputeAsync(db);
         db.ChangeTracker.Clear();
@@ -200,8 +215,27 @@ internal static class SearchScenario
             stayJose, stayMaria, stayMarioTrullo, stayMarioBella, stayAnonymous, stayForeign,
             leaseVerdi, leaseNeri, leaseForeign,
             cleaning, plumbing, boiler, foreignRequest, suspendedRequest,
-            cleaners.Id, plumbers.Id, suspended.Id, idle.Id);
+            cleaners.Id, plumbers.Id, suspended.Id, idle.Id,
+            invoiceJose, invoiceMaria, invoiceAnonymized, orgDocument, draftJose, foreignInvoice);
     }
+
+    private static FiscalDocument Document(Booking stay, int? sequence, DateTime? issued) =>
+        Document(stay.OrgId, stay.Id, stay.PropertyId, sequence, issued);
+
+    private static FiscalDocument Document(Guid orgId, Guid? bookingId, Guid? propertyId, int? sequence, DateTime? issued) => new()
+    {
+        OrgId = orgId,
+        BookingId = bookingId,
+        PropertyId = propertyId,
+        Kind = FiscalDocumentKind.Invoice,
+        Status = sequence is null ? FiscalDocumentStatus.Draft : FiscalDocumentStatus.Issued,
+        Series = "2026",
+        SequenceNumber = sequence,
+        Number = sequence is { } number ? $"2026/{number}" : null,
+        IssueDate = issued is { } day ? DateOnly.FromDateTime(day) : null,
+        TaxableBase = 300m,
+        Total = 300m,
+    };
 
     private static SupplierProfile Supplier(Guid orgId, string legalName, string categoriesJson, SupplierStatus status, string slug) => new()
     {

@@ -63,6 +63,8 @@ internal static class SearchCases
 
     private static (string, Guid[]) Inbox(params Guid[] ids) => (SearchTypes.SupplierRequest, ids);
 
+    private static (string, Guid[]) Document(params Guid[] ids) => (SearchTypes.FiscalDocument, ids);
+
     public static IReadOnlyList<SearchCase> All { get; } =
     [
         Case("property by the beginning of its name", "tru", SearchCaller.Owner, w => [Property(w.Trullo.Id)]),
@@ -133,6 +135,17 @@ internal static class SearchCases
         Case("account in no team: its guests", "rossi", SearchCaller.AccountInNoTeam, w =>
             [Booking(w.StayMarioAtCasaBella.Id, w.StayMarioAtTrullo.Id, w.StayMaria.Id), Guest(w.MariaRossi.Id, w.MarioRossi.Id), Supplier(w.PlumbersOrgId)]),
         Case("account in no team: a guest with no stay", "carla", SearchCaller.AccountInNoTeam, _ => []),
+
+        Case("fiscal document by its number", "2026/12", SearchCaller.Owner, w => [Document(w.InvoiceJose.Id)]),
+        Case("fiscal document by its number typed with other separators", "2026 - 13", SearchCaller.Owner, w => [Document(w.InvoiceMaria.Id)]),
+        Case("fiscal documents by the series, a draft has no number", "2026", SearchCaller.Owner, w =>
+            [Document(w.InvoiceJose.Id, w.InvoiceMaria.Id, w.InvoiceAnonymized.Id, w.OrgDocument.Id)]),
+        Case("fiscal documents need their access", "2026/12", SearchCaller.ShortRentOnly, _ => []),
+        Case("the other org finds its own fiscal document", "2026/12", SearchCaller.OtherOrg, w => [Document(w.ForeignInvoice.Id)]),
+        Case("the other org does not find the fiscal documents of this org", "2026/13", SearchCaller.OtherOrg, _ => []),
+        Case("collaborator: the fiscal documents of the stays of its property only", "2026", SearchCaller.Collaborator, w =>
+            [Document(w.InvoiceJose.Id, w.InvoiceAnonymized.Id)]),
+        Case("account in no team: no fiscal document without a stay", "2026/14", SearchCaller.AccountInNoTeam, _ => []),
 
         Case("supplier: its inbox by category", "plumbing", SearchCaller.Plumbers, w => [Inbox(w.Plumbing.Id)]),
         Case("supplier: its inbox by the name of the service", "caldaia", SearchCaller.Plumbers, w => [Inbox(w.Boiler.Id)]),

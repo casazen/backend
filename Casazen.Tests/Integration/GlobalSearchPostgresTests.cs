@@ -18,7 +18,7 @@ namespace Casazen.Tests.Integration;
 /// <summary>
 /// UI-13a on a real PostgreSQL database with every migration applied, the part that no in-memory test can prove. The questions of
 /// <see cref="SearchCases"/> are answered with the real full-text index and the real SQL of the scope, with the same ids as on the
-/// in-memory provider; the generated key of each of the five tables is what <see cref="SearchText.Fold"/> says for every row, for
+/// in-memory provider; the generated key of each searchable table is what <see cref="SearchText.Fold"/> says for every row, for
 /// the scenario and for texts that are hard for the folding (the words are written by hand in <see cref="SearchFoldingSamples"/>);
 /// the key cannot be written by hand and follows the row when it is renamed or the guest is erased; the planner uses the
 /// full-text index of each table for the expression of the queries and the index of the beginning of the booking code; and a host
@@ -130,6 +130,10 @@ public class GlobalSearchPostgresTests : IAsyncLifetime
         foreach (var row in await db.SupplierProfiles.AsNoTracking().IgnoreQueryFilters()
                      .Select(s => new { Row = s, Key = EF.Property<string>(s, SearchKeyModel.KeyProperty) }).ToListAsync())
             Compare(failures, rows, "SupplierProfiles", row.Row.OrgId, SearchKeysForTests.SupplierProfileText(row.Row), row.Key);
+
+        foreach (var row in await db.FiscalDocuments.AsNoTracking().IgnoreQueryFilters()
+                     .Select(d => new { Row = d, Key = EF.Property<string>(d, SearchKeyModel.KeyProperty) }).ToListAsync())
+            Compare(failures, rows, "FiscalDocuments", row.Row.Id, SearchKeysForTests.FiscalDocumentText(row.Row), row.Key);
 
         var guestKeys = await db.Guests.AsNoTracking().IgnoreQueryFilters()
             .Where(g => g.OrgId == world.OrgId)
