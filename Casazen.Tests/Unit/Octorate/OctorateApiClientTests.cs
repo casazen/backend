@@ -21,6 +21,18 @@ public class OctorateApiClientTests
     private static readonly Guid OrgA = Guid.Parse("0f5b8f0e-1a7e-4c55-9c38-3b0a2f6c1a01");
     private static readonly Guid OrgB = Guid.Parse("7d2c4e91-58b3-4f0a-a6e2-9c1d0b3e4f02");
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"data":null}""")]
+    [InlineData("""[{"id":"100"},{}]""")]
+    public async Task GetRooms_DoesNotTreatAnUnrecognizedInventoryAsAnEmptyOrCompleteList(string body)
+    {
+        var h = new Harness();
+        h.Handler.Body = body;
+        using (h.Scope.Use(OrgA))
+            await Assert.ThrowsAsync<OctorateServerException>(() => h.Client.GetRoomsAsync("100", CancellationToken.None));
+    }
+
     [Fact]
     public async Task OctorateClient_OrgScope_NeverUsesAnotherOrgsToken_Test()
     {

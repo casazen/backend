@@ -19,10 +19,13 @@ public sealed record PreparationCandidate(Guid OrgId, Guid PropertyId, string Or
 public sealed record PreparationCandidates(IReadOnlyList<PreparationCandidate> Items, bool HasMore);
 public sealed record PreparationRow(Guid Id, Guid BatchId, Guid OrgId, Guid PropertyId, string PropertyName, string? OrganizationName,
     string Status, string? AccommodationId, string? SupplierReference, string? ErrorCode, DateTime UpdatedAt,
-    DateTime? LastCheckedAt, OctoratePreparationOperation? LastFailedOperation, int? LastUpstreamStatusCode, bool CanAuthorizeManagedConsent);
+    DateTime? LastCheckedAt, OctoratePreparationOperation? LastFailedOperation, int? LastUpstreamStatusCode, bool CanAuthorizeManagedConsent,
+    DateTime? AccommodationVerifiedAt, string? VerifiedLicenseTier, int? VerifiedRoomsLimit, DateOnly? VerifiedLicenseExpiry,
+    int? InventoryRoomCount, string? LicenseBlockReason, string? LicenseApiPermission);
 public sealed record PreparationBatch(Guid Id, IReadOnlyList<PreparationRow> Rows);
 public sealed record HostPreparationRow(Guid PropertyId, string PropertyName, OctoratePreparationStatus Status,
-    string? Reason, DateTime? LastCheckedAt, DateTime UpdatedAt);
+    string? Reason, DateTime? LastCheckedAt, DateTime UpdatedAt, DateTime? AccommodationVerifiedAt, string? VerifiedLicenseTier,
+    int? VerifiedRoomsLimit, DateOnly? VerifiedLicenseExpiry, int? InventoryRoomCount, string? LicenseBlockReason);
 
 public sealed partial class OctoratePreparationService(
     AppDbContext db,
@@ -167,7 +170,10 @@ public sealed partial class OctoratePreparationService(
             where row.OrgId == hostScope.OrgId && row.Environment == _environment
             orderby property.Name, property.Id
             select new HostPreparationRow(property.Id, property.Name, row.Status,
-                HostReason(row.Status, row.ErrorCode, row.LastFailedOperation), row.LastCheckedAt, row.UpdatedAt))
+                HostReason(row.Status, row.ErrorCode, row.LastFailedOperation), row.LastCheckedAt, row.UpdatedAt,
+                row.AccommodationVerifiedAt, row.VerifiedLicenseTier, row.VerifiedRoomsLimit, row.VerifiedLicenseExpiry,
+                row.InventoryRoomCount, ObservedLicenseBlock(row.ErrorCode, row.AccommodationVerifiedAt, row.VerifiedLicenseTier,
+                    row.VerifiedRoomsLimit, row.VerifiedLicenseExpiry)))
             .ToListAsync(ct);
     }
 
@@ -215,7 +221,10 @@ public sealed partial class OctoratePreparationService(
             var detail = details.GetValueOrDefault(r.Id);
             return new PreparationRow(r.Id, r.BatchId, r.OrgId, r.PropertyId, detail?.PropertyName ?? string.Empty, detail?.OrganizationName,
                 r.Status.ToString(), r.AccommodationId, r.SupplierReference, r.ErrorCode, r.UpdatedAt,
-                r.LastCheckedAt, r.LastFailedOperation, r.LastUpstreamStatusCode, detail?.CanAuthorize == true);
+                r.LastCheckedAt, r.LastFailedOperation, r.LastUpstreamStatusCode, detail?.CanAuthorize == true,
+                r.AccommodationVerifiedAt, r.VerifiedLicenseTier, r.VerifiedRoomsLimit, r.VerifiedLicenseExpiry, r.InventoryRoomCount,
+                ObservedLicenseBlock(r.ErrorCode, r.AccommodationVerifiedAt, r.VerifiedLicenseTier, r.VerifiedRoomsLimit, r.VerifiedLicenseExpiry),
+                r.LicenseApiPermission);
         }).ToArray();
     }
 
@@ -368,7 +377,7 @@ public sealed partial class OctoratePreparationService(
             }
             catch (OctorateRateLimitException)
             {
-                await UpdateAsync(row, row.Status, RateLimited, CancellationToken.None, preserveOperationFailure: true);
+                await UpdateAsync(row, row.Status, PreserveLicenseBlock(row, RateLimited), CancellationToken.None, preserveOperationFailure: true);
                 throw;
             }
             catch (OctorateException ex)
@@ -376,7 +385,7 @@ public sealed partial class OctoratePreparationService(
                 var status = ex is OctoratePropertyRejectedException
                     ? OctoratePreparationStatus.NeedsReview : row.Status;
                 var code = ex is OctoratePropertyRejectedException ? "octorate_preparation_invalid_data" : ex.Code;
-                await UpdateAsync(row, status, code, CancellationToken.None, preserveOperationFailure: true);
+                await UpdateAsync(row, status, PreserveLicenseBlock(row, code), CancellationToken.None, preserveOperationFailure: true);
             }
         }
     }
@@ -390,7 +399,12 @@ public sealed partial class OctoratePreparationService(
             var settings = Settings();
             checkingConfiguration = true;
             if (rows.Any(HasCreationGrant))
-                OctorateEnvironments.EnsureMatches(ExpectedApiEnvironment, await client.GetPlatformConfigurationAsync(ct));
+            {
+                var configuration = await client.GetPlatformConfigurationAsync(ct);
+                OctorateEnvironments.EnsureMatches(ExpectedApiEnvironment, configuration);
+                foreach (var row in rows)
+                    row.LicenseApiPermission = configuration.LicensePermission;
+            }
             else
             {
                 using var master = scope.Use(settings.MasterId);
@@ -429,6 +443,7 @@ public sealed partial class OctoratePreparationService(
     private async Task VerifyAsync(OctoratePreparation row, Property property, Guid masterId, string billingNetwork, CancellationToken ct)
     {
         var acc = row.AccommodationId!;
+        row.ErrorCode = null;
         var grantUpdatedAt = await ManagedConsentVersionAsync(row.OrgId, ct);
         var usesCreationGrant = !grantUpdatedAt.HasValue && HasCreationGrant(row);
         OctorateRoom[] rooms;
@@ -447,28 +462,34 @@ public sealed partial class OctoratePreparationService(
                 return;
             }
 
+            row.AccommodationVerifiedAt = Now;
+            row.VerifiedLicenseTier = null;
+            row.VerifiedRoomsLimit = null;
+            row.VerifiedLicenseExpiry = null;
+            row.InventoryRoomCount = null;
             var license = await CheckAsync(row, OctoratePreparationOperation.ReadLicense, () => client.GetAccommodationLicenseAsync(acc, ct));
             var tier = license.Tier?.Trim().ToUpperInvariant();
-            var reportedTier = tier switch
+            row.VerifiedLicenseTier = tier switch
             {
-                null or "" => "missing",
+                null or "" => null,
                 "FREE" or "BASIC" or "PRO" or "ENTERPRISE" or "PREMIUM" => tier,
                 _ => "other",
             };
+            row.VerifiedRoomsLimit = license.RoomsLimit;
+            row.VerifiedLicenseExpiry = license.ExpireDay;
             logger?.LogInformation("Octorate preparation {PreparationId} license: {Tier}, room limit {RoomsLimit}, expiry {ExpireDay}",
-                row.Id, reportedTier, license.RoomsLimit, license.ExpireDay);
-            if (string.IsNullOrWhiteSpace(license.Tier))
+                row.Id, row.VerifiedLicenseTier ?? "missing", license.RoomsLimit, license.ExpireDay);
+            var block = LicenseBlock(row.VerifiedLicenseTier, license.RoomsLimit, license.ExpireDay, DateOnly.FromDateTime(row.AccommodationVerifiedAt.Value));
+            if (block is not null)
             {
-                await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, LicenseUnconfirmed, ct);
+                row.Status = OctoratePreparationStatus.WaitingForLicense;
+                row.ErrorCode = block == "UnconfirmedTier" ? LicenseUnconfirmed : LicenseInactive;
+                if (usesCreationGrant)
+                    await ReadInventoryAsync(row, acc, ct);
+                await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, row.ErrorCode, ct);
                 return;
             }
-            if (license.Tier.Equals("FREE", StringComparison.OrdinalIgnoreCase) || license.RoomsLimit is <= 0
-                || license.ExpireDay < DateOnly.FromDateTime(Now))
-            {
-                await UpdateAsync(row, OctoratePreparationStatus.WaitingForLicense, LicenseInactive, ct);
-                return;
-            }
-            rooms = await CheckAsync(row, OctoratePreparationOperation.ReadRooms, () => client.GetRoomsAsync(acc, ct));
+            rooms = await ReadInventoryAsync(row, acc, ct);
             if (rooms.Length == 0 && row.ProductCreationRequestedAt is null && row.ProductSelectionId is null)
             {
                 row.ProductCreationRequestedAt = Now;
@@ -483,7 +504,7 @@ public sealed partial class OctoratePreparationService(
                     Bathrooms = property.Bathrooms,
                 };
                 await CheckAsync(row, OctoratePreparationOperation.CreateRoom, () => client.CreateRoomAsync(acc, room, ct));
-                rooms = await CheckAsync(row, OctoratePreparationOperation.ReadRooms, () => client.GetRoomsAsync(acc, ct));
+                rooms = await ReadInventoryAsync(row, acc, ct);
             }
         }
         if (rooms.Length == 0 && row.ProductCreationRequestedAt > Now.AddHours(-1))
@@ -551,6 +572,33 @@ public sealed partial class OctoratePreparationService(
 
     private static bool HasCreationGrant(OctoratePreparation row) =>
         row.AccommodationId is not null && !string.IsNullOrWhiteSpace(row.EncryptedRefreshToken);
+
+    private async Task<OctorateRoom[]> ReadInventoryAsync(OctoratePreparation row, string accommodationId, CancellationToken ct)
+    {
+        row.InventoryRoomCount = null;
+        var rooms = await CheckAsync(row, OctoratePreparationOperation.ReadRooms, () => client.GetRoomsAsync(accommodationId, ct));
+        row.InventoryRoomCount = rooms.Where(room => room.IsRoom).Select(room => room.Id).Distinct().Count();
+        return rooms;
+    }
+
+    // A denied inventory read still leaves the independently verified license as the blocker.
+    private static string PreserveLicenseBlock(OctoratePreparation row, string failure) =>
+        row.ErrorCode is LicenseInactive or LicenseUnconfirmed ? row.ErrorCode : failure;
+
+    internal static string? ObservedLicenseBlock(string? error, DateTime? verifiedAt, string? tier, int? limit, DateOnly? expiry) =>
+        error is LicenseInactive or LicenseUnconfirmed && verifiedAt.HasValue
+            ? LicenseBlock(tier, limit, expiry, DateOnly.FromDateTime(verifiedAt.Value)) : null;
+
+    private static string? LicenseBlock(string? tier, int? limit, DateOnly? expiry, DateOnly checkDay)
+    {
+        if (tier is null)
+            return "UnconfirmedTier";
+        if (tier == "FREE")
+            return "FreeTier";
+        if (limit is <= 0)
+            return "ZeroRoomLimit";
+        return expiry < checkDay ? "Expired" : null;
+    }
 
     private Task<bool> IsAssignedAsync(string acc, CancellationToken ct) =>
         ConfirmedMappings.AnyAsync(mapping => mapping.OctorateAccommodationId == acc, ct);

@@ -14,6 +14,14 @@ public sealed class OctoratePreparation : ITenantOwned
     public OctoratePreparationStatus Status { get; set; }
     [MaxLength(64)]
     public string? AccommodationId { get; set; }
+    public DateTime? AccommodationVerifiedAt { get; set; }
+    [MaxLength(40)]
+    public string? VerifiedLicenseTier { get; set; }
+    public int? VerifiedRoomsLimit { get; set; }
+    public DateOnly? VerifiedLicenseExpiry { get; set; }
+    public int? InventoryRoomCount { get; set; }
+    [MaxLength(12)]
+    public string? LicenseApiPermission { get; set; }
     public string? EncryptedRefreshToken { get; set; }
     public string? EncryptedAccessToken { get; set; }
     public DateTime? TokenExpiresAt { get; set; }

@@ -13,10 +13,13 @@ namespace Casazen.Infrastructure.Services;
 
 public sealed record PropertyActivationServicesView(
     string[]? RequiredPortals, string[] PendingPortals, bool ComplianceAvailable, bool ComplianceApplies, string? PreparationStatus,
-    string? PreparationReason, DateTime? LastCheckedAt, string AssociationStatus, bool ManagedByStaff);
+    string? PreparationReason, DateTime? LastCheckedAt, string AssociationStatus, bool ManagedByStaff, DateTime? AccommodationVerifiedAt,
+    string? VerifiedLicenseTier, int? VerifiedRoomsLimit, DateOnly? VerifiedLicenseExpiry, int? InventoryRoomCount, string? LicenseBlockReason);
 
 public sealed record PropertyConnectionState(
-    Guid PropertyId, string AssociationStatus, string? PreparationStatus, string? PreparationReason, DateTime? LastCheckedAt);
+    Guid PropertyId, string AssociationStatus, string? PreparationStatus, string? PreparationReason, DateTime? LastCheckedAt,
+    DateTime? AccommodationVerifiedAt, string? VerifiedLicenseTier, int? VerifiedRoomsLimit, DateOnly? VerifiedLicenseExpiry,
+    int? InventoryRoomCount, string? LicenseBlockReason);
 
 public sealed class PropertyActivationServices(AppDbContext db, IOnboardingAssistService assist, IHostEnvironment host, OctorateMasterBoundary masterBoundary)
 {
@@ -78,7 +81,8 @@ public sealed class PropertyActivationServices(AppDbContext db, IOnboardingAssis
             || await masterBoundary.IsAwaitingAssignmentAsync(property.OrgId, ct);
         return new PropertyActivationServicesView(required, pending, property.IsActive && property.PublishedOnSite && required is not null && pending.Length == 0,
             property.Country == "IT", connection.PreparationStatus, connection.PreparationReason,
-            connection.LastCheckedAt, connection.AssociationStatus, managedByStaff);
+            connection.LastCheckedAt, connection.AssociationStatus, managedByStaff, connection.AccommodationVerifiedAt, connection.VerifiedLicenseTier,
+            connection.VerifiedRoomsLimit, connection.VerifiedLicenseExpiry, connection.InventoryRoomCount, connection.LicenseBlockReason);
     }
 
     private async Task<List<PropertyConnectionState>> ConnectionStatesAsync(Guid orgId, IQueryable<Property> visible, CancellationToken ct)
@@ -99,9 +103,17 @@ public sealed class PropertyActivationServices(AppDbContext db, IOnboardingAssis
                 preparation.ErrorCode,
                 preparation.LastFailedOperation,
                 preparation.LastCheckedAt,
+                preparation.AccommodationVerifiedAt,
+                preparation.VerifiedLicenseTier,
+                preparation.VerifiedRoomsLimit,
+                preparation.VerifiedLicenseExpiry,
+                preparation.InventoryRoomCount,
             }).ToListAsync(ct);
         return rows.Select(row => new PropertyConnectionState(row.Id, row.Association, row.Status?.ToString(),
-            row.Status is { } status ? OctoratePreparationService.HostReason(status, row.ErrorCode, row.LastFailedOperation) : null, row.LastCheckedAt)).ToList();
+            row.Status is { } status ? OctoratePreparationService.HostReason(status, row.ErrorCode, row.LastFailedOperation) : null, row.LastCheckedAt,
+            row.AccommodationVerifiedAt, row.VerifiedLicenseTier, row.VerifiedRoomsLimit, row.VerifiedLicenseExpiry, row.InventoryRoomCount,
+            OctoratePreparationService.ObservedLicenseBlock(row.ErrorCode, row.AccommodationVerifiedAt, row.VerifiedLicenseTier,
+                row.VerifiedRoomsLimit, row.VerifiedLicenseExpiry))).ToList();
     }
 
     internal async Task RequireLinkedAsync(Guid orgId, Guid[] properties, CancellationToken ct)

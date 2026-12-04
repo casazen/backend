@@ -7739,6 +7739,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTime?>("AccommodationVerifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("BatchId")
                         .HasColumnType("uuid");
 
@@ -7758,6 +7761,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int?>("InventoryRoomCount")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("LastCheckedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -7766,6 +7772,10 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<int?>("LastUpstreamStatusCode")
                         .HasColumnType("integer");
+
+                    b.Property<string>("LicenseApiPermission")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
 
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
@@ -7792,6 +7802,16 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("VerifiedLicenseExpiry")
+                        .HasColumnType("date");
+
+                    b.Property<string>("VerifiedLicenseTier")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int?>("VerifiedRoomsLimit")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
