@@ -250,6 +250,38 @@ public class CalendarPushProofTests
         Assert.Equal([false, true, true, false], stopSells);
     }
 
+    [Theory]
+    [InlineData(CalendarChangeKind.Publication, 1)]
+    [InlineData(CalendarChangeKind.Block, null)]
+    public async Task Run_ThePublicationOfARoomGivesItsOpenNightsTheirUnit_AndAnyOtherChangeLeavesTheUnitsToTheChannelManager(
+        CalendarChangeKind kind, int? openUnits)
+    {
+        var h = new Push();
+        h.Db.CalendarBlocks.Add(new CalendarBlock
+        {
+            PropertyId = h.PropertyId,
+            OrgId = Push.OrgId,
+            Source = CalendarBlockSource.Manual,
+            StartUtc = Utc(Push.Today.AddDays(1)),
+            EndUtc = Utc(Push.Today.AddDays(2)),
+            ManualReason = CalendarBlockReason.Other,
+        });
+        await h.Db.SaveChangesAsync();
+        var (process, _) = await h.SeedAsync(Push.Today, Push.Today.AddDays(2), kind: kind);
+        var sent = new List<IReadOnlyList<OctorateCalendarUpdate>>();
+        h.Client
+            .Setup(c => c.UpdateCalendarAsync(It.IsAny<IReadOnlyList<OctorateCalendarUpdate>>(), It.IsAny<CancellationToken>()))
+            .Callback<IReadOnlyList<OctorateCalendarUpdate>, CancellationToken>((updates, _) => sent.Add(updates))
+            .ReturnsAsync(new OctorateCalendarUpdateResult(["1"]));
+
+        await h.Service().RunAsync(process.Id);
+
+        var entries = Assert.Single(sent);
+        var nights = Enumerable.Range(0, 3).Select(i => entries.Single(e => e.From <= Push.Today.AddDays(i) && Push.Today.AddDays(i) <= e.To).Values).ToList();
+        Assert.Equal(new bool?[] { false, true, false }, nights.Select(v => v.StopSells));
+        Assert.Equal(new[] { openUnits, null, openUnits }, nights.Select(v => v.Availability));
+    }
+
     /// <summary>
     /// PROOF TEST: money rule. A property imported from the channel manager has no base price (<c>NightlyRate = 0</c>, «0 = none»): a manual block, the removal of the block and a
     /// change of the rules that prices one night never write a price of 0 to the channels. The closed nights are closed (<c>stopSells</c>), the nights of the removal are open, the
@@ -657,14 +689,15 @@ public class CalendarPushProofTests
             DateOnly? from = null,
             DateOnly? to = null,
             CalendarChangeState processState = CalendarChangeState.Queued,
-            CalendarChunkState chunkState = CalendarChunkState.Pending)
+            CalendarChunkState chunkState = CalendarChunkState.Pending,
+            CalendarChangeKind kind = CalendarChangeKind.Block)
         {
             var first = from ?? Today.AddDays(1);
             var last = to ?? Today.AddDays(3);
             var process = new CalendarChangeProcess
             {
                 OrgId = OrgId,
-                Kind = CalendarChangeKind.Block,
+                Kind = kind,
                 State = processState,
                 PropertyCount = 1,
                 DayCount = last.DayNumber - first.DayNumber + 1,

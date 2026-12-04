@@ -92,7 +92,7 @@ public sealed class CalendarPushService(
                         if (run.Stop)
                             break;
 
-                        await SendAsync(orgId, chunk, run, cancellationToken);
+                        await SendAsync(orgId, process.Kind, chunk, run, cancellationToken);
                     }
                 }
             }
@@ -106,7 +106,7 @@ public sealed class CalendarPushService(
         }
     }
 
-    private async Task SendAsync(Guid orgId, CalendarChangeChunk chunk, RunState run, CancellationToken ct)
+    private async Task SendAsync(Guid orgId, CalendarChangeKind kind, CalendarChangeChunk chunk, RunState run, CancellationToken ct)
     {
         var settings = options.Value;
         try
@@ -147,7 +147,8 @@ public sealed class CalendarPushService(
                 return;
             }
 
-            var entries = await BuildEntriesAsync(orgId, chunk.PropertyId, property, target, window.From, window.To, ct);
+            var entries = await BuildEntriesAsync(
+                orgId, chunk.PropertyId, property, target, window.From, window.To, kind == CalendarChangeKind.Publication, ct);
             if (entries.Count == 0)
             {
                 Settle(chunk, CalendarChunkState.Skipped, null);
@@ -295,6 +296,7 @@ public sealed class CalendarPushService(
         OctorateBookingTarget target,
         DateOnly from,
         DateOnly to,
+        bool firstPublication,
         CancellationToken ct)
     {
         var toExclusive = to.AddDays(1);
@@ -328,7 +330,8 @@ public sealed class CalendarPushService(
             hostPrices,
             closed,
             held,
-            options.Value);
+            options.Value,
+            firstPublication);
     }
 
     private async Task FinishAsync(CalendarChangeProcess process, RunState run, CancellationToken ct)

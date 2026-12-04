@@ -496,6 +496,44 @@ public class GlobalSearchServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FiscalDocuments_TheTitleIsTheNumber_TheSubtitleTheGuestAndThePropertyOfTheStay()
+    {
+        var hit = Assert.Single(Hits(await AsOwnerAsync("2026/12"), SearchTypes.FiscalDocument));
+
+        Assert.Equal(_world.InvoiceJose.Id, hit.Id);
+        Assert.Equal("2026/12", hit.Title);
+        Assert.Equal("José Müller · Trullo Bianco", hit.Subtitle);
+        Assert.Equal(SearchDestinations.ShortRentFiscalDocument, hit.Destination);
+    }
+
+    [Fact]
+    public async Task FiscalDocuments_AnAnonymizedGuestIsNotNamed_AndADocumentWithoutAStayHasNoSubtitle()
+    {
+        var anonymized = Assert.Single(Hits(await AsOwnerAsync("2026/15"), SearchTypes.FiscalDocument));
+        Assert.Equal("Trullo Bianco", anonymized.Subtitle);
+
+        var withoutStay = Assert.Single(Hits(await AsOwnerAsync("2026/14"), SearchTypes.FiscalDocument));
+        Assert.Equal(_world.OrgDocument.Id, withoutStay.Id);
+        Assert.Null(withoutStay.Subtitle);
+    }
+
+    [Fact]
+    public async Task FiscalDocuments_TheLatestIssuedFirst()
+    {
+        Assert.Equal(
+            [_world.InvoiceMaria.Id, _world.InvoiceJose.Id, _world.InvoiceAnonymized.Id, _world.OrgDocument.Id],
+            Ids(await AsOwnerAsync("2026"), SearchTypes.FiscalDocument));
+    }
+
+    [Fact]
+    public async Task FiscalDocuments_WithoutTheirAccess_AreNotSearched()
+    {
+        var access = _world.Everything() with { FiscalDocuments = false };
+
+        Assert.Empty((await SearchAsync("2026/12", access)).Groups);
+    }
+
+    [Fact]
     public async Task Permissions_ACallerWithNoAccessAtAll_FindsNothing()
     {
         Assert.Empty((await SearchAsync("trullo", host: null)).Groups);

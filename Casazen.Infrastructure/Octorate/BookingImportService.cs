@@ -362,7 +362,9 @@ public sealed class BookingImportService(
         var checkOut = mapper.ToStayDate(reservation.CheckOut, target.Timezone);
         if (checkIn is not { } arrival || checkOut is not { } departure || departure <= arrival)
         {
-            logger.LogWarning("Octorate reservation {ReservationId} of property {PropertyId} has no readable stay dates: not imported", reservation.Id, target.PropertyId);
+            logger.LogWarning(
+                "Octorate reservation {ReservationId} of property {PropertyId} has no readable stay dates (written as {CheckInShape} and {CheckOutShape}): not imported",
+                reservation.Id, target.PropertyId, OctorateJson.ShapeOf(reservation.CheckIn), OctorateJson.ShapeOf(reservation.CheckOut));
             return Applied.Skipped;
         }
 

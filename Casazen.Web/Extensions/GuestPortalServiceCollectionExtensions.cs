@@ -18,6 +18,7 @@ public static class GuestPortalServiceCollectionExtensions
         services.AddScoped<GuestHouseGuideStorage>();
         services.AddScoped<GuestPortalSetupSuggestions>();
         services.AddScoped<GuestGuideSectionDrafts>();
+        services.AddScoped<GuestExtrasDrafts>();
         services.AddScoped<GuestHostExtraService>();
         services.AddScoped<GuestSupplierOrders>();
         services.AddScoped<GuestSupplierMarketplace>();

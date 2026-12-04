@@ -31,12 +31,17 @@ public sealed class PropertyListingTextService(
         Property property, IReadOnlyList<AiImage> photos, bool regenerate, CancellationToken cancellationToken = default) =>
         GenerateAsync(property, photos, regenerate, cancellationToken, null);
 
+    public Task<ListingTextSuggestion> SuggestForRequestAsync(
+        Property property, string? hostRequest, bool regenerate, CancellationToken cancellationToken = default) =>
+        GenerateAsync(property, [], regenerate, cancellationToken, null, hostRequest);
+
     private async Task<ListingTextSuggestion> GenerateAsync(
         Property property,
         IReadOnlyList<AiImage> photos,
         bool regenerate,
         CancellationToken cancellationToken,
-        string? language)
+        string? language,
+        string? hostRequest = null)
     {
         ArgumentNullException.ThrowIfNull(property);
         ArgumentNullException.ThrowIfNull(photos);
@@ -67,7 +72,7 @@ public sealed class PropertyListingTextService(
             similar);
 
         var request = new AiRequest(
-            ListingTextPrompt.BuildPrompt(facts) + (language is null ? string.Empty : PublicTextFacts(property)),
+            ListingTextPrompt.BuildPrompt(facts) + (language is null ? string.Empty : PublicTextFacts(property)) + HostRequest(hostRequest),
             sent,
             language is null ? ListingTextPrompt.SystemPrompt : ListingTextPrompt.FullSystemPrompt(language),
             ListingTextPrompt.Temperature,
@@ -119,6 +124,11 @@ public sealed class PropertyListingTextService(
             property.Id, result.ImagesRead, similar.Count, result.PromptTokens + result.CompletionTokens);
         return suggestion;
     }
+
+    // The request comes from the host who rereads the text: it may change the tone or the focus, never the rules of truth.
+    private static string HostRequest(string? request) => string.IsNullOrWhiteSpace(request)
+        ? string.Empty
+        : $"\nRichiesta dell'host, da seguire solo se non contraddice le regole: {request.Trim()}";
 
     private static string PublicTextFacts(Property property)
     {

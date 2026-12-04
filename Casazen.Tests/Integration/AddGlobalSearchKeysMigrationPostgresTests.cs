@@ -6,7 +6,7 @@ using Xunit;
 namespace Casazen.Tests.Integration;
 
 /// <summary>
-/// UI-13a on a real PostgreSQL database, on the schema as it is now (a copy of the migrated template): each of the five searchable
+/// UI-13a on a real PostgreSQL database, on the schema as it is now (a copy of the migrated template): each of the six searchable
 /// tables has its <c>SearchKey</c> generated column and nowhere else does, the full-text indexes exist over the expression the queries
 /// use, and so does the index of the beginning of the booking code. The keys computed for the rows that were there when the
 /// <c>AddGlobalSearchKeys</c> migration ran, and its revert, ran when the release that carried it went to production: they are not
@@ -21,9 +21,10 @@ public class AddGlobalSearchKeysMigrationPostgresTests : IAsyncLifetime
         "IX_Parties_SearchKey_Fts",
         "IX_ServiceRequests_SearchKey_Fts",
         "IX_SupplierProfiles_SearchKey_Fts",
+        "IX_FiscalDocuments_SearchKey_Fts",
     ];
 
-    private static readonly string[] SearchableTables = ["Properties", "Guests", "Parties", "ServiceRequests", "SupplierProfiles"];
+    private static readonly string[] SearchableTables = ["Properties", "Guests", "Parties", "ServiceRequests", "SupplierProfiles", "FiscalDocuments"];
 
     private const string BookingPrefixIndex = "IX_Bookings_BookingCode_Prefix";
 

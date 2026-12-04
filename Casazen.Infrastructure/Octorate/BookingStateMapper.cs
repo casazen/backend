@@ -130,11 +130,11 @@ public sealed class BookingStateMapper
         if (DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var plain))
             return DateTime.SpecifyKind(plain.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
 
-        if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var instant))
+        if (OctorateJson.InstantOf(value) is not { } instant)
             return null;
 
         var zone = !string.IsNullOrWhiteSpace(timezoneId) && TimezoneHelper.IsValidTimezone(timezoneId) ? timezoneId : RomeCalendar.TimeZoneId;
-        var local = TimezoneHelper.ConvertUtcToLocal(instant.UtcDateTime, zone);
+        var local = TimezoneHelper.ConvertUtcToLocal(instant, zone);
         return DateTime.SpecifyKind(local.Date, DateTimeKind.Utc);
     }
 

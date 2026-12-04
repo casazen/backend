@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
@@ -125,6 +126,9 @@ public sealed class HostCalendarItemDto
     public OtaStayReviewReason? OtaReviewReason { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BookingOrigin? Origin { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FeedLabel { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -184,6 +188,7 @@ public sealed class HostCalendarItemDto
             IcalFeedId = booking.IcalFeedId,
             ChannelLabel = booking.ChannelLabel,
             OtaReviewReason = booking.OtaReviewReason,
+            Origin = booking.Origin,
         },
         IcalCalendarItem ical => new HostCalendarItemDto
         {

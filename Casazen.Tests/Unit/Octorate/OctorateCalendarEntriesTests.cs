@@ -140,6 +140,34 @@ public class OctorateCalendarEntriesTests
     }
 
     [Fact]
+    public void Build_TheFirstPublicationGivesEachOpenNightItsUnit_AndLeavesTheClosedAndTheHeldNightsAsAnyOtherChange()
+    {
+        var property = new OctorateCalendarProperty(100m, 0m, null);
+        var closed = new HashSet<DateOnly> { First.AddDays(2) };
+        var held = new HashSet<DateOnly> { First.AddDays(4) };
+
+        var published = OctorateCalendarEntries.Build(
+            property, Target, First, First.AddDays(5), NoRules, NoPrices, closed, held, new OctorateCalendarOptions(), firstPublication: true);
+
+        Assert.Equal(
+            new int?[] { 1, 1, null, 1, null, 1 },
+            Enumerable.Range(0, 6).Select(i => published.Single(e => e.From <= First.AddDays(i) && First.AddDays(i) <= e.To).Values.Availability));
+        Assert.Equal(
+            new bool?[] { false, false, true, false, null, false },
+            Enumerable.Range(0, 6).Select(i => published.Single(e => e.From <= First.AddDays(i) && First.AddDays(i) <= e.To).Values.StopSells));
+
+        var change = OctorateCalendarEntries.Build(property, Target, First, First.AddDays(5), NoRules, NoPrices, closed, held, new OctorateCalendarOptions());
+        Assert.All(change, e => Assert.Null(e.Values.Availability));
+
+        var byUnits = OctorateCalendarEntries.Build(
+            property, Target, First, First.AddDays(5), NoRules, NoPrices, closed, held,
+            new OctorateCalendarOptions { CloseNightsWith = OctorateCloseNightsWith.Availability }, firstPublication: true);
+        Assert.Equal(
+            new int?[] { 1, 1, 0, 1, null, 1 },
+            Enumerable.Range(0, 6).Select(i => byUnits.Single(e => e.From <= First.AddDays(i) && First.AddDays(i) <= e.To).Values.Availability));
+    }
+
+    [Fact]
     public void Build_ANightWithNoPriceAtAll_SendsNoPrice_NeverZero_AndTheNightsTheHostPricedKeepTheirs()
     {
         var property = new OctorateCalendarProperty(0m, 0m, null);

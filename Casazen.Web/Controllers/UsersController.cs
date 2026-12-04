@@ -531,6 +531,7 @@ public class UsersController(
                 PublicSiteUrl = string.IsNullOrWhiteSpace(org.Slug)
                     ? null
                     : publicSiteLinks.TryPublicPage($"/book/{Uri.EscapeDataString(org.Slug)}"),
+                LogoUrl = string.IsNullOrWhiteSpace(org.LogoUrl) ? null : org.LogoUrl,
                 PlanTier = entitlementService.ResolveEffectiveTier(org).ToString()
             }
     };

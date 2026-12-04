@@ -147,7 +147,7 @@ public class ChannelMappingProofTests
         Assert.NotNull(confirmed.ConfirmedAt);
         Assert.Equal("956528", confirmed.OctorateProductId);
         jobs.Verify(j => j.Create(It.Is<Job>(job => job.Type == typeof(OctorateBookingImportJob)
-            && job.Method.Name == nameof(OctorateBookingImportJob.ExecutePropertyAsync)
+            && job.Method.Name == nameof(OctorateBookingImportJob.ExecuteLinkedPropertyAsync)
             && (Guid)job.Args[0] == OrgA && (Guid)job.Args[1] == mine), It.IsAny<EnqueuedState>()), Times.Once);
         Assert.Equal("""{"142":"BK-123456"}""", confirmed.ChannelIdsJson);
 

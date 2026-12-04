@@ -371,6 +371,8 @@ public static class DemoShowcaseCatalog
         /// <summary>
         /// «Chiedi a CasaZen» prepares a section of the house guide of the villa from its own facts (check-in and check-out times, quiet hours, type, area), with flags
         /// <c>AskActions</c> and <c>GuestPortal</c> on. The showcase seeds no guide: the host sees the draft, approves or rejects it, and only an approval writes the guide.
+        /// The same house drafts the chat replies on the check-in and check-out times, the house rules from its structured rules (smoking, pets, parties, children,
+        /// quiet hours), the listing title and description and up to three guest extras, saved unpublished only when the host approves.
         /// </summary>
         public const string AskGuideDraft = "ask-guide-draft";
     }
