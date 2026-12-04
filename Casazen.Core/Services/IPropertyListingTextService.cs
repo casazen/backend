@@ -52,4 +52,7 @@ public interface IPropertyListingTextService
         IReadOnlyList<AiImage> photos,
         bool regenerate,
         CancellationToken cancellationToken = default);
+
+    Task<ListingTextSuggestion> SuggestForRequestAsync(
+        Property property, string? hostRequest, bool regenerate, CancellationToken cancellationToken = default);
 }

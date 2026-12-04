@@ -19,6 +19,7 @@ public static class PropertyServiceCollectionExtensions
         services.AddScoped<IPropertyRoomService, PropertyRoomService>();
         services.AddScoped<IStayDiscountService, StayDiscountService>();
         services.AddScoped<IPropertyListingTextService, PropertyListingTextService>();
+        services.AddScoped<PropertyTextDrafts>();
         services.AddScoped<IApeDocumentInspector, ApeDocumentInspector>();
         services.AddScoped<IApeComplianceService, ApeComplianceService>();
         services.AddOptions<Casazen.Core.Options.ApeRegistryOptions>()

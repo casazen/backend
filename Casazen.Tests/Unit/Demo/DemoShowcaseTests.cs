@@ -715,7 +715,7 @@ public class DemoShowcaseTests
     }
 
     [Fact]
-    public void AskGuideDraft_TheDemoHouseIsAShortRentWithTheTimesTheArrivalDraftIsBuiltOn()
+    public void AskGuideDraft_TheDemoHouseIsAShortRentWithTheTimesAndRulesTheDraftsAreBuiltOn()
     {
         var house = Assert.Single(
             DemoShowcaseCatalog.Properties,
@@ -725,6 +725,9 @@ public class DemoShowcaseTests
         Assert.Equal(RentalMode.Short, house.Mode);
         Assert.NotNull(house.Profile?.CheckInFrom);
         Assert.NotNull(house.Profile?.CheckOutBy);
+        Assert.NotNull(house.Profile?.Smoking);
+        Assert.NotNull(house.Profile?.Pets);
+        Assert.NotNull(house.Profile?.QuietHoursFrom);
     }
 
     [Fact]
