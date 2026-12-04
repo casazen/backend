@@ -111,7 +111,9 @@ public sealed class OctorateProvisionedApartmentsTests(ProvisionedApartmentsFact
         var client = Assert.IsType<OctorateApiClient>(services.ServiceProvider.GetRequiredService<IOctorateApiClient>());
         var result = await client.CreateUnpublishedRoomForVerificationAsync("404", new OctorateRoomCreate
         {
-            Name = "Sample", Adults = 2, RateNames = new Dictionary<string, string> { ["IT"] = "Sample" },
+            Name = "Sample",
+            Adults = 2,
+            RateNames = new Dictionary<string, string> { ["IT"] = "Sample" },
         }, default);
         Assert.Equal(429, result.StatusCode);
         Assert.Equal("ApiQuotaException", result.ErrorType);
