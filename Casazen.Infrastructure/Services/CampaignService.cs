@@ -432,7 +432,7 @@ public class CampaignService(
                 continue;
             }
             var unsubscribe = unsubscribeLinks.Create(campaign.OrgId, contact.Value, delivery.Id);
-            var enrichedBody = EnrichEmailBody(campaign.Body, campaignId, unsubscribe.PageUrl);
+            var enrichedBody = ComposeEmailBody(campaign.Body, campaignId, unsubscribe.PageUrl);
             try
             {
                 var result = await emailService.SendCampaignEmailAsync(contact.Value, campaign.Subject, enrichedBody, UnsubscribeHeaders(unsubscribe), org.DisplayName, delivery.Id);
@@ -447,7 +447,8 @@ public class CampaignService(
         }
         var deliveries = db.CampaignDeliveries.Where(d => d.OrgId == campaign.OrgId && d.CampaignId == campaignId);
         campaign.SentCount = await deliveries.CountAsync(d => d.Status == "Sent", cancellationToken);
-        campaign.ErrorCount = await deliveries.CountAsync(d => d.Status != "Sent", cancellationToken);
+        // A contact suppressed between the reservation and the send is the consent working, not a failed delivery.
+        campaign.ErrorCount = await deliveries.CountAsync(d => d.Status != "Sent" && d.Status != "Suppressed", cancellationToken);
         var retryWindow = timeProvider.GetUtcNow().UtcDateTime.AddHours(-23);
         if (await deliveries.AnyAsync(d => d.Status == "Retry" && d.CreatedAt > retryWindow, cancellationToken))
         {
@@ -495,7 +496,8 @@ public class CampaignService(
             }
             : new Dictionary<string, string>();
 
-    private static string EnrichEmailBody(string body, Guid campaignId, string unsubscribeUrl)
+    // Public so that the studio's preview draws the same body as the send, with a placeholder unsubscribe link.
+    public static string ComposeEmailBody(string body, Guid campaignId, string unsubscribeUrl)
     {
         var utmParams = $"utm_source=campaign&utm_medium=email&utm_campaign={campaignId}";
         body = AddUtmParametersToLinks(body, utmParams);
@@ -528,9 +530,12 @@ public class CampaignService(
                 return fullMatch;
             }
 
-            // Append UTM params (use & if URL already has query params, otherwise ?)
-            var separator = url.Contains('?') ? "&" : "?";
-            var enrichedUrl = url + separator + utmParams;
+            // The parameters go before the fragment: after it the browser never sends them and the visit is not attributed.
+            var hash = url.IndexOf('#');
+            var path = hash >= 0 ? url[..hash] : url;
+            var fragment = hash >= 0 ? url[hash..] : "";
+            var separator = path.Contains('?') ? "&amp;" : "?";
+            var enrichedUrl = path + separator + utmParams.Replace("&", "&amp;") + fragment;
 
             return fullMatch.Replace($"\"{url}\"", $"\"{enrichedUrl}\"")
                             .Replace($"'{url}'", $"'{enrichedUrl}'");

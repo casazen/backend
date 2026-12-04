@@ -334,6 +334,9 @@ public class AppDbContext(
     public DbSet<MarketingAsset> MarketingAssets => Set<MarketingAsset>();
     public DbSet<MarketingEventSearch> MarketingEventSearches => Set<MarketingEventSearch>();
     public DbSet<CampaignDelivery> CampaignDeliveries => Set<CampaignDelivery>();
+    public DbSet<MarketingAssetRevision> MarketingAssetRevisions => Set<MarketingAssetRevision>();
+    public DbSet<MarketingSocialConnection> MarketingSocialConnections => Set<MarketingSocialConnection>();
+    public DbSet<MarketingSocialPost> MarketingSocialPosts => Set<MarketingSocialPost>();
     public DbSet<Campaign> Campaigns { get; set; } = null!;
 
     public DbSet<Routine> Routines { get; set; } = null!;
@@ -525,6 +528,7 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new PropertyConfiguration());
         modelBuilder.ApplyConfiguration(new BookingConfiguration());
         modelBuilder.ApplyConfiguration(new GuestConfiguration());
+        modelBuilder.ApplyConfiguration(new MarketingSocialPostConfiguration());
         modelBuilder.ApplyConfiguration(new AlloggiatiWebReportConfiguration());
         modelBuilder.ApplyConfiguration(new StayAlertStateConfiguration());
 

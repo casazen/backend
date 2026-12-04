@@ -47,6 +47,26 @@ public class MarketingAsset : ITenantOwned
     public DateTime? ApprovedAt { get; set; }
     public int Clicks { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    [Column(TypeName = "jsonb")]
+    public string? ContentJson { get; set; }
+    public int Revision { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+}
+
+[Index(nameof(AssetId), nameof(Number), IsUnique = true)]
+public class MarketingAssetRevision : ITenantOwned
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid OrgId { get; set; }
+    public Guid AssetId { get; set; }
+    public int Number { get; set; }
+    [MaxLength(20)] public string Source { get; set; } = string.Empty;
+    [MaxLength(1000)] public string? Instruction { get; set; }
+    [MaxLength(200)] public string Subject { get; set; } = string.Empty;
+    [Column(TypeName = "jsonb")]
+    public string ContentJson { get; set; } = "{}";
+    [MaxLength(128)] public string? CreatedBy { get; set; }
+    public DateTime CreatedAt { get; set; }
 }
 
 [Index(nameof(Locality), nameof(From), nameof(To), IsUnique = true)]
