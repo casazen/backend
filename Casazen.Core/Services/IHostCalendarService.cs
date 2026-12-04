@@ -1,4 +1,5 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Suppliers;
@@ -96,6 +97,7 @@ public abstract record CalendarItem(Guid Id, Guid PropertyId, DateOnly From, Dat
 /// <param name="IcalFeedId">The calendar it was made from when the host turned a portal's block into this stay.</param>
 /// <param name="ChannelLabel">The name of that calendar.</param>
 /// <param name="OtaReviewReason">Why the portal's calendar asks to check the reservation again; null when nothing is to check.</param>
+/// <param name="Origin">Where the booking came from: behind the direct channel, the agency's site or CasaZen's.</param>
 public sealed record BookingCalendarItem(
     Guid Id,
     Guid PropertyId,
@@ -112,7 +114,8 @@ public sealed record BookingCalendarItem(
     long TotalCents,
     Guid? IcalFeedId,
     string? ChannelLabel,
-    OtaStayReviewReason? OtaReviewReason) : CalendarItem(Id, PropertyId, From, To)
+    OtaStayReviewReason? OtaReviewReason,
+    BookingOrigin Origin) : CalendarItem(Id, PropertyId, From, To)
 {
     public override CalendarItemType Type => CalendarItemType.Booking;
 }

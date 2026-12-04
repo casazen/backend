@@ -1,4 +1,5 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
@@ -137,6 +138,7 @@ public sealed class HostCalendarService(
         DateTime CheckOutDate,
         BookingStatus Status,
         BookingSource Source,
+        string? AttributionSource,
         PaymentOption PaymentOption,
         Guid? ICalFeedId,
         string? ChannelLabel,
@@ -169,6 +171,7 @@ public sealed class HostCalendarService(
                 b.CheckOutDate,
                 b.Status,
                 b.Source,
+                b.AttributionSource,
                 b.PaymentOption,
                 b.ICalFeedId,
                 b.ChannelLabel,
@@ -227,7 +230,8 @@ public sealed class HostCalendarService(
             PaymentCashRules.ToCents(row.TotalPrice),
             row.ICalFeedId,
             row.ChannelLabel,
-            row.Status == BookingStatus.Cancelled ? null : row.OtaReviewReason);
+            row.Status == BookingStatus.Cancelled ? null : row.OtaReviewReason,
+            BookingOrigins.Of(row.Source, row.AttributionSource));
     }
 
     private sealed record BlockRow(

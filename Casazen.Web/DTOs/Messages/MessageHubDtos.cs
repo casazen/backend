@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
@@ -171,6 +172,7 @@ public sealed class MessageBookingCardDto
     public BookingStatus Status { get; init; }
     public BookingSource Source { get; init; }
     public string? ChannelLabel { get; init; }
+    public BookingOrigin Origin { get; init; }
     public string Currency { get; init; } = string.Empty;
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -189,6 +191,7 @@ public sealed class MessageBookingCardDto
         Status = card.Status,
         Source = card.Source,
         ChannelLabel = card.ChannelLabel,
+        Origin = card.Origin,
         Currency = card.Currency,
         Amounts = card.Amounts is null ? null : MessageBookingAmountsDto.From(card.Amounts),
     };

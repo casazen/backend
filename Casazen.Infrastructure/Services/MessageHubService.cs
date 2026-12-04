@@ -1,5 +1,6 @@
 using Casazen.Core.Features;
 using Casazen.Core.Authorization;
+using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -830,6 +831,7 @@ public sealed partial class MessageHubService(
                 b.NumberOfChildren,
                 b.Status,
                 b.Source,
+                b.AttributionSource,
                 b.ChannelLabel,
                 b.OctorateReservationId,
                 b.TotalPrice,
@@ -887,7 +889,8 @@ public sealed partial class MessageHubService(
             booking.Source,
             booking.ChannelLabel,
             StayCurrency.Normalize(booking.Currency),
-            amounts);
+            amounts,
+            BookingOrigins.Of(booking.Source, booking.AttributionSource));
         return new BookingCardResult(card, booking.GuestId, name.Length > 0 ? name : null);
     }
 

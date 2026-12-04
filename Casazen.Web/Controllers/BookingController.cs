@@ -633,6 +633,7 @@ public class BookingsController(
         foreach (var item in items)
         {
             var stay = stays[item.Id];
+            item.Origin = BookingOrigins.Of(stay).ToString();
             item.IcalFeedId = stay.ICalFeedId;
             item.ChannelLabel = stay.ChannelLabel;
             item.OtaReviewReason = stay.Status == BookingStatus.Cancelled ? null : stay.OtaReviewReason?.ToString();

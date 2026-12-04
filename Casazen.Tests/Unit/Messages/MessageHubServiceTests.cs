@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Casazen.Core.Authorization;
+using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -334,6 +335,7 @@ public class MessageHubServiceTests : IAsyncLifetime
         Assert.Equal(1, view.Booking.Children);
         Assert.Equal(BookingStatus.Confirmed, view.Booking.Status);
         Assert.Equal(BookingSource.Airbnb, view.Booking.Source);
+        Assert.Equal(BookingOrigin.Portal, view.Booking.Origin);
         Assert.Equal("EUR", view.Booking.Currency);
         Assert.Equal(_world.GrantedChannelBooking.GuestId, view.CustomerGuestId);
 
@@ -549,6 +551,24 @@ public class MessageHubServiceTests : IAsyncLifetime
 
         Assert.Equal(new MessageBookingAmounts(300m, 120m, null, null, null), view.Booking!.Amounts);
         Assert.Equal(BookingSource.Direct, view.Booking.Source);
+        Assert.Equal(BookingOrigin.CasaZenSite, view.Booking.Origin);
+    }
+
+    [Fact]
+    public async Task GetThread_ADirectBookingFromTheAgencySite_TheCardSaysItCameFromTheAgencySite()
+    {
+        var booking = await _db.Bookings.FirstAsync(b => b.Id == _world.GrantedDirectBooking.Id);
+        booking.AttributionSource = BookingAttribution.AgencySiteSource;
+        await _db.SaveChangesAsync();
+        var guestMessages = new Mock<IGuestMessageService>();
+        guestMessages.Setup(g => g.GetForHostAsync(booking.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HostThreadView(GuestThreadState.Open, null, 0, false, []));
+
+        var view = await Service(guestMessages.Object).GetThreadAsync(OrgWide, MessageThreadKey.ForDirect(booking.Id), includeAmounts: false);
+
+        Assert.Equal(BookingSource.Direct, view.Booking!.Source);
+        Assert.Equal(BookingOrigin.AgencySite, view.Booking.Origin);
+        Assert.Equal(BookingOrigin.AgencySite, MessageBookingCardDto.From(view.Booking).Origin);
     }
 
     [Fact]
