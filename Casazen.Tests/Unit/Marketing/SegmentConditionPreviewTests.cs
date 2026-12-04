@@ -126,11 +126,17 @@ public class SegmentConditionPreviewTests
         contact.LegalBasis = GuestContactLegalBasis.ServiceOnly;
         db.GuestCrmProfiles.Add(new GuestCrmProfile
         {
-            OrgId = org, CompositeKeyHash = "no-address", TotalStays = 2, PropertyIdsJson = JsonSerializer.Serialize(new[] { casaA }),
+            OrgId = org,
+            CompositeKeyHash = "no-address",
+            TotalStays = 2,
+            PropertyIdsJson = JsonSerializer.Serialize(new[] { casaA }),
         });
         db.GuestCrmProfiles.Add(new GuestCrmProfile
         {
-            OrgId = org, CompositeKeyHash = "merged", TotalStays = 5, MergedIntoProfileId = noConsent.Id,
+            OrgId = org,
+            CompositeKeyHash = "merged",
+            TotalStays = 5,
+            MergedIntoProfileId = noConsent.Id,
             PropertyIdsJson = JsonSerializer.Serialize(new[] { casaA }),
         });
         await db.SaveChangesAsync();
