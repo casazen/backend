@@ -346,6 +346,28 @@ public class OrgSettingsIntegrationTests : IClassFixture<CasazenWebApplicationFa
     }
 
     [Fact]
+    public async Task GetMe_OrgWithALogo_GivesTheLogoToEveryMember_AndNullWithoutOne()
+    {
+        var ownerId = $"auth0|settings-logo-{Guid.NewGuid():N}";
+        var org = await _factory.SeedOrgForOwnerAsync(ownerId);
+        using var client = _factory.CreateAuthenticatedClient(ownerId, "PropertyOwner");
+
+        var before = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/users/me");
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, before.GetProperty("org").GetProperty("logoUrl").ValueKind);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var stored = await db.Orgs.SingleAsync(o => o.Id == org.Id);
+            stored.LogoUrl = "https://cdn.example.com/branding/quokka-logo.png";
+            await db.SaveChangesAsync();
+        }
+
+        var after = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/users/me");
+        Assert.Equal("https://cdn.example.com/branding/quokka-logo.png", after.GetProperty("org").GetProperty("logoUrl").GetString());
+    }
+
+    [Fact]
     public async Task GetMe_PublicSiteBaseUrlMissing_PublicSiteUrlIsNull()
     {
         await using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>

@@ -122,6 +122,9 @@ public class CalendarItemDto
     public DateTime EndDateUtc { get; set; }
     public string? Status { get; set; }
     public string? Source { get; set; }
+
+    public string? Origin { get; set; }
+
     public int? NumberOfGuests { get; set; }
     public decimal? TotalPrice { get; set; }
     public string? GuestName { get; set; }

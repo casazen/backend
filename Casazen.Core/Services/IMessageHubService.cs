@@ -1,4 +1,5 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 
@@ -205,7 +206,8 @@ public sealed record MessageBookingCard(
     BookingSource Source,
     string? ChannelLabel,
     string Currency,
-    MessageBookingAmounts? Amounts);
+    MessageBookingAmounts? Amounts,
+    BookingOrigin Origin);
 
 /// <summary>
 /// What the host may do in a conversation. The answer of <see cref="OtaChannelCapabilities"/> for a conversation of a channel; all false with the
