@@ -51,7 +51,8 @@ public sealed class GuestGuideSectionDrafts(
             var reply = await ai.GenerateAsync(
                 new AiRequest(Prompt(property, section, request), [], SystemPrompt(limit),
                     // A new attempt follows a draft the host refused: a warmer model changes the wording instead of returning the same text.
-                    Temperature: 0.3 + 0.15 * Math.Clamp(attempt, 0, MaxAttempt),
+                    // Capped at 1: the Anthropic API refuses a higher temperature.
+                    Temperature: Math.Min(1.0, 0.3 + 0.15 * Math.Clamp(attempt, 0, MaxAttempt)),
                     MaxCompletionTokens: 1200),
                 AiModelTier.Standard, $"ask-guide-draft:{section}", deadline.Token);
             var text = reply.ProviderConfigured ? Clean(reply.Content, limit) : null;
@@ -232,7 +233,7 @@ public sealed class GuestGuideSectionDrafts(
                 return (property.CheckOutBy is { } checkOut
                     ? $"Il check-out è entro le {checkOut:HH\\:mm}, ora locale."
                     : "L’orario di partenza si concorda con l’host.") +
-                    " Se vorresti partire più tardi, chiedilo all’host nella chat del soggiorno.";
+                    " Se vuoi partire più tardi, chiedilo all’host nella chat del soggiorno.";
             case Departure:
                 return (property.CheckOutBy is { } by
                     ? $"Il check-out è entro le {by:HH\\:mm}, ora locale."

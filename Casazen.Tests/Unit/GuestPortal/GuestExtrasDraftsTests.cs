@@ -41,6 +41,30 @@ public class GuestExtrasDraftsTests
     }
 
     [Fact]
+    public async Task DraftAsync_OneMalformedExtra_KeepsTheOthersOfTheAnswer()
+    {
+        AiRequest? sent = null;
+        var ai = Provider("""
+            {"Extras":[
+              {"name":"Cesto di frutta","price":12,"pricing":"perStay"},
+              {"name":"Transfer","price":"trenta","pricing":"fixed"},
+              {"Name":"Biciclette","Price":"10,50","Pricing":"PerNight","duringStay":"true"},
+              {"name":"Colazione","price":8,"pricing":"perGuest","calendar":null}
+            ]}
+            """, request => sent = request);
+
+        var draft = await Build(ai).DraftAsync(Property(), [], null, 7, CancellationToken.None);
+
+        Assert.Equal("ai", draft.Source);
+        Assert.Equal(new[] { "Biciclette", "Colazione" }, draft.Extras.Select(extra => extra.Name));
+        Assert.Equal(10.5m, draft.Extras[0].Price);
+        Assert.Equal(GuestHostExtraPricing.PerNight, draft.Extras[0].Pricing);
+        Assert.True(draft.Extras[0].DuringStay);
+        Assert.Equal(GuestHostExtraCalendar.None, draft.Extras[1].Calendar);
+        Assert.InRange(sent!.Temperature!.Value, 0, 1);
+    }
+
+    [Fact]
     public async Task DraftAsync_AnswerThatIsNotJson_ProposesTheUsualExtrasThatAreMissing()
     {
         var draft = await Build(Provider("Non so")).DraftAsync(Property(), ["Check-in anticipato"], null, 0, CancellationToken.None);
