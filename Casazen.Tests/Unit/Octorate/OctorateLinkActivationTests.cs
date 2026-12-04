@@ -64,6 +64,8 @@ public sealed class OctorateLinkActivationTests
         jobs.Verify(j => j.Create(It.Is<Job>(job => job.Type == typeof(CalendarChangeProcessJob)), It.IsAny<IState>()), Times.Once);
         jobs.Verify(j => j.Create(It.Is<Job>(job => job.Type == typeof(OctorateBookingImportJob)
             && job.Method.Name == nameof(OctorateBookingImportJob.ExecuteLinkedPropertyAsync)), It.IsAny<IState>()), Times.Exactly(2));
+        jobs.Verify(j => j.Create(It.Is<Job>(job => job.Type == typeof(OctorateListingAutoSyncJob)
+            && job.Method.Name == nameof(OctorateListingAutoSyncJob.ExecutePropertyAsync)), It.IsAny<IState>()), Times.Exactly(2));
         Assert.All(entered, org => Assert.Equal(property.OrgId, org));
     }
 

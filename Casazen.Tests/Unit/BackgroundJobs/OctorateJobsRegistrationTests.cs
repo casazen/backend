@@ -34,6 +34,7 @@ public class OctorateJobsRegistrationTests
         ListingStatusSyncJob.RecurringJobId,
         ListingChannelHealthJob.RecurringJobId,
         ListingOutsideChangeJob.RecurringJobId,
+        OctorateListingAutoSyncJob.RecurringJobId,
         OctorateCheckInRetryJob.RecurringJobId,
         MarketplaceConnectionSyncJob.RecurringJobId,
         CalendarChangeProcessJob.RecurringJobId,
@@ -153,6 +154,7 @@ public class OctorateJobsRegistrationTests
         Assert.Equal(JobLockTimeouts.DefaultSeconds, ListingOutsideChangeJob.LockTimeoutSeconds);
         Assert.Equal(JobLockTimeouts.DefaultSeconds, ListingChannelHealthJob.LockTimeoutSeconds);
         Assert.Equal(JobLockTimeouts.DefaultSeconds, ListingPublishJob.LockTimeoutSeconds);
+        Assert.Equal(JobLockTimeouts.FrequentSeconds, OctorateListingAutoSyncJob.LockTimeoutSeconds);
 
         // The retry of the check-in writes runs every 15 minutes too (E03/F01/US01/T03).
         Assert.Equal("*/15 * * * *", OctorateCheckInRetryJob.Cron);
