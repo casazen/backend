@@ -101,6 +101,7 @@ public class ConfigurationFeatureFlagsTests
                 "Auth0HostSync",
                 "SiteEmbed",
                 "TicinoNotificationAlerts",
+                "OwnerCloseDeadlineAlerts",
                 "GuestRegistrationRegimes",
                 "GuestPortal",
                 "GuestPortalSupplierServices",
