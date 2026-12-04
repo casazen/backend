@@ -91,6 +91,7 @@ public class ConfigurationFeatureFlagsTests
                 "GuestContactInfo",
                 // E17/F01/US02/T01: the submission of the Italian electronic invoices to the SDI through the provider and the correction of the rejected ones, off until the accountant confirms the ⚖ choices.
                 "SdiSubmission",
+                "SdiChannelChoice",
                 "TaxReportingExports",
                 // E20/F02/US01/T02: the deletion of the guests' documents once the stay is covered by an archived Alloggiati receipt, off until the test environment has shown it.
                 "PurgeDocumentsAfterReceipt",

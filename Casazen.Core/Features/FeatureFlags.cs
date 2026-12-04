@@ -321,6 +321,15 @@ public static class FeatureFlags
     public const string SdiSubmission = "SdiSubmission";
 
     /// <summary>
+    /// The channel of each organization's electronic invoices to the SDI (decision of the product owner, 2026-12-04): CasaZen pays the intermediary for every file it sends, so
+    /// it sends only for the organizations that chose its channel (<c>Org.SdiChannel</c>, <c>PUT api/fiscal/sdi/channel</c>); every other organization uploads the XML to its
+    /// own service and declares it sent. <b>Off by default</b>: off, the channel is the same for everybody, as before (<see cref="SdiSubmission"/> and the provider decide),
+    /// <c>api/fiscal/sdi/channel</c> and the count of the submissions for the staff (<c>GET api/admin/sdi-usage</c>) answer 404. The submissions are counted whatever the flag
+    /// says. Needs <see cref="SdiSubmission"/> and <see cref="FiscalDocumentIssuance"/> to matter. It needs no variable to start. The frontend reads the key <c>sdiChannelChoice</c>.
+    /// </summary>
+    public const string SdiChannelChoice = "SdiChannelChoice";
+
+    /// <summary>
     /// E18/F01/US03/T01 and E18/F01/US02 (NF-117, D15): the Italian tax reporting of the owners (the checks of the limit of units and of the company tenant, and the exports of the
     /// Certificazione Unica, the 770 and the communication of the short-let contracts, the owner's view of its withholding, and the year-end exports of the tourist tax), <b>off by default</b>
     /// and turned on only in the test environment until the accountant confirms the ⚖ choices (I6, I7, I8, T2). Off, every endpoint of <c>OwnerTaxDecisionsController</c>
@@ -453,6 +462,7 @@ public static class FeatureFlags
         PortalChatCheckInLink,
         GuestContactInfo,
         SdiSubmission,
+        SdiChannelChoice,
         TaxReportingExports,
         PurgeDocumentsAfterReceipt,
         ScheduledMessages,

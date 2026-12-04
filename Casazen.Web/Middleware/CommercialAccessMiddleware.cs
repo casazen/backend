@@ -58,7 +58,7 @@ public sealed class CommercialAccessMiddleware(RequestDelegate next)
         "Connect" or "OrgDomain" or "OrgSiteDocuments" or "OrgBranding" or "SiteConnections" => "direct-booking",
         "AssistantRules" or "AssistantDrafts" or "AssistantKnowledge" or "AssistantSituations" => "messages-ai",
         "ServiceRequests" or "ServiceRequestSuppliers" or "ServiceRequestAssist" or "LongRentServiceRequests" => "operations",
-        "FiscalDocuments" or "FiscalDocumentSettings" or "FiscalDocumentSdi" or "FiscalDocumentExports" or "OctorateDocuments" or "LongRentFiscal" => "fiscal",
+        "FiscalDocuments" or "FiscalDocumentSettings" or "FiscalDocumentSdi" or "SdiChannel" or "FiscalDocumentExports" or "OctorateDocuments" or "LongRentFiscal" => "fiscal",
         "PricingAdapter" => "revenue",
         "Crm" or "CrmContacts" or "Campaigns" or "MarketingImport" => "crm",
         _ => null,

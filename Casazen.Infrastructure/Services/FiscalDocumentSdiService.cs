@@ -40,9 +40,9 @@ public sealed class FiscalDocumentSdiService(
         var document = await db.FiscalDocuments
             .AsNoTracking()
             .Where(d => d.Id == documentId)
-            .Select(d => new StateSource(d.Source, d.Status, d.Purpose, d.SdiStatus, d.SdiErrorCode, d.SdiErrorDetail, d.SdiStatusUpdatedAt, false))
+            .Select(d => new StateSource(d.OrgId, d.Source, d.Status, d.Purpose, d.SdiStatus, d.SdiErrorCode, d.SdiErrorDetail, d.SdiStatusUpdatedAt, false))
             .FirstOrDefaultAsync(ct);
-        return document is null ? null : StateOf(documentId, document with { Credited = await HasIssuedCreditNoteAsync(documentId, ct) });
+        return document is null ? null : await StateOfAsync(documentId, document with { Credited = await HasIssuedCreditNoteAsync(documentId, ct) }, ct);
     }
 
     public async Task<SdiSubmitResult> SubmitAsync(Guid documentId, CancellationToken ct = default)
@@ -50,15 +50,19 @@ public sealed class FiscalDocumentSdiService(
         var head = await db.FiscalDocuments
             .AsNoTracking()
             .Where(d => d.Id == documentId)
-            .Select(d => new { d.Source, d.Status, d.SdiStatus })
+            .Select(d => new { d.OrgId, d.Source, d.Status, d.SdiStatus })
             .FirstOrDefaultAsync(ct)
             ?? throw NotFound(documentId);
         RequireElectronic(head.Source, head.Status, head.SdiStatus);
 
-        if (!ChannelIsOpen)
+        switch (await ChannelOfAsync(head.OrgId, ct))
         {
-            logger.LogInformation("SDI submission of document {DocumentId}: no provider is configured, nothing is sent", documentId);
-            return new SdiSubmitResult(SdiSubmitOutcome.NotConfigured, head.SdiStatus);
+            case Channel.Closed:
+                logger.LogInformation("SDI submission of document {DocumentId}: no provider is configured, nothing is sent", documentId);
+                return new SdiSubmitResult(SdiSubmitOutcome.NotConfigured, head.SdiStatus);
+            case Channel.OrgOwn:
+                logger.LogInformation("SDI submission of document {DocumentId}: org {OrgId} sends with its own channel, nothing is sent", documentId, head.OrgId);
+                return new SdiSubmitResult(SdiSubmitOutcome.OwnChannel, head.SdiStatus);
         }
 
         await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct, (PostgresAdvisoryLocks.Scope.FiscalDocumentSdi, LockKey(documentId)));
@@ -82,6 +86,7 @@ public sealed class FiscalDocumentSdiService(
             document.SdiErrorDetail = null;
             document.SdiStatusUpdatedAt = now;
             document.UpdatedAt = now;
+            CountAttempt(document, now, errorCode: null);
             await db.SaveChangesAsync(ct);
             if (transaction is not null)
                 await transaction.CommitAsync(ct);
@@ -94,6 +99,7 @@ public sealed class FiscalDocumentSdiService(
         document.SdiErrorCode = code;
         document.SdiErrorDetail = SdiRejectionReasons.Clean(answer.Detail);
         document.UpdatedAt = now;
+        CountAttempt(document, now, code);
         await db.SaveChangesAsync(ct);
         if (transaction is not null)
             await transaction.CommitAsync(ct);
@@ -162,9 +168,10 @@ public sealed class FiscalDocumentSdiService(
             await transaction.CommitAsync(ct);
 
         var credited = await HasIssuedCreditNoteAsync(document.Id, ct);
-        return StateOf(
+        return await StateOfAsync(
             document.Id,
-            new StateSource(document.Source, document.Status, document.Purpose, document.SdiStatus, document.SdiErrorCode, document.SdiErrorDetail, document.SdiStatusUpdatedAt, credited));
+            new StateSource(document.OrgId, document.Source, document.Status, document.Purpose, document.SdiStatus, document.SdiErrorCode, document.SdiErrorDetail, document.SdiStatusUpdatedAt, credited),
+            ct);
     }
 
     public async Task<IReadOnlyList<SdiSubmittedDocument>> SubmittedDocumentsAsync(int limit, CancellationToken ct = default) =>
@@ -330,7 +337,39 @@ public sealed class FiscalDocumentSdiService(
             dedupKey: $"{(type == DomainEventType.FiscalDocumentSdiRejected ? "fiscal-document-sdi-rejected" : "fiscal-document-sdi-delivered")}:{document.Id:N}",
             orgId: document.OrgId);
 
+    public async Task<bool> ChannelIsOpenAsync(Guid orgId, CancellationToken ct = default) => await ChannelOfAsync(orgId, ct) == Channel.Open;
+
     private bool ChannelIsOpen => provider.IsConfigured && (featureFlags is null || featureFlags.IsEnabled(FeatureFlags.SdiSubmission));
+
+    private enum Channel
+    {
+        Closed,
+        OrgOwn,
+        Open,
+    }
+
+    // CasaZen pays the intermediary for every file it sends (a refused one too), so it sends only for the organizations that chose its channel (decision of 2026-12-04).
+    private async Task<Channel> ChannelOfAsync(Guid orgId, CancellationToken ct)
+    {
+        if (!ChannelIsOpen)
+            return Channel.Closed;
+        if (featureFlags is null || !featureFlags.IsEnabled(FeatureFlags.SdiChannelChoice))
+            return Channel.Open;
+
+        var chosen = await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.SdiChannel).FirstOrDefaultAsync(ct);
+        return chosen == SdiChannel.CasaZen ? Channel.Open : Channel.OrgOwn;
+    }
+
+    private void CountAttempt(FiscalDocument document, DateTime at, string? errorCode) =>
+        db.SdiSubmissionAttempts.Add(new SdiSubmissionAttempt
+        {
+            OrgId = document.OrgId,
+            FiscalDocumentId = document.Id,
+            AttemptedAt = at,
+            Accepted = errorCode is null,
+            ErrorCode = errorCode is null ? null : Truncate(errorCode, SdiSubmissionAttempt.ErrorCodeMaxLength),
+            Provider = Truncate(string.IsNullOrWhiteSpace(provider.Name) ? "unknown" : provider.Name, SdiSubmissionAttempt.ProviderMaxLength),
+        });
 
     /// <summary>Only an issued electronic invoice of CasaZen goes to the SDI: an imported document is read-only, a receipt, a Swiss document and a draft are no electronic invoice.</summary>
     private static void RequireElectronic(FiscalDocumentSource source, FiscalDocumentStatus status, string sdiStatus)
@@ -428,8 +467,9 @@ public sealed class FiscalDocumentSdiService(
         }
     }
 
-    private FiscalDocumentSdiState StateOf(Guid documentId, StateSource d)
+    private async Task<FiscalDocumentSdiState> StateOfAsync(Guid documentId, StateSource d, CancellationToken ct)
     {
+        var channelOpen = await ChannelIsOpenAsync(d.OrgId, ct);
         var electronic = d.Source == FiscalDocumentSource.CasaZen && d.Status == FiscalDocumentStatus.Issued
                          && d.SdiStatus is not (FiscalDocumentSdiStatuses.NotApplicable or FiscalDocumentSdiStatuses.Unknown);
         return new FiscalDocumentSdiState(
@@ -438,7 +478,7 @@ public sealed class FiscalDocumentSdiService(
             d.SdiErrorCode,
             d.SdiErrorDetail,
             d.SdiStatusUpdatedAt,
-            ChannelIsOpen,
+            channelOpen,
             CanSubmit: electronic && d.SdiStatus == FiscalDocumentSdiStatuses.ToSend,
             CanDeclare: electronic && d.SdiStatus is FiscalDocumentSdiStatuses.ToSend or FiscalDocumentSdiStatuses.ManualDeclared,
             CanCorrect: electronic && d.SdiStatus == FiscalDocumentSdiStatuses.Rejected && d.Purpose == FiscalDocumentPurpose.GuestStay && !d.Credited);
@@ -448,6 +488,7 @@ public sealed class FiscalDocumentSdiService(
         db.FiscalDocuments.AsNoTracking().AnyAsync(c => c.CreditedDocumentId == documentId && c.Status == FiscalDocumentStatus.Issued, ct);
 
     private sealed record StateSource(
+        Guid OrgId,
         FiscalDocumentSource Source,
         FiscalDocumentStatus Status,
         FiscalDocumentPurpose Purpose,

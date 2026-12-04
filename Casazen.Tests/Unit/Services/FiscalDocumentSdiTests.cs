@@ -373,6 +373,62 @@ public class FiscalDocumentSdiTests
     }
 
     [Fact]
+    public async Task Submit_WithTheChannelChoiceOn_SendsOnlyForAnOrgThatChoseCasazensChannel_AndCountsEveryFileSent()
+    {
+        await using var db = NewDb();
+        var document = await SeedAsync(db);
+        var provider = Configured();
+        provider.SetupSequence(p => p.SubmitDocumentAsync(It.IsAny<SdiDocumentSubmission>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SdiSubmissionResult.Failure(SdiSubmissionErrors.IssuerPending, "not enabled yet"))
+            .ReturnsAsync(SdiSubmissionResult.Success("42"));
+        var choice = new TestFeatureFlags(FeatureFlags.FiscalDocumentIssuance, FeatureFlags.SdiSubmission, FeatureFlags.SdiChannelChoice);
+        var service = Service(db, provider.Object, choice);
+
+        // An org that has not chosen sends with its own service: nothing goes out, nothing is counted, and the state says there is no channel for it.
+        var own = await service.SubmitAsync(document.Id);
+        Assert.Equal((SdiSubmitOutcome.OwnChannel, FiscalDocumentSdiStatuses.ToSend), (own.Outcome, own.Status));
+        Assert.False(await service.ChannelIsOpenAsync(OrgId));
+        Assert.False((await service.GetStateAsync(document.Id))!.ProviderConfigured);
+        provider.Verify(p => p.SubmitDocumentAsync(It.IsAny<SdiDocumentSubmission>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Empty(await db.SdiSubmissionAttempts.ToListAsync());
+
+        // Without the choice every org is sent for, as before.
+        Assert.True(await Service(db, provider.Object).ChannelIsOpenAsync(OrgId));
+
+        (await db.Orgs.SingleAsync(o => o.Id == OrgId)).SdiChannel = SdiChannel.CasaZen;
+        await db.SaveChangesAsync();
+
+        Assert.True((await service.GetStateAsync(document.Id))!.ProviderConfigured);
+        Assert.Equal(SdiSubmitOutcome.Refused, (await service.SubmitAsync(document.Id)).Outcome);
+        Assert.Equal(SdiSubmitOutcome.Submitted, (await service.SubmitAsync(document.Id)).Outcome);
+
+        // The intermediary bills every file, the refused one too.
+        var attempts = await db.SdiSubmissionAttempts.AsNoTracking().OrderBy(a => a.ErrorCode == null).ToListAsync();
+        Assert.Equal(
+            [(OrgId, document.Id, false, (string?)SdiSubmissionErrors.IssuerPending, "test", Now.UtcDateTime), (OrgId, document.Id, true, null, "test", Now.UtcDateTime)],
+            attempts.Select(a => (a.OrgId, a.FiscalDocumentId, a.Accepted, a.ErrorCode, a.Provider, a.AttemptedAt)).ToList());
+    }
+
+    [Fact]
+    public async Task BillingSetup_AnOrgThatSendsWithItsOwnChannel_IsAskedNothingAboutTheRegistrations()
+    {
+        await using var db = NewDb();
+        var organization = await SeedAsync(db);
+        await SeedAsync(db, issuerProfileId: organization.IssuerProfileId, errorCode: SdiSubmissionErrors.IssuerPending);
+        var provider = Configured();
+        var choice = new TestFeatureFlags(FeatureFlags.FiscalDocumentIssuance, FeatureFlags.SdiSubmission, FeatureFlags.SdiChannelChoice);
+        var contributor = new SdiIssuerRegistrationContributor(Service(db, provider.Object, choice), provider.Object, choice);
+
+        Assert.False(await contributor.AppliesAsync(OrgId, CancellationToken.None));
+        Assert.Empty(await contributor.EvaluateAsync(OrgId, CancellationToken.None));
+
+        (await db.Orgs.SingleAsync(o => o.Id == OrgId)).SdiChannel = SdiChannel.CasaZen;
+        await db.SaveChangesAsync();
+        Assert.True(await contributor.AppliesAsync(OrgId, CancellationToken.None));
+        Assert.Single(await contributor.EvaluateAsync(OrgId, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task State_SaysWhatCanBeDone_AndWhyAnInvoiceIsStillToSend()
     {
         await using var db = NewDb();

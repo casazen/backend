@@ -162,3 +162,19 @@ internal sealed class FiscalNumberSequenceConfiguration : IEntityTypeConfigurati
         entity.ToTable(table => table.HasCheckConstraint("CK_FiscalNumberSequences_LastNumber", "\"LastNumber\" >= 0"));
     }
 }
+
+/// <summary>
+/// The calls to the SDI intermediary, counted for each organization and month: the rows stay with their document (restrict, like the document itself, kept ten years)
+/// and with their org (restrict, TN-2).
+/// </summary>
+internal sealed class SdiSubmissionAttemptConfiguration : IEntityTypeConfiguration<SdiSubmissionAttempt>
+{
+    public void Configure(EntityTypeBuilder<SdiSubmissionAttempt> entity)
+    {
+        entity.HasOne<Org>().WithMany().HasForeignKey(a => a.OrgId).OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<FiscalDocument>().WithMany().HasForeignKey(a => a.FiscalDocumentId).OnDelete(DeleteBehavior.Restrict);
+        entity.HasIndex(a => new { a.OrgId, a.AttemptedAt });
+        entity.HasIndex(a => a.AttemptedAt);
+        entity.HasIndex(a => a.FiscalDocumentId);
+    }
+}

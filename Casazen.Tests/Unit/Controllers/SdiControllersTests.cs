@@ -11,6 +11,7 @@ using Casazen.Infrastructure.External.Sdi;
 using Casazen.Web.Authorization;
 using Casazen.Web.BackgroundJobs;
 using Casazen.Web.Controllers;
+using Casazen.Web.DTOs.Admin;
 using Casazen.Web.DTOs.Fiscal;
 using Casazen.Web.Infrastructure;
 using Casazen.Web.Resources;
@@ -446,6 +447,75 @@ public class SdiControllersTests
 
         Assert.IsType<CreatedAtActionResult>((await controller.Correct(guest)).Result);
         corrections.Verify(c => c.StartCorrectionAsync(guest, "auth0|collaborator", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task SdiChannel_IsBehindItsFlags_AndOnlyTheWholeOrgChangesIt_ToAKnownChannel()
+    {
+        Assert.Equal(
+            new[] { FeatureFlags.FiscalDocumentIssuance, FeatureFlags.SdiChannelChoice, FeatureFlags.SdiSubmission }.Order().ToArray(),
+            typeof(SdiChannelController).GetCustomAttributes<FeatureGateAttribute>().Select(a => a.Flag).Order().ToArray());
+        Assert.Equal([FeatureFlags.SdiChannelChoice], typeof(AdminSdiUsageController).GetCustomAttributes<FeatureGateAttribute>().Select(a => a.Flag).ToArray());
+        Assert.Equal(CasazenPolicies.AdminOnly, Assert.Single(typeof(AdminSdiUsageController).GetCustomAttributes<AuthorizeAttribute>()).Policy);
+
+        var untouched = new Mock<ISdiChannelService>(MockBehavior.Strict);
+        var partial = Channel(untouched.Object, ScopeOf(new HostScope(OrgId, GrantedToUserId: "auth0|collaborator")));
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>((await partial.Put(new SaveSdiChannelRequest { Channel = "CasaZen" }, CancellationToken.None)).Result).StatusCode);
+
+        var whole = Channel(untouched.Object, ScopeOf(new HostScope(OrgId)));
+        foreach (var invalid in new[] { null, "", "1", "Octorate" })
+        {
+            var refused = Assert.IsType<ObjectResult>((await whole.Put(new SaveSdiChannelRequest { Channel = invalid }, CancellationToken.None)).Result);
+            Assert.Equal(StatusCodes.Status422UnprocessableEntity, refused.StatusCode);
+        }
+
+        var at = new DateTime(2026, 12, 4, 10, 0, 0, DateTimeKind.Utc);
+        var channels = new Mock<ISdiChannelService>();
+        channels.Setup(c => c.SetAsync(OrgId, SdiChannel.CasaZen, "auth0|collaborator", It.IsAny<CancellationToken>())).ReturnsAsync(new SdiChannelSetting(SdiChannel.CasaZen, at));
+        var saved = Assert.IsType<OkObjectResult>((await Channel(channels.Object, ScopeOf(new HostScope(OrgId))).Put(new SaveSdiChannelRequest { Channel = " casazen " }, CancellationToken.None)).Result);
+        Assert.Equal(new SdiChannelDto("CasaZen", at, true), saved.Value);
+    }
+
+    [Fact]
+    public async Task AdminSdiUsage_IsTheCurrentMonthOfRomeByDefault_AndRefusesAMonthThatDoesNotExist()
+    {
+        var channels = new Mock<ISdiChannelService>();
+        channels.Setup(c => c.UsageAsync(2027, 1, It.IsAny<CancellationToken>())).ReturnsAsync([new SdiOrgUsage(OrgId, "TEST Agenzia", SdiChannel.CasaZen, 3, 2)]);
+        var requestServices = new ServiceCollection().AddSingleton(Localizer()).BuildServiceProvider();
+        var controller = new AdminSdiUsageController(channels.Object, new FakeTimeProvider(new DateTimeOffset(2026, 12, 31, 23, 30, 0, TimeSpan.Zero)))
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { RequestServices = requestServices } },
+        };
+
+        var usage = Assert.IsType<SdiUsageDto>(Assert.IsType<OkObjectResult>((await controller.Get(null, null, CancellationToken.None)).Result).Value);
+        Assert.Equal((2027, 1, 3, 2), (usage.Year, usage.Month, usage.Attempts, usage.Accepted));
+        Assert.Equal(new SdiOrgUsageDto(OrgId, "TEST Agenzia", "CasaZen", 3, 2, 1), Assert.Single(usage.Organizations));
+
+        foreach (var (year, month) in new (int?, int?)[] { (2026, null), (null, 12), (2026, 13), (2026, 0) })
+            Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ObjectResult>((await controller.Get(year, month, CancellationToken.None)).Result).StatusCode);
+    }
+
+    private static IStringLocalizer<SharedResources> Localizer()
+    {
+        var localizer = new Mock<IStringLocalizer<SharedResources>>();
+        localizer.Setup(l => l[It.IsAny<string>()]).Returns((string name) => new LocalizedString(name, name, resourceNotFound: true));
+        localizer.Setup(l => l[It.IsAny<string>(), It.IsAny<object[]>()]).Returns((string name, object[] _) => new LocalizedString(name, name, resourceNotFound: true));
+        return localizer.Object;
+    }
+
+    private static SdiChannelController Channel(ISdiChannelService channels, IHostScopeResolver scopes)
+    {
+        var org = new Mock<IOrgContextResolver>();
+        org.Setup(r => r.GetOrProvisionOrgIdAsync(It.IsAny<CancellationToken>())).ReturnsAsync(OrgId);
+        var requestServices = new ServiceCollection().AddSingleton(Localizer()).BuildServiceProvider();
+        var identity = new ClaimsIdentity([new Claim("sub", "auth0|collaborator"), new Claim(ClaimTypes.NameIdentifier, "auth0|collaborator")], "test");
+        return new SdiChannelController(channels, ConfiguredProvider().Object, org.Object, scopes, NullLogger<SdiChannelController>.Instance)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity), RequestServices = requestServices },
+            },
+        };
     }
 
     private static Mock<ISdiEInvoiceProvider> ConfiguredProvider()

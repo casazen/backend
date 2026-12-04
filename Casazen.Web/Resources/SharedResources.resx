@@ -2482,6 +2482,9 @@
   <data name="BillingPecEmailInvalid" xml:space="preserve">
     <value>Indirizzo PEC non valido.</value>
   </data>
+  <data name="SdiUsageMonthInvalid" xml:space="preserve">
+    <value>Il mese non è valido: indica anno e mese insieme, con il mese da 1 a 12.</value>
+  </data>
   <data name="PlatformInvoiceSdiStatusUnknown" xml:space="preserve">
     <value>Stato della fattura elettronica non riconosciuto.</value>
   </data>
@@ -8083,6 +8086,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="SdiStateFinal" xml:space="preserve">
     <value>Lo SDI ha già risposto per questa fattura: lo stato non cambia più.</value>
+  </data>
+  <data name="SdiChannelInvalid" xml:space="preserve">
+    <value>Il canale di invio allo SDI non è valido: scegli quello di CasaZen oppure il tuo servizio.</value>
   </data>
   <data name="SdiDeclarationInvalid" xml:space="preserve">
     <value>I dati della dichiarazione non sono validi: servono il giorno dell'invio (non nel futuro e non prima dell'emissione) e il riferimento, oppure il codice della notifica di scarto.</value>

@@ -12,7 +12,8 @@ namespace Casazen.Infrastructure.Services;
 /// </summary>
 /// <remarks>
 /// It reads our own documents and never asks the provider: the setup is read by the guide again and again. It looks at the organization it is given (it may run with no tenant of its own) and returns
-/// a count, never a name or a fiscal id. With no channel, or the module off, or no issuer with a VAT number, it has nothing to look at and does not make its section apply.
+/// a count, never a name or a fiscal id. With no channel, or the module off, or an organization that sends with its own channel, or no issuer with a VAT number, it has nothing to look
+/// at and does not make its section apply.
 /// </remarks>
 public sealed class SdiIssuerRegistrationContributor(
     IFiscalDocumentSdiService sdi,
@@ -22,11 +23,11 @@ public sealed class SdiIssuerRegistrationContributor(
     public string Section => BillingSetupSections.Italy;
 
     public async Task<bool> AppliesAsync(Guid orgId, CancellationToken ct) =>
-        ChannelIsOpen && (await sdi.IssuerRegistrationsAsync(new HostScope(orgId), ct)).Count > 0;
+        await ChannelIsOpenAsync(orgId, ct) && (await sdi.IssuerRegistrationsAsync(new HostScope(orgId), ct)).Count > 0;
 
     public async Task<IReadOnlyList<BillingSetupItem>> EvaluateAsync(Guid orgId, CancellationToken ct)
     {
-        if (!ChannelIsOpen)
+        if (!await ChannelIsOpenAsync(orgId, ct))
             return [];
 
         var pending = (await sdi.IssuerRegistrationsAsync(new HostScope(orgId), ct)).Count(issuer => issuer.State == SdiIssuerRegistrationStates.Pending);
@@ -35,5 +36,6 @@ public sealed class SdiIssuerRegistrationContributor(
             : [new BillingSetupItem(BillingSetupItemKeys.SdiIssuerRegistrationPending, Section, BillingSetupReasons.Pending, pending)];
     }
 
-    private bool ChannelIsOpen => provider.IsConfigured && featureFlags.IsEnabled(FeatureFlags.SdiSubmission);
+    private async Task<bool> ChannelIsOpenAsync(Guid orgId, CancellationToken ct) =>
+        provider.IsConfigured && featureFlags.IsEnabled(FeatureFlags.SdiSubmission) && await sdi.ChannelIsOpenAsync(orgId, ct);
 }
