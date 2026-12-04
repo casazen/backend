@@ -440,8 +440,9 @@ public sealed class PropertyImportActivationTests
         await db.SaveChangesAsync();
         var ct = CancellationToken.None;
         var api = new Mock<IOctorateApiClient>(MockBehavior.Strict);
-        var service = PreparationService(db, api, new OctorateOrgScope(NullTenantContext.Instance));
-        var expiry = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(expiryOffset);
+        var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
+        var service = PreparationService(db, api, new OctorateOrgScope(NullTenantContext.Instance), clock: clock);
+        var expiry = new DateOnly(2026, 12, 4).AddDays(expiryOffset);
         api.Setup(c => c.GetPlatformConfigurationAsync(ct)).ReturnsAsync(new OctorateConfiguration("SANDBOX", null, null, null)
         { LicensePermission = "READONLY" });
         api.Setup(c => c.GetPropertyAsync("201", ct)).ReturnsAsync(new OctorateProperty { Id = "201" });
@@ -958,13 +959,13 @@ public sealed class PropertyImportActivationTests
     }
 
     private static OctoratePreparationService PreparationService(AppDbContext db, Mock<IOctorateApiClient> api,
-        IOctorateOrgScope? scope = null, Guid? master = null)
+        IOctorateOrgScope? scope = null, Guid? master = null, TimeProvider? clock = null)
     {
         api.Setup(x => x.GetConfigurationAsync(CancellationToken.None)).ReturnsAsync(new OctorateConfiguration("SANDBOX", null, null, null));
         var host = new Mock<IHostEnvironment>();
         host.SetupGet(h => h.EnvironmentName).Returns("Staging");
         return new OctoratePreparationService(db, api.Object, scope ?? Mock.Of<IOctorateOrgScope>(), null!,
-            Options.Create(new OctorateOptions { MasterOrganizationId = master ?? Guid.NewGuid(), BillingNetworkName = "network" }), host.Object, TimeProvider.System);
+            Options.Create(new OctorateOptions { MasterOrganizationId = master ?? Guid.NewGuid(), BillingNetworkName = "network" }), host.Object, clock ?? TimeProvider.System);
     }
 
     private static AppDbContext Database() => new(new DbContextOptionsBuilder<AppDbContext>()
