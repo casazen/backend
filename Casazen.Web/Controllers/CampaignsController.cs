@@ -181,9 +181,9 @@ public class CampaignsController(
         var (scope, refusal) = await ScopeAsync();
         if (scope is null) return refusal!;
 
-        var count = await campaignService.PreviewCountAsync(id, scope.OrgId, scope, HttpContext.RequestAborted, propertyId);
+        var reach = await campaignService.PreviewReachAsync(id, scope, propertyId, HttpContext.RequestAborted);
 
-        return Ok(new SegmentPreviewDto { Count = count });
+        return Ok(new SegmentPreviewDto { Count = reach.Reachable, Matching = reach.Matching });
     }
 
     [HttpPost("segments/preview")]
@@ -199,9 +199,9 @@ public class CampaignsController(
         if (!await GuestSegmentScope.ReachesAsync(db, scope, request.Condition, HttpContext.RequestAborted))
             return this.ApiProblem(StatusCodes.Status400BadRequest, "invalid_segment_rules", "marketing_invalid_condition");
 
-        var count = await campaignService.PreviewConditionCountAsync(request.Condition, scope.OrgId, scope, HttpContext.RequestAborted, request.PropertyId);
+        var reach = await campaignService.PreviewConditionReachAsync(request.Condition, scope, request.PropertyId, HttpContext.RequestAborted);
 
-        return Ok(new SegmentPreviewDto { Count = count });
+        return Ok(new SegmentPreviewDto { Count = reach.Reachable, Matching = reach.Matching });
     }
 
     private ObjectResult? RejectInvalidCondition(Condition condition) =>
@@ -390,6 +390,7 @@ public record SegmentPreviewRequest
 public record SegmentPreviewDto
 {
     public int Count { get; init; }
+    public int Matching { get; init; }
 }
 
 public record CreateCampaignRequest

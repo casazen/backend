@@ -25,6 +25,7 @@ public class SegmentPreviewHttpTests(MarketingWorkflowFactory factory) : IClassF
             atCasa.PropertyIdsJson = JsonSerializer.Serialize(new[] { casa.Id });
             AddGuest(db, org, stays: 2);
             AddGuest(db, org, stays: 1);
+            db.GuestCrmProfiles.Add(new Core.Entities.GuestCrmProfile { OrgId = org, CompositeKeyHash = Guid.NewGuid().ToString("N"), TotalStays = 3 });
             await db.SaveChangesAsync();
         }
 
@@ -38,6 +39,8 @@ public class SegmentPreviewHttpTests(MarketingWorkflowFactory factory) : IClassF
         Assert.Equal(2, await CountAsync(client.GetAsync($"/api/campaigns/segments/{segmentId}/preview")));
         Assert.Equal(1, await CountAsync(client.PostAsJsonAsync(PreviewUrl, new { condition, propertyId = casa.Id })));
         Assert.Equal(1, await CountAsync(client.GetAsync($"/api/campaigns/segments/{segmentId}/preview?propertyId={casa.Id}")));
+        var reach = await (await client.GetAsync($"/api/campaigns/segments/{segmentId}/preview")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(3, reach.GetProperty("matching").GetInt32());
     }
 
     [Theory]

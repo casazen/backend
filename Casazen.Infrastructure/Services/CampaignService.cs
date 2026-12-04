@@ -266,25 +266,31 @@ public class CampaignService(
         Guid? propertyId, CancellationToken ct)
     {
         CheckScope(orgId, scope);
+        var condition = await SegmentConditionAsync(segmentId, orgId, scope, ct);
+        return await ResolveConditionAudienceAsync(condition, orgId, scope, propertyId, ct);
+    }
+
+    private async Task<Condition> SegmentConditionAsync(Guid segmentId, Guid orgId, HostScope scope, CancellationToken ct)
+    {
         var segment = (scope.IsOrgWide
                 ? await db.GuestSegments.AsNoTracking().SingleOrDefaultAsync(s => s.Id == segmentId && s.OrgId == orgId, ct)
                 : await GuestSegmentScope.FindAsync(db, scope, segmentId, ct))
             ?? throw new DomainRuleException("segment_not_found", "segment_not_found");
-        var condition = JsonSerializer.Deserialize<Condition>(segment.ConditionJson) ??
+        return JsonSerializer.Deserialize<Condition>(segment.ConditionJson) ??
             throw new DomainRuleException("invalid_condition_json", "marketing_invalid_condition");
-        return await ResolveConditionAudienceAsync(condition, orgId, scope, propertyId, ct);
     }
+
+    private async Task<HashSet<Guid>?> PropertiesOfAudienceAsync(Guid orgId, HostScope scope, Guid? propertyId, CancellationToken ct) =>
+        propertyId.HasValue || !scope.IsOrgWide
+            ? (await db.Properties.Where(p => p.OrgId == orgId).InScope(scope)
+                .Where(p => !propertyId.HasValue || p.Id == propertyId).Select(p => p.Id).ToListAsync(ct)).ToHashSet()
+            : null;
 
     private async Task<List<GuestContact>> ResolveConditionAudienceAsync(Condition condition, Guid orgId, HostScope scope,
         Guid? propertyId, CancellationToken ct)
     {
         if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return [];
-        HashSet<Guid>? properties = null;
-        if (propertyId.HasValue || !scope.IsOrgWide)
-        {
-            properties = (await db.Properties.Where(p => p.OrgId == orgId).InScope(scope)
-                .Where(p => !propertyId.HasValue || p.Id == propertyId).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
-        }
+        var properties = await PropertiesOfAudienceAsync(orgId, scope, propertyId, ct);
 
         var rows = await (from contact in CampaignEmailContacts()
                           join profile in db.GuestCrmProfiles.AsNoTracking() on contact.GuestCrmProfileId equals profile.Id
@@ -467,26 +473,33 @@ public class CampaignService(
             campaignId, campaign.SentCount, campaign.ErrorCount);
     }
 
-    public async Task<int> PreviewCountAsync(
-        Guid segmentId,
-        Guid orgId,
-        HostScope scope,
-        CancellationToken cancellationToken = default, Guid? propertyId = null)
+    public async Task<AudienceReach> PreviewReachAsync(Guid segmentId, HostScope scope, Guid? propertyId, CancellationToken cancellationToken = default)
     {
-        var recipients = await EligibleEmailsAsync(segmentId, orgId, scope, propertyId, cancellationToken);
-        return recipients.Count;
+        CheckScope(scope.OrgId, scope);
+        return await ReachAsync(await SegmentConditionAsync(segmentId, scope.OrgId, scope, cancellationToken), scope, propertyId, cancellationToken);
     }
 
-    public async Task<int> PreviewConditionCountAsync(
-        Condition condition,
-        Guid orgId,
-        HostScope scope,
-        CancellationToken cancellationToken = default, Guid? propertyId = null)
+    public Task<AudienceReach> PreviewConditionReachAsync(Condition condition, HostScope scope, Guid? propertyId, CancellationToken cancellationToken = default) =>
+        ReachAsync(condition, scope, propertyId, cancellationToken);
+
+    private async Task<AudienceReach> ReachAsync(Condition condition, HostScope scope, Guid? propertyId, CancellationToken ct)
     {
-        CheckScope(orgId, scope);
-        var audience = await ResolveConditionAudienceAsync(condition, orgId, scope, propertyId, cancellationToken);
-        var recipients = await WithinMonthlyLimitAsync(audience, orgId, cancellationToken);
-        return recipients.Count;
+        if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return new AudienceReach(0, 0);
+        var audience = await ResolveConditionAudienceAsync(condition, scope.OrgId, scope, propertyId, ct);
+        var reachable = (await WithinMonthlyLimitAsync(audience, scope.OrgId, ct)).Count;
+        var properties = await PropertiesOfAudienceAsync(scope.OrgId, scope, propertyId, ct);
+        var settings = await db.Set<MarketingStudioSettings>().AsNoTracking().FirstOrDefaultAsync(s => s.OrgId == scope.OrgId, ct);
+        var today = timeProvider.GetUtcNow().UtcDateTime;
+        var profiles = await db.GuestCrmProfiles.AsNoTracking()
+            .Where(p => p.OrgId == scope.OrgId && p.MergedIntoProfileId == null).ToListAsync(ct);
+        var matching = 0;
+        foreach (var profile in profiles)
+        {
+            if (properties != null && !MarketingSegmentRules.PropertyIds(profile).Any(properties.Contains)) continue;
+            var stage = MarketingGuestCategories.Loyalty(profile.TotalStays, profile.LastStayAt, today, settings?.LoyalStays ?? 3, settings?.LostMonths ?? 24);
+            if (await conditionEvaluator.EvaluateAsync(condition, new MarketingSegmentFacts(profile, today, stage), scope, ct)) matching++;
+        }
+        return new AudienceReach(reachable, Math.Max(matching, reachable));
     }
 
     internal static IReadOnlyDictionary<string, string> UnsubscribeHeaders(MarketingUnsubscribeLink link) =>

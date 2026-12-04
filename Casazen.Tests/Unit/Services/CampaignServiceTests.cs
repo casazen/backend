@@ -95,7 +95,7 @@ public class CampaignServiceTests
         await db.SaveChangesAsync();
         var segmentId = await db.Campaigns.Where(c => c.Id == campaignId).Select(c => c.SegmentId).SingleAsync();
         var service = NewService(db, Mock.Of<IEmailService>(), Links());
-        Assert.Equal(confirmed ? 1 : 0, await service.PreviewCountAsync(segmentId, orgId, new HostScope(orgId)));
+        Assert.Equal(confirmed ? 1 : 0, (await service.PreviewReachAsync(segmentId, new HostScope(orgId), null)).Reachable);
     }
 
     [Fact]

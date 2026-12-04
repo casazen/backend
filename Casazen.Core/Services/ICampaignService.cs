@@ -91,25 +91,11 @@ public interface ICampaignService
     /// <param name="cancellationToken">Cancellation token.</param>
     Task SendCampaignAsync(Guid campaignId, CancellationToken cancellationToken = default);
 
-    Task<int> PreviewCountAsync(
-        Guid segmentId,
-        Guid orgId,
-        HostScope scope,
-        CancellationToken cancellationToken = default, Guid? propertyId = null);
+    Task<AudienceReach> PreviewReachAsync(Guid segmentId, HostScope scope, Guid? propertyId, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Previews the recipient count of a condition that is not saved yet: the count <see cref="PreviewCountAsync"/> gives for a segment
-    /// holding that condition, with the same consent, suppression and monthly limit rules. A condition that is not valid counts nobody.
-    /// </summary>
-    /// <param name="condition">The condition tree to evaluate.</param>
-    /// <param name="orgId">Organization ID.</param>
-    /// <param name="scope">Host scope for perimeter enforcement.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <param name="propertyId">Optional property whose audience is counted.</param>
-    /// <returns>Count of eligible recipients.</returns>
-    Task<int> PreviewConditionCountAsync(
-        Condition condition,
-        Guid orgId,
-        HostScope scope,
-        CancellationToken cancellationToken = default, Guid? propertyId = null);
+    Task<AudienceReach> PreviewConditionReachAsync(Condition condition, HostScope scope, Guid? propertyId, CancellationToken cancellationToken = default);
 }
+
+// Reachable is what a send would reach now; Matching counts every guest the rules select, so a group whose guests gave no consent reads
+// "0 of 12" instead of looking empty.
+public sealed record AudienceReach(int Reachable, int Matching);
