@@ -53,7 +53,9 @@ public class EntitlementServiceTests
     [Theory]
     [InlineData(PlanTier.Starter, 3)]
     [InlineData(PlanTier.Pro, 50)]
-    public async Task GetEntitlementAsync_ReturnsTierLimitFromDefaultMap(PlanTier tier, int expectedMax)
+    [InlineData(PlanTier.Scale, int.MaxValue)]
+    [InlineData(PlanTier.Agency, int.MaxValue)]
+    public async Task GetEntitlementAsync_ReturnsTierLimitFromPlanCatalog(PlanTier tier, int expectedMax)
     {
         await using var db = NewDb();
         var orgId = await SeedOrgWithPropertiesAsync(db, tier, properties: 1);
@@ -65,6 +67,28 @@ public class EntitlementServiceTests
         Assert.Equal(expectedMax, result.MaxProperties);
         Assert.Equal(1, result.PropertyCount);
         Assert.True(result.CanAddProperty);
+    }
+
+    [Fact]
+    public async Task CreatePropertyWithinLimitAsync_AgencyWithMoreThanTheStarterNumber_CreatesTheProperty()
+    {
+        await using var db = NewDb();
+        var orgId = await SeedOrgWithPropertiesAsync(db, PlanTier.Agency, properties: 3);
+        var service = new EntitlementService(db, Config());
+        var createCalled = false;
+
+        var created = await service.CreatePropertyWithinLimitAsync(orgId, async () =>
+        {
+            createCalled = true;
+            var property = new Property { OwnerId = "auth0|owner", OrgId = orgId, Name = "P3", Address = "A", City = "Rome" };
+            db.Properties.Add(property);
+            await db.SaveChangesAsync();
+            return property;
+        });
+
+        Assert.True(createCalled);
+        Assert.NotNull(created);
+        Assert.Equal(4, (await service.GetEntitlementAsync(orgId)).PropertyCount);
     }
 
     [Fact]

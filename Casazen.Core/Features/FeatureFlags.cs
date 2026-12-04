@@ -440,6 +440,14 @@ public static class FeatureFlags
     /// </summary>
     public const string SupplierCoverageAreas = "SupplierCoverageAreas";
 
+    /// <summary>
+    /// Ask CasaZen prepares what it explains, off by default: <c>POST api/ask/guide-drafts</c> writes a draft of one section of the guest house guide of a
+    /// property (arrival, house, departure, parking, local tips) that the host reads and approves before it is saved with the guide editor's own endpoint.
+    /// Off, the endpoint answers 404 before authentication and Ask only explains where to do it and links the page. It also needs <see cref="GuestPortal"/>.
+    /// It needs no variable to start; without an AI provider the draft is composed from the property's data. The frontend reads the key <c>askActions</c>.
+    /// </summary>
+    public const string AskActions = "AskActions";
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -491,5 +499,6 @@ public static class FeatureFlags
         CheckInIdentityAutoApproval,
         CheckInIdentityReviewEvidence,
         CheckInAiDocumentReview,
+        AskActions,
     ];
 }

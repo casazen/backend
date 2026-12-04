@@ -10,13 +10,6 @@ namespace Casazen.Infrastructure.Services;
 
 public class EntitlementService(AppDbContext dbContext, IConfiguration configuration, IActivityLog? activityLog = null) : IEntitlementService
 {
-    private static readonly IReadOnlyDictionary<PlanTier, int> DefaultMaxProperties = new Dictionary<PlanTier, int>
-    {
-        [PlanTier.Starter] = 3,
-        [PlanTier.Pro] = 50,
-        [PlanTier.Scale] = int.MaxValue,
-    };
-
     public async Task<EntitlementResult> GetEntitlementAsync(Guid orgId, CancellationToken cancellationToken = default)
     {
         var org = await dbContext.Orgs.AsNoTracking()
@@ -146,9 +139,9 @@ public class EntitlementService(AppDbContext dbContext, IConfiguration configura
         if (int.TryParse(configured, out var value) && value > 0)
             return value;
 
-        return DefaultMaxProperties.TryGetValue(tier, out var fallback)
-            ? fallback
-            : DefaultMaxProperties[PlanTier.Starter];
+        return PlanCatalog.All.Any(e => e.Tier == tier)
+            ? PlanCatalog.MaxPropertiesFor(tier)
+            : PlanCatalog.MaxPropertiesFor(PlanTier.Starter);
     }
 
     /// <inheritdoc />

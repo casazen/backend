@@ -22,6 +22,9 @@ public static class PlanCatalog
 
     public static IReadOnlyList<Entry> All => Entries;
 
+    public static int MaxPropertiesFor(PlanTier tier) =>
+        Entries.First(e => e.Tier == tier).MaxProperties;
+
     public static int MaxSeatsFor(PlanTier tier) =>
         Entries.First(e => e.Tier == tier).MaxSeats;
 
