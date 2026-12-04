@@ -181,10 +181,10 @@ public class ComuneImportPostgresTests : IAsyncLifetime
         var results = await Task.WhenAll(tasks);
 
         Assert.All(results, r => Assert.True(r.Success, string.Join(",", r.Errors)));
-        Assert.Equal(42, results.Sum(r => r.Inserted));
-        Assert.Equal(42, results.Sum(r => r.Unchanged));
+        Assert.Equal(43, results.Sum(r => r.Inserted));
+        Assert.Equal(43, results.Sum(r => r.Unchanged));
         await using var check = MigratedContext();
-        Assert.Equal(42, await check.Comuni.CountAsync());
+        Assert.Equal(43, await check.Comuni.CountAsync());
         Assert.Equal(2, await check.ComuneImports.CountAsync());
     }
 

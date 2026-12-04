@@ -104,6 +104,7 @@ public class ConfigurationFeatureFlagsTests
                 "GuestPortal",
                 "GuestPortalSupplierServices",
                 "GuestPortalAutoReplies",
+                "SupplierCoverageAreas",
                 "MarketingGuestInterestAi",
                 "CheckInIdentitySelfHosted",
                 "CheckInIdentityAutoApproval",

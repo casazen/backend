@@ -624,7 +624,7 @@ public class PublicSupplierShowcaseServiceTests
             s.Catalog,
             agenda ?? s.Agenda,
             new SupplierKpiService(s.Db, s.Clock),
-            matcher ?? new SupplierComuneMatcher(directory.Object),
+            matcher ?? new SupplierComuneMatcher(directory.Object, new TestFeatureFlags()),
             new PublicSupplierSlotCache(s.Clock),
             s.Clock);
     }

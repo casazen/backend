@@ -29,7 +29,8 @@ internal static class SupplierActivationRules
 
     public static bool HasComuni(SupplierProfile profile) =>
         SupplierComuneMatcher.ReadStrings(profile.ComuniJson).Any(c => !string.IsNullOrWhiteSpace(c))
-        || SupplierComuneMatcher.ReadStrings(profile.ComuneIstatCodesJson).Any(c => !string.IsNullOrWhiteSpace(c));
+        || SupplierComuneMatcher.ReadStrings(profile.ComuneIstatCodesJson).Any(c => !string.IsNullOrWhiteSpace(c))
+        || SupplierCoverageAreas.HasAny(profile);
 
     public static SupplierTosState TosState(SupplierProfile profile, string currentVersion)
     {

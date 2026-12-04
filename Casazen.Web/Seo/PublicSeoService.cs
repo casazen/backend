@@ -302,7 +302,7 @@ public sealed class PublicSeoService(
         if (!string.Equals(slug, normalized, StringComparison.Ordinal))
             return Moved(PublicSitePaths.SupplierShowcase(normalized));
 
-        var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.IstatCodes(profile), cancellationToken);
+        var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.LookupCodes(profile), cancellationToken);
         var name = SeoHtml.Collapse(profile.LegalName);
         var categories = ReadStrings(profile.CategoriesJson).Select(SupplierCategoryLabel).ToList();
         var comuni = SupplierComuniView.Names(profile, listed);

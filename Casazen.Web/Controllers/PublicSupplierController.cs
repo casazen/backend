@@ -53,7 +53,7 @@ public class PublicSupplierController(
         if (profile is null)
             return SupplierNotFound();
 
-        var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.IstatCodes(profile), ct);
+        var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.LookupCodes(profile), ct);
         var today = TimeProvider.System.TodayInRomeAsDateOnly();
         var availability = await supplierService.GetAvailabilityAsync(profile.OrgId, today, today.AddDays(13), ct);
 

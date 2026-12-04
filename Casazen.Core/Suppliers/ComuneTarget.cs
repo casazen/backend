@@ -16,7 +16,14 @@ public sealed record ComuneTarget(string? IstatCode, string? Name)
     public static ComuneTarget ForProperty(Property property)
     {
         ArgumentNullException.ThrowIfNull(property);
-        return new ComuneTarget(property.ComuneIstatCode, property.City);
+        var positioned = (property.Latitude != 0m || property.Longitude != 0m)
+                         && PropertyAddress.IsValidLatitude(property.Latitude)
+                         && PropertyAddress.IsValidLongitude(property.Longitude);
+        return new ComuneTarget(property.ComuneIstatCode, property.City)
+        {
+            Latitude = positioned ? property.Latitude : null,
+            Longitude = positioned ? property.Longitude : null,
+        };
     }
 
     /// <summary>A value typed or sent by a client: six digits are an ISTAT code, anything else a name.</summary>
@@ -25,6 +32,11 @@ public sealed record ComuneTarget(string? IstatCode, string? Name)
         var trimmed = value?.Trim();
         return ComuneRules.IsIstatCode(trimmed) ? new ComuneTarget(trimmed, null) : new ComuneTarget(null, trimmed);
     }
+
+    // The house itself, when the host placed it: a radius ("entro 20 km da Milano") is measured to it rather than to the centre of its comune.
+    public decimal? Latitude { get; init; }
+
+    public decimal? Longitude { get; init; }
 
     public bool IsEmpty => string.IsNullOrWhiteSpace(IstatCode) && string.IsNullOrWhiteSpace(Name);
 }

@@ -197,7 +197,9 @@ public class SupplierProfileController(
             request.LegalName, request.VatNumber, request.Phone,
             request.Categories, request.Comuni, request.Bio, request.PhotoUrls,
             cancellationToken,
-            request.ComuneIstatCodes);
+            request.ComuneIstatCodes,
+            request.CoverageRegions,
+            request.CoverageRadiusAreas?.Select(area => new SupplierRadiusArea(area.ComuneIstatCode?.Trim() ?? string.Empty, area.RadiusKm)).ToList());
 
         if (profile is null) return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierProfileNotFound");
 
@@ -227,7 +229,7 @@ public class SupplierProfileController(
         if (profile is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierProfileNotFound");
 
-        var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.IstatCodes(profile), cancellationToken);
+        var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.LookupCodes(profile), cancellationToken);
         var today = TimeProvider.System.TodayInRomeAsDateOnly();
         var availability = await supplierService.GetAvailabilityAsync(orgId.Value, today, today.AddDays(13), cancellationToken);
 
@@ -810,10 +812,11 @@ public class SupplierProfileController(
         CancellationToken cancellationToken)
     {
         var codes = SupplierComuniView.IstatCodes(profile);
-        var listed = await comuneDirectory.GetByIstatCodesAsync(codes, cancellationToken);
+        var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.LookupCodes(profile), cancellationToken);
         var dto = MapProfile(profile);
         dto.ComuneIstatCodes = codes;
         dto.OperatingComuni = codes.Where(listed.ContainsKey).Select(c => ComuneDto.From(listed[c])).ToList();
+        dto.Coverage = SupplierComuniView.Coverage(profile, listed);
         return dto;
     }
 

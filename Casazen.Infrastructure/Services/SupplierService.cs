@@ -3,6 +3,7 @@ using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
@@ -26,7 +27,8 @@ public partial class SupplierService(
     IComuneDirectory comuneDirectory,
     ISupplierComuneMatcher comuneMatcher,
     ILegalDocumentService legalDocuments,
-    ILogger<SupplierService> logger) : ISupplierService
+    ILogger<SupplierService> logger,
+    IFeatureFlags? featureFlags = null) : ISupplierService
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
@@ -481,11 +483,18 @@ public partial class SupplierService(
         string? bio,
         IEnumerable<string>? photoUrls,
         CancellationToken cancellationToken = default,
-        IEnumerable<string>? comuneIstatCodes = null)
+        IEnumerable<string>? comuneIstatCodes = null,
+        IEnumerable<string>? coverageRegions = null,
+        IReadOnlyCollection<SupplierRadiusArea>? coverageRadiusAreas = null)
     {
         var categoryCodes = categories is null ? null : ServiceCategories.RequireAll(categories);
 
         var istatCodes = comuneIstatCodes is null ? null : await RequireListedComuniAsync(comuneIstatCodes, cancellationToken);
+        var regionCodes = coverageRegions is null ? null : RequireCoverageRegions(coverageRegions);
+        var radiusAreas = coverageRadiusAreas is null ? null : await RequireRadiusAreasAsync(coverageRadiusAreas, cancellationToken);
+        if ((regionCodes is { Count: > 0 } || radiusAreas is { Count: > 0 })
+            && featureFlags?.IsEnabled(FeatureFlags.SupplierCoverageAreas) != true)
+            throw new DomainRuleException(SupplierCoverageAreas.DisabledCode, SupplierCoverageAreas.DisabledMessageKey);
 
         var profile = await db.SupplierProfiles.FirstOrDefaultAsync(sp => sp.OrgId == orgId, cancellationToken);
         if (profile is null)
@@ -499,6 +508,8 @@ public partial class SupplierService(
         if (categoryCodes is not null) profile.CategoriesJson = JsonSerializer.Serialize(categoryCodes, JsonOpts);
         if (comuni is not null) profile.ComuniJson = JsonSerializer.Serialize(comuni, JsonOpts);
         if (istatCodes is not null) profile.ComuneIstatCodesJson = JsonSerializer.Serialize(istatCodes, JsonOpts);
+        if (regionCodes is not null) profile.RegionIstatCodesJson = SupplierCoverageAreas.WriteRegions(regionCodes);
+        if (radiusAreas is not null) profile.RadiusAreasJson = SupplierCoverageAreas.WriteRadiusAreas(radiusAreas);
         if (bio is not null) profile.Bio = bio.Length == 0 ? null : bio;
         if (photoUrls is not null) profile.PhotoUrlsJson = JsonSerializer.Serialize(photoUrls, JsonOpts);
         profile.UpdatedAt = DateTime.UtcNow;
@@ -1202,12 +1213,10 @@ public partial class SupplierService(
         var today = TimeProvider.System.TodayInRomeAsDateOnly();
 
         var categories = JsonSerializer.Deserialize<string[]>(profile.CategoriesJson, JsonOpts) ?? [];
-        var comuni = SupplierComuneMatcher.ReadStrings(profile.ComuniJson)
-            .Concat(SupplierComuneMatcher.ReadStrings(profile.ComuneIstatCodesJson))
-            .ToArray();
+        var hasZone = SupplierActivationRules.HasComuni(profile);
         var hasBio = !string.IsNullOrWhiteSpace(profile.Bio);
         var hasTos = profile.TosAcceptedAt.HasValue;
-        int completionSteps = 1 + (categories.Length > 0 ? 1 : 0) + (comuni.Length > 0 ? 1 : 0) + (hasBio ? 1 : 0) + (hasTos ? 1 : 0);
+        int completionSteps = 1 + (categories.Length > 0 ? 1 : 0) + (hasZone ? 1 : 0) + (hasBio ? 1 : 0) + (hasTos ? 1 : 0);
         int profileCompletionPercent = (int)Math.Round(completionSteps / 5.0 * 100);
 
         var thirtyDaysFromNow = today.AddDays(29);
@@ -1295,6 +1304,45 @@ public partial class SupplierService(
             return comune;
 
         throw new DomainRuleException(ComuneErrorCodes.IstatUnknown, ComuneErrorCodes.IstatUnknownMessageKey, comuneCode);
+    }
+
+    private static IReadOnlyList<string> RequireCoverageRegions(IEnumerable<string> values)
+    {
+        var codes = new List<string>();
+        foreach (var value in values.Where(v => !string.IsNullOrWhiteSpace(v)))
+        {
+            var region = SupplierCoverageAreas.FindRegion(value)
+                ?? throw new DomainRuleException(SupplierCoverageAreas.RegionUnknownCode, SupplierCoverageAreas.RegionUnknownMessageKey, value.Trim());
+            if (!codes.Contains(region.IstatCode, StringComparer.Ordinal))
+                codes.Add(region.IstatCode);
+        }
+
+        return codes;
+    }
+
+    private async Task<IReadOnlyList<SupplierRadiusArea>> RequireRadiusAreasAsync(
+        IReadOnlyCollection<SupplierRadiusArea> areas,
+        CancellationToken cancellationToken)
+    {
+        if (areas.Count > SupplierCoverageAreas.MaxRadiusAreas)
+            throw new DomainRuleException(
+                SupplierCoverageAreas.TooManyRadiusAreasCode, SupplierCoverageAreas.TooManyRadiusAreasMessageKey, SupplierCoverageAreas.MaxRadiusAreas);
+
+        if (areas.Any(area => !SupplierCoverageAreas.IsValidRadius(area.RadiusKm)))
+            throw new DomainRuleException(
+                SupplierCoverageAreas.RadiusInvalidCode, SupplierCoverageAreas.RadiusInvalidMessageKey,
+                SupplierCoverageAreas.MinRadiusKm, SupplierCoverageAreas.MaxRadiusKm);
+
+        if (areas.FirstOrDefault(area => !ComuneRules.IsIstatCode(area.ComuneIstatCode?.Trim())) is { } malformed)
+            throw new DomainRuleException(ComuneErrorCodes.IstatUnknown, ComuneErrorCodes.IstatUnknownMessageKey, malformed.ComuneIstatCode ?? string.Empty);
+
+        await RequireListedComuniAsync(areas.Select(area => area.ComuneIstatCode), cancellationToken);
+
+        // One radius per comune: the widest wins, so sending the same centre twice never narrows what the supplier covers.
+        return areas
+            .GroupBy(area => area.ComuneIstatCode.Trim(), StringComparer.Ordinal)
+            .Select(group => new SupplierRadiusArea(group.Key, group.Max(area => area.RadiusKm)))
+            .ToList();
     }
 
     /// <summary>

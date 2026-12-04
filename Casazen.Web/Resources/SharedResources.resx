@@ -1330,6 +1330,18 @@
   <data name="ComuniTooMany" xml:space="preserve">
     <value>Puoi indicare al massimo {0} comuni.</value>
   </data>
+  <data name="CoverageAreasDisabled" xml:space="preserve">
+    <value>Le regioni e i raggi nella zona di lavoro non sono ancora disponibili: indica i comuni uno per uno.</value>
+  </data>
+  <data name="CoverageRegionUnknown" xml:space="preserve">
+    <value>«{0}» non è una regione italiana: scegli la regione dall'elenco.</value>
+  </data>
+  <data name="CoverageRadiusInvalid" xml:space="preserve">
+    <value>Il raggio deve essere tra {0} e {1} km.</value>
+  </data>
+  <data name="CoverageRadiusTooMany" xml:space="preserve">
+    <value>Puoi indicare al massimo {0} zone a raggio.</value>
+  </data>
   <data name="ComuneSearchQueryLength" xml:space="preserve">
     <value>Scrivi da {0} a {1} caratteri per cercare un comune.</value>
   </data>

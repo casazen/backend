@@ -20,6 +20,7 @@ public static class SupplierShowcaseMapper
             LegalName = profile.LegalName,
             Categories = JsonSerializer.Deserialize<string[]>(profile.CategoriesJson, JsonOpts) ?? [],
             Comuni = SupplierComuniView.Names(profile, listed),
+            Coverage = SupplierComuniView.CoverageOrNull(profile, listed),
             Bio = profile.Bio,
             PhotoUrls = JsonSerializer.Deserialize<string[]>(profile.PhotoUrlsJson, JsonOpts) ?? [],
             Availability = availability.Select(a => new AvailabilityEntryDto { Date = a.Date, Available = a.Available }).ToList(),

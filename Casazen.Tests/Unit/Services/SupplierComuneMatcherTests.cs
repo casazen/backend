@@ -1,5 +1,6 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
@@ -169,7 +170,7 @@ public class SupplierComuneMatcherTests
         Assert.Equal(expectedCode is null ? input.Trim() : null, target.Name);
     }
 
-    private static SupplierComuneMatcher Matcher(AppDbContext db) => new(new ComuneDirectory(db));
+    private static SupplierComuneMatcher Matcher(AppDbContext db) => new(new ComuneDirectory(db), new TestFeatureFlags(FeatureFlags.SupplierCoverageAreas));
 
     private static SupplierProfile Supplier(string[]? chosen = null, string[]? written = null) => new()
     {

@@ -380,7 +380,7 @@ public class SupplierShowcaseContentService(
         var profile = await db.SupplierProfiles
             .AsNoTracking()
             .Where(sp => sp.OrgId == orgId)
-            .Select(sp => new { sp.Status, sp.VatNumber, sp.ComuniJson, sp.ComuneIstatCodesJson })
+            .Select(sp => new { sp.Status, sp.VatNumber, sp.ComuniJson, sp.ComuneIstatCodesJson, sp.RegionIstatCodesJson, sp.RadiusAreasJson })
             .FirstOrDefaultAsync(cancellationToken);
 
         var services = await catalog.ListAsync(orgId, cancellationToken);
@@ -393,7 +393,9 @@ public class SupplierShowcaseContentService(
             VatNumber = profile?.VatNumber,
             HasZones = profile is not null
                        && (SupplierComuneMatcher.ReadStrings(profile.ComuniJson).Count > 0
-                           || SupplierComuneMatcher.ReadStrings(profile.ComuneIstatCodesJson).Count > 0),
+                           || SupplierComuneMatcher.ReadStrings(profile.ComuneIstatCodesJson).Count > 0
+                           || SupplierCoverageAreas.ReadRegions(profile.RegionIstatCodesJson).Count > 0
+                           || SupplierCoverageAreas.ReadRadiusAreas(profile.RadiusAreasJson).Count > 0),
             HoursConfigured = hours.ConfiguredAt is not null,
             ActiveSlugs = services
                 .Where(service => service.Status == SupplierServiceListingStatus.Active)
