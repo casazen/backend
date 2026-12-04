@@ -388,10 +388,17 @@ public sealed class PropertyImportActivationTests
         var verifiedAt = new DateTime(2026, 12, 4, 8, 0, 0, DateTimeKind.Utc);
         db.Add(new OctoratePreparation
         {
-            OrgId = property.OrgId, PropertyId = property.Id, Environment = OctorateEnvironment.Test,
-            Status = OctoratePreparationStatus.WaitingForLicense, ErrorCode = "octorate_preparation_license_inactive",
-            AccommodationVerifiedAt = verifiedAt, VerifiedLicenseTier = "FREE", VerifiedRoomsLimit = 3,
-            VerifiedLicenseExpiry = new DateOnly(2028, 1, 1), InventoryRoomCount = 1, LicenseApiPermission = "READONLY",
+            OrgId = property.OrgId,
+            PropertyId = property.Id,
+            Environment = OctorateEnvironment.Test,
+            Status = OctoratePreparationStatus.WaitingForLicense,
+            ErrorCode = "octorate_preparation_license_inactive",
+            AccommodationVerifiedAt = verifiedAt,
+            VerifiedLicenseTier = "FREE",
+            VerifiedRoomsLimit = 3,
+            VerifiedLicenseExpiry = new DateOnly(2028, 1, 1),
+            InventoryRoomCount = 1,
+            LicenseApiPermission = "READONLY",
         });
         await db.SaveChangesAsync();
         var host = Mock.Of<IHostEnvironment>(h => h.EnvironmentName == "Staging");
@@ -420,8 +427,13 @@ public sealed class PropertyImportActivationTests
         property.IsActive = property.PublishedOnSite = true;
         var row = new OctoratePreparation
         {
-            BatchId = Guid.NewGuid(), OrgId = property.OrgId, PropertyId = property.Id, Environment = OctorateEnvironment.Test,
-            Status = OctoratePreparationStatus.WaitingForLicense, AccommodationId = "201", EncryptedRefreshToken = "creation-test",
+            BatchId = Guid.NewGuid(),
+            OrgId = property.OrgId,
+            PropertyId = property.Id,
+            Environment = OctorateEnvironment.Test,
+            Status = inventory.HasValue ? OctoratePreparationStatus.WaitingForLicense : OctoratePreparationStatus.NeedsReview,
+            AccommodationId = "201",
+            EncryptedRefreshToken = "creation-test",
             InventoryRoomCount = 8,
         };
         db.Add(row);
@@ -431,7 +443,7 @@ public sealed class PropertyImportActivationTests
         var service = PreparationService(db, api, new OctorateOrgScope(NullTenantContext.Instance));
         var expiry = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(expiryOffset);
         api.Setup(c => c.GetPlatformConfigurationAsync(ct)).ReturnsAsync(new OctorateConfiguration("SANDBOX", null, null, null)
-            { LicensePermission = "READONLY" });
+        { LicensePermission = "READONLY" });
         api.Setup(c => c.GetPropertyAsync("201", ct)).ReturnsAsync(new OctorateProperty { Id = "201" });
         api.Setup(c => c.GetAccommodationLicenseAsync("201", ct)).ReturnsAsync(new OctorateLicense(tier, new Dictionary<string, bool>(), roomsLimit, expiry));
         if (inventory.HasValue)
@@ -441,7 +453,7 @@ public sealed class PropertyImportActivationTests
         else
             api.Setup(c => c.GetRoomsAsync("201", ct)).ThrowsAsync(OctorateAuthException.Refused(403));
 
-        await service.VerifySelectionAsync(row.BatchId, row.Id, ct);
+        await service.RunAsync(row.BatchId, "staff-test", ct);
 
         db.ChangeTracker.Clear();
         var staff = Assert.Single((await service.ViewAsync(row.BatchId, ct)).Rows);

@@ -482,6 +482,7 @@ public sealed partial class OctoratePreparationService(
             var block = LicenseBlock(row.VerifiedLicenseTier, license.RoomsLimit, license.ExpireDay, DateOnly.FromDateTime(row.AccommodationVerifiedAt.Value));
             if (block is not null)
             {
+                row.Status = OctoratePreparationStatus.WaitingForLicense;
                 row.ErrorCode = block == "UnconfirmedTier" ? LicenseUnconfirmed : LicenseInactive;
                 if (usesCreationGrant)
                     await ReadInventoryAsync(row, acc, ct);
