@@ -13,8 +13,9 @@ namespace Casazen.Core.Options;
 /// the committed <c>appsettings.json</c> carries the <b>provisional</b> hypothesis of the product owner (10) and
 /// <see cref="CommissionPercent"/> is validated at startup (<see cref="SupplierPaymentsOptionsValidator"/>): a deployment
 /// without it, or with a value outside 0 to <see cref="MaxCommissionPercent"/>, does not start. Nothing computes with a literal
-/// percentage: a payment keeps the percentage it was created with (<c>ServiceRequestPayment.CommissionPercent</c>), and a
-/// supplier can have its own (<c>SupplierProfile.CommissionPercentOverride</c>, e.g. a free period).</para>
+/// percentage: a payment keeps the percentage it was created with (<c>ServiceRequestPayment.CommissionPercent</c>). Since
+/// 2026-12-04 it is CasaZen's guarantee, added on top of the supplier's price; a supplier's own percentage
+/// (<c>SupplierProfile.CommissionPercentOverride</c>) no longer changes what a payment carries.</para>
 /// <para>The VAT on the commission and DAC7 are open (<b>[CONSULENTE FISCALE]</b>, decision D4): no rate lives here.</para>
 /// </remarks>
 public sealed class SupplierPaymentsOptions

@@ -351,6 +351,7 @@ public class ShowcasePaidBookingTests
 
         var accepted = Assert.Single(s.Emails.Snapshot(), e => e.Template == EmailTemplates.Names.SupplierBookingAccepted);
         Assert.Contains("addebitato", accepted.Content.HtmlBody, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("66,00 €", accepted.Content.HtmlBody);
     }
 
     [Fact]

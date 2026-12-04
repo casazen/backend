@@ -94,6 +94,7 @@ public class ServiceRequestOfferPaymentTests
 
         var before = await s.Kit.Manager.LookupAsync(CredentialsOf(request));
         Assert.True(before.OfferPaymentRequired);
+        Assert.Equal(Commission, before.OfferGuaranteeCents);
 
         var asked = await s.Kit.Manager.AcceptOfferAsync(CredentialsOf(request), sentAt);
 

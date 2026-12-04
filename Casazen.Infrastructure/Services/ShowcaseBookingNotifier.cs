@@ -42,6 +42,15 @@ public sealed class ShowcaseBookingNotifier(
 {
     private sealed record SupplierContact(string Email, string LegalName, string? Slug);
 
+    // The card was charged the supplier's price plus CasaZen's guarantee: the customer is told what left the card, not the price alone.
+    private Task<int?> ChargedCentsAsync(Guid requestId, CancellationToken cancellationToken) =>
+        db.ServiceRequestPayments
+            .AsNoTracking()
+            .Where(p => p.ServiceRequestId == requestId && p.CapturedAt != null)
+            .OrderByDescending(p => p.CapturedAt)
+            .Select(p => (int?)p.AmountCents)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public EmailContent RenderVerification(
         SupplierProfile supplier,
         ShowcaseBookingPayload payload,
@@ -229,9 +238,13 @@ public sealed class ShowcaseBookingNotifier(
                     ? await FindAlternativesAsync(request, cancellationToken)
                     : null);
 
+            var chargedCents = request.Status == ServiceRequestStatus.PresoInCarico && request.PaymentMode == ServiceRequestPaymentMode.Online
+                ? await ChargedCentsAsync(request.Id, cancellationToken)
+                : null;
+
             if (request.Kind == ServiceRequestKind.Custom)
             {
-                QueueInquiryStatus(request, contact, supplier, culture, alternativeLinks);
+                QueueInquiryStatus(request, contact, supplier, culture, alternativeLinks, chargedCents);
                 return;
             }
 
@@ -255,7 +268,8 @@ public sealed class ShowcaseBookingNotifier(
                             ServiceRequestReminderRules.WillBeSent(start, request.TakenAt ?? DateTime.MaxValue),
                             RequestUrlOf(supplier, request),
                             // SP-15c-a: the take charged the card that was blocked (it cannot be taken otherwise).
-                            cardCharged: request.PaymentMode == ServiceRequestPaymentMode.Online),
+                            cardCharged: request.PaymentMode == ServiceRequestPaymentMode.Online,
+                            chargedAmountCents: chargedCents),
                         EmailTemplates.Names.SupplierBookingAccepted);
                     break;
 
@@ -777,7 +791,8 @@ public sealed class ShowcaseBookingNotifier(
         ServiceCustomerContact contact,
         SupplierContact supplier,
         System.Globalization.CultureInfo culture,
-        IReadOnlyList<EmailTemplates.EmailAlternative>? alternativeLinks)
+        IReadOnlyList<EmailTemplates.EmailAlternative>? alternativeLinks,
+        int? chargedCents)
     {
         switch (request.Status)
         {
@@ -794,7 +809,8 @@ public sealed class ShowcaseBookingNotifier(
                         request.EstimatedAmountCents,
                         ServiceRequestReminderRules.WillBeSent(start, request.TakenAt ?? DateTime.MaxValue),
                         RequestUrlOf(supplier, request),
-                        cardCharged: request.PaymentMode == ServiceRequestPaymentMode.Online),
+                        cardCharged: request.PaymentMode == ServiceRequestPaymentMode.Online,
+                        chargedAmountCents: chargedCents),
                     EmailTemplates.Names.SupplierBookingAccepted);
                 break;
 

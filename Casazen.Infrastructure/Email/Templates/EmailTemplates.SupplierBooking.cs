@@ -144,14 +144,15 @@ public static partial class EmailTemplates
         int? estimatedAmountCents,
         bool reminderWillBeSent,
         string requestUrl,
-        bool cardCharged = false)
+        bool cardCharged = false,
+        int? chargedAmountCents = null)
     {
         var builder = new EmailHtmlBuilder(culture);
         builder
             .Paragraph("SupplierBooking_Greeting", customerName)
             .Paragraph("SupplierBookingAccepted_Body", supplierName, serviceName)
             .Paragraph("SupplierBookingAccepted_When", builder.FormatInstant(startUtc));
-        if (cardCharged && (quotedAmountCents ?? estimatedAmountCents) is { } charged)
+        if (cardCharged && (chargedAmountCents ?? quotedAmountCents ?? estimatedAmountCents) is { } charged)
             builder.Paragraph("SupplierBookingAccepted_Charged", FormatEuro(charged, culture));
         else if (quotedAmountCents is { } quoted)
             builder.Paragraph("SupplierBookingAccepted_Quoted", FormatEuro(quoted, culture));

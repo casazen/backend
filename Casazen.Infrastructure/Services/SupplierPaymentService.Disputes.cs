@@ -269,9 +269,10 @@ public sealed partial class SupplierPaymentService
 
         request.Status = ServiceRequestStatus.Completato;
         request.CompletedAt = now;
-        request.FinalAmountCents ??= payment.AmountCents;
+        // The request keeps the supplier's price: CasaZen's guarantee is in the payment, never in the job.
+        request.FinalAmountCents ??= ServiceGuarantee.SupplierPriceCents(payment.AmountCents, payment.ApplicationFeeCents, payment.CommissionAddedToPrice);
         if (ServiceRequestJson.ReadPriceLines(request.PriceLinesJson).Count == 0)
-            request.PriceLinesJson = payment.LineItemsJson;
+            request.PriceLinesJson = SupplierPriceLinesJson(payment.LineItemsJson);
 
         request.UpdatedAt = now;
 
@@ -282,6 +283,10 @@ public sealed partial class SupplierPaymentService
             ServiceRequestEventPayload.KeyOf(ServiceRequestEventPayload.CompletedKeyPrefix, request.Id),
             request.OrgId);
     }
+
+    private static string SupplierPriceLinesJson(string? paymentLinesJson) =>
+        ServiceRequestJson.Serialize(
+            ServiceRequestJson.ReadPriceLines(paymentLinesJson).Where(line => line.Kind != ServiceRequestPriceLineKinds.PlatformFee));
 
     public async Task<ServiceDisputeSupplierView> ReplyToDisputeAsync(
         Guid serviceRequestId,
