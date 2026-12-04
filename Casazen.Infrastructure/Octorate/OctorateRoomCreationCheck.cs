@@ -28,17 +28,19 @@ public sealed class OctorateRoomCreationCheck(AppDbContext db, OctorateApiClient
             || !Guid.TryParse(configuration[PreparationSetting], out var selected) || selected != preparationId)
             return new("NotEnabledForPreparation");
 
+        var connections = db.OctorateConnections.IgnoreQueryFilters([Tenant]);
+        var mappings = db.OctorateListingMappings.IgnoreQueryFilters([Tenant]);
         var rows = db.OctoratePreparations.IgnoreQueryFilters([Tenant]).Where(r => r.Id == preparationId
             && r.Environment == OctorateEnvironment.Test && r.Status == OctoratePreparationStatus.WaitingForLicense
             && r.AccommodationVerifiedAt != null && r.VerifiedLicenseTier == "ENTERPRISE" && r.VerifiedRoomsLimit == 0
             && r.InventoryRoomCount == 0 && r.ErrorCode == "octorate_preparation_license_inactive" && r.EncryptedRefreshToken != null
             && r.AccommodationId != null && r.ProductSelectionId == null
-            && !(from m in db.OctorateListingMappings.IgnoreQueryFilters([Tenant])
-                 join connection in db.OctorateConnections.IgnoreQueryFilters([Tenant]) on m.ConnectionId equals connection.Id
+            && !(from m in mappings
+                 join connection in connections on m.ConnectionId equals connection.Id
                  where connection.Environment == r.Environment && m.Status == OctorateMappingStatus.Confirmed
                      && (m.OctorateAccommodationId == r.AccommodationId || (m.OrgId == r.OrgId && m.PropertyId == r.PropertyId))
                  select m.Id).Any()
-            && !db.OctorateConnections.IgnoreQueryFilters([Tenant]).Any(c => c.Environment == r.Environment && c.OrgId == r.OrgId
+            && !connections.Any(c => c.Environment == r.Environment && c.OrgId == r.OrgId
                 && (c.HasManagedConsent || !c.UsesMasterAccount)));
         var batchId = await rows.Select(r => (Guid?)r.BatchId).SingleOrDefaultAsync(ct);
         if (batchId is null)
@@ -60,18 +62,29 @@ public sealed class OctorateRoomCreationCheck(AppDbContext db, OctorateApiClient
             return new("AlreadyAttempted", AttemptedAt: previous);
 
         using var preparation = scope.UsePreparation(target.OrgId, id);
-        var platform = await api.GetPlatformConfigurationAsync(ct);
-        OctorateEnvironments.EnsureMatches(OctorateEnvironments.ExpectedApiEnvironment(OctorateEnvironment.Test, options.Value.AllowProductionApiInTest), platform);
-        var detail = await api.GetPropertyAsync(id, ct);
-        if (detail.Id != id || !string.Equals(detail.Name?.Trim(), target.Name.Trim(), StringComparison.OrdinalIgnoreCase)
-            || (detail.BillingNetworkName is { } network && network != options.Value.BillingNetworkName))
-            return new("AccommodationMismatch");
-        var license = await api.GetAccommodationLicenseAsync(id, ct);
-        if (!string.Equals(license.Tier, "ENTERPRISE", StringComparison.OrdinalIgnoreCase) || license.RoomsLimit != 0)
-            return new("LicenseChanged");
-        var before = await api.GetRoomsAsync(id, ct);
-        if (before.Length != 0)
-            return new("InventoryAlreadyExists", RoomsBefore: BaseRoomIds(before).Length);
+        var reading = "ReadPlatformConfiguration";
+        try
+        {
+            var platform = await api.GetPlatformConfigurationAsync(ct);
+            OctorateEnvironments.EnsureMatches(OctorateEnvironments.ExpectedApiEnvironment(OctorateEnvironment.Test, options.Value.AllowProductionApiInTest), platform);
+            reading = "ReadAccommodation";
+            var detail = await api.GetPropertyAsync(id, ct);
+            if (detail.Id != id || !string.Equals(detail.Name?.Trim(), target.Name.Trim(), StringComparison.OrdinalIgnoreCase)
+                || (detail.BillingNetworkName is { } network && network != options.Value.BillingNetworkName))
+                return new("AccommodationMismatch");
+            reading = "ReadLicense";
+            var license = await api.GetAccommodationLicenseAsync(id, ct);
+            if (!string.Equals(license.Tier, "ENTERPRISE", StringComparison.OrdinalIgnoreCase) || license.RoomsLimit != 0)
+                return new("LicenseChanged");
+            reading = "ReadInventory";
+            var before = await api.GetRoomsAsync(id, ct);
+            if (before.Length != 0)
+                return new("InventoryAlreadyExists", RoomsBefore: BaseRoomIds(before).Length);
+        }
+        catch (OctorateException ex)
+        {
+            return new(reading, ReadStatusCode: ex.FromPropertyRefresh ? null : ex.OctorateStatusCode, ReadError: SafeFailure(ex));
+        }
 
         var room = new OctorateRoomCreate
         {
@@ -112,7 +125,7 @@ public sealed class OctorateRoomCreationCheck(AppDbContext db, OctorateApiClient
         }
         catch (Exception ex)
         {
-            return result with { ReadStatusCode = (ex as OctorateException)?.OctorateStatusCode, ReadError = SafeFailure(ex) };
+            return result with { ReadStatusCode = ex is OctorateException { FromPropertyRefresh: false } read ? read.OctorateStatusCode : null, ReadError = SafeFailure(ex) };
         }
     }
 

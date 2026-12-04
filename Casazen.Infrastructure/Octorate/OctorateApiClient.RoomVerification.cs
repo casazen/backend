@@ -61,7 +61,9 @@ public sealed partial class OctorateApiClient
         }
         catch (JsonException)
         {
-            return new(status, null, null, null);
+            var message = status >= 400 && !body.TrimStart().StartsWith('<')
+                ? ClassifyRoomMessage(body.ToLowerInvariant()) : null;
+            return new(status, null, null, message);
         }
     }
 
