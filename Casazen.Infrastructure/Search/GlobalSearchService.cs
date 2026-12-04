@@ -29,7 +29,8 @@ namespace Casazen.Infrastructure.Search;
 /// category (title the service or the category in the caller's language, subtitle the property). Suppliers: only the ones the org
 /// already asked for something (<c>OrgTrustedSupplier</c>, the list of the preferred suppliers, does not exist yet), by business
 /// name. Requests of the supplier: its own inbox, by service name, comune or the code the customer quotes (title the service,
-/// subtitle the comune: what the supplier sees before it takes the request, decision D9).</para>
+/// subtitle the comune: what the supplier sees before it takes the request, decision D9). Fiscal documents: an issued document by its number (title
+/// the number, subtitle the guest and the property of its booking); the recipient snapshot is encrypted and never read.</para>
 /// <para><b>Who is left out.</b> A guest erased or anonymized (<see cref="Guest.DataAnonymizedDate"/>), a guest deleted by the host, a
 /// party of a lease anonymized (<see cref="Party.AnonymizedAt"/>), a property deleted or switched off, a supplier that is not active. A
 /// guest and a booking of a caller who reaches only some properties are those of its properties (a guest with no stay there is not
@@ -63,6 +64,7 @@ public sealed class GlobalSearchService(AppDbContext db, ILogger<GlobalSearchSer
             Add(groups, await LeasesAsync(request.Query, limit, host, cancellationToken));
             Add(groups, await HostRequestsAsync(request.Query, limit, request.Culture, host, cancellationToken));
             Add(groups, await SuppliersAsync(request.Query, limit, request.Culture, host, cancellationToken));
+            Add(groups, await FiscalDocumentsAsync(request.Query, limit, host, cancellationToken));
         }
 
         if (request.SupplierOrgId is { } supplierOrgId)
@@ -335,6 +337,66 @@ public sealed class GlobalSearchService(AppDbContext db, ILogger<GlobalSearchSer
                 sp.LegalName,
                 CategoryLabels(sp.CategoriesJson, culture),
                 SearchDestinations.ShortRentSupplier)).ToList(),
+            hasMore);
+    }
+
+    private async Task<SearchGroup?> FiscalDocumentsAsync(SearchQuery query, int limit, HostSearchAccess host, CancellationToken ct)
+    {
+        if (!host.FiscalDocuments)
+            return null;
+
+        var scope = host.Scope;
+
+        // The rule of the list of the documents (FiscalDocumentService): a deleted booking keeps its documents, and a caller who reaches only some
+        // properties reads only the documents of the bookings of those (a document without a booking, such as an owner invoice, only org-wide).
+        var bookings = db.Bookings
+            .IgnoreQueryFilters([AppDbContext.SoftDeleteQueryFilter])
+            .Where(b => b.OrgId == scope.OrgId)
+            .InScope(scope);
+        var documents = db.FiscalDocuments.AsNoTracking().Where(d => d.OrgId == scope.OrgId && d.Number != null);
+        if (!scope.IsOrgWide)
+            documents = documents.Where(d => d.BookingId != null && bookings.Any(b => b.Id == d.BookingId));
+
+        var (rows, hasMore) = await TakeAsync(
+            documents
+                .WhereKeyMatches(query, _fullText)
+                .OrderByDescending(d => d.IssueDate)
+                .ThenByDescending(d => d.CreatedAt)
+                .ThenBy(d => d.Id)
+                .Select(d => new { d.Id, d.Number, d.BookingId }),
+            limit,
+            ct);
+        if (rows.Count == 0)
+            return null;
+
+        var bookingIds = rows.Where(row => row.BookingId != null).Select(row => row.BookingId!.Value).Distinct().ToList();
+        var stays = await bookings
+            .AsNoTracking()
+            .Where(b => bookingIds.Contains(b.Id))
+            .Select(b => new
+            {
+                b.Id,
+                b.Guest.FirstName,
+                b.Guest.LastName,
+                GuestHidden = b.Guest.IsDeleted || b.Guest.DataAnonymizedDate != null,
+                PropertyName = b.Property.Name,
+            })
+            .ToDictionaryAsync(b => b.Id, ct);
+
+        return new SearchGroup(
+            SearchTypes.FiscalDocument,
+            rows.Select(row =>
+            {
+                var stay = row.BookingId is { } bookingId ? stays.GetValueOrDefault(bookingId) : null;
+                var guest = stay is null || stay.GuestHidden ? null : FullName(stay.FirstName, stay.LastName);
+                var subtitle = string.Join(SubtitleSeparator, new[] { guest, stay?.PropertyName }.Where(part => !string.IsNullOrWhiteSpace(part)));
+                return new SearchHit(
+                    SearchTypes.FiscalDocument,
+                    row.Id,
+                    row.Number!,
+                    NullIfBlank(subtitle),
+                    SearchDestinations.ShortRentFiscalDocument);
+            }).ToList(),
             hasMore);
     }
 

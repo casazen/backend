@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Casazen.Core.Authorization;
+using Casazen.Core.Features;
 using Casazen.Core.Search;
 using Casazen.Web.Authorization;
 using Casazen.Web.Infrastructure;
@@ -23,6 +24,7 @@ public class SearchAccessResolverTests
     private readonly Mock<IOrgContextResolver> _orgs = new();
     private readonly Mock<IHostScopeResolver> _scopes = new();
     private readonly Mock<ISupplierOrgContextResolver> _suppliers = new();
+    private readonly HashSet<string> _flagsOn = new(StringComparer.Ordinal);
     private readonly ClaimsPrincipal _user = new(new ClaimsIdentity([new Claim("sub", "auth0|someone")], "Test"));
     private readonly List<string> _asked = [];
 
@@ -41,7 +43,9 @@ public class SearchAccessResolverTests
             .Setup(s => s.ResolveAsync(It.IsAny<string>(), It.IsAny<IReadOnlySet<string>>(), OrgId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(scope);
         _suppliers.Setup(s => s.GetLinkedSupplierOrgIdAsync(It.IsAny<CancellationToken>())).ReturnsAsync(linkedSupplier);
-        return new SearchAccessResolver(_authorization.Object, _orgs.Object, _scopes.Object, _suppliers.Object);
+        var flags = new Mock<IFeatureFlags>();
+        flags.Setup(f => f.IsEnabled(It.IsAny<string>())).Returns((string flag) => _flagsOn.Contains(flag));
+        return new SearchAccessResolver(_authorization.Object, _orgs.Object, _scopes.Object, _suppliers.Object, flags.Object);
     }
 
     private static readonly string[] EveryHostPolicy =
@@ -80,6 +84,44 @@ public class SearchAccessResolverTests
 
         Assert.Equal(new HostSearchAccess(scope, shortRent, longRent, bookings, guests, leases), access.Host);
         Assert.Null(access.SupplierOrgId);
+    }
+
+    [Theory]
+    [InlineData(FeatureFlags.FiscalDocumentIssuance)]
+    [InlineData(FeatureFlags.OctorateDocumentImport)]
+    public async Task Resolve_PaymentReadWhileTheFiscalDocumentsAreOn_GivesOnlyTheFiscalDocuments(string flag)
+    {
+        _flagsOn.Add(flag);
+        var scope = new HostScope(OrgId, GrantedToUserId: "auth0|collaboratore");
+        var resolver = NewResolver([CasazenPolicies.PaymentRead], scope);
+
+        var access = await resolver.ResolveAsync(_user);
+
+        Assert.Equal(new HostSearchAccess(scope, false, false, false, false, false, FiscalDocuments: true), access.Host);
+    }
+
+    [Fact]
+    public async Task Resolve_PaymentReadWhileTheFiscalDocumentsAreOff_GivesNoHostAccess_AndDoesNotAskThePolicy()
+    {
+        var resolver = NewResolver([CasazenPolicies.PaymentRead], new HostScope(OrgId));
+
+        var access = await resolver.ResolveAsync(_user);
+
+        Assert.Null(access.Host);
+        Assert.DoesNotContain(CasazenPolicies.PaymentRead, _asked);
+    }
+
+    [Fact]
+    public async Task Resolve_FiscalDocumentsOnWithoutPaymentRead_GivesTheOtherGroupsOnly()
+    {
+        _flagsOn.Add(FeatureFlags.FiscalDocumentIssuance);
+        var scope = new HostScope(OrgId);
+        var resolver = NewResolver([.. EveryHostPolicy], scope);
+
+        var access = await resolver.ResolveAsync(_user);
+
+        Assert.Equal(new HostSearchAccess(scope, true, true, true, true, true, FiscalDocuments: false), access.Host);
+        Assert.Contains(CasazenPolicies.PaymentRead, _asked);
     }
 
     [Fact]

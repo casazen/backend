@@ -93,14 +93,14 @@ public class AddGlobalSearchKeysMigrationSqlTests
         var request = new GlobalSearchRequest(
             SearchText.Parse("rossi mar"),
             5,
-            new HostSearchAccess(scope, true, true, true, true, true),
+            new HostSearchAccess(scope, true, true, true, true, true, FiscalDocuments: true),
             Guid.NewGuid(),
             CultureInfo.GetCultureInfo("it-IT"));
         await NpgsqlTranslationProbe.AssertTranslatesAsync(
             () => new GlobalSearchService(db, NullLogger<GlobalSearchService>.Instance).SearchAsync(request));
 
         var withText = statements.Where(statement => statement.Contains("to_tsvector", StringComparison.OrdinalIgnoreCase)).ToList();
-        Assert.True(withText.Count >= 7, $"{withText.Count} statements with a full-text predicate");
+        Assert.True(withText.Count >= 8, $"{withText.Count} statements with a full-text predicate");
         foreach (var statement in withText)
         {
             Assert.Contains(indexExpression, Expression(statement));

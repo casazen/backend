@@ -19,9 +19,11 @@ public static class SearchTypes
 
     public const string SupplierRequest = "supplier-request";
 
+    public const string FiscalDocument = "fiscal-document";
+
     public static IReadOnlyList<string> All { get; } =
     [
-        Property, Booking, Guest, Lease, ServiceRequest, Supplier, SupplierRequest,
+        Property, Booking, Guest, Lease, ServiceRequest, Supplier, SupplierRequest, FiscalDocument,
     ];
 }
 
@@ -36,6 +38,7 @@ public static class SearchDestinations
     public const string LongRentServiceRequest = "long-rent.service-request";
     public const string ShortRentSupplier = "short-rent.supplier";
     public const string SupplierRequest = "supplier.request";
+    public const string ShortRentFiscalDocument = "short-rent.fiscal-document";
 }
 
 public static class SearchLimits
@@ -82,13 +85,16 @@ public sealed record GlobalSearchResult(IReadOnlyList<SearchGroup> Groups)
 /// <param name="Bookings">Holds <c>booking.read</c> (short-rent).</param>
 /// <param name="Guests">Holds <c>guest.read</c> (short-rent).</param>
 /// <param name="Leases">Holds <c>lease.read</c> (long-rent).</param>
+/// <param name="FiscalDocuments">Holds <c>payment.read</c> (short-rent, the policy of <c>GET api/fiscal/documents</c>) while the fiscal documents are on
+/// (<c>FiscalDocumentIssuance</c> or <c>OctorateDocumentImport</c>, the flags of their page).</param>
 public sealed record HostSearchAccess(
     HostScope Scope,
     bool ShortRentProperties,
     bool LongRentProperties,
     bool Bookings,
     bool Guests,
-    bool Leases);
+    bool Leases,
+    bool FiscalDocuments = false);
 
 /// <summary>A search to run: the term, the most results per group and what the caller may search.</summary>
 /// <param name="Query">The term, parsed (<see cref="SearchText.Parse"/>).</param>
