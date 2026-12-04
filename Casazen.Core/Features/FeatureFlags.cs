@@ -404,6 +404,16 @@ public static class FeatureFlags
     public const string TicinoNotificationAlerts = "TicinoNotificationAlerts";
 
     /// <summary>
+    /// The alerts of the deadlines of the month-end close of the owners in the bell of the administrators of the org (the owner and the <c>Admin</c>s, the people the page
+    /// «Chiusura mensile» is for), <b>off by default</b> and turned on only in the test environment until the product owner has seen them on a real month. Off, the daily
+    /// <c>owner-close-deadline-alerts</c> job is not scheduled and nothing is written. On, each org gets once per stage: the F24 of the withholding of the previous month ten
+    /// and three days before the 16th and once it is late (<c>owner-f24-deadline</c>, <c>owner-f24-overdue</c>), the Certificazione Unica of the previous year in the same
+    /// stages before 16 March (<c>owner-cu-deadline</c>, <c>owner-cu-overdue</c>), and the owners of the previous month still open from the 10th (<c>owner-close-reminder</c>).
+    /// No push on a phone, no e-mail. The page shows the same deadlines whatever this says. It needs no variable to start. The frontend reads the key <c>ownerCloseDeadlineAlerts</c>.
+    /// </summary>
+    public const string OwnerCloseDeadlineAlerts = "OwnerCloseDeadlineAlerts";
+
+    /// <summary>
     /// E29/F02/US01/T01 (NF-125, D3, D5, D12, casazen/backend#979): the regimes of the registration of the guests of Italy and of the 26 cantons, <b>off by default</b> and
     /// turned on only in the test environment until the product owner has read what the catalog says of a canton. Off, <c>GET</c> and <c>PUT api/properties/{id}/guest-registration</c>
     /// answer 404 before authentication, nothing reads the host's setting of a property (<c>Properties.GuestNotificationOverride</c>: the one resolver answers as if it were
@@ -429,6 +439,14 @@ public static class FeatureFlags
     /// every flow ignores the ones already stored and works by comune as before, so turning it off gives back exactly the old answers.
     /// </summary>
     public const string SupplierCoverageAreas = "SupplierCoverageAreas";
+
+    /// <summary>
+    /// Ask CasaZen prepares what it explains, off by default: <c>POST api/ask/guide-drafts</c> writes a draft of one section of the guest house guide of a
+    /// property (arrival, house, departure, parking, local tips) that the host reads and approves before it is saved with the guide editor's own endpoint.
+    /// Off, the endpoint answers 404 before authentication and Ask only explains where to do it and links the page. It also needs <see cref="GuestPortal"/>.
+    /// It needs no variable to start; without an AI provider the draft is composed from the property's data. The frontend reads the key <c>askActions</c>.
+    /// </summary>
+    public const string AskActions = "AskActions";
 
     public static IReadOnlyList<string> All { get; } =
     [
@@ -470,6 +488,7 @@ public static class FeatureFlags
         Auth0HostSync,
         SiteEmbed,
         TicinoNotificationAlerts,
+        OwnerCloseDeadlineAlerts,
         GuestRegistrationRegimes,
         GuestPortal,
         GuestPortalSupplierServices,
@@ -480,5 +499,6 @@ public static class FeatureFlags
         CheckInIdentityAutoApproval,
         CheckInIdentityReviewEvidence,
         CheckInAiDocumentReview,
+        AskActions,
     ];
 }

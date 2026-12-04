@@ -19,6 +19,8 @@ public static partial class RecurringJobsRegistration
             featureFlags.IsEnabled(FeatureFlags.FiscalDocumentIssuance) && featureFlags.IsEnabled(FeatureFlags.SdiSubmission));
 
         ConfigureAccountantPackageJobs(recurringJobManager, featureFlags.IsEnabled(FeatureFlags.AccountantPackage));
+
+        ConfigureOwnerCloseDeadlineJobs(recurringJobManager, featureFlags.IsEnabled(FeatureFlags.OwnerCloseDeadlineAlerts));
     }
 
     /// <summary>
@@ -82,6 +84,21 @@ public static partial class RecurringJobsRegistration
             AccountantPackageMonthlyJob.RecurringJobId,
             job => job.ExecuteAsync(CancellationToken.None),
             AccountantPackageMonthlyJob.Cron,
+            new RecurringJobOptions { TimeZone = RomeCalendar.TimeZone });
+    }
+
+    private static void ConfigureOwnerCloseDeadlineJobs(IRecurringJobManager recurringJobManager, bool enabled)
+    {
+        if (!enabled)
+        {
+            recurringJobManager.RemoveIfExists(OwnerCloseDeadlineAlertsJob.RecurringJobId);
+            return;
+        }
+
+        recurringJobManager.AddOrUpdate<OwnerCloseDeadlineAlertsJob>(
+            OwnerCloseDeadlineAlertsJob.RecurringJobId,
+            job => job.ExecuteAsync(CancellationToken.None),
+            OwnerCloseDeadlineAlertsJob.Cron,
             new RecurringJobOptions { TimeZone = RomeCalendar.TimeZone });
     }
 }

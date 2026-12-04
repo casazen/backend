@@ -109,6 +109,8 @@ public static class FiscalDocumentExtensions
 
         services.AddScoped<IOwnerPayoutService, OwnerPayoutService>();
         services.AddScoped<OwnerPayoutFacts>();
+        services.AddScoped<IOwnerCloseDeadlineAlertService, OwnerCloseDeadlineAlertService>();
+        services.AddScoped<OwnerCloseDeadlineAlertsJob>();
 
         // The prudent defaults of the owner ledger (E13/F01/US01/T01, ⚖ R2: the channel commissions when a reservation brings none), from the section
         // OwnerAccounting. Not validated at startup: a value that is not a portal or a percent is ignored and the stays of that channel are held back by
