@@ -121,7 +121,7 @@ public sealed class PropertyTextDrafts(
     {
         var lines = new List<string>();
         if (property.MaxGuests > 0)
-            lines.Add($"Possono soggiornare al massimo {Guests(property.MaxGuests)}.");
+            lines.Add($"{(property.MaxGuests == 1 ? "Può" : "Possono")} soggiornare al massimo {Guests(property.MaxGuests)}.");
         var checkIn = (property.CheckInFrom, property.CheckInTo) switch
         {
             ({ } from, { } to) => $"Check-in dalle {from:HH\\:mm} alle {to:HH\\:mm}",

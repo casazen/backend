@@ -130,7 +130,7 @@ public class PropertyTextDraftsTests
 
         var draft = await Build(ai.Object).DraftAsync(property, "houseRules", null, 20, CancellationToken.None);
 
-        Assert.StartsWith("Possono soggiornare al massimo 1 ospite.\n", draft!.Fields["houseRules"]);
+        Assert.StartsWith("Può soggiornare al massimo 1 ospite.\n", draft!.Fields["houseRules"]);
         Assert.InRange(sent!.Temperature!.Value, 0, 1);
     }
 
