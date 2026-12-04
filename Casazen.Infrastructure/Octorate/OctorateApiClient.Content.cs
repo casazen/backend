@@ -32,6 +32,19 @@ public sealed partial class OctorateApiClient
         return OctorateContentRequests.ReadCreatedUnitId(answer.Body) ?? throw new OctorateServerException(answer.StatusCode);
     }
 
+    // Only these two visibility flags are sent: the partial update leaves Octorate's own website and booking engine as they are.
+    public async Task OpenRoomToCalendarAsync(string accommodationId, string roomId, CancellationToken ct)
+    {
+        var accommodation = CheckedAccommodationId(accommodationId);
+        var room = CheckedId(roomId, nameof(roomId));
+        await SendAsync(
+            () => new HttpRequestMessage(HttpMethod.Patch,
+                Address($"/rest/v3/roomrates/{Uri.EscapeDataString(accommodation)}/{Uri.EscapeDataString(room)}"))
+            { Content = JsonContent("""{"calendar":true,"manualReservations":true}""") },
+            "room-open-calendar",
+            ct);
+    }
+
     public Task UpdateDescriptionsAsync(string accommodationId, string productId, OctorateDescriptions descriptions, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(descriptions);

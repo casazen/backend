@@ -58,7 +58,7 @@ public sealed partial class OctorateApiClient(
     private const long EpochMillisecondsThreshold = 100_000_000_000;
 
     private const string RoomFields =
-        "id,name,adults,children,bedroomQuantity,bathroomQuantity,bedQuantity,squareMetersSize,derivedRule";
+        "id,name,adults,children,bedroomQuantity,bathroomQuantity,bedQuantity,squareMetersSize,derivedRule,calendar,manualReservations";
 
     private const string ConnectionFields = "id,channelId,channelName,hotelId,status";
 
@@ -1499,6 +1499,8 @@ public sealed partial class OctorateApiClient(
             Beds = IntOf(item, "bedQuantity"),
             AreaSqm = IntOf(item, "squareMetersSize"),
             DerivedFromId = parent is null or "0" || parent == id ? null : parent,
+            InCalendar = BoolOf(item, "calendar"),
+            InManualReservations = BoolOf(item, "manualReservations"),
         };
     }
 

@@ -171,7 +171,9 @@ public sealed class CalendarPushService(
                 return;
             }
 
-            var result = await client.UpdateCalendarAsync(entries, ct);
+            OctorateCalendarUpdateResult result;
+            using (orgScope.UseAccommodation(target.AccommodationId))
+                result = await client.UpdateCalendarAsync(entries, ct);
             run.Calls++;
             run.UnitsUsed += units;
             run.StartedAt ??= UtcNow;

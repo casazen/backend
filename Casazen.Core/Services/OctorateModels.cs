@@ -100,6 +100,10 @@ public sealed record OctorateRoom
 
     public string? DerivedFromId { get; init; }
 
+    public bool? InCalendar { get; init; }
+
+    public bool? InManualReservations { get; init; }
+
     public bool IsRoom => DerivedFromId is null;
 
     public int? MaxGuests => Adults is null && Children is null ? null : (Adults ?? 0) + (Children ?? 0);

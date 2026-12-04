@@ -20,7 +20,17 @@ public sealed class OctorateOrgScope(ITenantContext tenantContext) : IOctorateOr
 
     public string? PreparationAccommodationId { get; private set; }
 
+    public string? AddressedAccommodationId { get; private set; }
+
     public IDisposable Use(Guid orgId) => Set(orgId, null);
+
+    public IDisposable UseAccommodation(string accommodationId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(accommodationId);
+        var previous = AddressedAccommodationId;
+        AddressedAccommodationId = accommodationId.Trim();
+        return new RestoreAddress(this, previous);
+    }
 
     public IDisposable UsePreparation(Guid orgId, string accommodationId)
     {
@@ -45,6 +55,20 @@ public sealed class OctorateOrgScope(ITenantContext tenantContext) : IOctorateOr
 
     private Guid? RequestOrg() =>
         tenantContext.FilterEnabled && tenantContext.OrgId is { } orgId && orgId != Guid.Empty ? orgId : null;
+
+    private sealed class RestoreAddress(OctorateOrgScope scope, string? previous) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+
+            _disposed = true;
+            scope.AddressedAccommodationId = previous;
+        }
+    }
 
     private sealed class Restore(OctorateOrgScope scope, Guid? previous, string? previousAccommodation) : IDisposable
     {

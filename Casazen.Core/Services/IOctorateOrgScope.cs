@@ -16,7 +16,12 @@ public interface IOctorateOrgScope
 
     string? PreparationAccommodationId { get; }
 
+    // The accommodation a call acts on when its route does not name one (a calendar bulk write names only rooms).
+    string? AddressedAccommodationId { get; }
+
     IDisposable Use(Guid orgId);
 
     IDisposable UsePreparation(Guid orgId, string accommodationId);
+
+    IDisposable UseAccommodation(string accommodationId);
 }

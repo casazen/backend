@@ -198,6 +198,13 @@ public sealed class CalendarChangeRunner(
         var quotaWait = false;
         var changed = false;
         var confirmedNow = false;
+        var propertyIds = accepted.Select(c => c.PropertyId).Distinct().ToArray();
+        var accommodations = await db.OctorateListingMappings.AsNoTracking()
+            .Where(m => m.OrgId == orgId && m.Status == OctorateMappingStatus.Confirmed && m.PropertyId != null && propertyIds.Contains(m.PropertyId.Value))
+            .Select(m => new { PropertyId = m.PropertyId!.Value, m.OctorateAccommodationId })
+            .ToListAsync(ct);
+        var accommodationOf = accommodations.GroupBy(m => m.PropertyId).Where(g => g.Count() == 1)
+            .ToDictionary(g => g.Key, g => g.Single().OctorateAccommodationId);
         using (orgScope.Use(orgId))
         {
             await LimitToQuotaAsync(budget, ct);
@@ -221,6 +228,8 @@ public sealed class CalendarChangeRunner(
                     budget.Remaining--;
                     try
                     {
+                        using var address = accommodationOf.TryGetValue(chunk.PropertyId, out var accommodation)
+                            ? orgScope.UseAccommodation(accommodation) : null;
                         verdicts.Add(CalendarPushRules.VerdictOf(await client.GetCalendarProcessAsync(id, ct), successStatuses));
                     }
                     catch (OctorateException ex) when (ex is OctorateRateLimitException or OctorateServerException)

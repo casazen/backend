@@ -161,6 +161,27 @@ public class OctorateManagedConsentBoundaryTests
             Assert.Equal(new OctorateRequestGrant(master), await Permit("v1/api/configuration"));
             await Assert.ThrowsAsync<OctorateAuthException>(() => Permit("v1/calendar/303"));
             await Assert.ThrowsAsync<OctorateAuthException>(() => Permit("v1/connection?accommodation=101&accommodation=202"));
+            Assert.Equal(new OctorateRequestGrant(org, first.Id), await Permit("v1/pms/101"));
+            Assert.Equal(new OctorateRequestGrant(org, second.Id), await Permit("v1/accommodation/recentMessages?property=202"));
+            await Assert.ThrowsAsync<OctorateAuthException>(() => Permit("v1/accommodation/recentMessages?property=303"));
+            Assert.Equal(new OctorateRequestGrant(master), await Permit("v2/checkin/city/IT"));
+            await Assert.ThrowsAsync<OctorateAuthException>(() => Permit("v2/checkin/city/IT", HttpMethod.Post));
+            await Assert.ThrowsAsync<OctorateAuthException>(() => Permit("v1/calendar/bulk", HttpMethod.Post));
+            using (scope.UseAccommodation("101"))
+            {
+                Assert.Equal(new OctorateRequestGrant(org, first.Id), await Permit("v1/calendar/bulk", HttpMethod.Post));
+                Assert.Equal(new OctorateRequestGrant(org, first.Id), await Permit("v1/calendar/process/9001"));
+                Assert.Equal(new OctorateRequestGrant(org, second.Id), await Permit("v1/calendar/202"));
+            }
+            using (scope.UseAccommodation("303"))
+                await Assert.ThrowsAsync<OctorateAuthException>(() => Permit("v1/calendar/bulk", HttpMethod.Post));
+            second.EncryptedRefreshToken = null;
+            await db.SaveChangesAsync();
+            Assert.Equal(new OctorateRequestGrant(master), await Permit("v1/calendar/202"));
+            using (scope.UseAccommodation("202"))
+                await Assert.ThrowsAsync<OctorateAuthException>(() => Permit("v1/calendar/bulk", HttpMethod.Post));
+            second.EncryptedRefreshToken = "example-test-only";
+            await db.SaveChangesAsync();
 
             var firstProperty = await db.Properties.SingleAsync(p => p.Id == first.PropertyId);
             firstProperty.IsActive = false;
