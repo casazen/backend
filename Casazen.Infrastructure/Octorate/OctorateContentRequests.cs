@@ -82,7 +82,7 @@ internal static class OctorateContentRequests
         return body.ToJsonString();
     }
 
-    internal static string RoomCreateBody(string accommodationId, OctorateRoomCreate room)
+    internal static string RoomCreateBody(string accommodationId, OctorateRoomCreate room, bool unpublished = false)
     {
         var body = new JsonObject
         {
@@ -99,13 +99,15 @@ internal static class OctorateContentRequests
             ["notRefundable"] = false,
             ["breakfastIncluded"] = false,
             ["statistic"] = true,
-            ["calendar"] = true,
-            ["website"] = true,
-            ["bookingEngine"] = true,
-            ["manualReservations"] = true,
+            ["calendar"] = !unpublished,
+            ["website"] = !unpublished,
+            ["bookingEngine"] = !unpublished,
+            ["manualReservations"] = !unpublished,
             ["closeNextDays"] = 0,
             ["roomCategory"] = "APARTMENT",
         };
+        if (unpublished)
+            body["dormitory"] = false;
         if (room.AreaSqm is { } area and > 0)
             body["squareMetersSize"] = area;
         if (room.Descriptions.Count > 0)
@@ -283,6 +285,8 @@ internal static class OctorateContentRequests
         {
             using var document = JsonDocument.Parse(body);
             var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var items) && items.ValueKind == JsonValueKind.Array)
+                root = items;
             if (root.ValueKind == JsonValueKind.Array)
             {
                 var first = root.EnumerateArray().FirstOrDefault();
@@ -291,7 +295,8 @@ internal static class OctorateContentRequests
 
                 first.TryGetProperty("data", out var data);
                 first.TryGetProperty("resource", out var resource);
-                return Bounded(OctorateHttp.StringOf(data, "id") ?? OctorateHttp.StringOf(data, "productId") ?? TrailingNumber(OctorateHttp.StringOf(resource, "href")));
+                return Bounded(OctorateHttp.StringOf(data, "id") ?? OctorateHttp.StringOf(data, "productId")
+                    ?? TrailingNumber(OctorateHttp.StringOf(resource, "href")) ?? OctorateHttp.StringOf(first, "id"));
             }
 
             return root.ValueKind == JsonValueKind.Object

@@ -1053,7 +1053,8 @@ public sealed partial class OctorateApiClient(
         int? answerStatus = null,
         Func<int, string, OctorateException?>? translateError = null,
         Func<int, string?, string, OctorateException?>? mapError = null,
-        bool binary = false)
+        bool binary = false,
+        bool verifyRoomCreation = false)
     {
         var orgId = orgScope.OrgId;
         var grant = new OctorateRequestGrant(orgId);
@@ -1062,6 +1063,8 @@ public sealed partial class OctorateApiClient(
             using var candidate = createRequest();
             grant = await master.AuthorizeAsync(orgId, candidate.Method, candidate.RequestUri!, ct);
         }
+        if (verifyRoomCreation && !grant.PreparationId.HasValue)
+            throw OctorateAuthException.NotConnected();
         Caller caller;
         if (grant.PreparationId is { } preparationId)
         {
@@ -1080,7 +1083,7 @@ public sealed partial class OctorateApiClient(
                 (rejected, token) => tokenService.RefreshRejectedTokenAsync(orgId, rejected, token),
                 () => rateLimiter.TryAcquireAsync(grant.QuotaOrgId));
         }
-        return await SendAsync(createRequest, operation, caller, ct, answerStatus, translateError, mapError, binary);
+        return await SendAsync(createRequest, operation, caller, ct, answerStatus, translateError, mapError, binary, returnFirstResponse: verifyRoomCreation);
     }
 
     /// <summary>
@@ -1109,7 +1112,8 @@ public sealed partial class OctorateApiClient(
         int? answerStatus = null,
         Func<int, string, OctorateException?>? translateError = null,
         Func<int, string?, string, OctorateException?>? mapError = null,
-        bool binary = false)
+        bool binary = false,
+        bool returnFirstResponse = false)
     {
         var token = await caller.GetTokenAsync(ct);
         var tokenRefreshed = false;
@@ -1157,6 +1161,12 @@ public sealed partial class OctorateApiClient(
 
                 var body = await OctorateHttp.ReadBodyAsync(response, ct);
                 var elapsedMs = (long)timeProvider.GetElapsedTime(started).TotalMilliseconds;
+                if (returnFirstResponse)
+                {
+                    var requestId = response.Headers.TryGetValues("request-id", out var ids) && Guid.TryParseExact(ids.FirstOrDefault(), "D", out var value)
+                        ? value.ToString("D") : null;
+                    return new OctorateAnswer(status, body) { RequestId = requestId };
+                }
                 if (response.IsSuccessStatusCode || status == 304 || status == answerStatus)
                 {
                     logger.LogDebug(
@@ -1716,7 +1726,10 @@ public sealed partial class OctorateApiClient(
         return null;
     }
 
-    internal sealed record OctorateAnswer(int StatusCode, string Body, byte[]? Bytes = null);
+    internal sealed record OctorateAnswer(int StatusCode, string Body, byte[]? Bytes = null)
+    {
+        internal string? RequestId { get; init; }
+    }
 
     private sealed record Caller(
         string Label,
