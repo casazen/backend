@@ -278,7 +278,7 @@ public class SuppliersController(
         var (suppliers, hostOriginIds) = await PickerSuppliersAsync(query.IncludeTrusted, query.PropertyId, targets, query.Category, cancellationToken);
 
         var listed = await comuneDirectory.GetByIstatCodesAsync(
-            suppliers.SelectMany(SupplierComuniView.IstatCodes), cancellationToken);
+            suppliers.SelectMany(SupplierComuniView.LookupCodes), cancellationToken);
 
         var orgIds = suppliers.Select(sp => sp.OrgId).ToList();
         var services = await catalog.ListPickerServicesAsync(orgIds, cancellationToken);
@@ -334,7 +334,7 @@ public class SuppliersController(
         if (supplier is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ServiceRequestErrorCodes.SupplierNotFound, ServiceRequestErrorCodes.SupplierNotFoundMessageKey);
 
-        var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.IstatCodes(supplier), cancellationToken);
+        var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.LookupCodes(supplier), cancellationToken);
         var services = await catalog.ListPickerServicesAsync([orgId], cancellationToken);
         var medians = await kpis.GetMedianResponseMinutesBatchAsync([orgId], cancellationToken);
 

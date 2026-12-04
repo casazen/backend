@@ -20,6 +20,12 @@ internal sealed class SupplierProfileConfiguration : IEntityTypeConfiguration<Su
         entity.Property(sp => sp.ComuneIstatCodesJson)
             .HasDefaultValueSql("'[]'::jsonb");
 
+        entity.Property(sp => sp.RegionIstatCodesJson)
+            .HasDefaultValueSql("'[]'::jsonb");
+
+        entity.Property(sp => sp.RadiusAreasJson)
+            .HasDefaultValueSql("'[]'::jsonb");
+
         entity.HasIndex(sp => sp.ClaimTokenHash)
             .IsUnique()
             .HasDatabaseName("UIX_SupplierProfiles_ClaimTokenHash");

@@ -2,6 +2,7 @@ using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.SiteProfile;
+using Casazen.Core.Suppliers;
 
 namespace Casazen.Core.Demo;
 
@@ -70,6 +71,7 @@ public static class DemoShowcaseCatalog
         public const string OwnerOnboarding = "owner-onboarding";
         public const string StaffCollaborator = "staff-collaborator";
         public const string TrustedSupplier = "trusted-supplier";
+        public const string SupplierCoverageAreas = "supplier-coverage-areas";
         public const string BookingOtaIcal = "booking-ota-ical";
         public const string CheckInPending = "checkin-pending";
         public const string CheckInBiometricPassed = "checkin-biometric-passed";
@@ -376,6 +378,7 @@ public static class DemoShowcaseCatalog
         Scenario.OwnerOnboarding,
         Scenario.StaffCollaborator,
         Scenario.TrustedSupplier,
+        Scenario.SupplierCoverageAreas,
         Scenario.BookingOtaIcal,
         Scenario.CheckInPending,
         Scenario.CheckInBiometricPassed,
@@ -1627,6 +1630,10 @@ public static class DemoShowcaseCatalog
     [
         new("pulizie-express", "Pulizie Express DEMO", "Servizio pulizie di fiducia (DEMO)", "info@pulizieexpress.example.com",
             "+39 342 9988776", true, Scenario.TrustedSupplier),
+        new("pulizie-toscana", "TEST Pulizie Toscana", "Pulizie in tutta la Toscana (DEMO)", "toscana@example.com",
+            "+39 342 1112233", false, Scenario.SupplierCoverageAreas, CoverageRegions: ["09"]),
+        new("manutenzioni-milano", "TEST Manutenzioni Milano", "Manutenzioni entro 20 km da Milano (DEMO)", "milano20@example.com",
+            "+39 342 4445566", false, Scenario.SupplierCoverageAreas, CoverageRadius: new SupplierRadiusArea("015146", 20)),
     ];
 
     public static IReadOnlyList<DemoCheckInTemplate> CheckIns { get; } =
@@ -2705,7 +2712,9 @@ public sealed record DemoSupplierTemplate(
     string Email,
     string? Phone,
     bool IsTrusted,
-    string Scenario);
+    string Scenario,
+    IReadOnlyList<string>? CoverageRegions = null,
+    SupplierRadiusArea? CoverageRadius = null);
 
 public sealed record DemoCheckInTemplate(
     string Key,

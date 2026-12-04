@@ -38,6 +38,12 @@ public class SupplierProfile
     [Column(TypeName = "jsonb")]
     public string ComuneIstatCodesJson { get; set; } = "[]";
 
+    [Column(TypeName = "jsonb")]
+    public string RegionIstatCodesJson { get; set; } = "[]";
+
+    [Column(TypeName = "jsonb")]
+    public string RadiusAreasJson { get; set; } = "[]";
+
     [MaxLength(2000)]
     public string? Bio { get; set; }
 

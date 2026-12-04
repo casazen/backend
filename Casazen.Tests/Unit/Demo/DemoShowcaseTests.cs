@@ -118,6 +118,19 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void Catalog_SupplierCoverageAreas_OneSupplierForAllOfToscanaAndOneWithin20KmOfMilano()
+    {
+        var suppliers = DemoShowcaseCatalog.Suppliers.Where(s => s.Scenario == DemoShowcaseCatalog.Scenario.SupplierCoverageAreas).ToList();
+
+        var toscana = Assert.Single(suppliers, s => s.CoverageRegions is { Count: > 0 });
+        Assert.Equal("Toscana", ItalianRegions.FindByIstatCode(Assert.Single(toscana.CoverageRegions!))?.Name);
+        var milano = Assert.Single(suppliers, s => s.CoverageRadius is not null);
+        Assert.Equal(new SupplierRadiusArea("015146", 20), milano.CoverageRadius);
+        Assert.All(suppliers, s => Assert.EndsWith("@example.com", s.Email, StringComparison.Ordinal));
+        Assert.All(suppliers, s => Assert.Contains("TEST", s.Name, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Catalog_CoversEveryScenario_WithUniqueKeys()
     {
         var keys = DemoShowcaseCatalog.Properties.Select(p => p.Key).ToList();

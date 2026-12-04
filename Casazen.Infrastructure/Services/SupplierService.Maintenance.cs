@@ -265,11 +265,16 @@ public partial class SupplierService
         var (comuniJson, comuniAdded) = AppendMissingStrings(keeper.ComuniJson, duplicate.ComuniJson);
         // The comuni chosen from the official ISTAT list (SU-04) move as well.
         var (istatCodesJson, istatCodesAdded) = AppendMissingStrings(keeper.ComuneIstatCodesJson, duplicate.ComuneIstatCodesJson);
-        if (categoriesAdded.Count > 0 || comuniAdded.Count > 0 || istatCodesAdded.Count > 0)
+        var (regionsJson, regionsAdded) = AppendMissingStrings(keeper.RegionIstatCodesJson, duplicate.RegionIstatCodesJson);
+        var keeperRadii = SupplierCoverageAreas.ReadRadiusAreas(keeper.RadiusAreasJson);
+        var radiiAdded = SupplierCoverageAreas.ReadRadiusAreas(duplicate.RadiusAreasJson).Where(area => !keeperRadii.Contains(area)).ToList();
+        if (categoriesAdded.Count > 0 || comuniAdded.Count > 0 || istatCodesAdded.Count > 0 || regionsAdded.Count > 0 || radiiAdded.Count > 0)
         {
             keeper.CategoriesJson = categoriesJson;
             keeper.ComuniJson = comuniJson;
             keeper.ComuneIstatCodesJson = istatCodesJson;
+            keeper.RegionIstatCodesJson = regionsJson;
+            keeper.RadiusAreasJson = SupplierCoverageAreas.WriteRadiusAreas(keeperRadii.Concat(radiiAdded));
             keeper.UpdatedAt = now;
             await db.SaveChangesAsync(cancellationToken);
         }

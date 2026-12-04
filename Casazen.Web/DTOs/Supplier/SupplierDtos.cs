@@ -59,6 +59,15 @@ public class UpdateSupplierProfileRequest
     /// </summary>
     public IEnumerable<string>? ComuneIstatCodes { get; set; }
 
+    /// <summary>
+    /// Whole regions the supplier works in (ISTAT code <c>09</c> or short code <c>TOS</c>): replaces the stored ones; omitted keeps them.
+    /// Needs <c>Features:SupplierCoverageAreas</c>.
+    /// </summary>
+    public IEnumerable<string>? CoverageRegions { get; set; }
+
+    /// <summary>Radii around a comune of the official list ("entro 20 km da Milano"): replaces the stored ones; omitted keeps them.</summary>
+    public IEnumerable<SupplierRadiusAreaRequest>? CoverageRadiusAreas { get; set; }
+
     [MaxLength(2000)]
     public string? Bio { get; set; }
 
@@ -192,6 +201,8 @@ public class SupplierProfileDto
     public IEnumerable<string> ComuneIstatCodes { get; set; } = [];
 
     public IEnumerable<ComuneDto> OperatingComuni { get; set; } = [];
+
+    public SupplierCoverageDto Coverage { get; set; } = new();
     public string? Bio { get; set; }
     public IEnumerable<string> PhotoUrls { get; set; } = [];
     public DateTime? TosAcceptedAt { get; set; }
@@ -283,6 +294,9 @@ public class SupplierPickerDto
     public string Email { get; set; } = string.Empty;
     public IEnumerable<string> Categories { get; set; } = [];
     public IEnumerable<string> Comuni { get; set; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SupplierCoverageDto? Coverage { get; set; }
     public string? Bio { get; set; }
     public IEnumerable<string> PhotoUrls { get; set; } = [];
 
@@ -322,6 +336,7 @@ public class SupplierPickerDto
         Email = sp.Email,
         Categories = JsonSerializer.Deserialize<IEnumerable<string>>(sp.CategoriesJson, JsonOpts) ?? [],
         Comuni = SupplierComuniView.Names(sp, listed),
+        Coverage = SupplierComuniView.CoverageOrNull(sp, listed),
         Bio = sp.Bio,
         PhotoUrls = JsonSerializer.Deserialize<IEnumerable<string>>(sp.PhotoUrlsJson, JsonOpts) ?? [],
         Verified = SupplierVerification.IsProfileVerified(sp.Status, sp.VatNumber),
@@ -555,6 +570,9 @@ public class SupplierShowcaseDto
     public IReadOnlyList<string> Categories { get; set; } = [];
 
     public IReadOnlyList<string> Comuni { get; set; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SupplierCoverageDto? Coverage { get; set; }
 
     public string? Bio { get; set; }
     public IReadOnlyList<string> PhotoUrls { get; set; } = [];

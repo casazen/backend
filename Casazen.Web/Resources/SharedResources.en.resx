@@ -1330,6 +1330,18 @@
   <data name="ComuniTooMany" xml:space="preserve">
     <value>You can list at most {0} comuni.</value>
   </data>
+  <data name="CoverageAreasDisabled" xml:space="preserve">
+    <value>Regions and radii in the work zone are not available yet: list the comuni one by one.</value>
+  </data>
+  <data name="CoverageRegionUnknown" xml:space="preserve">
+    <value>"{0}" is not an Italian region: choose the region from the list.</value>
+  </data>
+  <data name="CoverageRadiusInvalid" xml:space="preserve">
+    <value>The radius must be between {0} and {1} km.</value>
+  </data>
+  <data name="CoverageRadiusTooMany" xml:space="preserve">
+    <value>You can add at most {0} radius zones.</value>
+  </data>
   <data name="ComuneSearchQueryLength" xml:space="preserve">
     <value>Type {0} to {1} characters to search for a comune.</value>
   </data>

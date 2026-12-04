@@ -414,6 +414,13 @@ public static class FeatureFlags
 
     public const string GuestPortalAutoReplies = "GuestPortalAutoReplies";
 
+    /// <summary>
+    /// A supplier's work zone can also be whole regions (every comune of Toscana) or a radius from a comune ("entro 20 km da Milano"),
+    /// besides the comuni it picks one by one. Off: the profile does not take them (422 <c>coverage_areas_disabled</c>), the matching of
+    /// every flow ignores the ones already stored and works by comune as before, so turning it off gives back exactly the old answers.
+    /// </summary>
+    public const string SupplierCoverageAreas = "SupplierCoverageAreas";
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -457,6 +464,7 @@ public static class FeatureFlags
         GuestPortal,
         GuestPortalSupplierServices,
         GuestPortalAutoReplies,
+        SupplierCoverageAreas,
         MarketingGuestInterestAi,
         CheckInIdentitySelfHosted,
         CheckInIdentityAutoApproval,

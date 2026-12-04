@@ -137,7 +137,7 @@ public class LongRentServiceRequestsController(
         var (suppliers, hostOriginIds) = await supplierService.GetActiveForPropertyAsync(property!.OrgId, propertyId, [new ComuneTarget(property.ComuneIstatCode, property.City)], category, cancellationToken);
 
         var listed = await comuneDirectory.GetByIstatCodesAsync(
-            suppliers.SelectMany(SupplierComuniView.IstatCodes), cancellationToken);
+            suppliers.SelectMany(SupplierComuniView.LookupCodes), cancellationToken);
 
         var scores = await matcher.ScoresAsync(suppliers, ServiceRequestUrgency.Normal, cancellationToken);
         var items = SupplierPickerSearch.Apply(
