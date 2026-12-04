@@ -307,10 +307,12 @@ public partial class ServiceRequestService : IShowcaseRequestCustomerActions
 
                 var held = funds is null ? null : await funds.FindHeldPaymentAsync(request.Id, cancellationToken);
                 cardWasThere = held is { PayerKind: ServicePayerKind.Private, Status: ServicePaymentStatus.Authorized or ServicePaymentStatus.Held }
-                               && ServiceRequestOfferRules.IsPaymentOfOffer(held.CreatedAt, held.AmountCents, offer.SentAt, offer.TotalCents);
+                               && ServiceRequestOfferRules.IsPaymentOfOffer(
+                                   held.CreatedAt, ServiceGuarantee.SupplierPriceCents(held.AmountCents, held.ApplicationFeeCents, held.CommissionAddedToPrice),
+                                   offer.SentAt, offer.TotalCents);
                 var paidInside = !cardWasThere
                                  && funds is not null
-                                 && await funds.CanAuthorizeAsync(supplierOrgId, offer.TotalCents, cancellationToken);
+                                 && await funds.CanAuthorizeAsync(supplierOrgId, offer.TotalCents + funds.GuaranteeCentsFor(offer.TotalCents), cancellationToken);
 
                 if (paidInside)
                 {

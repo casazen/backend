@@ -116,3 +116,37 @@ public sealed class ServiceDisputeSupplierDto
 
     private static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
 }
+
+public sealed class ServicePaymentHostDto
+{
+    public string Status { get; set; } = string.Empty;
+
+    public bool HeldByCasaZen { get; set; }
+
+    public bool Guaranteed { get; set; }
+
+    public int AmountCents { get; set; }
+
+    public int GuaranteeCents { get; set; }
+
+    public int RefundedCents { get; set; }
+
+    public DateTime? ReleaseAt { get; set; }
+
+    public bool CanConfirmOk { get; set; }
+
+    public bool CanReportProblem { get; set; }
+
+    public static ServicePaymentHostDto From(ServicePaymentHostView view) => new()
+    {
+        Status = view.Status.ToString(),
+        HeldByCasaZen = view.HeldByCasaZen,
+        Guaranteed = view.Guaranteed,
+        AmountCents = view.AmountCents,
+        GuaranteeCents = view.GuaranteeCents,
+        RefundedCents = view.RefundedCents,
+        ReleaseAt = view.ReleaseAt is { } releaseAt ? DateTime.SpecifyKind(releaseAt, DateTimeKind.Utc) : null,
+        CanConfirmOk = view.CanConfirmOk,
+        CanReportProblem = view.CanReportProblem,
+    };
+}

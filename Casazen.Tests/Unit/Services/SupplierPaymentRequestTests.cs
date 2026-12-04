@@ -184,8 +184,11 @@ public class SupplierPaymentRequestTests
         Assert.Single(s.Emails.ReminderEmails());
     }
 
-    [Fact]
-    public async Task RequestPayment_WhenThePaymentWasCanceled_CreatesANewOneWithTheCommissionOfToday()
+    [Theory]
+    [InlineData(true, 10, 600)]
+    [InlineData(false, 15, 900)]
+    public async Task RequestPayment_WhenThePaymentWasCanceled_CreatesANewOne_WithTheSurchargeOfTheRequest_ElseTheCommissionOfToday(
+        bool surchargeFixedOnTheRequest, int percent, int fee)
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var completed = await CompletedAsync(s);
@@ -194,6 +197,8 @@ public class SupplierPaymentRequestTests
             p.Status = ServicePaymentStatus.Canceled;
             p.CanceledAt = ServiceRequestScenario.Instant.UtcDateTime;
         });
+        if (!surchargeFixedOnTheRequest)
+            await s.ChangeRequestAsync(completed.Id, r => r.HostSurchargePercent = null);
         s.Kit.PaymentOptions.CommissionPercent = 15m;
         s.Clock.Advance(TimeSpan.FromMinutes(1));
         s.ForgetNotifications();
@@ -205,8 +210,10 @@ public class SupplierPaymentRequestTests
         Assert.Equal(ServicePaymentStatus.Canceled, all[0].Status);
         Assert.Equal(created.Id, all[1].Id);
         Assert.Equal(ServicePaymentStatus.Requested, created.Status);
-        Assert.Equal(15m, created.CommissionPercent);
-        Assert.Equal(900, created.ApplicationFeeCents);
+        Assert.Equal(percent, created.CommissionPercent);
+        Assert.Equal(fee, created.ApplicationFeeCents);
+        Assert.Equal(ServiceRequestScenario.ServicePriceCents + fee, created.AmountCents);
+        Assert.Equal(ServiceRequestScenario.ServicePriceCents, created.NetCents);
         Assert.Equal(1, created.SentCount);
         Assert.Single(s.Emails.RequestEmails());
     }

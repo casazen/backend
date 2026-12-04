@@ -52,7 +52,8 @@ public sealed partial class SupplierPaymentService
                 throw InFlight();
             }
 
-            var ofThisOffer = ServiceRequestOfferRules.IsPaymentOfOffer(payment.CreatedAt, payment.AmountCents, offer.SentAt, offer.TotalCents);
+            var ofThisOffer = ServiceRequestOfferRules.IsPaymentOfOffer(
+                payment.CreatedAt, ServiceGuarantee.SupplierPriceCents(payment.AmountCents, payment.ApplicationFeeCents, payment.CommissionAddedToPrice), offer.SentAt, offer.TotalCents);
             if (ofThisOffer && payment.Status is ServicePaymentStatus.Authorized or ServicePaymentStatus.Held)
                 return null;
 
@@ -102,26 +103,33 @@ public sealed partial class SupplierPaymentService
             }
         }
 
-        var percent = await ReadCommissionPercentAsync(request.SupplierOrgId, cancellationToken);
-        var fee = SupplierCommission.FeeCents(offer.TotalCents, percent);
+        var guarantee = GuaranteeCentsFor(offer.TotalCents);
+        var total = checked(offer.TotalCents + guarantee);
+        ServiceRequestPricing.EnsureValidAmount(total);
+        IReadOnlyList<ServiceRequestPriceLine> lines =
+        [
+            .. ServiceRequestQuoteRules.AsPriceLines(offer.Lines),
+            new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.PlatformFee, "Garanzia CasaZen", guarantee),
+        ];
         var created = new ServiceRequestPayment
         {
             ServiceRequestId = request.Id,
             SupplierOrgId = request.SupplierOrgId,
             PayerKind = ServicePayerKind.Private,
             PayerOrgId = null,
-            AmountCents = offer.TotalCents,
+            AmountCents = total,
+            CommissionAddedToPrice = true,
+            Guaranteed = true,
             Currency = ServiceCharges.Currency,
-            CommissionPercent = percent,
-
-            ApplicationFeeCents = fee,
-            NetCents = SupplierCommission.NetCents(offer.TotalCents, fee),
+            CommissionPercent = options.Value.RequireCommissionPercent(),
+            ApplicationFeeCents = guarantee,
+            NetCents = offer.TotalCents,
             Status = ServicePaymentStatus.Requested,
             FundsModel = ServiceFundsModel.PlatformHeld,
             ConnectedAccountId = null,
             PaymentIntentCount = 1,
             TransferGroup = ServiceCharges.TransferGroup(request.Id),
-            LineItemsJson = ServiceRequestJson.Serialize(ServiceRequestQuoteRules.AsPriceLines(offer.Lines)),
+            LineItemsJson = ServiceRequestJson.Serialize(lines),
             CreatedAt = now,
             UpdatedAt = now,
         };

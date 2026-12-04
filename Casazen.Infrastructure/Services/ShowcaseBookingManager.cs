@@ -306,7 +306,8 @@ public sealed class ShowcaseBookingManager(
         if (!paidInside && held is not null
             && !(offer is not null
                  && held is { PayerKind: ServicePayerKind.Private, Status: ServicePaymentStatus.Requested or ServicePaymentStatus.Failed or ServicePaymentStatus.Authorized or ServicePaymentStatus.Held }
-                 && ServiceRequestOfferRules.IsPaymentOfOffer(held.CreatedAt, held.AmountCents, offer.SentAt, offer.TotalCents)))
+                 && ServiceRequestOfferRules.IsPaymentOfOffer(
+                     held.CreatedAt, ServiceGuarantee.SupplierPriceCents(held.AmountCents, held.ApplicationFeeCents, held.CommissionAddedToPrice), offer.SentAt, offer.TotalCents)))
         {
             held = null;
         }
@@ -314,7 +315,8 @@ public sealed class ShowcaseBookingManager(
         var awaitingPayment = offer is not null && held is not null;
         bool? offerPaymentRequired = offer is null
             ? null
-            : awaitingPayment || (funds is not null && await funds.CanAuthorizeAsync(supplier.OrgId, offer.TotalCents, cancellationToken));
+            : awaitingPayment || (funds is not null && await funds.CanAuthorizeAsync(supplier.OrgId, offer.TotalCents + funds.GuaranteeCentsFor(offer.TotalCents), cancellationToken));
+        var offerGuaranteeCents = offer is not null && offerPaymentRequired == true && funds is not null ? funds.GuaranteeCentsFor(offer.TotalCents) : 0;
 
         var dispute = held is not null && paidInside && disputes is not null
             ? await disputes.FindDisputeForPayerAsync(row.Id, cancellationToken)
@@ -329,7 +331,8 @@ public sealed class ShowcaseBookingManager(
                 held.Currency.ToUpperInvariant(),
                 held.RefundedCents,
                 held.Status is ServicePaymentStatus.Held or ServicePaymentStatus.TransferFailed ? held.ReleaseAt : null,
-                dispute is null ? null : ToDisputeView(dispute));
+                dispute is null ? null : ToDisputeView(dispute),
+                held.Guaranteed ? held.ApplicationFeeCents : 0);
         var canConfirmOk = held is not null
             && ShowcaseBookingManagementRules.CanConfirmOk(row.Status, held.Status, held.NetCents, held.RefundedCents);
 
@@ -386,7 +389,8 @@ public sealed class ShowcaseBookingManager(
             payment,
             offer,
             offerPaymentRequired,
-            Alternatives: await AlternativesOfAsync(found, cancellationToken));
+            Alternatives: await AlternativesOfAsync(found, cancellationToken),
+            OfferGuaranteeCents: offerGuaranteeCents);
     }
 
     /// <summary>

@@ -206,6 +206,12 @@ public class PublicQuoteResponse
     /// <summary>The total in euro cents; <c>null</c> unless <see cref="Outcome"/> is <c>Estimate</c>.</summary>
     public int? TotalCents { get; set; }
 
+    /// <summary>
+    /// CasaZen's guarantee the customer pays on top of <see cref="TotalCents"/> when the booking is paid inside CasaZen;
+    /// <c>null</c> when there is none.
+    /// </summary>
+    public int? GuaranteeCents { get; set; }
+
     public IReadOnlyList<PublicQuoteLineDto> Lines { get; set; } = [];
 
     public PublicQuoteCoverage Coverage { get; set; }

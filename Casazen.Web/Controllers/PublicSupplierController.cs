@@ -33,7 +33,8 @@ public class PublicSupplierController(
     IPublicSupplierShowcaseService showcase,
     IComuneDirectory comuneDirectory,
     ISupplierService supplierService,
-    IFeatureFlags featureFlags) : ControllerBase
+    IFeatureFlags featureFlags,
+    ISupplierFundsService? funds = null) : ControllerBase
 {
     /// <summary>
     /// The showcase of the active supplier with this slug (looked up lowercase). 404 <c>not_found</c> for an unknown slug and
@@ -203,7 +204,18 @@ public class PublicSupplierController(
         try
         {
             var quote = await showcase.QuoteAsync(supplier, request.Service, PublicSupplierMapper.ToInput(request), ct);
-            return quote is null ? ServiceNotFound() : Ok(PublicSupplierMapper.ToDto(quote));
+            if (quote is null)
+                return ServiceNotFound();
+
+            var dto = PublicSupplierMapper.ToDto(quote);
+            if (funds is not null && quote.Quote is { IsEstimate: true, TotalCents: { } price }
+                && funds.GuaranteeCentsFor(price) is > 0 and var guarantee
+                && await funds.CanAuthorizeAsync(supplier.OrgId, price + guarantee, ct))
+            {
+                dto.GuaranteeCents = guarantee;
+            }
+
+            return Ok(dto);
         }
         catch (SupplierQuoteRuleException ex)
         {

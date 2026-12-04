@@ -14,9 +14,10 @@ namespace Casazen.Tests.Unit.Services;
 
 /// <summary>
 /// SP-15a: what happens to the payment when a request paid inside CasaZen is completed, and when the host confirms an amount above
-/// the quote (decision D7). The payment is created <c>Requested</c> in the same save as the completion, with the commission
-/// snapshotted (the supplier's own percentage, else the platform's, rounded to the cent away from zero); the link goes to the host's
-/// address after the save; nothing reaches Stripe (the PaymentIntent is born with the payer's session).
+/// the quote (decision D7). The payment is created <c>Requested</c> in the same save as the completion, with the commission snapshotted
+/// and added on top of the supplier's price (the platform's percentage, whatever the supplier's own, rounded to the cent away from zero;
+/// nothing on top for a supplier the host invited); the link goes to the host's address after the save; nothing reaches Stripe (the
+/// PaymentIntent is born with the payer's session).
 /// </summary>
 public class SupplierPaymentCompletionTests
 {
@@ -26,11 +27,7 @@ public class SupplierPaymentCompletionTests
     public async Task NewHostTerms_KeepSupplierPriceAndChargeOnlyForMarketplacePartners(
         bool privateRelationship, int expectedTotal, int expectedFee)
     {
-        using var s = await ServiceRequestScenario.CreateAsync(paymentOptions: new SupplierPaymentsOptions
-        {
-            CommissionPercent = 10m,
-            AddMarketplaceFeeToNewHostRequests = true
-        });
+        using var s = await ServiceRequestScenario.CreateAsync(paymentOptions: new SupplierPaymentsOptions { CommissionPercent = 10m });
         if (privateRelationship)
         {
             s.Db.TrustedSuppliers.Add(new TrustedSupplier
@@ -67,11 +64,13 @@ public class SupplierPaymentCompletionTests
         Assert.Equal(s.SupplierOrgId, payment.SupplierOrgId);
         Assert.Equal(ServicePayerKind.Host, payment.PayerKind);
         Assert.Equal(s.HostOrgId, payment.PayerOrgId);
-        Assert.Equal(ServiceRequestScenario.ServicePriceCents, payment.AmountCents);
+        Assert.Equal(ServiceRequestScenario.ServicePriceCents + 600, payment.AmountCents);
         Assert.Equal("eur", payment.Currency);
         Assert.Equal(10m, payment.CommissionPercent);
         Assert.Equal(600, payment.ApplicationFeeCents);
-        Assert.Equal(5_400, payment.NetCents);
+        Assert.Equal(ServiceRequestScenario.ServicePriceCents, payment.NetCents);
+        Assert.True(payment.CommissionAddedToPrice);
+        Assert.False(payment.Guaranteed);
         Assert.Null(payment.FeeVatMode);
         Assert.Null(payment.FeeVatCents);
         Assert.Equal(0, payment.RefundedCents);
@@ -82,8 +81,11 @@ public class SupplierPaymentCompletionTests
         Assert.Equal(0, payment.PaymentIntentCount);
         Assert.Empty(s.Gateway.Created);
         var lines = ServiceRequestJson.ReadPriceLines(payment.LineItemsJson);
-        Assert.Equal(ServiceRequestScenario.ServicePriceCents, lines.Sum(l => l.AmountCents));
-        Assert.Equal(ServiceRequestPriceLineKinds.Base, Assert.Single(lines).Kind);
+        Assert.Equal(payment.AmountCents, lines.Sum(l => l.AmountCents));
+        Assert.Equal(
+            [(ServiceRequestPriceLineKinds.Base, ServiceRequestScenario.ServicePriceCents), (ServiceRequestPriceLineKinds.PlatformFee, 600)],
+            lines.Select(l => (l.Kind, l.AmountCents)));
+        Assert.Equal("Commissione CasaZen", lines[1].Label);
         Assert.Equal(s.Clock.GetUtcNow().UtcDateTime, payment.CreatedAt);
     }
 
@@ -109,7 +111,7 @@ public class SupplierPaymentCompletionTests
         Assert.Contains("Supplier Org", email.Content.HtmlBody);
         Assert.Contains(ServiceRequestScenario.ServiceName, email.Content.HtmlBody);
         Assert.Contains(ServiceRequestScenario.PropertyName, email.Content.HtmlBody);
-        Assert.Contains("60,00 €", email.Content.HtmlBody);
+        Assert.Contains("66,00 €", email.Content.HtmlBody);
         Assert.Equal(s.Clock.GetUtcNow().UtcDateTime, payment.RequestedAt);
         Assert.Equal(payment.RequestedAt, payment.LastSentAt);
         Assert.Equal(1, payment.SentCount);
@@ -130,33 +132,34 @@ public class SupplierPaymentCompletionTests
 
         Assert.False(completed.FinalAmountNeedsConfirmation);
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
-        Assert.Equal(7_000, payment.AmountCents);
+        Assert.Equal(7_700, payment.AmountCents);
         Assert.Equal(700, payment.ApplicationFeeCents);
-        Assert.Equal(6_300, payment.NetCents);
+        Assert.Equal(7_000, payment.NetCents);
         var lines = ServiceRequestJson.ReadPriceLines(payment.LineItemsJson);
-        Assert.Equal(2, lines.Count);
-        Assert.Equal(7_000, lines.Sum(l => l.AmountCents));
+        Assert.Equal(3, lines.Count);
+        Assert.Equal(7_700, lines.Sum(l => l.AmountCents));
         Assert.Contains(lines, l => l is { Kind: "extra", Label: "Bagno in più", AmountCents: 1_000 });
+        Assert.Contains(lines, l => l is { Kind: ServiceRequestPriceLineKinds.PlatformFee, AmountCents: 700 });
     }
 
     [Theory]
-    [InlineData(0, 6_000, 0, 6_000)]
-    [InlineData(7.5, 6_000, 450, 5_550)]
-    [InlineData(50, 6_000, 3_000, 3_000)]
-    [InlineData(10.5, 6_000, 630, 5_370)]
-    public async Task Complete_TheSupplierOwnPercentage_IsUsedAndSnapshotted(double percent, int amount, int fee, int net)
+    [InlineData(0)]
+    [InlineData(7.5)]
+    [InlineData(50)]
+    [InlineData(10.5)]
+    public async Task Complete_TheSuppliersOwnPercentage_ChangesNothing_ThePayerPaysThePlatformsOnTopOfTheFullPrice(double percent)
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var profile = await s.Db.SupplierProfiles.SingleAsync(p => p.OrgId == s.SupplierOrgId);
         profile.CommissionPercentOverride = (decimal)percent;
         await s.Db.SaveChangesAsync();
 
-        var completed = await s.CompletedOnlineAsync(amount);
+        var completed = await s.CompletedOnlineAsync(6_000);
 
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
-        Assert.Equal((decimal)percent, payment.CommissionPercent);
-        Assert.Equal(fee, payment.ApplicationFeeCents);
-        Assert.Equal(net, payment.NetCents);
+        Assert.Equal(
+            (10m, 600, 6_600, 6_000),
+            (payment.CommissionPercent, payment.ApplicationFeeCents, payment.AmountCents, payment.NetCents));
     }
 
     [Theory]
@@ -172,7 +175,8 @@ public class SupplierPaymentCompletionTests
 
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
         Assert.Equal(expectedFee, payment.ApplicationFeeCents);
-        Assert.Equal(amount - expectedFee, payment.NetCents);
+        Assert.Equal(amount, payment.NetCents);
+        Assert.Equal(amount + expectedFee, payment.AmountCents);
     }
 
     [Fact]
@@ -188,10 +192,12 @@ public class SupplierPaymentCompletionTests
         var oldPayment = await s.OnlyPaymentOfAsync(first.Id);
         Assert.Equal(10m, oldPayment.CommissionPercent);
         Assert.Equal(600, oldPayment.ApplicationFeeCents);
+        Assert.Equal(6_600, oldPayment.AmountCents);
         var newPayment = await s.OnlyPaymentOfAsync(completedSecond.Id);
         Assert.Equal(20m, newPayment.CommissionPercent);
         Assert.Equal(1_200, newPayment.ApplicationFeeCents);
-        Assert.Equal(4_800, newPayment.NetCents);
+        Assert.Equal(6_000, newPayment.NetCents);
+        Assert.Equal(7_200, newPayment.AmountCents);
     }
 
     [Fact]
@@ -211,14 +217,18 @@ public class SupplierPaymentCompletionTests
     public async Task Complete_WithoutAConfiguredCommission_DoesNotInventOne()
     {
         // The options are validated at startup; if one still reaches the service without a percentage, it stops instead of using a default.
-        using var s = await ServiceRequestScenario.CreateAsync(paymentOptions: new SupplierPaymentsOptions { CommissionPercent = null, HeldForHosts = false });
+        using var s = await ServiceRequestScenario.CreateAsync(paymentOptions: new SupplierPaymentsOptions { CommissionPercent = 10m, HeldForHosts = false });
         await s.EnablePaymentsAsync();
         var taken = await s.TakenAsync();
+        await s.ChangeRequestAsync(taken.Id, r => r.HostSurchargePercent = null);
+        s.Kit.PaymentOptions.CommissionPercent = null;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => s.Service.CompleteAsync(taken.Id, s.SupplierOrgId));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => s.RequestAsync(ServiceRequestScenario.SaturdayAt09));
 
         Assert.Equal(ServiceRequestStatus.PresoInCarico, (await s.ReadAsync(taken.Id)).Status);
         Assert.Empty(await s.PaymentsOfAsync(taken.Id));
+        Assert.Single(await s.Db.ServiceRequests.IgnoreQueryFilters().AsNoTracking().ToListAsync());
     }
 
     [Fact]
@@ -243,8 +253,9 @@ public class SupplierPaymentCompletionTests
         var completed = await s.CompletedOnlineAsync(finalAmountCents: 50);
 
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
-        Assert.Equal(50, payment.AmountCents);
+        Assert.Equal(55, payment.AmountCents);
         Assert.Equal(5, payment.ApplicationFeeCents);
+        Assert.Equal(50, payment.NetCents);
     }
 
     [Fact]
@@ -481,13 +492,13 @@ public class SupplierPaymentCompletionTests
         Assert.Equal(s.Clock.GetUtcNow().UtcDateTime, saved.FinalAmountConfirmedAt);
         Assert.Equal(ServiceRequestPaymentMode.Online, saved.PaymentMode);
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
-        Assert.Equal(8_000, payment.AmountCents);
+        Assert.Equal(8_800, payment.AmountCents);
         Assert.Equal(800, payment.ApplicationFeeCents);
-        Assert.Equal(7_200, payment.NetCents);
+        Assert.Equal(8_000, payment.NetCents);
         var email = Assert.Single(s.Emails.RequestEmails());
         Assert.Equal("host@test.com", email.To);
         Assert.Equal(payment.Id, ServicePaymentTestSupport.LinkOf(email.Content).PaymentId);
-        Assert.Contains("80,00 €", email.Content.HtmlBody);
+        Assert.Contains("88,00 €", email.Content.HtmlBody);
     }
 
     [Fact]

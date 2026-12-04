@@ -46,6 +46,9 @@ public sealed partial class SupplierPaymentService
         return (await ReadSupplierAsync(supplierOrgId, cancellationToken)).CanReceivePayments;
     }
 
+    public int GuaranteeCentsFor(int supplierPriceCents) =>
+        supplierPriceCents > 0 ? SupplierCommission.SurchargeCents(supplierPriceCents, options.Value.RequireCommissionPercent()) : 0;
+
     public async Task<HoldAuthorization> AuthorizeHoldAsync(HoldAuthorizationRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -140,8 +143,11 @@ public sealed partial class SupplierPaymentService
         ArgumentException.ThrowIfNullOrWhiteSpace(input.PaymentIntentId);
         ArgumentOutOfRangeException.ThrowIfLessThan(input.AmountCents, 1);
 
-        var percent = await ReadCommissionPercentAsync(request.SupplierOrgId, cancellationToken);
-        var fee = SupplierCommission.FeeCents(input.AmountCents, percent);
+        ArgumentOutOfRangeException.ThrowIfNegative(input.GuaranteeCents);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(input.GuaranteeCents, input.AmountCents);
+
+        var percent = options.Value.RequireCommissionPercent();
+        var fee = input.GuaranteeCents;
         var (payerKind, payerOrgId) = PayerOf(request);
         var now = Now();
 
@@ -152,6 +158,8 @@ public sealed partial class SupplierPaymentService
             PayerKind = payerKind,
             PayerOrgId = payerOrgId,
             AmountCents = input.AmountCents,
+            CommissionAddedToPrice = true,
+            Guaranteed = true,
             Currency = ServiceCharges.Currency,
             CommissionPercent = percent,
 
@@ -228,7 +236,7 @@ public sealed partial class SupplierPaymentService
             return new ServicePaymentPlan(ServiceRequestPaymentMode.Manual, null, null);
         }
 
-        if (finalAmountCents != payment.AmountCents)
+        if (finalAmountCents != ServiceGuarantee.SupplierPriceCents(payment.AmountCents, payment.ApplicationFeeCents, payment.CommissionAddedToPrice))
             throw new DomainRuleException(ServicePaymentErrors.AmountLocked, ServicePaymentErrors.AmountLockedMessageKey);
 
         if (payment.Status == ServicePaymentStatus.Authorized)
@@ -249,7 +257,7 @@ public sealed partial class SupplierPaymentService
         if (payment.ReleaseAt is null)
         {
             var now = Now();
-            payment.ReleaseAt = HeldPaymentRules.ReleaseAt(now, payment.CapturedAt ?? now, options.Value.ReleaseAfter);
+            payment.ReleaseAt = HeldPaymentRules.ReleaseAt(now, payment.CapturedAt ?? now, ReleaseWindowOf(payment));
             payment.UpdatedAt = now;
         }
 
@@ -398,7 +406,7 @@ public sealed partial class SupplierPaymentService
         payment.UpdatedAt = now;
 
         if (payment.PayerKind == ServicePayerKind.Host)
-            payment.ReleaseAt ??= HeldPaymentRules.ReleaseAt(payment.CreatedAt, payment.CapturedAt.Value, options.Value.ReleaseAfter);
+            payment.ReleaseAt ??= HeldPaymentRules.ReleaseAt(payment.CreatedAt, payment.CapturedAt.Value, ReleaseWindowOf(payment));
     }
 
     private static bool IsDefinitiveCaptureFailure(Stripe.StripeException ex) =>

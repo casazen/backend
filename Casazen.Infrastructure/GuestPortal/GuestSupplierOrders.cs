@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.GuestPortal;
+using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -108,6 +109,17 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
             listing.Summary, listing.RequiresQuote || listing.PriceUnit != SupplierServicePriceUnit.PerJob || !listing.PricesIncludeVat ? null : listing.PriceFromCents, offer.CommissionBasisPoints, offer.HostOrigin);
     }
 
+    public static int RefundCap(GuestSupplierOrder order) =>
+        order.Guaranteed ? order.SupplierPriceCents : order.SupplierPriceCents + order.CommissionCents;
+
+    public static int CommissionRefund(GuestSupplierOrder order, int returnedCents)
+    {
+        if (order.Guaranteed)
+            return ServiceGuarantee.FeeRefundedCents(order.CommissionCents, order.SupplierPriceCents, returnedCents);
+        var total = order.SupplierPriceCents + order.CommissionCents;
+        return total == 0 ? 0 : (int)Math.Round(returnedCents * (decimal)order.CommissionCents / total, MidpointRounding.AwayFromZero);
+    }
+
     public static int Commission(int price, int basisPoints) =>
         (int)Math.Round(price * (decimal)basisPoints / 10_000, MidpointRounding.AwayFromZero);
 
@@ -120,9 +132,7 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
             state = GuestSupplierOrderState.Released;
 
         var total = order.SupplierPriceCents + order.CommissionCents;
-        var commissionRefund = total == 0
-            ? 0
-            : (int)Math.Round(order.RefundCents * (decimal)order.CommissionCents / total, MidpointRounding.AwayFromZero);
+        var commissionRefund = CommissionRefund(order, order.RefundCents);
 
         return new GuestSupplierOrderView(order.Id, order.ServiceName, order.SupplierName, state.ToString(),
             order.RequestedFor, order.CompletedAt, order.SupplierPriceCents, order.CommissionCents,
@@ -130,6 +140,8 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
             includeInternal ? order.SupplierReply : null, order.Decision, order.StripeSandbox, order.RefundStatus == "retrying" ? "processing" : order.RefundStatus, order.RefundRequestedCents,
             includeInternal ? order.BankDisputeStatus : null, order.StripeDeferred)
         {
+            Guaranteed = order.Guaranteed,
+            MaxRefundCents = RefundCap(order),
             DocumentPlan = includeInternal && total > 0
                 ? new(order.SupplierOrgId, total, order.RefundCents,
                     order.CommissionCents == 0 ? null : new(order.HostOrigin ? "host" : "platform",
@@ -152,6 +164,8 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
     {
         public ServiceDocumentPlan? DocumentPlan { get; init; }
         public GuestSupplierPayoutView? Payout { get; init; }
+        public bool Guaranteed { get; init; }
+        public int MaxRefundCents { get; init; }
     }
 
     /// <summary>Commercial amounts, inclusive of any applicable VAT. A planning view does not issue a document.</summary>

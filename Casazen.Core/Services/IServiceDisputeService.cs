@@ -84,6 +84,23 @@ public sealed record ServiceDisputeSupplierView(
     DateTime? ResolvedAt,
     int? RefundCents);
 
+/// <summary>
+/// What the host reads of the payment of its request: what it paid, CasaZen's guarantee in it, when the money goes to the supplier and whether it can still
+/// say "all fine" or report a problem (decision of the product owner, 2026-12-04).
+/// </summary>
+/// <param name="GuaranteeCents">CasaZen's guarantee included in <paramref name="AmountCents"/>; 0 when the payment has none.</param>
+/// <param name="ReleaseAt">When the money held by CasaZen goes to the supplier if nobody says anything; null until the work is completed and paid.</param>
+public sealed record ServicePaymentHostView(
+    ServicePaymentStatus Status,
+    bool HeldByCasaZen,
+    bool Guaranteed,
+    int AmountCents,
+    int GuaranteeCents,
+    int RefundedCents,
+    DateTime? ReleaseAt,
+    bool CanConfirmOk,
+    bool CanReportProblem);
+
 public sealed record AdminServiceDisputeSummary(
     Guid Id,
     Guid ServiceRequestId,
@@ -105,7 +122,8 @@ public sealed record AdminServiceDisputeSummary(
     int RefundedCents,
     int RefundableCents,
     int? DecidedRefundCents,
-    bool Settled);
+    bool Settled,
+    bool Guaranteed = false);
 
 /// <summary>One dispute for the admin who decides it: everything, the words of both parties and its own note included.</summary>
 /// <param name="Summary">The line of the list.</param>
@@ -170,6 +188,8 @@ public interface IServiceDisputeService
         CancellationToken cancellationToken = default);
 
     Task<ServiceDisputePayerView?> FindDisputeForPayerAsync(Guid serviceRequestId, CancellationToken cancellationToken = default);
+
+    Task<ServicePaymentHostView?> FindPaymentForHostAsync(Guid serviceRequestId, Guid hostOrgId, CancellationToken cancellationToken = default);
 
     Task<ServiceDisputeSupplierView?> FindDisputeForSupplierAsync(Guid serviceRequestId, Guid supplierOrgId, CancellationToken cancellationToken = default);
 

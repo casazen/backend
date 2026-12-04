@@ -48,6 +48,8 @@ public class AdminServiceDisputeDto
 
     public bool Settled { get; set; }
 
+    public bool Guaranteed { get; set; }
+
     public static AdminServiceDisputeDto From(AdminServiceDisputeSummary summary) => Fill(new AdminServiceDisputeDto(), summary);
 
     protected static T Fill<T>(T dto, AdminServiceDisputeSummary summary)
@@ -74,6 +76,7 @@ public class AdminServiceDisputeDto
         dto.RefundableCents = summary.RefundableCents;
         dto.DecidedRefundCents = summary.DecidedRefundCents;
         dto.Settled = summary.Settled;
+        dto.Guaranteed = summary.Guaranteed;
         return dto;
     }
 

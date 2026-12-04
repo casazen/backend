@@ -60,6 +60,7 @@ public class ShowcaseBookingManagementArchitectureTests
         ["Casazen.Infrastructure/Services/ServiceRequestService.cs"] = "Charges the card when the supplier accepts and settles the money of a request that closes.",
         ["Casazen.Infrastructure/Services/ServiceRequestAutoCancelService.cs"] = "Settles the money of the requests it cancels.",
         ["Casazen.Web/Extensions/SupplierRequestsServiceCollectionExtensions.cs"] = "Registers it.",
+        ["Casazen.Web/Controllers/PublicSupplierController.cs"] = "Reads only: the guarantee shown with a public quote, and whether the card could be blocked for it.",
     };
 
     private static readonly IReadOnlyDictionary<string, string> MayNameConfirmOk = new Dictionary<string, string>

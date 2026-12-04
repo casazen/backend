@@ -18,15 +18,16 @@ namespace Casazen.Tests.Unit.Services;
 /// over the in-memory database and a <see cref="FakePlatformPaymentGateway"/> (Stripe is never reached). One test per rule where a mistake costs money
 /// or trust: a complaint <b>stops</b> the release and a release that came first <b>refuses</b> the complaint (never both win); there is <b>one</b> dispute
 /// per payment; the supplier has its time to reply and an admin cannot decide before; a decision for the customer gives back <b>at most the supplier's
-/// part</b>, <b>keeps the commission</b>, reserves its refund <b>with</b> the decision and frees the payment only when that refund has succeeded; a
-/// decision twice moves nothing twice; a withdrawal pays the supplier; a job nobody marked completed is reported after its time and CasaZen opens the
-/// complaint itself after 48 hours; the words of the parties are in no e-mail.
+/// price</b>, <b>keeps the guarantee</b> the customer paid on top, reserves its refund <b>with</b> the decision and frees the payment only when that
+/// refund has succeeded; a decision twice moves nothing twice; a withdrawal pays the supplier; a job nobody marked completed is reported after its time
+/// and CasaZen opens the complaint itself after 48 hours; the words of the parties are in no e-mail.
 /// </summary>
 public class ServiceDisputeTests
 {
-    private const int Amount = 6_000;
+    private const int Price = 6_000;
     private const int Commission = 600;
-    private const int Net = 5_400;
+    private const int Amount = Price + Commission;
+    private const int Net = Price;
     private const string IntentId = "pi_dispute_test";
     private const string CustomerWords = "Il bagno e ancora sporco, parola riservata del cliente";
     private const string SupplierWords = "Ho pulito tutto, risposta riservata del fornitore";
@@ -90,7 +91,7 @@ public class ServiceDisputeTests
         var request = await s.SeedAsync(status, r =>
         {
             r.PaymentMode = ServiceRequestPaymentMode.Online;
-            r.FinalAmountCents = Amount;
+            r.FinalAmountCents = Price;
             r.TakenAt = now.AddHours(-6);
             r.ScheduledStartUtc = now.AddHours(scheduledEndHours - 2);
             r.ScheduledEndUtc = now.AddHours(scheduledEndHours);
@@ -103,7 +104,15 @@ public class ServiceDisputeTests
         var payment = await s.Payments.AddAuthorizedPaymentAsync(
             request,
             new AuthorizedPaymentInput(
-                IntentId, Amount, now, group, [new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, "Pulizia", Amount)]));
+                IntentId,
+                Amount,
+                now,
+                group,
+                [
+                    new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, "Pulizia", Price),
+                    new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.PlatformFee, "Garanzia CasaZen", Commission),
+                ],
+                Commission));
         await s.Db.SaveChangesAsync();
         s.Db.ChangeTracker.Clear();
 
@@ -631,8 +640,8 @@ public class ServiceDisputeTests
     }
 
     [Theory]
-    [InlineData(5_401)]
-    [InlineData(6_000)]
+    [InlineData(6_001)]
+    [InlineData(6_600)]
     public async Task Resolve_ForTheCustomer_MoreThanTheSuppliersPart_IsRefused_AndNothingMoves(int asked)
     {
         using var w = await HeldAsync();

@@ -178,6 +178,8 @@ public class GuestSupplierOrderSimulationTests
         Assert.IsType<NotFoundResult>(await outsider.Transition(order.Id, quote, ct));
         order = View(await supplier.Transition(order.Id, quote, ct));
         Assert.Equal(13580, order.TotalCents);
+        Assert.True(order.Guaranteed);
+        Assert.Equal(12345, order.MaxRefundCents);
         Assert.IsType<ConflictResult>(await guest.AuthorizeOrder(order.Id, new(order.TotalCents - 1), ct));
 
         accessor.Value = context with { BookingId = Guid.NewGuid() };
@@ -198,11 +200,11 @@ public class GuestSupplierOrderSimulationTests
         var otherSupplier = new SupplierGuestOrdersController(world.Db, service, config, new SupplierOrg(Guid.NewGuid()));
         Assert.IsType<NotFoundResult>(await otherSupplier.CaseDetails(order.Id, cases, ct));
         var admin = new AdminGuestSupplierOrdersController(world.Db, service, config);
-        Assert.IsType<ConflictResult>(await admin.Resolve(order.Id, new(order.TotalCents + 1, "Invalid refund"), ct));
+        Assert.IsType<ConflictResult>(await admin.Resolve(order.Id, new(order.SupplierPriceCents + 1, "Invalid refund"), ct));
         var decision = View(await admin.Resolve(order.Id, new(6790, "Partial refund"), ct));
         Assert.Equal("Resolved", decision.State);
         Assert.Equal(6790, decision.RefundCents);
-        Assert.Equal(618, decision.CommissionRefundCents);
+        Assert.Equal(0, decision.CommissionRefundCents);
     }
 
     private static GuestSupplierOrders.GuestSupplierOrderView View(IActionResult result) =>

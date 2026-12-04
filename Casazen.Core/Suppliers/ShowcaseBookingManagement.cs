@@ -63,7 +63,8 @@ public sealed record ShowcaseBookingView(
     ServiceRequestOffer? Offer = null,
     bool? OfferPaymentRequired = null,
     OfferPaymentSession? PaymentSession = null,
-    IReadOnlyList<ShowcaseAlternative>? Alternatives = null);
+    IReadOnlyList<ShowcaseAlternative>? Alternatives = null,
+    int OfferGuaranteeCents = 0);
 
 /// <summary>
 /// The money of a booking paid inside CasaZen as its customer reads it (SP-15c-a): what the card is blocked or charged for, where the money
@@ -86,7 +87,8 @@ public sealed record ShowcaseBookingPaymentView(
     string Currency,
     int RefundedCents,
     DateTime? ReleaseAtUtc,
-    ShowcaseBookingDisputeView? Dispute = null);
+    ShowcaseBookingDisputeView? Dispute = null,
+    int GuaranteeCents = 0);
 
 /// <summary>
 /// The customer's complaint about the job, as the customer reads it (SP-15c-c): its own words, the state and the decision. The supplier's reply and

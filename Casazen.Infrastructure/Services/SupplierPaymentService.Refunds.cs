@@ -143,7 +143,7 @@ public sealed partial class SupplierPaymentService
         var inProgressCents = (int)Math.Min(inProgress, int.MaxValue);
         var refundable = HeldPaymentRules.RefundableCents(payment.AmountCents, refundedCents, inProgressCents);
 
-        if (keepCommission && !payment.CommissionAddedToPrice)
+        if (keepCommission && (!payment.CommissionAddedToPrice || payment.Guaranteed))
             refundable = Math.Min(refundable, HeldPaymentRules.ReleasableCents(payment.NetCents, refundedCents, inProgressCents));
 
         if (refundable <= 0)
@@ -580,8 +580,8 @@ public sealed partial class SupplierPaymentService
             if (held && !payment.CommissionAddedToPrice)
                 continue;
 
-            var feeBack = SupplierCommission.FeeRefundedCents(
-                payment.ApplicationFeeCents, payment.AmountCents, (int)Math.Min(cumulative, payment.AmountCents));
+            var feeBack = ServiceGuarantee.CommissionRefundedCents(
+                payment.Guaranteed, payment.ApplicationFeeCents, payment.AmountCents, payment.NetCents, (int)Math.Min(cumulative, payment.AmountCents));
             refund.ApplicationFeeRefundedCents = feeBack - feeSoFar;
             feeSoFar = feeBack;
         }

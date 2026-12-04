@@ -187,19 +187,19 @@ public sealed partial class SupplierPaymentService(
         DateTime now,
         CancellationToken cancellationToken)
     {
-        var percent = request.HostSurchargePercent ?? await ReadCommissionPercentAsync(request.SupplierOrgId, cancellationToken);
-        var added = request.HostSurchargePercent.HasValue;
-        var fee = added ? SupplierCommission.SurchargeCents(amountCents, percent) : SupplierCommission.FeeCents(amountCents, percent);
-        var total = added ? checked(amountCents + fee) : amountCents;
+        var percent = request.HostSurchargePercent ?? await GuaranteePercentAsync(request, cancellationToken);
+        var fee = SupplierCommission.SurchargeCents(amountCents, percent);
+        var total = checked(amountCents + fee);
         ServiceRequestPricing.EnsureValidAmount(total);
-        if (added && fee > 0)
-            lines = [.. lines, new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.PlatformFee, "Commissione CasaZen", fee)];
         var (payerKind, payerOrgId) = PayerOf(request);
 
         // SP-15c-b (decision VT-D1): what a host pays for a completed job goes through CasaZen — the card is charged on the platform, CasaZen
         // holds the money and releases the supplier's part later. The direct charge of SP-15a is kept for the payments that exist and, with
         // SupplierPayments:HeldForHosts off, as the way back. The model is fixed when the payment is created and never changes.
         var held = HostPaymentsAreHeld;
+        var guaranteed = held && fee > 0;
+        if (fee > 0)
+            lines = [.. lines, new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.PlatformFee, guaranteed ? "Garanzia CasaZen" : "Commissione CasaZen", fee)];
 
         return new ServiceRequestPayment
         {
@@ -208,7 +208,8 @@ public sealed partial class SupplierPaymentService(
             PayerKind = payerKind,
             PayerOrgId = payerOrgId,
             AmountCents = total,
-            CommissionAddedToPrice = added,
+            CommissionAddedToPrice = true,
+            Guaranteed = guaranteed,
             Currency = ServiceCharges.Currency,
             CommissionPercent = percent,
             ApplicationFeeCents = fee,
@@ -225,6 +226,13 @@ public sealed partial class SupplierPaymentService(
     private bool HostPaymentsAreHeld => options.Value.HeldForHosts && platformGateway is not null;
 
     /// <summary>
+    /// How long the money of a held payment waits after the service: a day for a guaranteed one, so the client has the time to open a dispute
+    /// (decision of the product owner, 2026-12-04); otherwise <c>SupplierPayments:ReleaseAfterMinutes</c>.
+    /// </summary>
+    private TimeSpan ReleaseWindowOf(ServiceRequestPayment payment) =>
+        payment.Guaranteed ? options.Value.GuaranteeWindow : options.Value.ReleaseAfter;
+
+    /// <summary>
     /// Who pays a request: the host org that asked for it or, for a request from a supplier's public showcase (SP-10, whose
     /// <c>OrgId</c> is the supplier's own and whose customer is a private person with no account), a private payer with no org.
     /// The supplier is never the payer of its own work.
@@ -234,15 +242,13 @@ public sealed partial class SupplierPaymentService(
             ? (ServicePayerKind.Private, null)
             : (ServicePayerKind.Host, request.OrgId);
 
-    private async Task<decimal> ReadCommissionPercentAsync(Guid supplierOrgId, CancellationToken cancellationToken)
+    // A request saved before its surcharge was fixed at creation: the supplier the host invited costs nothing on top, any other carries the guarantee.
+    private async Task<decimal> GuaranteePercentAsync(ServiceRequest request, CancellationToken cancellationToken)
     {
-        var own = await db.SupplierProfiles
-            .AsNoTracking()
-            .Where(sp => sp.OrgId == supplierOrgId)
-            .Select(sp => new { sp.CommissionPercentOverride, sp.CommissionOverrideUntil })
-            .FirstOrDefaultAsync(cancellationToken);
-        return SupplierCommission.EffectivePercent(
-            options.Value.RequireCommissionPercent(), own?.CommissionPercentOverride, own?.CommissionOverrideUntil, Now());
+        if (PayerOf(request).Kind == ServicePayerKind.Host
+            && await SupplierServiceCatalogService.HostOriginSupplierIds(db, request.OrgId).AnyAsync(id => id == request.SupplierOrgId, cancellationToken))
+            return 0m;
+        return options.Value.RequireCommissionPercent();
     }
 
     private async Task<SupplierState> ReadSupplierAsync(Guid supplierOrgId, CancellationToken cancellationToken)

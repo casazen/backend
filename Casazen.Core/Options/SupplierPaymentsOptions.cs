@@ -99,7 +99,12 @@ public sealed class SupplierPaymentsOptions
     /// </summary>
     public bool HeldForHosts { get; set; } = true;
 
-    public bool AddMarketplaceFeeToNewHostRequests { get; set; }
+    /// <summary>
+    /// How long after the service the money of a guaranteed payment stays with CasaZen, in hours (24): the
+    /// client can open a dispute in that time, and the supplier is paid when it ends or as soon as the client says "all fine". Env var
+    /// <c>SupplierPayments__GuaranteeWindowHours</c>, 1 to <see cref="MaxDisputeHours"/>.
+    /// </summary>
+    public int GuaranteeWindowHours { get; set; } = 24;
 
     public const int MaxDisputeHours = 30 * 24;
 
@@ -120,6 +125,8 @@ public sealed class SupplierPaymentsOptions
     public TimeSpan AuthorizationValidity => TimeSpan.FromHours(AuthorizationValidityHours);
 
     public TimeSpan ReleaseAfter => TimeSpan.FromMinutes(ReleaseAfterMinutes);
+
+    public TimeSpan GuaranteeWindow => TimeSpan.FromHours(GuaranteeWindowHours);
 
     public IReadOnlyList<int> EffectiveReminderDays =>
         ReminderDays is { Length: > 0 } ? ReminderDays.Distinct().Order().ToArray() : [2, 7];
@@ -179,6 +186,8 @@ public sealed class SupplierPaymentsOptions
             failures.Add($"{SectionName}__DisputeDecisionTargetHours must be between 1 and {MaxDisputeHours} hours.");
         if (DisputeNoShowHours is < 1 or > MaxDisputeHours)
             failures.Add($"{SectionName}__DisputeNoShowHours must be between 1 and {MaxDisputeHours} hours.");
+        if (GuaranteeWindowHours is < 1 or > MaxDisputeHours)
+            failures.Add($"{SectionName}__GuaranteeWindowHours must be between 1 and {MaxDisputeHours} hours.");
         if (DisputeRefundAlertMinutes is < 1 or > 1440)
             failures.Add($"{SectionName}__DisputeRefundAlertMinutes must be between 1 and 1440 minutes.");
         return failures;

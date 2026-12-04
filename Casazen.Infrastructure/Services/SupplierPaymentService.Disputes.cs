@@ -391,6 +391,49 @@ public sealed partial class SupplierPaymentService
         return dispute is null ? null : ToPayerView(dispute);
     }
 
+    public async Task<ServicePaymentHostView?> FindPaymentForHostAsync(Guid serviceRequestId, Guid hostOrgId, CancellationToken cancellationToken = default)
+    {
+        var payment = await db.ServiceRequestPayments
+            .AsNoTracking()
+            .Where(p => p.ServiceRequestId == serviceRequestId
+                        && p.PayerKind == ServicePayerKind.Host
+                        && p.PayerOrgId == hostOrgId
+                        && p.Status != ServicePaymentStatus.Canceled)
+            .OrderByDescending(p => p.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (payment is null)
+            return null;
+
+        var held = payment.FundsModel == ServiceFundsModel.PlatformHeld;
+        var canReport = false;
+        var canConfirm = false;
+        if (held)
+        {
+            var open = await db.ServicePaymentDisputes
+                .AsNoTracking()
+                .Where(d => d.ServiceRequestPaymentId == payment.Id
+                            && (d.Status == ServiceDisputeStatus.AwaitingSupplier || d.Status == ServiceDisputeStatus.AwaitingDecision))
+                .AnyAsync(cancellationToken);
+            var facts = await ReportFactsAsync(payment, open, cancellationToken);
+            canReport = ServiceDisputeRules.CanReport(facts, Now()) is DisputeReportVerdict.Allowed or DisputeReportVerdict.AllowedNoShow;
+            canConfirm = !open
+                         && payment.ReleaseConfirmedAt is null
+                         && payment.Status is ServicePaymentStatus.Held or ServicePaymentStatus.TransferFailed
+                         && HeldPaymentRules.ReleasableCents(payment.NetCents, SupplierRefundShare(payment, payment.RefundedCents), 0) > 0;
+        }
+
+        return new ServicePaymentHostView(
+            payment.Status,
+            held,
+            payment.Guaranteed,
+            payment.AmountCents,
+            payment.Guaranteed ? payment.ApplicationFeeCents : 0,
+            payment.RefundedCents,
+            held && payment.Status is ServicePaymentStatus.Held or ServicePaymentStatus.TransferFailed ? payment.ReleaseAt : null,
+            canConfirm,
+            canReport);
+    }
+
     public async Task<ServiceDisputeSupplierView?> FindDisputeForSupplierAsync(
         Guid serviceRequestId,
         Guid supplierOrgId,

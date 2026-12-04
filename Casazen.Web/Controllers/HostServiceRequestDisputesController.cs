@@ -1,5 +1,6 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Web.Authorization;
@@ -44,6 +45,25 @@ public abstract class HostServiceRequestDisputesControllerBase(
         SetNoStore();
         return Ok(ServiceDisputePayerDto.From(dispute));
     }
+
+    [NonAction]
+    protected async Task<ActionResult<ServicePaymentHostDto>> ReadPaymentAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var (scope, failure) = await AuthorizeAsync(id, cancellationToken);
+        if (scope is null)
+            return failure!;
+
+        var payment = await disputes.FindPaymentForHostAsync(id, scope.OrgId, cancellationToken) ?? throw ServicePaymentNotFound();
+        SetNoStore();
+        return Ok(ServicePaymentHostDto.From(payment));
+    }
+
+    private static NotFoundException ServicePaymentNotFound() =>
+        new("The service request has no payment of the host")
+        {
+            Code = ServicePaymentErrors.NotFound,
+            MessageKey = ServicePaymentErrors.NotFoundMessageKey,
+        };
 
     [NonAction]
     protected async Task<ActionResult<ServiceDisputePayerDto>> ReportAsync(
@@ -117,6 +137,15 @@ public sealed class ServiceRequestDisputesController(
     public Task<ActionResult<ServiceDisputePayerDto>> Get(Guid id, CancellationToken cancellationToken) => ReadAsync(id, cancellationToken);
 
     /// <summary>
+    /// The payment of the request as the host sees it: the amount, CasaZen's guarantee in it, when the money goes to the supplier and whether "Tutto a posto"
+    /// and "Segnala un problema" are possible now. 404 <c>service_payment_not_found</c> while the request has no payment of the host.
+    /// </summary>
+    [HttpGet("{id:guid}/payment")]
+    [ProducesResponseType(typeof(ServicePaymentHostDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public Task<ActionResult<ServicePaymentHostDto>> GetPayment(Guid id, CancellationToken cancellationToken) => ReadPaymentAsync(id, cancellationToken);
+
+    /// <summary>
     /// "Segnala un problema": the host reports a problem with a completed job paid inside CasaZen and the money CasaZen holds for it stops until a person
     /// decides. Possible from the completion until the money is due to the supplier, never after "all fine" or the release; for a job nobody marked completed,
     /// from the end of the time agreed for it. A complaint already open answers the same dispute and writes nothing.
@@ -157,6 +186,15 @@ public sealed class LongRentServiceRequestDisputesController(
     [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public Task<ActionResult<ServiceDisputePayerDto>> Get(Guid id, CancellationToken cancellationToken) => ReadAsync(id, cancellationToken);
+
+    /// <summary>
+    /// The payment of the request as the host sees it: the amount, CasaZen's guarantee in it, when the money goes to the supplier and whether "Tutto a posto"
+    /// and "Segnala un problema" are possible now. 404 <c>service_payment_not_found</c> while the request has no payment of the host.
+    /// </summary>
+    [HttpGet("{id:guid}/payment")]
+    [ProducesResponseType(typeof(ServicePaymentHostDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public Task<ActionResult<ServicePaymentHostDto>> GetPayment(Guid id, CancellationToken cancellationToken) => ReadPaymentAsync(id, cancellationToken);
 
     [HttpPost("{id:guid}/report-problem")]
     [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
