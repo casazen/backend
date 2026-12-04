@@ -172,7 +172,7 @@ public class ServicePaymentsPostgresTests(ServicePaymentsFactory factory) : ICla
             Assert.Equal("service_request_state_changed", (await Json(conflict)).GetProperty("code").GetString());
 
         var payment = Assert.Single(await PaymentsOfRequestAsync(requestId));
-        Assert.Equal(8_000, payment.AmountCents);
+        Assert.Equal(8_800, payment.AmountCents);
         Assert.Single(factory.Emails.RequestEmails(), e => ServicePaymentTestSupport.LinkOf(e.Content).PaymentId == payment.Id);
     }
 

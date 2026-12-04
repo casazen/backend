@@ -116,7 +116,7 @@ public class ServicePaymentsWebhookPostgresTests(ServicePaymentsFactory factory)
         Assert.Single(factory.Gateway.RefundRequests, r => r.PaymentIntentId == paid.IntentId);
         var payment = await PaymentAsync(paid.PaymentId);
         Assert.Equal(ServicePaymentStatus.Refunded, payment.Status);
-        Assert.Equal(6_000, payment.RefundedCents);
+        Assert.Equal(6_600, payment.RefundedCents);
         Assert.Single(await RefundsOfAsync(paid.PaymentId));
     }
 

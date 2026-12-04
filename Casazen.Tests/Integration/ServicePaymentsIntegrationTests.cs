@@ -88,7 +88,7 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
         Assert.Equal("Online", body.GetProperty("paymentMode").GetString());
         var payment = await PaymentOfAsync(id);
         Assert.Equal(ServicePaymentStatus.Requested, payment.Status);
-        Assert.Equal(6_000, payment.AmountCents);
+        Assert.Equal(6_600, payment.AmountCents);
         Assert.Equal(600, payment.ApplicationFeeCents);
         Assert.Equal(world.HostOrgId, payment.PayerOrgId);
         var email = Assert.Single(factory.Emails.RequestEmails(), e => ServicePaymentTestSupport.LinkOf(e.Content).PaymentId == payment.Id);
@@ -115,7 +115,7 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
         Assert.False((await Json(confirmed)).GetProperty("price").GetProperty("needsCustomerConfirmation").GetBoolean());
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
         var payment = Assert.Single(await PaymentsOfAsync(id));
-        Assert.Equal(8_000, payment.AmountCents);
+        Assert.Equal(8_800, payment.AmountCents);
         Assert.Equal(800, payment.ApplicationFeeCents);
         Assert.Single(factory.Emails.RequestEmails(), e => ServicePaymentTestSupport.LinkOf(e.Content).PaymentId == payment.Id);
     }
@@ -156,14 +156,14 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
         AssertNeverCached(response);
         var body = await Json(response);
         Assert.Equal(paymentId, body.GetProperty("id").GetGuid());
-        Assert.Equal(6_000, body.GetProperty("amountCents").GetInt32());
+        Assert.Equal(6_600, body.GetProperty("amountCents").GetInt32());
         Assert.Equal("EUR", body.GetProperty("currency").GetString());
         Assert.Equal("Payable", body.GetProperty("state").GetString());
         Assert.False(body.GetProperty("lastAttemptFailed").GetBoolean());
         Assert.Equal(ServiceRequestWorlds.ServiceName, body.GetProperty("serviceName").GetString());
         Assert.Equal(ServiceRequestWorlds.PropertyName, body.GetProperty("propertyName").GetString());
         Assert.Equal("Fornitore SP-02", body.GetProperty("supplierName").GetString());
-        Assert.Equal(6_000, Assert.Single(body.GetProperty("lines").EnumerateArray()).GetProperty("amountCents").GetInt32());
+        Assert.Equal([6_000, 600], body.GetProperty("lines").EnumerateArray().Select(line => line.GetProperty("amountCents").GetInt32()).ToArray());
         Assert.NotEqual(JsonValueKind.Null, body.GetProperty("validUntil").ValueKind);
 
         // The payer never sees the commission, a name, an address, a contact, the Stripe account or the token.
@@ -229,12 +229,12 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
         Assert.Equal(paymentId, body.GetProperty("paymentId").GetGuid());
         Assert.Equal("pk_test_integration", body.GetProperty("publishableKey").GetString());
         Assert.Equal(SupplierAccount, body.GetProperty("stripeAccountId").GetString());
-        Assert.Equal(6_000, body.GetProperty("amountCents").GetInt32());
+        Assert.Equal(6_600, body.GetProperty("amountCents").GetInt32());
         Assert.Equal("EUR", body.GetProperty("currency").GetString());
         var created = Assert.Single(factory.Gateway.Created, c => c.Metadata[ServiceCharges.PaymentMetadataKey] == paymentId.ToString());
         Assert.Equal(SupplierAccount, created.ConnectedAccountId);
         Assert.Equal(600, created.ApplicationFeeCents);
-        Assert.Equal(6_000, created.AmountCents);
+        Assert.Equal(6_600, created.AmountCents);
         var intent = factory.Gateway.Intents.Single(i => i.ClientSecret == body.GetProperty("clientSecret").GetString());
         Assert.Equal(600, intent.ApplicationFeeCents);
         var again = await anonymous.PostAsJsonAsync($"/api/public/service-payments/{paymentId}/payment-session", new { token });
@@ -329,7 +329,7 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
 
         Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
         Assert.Equal(HttpStatusCode.OK, session.StatusCode);
-        Assert.Equal(8_000, (await Json(session)).GetProperty("amountCents").GetInt32());
+        Assert.Equal(8_800, (await Json(session)).GetProperty("amountCents").GetInt32());
         Assert.Equal(HttpStatusCode.UnprocessableEntity, markPaid.StatusCode);
         Assert.Equal("service_request_online_payment", (await Json(markPaid)).GetProperty("code").GetString());
     }
@@ -384,10 +384,10 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
         var body = await Json(response);
         Assert.Equal("Requested", body.GetProperty("status").GetString());
         Assert.Equal("Completato", body.GetProperty("requestStatus").GetString());
-        Assert.Equal(6_000, body.GetProperty("amountCents").GetInt32());
+        Assert.Equal(6_600, body.GetProperty("amountCents").GetInt32());
         Assert.Equal(10m, body.GetProperty("commissionPercent").GetDecimal());
         Assert.Equal(600, body.GetProperty("commissionCents").GetInt32());
-        Assert.Equal(5_400, body.GetProperty("netCents").GetInt32());
+        Assert.Equal(6_000, body.GetProperty("netCents").GetInt32());
         Assert.Equal("EUR", body.GetProperty("currency").GetString());
         Assert.Equal(2, body.GetProperty("sentCount").GetInt32());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("paidVia").ValueKind);
