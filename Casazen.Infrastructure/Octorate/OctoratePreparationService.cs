@@ -6,6 +6,7 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -36,7 +37,8 @@ public sealed partial class OctoratePreparationService(
     IHostEnvironment host,
     TimeProvider clock,
     IServiceScopeFactory? staffScopes = null,
-    ILogger<OctoratePreparationService>? logger = null)
+    ILogger<OctoratePreparationService>? logger = null,
+    IBackgroundJobClient? jobs = null)
 {
     public const string VerificationJobId = "octorate-preparation-verify";
     public const string VerificationCron = "*/15 * * * *";
@@ -565,6 +567,8 @@ public sealed partial class OctoratePreparationService(
         }
         if (assignment is not null)
             await assignment.CommitAsync(ct);
+        if (row.Status == OctoratePreparationStatus.Ready)
+            jobs?.Enqueue<OctorateLinkActivation>(activation => activation.RunAsync(row.Id, CancellationToken.None));
     }
 
     private Task<DateTime?> ManagedConsentVersionAsync(Guid orgId, CancellationToken ct) =>

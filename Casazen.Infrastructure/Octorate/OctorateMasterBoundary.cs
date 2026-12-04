@@ -46,7 +46,7 @@ public sealed class OctorateMasterBoundary(
 
         var segments = target.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var rest = Array.IndexOf(segments, "rest");
-        var accommodationId = ReadAccommodation(target, method, segments, rest);
+        var accommodationId = ReadAccommodation(target, method, segments, rest, scope?.AddressedAccommodationId);
         if (preparing is not null)
         {
             if (scope!.OrgId != orgId || accommodationId != preparing || !IsPreparationRoute(segments, rest, method))
@@ -65,7 +65,7 @@ public sealed class OctorateMasterBoundary(
         }
 
         var orgGrant = new OctorateRequestGrant(connection!.HasManagedConsent ? orgId : masterId);
-        if (rest >= 0 && segments[rest..] is ["rest", "v1", "api", "configuration"] && method == HttpMethod.Get)
+        if (rest >= 0 && method == HttpMethod.Get && segments[rest..] is ["rest", "v1", "api", "configuration"] or ["rest", "v2", "checkin", "city", _])
             return orgGrant;
         if (accommodationId is null)
             throw OctorateAuthException.NotConnected();
@@ -80,8 +80,21 @@ public sealed class OctorateMasterBoundary(
         var preparationId = await ActivePreparations(orgId, accommodationId)
             .Where(row => row.PropertyId == propertyId && row.Status == OctoratePreparationStatus.Ready && row.EncryptedRefreshToken != null)
             .Select(row => (Guid?)row.Id).SingleOrDefaultAsync(ct);
-        return preparationId.HasValue ? new(orgId, preparationId) : orgGrant;
+        if (preparationId.HasValue)
+            return new(orgId, preparationId);
+        // These routes name rooms or a process, not the accommodation: only a token scoped to the accommodation keeps them inside it.
+        if (IsAddressedRoute(segments, rest, method))
+            throw OctorateAuthException.NotConnected();
+        return orgGrant;
     }
+
+    private static bool IsAddressedRoute(string[] segments, int rest, HttpMethod method) =>
+        rest >= 0 && segments[(rest + 1)..] switch
+        {
+            ["v1", "calendar", "bulk"] => method == HttpMethod.Post,
+            ["v1", "calendar", "process", _] => method == HttpMethod.Get,
+            _ => false,
+        };
 
     private IQueryable<OctoratePreparation> ActivePreparations(Guid orgId, string accommodationId) =>
         db.OctoratePreparations.AsNoTracking().Where(row => row.OrgId == orgId && row.Environment == _environment
@@ -109,11 +122,18 @@ public sealed class OctorateMasterBoundary(
             && mapping.Status == OctorateMappingStatus.Confirmed
         select mapping;
 
-    private static string? ReadAccommodation(Uri target, HttpMethod method, string[] segments, int rest)
+    private static string? ReadAccommodation(Uri target, HttpMethod method, string[] segments, int rest, string? addressed)
     {
         if (rest < 0 || segments.Length <= rest + 2)
             return null;
+        if (IsAddressedRoute(segments, rest, method))
+            return addressed;
         var route = segments[(rest + 1)..];
+        if (route is ["v1", "accommodation", "recentMessages"] && method == HttpMethod.Get)
+        {
+            var query = QueryHelpers.ParseQuery(target.Query);
+            return query.TryGetValue("property", out var ids) && ids.Count == 1 ? ids[0] : null;
+        }
         if (route is ["v1", "connection"] && method == HttpMethod.Get)
         {
             var query = QueryHelpers.ParseQuery(target.Query);
@@ -124,7 +144,7 @@ public sealed class OctorateMasterBoundary(
             return accommodation;
         if (route is ["v1", "content", "products", var productAccommodation, _, ..])
             return productAccommodation;
-        if (route is ["v1", "accommodation" or "calendar" or "chat" or "checkin" or "connection" or "guests" or "reservation", var v1, ..])
+        if (route is ["v1", "accommodation" or "calendar" or "chat" or "checkin" or "connection" or "guests" or "pms" or "reservation", var v1, ..])
             return v1;
         if (route is ["v2", "accommodation" or "checkin" or "invoice" or "reservation" or "review", var v2, ..])
             return v2;

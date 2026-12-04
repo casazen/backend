@@ -403,6 +403,8 @@ public interface IOctorateApiClient
 
     Task<string> CreateRoomAsync(string accommodationId, OctorateRoomCreate room, CancellationToken ct);
 
+    Task OpenRoomToCalendarAsync(string accommodationId, string roomId, CancellationToken ct);
+
     Task UpdateDescriptionsAsync(string accommodationId, string productId, OctorateDescriptions descriptions, CancellationToken ct);
 
     Task<OctorateDescriptions?> GetDescriptionsAsync(string accommodationId, string productId, CancellationToken ct);
