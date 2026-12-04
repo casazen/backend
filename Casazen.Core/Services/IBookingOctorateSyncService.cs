@@ -54,6 +54,14 @@ public interface IBookingOctorateSyncService
     Task<OctorateSyncState> RequeueAsync(Guid bookingId, bool overwrite, CancellationToken ct);
 
     /// <summary>
+    /// Queues the create on Octorate of the direct bookings of a property that has just been linked. Their confirmation found the property not
+    /// mirrored and created nothing, and no later event of theirs would: without this the host would have to type them on Octorate. Only what the
+    /// create would send (not a channel's booking, confirmed or in the house, a stay not over), with no reservation, no create already queued and no
+    /// sync row (or one left <c>Failed</c> because the room was not chosen yet). The number of bookings queued.
+    /// </summary>
+    Task<int> QueueDirectBookingsAsync(Guid orgId, Guid propertyId, CancellationToken ct);
+
+    /// <summary>
     /// Records a paid payment of a mirrored booking on its Octorate reservation, once (E08/F01/US01/T04, AC-NF74-4, D9): income, "not a card
     /// charge", with the Stripe PaymentIntent id (or <c>casazen-{paymentId}</c> for a payment the host recorded) as <c>transaction</c>, the
     /// configured <c>paymentMode</c> and the amount without the part that is tourist tax (Octorate works the tax out itself). Nothing for a

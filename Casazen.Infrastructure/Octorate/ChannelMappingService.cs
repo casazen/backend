@@ -452,12 +452,13 @@ public sealed class ChannelMappingService(
         row.SnapshotMaxGuests = units.Max(unit => unit.MaxGuests);
     }
 
-    // Import as soon as the host has chosen a mapping and its room, rather than waiting up to six hours for reconciliation.
-    // The job rechecks the connected org, environment and current mapping before it reads any reservation.
+    // Import as soon as the host has chosen a mapping and its room, rather than waiting up to six hours for reconciliation, and send the direct
+    // bookings that were confirmed while the property was not mirrored: no other event of theirs ever would.
+    // The job rechecks the connected org, environment and current mapping before it reads or queues anything.
     private void QueueBookingImport(OctorateListingMapping row)
     {
         if (row.PropertyId is { } propertyId && row.OctorateProductId is not null)
-            jobs?.Enqueue<OctorateBookingImportJob>(job => job.ExecutePropertyAsync(row.OrgId, propertyId, CancellationToken.None));
+            jobs?.Enqueue<OctorateBookingImportJob>(job => job.ExecuteLinkedPropertyAsync(row.OrgId, propertyId, CancellationToken.None));
     }
 
     private void MarkConfirmed(OctorateListingMapping row, Guid propertyId, string userId)

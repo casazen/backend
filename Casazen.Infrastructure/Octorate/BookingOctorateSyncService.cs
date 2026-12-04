@@ -820,6 +820,53 @@ public sealed class BookingOctorateSyncService(
         return OctorateSyncState.Pending;
     }
 
+    public async Task<int> QueueDirectBookingsAsync(Guid orgId, Guid propertyId, CancellationToken ct)
+    {
+        var today = timeProvider.TodayInRome();
+        var candidates = await db.Bookings
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .AsNoTracking()
+            .Where(b => b.OrgId == orgId
+                        && b.PropertyId == propertyId
+                        && b.OctorateReservationId == null
+                        && (b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.CheckedIn)
+                        && b.CheckOutDate >= today)
+            .Where(b => !db.OctorateBookingSyncs
+                .Any(s => s.BookingId == b.Id
+                          && !(s.State == OctorateSyncState.Failed && s.ErrorCode == OctorateSyncErrorCodes.RoomNotChosen)))
+            .Where(b => !db.OutboxEvents
+                .Any(e => e.OrgId == orgId
+                          && e.EntityId == b.Id
+                          && (e.EventType == DomainEventType.BookingConfirmed || e.EventType == DomainEventType.OctorateSyncRequested)
+                          && e.DispatchedAt == null
+                          && !e.DeadLettered))
+            .OrderBy(b => b.CheckInDate)
+            .ToListAsync(ct);
+
+        var direct = candidates.Where(b => IsMirrorable(b.Source, b.Status, b.CheckOutDate)).ToList();
+        if (direct.Count == 0)
+            return 0;
+
+        var now = UtcNow;
+        foreach (var booking in direct)
+        {
+            recorder.Record(
+                DomainEventType.OctorateSyncRequested,
+                booking.Id,
+                BookingEventPayload.Of(booking, BookingEventOrigin.System),
+                $"octorate-link-push:{booking.Id:N}:{now:O}",
+                orgId);
+        }
+
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation(
+            "Octorate link of property {PropertyId} of org {OrgId}: {Count} direct bookings queued for the create on Octorate",
+            propertyId,
+            orgId,
+            direct.Count);
+        return direct.Count;
+    }
+
     private Task<BookingFacts?> ReadBookingAsync(Guid bookingId, CancellationToken ct) =>
         db.Bookings
             .AsNoTracking()

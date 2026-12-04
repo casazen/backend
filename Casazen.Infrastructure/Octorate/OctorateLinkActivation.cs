@@ -60,9 +60,9 @@ public sealed class OctorateLinkActivation(
         var room = await OpenRoomAsync(link, ct);
         var chat = await ChatModuleAsync(link, ct);
         var publication = await PublishCalendarAsync(preparationId, link, ct);
-        jobs?.Enqueue<OctorateBookingImportJob>(job => job.ExecutePropertyAsync(link.OrgId, link.PropertyId, CancellationToken.None));
+        jobs?.Enqueue<OctorateBookingImportJob>(job => job.ExecuteLinkedPropertyAsync(link.OrgId, link.PropertyId, CancellationToken.None));
         logger.LogInformation(
-            "Octorate preparation {PreparationId} activated: room {RoomOutcome}, chat module {ChatModule}, calendar process {ProcessId}, booking import queued",
+            "Octorate preparation {PreparationId} activated: room {RoomOutcome}, chat module {ChatModule}, calendar process {ProcessId}, booking import and direct bookings queued",
             preparationId, room, chat?.ToString() ?? "not stated", publication);
     }
 
