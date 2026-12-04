@@ -17,7 +17,7 @@ public sealed class DirectPortalRoutesController(
     AppDbContext db, IDirectAlloggiatiAccount policeAccount, IAlloggiatiDelegationService delegation,
     IConfiguration configuration, IWebHostEnvironment environment) : ControllerBase
 {
-    public sealed record CutoverRequest(bool PreviousSendersDisabled, bool PeriodReconciled, string? DelegationVersion);
+    public sealed record CutoverRequest(bool PreviousSendersDisabled, bool PeriodReconciled, string? DelegationVersion, ExpectedPropertySenders? ExpectedSenders = null);
     public sealed record RoutesView(DirectPortalDates EffectiveFrom, bool AlloggiatiAvailable, bool IstatAvailable, bool IstatSupported, string DelegationVersion);
 
     [HttpGet]
@@ -57,7 +57,7 @@ public sealed class DirectPortalRoutesController(
                 throw new Casazen.Core.Exceptions.DomainRuleException("direct_account_unverified", "SenderCasaZenNotAvailable");
             await delegation.GrantAsync(resource.OrgId, userId, AlloggiatiDelegationTexts.CurrentVersion, token);
         }
-        var dates = await routes.ActivateAsync(resource.OrgId, propertyId, police, userId, CheckAndGrantAsync, ct);
+        var dates = await routes.ActivateAsync(resource.OrgId, propertyId, police, userId, CheckAndGrantAsync, ct, request.ExpectedSenders);
         return Ok(view with { EffectiveFrom = dates });
     }
 

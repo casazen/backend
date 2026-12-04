@@ -29,6 +29,32 @@ public class CheckInOctorateSyncServiceTests
     private static readonly DateTime CheckIn = new(2026, 11, 20, 14, 0, 0, DateTimeKind.Utc);
     private static readonly DateTimeOffset Now = new(2026, 11, 6, 9, 0, 0, TimeSpan.Zero);
 
+    [Theory]
+    [InlineData(AlloggiatiAttemptStatus.Sending)]
+    [InlineData(AlloggiatiAttemptStatus.ToVerify)]
+    [InlineData(AlloggiatiAttemptStatus.Accepted)]
+    [InlineData(AlloggiatiAttemptStatus.PartiallyAccepted)]
+    public async Task OctorateHandover_DoesNotResubmitADirectStay(AlloggiatiAttemptStatus status)
+    {
+        var h = await Harness.CreateAsync(ComplianceSenderType.ChannelManager);
+        await using var db = h.NewDb();
+        db.Add(new AlloggiatiSendAttempt
+        {
+            OrgId = OrgA,
+            PropertyId = h.PropertyId,
+            BookingId = h.BookingId,
+            Mode = AlloggiatiMode.Live,
+            Status = status,
+            Trigger = AlloggiatiAttemptTriggers.ArrivalDayJob,
+            SnapshotHash = new string('A', 64),
+        });
+        await db.SaveChangesAsync();
+        var result = await h.Service().SendGuestsAsync(h.BookingId, CancellationToken.None);
+        Assert.Equal(OctorateCheckInSendState.NotApplicable, result.State);
+        Assert.Equal(CheckInOctorateSyncService.ReasonDirectSubmission, result.Reason);
+        Assert.Empty(h.Sent);
+    }
+
     [Fact]
     public async Task OctorateCheckIn_DraftFalseOnlyWhenSenderIsChannelManager_Test()
     {

@@ -73,6 +73,7 @@ public class ConfigurationFeatureFlagsTests
                 "SupplierRequestBackups",
                 "CheckInIdentityVerification",
                 "OctorateConnector",
+                "InstitutionalSenderSettings",
                 "CrmMarketing",
                 "OctorateOnboarding",
                 "FiscalDocumentIssuance",

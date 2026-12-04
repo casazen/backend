@@ -70,7 +70,13 @@ public sealed class PropertySenderStore(
         return await ReadAsync(properties, ct);
     }
 
-    public async Task<PropertySenderInfo> SetAsync(Guid propertyId, ComplianceSenderType sender, string userId, CancellationToken ct)
+    public Task<PropertySenderInfo> SetAsync(Guid propertyId, ComplianceSenderType sender, string userId, CancellationToken ct) =>
+        SaveSenderAsync(propertyId, sender, userId, false, ct);
+
+    public Task<PropertySenderInfo> ReplaceDirectAsync(Guid propertyId, ComplianceSenderType sender, string userId, CancellationToken ct) =>
+        SaveSenderAsync(propertyId, sender, userId, true, ct);
+
+    private async Task<PropertySenderInfo> SaveSenderAsync(Guid propertyId, ComplianceSenderType sender, string userId, bool replaceDirect, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
         if (userId.Length > PropertyComplianceSender.UserIdMaxLength)
@@ -83,12 +89,13 @@ public sealed class PropertySenderStore(
             throw new DomainRuleException(NotApplicableCode, "SenderNotApplicable");
 
         var row = await db.PropertyComplianceSenders.FirstOrDefaultAsync(s => s.PropertyId == property.Id, ct);
-        if (row?.DirectAlloggiatiFrom != null || row?.DirectIstatFrom != null)
+        var wasDirect = row?.DirectAlloggiatiFrom != null || row?.DirectIstatFrom != null;
+        if (wasDirect && !replaceDirect)
             throw new DomainConflictException("direct_route_managed_separately", "SenderChangedConcurrently");
-        if (row is not null && row.AlloggiatiSender == sender && row.IstatSender == sender)
+        if (!wasDirect && row is not null && row.AlloggiatiSender == sender && row.IstatSender == sender)
             return Stored(row);
 
-        var from = row?.AlloggiatiSender ?? (await ReadAsync([property], ct))[property.Id].AlloggiatiSender;
+        var from = wasDirect ? ComplianceSenderType.CasaZen : row?.AlloggiatiSender ?? (await ReadAsync([property], ct))[property.Id].AlloggiatiSender;
         var now = Now();
         if (row is null)
         {
@@ -97,6 +104,13 @@ public sealed class PropertySenderStore(
         }
 
         // ISTAT follows Alloggiati (ADR-029-R5): one value for both, always.
+        if (wasDirect)
+        {
+            row.DirectAlloggiatiFrom = null;
+            row.DirectIstatFrom = null;
+            row.ActivationDeclaredAt = null;
+            row.ActivationDeclaredByUserId = null;
+        }
         row.AlloggiatiSender = sender;
         row.IstatSender = sender;
         row.LastChangedAt = now;

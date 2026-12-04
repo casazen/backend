@@ -9,8 +9,8 @@ namespace Casazen.Web.DTOs;
 /// <c>POST .../sender/declare-activated</c>, E03/F01/US02/T01). No personal data: the Questura credentials are only said to exist, never returned.
 /// </summary>
 /// <param name="PropertyId">The property.</param>
-/// <param name="Sender">Who sends the Alloggiati Web communications: ChannelManager, CasaZen (not available in this release) or Manual.</param>
-/// <param name="IstatSender">Who sends the ISTAT communications: always the same as <paramref name="Sender"/>.</param>
+/// <param name="Sender">Who sends the Alloggiati Web communications: ChannelManager, CasaZen or Manual.</param>
+/// <param name="IstatSender">Who sends the ISTAT communications for this property.</param>
 /// <param name="Source">Stored (a person chose it), DefaultConnected, DefaultNotConnected or NotApplicable.</param>
 /// <param name="Applies">False for a property outside Italy: there is no sender to choose.</param>
 /// <param name="State">Active (verified), Declared (the host's word), Unverified, Inactive or NotConfigured. Show «Active» only for Active.</param>
@@ -122,7 +122,7 @@ public sealed record SenderConnectionTestDto(
 /// Changes who sends the police and ISTAT communications of a property (<c>PUT api/properties/{propertyId}/sender</c>). ISTAT always
 /// follows Alloggiati Web, so there is no field to choose it: <c>istatSender</c> is accepted only to be refused when it differs.
 /// </summary>
-public sealed class SwitchSenderRequest
+public class SwitchSenderRequest
 {
     [Required(ErrorMessage = "SenderRequired")]
     public ComplianceSenderType? Sender { get; set; }
@@ -138,4 +138,10 @@ public sealed class SwitchSenderRequest
     public string? DelegationTextVersion { get; set; }
 
     public bool? AutoSendGuestsToOctorate { get; set; }
+}
+
+public sealed class SettingsSenderRequest : SwitchSenderRequest
+{
+    [Required]
+    public ExpectedPropertySenders? ExpectedSenders { get; set; }
 }

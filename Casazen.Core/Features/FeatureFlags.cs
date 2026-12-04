@@ -154,6 +154,8 @@ public static class FeatureFlags
     /// </summary>
     public const string OctorateConnector = "OctorateConnector";
 
+    public const string InstitutionalSenderSettings = "InstitutionalSenderSettings";
+
     /// <summary>
     /// E07/F06/US01/T01 (NF-95, CRM-08, Q1-29): the unfinished marketing module, <b>off by default</b> until it is safe to send. It closes the
     /// CRM profiles (<c>api/crm/*</c>), the segments and the campaigns (<c>api/campaigns/*</c>), and the menu entries of the web app that open
@@ -427,6 +429,7 @@ public static class FeatureFlags
         SupplierRequestBackups,
         CheckInIdentityVerification,
         OctorateConnector,
+        InstitutionalSenderSettings,
         CrmMarketing,
         OctorateOnboarding,
         FiscalDocumentIssuance,

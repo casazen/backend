@@ -495,6 +495,53 @@ public class PropertySenderServiceTests
         await Assert.ThrowsAsync<DomainConflictException>(() => store.SetAsync(world.Connected, ComplianceSenderType.ChannelManager, Host, default));
     }
 
+    [Theory]
+    [InlineData(true, ComplianceSenderType.Manual)]
+    [InlineData(false, ComplianceSenderType.Manual)]
+    [InlineData(true, ComplianceSenderType.ChannelManager)]
+    public async Task AdminHandover_RequiresCurrentSendersAndConfirmation_ThenReplacesBoth(bool police, ComplianceSenderType target)
+    {
+        var name = Guid.NewGuid().ToString();
+        var world = await SeedAsync(name);
+        await using var db = OrgTeamTestData.NewDb(name);
+        var clock = new FakeTimeProvider(Start);
+        var octorate = new Mock<IOctorateApiClient>();
+        OctorateExposes(octorate, valid: true, autorun: true);
+        var service = NewService(db, clock, octorate);
+        var row = new PropertyComplianceSender
+        {
+            PropertyId = world.Connected,
+            OrgId = world.OrgId,
+            AlloggiatiSender = ComplianceSenderType.Manual,
+            IstatSender = ComplianceSenderType.Manual,
+            DirectAlloggiatiFrom = police ? new DateOnly(2026, 11, 6) : null,
+            DirectIstatFrom = police ? null : new DateOnly(2026, 11, 6),
+            LastChangedByUserId = Host,
+        };
+        db.Add(row);
+        await db.SaveChangesAsync();
+        var expected = new ExpectedPropertySenders(police ? ComplianceSenderType.CasaZen : ComplianceSenderType.Manual,
+            police ? ComplianceSenderType.Manual : ComplianceSenderType.CasaZen);
+        var stale = expected with { Alloggiati = ComplianceSenderType.ChannelManager };
+        var mismatch = await Assert.ThrowsAsync<DomainConflictException>(() =>
+            service.SwitchAsync(world.Connected, target, true, false, Host, default, expectedSenders: stale));
+        Assert.Equal(PropertySenderStore.ChangedConcurrentlyCode, mismatch.Code);
+        await Assert.ThrowsAsync<DomainConflictException>(() =>
+            service.SwitchAsync(world.Connected, target, false, false, Host, default, expectedSenders: expected));
+        if (target == ComplianceSenderType.ChannelManager)
+            await Assert.ThrowsAsync<DomainForbiddenException>(() =>
+                service.SwitchAsync(world.Connected, target, true, false, Host, default, expectedSenders: expected));
+        Assert.True(row.DirectAlloggiatiFrom.HasValue || row.DirectIstatFrom.HasValue);
+
+        var switched = await service.SwitchAsync(world.Connected, target, true, target == ComplianceSenderType.ChannelManager,
+            Host, default, delegationTextVersion: AlloggiatiDelegationTexts.CurrentVersion, expectedSenders: expected);
+        Assert.Equal((target, target), (switched.Sender, switched.IstatSender));
+        Assert.Null(row.DirectAlloggiatiFrom);
+        Assert.Null(row.DirectIstatFrom);
+        Assert.Equal(Host, row.LastChangedByUserId);
+        Assert.Single(await db.OrgActivityEntries.Where(e => e.Type == OrgActivityType.PropertySenderChanged).ToListAsync());
+    }
+
     private static PropertySenderService NewService(AppDbContext db, FakeTimeProvider clock, Mock<IOctorateApiClient> octorate)
     {
         var environment = new Mock<IHostEnvironment>();
