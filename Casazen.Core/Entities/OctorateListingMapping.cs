@@ -113,6 +113,9 @@ public class OctorateListingMapping : ITenantOwned
 
     public DateTime? RatesSyncedAt { get; set; }
 
+    // The prices and minimum stays Octorate held at the last read of the calendar: a night that reads differently next time was changed there.
+    public string? OctorateRatesJson { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
