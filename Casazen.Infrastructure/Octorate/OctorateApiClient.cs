@@ -523,7 +523,7 @@ public sealed partial class OctorateApiClient(
 
         var arrivalTime = OctorateHttp.StringOf(root, "arrivalTime");
         return new OctorateReservationArrival(
-            InstantOf(OctorateHttp.StringOf(root, "effectiveCheckin")),
+            OctorateJson.InstantOf(OctorateHttp.StringOf(root, "effectiveCheckin")),
             arrivalTime is { Length: > ArrivalTimeMaxLength } ? arrivalTime[..ArrivalTimeMaxLength] : arrivalTime);
     }
 
@@ -612,27 +612,6 @@ public sealed partial class OctorateApiClient(
         {
             return (null, null);
         }
-    }
-
-    /// <summary>An instant Octorate writes as text (ISO, UTC) or as milliseconds since 1970; null when it is neither.</summary>
-    internal static DateTime? InstantOf(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-            return null;
-
-        if (DateTime.TryParse(
-                text,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
-                out var parsed))
-        {
-            return DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
-        }
-
-        return long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var milliseconds)
-               && milliseconds is > 0 and < 253_402_300_800_000
-            ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds).UtcDateTime
-            : null;
     }
 
     private static string? DateText(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -1711,11 +1690,8 @@ public sealed partial class OctorateApiClient(
         if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out var value))
             return null;
 
-        if (value.ValueKind == JsonValueKind.String
-            && DateTimeOffset.TryParse(value.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
-        {
-            return parsed.UtcDateTime;
-        }
+        if (value.ValueKind == JsonValueKind.String)
+            return OctorateJson.InstantOf(value.GetString());
 
         if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var epoch) && epoch > 0)
         {

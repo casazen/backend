@@ -99,6 +99,11 @@ public class BookingStateMapperTests
     [InlineData("2026-11-09T23:30:00-05:00", "Europe/Rome", "2026-11-10")]
     [InlineData("2026-07-14T22:30:00Z", "Not/AZone", "2026-07-15")]
     [InlineData("2026-07-14T22:30:00Z", null, "2026-07-15")]
+    [InlineData("2026-11-09T23:00:00+00:00[UTC]", "Europe/Rome", "2026-11-10")]
+    [InlineData("2026-11-10T00:00:00+01:00[Europe/Rome]", "Europe/Rome", "2026-11-10")]
+    [InlineData("2026-11-09T23:00:00+00:00[UTC]", "Europe/Zurich", "2026-11-10")]
+    [InlineData("1794265200000", "Europe/Rome", "2026-11-10")]
+    [InlineData("1794265200", "Europe/Rome", "2026-11-10")]
     public void ToStayDate_ConvertsTheInstantToTheLocalDateOfTheProperty(string text, string? timezone, string expected)
     {
         var date = Mapper.ToStayDate(text, timezone);
@@ -112,6 +117,7 @@ public class BookingStateMapperTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("tomorrow")]
+    [InlineData("[UTC]")]
     public void ToStayDate_NoDateIsNoDate(string? text)
     {
         Assert.Null(Mapper.ToStayDate(text, "Europe/Rome"));

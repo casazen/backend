@@ -378,6 +378,20 @@ public class BookingImportProofTests
     }
 
     [Fact]
+    public async Task BookingImport_ReadsTheStayDatesAsOctorateWritesThem()
+    {
+        var h = new BookingImportHarness();
+        h.Serve(Res("7001") with { CheckIn = "2026-11-19T23:00:00+00:00[UTC]", CheckOut = "2026-11-21T23:00:00+00:00[UTC]" });
+        await using (var db = h.NewDb())
+            await h.Service(db).ImportAllAsync(h.PropertyId, CancellationToken.None);
+
+        await using var read = h.NewDb();
+        var booking = await read.Bookings.AsNoTracking().SingleAsync();
+        Assert.Equal(new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc), booking.CheckInDate);
+        Assert.Equal(new DateTime(2026, 11, 22, 0, 0, 0, DateTimeKind.Utc), booking.CheckOutDate);
+    }
+
+    [Fact]
     public async Task BookingImport_TheStayDatesAreTheLocalDatesOfTheProperty()
     {
         var rome = new BookingImportHarness();
