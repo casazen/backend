@@ -17,11 +17,13 @@ public sealed class GuestGuideSectionDrafts(
     public const string Departure = "departure";
     public const string Parking = "parking";
     public const string LocalTips = "localTips";
+    public const string CheckInHours = "checkInHours";
+    public const string CheckOutHours = "checkOutHours";
 
-    public static IReadOnlyList<string> Sections { get; } = [Arrival, House, Departure, Parking, LocalTips];
+    public static IReadOnlyList<string> Sections { get; } = [Arrival, House, Departure, Parking, LocalTips, CheckInHours, CheckOutHours];
 
     private const int TextLimit = 2000;
-    private const int ParkingLimit = 1000;
+    private const int ShortLimit = 1000;
     private const int MaxAttempt = 5;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -41,7 +43,7 @@ public sealed class GuestGuideSectionDrafts(
         }
 
         var fallback = Fallback(property, section);
-        var limit = section == Parking ? ParkingLimit : TextLimit;
+        var limit = section is Parking or CheckInHours or CheckOutHours ? ShortLimit : TextLimit;
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -115,6 +117,16 @@ public sealed class GuestGuideSectionDrafts(
                 tipoAlloggio = AccommodationLabel(property.AccommodationType),
                 lavastoviglie = property.Amenities.Contains(PropertyAmenity.Dishwasher),
             },
+            CheckInHours => new
+            {
+                checkInDalle = Time(property.CheckInFrom),
+                checkInEntro = Time(property.CheckInTo),
+                checkInAutonomo = property.Amenities.Contains(PropertyAmenity.SelfCheckIn),
+            },
+            CheckOutHours => new
+            {
+                checkOutEntro = Time(property.CheckOutBy),
+            },
             _ => new
             {
                 parcheggio = parking,
@@ -127,6 +139,8 @@ public sealed class GuestGuideSectionDrafts(
             Arrival => "Scrivi le istruzioni di arrivo: come prepararsi, orari di check-in, check-in online, cosa fare all'arrivo e come chiedere aiuto.",
             House => "Scrivi la presentazione della casa: dotazioni utili, regole di convivenza e ore di silenzio se indicate.",
             Departure => "Scrivi le istruzioni di partenza: orario di check-out, cosa controllare prima di uscire e come lasciare l'alloggio.",
+            CheckInHours => "Scrivi la risposta automatica della chat quando l'ospite chiede a che ora può fare il check-in: al massimo tre frasi, con gli orari se ci sono e come avvisare l'host se arriva fuori orario.",
+            CheckOutHours => "Scrivi la risposta automatica della chat quando l'ospite chiede entro che ora lasciare l'alloggio: al massimo tre frasi, con l'orario se c'è e come chiedere all'host una partenza più tardi.",
             _ => "Scrivi le indicazioni sul parcheggio: cosa è disponibile e cosa chiedere all'host prima di arrivare in auto.",
         };
         var text = $"{task}\nFatti sull'alloggio: {JsonSerializer.Serialize(facts, Json)}";
@@ -206,6 +220,19 @@ public sealed class GuestGuideSectionDrafts(
                         : $"Benvenuto! In casa trovi: {string.Join(", ", house)}.") + quiet +
                            " Per qualsiasi domanda sulle dotazioni scrivi all’host nella chat del soggiorno.";
                 }
+            case CheckInHours:
+                return (property.CheckInFrom, property.CheckInTo) switch
+                {
+                    ({ } from, { } to) => $"Il check-in è dalle {from:HH\\:mm} alle {to:HH\\:mm}, ora locale.",
+                    ({ } from, _) => $"Il check-in è dalle {from:HH\\:mm}, ora locale.",
+                    (_, { } to) => $"Il check-in è entro le {to:HH\\:mm}, ora locale.",
+                    _ => "L’orario di arrivo si concorda con l’host.",
+                } + " Se pensi di arrivare fuori orario, avvisa l’host nella chat del soggiorno.";
+            case CheckOutHours:
+                return (property.CheckOutBy is { } checkOut
+                    ? $"Il check-out è entro le {checkOut:HH\\:mm}, ora locale."
+                    : "L’orario di partenza si concorda con l’host.") +
+                    " Se vorresti partire più tardi, chiedilo all’host nella chat del soggiorno.";
             case Departure:
                 return (property.CheckOutBy is { } by
                     ? $"Il check-out è entro le {by:HH\\:mm}, ora locale."

@@ -84,6 +84,23 @@ public class GuestGuideSectionDraftsTests
         Assert.Contains("non è indicata", draft.Text);
     }
 
+    [Fact]
+    public async Task DraftAsync_ChatRepliesWithoutProvider_GiveTheHoursAndHowToAskTheHost()
+    {
+        var ai = new Mock<IAiProvider>();
+        ai.Setup(provider => provider.GenerateAsync(It.IsAny<AiRequest>(), AiModelTier.Standard, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiGenerationResult("", 0, 0, AiModelTier.Standard, FromCache: false, ProviderConfigured: false));
+        var service = Build(ai.Object);
+
+        var checkIn = await service.DraftAsync(Property(), "checkInHours", null, 0, CancellationToken.None);
+        var checkOut = await service.DraftAsync(new Property(), "checkOutHours", null, 0, CancellationToken.None);
+
+        Assert.Equal("Il check-in è dalle 15:00 alle 20:30, ora locale. Se pensi di arrivare fuori orario, avvisa l’host nella chat del soggiorno.",
+            checkIn!.Text);
+        Assert.Contains("si concorda con l’host", checkOut!.Text);
+        Assert.True(checkOut.Text.Length <= 1000);
+    }
+
     [Theory]
     [InlineData("access")]
     [InlineData("wifi")]
