@@ -21,6 +21,9 @@ public sealed class PropertyTextDrafts(
     private const int HouseRulesLimit = 1000;
     private const int MaxAttempt = 5;
 
+    // The web client gives up on a draft after 60 seconds: the listing text, which can take the provider longer, falls back before then.
+    private static readonly TimeSpan ListingDeadline = TimeSpan.FromSeconds(50);
+
     // The facts go to the AI, never to a page: Italian letters stay readable instead of \u escapes.
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -39,11 +42,22 @@ public sealed class PropertyTextDrafts(
 
     private async Task<PropertyTextDraft> ListingAsync(Property property, string? request, int attempt, CancellationToken ct)
     {
-        var suggestion = await listing.SuggestForRequestAsync(property, request, regenerate: attempt > 0, ct);
-        if (suggestion is { AiUsed: true, Title: { Length: > 0 } title, Description: { Length: > 0 } description })
-            return new PropertyTextDraft(Listing, Fields(("listingTitle", title), ("description", description)), "ai");
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(ListingDeadline);
+            var suggestion = await listing.SuggestForRequestAsync(property, request, regenerate: attempt > 0, deadline.Token);
+            if (suggestion is { AiUsed: true, Title: { Length: > 0 } title, Description: { Length: > 0 } description })
+                return new PropertyTextDraft(Listing, Fields(("listingTitle", title), ("description", description)), "ai");
 
-        logger.LogInformation("Listing draft of property {PropertyId} written from the data ({Reason})", property.Id, suggestion.Reason);
+            logger.LogInformation("Listing draft of property {PropertyId} written from the data ({Reason})", property.Id, suggestion.Reason);
+        }
+        catch (Exception e) when (e is AiBudgetExceededException or HttpRequestException or JsonException ||
+                                  (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning("Listing draft of property {PropertyId} unavailable ({ErrorType})", property.Id, e.GetType().Name);
+        }
+
         return new PropertyTextDraft(Listing,
             Fields(("listingTitle", ListingTitleFallback(property)), ("description", DescriptionFallback(property))), "property");
     }
@@ -57,7 +71,8 @@ public sealed class PropertyTextDrafts(
             var reply = await ai.GenerateAsync(
                 new AiRequest(HouseRulesPrompt(property, request), [], HouseRulesSystemPrompt,
                     // A new attempt follows a draft the host refused: a warmer model changes the wording instead of returning the same text.
-                    Temperature: 0.3 + 0.15 * Math.Clamp(attempt, 0, MaxAttempt),
+                    // Capped at 1: the Anthropic API refuses a higher temperature.
+                    Temperature: Math.Min(1.0, 0.3 + 0.15 * Math.Clamp(attempt, 0, MaxAttempt)),
                     MaxCompletionTokens: 800),
                 AiModelTier.Standard, "ask-property-draft:houseRules", deadline.Token);
             if (reply.ProviderConfigured && Clean(reply.Content, HouseRulesLimit) is { } text)
@@ -106,7 +121,7 @@ public sealed class PropertyTextDrafts(
     {
         var lines = new List<string>();
         if (property.MaxGuests > 0)
-            lines.Add($"Possono soggiornare al massimo {property.MaxGuests} ospiti.");
+            lines.Add($"Possono soggiornare al massimo {Guests(property.MaxGuests)}.");
         var checkIn = (property.CheckInFrom, property.CheckInTo) switch
         {
             ({ } from, { } to) => $"Check-in dalle {from:HH\\:mm} alle {to:HH\\:mm}",
@@ -162,11 +177,11 @@ public sealed class PropertyTextDrafts(
 
     private static string ListingTitleFallback(Property property)
     {
-        var type = AccommodationLabel(property.AccommodationType) ?? "Alloggio";
-        var city = string.IsNullOrWhiteSpace(property.City) ? null : property.City.Trim();
-        var title = city is null ? $"{type} per {property.MaxGuests} ospiti" : $"{type} a {city} per {property.MaxGuests} ospiti";
+        var type = AccommodationLabel(property.AccommodationType);
+        var place = string.IsNullOrWhiteSpace(property.City) ? type : $"{type} {At(property.City.Trim())}";
+        var title = property.MaxGuests > 0 ? $"{place} per {Guests(property.MaxGuests)}" : place;
         if (title.Length > PropertyHouseRules.ListingTitleMaxLength)
-            title = city is null ? type : $"{type} a {city}";
+            title = place;
         return title.Length <= PropertyHouseRules.ListingTitleMaxLength ? title : title[..PropertyHouseRules.ListingTitleMaxLength].TrimEnd();
     }
 
@@ -176,12 +191,10 @@ public sealed class PropertyTextDrafts(
         {
             AccommodationType.Apartment => "Un appartamento",
             AccommodationType.HouseOrVilla => "Una casa",
-            AccommodationType.TrulloOrMasseria => "Una masseria",
-            AccommodationType.LoftOrPenthouse => "Un loft",
             AccommodationType.RoomOrSuite => "Una camera",
             _ => "Un alloggio",
         };
-        var city = string.IsNullOrWhiteSpace(property.City) ? string.Empty : $" a {property.City.Trim()}";
+        var city = string.IsNullOrWhiteSpace(property.City) ? string.Empty : $" {At(property.City.Trim())}";
         var rooms = new List<string>();
         if (property.Bedrooms > 0)
             rooms.Add(property.Bedrooms == 1 ? "1 camera" : $"{property.Bedrooms} camere");
@@ -189,22 +202,26 @@ public sealed class PropertyTextDrafts(
             rooms.Add(property.Beds == 1 ? "1 letto" : $"{property.Beds} letti");
         if (property.Bathrooms > 0)
             rooms.Add(property.Bathrooms == 1 ? "1 bagno" : $"{property.Bathrooms} bagni");
-        var opening = $"{type}{city} per {property.MaxGuests} ospiti" + (rooms.Count > 0 ? $", con {string.Join(", ", rooms)}." : ".");
+        var guests = property.MaxGuests > 0 ? $" per {Guests(property.MaxGuests)}" : string.Empty;
+        var opening = $"{type}{city}{guests}" + (rooms.Count > 0 ? $", con {string.Join(", ", rooms)}." : ".");
         var amenities = AmenityCatalog.Entries.Where(entry => property.Amenities.Contains(entry.Amenity))
             .Select(entry => entry.LabelIt.ToLowerInvariant()).Take(8).ToArray();
         var equipment = amenities.Length > 0 ? $"\n\nTra le dotazioni trovate: {string.Join(", ", amenities)}." : string.Empty;
         return opening + equipment + "\n\nPer qualsiasi domanda sul soggiorno scrivete all’host prima di prenotare.";
     }
 
-    private static string? AccommodationLabel(AccommodationType? type) => type switch
+    // A trullo or a masseria, a loft or a penthouse: the type does not say which, and a public title must not guess.
+    private static string AccommodationLabel(AccommodationType? type) => type switch
     {
         AccommodationType.Apartment => "Appartamento",
         AccommodationType.HouseOrVilla => "Casa",
-        AccommodationType.TrulloOrMasseria => "Masseria",
-        AccommodationType.LoftOrPenthouse => "Loft",
         AccommodationType.RoomOrSuite => "Camera",
-        _ => null,
+        _ => "Alloggio",
     };
+
+    private static string Guests(int count) => count == 1 ? "1 ospite" : $"{count} ospiti";
+
+    private static string At(string city) => (city[0] is 'a' or 'A' ? "ad " : "a ") + city;
 
     private static string? Time(TimeOnly? time) => time?.ToString("HH\\:mm");
 

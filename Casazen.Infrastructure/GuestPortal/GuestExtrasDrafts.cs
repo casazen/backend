@@ -1,6 +1,6 @@
+using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
@@ -26,7 +26,6 @@ public sealed class GuestExtrasDrafts(IAiProvider ai, ILogger<GuestExtrasDrafts>
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
     public async Task<ExtrasDraft> DraftAsync(
@@ -40,7 +39,8 @@ public sealed class GuestExtrasDrafts(IAiProvider ai, ILogger<GuestExtrasDrafts>
             var reply = await ai.GenerateAsync(
                 new AiRequest(Prompt(property, existing, request), [], SystemPrompt,
                     // A new attempt follows a proposal the host refused: a warmer model proposes other extras.
-                    Temperature: 0.4 + 0.15 * Math.Clamp(attempt, 0, MaxAttempt),
+                    // Capped at 1: the Anthropic API refuses a higher temperature.
+                    Temperature: Math.Min(1.0, 0.4 + 0.15 * Math.Clamp(attempt, 0, MaxAttempt)),
                     MaxCompletionTokens: 1200),
                 AiModelTier.Standard, "ask-extras-draft", deadline.Token);
             if (reply.ProviderConfigured && Parse(reply.Content, taken) is { Count: > 0 } extras)
@@ -95,29 +95,78 @@ public sealed class GuestExtrasDrafts(IAiProvider ai, ILogger<GuestExtrasDrafts>
         if (start < 0 || end <= start)
             return [];
 
-        var answer = JsonSerializer.Deserialize<Answer>(content[start..(end + 1)], Json);
+        using var document = JsonDocument.Parse(content[start..(end + 1)]);
+        if (document.RootElement.ValueKind != JsonValueKind.Object ||
+            !TryGet(document.RootElement, "extras", out var items) || items.ValueKind != JsonValueKind.Array)
+            return [];
+
         var result = new List<ExtraDraft>();
-        foreach (var item in answer?.Extras ?? [])
+        foreach (var item in items.EnumerateArray())
         {
-            if (item is null || Text(item.Name, NameLimit) is not { } name || taken.Contains(Key(name)) || item.Price is not { } price)
-                continue;
-            var rounded = decimal.Round(price, 2);
-            if (rounded is < MinPrice or > MaxPrice)
+            // A malformed extra is skipped on its own: one invented kind of price must not throw away the other extras of the answer.
+            if (Read(item) is not { } draft || taken.Contains(Key(draft.Name)))
                 continue;
 
-            var calendar = item.Calendar ?? GuestHostExtraCalendar.None;
-            var draft = new ExtraDraft(name, Text(item.Description, DescriptionLimit) ?? string.Empty, rounded,
-                item.Pricing ?? GuestHostExtraPricing.Fixed, calendar,
-                calendar == GuestHostExtraCalendar.EarlyCheckIn ? false : item.DuringStay ?? false);
-            if (!Enum.IsDefined(draft.Pricing) || !Enum.IsDefined(draft.Calendar))
-                continue;
-
-            taken.Add(Key(name));
+            taken.Add(Key(draft.Name));
             result.Add(draft);
             if (result.Count == MaxExtras)
                 break;
         }
         return result;
+    }
+
+    private static ExtraDraft? Read(JsonElement item)
+    {
+        if (item.ValueKind != JsonValueKind.Object || Text(StringOf(item, "name"), NameLimit) is not { } name || PriceOf(item) is not { } price)
+            return null;
+        var rounded = decimal.Round(price, 2);
+        if (rounded is < MinPrice or > MaxPrice ||
+            !TryChoice(item, "pricing", GuestHostExtraPricing.Fixed, out var pricing) ||
+            !TryChoice(item, "calendar", GuestHostExtraCalendar.None, out var calendar))
+            return null;
+
+        var duringStay = TryGet(item, "duringStay", out var stay) &&
+                         (stay.ValueKind == JsonValueKind.True || (stay.ValueKind == JsonValueKind.String && bool.TryParse(stay.GetString(), out var yes) && yes));
+        return new ExtraDraft(name, Text(StringOf(item, "description"), DescriptionLimit) ?? string.Empty, rounded, pricing, calendar,
+            calendar != GuestHostExtraCalendar.EarlyCheckIn && duringStay);
+    }
+
+    private static string? StringOf(JsonElement item, string property) =>
+        TryGet(item, property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static decimal? PriceOf(JsonElement item)
+    {
+        if (!TryGet(item, "price", out var value))
+            return null;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number))
+            return number;
+        return value.ValueKind == JsonValueKind.String &&
+               decimal.TryParse(value.GetString()?.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out var written)
+            ? written
+            : null;
+    }
+
+    // The model does not always keep the case of the names it was given: «Price» is still the price.
+    private static bool TryGet(JsonElement item, string property, out JsonElement value)
+    {
+        foreach (var candidate in item.EnumerateObject())
+        {
+            if (string.Equals(candidate.Name, property, StringComparison.OrdinalIgnoreCase))
+            {
+                value = candidate.Value;
+                return true;
+            }
+        }
+        value = default;
+        return false;
+    }
+
+    private static bool TryChoice<TEnum>(JsonElement item, string property, TEnum fallback, out TEnum choice) where TEnum : struct, Enum
+    {
+        choice = fallback;
+        if (!TryGet(item, property, out var value) || value.ValueKind == JsonValueKind.Null)
+            return true;
+        return value.ValueKind == JsonValueKind.String && Enum.TryParse(value.GetString(), ignoreCase: true, out choice) && Enum.IsDefined(choice);
     }
 
     private static List<ExtraDraft> Fallback(Property property, HashSet<string> taken, int attempt)
@@ -155,11 +204,6 @@ public sealed class GuestExtrasDrafts(IAiProvider ai, ILogger<GuestExtrasDrafts>
     }
 
     private static string Key(string name) => name.Trim().ToLowerInvariant();
-
-    private sealed record Answer(List<AnswerExtra?>? Extras);
-
-    private sealed record AnswerExtra(
-        string? Name, string? Description, decimal? Price, GuestHostExtraPricing? Pricing, GuestHostExtraCalendar? Calendar, bool? DuringStay);
 }
 
 public sealed record ExtraDraft(
