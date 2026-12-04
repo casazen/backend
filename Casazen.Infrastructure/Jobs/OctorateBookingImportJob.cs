@@ -28,6 +28,7 @@ namespace Casazen.Infrastructure.Jobs;
 public class OctorateBookingImportJob(
     AppDbContext db,
     IBookingImportService import,
+    IBookingOctorateSyncService push,
     IOctorateOrgScope orgScope,
     IHostEnvironment hostEnvironment,
     ILogger<OctorateBookingImportJob> logger)
@@ -38,19 +39,38 @@ public class OctorateBookingImportJob(
 
     public const int LockTimeoutSeconds = 300;
 
+    // The direct bookings are queued before the import: the queue writes only to the outbox, so an import that fails (and is retried) never keeps them
+    // off Octorate. The import that may read their reservations while they are created links them by their reference.
+    [AutomaticRetry(Attempts = 3)]
+    public async Task ExecuteLinkedPropertyAsync(Guid orgId, Guid propertyId, CancellationToken cancellationToken)
+    {
+        if (await TargetOfAsync(orgId, propertyId, cancellationToken) is not { } target)
+            return;
+
+        await push.QueueDirectBookingsAsync(orgId, propertyId, cancellationToken);
+        await ImportAsync(target, cancellationToken);
+    }
+
     [AutomaticRetry(Attempts = 3)]
     public async Task ExecutePropertyAsync(Guid orgId, Guid propertyId, CancellationToken cancellationToken)
     {
-        var targets = await OctorateBookingRuns.ListTargetsAsync(db, OctorateEnvironments.Of(hostEnvironment), cancellationToken, orgId, propertyId);
-        var target = targets.SingleOrDefault();
-        if (target is null)
-            return;
+        if (await TargetOfAsync(orgId, propertyId, cancellationToken) is { } target)
+            await ImportAsync(target, cancellationToken);
+    }
 
-        using (orgScope.Use(orgId))
+    private async Task<OctorateBookingRuns.RunTarget?> TargetOfAsync(Guid orgId, Guid propertyId, CancellationToken cancellationToken)
+    {
+        var targets = await OctorateBookingRuns.ListTargetsAsync(db, OctorateEnvironments.Of(hostEnvironment), cancellationToken, orgId, propertyId);
+        return targets.SingleOrDefault();
+    }
+
+    private async Task ImportAsync(OctorateBookingRuns.RunTarget target, CancellationToken cancellationToken)
+    {
+        using (orgScope.Use(target.OrgId))
         {
             var result = target.ImportedThrough is { } through
-                ? await import.ImportIncrementalAsync(propertyId, through - OctorateBookingRuns.Overlap, cancellationToken)
-                : await import.ImportAllAsync(propertyId, cancellationToken);
+                ? await import.ImportIncrementalAsync(target.PropertyId, through - OctorateBookingRuns.Overlap, cancellationToken)
+                : await import.ImportAllAsync(target.PropertyId, cancellationToken);
             if (!result.IsComplete)
                 throw new InvalidOperationException("Octorate initial booking import is incomplete.");
         }

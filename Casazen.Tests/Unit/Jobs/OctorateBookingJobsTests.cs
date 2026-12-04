@@ -53,6 +53,28 @@ public class OctorateBookingJobsTests
     }
 
     [Fact]
+    public async Task LinkedProperty_QueuesItsDirectBookingsAndImports_OnlyForTheLinkedPropertyOfTheConnectedOrg()
+    {
+        var h = new Octorate.BookingImportHarness();
+        h.Serve(Res("7001"));
+        await using var db = h.NewDb();
+        var mapping = await db.OctorateListingMappings.SingleAsync();
+        var push = new Mock<IBookingOctorateSyncService>(MockBehavior.Strict);
+        push.Setup(p => p.QueueDirectBookingsAsync(mapping.OrgId, mapping.PropertyId!.Value, It.IsAny<CancellationToken>())).ReturnsAsync(2);
+        var job = Import(h, db, push.Object);
+
+        await job.ExecuteLinkedPropertyAsync(Guid.NewGuid(), mapping.PropertyId!.Value, CancellationToken.None);
+        await job.ExecuteLinkedPropertyAsync(mapping.OrgId, Guid.NewGuid(), CancellationToken.None);
+        push.VerifyNoOtherCalls();
+        h.Client.VerifyNoOtherCalls();
+
+        await job.ExecuteLinkedPropertyAsync(mapping.OrgId, mapping.PropertyId.Value, CancellationToken.None);
+        push.Verify(p => p.QueueDirectBookingsAsync(mapping.OrgId, mapping.PropertyId.Value, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(1, await db.Bookings.CountAsync());
+        Assert.NotNull(await h.ReadCheckpointAsync());
+    }
+
+    [Fact]
     public async Task TheFirstRunReadsTheWholeHistory_TheNextOnesStartTwoDaysBeforeTheLastCompleteRead()
     {
         var h = new Octorate.BookingImportHarness();
@@ -247,8 +269,14 @@ public class OctorateBookingJobsTests
     private static OctorateBookingSyncJob Sync(Octorate.BookingImportHarness h, AppDbContext db) =>
         new(db, h.Service(db), h.Scope(), StagingHost(), NullLogger<OctorateBookingSyncJob>.Instance);
 
-    private static OctorateBookingImportJob Import(Octorate.BookingImportHarness h, AppDbContext db) =>
-        new(db, h.Service(db), h.Scope(), StagingHost(), NullLogger<OctorateBookingImportJob>.Instance);
+    private static OctorateBookingImportJob Import(Octorate.BookingImportHarness h, AppDbContext db, IBookingOctorateSyncService? push = null) =>
+        new(
+            db,
+            h.Service(db),
+            push ?? new Mock<IBookingOctorateSyncService>(MockBehavior.Strict).Object,
+            h.Scope(),
+            StagingHost(),
+            NullLogger<OctorateBookingImportJob>.Instance);
 
     private static IHostEnvironment StagingHost()
     {
