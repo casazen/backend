@@ -214,6 +214,21 @@ public class EncryptedColumnsTests
             () => NewConverter(provider).ConvertFromProvider(otaPayload));
     }
 
+    [Fact]
+    public void All_EveryEncryptedEntity_HasTheSingleGuidKeyTheStartupStepFindsItsRowsBy()
+    {
+        using var db = NewContext(new EphemeralDataProtectionProvider());
+
+        Assert.All(
+            EncryptedColumns.All.Select(c => c.EntityType).Distinct(),
+            type =>
+            {
+                var key = db.Model.FindEntityType(type)?.FindPrimaryKey()?.Properties;
+                Assert.NotNull(key);
+                Assert.Equal(typeof(Guid), Assert.Single(key).ClrType);
+            });
+    }
+
     private static EncryptedStringConverter NewConverter(IDataProtectionProvider provider) =>
         new(provider, EncryptedColumns.GuestDocumentPurpose, EncryptedColumns.IsLegacyPlaintext);
 

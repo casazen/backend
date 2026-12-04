@@ -140,6 +140,28 @@ public class FieldEncryptionPostgresTests
     }
 
     [PostgresFact]
+    public async Task EncryptLegacyPlaintext_SocialConnectionKeyedByItsOrganization_IsEncryptedByTheStartupStep()
+    {
+        const string profileKey = "AYR-PROFILE-KEY-123";
+        await using var database = PostgresTestDatabase.CreateMigrated("enc");
+        await using var dataProtection = BuildDataProtection(database);
+        var orgId = Guid.NewGuid();
+        await using var stored = database.CreateContext();
+        await stored.Database.ExecuteSqlAsync(
+            $"""INSERT INTO "MarketingSocialConnections" ("OrgId", "Provider", "ProfileKey", "AccountsJson", "CreatedAt") VALUES ({orgId}, 'ayrshare', {profileKey}, '[]'::jsonb, now())""");
+
+        await using (var db = NewContext(database, Provider(dataProtection)))
+            Assert.Equal(1, await EncryptedColumns.EncryptLegacyPlaintextAsync(db, NullLogger.Instance));
+
+        var row = await stored.Database.SqlQuery<string>(
+            $"""SELECT row_to_json(t)::text AS "Value" FROM "MarketingSocialConnections" AS t WHERE t."OrgId" = {orgId}""").SingleAsync();
+        Assert.DoesNotContain(profileKey, row);
+        await using var reader = NewContext(database, Provider(dataProtection));
+        var connection = await reader.MarketingSocialConnections.IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.OrgId == orgId);
+        Assert.Equal(profileKey, connection.ProfileKey);
+    }
+
+    [PostgresFact]
     public async Task EncryptLegacyPlaintext_ContextWithoutDataProtection_StopsTheStartup()
     {
         await using var database = PostgresTestDatabase.CreateMigrated("enc");
