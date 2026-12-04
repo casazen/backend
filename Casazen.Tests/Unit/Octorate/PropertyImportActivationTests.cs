@@ -415,10 +415,9 @@ public sealed class PropertyImportActivationTests
 
     [Theory]
     [InlineData("FREE", 2, 1, 0, "FREE", "FreeTier")]
-    [InlineData(" basic ", 0, 1, 2, "BASIC", "ZeroRoomLimit")]
     [InlineData("PRO", 2, -1, null, "PRO", "Expired")]
     [InlineData(null, 2, 1, 2, null, "UnconfirmedTier")]
-    [InlineData("unlisted", 0, 1, null, "other", "ZeroRoomLimit")]
+    [InlineData(" free ", 0, 1, null, "FREE", "FreeTier")]
     public async Task ProvisionedPropertyWithBlockedLicense_InspectsInventoryAndNeverCreatesOrMapsRooms(
         string? tier, int roomsLimit, int expiryOffset, int? inventory, string? normalizedTier, string block)
     {
@@ -471,6 +470,59 @@ public sealed class PropertyImportActivationTests
         Assert.Null(await db.OctoratePreparations.Select(r => r.ProductCreationRequestedAt).SingleAsync(ct));
         api.Verify(c => c.GetRoomsAsync("201", ct), Times.Once);
         api.Verify(c => c.CreateRoomAsync(It.IsAny<string>(), It.IsAny<OctorateRoomCreate>(), ct), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProvisionedPropertyWithZeroRoomLimit_CreatesTheMissingRoomAndMapsIt(bool roomAlreadyCreated)
+    {
+        await using var db = Database();
+        var property = AddProperty(db, Guid.NewGuid());
+        property.IsActive = property.PublishedOnSite = true;
+        var row = new OctoratePreparation
+        {
+            BatchId = Guid.NewGuid(),
+            OrgId = property.OrgId,
+            PropertyId = property.Id,
+            Environment = OctorateEnvironment.Test,
+            Status = OctoratePreparationStatus.WaitingForLicense,
+            ErrorCode = "octorate_preparation_license_inactive",
+            AccommodationId = "20318",
+            EncryptedRefreshToken = "creation-test",
+            ProductCreationRequestedAt = roomAlreadyCreated ? DateTime.UtcNow.AddHours(-2) : null,
+        };
+        db.Add(row);
+        await db.SaveChangesAsync();
+        var ct = CancellationToken.None;
+        var api = new Mock<IOctorateApiClient>(MockBehavior.Strict);
+        var scope = new OctorateOrgScope(NullTenantContext.Instance);
+        var service = PreparationService(db, api, scope);
+        api.Setup(c => c.GetPlatformConfigurationAsync(ct)).ReturnsAsync(new OctorateConfiguration("SANDBOX", null, null, null));
+        api.Setup(c => c.GetPropertyAsync("20318", ct)).ReturnsAsync(new OctorateProperty { Id = "20318" });
+        api.Setup(c => c.GetAccommodationLicenseAsync("20318", ct))
+            .ReturnsAsync(new OctorateLicense("ENTERPRISE", new Dictionary<string, bool>(), 0, null));
+        var inventory = new List<OctorateRoom>();
+        if (roomAlreadyCreated)
+            inventory.Add(new OctorateRoom { Id = "970168", Name = "Another name" });
+        api.Setup(c => c.GetRoomsAsync("20318", ct)).ReturnsAsync(() => [.. inventory]);
+        api.Setup(c => c.CreateRoomAsync("20318", It.Is<OctorateRoomCreate>(room => !room.ListOnOctorateSalesPages), ct)).ReturnsAsync(() =>
+        {
+            Assert.Equal((property.OrgId, "20318"), (scope.OrgId, scope.PreparationAccommodationId));
+            inventory.Add(new OctorateRoom { Id = "970169", Name = property.Name });
+            return "970169";
+        });
+
+        await service.RunAsync(row.BatchId, "staff-test", ct);
+
+        db.ChangeTracker.Clear();
+        var staff = Assert.Single((await service.ViewAsync(row.BatchId, ct)).Rows);
+        Assert.Equal(("Ready", null, null, 0, 1), (staff.Status, staff.ErrorCode, staff.LicenseBlockReason, staff.VerifiedRoomsLimit, staff.InventoryRoomCount));
+        var mapping = Assert.Single(await db.OctorateListingMappings.ToListAsync(ct));
+        Assert.Equal((property.Id, "20318", roomAlreadyCreated ? "970168" : "970169", OctorateMappingStatus.Confirmed),
+            (mapping.PropertyId, mapping.OctorateAccommodationId, mapping.OctorateProductId, mapping.Status));
+        Assert.True(Assert.Single(await db.OctorateConnections.ToListAsync(ct)).UsesMasterAccount);
+        api.Verify(c => c.CreateRoomAsync(It.IsAny<string>(), It.IsAny<OctorateRoomCreate>(), ct), roomAlreadyCreated ? Times.Never() : Times.Once());
     }
 
     [Theory]

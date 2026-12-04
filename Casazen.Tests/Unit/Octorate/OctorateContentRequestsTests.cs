@@ -111,6 +111,22 @@ public class OctorateContentRequestsTests
         Assert.Null(hidden["derivedRule"]);
     }
 
+    [Fact]
+    public void RoomCreateBody_CasaZenSoldUnitKeepsCalendarAndManualReservationsOffOctorateSalesPages()
+    {
+        var room = new OctorateRoomCreate
+        {
+            Name = "Apartment",
+            RateNames = new Dictionary<string, string> { ["IT"] = "Apartment" },
+            Adults = 2,
+            ListOnOctorateSalesPages = false,
+        };
+        var body = JsonNode.Parse(OctorateContentRequests.RoomCreateBody("101", room))!;
+
+        Assert.Equal((true, true, false, false), (body["calendar"]!.GetValue<bool>(), body["manualReservations"]!.GetValue<bool>(),
+            body["website"]!.GetValue<bool>(), body["bookingEngine"]!.GetValue<bool>()));
+    }
+
     [Theory]
     [InlineData("""[{"data":{"id":101}}]""")]
     [InlineData("""{"data":[{"id":"101"}]}""")]

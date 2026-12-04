@@ -113,7 +113,7 @@ public sealed class PropertyActivationServices(AppDbContext db, IOnboardingAssis
             row.Status is { } status ? OctoratePreparationService.HostReason(status, row.ErrorCode, row.LastFailedOperation) : null, row.LastCheckedAt,
             row.AccommodationVerifiedAt, row.VerifiedLicenseTier, row.VerifiedRoomsLimit, row.VerifiedLicenseExpiry, row.InventoryRoomCount,
             OctoratePreparationService.ObservedLicenseBlock(row.ErrorCode, row.AccommodationVerifiedAt, row.VerifiedLicenseTier,
-                row.VerifiedRoomsLimit, row.VerifiedLicenseExpiry))).ToList();
+                row.VerifiedLicenseExpiry))).ToList();
     }
 
     internal async Task RequireLinkedAsync(Guid orgId, Guid[] properties, CancellationToken ct)

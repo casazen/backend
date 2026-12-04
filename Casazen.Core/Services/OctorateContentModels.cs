@@ -81,6 +81,9 @@ public sealed record OctorateRoomCreate
     public int Bathrooms { get; init; }
 
     public int? AreaSqm { get; init; }
+
+    // Octorate's generated website and booking engine are a sales channel of their own, outside CasaZen.
+    public bool ListOnOctorateSalesPages { get; init; } = true;
 }
 
 public sealed record OctorateDescriptions

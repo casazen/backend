@@ -173,7 +173,7 @@ public sealed partial class OctoratePreparationService(
                 HostReason(row.Status, row.ErrorCode, row.LastFailedOperation), row.LastCheckedAt, row.UpdatedAt,
                 row.AccommodationVerifiedAt, row.VerifiedLicenseTier, row.VerifiedRoomsLimit, row.VerifiedLicenseExpiry,
                 row.InventoryRoomCount, ObservedLicenseBlock(row.ErrorCode, row.AccommodationVerifiedAt, row.VerifiedLicenseTier,
-                    row.VerifiedRoomsLimit, row.VerifiedLicenseExpiry)))
+                    row.VerifiedLicenseExpiry)))
             .ToListAsync(ct);
     }
 
@@ -223,7 +223,7 @@ public sealed partial class OctoratePreparationService(
                 r.Status.ToString(), r.AccommodationId, r.SupplierReference, r.ErrorCode, r.UpdatedAt,
                 r.LastCheckedAt, r.LastFailedOperation, r.LastUpstreamStatusCode, detail?.CanAuthorize == true,
                 r.AccommodationVerifiedAt, r.VerifiedLicenseTier, r.VerifiedRoomsLimit, r.VerifiedLicenseExpiry, r.InventoryRoomCount,
-                ObservedLicenseBlock(r.ErrorCode, r.AccommodationVerifiedAt, r.VerifiedLicenseTier, r.VerifiedRoomsLimit, r.VerifiedLicenseExpiry),
+                ObservedLicenseBlock(r.ErrorCode, r.AccommodationVerifiedAt, r.VerifiedLicenseTier, r.VerifiedLicenseExpiry),
                 r.LicenseApiPermission);
         }).ToArray();
     }
@@ -479,7 +479,7 @@ public sealed partial class OctoratePreparationService(
             row.VerifiedLicenseExpiry = license.ExpireDay;
             logger?.LogInformation("Octorate preparation {PreparationId} license: {Tier}, room limit {RoomsLimit}, expiry {ExpireDay}",
                 row.Id, row.VerifiedLicenseTier ?? "missing", license.RoomsLimit, license.ExpireDay);
-            var block = LicenseBlock(row.VerifiedLicenseTier, license.RoomsLimit, license.ExpireDay, DateOnly.FromDateTime(row.AccommodationVerifiedAt.Value));
+            var block = LicenseBlock(row.VerifiedLicenseTier, license.ExpireDay, DateOnly.FromDateTime(row.AccommodationVerifiedAt.Value));
             if (block is not null)
             {
                 row.Status = OctoratePreparationStatus.WaitingForLicense;
@@ -502,6 +502,7 @@ public sealed partial class OctoratePreparationService(
                     Bedrooms = property.Bedrooms,
                     Beds = property.Beds ?? property.MaxGuests,
                     Bathrooms = property.Bathrooms,
+                    ListOnOctorateSalesPages = false,
                 };
                 await CheckAsync(row, OctoratePreparationOperation.CreateRoom, () => client.CreateRoomAsync(acc, room, ct));
                 rooms = await ReadInventoryAsync(row, acc, ct);
@@ -585,18 +586,18 @@ public sealed partial class OctoratePreparationService(
     private static string PreserveLicenseBlock(OctoratePreparation row, string failure) =>
         row.ErrorCode is LicenseInactive or LicenseUnconfirmed ? row.ErrorCode : failure;
 
-    internal static string? ObservedLicenseBlock(string? error, DateTime? verifiedAt, string? tier, int? limit, DateOnly? expiry) =>
+    internal static string? ObservedLicenseBlock(string? error, DateTime? verifiedAt, string? tier, DateOnly? expiry) =>
         error is LicenseInactive or LicenseUnconfirmed && verifiedAt.HasValue
-            ? LicenseBlock(tier, limit, expiry, DateOnly.FromDateTime(verifiedAt.Value)) : null;
+            ? LicenseBlock(tier, expiry, DateOnly.FromDateTime(verifiedAt.Value)) : null;
 
-    private static string? LicenseBlock(string? tier, int? limit, DateOnly? expiry, DateOnly checkDay)
+    // roomsLimit is not a gate: on 2026-12-04 an ENTERPRISE accommodation reporting roomsLimit 0 accepted
+    // POST /rest/v3/roomrates and listed the new room (Octorate request d088001e-fcd2-45d6-acfe-73e281cb0538).
+    private static string? LicenseBlock(string? tier, DateOnly? expiry, DateOnly checkDay)
     {
         if (tier is null)
             return "UnconfirmedTier";
         if (tier == "FREE")
             return "FreeTier";
-        if (limit is <= 0)
-            return "ZeroRoomLimit";
         return expiry < checkDay ? "Expired" : null;
     }
 
