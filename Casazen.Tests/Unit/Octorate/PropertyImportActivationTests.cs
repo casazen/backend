@@ -192,6 +192,77 @@ public sealed class PropertyImportActivationTests
     }
 
     [Fact]
+    public async Task PreparedHouse_IsReadyOnceStructureRoomCalendarAndBookingsAreInSync_WhateverTheMessagesSay()
+    {
+        await using var db = Database();
+        var orgId = Guid.NewGuid();
+        var property = AddProperty(db, orgId);
+        var unlinked = AddProperty(db, orgId);
+        var connection = new OctorateConnection
+        {
+            OrgId = orgId,
+            Environment = OctorateEnvironment.Test,
+            UsesMasterAccount = true,
+            Status = OctorateConnectionStatus.Connected,
+        };
+        var preparation = new OctoratePreparation
+        {
+            OrgId = orgId,
+            PropertyId = property.Id,
+            Environment = OctorateEnvironment.Test,
+            Status = OctoratePreparationStatus.Ready,
+            AccommodationId = "20318",
+        };
+        var mapping = new OctorateListingMapping
+        {
+            OrgId = orgId,
+            ConnectionId = connection.Id,
+            PropertyId = property.Id,
+            OctorateAccommodationId = "20318",
+            OctorateProductId = "970168",
+            Status = OctorateMappingStatus.Confirmed,
+        };
+        db.AddRange(connection, preparation, mapping, new OtaMessageSyncState
+        {
+            OrgId = orgId,
+            PropertyId = property.Id,
+            ConnectionId = connection.Id,
+            OctorateAccommodationId = "20318",
+            LastError = OtaMessageSyncErrorCodes.ChatNotLicensed,
+        });
+        await db.SaveChangesAsync();
+        var host = new Mock<IHostEnvironment>();
+        host.SetupGet(h => h.EnvironmentName).Returns("Staging");
+        var service = new PropertyActivationServices(db, Mock.Of<IOnboardingAssistService>(), host.Object,
+            new OctorateMasterBoundary(db, Options.Create(new OctorateOptions()), host.Object));
+        var scope = new HostScope(orgId);
+        var ct = CancellationToken.None;
+
+        var syncing = (await service.GetAsync(scope, property.Id, ct)).Sync!;
+        Assert.False(syncing.Ready);
+        Assert.Equal([("structure", "done"), ("room", "done"), ("calendar", "pending"), ("bookings", "pending")],
+            syncing.Steps.Select(step => (step.Key, step.State)));
+        Assert.Equal("chatNotLicensed", syncing.Messages);
+        Assert.Null((await service.GetAsync(scope, unlinked.Id, ct)).Sync);
+
+        db.CalendarChangeProcesses.Add(new CalendarChangeProcess
+        {
+            Id = OctorateLinkActivation.PublicationIdOf(preparation.Id),
+            OrgId = orgId,
+            State = CalendarChangeState.Sent,
+        });
+        mapping.BookingsImportedThrough = new DateTime(2026, 12, 4, 16, 30, 0, DateTimeKind.Utc);
+        await db.SaveChangesAsync();
+
+        var synced = (await service.GetAsync(scope, property.Id, ct)).Sync!;
+        Assert.True(synced.Ready);
+        Assert.Equal("chatNotLicensed", synced.Messages);
+        var rows = await service.ConnectionsAsync(scope, ct);
+        Assert.True(Assert.Single(rows, row => row.PropertyId == property.Id).Synced);
+        Assert.False(Assert.Single(rows, row => row.PropertyId == unlinked.Id).Synced);
+    }
+
+    [Fact]
     public async Task PortalSelectionRequiresThePropertyAndRoomOnItsCurrentConnection()
     {
         await using var db = Database();
