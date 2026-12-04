@@ -34,6 +34,8 @@ public sealed class OctorateLinkActivationTests
         api.Setup(c => c.GetRoomsAsync("20318", Ct)).ReturnsAsync(() =>
             [new OctorateRoom { Id = "970168", InCalendar = open, InManualReservations = open }]);
         api.Setup(c => c.OpenRoomToCalendarAsync("20318", "970168", Ct)).Callback(() => open = true).Returns(Task.CompletedTask);
+        api.Setup(c => c.GetAccommodationLicenseAsync("20318", Ct))
+            .ReturnsAsync(new OctorateLicense("ENTERPRISE", new Dictionary<string, bool> { ["chat"] = false }, 0, null));
         var recorder = new Mock<ICalendarChangeRecorder>(MockBehavior.Strict);
         IReadOnlyCollection<CalendarWindow>? published = null;
         recorder.Setup(r => r.RecordAsync(CalendarChangeKind.Publication, It.IsAny<IReadOnlyCollection<CalendarWindow>>(), null,
@@ -89,6 +91,7 @@ public sealed class OctorateLinkActivationTests
         var api = new Mock<IOctorateApiClient>(MockBehavior.Strict);
         api.Setup(c => c.GetRoomsAsync("20318", Ct)).ReturnsAsync([new OctorateRoom { Id = "970168", InCalendar = false }]);
         api.Setup(c => c.OpenRoomToCalendarAsync("20318", "970168", Ct)).ThrowsAsync(OctorateAuthException.Refused(403));
+        api.Setup(c => c.GetAccommodationLicenseAsync("20318", Ct)).ThrowsAsync(OctorateAuthException.Refused(403));
         var recorder = new Mock<ICalendarChangeRecorder>();
         recorder.Setup(r => r.RecordAsync(CalendarChangeKind.Publication, It.IsAny<IReadOnlyCollection<CalendarWindow>>(), null,
                 It.IsAny<string?>(), Ct, It.IsAny<Guid?>(), null))

@@ -58,11 +58,27 @@ public sealed class OctorateLinkActivation(
 
         tenant.EnterOrg(link.OrgId);
         var room = await OpenRoomAsync(link, ct);
+        var chat = await ChatModuleAsync(link, ct);
         var publication = await PublishCalendarAsync(preparationId, link, ct);
         jobs?.Enqueue<OctorateBookingImportJob>(job => job.ExecutePropertyAsync(link.OrgId, link.PropertyId, CancellationToken.None));
         logger.LogInformation(
-            "Octorate preparation {PreparationId} activated: room {RoomOutcome}, calendar process {ProcessId}, booking import queued",
-            preparationId, room, publication);
+            "Octorate preparation {PreparationId} activated: room {RoomOutcome}, chat module {ChatModule}, calendar process {ProcessId}, booking import queued",
+            preparationId, room, chat?.ToString() ?? "not stated", publication);
+    }
+
+    // Octorate refuses every chat call of a license without the chat module: the flag tells that refusal from a broken message sync.
+    private async Task<bool?> ChatModuleAsync(Link link, CancellationToken ct)
+    {
+        using var _ = scope.Use(link.OrgId);
+        try
+        {
+            var license = await client.GetAccommodationLicenseAsync(link.AccommodationId, ct);
+            return license.Modules.TryGetValue("chat", out var on) ? on : null;
+        }
+        catch (OctorateException ex) when (ex is not (OctorateRateLimitException or OctorateServerException))
+        {
+            return null;
+        }
     }
 
     private async Task<Link?> LinkAsync(Guid preparationId, CancellationToken ct)
