@@ -13,7 +13,8 @@ namespace Casazen.Infrastructure.Octorate;
 
 public sealed record OctorateRoomCreationCheckResult(string Outcome, int? RoomsBefore = null, int? RoomsAfter = null,
     string? ObservedProductId = null, int? PostStatusCode = null, string? PostedProductId = null, string? PostErrorType = null,
-    string? PostMessage = null, DateTime? AttemptedAt = null, int? ReadStatusCode = null, string? ReadError = null, string? RequestId = null);
+    string? PostMessage = null, DateTime? AttemptedAt = null, int? ReadStatusCode = null, string? ReadError = null, string? RequestId = null,
+    string? PartnerRoomsPermission = null);
 
 public sealed class OctorateRoomCreationCheck(AppDbContext db, OctorateApiClient api, IOctorateOrgScope scope,
     IConfiguration configuration, IOptions<OctorateOptions> options, IHostEnvironment host, TimeProvider clock)
@@ -63,9 +64,11 @@ public sealed class OctorateRoomCreationCheck(AppDbContext db, OctorateApiClient
 
         using var preparation = scope.UsePreparation(target.OrgId, id);
         var reading = "ReadPlatformConfiguration";
+        string? roomsPermission;
         try
         {
             var platform = await api.GetPlatformConfigurationAsync(ct);
+            roomsPermission = platform.RoomsPermission;
             OctorateEnvironments.EnsureMatches(OctorateEnvironments.ExpectedApiEnvironment(OctorateEnvironment.Test, options.Value.AllowProductionApiInTest), platform);
             reading = "ReadAccommodation";
             var detail = await api.GetPropertyAsync(id, ct);
@@ -103,7 +106,8 @@ public sealed class OctorateRoomCreationCheck(AppDbContext db, OctorateApiClient
         if (marked != 1)
             return new("PreparationChanged", RoomsBefore: 0);
 
-        var result = new OctorateRoomCreationCheckResult("InventoryAfterPostUnknown", RoomsBefore: 0, AttemptedAt: attemptedAt);
+        var result = new OctorateRoomCreationCheckResult("InventoryAfterPostUnknown", RoomsBefore: 0, AttemptedAt: attemptedAt,
+            PartnerRoomsPermission: roomsPermission);
         try
         {
             var post = await api.CreateUnpublishedRoomForVerificationAsync(id, room, ct);

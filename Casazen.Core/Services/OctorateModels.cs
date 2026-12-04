@@ -16,6 +16,7 @@ namespace Casazen.Core.Services;
 public sealed record OctorateConfiguration(string? Environment, int? QuotaLimit, int? QuotaStatus, string? Category)
 {
     public string? LicensePermission { get; init; }
+    public string? RoomsPermission { get; init; }
 }
 
 public sealed record OctorateProperty

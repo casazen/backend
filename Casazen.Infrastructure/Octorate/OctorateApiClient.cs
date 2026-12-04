@@ -106,15 +106,21 @@ public sealed partial class OctorateApiClient(
             throw new OctorateServerException(null);
 
         root.TryGetProperty("permissions", out var permissions);
-        var permission = OctorateHttp.StringOf(permissions, "license")?.Trim().ToUpperInvariant();
         return new OctorateConfiguration(
             OctorateHttp.StringOf(root, "environment"),
             IntOf(root, "quotaLimit"),
             IntOf(root, "quotaStatus"),
             OctorateHttp.StringOf(root, "category"))
         {
-            LicensePermission = permission is "NONE" or "READONLY" or "READWRITE" ? permission : null,
+            LicensePermission = Permission("license"),
+            RoomsPermission = Permission("rooms"),
         };
+
+        string? Permission(string name)
+        {
+            var value = OctorateHttp.StringOf(permissions, name)?.Trim().ToUpperInvariant();
+            return value is "NONE" or "READONLY" or "READWRITE" ? value : null;
+        }
     }
 
     public async Task<OctorateProperty[]> GetPropertiesAsync(CancellationToken ct)

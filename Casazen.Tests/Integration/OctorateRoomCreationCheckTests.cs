@@ -47,7 +47,7 @@ public sealed class OctorateRoomCreationCheckFactory : CasazenWebApplicationFact
             if (uri.AbsolutePath.EndsWith("/api/configuration", StringComparison.Ordinal))
             {
                 Assert.Equal("partner", request.Headers.Authorization?.Parameter);
-                return Json(new { environment = "SANDBOX" });
+                return Json(new { environment = "SANDBOX", permissions = new { rooms = "READWRITE", license = "NONE" } });
             }
             var id = uri.Segments[^1];
             Assert.Equal($"grant-{id}", request.Headers.Authorization?.Parameter);
@@ -119,6 +119,7 @@ public sealed class OctorateRoomCreationCheckTests(OctorateRoomCreationCheckFact
 
         Assert.Equal("NotEnabledForPreparation", (await Run(Guid.NewGuid())).Outcome);
         var result = await Run(preparationId);
+        Assert.Equal("READWRITE", result.PartnerRoomsPermission);
         Assert.Equal((outcome, 0, count, status, observedId), (result.Outcome, result.RoomsBefore, result.RoomsAfter, result.PostStatusCode, result.ObservedProductId));
         var duplicate = await Run(preparationId);
         Assert.Equal("AlreadyAttempted", duplicate.Outcome);
