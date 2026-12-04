@@ -366,6 +366,7 @@ public class AppDbContext(
     public DbSet<FiscalDocument> FiscalDocuments { get; set; } = null!;
     public DbSet<FiscalDocumentLine> FiscalDocumentLines { get; set; } = null!;
     public DbSet<FiscalNumberSequence> FiscalNumberSequences { get; set; } = null!;
+    public DbSet<SdiSubmissionAttempt> SdiSubmissionAttempts { get; set; } = null!;
 
     public DbSet<AccountantPackageSettings> AccountantPackageSettings { get; set; } = null!;
 
@@ -889,6 +890,7 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new FiscalDocumentConfiguration());
         modelBuilder.ApplyConfiguration(new FiscalDocumentLineConfiguration());
         modelBuilder.ApplyConfiguration(new FiscalNumberSequenceConfiguration());
+        modelBuilder.ApplyConfiguration(new SdiSubmissionAttemptConfiguration());
 
         modelBuilder.ApplyConfiguration(new AccountantPackageSettingsConfiguration());
 

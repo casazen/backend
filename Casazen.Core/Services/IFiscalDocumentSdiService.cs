@@ -67,6 +67,12 @@ public interface IFiscalDocumentSdiService
     /// (an org-wide scope sees them all).
     /// </summary>
     Task<IReadOnlyList<SdiIssuerRegistration>> IssuerRegistrationsAsync(HostScope scope, CancellationToken ct = default);
+
+    /// <summary>
+    /// Whether CasaZen sends the documents of the organization to the SDI: a provider is configured, the submission is on and, while <c>Features:SdiChannelChoice</c> is on,
+    /// the organization chose CasaZen's channel (<c>Org.SdiChannel</c>); with that flag off every organization is sent for, as before.
+    /// </summary>
+    Task<bool> ChannelIsOpenAsync(Guid orgId, CancellationToken ct = default);
 }
 
 public enum SdiSubmitOutcome
@@ -78,6 +84,9 @@ public enum SdiSubmitOutcome
     Refused = 3,
 
     AlreadySubmitted = 4,
+
+    /// <summary>The organization sends with its own service (<c>Org.SdiChannel</c>): nothing was sent or changed; it uploads the XML and declares it.</summary>
+    OwnChannel = 5,
 }
 
 /// <summary>The answer of a submission: what happened, the state the document is in now and the code of a refusal.</summary>
@@ -196,6 +205,9 @@ public static class FiscalDocumentSdiErrors
 
     public const string ReplacementHoldsNumber = "document_replacement_holds_number";
 
+    /// <summary>422: the channel asked is neither <c>CasaZen</c> nor <c>Own</c>.</summary>
+    public const string ChannelInvalid = "sdi_channel_invalid";
+
     public static string MessageKeyOf(string code) => code switch
     {
         NotElectronic => "SdiNotElectronic",
@@ -207,6 +219,7 @@ public static class FiscalDocumentSdiErrors
         ReplacementInvalid => "FiscalDocumentReplacementInvalid",
         UseCorrection => "FiscalDocumentRejectedUseCorrection",
         ReplacementHoldsNumber => "FiscalDocumentReplacementHoldsNumber",
+        ChannelInvalid => "SdiChannelInvalid",
         _ => throw new ArgumentOutOfRangeException(nameof(code), code, "Not a code of the SDI states of the documents."),
     };
 }

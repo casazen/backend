@@ -150,6 +150,9 @@ public static class FiscalDocumentExtensions
         services.AddScoped<IEventHandler<DomainEvent>, FiscalDocumentRejectionHandler>();
         services.AddScoped<IBillingSetupContributor, SdiIssuerRegistrationContributor>();
 
+        // The channel each organization chose for its electronic invoices (CasaZen's, in the subscription, or its own) and the count of the files sent for it, behind Features:SdiChannelChoice.
+        services.AddScoped<ISdiChannelService, SdiChannelService>();
+
         services.AddScoped<IOwnerIssuedDocumentsExport, OwnerIssuedDocumentsExport>();
 
         // The self-billed invoices (TD17) of the commissions of the foreign portals (E17/F01/US03/T01), behind Features:FiscalDocumentIssuance, with the section SelfBilling (the legal

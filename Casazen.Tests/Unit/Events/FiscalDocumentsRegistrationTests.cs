@@ -120,6 +120,7 @@ public class FiscalDocumentsRegistrationTests
             (typeof(IFiscalDocumentCorrectionService), typeof(FiscalDocumentCorrectionService), ServiceLifetime.Scoped),
             (typeof(IEventHandler<DomainEvent>), typeof(FiscalDocumentRejectionHandler), ServiceLifetime.Scoped),
             (typeof(IBillingSetupContributor), typeof(SdiIssuerRegistrationContributor), ServiceLifetime.Scoped),
+            (typeof(ISdiChannelService), typeof(SdiChannelService), ServiceLifetime.Scoped),
 
             (typeof(IOwnerIssuedDocumentsExport), typeof(OwnerIssuedDocumentsExport), ServiceLifetime.Scoped),
 

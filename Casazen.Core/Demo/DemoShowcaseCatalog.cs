@@ -230,6 +230,13 @@ public static class DemoShowcaseCatalog
         public const string SdiRejectedInvoice = "sdi-rejected-invoice";
 
         /// <summary>
+        /// The channel to the SDI each organization chooses (decision of 2026-12-04): an agency that sends with CasaZen's channel, whose files of the month the staff counts, and a private host that
+        /// uses its own service, for whom CasaZen sends and counts nothing. A template only: the submission to the SDI and the choice are off (<c>Features:SdiSubmission</c>,
+        /// <c>Features:SdiChannelChoice</c>) and the demo has no channel.
+        /// </summary>
+        public const string SdiChannelChoice = "sdi-channel-choice";
+
+        /// <summary>
         /// The self-billed invoice (TD17, E17/F01/US03, NF-116) of the commissions a foreign portal charged an Italian owner company that holds the account: two Booking.com
         /// stays of the month, one line for the property, the VAT of 22% integrated on top of the sum (the rate of <c>SelfBilling:VatRatePercent</c>). A template only: the
         /// showcase has no owner ledger to draw the commissions from, so nothing is written at reset.
@@ -437,6 +444,7 @@ public static class DemoShowcaseCatalog
         Scenario.SwissFiscalDocument,
         Scenario.OwnerIssuerDocuments,
         Scenario.SdiRejectedInvoice,
+        Scenario.SdiChannelChoice,
         Scenario.SelfBilling,
         Scenario.SelfBillingCorrection,
         Scenario.SelfBillingClosedNotDue,
@@ -551,6 +559,12 @@ public static class DemoShowcaseCatalog
     public static IReadOnlyList<DemoSdiRejectedInvoiceTemplate> SdiRejectedInvoiceExamples { get; } =
     [
         new("fattura-scartata", "2026/1", "TEST Immobiliare Lago Srl", 312.00m, "00417", Scenario.SdiRejectedInvoice),
+    ];
+
+    public static IReadOnlyList<DemoSdiChannelTemplate> SdiChannelExamples { get; } =
+    [
+        new("agenzia-canale-casazen", "TEST Agenzia Lago", SdiChannel.CasaZen, 12, 11, Scenario.SdiChannelChoice),
+        new("host-servizio-proprio", "TEST Host Privato", SdiChannel.Own, 0, 0, Scenario.SdiChannelChoice),
     ];
 
     public static IReadOnlyList<DemoSelfBillingTemplate> SelfBillingExamples { get; } =
@@ -2385,6 +2399,14 @@ public sealed record DemoSdiRejectedInvoiceTemplate(
     string RecipientName,
     decimal Total,
     string ErrorCode,
+    string Scenario);
+
+public sealed record DemoSdiChannelTemplate(
+    string Key,
+    string OrgName,
+    SdiChannel Channel,
+    int Attempts,
+    int Accepted,
     string Scenario);
 
 public sealed record DemoSelfBillingTemplate(

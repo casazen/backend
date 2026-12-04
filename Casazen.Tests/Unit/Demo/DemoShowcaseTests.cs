@@ -166,6 +166,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.SwissFiscalDocumentExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OwnerIssuerDocumentExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SdiRejectedInvoiceExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.SdiChannelExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingCorrectionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingClosedExamples.Select(example => example.Scenario))
@@ -1294,6 +1295,19 @@ public class DemoShowcaseTests
         Assert.True(example.Total > 0m);
         Assert.Equal(example.ErrorCode, Casazen.Core.Services.SdiRejectionReasons.Normalize(example.ErrorCode));
         Assert.NotEqual(Casazen.Core.Services.SdiRejectionReasons.GenericKey, Casazen.Core.Services.SdiRejectionReasons.KeyOf(example.ErrorCode));
+    }
+
+    [Fact]
+    public void SdiChannelChoice_OneTestOrgSendsWithCasazen_AndOneWithItsOwnService_ForWhichNothingIsCounted()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.SdiChannelChoice, DemoShowcaseCatalog.Scenarios);
+        var examples = DemoShowcaseCatalog.SdiChannelExamples;
+
+        Assert.Equal([SdiChannel.CasaZen, SdiChannel.Own], examples.Select(example => example.Channel).ToArray());
+        Assert.All(examples, example => Assert.StartsWith("TEST", example.OrgName, StringComparison.Ordinal));
+        Assert.All(examples, example => Assert.InRange(example.Accepted, 0, example.Attempts));
+        Assert.True(examples.Single(example => example.Channel == SdiChannel.CasaZen).Attempts > 0);
+        Assert.Equal(0, examples.Single(example => example.Channel == SdiChannel.Own).Attempts);
     }
 
     /// <summary>

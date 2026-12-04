@@ -1,5 +1,7 @@
+using System.Text.Json.Serialization;
 using Casazen.Core.Documents;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 
 namespace Casazen.Web.DTOs.Fiscal;
@@ -77,3 +79,31 @@ public sealed record SdiIssuerRegistrationDto(Guid IssuerProfileId, Guid? Proper
 /// <param name="ProviderConfigured">A channel to the SDI is connected.</param>
 /// <param name="Issuers">Each issuer with a VAT number and its state.</param>
 public sealed record SdiIssuersDto(bool ProviderConfigured, IReadOnlyList<SdiIssuerRegistrationDto> Issuers);
+
+/// <summary>The channel of the organization's electronic invoices to the SDI (<c>GET/PUT api/fiscal/sdi/channel</c>).</summary>
+/// <param name="Channel"><c>CasaZen</c> or <c>Own</c>.</param>
+/// <param name="ChangedAt">When it was last chosen; absent while it was never chosen.</param>
+/// <param name="ProviderConfigured">CasaZen's channel is connected in this environment.</param>
+public sealed record SdiChannelDto(
+    string Channel,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? ChangedAt,
+    bool ProviderConfigured)
+{
+    public static SdiChannelDto From(SdiChannelSetting setting, bool providerConfigured) =>
+        new(setting.Channel.ToString(), setting.ChangedAt, providerConfigured);
+}
+
+public sealed class SaveSdiChannelRequest
+{
+    public string? Channel { get; init; }
+
+    public static bool TryParse(string? text, out SdiChannel channel)
+    {
+        var name = text?.Trim();
+        channel = default;
+        return !string.IsNullOrEmpty(name)
+               && !name.All(char.IsAsciiDigit)
+               && Enum.TryParse(name, ignoreCase: true, out channel)
+               && Enum.IsDefined(channel);
+    }
+}

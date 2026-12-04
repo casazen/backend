@@ -126,6 +126,18 @@ public class Org
     public bool TouristTaxOnlinePaymentEnabled { get; set; }
 
     /// <summary>
+    /// The channel of the organization's electronic invoices to the SDI: <see cref="Enums.SdiChannel.Own"/> by default, because CasaZen pays the
+    /// intermediary for every file it sends and the organization chooses to have it in its subscription. Read only while the feature flag
+    /// <c>SdiChannelChoice</c> is on; written only by <c>ISdiChannelService</c>.
+    /// </summary>
+    public Enums.SdiChannel SdiChannel { get; set; } = Enums.SdiChannel.Own;
+
+    public DateTime? SdiChannelChangedAt { get; set; }
+
+    [MaxLength(255)]
+    public string? SdiChannelChangedByUserId { get; set; }
+
+    /// <summary>
     /// Whether the lock code is held back until the tourist tax is paid (E25/F01/US01/T01, <c>RequiredBeforeAccessCode</c>): the server holds it back
     /// (<c>IAccessCodeService.ReleaseToGuestAsync</c>) while the stay owes a tax the guest can pay online and has not paid, and the guest page asks for the tax
     /// first. <b>Off by default</b>: without it the tax never holds the code back. Read only while <see cref="TouristTaxOnlinePaymentEnabled"/> is on.

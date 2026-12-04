@@ -2470,6 +2470,9 @@
   <data name="BillingPecEmailInvalid" xml:space="preserve">
     <value>Invalid PEC address.</value>
   </data>
+  <data name="SdiUsageMonthInvalid" xml:space="preserve">
+    <value>The month is not valid: give the year and the month together, the month from 1 to 12.</value>
+  </data>
   <data name="PlatformInvoiceSdiStatusUnknown" xml:space="preserve">
     <value>Unknown e-invoice status.</value>
   </data>
@@ -8071,6 +8074,9 @@ Once active, the function works on the data the channel manager already holds.</
   </data>
   <data name="SdiStateFinal" xml:space="preserve">
     <value>The SDI has already answered for this invoice: its state does not change any more.</value>
+  </data>
+  <data name="SdiChannelInvalid" xml:space="preserve">
+    <value>The channel to the SDI is not valid: choose CasaZen's or your own service.</value>
   </data>
   <data name="SdiDeclarationInvalid" xml:space="preserve">
     <value>The declaration is not valid: it needs the day it was sent (not in the future and not before the issue) and the reference, or the code of the rejection notice.</value>
