@@ -99,7 +99,8 @@ public sealed class ShowcaseBookingService(
         // SP-15c-a: a booking with a total is paid inside CasaZen when the flag is on and the supplier can be paid: the customer's card is
         // blocked for that total, and the request exists only once the block succeeded as well. Decided here, once. A booking on quote has no
         // total to block and is made as it always was.
-        var blockCents = quote.IsEstimate ? quote.TotalCents : null;
+        var guaranteeCents = quote.IsEstimate && quote.TotalCents is { } price && funds is not null ? funds.GuaranteeCentsFor(price) : 0;
+        var blockCents = quote.IsEstimate ? quote.TotalCents + guaranteeCents : null;
         var paidInside = funds is not null && blockCents is { } total && await funds.CanAuthorizeAsync(orgId, total, cancellationToken);
 
         // The slot is judged below, under the calendar lock, by the planner of the kind the customer chose: the urgent plan for an
@@ -608,6 +609,15 @@ public sealed class ShowcaseBookingService(
             if (funds is null)
                 throw new InvalidOperationException("A hold with a card block cannot become a request without the funds service.");
 
+            // The card was blocked for the supplier's price plus CasaZen's guarantee, when there was one: what is above the price is the guarantee.
+            var guarantee = payload.EstimatedAmountCents is { } price && amount > price ? amount - price : 0;
+            IReadOnlyList<ServiceRequestPriceLine> lines = guarantee > 0
+                ?
+                [
+                    new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, payload.ServiceName, amount - guarantee),
+                    new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.PlatformFee, "Garanzia CasaZen", guarantee),
+                ]
+                : [new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, payload.ServiceName, amount)];
             await funds.AddAuthorizedPaymentAsync(
                 request,
                 new AuthorizedPaymentInput(
@@ -615,7 +625,8 @@ public sealed class ShowcaseBookingService(
                     amount,
                     hold.PaymentAuthorizedAt ?? now,
                     ServiceCharges.HoldTransferGroup(hold.Id),
-                    [new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, payload.ServiceName, amount)]),
+                    lines,
+                    guarantee),
                 cancellationToken);
         }
 

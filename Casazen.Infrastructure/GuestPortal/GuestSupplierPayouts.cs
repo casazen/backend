@@ -24,7 +24,7 @@ public sealed class GuestSupplierPayouts(AppDbContext db, IConfiguration configu
         var returned = checked(order.RefundCents + chargebackCents);
         if (total <= 0 || returned < 0 || returned > total || cardFeeCents < 0)
             throw new ArgumentOutOfRangeException(nameof(order));
-        var commissionRefund = (int)Math.Round(returned * (decimal)order.CommissionCents / total, MidpointRounding.AwayFromZero);
+        var commissionRefund = GuestSupplierOrders.CommissionRefund(order, returned);
         var netCommission = order.CommissionCents - commissionRefund;
         var supplier = order.SupplierPriceCents - (returned - commissionRefund) - cardFeeCents;
         return new Shares(supplier, order.HostOrigin ? netCommission : 0, order.HostOrigin ? 0 : netCommission);
@@ -105,7 +105,9 @@ public sealed class GuestSupplierPayouts(AppDbContext db, IConfiguration configu
             refunds.Data.Where(r => r.Status == "succeeded").Sum(r => r.Amount) != order.RefundCents ||
             charge.AmountRefunded != order.RefundCents) return "refund_unreconciled";
 
-        if (!order.StripePayoutClaimedAt.HasValue && order.BankLossCents + order.RefundCents == intent.AmountReceived)
+        // A guaranteed order whose supplier's price all went back has nothing for the supplier: CasaZen keeps its guarantee and nothing is transferred.
+        if (!order.StripePayoutClaimedAt.HasValue && (order.BankLossCents + order.RefundCents == intent.AmountReceived ||
+            order.Guaranteed && order.BankLossCents + order.RefundCents >= order.SupplierPriceCents))
         {
             order.StripeCardFeeCents = (int)balance.Fee;
             order.StripeReleasedAt = now;

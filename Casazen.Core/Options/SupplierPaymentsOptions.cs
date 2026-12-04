@@ -13,8 +13,9 @@ namespace Casazen.Core.Options;
 /// the committed <c>appsettings.json</c> carries the <b>provisional</b> hypothesis of the product owner (10) and
 /// <see cref="CommissionPercent"/> is validated at startup (<see cref="SupplierPaymentsOptionsValidator"/>): a deployment
 /// without it, or with a value outside 0 to <see cref="MaxCommissionPercent"/>, does not start. Nothing computes with a literal
-/// percentage: a payment keeps the percentage it was created with (<c>ServiceRequestPayment.CommissionPercent</c>), and a
-/// supplier can have its own (<c>SupplierProfile.CommissionPercentOverride</c>, e.g. a free period).</para>
+/// percentage: a payment keeps the percentage it was created with (<c>ServiceRequestPayment.CommissionPercent</c>). Since
+/// 2026-12-04 it is CasaZen's guarantee, added on top of the supplier's price; a supplier's own percentage
+/// (<c>SupplierProfile.CommissionPercentOverride</c>) no longer changes what a payment carries.</para>
 /// <para>The VAT on the commission and DAC7 are open (<b>[CONSULENTE FISCALE]</b>, decision D4): no rate lives here.</para>
 /// </remarks>
 public sealed class SupplierPaymentsOptions
@@ -99,7 +100,12 @@ public sealed class SupplierPaymentsOptions
     /// </summary>
     public bool HeldForHosts { get; set; } = true;
 
-    public bool AddMarketplaceFeeToNewHostRequests { get; set; }
+    /// <summary>
+    /// How long after the service the money of a guaranteed payment stays with CasaZen, in hours (24): the
+    /// client can open a dispute in that time, and the supplier is paid when it ends or as soon as the client says "all fine". Env var
+    /// <c>SupplierPayments__GuaranteeWindowHours</c>, 1 to <see cref="MaxDisputeHours"/>.
+    /// </summary>
+    public int GuaranteeWindowHours { get; set; } = 24;
 
     public const int MaxDisputeHours = 30 * 24;
 
@@ -120,6 +126,8 @@ public sealed class SupplierPaymentsOptions
     public TimeSpan AuthorizationValidity => TimeSpan.FromHours(AuthorizationValidityHours);
 
     public TimeSpan ReleaseAfter => TimeSpan.FromMinutes(ReleaseAfterMinutes);
+
+    public TimeSpan GuaranteeWindow => TimeSpan.FromHours(GuaranteeWindowHours);
 
     public IReadOnlyList<int> EffectiveReminderDays =>
         ReminderDays is { Length: > 0 } ? ReminderDays.Distinct().Order().ToArray() : [2, 7];
@@ -179,6 +187,8 @@ public sealed class SupplierPaymentsOptions
             failures.Add($"{SectionName}__DisputeDecisionTargetHours must be between 1 and {MaxDisputeHours} hours.");
         if (DisputeNoShowHours is < 1 or > MaxDisputeHours)
             failures.Add($"{SectionName}__DisputeNoShowHours must be between 1 and {MaxDisputeHours} hours.");
+        if (GuaranteeWindowHours is < 1 or > MaxDisputeHours)
+            failures.Add($"{SectionName}__GuaranteeWindowHours must be between 1 and {MaxDisputeHours} hours.");
         if (DisputeRefundAlertMinutes is < 1 or > 1440)
             failures.Add($"{SectionName}__DisputeRefundAlertMinutes must be between 1 and 1440 minutes.");
         return failures;

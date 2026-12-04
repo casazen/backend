@@ -102,7 +102,9 @@ public partial class ServiceRequestService : IServiceRequestOfferActions, IServi
                     || standing.AnswerBy is not { } answerBy
                     || answerBy <= now
                     || !supplierActive
-                    || !ServiceRequestOfferRules.IsPaymentOfOffer(held.CreatedAt, held.AmountCents, standing.SentAt, standing.TotalCents))
+                    || !ServiceRequestOfferRules.IsPaymentOfOffer(
+                        held.CreatedAt, ServiceGuarantee.SupplierPriceCents(held.AmountCents, held.ApplicationFeeCents, held.CommissionAddedToPrice),
+                        standing.SentAt, standing.TotalCents))
                 {
                     staleBlock = true;
                 }

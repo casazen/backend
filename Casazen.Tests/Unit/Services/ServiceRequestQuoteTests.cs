@@ -15,7 +15,7 @@ namespace Casazen.Tests.Unit.Services;
 /// <summary>
 /// SP-04b: the supplier answers a new request with a quote that the host accepts or turns down. The rules that cost money or give a
 /// permission, one proof each: who may send and who may answer; the total becomes the price agreed, and the payment is made of it with the
-/// commission; an answer is about the quote the customer read (a quote replaced meanwhile is a 409 and nothing changes); a time that is
+/// commission on top; an answer is about the quote the customer read (a quote replaced meanwhile is a 409 and nothing changes); a time that is
 /// gone keeps the quote; a request is taken once; a host's quote has no deadline. The customer of a showcase request answers through
 /// <c>ShowcaseBookingManagerQuoteTests</c>. The races (two acceptances at once) need PostgreSQL: the xmin check is the one of every
 /// transition (<c>ServiceRequestLifecyclePostgresTests</c>).
@@ -111,7 +111,7 @@ public class ServiceRequestQuoteTests
         Assert.Equal(3, ServiceRequestJson.ReadPriceLines(completed.PriceLinesJson).Count);
         var payment = Assert.Single(await s.PaymentsOfAsync(request.Id));
         Assert.Equal(
-            (30000, 10m, 3000, 27000),
+            (33000, 10m, 3000, 30000),
             (payment.AmountCents, payment.CommissionPercent, payment.ApplicationFeeCents, payment.NetCents));
     }
 

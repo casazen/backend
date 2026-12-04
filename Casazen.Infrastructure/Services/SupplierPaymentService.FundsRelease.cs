@@ -53,9 +53,11 @@ public sealed partial class SupplierPaymentService
     }
 
     private static int SupplierRefundShare(ServiceRequestPayment payment, int grossRefund) =>
-        payment.CommissionAddedToPrice
-            ? grossRefund - SupplierCommission.FeeRefundedCents(payment.ApplicationFeeCents, payment.AmountCents, grossRefund)
-            : grossRefund;
+        payment.Guaranteed
+            ? ServiceGuarantee.SupplierRefundShare(payment.NetCents, grossRefund)
+            : payment.CommissionAddedToPrice
+                ? grossRefund - SupplierCommission.FeeRefundedCents(payment.ApplicationFeeCents, payment.AmountCents, grossRefund)
+                : grossRefund;
 
     public async Task<ServiceRequestPayment> ConfirmOkAsync(Guid requestId, CancellationToken cancellationToken = default)
     {

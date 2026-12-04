@@ -15,13 +15,16 @@ namespace Casazen.Tests.Unit.Services;
 /// SP-15c-a (decision VT-D1): the money CasaZen holds, on the real <see cref="SupplierPaymentService"/> over the in-memory database and a
 /// <see cref="FakePlatformPaymentGateway"/> (Stripe is never reached). One test per rule where a mistake costs money: the commission is
 /// snapshotted; the card is charged <b>once</b> and only while its block is usable; a booking is never accepted with no money behind it; the
-/// supplier is paid <b>once</b>, the net of the commission, even when Stripe's answer is lost or the first try is refused; a refund and a release
-/// never share the same euros; a request that closes gives the customer's money back in full; what Stripe reports must match the payment.
+/// supplier is paid <b>once</b>, its own price (the guarantee the customer paid on top stays with CasaZen), even when Stripe's answer is lost or the
+/// first try is refused; a refund and a release never share the same euros; a request that closes gives the customer's money back in full; what
+/// Stripe reports must match the payment.
 /// </summary>
 public class HeldFundsServiceTests
 {
-    private const int Amount = 6_000;
-    private const int Net = 5_400;
+    private const int Price = 6_000;
+    private const int Guarantee = 600;
+    private const int Amount = Price + Guarantee;
+    private const int Net = Price;
     private const string IntentId = "pi_held_test";
 
     private sealed class World(ServiceRequestScenario scenario, Guid requestId, Guid paymentId, string group) : IDisposable
@@ -60,7 +63,7 @@ public class HeldFundsServiceTests
         var request = await s.SeedAsync(status, r =>
         {
             r.PaymentMode = ServiceRequestPaymentMode.Online;
-            r.FinalAmountCents = Amount;
+            r.FinalAmountCents = Price;
             r.TakenAt = now;
             if (status is ServiceRequestStatus.Completato or ServiceRequestStatus.Pagato)
                 r.CompletedAt = now.AddMinutes(-90);
@@ -80,7 +83,15 @@ public class HeldFundsServiceTests
         var payment = await s.Payments.AddAuthorizedPaymentAsync(
             request,
             new AuthorizedPaymentInput(
-                IntentId, Amount, now, group, [new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, "Pulizia", Amount)]));
+                IntentId,
+                Amount,
+                now,
+                group,
+                [
+                    new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, "Pulizia", Price),
+                    new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.PlatformFee, "Garanzia CasaZen", Guarantee),
+                ],
+                Guarantee));
         await s.Db.SaveChangesAsync();
         s.Db.ChangeTracker.Clear();
         return new World(s, request.Id, payment.Id, group);
@@ -109,9 +120,11 @@ public class HeldFundsServiceTests
         var payment = await w.PaymentAsync();
         Assert.Equal(ServicePaymentStatus.Authorized, payment.Status);
         Assert.Equal(ServiceFundsModel.PlatformHeld, payment.FundsModel);
+        Assert.True(payment.Guaranteed);
+        Assert.True(payment.CommissionAddedToPrice);
         Assert.Equal(Amount, payment.AmountCents);
-        Assert.Equal(600, payment.ApplicationFeeCents);
-        Assert.Equal(Net, payment.NetCents);
+        Assert.Equal(Guarantee, payment.ApplicationFeeCents);
+        Assert.Equal(Price, payment.NetCents);
         Assert.Equal(10m, payment.CommissionPercent);
         Assert.Null(payment.ConnectedAccountId);
         Assert.Equal(IntentId, payment.StripePaymentIntentId);
@@ -123,7 +136,7 @@ public class HeldFundsServiceTests
     }
 
     [Fact]
-    public async Task AddAuthorizedPayment_ASuppliersOwnFreePeriod_IsTheSnapshot()
+    public async Task AddAuthorizedPayment_ASuppliersOwnFreePeriod_DoesNotLowerTheGuaranteeTheCustomerPaysOnTop()
     {
         var s = await ServiceRequestScenario.CreateAsync();
         using var _ = s;
@@ -131,13 +144,15 @@ public class HeldFundsServiceTests
         profile.CommissionPercentOverride = 0m;
         await s.Db.SaveChangesAsync();
         var request = await s.SeedAsync(ServiceRequestStatus.PresoInCarico);
+        var guarantee = s.Payments.GuaranteeCentsFor(Price);
 
         var payment = await s.Payments.AddAuthorizedPaymentAsync(
-            request, new AuthorizedPaymentInput(IntentId, Amount, s.Clock.GetUtcNow().UtcDateTime, "g", []));
+            request, new AuthorizedPaymentInput(IntentId, Price + guarantee, s.Clock.GetUtcNow().UtcDateTime, "g", [], guarantee));
 
-        Assert.Equal(0, payment.ApplicationFeeCents);
-        Assert.Equal(Amount, payment.NetCents);
-        Assert.Equal(0m, payment.CommissionPercent);
+        Assert.Equal(Guarantee, guarantee);
+        Assert.Equal(Guarantee, payment.ApplicationFeeCents);
+        Assert.Equal(Price, payment.NetCents);
+        Assert.Equal(10m, payment.CommissionPercent);
     }
 
     [Fact]
@@ -403,21 +418,21 @@ public class HeldFundsServiceTests
         Assert.Equal(ServicePaymentStatus.Released, (await w.PaymentAsync()).Status);
     }
 
-    [Fact]
-    public async Task PartialRefundOfSurcharge_ReturnsBothSharesBeforeRelease()
+    [Theory]
+    [InlineData(true, 4_900)]
+    [InlineData(false, 5_000)]
+    public async Task PartialRefundOfSurcharge_BeforeRelease_IsTheSuppliersOnlyWhenGuaranteed_ElseBothSharesInProportion(bool guaranteed, int transferred)
     {
         using var w = await DueAsync();
         var payment = await w.S.Db.ServiceRequestPayments.SingleAsync(p => p.Id == w.PaymentId);
-        payment.CommissionAddedToPrice = true;
-        payment.AmountCents = 6600;
-        payment.NetCents = 6000;
+        payment.Guaranteed = guaranteed;
         await w.S.Db.SaveChangesAsync();
         w.S.Db.ChangeTracker.Clear();
 
         await w.Payments.RefundAsync(w.PaymentId, 1100, "goodwill", "admin-1");
         await w.Payments.RunFundsAsync();
 
-        Assert.Equal(5000, Assert.Single(w.Stripe.TransferRequests).AmountCents);
+        Assert.Equal(transferred, Assert.Single(w.Stripe.TransferRequests).AmountCents);
         Assert.Equal(ServicePaymentStatus.Released, (await w.PaymentAsync()).Status);
     }
 
@@ -670,8 +685,8 @@ public class HeldFundsServiceTests
 
     [Theory]
     [InlineData(5_000, null, null)]
-    [InlineData(6_000, "acct_other", null)]
-    [InlineData(6_000, null, 600L)]
+    [InlineData(6_600, "acct_other", null)]
+    [InlineData(6_600, null, 600L)]
     public async Task Webhook_AChargeThatDiffers_NeedsAReview_AndIsNeverHeld(long received, string? account, long? fee)
     {
         using var w = await StartAsync();
@@ -748,23 +763,25 @@ public class HeldFundsServiceTests
     }
 
     [Fact]
-    public async Task Complete_FixesWhenTheMoneyIsDue_AndRefusesAnotherAmount()
+    public async Task Complete_FixesWhenTheMoneyIsDue_AGuaranteeWindowLater_AndRefusesAnotherAmountThanTheSuppliersPrice()
     {
         using var w = await StartAsync(ServiceRequestStatus.InCorso, showcase: true);
         await w.Payments.CaptureForTakeAsync(await w.RequestAsync());
         var request = await w.RequestAsync();
-        var lines = new[] { new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, "Pulizia", Amount) };
+        var lines = new[] { new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, "Pulizia", Price) };
 
         var refusal = await Assert.ThrowsAsync<DomainRuleException>(async () => await w.Payments.PlanAsync(request, 7_000, lines, false));
         Assert.Equal("service_payment_amount_locked", refusal.Code);
+        var total = await Assert.ThrowsAsync<DomainRuleException>(async () => await w.Payments.PlanAsync(request, Amount, lines, false));
+        Assert.Equal("service_payment_amount_locked", total.Code);
 
-        var plan = await w.Payments.PlanAsync(request, Amount, lines, false);
+        var plan = await w.Payments.PlanAsync(request, Price, lines, false);
         await w.S.Db.SaveChangesAsync();
 
         Assert.Equal(ServiceRequestPaymentMode.Online, plan.Mode);
         Assert.Null(plan.Payment); // the payment exists since the booking
         Assert.Null(plan.Token);
-        Assert.Equal(w.Now.AddMinutes(60), (await w.PaymentAsync()).ReleaseAt);
+        Assert.Equal(w.Now.AddHours(24), (await w.PaymentAsync()).ReleaseAt);
     }
 
     [Fact]
@@ -773,15 +790,15 @@ public class HeldFundsServiceTests
         using var w = await StartAsync(ServiceRequestStatus.InCorso, showcase: true);
         await w.Payments.CaptureForTakeAsync(await w.RequestAsync());
         var request = await w.RequestAsync();
-        var lines = new[] { new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, "Pulizia", Amount) };
+        var lines = new[] { new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, "Pulizia", Price) };
 
-        await w.Payments.PlanAsync(request, Amount, lines, false);
+        await w.Payments.PlanAsync(request, Price, lines, false);
         await w.S.Db.SaveChangesAsync();
         w.S.Clock.Advance(TimeSpan.FromMinutes(20));
-        await w.Payments.PlanAsync(request, Amount, lines, false);
+        await w.Payments.PlanAsync(request, Price, lines, false);
         await w.S.Db.SaveChangesAsync();
 
-        Assert.Equal(w.Now.AddMinutes(-20).AddMinutes(60), (await w.PaymentAsync()).ReleaseAt);
+        Assert.Equal(w.Now.AddMinutes(-20).AddHours(24), (await w.PaymentAsync()).ReleaseAt);
     }
 
     [Theory]

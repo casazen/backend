@@ -178,7 +178,7 @@ public partial class ServiceRequestService(
             if (!request.AutoAccepted && backupSuppliers.Count > 0)
                 backups = AttachBackupGroup(request, backupSuppliers, slotPlanned: command.DurationMinutes is null, now);
 
-            if (supplierPaymentOptions?.Value.AddMarketplaceFeeToNewHostRequests == true)
+            if (supplierPaymentOptions is not null)
             {
                 var requests = backups.Select(b => b.Request).Prepend(request).ToArray();
                 var supplierIds = requests.Select(r => r.SupplierOrgId).ToArray();

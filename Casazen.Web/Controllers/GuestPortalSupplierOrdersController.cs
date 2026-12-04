@@ -83,6 +83,7 @@ public sealed partial class GuestPortalSupplierOrdersController(
             CommissionBasisPoints = entry.CommissionBasisPoints,
             SupplierPriceCents = price,
             CommissionCents = GuestSupplierOrders.Commission(price, entry.CommissionBasisPoints),
+            Guaranteed = !entry.HostOrigin,
             State = price == 0 ? GuestSupplierOrderState.PendingQuote : GuestSupplierOrderState.Quoted
         };
         db.GuestSupplierOrders.Add(order);

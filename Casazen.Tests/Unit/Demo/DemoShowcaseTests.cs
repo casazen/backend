@@ -180,6 +180,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.OwnerIssuerDocumentExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SdiRejectedInvoiceExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SdiChannelExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.ServiceGuaranteeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingCorrectionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingClosedExamples.Select(example => example.Scenario))
@@ -1321,6 +1322,23 @@ public class DemoShowcaseTests
         Assert.All(examples, example => Assert.InRange(example.Accepted, 0, example.Attempts));
         Assert.True(examples.Single(example => example.Channel == SdiChannel.CasaZen).Attempts > 0);
         Assert.Equal(0, examples.Single(example => example.Channel == SdiChannel.Own).Attempts);
+    }
+
+    [Fact]
+    public void SupplierServiceGuarantee_MarketplaceServicesCarryTenPercent_KeptByCasazenOnARefund_AndAnInvitedSupplierNone()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.SupplierServiceGuarantee, DemoShowcaseCatalog.Scenarios);
+        var examples = DemoShowcaseCatalog.ServiceGuaranteeExamples;
+
+        Assert.All(examples, example => Assert.StartsWith("TEST", example.PayerName, StringComparison.Ordinal));
+        Assert.All(examples.Where(example => example.Marketplace), example => Assert.Equal(decimal.Round(example.SupplierPrice * 0.10m, 2), example.Guarantee));
+        Assert.All(examples.Where(example => !example.Marketplace), example => Assert.Equal(0m, example.Guarantee));
+        Assert.All(examples, example => Assert.InRange(example.Refund, 0m, example.SupplierPrice));
+        var refunded = examples.Single(example => example.Outcome == DemoServiceGuaranteeOutcome.PartlyRefunded);
+        Assert.True(refunded.Marketplace && refunded.Refund > 0m && refunded.Refund < refunded.SupplierPrice);
+        Assert.Equal(
+            [DemoServiceGuaranteeOutcome.PartlyRefunded, DemoServiceGuaranteeOutcome.ConfirmedOk, DemoServiceGuaranteeOutcome.NoGuarantee],
+            examples.Select(example => example.Outcome).ToArray());
     }
 
     /// <summary>

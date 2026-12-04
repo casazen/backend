@@ -77,10 +77,10 @@ public class SupplierPaymentWebhookTests
 
         var receipt = Assert.Single(s.EmailsOf(EmailTemplates.Names.ServicePaymentReceived));
         Assert.Equal("supplier@test.com", receipt.To);
-        Assert.Contains("60,00 €", receipt.Content.HtmlBody);
+        Assert.Contains("66,00 €", receipt.Content.HtmlBody);
         Assert.Contains("Commissione CasaZen (10 %)", receipt.Content.HtmlBody);
         Assert.Contains("6,00 €", receipt.Content.HtmlBody);
-        Assert.Contains("54,00 €", receipt.Content.HtmlBody);
+        Assert.Contains("60,00 €", receipt.Content.HtmlBody);
         Assert.Single(s.Emails.PaymentEmails());
     }
 
@@ -451,7 +451,7 @@ public class SupplierPaymentWebhookTests
         var email = Assert.Single(s.EmailsOf(EmailTemplates.Names.ServicePaymentFailed));
         Assert.Equal("host@test.com", email.To);
         Assert.Contains("non è andato a buon fine", email.Content.HtmlBody);
-        Assert.Contains("60,00 €", email.Content.HtmlBody);
+        Assert.Contains("66,00 €", email.Content.HtmlBody);
         Assert.DoesNotMatch(@"\d\s*%", email.Content.HtmlBody);
         var newLink = ServicePaymentTestSupport.LinkOf(email.Content);
         Assert.Equal(opened.PaymentId, newLink.PaymentId);

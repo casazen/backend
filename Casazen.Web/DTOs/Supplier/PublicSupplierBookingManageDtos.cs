@@ -234,6 +234,9 @@ public class PublicSupplierBookingPaymentDto
 
     public int RefundedCents { get; set; }
 
+    /// <summary>CasaZen's guarantee included in <see cref="AmountCents"/>; 0 when there is none.</summary>
+    public int GuaranteeCents { get; set; }
+
     /// <summary>
     /// While CasaZen holds the money and the work is done: when it goes to the supplier if the customer says nothing (the end of the time to
     /// speak up); otherwise <c>null</c>. The page counts down to it.
@@ -543,7 +546,9 @@ public static class PublicSupplierBookingViewMapper
                 }
                 : null,
             Negotiation = view.Negotiation,
-            Offer = view.Offer is { } offer ? ServiceRequestOfferMapper.ToDto(offer, view.OfferPaymentRequired) : null,
+            Offer = view.Offer is { } offer
+                ? ServiceRequestOfferMapper.ToDto(offer, view.OfferPaymentRequired, view.OfferGuaranteeCents > 0 ? view.OfferGuaranteeCents : null)
+                : null,
             PaymentSession = view.PaymentSession is { } session
                 ? new PublicSupplierBookingPaymentSessionDto
                 {
@@ -561,6 +566,7 @@ public static class PublicSupplierBookingViewMapper
                     AmountCents = payment.AmountCents,
                     Currency = payment.Currency,
                     RefundedCents = payment.RefundedCents,
+                    GuaranteeCents = payment.GuaranteeCents,
                     ReleaseAtUtc = payment.ReleaseAtUtc is { } releaseAt ? AsUtc(releaseAt) : null,
                     ReleaseAtLocal = payment.ReleaseAtUtc is { } localReleaseAt ? RomeCalendar.ToRome(localReleaseAt) : null,
                     Dispute = payment.Dispute is { } dispute

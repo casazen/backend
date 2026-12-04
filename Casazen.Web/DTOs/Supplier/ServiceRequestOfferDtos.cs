@@ -69,6 +69,10 @@ public class ServiceRequestOfferDto
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? PaymentRequired { get; set; }
+
+    /// <summary>CasaZen's guarantee the customer pays on top of <see cref="TotalCents"/> when the offer is paid inside CasaZen; absent otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? GuaranteeCents { get; set; }
 }
 
 public class SupplierRequestOfferResponse
@@ -84,10 +88,11 @@ public class SupplierRequestOfferResponse
 
 public static class ServiceRequestOfferMapper
 {
-    public static ServiceRequestOfferDto ToDto(ServiceRequestOffer offer, bool? paymentRequired = null) =>
+    public static ServiceRequestOfferDto ToDto(ServiceRequestOffer offer, bool? paymentRequired = null, int? guaranteeCents = null) =>
         new()
         {
             PaymentRequired = paymentRequired,
+            GuaranteeCents = guaranteeCents,
             SentAt = AsUtc(offer.SentAt),
             Lines = offer.Lines
                 .Select(line => new ServiceRequestOfferLineDto

@@ -2,8 +2,8 @@ namespace Casazen.Core.Suppliers;
 
 /// <summary>
 /// The commission CasaZen keeps on a service paid inside CasaZen (SP-15a, decisions D2 and D3). Pure functions, no
-/// configuration and <b>no percentage</b>: the percentage always comes in from the caller (the supplier's own override, else
-/// <c>SupplierPayments:CommissionPercent</c>), and the payment keeps the figures it was created with.
+/// configuration and <b>no percentage</b>: the percentage always comes in from the caller (<c>SupplierPayments:CommissionPercent</c>,
+/// or none for a supplier the host invited), and the payment keeps the figures it was created with.
 /// </summary>
 /// <remarks>
 /// <para>The commission is a percentage of the price the payer pays, rounded to the cent away from zero
@@ -52,7 +52,8 @@ public static class SupplierCommission
     /// <summary>
     /// The percentage a payment created at <paramref name="now"/> is charged: the supplier's own while its override is in force
     /// (no end, or an end after <paramref name="now"/>), otherwise the platform's. The percentage is always passed in: it comes
-    /// from the configuration and from the supplier's profile, never from this code.
+    /// from the configuration and from the supplier's profile, never from this code. Only the admin's view of a supplier reads it:
+    /// since the guarantee (2026-12-04) a new payment carries the platform's percentage whatever the override says.
     /// </summary>
     public static decimal EffectivePercent(decimal platformPercent, decimal? overridePercent, DateTime? overrideUntil, DateTime now) =>
         overridePercent is { } own && (overrideUntil is null || overrideUntil.Value > now) ? own : platformPercent;

@@ -28,7 +28,7 @@ public sealed partial class GuestSupplierCheckout
             if (order.State != GuestSupplierOrderState.Disputed ||
                 (order.StripePayoutClaimedAt.HasValue && !reissue && !(same && order.RefundStatus == "retrying")) ||
                 order.BankDisputeStatus is "open" or "recovery_pending" or "lost" ||
-                cents < 0 || cents > order.SupplierPriceCents + order.CommissionCents) return false;
+                cents < 0 || cents > GuestSupplierOrders.RefundCap(order)) return false;
 
             if (order.RefundStatus is null || reissue)
             {

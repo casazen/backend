@@ -14,9 +14,10 @@ namespace Casazen.Tests.Unit.Services;
 
 /// <summary>
 /// SP-15b: the admin tools of the service payments. The list and the detail show gross, commission, net, what was refunded and the
-/// commission that went back with it, with ids and names and never an email or a phone; the commission of a supplier is its own
-/// percentage (a free period is 0, with an end date or without) and changes only the payments created afterwards; the monthly
-/// export is the manual invoice's source (payments collected through Stripe and refunds that succeeded in the Rome month).
+/// commission that went back with it, with ids and names and never an email or a phone; a supplier's own percentage (a free period is 0,
+/// with an end date or without) is kept with its audit but no longer changes a payment, since the payer always pays the platform's
+/// percentage on top of the supplier's price (decision of 2026-12-04); the monthly export is the manual invoice's source (payments
+/// collected through Stripe and refunds that succeeded in the Rome month).
 /// </summary>
 public class SupplierPaymentAdminServiceTests
 {
@@ -58,8 +59,8 @@ public class SupplierPaymentAdminServiceTests
         Assert.Equal(s.HostOrgId, item.PayerOrgId);
         Assert.Equal(ServicePaymentStatus.PartiallyRefunded, item.Status);
         Assert.Equal(ServicePaymentChannel.Stripe, item.PaidVia);
-        Assert.Equal((6_000, 10m, 600, 5_400), (item.AmountCents, item.CommissionPercent, item.ApplicationFeeCents, item.NetCents));
-        Assert.Equal((1_500, 150), (item.RefundedCents, item.CommissionRefundedCents));
+        Assert.Equal((6_600, 10m, 600, 6_000), (item.AmountCents, item.CommissionPercent, item.ApplicationFeeCents, item.NetCents));
+        Assert.Equal((1_500, 136), (item.RefundedCents, item.CommissionRefundedCents));
         Assert.Equal(newer.IntentId, item.StripePaymentIntentId);
         Assert.Equal(ServiceRequestScenario.SupplierAccountId, item.ConnectedAccountId);
         var members = typeof(AdminServicePaymentItem).GetProperties().Select(p => p.Name).ToList();
@@ -161,7 +162,7 @@ public class SupplierPaymentAdminServiceTests
     }
 
     [Fact]
-    public async Task Commission_AFreePeriod_AppliesToThePaymentsCreatedDuringIt_AndNotToThoseBefore()
+    public async Task Commission_AFreePeriod_IsSaved_ButThePaymentsCreatedDuringIt_StillCarryThePlatformsPercentageOnTop()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var before = await s.CompletedOnlineAsync();
@@ -173,9 +174,12 @@ public class SupplierPaymentAdminServiceTests
         Assert.Equal(new SupplierCommissionSetting(s.SupplierOrgId, 10m, 0m, until, true, 0m), setting);
         var paymentBefore = await s.OnlyPaymentOfAsync(before.Id);
         var paymentDuring = await s.OnlyPaymentOfAsync(during.Id);
-        Assert.Equal((10m, 600), (paymentBefore.CommissionPercent, paymentBefore.ApplicationFeeCents));
-        Assert.Equal((0m, 0), (paymentDuring.CommissionPercent, paymentDuring.ApplicationFeeCents));
-        Assert.Equal(paymentDuring.AmountCents, paymentDuring.NetCents);
+        Assert.Equal(
+            (10m, 600, 6_600, 6_000),
+            (paymentBefore.CommissionPercent, paymentBefore.ApplicationFeeCents, paymentBefore.AmountCents, paymentBefore.NetCents));
+        Assert.Equal(
+            (10m, 600, 6_600, 6_000),
+            (paymentDuring.CommissionPercent, paymentDuring.ApplicationFeeCents, paymentDuring.AmountCents, paymentDuring.NetCents));
     }
 
     [Fact]
@@ -375,7 +379,7 @@ public class SupplierPaymentAdminServiceTests
         Assert.Equal(new DateOnly(2026, 10, 8), row.Date);
         Assert.Equal((opened.PaymentId, opened.Request.Id, s.SupplierOrgId), (row.PaymentId, row.ServiceRequestId, row.SupplierOrgId));
         Assert.Equal(("Supplier Srl", "IT01234567890", s.HostOrgId, "Casa Rossi"), (row.SupplierName, row.SupplierVatNumber, row.PayerOrgId, row.PayerName));
-        Assert.Equal(("eur", 6_000L, 10m, 600L, 5_400L), (row.Currency, row.GrossCents, row.CommissionPercent, row.CommissionCents, row.NetCents));
+        Assert.Equal(("eur", 6_600L, 10m, 600L, 6_000L), (row.Currency, row.GrossCents, row.CommissionPercent, row.CommissionCents, row.NetCents));
     }
 
     [Fact]
@@ -392,10 +396,10 @@ public class SupplierPaymentAdminServiceTests
         Assert.Equal(CommissionExportRowType.Refund, refund.Type);
         Assert.Equal(new DateOnly(2026, 10, 8), refund.Date);
         Assert.Equal(opened.PaymentId, refund.PaymentId);
-        Assert.Equal((-1_500L, -150L, -1_350L, 10m), (refund.GrossCents, refund.CommissionCents, refund.NetCents, refund.CommissionPercent));
+        Assert.Equal((-1_500L, -136L, -1_364L, 10m), (refund.GrossCents, refund.CommissionCents, refund.NetCents, refund.CommissionPercent));
         var payment = Assert.Single(september.Rows);
         Assert.Equal(CommissionExportRowType.Payment, payment.Type);
-        Assert.Equal(6_000, payment.GrossCents);
+        Assert.Equal(6_600, payment.GrossCents);
     }
 
     [Fact]
@@ -410,8 +414,8 @@ public class SupplierPaymentAdminServiceTests
         var export = await Admin(s).ExportCommissionsAsync(2026, 10);
 
         Assert.Equal(3, export.Rows.Count);
-        Assert.Equal(600 - 150 - 123, export.Rows.Sum(r => r.CommissionCents));
-        Assert.Equal(6_000 - 1_500 - 1_234, export.Rows.Sum(r => r.GrossCents));
+        Assert.Equal(600 - 136 - 113, export.Rows.Sum(r => r.CommissionCents));
+        Assert.Equal(6_600 - 1_500 - 1_234, export.Rows.Sum(r => r.GrossCents));
     }
 
     [Fact]

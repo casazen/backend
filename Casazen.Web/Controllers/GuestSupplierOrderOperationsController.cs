@@ -328,7 +328,7 @@ internal static class GuestSupplierDecisions
         if (order.StripeSandbox)
             return checkout is not null && await checkout.DecideRefundAsync(order, request.RefundCents, request.Text, request.Retry, ct)
                 ? new OkObjectResult(orders.View(order, true)) : new ConflictResult();
-        if (order.State != GuestSupplierOrderState.Disputed || request.RefundCents > order.SupplierPriceCents + order.CommissionCents)
+        if (order.State != GuestSupplierOrderState.Disputed || request.RefundCents > GuestSupplierOrders.RefundCap(order))
             return new ConflictResult();
 
         order.RefundCents = request.RefundCents;

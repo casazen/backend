@@ -32,12 +32,14 @@ public sealed record OfferPaymentSession(string ClientSecret, string Publishable
 /// <param name="AuthorizedAt">When the block succeeded.</param>
 /// <param name="TransferGroup">The transfer group the PaymentIntent was created with (<see cref="ServiceCharges.HoldTransferGroup"/> of the hold).</param>
 /// <param name="Lines">The price lines of the work as the customer saw them.</param>
+/// <param name="GuaranteeCents">CasaZen's guarantee included in <paramref name="AmountCents"/> (<see cref="ISupplierFundsService.GuaranteeCentsFor"/>); 0 when there is none.</param>
 public sealed record AuthorizedPaymentInput(
     string PaymentIntentId,
     int AmountCents,
     DateTime AuthorizedAt,
     string TransferGroup,
-    IReadOnlyList<ServiceRequestPriceLine> Lines);
+    IReadOnlyList<ServiceRequestPriceLine> Lines,
+    int GuaranteeCents = 0);
 
 /// <summary>What one run of the funds job (<see cref="ISupplierFundsJobService"/>) did.</summary>
 /// <param name="Released">Payments transferred to the supplier.</param>
@@ -75,6 +77,12 @@ public interface ISupplierFundsService
     /// booking goes on as it always did (no payment).
     /// </summary>
     Task<bool> CanAuthorizeAsync(Guid supplierOrgId, int amountCents, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The guarantee CasaZen adds to <paramref name="supplierPriceCents"/> when the client pays a marketplace supplier inside CasaZen
+    /// (<c>SupplierPayments:CommissionPercent</c>); 0 for a price of 0.
+    /// </summary>
+    int GuaranteeCentsFor(int supplierPriceCents) => 0;
 
     /// <summary>
     /// Creates the PaymentIntent that blocks the customer's card (on the platform, <c>capture_method = manual</c>, cards only, no commission) and

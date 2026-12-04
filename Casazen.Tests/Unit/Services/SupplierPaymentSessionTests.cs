@@ -13,15 +13,16 @@ namespace Casazen.Tests.Unit.Services;
 /// <summary>
 /// SP-15a: the payer's side. The page of the link (<see cref="ISupplierPaymentService.GetPublicAsync"/>) and the Stripe session
 /// (<see cref="ISupplierPaymentService.CreatePublicSessionAsync"/>, and the host's own without the link): the token is the only
-/// access check and a wrong id, a wrong token and an expired link are the same 404; the PaymentIntent is a direct charge on the
-/// supplier's account with the commission snapshotted, created when the payer opens the session, reused while it is still right,
+/// access check and a wrong id, a wrong token and an expired link are the same 404; the payer sees the commission it pays on top of
+/// the supplier's price as a line of the bill; the PaymentIntent is a direct charge on the supplier's account for that total with the
+/// commission snapshotted as its application fee, created when the payer opens the session, reused while it is still right,
 /// canceled and made again when the amount, the commission or the account changed, and never created twice for a payment that
 /// is paid or in progress. The races (two sessions together) need PostgreSQL and are in <c>ServicePaymentsPostgresTests</c>.
 /// </summary>
 public class SupplierPaymentSessionTests
 {
     [Fact]
-    public async Task GetPublic_TheLink_ShowsWhoAsksForWhatAndHowMuch_AndNothingAboutTheCommission()
+    public async Task GetPublic_TheLink_ShowsWhoAsksForWhatAndHowMuch_WithTheCommissionOnTopAsALine_AndNothingOfTheSuppliersSide()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var (payment, token) = await CompletedOnlineAsync(s);
@@ -32,13 +33,15 @@ public class SupplierPaymentSessionTests
         Assert.Equal("Supplier Org", page.SupplierName);
         Assert.Equal(ServiceRequestScenario.ServiceName, page.ServiceName);
         Assert.Equal(ServiceRequestScenario.PropertyName, page.PropertyName);
-        Assert.Equal(6_000, page.AmountCents);
+        Assert.Equal(6_600, page.AmountCents);
         Assert.Equal("EUR", page.Currency);
         Assert.Equal(PublicServicePaymentState.Payable, page.State);
         Assert.False(page.LastAttemptFailed);
         Assert.NotNull(page.CompletedAt);
-        var line = Assert.Single(page.Lines);
-        Assert.Equal(6_000, line.AmountCents);
+        Assert.Equal(
+            [(ServiceRequestPriceLineKinds.Base, 6_000), (ServiceRequestPriceLineKinds.PlatformFee, 600)],
+            page.Lines.Select(line => (line.Kind, line.AmountCents)));
+        Assert.Equal(page.AmountCents, page.Lines.Sum(line => line.AmountCents));
         Assert.Equal(ServiceRequestScenario.Instant.UtcDateTime.AddDays(30), page.ValidUntil);
         var members = typeof(PublicServicePayment).GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.Name).ToList();
         Assert.DoesNotContain(members, name => name.Contains("Fee", StringComparison.OrdinalIgnoreCase)
@@ -174,7 +177,7 @@ public class SupplierPaymentSessionTests
 
         var request = Assert.Single(s.Gateway.Created);
         Assert.Equal(ServiceRequestScenario.SupplierAccountId, request.ConnectedAccountId);
-        Assert.Equal(6_000, request.AmountCents);
+        Assert.Equal(6_600, request.AmountCents);
         Assert.Equal("eur", request.Currency);
         Assert.Equal(600, request.ApplicationFeeCents);
         Assert.Equal(ServiceCharges.CreationIdempotencyKey(payment.Id, 1), request.IdempotencyKey);
@@ -190,7 +193,7 @@ public class SupplierPaymentSessionTests
         Assert.Equal(ServiceRequestTestKit.PublishableKey, session.PublishableKey);
         Assert.Equal(ServiceRequestScenario.SupplierAccountId, session.StripeAccountId);
         Assert.Equal(payment.Id, session.PaymentId);
-        Assert.Equal(6_000, session.AmountCents);
+        Assert.Equal(6_600, session.AmountCents);
         Assert.Equal("EUR", session.Currency);
 
         var saved = await s.OnlyPaymentOfAsync(payment.ServiceRequestId);

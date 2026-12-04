@@ -64,7 +64,8 @@ public sealed class SupplierPaymentReadModels(
                 p.SentCount,
                 p.LateAt,
                 p.CommissionAddedToPrice && p.PayerKind == ServicePayerKind.Host && p.PayerOrgId.HasValue && p.PaidVia != ServicePaymentChannel.Offline,
-                p.RefundedCents))
+                p.RefundedCents,
+                p.Guaranteed))
             .ToListAsync(cancellationToken);
         var live = rows.GroupBy(row => row.ServiceRequestId).ToDictionary(group => group.Key, group => group.First());
 
@@ -114,7 +115,8 @@ public sealed class SupplierPaymentReadModels(
             {
                 HostDocuments = payment is { HostSale: true }
                     ? new(payment.AmountCents, payment.RefundedCents, payment.ApplicationFeeCents,
-                        SupplierCommission.FeeRefundedCents(payment.ApplicationFeeCents, payment.AmountCents, payment.RefundedCents))
+                        ServiceGuarantee.CommissionRefundedCents(
+                            payment.Guaranteed, payment.ApplicationFeeCents, payment.AmountCents, payment.NetCents, payment.RefundedCents))
                     : null
             };
         }
@@ -448,5 +450,6 @@ public sealed class SupplierPaymentReadModels(
         int SentCount,
         DateTime? LateAt,
         bool HostSale,
-        int RefundedCents);
+        int RefundedCents,
+        bool Guaranteed);
 }

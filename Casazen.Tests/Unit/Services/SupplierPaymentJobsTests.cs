@@ -248,7 +248,7 @@ public class SupplierPaymentJobsTests
         Assert.Equal(0, run.Errors);
         var email = Assert.Single(Reminders(s));
         Assert.Equal("host@test.com", email.To);
-        Assert.Contains("60,00 €", email.Content.HtmlBody);
+        Assert.Contains("66,00 €", email.Content.HtmlBody);
         var link = ServicePaymentTestSupport.LinkOf(email.Content);
         Assert.Equal(paymentId, link.PaymentId);
         Assert.NotEqual(oldToken, link.Token);

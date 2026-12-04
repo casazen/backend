@@ -239,6 +239,14 @@ public static class DemoShowcaseCatalog
         public const string SdiChannelChoice = "sdi-channel-choice";
 
         /// <summary>
+        /// CasaZen's guarantee on the services of the marketplace suppliers (decision of 2026-12-04): a TEST host pays a marketplace cleaning with 10% on top and
+        /// reports a problem within the day (partly refunded, CasaZen keeps its 10%), a customer of a supplier's public page says "Tutto a posto" and the supplier
+        /// is paid at once, and a supplier the host invited costs nothing on top and has no guarantee. A template only: the demo moves no
+        /// money.
+        /// </summary>
+        public const string SupplierServiceGuarantee = "supplier-service-guarantee";
+
+        /// <summary>
         /// The self-billed invoice (TD17, E17/F01/US03, NF-116) of the commissions a foreign portal charged an Italian owner company that holds the account: two Booking.com
         /// stays of the month, one line for the property, the VAT of 22% integrated on top of the sum (the rate of <c>SelfBilling:VatRatePercent</c>). A template only: the
         /// showcase has no owner ledger to draw the commissions from, so nothing is written at reset.
@@ -448,6 +456,7 @@ public static class DemoShowcaseCatalog
         Scenario.OwnerIssuerDocuments,
         Scenario.SdiRejectedInvoice,
         Scenario.SdiChannelChoice,
+        Scenario.SupplierServiceGuarantee,
         Scenario.SelfBilling,
         Scenario.SelfBillingCorrection,
         Scenario.SelfBillingClosedNotDue,
@@ -568,6 +577,13 @@ public static class DemoShowcaseCatalog
     [
         new("agenzia-canale-casazen", "TEST Agenzia Lago", SdiChannel.CasaZen, 12, 11, Scenario.SdiChannelChoice),
         new("host-servizio-proprio", "TEST Host Privato", SdiChannel.Own, 0, 0, Scenario.SdiChannelChoice),
+    ];
+
+    public static IReadOnlyList<DemoServiceGuaranteeTemplate> ServiceGuaranteeExamples { get; } =
+    [
+        new("pulizia-marketplace-contestata", "TEST Host Lago", Marketplace: true, 80.00m, 8.00m, 30.00m, DemoServiceGuaranteeOutcome.PartlyRefunded, Scenario.SupplierServiceGuarantee),
+        new("vetrina-tutto-a-posto", "TEST Cliente Vetrina", Marketplace: true, 120.00m, 12.00m, 0m, DemoServiceGuaranteeOutcome.ConfirmedOk, Scenario.SupplierServiceGuarantee),
+        new("fornitore-invitato-senza-garanzia", "TEST Host Lago", Marketplace: false, 60.00m, 0m, 0m, DemoServiceGuaranteeOutcome.NoGuarantee, Scenario.SupplierServiceGuarantee),
     ];
 
     public static IReadOnlyList<DemoSelfBillingTemplate> SelfBillingExamples { get; } =
@@ -2406,6 +2422,25 @@ public sealed record DemoSdiRejectedInvoiceTemplate(
     string RecipientName,
     decimal Total,
     string ErrorCode,
+    string Scenario);
+
+public enum DemoServiceGuaranteeOutcome
+{
+    PartlyRefunded,
+
+    ConfirmedOk,
+
+    NoGuarantee,
+}
+
+public sealed record DemoServiceGuaranteeTemplate(
+    string Key,
+    string PayerName,
+    bool Marketplace,
+    decimal SupplierPrice,
+    decimal Guarantee,
+    decimal Refund,
+    DemoServiceGuaranteeOutcome Outcome,
     string Scenario);
 
 public sealed record DemoSdiChannelTemplate(

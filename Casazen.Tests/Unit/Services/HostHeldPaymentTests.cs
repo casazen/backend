@@ -14,17 +14,22 @@ namespace Casazen.Tests.Unit.Services;
 /// <summary>
 /// SP-15c-b (decision VT-D1): what a host pays for a completed job goes through CasaZen, on the real services over the in-memory database and a
 /// <see cref="FakePlatformPaymentGateway"/> (Stripe is never reached). One test per rule where a mistake costs money: the payment is created on the
-/// platform with the commission as the part not transferred; the host's card is charged on the platform at once, with no fee; the charge makes the
-/// money held and the supplier is due the window after it; the supplier is paid once, the net, by the job or by the host's "all fine"; a lost event is
-/// made good by the job; the supplier's offline declaration withdraws the PaymentIntent on the platform; the admin's refund keeps the commission when the
-/// supplier was at fault and never touches money already released; the export lists the commission CasaZen retained.
+/// platform with the supplier's price plus CasaZen's guarantee on top, the guarantee being the part not transferred; the host's card is charged on the
+/// platform at once, with no fee; the charge makes the money held and the supplier is due the window after it (a day for a guaranteed payment,
+/// <c>ReleaseAfterMinutes</c> for a supplier the host invited); the supplier is paid once, its price, by the job or by the host's "all fine"; a lost
+/// event is made good by the job; the supplier's offline declaration withdraws the PaymentIntent on the platform; the admin's refund keeps the
+/// guarantee when the supplier was at fault and never touches money already released; the export lists the commission CasaZen retained.
 /// </summary>
 public class HostHeldPaymentTests
 {
-    private const int Total = ServiceRequestScenario.ServicePriceCents;
+    private const int Price = ServiceRequestScenario.ServicePriceCents;
     private const int Commission = 600;
-    private const int Net = 5_400;
+    private const int Total = Price + Commission;
+    private const int Net = Price;
     private const string Admin = "auth0|admin-test";
+
+    private static readonly TimeSpan GuaranteeWindow = TimeSpan.FromHours(24);
+    private static readonly TimeSpan ReleaseWindow = TimeSpan.FromMinutes(60);
 
     private static Task<ServiceRequestScenario> StartAsync(bool held = true) =>
         ServiceRequestScenario.CreateAsync(paymentOptions: new SupplierPaymentsOptions { CommissionPercent = 10m, HeldForHosts = held });
@@ -33,6 +38,18 @@ public class HostHeldPaymentTests
     {
         var request = await s.CompletedOnlineAsync();
         return (request, Assert.Single(await s.PaymentsOfAsync(request.Id)));
+    }
+
+    private static async Task InviteTheSupplierAsync(ServiceRequestScenario s)
+    {
+        s.Db.TrustedSuppliers.Add(new TrustedSupplier
+        {
+            OrgId = s.HostOrgId,
+            SupplierOrgId = s.SupplierOrgId,
+            HostOrigin = true,
+            CreatedAt = s.Clock.GetUtcNow().UtcDateTime,
+        });
+        await s.Db.SaveChangesAsync();
     }
 
     private static async Task<ServiceRequestPayment> PaidAsync(ServiceRequestScenario s, ServiceRequestPayment payment)
@@ -79,6 +96,8 @@ public class HostHeldPaymentTests
         Assert.Equal(s.HostOrgId, payment.PayerOrgId);
         Assert.Equal(ServiceCharges.TransferGroup(request.Id), payment.TransferGroup);
         Assert.Null(payment.ConnectedAccountId);
+        Assert.True(payment.Guaranteed);
+        Assert.True(payment.CommissionAddedToPrice);
         Assert.Equal(Total, payment.AmountCents);
         Assert.Equal(Commission, payment.ApplicationFeeCents);
         Assert.Equal(Net, payment.NetCents);
@@ -160,17 +179,22 @@ public class HostHeldPaymentTests
         Assert.Single(s.Kit.PlatformGateway.Created);
     }
 
-    [Fact]
-    public async Task TheCharge_MakesTheMoneyHeld_AndTheSupplierIsDueTheWindowAfterIt()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheCharge_MakesTheMoneyHeld_AndTheSupplierIsDueTheWindowAfterIt(bool invitedByTheHost)
     {
         using var s = await StartAsync();
+        if (invitedByTheHost)
+            await InviteTheSupplierAsync(s);
         var (request, payment) = await CompletedAsync(s);
 
         var held = await PaidAsync(s, payment);
 
         Assert.Equal(ServicePaymentStatus.Held, held.Status);
+        Assert.Equal(!invitedByTheHost, held.Guaranteed);
         Assert.Equal(s.Clock.GetUtcNow().UtcDateTime, held.CapturedAt);
-        Assert.Equal(s.Clock.GetUtcNow().UtcDateTime.AddMinutes(60), held.ReleaseAt);
+        Assert.Equal(s.Clock.GetUtcNow().UtcDateTime.Add(invitedByTheHost ? ReleaseWindow : GuaranteeWindow), held.ReleaseAt);
         Assert.Equal(ServicePaymentChannel.Stripe, held.PaidVia);
         Assert.NotNull(held.StripeChargeId);
         Assert.Equal(ServiceRequestStatus.Completato, (await s.ReadAsync(request.Id)).Status);
@@ -196,18 +220,25 @@ public class HostHeldPaymentTests
         Assert.NotNull(held.ReleaseAt);
     }
 
-    [Fact]
-    public async Task TheJob_PaysTheSupplierTheNet_OnceTheWindowHasPassed_AndTheRequestBecomesPaid()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheJob_PaysTheSupplierItsPrice_OnceTheWindowHasPassed_AndTheRequestBecomesPaid(bool invitedByTheHost)
     {
         using var s = await StartAsync();
+        if (invitedByTheHost)
+            await InviteTheSupplierAsync(s);
         var (request, payment) = await CompletedAsync(s);
         await PaidAsync(s, payment);
+        var window = invitedByTheHost ? ReleaseWindow : GuaranteeWindow;
 
+        s.Clock.Advance(window - TimeSpan.FromMinutes(1));
         var early = await s.Payments.RunFundsAsync();
-        s.Clock.Advance(TimeSpan.FromMinutes(61));
+        s.Clock.Advance(TimeSpan.FromMinutes(2));
         var due = await s.Payments.RunFundsAsync();
         var again = await s.Payments.RunFundsAsync();
 
+        Assert.Equal(invitedByTheHost ? Price : Total, payment.AmountCents);
         Assert.Equal(0, early.Released);
         Assert.Equal(1, due.Released);
         Assert.Equal(0, again.Released);
@@ -296,7 +327,7 @@ public class HostHeldPaymentTests
         await PaidAsync(s, payment);
 
         var refund = await s.Payments.RefundAsync(payment.Id, null, "Lavoro non eseguito", Admin, keepCommission: true);
-        s.Clock.Advance(TimeSpan.FromMinutes(61));
+        s.Clock.Advance(GuaranteeWindow + TimeSpan.FromMinutes(1));
         var run = await s.Payments.RunFundsAsync();
 
         Assert.Equal(Net, refund.AmountCents);
@@ -341,7 +372,7 @@ public class HostHeldPaymentTests
         using var s = await StartAsync();
         var (_, payment) = await CompletedAsync(s);
         await PaidAsync(s, payment);
-        s.Clock.Advance(TimeSpan.FromMinutes(61));
+        s.Clock.Advance(GuaranteeWindow + TimeSpan.FromMinutes(1));
         await s.Payments.RunFundsAsync();
 
         var refusal = await Assert.ThrowsAsync<DomainRuleException>(async () => await s.Payments.RefundAsync(payment.Id, null, null, Admin));
@@ -368,7 +399,7 @@ public class HostHeldPaymentTests
         using var s = await StartAsync();
         var (request, payment) = await CompletedAsync(s);
         await PaidAsync(s, payment);
-        s.Clock.Advance(TimeSpan.FromMinutes(61));
+        s.Clock.Advance(GuaranteeWindow + TimeSpan.FromMinutes(1));
         await s.Payments.RunFundsAsync();
 
         var export = await AdminOf(s).ExportCommissionsAsync(2026, 10);

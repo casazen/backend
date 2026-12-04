@@ -4919,6 +4919,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime?>("ExpectedSupplierConfirmationAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("Guaranteed")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("HostOrgId")
                         .HasColumnType("uuid");
 
@@ -16233,6 +16236,9 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<int>("FundsModel")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("Guaranteed")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTime?>("HoldWarnedAt")
                         .HasColumnType("timestamp with time zone");

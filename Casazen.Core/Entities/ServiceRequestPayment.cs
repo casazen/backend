@@ -65,6 +65,14 @@ public class ServiceRequestPayment
     public bool CommissionAddedToPrice { get; set; }
 
     /// <summary>
+    /// The payment carries CasaZen's guarantee (a marketplace supplier paid through CasaZen, decision of the product owner, 2026-12-04):
+    /// <see cref="ApplicationFeeCents"/> was added to the supplier's price, the money stays with CasaZen for <c>SupplierPayments:GuaranteeWindowHours</c>
+    /// after the service, and a dispute gives back at most <see cref="NetCents"/>. Fixed when the payment is created; false on the payments created
+    /// before the guarantee.
+    /// </summary>
+    public bool Guaranteed { get; set; }
+
+    /// <summary>
     /// VAT treatment of the commission. Empty until the tax consultant decides (decision D4, <b>[CONSULENTE FISCALE]</b>);
     /// nothing sets it yet.
     /// </summary>

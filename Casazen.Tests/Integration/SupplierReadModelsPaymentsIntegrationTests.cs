@@ -29,10 +29,10 @@ public class SupplierReadModelsPaymentsIntegrationTests(ServicePaymentsFactory f
         Assert.Equal("Online", item.GetProperty("paymentMode").GetString());
         Assert.NotEqual(JsonValueKind.Null, payment.GetProperty("id").ValueKind);
         Assert.Equal("Requested", payment.GetProperty("status").GetString());
-        Assert.Equal(6000, payment.GetProperty("amountCents").GetInt32());
+        Assert.Equal(6600, payment.GetProperty("amountCents").GetInt32());
         Assert.Equal(10m, payment.GetProperty("commissionPercent").GetDecimal());
         Assert.Equal(600, payment.GetProperty("commissionCents").GetInt32());
-        Assert.Equal(5400, payment.GetProperty("netCents").GetInt32());
+        Assert.Equal(6000, payment.GetProperty("netCents").GetInt32());
         Assert.Equal(1, payment.GetProperty("sentCount").GetInt32());
         Assert.NotEqual(JsonValueKind.Null, payment.GetProperty("requestedAt").ValueKind);
         Assert.NotEqual(JsonValueKind.Null, payment.GetProperty("lastSentAt").ValueKind);
@@ -109,7 +109,7 @@ public class SupplierReadModelsPaymentsIntegrationTests(ServicePaymentsFactory f
         var asked = await supplier.GetFromJsonAsync<JsonElement>("/api/supplier/dashboard/overview");
         Assert.True(asked.GetProperty("onlinePayments").GetBoolean());
         Assert.Equal(0, asked.GetProperty("current").GetProperty("paidNetCents").GetInt64());
-        Assert.Equal(5400, asked.GetProperty("current").GetProperty("toCollectCents").GetInt64());
+        Assert.Equal(6000, asked.GetProperty("current").GetProperty("toCollectCents").GetInt64());
         Assert.Equal(1, asked.GetProperty("current").GetProperty("toCollectJobs").GetInt32());
 
         await ChangePaymentAsync(id, p =>
@@ -126,8 +126,8 @@ public class SupplierReadModelsPaymentsIntegrationTests(ServicePaymentsFactory f
         });
 
         var paid = (await supplier.GetFromJsonAsync<JsonElement>("/api/supplier/dashboard/overview")).GetProperty("current");
-        Assert.Equal(5400, paid.GetProperty("paidNetCents").GetInt64());
-        Assert.Equal(6000, paid.GetProperty("paidGrossCents").GetInt64());
+        Assert.Equal(6000, paid.GetProperty("paidNetCents").GetInt64());
+        Assert.Equal(6600, paid.GetProperty("paidGrossCents").GetInt64());
         Assert.Equal(600, paid.GetProperty("commissionCents").GetInt64());
         Assert.Equal(1, paid.GetProperty("completedJobs").GetInt32());
         Assert.Equal(0, paid.GetProperty("toCollectJobs").GetInt32());

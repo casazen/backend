@@ -136,7 +136,9 @@ public sealed class SupplierPaymentAdminService(
         p.RefundedCents,
 
         // A direct charge gives its commission back in proportion; the money CasaZen holds keeps it unless everything went back.
-        p.FundsModel == ServiceFundsModel.PlatformHeld
+        p.Guaranteed
+            ? ServiceGuarantee.FeeRefundedCents(p.ApplicationFeeCents, p.NetCents, p.RefundedCents)
+            : p.FundsModel == ServiceFundsModel.PlatformHeld
             ? (p.RefundedCents >= p.AmountCents ? p.ApplicationFeeCents : 0)
             : SupplierCommission.FeeRefundedCents(p.ApplicationFeeCents, p.AmountCents, p.RefundedCents),
         p.RequestedAt,

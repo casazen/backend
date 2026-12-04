@@ -15,16 +15,18 @@ namespace Casazen.Tests.Unit.Services;
 /// <summary>
 /// SP-10b-b, second part: the offer that is paid inside CasaZen, on the real services over the in-memory database and a
 /// <see cref="FakePlatformPaymentGateway"/> (Stripe is never reached). One test per rule where a mistake costs money: accepting asks for the card
-/// for the total of the offer and takes <b>nothing</b> until the card is blocked; the card is charged <b>after</b> the time of the offer is judged
-/// and <b>before</b> the request changes state, once, for the total; a time that is gone releases the block and charges nothing; an offer the supplier
-/// replaced, the customer turned down or let lapse releases its card; a block that is not what was asked for is reviewed, never charged; a customer
-/// who paid is never asked to pay again because an event was late; and an offer that is not paid inside CasaZen is taken at once as before.
+/// for the total of the offer plus CasaZen's guarantee on top and takes <b>nothing</b> until the card is blocked; the card is charged <b>after</b> the
+/// time of the offer is judged and <b>before</b> the request changes state, once, for that amount; a time that is gone releases the block and charges
+/// nothing; an offer the supplier replaced, the customer turned down or let lapse releases its card; a block that is not what was asked for is reviewed,
+/// never charged; a customer who paid is never asked to pay again because an event was late; and an offer that is not paid inside CasaZen is taken at
+/// once as before.
 /// </summary>
 public class ServiceRequestOfferPaymentTests
 {
-    private const int Total = 12_000;
+    private const int OfferTotal = 12_000;
     private const int Commission = 1_200;
-    private const int Net = 10_800;
+    private const int Total = OfferTotal + Commission;
+    private const int Net = OfferTotal;
 
     private static readonly DateTime Start = ServiceRequestScenario.FridayAt10;
 
@@ -92,6 +94,7 @@ public class ServiceRequestOfferPaymentTests
 
         var before = await s.Kit.Manager.LookupAsync(CredentialsOf(request));
         Assert.True(before.OfferPaymentRequired);
+        Assert.Equal(Commission, before.OfferGuaranteeCents);
 
         var asked = await s.Kit.Manager.AcceptOfferAsync(CredentialsOf(request), sentAt);
 
@@ -113,7 +116,7 @@ public class ServiceRequestOfferPaymentTests
         Assert.Equal(ServiceCharges.TransferGroup(request.Id), created.TransferGroup);
         Assert.Equal(request.Id.ToString(), created.Metadata[ServiceCharges.RequestMetadataKey]);
 
-        // One payment, waiting for the card, with the commission CasaZen keeps (never sent to Stripe as a fee).
+        // One payment, waiting for the card, with the guarantee CasaZen keeps on top of the offer (never sent to Stripe as a fee).
         var payment = Assert.Single(await s.PaymentsOfAsync(request.Id));
         Assert.Equal(ServicePaymentStatus.Requested, payment.Status);
         Assert.Equal(ServiceFundsModel.PlatformHeld, payment.FundsModel);
@@ -163,7 +166,7 @@ public class ServiceRequestOfferPaymentTests
         var saved = await s.ReadAsync(request.Id);
         Assert.Equal(ServiceRequestStatus.PresoInCarico, saved.Status);
         Assert.Equal(ServiceRequestPaymentMode.Online, saved.PaymentMode);
-        Assert.Equal(Total, saved.QuotedAmountCents);
+        Assert.Equal(OfferTotal, saved.QuotedAmountCents);
         Assert.Equal(Start, saved.ScheduledStartUtc);
         Assert.Equal(ServiceRequestScenario.SupplierUserId, saved.TakenByUserId);
         Assert.Null(saved.QuoteSentAt);
@@ -180,7 +183,7 @@ public class ServiceRequestOfferPaymentTests
 
         var toCustomer = Assert.Single(s.Emails.Snapshot(), e => e.To == ShowcaseScenario.CustomerEmail);
         Assert.Equal(EmailTemplates.Names.SupplierBookingAccepted, toCustomer.Template);
-        Assert.Contains("120,00 €", toCustomer.Content.HtmlBody);
+        Assert.Contains("132,00 €", toCustomer.Content.HtmlBody);
         var toSupplier = Assert.Single(s.Emails.Snapshot(), e => e.To == "supplier@test.com");
         Assert.Equal(EmailTemplates.Names.ServiceRequestQuoteAnswered, toSupplier.Template);
         Assert.Equal(PushTypes.ServiceRequestQuoteAccepted, Assert.Single(s.Pushes).Payload.Type);
@@ -215,7 +218,7 @@ public class ServiceRequestOfferPaymentTests
         Assert.Single(s.Kit.PlatformGateway.Created);
         Assert.Single(s.Kit.PlatformGateway.Captures);
         var saved = await s.ReadAsync(request.Id);
-        Assert.Equal((ServiceRequestStatus.PresoInCarico, ServiceRequestPaymentMode.Online, Total), (saved.Status, saved.PaymentMode, saved.QuotedAmountCents));
+        Assert.Equal((ServiceRequestStatus.PresoInCarico, ServiceRequestPaymentMode.Online, OfferTotal), (saved.Status, saved.PaymentMode, saved.QuotedAmountCents));
 
         var again = await Assert.ThrowsAsync<DomainRuleException>(() => s.Kit.Manager.AcceptOfferAsync(CredentialsOf(request), sentAt));
         Assert.Equal(ServiceRequestOfferErrors.NoOffer, again.Code);
@@ -306,11 +309,11 @@ public class ServiceRequestOfferPaymentTests
         Assert.Equal(ServiceRequestStatus.Richiesto, (await s.ReadAsync(request.Id)).Status);
 
         var asked = await s.Kit.Manager.AcceptOfferAsync(CredentialsOf(request), secondSentAt);
-        Assert.Equal(7_500, asked.PaymentSession!.AmountCents);
+        Assert.Equal(8_250, asked.PaymentSession!.AmountCents);
         Assert.Equal(2, s.Kit.PlatformGateway.Created.Count);
         var payments = await s.PaymentsOfAsync(request.Id);
         Assert.Equal(
-            new[] { (ServicePaymentStatus.Canceled, Total), (ServicePaymentStatus.Requested, 7_500) },
+            new[] { (ServicePaymentStatus.Canceled, Total), (ServicePaymentStatus.Requested, 8_250) },
             payments.Select(p => (p.Status, p.AmountCents)).ToArray());
     }
 

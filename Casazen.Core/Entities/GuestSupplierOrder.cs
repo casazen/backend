@@ -31,6 +31,12 @@ public sealed class GuestSupplierOrder
     public int CommissionBasisPoints { get; set; }
     public int SupplierPriceCents { get; set; }
     public int CommissionCents { get; set; }
+
+    /// <summary>
+    /// CasaZen's guarantee (a marketplace supplier, decision of the product owner, 2026-12-04): <see cref="CommissionCents"/> is kept by CasaZen even when a
+    /// dispute gives back part or all of <see cref="SupplierPriceCents"/>, the most a dispute can give back. Fixed when the order is created.
+    /// </summary>
+    public bool Guaranteed { get; set; }
     public int RefundCents { get; set; }
     public string? CaseFileJson { get; set; }
     public bool HumanReviewPending { get; set; }
