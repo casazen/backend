@@ -225,12 +225,14 @@ public sealed partial class MarketingStudio
         return creative;
     }
 
-    private void AddRevision(MarketingAsset asset, string source, string? instruction, string? userId)
+    private void AddRevision(MarketingAsset asset, string source, string? instruction, string? userId) =>
+        db.MarketingAssetRevisions.Add(NewRevision(asset, source, instruction, userId, clock.GetUtcNow().UtcDateTime));
+
+    internal static MarketingAssetRevision NewRevision(MarketingAsset asset, string source, string? instruction, string? userId, DateTime at)
     {
-        var now = clock.GetUtcNow().UtcDateTime;
         asset.Revision++;
-        asset.UpdatedAt = now;
-        db.MarketingAssetRevisions.Add(new MarketingAssetRevision
+        asset.UpdatedAt = at;
+        return new MarketingAssetRevision
         {
             OrgId = asset.OrgId,
             AssetId = asset.Id,
@@ -240,8 +242,8 @@ public sealed partial class MarketingStudio
             Subject = asset.Subject,
             ContentJson = asset.ContentJson ?? JsonSerializer.Serialize(CreativeOf(asset), Json),
             CreatedBy = userId,
-            CreatedAt = now,
-        });
+            CreatedAt = at,
+        };
     }
 
     private async Task<MarketingAsset> EditableAsync(HostScope scope, Guid id, int? baseRevision, CancellationToken ct)

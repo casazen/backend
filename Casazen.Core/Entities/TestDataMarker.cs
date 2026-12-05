@@ -216,4 +216,16 @@ public static class TestDataEntities
     public const string OtaReview = "OtaReview";
 
     public const string ApprovalQueueItem = "ApprovalQueueItem";
+
+    // None of the marketing tables has a foreign key to its house, and only the campaign has one to its group (cascade): the reset deletes
+    // these rows itself, before the houses go.
+    public const string GuestSegment = "GuestSegment";
+
+    public const string Campaign = "Campaign";
+
+    public const string MarketingAsset = "MarketingAsset";
+
+    public const string MarketingAssetRevision = "MarketingAssetRevision";
+
+    public const string MarketingSocialPost = "MarketingSocialPost";
 }
