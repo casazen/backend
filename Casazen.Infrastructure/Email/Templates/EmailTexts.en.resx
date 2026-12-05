@@ -2829,6 +2829,15 @@
   <data name="MarketingConfirmation_Ignore" xml:space="preserve">
     <value>If it was not you, ignore this message: nothing happens and nothing will be sent to you. You can always unsubscribe from every message you receive.</value>
   </data>
+  <data name="MarketingConfirmationInvitation_Subject" xml:space="preserve">
+    <value>Would you like the offers of {0}?</value>
+  </data>
+  <data name="MarketingConfirmationInvitation_Body" xml:space="preserve">
+    <value>&lt;strong&gt;{0}&lt;/strong&gt; added you to its list because you stayed with them or left them your address. Would you like to receive their offers and news? Confirm below: if you do not, they will not write anything promotional to you.</value>
+  </data>
+  <data name="MarketingConfirmationInvitation_Ignore" xml:space="preserve">
+    <value>If you are not interested, ignore this message: nothing promotional will reach you. You can always unsubscribe from every message you receive.</value>
+  </data>
   <data name="BookingPaymentLink_Subject" xml:space="preserve">
     <value>Payment for your stay - {0}</value>
   </data>

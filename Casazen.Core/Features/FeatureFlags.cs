@@ -188,6 +188,15 @@ public static class FeatureFlags
     public const string MarketingSocialPublishing = "MarketingSocialPublishing";
 
     /// <summary>
+    /// The confirmation e-mail sent to a whole imported list at once, <b>off by default</b>: the host asks it after an import and every
+    /// address imported with a declared consent or soft opt-in, never asked before, gets one message (at most <c>Crm:ImportConfirmationDailyLimit</c>
+    /// for each org a day). A message that asks for a consent is itself promotional for the Garante when nothing grounds it, so it waits for the
+    /// legal review of the wording and a check of how the bounces of old lists are handled. It needs <c>CrmMarketing</c>. Off, the endpoint answers
+    /// 404 and the host asks the confirmation one guest at a time. The frontend reads the key <c>marketingImportConfirmation</c>.
+    /// </summary>
+    public const string MarketingImportConfirmation = "MarketingImportConfirmation";
+
+    /// <summary>
     /// E10/F01/US01/T02 (NF-104..NF-107): the activation of CasaZen with Octorate, <b>off by default</b> until the plan, the flows and the
     /// panel steps are ready to be shown. Off, every endpoint of epic E10 answers 404 before authentication
     /// (<c>api/onboarding/flows/*</c> and the ones the later tasks of E10 add) <b>except</b> <c>GET api/onboarding/status</c>, which stays
@@ -512,6 +521,7 @@ public static class FeatureFlags
         MarketingGuestInterestAi,
         MarketingContentStudio,
         MarketingSocialPublishing,
+        MarketingImportConfirmation,
         CheckInIdentitySelfHosted,
         CheckInIdentityAutoApproval,
         CheckInIdentityReviewEvidence,

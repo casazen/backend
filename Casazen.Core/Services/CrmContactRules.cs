@@ -6,8 +6,8 @@ namespace Casazen.Core.Services;
 
 /// <summary>
 /// Who may be written to, on which channel and why: the only place of these rules. The contact service
-/// stores the facts and asks these functions what they allow; the segments, the audiences and the campaigns ask them too, so there is one answer.
-/// Pure: no clock, no database.
+/// stores the facts and asks these functions what they allow; the segments, the audiences, the campaigns and the CRM screens ask them too, so
+/// there is one answer. Pure: no clock, no database.
 /// </summary>
 /// <remarks>
 /// The legal bases are ordered by strength, <see cref="GuestContactLegalBasis.None"/> &lt; <see cref="GuestContactLegalBasis.ServiceOnly"/> &lt;
@@ -88,13 +88,40 @@ public static class CrmContactRules
         return source == BookingSource.Direct ? GuestContactOrigin.DirectBooking : GuestContactOrigin.Manual;
     }
 
+    /// <summary>
+    /// An e-mail address that may receive promotions. Every one needs the double opt-in (<see cref="GuestContactConfirmation.Confirmed"/>), a
+    /// soft opt-in too: art. 130 c. 4 Codice privacy lets the host write about its own similar services without a consent, but nothing checks
+    /// that the text of a campaign stays within them, so a campaign goes only to people who confirmed they want it.
+    /// </summary>
     public static readonly Expression<Func<GuestContact, bool>> MarketableEmail = contact =>
         contact.Channel == GuestContactChannel.Email
         && !contact.IsSuppressed
         && contact.Origin != GuestContactOrigin.OtaForward
-        && (contact.Origin != GuestContactOrigin.Imported || contact.Confirmation == GuestContactConfirmation.Confirmed)
-        && (contact.LegalBasis == GuestContactLegalBasis.SoftOptIn
-            || (contact.LegalBasis == GuestContactLegalBasis.Consent && contact.Confirmation == GuestContactConfirmation.Confirmed));
+        && (contact.LegalBasis == GuestContactLegalBasis.SoftOptIn || contact.LegalBasis == GuestContactLegalBasis.Consent)
+        && contact.Confirmation == GuestContactConfirmation.Confirmed;
+
+    /// <summary>
+    /// An e-mail address whose basis allows promotions once the person confirms it: the double opt-in may be asked for it. A suppression is
+    /// checked apart (<see cref="CanRequestConfirmation"/>), so that the refusal says why.
+    /// </summary>
+    public static readonly Expression<Func<GuestContact, bool>> AwaitingConfirmation = contact =>
+        contact.Channel == GuestContactChannel.Email
+        && contact.Origin != GuestContactOrigin.OtaForward
+        && (contact.LegalBasis == GuestContactLegalBasis.SoftOptIn || contact.LegalBasis == GuestContactLegalBasis.Consent)
+        && contact.Confirmation != GuestContactConfirmation.Confirmed;
+
+    /// <summary>
+    /// A contact that came from a list the host imported. The origin never changes after the import; the consent source is kept too, for the
+    /// addresses of a list that were stored as OTA forwards. A later consent replaces the source, never the origin.
+    /// </summary>
+    public static readonly Expression<Func<GuestContact, bool>> IsImport = contact =>
+        contact.Origin == GuestContactOrigin.Imported || contact.ConsentSource == GuestConsentSource.HistoricalImport;
+
+    private static readonly Func<GuestContact, bool> MarketableEmailCheck = MarketableEmail.Compile();
+
+    private static readonly Func<GuestContact, bool> AwaitingConfirmationCheck = AwaitingConfirmation.Compile();
+
+    private static readonly Func<GuestContact, bool> IsImportCheck = IsImport.Compile();
 
     public static bool CanReceiveMarketing(GuestContact contact)
     {
@@ -103,15 +130,39 @@ public static class CrmContactRules
         if (contact.IsSuppressed)
             return false;
 
-        return contact.Channel switch
-        {
-            GuestContactChannel.Email =>
-                contact.Origin != GuestContactOrigin.OtaForward
-                && (contact.Origin != GuestContactOrigin.Imported || contact.Confirmation == GuestContactConfirmation.Confirmed)
-                && (contact.LegalBasis == GuestContactLegalBasis.SoftOptIn
-                    || (contact.LegalBasis == GuestContactLegalBasis.Consent && contact.Confirmation == GuestContactConfirmation.Confirmed)),
-            _ => contact.LegalBasis == GuestContactLegalBasis.Consent,
-        };
+        return contact.Channel == GuestContactChannel.Email
+            ? MarketableEmailCheck(contact)
+            : contact.LegalBasis == GuestContactLegalBasis.Consent;
+    }
+
+    public static bool NeedsConfirmation(GuestContact contact)
+    {
+        ArgumentNullException.ThrowIfNull(contact);
+
+        return AwaitingConfirmationCheck(contact);
+    }
+
+    public static bool CanRequestConfirmation(GuestContact contact) => NeedsConfirmation(contact) && !contact.IsSuppressed;
+
+    public static bool IsImported(GuestContact contact)
+    {
+        ArgumentNullException.ThrowIfNull(contact);
+
+        return IsImportCheck(contact);
+    }
+
+    /// <summary>
+    /// Whether a consent typed on an anonymous page (the welcome page of a property, reached with the printed code) may be put on the contact:
+    /// such a form proves nothing about who owns the address, so it may add a consent where there is no basis worth more than the service
+    /// messages, but never replace or reset one (a soft opt-in, a consent, a confirmation or the evidence they rest on).
+    /// </summary>
+    public static bool AnonymousConsentMayApply(GuestContact contact)
+    {
+        ArgumentNullException.ThrowIfNull(contact);
+
+        return contact.LegalBasis < GuestContactLegalBasis.SoftOptIn
+            && contact.Confirmation == GuestContactConfirmation.Unconfirmed
+            && contact.ConfirmedAt is null;
     }
 
     public static bool CanReceiveService(GuestContact contact)
@@ -134,12 +185,7 @@ public static class CrmContactRules
             return ReasonOtaForward;
 
         if (!CanReceiveMarketing(contact))
-        {
-            return contact.Channel == GuestContactChannel.Email && (contact.LegalBasis == GuestContactLegalBasis.Consent
-                || (contact.Origin == GuestContactOrigin.Imported && contact.LegalBasis == GuestContactLegalBasis.SoftOptIn))
-                ? ReasonNotConfirmed
-                : ReasonNoBasis;
-        }
+            return NeedsConfirmation(contact) ? ReasonNotConfirmed : ReasonNoBasis;
 
         return HasProvider(contact.Channel) ? null : ReasonChannelNotAvailable;
     }

@@ -30,6 +30,8 @@ public static class CrmServiceCollectionExtensions
 
         services.AddSingleton<ICrmContactIndex, CrmContactIndex>();
         services.AddScoped<MarketingGuestImport>();
+        services.AddScoped<ImportedContactConfirmationService>();
+        services.AddScoped<ImportedContactConfirmationJob>();
         services.AddScoped<MarketingGuestCategoryService>();
 
         // The matching of a guest to a CRM profile; the one writer of the contacts, with the rules of who may be written to (CrmContactRules); and the sync that keeps both in

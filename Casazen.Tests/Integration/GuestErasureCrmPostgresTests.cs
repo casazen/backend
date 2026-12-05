@@ -4,6 +4,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Casazen.Tests.Integration.Postgres;
+using Casazen.Tests.Unit.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -207,6 +208,59 @@ public class GuestErasureCrmPostgresTests
         Assert.Equal(3, contacts.Count);
         AssertBareOptOut(Assert.Single(contacts, c => c.ValueHash == OptOutHash));
     }
+
+    /// <summary>
+    /// A returning guest gave again an address another guest of the profile gave first, so the contact stays when the returning guest is erased.
+    /// Its own links go: the source that tied the address to the erased guest, and every source of its opt-out stripped to a marker, the house
+    /// where it was given included. Only the link of the guest who stays is left.
+    /// </summary>
+    [PostgresFact]
+    public async Task GdprErasure_OnPostgres_ReturningGuest_TakesItsSourcesAndLeavesTheAddressOfTheOtherGuest_Test()
+    {
+        await using var database = PostgresTestDatabase.CreateMigrated("crmerase");
+        var provider = TestDataProtection.Shared;
+        var seeded = await SeedAsync(database, provider, withSecondGuest: true);
+        Guid sharedAddressId;
+        await using (var db = Open(database, provider))
+        {
+            var house = CrmProfileApiWorld.AddHouse(db, seeded.OrgId, "Trullo");
+            var contacts = await db.GuestContacts.Where(c => c.OrgId == seeded.OrgId).ToListAsync();
+            var shared = contacts.Single(c => c.GuestId == seeded.SecondGuestId);
+            var optOut = contacts.Single(c => c.ValueHash == OptOutHash);
+            var given = contacts.Single(c => c.Value == "mario.rossi@example.com");
+            db.GuestContactSources.AddRange(
+                Source(seeded.OrgId, shared.Id, guestId: seeded.SecondGuestId),
+                Source(seeded.OrgId, shared.Id, guestId: seeded.FirstGuestId),
+                Source(seeded.OrgId, optOut.Id, guestId: seeded.FirstGuestId),
+                Source(seeded.OrgId, optOut.Id, propertyId: house.Id),
+                Source(seeded.OrgId, given.Id, guestId: seeded.FirstGuestId));
+            await db.SaveChangesAsync();
+            sharedAddressId = shared.Id;
+        }
+
+        await using (var db = Open(database, provider))
+        {
+            var guest = await db.Guests.SingleAsync(g => g.Id == seeded.FirstGuestId);
+            var outcome = await NewEraser(db).AnonymizeAsync(guest, ErasedAt, CancellationToken.None);
+            await db.SaveChangesAsync();
+            Assert.False(outcome.CrmProfileRemoved);
+        }
+
+        await using var verify = Open(database, provider);
+        var left = Assert.Single(await verify.GuestContactSources.AsNoTracking().Where(s => s.OrgId == seeded.OrgId).ToListAsync());
+        Assert.Equal((sharedAddressId, (Guid?)seeded.SecondGuestId, (Guid?)null), (left.GuestContactId, left.GuestId, left.PropertyId));
+        Assert.Equal(seeded.SecondGuestId, (await verify.GuestContacts.AsNoTracking().SingleAsync(c => c.Id == sharedAddressId)).GuestId);
+        AssertBareOptOut(Assert.Single(await verify.GuestContacts.AsNoTracking().Where(c => c.ValueHash == OptOutHash).ToListAsync()));
+    }
+
+    private static GuestContactSource Source(Guid orgId, Guid contactId, Guid? guestId = null, Guid? propertyId = null) => new()
+    {
+        OrgId = orgId,
+        GuestContactId = contactId,
+        GuestId = guestId,
+        PropertyId = propertyId,
+        CreatedAt = ConsentAt,
+    };
 
     private sealed record Seeded(Guid OrgId, Guid FirstGuestId, Guid SecondGuestId);
 

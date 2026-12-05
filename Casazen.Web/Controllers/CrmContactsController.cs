@@ -2,7 +2,6 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
-using Casazen.Infrastructure.Data;
 using Casazen.Web.Authorization;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -12,11 +11,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Casazen.Web.Controllers;
 
 /// <summary>
-/// The CRM contacts of the caller's org: what the host can do with one contact. Today it asks for the double opt-in
-/// e-mail of a consent that was never confirmed (for example a consent collected before the e-mail existed). Behind
-/// <c>Features:CrmMarketing</c> (404 while it is off, before authentication) and the policy <see cref="CasazenPolicies.GuestWrite"/>; the
-/// contact is the one of the caller's org (another org's is a 404) and, for a collaborator limited to some properties, one of a profile
-/// that has stays at a property the collaborator reaches (HostScope).
+/// The CRM contacts of the caller's org: what the host can do with one contact. Today it asks for the double opt-in e-mail of an address
+/// that is not confirmed yet. Behind <c>Features:CrmMarketing</c> (404 while it is off, before authentication) and the policy
+/// <see cref="CasazenPolicies.GuestWrite"/>. The caller acts only on a contact the CRM screens show it, so that an action never reaches an
+/// address it cannot read: the same 404 for another org's contact, a contact given only at a house it does not reach, and one of an erased
+/// guest.
 /// </summary>
 [ApiController]
 [Route("api/crm/contacts")]
@@ -24,7 +23,7 @@ namespace Casazen.Web.Controllers;
 [Authorize(Policy = CasazenPolicies.GuestWrite)]
 public class CrmContactsController(
     IMarketingConfirmationService confirmation,
-    AppDbContext db,
+    ICrmProfileReadService profiles,
     IOrgContextResolver orgContextResolver,
     IHostScopeResolver hostScopeResolver,
     ILogger<CrmContactsController> logger) : ControllerBase
@@ -48,7 +47,7 @@ public class CrmContactsController(
         if (!await IsInReachAsync(scope, id, cancellationToken))
             throw ContactNotFound();
 
-        switch (await confirmation.SendConfirmationAsync(orgId.Value, id, cancellationToken))
+        switch (await confirmation.SendConfirmationAsync(orgId.Value, id, MarketingConfirmationTrigger.Host, cancellationToken))
         {
             case MarketingConfirmationSendOutcome.Queued:
                 logger.LogInformation("Marketing confirmation of contact {ContactId} requested by the host of org {OrgId}", id, orgId.Value);
@@ -69,37 +68,16 @@ public class CrmContactsController(
         }
     }
 
-    /// <summary>
-    /// Whether the caller reaches the contact: every contact of the org for a caller whose reach is the whole org; for a collaborator limited
-    /// to some properties, a contact of a profile that has stays at one of them (the rule of the list of the profiles, <see cref="CrmController"/>),
-    /// and never a lead with no profile. The same 404 as a contact that does not exist, so the answer tells nothing about the other contacts.
-    /// </summary>
     private async Task<bool> IsInReachAsync(HostScope scope, Guid contactId, CancellationToken cancellationToken)
     {
-        var contact = await db.GuestContacts.AsNoTracking()
-            .Where(c => c.OrgId == scope.OrgId && c.Id == contactId)
-            .Select(c => new { c.GuestCrmProfileId })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (contact is null)
-            return false;
-
-        if (scope.IsOrgWide)
-            return true;
-
-        if (contact.GuestCrmProfileId is not { } profileId)
-            return false;
-
-        var accessiblePropertyIds = await db.Properties
-            .Where(property => property.OrgId == scope.OrgId)
-            .InScope(scope)
-            .Select(property => property.Id.ToString())
-            .ToListAsync(cancellationToken);
-        if (accessiblePropertyIds.Count == 0)
-            return false;
-
-        return await db.GuestCrmProfiles.AsNoTracking()
-            .Where(profile => profile.OrgId == scope.OrgId && profile.Id == profileId)
-            .AnyAsync(profile => accessiblePropertyIds.Any(propertyId => profile.PropertyIdsJson.Contains(propertyId)), cancellationToken);
+        var profilesInScope = profiles.ProfilesInScope(scope);
+        return await profiles.ContactsInScope(scope)
+            .AsNoTracking()
+            .AnyAsync(
+                contact => contact.Id == contactId
+                    && (scope.IsOrgWide
+                        || (contact.GuestCrmProfileId != null && profilesInScope.Any(profile => profile.Id == contact.GuestCrmProfileId))),
+                cancellationToken);
     }
 
     private static NotFoundException ContactNotFound() =>

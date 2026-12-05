@@ -131,6 +131,8 @@ public class CrmMergeProofTests
             withdrawn.SuppressedAt = CrmTestWorld.Day(-20);
             withdrawn.SuppressedSource = "unsubscribe";
             seed.GuestContacts.AddRange(serviceOnly, suppressedPhone, consent, withdrawn);
+            foreach (var contact in new[] { serviceOnly, suppressedPhone, consent, withdrawn })
+                CrmProfileApiWorld.AddSources(seed, contact);
 
             var third = CrmProfileApiWorld.AddPerson(seed, orgId, "Luca", "Bianchi", house);
             var fourth = CrmProfileApiWorld.AddPerson(seed, orgId, "Elena", "Neri", house);
@@ -225,8 +227,8 @@ public class CrmMergeProofTests
             var b = CrmProfileApiWorld.AddPerson(seed, orgId, "Anna", "Rossi-Verdi", house);
             var c = CrmProfileApiWorld.AddPerson(seed, orgId, "Carla", "Neri", house);
             var d = CrmProfileApiWorld.AddPerson(seed, orgId, "Dario", "Neri-Blu", house);
-            seed.GuestContacts.Add(CrmProfileApiWorld.NewContact(
-                orgId, b.Profile.Id, GuestContactChannel.Email, "anna.rossi-verdi@example.com", GuestContactOrigin.DirectBooking, GuestContactLegalBasis.ServiceOnly, guestId: b.Guest.Id));
+            CrmProfileApiWorld.AddContact(
+                seed, orgId, b.Profile.Id, GuestContactChannel.Email, "anna.rossi-verdi@example.com", GuestContactOrigin.DirectBooking, GuestContactLegalBasis.ServiceOnly, guestId: b.Guest.Id);
             var toMerge = Proposal(orgId, a.Profile.Id, b.Profile.Id, 90);
             var toDismiss = Proposal(orgId, c.Profile.Id, d.Profile.Id, 80);
             seed.GuestMergeCandidates.AddRange(toMerge, toDismiss);
@@ -297,10 +299,10 @@ public class CrmMergeProofTests
             var c = CrmProfileApiWorld.AddPerson(seed, orgId, "Carla", "Neri", granted);
             var p = CrmProfileApiWorld.AddPerson(seed, otherOrgId, "Paola", "Gialli");
             var q = CrmProfileApiWorld.AddPerson(seed, otherOrgId, "Quirino", "Blu");
-            seed.GuestContacts.Add(CrmProfileApiWorld.NewContact(
-                orgId, a.Profile.Id, GuestContactChannel.Email, "anna.rossi@example.com", GuestContactOrigin.DirectBooking, GuestContactLegalBasis.ServiceOnly, guestId: a.Guest.Id));
-            seed.GuestContacts.Add(CrmProfileApiWorld.NewContact(
-                orgId, c.Profile.Id, GuestContactChannel.Phone, "+393331234567", GuestContactOrigin.Manual, GuestContactLegalBasis.ServiceOnly));
+            CrmProfileApiWorld.AddContact(
+                seed, orgId, a.Profile.Id, GuestContactChannel.Email, "anna.rossi@example.com", GuestContactOrigin.DirectBooking, GuestContactLegalBasis.ServiceOnly, guestId: a.Guest.Id);
+            CrmProfileApiWorld.AddContact(
+                seed, orgId, c.Profile.Id, GuestContactChannel.Phone, "+393331234567", GuestContactOrigin.CheckIn, GuestContactLegalBasis.ServiceOnly, guestId: c.Guest.Id);
             var reached = Proposal(orgId, a.Profile.Id, c.Profile.Id, 80);
             var hiddenPair = Proposal(orgId, a.Profile.Id, b.Profile.Id, 90);
             var foreignPair = Proposal(otherOrgId, p.Profile.Id, q.Profile.Id, 90);
@@ -406,8 +408,8 @@ public class CrmMergeProofTests
             var fabio = CrmProfileApiWorld.AddPerson(seed, orgId, "Fabio", "Viola", granted);
             var stranger = CrmTestWorld.AddGuest(seed, orgId, "Elio", "Altrove", "elio.altrove@example.com");
             CrmTestWorld.AddBooking(seed, stranger, hidden.Id, BookingStatus.CheckedOut, BookingSource.Direct, -50, 2, 100m);
-            seed.GuestContacts.Add(CrmProfileApiWorld.NewContact(
-                orgId, carla.Profile.Id, GuestContactChannel.Email, "elio.altrove@example.com", GuestContactOrigin.DirectBooking, GuestContactLegalBasis.ServiceOnly, guestId: stranger.Id));
+            CrmProfileApiWorld.AddContact(
+                seed, orgId, carla.Profile.Id, GuestContactChannel.Email, "elio.altrove@example.com", GuestContactOrigin.DirectBooking, GuestContactLegalBasis.ServiceOnly, guestId: stranger.Id);
 
             var withMixed = Proposal(orgId, anna.Profile.Id, mixed.Id, 80);
             var withContact = Proposal(orgId, carla.Profile.Id, dario.Profile.Id, 70);
@@ -471,5 +473,76 @@ public class CrmMergeProofTests
         Assert.Equal(annaId, everything.Id);
         await using var verify = CrmTestWorld.Open(store);
         Assert.Equal(annaId, (await verify.Guests.AsNoTracking().SingleAsync(guest => guest.Id == atHiddenId, Ct)).GuestCrmProfileId);
+    }
+
+    /// <summary>
+    /// Permission rule, fail closed: a contact left at the welcome page of a house the collaborator does not reach is part of the profile the
+    /// collaborator cannot see, even when every stay of both profiles is at a house it reaches. A merge would move that contact too, so the
+    /// proposal is not listed for the collaborator and the merge and the dismissal answer 404 with nothing changed; the whole org decides it. The
+    /// same pair with a welcome contact left at the collaborator's own house stays the collaborator's to decide.
+    /// </summary>
+    [Fact]
+    public async Task CrmMerge_WelcomeContactOfAnotherHouse_HidesTheProposalFromALimitedCaller_Test()
+    {
+        var store = CrmTestWorld.NewStore();
+        var clock = CrmTestWorld.Clock();
+        var orgId = Guid.NewGuid();
+        Guid blockedId, openId, annaId, carlaId;
+        await using (var seed = CrmTestWorld.Open(store))
+        {
+            var granted = CrmProfileApiWorld.AddHouse(seed, orgId, "Trullo");
+            var hidden = CrmProfileApiWorld.AddHouse(seed, orgId, "Casa Bianca");
+            seed.PropertyMemberAccesses.Add(new PropertyMemberAccess
+            {
+                OrgId = orgId,
+                UserId = CrmProfileApiWorld.Collaborator,
+                PropertyId = granted.Id,
+            });
+            var anna = CrmProfileApiWorld.AddPerson(seed, orgId, "Anna", "Rossi", granted);
+            var bruna = CrmProfileApiWorld.AddPerson(seed, orgId, "Anna", "Rossi-Bianchi", granted);
+            var carla = CrmProfileApiWorld.AddPerson(seed, orgId, "Carla", "Neri", granted);
+            var dora = CrmProfileApiWorld.AddPerson(seed, orgId, "Carla", "Neri-Blu", granted);
+            CrmProfileApiWorld.AddContact(
+                seed, orgId, bruna.Profile.Id, GuestContactChannel.Email, "anna.altrove@example.com", GuestContactOrigin.WelcomePage, GuestContactLegalBasis.Consent, propertyId: hidden.Id);
+            CrmProfileApiWorld.AddContact(
+                seed, orgId, dora.Profile.Id, GuestContactChannel.Email, "carla.qui@example.com", GuestContactOrigin.WelcomePage, GuestContactLegalBasis.Consent, propertyId: granted.Id);
+            var blocked = Proposal(orgId, anna.Profile.Id, bruna.Profile.Id, 80);
+            var open = Proposal(orgId, carla.Profile.Id, dora.Profile.Id, 70);
+            seed.GuestMergeCandidates.AddRange(blocked, open);
+            await seed.SaveChangesAsync(Ct);
+
+            blockedId = blocked.Id;
+            openId = open.Id;
+            annaId = anna.Profile.Id;
+            carlaId = carla.Profile.Id;
+        }
+
+        var restricted = new HostScope(orgId, GrantedToUserId: CrmProfileApiWorld.Collaborator);
+        var orgWide = new HostScope(orgId);
+        await using var db = CrmTestWorld.Open(store);
+        var merge = CrmProfileApiWorld.MergeService(db, clock);
+
+        Assert.Equal(2, (await merge.ListProposedAsync(orgWide, 1, 50, Ct)).TotalCount);
+        Assert.Equal(openId, Assert.Single((await merge.ListProposedAsync(restricted, 1, 50, Ct)).Items).Id);
+
+        string untouched;
+        await using (var check = CrmTestWorld.Open(store))
+        {
+            untouched = await SnapshotAsync(check);
+        }
+
+        var merging = await Assert.ThrowsAsync<NotFoundException>(
+            () => merge.MergeAsync(restricted, blockedId, annaId, CrmProfileApiWorld.Collaborator, Ct));
+        Assert.Equal("crm_merge_candidate_not_found", merging.Code);
+        var dismissing = await Assert.ThrowsAsync<NotFoundException>(
+            () => merge.DismissAsync(restricted, blockedId, CrmProfileApiWorld.Collaborator, Ct));
+        Assert.Equal("crm_merge_candidate_not_found", dismissing.Code);
+        await using (var check = CrmTestWorld.Open(store))
+        {
+            Assert.Equal(untouched, await SnapshotAsync(check));
+        }
+
+        Assert.Equal(carlaId, (await merge.MergeAsync(restricted, openId, carlaId, CrmProfileApiWorld.Collaborator, Ct)).Id);
+        Assert.Equal(annaId, (await merge.MergeAsync(orgWide, blockedId, annaId, "auth0|titolare", Ct)).Id);
     }
 }

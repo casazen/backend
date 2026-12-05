@@ -16,7 +16,9 @@ namespace Casazen.Core.Services;
 /// of them (<c>InScope</c>, one <c>EXISTS</c> in the same statement); a lead from the welcome page, with no guest, is in the scope of a caller who
 /// reaches the whole org only. A caller with no reach gets nothing and is never widened to the org. Stays, spend, first and last stay, channels,
 /// properties, reviews and the name shown are computed over the bookings and the guests the caller reaches, never read from the totals stored on
-/// the profile (those are the whole org's); the contacts and the tags are the person's, shown as they are.</item>
+/// the profile (those are the whole org's). The contacts are the ones given at a stay or a property the caller reaches
+/// (<see cref="ContactsInScope"/>): a profile groups the bookings of many houses, and the address a person left at one of them is not for the
+/// host of another. The tags are the person's, shown as they are.</item>
 /// <item><b>Tombstones</b> (<c>MergedIntoProfileId</c>) are not profiles any more: no list, no detail, no scope.</item>
 /// <item><b>Privacy.</b> No document, birth date, place of birth, <see cref="StayGuest"/> or Alloggiati field is read or returned.
 /// The e-mail of the list is masked; the detail shows the contact values to the people who may read the guests of the org.</item>
@@ -28,13 +30,20 @@ public interface ICrmProfileReadService
     IQueryable<GuestCrmProfile> ProfilesInScope(HostScope scope);
 
     /// <summary>
-    /// The living profiles that the caller reaches in full: those of <see cref="ProfilesInScope"/> of which every guest, and every guest who gave
-    /// one of the contacts, has a booking at a property the caller reaches. A caller who reaches the whole org reaches every profile in full.
-    /// These are the profiles a merge is decided on: a merge moves all the guests and all the contacts of the profile that goes, so a caller
-    /// limited to some properties never decides one that would move what it does not reach (fail closed). An <c>IQueryable</c> of the same
-    /// context, to compose in the same statement. Nothing is loaded.
+    /// The living profiles that the caller reaches in full: those of <see cref="ProfilesInScope"/> of which every guest has a booking at a
+    /// property the caller reaches and every contact is one the caller sees (<see cref="ContactsInScope"/>). A caller who reaches the whole org
+    /// reaches every profile in full. These are the profiles a merge is decided on: a merge moves all the guests and all the contacts of the
+    /// profile that goes, so a caller limited to some properties never decides one that would move what it does not reach (fail closed). An
+    /// <c>IQueryable</c> of the same context, to compose in the same statement. Nothing is loaded.
     /// </summary>
     IQueryable<GuestCrmProfile> ProfilesWhollyInScope(HostScope scope);
+
+    /// <summary>
+    /// The contacts of the org the caller sees: for a caller who reaches the whole org, all but those given by an erased guest; for a caller
+    /// limited to some properties, only those given by a guest with a booking it reaches or at a property it reaches. The screens, the search,
+    /// the filter «reachable by e-mail» and the actions on one contact use this one rule. An <c>IQueryable</c> to compose; nothing is loaded.
+    /// </summary>
+    IQueryable<GuestContact> ContactsInScope(HostScope scope);
 
     IQueryable<Booking> BookingsInScope(HostScope scope);
 
@@ -85,7 +94,7 @@ public enum CrmProfileSort
 /// <param name="Channel">The channel the guest booked on: the name of a booking source (<c>Direct</c>, <c>Airbnb</c>, <c>BookingCom</c>...), with a booking not cancelled at a property the caller reaches.</param>
 /// <param name="Tag">A tag of the profile, in any case.</param>
 /// <param name="MinStays">At least this many stays (over the bookings the caller reaches).</param>
-/// <param name="ReachableByEmail"><c>true</c>: the profile has an e-mail contact that may receive marketing (<see cref="CrmContactRules.CanReceiveMarketing"/>); <c>false</c>: it has none. Only the contacts a screen may show count (never one given by an erased guest), so the filter says what <c>EmailReachable</c> of the item says.</param>
+/// <param name="ReachableByEmail"><c>true</c>: the profile has an e-mail contact that may receive the campaigns (<see cref="CrmContactRules.MarketableEmail"/>: a basis and a confirmed address); <c>false</c>: it has none. Only the contacts the caller sees count (<see cref="ICrmProfileReadService.ContactsInScope"/>), so the filter says what <c>EmailReachable</c> of the item says.</param>
 /// <param name="Sort">The order.</param>
 public sealed record CrmProfileFilter(
     string? Search = null,
@@ -119,6 +128,7 @@ public sealed record CrmProfilePage(IReadOnlyList<CrmProfileListItem> Items, int
 /// <param name="EmailReachable">At least one e-mail contact may receive marketing.</param>
 /// <param name="WhatsappBasis">The strongest legal basis of the WhatsApp contacts (<see cref="GuestContactLegalBasis.None"/> when there is none).</param>
 /// <param name="HasMergeProposal">There is a merge proposal on this profile that the caller may decide.</param>
+/// <param name="EmailReachabilityReason">Why that e-mail contact cannot receive the campaigns, a code of <see cref="CrmContactRules"/> (<c>not_confirmed</c>, <c>suppressed</c>...); <c>null</c> when it can or when there is no e-mail.</param>
 public sealed record CrmProfileListItem(
     Guid Id,
     string DisplayName,
@@ -134,7 +144,8 @@ public sealed record CrmProfileListItem(
     GuestContactLegalBasis EmailBasis,
     bool EmailReachable,
     GuestContactLegalBasis WhatsappBasis,
-    bool HasMergeProposal);
+    bool HasMergeProposal,
+    string? EmailReachabilityReason = null);
 
 /// <summary>One booking in the history of a profile.</summary>
 /// <param name="BookingId">The booking.</param>
@@ -222,6 +233,7 @@ public sealed record CrmReviewSummary(int Count, double? AverageRating, IReadOnl
 /// <param name="Value">The address or the number.</param>
 /// <param name="Marketable">The contact may receive marketing (<see cref="CrmContactRules.CanReceiveMarketing"/>).</param>
 /// <param name="ReachabilityReason">Why the contact cannot be written to for marketing, a code of <see cref="CrmContactRules"/>; <c>null</c> when it can.</param>
+/// <param name="CanRequestConfirmation">The host may send the double opt-in e-mail (<see cref="CrmContactRules.CanRequestConfirmation"/>).</param>
 public sealed record CrmContactView(
     Guid Id,
     GuestContactChannel Channel,
@@ -234,7 +246,8 @@ public sealed record CrmContactView(
     bool IsOtaForward,
     string Value,
     bool Marketable,
-    string? ReachabilityReason);
+    string? ReachabilityReason,
+    bool CanRequestConfirmation = false);
 
 /// <summary>
 /// The detail of a profile: who it is, the history of the stays the caller reaches, the totals, the reviews, the contacts and how many merges

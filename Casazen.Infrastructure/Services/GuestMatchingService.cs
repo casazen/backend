@@ -463,7 +463,10 @@ public class GuestMatchingService(
     private async Task FillLeadAsync(GuestCrmProfile profile, string? phoneKey, string language, CancellationToken cancellationToken)
     {
         var changed = false;
-        if (profile.PhoneKeyHash is null && phoneKey is not null)
+
+        if (profile.PhoneKeyHash is null
+            && phoneKey is not null
+            && await CrmLeadProfiles.IsAnonymousLeadAsync(db, profile, cancellationToken))
         {
             profile.PhoneKeyHash = phoneKey;
             changed = true;

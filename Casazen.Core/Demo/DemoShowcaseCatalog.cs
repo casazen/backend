@@ -156,6 +156,12 @@ public static class DemoShowcaseCatalog
         public const string CrmWelcomeLink = "crm-welcome-link";
 
         /// <summary>
+        /// Guests of an imported list who never confirmed their address: one declared with a consent, one as past guests on soft opt-in. Their
+        /// card shows «to confirm» and the button that sends the confirmation e-mail; no campaign reaches them until they confirm.
+        /// </summary>
+        public const string CrmImportedToConfirm = "crm-imported-to-confirm";
+
+        /// <summary>
         /// The money and the state of a booking that has a reservation on the channel manager (E08/F03/US03/T02, NF-74, NF-77): two bookings of a
         /// channel as the import leaves them (one with the amounts, who collects and whether the commission is taken out of the payments, one with only
         /// what Octorate gives today and the rest «not available»), a booking of the booking site whose mirror is synced, and a booking the host entered
@@ -450,6 +456,7 @@ public static class DemoShowcaseCatalog
         Scenario.InvoiceData,
         Scenario.FiscalIssuerProfile,
         Scenario.CrmWelcomeLink,
+        Scenario.CrmImportedToConfirm,
         Scenario.BookingOtaAmounts,
         Scenario.OnboardingActivation,
         Scenario.OctoratePreparation,
@@ -2110,6 +2117,24 @@ public static class DemoShowcaseCatalog
         new("benvenuto-villa-lago", "villa-lago", CrmWelcomeToken, Scenario.CrmWelcomeLink),
     ];
 
+    public static IReadOnlyList<DemoImportedContactTemplate> ImportedContacts { get; } =
+    [
+        new(
+            "importato-consenso",
+            "villa-lago",
+            "Ilaria Importata TEST",
+            "ilaria.importata.demo@example.com",
+            GuestContactLegalBasis.Consent,
+            Scenario.CrmImportedToConfirm),
+        new(
+            "importato-cliente-passato",
+            "villa-lago",
+            "Marco Importato TEST",
+            "marco.importato.demo@example.com",
+            GuestContactLegalBasis.SoftOptIn,
+            Scenario.CrmImportedToConfirm),
+    ];
+
     /// <summary>
     /// The activation of CasaZen with Octorate of the demo org (E10/F01/US01/T04): a connected test connection (an account that says TEST and no
     /// token: nothing can be called with it, and a job of the connector that tries finds no token and marks it lost), the confirmed listings of two
@@ -3100,3 +3125,11 @@ public sealed record DemoMarketplaceFaq(string Question, string Answer);
 public sealed record DemoMarketplaceActivationTemplate(string Key, string PartnerKey, int DeclaredOffsetDays, string Scenario);
 
 public sealed record DemoWelcomeLinkTemplate(string Key, string PropertyKey, string Token, string Scenario);
+
+public sealed record DemoImportedContactTemplate(
+    string Key,
+    string PropertyKey,
+    string Name,
+    string Email,
+    GuestContactLegalBasis Basis,
+    string Scenario);

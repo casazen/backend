@@ -9,6 +9,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Tests.Integration.Postgres;
 using Casazen.Tests.Unit.Messages;
+using Casazen.Tests.Unit.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -94,4 +95,96 @@ public sealed class WhatsAppContextTests
         Assert.DoesNotContain(after.Items, row => row.Channel == MessageHubChannel.WhatsApp);
         Assert.Equal(1, await db.WhatsAppThreads.CountAsync(t => t.Id == thread.Id));
     }
+
+    /// <summary>
+    /// A number in the CRM suggests the other guests of its profile only to a caller that sees that number: a caller limited to the houses it
+    /// created does not reach the profile through the number a guest left at a colleague's house, and once that guest is erased nobody does. A
+    /// live guest with the same phone is still suggested.
+    /// </summary>
+    [PostgresFact]
+    public async Task ContextFromTheNumberOfAContact_SuggestsItsProfileOnlyToWhoSeesTheContact()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        await using var db = database.CreateContext();
+        var world = await MessageHubTestKit.SeedAsync(db);
+        var ct = CancellationToken.None;
+        var orgId = world.Scope.OrgId;
+        var ofAColleague = HostScopeScenario.NewProperty(orgId, "auth0|collega-che-ha-creato-la-casa", "Casa del collega");
+        db.Properties.Add(ofAColleague);
+        var profile = new GuestCrmProfile
+        {
+            OrgId = orgId,
+            CompositeKeyHash = Guid.NewGuid().ToString("N"),
+            PropertyIdsJson = "[]",
+            TagsJson = "[]",
+            FirstStayAt = DateTime.UtcNow,
+            LastStayAt = DateTime.UtcNow,
+        };
+        db.GuestCrmProfiles.Add(profile);
+        var atHome = new Guest { OrgId = orgId, FirstName = "Anna", LastName = "Profilo", Email = $"{Guid.NewGuid():N}@example.com", GuestCrmProfileId = profile.Id };
+        var atTheColleagues = new Guest { OrgId = orgId, FirstName = "Bruno", LastName = "Profilo", Email = $"{Guid.NewGuid():N}@example.com", GuestCrmProfileId = profile.Id };
+        var samePhone = new Guest { OrgId = orgId, FirstName = "Carla", LastName = "Telefono", Email = $"{Guid.NewGuid():N}@example.com", PhoneNumber = "+39 347 999-0001" };
+        db.Guests.AddRange(atHome, atTheColleagues, samePhone);
+        db.Bookings.AddRange(
+            Stay(orgId, world.Scope.Granted.Id, atHome.Id, 30),
+            Stay(orgId, ofAColleague.Id, atTheColleagues.Id, 40),
+            Stay(orgId, world.Scope.Granted.Id, samePhone.Id, 50));
+        var thread = new WhatsAppThread
+        {
+            OrgId = orgId,
+            Recipient = "393479990001",
+            DisplayName = "Numero del profilo",
+            PhoneNumberId = "123",
+            BusinessNumber = "+390001",
+            ContactHash = "profile-hash",
+        };
+        db.WhatsAppThreads.Add(thread);
+        await db.SaveChangesAsync(ct);
+
+        var index = new Mock<ICrmContactIndex>();
+        index.SetupGet(i => i.IsConfigured).Returns(true);
+        index.Setup(i => i.Hash(It.IsAny<string>())).Returns((string s) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(s))));
+        var options = Options.Create(new CrmOptions());
+        var contacts = new CrmContactService(db, index.Object, Mock.Of<ISuppressionService>(), options, TimeProvider.System, NullLogger<CrmContactService>.Instance);
+        var service = new WhatsAppContextService(db, options, index.Object, contacts);
+        var access = new ChatContextAccess(true, true, true);
+        Assert.NotNull(await contacts.RecordConsentAsync(new CrmConsentInput(
+            orgId,
+            GuestContactChannel.WhatsApp,
+            "+393479990001",
+            GuestContactOrigin.GuestPage,
+            "whatsapp-v1",
+            GuestConsentSource.GuestPage,
+            GuestCrmProfileId: profile.Id,
+            GuestId: atTheColleagues.Id), ct));
+
+        var orgWide = await service.ReadAsync(world.Scope.OrgWide, thread.Id, access, null, ct);
+        var owned = await service.ReadAsync(world.Scope.OwnedByOwner, thread.Id, access, null, ct);
+
+        Assert.Contains(orgWide.Candidates, c => c.Kind == ChatTarget.Guest && c.Id == atHome.Id);
+        Assert.DoesNotContain(owned.Candidates, c => c.Kind == ChatTarget.Guest && c.Id == atHome.Id);
+        Assert.Contains(owned.Candidates, c => c.Kind == ChatTarget.Guest && c.Id == samePhone.Id);
+
+        atTheColleagues.ErasureRequested = true;
+        await db.SaveChangesAsync(ct);
+        var afterErasure = await service.ReadAsync(world.Scope.OrgWide, thread.Id, access, null, ct);
+
+        Assert.DoesNotContain(afterErasure.Candidates, c => c.Kind == ChatTarget.Guest && (c.Id == atHome.Id || c.Id == atTheColleagues.Id));
+        Assert.Contains(afterErasure.Candidates, c => c.Kind == ChatTarget.Guest && c.Id == samePhone.Id);
+    }
+
+    private static Booking Stay(Guid orgId, Guid propertyId, Guid guestId, int daysAhead) => new()
+    {
+        OrgId = orgId,
+        PropertyId = propertyId,
+        GuestId = guestId,
+        CheckInDate = HostScopeScenario.Day(2026, 10, 9).AddDays(daysAhead),
+        CheckOutDate = HostScopeScenario.Day(2026, 10, 9).AddDays(daysAhead + 2),
+        NumberOfGuests = 2,
+        NumberOfAdults = 2,
+        Status = BookingStatus.Confirmed,
+        Source = BookingSource.Direct,
+        BasePrice = 200m,
+        TotalPrice = 200m,
+    };
 }

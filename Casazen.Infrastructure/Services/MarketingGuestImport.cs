@@ -124,7 +124,7 @@ public sealed class MarketingGuestImport(AppDbContext db, ICrmContactIndex index
             void Add(GuestContactChannel channel, string value, string hash, GuestContactLegalBasis contactBasis, GuestContactOrigin origin, bool blocked)
             {
                 seen.Add(hash);
-                db.GuestContacts.Add(new GuestContact
+                var contact = new GuestContact
                 {
                     OrgId = scope.OrgId,
                     GuestCrmProfileId = profile.Id,
@@ -143,7 +143,9 @@ public sealed class MarketingGuestImport(AppDbContext db, ICrmContactIndex index
                     SuppressedAt = blocked ? now : null,
                     CreatedAt = now,
                     UpdatedAt = now,
-                });
+                };
+                db.GuestContacts.Add(contact);
+                db.GuestContactSources.Add(new GuestContactSource { OrgId = scope.OrgId, GuestContactId = contact.Id, PropertyId = propertyId, CreatedAt = now });
             }
         }
         try

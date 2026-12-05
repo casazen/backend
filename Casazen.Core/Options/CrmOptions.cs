@@ -80,6 +80,17 @@ public class CrmOptions
 
     public int ConfirmationMaxSends { get; set; } = 3;
 
+    public const int MinImportConfirmationDailyLimit = 1;
+
+    public const int MaxImportConfirmationDailyLimit = 2000;
+
+    /// <summary>
+    /// How many confirmation e-mails the addresses of imported lists of one org may get in a day (Italian time), 200 by default: an old list
+    /// sent at once bounces a lot and hurts the reputation of the sender for every org. Env var <c>Crm__ImportConfirmationDailyLimit</c>, 1 to
+    /// <see cref="MaxImportConfirmationDailyLimit"/>.
+    /// </summary>
+    public int ImportConfirmationDailyLimit { get; set; } = 200;
+
     public static bool IsCallingCode(string? value)
     {
         if (value is not { Length: >= 2 and <= 4 } || value[0] != '+' || value[1] is < '1' or > '9')
@@ -137,6 +148,12 @@ public sealed class CrmOptionsValidator(IFeatureFlags featureFlags, IHostEnviron
         {
             failures.Add(
                 $"Crm__ConfirmationMaxSends must be between {CrmOptions.MinConfirmationMaxSends} and {CrmOptions.MaxConfirmationMaxSends}.");
+        }
+
+        if (options.ImportConfirmationDailyLimit is < CrmOptions.MinImportConfirmationDailyLimit or > CrmOptions.MaxImportConfirmationDailyLimit)
+        {
+            failures.Add(
+                $"Crm__ImportConfirmationDailyLimit must be between {CrmOptions.MinImportConfirmationDailyLimit} and {CrmOptions.MaxImportConfirmationDailyLimit}.");
         }
 
         if (options.OctorateContactReadsPerHour is < CrmOptions.MinOctorateContactReadsPerHour or > CrmOptions.MaxOctorateContactReadsPerHour)

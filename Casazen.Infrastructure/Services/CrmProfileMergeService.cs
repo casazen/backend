@@ -20,8 +20,8 @@ namespace Casazen.Infrastructure.Services;
 /// leaves nothing behind.</item>
 /// <item><b>The scope of a proposal</b> is the scope of the two living profiles it ends up with, reached <b>in full</b>
 /// (<see cref="ICrmProfileReadService.ProfilesWhollyInScope"/>): a merge moves every guest and every contact of the profile that goes, so a caller
-/// limited to some properties decides a proposal only when no guest of either profile, and no guest who gave one of their contacts, is outside its
-/// reach (fail closed: the same 404 as for a profile it does not reach at all, for the merge and for the dismissal, and the proposal is not listed).
+/// limited to some properties decides a proposal only when every guest of either profile has a stay it reaches and it sees every contact of both
+/// (fail closed: the same 404 as for a profile it does not reach at all, for the merge and for the dismissal, and the proposal is not listed).
 /// A profile merged into another is followed to the one that took its place (as the matching does), so a proposal already decided answers 409 to
 /// the person who decided it, and a proposal with a profile the caller does not reach answers 404 whatever its state.</item>
 /// <item><b>Nothing of a contact is edited.</b> The guests and the contacts of the profile that goes are re-pointed with stub rows that carry only
@@ -82,7 +82,7 @@ public sealed class CrmProfileMergeService(
         var ids = rows.SelectMany(row => new[] { row.ProfileAId, row.ProfileBId }).Distinct().ToList();
         var items = (await profiles.GetItemsAsync(scope, ids, cancellationToken)).ToDictionary(item => item.Id);
         var propertyNames = await PropertyNamesAsync(scope, ids, cancellationToken);
-        var contacts = await ContactSummariesAsync(orgId, ids, cancellationToken);
+        var contacts = await ContactSummariesAsync(scope, ids, cancellationToken);
 
         var views = new List<CrmMergeCandidateView>(rows.Count);
         foreach (var row in rows)
@@ -358,9 +358,9 @@ public sealed class CrmProfileMergeService(
                 group => group.Select(row => row.Name).OrderBy(name => name, StringComparer.Ordinal).ToList());
     }
 
-    private async Task<ILookup<Guid, CrmMergeContactSummary>> ContactSummariesAsync(Guid orgId, List<Guid> profileIds, CancellationToken cancellationToken)
+    private async Task<ILookup<Guid, CrmMergeContactSummary>> ContactSummariesAsync(HostScope scope, List<Guid> profileIds, CancellationToken cancellationToken)
     {
-        var contacts = await CrmProfileContactReader.LoadAsync(db, orgId, profileIds, cancellationToken);
+        var contacts = await CrmProfileContactReader.LoadAsync(db, scope, profileIds, cancellationToken);
         return contacts
             .OrderBy(contact => contact.Channel)
             .ThenBy(contact => contact.CreatedAt)

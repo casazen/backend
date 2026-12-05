@@ -170,7 +170,8 @@ public class HostScopeNpgsqlTranslationTests
         ["crm-list-not-reachable-by-email"] = 2,
         ["crm-list-search-name"] = 2,
         ["crm-list-search-email"] = 3,
-        ["crm-list-search-phone"] = 4,
+        // The phone key is matched only for a whole-org caller: a limited caller never reaches a contact by a number nobody gave at its houses.
+        ["crm-list-search-phone"] = 3,
         ["crm-list-everything-at-once"] = 2,
         ["crm-detail"] = 5,
         ["crm-items-of-a-page"] = 5,

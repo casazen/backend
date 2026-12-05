@@ -38,6 +38,8 @@ public class CrmProfileListItemDto
 
     public bool HasMergeProposal { get; set; }
 
+    public string? EmailReachabilityReason { get; set; }
+
     public static CrmProfileListItemDto From(CrmProfileListItem item) => new()
     {
         Id = item.Id,
@@ -55,6 +57,7 @@ public class CrmProfileListItemDto
         EmailReachable = item.EmailReachable,
         WhatsappBasis = item.WhatsappBasis.ToString(),
         HasMergeProposal = item.HasMergeProposal,
+        EmailReachabilityReason = item.EmailReachabilityReason,
     };
 }
 
@@ -212,6 +215,8 @@ public class CrmContactDto
 
     public string? ReachabilityReason { get; set; }
 
+    public bool CanRequestConfirmation { get; set; }
+
     public static CrmContactDto From(CrmContactView contact) => new()
     {
         Id = contact.Id,
@@ -226,6 +231,7 @@ public class CrmContactDto
         Value = contact.Value,
         Marketable = contact.Marketable,
         ReachabilityReason = contact.ReachabilityReason,
+        CanRequestConfirmation = contact.CanRequestConfirmation,
     };
 }
 

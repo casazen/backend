@@ -89,6 +89,7 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
     /// every contact of that profile; <b>a contact that carries a suppression is not deleted</b>: it stays as a row with no value, no name and no
     /// IP, only its keyed hash, the flag and its date (<see cref="StripToOptOutMarker"/>), so the opt-out survives as the entry of the suppression
     /// list does and a returning address is flagged again;</item>
+    /// <item>the sources of the guest (<see cref="GuestContactSource"/>) are deleted, and every source of a contact deleted or stripped;</item>
     /// <item>the guest is unlinked from its profile; the profile is deleted when no other guest of the org is linked to it, with the proposals of
     /// merge that involve it; otherwise it is <b>never deleted</b> (a profile of several guests is not the erasure of one) and loses its keyed
     /// hashes, its tags and its country, which may be the erased guest's. Guests of one profile erased in the same unit of work (the retention erases
@@ -162,6 +163,16 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
             }
         }
 
+        // A source links a contact to the guest who gave it and to the house where it was given. The guest's own links go even when another
+        // guest gave the same address first and the contact stays; a contact deleted or stripped to its opt-out marker loses all of them, so
+        // nothing ties the anonymized guest, its stays or the keyed hash of the marker to a person.
+        var handled = contacts.Select(contact => contact.Id).ToList();
+        var sources = await db.GuestContactSources
+            .Where(source => source.OrgId == orgId && (source.GuestId == guest.Id || handled.Contains(source.GuestContactId)))
+            .ToListAsync(cancellationToken);
+        var sourcesRemoved = sources.Count(source => db.Entry(source).State != EntityState.Deleted);
+        db.GuestContactSources.RemoveRange(sources);
+
         var profileRemoved = false;
         var profileTouched = false;
         var mergedProfiles = 0;
@@ -195,7 +206,7 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
             }
         }
 
-        if (removed > 0 || kept > 0 || profileTouched)
+        if (removed > 0 || kept > 0 || sourcesRemoved > 0 || profileTouched)
         {
             logger.LogInformation(
                 "CRM data of guest {GuestId}: {Contacts} contacts removed, {OptOuts} opt-outs kept without personal data, profile {Profile}, {Merged} merged profiles",
@@ -206,7 +217,7 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
                 mergedProfiles);
         }
 
-        return new CrmErasureOutcome(removed, kept, profileRemoved, removed > 0 || kept > 0 || profileTouched);
+        return new CrmErasureOutcome(removed, kept, profileRemoved, removed > 0 || kept > 0 || sourcesRemoved > 0 || profileTouched);
     }
 
     private static void ClearSharedProfile(GuestCrmProfile profile, Guid guestId, DateTime now)

@@ -89,6 +89,8 @@ public sealed record CrmBasisEvidence(string Version, DateTime RecordedAt, Guest
 /// <param name="BookedVia">The source of the booking the value arrived with; an OTA source makes an e-mail address a forward.</param>
 /// <param name="Notice">The soft opt-in notice shown to the person, when there is evidence of it (a notice with no version is none).</param>
 /// <param name="PurchaseConfirmed">True when the booking the contact comes from is a purchase (<see cref="CrmContactRules.IsPurchase"/>).</param>
+/// <param name="PropertyId">The property the contact was given at, when no guest gave it (a welcome page): it becomes a <see cref="GuestContactSource"/>, as the guest does.</param>
+/// <param name="Anonymous">True when the value comes from an anonymous form: its language only fills an empty one.</param>
 public sealed record CrmContactInput(
     Guid OrgId,
     GuestContactChannel Channel,
@@ -100,7 +102,9 @@ public sealed record CrmContactInput(
     string? Language = null,
     BookingSource? BookedVia = null,
     CrmBasisEvidence? Notice = null,
-    bool PurchaseConfirmed = false);
+    bool PurchaseConfirmed = false,
+    Guid? PropertyId = null,
+    bool Anonymous = false);
 
 /// <summary>A consent to record (<see cref="ICrmContactService.RecordConsentAsync"/>).</summary>
 /// <param name="OrgId">The org of the contact (server-set, never from a client).</param>
@@ -120,6 +124,12 @@ public sealed record CrmContactInput(
 /// True (the default) to append the <see cref="GuestConsentRecord"/> of the privacy history when a guest is known. False when the caller
 /// already wrote that row itself, in the same insert as the booking (the public checkout), so the history holds the act once.
 /// </param>
+/// <param name="PropertyId">The property the consent was given at, when no guest gave it (a welcome page).</param>
+/// <param name="Anonymous">
+/// True for a consent typed on a page anybody can open with a printed code (the welcome page): it is recorded only on a contact with no basis
+/// beyond the service messages (<see cref="CrmContactRules.AnonymousConsentMayApply"/>) and never replaces or resets a stronger one; its
+/// property becomes the source of a contact it made or whose consent it recorded only.
+/// </param>
 public sealed record CrmConsentInput(
     Guid OrgId,
     GuestContactChannel Channel,
@@ -134,4 +144,6 @@ public sealed record CrmConsentInput(
     Guid? GuestCrmProfileId = null,
     Guid? GuestId = null,
     BookingSource? BookedVia = null,
-    bool RecordHistory = true);
+    bool RecordHistory = true,
+    Guid? PropertyId = null,
+    bool Anonymous = false);

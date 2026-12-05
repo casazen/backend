@@ -175,6 +175,9 @@ public class DemoEnvironmentService(
         foreach (var welcomeLink in DemoShowcaseCatalog.WelcomeLinks)
             await CreateWelcomeLinkAsync(orgId, ownerId, welcomeLink, cancellationToken);
 
+        foreach (var imported in DemoShowcaseCatalog.ImportedContacts)
+            await CreateImportedContactAsync(orgId, imported, cancellationToken);
+
         foreach (var activation in DemoShowcaseCatalog.OnboardingActivations)
             await CreateOnboardingActivationAsync(orgId, ownerId, activation, cancellationToken);
 
@@ -943,6 +946,75 @@ public class DemoEnvironmentService(
         db.PropertyWelcomeLinks.Add(link);
         await db.SaveChangesAsync(cancellationToken);
         await MarkAsync(orgId, TestDataEntities.WelcomeLink, link.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+    }
+
+    /// <summary>
+    /// A guest of an imported list who never confirmed the address, as the import writes it: a profile with the stay of the list, one e-mail
+    /// contact of origin «imported» with the declared basis, unconfirmed, and the house of the list as its source. Marked as a CRM profile and a
+    /// CRM contact, so the reset deletes both (the source goes with its contact). Skipped while the CRM sync is closed, when the house was not
+    /// created and when the address is already a contact of the org.
+    /// </summary>
+    private async Task CreateImportedContactAsync(Guid orgId, DemoImportedContactTemplate template, CancellationToken cancellationToken)
+    {
+        if (!CrmProfileSyncGate.IsOpen(featureFlags, contactIndex))
+            return;
+
+        var propertyId = await Markers()
+            .Where(m => m.OrgId == orgId
+                && m.Origin == TestDataOrigins.Showcase
+                && m.EntityType == TestDataEntities.Property
+                && m.TemplateKey == template.PropertyKey)
+            .Select(m => m.EntityId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (propertyId == Guid.Empty || !CrmNormalizer.TryNormalizeEmail(template.Email, out var email))
+        {
+            logger.LogWarning("Demo imported contact {Key} of org {OrgId} was skipped: the house it names was not created", template.Key, orgId);
+            return;
+        }
+
+        var hash = contactIndex.Hash(email);
+        if (await db.GuestContacts.IgnoreQueryFilters([Tenant]).AnyAsync(c => c.OrgId == orgId && c.ValueHash == hash, cancellationToken))
+            return;
+
+        var now = UtcNow();
+        var lastStay = RomeCalendar.StartOfDayUtc(clock.TodayInRomeAsDateOnly().AddMonths(-6));
+        var profile = new GuestCrmProfile
+        {
+            OrgId = orgId,
+            Language = "it",
+            Country = "IT",
+            CompositeKeyHash = contactIndex.Hash(GuestMatchRules.CompositeKeyText(email, template.Name, string.Empty, null, null)),
+            PropertyIdsJson = System.Text.Json.JsonSerializer.Serialize(new[] { propertyId }),
+            TagsJson = "[]",
+            FirstStayAt = lastStay,
+            LastStayAt = lastStay,
+            TotalStays = 1,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        var contact = new GuestContact
+        {
+            OrgId = orgId,
+            GuestCrmProfileId = profile.Id,
+            Channel = GuestContactChannel.Email,
+            Value = email,
+            ValueHash = hash,
+            DisplayName = template.Name,
+            Language = "it",
+            Origin = GuestContactOrigin.Imported,
+            LegalBasis = template.Basis,
+            ConsentSource = GuestConsentSource.HistoricalImport,
+            BasisVersion = DemoShowcaseCatalog.CrmTextVersion,
+            BasisRecordedAt = now,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        db.GuestCrmProfiles.Add(profile);
+        db.GuestContacts.Add(contact);
+        db.GuestContactSources.Add(new GuestContactSource { OrgId = orgId, GuestContactId = contact.Id, PropertyId = propertyId, CreatedAt = now });
+        await db.SaveChangesAsync(cancellationToken);
+        await MarkAsync(orgId, TestDataEntities.CrmProfile, profile.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+        await MarkAsync(orgId, TestDataEntities.CrmContact, contact.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
     }
 
     private async Task SeedWhatsAppExampleAsync(Guid orgId, CancellationToken ct)
