@@ -71,10 +71,13 @@ internal sealed class MarketingAudienceQuery(AppDbContext db, TimeProvider timeP
         var orgId = scope.OrgId;
         var settings = await db.Set<MarketingStudioSettings>().AsNoTracking().Where(s => s.OrgId == orgId)
             .Select(s => new { s.LoyalStays, s.LostMonths }).FirstOrDefaultAsync(ct);
-        var upcoming = db.Bookings.AsNoTracking().Where(b => b.OrgId == orgId).Where(GuestMatchRules.UpcomingOf(timeProvider.TodayInRome()));
+        // Lost, loyal and "in the last N days" use the Europe/Rome calendar day, the same day as the guest card. Between midnight and
+        // 01:00 or 02:00 in Italy, including the 00:20 reconcile, UTC is still the previous day.
+        var today = timeProvider.TodayInRome();
+        var upcoming = db.Bookings.AsNoTracking().Where(b => b.OrgId == orgId).Where(GuestMatchRules.UpcomingOf(today));
         Expression<Func<GuestCrmProfile, bool>> hasUpcoming = p => upcoming.Any(b => b.Guest.GuestCrmProfileId == p.Id);
         var context = new MarketingSegmentContext(
-            timeProvider.GetUtcNow().UtcDateTime,
+            today,
             settings?.LoyalStays ?? 3,
             settings?.LostMonths ?? 24,
             hasUpcoming,
@@ -102,20 +105,23 @@ internal sealed class MarketingAudienceQuery(AppDbContext db, TimeProvider timeP
 
         var lowered = values.Select(value => value.ToLowerInvariant()).Distinct().ToArray();
 
-        // The tags and the interests are JSON in text columns written by the serializer; a value that is not the expected JSON shape is read as
-        // no tags rather than failing the whole audience. CASE is the only order PostgreSQL guarantees, so each cast sits behind its own CASE.
+        // The tags and the interests are JSON in text columns written by the serializer. Text that is not valid JSON, or not the expected
+        // shape, is read as no tags rather than failing the whole audience. A cast still runs when the text merely starts with '[' or '{',
+        // and that aborts the statement, so CASE (the only order PostgreSQL guarantees) casts only after pg_input_is_valid accepts it.
         var tagged = db.Database.SqlQuery<Guid>($$"""
             SELECT p."Id" AS "Value"
             FROM "GuestCrmProfiles" AS p
             WHERE p."OrgId" = {{orgId}}
               AND (EXISTS (
                     SELECT 1
-                    FROM jsonb_array_elements_text(CASE WHEN left(btrim(p."TagsJson"), 1) = '[' THEN p."TagsJson"::jsonb ELSE '[]'::jsonb END) AS t(v)
+                    FROM jsonb_array_elements_text(CASE
+                        WHEN pg_input_is_valid(p."TagsJson", 'jsonb') AND left(btrim(p."TagsJson"), 1) = '[' THEN p."TagsJson"::jsonb
+                        ELSE '[]'::jsonb END) AS t(v)
                     WHERE lower(btrim(t.v)) = ANY({{lowered}}))
                 OR EXISTS (
                     SELECT 1
                     FROM jsonb_array_elements_text(COALESCE(
-                        CASE WHEN left(btrim(p."MarketingCategoryOverridesJson"), 1) = '{' THEN
+                        CASE WHEN pg_input_is_valid(p."MarketingCategoryOverridesJson", 'jsonb') AND left(btrim(p."MarketingCategoryOverridesJson"), 1) = '{' THEN
                             CASE WHEN jsonb_typeof(p."MarketingCategoryOverridesJson"::jsonb -> 'Interests') = 'array'
                                 THEN p."MarketingCategoryOverridesJson"::jsonb -> 'Interests' END
                         END,

@@ -17,7 +17,21 @@ public static class MarketingGuestCategories
         ? new() : JsonSerializer.Deserialize<MarketingCategoryChoices>(profile.MarketingCategoryOverridesJson) ?? new();
 
     public static IEnumerable<string> EffectiveTags(GuestCrmProfile profile) =>
-        CrmProfileRules.ParseTags(profile.TagsJson).Concat(Choices(profile).Interests).Distinct(StringComparer.OrdinalIgnoreCase);
+        CrmProfileRules.ParseTags(profile.TagsJson).Concat(Interests(profile)).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    // Overrides that are not the category JSON contribute no interests, as unreadable tags contribute none: one stored value must not
+    // fail the audience of the whole organization, and the SQL reader treats that row the same way.
+    private static IEnumerable<string> Interests(GuestCrmProfile profile)
+    {
+        try
+        {
+            return Choices(profile).Interests;
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
 
     public const string NoStay = "noStay";
 

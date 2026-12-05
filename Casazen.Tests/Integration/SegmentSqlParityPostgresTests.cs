@@ -19,12 +19,13 @@ namespace Casazen.Tests.Integration;
 /// The audience of a group chosen by PostgreSQL (<see cref="MarketingAudienceQuery"/>) is the audience the rules choose in memory
 /// (<see cref="MarketingSegmentRules.Matches"/>, the reference): every field and operator with its edges (case and accents, quotes in a tag, an
 /// interest only suggested or dismissed, the spellings of a property id, the day of the loyalty cutoff, arguments that do not parse, empty
-/// groups, AND and OR), a fixed set of random conditions, and the recipients, one per person, with the keyed and the old suppression and the
-/// monthly limit.
+/// groups, AND and OR), a fixed set of random conditions, a tag value that is not valid JSON, and the recipients, one per person, with the
+/// keyed and the old suppression and the monthly limit.
 /// </summary>
 public class SegmentSqlParityPostgresTests : IAsyncLifetime
 {
-    private static readonly DateTimeOffset Now = new(2026, 11, 6, 8, 0, 0, TimeSpan.Zero);
+    // 00:20 in Rome on 6 November 2026. UTC is still 5 November: the window where a UTC clock and the guest card disagree, including the reconcile.
+    private static readonly DateTimeOffset Now = new(2026, 11, 5, 23, 20, 0, TimeSpan.Zero);
 
     private static readonly DateTime Today = new(2026, 11, 6, 0, 0, 0, DateTimeKind.Utc);
 
@@ -45,6 +46,9 @@ public class SegmentSqlParityPostgresTests : IAsyncLifetime
     {
         var world = await SeedAsync();
         var clock = new FakeTimeProvider(Now);
+        var today = clock.TodayInRome();
+        Assert.Equal(Today, today);
+        Assert.NotEqual(Now.UtcDateTime.Date, today.Date);
         await using var db = _database!.CreateContext();
         var query = new MarketingAudienceQuery(db, clock);
         var profiles = await db.GuestCrmProfiles.AsNoTracking().Where(p => p.OrgId == world.OrgId && p.MergedIntoProfileId == null).ToListAsync();
@@ -53,7 +57,7 @@ public class SegmentSqlParityPostgresTests : IAsyncLifetime
         var conditions = EdgeConditions(world).Concat(RandomConditions(world, 300)).ToList();
         foreach (var condition in conditions)
         {
-            var expected = profiles.Count(p => MatchesInMemory(condition, p, world, Now.UtcDateTime));
+            var expected = profiles.Count(p => MatchesInMemory(condition, p, world, today));
             var counts = await query.CountAsync(condition, scope, null, CancellationToken.None);
             Assert.True(expected == counts.Matching, $"{JsonSerializer.Serialize(condition)}: memory {expected}, SQL {counts.Matching}");
         }
@@ -85,6 +89,62 @@ public class SegmentSqlParityPostgresTests : IAsyncLifetime
         Assert.DoesNotContain(capped, r => r.Value == "bruno.mai@casazen-ospiti.it");
         Assert.Equal(new MarketingAudienceQuery.Counts(2, 3, counts.Matching), counts);
         Assert.True(onlyFirstHouse.Matching < counts.Matching);
+    }
+
+    [PostgresFact]
+    public async Task SegmentSql_InvalidTagJson_CountsOnlyTheTagsThatCanBeRead_Test()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        await using var db = _database!.CreateContext();
+        var org = HostScopeScenario.NewOrg("Casa Tag", $"tag-rotti-{suffix}");
+        db.Orgs.Add(org);
+        await db.SaveChangesAsync();
+
+        void Profile(string tags, string overrides) => db.GuestCrmProfiles.Add(new GuestCrmProfile
+        {
+            OrgId = org.Id,
+            CompositeKeyHash = Guid.NewGuid().ToString("N"),
+            Country = "IT",
+            Language = "it",
+            TagsJson = tags,
+            MarketingCategoryOverridesJson = overrides,
+            PropertyIdsJson = "[]",
+            TotalStays = 1,
+            FirstStayAt = Today,
+            LastStayAt = Today,
+        });
+
+        Profile("""["mare"]""", "{}");
+        Profile("""["mare""", "{}");
+        Profile("[]", """{"Interests":["vino"]}""");
+        Profile("[]", """{"Interests":["vino""");
+        Profile("""["caffè"]""", "{truncated");
+        Profile("[truncated", """{"Interests":["music"]}""");
+        Profile(""" ["mare"] """, "{}");
+        Profile("not json", "not json");
+        await db.SaveChangesAsync();
+
+        var clock = new FakeTimeProvider(Now);
+        var query = new MarketingAudienceQuery(db, clock);
+        var scope = new HostScope(org.Id);
+        var profiles = await db.GuestCrmProfiles.AsNoTracking().Where(p => p.OrgId == org.Id).ToListAsync();
+        var world = new World(org.Id, Guid.Empty, Guid.Empty, []);
+        var today = clock.TodayInRome();
+
+        foreach (var (condition, expectedCount) in new (Condition Condition, int Count)[]
+        {
+            (One("tag", "in", "mare"), 2),
+            (One("tag", "in", "vino"), 1),
+            (One("tag", "in", "CAFFÈ"), 1),
+            (One("tag", "in", "music"), 1),
+            (One("tag", "in", "mare", "vino"), 3),
+            (One("tag", "notIn", "mare"), 6),
+        })
+        {
+            Assert.Equal(expectedCount, profiles.Count(p => MatchesInMemory(condition, p, world, today)));
+            var counts = await query.CountAsync(condition, scope, null, CancellationToken.None);
+            Assert.Equal(expectedCount, counts.Matching);
+        }
     }
 
     private static Guid ProfileOf(AppDbContext db, string email) =>

@@ -112,6 +112,16 @@ public class MarketingGuestImportTests
             MarketingCategoryOverridesJson = JsonSerializer.Serialize(new MarketingCategoryChoices { Interests = ["music"], SuggestedInterests = ["cinema"] }),
         };
         Assert.Equal(["returning", "music"], MarketingGuestCategories.EffectiveTags(profile));
+        Assert.Empty(MarketingGuestCategories.EffectiveTags(new GuestCrmProfile
+        {
+            TagsJson = "[truncated",
+            MarketingCategoryOverridesJson = """{"Interests":["vino""",
+        }));
+        Assert.Equal(["mare"], MarketingGuestCategories.EffectiveTags(new GuestCrmProfile
+        {
+            TagsJson = """["mare"]""",
+            MarketingCategoryOverridesJson = "{truncated",
+        }));
         Assert.Equal("loyal", MarketingGuestCategories.Loyalty(3, CrmTestWorld.Day(-7), false, CrmTestWorld.Day(0), 3, 24));
         Assert.Equal("lost", MarketingGuestCategories.Loyalty(3, CrmTestWorld.Day(-900), false, CrmTestWorld.Day(0), 3, 24));
     }
