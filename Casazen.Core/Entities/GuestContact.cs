@@ -93,7 +93,7 @@ public class GuestContact : ITenantOwned
 
     public DateTime? SuppressedAt { get; set; }
 
-    /// <summary>How it was suppressed, as <c>SuppressionListEntry.Source</c> (<c>unsubscribe</c>, <c>manual</c>, <c>gdpr</c>); <c>null</c> while the contact is not suppressed.</summary>
+    /// <summary>How it was suppressed, as <c>SuppressionListEntry.Source</c> (<c>unsubscribe</c>, <c>manual</c>, <c>gdpr</c>, or a delivery failure: <c>bounce</c>, <c>complaint</c>, <c>provider</c>); <c>null</c> while the contact is not suppressed.</summary>
     [MaxLength(SuppressedSourceMaxLength)]
     public string? SuppressedSource { get; set; }
 

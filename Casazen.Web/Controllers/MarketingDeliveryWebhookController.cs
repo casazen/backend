@@ -1,27 +1,29 @@
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.External;
+using Casazen.Web.BackgroundJobs;
+using Hangfire;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Web.Controllers;
 
 [ApiController]
 [Route("api/webhooks/marketing/resend")]
 [AllowAnonymous]
-public sealed class MarketingDeliveryWebhookController(AppDbContext db, IConfiguration config, TimeProvider clock) : ControllerBase
+public sealed class MarketingDeliveryWebhookController(IConfiguration config, TimeProvider clock, IBackgroundJobClient jobs) : ControllerBase
 {
+    public const string SecretKey = "Email:MarketingWebhookSecret";
+
     [HttpPost]
     [RequestSizeLimit(131072)]
     public async Task<IActionResult> Receive(CancellationToken ct)
     {
-        var secret = config["Email:MarketingWebhookSecret"];
+        var secret = config[SecretKey];
         if (string.IsNullOrWhiteSpace(secret)) return StatusCode(503);
         using var reader = new StreamReader(Request.Body, Encoding.UTF8);
         var payload = await reader.ReadToEndAsync(ct);
-        if (!ValidSignature(secret, payload, Request.Headers["svix-id"].ToString(), Request.Headers["svix-timestamp"].ToString(),
+        if (!ResendWebhookSignature.IsValid(secret, payload, Request.Headers["svix-id"].ToString(), Request.Headers["svix-timestamp"].ToString(),
                 Request.Headers["svix-signature"].ToString(), clock.GetUtcNow().ToUnixTimeSeconds())) return Unauthorized();
         JsonDocument document;
         try { document = JsonDocument.Parse(payload); }
@@ -34,28 +36,9 @@ public sealed class MarketingDeliveryWebhookController(AppDbContext db, IConfigu
             if (!data.TryGetProperty("tags", out var tags) || tags.ValueKind != JsonValueKind.Object ||
                 !tags.TryGetProperty("campaign_delivery", out var tag) || tag.ValueKind != JsonValueKind.String ||
                 !Guid.TryParseExact(tag.GetString(), "N", out var id)) return NoContent();
-            var deliveries = db.CampaignDeliveries.IgnoreQueryFilters().Where(d => d.Id == id);
-            switch (type.GetString())
-            {
-                case "email.opened": await deliveries.ExecuteUpdateAsync(u => u.SetProperty(d => d.Opened, true), ct); break;
-                case "email.clicked": await deliveries.ExecuteUpdateAsync(u => u.SetProperty(d => d.Clicked, true), ct); break;
-                case "email.bounced": await deliveries.ExecuteUpdateAsync(u => u.SetProperty(d => d.Bounced, true), ct); break;
-            }
+            if (MarketingDeliveryEventJob.Classify(type.GetString(), data) is { } outcome)
+                jobs.Enqueue<MarketingDeliveryEventJob>(job => job.RunAsync(id, outcome, CancellationToken.None));
             return NoContent();
         }
-    }
-
-    internal static bool ValidSignature(string secret, string payload, string id, string timestamp, string signatures, long now)
-    {
-        if (string.IsNullOrWhiteSpace(id) || !long.TryParse(timestamp, out var instant) || instant < now - 300 || instant > now + 300)
-            return false;
-        byte[] key;
-        try { key = Convert.FromBase64String(secret.StartsWith("whsec-", StringComparison.Ordinal) ? secret[6..] : secret); }
-        catch (FormatException) { return false; }
-        var expected = HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"{id}.{timestamp}.{payload}"));
-        var candidate = new byte[32];
-        return signatures.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(s => s.StartsWith("v1,", StringComparison.Ordinal) &&
-            Convert.TryFromBase64Chars(s.AsSpan(3), candidate, out var length) && length == expected.Length &&
-            CryptographicOperations.FixedTimeEquals(expected, candidate));
     }
 }

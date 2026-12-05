@@ -141,6 +141,12 @@ public static class RateLimitPolicies
     /// </summary>
     public const string PublicMarketingConsent = "PublicMarketingConsent";
 
+    /// <summary>
+    /// The redirect of a promotional link (<c>GET api/marketing/visit/{id}</c>): a flood bound per client IP only, so a counter update never
+    /// runs at the pace of a script. Whether a visit counts is decided by <c>MarketingVisitCountLimiter</c>, which never refuses a request.
+    /// </summary>
+    public const string PublicMarketingVisit = "PublicMarketingVisit";
+
     public const string AssistantSimulate = "AssistantSimulate";
 
     public const string OwnerPortalRead = "OwnerPortalRead";

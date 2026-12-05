@@ -4,6 +4,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
+using Casazen.Core.Options;
 using Casazen.Core.OrgTeam;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
@@ -11,10 +12,12 @@ using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
+using Casazen.Infrastructure.Marketing;
 using Casazen.Infrastructure.Octorate;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -60,7 +63,10 @@ public sealed class MessageReplyService(
     ILogger<MessageReplyService> logger,
     TimeProvider? timeProvider = null,
     IEnumerable<IThreadReplyObserver>? replyObservers = null,
-    WhatsAppChatService? whatsAppChat = null) : IMessageReplyService
+    WhatsAppChatService? whatsAppChat = null,
+    MarketingUnsubscribeLinks? unsubscribeLinks = null,
+    ISuppressionService? suppression = null,
+    IOptions<CrmOptions>? crmOptions = null) : IMessageReplyService
 {
     public const string MappingNotConfirmedCode = "mapping_not_confirmed";
 
@@ -153,10 +159,56 @@ public sealed class MessageReplyService(
             case MessageContactChannel.Ota or MessageContactChannel.Direct when choice.Options.ThreadKey is { } threadKey:
                 return await ReplyAsync(scope, threadKey, text, idempotencyKey, userId, origin, null, ct);
             case MessageContactChannel.Email:
-                return await SendByEmailAsync(scope, choice, text, idempotencyKey, userId, ct);
+                return await SendByEmailAsync(scope, choice.BookingId, text, idempotencyKey, c => ChannelGuestAddressAsync(scope, choice, userId, c), commercial: false, ct);
             default:
                 throw NoChannel(choice.Options.Reason);
         }
+    }
+
+    public async Task<MessageReplyResult> StartConversationAsync(
+        HostScope scope,
+        Guid bookingId,
+        string? text,
+        string? idempotencyKey,
+        string? userId,
+        MessageOrigin origin,
+        MessagePurpose purpose,
+        CancellationToken ct = default)
+    {
+        if (purpose == MessagePurpose.Service)
+            return await StartConversationAsync(scope, bookingId, text, idempotencyKey, userId, origin, ct);
+
+        ArgumentNullException.ThrowIfNull(scope);
+
+        if (GuestMessageRules.NormalizeText(text) is not { Length: <= GuestMessageRules.TextMaxLength })
+            throw new DomainRuleException(MessageChannelRules.TextInvalidCode, "GuestMessageTextInvalid");
+
+        if (GuestMessageRules.NormalizeIdempotencyKey(idempotencyKey) is null)
+            throw new DomainRuleException("idempotency_key_invalid", "IdempotencyKeyInvalid");
+
+        if (!await db.Bookings.AsNoTracking().Where(b => b.OrgId == scope.OrgId && b.Id == bookingId).InScope(scope).AnyAsync(ct))
+            throw BookingNotFound();
+
+        // Without the signed opt-out link a promotional e-mail cannot go out lawfully: no address is read before that is known.
+        if (unsubscribeLinks?.IsConfigured != true || suppression?.CanIndexAddresses != true)
+        {
+            logger.LogWarning("The promotional e-mail of booking {BookingId} (org {OrgId}) was not sent: the unsubscribe link is not configured", bookingId, scope.OrgId);
+            throw new DomainConflictException(MessagePurposeRules.CampaignOptOutUnavailableCode, "MessageCampaignOptOutUnavailable");
+        }
+
+        if (await CommercialEmailRoute.IsOffAsync(db, scope.OrgId, ct))
+            throw new DomainRuleException(MessagePurposeRules.CampaignEmailOffCode, "MessageCampaignEmailOff");
+
+        var address = await CommercialEmailRoute.AddressAsync(db, scope.OrgId, bookingId, crmOptions?.Value.OtaForwardDomains, ct)
+            ?? throw CampaignNeedsEmail();
+
+        if (await suppression.IsSuppressedAsync(scope.OrgId, address, ct))
+        {
+            logger.LogInformation("The promotional e-mail of booking {BookingId} (org {OrgId}) was not sent: the address opted out", bookingId, scope.OrgId);
+            throw new DomainRuleException(MessagePurposeRules.CampaignNeedsConsentCode, "MessageCampaignNeedsConsent");
+        }
+
+        return await SendByEmailAsync(scope, bookingId, text, idempotencyKey, _ => Task.FromResult(address), commercial: true, ct);
     }
 
     private async Task<MessageReplyResult> ReplyDirectAsync(
@@ -539,13 +591,13 @@ public sealed class MessageReplyService(
 
     private async Task<MessageReplyResult> SendByEmailAsync(
         HostScope scope,
-        Choice choice,
+        Guid bookingId,
         string? text,
         string? idempotencyKey,
-        string? userId,
+        Func<CancellationToken, Task<string>> addressOf,
+        bool commercial,
         CancellationToken ct)
     {
-        var bookingId = choice.BookingId;
         var clean = GuestMessageRules.NormalizeText(text);
         if (clean is null || clean.Length > GuestMessageRules.TextMaxLength)
             throw new DomainRuleException(MessageChannelRules.TextInvalidCode, "GuestMessageTextInvalid");
@@ -563,7 +615,7 @@ public sealed class MessageReplyService(
         {
             return cache.TryGetValue(memory, out _)
                 ? EmailAlreadySent()
-                : await ReadAndQueueEmailAsync(scope, choice, clean, userId, memory, ct);
+                : await ReadAndQueueEmailAsync(scope, bookingId, clean, memory, addressOf, commercial, ct);
         }
         finally
         {
@@ -590,11 +642,71 @@ public sealed class MessageReplyService(
 
     private async Task<MessageReplyResult> ReadAndQueueEmailAsync(
         HostScope scope,
-        Choice choice,
+        Guid bookingId,
         string clean,
-        string? userId,
         EmailSendKey memory,
+        Func<CancellationToken, Task<string>> addressOf,
+        bool commercial,
         CancellationToken ct)
+    {
+        var address = await addressOf(ct);
+        var facts = await db.Bookings
+            .AsNoTracking()
+            .Where(b => b.OrgId == scope.OrgId && b.Id == bookingId)
+            .Select(b => new EmailFacts(
+                b.Property.Name, b.Org.HostName, b.Org.DisplayName, b.Org.ContactEmail, b.CheckInDate, b.CheckOutDate, b.Guest.Country))
+            .FirstAsync(ct);
+        var hostName = !string.IsNullOrWhiteSpace(facts.HostName) ? facts.HostName.Trim()
+            : !string.IsNullOrWhiteSpace(facts.OrgDisplayName) ? facts.OrgDisplayName.Trim()
+            : facts.PropertyName;
+        var culture = EmailCultureOf(facts.GuestCountry);
+        EmailContent content;
+        if (commercial)
+        {
+            var org = await db.Orgs.AsNoTracking().SingleAsync(o => o.Id == scope.OrgId, ct);
+            var identity = CampaignSenderIdentity.Of(org);
+            var unsubscribe = unsubscribeLinks!.Create(scope.OrgId, address);
+            var footer = MarketingEmailFooter.Html(identity.Sender, unsubscribe.PageUrl, culture);
+            var message = EmailTemplates.HostGuestCommercialMessage(culture, hostName, facts.PropertyName, clean, identity.ReplyTo, footer);
+            content = message with
+            {
+                Headers = CampaignService.UnsubscribeHeaders(unsubscribe),
+                FromName = identity.FromName,
+                IdempotencyKey = CommercialIdempotencyKey(memory),
+            };
+        }
+        else
+        {
+            content = EmailTemplates.HostGuestMessage(
+                culture,
+                hostName,
+                facts.PropertyName,
+                RomeCalendar.DateInRome(facts.CheckInDate).ToDateTime(TimeOnly.MinValue),
+                RomeCalendar.DateInRome(facts.CheckOutDate).ToDateTime(TimeOnly.MinValue),
+                clean,
+                string.IsNullOrWhiteSpace(facts.ContactEmail) ? null : facts.ContactEmail.Trim());
+        }
+
+        if (!emailQueue.Enqueue(address, content, EmailTemplates.Names.HostGuestMessage))
+        {
+            logger.LogWarning("The e-mail to the guest of booking {BookingId} (org {OrgId}) could not be queued", bookingId, scope.OrgId);
+            return new MessageReplyResult(MessageContactChannel.Email, null, null, OtaMessageDeliveryState.Error, false, EmailNotQueuedCode);
+        }
+
+        cache.Set(memory, true, EmailKeyMemory);
+        logger.LogInformation("The e-mail to the guest of booking {BookingId} (org {OrgId}) was queued", bookingId, scope.OrgId);
+        return new MessageReplyResult(MessageContactChannel.Email, null, null, OtaMessageDeliveryState.Sent, false, null);
+    }
+
+    // The memory of the key is per process: a restart between the queueing and the caller's record of the send would queue the promotional
+    // e-mail again. The provider keeps an idempotency key for 24 hours and sends one e-mail for it; the hash keeps ids out of the provider.
+    internal static string CommercialIdempotencyKey(Guid orgId, Guid bookingId, string key) =>
+        "guest-message/" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{orgId:N}:{bookingId:N}:{key}")));
+
+    private static string CommercialIdempotencyKey(EmailSendKey memory) => CommercialIdempotencyKey(memory.OrgId, memory.BookingId, memory.Key);
+
+    private async Task<string> ChannelGuestAddressAsync(HostScope scope, Choice choice, string? userId, CancellationToken ct)
     {
         var bookingId = choice.BookingId;
 
@@ -621,42 +733,23 @@ public sealed class MessageReplyService(
             (OrgActivityDetailKeys.Purpose, ContactReadPurposes.MessageToGuest)));
         await db.SaveChangesAsync(ct);
 
-        var address = contact.Recognized ? contact.Email?.Trim() : null;
-        if (string.IsNullOrEmpty(address)
-            || !MailAddress.TryCreate(address, out var parsed)
-            || !string.Equals(parsed.Address, address, StringComparison.OrdinalIgnoreCase))
+        if (UsableAddress(contact.Recognized ? contact.Email : null) is not { } address)
         {
             logger.LogInformation("The channel manager gave no usable address for booking {BookingId} (org {OrgId})", bookingId, scope.OrgId);
             throw ContactInfoUnavailable();
         }
 
-        var facts = await db.Bookings
-            .AsNoTracking()
-            .Where(b => b.OrgId == scope.OrgId && b.Id == bookingId)
-            .Select(b => new EmailFacts(
-                b.Property.Name, b.Org.HostName, b.Org.DisplayName, b.Org.ContactEmail, b.CheckInDate, b.CheckOutDate, b.Guest.Country))
-            .FirstAsync(ct);
-        var hostName = !string.IsNullOrWhiteSpace(facts.HostName) ? facts.HostName.Trim()
-            : !string.IsNullOrWhiteSpace(facts.OrgDisplayName) ? facts.OrgDisplayName.Trim()
-            : facts.PropertyName;
-        var content = EmailTemplates.HostGuestMessage(
-            EmailCultureOf(facts.GuestCountry),
-            hostName,
-            facts.PropertyName,
-            RomeCalendar.DateInRome(facts.CheckInDate).ToDateTime(TimeOnly.MinValue),
-            RomeCalendar.DateInRome(facts.CheckOutDate).ToDateTime(TimeOnly.MinValue),
-            clean,
-            string.IsNullOrWhiteSpace(facts.ContactEmail) ? null : facts.ContactEmail.Trim());
+        return address;
+    }
 
-        if (!emailQueue.Enqueue(address, content, EmailTemplates.Names.HostGuestMessage))
-        {
-            logger.LogWarning("The e-mail to the guest of booking {BookingId} (org {OrgId}) could not be queued", bookingId, scope.OrgId);
-            return new MessageReplyResult(MessageContactChannel.Email, null, null, OtaMessageDeliveryState.Error, false, EmailNotQueuedCode);
-        }
-
-        cache.Set(memory, true, EmailKeyMemory);
-        logger.LogInformation("The e-mail to the guest of booking {BookingId} (org {OrgId}) was queued", bookingId, scope.OrgId);
-        return new MessageReplyResult(MessageContactChannel.Email, null, null, OtaMessageDeliveryState.Sent, false, null);
+    internal static string? UsableAddress(string? email)
+    {
+        var address = email?.Trim();
+        return !string.IsNullOrEmpty(address)
+               && MailAddress.TryCreate(address, out var parsed)
+               && string.Equals(parsed.Address, address, StringComparison.OrdinalIgnoreCase)
+            ? address
+            : null;
     }
 
     internal static System.Globalization.CultureInfo EmailCultureOf(string? country)
@@ -695,6 +788,8 @@ public sealed class MessageReplyService(
     private static DomainConflictException MappingNotConfirmed() => new(MappingNotConfirmedCode, "MessageMappingNotConfirmed");
 
     private static DomainConflictException ContactInfoUnavailable() => new(ContactInfoUnavailableCode, "MessageContactInfoUnavailable");
+
+    private static DomainRuleException CampaignNeedsEmail() => new(MessagePurposeRules.CampaignNeedsEmailCode, "MessageCampaignNeedsEmail");
 
     private static DomainConflictException NoChannel(string? reason) => reason switch
     {

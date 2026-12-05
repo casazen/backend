@@ -308,7 +308,7 @@ public class ApprovalDecisionProofTests : IDisposable
         var service = _rig.Service();
         var campaignId = Guid.NewGuid();
         _rig.Campaigns
-            .Setup(c => c.MarkApprovedAsync(campaignId, _rig.OrgId, null, null, It.IsAny<CancellationToken>()))
+            .Setup(c => c.MarkApprovedAsync(campaignId, _rig.OrgId, "Oggetto", "<p>Testo</p>", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Campaign { Id = campaignId, OrgId = _rig.OrgId, Status = CampaignStatus.Approved });
         var item = await service.SubmitForApprovalAsync(
             _rig.OrgId, ApprovalItemTypes.Campaign, campaignId, ApprovalQueueRules.CampaignTextOf("Oggetto", "<p>Testo</p>"), isAiGenerated: false);
@@ -326,7 +326,7 @@ public class ApprovalDecisionProofTests : IDisposable
         var service = _rig.Service();
         var campaignId = Guid.NewGuid();
         _rig.Campaigns
-            .Setup(c => c.MarkApprovedAsync(campaignId, _rig.OrgId, null, null, It.IsAny<CancellationToken>()))
+            .Setup(c => c.MarkApprovedAsync(campaignId, _rig.OrgId, "Oggetto", "<p>Testo</p>", It.IsAny<CancellationToken>()))
             .ThrowsAsync(new DomainConflictException("campaign_not_pending_approval", "Only campaigns waiting for approval can be approved"));
         var item = await service.SubmitForApprovalAsync(
             _rig.OrgId, ApprovalItemTypes.Campaign, campaignId, ApprovalQueueRules.CampaignTextOf("Oggetto", "<p>Testo</p>"), isAiGenerated: false);

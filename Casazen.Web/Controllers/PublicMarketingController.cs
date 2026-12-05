@@ -33,7 +33,8 @@ public class PublicMarketingController(
     /// signed links, checked in constant time by <see cref="IMarketingConfirmationService.ConfirmAsync"/>. 200 <c>{ confirmed: true,
     /// alreadyConfirmed }</c> (a second click changes nothing); 400 <c>contact_id_missing</c>, <c>expires_at_missing</c>,
     /// <c>signature_missing</c>; 422 <c>invalid_timestamp</c>, <c>link_expired</c>, <c>invalid_signature</c>; 404 <c>contact_not_found</c> only
-    /// after a valid signature; 409 <c>contact_suppressed</c> (the address opted out: nothing is confirmed and the opt-out stands); 429.
+    /// after a valid signature; 409 <c>contact_suppressed</c> (the address opted out: nothing is confirmed and the opt-out stands) or <c>contact_undeliverable</c> (the address
+    /// was suppressed after a bounce, a spam report or the provider's own list, which the guest must not be told was their choice); 429.
     /// The old <c>confirm-email</c> endpoint stays as it is for links already out (none was ever sent).
     /// </summary>
     /// <param name="contactId">The contact the link was made for.</param>
@@ -72,6 +73,8 @@ public class PublicMarketingController(
                 return this.ApiProblem(StatusCodes.Status404NotFound, "contact_not_found", "ContactNotFound");
             case MarketingConfirmationOutcome.ContactSuppressed:
                 return this.ApiProblem(StatusCodes.Status409Conflict, "contact_suppressed", "MarketingContactSuppressed");
+            case MarketingConfirmationOutcome.ContactUndeliverable:
+                return this.ApiProblem(StatusCodes.Status409Conflict, "contact_undeliverable", "MarketingContactUndeliverable");
             default:
                 logger.LogWarning("Invalid HMAC signature for marketing confirmation: contactId={ContactId}", contactId);
                 return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, "invalid_signature", "InvalidSignature");

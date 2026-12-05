@@ -7,11 +7,13 @@ namespace Casazen.Web.Extensions;
 
 public static class EmailServiceCollectionExtensions
 {
+    private const string MarketingHttpClient = "resend-marketing";
+
     /// <summary>
     /// The single email pipeline: typed <see cref="EmailOptions"/> (section <c>Email</c>), links from
     /// <c>App:PublicSiteBaseUrl</c>, the Resend sender and the Hangfire queue. Outside Development and Testing the
     /// configuration is validated at startup, so a missing sender, API key or public URL stops the deploy with a clear
-    /// error instead of losing every email (runbook <c>docs/runbooks/email.md</c>).
+    /// error instead of losing every email (runbook <c>docs/03-documenti-ai/runbook/backend/email.md</c>).
     /// </summary>
     public static IServiceCollection AddCasazenEmail(
         this IServiceCollection services,
@@ -46,6 +48,16 @@ public static class EmailServiceCollectionExtensions
                     resend.ApiUrl = email.Value.ApiUrl.Trim().TrimEnd('/');
             });
         services.AddHttpClient<IResend, ResendClient>(client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddHttpClient(MarketingHttpClient, client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddKeyedScoped<IResend>(ResendEmailService.MarketingAccount, (provider, _) =>
+        {
+            var email = provider.GetRequiredService<IOptions<EmailOptions>>().Value;
+            var options = new ResendClientOptions { ApiToken = email.MarketingApiKey?.Trim() ?? string.Empty, ThrowExceptions = false };
+            if (!string.IsNullOrWhiteSpace(email.ApiUrl))
+                options.ApiUrl = email.ApiUrl.Trim().TrimEnd('/');
+            return new ResendClient(new FixedOptionsSnapshot<ResendClientOptions>(options),
+                provider.GetRequiredService<IHttpClientFactory>().CreateClient(MarketingHttpClient));
+        });
 
         services.AddScoped<IEmailService, ResendEmailService>();
         services.AddSingleton<PublicSiteLinks>();
@@ -65,5 +77,13 @@ public static class EmailServiceCollectionExtensions
         services.AddScoped<IGuestEmailLanguageProvider, GuestEmailLanguageProvider>();
 
         return services;
+    }
+
+    private sealed class FixedOptionsSnapshot<TOptions>(TOptions value) : IOptionsSnapshot<TOptions>
+        where TOptions : class
+    {
+        public TOptions Value => value;
+
+        public TOptions Get(string? name) => value;
     }
 }

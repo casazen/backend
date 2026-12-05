@@ -132,6 +132,10 @@ public static class ScheduledMessageReasons
 
     public const string CampaignNeedsConsent = "campaign_needs_consent";
 
+    public const string CampaignNeedsEmail = "campaign_needs_email";
+
+    public const string CampaignEmailOff = "campaign_email_off";
+
     public const string CheckInCompleted = "check_in_completed";
 
     public const string CheckInWithOperator = "check_in_with_operator";

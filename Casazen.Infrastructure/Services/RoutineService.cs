@@ -4,12 +4,14 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Models;
+using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Jobs;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace Casazen.Infrastructure.Services;
@@ -54,7 +56,9 @@ public class RoutineService(
     IHostReviewService? reviews = null,
     IAiProvider? ai = null,
     RoutineBookingActions? bookingActions = null,
-    IScheduledMessageService? scheduledMessages = null) : IRoutineService
+    IScheduledMessageService? scheduledMessages = null,
+    ICrmContactIndex? contactIndex = null,
+    IOptions<CrmOptions>? crmOptions = null) : IRoutineService
 {
     internal const string ExecutionPerEventIndexName = "IX_RoutineExecutions_RoutineId_EventId";
 
@@ -175,7 +179,7 @@ public class RoutineService(
             return;
         }
 
-        var run = new Run(db, execution.OrgId, RoutinePayload.FromJson(saved.PayloadJson));
+        var run = new Run(db, execution.OrgId, RoutinePayload.FromJson(saved.PayloadJson), contactIndex, crmOptions?.Value.OtaForwardDomains);
         await RunAsync(routine, execution, run, results, saved.NextActionIndex, resumed: true, cancellationToken);
     }
 
@@ -194,7 +198,7 @@ public class RoutineService(
                           MessageKey = "RoutineNotFound",
                       };
 
-        var run = new Run(db, orgId, RoutinePayload.Normalize(sampleEventPayload));
+        var run = new Run(db, orgId, RoutinePayload.Normalize(sampleEventPayload), contactIndex, crmOptions?.Value.OtaForwardDomains);
 
         var verdict = await EvaluateConditionAsync(routine, run, cancellationToken);
         var actionsValid = RoutineAction.TryParseList(routine.ActionsJson, out var actions);
@@ -243,7 +247,7 @@ public class RoutineService(
             return;
         }
 
-        var run = new Run(db, routine.OrgId, payload);
+        var run = new Run(db, routine.OrgId, payload, contactIndex, crmOptions?.Value.OtaForwardDomains);
         var verdict = await EvaluateConditionAsync(routine, run, cancellationToken);
         if (verdict == ConditionVerdict.NotMet)
         {
@@ -697,10 +701,13 @@ public class RoutineService(
                 if (booking is null || (booking.Source == BookingSource.Airbnb && !IsConfirmed(booking.Status)))
                     return RoutineCodes.AirbnbNotConfirmed;
 
-                if (action.IsOnUnlessFalse("isCampaign") && !await run.MarketingConsentAsync(cancellationToken))
+                if (!action.IsOnUnlessFalse("isCampaign"))
+                    return null;
+
+                if (!await run.MarketingConsentAsync(cancellationToken))
                     return RoutineCodes.CampaignNeedsConsent;
 
-                return null;
+                return await CommercialEmailRoute.RefusalAsync(run.Db, run.OrgId, booking.Id, run.RelayDomains, cancellationToken);
 
             default:
                 return null;
@@ -795,8 +802,15 @@ public class RoutineService(
         DateTime CreatedAt,
         DateTime? NoShowAt);
 
-    private sealed class Run(AppDbContext db, Guid orgId, IReadOnlyDictionary<string, object?> payload)
+    private sealed class Run(
+        AppDbContext db, Guid orgId, IReadOnlyDictionary<string, object?> payload, ICrmContactIndex? contactIndex, IReadOnlyCollection<string>? relayDomains)
     {
+        public AppDbContext Db => db;
+
+        public Guid OrgId => orgId;
+
+        public IReadOnlyCollection<string>? RelayDomains => relayDomains;
+
         private bool _bookingRead;
         private BookingFacts? _booking;
         private bool? _identityVerified;
@@ -878,7 +892,7 @@ public class RoutineService(
             if (booking is null)
                 return (_marketingConsent = false).Value;
 
-            var consented = await CampaignConsent.IsGrantedAsync(db, orgId, booking.GuestId, cancellationToken);
+            var consented = await CampaignConsent.IsGrantedAsync(db, orgId, booking.GuestId, cancellationToken, contactIndex);
             return (_marketingConsent = consented).Value;
         }
     }

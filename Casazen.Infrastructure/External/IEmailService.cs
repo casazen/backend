@@ -44,7 +44,7 @@ public interface IEmailService
             : SendEmailAsync(to, subject, htmlContent, replyTo);
 
     Task<EmailSendResult> SendCampaignEmailAsync(string to, string subject, string htmlContent,
-        IReadOnlyDictionary<string, string> headers, string hostName, Guid deliveryId) =>
+        IReadOnlyDictionary<string, string> headers, string? fromName, Guid deliveryId, string? replyTo) =>
         SendEmailWithHeadersAsync(to, subject, htmlContent, headers);
 
     Task<EmailSendResult> SendEmailWithHeadersAsync(
@@ -53,4 +53,14 @@ public interface IEmailService
         string htmlContent,
         IReadOnlyDictionary<string, string> headers) =>
         SendEmailAsync(to, subject, htmlContent);
+
+    Task<EmailSendResult> SendEmailWithHeadersAsync(
+        string to,
+        string subject,
+        string htmlContent,
+        IReadOnlyDictionary<string, string> headers,
+        string? replyTo,
+        string? fromName,
+        string? idempotencyKey) =>
+        SendEmailWithHeadersAsync(to, subject, htmlContent, headers);
 }

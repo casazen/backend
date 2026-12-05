@@ -92,6 +92,9 @@ public sealed class EmailHtmlBuilder(CultureInfo culture)
             : Append($"<ul style=\"padding-left:20px;\">{string.Concat(rows)}</ul>");
     }
 
+    // Only for markup another renderer already encoded value by value (the sender footer of a promotional e-mail, MarketingEmailFooter).
+    public EmailHtmlBuilder Trusted(string html) => Append(html);
+
     public EmailHtmlBuilder Button(string key, string url) =>
         Append(
             $"<p><a href=\"{EncodeUrl(url)}\" style=\"display:inline-block;padding:12px 20px;background:{Accent};"

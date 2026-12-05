@@ -5,6 +5,7 @@ using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Marketing;
 using Casazen.Infrastructure.Octorate;
 using Casazen.Infrastructure.Services;
 using Casazen.Tests.Unit.Logging;
@@ -29,7 +30,8 @@ internal sealed class RecordingEmailQueue : IEmailQueue
 
 internal sealed class MessageReplyRig
 {
-    public MessageReplyRig(AppDbContext db, TimeProvider? clock = null)
+    public MessageReplyRig(AppDbContext db, TimeProvider? clock = null, MarketingUnsubscribeLinks? unsubscribeLinks = null, ISuppressionService? suppression = null,
+        Casazen.Core.Options.CrmOptions? crm = null)
     {
         Db = db;
         Flags = new TestFeatureFlags(FeatureFlags.OctorateConnector);
@@ -45,7 +47,10 @@ internal sealed class MessageReplyRig
             new ActivityLog(db),
             Cache,
             Log,
-            clock ?? new FixedTimeProvider(MessageHubTestKit.Now));
+            clock ?? new FixedTimeProvider(MessageHubTestKit.Now),
+            unsubscribeLinks: unsubscribeLinks,
+            suppression: suppression,
+            crmOptions: crm is null ? null : Microsoft.Extensions.Options.Options.Create(crm));
     }
 
     public AppDbContext Db { get; }

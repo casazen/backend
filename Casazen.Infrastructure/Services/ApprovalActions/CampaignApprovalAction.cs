@@ -14,8 +14,9 @@ namespace Casazen.Infrastructure.Services.ApprovalActions;
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item><b>The text of the item</b> is the subject on one line, a blank line, and the body (<see cref="ApprovalQueueRules.TryParseCampaignText"/>): it is applied to the
-/// campaign only when the host edited it, so an unedited campaign keeps exactly the subject and the body it was submitted with.</item>
+/// <item><b>The text of the item</b> is the subject on one line, a blank line, and the body (<see cref="ApprovalQueueRules.TryParseCampaignText"/>): the final text
+/// (the edit, or the original) is always applied to the campaign, because the studio keeps the campaign row in step with its own saves, so the row
+/// may hold a version that a later edit in the queue put back to the original.</item>
 /// <item><b>Once, and again after a failure.</b> The two steps are safe to repeat: <see cref="ICampaignService.MarkApprovedAsync"/> finds a campaign already approved or
 /// scheduled and leaves it, so a retry after a scheduling that failed schedules and does not approve twice.</item>
 /// <item><b>The time.</b> A campaign with no time is approved and waits for the host to schedule it (<c>Approved</c>); one whose time passed while it waited is approved
@@ -57,8 +58,15 @@ public sealed class CampaignApprovalAction(ICampaignService campaigns, IFeatureF
 
         string? subject = null;
         string? body = null;
-        if (item.EditedContentText is not null && !ApprovalQueueRules.TryParseCampaignText(finalText, out subject, out body))
+        if (ApprovalQueueRules.TryParseCampaignText(finalText, out var finalSubject, out var finalBody))
+        {
+            subject = finalSubject;
+            body = finalBody;
+        }
+        else if (item.EditedContentText is not null)
+        {
             return ApprovalActionResult.Failed(ApprovalQueueRules.EditInvalidCode);
+        }
 
         try
         {

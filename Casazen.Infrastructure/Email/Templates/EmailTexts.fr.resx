@@ -293,4 +293,11 @@
   <data name="GuestPrepareArrival_Greeting" xml:space="preserve"><value>Bonjour {0},</value></data>
   <data name="GuestPrepareArrival_Body" xml:space="preserve"><value>Votre séjour à &lt;strong&gt;{0}&lt;/strong&gt; commence le &lt;strong&gt;{1}&lt;/strong&gt;. Dans votre espace personnel, sans mot de passe, vous préparez votre arrivée tranquillement et vous y trouvez tout ce dont vous avez besoin.</value></data>
   <data name="GuestCheckInChat_StayLink" xml:space="preserve"><value>Retrouvez tout votre séjour ici : {0}</value></data>
+  <data name="MarketingFooter_Sender" xml:space="preserve"><value>Communication commerciale de {0}</value></data>
+  <data name="MarketingFooter_SenderBrand" xml:space="preserve"><value>Communication commerciale de {0} ({1})</value></data>
+  <data name="MarketingFooter_Vat" xml:space="preserve"><value>N° TVA {0}</value></data>
+  <data name="MarketingFooter_Contact" xml:space="preserve"><value>Contact : {0}</value></data>
+  <data name="MarketingFooter_Reply" xml:space="preserve"><value>Pour nous écrire, répondez à cet e-mail.</value></data>
+  <data name="MarketingFooter_Unsubscribe" xml:space="preserve"><value>Se désabonner</value></data>
+  <data name="MarketingEmail_PropertyLink" xml:space="preserve"><value>Découvrir le logement</value></data>
 </root>
