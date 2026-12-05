@@ -161,7 +161,9 @@ internal static class OctorateContentRequests
 
     internal static string ReservationRulesBody(OctorateReservationRules rules)
     {
-        var body = new JsonObject();
+        // Octorate refuses these settings without a surcharge for children (ApiValidationFailed). CasaZen prices a child as any other guest, so a
+        // channel adds nothing for one.
+        var body = new JsonObject { ["childrenExtraPrice"] = 0 };
         if (rules.ChildrenAllowed is { } children)
             body["childrenAllowed"] = children;
         if (rules.PetsAllowed is { } pets)
