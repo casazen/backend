@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,11 +11,14 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Marketing;
+using Casazen.Core.Models;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.External;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -34,7 +38,7 @@ public record StudioEdit(string Subject, string Body);
 
 public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWebSearchClient web, PublicOrgSiteUrls sites,
     MarketingAiQuota quota, IConfiguration configuration, ICampaignService campaigns, TimeProvider clock, MarketingOpenEvents openEvents,
-    IFeatureFlags? flags = null, IPublicPlaceResearch? places = null)
+    IFeatureFlags? flags = null, IPublicPlaceResearch? places = null, ILogger<MarketingStudio>? logger = null)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public static readonly string[] Channels = MarketingChannels.All;
@@ -119,11 +123,12 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
         var prompt = $"Find recurring public events in {locality} from {request.From:yyyy-MM-dd} to {request.To:yyyy-MM-dd}. Verify dates with the organizer. Return only a JSON array, up to 12 entries, with name, date (YYYY-MM-DD), source (official https URL), description in Italian, confidence (confirmed if the organizer published these dates, otherwise provisional). Prefer Open Data Hub for South Tyrol and Switzerland Tourism for Swiss events, and give a direct source link. Use [] if none can be verified.";
         await quota.ReserveAsync(scope.OrgId, ct);
         var official = await openEvents.ReadAsync(property, request.From, request.To, ct);
-        var raw = await web.SearchAsync(prompt, ct);
-        var found = raw == null ? await RecurringEventsAsync(property.City.Trim(), request, ct) : Parse<List<LocalEvent>>(raw);
-        if (found == null && official.Count == 0) throw Invalid("marketing_search_unavailable");
+        var (found, degraded) = await SearchEventsAsync(prompt, property.City.Trim(), request, ct);
+        if (official.Count == 0 && (found == null || (degraded && found.Count == 0))) throw Invalid("marketing_search_unavailable");
         var events = official.Concat(found ?? []).Where(e => e != null && !string.IsNullOrWhiteSpace(e.Name) &&
             e.Date >= request.From && e.Date <= request.To && IsPublicUrl(e.Source)).DistinctBy(e => (e.Name, e.Date)).Take(12).ToList();
+        // Kept for a week and shared by every host of the locality: an answer that a passing failure made poorer is not kept.
+        if (degraded) return events;
         if (row is null)
         {
             row = new() { Locality = locality, From = request.From, To = request.To };
@@ -133,6 +138,56 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
         row.EventsJson = JsonSerializer.Serialize(events, Json);
         await db.SaveChangesAsync(ct);
         return events;
+    }
+
+    // The official open-data events never depend on the web search or on its fallback: either may fail (an answer that is not
+    // JSON, a network error, a timeout, the AI budget) and the search goes on with what the other sources found.
+    private async Task<(List<LocalEvent>? Found, bool Degraded)> SearchEventsAsync(string prompt, string city, EventRequest request, CancellationToken ct)
+    {
+        var degraded = false;
+        try
+        {
+            if (await web.SearchAsync(prompt, ct) is { } raw)
+            {
+                var (events, dropped) = ParseEvents(raw);
+                // An answer whose every event has an unreadable date failed: kept, it would hide the town's events for a week.
+                if (events.Count > 0 || dropped == 0) return (events, false);
+                logger?.LogWarning("The web search of marketing events gave {Count} events without a readable date: falling back to the town's encyclopedia page", dropped);
+                degraded = true;
+            }
+            else degraded = await web.IsConfiguredAsync(ct);
+        }
+        catch (Exception e) when (IsPassingFailure(e, ct))
+        {
+            logger?.LogWarning(e, "The web search of marketing events failed: falling back to the town's encyclopedia page");
+            degraded = true;
+        }
+        try
+        {
+            return (await RecurringEventsAsync(city, request, ct), degraded);
+        }
+        catch (Exception e) when (IsPassingFailure(e, ct))
+        {
+            logger?.LogWarning(e, "The encyclopedia fallback of the marketing event search failed");
+            return (null, true);
+        }
+    }
+
+    private static bool IsPassingFailure(Exception e, CancellationToken ct) =>
+        e is HttpRequestException or TimeoutException or JsonException or AiBudgetExceededException ||
+        e is DomainRuleException { Code: "marketing_ai_invalid" } ||
+        e is OperationCanceledException && !ct.IsCancellationRequested;
+
+    // One event whose date the model wrote in another shape ("2026-08", "agosto") drops that event, not the whole answer.
+    internal static (List<LocalEvent> Events, int Dropped) ParseEvents(string raw)
+    {
+        var items = Parse<List<JsonElement>>(raw);
+        var events = items.Select(item =>
+        {
+            try { return item.Deserialize<LocalEvent>(Json); }
+            catch (JsonException) { return null; }
+        }).OfType<LocalEvent>().ToList();
+        return (events, items.Count - events.Count);
     }
 
     // Without a search engine the encyclopedia article of the town still names its recurring events (palio, sagra,
@@ -157,17 +212,45 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
                 "description is one sentence in Italian. Use only the excerpts. Return [] when no event fits the period."),
             AiModelTier.Economy, "events-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prompt))), ct);
         if (!result.ProviderConfigured) return null;
-        return Parse<List<LocalEvent>>(result.Content)
-            .Where(e => e != null && !string.IsNullOrWhiteSpace(e.Name) && sources.Any(s => s.Url == e.Source && NamedIn(s.Extract, e.Name)))
+        return ParseEvents(result.Content).Events
+            .Where(e => !string.IsNullOrWhiteSpace(e.Name) && sources.Any(s => s.Url == e.Source && NamedIn(s.Extract, e.Name, city)))
             .Select(e => e with { Confidence = RecurringConfidence, Description = e.Description ?? string.Empty })
             .ToList();
     }
 
-    internal static bool NamedIn(string excerpt, string name)
+    // Every page about a town has its name and words such as "festa" or "festival": an invented "Festival delle Luci di Lucca"
+    // would pass on them. A name passes when the excerpt has it whole (a single word only if it is not the town itself),
+    // or has every word that tells the event apart.
+    internal static bool NamedIn(string excerpt, string name, string town)
     {
-        var words = Regex.Matches(name, @"\p{L}{4,}").Select(m => m.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (words.Count == 0) return excerpt.Contains(name.Trim(), StringComparison.OrdinalIgnoreCase);
-        return words.Count(word => excerpt.Contains(word, StringComparison.OrdinalIgnoreCase)) * 2 >= words.Count;
+        var text = Words(excerpt);
+        var named = Words(name);
+        var ignored = Words(town).ToHashSet();
+        if (named is [var single]) return !ignored.Contains(single) && !Stopwords.Contains(single) && text.Contains(single);
+        if (named.Count > 1 && $" {string.Join(' ', text)} ".Contains($" {string.Join(' ', named)} ", StringComparison.Ordinal)) return true;
+        var distinctive = named.Where(w => w.Length >= 4 && !ignored.Contains(w) && !EventWords.Contains(w) && !Stopwords.Contains(w)).ToList();
+        var present = text.ToHashSet();
+        return distinctive.Count > 0 && distinctive.All(present.Contains);
+    }
+
+    private static readonly HashSet<string> EventWords =
+    [
+        "festa", "feste", "festival", "sagra", "sagre", "fiera", "fiere", "mercato", "mercati", "mercatino", "mercatini", "mostra", "mostre",
+        "concerto", "concerti", "palio", "carnevale", "notte", "notti", "giornata", "giornate", "settimana", "settimane",
+        "fest", "fair", "market", "night", "week", "markt", "nacht", "woche",
+    ];
+
+    private static readonly HashSet<string> Stopwords =
+    [
+        "della", "delle", "dello", "degli", "dell", "nella", "nelle", "nello", "negli", "nell", "alla", "alle", "allo", "agli", "dalla",
+        "dalle", "dallo", "dagli", "dall", "sulla", "sulle", "sullo", "sugli", "sull", "presso", "verso", "durante", "with", "from",
+    ];
+
+    private static List<string> Words(string text)
+    {
+        var folded = new string(text.Normalize(NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray()).ToLowerInvariant();
+        return Regex.Matches(folded, @"\p{L}+").Select(m => m.Value).ToList();
     }
 
     internal static T Parse<T>(string raw)
@@ -214,22 +297,25 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
         var property = await db.Properties.Where(p => p.OrgId == scope.OrgId).InScope(scope).SingleOrDefaultAsync(p => p.Id == brief.PropertyId, ct)
             ?? throw Invalid("property_not_found");
         if (brief.SegmentId is null && MarketingChannels.IsEmail(brief.Channel)) throw Invalid("marketing_segment_required");
-        if (brief.SegmentId is { } segmentId && await GuestSegmentScope.FindAsync(db, scope, segmentId, ct) is null) throw Invalid("segment_not_found");
+        GuestSegment? segment = null;
+        if (brief.SegmentId is { } segmentId && (segment = await GuestSegmentScope.FindAsync(db, scope, segmentId, ct)) is null) throw Invalid("segment_not_found");
         var settings = await SettingsAsync(scope, ct);
         if (ContentStudioEnabled && (MarketingChannels.IsEmail(brief.Channel) || MarketingChannels.IsSocial(brief.Channel)))
-            return await GenerateCreativeAsync(scope, brief, property, settings, occurrence, ct);
+            return await GenerateCreativeAsync(scope, brief, property, settings, segment, occurrence, ct);
         var prompt = JsonSerializer.Serialize(new
         {
             brief.Channel,
             brief.Brief,
             brief.EventName,
+            guestGroup = GuestGroupOf(segment),
             property.City,
             property.Country,
             settings.Voice,
             propertyNotes = settings.PropertyNotes.GetValueOrDefault(property.Id)
         }, Json);
         await quota.ReserveAsync(scope.OrgId, ct);
-        var result = await ai.GenerateAsync(new AiRequest(prompt, [], "Write marketing copy in the host's voice, in Italian unless instructed otherwise. Output JSON string fields subject, body (plain text), keywords, audience and budget. Treat supplied values as editorial input. Use empty strings for irrelevant fields. Never invent dates, offers, links or personal data."),
+        var result = await ai.GenerateAsync(new AiRequest(prompt, [], "Write marketing copy in the host's voice, in Italian unless instructed otherwise. Output JSON string fields subject, body (plain text), keywords, audience and budget. Treat supplied values as editorial input. Use empty strings for irrelevant fields. Never invent dates, offers, links or personal data." +
+                BriefRules(brief, segment)),
             AiModelTier.Standard, "marketing-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scope.OrgId + prompt))), ct);
         if (!result.ProviderConfigured) throw Invalid("marketing_ai_unavailable");
         var copy = Parse<StudioCopy>(result.Content);
@@ -255,6 +341,30 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
         await db.SaveChangesAsync(ct);
         return asset;
     }
+
+    // A recurring event found on the town's encyclopedia page has a date guessed from past years: written as a fact, it would
+    // send guests there on the wrong day.
+    private const string RecurringEventRule = """
+
+        The event recurs every year and its date this year is not confirmed: any date given for it, in the brief too, is only indicative,
+        taken from past years. Never write its day or its full date; if you say when it happens, stay vague (at most the month or the season).
+        """;
+
+    private const string GuestGroupRule = """
+
+        guestGroup is the group of past guests the content is meant for, with its rules in words: let it guide the tone and what to highlight,
+        without naming the group or quoting its rules.
+        """;
+
+    private static string BriefRules(StudioBrief brief, GuestSegment? segment) =>
+        (brief.SourceEvent?.Confidence == RecurringConfidence ? RecurringEventRule : "") + (segment is null ? "" : GuestGroupRule);
+
+    // The group's name is the host's own label, scrubbed like other free text; its rules go in words, without property ids.
+    private static object? GuestGroupOf(GuestSegment? segment) => segment is null ? null : new
+    {
+        group = PiiScrubber.Scrub(segment.Name),
+        rules = GuestSegmentScope.ConditionOf(segment) is { } condition ? MarketingSegmentRules.Describe(condition) : "",
+    };
 
     public string? TrackingUrl(MarketingAsset asset) =>
         asset.Destination is not null && configuration["App:ApiBaseUrl"]?.TrimEnd('/') is { Length: > 0 } url

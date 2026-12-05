@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Casazen.Core.Models;
 using Casazen.Core.Options;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.External;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 
@@ -30,6 +31,7 @@ public static partial class LegalSubprocessorCatalog
     public const string Railway = "railway";
     public const string Vercel = "vercel";
     public const string Ai = "ai";
+    public const string AiWebSearch = "aiWebSearch";
 
     private static readonly string[] RailwayMarkers = ["RAILWAY_PROJECT_ID", "RAILWAY_ENVIRONMENT_NAME", "RAILWAY_GIT_COMMIT_SHA"];
 
@@ -65,9 +67,14 @@ public static partial class LegalSubprocessorCatalog
         if (IsEnabled(configuration, Vercel, IsVercelHost(PublicSiteOptions.ResolveBaseUrl(configuration))))
             items.Add(Item(configuration, Vercel, "Vercel", "https://vercel.com", "frontendHosting", detectedRegion: null));
 
-        var ai = BuildActiveAiProviderItem(effectiveAi ?? configuration.GetSection(AiOptions.SectionName).Get<AiOptions>() ?? new AiOptions());
+        var aiOptions = effectiveAi ?? configuration.GetSection(AiOptions.SectionName).Get<AiOptions>() ?? new AiOptions();
+        var ai = BuildActiveAiProviderItem(aiOptions);
         if (ai is not null)
             items.Add(ai);
+
+        var webSearch = BuildWebSearchItem(configuration, aiOptions);
+        if (webSearch is not null)
+            items.Add(webSearch);
 
         return items;
     }
@@ -147,6 +154,21 @@ public static partial class LegalSubprocessorCatalog
             Entity: entity);
     }
 
+    // The event and supplier searches may go to their own provider (Ai:WebSearch), a vendor other than the chat one that
+    // receives places, categories and dates. Its legal details depend on that vendor: configured, never written here.
+    private static SubprocessorItem? BuildWebSearchItem(IConfiguration configuration, AiOptions ai)
+    {
+        if (DeepSeekWebSearchClient.Resolve(ai) is not { } target)
+            return null;
+        if (ai.IsExternalProviderActive() && HostOf(target.BaseUrl) == HostOf(ai.ChatBaseUrl()))
+            return null;
+
+        var vendor = string.IsNullOrWhiteSpace(ai.WebSearch.ApiKey) ? ai.Provider : ai.WebSearch.Provider;
+        return string.Equals(vendor?.Trim(), AiOptions.DeepSeekProvider, StringComparison.OrdinalIgnoreCase)
+            ? Item(configuration, AiWebSearch, AiOptions.DeepSeekProvider, "https://www.deepseek.com", "aiWebSearch", detectedRegion: null)
+            : Item(configuration, AiWebSearch, AiOptions.AnthropicProvider, "https://www.anthropic.com", "aiWebSearch", detectedRegion: null);
+    }
+
     private static SubprocessorItem Item(
         IConfiguration configuration,
         string key,
@@ -182,6 +204,7 @@ public static partial class LegalSubprocessorCatalog
         ["pushNotifications"] = "Push notifications to the mobile app",
         ["backendHosting"] = "API hosting",
         ["frontendHosting"] = "Web app hosting",
+        ["aiWebSearch"] = "AI web search",
     };
 
     /// <summary>

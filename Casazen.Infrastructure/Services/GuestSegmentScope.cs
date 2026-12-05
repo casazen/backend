@@ -17,16 +17,17 @@ public static class GuestSegmentScope
         var segments = await db.GuestSegments.Where(s => s.OrgId == scope.OrgId && (segmentId == null || s.Id == segmentId))
             .OrderByDescending(s => s.CreatedAt).ToListAsync(ct);
         if (scope.IsOrgWide) return segments;
-        var reachable = await ReachableAsync(db, scope, ct);
+        var reachable = await ReachablePropertiesAsync(db, scope, ct);
         return segments.Where(s => ConditionOf(s) is { } condition && MarketingSegmentRules.NamesOnly(condition, reachable)).ToList();
     }
 
     public static async Task<GuestSegment?> FindAsync(AppDbContext db, HostScope scope, Guid segmentId, CancellationToken ct) =>
         (await VisibleAsync(db, scope, ct, segmentId)).SingleOrDefault();
 
+    // An org-wide caller may keep naming a property that was deleted since: the rule then selects its past guests.
     public static async Task<bool> ReachesAsync(AppDbContext db, HostScope scope, Condition condition, CancellationToken ct) =>
-        MarketingSegmentRules.PropertyReferences(condition).Count == 0 ||
-        MarketingSegmentRules.NamesOnly(condition, await ReachableAsync(db, scope, ct));
+        scope.IsOrgWide || MarketingSegmentRules.PropertyReferences(condition).Count == 0 ||
+        MarketingSegmentRules.NamesOnly(condition, await ReachablePropertiesAsync(db, scope, ct));
 
     public static Condition? ConditionOf(GuestSegment segment)
     {
@@ -34,6 +35,6 @@ public static class GuestSegmentScope
         catch (JsonException) { return null; }
     }
 
-    private static async Task<HashSet<Guid>> ReachableAsync(AppDbContext db, HostScope scope, CancellationToken ct) =>
+    public static async Task<HashSet<Guid>> ReachablePropertiesAsync(AppDbContext db, HostScope scope, CancellationToken ct) =>
         (await db.Properties.Where(p => p.OrgId == scope.OrgId).InScope(scope).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
 }

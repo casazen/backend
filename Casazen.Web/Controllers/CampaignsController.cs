@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
+using Casazen.Core.Marketing;
 using Casazen.Core.Models;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -62,7 +63,7 @@ public class CampaignsController(
         db.GuestSegments.Add(segment);
         await db.SaveChangesAsync(HttpContext.RequestAborted);
 
-        return Ok((await DescribeAsync(scope.OrgId, [segment]))[0]);
+        return Ok((await DescribeAsync(scope, [segment]))[0]);
     }
 
     [HttpGet("segments")]
@@ -71,7 +72,7 @@ public class CampaignsController(
     {
         var (scope, refusal) = await ScopeAsync();
         if (scope is null) return refusal!;
-        return Ok(await DescribeAsync(scope.OrgId, await GuestSegmentScope.VisibleAsync(db, scope, HttpContext.RequestAborted)));
+        return Ok(await DescribeAsync(scope, await GuestSegmentScope.VisibleAsync(db, scope, HttpContext.RequestAborted)));
     }
 
     // A campaign not sent yet resolves its recipients at send time, so it follows the new rules; the host is told so
@@ -79,6 +80,7 @@ public class CampaignsController(
     [HttpPut("segments/{id:guid}")]
     [ProducesResponseType(typeof(GuestSegmentDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<GuestSegmentDto>> UpdateSegment(Guid id, [FromBody] CreateSegmentRequest request)
     {
@@ -87,17 +89,19 @@ public class CampaignsController(
         var segment = await GuestSegmentScope.FindAsync(db, scope, id, HttpContext.RequestAborted);
         if (segment is null)
             return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, "segment_not_found", "segment_not_found");
+        if (!(await DescribeAsync(scope, [segment]))[0].CanEdit)
+            return this.ApiProblem(StatusCodes.Status409Conflict, "segment_shared", "segment_shared");
         if (await RejectInvalidSegmentAsync(scope, request.Name, request.Condition) is { } invalid)
             return invalid;
 
         segment.Name = request.Name.Trim();
         segment.ConditionJson = JsonSerializer.Serialize(request.Condition);
         await db.SaveChangesAsync(HttpContext.RequestAborted);
-        return Ok((await DescribeAsync(scope.OrgId, [segment]))[0]);
+        return Ok((await DescribeAsync(scope, [segment]))[0]);
     }
 
-    // Deleting a group would delete the campaigns that use it (cascade) and break the contents and the newsletter that
-    // point to it, so a group in use stays: its rules can still change.
+    // Deleting a group would delete the campaigns that use it (cascade) and break the e-mails and the newsletter that
+    // point to it, so a group in use stays: its rules can still change. A post or an ad only used the group to be written.
     [HttpDelete("segments/{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -109,38 +113,54 @@ public class CampaignsController(
         var segment = await GuestSegmentScope.FindAsync(db, scope, id, HttpContext.RequestAborted);
         if (segment is null)
             return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, "segment_not_found", "segment_not_found");
-        var usage = (await DescribeAsync(scope.OrgId, [segment]))[0];
-        if (usage.CampaignCount > 0 || usage.ContentCount > 0 || usage.UsedByNewsletter)
+        var usage = (await DescribeAsync(scope, [segment]))[0];
+        if (!usage.CanEdit)
+            return this.ApiProblem(StatusCodes.Status409Conflict, "segment_shared", "segment_shared");
+        // The campaign count a collaborator sees leaves out the sent campaigns of the other properties, which the cascade would delete too.
+        if (usage.ContentCount > 0 || usage.UsedByNewsletter ||
+            await db.Campaigns.AnyAsync(c => c.OrgId == scope.OrgId && c.SegmentId == id, HttpContext.RequestAborted))
             return this.ApiProblem(StatusCodes.Status409Conflict, "segment_in_use", "segment_in_use");
 
+        var posts = await db.MarketingAssets.Where(a => a.OrgId == scope.OrgId && a.SegmentId == id).ToListAsync(HttpContext.RequestAborted);
+        posts.ForEach(a => a.SegmentId = null);
         db.GuestSegments.Remove(segment);
         await db.SaveChangesAsync(HttpContext.RequestAborted);
         return NoContent();
     }
 
-    private async Task<List<GuestSegmentDto>> DescribeAsync(Guid orgId, IReadOnlyList<GuestSegment> segments)
+    // A group has no property of its own. A collaborator who reaches only some properties counts only the campaigns and contents
+    // they can open, and may change or delete a group only when nothing outside their properties depends on it: an unsent campaign
+    // resolves its recipients from the rules at send time, and the newsletter and a campaign without a property are org-wide.
+    private async Task<List<GuestSegmentDto>> DescribeAsync(HostScope scope, IReadOnlyList<GuestSegment> segments)
     {
+        var ct = HttpContext.RequestAborted;
         var ids = segments.Select(s => s.Id).ToList();
-        var campaigns = await db.Campaigns.Where(c => c.OrgId == orgId && ids.Contains(c.SegmentId))
-            .GroupBy(c => c.SegmentId)
-            .Select(g => new { SegmentId = g.Key, All = g.Count(), Active = g.Count(c => c.Status != CampaignStatus.Sent) })
-            .ToDictionaryAsync(g => g.SegmentId, HttpContext.RequestAborted);
+        var campaigns = await db.Campaigns.Where(c => c.OrgId == scope.OrgId && ids.Contains(c.SegmentId))
+            .Select(c => new { c.SegmentId, c.PropertyId, Sent = c.Status == CampaignStatus.Sent }).ToListAsync(ct);
         var contents = await db.MarketingAssets
-            .Where(a => a.OrgId == orgId && a.SegmentId != null && ids.Contains(a.SegmentId.Value) && a.DismissedAt == null && a.CampaignId == null)
-            .GroupBy(a => a.SegmentId!.Value).Select(g => new { SegmentId = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(g => g.SegmentId, g => g.Count, HttpContext.RequestAborted);
-        var newsletterJson = await db.MarketingStudioSettings.Where(s => s.OrgId == orgId).Select(s => s.NewsletterJson).SingleOrDefaultAsync(HttpContext.RequestAborted);
+            .Where(a => a.OrgId == scope.OrgId && a.SegmentId != null && ids.Contains(a.SegmentId.Value) && a.DismissedAt == null)
+            .Where(a => a.Channel == MarketingChannels.Email || a.Channel == MarketingChannels.Newsletter)
+            .Select(a => new { SegmentId = a.SegmentId!.Value, a.PropertyId, a.CampaignId }).ToListAsync(ct);
+        var newsletterJson = await db.MarketingStudioSettings.Where(s => s.OrgId == scope.OrgId).Select(s => s.NewsletterJson).SingleOrDefaultAsync(ct);
         var newsletterSegment = NewsletterSegmentOf(newsletterJson);
-        return segments.Select(s => new GuestSegmentDto
+        var reachable = scope.IsOrgWide ? null : await GuestSegmentScope.ReachablePropertiesAsync(db, scope, ct);
+        bool Reaches(Guid? propertyId) => reachable is null || propertyId is { } id && reachable.Contains(id);
+        return segments.Select(s =>
         {
-            Id = s.Id,
-            Name = s.Name,
-            Condition = GuestSegmentScope.ConditionOf(s),
-            CreatedAt = s.CreatedAt,
-            CampaignCount = campaigns.GetValueOrDefault(s.Id)?.All ?? 0,
-            ActiveCampaignCount = campaigns.GetValueOrDefault(s.Id)?.Active ?? 0,
-            ContentCount = contents.GetValueOrDefault(s.Id),
-            UsedByNewsletter = newsletterSegment == s.Id,
+            var used = campaigns.Where(c => c.SegmentId == s.Id).ToList();
+            var posts = contents.Where(a => a.SegmentId == s.Id).ToList();
+            return new GuestSegmentDto
+            {
+                Id = s.Id,
+                Name = s.Name,
+                Condition = GuestSegmentScope.ConditionOf(s),
+                CreatedAt = s.CreatedAt,
+                CampaignCount = used.Count(c => Reaches(c.PropertyId)),
+                ActiveCampaignCount = used.Count(c => !c.Sent && Reaches(c.PropertyId)),
+                ContentCount = posts.Count(a => a.CampaignId == null && Reaches(a.PropertyId)),
+                UsedByNewsletter = newsletterSegment == s.Id,
+                CanEdit = reachable is null || (newsletterSegment != s.Id && used.All(c => c.Sent || Reaches(c.PropertyId)) && posts.All(a => Reaches(a.PropertyId))),
+            };
         }).ToList();
     }
 
@@ -183,7 +203,7 @@ public class CampaignsController(
 
         var reach = await campaignService.PreviewReachAsync(id, scope, propertyId, HttpContext.RequestAborted);
 
-        return Ok(new SegmentPreviewDto { Count = reach.Reachable, Matching = reach.Matching });
+        return Ok(new SegmentPreviewDto { Count = reach.Reachable, Eligible = reach.Eligible, Matching = reach.Matching });
     }
 
     [HttpPost("segments/preview")]
@@ -201,7 +221,7 @@ public class CampaignsController(
 
         var reach = await campaignService.PreviewConditionReachAsync(request.Condition, scope, request.PropertyId, HttpContext.RequestAborted);
 
-        return Ok(new SegmentPreviewDto { Count = reach.Reachable, Matching = reach.Matching });
+        return Ok(new SegmentPreviewDto { Count = reach.Reachable, Eligible = reach.Eligible, Matching = reach.Matching });
     }
 
     private ObjectResult? RejectInvalidCondition(Condition condition) =>
@@ -379,6 +399,7 @@ public record GuestSegmentDto
     public int ActiveCampaignCount { get; init; }
     public int ContentCount { get; init; }
     public bool UsedByNewsletter { get; init; }
+    public bool CanEdit { get; init; }
 }
 
 public record SegmentPreviewRequest
@@ -390,6 +411,7 @@ public record SegmentPreviewRequest
 public record SegmentPreviewDto
 {
     public int Count { get; init; }
+    public int Eligible { get; init; }
     public int Matching { get; init; }
 }
 

@@ -80,6 +80,41 @@ public static class MarketingSegmentRules
         };
     }
 
+    // For the AI that writes to the group: who its rules select, in words, without the ids of the properties.
+    public static string Describe(Condition condition) =>
+        string.Join("; and ", (condition.Groups ?? []).Where(group => group?.Rules is { Count: > 0 })
+            .Select(group => string.Join(group.Operator == "OR" ? " or " : " and ", group.Rules.Where(rule => rule is not null).Select(DescribeRule))));
+
+    private static string DescribeRule(ConditionRule rule)
+    {
+        if (rule.FieldId == "propertyHistory")
+            return rule.Operator == "notIn" ? "never stayed at some of the host's homes" : "stayed at some of the host's homes";
+        var args = Arguments(rule.Value);
+        var subject = rule.FieldId switch
+        {
+            "totalStays" => "number of stays",
+            "totalSpend" => "total spent",
+            "firstStayAt" => "first stay",
+            "lastStayAt" => "last stay",
+            "stage" => "loyalty stage",
+            "tag" => "interests and tags",
+            _ => rule.FieldId,
+        };
+        var values = string.Join(", ", args);
+        var value = rule.Operator switch
+        {
+            "between" when args.Length == 2 => $"between {args[0]} and {args[1]}",
+            "inLast" => $"in the last {values} days",
+            "in" => "one of " + values,
+            "notIn" => "none of " + values,
+            "greaterThan" => "more than " + values,
+            "lessThan" => "less than " + values,
+            "before" or "after" => $"{rule.Operator} {values}",
+            _ => values,
+        };
+        return $"{subject}: {value}";
+    }
+
     private static string[] Arguments(object? value)
     {
         if (value == null) return [];

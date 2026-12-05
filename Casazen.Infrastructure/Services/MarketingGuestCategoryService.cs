@@ -25,6 +25,7 @@ public sealed record InterestSuggestion(string[] SuggestedInterests, int TextsRe
     public const string NoTexts = "noTexts";
     public const string NoSignals = "noSignals";
     public const string NoneJustified = "noneJustified";
+    public const string AlreadyKnown = "alreadyKnown";
 }
 
 public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileReadService profiles, IAiProvider ai,
@@ -33,7 +34,8 @@ public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileRe
     private static readonly string[] TripTypes = ["single", "family", "couple", "group", "business", "withPets"];
 
     // A trailing * matches the start of a word (plurals, verb forms: "concert*" finds "concerti" and "concerts"); the
-    // others match the whole word only, because as prefixes they would catch unrelated words ("mare" in "maresciallo").
+    // others match the whole word only, because as prefixes they would catch unrelated words ("mare" in "maresciallo", "natura" in
+    // "naturalmente"). "Naturale" is left out: "luce naturale" and "acqua naturale" say nothing about a love of nature.
     private static readonly Dictionary<string, string[]> Topics = new(StringComparer.OrdinalIgnoreCase)
     {
         ["music"] = ["music*", "musik*", "concert*", "konzert*", "jazz", "festival*", "opera", "orchestr*"],
@@ -42,8 +44,8 @@ public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileRe
             "maraton*", "marathon*", "running", "nuot*", "swim*", "surf*", "vela", "sailing", "kayak*", "arrampic*", "climb*", "yoga", "palestra", "gym"],
         ["food-and-wine"] = ["gastronom*", "enogastronom*", "degust*", "wine*", "vino", "vini", "cantin*", "winery", "wein*", "cucina", "cuisine",
             "ristorant*", "restaurant*", "trattori*", "osteri*", "cibo", "food*", "olio", "formagg*", "cheese*", "aperitiv*"],
-        ["nature"] = ["natur*", "wandern", "wanderung*", "hiking", "hike", "trekking", "escursion*", "sentier*", "passeggiat*", "bosco", "boschi",
-            "woods", "forest*", "parco", "giardin*", "garden*", "birdwatch*"],
+        ["nature"] = ["natura", "nature", "naturalistic*", "naturpark*", "wandern", "wanderung*", "hiking", "hike",
+            "trekking", "escursion*", "sentier*", "passeggiat*", "bosco", "boschi", "woods", "forest*", "parco", "parchi", "giardin*", "garden*", "birdwatch*"],
         ["art"] = ["arte", "art", "arts", "museo", "musei", "museum*", "kunst*", "mostra", "mostre", "exhibition*", "galleri*", "gallery",
             "pittur*", "painting*", "architett*", "architect*", "teatr*", "theat*"],
         ["history"] = ["storia", "storic*", "history", "historic*", "castell*", "castle*", "burg", "rovine", "ruins", "archeolog*", "archaeolog*", "mediev*", "medieval*"],
@@ -137,7 +139,7 @@ public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileRe
             .OrderByDescending(b => b.CheckInDate).Select(b => b.SpecialRequests).Take(50).ToListAsync(ct);
         var texts = reviews.Concat(messages).Concat(requests).Concat(specialRequests).Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
         var counts = Evidence(texts);
-        string[] suggested = [];
+        string[] picked = [];
         if (counts.Count > 0)
         {
             await quota.ReserveAsync(scope.OrgId, ct);
@@ -146,16 +148,17 @@ public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileRe
                 "Select justified leisure interests from these aggregate mention counts. Return only a JSON array of the input keys, or [] when evidence is insufficient."),
                 AiModelTier.Economy, "marketing-interests-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prompt))), ct);
             if (!response.ProviderConfigured) throw new DomainRuleException("marketing_ai_unavailable", "marketing_ai_unavailable");
-            suggested = MarketingStudio.Parse<string[]>(response.Content).Where(counts.ContainsKey).Distinct().ToArray();
+            picked = MarketingStudio.Parse<string[]>(response.Content).Where(counts.ContainsKey).Distinct().ToArray();
         }
         await db.Entry(profile).ReloadAsync(ct);
         var current = MarketingGuestCategories.Choices(profile);
-        suggested = suggested.Except(current.DismissedInterests, StringComparer.OrdinalIgnoreCase).Except(current.Interests, StringComparer.OrdinalIgnoreCase).ToArray();
+        var suggested = picked.Except(current.DismissedInterests, StringComparer.OrdinalIgnoreCase).Except(current.Interests, StringComparer.OrdinalIgnoreCase).ToArray();
         Save(profile, current with { SuggestedInterests = suggested });
         await CommitAsync(ct);
         var outcome = texts.Count == 0 ? InterestSuggestion.NoTexts
             : counts.Count == 0 ? InterestSuggestion.NoSignals
-            : suggested.Length == 0 ? InterestSuggestion.NoneJustified
+            : picked.Length == 0 ? InterestSuggestion.NoneJustified
+            : suggested.Length == 0 ? InterestSuggestion.AlreadyKnown
             : InterestSuggestion.Suggested;
         return new InterestSuggestion(suggested, texts.Count, outcome);
     }

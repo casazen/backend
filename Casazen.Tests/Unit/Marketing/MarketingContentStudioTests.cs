@@ -168,7 +168,7 @@ public class MarketingContentStudioTests
         Assert.Equal(MarketingChannelRules.Caption(creative), asset.Body);
         Assert.Equal(1, asset.Revision);
         Assert.Equal(MarketingStudio.RevisionSources.Generated, (await seed.Db.MarketingAssetRevisions.SingleAsync(r => r.AssetId == asset.Id)).Source);
-        Assert.DoesNotContain(seed.Segment.Name, sent!.Prompt);
+        Assert.Contains(seed.Segment.Name, sent!.Prompt);
         Assert.True(sent.Temperature > 0.5);
         Assert.NotEqual(firstKey, cacheKey);
     }

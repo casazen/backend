@@ -126,6 +126,9 @@ public partial class LegalDocumentService(
         var ai = items.FirstOrDefault(item => item.Key == LegalSubprocessorCatalog.Ai);
         if (ai is not null)
             version = $"{version}+ai-{ai.Name.ToLowerInvariant().Replace(' ', '-')}";
+        var webSearch = items.FirstOrDefault(item => item.Key == LegalSubprocessorCatalog.AiWebSearch);
+        if (webSearch is not null)
+            version = $"{version}+search-{webSearch.Name.ToLowerInvariant()}";
 
         return new SubprocessorsDocument(version, ReadDate("Legal:Documents:Subprocessors:EffectiveAt"), items);
     }

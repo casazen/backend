@@ -62,7 +62,7 @@ public class SegmentConditionPreviewTests
     }
 
     [Fact]
-    public async Task SuppressedCappedAndUnconfirmedGuests_AreNotCounted()
+    public async Task SuppressedCappedAndUnconfirmedGuests_AreNotCounted_AndTheCappedOneStaysEligible()
     {
         await using var db = NewDb();
         var org = Guid.NewGuid();
@@ -95,8 +95,8 @@ public class SegmentConditionPreviewTests
             .AddToSuppressionListAsync(org, "unsubscribed@example.com", "unsubscribe");
         var service = NewService(db);
 
-        Assert.Equal(1, (await service.PreviewConditionReachAsync(new Condition(), new HostScope(org), null)).Reachable);
-        Assert.Equal(1, (await service.PreviewReachAsync(segment.Id, new HostScope(org), null)).Reachable);
+        Assert.Equal(new AudienceReach(1, 2, 5), await service.PreviewConditionReachAsync(new Condition(), new HostScope(org), null));
+        Assert.Equal(new AudienceReach(1, 2, 5), await service.PreviewReachAsync(segment.Id, new HostScope(org), null));
     }
 
     [Theory]
@@ -111,7 +111,7 @@ public class SegmentConditionPreviewTests
         var condition = new Condition { Groups = [new ConditionGroup { Rules = [rule] }] };
 
         Assert.False(MarketingSegmentRules.IsValid(condition, new ConditionEvaluator(Mock.Of<ILogger<ConditionEvaluator>>())));
-        Assert.Equal(new AudienceReach(0, 0), await NewService(db).PreviewConditionReachAsync(condition, new HostScope(org), null));
+        Assert.Equal(new AudienceReach(0, 0, 0), await NewService(db).PreviewConditionReachAsync(condition, new HostScope(org), null));
     }
 
     [Fact]
@@ -146,9 +146,9 @@ public class SegmentConditionPreviewTests
         await db.SaveChangesAsync();
         var service = NewService(db);
 
-        Assert.Equal(new AudienceReach(2, 4), await service.PreviewConditionReachAsync(moreThanOneStay, new HostScope(org), null));
-        Assert.Equal(new AudienceReach(2, 4), await service.PreviewReachAsync(segment.Id, new HostScope(org), casaA));
-        Assert.Equal(new AudienceReach(0, 0), await service.PreviewConditionReachAsync(moreThanOneStay, new HostScope(org), Guid.NewGuid()));
+        Assert.Equal(new AudienceReach(2, 2, 4), await service.PreviewConditionReachAsync(moreThanOneStay, new HostScope(org), null));
+        Assert.Equal(new AudienceReach(2, 2, 4), await service.PreviewReachAsync(segment.Id, new HostScope(org), casaA));
+        Assert.Equal(new AudienceReach(0, 0, 0), await service.PreviewConditionReachAsync(moreThanOneStay, new HostScope(org), Guid.NewGuid()));
     }
 
     private static AppDbContext NewDb() =>

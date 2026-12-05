@@ -25,7 +25,7 @@ public class DeepSeekWebSearchClient(
         var config = await settings.GetEffectiveAsync(cancellationToken);
         if (Resolve(config) is not { } target)
         {
-            logger.LogInformation("Web search skipped: neither Ai:WebSearch nor the AI provider offers a search tool.");
+            logger.LogInformation("Web search skipped: the AI provider is Stub, or neither Ai:WebSearch nor the AI provider offers a search tool.");
             return null;
         }
 
@@ -66,7 +66,8 @@ public class DeepSeekWebSearchClient(
             usedTokens = prompt + completion;
             return text;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        // An HttpClient timeout is an OperationCanceledException too: only a cancellation by the caller propagates.
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Web search failed for query {Query}", query);
             return null;
@@ -77,10 +78,15 @@ public class DeepSeekWebSearchClient(
         }
     }
 
+    public async Task<bool> IsConfiguredAsync(CancellationToken cancellationToken = default) =>
+        Resolve(await settings.GetEffectiveAsync(cancellationToken)) is not null;
+
     // Only the Anthropic messages format carries the server-side web_search tool (Anthropic itself and DeepSeek's
     // compatible endpoint). An OpenAI or OpenAI-compatible chat provider has none, so it needs Ai:WebSearch.
+    // The Stub provider is the platform's switch that turns external AI off: it covers the search provider as well.
     public static WebSearchTarget? Resolve(AiOptions config)
     {
+        if (config.IsStub()) return null;
         var search = config.WebSearch;
         if (!string.IsNullOrWhiteSpace(search.ApiKey))
         {
@@ -133,18 +139,17 @@ public class DeepSeekWebSearchClient(
         if (!doc.RootElement.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
             return null;
 
-        var parts = new List<string>();
+        // With citations the answer comes in several text blocks split anywhere, even inside a JSON string: the answer
+        // is their plain concatenation.
+        var answer = new StringBuilder();
         foreach (var block in content.EnumerateArray())
         {
             if (block.TryGetProperty("type", out var typeEl) && typeEl.GetString() == "text"
                 && block.TryGetProperty("text", out var textEl))
-            {
-                var text = textEl.GetString();
-                if (!string.IsNullOrWhiteSpace(text))
-                    parts.Add(text);
-            }
+                answer.Append(textEl.GetString());
         }
 
-        return parts.Count == 0 ? null : string.Join("\n", parts);
+        var text = answer.ToString();
+        return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 }

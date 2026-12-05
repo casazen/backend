@@ -96,6 +96,6 @@ public interface ICampaignService
     Task<AudienceReach> PreviewConditionReachAsync(Condition condition, HostScope scope, Guid? propertyId, CancellationToken cancellationToken = default);
 }
 
-// Reachable is what a send would reach now; Matching counts every guest the rules select, so a group whose guests gave no consent reads
-// "0 of 12" instead of looking empty.
-public sealed record AudienceReach(int Reachable, int Matching);
+// Reachable is what a send would reach now; Eligible is the same before the monthly e-mail cap, which a later month resets; Matching
+// counts every guest the rules select, so a group whose guests gave no consent reads "0 of 12" instead of looking empty.
+public sealed record AudienceReach(int Reachable, int Eligible, int Matching);

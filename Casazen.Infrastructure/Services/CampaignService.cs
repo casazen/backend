@@ -484,7 +484,7 @@ public class CampaignService(
 
     private async Task<AudienceReach> ReachAsync(Condition condition, HostScope scope, Guid? propertyId, CancellationToken ct)
     {
-        if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return new AudienceReach(0, 0);
+        if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return new AudienceReach(0, 0, 0);
         var audience = await ResolveConditionAudienceAsync(condition, scope.OrgId, scope, propertyId, ct);
         var reachable = (await WithinMonthlyLimitAsync(audience, scope.OrgId, ct)).Count;
         var properties = await PropertiesOfAudienceAsync(scope.OrgId, scope, propertyId, ct);
@@ -499,7 +499,7 @@ public class CampaignService(
             var stage = MarketingGuestCategories.Loyalty(profile.TotalStays, profile.LastStayAt, today, settings?.LoyalStays ?? 3, settings?.LostMonths ?? 24);
             if (await conditionEvaluator.EvaluateAsync(condition, new MarketingSegmentFacts(profile, today, stage), scope, ct)) matching++;
         }
-        return new AudienceReach(reachable, Math.Max(matching, reachable));
+        return new AudienceReach(reachable, audience.Count, Math.Max(matching, audience.Count));
     }
 
     internal static IReadOnlyDictionary<string, string> UnsubscribeHeaders(MarketingUnsubscribeLink link) =>

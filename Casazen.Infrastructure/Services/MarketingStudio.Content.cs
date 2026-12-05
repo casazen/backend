@@ -141,22 +141,23 @@ public sealed partial class MarketingStudio
     };
 
     private async Task<MarketingAsset> GenerateCreativeAsync(HostScope scope, StudioBrief brief, Property property, StudioSettings settings,
-        string? occurrence, CancellationToken ct)
+        GuestSegment? segment, string? occurrence, CancellationToken ct)
     {
         var prompt = JsonSerializer.Serialize(new
         {
             brief.Channel,
             brief.Brief,
             brief.EventName,
-            eventDate = brief.SourceEvent?.Date,
+            eventDate = brief.SourceEvent?.Confidence == RecurringConfidence ? null : brief.SourceEvent?.Date,
             eventDescription = brief.SourceEvent?.Description,
+            guestGroup = GuestGroupOf(segment),
             property.City,
             property.Country,
             settings.Voice,
             propertyNotes = settings.PropertyNotes.GetValueOrDefault(property.Id)
         }, Json);
         await quota.ReserveAsync(scope.OrgId, ct);
-        var copy = await AskAsync(prompt, ChannelGuide(brief.Channel), 0.8, "creative-" + Guid.NewGuid().ToString("N"), ct);
+        var copy = await AskAsync(prompt, ChannelGuide(brief.Channel) + BriefRules(brief, segment), 0.8, "creative-" + Guid.NewGuid().ToString("N"), ct);
         var media = PropertyMedia(property);
         var creative = Clean(brief.Channel, copy, null) with { MediaUrls = media.Take(DefaultMediaCount(brief.Channel)).ToList() };
         var subject = Truncate(copy.Subject, MarketingChannelRules.SubjectMax);

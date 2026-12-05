@@ -9112,6 +9112,7 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="marketing_invalid_condition" xml:space="preserve"><value>Check the fields, operators and values in the audience rules.</value></data>
   <data name="marketing_segment_name_invalid" xml:space="preserve"><value>The group name is required and can have at most {0} characters.</value></data>
   <data name="segment_in_use" xml:space="preserve"><value>This group is used by campaigns, contents or the newsletter, so it cannot be deleted. You can still change its rules.</value></data>
+  <data name="segment_shared" xml:space="preserve"><value>This group is also used for homes you don't manage: only someone who manages the whole organisation can change it.</value></data>
   <data name="marketing_segment_required" xml:space="preserve"><value>Choose the group of guests who will receive the e-mail.</value></data>
   <data name="segment_not_found" xml:space="preserve"><value>The selected audience is unavailable.</value></data>
   <data name="property_not_found" xml:space="preserve"><value>The selected property is unavailable.</value></data>

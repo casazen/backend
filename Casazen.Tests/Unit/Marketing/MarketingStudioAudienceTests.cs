@@ -69,7 +69,7 @@ public class MarketingStudioAudienceTests
         Assert.Null(asset.ApprovedAt);
         Assert.Null(asset.CampaignId);
         Assert.True(asset.ExternalDestination);
-        Assert.DoesNotContain(segment.Name, sent!.Prompt);
+        Assert.Contains(segment.Name, sent!.Prompt);
         Assert.Contains(property.City, sent.Prompt);
         Assert.Empty(await studio.Assets(new HostScope(Guid.NewGuid())).ToListAsync());
         Assert.Empty(await studio.Assets(new HostScope(org.Id, OwnerId: "other")).ToListAsync());

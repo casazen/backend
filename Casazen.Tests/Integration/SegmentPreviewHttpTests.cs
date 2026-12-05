@@ -14,7 +14,7 @@ public class SegmentPreviewHttpTests(MarketingWorkflowFactory factory) : IClassF
     private const string PreviewUrl = "/api/campaigns/segments/preview";
 
     [Fact]
-    public async Task Owner_GetsTheCountTheSavedSegmentWouldGet()
+    public async Task Owner_GetsTheCountTheSavedSegmentWouldGet_AndWhoTheMonthlyCapHoldsBack()
     {
         var (owner, org) = await OrgTeamHttp.SeedOwnerWithTeamRowsAsync(factory);
         var casa = await factory.SeedPropertyAsync(owner);
@@ -26,6 +26,18 @@ public class SegmentPreviewHttpTests(MarketingWorkflowFactory factory) : IClassF
             AddGuest(db, org, stays: 2);
             AddGuest(db, org, stays: 1);
             db.GuestCrmProfiles.Add(new Core.Entities.GuestCrmProfile { OrgId = org, CompositeKeyHash = Guid.NewGuid().ToString("N"), TotalStays = 3 });
+            var capped = AddGuest(db, org, stays: 2);
+            var now = DateTime.UtcNow;
+            db.CampaignDeliveries.AddRange(Enumerable.Range(1, 2).Select(slot => new Core.Entities.CampaignDelivery
+            {
+                OrgId = org,
+                CampaignId = Guid.NewGuid(),
+                ProfileId = capped.Id,
+                ContactId = Guid.NewGuid(),
+                Month = now.Year * 100 + now.Month,
+                Slot = slot,
+                CreatedAt = now,
+            }));
             await db.SaveChangesAsync();
         }
 
@@ -39,8 +51,14 @@ public class SegmentPreviewHttpTests(MarketingWorkflowFactory factory) : IClassF
         Assert.Equal(2, await CountAsync(client.GetAsync($"/api/campaigns/segments/{segmentId}/preview")));
         Assert.Equal(1, await CountAsync(client.PostAsJsonAsync(PreviewUrl, new { condition, propertyId = casa.Id })));
         Assert.Equal(1, await CountAsync(client.GetAsync($"/api/campaigns/segments/{segmentId}/preview?propertyId={casa.Id}")));
-        var reach = await (await client.GetAsync($"/api/campaigns/segments/{segmentId}/preview")).Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(3, reach.GetProperty("matching").GetInt32());
+        var saved = await (await client.GetAsync($"/api/campaigns/segments/{segmentId}/preview")).Content.ReadFromJsonAsync<JsonElement>();
+        var unsaved = await (await client.PostAsJsonAsync(PreviewUrl, new { condition })).Content.ReadFromJsonAsync<JsonElement>();
+        foreach (var reach in new[] { saved, unsaved })
+        {
+            Assert.Equal(2, reach.GetProperty("count").GetInt32());
+            Assert.Equal(3, reach.GetProperty("eligible").GetInt32());
+            Assert.Equal(4, reach.GetProperty("matching").GetInt32());
+        }
     }
 
     [Theory]

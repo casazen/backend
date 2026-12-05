@@ -4,9 +4,11 @@ using System.Text.Json;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Exceptions;
 using Casazen.Core.Models;
 using Casazen.Core.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -78,9 +80,22 @@ public sealed partial class MarketingStudio
         var scope = new HostScope(settings.OrgId);
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var properties = await db.Properties.Where(p => p.OrgId == scope.OrgId && !p.IsDeleted && p.City != "").Select(p => p.Id).ToListAsync(ct);
+        var retrySoon = false;
         foreach (var property in properties)
         {
-            var events = await EventsAsync(scope, new(property, today, today.AddMonths(3)), ct);
+            List<LocalEvent> events;
+            try
+            {
+                events = await EventsAsync(scope, new(property, today, today.AddMonths(3)), ct);
+            }
+            // One home without sources must not stop the others, nor bring the org back every hour: each run reserves AI
+            // quota. Only a configured search that failed is worth trying again before the week is over.
+            catch (DomainRuleException e) when (e.Code == "marketing_search_unavailable")
+            {
+                logger?.LogWarning("The automatic event search found no source for property {PropertyId} of org {OrgId}", property, scope.OrgId);
+                retrySoon |= await web.IsConfiguredAsync(ct);
+                continue;
+            }
             // A recurring event read from the town's encyclopedia page has no published date yet: no automatic campaign on a guessed day.
             foreach (var item in events.Where(e => e.Confidence != RecurringConfidence))
             {
@@ -96,7 +111,7 @@ public sealed partial class MarketingStudio
                 await tx.CommitAsync(ct);
             }
         }
-        settings.NextEventSearchAt = clock.GetUtcNow().UtcDateTime.AddDays(7);
+        settings.NextEventSearchAt = clock.GetUtcNow().UtcDateTime.AddDays(retrySoon ? 1 : 7);
         await db.SaveChangesAsync(ct);
     }
 }
