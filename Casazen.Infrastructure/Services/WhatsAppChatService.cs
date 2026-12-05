@@ -26,10 +26,10 @@ public sealed class WhatsAppChatService(AppDbContext db, WhatsAppNumberDirectory
         db.WhatsAppMessages.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .Where(m => m.OrgId == thread.OrgId && m.ThreadId == thread.Id);
 
-    public async Task ReceiveAsync(string numberId, string recipient, string? name, string providerId, string text, DateTime timestamp, OtaMessageDirection direction, OtaMessageDeliveryState? delivery, CancellationToken ct, bool alreadyRead = false)
+    public async Task<Guid?> ReceiveAsync(string numberId, string recipient, string? name, string providerId, string text, DateTime timestamp, OtaMessageDirection direction, OtaMessageDeliveryState? delivery, CancellationToken ct, bool alreadyRead = false, WhatsAppMedia? media = null)
     {
         if (await numbers.ResolveAsync(numberId, ct) is not { } number)
-            return;
+            return null;
 
         // A webhook batch can contain several independently locked events for the same conversation.
         db.ChangeTracker.Clear();
@@ -49,20 +49,24 @@ public sealed class WhatsAppChatService(AppDbContext db, WhatsAppNumberDirectory
                         existing.Text = text;
                     if (delivery == OtaMessageDeliveryState.Error)
                         existing.DeliveryState = delivery;
+                    var gainedMedia = media is not null && existing.MediaId is null;
+                    if (gainedMedia)
+                        SetMedia(existing, media!);
                     await db.SaveChangesAsync(ct);
                     await RefreshNeedsReplyAsync(thread, ct);
                     await db.SaveChangesAsync(ct);
                     if (transaction is not null)
                         await transaction.CommitAsync(ct);
+                    return gainedMedia ? existing.Id : null;
                 }
-                return;
+                return null;
             }
         }
 
         if (name is { Length: > 0 and <= 100 })
             thread.DisplayName = name;
 
-        db.WhatsAppMessages.Add(new WhatsAppMessage
+        var message = new WhatsAppMessage
         {
             Id = Guid.NewGuid(),
             OrgId = thread.OrgId,
@@ -74,7 +78,10 @@ public sealed class WhatsAppChatService(AppDbContext db, WhatsAppNumberDirectory
             Text = text,
             IdempotencyKey = messageKey,
             ProviderKey = messageKey,
-        });
+        };
+        if (media is not null)
+            SetMedia(message, media);
+        db.WhatsAppMessages.Add(message);
         if (direction == OtaMessageDirection.Inbound)
         {
             if (!alreadyRead) thread.UnreadCount++;
@@ -88,6 +95,15 @@ public sealed class WhatsAppChatService(AppDbContext db, WhatsAppNumberDirectory
         await db.SaveChangesAsync(ct);
         if (transaction is not null)
             await transaction.CommitAsync(ct);
+        return media is null ? null : message.Id;
+    }
+
+    private static void SetMedia(WhatsAppMessage message, WhatsAppMedia media)
+    {
+        message.MediaId = media.Id;
+        message.MediaKind = media.Kind;
+        message.MediaMimeType = media.MimeType is null ? null : WhatsAppMediaRules.ContentTypeOf(media.MimeType);
+        message.MediaFileName = WhatsAppMediaRules.CleanFileName(media.FileName);
     }
 
     internal async Task<MessageThreadView> GetForHostAsync(HostScope scope, MessageThreadKey key, CancellationToken ct)
@@ -284,7 +300,10 @@ public sealed class WhatsAppChatService(AppDbContext db, WhatsAppNumberDirectory
     private static NotFoundException NotFound() => new("Conversation not found.") { Code = "thread_not_found" };
     private static MessageHubMessage ToHub(WhatsAppMessage m) =>
         new(m.Id, m.Direction, m.Direction == OtaMessageDirection.Inbound ? MessageOrigin.Guest : MessageOrigin.Person,
-            null, null, m.Text, m.SentAt, m.ReadAt, m.DeliveryState, null);
+            null, null, m.Text, m.SentAt, m.ReadAt, m.DeliveryState,
+            m.MediaKind is null ? null : WhatsAppMediaRules.ContentTypeOf(m.MediaMimeType),
+            m.MediaKind is null ? null : m.MediaFileName ?? WhatsAppMediaRules.DefaultFileName(m.MediaKind, WhatsAppMediaRules.ContentTypeOf(m.MediaMimeType)),
+            m.MediaKind);
 
     private static MessageReplyResult Result(MessageThreadKey key, WhatsAppMessage m, bool replayed) =>
         new(MessageContactChannel.WhatsApp, key, ToHub(m), m.DeliveryState!.Value, replayed,

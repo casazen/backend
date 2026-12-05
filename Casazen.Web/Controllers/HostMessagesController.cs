@@ -32,7 +32,8 @@ public class HostMessagesController(
     /// threads that wait for an answer (false the others), <c>propertyId</c> those of one property. With <c>includeOta=true</c> the answer is a page of
     /// <see cref="MessageHubThreadDto"/>, the conversations of the channels and the direct ones together, which the filters <c>channel</c> (<c>Direct</c>,
     /// <c>Airbnb</c>, <c>Booking</c>, <c>Vrbo</c>, <c>Expedia</c>), <c>bookingId</c>, <c>unread</c>, <c>kind</c> (<c>Reservation</c>, <c>Request</c>, or <c>Review</c>: the reviews of the guests, of the booking site and of the channels, E05/F06/US01/T03 - they are in no other view, and a row of them opens <c>GET api/messages/reviews/{threadKey}</c>) and
-    /// <c>q</c> (the name of the guest, the booking code or the name of the property; not the words of a message) narrow further. Those five are
+    /// <c>q</c> (the name of the guest, the booking code, the name of the property or of a supplier linked to a WhatsApp chat; not the words of a message) narrow further.
+    /// <c>suppliers=true</c> keeps the WhatsApp chats linked to a supplier (false the others) and <c>supplierId</c> those of one supplier. These filters are
     /// read only with <c>includeOta=true</c>.
     /// </summary>
     [HttpGet]
@@ -50,7 +51,9 @@ public class HostMessagesController(
         [FromQuery] Guid? bookingId = null,
         [FromQuery] bool? unread = null,
         [FromQuery] MessageHubThreadKind? kind = null,
-        [FromQuery] string? q = null)
+        [FromQuery] string? q = null,
+        [FromQuery] bool? suppliers = null,
+        [FromQuery] Guid? supplierId = null)
     {
         var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken);
         var scope = orgId is null ? null : await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, cancellationToken);
@@ -59,7 +62,7 @@ public class HostMessagesController(
 
         if (includeOta)
         {
-            var filter = new MessageHubFilter(needsReply, propertyId, channel, bookingId, unread, kind, q);
+            var filter = new MessageHubFilter(needsReply, propertyId, channel, bookingId, unread, kind, q, suppliers, supplierId);
             var hubPage = await Hub().ListAsync(scope, filter, page, pageSize, cancellationToken);
             return Ok(new PagedResultDto<MessageHubThreadDto>
             {
