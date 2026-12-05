@@ -254,8 +254,14 @@ public sealed partial class MarketingStudio
         if (baseRevision is { } expected && expected != asset.Revision)
             throw new DomainConflictException("marketing_asset_changed", "marketing_asset_changed");
         if (asset.CampaignId is Guid campaignId &&
-            await db.Campaigns.AnyAsync(c => c.Id == campaignId && c.OrgId == scope.OrgId && c.Status != CampaignStatus.Draft, ct))
-            throw new DomainConflictException("marketing_asset_locked", "marketing_asset_locked");
+            await db.Campaigns.Where(c => c.Id == campaignId && c.OrgId == scope.OrgId).Select(c => (CampaignStatus?)c.Status).SingleOrDefaultAsync(ct) is { } status &&
+            status != CampaignStatus.Draft)
+        {
+            if (status != CampaignStatus.PendingApproval)
+                throw new DomainConflictException("marketing_asset_locked", "marketing_asset_locked");
+            if (await PendingApprovalOfAsync(scope, campaignId, ct) is null)
+                throw new DomainConflictException("marketing_campaign_in_approval", "marketing_campaign_in_approval");
+        }
         if (await db.MarketingSocialPosts.AnyAsync(p => p.OrgId == scope.OrgId && p.AssetId == id &&
                 (p.Status == SocialPostStatus.Scheduled || p.Status == SocialPostStatus.Publishing), ct))
             throw new DomainConflictException("marketing_asset_scheduled", "marketing_asset_scheduled");
@@ -268,7 +274,19 @@ public sealed partial class MarketingStudio
         return (property.Name, property);
     }
 
-    private async Task ApplyAsync(MarketingAsset asset, string subject, MarketingCreative content, string source, string? instruction,
+    // The item of a campaign waiting for approval holds the text that is approved and sent, and only the people who see campaigns in the queue
+    // may change it there: the studio edits it only on the same terms.
+    private async Task<Guid?> PendingApprovalOfAsync(HostScope scope, Guid campaignId, CancellationToken ct)
+    {
+        if (approvals is null) return null;
+        var org = await db.Orgs.AsNoTracking().SingleOrDefaultAsync(o => o.Id == scope.OrgId, ct);
+        if (org is null || !CommercialSignup.HasCrmMarketing(org)) return null;
+        return await db.ApprovalQueueItems.AsNoTracking()
+            .Where(i => i.OrgId == scope.OrgId && i.ItemType == ApprovalItemTypes.Campaign && i.ItemId == campaignId && i.Status == ApprovalStatus.Pending)
+            .Select(i => (Guid?)i.Id).FirstOrDefaultAsync(ct);
+    }
+
+    private async Task ApplyAsync(HostScope scope, MarketingAsset asset, string subject, MarketingCreative content, string source, string? instruction,
         string? userId, CancellationToken ct)
     {
         var (name, property) = await PropertyOfAsync(asset, ct);
@@ -288,13 +306,26 @@ public sealed partial class MarketingStudio
         asset.ApprovedAt = null;
         AddRevision(asset, source, instruction, userId);
 
+        // The campaign always matches its content, so a rejection or an expiry of the approval brings back the last version, never an older one.
+        Guid? pendingItem = null;
+        string? itemText = null;
         if (asset.CampaignId is Guid campaignId &&
-            await db.Campaigns.SingleOrDefaultAsync(c => c.Id == campaignId && c.OrgId == asset.OrgId && c.Status == CampaignStatus.Draft, ct) is { } campaign)
+            await db.Campaigns.SingleOrDefaultAsync(c => c.Id == campaignId && c.OrgId == asset.OrgId &&
+                (c.Status == CampaignStatus.Draft || c.Status == CampaignStatus.PendingApproval), ct) is { } campaign)
         {
+            if (campaign.Status == CampaignStatus.PendingApproval)
+            {
+                pendingItem = await PendingApprovalOfAsync(scope, campaign.Id, ct)
+                    ?? throw new DomainConflictException("marketing_campaign_in_approval", "marketing_campaign_in_approval");
+                if (string.IsNullOrEmpty(userId)) throw new ArgumentException("The edit of an item waiting for approval names its author.", nameof(userId));
+            }
+
             campaign.Subject = subject;
             campaign.Body = EmailBodyOf(asset, creative, name, await OrgCultureAsync(asset.OrgId, ct));
+            itemText = ApprovalQueueRules.CampaignTextOf(campaign.Subject, campaign.Body);
         }
 
+        await using var transaction = pendingItem is not null && db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
         try
         {
             await db.SaveChangesAsync(ct);
@@ -303,6 +334,11 @@ public sealed partial class MarketingStudio
         {
             throw new DomainConflictException("marketing_asset_changed", "marketing_asset_changed");
         }
+
+        // What is approved is the item's text: the new version becomes its edit, with the original still within reach in the queue.
+        if (pendingItem is Guid itemId)
+            await approvals!.EditAsync(scope, itemId, itemText!, userId!, ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
     }
 
     private string EmailBodyOf(MarketingAsset asset, MarketingCreative creative, string propertyName, CultureInfo culture)
@@ -316,7 +352,7 @@ public sealed partial class MarketingStudio
     {
         if (edit.Content is null || edit.Subject is null) throw Invalid("marketing_brief_invalid");
         var asset = await EditableAsync(scope, id, edit.BaseRevision, ct);
-        await ApplyAsync(asset, edit.Subject, edit.Content, RevisionSources.Manual, null, userId, ct);
+        await ApplyAsync(scope, asset, edit.Subject, edit.Content, RevisionSources.Manual, null, userId, ct);
         return asset;
     }
 
@@ -363,7 +399,7 @@ public sealed partial class MarketingStudio
         var cacheKey = "refine-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{scope.OrgId:N}|{asset.Id:N}|{asset.Revision}|{prompt}")));
         var copy = await AskAsync(prompt, guide, 0.6, cacheKey, ct);
         var rewritten = Clean(asset.Channel, copy, current);
-        await ApplyAsync(asset, Truncate(copy.Subject, MarketingChannelRules.SubjectMax), rewritten, RevisionSources.Refined, instruction, userId, ct);
+        await ApplyAsync(scope, asset, Truncate(copy.Subject, MarketingChannelRules.SubjectMax), rewritten, RevisionSources.Refined, instruction, userId, ct);
         return asset;
     }
 
@@ -383,7 +419,7 @@ public sealed partial class MarketingStudio
             .SingleOrDefaultAsync(r => r.OrgId == scope.OrgId && r.AssetId == id && r.Number == number, ct)
             ?? throw new NotFoundException("marketing asset revision not found") { Code = "marketing_revision_not_found", MessageKey = "marketing_revision_not_found" };
         var content = JsonSerializer.Deserialize<MarketingCreative>(revision.ContentJson, Json) ?? new MarketingCreative();
-        await ApplyAsync(asset, revision.Subject, content, RevisionSources.Restored, $"#{number}", userId, ct);
+        await ApplyAsync(scope, asset, revision.Subject, content, RevisionSources.Restored, $"#{number}", userId, ct);
         return asset;
     }
 

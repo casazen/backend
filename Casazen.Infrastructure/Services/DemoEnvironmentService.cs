@@ -14,6 +14,7 @@ using Casazen.Core.SiteProfile;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Marketing;
 using Casazen.Infrastructure.Octorate;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -1139,6 +1140,14 @@ public class DemoEnvironmentService(
                     || m.EntityType == TestDataEntities.OtaReview
                     || m.EntityType == TestDataEntities.ApprovalQueueItem))
             .ToListAsync(cancellationToken);
+        var markedItems = markers.Where(m => m.EntityType == TestDataEntities.ApprovalQueueItem).Select(m => m.EntityId).ToList();
+        // A campaign's item leaves with its campaign, in the removal a reset blocked at the houses rolls back: here it would leave the campaign
+        // waiting for an approval that no longer exists.
+        var campaignItems = await db.ApprovalQueueItems.IgnoreQueryFilters([Tenant])
+            .Where(i => i.OrgId == orgId && markedItems.Contains(i.Id) && i.ItemType == ApprovalItemTypes.Campaign)
+            .Select(i => i.Id)
+            .ToListAsync(cancellationToken);
+        markers.RemoveAll(m => m.EntityType == TestDataEntities.ApprovalQueueItem && campaignItems.Contains(m.EntityId));
         if (markers.Count == 0)
             return;
 
@@ -1392,7 +1401,8 @@ public class DemoEnvironmentService(
             .ExecuteDeleteAsync(cancellationToken);
 
         await Markers()
-            .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase && types.Contains(m.EntityType))
+            .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase
+                && (types.Contains(m.EntityType) || (m.EntityType == TestDataEntities.ApprovalQueueItem && approvalIds.Contains(m.EntityId))))
             .ExecuteDeleteAsync(cancellationToken);
         if (transaction is not null)
             await transaction.CommitAsync(cancellationToken);
@@ -1491,7 +1501,7 @@ public class DemoEnvironmentService(
         }
 
         var now = UtcNow();
-        var house = await Properties(orgId).AsNoTracking().Where(p => p.Id == propertyId).Select(p => new { p.Id, p.Slug }).SingleAsync(cancellationToken);
+        var house = await Properties(orgId).AsNoTracking().Where(p => p.Id == propertyId).Select(p => new { p.Id, p.Slug, p.Name }).SingleAsync(cancellationToken);
         var asset = new MarketingAsset
         {
             OrgId = orgId,
@@ -1538,11 +1548,52 @@ public class DemoEnvironmentService(
             db.MarketingSocialPosts.Add(post);
         }
 
+        // The campaign and its item are written as the submission writes them, without the "To do" and the alerts: nobody is told about
+        // invented data. The body has no tracking link, which the API address of the environment would give; a save in the studio adds it.
+        Campaign? campaign = null;
+        ApprovalQueueItem? item = null;
+        if (template.SubmittedForApproval && MarketingChannels.IsEmail(template.Channel) && segmentId is { } segment)
+        {
+            var body = MarketingEmailHtml.Render(versions[^1].Creative, house.Name, null);
+            campaign = new Campaign
+            {
+                OrgId = orgId,
+                PropertyId = house.Id,
+                SegmentId = segment,
+                Subject = asset.Subject,
+                Body = body,
+                IsAiGenerated = true,
+                Status = CampaignStatus.PendingApproval,
+                CreatedAt = now,
+            };
+            item = new ApprovalQueueItem
+            {
+                OrgId = orgId,
+                ItemType = ApprovalItemTypes.Campaign,
+                ItemId = campaign.Id,
+                ContentText = ApprovalQueueRules.CampaignTextOf(campaign.Subject, body),
+                IsAiGenerated = true,
+                Status = ApprovalStatus.Pending,
+                CreatedAt = now,
+                ExpiresAt = now.AddDays(ApprovalQueueRules.ExpirationDays),
+                PropertyId = house.Id,
+                OriginAction = ApprovalOriginActions.ApproveCampaign,
+                OriginActionStatus = ApprovalOriginActionStatus.Pending,
+            };
+            asset.CampaignId = campaign.Id;
+            db.Campaigns.Add(campaign);
+            db.ApprovalQueueItems.Add(item);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         await MarkAsync(orgId, TestDataEntities.MarketingAsset, asset.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
         await MarkManyAsync(orgId, TestDataEntities.MarketingAssetRevision, revisions.Select(r => r.Id).ToList(), template.Key, cancellationToken);
         if (post is not null)
             await MarkAsync(orgId, TestDataEntities.MarketingSocialPost, post.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+        if (campaign is not null)
+            await MarkAsync(orgId, TestDataEntities.Campaign, campaign.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+        if (item is not null)
+            await MarkAsync(orgId, TestDataEntities.ApprovalQueueItem, item.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
     }
 
     private bool SocialPublishingOpen() =>

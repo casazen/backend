@@ -4,6 +4,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Email.Templates;
+using Casazen.Infrastructure.Marketing;
 using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Infrastructure.Services;
@@ -56,5 +57,43 @@ public sealed partial class MarketingStudio
         await db.SaveChangesAsync(ct);
         if (transaction != null) await transaction.CommitAsync(ct);
         return campaign;
+    }
+
+    // The same builder as the creation, with the same content: the link to the property keeps its address and appears once.
+    public async Task<string> CampaignBodyFromTextAsync(HostScope scope, Guid campaignId, string text, CancellationToken ct)
+    {
+        var html = MarketingEmailHtml.Paragraphs(text);
+        var asset = await Assets(scope).AsNoTracking().Where(a => a.CampaignId == campaignId).OrderBy(a => a.CreatedAt).FirstOrDefaultAsync(ct);
+        return asset is null ? html : WithPropertyLink(asset, html, await OrgCultureAsync(scope.OrgId, ct));
+    }
+
+    public async Task<string> SanitizeCampaignBodyAsync(HostScope scope, Guid campaignId, string html, CancellationToken ct)
+    {
+        var propertyId = await db.Campaigns.AsNoTracking().Where(c => c.Id == campaignId && c.OrgId == scope.OrgId)
+            .Select(c => c.PropertyId).SingleOrDefaultAsync(ct);
+        return await SanitizeNewCampaignBodyAsync(scope, propertyId, html, ct);
+    }
+
+    // HTML written by a person or sent straight to the API is cleaned like the studio's: only the property's own photos, so a mass e-mail
+    // never carries an image that tells a third party who opened it, and only https or mailto links. A campaign of the whole organization
+    // has no property, so it keeps no image.
+    public async Task<string> SanitizeNewCampaignBodyAsync(HostScope scope, Guid? propertyId, string html, CancellationToken ct)
+    {
+        var property = propertyId is { } id
+            ? await db.Properties.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id && p.OrgId == scope.OrgId, ct)
+            : null;
+        List<string> photos = property is null ? [] : PropertyMedia(property);
+        return MarketingEmailHtml.Sanitize(html, photos.Contains);
+    }
+
+    // Only contents with a studio layout open in the studio: a manual draft keeps its HTML as the body, which the studio would show as text.
+    public async Task<Dictionary<Guid, Guid>> StudioAssetsOfCampaignsAsync(HostScope scope, IReadOnlyCollection<Guid> campaignIds, CancellationToken ct)
+    {
+        if (!ContentStudioEnabled || campaignIds.Count == 0) return [];
+        var rows = await Assets(scope).AsNoTracking()
+            .Where(a => a.CampaignId != null && campaignIds.Contains(a.CampaignId.Value) && a.ContentJson != null)
+            .Select(a => new { CampaignId = a.CampaignId!.Value, a.Id, a.CreatedAt })
+            .ToListAsync(ct);
+        return rows.GroupBy(r => r.CampaignId).ToDictionary(g => g.Key, g => g.OrderBy(r => r.CreatedAt).First().Id);
     }
 }

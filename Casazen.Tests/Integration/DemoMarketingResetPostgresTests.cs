@@ -243,7 +243,7 @@ public class DemoMarketingResetPostgresTests : IAsyncLifetime
         Assert.Equal(socialAssets.Order(), posts.Select(p => p.AssetId).Order());
         Assert.All(posts, p => Assert.Equal(SocialPostStatus.Scheduled, p.Status));
         Assert.Single(await db.GuestSegments.IgnoreQueryFilters().Where(s => s.OrgId == world.OrgId).ToListAsync());
-        Assert.Equal(DemoShowcaseCatalog.Campaigns.Count, await db.Campaigns.IgnoreQueryFilters().CountAsync(c => c.OrgId == world.OrgId));
+        Assert.Equal(ShowcaseCampaignCount, await db.Campaigns.IgnoreQueryFilters().CountAsync(c => c.OrgId == world.OrgId));
     }
 
     // A reset that cannot delete the houses must leave the host's campaigns and content on them, and the showcase with them: the lease is caught
@@ -329,9 +329,13 @@ public class DemoMarketingResetPostgresTests : IAsyncLifetime
         Assert.True(await check.Campaigns.IgnoreQueryFilters().AnyAsync(c => c.Id == rows.HostCampaign));
         Assert.True(await check.MarketingAssets.IgnoreQueryFilters().AnyAsync(a => a.Id == rows.HostAsset));
         Assert.Equal(
-            DemoShowcaseCatalog.Campaigns.Count,
+            ShowcaseCampaignCount,
             await check.TestDataMarkers.IgnoreQueryFilters().CountAsync(m => m.OrgId == world.OrgId && m.EntityType == TestDataEntities.Campaign));
     }
+
+    // The catalog's campaigns, and one for every studio e-mail it submits for approval.
+    private static int ShowcaseCampaignCount =>
+        DemoShowcaseCatalog.Campaigns.Count + DemoShowcaseCatalog.MarketingStudioAssets.Count(a => a.SubmittedForApproval);
 
     private async Task<(int, int, int, int, int, int, int, int, int)> CountsAsync(Guid orgId)
     {

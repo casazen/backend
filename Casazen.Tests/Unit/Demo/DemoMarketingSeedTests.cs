@@ -183,7 +183,7 @@ public class DemoMarketingSeedTests : IAsyncLifetime
             Assert.Equal(Now, asset.UpdatedAt);
         }
 
-        var email = Assert.Single(assets, a => MarketingChannels.IsEmail(a.Channel));
+        var email = Assert.Single(assets, a => assetMarkers.Single(m => m.EntityId == a.Id).TemplateKey == "email-autunno");
         var revisions = await studio.RevisionsAsync(_world.OrgWide, email.Id, CancellationToken.None);
         Assert.Equal([3, 2, 1], revisions.Select(r => r.Number));
         Assert.Equal([MarketingStudio.RevisionSources.Manual, MarketingStudio.RevisionSources.Refined, MarketingStudio.RevisionSources.Generated],
@@ -195,6 +195,26 @@ public class DemoMarketingSeedTests : IAsyncLifetime
         var authors = await _db.MarketingAssetRevisions.Where(r => r.AssetId == email.Id).OrderBy(r => r.Number).Select(r => r.CreatedBy).ToListAsync();
         Assert.Equal(new string?[] { null, _world.OwnerUserId, _world.OwnerUserId }, authors);
         Assert.Equal(3, (await MarkersAsync(TestDataEntities.MarketingAssetRevision)).Count(m => m.TemplateKey == "email-autunno"));
+    }
+
+    [Fact]
+    public async Task SubmittedEmail_WaitsInTheQueueAsItsCampaign()
+    {
+        await SeedMarketingAsync(Seeder(), campaigns: false);
+        var template = Assert.Single(DemoShowcaseCatalog.MarketingStudioAssets, a => a.SubmittedForApproval);
+        var assetMarker = Assert.Single(await MarkersAsync(TestDataEntities.MarketingAsset), m => m.TemplateKey == template.Key);
+        var asset = await _db.MarketingAssets.SingleAsync(a => a.Id == assetMarker.EntityId);
+
+        var campaign = await _db.Campaigns.SingleAsync(c => c.Id == asset.CampaignId);
+        Assert.Equal(CampaignStatus.PendingApproval, campaign.Status);
+        Assert.Equal((asset.Subject, _world.Granted.Id), (campaign.Subject, campaign.PropertyId));
+        Assert.Contains(System.Net.WebUtility.HtmlEncode("QUESTA È UNA EMAIL DI TEST"), campaign.Body, StringComparison.Ordinal);
+        var item = await _db.ApprovalQueueItems.SingleAsync();
+        Assert.Equal((ApprovalItemTypes.Campaign, campaign.Id, ApprovalStatus.Pending), (item.ItemType, item.ItemId, item.Status));
+        Assert.Equal(ApprovalQueueRules.CampaignTextOf(campaign.Subject, campaign.Body), item.ContentText);
+        Assert.Equal((ApprovalOriginActions.ApproveCampaign, _world.Granted.Id), (item.OriginAction, item.PropertyId));
+        Assert.Equal(template.Key, Assert.Single(await MarkersAsync(TestDataEntities.Campaign)).TemplateKey);
+        Assert.Equal(template.Key, Assert.Single(await MarkersAsync(TestDataEntities.ApprovalQueueItem)).TemplateKey);
     }
 
     [Fact]

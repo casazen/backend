@@ -1,6 +1,7 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Marketing;
 using Casazen.Core.Models;
@@ -244,12 +245,15 @@ public class CampaignsController(
 
         var scope = await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, HttpContext.RequestAborted);
         if (scope == null || (!scope.IsOrgWide && request.PropertyId == null)) return Forbid();
+        var studio = HttpContext.RequestServices.GetRequiredService<MarketingStudio>();
         // The web app sends what the host typed as plain text: as HTML its line breaks would collapse into one paragraph in the mail client.
         var body = string.Equals(request.BodyFormat, "text", StringComparison.OrdinalIgnoreCase)
             ? Casazen.Infrastructure.Marketing.MarketingEmailHtml.Paragraphs(request.Body)
-            : request.Body;
+            : await studio.SanitizeNewCampaignBodyAsync(scope, request.PropertyId, request.Body, HttpContext.RequestAborted);
+        if (string.IsNullOrWhiteSpace(body))
+            throw new DomainRuleException("marketing_brief_invalid", "marketing_brief_invalid");
         var campaign = request.PropertyId is { } propertyId
-            ? await HttpContext.RequestServices.GetRequiredService<MarketingStudio>().CreatePropertyDraftAsync(scope, propertyId,
+            ? await studio.CreatePropertyDraftAsync(scope, propertyId,
                 request.SegmentId, request.Subject, body, request.IsAiGenerated, HttpContext.RequestAborted)
             : await campaignService.CreateDraftAsync(orgId.Value, request.SegmentId, request.Subject, body, request.IsAiGenerated,
                 HttpContext.RequestAborted);

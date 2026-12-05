@@ -155,6 +155,19 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void MarketingStudioAssets_SubmittedForApproval_AreEmailsWithAGroup_SoTheQueueOpensThemInTheStudio()
+    {
+        var submitted = DemoShowcaseCatalog.MarketingStudioAssets.Where(a => a.SubmittedForApproval).ToList();
+        var email = Assert.Single(submitted);
+        Assert.Equal(DemoShowcaseCatalog.Scenario.CampaignPendingApproval, email.Scenario);
+        Assert.True(Casazen.Core.Marketing.MarketingChannels.IsEmail(email.Channel));
+        Assert.NotNull(email.SegmentKey);
+        Assert.Null(email.Post);
+        Assert.True(email.Subject.Length <= ApprovalQueueRules.CampaignSubjectMaxLength);
+        Assert.DoesNotContain('\n', email.Subject);
+    }
+
+    [Fact]
     public void GuestSegments_SurviveTheRoundTripTheServiceUses()
     {
         var evaluator = new ConditionEvaluator(Microsoft.Extensions.Logging.Abstractions.NullLogger<ConditionEvaluator>.Instance);

@@ -67,6 +67,7 @@ public static class DemoShowcaseCatalog
         public const string CampaignSent = "campaign-sent";
         public const string MarketingStudioEmail = "marketing-studio-email";
         public const string MarketingStudioSocial = "marketing-studio-social";
+        public const string CampaignPendingApproval = "campaign-pending-approval";
         public const string AgencyPropertiesCrossRegion = "agency-properties-cross-region";
         public const string OwnerShares = "owner-shares";
         public const string OwnerMandate = "owner-mandate";
@@ -399,6 +400,7 @@ public static class DemoShowcaseCatalog
         Scenario.CampaignSent,
         Scenario.MarketingStudioEmail,
         Scenario.MarketingStudioSocial,
+        Scenario.CampaignPendingApproval,
         Scenario.AgencyPropertiesCrossRegion,
         Scenario.OwnerShares,
         Scenario.OwnerMandate,
@@ -770,6 +772,14 @@ public static class DemoShowcaseCatalog
                 Hashtags: ["lago", "autunno", "casazendemo"]),
             [new("ai", "Post per la fine dell'estate")],
             SocialPostStatus.Scheduled, Scenario.MarketingStudioSocial, PostInDays: 3),
+        new("email-natale", "villa-lago", "ospiti-fedeli", "email", "Natale sul lago TEST",
+            new Marketing.MarketingCreative(
+                Headline: "Le feste sul lago, con calma",
+                Preheader: "Tre notti tra il 27 dicembre e il 6 gennaio per chi è già stato da noi (TEST)",
+                Body: "Ciao,\n\nquest'anno il lago si accende di luci e di silenzio: tre notti per staccare tra Natale e l'Epifania.\n\nQUESTA È UNA EMAIL DI TEST.",
+                CallToAction: "Vedi le date"),
+            [new("ai", "Invito per le feste a chi è già stato da noi")],
+            null, Scenario.CampaignPendingApproval, SubmittedForApproval: true),
     ];
 
     public static IReadOnlyList<DemoPropertyTemplate> Properties { get; } =
@@ -2811,7 +2821,8 @@ public sealed record DemoCampaignTemplate(
     string Scenario,
     string? PropertyKey = null);
 
-// A scheduled post of the demo never leaves: the seed queues no job for it.
+// A scheduled post of the demo never leaves: the seed queues no job for it. An e-mail submitted for approval waits in the queue as its campaign,
+// so the host can open it in the studio from there.
 public sealed record DemoMarketingAssetTemplate(
     string Key,
     string PropertyKey,
@@ -2822,7 +2833,8 @@ public sealed record DemoMarketingAssetTemplate(
     IReadOnlyList<DemoMarketingRevisionTemplate> History,
     SocialPostStatus? Post,
     string Scenario,
-    int? PostInDays = null);
+    int? PostInDays = null,
+    bool SubmittedForApproval = false);
 
 // A version without its own subject or content is the final one of the asset.
 public sealed record DemoMarketingRevisionTemplate(string Source, string? Instruction, string? Subject = null, Marketing.MarketingCreative? Content = null);

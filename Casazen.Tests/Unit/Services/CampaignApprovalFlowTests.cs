@@ -300,4 +300,106 @@ public class CampaignApprovalFlowTests : IDisposable
         Assert.Equal([ApprovalStatus.Expired, ApprovalStatus.Pending], items.Select(i => i.Status));
         Assert.Equal(CampaignStatus.PendingApproval, (await _rig.Db.Campaigns.AsNoTracking().SingleAsync()).Status);
     }
+    private MarketingStudio StudioOver(CampaignService campaigns, ApprovalQueueService queue)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["App:ApiBaseUrl"] = "https://api.casazen.test" }).Build();
+        return new MarketingStudio(_rig.Db, Mock.Of<IAiProvider>(), Mock.Of<IWebSearchClient>(), null!, new MarketingAiQuota(_rig.Db, config, TimeProvider.System),
+            config, campaigns, _rig.Clock, null!, new TestFeatureFlags(FeatureFlags.CrmMarketing, FeatureFlags.MarketingContentStudio), approvals: queue);
+    }
+
+    private static readonly Casazen.Core.Marketing.MarketingCreative Autumn = new(
+        Headline: "Torna sul lago", Preheader: "Un weekend lento", Body: "Ciao,\n\nabbiamo acceso il camino.", CallToAction: "Scopri le date");
+
+    // A studio e-mail drafted and submitted as the wizard does: the campaign body is the studio's rendering and the item holds it.
+    private async Task<(MarketingStudio Studio, MarketingAsset Asset, ApprovalQueueItem Item, ApprovalQueueService Queue)> SubmittedStudioEmailAsync()
+    {
+        var (campaigns, queue) = await BuildAsync();
+        var studio = StudioOver(campaigns, queue);
+        var asset = new MarketingAsset
+        {
+            OrgId = _rig.OrgId,
+            PropertyId = _rig.PropertyA.Id,
+            SegmentId = _segmentId,
+            Channel = "email",
+            Subject = "Autunno sul lago",
+            Body = Autumn.Body,
+            ContentJson = JsonSerializer.Serialize(Autumn, MarketingStudio.Json),
+            Destination = "https://villa.example.org",
+        };
+        _rig.Db.MarketingAssets.Add(asset);
+        _rig.Db.MarketingAssetRevisions.Add(MarketingStudio.NewRevision(asset, MarketingStudio.RevisionSources.Generated, null, null, ApprovalQueueRig.Noon));
+        await _rig.Db.SaveChangesAsync();
+        var campaignId = await studio.DraftAsync(_rig.OrgWide, asset.Id, null, default);
+        await campaigns.SubmitForApprovalAsync(campaignId, _rig.OrgId);
+        return (studio, asset, await _rig.Db.ApprovalQueueItems.AsNoTracking().SingleAsync(), queue);
+    }
+
+    [Fact]
+    public async Task ContentOfACampaignInApproval_BecomesTheEditOfItsPendingItem_AndTheCampaignFollows()
+    {
+        var (studio, asset, item, _) = await SubmittedStudioEmailAsync();
+
+        await studio.UpdateContentAsync(_rig.OrgWide, asset.Id, new ContentEdit("Autunno sul lago, ancora", Autumn with { Headline = "Il camino è acceso" }),
+            ApprovalQueueRig.Owner, default);
+
+        var campaign = await _rig.Db.Campaigns.AsNoTracking().SingleAsync();
+        var edited = await _rig.Db.ApprovalQueueItems.AsNoTracking().SingleAsync();
+        Assert.Equal(CampaignStatus.PendingApproval, campaign.Status);
+        Assert.Equal("Autunno sul lago, ancora", campaign.Subject);
+        Assert.Contains(System.Net.WebUtility.HtmlEncode("Il camino è acceso"), campaign.Body);
+        Assert.Equal(ApprovalQueueRules.CampaignTextOf(campaign.Subject, campaign.Body), edited.EditedContentText);
+        Assert.Equal(ApprovalQueueRig.Owner, edited.EditedByUserId);
+        Assert.Equal(item.ContentText, edited.ContentText);
+        Assert.Equal(2, asset.Revision);
+    }
+
+    [Fact]
+    public async Task RestoringTheOriginalVersionInTheStudio_ClearsTheEditOfTheItem()
+    {
+        var (studio, asset, item, _) = await SubmittedStudioEmailAsync();
+        await studio.UpdateContentAsync(_rig.OrgWide, asset.Id, new ContentEdit("Altro oggetto", Autumn), ApprovalQueueRig.Owner, default);
+        Assert.NotNull((await _rig.Db.ApprovalQueueItems.AsNoTracking().SingleAsync()).EditedContentText);
+
+        await studio.RestoreAsync(_rig.OrgWide, asset.Id, 1, ApprovalQueueRig.Manager, default);
+
+        var restored = await _rig.Db.ApprovalQueueItems.AsNoTracking().SingleAsync();
+        Assert.Null(restored.EditedContentText);
+        Assert.Null(restored.EditedByUserId);
+        var campaign = await _rig.Db.Campaigns.AsNoTracking().SingleAsync();
+        Assert.Equal(item.ContentText, ApprovalQueueRules.CampaignTextOf(campaign.Subject, campaign.Body));
+    }
+
+    [Fact]
+    public async Task ApprovingAfterAStudioEdit_AppliesTheRenderedStudioVersion()
+    {
+        var (studio, asset, item, queue) = await SubmittedStudioEmailAsync();
+        await studio.UpdateContentAsync(_rig.OrgWide, asset.Id, new ContentEdit("Oggetto dello studio", Autumn with { Body = "Testo nuovo dello studio." }),
+            ApprovalQueueRig.Owner, default);
+        var rendered = (await _rig.Db.Campaigns.AsNoTracking().SingleAsync()).Body;
+
+        await queue.ApproveAsync(_rig.OrgWide, item.Id, ApprovalQueueRig.Owner);
+
+        var approved = await _rig.Db.Campaigns.AsNoTracking().SingleAsync();
+        Assert.Equal(CampaignStatus.Approved, approved.Status);
+        Assert.Equal(("Oggetto dello studio", rendered), (approved.Subject, approved.Body));
+        Assert.Contains("Testo nuovo dello studio.", approved.Body);
+        var locked = await Assert.ThrowsAsync<DomainConflictException>(() => studio.UpdateContentAsync(_rig.OrgWide, asset.Id,
+            new ContentEdit("Troppo tardi", Autumn), ApprovalQueueRig.Owner, default));
+        Assert.Equal("marketing_asset_locked", locked.Code);
+    }
+
+    [Fact]
+    public async Task RejectingAfterAStudioEdit_LeavesADraftWithTheStudioVersion()
+    {
+        var (studio, asset, item, queue) = await SubmittedStudioEmailAsync();
+        await studio.UpdateContentAsync(_rig.OrgWide, asset.Id, new ContentEdit("Oggetto dello studio", Autumn with { Body = "Testo nuovo dello studio." }),
+            ApprovalQueueRig.Owner, default);
+
+        await queue.RejectAsync(_rig.OrgWide, item.Id, ApprovalQueueRig.Owner, "Da rivedere");
+
+        var draft = await _rig.Db.Campaigns.AsNoTracking().SingleAsync();
+        Assert.Equal(CampaignStatus.Draft, draft.Status);
+        Assert.Equal("Oggetto dello studio", draft.Subject);
+        Assert.Contains("Testo nuovo dello studio.", draft.Body);
+    }
 }

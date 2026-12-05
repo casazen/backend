@@ -9136,7 +9136,8 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="marketing_email_fields_invalid" xml:space="preserve"><value>Preview text and HTML body apply to e-mails only.</value></data>
   <data name="marketing_channel_not_editable" xml:space="preserve"><value>This kind of content cannot be edited in the studio.</value></data>
   <data name="marketing_asset_changed" xml:space="preserve"><value>The content was changed meanwhile: reload and try again.</value></data>
-  <data name="marketing_asset_locked" xml:space="preserve"><value>The campaign is already in approval or approved: the content can no longer be edited here.</value></data>
+  <data name="marketing_asset_locked" xml:space="preserve"><value>The campaign is already approved, scheduled or sent: its content can no longer be edited.</value></data>
+  <data name="marketing_campaign_in_approval" xml:space="preserve"><value>The campaign is waiting for approval: its content can only be changed from the approval queue.</value></data>
   <data name="marketing_asset_scheduled" xml:space="preserve"><value>The content has a scheduled publication: cancel it before editing.</value></data>
   <data name="marketing_instruction_invalid" xml:space="preserve"><value>Write an instruction for the AI, up to 1000 characters.</value></data>
   <data name="marketing_revision_not_found" xml:space="preserve"><value>The requested version does not exist.</value></data>

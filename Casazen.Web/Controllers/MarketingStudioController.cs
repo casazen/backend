@@ -29,6 +29,12 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
         return scope is null ? Forbid() : await action(scope);
     }
 
+    // A version of a content names its author, and the edit of a campaign waiting for approval is recorded in the queue under that name.
+    private Task<IActionResult> AsAuthor(Func<string, Task<IActionResult>> action) =>
+        User.GetUserId() is { Length: > 0 } userId
+            ? action(userId)
+            : Task.FromResult<IActionResult>(this.ApiProblem(StatusCodes.Status401Unauthorized, ProblemCodes.Unauthorized, "UserIdMissing"));
+
     [HttpGet("settings")]
     public Task<IActionResult> GetSettings(CancellationToken ct) =>
         WithinScope(async scope => Ok(await studio.SettingsAsync(scope, ct)));
@@ -76,6 +82,15 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
         return Ok(rows.Select(ViewAsset));
     });
 
+    // A content older than the newest 200 of the list is still opened by its own link, in the same reach as the list.
+    [HttpGet("assets/{id:guid}")]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    public Task<IActionResult> Asset(Guid id, CancellationToken ct) => WithinScope(async scope =>
+    {
+        var asset = await studio.Assets(scope).AsNoTracking().SingleOrDefaultAsync(a => a.Id == id, ct);
+        return asset is null ? NotFound() : Ok(ViewAsset(asset));
+    });
+
     [HttpPost("assets/{id:guid}/dismiss")]
     public Task<IActionResult> Dismiss(Guid id, CancellationToken ct) => WithinScope(async scope =>
     {
@@ -100,7 +115,7 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
 
     [HttpPost("assets/{id:guid}/draft")]
     public Task<IActionResult> Draft(Guid id, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] StudioEdit? edit, CancellationToken ct) =>
-        WithinScope(async scope => Ok(new { id = await studio.DraftAsync(scope, id, edit, ct) }));
+        WithinScope(async scope => Ok(new { id = await studio.DraftAsync(scope, id, edit, ct, User.GetUserId()) }));
 
     [HttpGet("assets/{id:guid}/results")]
     public Task<IActionResult> Results(Guid id, CancellationToken ct) => WithinScope(async scope =>
@@ -122,13 +137,13 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
     [HttpPut("assets/{id:guid}/content")]
     [FeatureGate(FeatureFlags.MarketingContentStudio)]
     public Task<IActionResult> UpdateContent(Guid id, ContentEdit edit, CancellationToken ct) =>
-        WithinScope(async scope => Ok(ViewAsset(await studio.UpdateContentAsync(scope, id, edit, User.GetUserId(), ct))));
+        AsAuthor(userId => WithinScope(async scope => Ok(ViewAsset(await studio.UpdateContentAsync(scope, id, edit, userId, ct)))));
 
     [HttpPost("assets/{id:guid}/refine")]
     [FeatureGate(FeatureFlags.MarketingContentStudio)]
     [AiRateLimit]
     public Task<IActionResult> Refine(Guid id, RefineRequest request, CancellationToken ct) =>
-        WithinScope(async scope => Ok(ViewAsset(await studio.RefineAsync(scope, id, request, User.GetUserId(), ct))));
+        AsAuthor(userId => WithinScope(async scope => Ok(ViewAsset(await studio.RefineAsync(scope, id, request, userId, ct)))));
 
     [HttpGet("assets/{id:guid}/revisions")]
     [FeatureGate(FeatureFlags.MarketingContentStudio)]
@@ -138,7 +153,7 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
     [HttpPost("assets/{id:guid}/revisions/{number:int}/restore")]
     [FeatureGate(FeatureFlags.MarketingContentStudio)]
     public Task<IActionResult> Restore(Guid id, int number, CancellationToken ct) =>
-        WithinScope(async scope => Ok(ViewAsset(await studio.RestoreAsync(scope, id, number, User.GetUserId(), ct))));
+        AsAuthor(userId => WithinScope(async scope => Ok(ViewAsset(await studio.RestoreAsync(scope, id, number, userId, ct)))));
 
     [HttpPost("assets/{id:guid}/email-preview")]
     [FeatureGate(FeatureFlags.MarketingContentStudio)]

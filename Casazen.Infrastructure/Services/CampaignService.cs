@@ -178,6 +178,8 @@ public class CampaignService(
         if (campaign.Status != CampaignStatus.PendingApproval)
             throw new DomainConflictException("campaign_not_pending_approval", "Only campaigns waiting for approval can be approved");
 
+        var edited = subject is not null && body is not null
+            && (!string.Equals(campaign.Subject, subject, StringComparison.Ordinal) || !string.Equals(campaign.Body, body, StringComparison.Ordinal));
         if (subject is not null && body is not null)
         {
             CheckEditedText(subject, body);
@@ -194,7 +196,7 @@ public class CampaignService(
 
         logger.LogInformation(
             "Campaign approved: campaignId={CampaignId}, orgId={OrgId}, edited={Edited}, hasTime={HasTime}",
-            campaignId, orgId, subject is not null, campaign.ScheduledAt is not null);
+            campaignId, orgId, edited, campaign.ScheduledAt is not null);
 
         return campaign;
     }
