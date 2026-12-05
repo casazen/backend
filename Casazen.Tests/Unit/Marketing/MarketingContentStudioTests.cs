@@ -564,12 +564,16 @@ public class MarketingContentStudioTests
     }
 
     [Theory]
-    [InlineData(PostgresErrorCodes.SerializationFailure, true)]
-    [InlineData(PostgresErrorCodes.DeadlockDetected, true)]
-    [InlineData(PostgresErrorCodes.UniqueViolation, false)]
-    public void DraftSave_ADatabaseError_IsAConcurrentEditOnlyForASerializationFailureOrADeadlock(string sqlState, bool conflict)
+    [InlineData(PostgresErrorCodes.SerializationFailure, null, true)]
+    [InlineData(PostgresErrorCodes.DeadlockDetected, null, true)]
+    [InlineData(PostgresErrorCodes.UniqueViolation, "IX_MarketingAssetRevisions_AssetId_Number", true)]
+    [InlineData(PostgresErrorCodes.UniqueViolation, "IX_Campaigns_Something", false)]
+    [InlineData(PostgresErrorCodes.UniqueViolation, null, false)]
+    [InlineData(PostgresErrorCodes.StringDataRightTruncation, "IX_MarketingAssetRevisions_AssetId_Number", false)]
+    public void DraftSave_ADatabaseError_IsAConcurrentEditOnlyForASerializationFailureADeadlockOrTheSameRevisionNumber(
+        string sqlState, string? constraint, bool conflict)
     {
-        var postgres = new PostgresException("the database refused it", "ERROR", "ERROR", sqlState);
+        var postgres = new PostgresException("the database refused it", "ERROR", "ERROR", sqlState, constraintName: constraint);
         var wrapped = new DbUpdateException("save failed", postgres);
         var nested = new InvalidOperationException("commit failed", postgres);
         var method = typeof(MarketingStudio).GetMethod("IsWriteConflict", BindingFlags.NonPublic | BindingFlags.Static)!;

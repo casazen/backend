@@ -19,7 +19,8 @@ namespace Casazen.Tests.Integration;
 
 public class MarketingDeliveryEventJobPostgresTests
 {
-    private const string Address = "ospite.rimbalzato@example.com";
+    // A real domain: an example.com address is never sent to, so a send test with it would pass even if the suppression were ignored.
+    private const string Address = $"ospite.rimbalzato@{CampaignServiceTests.GuestDomain}";
 
     [Theory]
     [InlineData("email.complained", """{}""", MarketingDeliveryOutcome.Complained)]
@@ -139,7 +140,7 @@ public class MarketingDeliveryEventJobPostgresTests
         await using var verify = database.CreateContext();
         Assert.Empty(await verify.SuppressionListEntries.AsNoTracking().ToListAsync());
         Assert.True((await verify.CampaignDeliveries.AsNoTracking().SingleAsync(d => d.Id == world.DeliveryId)).Bounced);
-        Assert.DoesNotContain(log.Invocations, i => i.Arguments.Any(a => a?.ToString()?.Contains("example.com", StringComparison.OrdinalIgnoreCase) == true));
+        Assert.DoesNotContain(log.Invocations, i => i.Arguments.Any(a => a?.ToString()?.Contains("ospite.rimbalzato", StringComparison.OrdinalIgnoreCase) == true));
     }
 
     [PostgresFact]
