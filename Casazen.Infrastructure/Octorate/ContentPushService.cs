@@ -455,13 +455,28 @@ public sealed class ContentPushService(
         SitePropertyProfileDocument document,
         string accommodation,
         string product,
-        CancellationToken ct)
+        CancellationToken ct,
+        Action<string>? skipRejected = null)
     {
-        await client.UpdatePropertyAsync(accommodation, OctorateContentMapper.PropertyUpdate(property), ct);
+        // The publication a person asks for fails on any refused group, so nothing is marked accepted that Octorate did not take; the automatic
+        // sync passes skipRejected, so one group Octorate refuses does not hold back the others, the photos and the baseline.
+        async Task WriteAsync(string group, Func<Task> write)
+        {
+            try
+            {
+                await write();
+            }
+            catch (OctorateRequestRejectedException) when (skipRejected is not null)
+            {
+                skipRejected(group);
+            }
+        }
+
+        await WriteAsync("property", () => client.UpdatePropertyAsync(accommodation, OctorateContentMapper.PropertyUpdate(property), ct));
 
         var descriptions = OctorateContentMapper.Descriptions(property, document);
         if (!descriptions.IsEmpty)
-            await client.UpdateDescriptionsAsync(accommodation, product, descriptions, ct);
+            await WriteAsync("descriptions", () => client.UpdateDescriptionsAsync(accommodation, product, descriptions, ct));
 
         var storedRooms = await db.PropertyRooms.AsNoTracking().Where(r => r.PropertyId == property.Id).ToListAsync(ct);
         var rooms = OctorateContentMapper.Rooms(storedRooms);
@@ -469,22 +484,22 @@ public sealed class ContentPushService(
         {
             var existing = await client.GetContentRoomsAsync(accommodation, product, ct);
             if (OctorateContentReader.RoomsForm(existing) != OctorateContentReader.RoomsForm(rooms))
-                await client.UpdateRoomsAsync(accommodation, product, rooms, ct);
+                await WriteAsync("rooms", () => client.UpdateRoomsAsync(accommodation, product, rooms, ct));
         }
 
         if (settings.SendAmenities)
         {
             var amenities = AmenityCatalogMapper.OctorateIds(property.Amenities);
             if (amenities.Count > 0)
-                await client.UpdateAmenitiesAsync(accommodation, product, amenities, ct);
+                await WriteAsync("amenities", () => client.UpdateAmenitiesAsync(accommodation, product, amenities, ct));
         }
 
         var rules = OctorateContentMapper.ReservationRules(property);
         if (!rules.IsEmpty)
-            await client.UpdateReservationRulesAsync(accommodation, product, rules, ct);
+            await WriteAsync("rules", () => client.UpdateReservationRulesAsync(accommodation, product, rules, ct));
 
         if (settings.SendCancellationPolicy && OctorateContentMapper.CancellationPolicy(property) is { } policy)
-            await client.UpdateCancellationPolicyAsync(accommodation, product, policy, ct);
+            await WriteAsync("cancellation", () => client.UpdateCancellationPolicyAsync(accommodation, product, policy, ct));
     }
 
     private async Task UpsertManagedRowsAsync(Property property, IReadOnlyList<OctorateChannelConnection> connections, CancellationToken ct)

@@ -132,16 +132,25 @@ public sealed class OctorateListingAutoSync(
     {
         var accommodation = mapping.OctorateAccommodationId;
         var product = mapping.OctorateProductId!;
+        var refused = new List<string>();
         IReadOnlyDictionary<string, string> hashes;
         using (orgScope.Use(property.OrgId))
         {
             var document = SitePropertyProfileJson.Parse(property.SiteProfileJson);
-            await ContentPushService.PushGroupsAsync(db, client, options.Value, property, document, accommodation, product, ct);
+            await ContentPushService.PushGroupsAsync(
+                db, client, options.Value, property, document, accommodation, product, ct, skipRejected: refused.Add);
             await photoSync.SendAsync(property, accommodation, ct);
             hashes = await reader.ReadAsync(accommodation, product, ct);
         }
 
         await MarkContentSentAsync(mapping, fingerprint, hashes, ct);
+        if (refused.Count > 0)
+        {
+            logger.LogWarning(
+                "Octorate auto sync: property {PropertyId} of org {OrgId}, groups refused by Octorate and left as they are there: {Groups}",
+                property.Id, property.OrgId, string.Join(',', refused));
+        }
+
         logger.LogInformation(
             "Octorate auto sync: the content of property {PropertyId} of org {OrgId} was sent to accommodation {AccommodationId}",
             property.Id, property.OrgId, accommodation);

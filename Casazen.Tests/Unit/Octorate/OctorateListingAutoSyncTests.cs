@@ -78,6 +78,31 @@ public class OctorateListingAutoSyncTests
     }
 
     [Fact]
+    public async Task Sync_AGroupOctorateRefuses_IsSkipped_AndTheOthersThePhotosAndTheBaselineStillGo()
+    {
+        var propertyId = await SeedAsync(photos: 1);
+        await using (var db = NewDb())
+        {
+            var property = await db.Properties.SingleAsync();
+            property.CheckInFrom = new TimeOnly(15, 0);
+            await db.SaveChangesAsync();
+        }
+
+        _client.Setup(c => c.UpdateReservationRulesAsync(Accommodation, Product, It.IsAny<OctorateReservationRules>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OctorateRequestRejectedException(400));
+
+        await RunAsync(propertyId);
+        await RunAsync(propertyId);
+
+        _client.Verify(c => c.UpdateDescriptionsAsync(Accommodation, Product, It.IsAny<OctorateDescriptions>(), It.IsAny<CancellationToken>()), Times.Once);
+        _client.Verify(c => c.UploadPhotoAsync(Accommodation, It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+        await using var check = NewDb();
+        var mapping = await check.OctorateListingMappings.SingleAsync();
+        Assert.NotNull(mapping.ContentSyncedHash);
+        Assert.True(ListingChannelBaseline.Parse(mapping.OctorateContentHashesJson).HasBaseline);
+    }
+
+    [Fact]
     public async Task Sync_AChangeInCasaZen_IsSentAgain()
     {
         var propertyId = await SeedAsync(photos: 0);
