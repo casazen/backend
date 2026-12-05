@@ -1922,6 +1922,10 @@ public static class DemoShowcaseCatalog
     public static readonly (string Scenario, string Contact, string Body) WhatsAppExample =
         (Scenario.WhatsAppConversation, "Fornitore pulizie TEST", "TEST: la pulizia di domani è confermata.");
 
+    public static readonly (string Caption, string ContentType, string Base64) WhatsAppExamplePhoto =
+        ("TEST: foto del bagno pulito", "image/png",
+            "iVBORw0KGgoAAAANSUhEUgAAADAAAAAgCAIAAADbtmxLAAAAPklEQVR42u3VoREAIBAEsa8IQX+0i0JQwnsc7kRmtoC4rX1uVAUEBAQE9IDGmlEBAQEBAQH9gtweCAgIKBzUtddJdaaZtlQAAAAASUVORK5CYII=");
+
     /// <summary>
     /// The conversations of the hub of messages (E05/F02/US01/T01, NF-61, NF-64), written for the org at reset next to the stays they are about:
     /// the guest of a direct stay of the villa who asks to arrive early and has had no answer (a conversation to answer, one message unread); a guest

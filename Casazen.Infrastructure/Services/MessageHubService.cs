@@ -529,7 +529,7 @@ public sealed partial class MessageHubService(
             {
                 var key = new MessageThreadKey(MessageThreadSource.WhatsApp, message.ThreadId);
                 var origin = message.Direction == OtaMessageDirection.Inbound ? MessageOrigin.Guest : MessageOrigin.Person;
-                result[key] = new LastMessage(origin, GuestMessageRules.Preview(message.Text));
+                result[key] = new LastMessage(origin, GuestMessageRules.Preview(message.Text), message.MediaKind);
             }
         }
 
@@ -580,7 +580,8 @@ public sealed partial class MessageHubService(
             r.NeedsReply,
             rating,
             r.BusinessNumber,
-            supplierName);
+            supplierName,
+            last?.AttachmentKind);
     }
 
     private static MessageHubThreadState StateOf(HubRow row, DateTime now)
@@ -948,7 +949,7 @@ public sealed partial class MessageHubService(
 
     private sealed record BookingCardResult(MessageBookingCard Card, Guid GuestId, string? GuestName);
 
-    private sealed record LastMessage(MessageOrigin Origin, string? Preview);
+    private sealed record LastMessage(MessageOrigin Origin, string? Preview, string? AttachmentKind = null);
 
     private sealed class HubRow
     {

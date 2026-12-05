@@ -973,6 +973,26 @@ public class DemoEnvironmentService(
             Direction = OtaMessageDirection.Inbound,
             IdempotencyKey = example.Scenario,
         });
+        var photo = DemoShowcaseCatalog.WhatsAppExamplePhoto;
+        var photoMessage = new WhatsAppMessage
+        {
+            Id = Guid.NewGuid(),
+            ThreadId = thread.Id,
+            OrgId = orgId,
+            Text = photo.Caption,
+            SentAt = now,
+            Direction = OtaMessageDirection.Inbound,
+            IdempotencyKey = example.Scenario + "-photo",
+            MediaId = "showcase",
+            MediaKind = "image",
+            MediaMimeType = photo.ContentType,
+            MediaFileName = "TEST-foto.png",
+        };
+        photoMessage.MediaStorageKey = WhatsAppMediaRules.StorageKey(orgId, thread.Id, photoMessage.Id);
+        using (var picture = new MemoryStream(Convert.FromBase64String(photo.Base64)))
+            await storage.PutAsync(StorageBucket.Private, photoMessage.MediaStorageKey, picture, photo.ContentType, ct);
+        thread.Messages.Add(photoMessage);
+        thread.UnreadCount = 2;
         db.WhatsAppThreads.Add(thread);
         // The example is a supplier's chat: it shows under «Fornitori» in the hub when the org has a trusted supplier to link it to.
         var supplierOrgId = await db.TrustedSuppliers.IgnoreQueryFilters([Tenant]).AsNoTracking()

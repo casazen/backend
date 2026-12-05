@@ -169,7 +169,8 @@ public sealed record MessageHubThreadSummary(
     bool NeedsReply,
     decimal? Rating = null,
     string? BusinessNumber = null,
-    string? SupplierName = null);
+    string? SupplierName = null,
+    string? PreviewAttachment = null);
 
 public sealed record MessageHubPage(IReadOnlyList<MessageHubThreadSummary> Items, int TotalCount, int Page, int PageSize);
 
@@ -187,7 +188,9 @@ public sealed record MessageHubMessage(
     DateTime SentAt,
     DateTime? ReadAt,
     OtaMessageDeliveryState? DeliveryState,
-    string? AttachmentContentType);
+    string? AttachmentContentType,
+    string? AttachmentFileName = null,
+    string? AttachmentKind = null);
 
 /// <summary>
 /// The amounts of a booking in <see cref="MessageBookingCard.Currency"/>. For a booking whose money is the channel manager's
