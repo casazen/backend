@@ -44,7 +44,7 @@ public sealed class ResendEmailService(
         string? replyTo,
         string? fromName,
         string? idempotencyKey) =>
-        SendAsync(to, subject, htmlContent, replyTo, headers, fromName, idempotencyKey: idempotencyKey);
+        SendAsync(to, subject, htmlContent, replyTo, headers, fromName, idempotencyKey: idempotencyKey, promotional: true);
 
     public Task<EmailSendResult> SendCampaignEmailAsync(string to, string subject, string htmlContent,
         IReadOnlyDictionary<string, string> headers, string? fromName, Guid deliveryId, string? replyTo) =>
@@ -56,7 +56,7 @@ public sealed class ResendEmailService(
         string htmlContent,
         string? replyTo,
         IReadOnlyDictionary<string, string>? headers = null,
-        string? fromName = null, Guid? deliveryId = null, string? idempotencyKey = null)
+        string? fromName = null, Guid? deliveryId = null, string? idempotencyKey = null, bool promotional = false)
     {
         var settings = options.Value;
         if (!settings.IsConfigured)
@@ -69,7 +69,9 @@ public sealed class ResendEmailService(
 
         try
         {
-            var marketingAccount = deliveryId.HasValue && marketingResend is not null && settings.IsMarketingAccountConfigured;
+            // A routine promotion has no delivery id. It still leaves from the marketing account, like a campaign: Resend keeps one
+            // suppression list per account, and a complaint or a hard bounce must not stop that guest's check-in and booking mail.
+            var marketingAccount = (deliveryId.HasValue || promotional) && marketingResend is not null && settings.IsMarketingAccountConfigured;
             var client = marketingAccount ? marketingResend! : resend;
             var message = BuildMessage(settings, to, subject, htmlContent, replyTo, headers, fromName,
                 marketingAccount ? settings.MarketingFromAddress : null);
@@ -107,7 +109,7 @@ public sealed class ResendEmailService(
     /// the host an email to a guest is sent in (E50/F01/US03/T01, NF-155): it replaces <b>only the display name</b> of the sender, cleaned
     /// (<see cref="GuestEmailBranding.CleanName"/>: no quote, no bracket, no control character, at most 64 characters), and a name that is nothing
     /// after the cleaning leaves the configured one. The <b>address</b> of the sender is always <c>Email:FromAddress</c>, or
-    /// <c>Email:MarketingFromAddress</c> (<paramref name="fromAddress"/>) for a campaign sent from the marketing account.
+    /// <c>Email:MarketingFromAddress</c> (<paramref name="fromAddress"/>) for commercial mail sent from the marketing account.
     /// </summary>
     public static EmailMessage BuildMessage(
         EmailOptions settings,

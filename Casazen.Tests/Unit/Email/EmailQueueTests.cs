@@ -186,6 +186,33 @@ public class EmailQueueTests
     }
 
     [Fact]
+    public void Enqueue_PromotionalEmailWithoutUnsubscribeHeaders_StillCarriesTheIdempotencyKey()
+    {
+        var client = new Mock<IBackgroundJobClient>();
+        client.Setup(c => c.Create(It.IsAny<Job>(), It.IsAny<IState>())).Returns("job-1");
+        var queue = new HangfireEmailQueue(client.Object, EmailTestHelpers.ConfiguredEmail(), NullLogger<HangfireEmailQueue>.Instance);
+        var promotional = Content with
+        {
+            ReplyTo = "host@casa.example",
+            FromName = "Villa Rosa",
+            Headers = new Dictionary<string, string>(),
+            IdempotencyKey = "guest-message/abc",
+        };
+
+        Assert.True(queue.Enqueue("guest@casa.example", promotional, "template-x"));
+
+        client.Verify(
+            c => c.Create(
+                It.Is<Job>(job =>
+                    job.Type == typeof(EmailDeliveryJob)
+                    && job.Method.Name == nameof(EmailDeliveryJob.SendWithHeadersAsync)
+                    && ((Dictionary<string, string>)job.Args[6]).Count == 0
+                    && (string)job.Args[7] == "guest-message/abc"),
+                It.IsAny<EnqueuedState>()),
+            Times.Once);
+    }
+
+    [Fact]
     public void SendAsync_RetryPolicy_DeletesJobAfterLastAttemptSoRecipientDataIsNotKept()
     {
         var retry = typeof(EmailDeliveryJob)

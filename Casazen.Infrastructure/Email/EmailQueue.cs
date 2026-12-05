@@ -23,7 +23,8 @@ public sealed record EmailContent(string Subject, string HtmlBody, string? Reply
     // The List-Unsubscribe pair of a promotional e-mail. Null for every other e-mail, which is queued exactly as before.
     public IReadOnlyDictionary<string, string>? Headers { get; init; }
 
-    // Sent with the headers only: the provider sends one e-mail per key for 24 hours, so a promotional e-mail queued twice goes out once.
+    // The provider sends one e-mail per key for 24 hours, so a promotional e-mail queued twice goes out once. It is sent even when the
+    // one-click headers could not be built.
     public string? IdempotencyKey { get; init; }
 }
 
@@ -69,6 +70,10 @@ public sealed class HangfireEmailQueue(
             var replyTo = string.IsNullOrWhiteSpace(content.ReplyTo) ? null : content.ReplyTo.Trim();
             var fromName = GuestEmailBranding.CleanName(content.FromName);
             var headers = content.Headers is { Count: > 0 } given ? new Dictionary<string, string>(given) : null;
+            // The one-click headers are absent when the API base URL is not https. The key still has to reach the provider, or a second
+            // queue of the same promotion sends it again.
+            if (headers is null && !string.IsNullOrWhiteSpace(content.IdempotencyKey))
+                headers = new Dictionary<string, string>();
             var jobId = headers is not null
                 ? backgroundJobClient.Enqueue<EmailDeliveryJob>(job =>
                     job.SendWithHeadersAsync(to.Trim(), content.Subject, content.HtmlBody, template, replyTo, fromName, headers, content.IdempotencyKey))
