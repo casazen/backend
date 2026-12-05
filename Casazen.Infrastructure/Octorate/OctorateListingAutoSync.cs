@@ -95,8 +95,9 @@ public sealed class OctorateListingAutoSync(
         if (property is null)
             return;
 
-        await SyncContentAsync(mapping, property, ct);
+        // Prices go first: they are only recorded here and sent by the calendar process, so a content send Octorate fails cannot hold them back.
         await SyncRatesAsync(mapping, property, ct);
+        await SyncContentAsync(mapping, property, ct);
     }
 
     private async Task SyncContentAsync(OctorateListingMapping mapping, Property property, CancellationToken ct)

@@ -103,6 +103,22 @@ public class OctorateListingAutoSyncTests
     }
 
     [Fact]
+    public async Task Sync_AContentSendThatFails_DoesNotHoldBackThePrices()
+    {
+        var propertyId = await SeedAsync(photos: 0);
+        _client.Setup(c => c.UpdatePropertyAsync(Accommodation, It.IsAny<OctoratePropertyUpdate>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Octorate unreachable"));
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => RunAsync(propertyId));
+
+        Assert.Single(_recorded);
+        await using var check = NewDb();
+        var mapping = await check.OctorateListingMappings.SingleAsync();
+        Assert.NotNull(mapping.RatesSyncedHash);
+        Assert.Null(mapping.ContentSyncedHash);
+    }
+
+    [Fact]
     public async Task Sync_AChangeInCasaZen_IsSentAgain()
     {
         var propertyId = await SeedAsync(photos: 0);
