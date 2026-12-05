@@ -390,8 +390,10 @@ public sealed partial class MessageHubService(
         {
             var supplierId = filter.SupplierId;
             var linkedToSupplier = filter.Suppliers ?? true;
-            var supplierThreads = db.WhatsAppThreadLinks.Where(l => l.OrgId == scope.OrgId && l.SupplierId != null
-                && (supplierId == null || l.SupplierId == supplierId));
+            // suppliers=false is every chat with no supplier: a supplierId narrows only the included set.
+            var supplierThreads = db.WhatsAppThreadLinks.Where(l => l.OrgId == scope.OrgId && l.SupplierId != null);
+            if (linkedToSupplier && supplierId is { } id)
+                supplierThreads = supplierThreads.Where(l => l.SupplierId == id);
             rows = linkedToSupplier
                 ? rows.Where(r => r.Source == (int)MessageThreadSource.WhatsApp && supplierThreads.Any(l => l.ThreadId == r.KeyId))
                 : rows.Where(r => r.Source != (int)MessageThreadSource.WhatsApp || !supplierThreads.Any(l => l.ThreadId == r.KeyId));

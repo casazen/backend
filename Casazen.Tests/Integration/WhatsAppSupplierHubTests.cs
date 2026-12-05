@@ -48,6 +48,10 @@ public sealed class WhatsAppSupplierHubTests
         var one = await hub.ListAsync(scope, new MessageHubFilter(SupplierId: cleaner.Id), 1, 20);
         Assert.Equal(cleanerChat.Id, Assert.Single(one.Items).Key.Id);
 
+        var unlinkedWithASupplierSelected = await hub.ListAsync(
+            scope, new MessageHubFilter(Suppliers: false, SupplierId: cleaner.Id), 1, 20);
+        Assert.Equal(guestChat.Id, Assert.Single(unlinkedWithASupplierSelected.Items).Key.Id);
+
         var byName = await hub.ListAsync(scope, new MessageHubFilter(Query: "idraulica"), 1, 20);
         Assert.Equal(plumberChat.Id, Assert.Single(byName.Items).Key.Id);
 
