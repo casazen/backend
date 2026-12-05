@@ -138,10 +138,10 @@ public class ApprovalQueueRegistrationTests
 
         public Task SendCampaignAsync(Guid campaignId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<int> PreviewCountAsync(Guid segmentId, Guid orgId, HostScope scope, CancellationToken cancellationToken = default, Guid? propertyId = null) =>
+        public Task<AudienceReach> PreviewReachAsync(Guid segmentId, HostScope scope, Guid? propertyId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
-        public Task<int> PreviewConditionCountAsync(Casazen.Core.Models.Condition condition, Guid orgId, HostScope scope, CancellationToken cancellationToken = default, Guid? propertyId = null) =>
+        public Task<AudienceReach> PreviewConditionReachAsync(Casazen.Core.Models.Condition condition, HostScope scope, Guid? propertyId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }
 

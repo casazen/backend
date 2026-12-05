@@ -30,7 +30,8 @@ public class MarketingAsset : ITenantOwned
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid OrgId { get; set; }
     public Guid PropertyId { get; set; }
-    public Guid SegmentId { get; set; }
+    // A social post or an ad is public: it has a group only when the host picked one to shape the message.
+    public Guid? SegmentId { get; set; }
     public string? Occurrence { get; set; }
     public Guid? CampaignId { get; set; }
     public string Channel { get; set; } = string.Empty;

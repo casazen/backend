@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -19,9 +20,22 @@ public record EmailPreview(string Subject, string Preheader, string Html);
 public record AssetRevisionView(int Number, string Source, string? Instruction, string Subject, MarketingCreative Content, DateTime CreatedAt);
 
 internal sealed record CreativeCopy(
-    string? Subject, string? Headline, string? Preheader, string? Body, JsonElement? Hashtags, string? CallToAction, string? Html,
-    string? Keywords, string? Audience, string? Budget)
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Subject,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Headline,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Preheader,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Body,
+    JsonElement? Hashtags,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? CallToAction,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Html,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Keywords,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Audience,
+    [property: JsonConverter(typeof(LenientTextConverter))] string? Budget)
 {
+    // A social post has no subject: some models leave it empty, and the content still needs a title in the host's list.
+    public string? Title() => !string.IsNullOrWhiteSpace(Subject) ? Subject
+        : !string.IsNullOrWhiteSpace(Headline) ? Headline
+        : Body?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+
     // Models answer with an array, now and then with one string separated by spaces or commas.
     public List<string> Tags() => Hashtags switch
     {
@@ -127,22 +141,23 @@ public sealed partial class MarketingStudio
     };
 
     private async Task<MarketingAsset> GenerateCreativeAsync(HostScope scope, StudioBrief brief, Property property, StudioSettings settings,
-        string? occurrence, CancellationToken ct)
+        GuestSegment? segment, string? occurrence, CancellationToken ct)
     {
         var prompt = JsonSerializer.Serialize(new
         {
             brief.Channel,
             brief.Brief,
             brief.EventName,
-            eventDate = brief.SourceEvent?.Date,
+            eventDate = brief.SourceEvent?.Confidence == RecurringConfidence ? null : brief.SourceEvent?.Date,
             eventDescription = brief.SourceEvent?.Description,
+            guestGroup = GuestGroupOf(segment),
             property.City,
             property.Country,
             settings.Voice,
             propertyNotes = settings.PropertyNotes.GetValueOrDefault(property.Id)
         }, Json);
         await quota.ReserveAsync(scope.OrgId, ct);
-        var copy = await AskAsync(prompt, ChannelGuide(brief.Channel), 0.8, "creative-" + Guid.NewGuid().ToString("N"), ct);
+        var copy = await AskAsync(prompt, ChannelGuide(brief.Channel) + BriefRules(brief, segment), 0.8, "creative-" + Guid.NewGuid().ToString("N"), ct);
         var media = PropertyMedia(property);
         var creative = Clean(brief.Channel, copy, null) with { MediaUrls = media.Take(DefaultMediaCount(brief.Channel)).ToList() };
         var subject = Truncate(copy.Subject, MarketingChannelRules.SubjectMax);
@@ -178,9 +193,9 @@ public sealed partial class MarketingStudio
             AiModelTier.Standard, cacheKey, ct);
         if (!result.ProviderConfigured) throw Invalid("marketing_ai_unavailable");
         var copy = Parse<CreativeCopy>(result.Content);
-        if (string.IsNullOrWhiteSpace(copy.Subject) || (string.IsNullOrWhiteSpace(copy.Body) && string.IsNullOrWhiteSpace(copy.Html)))
+        if (string.IsNullOrWhiteSpace(copy.Body) && string.IsNullOrWhiteSpace(copy.Html))
             throw Invalid("marketing_ai_invalid");
-        return copy;
+        return copy with { Subject = copy.Title() };
     }
 
     private static string Truncate(string? value, int max)

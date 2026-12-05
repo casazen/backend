@@ -6728,7 +6728,7 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("Revision")
                         .HasColumnType("integer");
 
-                    b.Property<Guid>("SegmentId")
+                    b.Property<Guid?>("SegmentId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("SourceEventJson")

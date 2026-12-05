@@ -18,6 +18,13 @@ public static class AiOptionsMerger
         OpenAiBaseUrl = source.OpenAiBaseUrl,
         MaxCompletionTokens = source.MaxCompletionTokens,
         WebSearchMaxTokens = source.WebSearchMaxTokens,
+        WebSearch = new AiWebSearchOptions
+        {
+            Provider = source.WebSearch.Provider,
+            ApiKey = source.WebSearch.ApiKey,
+            BaseUrl = source.WebSearch.BaseUrl,
+            Model = source.WebSearch.Model,
+        },
         Subprocessor = new AiSubprocessorOptions
         {
             Name = source.Subprocessor.Name,

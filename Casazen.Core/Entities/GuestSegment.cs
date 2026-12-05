@@ -7,13 +7,15 @@ namespace Casazen.Core.Entities;
 [Table("GuestSegments")]
 public class GuestSegment : ITenantOwned
 {
+    public const int NameMaxLength = 200;
+
     [Key]
     public Guid Id { get; set; } = Guid.NewGuid();
 
     public Guid OrgId { get; set; }
 
     [Required]
-    [MaxLength(200)]
+    [MaxLength(NameMaxLength)]
     public string Name { get; set; } = string.Empty;
 
     [Required]

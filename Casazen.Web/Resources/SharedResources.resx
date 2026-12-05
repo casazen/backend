@@ -9110,6 +9110,10 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="marketing_invalid_scope" xml:space="preserve"><value>Seleziona un pubblico della tua organizzazione.</value></data>
   <data name="marketing_invalid_condition" xml:space="preserve"><value>Controlla i campi, gli operatori e i valori delle regole del pubblico.</value></data>
+  <data name="marketing_segment_name_invalid" xml:space="preserve"><value>Il nome del gruppo è obbligatorio e può avere al massimo {0} caratteri.</value></data>
+  <data name="segment_in_use" xml:space="preserve"><value>Questo gruppo è usato da campagne, contenuti o dalla newsletter, quindi non si può eliminare. Puoi comunque cambiarne le regole.</value></data>
+  <data name="segment_shared" xml:space="preserve"><value>Questo gruppo è usato anche per case che non gestisci: può cambiarlo solo chi gestisce tutta l'organizzazione.</value></data>
+  <data name="marketing_segment_required" xml:space="preserve"><value>Scegli il gruppo di ospiti che riceverà l’e-mail.</value></data>
   <data name="segment_not_found" xml:space="preserve"><value>Il pubblico selezionato non è disponibile.</value></data>
   <data name="property_not_found" xml:space="preserve"><value>La struttura selezionata non è disponibile.</value></data>
   <data name="marketing_import_busy" xml:space="preserve"><value>Un altro import ha aggiornato gli stessi contatti. Riprova con lo stesso file.</value></data>
@@ -9150,7 +9154,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="marketing_city_required" xml:space="preserve"><value>Aggiungi il comune della struttura prima di cercare eventi.</value></data>
   <data name="marketing_email_required" xml:space="preserve"><value>Seleziona una proposta email o newsletter.</value></data>
   <data name="marketing_event_period_invalid" xml:space="preserve"><value>Scegli un intervallo valido di massimo 180 giorni.</value></data>
-  <data name="marketing_search_unavailable" xml:space="preserve"><value>La ricerca degli eventi non è disponibile. Riprova più tardi.</value></data>
+  <data name="marketing_search_unavailable" xml:space="preserve"><value>La ricerca sul web non è disponibile in questo momento: scrivi tu le informazioni che conosci.</value></data>
   <data name="marketing_settings_invalid" xml:space="preserve"><value>Controlla i valori delle impostazioni marketing e le strutture selezionate.</value></data>
   <data name="marketing_voice_invalid" xml:space="preserve"><value>Fornisci testi di esempio o un indirizzo web HTTPS valido.</value></data>
   <data name="AlloggiatiDirectSender" xml:space="preserve"><value>Per questo soggiorno CasaZen invia i dati ad Alloggiati Web. Consulta lo stato dell’invio diretto.</value></data>

@@ -19,12 +19,34 @@ public sealed partial class WikipediaPlaceResearch(IHttpClientFactory httpClient
     private const int MaxSources = 4;
     private const int SourceChars = 1200;
     private const int PrimaryChars = 2400;
+    private const int EventChars = 3000;
 
     private static readonly string[] SightHeadings =
     [
         "monument", "interesse", "vedere", "attrazion", "muse", "architett", "natura", "parch", "spiagg",
         "escursion", "manifestaz", "event", "tradizion", "gastronom", "sport", "turism", "cultur",
     ];
+
+    private static readonly string[] EventHeadings =
+    [
+        "manifestaz", "event", "fest", "sagr", "palio", "fier", "tradizion", "folclor", "folklor", "carneval", "ricorrenz",
+    ];
+
+    public async Task<IReadOnlyList<PlaceSource>> FindEventsAsync(string place, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(Timeout);
+            return await EventsResearchAsync(httpClientFactory.CreateClient(HttpClientName), place, deadline.Token);
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException ||
+                                  (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            logger.LogWarning("Public event research unavailable ({ErrorType})", e.GetType().Name);
+            return [];
+        }
+    }
 
     public async Task<IReadOnlyList<PlaceSource>> FindAsync(string place, string? country, CancellationToken cancellationToken = default)
     {
@@ -70,6 +92,53 @@ public sealed partial class WikipediaPlaceResearch(IHttpClientFactory httpClient
         }
 
         return sources;
+    }
+
+    private static async Task<IReadOnlyList<PlaceSource>> EventsResearchAsync(HttpClient client, string place, CancellationToken ct)
+    {
+        using var search = await GetAsync(client, $"{Api}?action=query&list=search&srsearch={Uri.EscapeDataString(place)}&srlimit={Candidates}&format=json&formatversion=2", ct);
+        if (Hits(search.RootElement, place).FirstOrDefault(title => IsPlace(title, place)) is not { } title)
+            return [];
+
+        using var article = await GetAsync(client,
+            $"{Api}?action=query&prop=extracts&explaintext=1&redirects=1&titles={Uri.EscapeDataString(title)}&format=json&formatversion=2", ct);
+        if (Pages(article.RootElement).FirstOrDefault() is not { } page || EventsOf(page.Extract) is not { } events)
+            return [];
+
+        return [new PlaceSource(page.Title, $"https://it.wikipedia.org/wiki/{Uri.EscapeDataString(page.Title.Replace(' ', '_'))}", Truncate(events, EventChars))];
+    }
+
+    // Events are often a subsection ("=== Eventi ===" under "== Cultura =="), and the names of the single events are
+    // the headings below it, so every level counts and a matching section keeps its subsections with their titles.
+    internal static string? EventsOf(string article)
+    {
+        var text = new StringBuilder();
+        int? inside = null;
+        foreach (var raw in article.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0)
+                continue;
+
+            if (line.StartsWith("==", StringComparison.Ordinal))
+            {
+                var level = line.TakeWhile(c => c == '=').Count();
+                var heading = line.Trim('=', ' ');
+                if (inside is { } open && level <= open)
+                    inside = null;
+                if (inside is null && EventHeadings.Any(word => heading.Contains(word, StringComparison.OrdinalIgnoreCase)))
+                    inside = level;
+                else if (inside is not null)
+                    text.Append(heading).Append(": ");
+                continue;
+            }
+
+            if (inside is not null)
+                text.Append(line.TrimEnd(';', '.', ',')).Append("; ");
+        }
+
+        var events = text.ToString().TrimEnd(' ', ';', ':');
+        return events.Length == 0 ? null : events;
     }
 
     private async Task<string?> SightsAsync(HttpClient client, string title, CancellationToken ct)

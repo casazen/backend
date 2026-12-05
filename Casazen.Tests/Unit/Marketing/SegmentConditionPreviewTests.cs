@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Models;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Services;
@@ -38,8 +40,8 @@ public class SegmentConditionPreviewTests
         var service = NewService(db);
         Guid? propertyId = onlyCasaA ? casaA : null;
 
-        var unsaved = await service.PreviewConditionCountAsync(condition, org, new HostScope(org), default, propertyId);
-        var saved = await service.PreviewCountAsync(segment.Id, org, new HostScope(org), default, propertyId);
+        var unsaved = (await service.PreviewConditionReachAsync(condition, new HostScope(org), propertyId)).Reachable;
+        var saved = (await service.PreviewReachAsync(segment.Id, new HostScope(org), propertyId)).Reachable;
 
         Assert.Equal(expected, unsaved);
         Assert.Equal(saved, unsaved);
@@ -53,14 +55,14 @@ public class SegmentConditionPreviewTests
         var service = NewService(db);
         var everyGuest = new Condition();
 
-        Assert.Equal(2, await service.PreviewConditionCountAsync(everyGuest, org, new HostScope(org), default, casaA));
-        Assert.Equal(2, await service.PreviewConditionCountAsync(everyGuest, org, new HostScope(org), default, casaB));
-        Assert.Equal(0, await service.PreviewConditionCountAsync(everyGuest, org, new HostScope(org), default, Guid.NewGuid()));
-        Assert.Equal(2, await service.PreviewConditionCountAsync(everyGuest, org, new HostScope(org, OwnerId: "host-a")));
+        Assert.Equal(2, (await service.PreviewConditionReachAsync(everyGuest, new HostScope(org), casaA)).Reachable);
+        Assert.Equal(2, (await service.PreviewConditionReachAsync(everyGuest, new HostScope(org), casaB)).Reachable);
+        Assert.Equal(0, (await service.PreviewConditionReachAsync(everyGuest, new HostScope(org), Guid.NewGuid())).Reachable);
+        Assert.Equal(2, (await service.PreviewConditionReachAsync(everyGuest, new HostScope(org, OwnerId: "host-a"), null)).Reachable);
     }
 
     [Fact]
-    public async Task SuppressedCappedAndUnconfirmedGuests_AreNotCounted()
+    public async Task SuppressedCappedAndUnconfirmedGuests_AreNotCounted_AndTheCappedOneStaysEligible()
     {
         await using var db = NewDb();
         var org = Guid.NewGuid();
@@ -93,8 +95,8 @@ public class SegmentConditionPreviewTests
             .AddToSuppressionListAsync(org, "unsubscribed@example.com", "unsubscribe");
         var service = NewService(db);
 
-        Assert.Equal(1, await service.PreviewConditionCountAsync(new Condition(), org, new HostScope(org)));
-        Assert.Equal(1, await service.PreviewCountAsync(segment.Id, org, new HostScope(org)));
+        Assert.Equal(new AudienceReach(1, 2, 5), await service.PreviewConditionReachAsync(new Condition(), new HostScope(org), null));
+        Assert.Equal(new AudienceReach(1, 2, 5), await service.PreviewReachAsync(segment.Id, new HostScope(org), null));
     }
 
     [Theory]
@@ -109,16 +111,44 @@ public class SegmentConditionPreviewTests
         var condition = new Condition { Groups = [new ConditionGroup { Rules = [rule] }] };
 
         Assert.False(MarketingSegmentRules.IsValid(condition, new ConditionEvaluator(Mock.Of<ILogger<ConditionEvaluator>>())));
-        Assert.Equal(0, await NewService(db).PreviewConditionCountAsync(condition, org, new HostScope(org)));
+        Assert.Equal(new AudienceReach(0, 0, 0), await NewService(db).PreviewConditionReachAsync(condition, new HostScope(org), null));
     }
 
     [Fact]
-    public async Task ScopeOfAnotherOrg_IsRefused()
+    public async Task GuestsWithoutConsentOrAnAddress_CountAmongTheGroupButNotAmongTheRecipients()
     {
         await using var db = NewDb();
+        var (org, casaA, _) = await SeedGuestsAsync(db);
+        var noConsent = CampaignServiceTests.AddContact(db, org, "dario@example.com");
+        noConsent.TotalStays = 4;
+        noConsent.PropertyIdsJson = JsonSerializer.Serialize(new[] { casaA });
+        var contact = db.GuestContacts.Local.Single(c => c.GuestCrmProfileId == noConsent.Id);
+        contact.LegalBasis = GuestContactLegalBasis.ServiceOnly;
+        db.GuestCrmProfiles.Add(new GuestCrmProfile
+        {
+            OrgId = org,
+            CompositeKeyHash = "no-address",
+            TotalStays = 2,
+            PropertyIdsJson = JsonSerializer.Serialize(new[] { casaA }),
+        });
+        db.GuestCrmProfiles.Add(new GuestCrmProfile
+        {
+            OrgId = org,
+            CompositeKeyHash = "merged",
+            TotalStays = 5,
+            MergedIntoProfileId = noConsent.Id,
+            PropertyIdsJson = JsonSerializer.Serialize(new[] { casaA }),
+        });
+        await db.SaveChangesAsync();
+        var moreThanOneStay = JsonSerializer.Deserialize<Condition>(MoreThanOneStay, JsonSerializerOptions.Web)!;
+        var segment = new GuestSegment { OrgId = org, Name = "Ritorni", ConditionJson = JsonSerializer.Serialize(moreThanOneStay) };
+        db.GuestSegments.Add(segment);
+        await db.SaveChangesAsync();
+        var service = NewService(db);
 
-        await Assert.ThrowsAsync<DomainRuleException>(
-            () => NewService(db).PreviewConditionCountAsync(new Condition(), Guid.NewGuid(), new HostScope(Guid.NewGuid())));
+        Assert.Equal(new AudienceReach(2, 2, 4), await service.PreviewConditionReachAsync(moreThanOneStay, new HostScope(org), null));
+        Assert.Equal(new AudienceReach(2, 2, 4), await service.PreviewReachAsync(segment.Id, new HostScope(org), casaA));
+        Assert.Equal(new AudienceReach(0, 0, 0), await service.PreviewConditionReachAsync(moreThanOneStay, new HostScope(org), Guid.NewGuid()));
     }
 
     private static AppDbContext NewDb() =>

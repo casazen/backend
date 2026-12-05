@@ -52,7 +52,7 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
         WithinScope(async scope => Ok(ViewAsset(await studio.GenerateAsync(scope, brief, ct))));
 
     public record VoiceExamples(string? Examples, string? Website);
-    public record SegmentBrief(string Brief);
+    public record SegmentBrief(string Brief, SegmentSuggestion? Current = null);
 
     [HttpPost("suggest-voice")]
     [AiRateLimit]
@@ -62,7 +62,7 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
     [HttpPost("suggest-segment")]
     [AiRateLimit]
     public Task<IActionResult> SuggestSegment(SegmentBrief request, CancellationToken ct) =>
-        WithinScope(async scope => Ok(await studio.SuggestSegmentAsync(scope, request.Brief, ct)));
+        WithinScope(async scope => Ok(await studio.SuggestSegmentAsync(scope, request.Brief, ct, request.Current)));
 
     [HttpGet("assets")]
     public Task<IActionResult> Assets(CancellationToken ct) => WithinScope(async scope =>
