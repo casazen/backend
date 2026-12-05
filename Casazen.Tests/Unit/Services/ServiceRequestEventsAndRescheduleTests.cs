@@ -17,6 +17,15 @@ public class ServiceRequestEventsAndRescheduleTests
     private static async Task<List<OutboxEvent>> EventsAsync(ServiceRequestScenario scenario) =>
         await scenario.Db.OutboxEvents.AsNoTracking().OrderBy(e => e.EventType).ThenBy(e => e.Id).ToListAsync();
 
+    // Value by value, not a substring of the JSON: the payload's ids are random GUIDs, and one of them can hold the digits of an amount.
+    private static IEnumerable<string> JsonValuesOf(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => element.EnumerateObject().SelectMany(property => JsonValuesOf(property.Value)),
+        JsonValueKind.Array => element.EnumerateArray().SelectMany(JsonValuesOf),
+        JsonValueKind.String => [element.GetString()!],
+        _ => [element.GetRawText()],
+    };
+
     [Fact]
     public async Task Create_RecordsServiceRequestCreated_OnceWithIdsOnly()
     {
@@ -52,7 +61,8 @@ public class ServiceRequestEventsAndRescheduleTests
         Assert.Equal((completed.Id, scenario.HostOrgId, $"service-request-completed:{completed.Id:N}"), (done.EntityId, done.OrgId, done.DedupKey));
         var payload = JsonSerializer.Deserialize<ServiceRequestEventPayload>(done.PayloadJson, ReadOptions)!;
         Assert.Equal((ServiceRequestStatus.Completato, scenario.BookingId), (payload.Status, payload.BookingId));
-        Assert.DoesNotContain("6500", done.PayloadJson, StringComparison.Ordinal);
+        using var recorded = JsonDocument.Parse(done.PayloadJson);
+        Assert.DoesNotContain("6500", JsonValuesOf(recorded.RootElement));
     }
 
     [Fact]

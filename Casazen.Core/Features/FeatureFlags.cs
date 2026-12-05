@@ -472,6 +472,14 @@ public static class FeatureFlags
     /// </summary>
     public const string AskActions = "AskActions";
 
+    /// <summary>
+    /// The scenarios that stand for what happens on Octorate's side (a reservation from a portal, its change and cancellation, a price, a minimum stay or a
+    /// closed night set there, a description edited there) so the two-way sync can be proven on the test environment without a portal. Off by default, and
+    /// never acting outside Octorate's test environment even when on: <c>OctorateTestScenarioJob</c> is only started by hand. It also needs
+    /// <see cref="OctorateConnector"/>.
+    /// </summary>
+    public const string OctorateTestScenarios = "OctorateTestScenarios";
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -527,5 +535,6 @@ public static class FeatureFlags
         CheckInIdentityReviewEvidence,
         CheckInAiDocumentReview,
         AskActions,
+        OctorateTestScenarios,
     ];
 }
