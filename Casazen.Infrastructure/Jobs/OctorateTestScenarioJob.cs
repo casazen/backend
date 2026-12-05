@@ -1,4 +1,5 @@
 using System.Globalization;
+using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
@@ -24,6 +25,9 @@ public enum OctorateTestAction
     Photo = 6,
     ReadReservation = 7,
     ReadCalendar = 8,
+    HostBlock = 9,
+    HostUnblock = 10,
+    HostDayRules = 11,
 }
 
 public sealed record OctorateTestScenario
@@ -57,6 +61,10 @@ public sealed record OctorateTestScenario
     public string? Language { get; init; }
 
     public string? Text { get; init; }
+
+    public Guid? BlockId { get; init; }
+
+    public bool ClearRules { get; init; }
 }
 
 // Does on Octorate what a portal or a person on Octorate's panel would do, so the two-way sync can be proven without a portal.
@@ -68,6 +76,8 @@ public class OctorateTestScenarioJob(
     IOctorateBookingTargets targets,
     IBackgroundTenantScope tenantScope,
     IPropertyPhotoService photos,
+    ICalendarBlockService blocks,
+    ICalendarChangeService calendarChanges,
     IHttpClientFactory httpClients,
     IFeatureFlags featureFlags,
     IHostEnvironment hostEnvironment,
@@ -132,6 +142,16 @@ public class OctorateTestScenarioJob(
                 break;
             case OctorateTestAction.ReadCalendar:
                 await LogCalendarAsync(scenario, target, ct);
+                break;
+            case OctorateTestAction.HostBlock:
+                await BlockAsync(scenario, ct);
+                break;
+            case OctorateTestAction.HostUnblock:
+                await blocks.DeleteAsync(Required(scenario.BlockId, nameof(scenario.BlockId)), ct);
+                logger.LogInformation("Octorate test scenario {Action}: block {BlockId} removed", scenario.Action, scenario.BlockId);
+                break;
+            case OctorateTestAction.HostDayRules:
+                await SetDayRulesAsync(scenario, ct);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(scenario), scenario.Action, "Unknown test action.");
@@ -240,6 +260,46 @@ public class OctorateTestScenarioJob(
         logger.LogInformation(
             "Octorate test scenario {Action}: property {PropertyId} has {Count} photos, the last one {Photo}",
             scenario.Action, scenario.PropertyId, gallery.Count, gallery[^1]);
+    }
+
+    // The host's own actions go through the services of CasaZen's calendar, so what reaches Octorate is what a host would send.
+    private async Task BlockAsync(OctorateTestScenario scenario, CancellationToken ct)
+    {
+        var from = Required(scenario.From, nameof(scenario.From));
+        var to = Required(scenario.To, nameof(scenario.To));
+        var change = await blocks.CreateTrackedAsync(
+            new ManualBlockRequest(
+                scenario.PropertyId,
+                from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                to.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                CalendarBlockReason.Maintenance,
+                "TEST scenario Octorate"),
+            ct);
+        logger.LogInformation(
+            "Octorate test scenario {Action}: block {BlockId} {From}..{To}, calendar change {ProcessId} {State}",
+            scenario.Action, change.Block.Id, from, to, change.ChangeProcessId, change.ChangeState);
+    }
+
+    private async Task SetDayRulesAsync(OctorateTestScenario scenario, CancellationToken ct)
+    {
+        var from = Required(scenario.From, nameof(scenario.From));
+        var to = scenario.To ?? from;
+        var patch = scenario.ClearRules
+            ? new DayRulePatch(Price: FieldPatch<decimal>.Clear, MinNights: FieldPatch<int>.Clear)
+            : new DayRulePatch(
+                Price: scenario.Amount is { } price ? FieldPatch<decimal>.Set(price) : FieldPatch<decimal>.Keep,
+                MinNights: scenario.MinStay is { } minStay ? FieldPatch<int>.Set(minStay) : FieldPatch<int>.Keep);
+        if (patch.IsEmpty)
+            throw new ArgumentException("A day rules scenario sets a price or a minimum stay, or clears them.", nameof(scenario));
+
+        var result = await calendarChanges.ApplyAsync(
+            new HostScope(scenario.OrgId),
+            new CalendarChangeRequest([scenario.PropertyId], from, to, null, patch),
+            null,
+            ct);
+        logger.LogInformation(
+            "Octorate test scenario {Action}: {From}..{To} price {Price} min stay {MinStay} clear {Clear}, calendar change {ProcessId} {State}, {Changed} days changed",
+            scenario.Action, from, to, scenario.Amount, scenario.MinStay, scenario.ClearRules, result.ProcessId, result.State, result.ChangedDays);
     }
 
     private async Task LogReservationAsync(OctorateTestAction action, OctorateBookingTarget target, string reservationId, CancellationToken ct)

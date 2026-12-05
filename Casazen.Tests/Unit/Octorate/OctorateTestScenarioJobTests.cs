@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
@@ -63,6 +64,38 @@ public sealed class OctorateTestScenarioJobTests
         Assert.Equal((142, "4455667788", "BDC-TEST-1"), (sent!.ChannelId, sent.ChannelReference, sent.ExternalReference));
         Assert.Equal((new DateOnly(2027, 3, 10), new DateOnly(2027, 3, 12), 180m), (sent.CheckIn, sent.CheckOut, sent.RoomGross));
         api.Verify(c => c.CreateReservationAsync(Target, It.IsAny<OctorateReservationCreate>(), Ct), Times.Once);
+    }
+
+    [Fact]
+    public async Task Run_HostDayRulesToClear_ClearsThePriceAndTheMinimumStayOfTheNightsThroughTheCalendarOfCasaZen()
+    {
+        await using var db = Database();
+        var property = AddLinked(db, OctorateEnvironment.Test);
+        await db.SaveChangesAsync();
+        var targets = new Mock<IOctorateBookingTargets>();
+        targets.Setup(t => t.LookupAsync(property.Id, Ct)).ReturnsAsync(OctorateTargetLookup.Of(Target));
+        var calendarChanges = new Mock<ICalendarChangeService>();
+        CalendarChangeRequest? sent = null;
+        calendarChanges
+            .Setup(c => c.ApplyAsync(new HostScope(property.OrgId, null, null, null), It.IsAny<CalendarChangeRequest>(), null, Ct))
+            .Callback<HostScope, CalendarChangeRequest, string?, CancellationToken>((_, request, _, _) => sent = request)
+            .ReturnsAsync(new CalendarChangeApplyResult(Guid.NewGuid(), CalendarChangeState.Queued, 2, 0, 0));
+        var scenario = new OctorateTestScenario
+        {
+            Action = OctorateTestAction.HostDayRules,
+            OrgId = property.OrgId,
+            PropertyId = property.Id,
+            From = new DateOnly(2027, 3, 20),
+            To = new DateOnly(2027, 3, 21),
+            ClearRules = true,
+        };
+
+        await Job(db, new Mock<IOctorateApiClient>(MockBehavior.Strict), targets, scenariosOn: true, "Staging", calendarChanges).RunAsync(scenario, Ct);
+
+        Assert.NotNull(sent);
+        Assert.Equal([property.Id], sent!.PropertyIds);
+        Assert.Equal((new DateOnly(2027, 3, 20), new DateOnly(2027, 3, 21)), (sent.From, sent.To));
+        Assert.Equal((FieldPatchKind.Clear, FieldPatchKind.Clear, FieldPatchKind.Keep), (sent.Patch.Price.Kind, sent.Patch.MinNights.Kind, sent.Patch.MaxNights.Kind));
     }
 
     [Fact]
@@ -152,7 +185,12 @@ public sealed class OctorateTestScenarioJobTests
     }
 
     private static OctorateTestScenarioJob Job(
-        AppDbContext db, Mock<IOctorateApiClient> api, Mock<IOctorateBookingTargets> targets, bool scenariosOn, string hostEnvironment)
+        AppDbContext db,
+        Mock<IOctorateApiClient> api,
+        Mock<IOctorateBookingTargets> targets,
+        bool scenariosOn,
+        string hostEnvironment,
+        Mock<ICalendarChangeService>? calendarChanges = null)
     {
         var flags = new Mock<IFeatureFlags>();
         flags.Setup(f => f.IsEnabled(FeatureFlags.OctorateConnector)).Returns(true);
@@ -164,6 +202,8 @@ public sealed class OctorateTestScenarioJobTests
             targets.Object,
             Mock.Of<IBackgroundTenantScope>(),
             Mock.Of<IPropertyPhotoService>(),
+            Mock.Of<ICalendarBlockService>(),
+            calendarChanges?.Object ?? Mock.Of<ICalendarChangeService>(),
             Mock.Of<IHttpClientFactory>(),
             flags.Object,
             Mock.Of<IHostEnvironment>(h => h.EnvironmentName == hostEnvironment),
