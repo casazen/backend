@@ -88,6 +88,8 @@ public sealed class FiscalDocumentSdiService(
             document.UpdatedAt = now;
             CountAttempt(document, now, errorCode: null);
             await db.SaveChangesAsync(ct);
+            if (featureFlags?.IsEnabled(FeatureFlags.SdiSendMetering) == true)
+                await SdiSendUsage.RecordAsync(db, document.OrgId, document.Id, now, ct);
             if (transaction is not null)
                 await transaction.CommitAsync(ct);
 

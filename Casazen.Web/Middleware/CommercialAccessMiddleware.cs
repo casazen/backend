@@ -26,10 +26,13 @@ public sealed class CommercialAccessMiddleware(RequestDelegate next)
         if (controller == "ServiceRequests" && (action == "GetById" ||
             string.Equals(context.Request.Query["view"], "supplier", StringComparison.OrdinalIgnoreCase))) module = null;
         if (controller == "SiteConnections" && (action is "List" or "Revoke")) module = null;
+        if ((controller == "FiscalDocumentSdi" && action == "Submit") || (controller == "SdiChannel" && action == "Put")) module = Casazen.Core.Services.CommercialAddon.Sdi;
         hostOperation |= controller is "OrgInvitations" or "OrgMembers";
         if ((hostOperation || module is not null) && context.User.Identity?.IsAuthenticated == true && tenant.OrgId is Guid orgId)
         {
             var org = await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId, context.RequestAborted);
+            if (module == Casazen.Core.Services.CommercialAddon.Ai)
+                Casazen.Core.Services.AiCreditScope.Enter(orgId);
             switch (CommercialAccessRules.Evaluate(org, module))
             {
                 case CommercialAccessDecision.OnboardingRequired:
@@ -52,11 +55,11 @@ public sealed class CommercialAccessMiddleware(RequestDelegate next)
     public static string? ModuleForController(string? controller) => controller switch
     {
         "Ota" or "OtaIntegrations" or "Octorate" or "OctorateMapping" or "OctorateExistingInventory" or "BookingOctorateSync" => "channels",
-        "Routines" => "ai-agents",
+        "Routines" => Casazen.Core.Services.CommercialAddon.Ai,
         "Verification" => "identification",
         "Compliance" or "ComplianceAutopilot" or "ComplianceArchive" or "ComplianceConnectionHealth" or "OrgComplianceSender" or "PropertyIstatCredentials" or "Alloggiati" or "Istat" or "OctorateComplianceHandoff" => "compliance",
         "Connect" or "OrgDomain" or "OrgSiteDocuments" or "OrgBranding" or "SiteConnections" => "direct-booking",
-        "AssistantRules" or "AssistantDrafts" or "AssistantKnowledge" or "AssistantSituations" => "messages-ai",
+        "AssistantRules" or "AssistantDrafts" or "AssistantKnowledge" or "AssistantSituations" => Casazen.Core.Services.CommercialAddon.Ai,
         "ServiceRequests" or "ServiceRequestSuppliers" or "ServiceRequestAssist" or "LongRentServiceRequests" => "operations",
         "FiscalDocuments" or "FiscalDocumentSettings" or "FiscalDocumentSdi" or "SdiChannel" or "FiscalDocumentExports" or "OctorateDocuments" or "LongRentFiscal" => "fiscal",
         "PricingAdapter" => "revenue",

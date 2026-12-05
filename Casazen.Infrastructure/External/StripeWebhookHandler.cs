@@ -45,7 +45,8 @@ public class StripeWebhookHandler(
     IBankLinkService? bankLinks = null,
     ITouristTaxCollectionService? touristTaxCollection = null,
     Microsoft.Extensions.Configuration.IConfiguration? commercialConfiguration = null,
-    GuestHostExtraService? hostExtras = null)
+    GuestHostExtraService? hostExtras = null,
+    IOrgAiCredit? aiCredit = null)
 {
     private const string DirectBookingKind = "direct-booking";
 
@@ -264,6 +265,11 @@ public class StripeWebhookHandler(
                     if (source == WebhookSource.Connected)
                         readySupplierOrgId = await HandleAccountUpdatedAsync(stripeEvent.Data.Object as Account);
                     break;
+                case "checkout.session.completed" or "checkout.session.async_payment_succeeded"
+                    when source == WebhookSource.Platform && stripeEvent.Data.Object is Stripe.Checkout.Session topUp
+                    && topUp.Metadata?.ContainsKey(StripeBillingService.AiCreditTopUpMetadataKey) == true:
+                    await HandleAiCreditTopUpAsync(topUp);
+                    break;
                 case "customer.subscription.created":
                 case "customer.subscription.updated":
                 case "customer.subscription.deleted":
@@ -476,9 +482,9 @@ public class StripeWebhookHandler(
                     AgencyUsagePricing.MatchesPriceId(commercialConfiguration, AgencyUsagePricing.Base, baseItem.Price?.Id);
                 if (!metered) org.CommercialRoomAllowance = commercial.Profile == "agency" ? checked((int)baseItem.Quantity) : 0;
                 var paidTier = stripeBillingService.MapPriceIdToTier(baseItem.Price.Id)!.Value;
-                var paidAddons = CommercialAddon.All.Where(a =>
+                var paidAddons = CommercialAddon.For(org.CommercialCatalog).Where(a =>
                 {
-                    if (!metered && commercial.Addons.Contains(a.Code) && CommercialPricing.IsIncluded(paidTier, a.Code) && CommercialPricing.IsEnabled(commercialConfiguration, a.Code))
+                    if (!metered && commercial.Addons.Contains(a.Code) && CommercialPricing.IsIncluded(paidTier, a.Code, org.CommercialCatalog) && CommercialPricing.IsEnabled(commercialConfiguration, a.Code))
                         return true;
                     if (metered)
                         return subscription.Items!.Data.Any(i => AgencyUsagePricing.MatchesPriceId(commercialConfiguration, a.Code, i.Price?.Id));
@@ -524,6 +530,27 @@ public class StripeWebhookHandler(
                 await concordatoFacileGiftService.GrantGiftAsync(org.Id, subscription.Id);
             }
         }
+    }
+
+    /// <summary>
+    /// A paid AI credit top-up (DEC-GEN-90): the tokens are added once per Checkout session, so a replayed event or the asynchronous success after the
+    /// completion does not add them twice. A session not yet paid (a bank transfer still pending) adds nothing.
+    /// </summary>
+    private async Task HandleAiCreditTopUpAsync(Stripe.Checkout.Session session)
+    {
+        if (aiCredit is null || session.PaymentStatus != "paid" ||
+            !Guid.TryParse(session.Metadata[StripeBillingService.AiCreditTopUpMetadataKey], out var orgId) ||
+            !long.TryParse(session.Metadata.GetValueOrDefault(StripeBillingService.AiCreditTopUpTokensMetadataKey), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var tokens) || tokens <= 0)
+            return;
+        var org = await dbContext.Orgs.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId);
+        if (org is null || (org.StripeCustomerId is not null && session.CustomerId is not null && org.StripeCustomerId != session.CustomerId))
+        {
+            logger.LogWarning("AI credit top-up {SessionId} names org {OrgId}, which does not match its customer: nothing added", session.Id, orgId);
+            return;
+        }
+        if (await aiCredit.AddTopUpAsync(orgId, session.Id, tokens))
+            logger.LogInformation("AI credit top-up {SessionId}: {Tokens} tokens added to org {OrgId}", session.Id, tokens, orgId);
     }
 
     /// <summary>

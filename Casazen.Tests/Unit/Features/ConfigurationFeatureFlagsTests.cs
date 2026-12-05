@@ -116,6 +116,8 @@ public class ConfigurationFeatureFlagsTests
                 "CheckInAiDocumentReview",
                 "AskActions",
                 "OctorateTestScenarios",
+                "AiTokenCredit",
+                "SdiSendMetering",
             },
             FeatureFlags.All);
     }

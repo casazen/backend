@@ -410,6 +410,7 @@ public class UsersController(
                 if (savedCommercial is not null && savedCommercial.Fingerprint != selection.Fingerprint)
                     return Conflict(new { code = "commercial_selection_changed" });
                 commercialOrg.CommercialSignupJson = selection.Serialize();
+                commercialOrg.CommercialCatalog = CommercialCatalogs.Current;
                 if (selection.Profile == "agency")
                 {
                     commercialOrg.IsAgency = true;
@@ -496,7 +497,8 @@ public class UsersController(
         detail.ConsentsAccepted = onboarding.ConsentsAccepted;
         if (user.OrgId is Guid orgId && org?.OrgType != OrgType.Supplier)
             detail.HasProperties = await onboardingService.OrgHasPropertiesAsync(orgId, HttpContext.RequestAborted);
-        detail.CommercialEnabledAddons = System.Text.Json.JsonSerializer.Deserialize<string[]>(org?.CommercialPaidAddonsJson ?? "[]") ?? [];
+        detail.CommercialEnabledAddons = CommercialAddon.EnabledModules(
+            System.Text.Json.JsonSerializer.Deserialize<string[]>(org?.CommercialPaidAddonsJson ?? "[]") ?? [], org?.CommercialCatalog ?? CommercialCatalogs.Current);
         detail.CommercialSignup = CommercialSignup.Read(org?.CommercialSignupJson);
         detail.CommercialSetupRequired = detail.CommercialSignup is not null &&
             (org?.CommercialPaymentConfirmed != true ||

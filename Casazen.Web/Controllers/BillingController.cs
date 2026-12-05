@@ -36,7 +36,7 @@ public class BillingController(
             {
                 Tier = e.Tier.ToString(),
                 DisplayName = configuration[$"Billing:Display:{e.Tier}:Name"] ?? e.DisplayName,
-                AgencyTariff = agency ? new AgencyTariffDto(AgencyUsagePricing.PriceId(configuration, AgencyUsagePricing.Base) is not null, AgencyUsagePricing.Minimum, AgencyUsagePricing.QuoteFrom, AgencyUsagePricing.Bands.Select(b => new AgencyBandDto(b.UpTo, b.UnitPrice)).ToArray()) : null,
+                AgencyTariff = agency ? new AgencyTariffDto(AgencyUsagePricing.PriceId(configuration, AgencyUsagePricing.Base) is not null, AgencyUsagePricing.Minimum, AgencyUsagePricing.QuoteFrom, AgencyUsagePricing.Bands.Select(b => new AgencyBandDto(b.UpTo, b.UnitPrice)).ToArray(), CommercialCatalogs.AgencyMinimumProperties) : null,
                 PriceMonthly = configuration.GetValue<decimal>($"Billing:Display:{e.Tier}:PriceMonthly", 0m),
                 PricesIncludeVat = configuration.GetValue<bool>("Billing:PricesIncludeVat"),
                 Currency = "EUR",
@@ -288,7 +288,7 @@ public class BillingController(
     {
         PlanTier = org.PlanTier.ToString(),
         RoomQuantity = org.CommercialRoomAllowance,
-        EnabledAddons = System.Text.Json.JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? [],
+        EnabledAddons = CommercialAddon.EnabledModules(System.Text.Json.JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? [], org.CommercialCatalog),
         Status = org.SubscriptionStatus switch
         {
             SubscriptionStatus.Trialing => "trialing",

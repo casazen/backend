@@ -1285,6 +1285,12 @@
   <data name="AiBudgetExhaustedDetail" xml:space="preserve">
     <value>Il budget mensile per le funzioni AI della piattaforma è esaurito. Riprova il mese prossimo o contatta il supporto.</value>
   </data>
+  <data name="AiCreditExhaustedDetail" xml:space="preserve">
+    <value>Il credito AI del mese della tua organizzazione è esaurito. Acquista una ricarica in Abbonamento o attendi il rinnovo del mese prossimo.</value>
+  </data>
+  <data name="AiCreditTopUpUnavailable" xml:space="preserve">
+    <value>La ricarica del credito AI non è disponibile al momento.</value>
+  </data>
   <data name="ServiceCategoryRequired" xml:space="preserve">
     <value>Indica la categoria del servizio.</value>
   </data>

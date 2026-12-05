@@ -8480,6 +8480,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(7)
                         .HasColumnType("character varying(7)");
 
+                    b.Property<int>("CommercialCatalog")
+                        .HasColumnType("integer");
+
                     b.Property<string>("CommercialPaidAddonsJson")
                         .HasColumnType("text");
 
