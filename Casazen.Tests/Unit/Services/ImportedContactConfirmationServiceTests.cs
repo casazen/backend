@@ -177,6 +177,7 @@ public class ImportedContactConfirmationServiceTests
         {
             var profile = CrmProfileApiWorld.NewProfile(OrgId, null, stays: 1, spend: 0m);
             profile.PropertyIdsJson = $"[\"{house.Id}\"]";
+            profile.LinkedPropertyIdsJson = profile.PropertyIdsJson;
             Db.GuestCrmProfiles.Add(profile);
             var contact = CrmProfileApiWorld.AddContact(
                 Db, OrgId, profile.Id, GuestContactChannel.Email, $"{key}@example.com", GuestContactOrigin.Imported, basis, propertyId: house.Id);
