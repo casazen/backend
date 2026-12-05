@@ -13,8 +13,8 @@ public static class CommercialPricing
             : (tier is PlanTier.Pro or PlanTier.Scale && code is "channels" or "direct-booking" or "compliance" or "operations") ||
               (tier == PlanTier.Scale && code == CommercialAddon.LegacyMessagesAi);
 
-    public static bool IsAvailable(IConfiguration configuration, string code, PlanTier? tier = null) =>
-        IsEnabled(configuration, code) && (tier.HasValue && IsIncluded(tier.Value, code) || Price(configuration, code, tier) is not null);
+    public static bool IsAvailable(IConfiguration configuration, string code, PlanTier? tier = null, int catalog = CommercialCatalogs.Current) =>
+        IsEnabled(configuration, code) && (tier.HasValue && IsIncluded(tier.Value, code, catalog) || Price(configuration, code, tier) is not null);
 
     public static bool IsEnabled(IConfiguration configuration, string code) => code switch
     {

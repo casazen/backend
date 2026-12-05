@@ -219,6 +219,25 @@ public class CommercialAddons2026PostgresTests
     }
 
     [PostgresFact]
+    public async Task ChannelManager_PerPropertyItem_IsRemovedWhenTheAddonIsNoLongerPaid()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        await using var db = database.CreateContext();
+        var org = await SeedOrgAsync(db);
+        var tracked = await db.Orgs.FirstAsync(o => o.Id == org.Id);
+        tracked.CommercialSignupJson = new CommercialSignup { PlanTier = "Pro", Addons = [CommercialAddon.Channels] }.Serialize();
+        tracked.CommercialPaidAddonsJson = """["ai"]""";
+        tracked.SubscriptionId = "sub_channels_removed";
+        await db.SaveChangesAsync();
+
+        var config = Config(("Billing:OwnerAddons:channels:PriceId", "price_channels"), ("Billing:OwnerAddons:channels:PerPropertyPriceId", "price_channels_property"));
+        var stripe = new Mock<IStripeBillingService>();
+        await new CommercialUsageJob(db, stripe.Object, config, new ConfigurationFeatureFlags(config), new FakeTimeProvider(January), NullLogger<CommercialUsageJob>.Instance)
+            .ExecuteAsync(default);
+        stripe.Verify(s => s.SetSubscriptionItemQuantityAsync("sub_channels_removed", "price_channels_property", 0, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [PostgresFact]
     public async Task ChannelManager_LegacyOrgs_AreNotBilledPerProperty()
     {
         await using var database = await PostgresTestDatabase.CreateMigratedAsync();

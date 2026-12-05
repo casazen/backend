@@ -15,7 +15,7 @@ public interface IStripeBillingService
 {
     Task ReportAgencyUnitsAsync(string customerId, string eventName, int units, DateTime timestamp, CancellationToken ct) => throw new NotSupportedException();
 
-    /// <summary>Sets the quantity of the item of <paramref name="priceId"/> on the subscription, adding the item when it is missing.</summary>
+    /// <summary>Sets the quantity of the item of <paramref name="priceId"/> on the subscription, adding the item when it is missing. A quantity of zero removes it.</summary>
     Task SetSubscriptionItemQuantityAsync(string subscriptionId, string priceId, long quantity, CancellationToken ct) => throw new NotSupportedException();
 
     /// <summary>One-off Checkout of an AI credit top-up (DEC-GEN-90): the webhook adds <paramref name="tokens"/> once the payment is made.</summary>

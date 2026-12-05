@@ -504,6 +504,11 @@ public class StripeWebhookHandler(
                     paidAddons = [.. paidAddons.Union(AgencyUsagePricing.Included.Where(c => commercial.Addons.Contains(c)))];
                 }
                 org.CommercialPaidAddonsJson = System.Text.Json.JsonSerializer.Serialize(paidAddons);
+                if (!metered && org.CommercialCatalog >= CommercialCatalogs.Addons2026 &&
+                    !paidAddons.Contains(CommercialAddon.Channels, StringComparer.Ordinal) &&
+                    CommercialPricing.PerPropertyPrice(commercialConfiguration, CommercialAddon.Channels, paidTier) is { } perProperty &&
+                    subscription.Items?.Data?.Any(i => i.Price?.Id == perProperty) == true)
+                    await stripeBillingService.SetSubscriptionItemQuantityAsync(subscription.Id, perProperty, 0, CancellationToken.None);
             }
         }
         if (status == SubscriptionStatus.Canceled && subscription.Metadata?.GetValueOrDefault(AgencyUsagePricing.MetadataKey) == AgencyUsagePricing.Version)

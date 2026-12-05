@@ -84,21 +84,27 @@ public sealed class CommercialUsageJob(
 
     public async Task SyncChannelPropertiesAsync(List<Exception> failures, CancellationToken ct)
     {
+        // The per-property line is separate from the monthly price. Once that price is gone the add-on is no longer paid,
+        // and this job removes the line the subscription event did not already drop.
+        const string channels = "\"" + CommercialAddon.Channels + "\"";
         var orgs = await db.Orgs.IgnoreQueryFilters().AsNoTracking()
             .Where(o => o.CommercialCatalog >= CommercialCatalogs.Addons2026 && !o.IsAgency && o.CommercialPaymentConfirmed &&
-                        o.SubscriptionId != null && o.CommercialPaidAddonsJson != null && o.CommercialPaidAddonsJson.Contains("\"" + CommercialAddon.Channels + "\"") &&
-                        (o.SubscriptionStatus == SubscriptionStatus.Active || o.SubscriptionStatus == SubscriptionStatus.Trialing || o.SubscriptionStatus == SubscriptionStatus.PastDue))
-            .Select(o => new { o.Id, o.PlanTier, o.SubscriptionId })
+                        o.SubscriptionId != null &&
+                        (o.SubscriptionStatus == SubscriptionStatus.Active || o.SubscriptionStatus == SubscriptionStatus.Trialing || o.SubscriptionStatus == SubscriptionStatus.PastDue) &&
+                        ((o.CommercialPaidAddonsJson != null && o.CommercialPaidAddonsJson.Contains(channels)) ||
+                         (o.CommercialSignupJson != null && o.CommercialSignupJson.Contains(channels))))
+            .Select(o => new { o.Id, o.PlanTier, o.SubscriptionId, o.CommercialPaidAddonsJson })
             .ToListAsync(ct);
 
         foreach (var org in orgs)
         {
             if (CommercialPricing.PerPropertyPrice(configuration, CommercialAddon.Channels, org.PlanTier) is not { } price)
                 continue;
+            var paid = org.CommercialPaidAddonsJson?.Contains(channels, StringComparison.Ordinal) == true;
             try
             {
-                var properties = await BilledPropertiesAsync(db, org.Id, ct);
-                await stripe.SetSubscriptionItemQuantityAsync(org.SubscriptionId!, price, Math.Max(1, properties), ct);
+                var quantity = paid ? Math.Max(1, await BilledPropertiesAsync(db, org.Id, ct)) : 0;
+                await stripe.SetSubscriptionItemQuantityAsync(org.SubscriptionId!, price, quantity, ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {

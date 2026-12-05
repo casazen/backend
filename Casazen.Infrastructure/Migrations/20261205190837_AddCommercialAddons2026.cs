@@ -15,15 +15,11 @@ namespace Casazen.Infrastructure.Migrations
                 nullable: false,
                 defaultValue: 2);
 
-            // Orgs that already paid keep the offer they bought (DEC-GEN-89…92); a selection not paid yet moves to the new one, with the two AI add-ons merged.
+            // A signup already stored keeps the offer it was written under, paid or not (DEC-GEN-89…92). An open Checkout
+            // carries that selection's fingerprint and the prices of that offer; the current offer is the column default
+            // for an org that has not chosen yet.
             migrationBuilder.Sql("""
-                UPDATE "Orgs" SET "CommercialCatalog" = 1 WHERE "CommercialSignupJson" IS NOT NULL AND "CommercialPaymentConfirmed";
-                UPDATE "Orgs" SET "CommercialSignupJson" = jsonb_set("CommercialSignupJson"::jsonb, '{Addons}', (
-                        SELECT coalesce(jsonb_agg(DISTINCT CASE WHEN code IN ('messages-ai', 'ai-agents') THEN 'ai' ELSE code END), '[]'::jsonb)
-                        FROM jsonb_array_elements_text("CommercialSignupJson"::jsonb -> 'Addons') AS code))::text
-                WHERE "CommercialSignupJson" IS NOT NULL AND NOT "CommercialPaymentConfirmed"
-                  AND jsonb_typeof("CommercialSignupJson"::jsonb -> 'Addons') = 'array'
-                  AND ("CommercialSignupJson"::jsonb -> 'Addons') ?| array['messages-ai', 'ai-agents'];
+                UPDATE "Orgs" SET "CommercialCatalog" = 1 WHERE "CommercialSignupJson" IS NOT NULL;
 
                 CREATE TABLE "OrgAiCredits" (
                     "OrgId" uuid NOT NULL REFERENCES "Orgs" ("Id") ON DELETE CASCADE,

@@ -99,15 +99,17 @@ public class RoutineService(
 
         if (routines.Count == 0 || !await HasAgentAccessAsync(orgId, cancellationToken))
             return;
-        AiCreditScope.Enter(orgId);
 
-        logger.LogInformation(
-            "Triggering {Count} routine(s) for org {OrgId} event {EventType} with ID {EventId}",
-            routines.Count, orgId, eventType, eventId);
-
-        foreach (var routine in routines)
+        using (AiCreditScope.Enter(orgId))
         {
-            await ExecuteRoutineAsync(routine, eventId, data, cancellationToken);
+            logger.LogInformation(
+                "Triggering {Count} routine(s) for org {OrgId} event {EventType} with ID {EventId}",
+                routines.Count, orgId, eventType, eventId);
+
+            foreach (var routine in routines)
+            {
+                await ExecuteRoutineAsync(routine, eventId, data, cancellationToken);
+            }
         }
     }
 
@@ -176,9 +178,11 @@ public class RoutineService(
             return;
         }
 
-        AiCreditScope.Enter(execution.OrgId);
-        var run = new Run(db, execution.OrgId, RoutinePayload.FromJson(saved.PayloadJson));
-        await RunAsync(routine, execution, run, results, saved.NextActionIndex, resumed: true, cancellationToken);
+        using (AiCreditScope.Enter(execution.OrgId))
+        {
+            var run = new Run(db, execution.OrgId, RoutinePayload.FromJson(saved.PayloadJson));
+            await RunAsync(routine, execution, run, results, saved.NextActionIndex, resumed: true, cancellationToken);
+        }
     }
 
     public async Task<RoutineSimulationResult> SimulateAsync(

@@ -334,8 +334,7 @@ public class UsersController(
         if (!string.IsNullOrWhiteSpace(dto.PlanTier) && !PlanCatalog.TryParseTier(dto.PlanTier, out _))
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "BillingPlanTierUnknown");
 
-        if (dto.CommercialSignup is { } commercial &&
-            (commercial.Validate() is not null || commercial.RentalType != dto.RentalType))
+        if (dto.CommercialSignup is { } commercial && commercial.RentalType != dto.RentalType)
             return BadRequest(new { code = "commercial_selection_invalid" });
 
         var sub = GetSub();
@@ -347,9 +346,10 @@ public class UsersController(
         var existingUser = await userService.GetUserAsync(sub);
         var hadOrg = existingUser?.OrgId.HasValue == true;
         var hadHostOrg = hadOrg;
+        Org? existingOrg = null;
         if (existingUser?.OrgId is Guid existingOrgId && commercialDb is not null)
         {
-            var existingOrg = await commercialDb.Orgs.FindAsync([existingOrgId], HttpContext.RequestAborted);
+            existingOrg = await commercialDb.Orgs.FindAsync([existingOrgId], HttpContext.RequestAborted);
             hadHostOrg = existingOrg?.OrgType != OrgType.Supplier;
             if (existingOrg?.CommercialSignupJson is not null && (!requireConsents || dto.RentalType != existingUser.RentalType?.ToString()))
             {
@@ -359,6 +359,9 @@ public class UsersController(
             }
         }
 
+        var offer = existingOrg is { CommercialSignupJson: not null } priced ? priced.CommercialCatalog : CommercialCatalogs.Current;
+        if (dto.CommercialSignup?.Validate(offer) is not null)
+            return BadRequest(new { code = "commercial_selection_invalid" });
 
         // The first org of a user is created only together with the consents (PLG-AC2), whatever the verb. A PUT
         // from a user with Auth0 roles but no org (roles assigned by hand, org never provisioned) is not refused:
@@ -410,7 +413,10 @@ public class UsersController(
                 if (savedCommercial is not null && savedCommercial.Fingerprint != selection.Fingerprint)
                     return Conflict(new { code = "commercial_selection_changed" });
                 commercialOrg.CommercialSignupJson = selection.Serialize();
-                commercialOrg.CommercialCatalog = CommercialCatalogs.Current;
+                // The first selection takes the current offer. A selection already stored keeps the catalog it was priced under,
+                // so a later save, including a canceled subscription checking out again, still validates those add-ons and inclusions.
+                if (savedCommercial is null)
+                    commercialOrg.CommercialCatalog = CommercialCatalogs.Current;
                 if (selection.Profile == "agency")
                 {
                     commercialOrg.IsAgency = true;

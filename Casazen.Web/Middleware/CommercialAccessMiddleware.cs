@@ -28,29 +28,37 @@ public sealed class CommercialAccessMiddleware(RequestDelegate next)
         if (controller == "SiteConnections" && (action is "List" or "Revoke")) module = null;
         if ((controller == "FiscalDocumentSdi" && action == "Submit") || (controller == "SdiChannel" && action == "Put")) module = Casazen.Core.Services.CommercialAddon.Sdi;
         hostOperation |= controller is "OrgInvitations" or "OrgMembers";
-        if ((hostOperation || module is not null) && context.User.Identity?.IsAuthenticated == true && tenant.OrgId is Guid orgId)
+        IDisposable? aiCredit = null;
+        try
         {
-            var org = await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId, context.RequestAborted);
-            if (module == Casazen.Core.Services.CommercialAddon.Ai)
-                Casazen.Core.Services.AiCreditScope.Enter(orgId);
-            switch (CommercialAccessRules.Evaluate(org, module))
+            if ((hostOperation || module is not null) && context.User.Identity?.IsAuthenticated == true && tenant.OrgId is Guid orgId)
             {
-                case CommercialAccessDecision.OnboardingRequired:
-                    var problem = ApiProblemDetails.Create(
-                        context,
-                        403,
-                        CommercialAccessRules.OnboardingRequiredCode,
-                        CommercialAccessRules.OnboardingRequiredMessageKey);
-                    context.Response.StatusCode = 403;
-                    await context.Response.WriteAsJsonAsync(problem, cancellationToken: context.RequestAborted);
-                    return;
-                case CommercialAccessDecision.ModuleRequired:
-                    context.Response.StatusCode = 403;
-                    await context.Response.WriteAsJsonAsync(new { code = CommercialAccessRules.ModuleRequiredCode, module }, context.RequestAborted);
-                    return;
+                var org = await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId, context.RequestAborted);
+                switch (CommercialAccessRules.Evaluate(org, module))
+                {
+                    case CommercialAccessDecision.OnboardingRequired:
+                        var problem = ApiProblemDetails.Create(
+                            context,
+                            403,
+                            CommercialAccessRules.OnboardingRequiredCode,
+                            CommercialAccessRules.OnboardingRequiredMessageKey);
+                        context.Response.StatusCode = 403;
+                        await context.Response.WriteAsJsonAsync(problem, cancellationToken: context.RequestAborted);
+                        return;
+                    case CommercialAccessDecision.ModuleRequired:
+                        context.Response.StatusCode = 403;
+                        await context.Response.WriteAsJsonAsync(new { code = CommercialAccessRules.ModuleRequiredCode, module }, context.RequestAborted);
+                        return;
+                }
+                if (module == Casazen.Core.Services.CommercialAddon.Ai)
+                    aiCredit = Casazen.Core.Services.AiCreditScope.Enter(orgId);
             }
+            await next(context);
         }
-        await next(context);
+        finally
+        {
+            aiCredit?.Dispose();
+        }
     }
     public static string? ModuleForController(string? controller) => controller switch
     {

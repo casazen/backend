@@ -38,6 +38,12 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
         var items = new Stripe.SubscriptionItemService(CreateClient());
         var list = await items.ListAsync(new Stripe.SubscriptionItemListOptions { Subscription = subscriptionId, Limit = 100 }, cancellationToken: ct);
         var item = list.Data.FirstOrDefault(i => i.Price?.Id == priceId);
+        if (quantity <= 0)
+        {
+            if (item is not null)
+                await items.DeleteAsync(item.Id, new Stripe.SubscriptionItemDeleteOptions { ProrationBehavior = "create_prorations" }, cancellationToken: ct);
+            return;
+        }
         if (item is null)
         {
             await items.CreateAsync(new Stripe.SubscriptionItemCreateOptions

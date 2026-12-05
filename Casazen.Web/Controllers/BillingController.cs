@@ -78,11 +78,8 @@ public class BillingController(
         if (!PlanCatalog.TryParseTier(request.PlanTier, out var planTier))
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "BillingPlanTierUnknown");
 
-        if (request.CommercialSignup is { } selected &&
-            (selected.Validate() is not null || selected.PlanTier != request.PlanTier))
+        if (request.CommercialSignup is { } selected && selected.PlanTier != request.PlanTier)
             return BadRequest(new { code = "commercial_selection_invalid" });
-        if (request.CommercialSignup?.Addons.Any(code => !(request.CommercialSignup.Profile == "agency" ? AgencyUsagePricing.Available(configuration, code) : CommercialPricing.IsAvailable(configuration, code, planTier))) == true)
-            return UnprocessableEntity(new { code = "commercial_addon_unavailable" });
 
         if (string.IsNullOrWhiteSpace(request.BillingCountry) || request.BillingCountry.Trim().Length != 2)
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "BillingCountryInvalid");
@@ -125,6 +122,12 @@ public class BillingController(
         var org = await orgService.GetByIdAsync(orgId.Value, ct);
         if (org is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "OrganizationNotFound");
+
+        // The selection is priced under the offer stored on the org. A legacy signup stays valid there, inclusions included.
+        if (request.CommercialSignup is { } signup && signup.Validate(org.CommercialCatalog) is not null)
+            return BadRequest(new { code = "commercial_selection_invalid" });
+        if (request.CommercialSignup?.Addons.Any(code => !(request.CommercialSignup.Profile == "agency" ? AgencyUsagePricing.Available(configuration, code) : CommercialPricing.IsAvailable(configuration, code, planTier, org.CommercialCatalog))) == true)
+            return UnprocessableEntity(new { code = "commercial_addon_unavailable" });
 
         var savedSelection = CommercialSignup.Read(org.CommercialSignupJson);
         if (savedSelection is not null && request.CommercialSignup?.Fingerprint != savedSelection.Fingerprint)
