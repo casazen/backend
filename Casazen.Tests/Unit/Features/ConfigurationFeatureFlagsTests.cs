@@ -115,6 +115,7 @@ public class ConfigurationFeatureFlagsTests
                 "CheckInIdentityReviewEvidence",
                 "CheckInAiDocumentReview",
                 "AskActions",
+                "OctorateTestScenarios",
             },
             FeatureFlags.All);
     }

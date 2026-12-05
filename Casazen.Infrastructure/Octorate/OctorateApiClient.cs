@@ -662,7 +662,7 @@ public sealed partial class OctorateApiClient(
         var accommodation = CheckedAccommodationId(target.AccommodationId);
         CheckedId(target.ProductId, nameof(target));
 
-        var channelId = OctorateReservationRequests.DirectChannelIdOf(configuration)
+        var channelId = request.ChannelId ?? OctorateReservationRequests.DirectChannelIdOf(configuration)
             ?? throw new InvalidOperationException(
                 $"{OctorateReservationRequests.DirectChannelIdKey} must be the channel id of the direct bookings (Octorate__DirectChannelId, docs/runbooks/deploy-checklist.md).");
         var json = OctorateReservationRequests.CreateBody(target, request, channelId, timeProvider.GetUtcNow().UtcDateTime);

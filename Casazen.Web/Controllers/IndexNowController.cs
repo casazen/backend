@@ -56,4 +56,4 @@ public sealed class IndexNowOptions
 }
 
 public sealed record IndexNowRequest(
-    [property: Required, MinLength(1), MaxLength(10000)] List<string> UrlList);
+    [Required, MinLength(1), MaxLength(10000)] List<string> UrlList);
