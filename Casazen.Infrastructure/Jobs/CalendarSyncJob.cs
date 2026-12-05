@@ -65,7 +65,8 @@ public class CalendarSyncJob(
     ICalMigrationService migration,
     IHostEnvironment hostEnvironment,
     TimeProvider timeProvider,
-    ILogger<CalendarSyncJob> logger)
+    ILogger<CalendarSyncJob> logger,
+    OctorateRateImport? rates = null)
 {
     public const string RecurringJobId = "CalendarSync";
 
@@ -208,6 +209,7 @@ public class CalendarSyncJob(
         }
 
         var change = await ReplaceBlocksAsync(target, days, from, to, now.UtcDateTime, ct);
+        await ImportRatesAsync(target, days, ct);
 
         var feeds = await migration.DeprecateCoveredFeedsAsync(target.PropertyId, ct);
         db.ChangeTracker.Clear();
@@ -225,6 +227,25 @@ public class CalendarSyncJob(
             feeds.Count);
 
         return new PropertyOutcome(PropertyState.Synced, change, feeds.Count);
+    }
+
+    // The closed nights are what this read is for: a failure to take the prices into CasaZen is logged and leaves them as they are.
+    private async Task ImportRatesAsync(OctorateBookingRuns.MappedProperty target, IReadOnlyList<OctorateCalendarDay> days, CancellationToken ct)
+    {
+        if (rates is null)
+            return;
+
+        try
+        {
+            await rates.ImportAsync(target.OrgId, target.PropertyId, target.ProductId, days, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            db.ChangeTracker.Clear();
+            logger.LogWarning(
+                "Octorate calendar of property {PropertyId}: the prices changed on Octorate could not be taken into CasaZen ({Error})",
+                target.PropertyId, ex.GetType().Name);
+        }
     }
 
     /// <summary>

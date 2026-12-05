@@ -7816,6 +7816,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("OctorateRatesJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
 
