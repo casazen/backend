@@ -234,9 +234,26 @@ public class GuestMarketingPreferencesService(
             GuestContactLegalBasis.Consent => contact.Channel == GuestContactChannel.Email && contact.Confirmation != GuestContactConfirmation.Confirmed
                 ? GuestMarketingStates.Pending
                 : GuestMarketingStates.Confirmed,
-            GuestContactLegalBasis.SoftOptIn => GuestMarketingStates.SoftOptIn,
+            GuestContactLegalBasis.SoftOptIn => SoftOptInStateOf(contact),
             GuestContactLegalBasis.ServiceOnly => GuestMarketingStates.ServiceOnly,
             _ => GuestMarketingStates.None,
+        };
+    }
+
+    /// <summary>
+    /// A soft opt-in reaches the campaigns only once the address is confirmed (<see cref="CrmContactRules.MarketableEmail"/>), so the page says
+    /// where the confirmation stands, as it does for a consent: confirmed, asked and waiting for the link, or not asked yet.
+    /// </summary>
+    private static string SoftOptInStateOf(GuestContact contact)
+    {
+        if (contact.Channel != GuestContactChannel.Email)
+            return GuestMarketingStates.SoftOptIn;
+
+        return contact.Confirmation switch
+        {
+            GuestContactConfirmation.Confirmed => GuestMarketingStates.Confirmed,
+            GuestContactConfirmation.Pending => GuestMarketingStates.Pending,
+            _ => GuestMarketingStates.SoftOptIn,
         };
     }
 

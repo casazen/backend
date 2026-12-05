@@ -200,6 +200,57 @@ public class CampaignServiceTests
         email.VerifyNoOtherCalls();
     }
 
+    /// <summary>
+    /// The monthly limit and «already received this campaign» count the person, not the profile: what was sent to a profile since merged into the
+    /// one of the address counts for it.
+    /// </summary>
+    [Theory]
+    [InlineData(2, false, false)]
+    [InlineData(1, true, false)]
+    [InlineData(1, false, true)]
+    public async Task SendCampaign_DeliveriesOfAMergedProfile_CountForThePerson_Test(int sentToMerged, bool includesThisCampaign, bool expectSent)
+    {
+        var (options, orgId, campaignId) = await SeedApprovedCampaignAsync($"anna.rossi@{GuestDomain}");
+        var now = TimeProvider.System.GetUtcNow().UtcDateTime;
+        await using (var seed = new AppDbContext(options))
+        {
+            var survivor = await seed.GuestCrmProfiles.SingleAsync();
+            var merged = new GuestCrmProfile { OrgId = orgId, CompositeKeyHash = Guid.NewGuid().ToString("N"), MergedIntoProfileId = survivor.Id };
+            seed.GuestCrmProfiles.Add(merged);
+            for (var slot = 1; slot <= sentToMerged; slot++)
+            {
+                seed.CampaignDeliveries.Add(new CampaignDelivery
+                {
+                    OrgId = orgId,
+                    CampaignId = includesThisCampaign && slot == 1 ? campaignId : Guid.NewGuid(),
+                    ProfileId = merged.Id,
+                    ContactId = Guid.NewGuid(),
+                    Month = now.Year * 100 + now.Month,
+                    Slot = slot,
+                    Status = "Sent",
+                    CreatedAt = now.AddDays(-1),
+                });
+            }
+
+            await seed.SaveChangesAsync();
+        }
+
+        var email = new Mock<IEmailService>();
+        email.Setup(e => e.SendCampaignEmailAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>(), It.IsAny<string?>(), It.IsAny<Guid>(),
+                It.IsAny<string?>()))
+            .ReturnsAsync(EmailSendResult.Sent());
+        await using (var db = new AppDbContext(options))
+            await NewService(db, email.Object, Links()).SendCampaignAsync(campaignId);
+
+        email.Verify(e => e.SendCampaignEmailAsync(
+                $"anna.rossi@{GuestDomain}", It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>(), It.IsAny<string?>(),
+                It.IsAny<Guid>(), It.IsAny<string?>()),
+            expectSent ? Times.Once() : Times.Never());
+        await using var verify = new AppDbContext(options);
+        Assert.Equal(sentToMerged + (expectSent ? 1 : 0), await verify.CampaignDeliveries.CountAsync());
+    }
+
     [Fact]
     public void PermanentUnsubscribeIsBoundToTheOrganizationAndDelivery()
     {

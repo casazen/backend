@@ -110,6 +110,7 @@ public class ConfigurationFeatureFlagsTests
                 "MarketingGuestInterestAi",
                 "MarketingContentStudio",
                 "MarketingSocialPublishing",
+                "MarketingImportConfirmation",
                 "CheckInIdentitySelfHosted",
                 "CheckInIdentityAutoApproval",
                 "CheckInIdentityReviewEvidence",

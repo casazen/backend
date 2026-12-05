@@ -164,6 +164,41 @@ public class GuestPagePreferencesProofTests
         Assert.Equal("vera@example.com", Assert.Single(world.Queue.Snapshot()).To);
     }
 
+    /// <summary>
+    /// A direct customer on soft opt-in gets no offer until the address is confirmed, so the page never tells them they receive offers before
+    /// that: not asked yet, the state is the soft opt-in with nothing to resend; once the host asked for the confirmation, it is waiting for
+    /// the link and the guest may have it sent again; once confirmed, it is confirmed.
+    /// </summary>
+    [Fact]
+    public async Task GuestPagePreferences_SoftOptIn_SaysWhereTheConfirmationStands_Test()
+    {
+        using var world = new World();
+        var (org, house) = await world.AddSiteAsync();
+        var booking = await world.AddBookingAsync(org, house, "anna@example.com");
+        var ticket = world.TicketOf(org, "anna@example.com");
+        var code = BookingCodes.Format(booking.BookingCode);
+        var contact = CrmProfileApiWorld.NewContact(
+            org.Id, Guid.NewGuid(), GuestContactChannel.Email, "anna@example.com", GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, guestId: booking.GuestId);
+        contact.GuestCrmProfileId = null;
+        world.Db.GuestContacts.Add(contact);
+        await world.Db.SaveChangesAsync(Ct);
+
+        var told = await world.Service.GetAsync(ticket, code, Ct);
+        Assert.Equal((GuestMarketingStates.SoftOptIn, false), (told.Email.State, told.Email.CanResend));
+
+        contact.Confirmation = GuestContactConfirmation.Pending;
+        contact.ConfirmationSentCount = 1;
+        contact.ConfirmationSentAt = world.Clock.GetUtcNow().UtcDateTime.AddDays(-1);
+        await world.Db.SaveChangesAsync(Ct);
+        var asked = await world.Service.GetAsync(ticket, code, Ct);
+        Assert.Equal((GuestMarketingStates.Pending, true), (asked.Email.State, asked.Email.CanResend));
+
+        contact.Confirmation = GuestContactConfirmation.Confirmed;
+        contact.ConfirmedAt = world.Clock.GetUtcNow().UtcDateTime;
+        await world.Db.SaveChangesAsync(Ct);
+        Assert.Equal(GuestMarketingStates.Confirmed, (await world.Service.GetAsync(ticket, code, Ct)).Email.State);
+    }
+
     private sealed class World : IDisposable
     {
         public const string Version = "consent-v1";

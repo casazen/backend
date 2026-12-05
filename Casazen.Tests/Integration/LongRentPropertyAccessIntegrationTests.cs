@@ -95,6 +95,7 @@ public class LongRentPropertyAccessIntegrationTests : IClassFixture<CasazenWebAp
     [InlineData("GET", "/api/pricing-adapter/config/{property}")]
     [InlineData("GET", "/api/payments")]
     [InlineData("GET", "/api/guests")]
+    [InlineData("POST", "/api/guests/search")]
     [InlineData("GET", "/api/alloggiati/summary")]
     public async Task ShortStayEndpoints_AsLongTermLandlordOnly_Return403(string method, string route)
     {

@@ -235,6 +235,89 @@ public class MarketingConfirmationProofTests
         }
     }
 
+    /// <summary>
+    /// Abuse rule: anybody holding the printed code of a welcome page can post the form again with the same address, so a request from the form
+    /// never takes the last send: the host (or the person on the guest page) can still ask once more. The ten minutes between two sends hold for
+    /// every trigger.
+    /// </summary>
+    [Fact]
+    public async Task MarketingConfirmation_PublicForm_NeverTakesTheLastSend_Test()
+    {
+        using var world = new Harness();
+        var orgId = Guid.NewGuid();
+        var contact = await world.ConsentAsync(orgId, "ospite@example.com");
+
+        Assert.Equal(MarketingConfirmationSendOutcome.Queued, await world.Service.SendConfirmationAsync(orgId, contact.Id, MarketingConfirmationTrigger.PublicForm, Ct));
+        world.Clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.Equal(MarketingConfirmationSendOutcome.TooSoon, await world.Service.SendConfirmationAsync(orgId, contact.Id, MarketingConfirmationTrigger.PublicForm, Ct));
+        world.Clock.Advance(TimeSpan.FromMinutes(6));
+        Assert.Equal(MarketingConfirmationSendOutcome.Queued, await world.Service.SendConfirmationAsync(orgId, contact.Id, MarketingConfirmationTrigger.PublicForm, Ct));
+        world.Clock.Advance(TimeSpan.FromMinutes(11));
+        Assert.Equal(MarketingConfirmationSendOutcome.LimitReached, await world.Service.SendConfirmationAsync(orgId, contact.Id, MarketingConfirmationTrigger.PublicForm, Ct));
+
+        Assert.Equal(MarketingConfirmationSendOutcome.Queued, await world.Service.SendConfirmationAsync(orgId, contact.Id, MarketingConfirmationTrigger.Host, Ct));
+        world.Clock.Advance(TimeSpan.FromMinutes(11));
+        Assert.Equal(MarketingConfirmationSendOutcome.LimitReached, await world.Service.SendConfirmationAsync(orgId, contact.Id, MarketingConfirmationTrigger.Host, Ct));
+        Assert.Equal(3, world.Queue.Snapshot().Count);
+    }
+
+    /// <summary>
+    /// Transparency rule: the request says «you asked to receive our news», which is false for a person the host put in its list (a line of an
+    /// imported file, a past guest of a direct booking). When the host asks for such a person the message says so instead, in the person's
+    /// language; when the person asked (the welcome page, the guest page) the message is the request, even for an imported address.
+    /// </summary>
+    [Fact]
+    public async Task MarketingConfirmation_HostAskingForAPersonWhoNeverAsked_SendsTheInvitation_Test()
+    {
+        using var world = new Harness();
+        var org = await world.OrgAsync("Villa Test");
+        var imported = await world.ImportedAsync(org.Id, "importato@example.com", GuestContactLegalBasis.SoftOptIn, "it");
+        var importedEn = await world.ImportedAsync(org.Id, "imported.en@example.com", GuestContactLegalBasis.Consent, "en");
+        var askedOnTheForm = await world.ImportedAsync(org.Id, "dal-modulo@example.com", GuestContactLegalBasis.Consent, "it");
+        var consented = await world.ConsentAsync(org.Id, "consenso@example.com");
+
+        Assert.Equal(MarketingConfirmationSendOutcome.Queued, await world.Service.SendConfirmationAsync(org.Id, imported.Id, MarketingConfirmationTrigger.Host, Ct));
+        Assert.Equal(MarketingConfirmationSendOutcome.Queued, await world.Service.SendConfirmationAsync(org.Id, importedEn.Id, MarketingConfirmationTrigger.Import, Ct));
+        Assert.Equal(MarketingConfirmationSendOutcome.Queued, await world.Service.SendConfirmationAsync(org.Id, askedOnTheForm.Id, MarketingConfirmationTrigger.PublicForm, Ct));
+        Assert.Equal(MarketingConfirmationSendOutcome.Queued, await world.Service.SendConfirmationAsync(org.Id, consented.Id, MarketingConfirmationTrigger.Host, Ct));
+
+        var sent = world.Queue.Snapshot();
+        Assert.All(sent, mail => Assert.Equal("marketing-confirmation", mail.Template));
+        var invitation = Assert.Single(sent, mail => mail.To == "importato@example.com").Content;
+        Assert.Equal("Vuoi ricevere le offerte di Villa Test?", invitation.Subject);
+        Assert.Contains("ti ha inserito nella sua lista", invitation.HtmlBody, StringComparison.Ordinal);
+        var invitationEn = Assert.Single(sent, mail => mail.To == "imported.en@example.com").Content;
+        Assert.Equal("Would you like the offers of Villa Test?", invitationEn.Subject);
+        Assert.Contains("added you to its list", invitationEn.HtmlBody, StringComparison.Ordinal);
+        foreach (var request in new[] { "dal-modulo@example.com", "consenso@example.com" })
+        {
+            var content = Assert.Single(sent, mail => mail.To == request).Content;
+            Assert.StartsWith("Conferma l'iscrizione", content.Subject, StringComparison.Ordinal);
+            Assert.DoesNotContain("ti ha inserito nella sua lista", content.HtmlBody, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// Abuse rule: the confirmation of a whole imported list writes to people who never asked, so it asks each address once. A send of the list
+    /// that runs again (a retried job) finds the address already asked and sends nothing; the host can still ask that one person again.
+    /// </summary>
+    [Fact]
+    public async Task MarketingConfirmation_ImportTrigger_AsksEachAddressOnce_Test()
+    {
+        using var world = new Harness();
+        var org = await world.OrgAsync("Villa Test");
+        var imported = await world.ImportedAsync(org.Id, "importato@example.com", GuestContactLegalBasis.SoftOptIn, "it");
+
+        Assert.Equal(MarketingConfirmationSendOutcome.Queued, await world.Service.SendConfirmationAsync(org.Id, imported.Id, MarketingConfirmationTrigger.Import, Ct));
+        world.Clock.Advance(TimeSpan.FromHours(1));
+        Assert.Equal(MarketingConfirmationSendOutcome.LimitReached, await world.Service.SendConfirmationAsync(org.Id, imported.Id, MarketingConfirmationTrigger.Import, Ct));
+        Assert.Single(world.Queue.Snapshot());
+
+        Assert.Equal(MarketingConfirmationSendOutcome.Queued, await world.Service.SendConfirmationAsync(org.Id, imported.Id, MarketingConfirmationTrigger.Host, Ct));
+        var stored = await world.Db.GuestContacts.AsNoTracking().SingleAsync(c => c.Id == imported.Id, Ct);
+        Assert.Equal((2, GuestContactConfirmation.Pending), (stored.ConfirmationSentCount, stored.Confirmation));
+    }
+
     private static MarketingConfirmationLinks NewLinks(TimeProvider clock, string? secret = Secret) =>
         new(Configuration(secret), Options.Create(new CrmOptions()), clock);
 
@@ -290,6 +373,44 @@ public class MarketingConfirmationProofTests
                     IpAddress: "203.0.113.5",
                     Language: language),
                 Ct))!;
+
+        public async Task<OrgEntity> OrgAsync(string displayName)
+        {
+            var org = new OrgEntity
+            {
+                Name = "Org Test",
+                Slug = $"org-{Guid.NewGuid():N}",
+                DisplayName = displayName,
+                ContactEmail = "org@example.com",
+                PlanTier = PlanTier.Starter,
+                IsActive = true,
+            };
+            Db.Orgs.Add(org);
+            await Db.SaveChangesAsync(Ct);
+            return org;
+        }
+
+        public async Task<GuestContact> ImportedAsync(Guid orgId, string address, GuestContactLegalBasis basis, string language)
+        {
+            var contact = new GuestContact
+            {
+                OrgId = orgId,
+                Channel = GuestContactChannel.Email,
+                Value = address,
+                ValueHash = Guid.NewGuid().ToString("N"),
+                Language = language,
+                Origin = GuestContactOrigin.Imported,
+                LegalBasis = basis,
+                ConsentSource = GuestConsentSource.HistoricalImport,
+                BasisVersion = "import-v1",
+                BasisRecordedAt = CrmTestWorld.Day(-1),
+                CreatedAt = CrmTestWorld.Day(-1),
+                UpdatedAt = CrmTestWorld.Day(-1),
+            };
+            Db.GuestContacts.Add(contact);
+            await Db.SaveChangesAsync(Ct);
+            return contact;
+        }
 
         public void Dispose() => Db.Dispose();
     }

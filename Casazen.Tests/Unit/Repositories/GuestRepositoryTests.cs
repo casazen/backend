@@ -99,47 +99,6 @@ public class GuestRepositoryTests
     }
 
     [Fact]
-    public async Task GetByEmailAsync_WithExistingEmail_ReturnsGuest()
-    {
-        await _repository.AddAsync(NewGuest("Alice", "Johnson", "alice.johnson@example.com", OrgA));
-
-        var result = await _repository.GetByEmailAsync(ScopeA, "alice.johnson@example.com");
-
-        Assert.NotNull(result);
-        Assert.Equal("alice.johnson@example.com", result.Email);
-        Assert.Equal("Alice", result.FirstName);
-    }
-
-    [Fact]
-    public async Task GetByEmailAsync_WithNonExistentEmail_ReturnsNull()
-    {
-        var result = await _repository.GetByEmailAsync(ScopeA, "nonexistent@example.com");
-
-        Assert.Null(result);
-    }
-
-    [Fact]
-    public async Task GetByEmailAsync_IsCaseInsensitive()
-    {
-        await _repository.AddAsync(NewGuest("Bob", "Wilson", "Bob.Wilson@Example.COM", OrgA));
-
-        var result = await _repository.GetByEmailAsync(ScopeA, "bob.wilson@example.com");
-
-        Assert.NotNull(result);
-        Assert.Equal("Bob.Wilson@Example.COM", result.Email);
-    }
-
-    [Fact]
-    public async Task GetByEmailAsync_SameEmailOnlyInOtherOrg_ReturnsNull()
-    {
-        await _repository.AddAsync(NewGuest("Mario", "Rossi", "mario@example.com", OrgA));
-
-        var result = await _repository.GetByEmailAsync(ScopeB, "mario@example.com");
-
-        Assert.Null(result);
-    }
-
-    [Fact]
     public async Task GetPageAsync_GuestsOfTwoOrgs_ReturnsOnlyRequestedOrg()
     {
         await AddBooker("Guest1", "Test", "guest1@example.com", OrgA);

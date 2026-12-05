@@ -19,13 +19,12 @@ public enum MarketingConfirmationCheck
 }
 
 /// <summary>
-/// The signed link of the double opt-in e-mail (E07/F04/US01/T01, NF-90, ADR-007 amendment): HMAC-SHA256, with the secret shared by the signed
-/// links (<c>SIGNED_LINK_SECRET</c>, ADR-007-R20), of <c>contactId + "." + expiresAt</c> (the id as 36 lowercase characters, the expiry as
-/// <c>yyyy-MM-ddTHH:mm:ssZ</c> in UTC), hex lowercase, valid <c>Crm:ConfirmationLinkValidityHours</c> hours (72). The pattern of
-/// <see cref="MarketingUnsubscribeLinks"/>, with one difference that matters: the link names <b>the contact</b>, not the address, so it holds no
-/// personal data at all and no org id (the contact knows its org). Built here for the confirmation e-mail (<see cref="Create"/>) and checked
-/// here by <c>POST api/public/marketing/confirm</c> (<see cref="Verify"/>), so the two never drift. The old link of the check-in
-/// (<c>confirm-email</c>, which carries the address) was never sent by any code and keeps its endpoint untouched.
+/// The signed link of the double opt-in e-mail: HMAC-SHA256, with the secret shared by the signed links (<c>SIGNED_LINK_SECRET</c>), of
+/// <c>contactId + "." + expiresAt</c> (the id as 36 lowercase characters, the expiry as <c>yyyy-MM-ddTHH:mm:ssZ</c> in UTC), hex lowercase,
+/// valid <c>Crm:ConfirmationLinkValidityHours</c> hours (72). The pattern of <see cref="MarketingUnsubscribeLinks"/>, with one difference that
+/// matters: the link names <b>the contact</b>, not the address, so it holds no personal data at all and no org id (the contact knows its org).
+/// Built here for the confirmation e-mail (<see cref="Create"/>) and checked here by <c>POST api/public/marketing/confirm</c>
+/// (<see cref="Verify"/>), so the two never drift.
 /// </summary>
 public sealed class MarketingConfirmationLinks(
     IConfiguration configuration,

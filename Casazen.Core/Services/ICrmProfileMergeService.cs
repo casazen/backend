@@ -5,7 +5,7 @@ using Casazen.Core.Entities.Enums;
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// The decisions on the merges the matching proposes (E07/F01/US03/T02, NF-88, CRM-01): a person lists the proposals, dismisses the ones that
+/// The decisions on the merges the matching proposes: a person lists the proposals, dismisses the ones that
 /// are two different people and merges the ones that are one. Nothing merges by itself: <see cref="IGuestMatchingService"/> only writes
 /// <see cref="GuestMergeCandidate"/> rows, and these are the only calls that act on them.
 /// </summary>

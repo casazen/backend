@@ -7,7 +7,7 @@ public enum GuestContactLegalBasis
     ServiceOnly = 1,
 
     /// <summary>
-    /// Marketing to a direct customer for similar services, without consent (art. 130 c. 4 Codice privacy, PO-07): the notice was shown when
+    /// Marketing to a direct customer for similar services, without consent (art. 130 c. 4 Codice privacy): the notice was shown when
     /// the contact was collected and every message carries the unsubscribe.
     /// </summary>
     SoftOptIn = 2,

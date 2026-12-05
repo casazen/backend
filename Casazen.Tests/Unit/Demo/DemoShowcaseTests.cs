@@ -294,6 +294,8 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.FiscalIssuerProfiles.Select(profile => profile.Scenario))
             .Concat(DemoShowcaseCatalog.TouristTaxChannelRules.Select(rule => rule.Scenario))
             .Concat(DemoShowcaseCatalog.WelcomeLinks.Select(link => link.Scenario))
+            .Concat(DemoShowcaseCatalog.ImportedContacts.Select(contact => contact.Scenario))
+            .Concat(DemoShowcaseCatalog.WelcomeLeads.Select(lead => lead.Scenario))
             .Concat(DemoShowcaseCatalog.OnboardingActivations.Select(activation => activation.Scenario))
             .Concat(DemoShowcaseCatalog.OctoratePreparationExamples.Select(preparation => preparation.Scenario))
             .Concat(DemoShowcaseCatalog.LeaseMaintenanceExamples.Select(example => example.Scenario))
@@ -699,6 +701,46 @@ public class DemoShowcaseTests
             Assert.Matches("^[A-Za-z0-9_-]+$", link.Token);
         });
         Assert.Contains(DemoShowcaseCatalog.CrmWelcomeToken, links.Select(link => link.Token));
+    }
+
+    [Fact]
+    public void ImportedContacts_TheDemoListHasAConsentAndAPastGuest_ToConfirm_AtAShowcaseHouse_AllInvented()
+    {
+        var imported = DemoShowcaseCatalog.ImportedContacts;
+
+        Assert.Contains(DemoShowcaseCatalog.Scenario.CrmImportedToConfirm, DemoShowcaseCatalog.Scenarios);
+        Assert.Equal(imported.Count, imported.Select(contact => contact.Key).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(imported.Count, imported.Select(contact => contact.Email).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(
+            [GuestContactLegalBasis.SoftOptIn, GuestContactLegalBasis.Consent],
+            imported.Select(contact => contact.Basis).Distinct().Order());
+        Assert.All(imported, contact =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.CrmImportedToConfirm, contact.Scenario);
+            Assert.Contains(DemoShowcaseCatalog.Properties, property => property.Key == contact.PropertyKey);
+            Assert.EndsWith("@example.com", contact.Email, StringComparison.Ordinal);
+            Assert.Contains("TEST", contact.Name, StringComparison.Ordinal);
+            Assert.True(CrmNormalizer.TryNormalizeEmail(contact.Email, out _));
+        });
+    }
+
+    [Fact]
+    public void WelcomeLeads_TheDemoLead_LeftAnInventedAddressAtAHouseWithAWelcomePage()
+    {
+        var leads = DemoShowcaseCatalog.WelcomeLeads;
+
+        Assert.Contains(DemoShowcaseCatalog.Scenario.CrmWelcomeLead, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(leads);
+        Assert.Equal(leads.Count, leads.Select(lead => lead.Key).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(leads, lead =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.CrmWelcomeLead, lead.Scenario);
+            Assert.Contains(DemoShowcaseCatalog.WelcomeLinks, link => link.PropertyKey == lead.PropertyKey);
+            Assert.EndsWith("@example.com", lead.Email, StringComparison.Ordinal);
+            Assert.Contains("TEST", lead.Name, StringComparison.Ordinal);
+            Assert.True(CrmNormalizer.TryNormalizeEmail(lead.Email, out _));
+            Assert.DoesNotContain(DemoShowcaseCatalog.ImportedContacts, imported => imported.Email == lead.Email);
+        });
     }
 
     [Fact]

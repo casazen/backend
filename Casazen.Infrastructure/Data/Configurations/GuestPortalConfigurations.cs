@@ -47,5 +47,6 @@ internal sealed class GuestCrmProfileConfiguration : IEntityTypeConfiguration<Gu
     public void Configure(EntityTypeBuilder<GuestCrmProfile> entity)
     {
         entity.Property(p => p.MarketingCategoryOverridesJson).HasDefaultValue("{}");
+        entity.Property(p => p.LinkedPropertyIdsJson).HasDefaultValue("[]");
     }
 }

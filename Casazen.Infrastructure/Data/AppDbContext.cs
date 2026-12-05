@@ -321,6 +321,7 @@ public class AppDbContext(
     public DbSet<GuestCrmProfile> GuestCrmProfiles { get; set; } = null!;
 
     public DbSet<GuestContact> GuestContacts { get; set; } = null!;
+    public DbSet<GuestContactSource> GuestContactSources { get; set; } = null!;
     public DbSet<GuestMergeCandidate> GuestMergeCandidates { get; set; } = null!;
     public DbSet<PropertyWelcomeLink> PropertyWelcomeLinks { get; set; } = null!;
 
@@ -544,6 +545,7 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new SuppressionListEntryConfiguration());
 
         modelBuilder.ApplyConfiguration(new GuestContactConfiguration());
+        modelBuilder.ApplyConfiguration(new GuestContactSourceConfiguration());
         modelBuilder.ApplyConfiguration(new GuestMergeCandidateConfiguration());
         modelBuilder.ApplyConfiguration(new PropertyWelcomeLinkConfiguration());
 

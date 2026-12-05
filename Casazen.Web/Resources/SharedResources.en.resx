@@ -3229,9 +3229,6 @@
   <data name="EmailRequired" xml:space="preserve">
     <value>Email is required.</value>
   </data>
-  <data name="EmailMissing" xml:space="preserve">
-    <value>Email is required.</value>
-  </data>
   <data name="EmailHashMissing" xml:space="preserve">
     <value>The email_hash parameter is required</value>
   </data>
@@ -3264,9 +3261,6 @@
   </data>
   <data name="ConsentRequired" xml:space="preserve">
     <value>Consent is required.</value>
-  </data>
-  <data name="ConsentRecordNotFound" xml:space="preserve">
-    <value>Consent record not found</value>
   </data>
   <data name="InvalidPaymentOption" xml:space="preserve">
     <value>Invalid payment option.</value>

@@ -20,7 +20,7 @@ namespace Casazen.Infrastructure.Services;
 /// depend on the index can skip it. The application starts in that state while <c>Features:CrmMarketing</c> is off. Nothing here writes the
 /// key or a hash to a log.</para>
 /// <para><b>The key must not change</b> while contacts or suppression entries exist: every hash made with the old key would stop matching
-/// (the same person would become a new contact and an opt-out would stop being honored). Runbook <c>docs/runbooks/crm-marketing.md</c>.</para>
+/// (the same person would become a new contact and an opt-out would stop being honored).</para>
 /// </remarks>
 public sealed class CrmContactIndex : ICrmContactIndex
 {

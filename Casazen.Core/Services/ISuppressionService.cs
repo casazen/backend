@@ -1,9 +1,9 @@
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// Service for managing marketing email suppression list (NF-05, ADR-007-R18, R22; NF-95 CRM-08).
-/// The list stores an index of the address, never the address: since E07/F06/US01/T02 the index of a new entry is the keyed HMAC-SHA256 of
-/// <see cref="ICrmContactIndex"/> (<c>Crm:ContactIndexKey</c>); the entries made before it hold the plain SHA-256 of the address and are
+/// Service for managing marketing email suppression list.
+/// The list stores an index of the address, never the address: the index of a new entry is the keyed HMAC-SHA256 of
+/// <see cref="ICrmContactIndex"/> (<c>Crm:ContactIndexKey</c>); the entries made before the keyed index hold the plain SHA-256 of the address and are
 /// still honored. An entry is never removed by this service and no consent clears it: re-subscription is not specified.
 /// </summary>
 public interface ISuppressionService
@@ -43,8 +43,8 @@ public interface ISuppressionService
 
     /// <summary>
     /// The same as <see cref="AddToSuppressionListAsync"/> for a caller that already has the hash: the signed unsubscribe link carries
-    /// it and never the address. The hash is stored as given (keyed for the links issued since E07/F06/US01/T02, the plain SHA-256 for the
-    /// ones issued before, which stay valid 30 days) and the contacts with the same hash are flagged, which only a keyed hash can match.
+    /// it and never the address. The hash is stored as given (keyed for the recent links, the plain SHA-256 for the
+    /// ones issued before the keyed index, which stay valid 30 days) and the contacts with the same hash are flagged, which only a keyed hash can match.
     /// Idempotent. Needs no key: nothing is computed.
     /// </summary>
     /// <param name="orgId">Organization ID (the suppression list the hash goes in)</param>
