@@ -336,6 +336,48 @@ public class ListingPublishProofTests
         Assert.NotNull(rows["airbnb_xml"].ExternalChangeAt);
     }
 
+    [Fact]
+    public async Task RunAsync_AnAutomaticRepublishThatFullySucceeds_MarksTheManagedContentSynced()
+    {
+        var propertyId = await SeedPropertyAsync(OrgA, photoCount: 4);
+        await SeedRowsAsync(propertyId, "homeaway");
+        SetUpClient("proc-auto");
+        await using var db = NewDb();
+
+        await Service(db).RunAsync(propertyId, ["homeaway"], false, ContentPushService.AutoSyncUserId, null, CancellationToken.None);
+
+        await using var check = NewDb();
+        var mapping = await check.OctorateListingMappings.AsNoTracking().SingleAsync();
+        Assert.NotNull(mapping.ContentSyncedHash);
+        Assert.Equal(Now.UtcDateTime, mapping.ContentSyncedAt);
+    }
+
+    [Fact]
+    public async Task RunAsync_AnAutomaticRepublishWithAChannelLeftToFix_DoesNotMarkTheManagedContentSynced()
+    {
+        var propertyId = await SeedPropertyAsync(OrgA, cin: null, photoCount: 4);
+        await SeedRowsAsync(propertyId, "booking_xml", "homeaway");
+        _client
+            .Setup(c => c.GetConnectionsAsync(Accommodation, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new OctorateChannelConnection("11", "142", "Booking", "h-1", "CONNECTED"), new OctorateChannelConnection("12", "235", "Vrbo", "h-2", "CONNECTED")]);
+        _client
+            .Setup(c => c.UploadPhotoAsync(Accommodation, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new OctoratePhotoQueueEntry("q-1", OctoratePhotoQueueState.Waiting, null, null));
+        _client
+            .Setup(c => c.PushChannelAsync(Accommodation, Product, It.Is<OctorateChannelTarget>(t => t.PortalCode == "homeaway"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new OctorateChannelPush("proc-auto"));
+        _client.Setup(c => c.GetPropertyAsync(Accommodation, It.IsAny<CancellationToken>())).ReturnsAsync(new OctorateProperty { Id = Accommodation, Name = "Casa del Lago" });
+        _client.Setup(c => c.GetContentRoomsAsync(Accommodation, Product, It.IsAny<CancellationToken>())).ReturnsAsync(new List<OctorateContentRoom>());
+        await using var db = NewDb();
+
+        await Service(db).RunAsync(propertyId, ["booking_xml", "homeaway"], false, ContentPushService.AutoSyncUserId, null, CancellationToken.None);
+
+        await using var check = NewDb();
+        var mapping = await check.OctorateListingMappings.AsNoTracking().SingleAsync();
+        Assert.Null(mapping.ContentSyncedHash);
+        Assert.Null(mapping.ContentSyncedAt);
+    }
+
     [Theory]
     [InlineData(ChannelPublishStatus.Accepted)]
     [InlineData(ChannelPublishStatus.Published)]
