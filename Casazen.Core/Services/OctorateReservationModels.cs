@@ -52,6 +52,11 @@ public sealed record OctorateReservationCreate
     /// made up. No e-mail and no phone are ever sent.
     /// </summary>
     public Gender? BookerGender { get; init; }
+
+    // Only the test scenarios set these, to stand for a reservation a portal sent; CasaZen's own bookings always go on the direct channel.
+    public int? ChannelId { get; init; }
+
+    public string? ChannelReference { get; init; }
 }
 
 /// <summary>
