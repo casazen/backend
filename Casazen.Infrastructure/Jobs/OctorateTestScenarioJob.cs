@@ -29,6 +29,7 @@ public enum OctorateTestAction
     HostBlock = 9,
     HostUnblock = 10,
     HostDayRules = 11,
+    PhotoRemove = 12,
 }
 
 public sealed record OctorateTestScenario
@@ -153,6 +154,10 @@ public class OctorateTestScenarioJob(
                 break;
             case OctorateTestAction.HostDayRules:
                 await SetDayRulesAsync(scenario, ct);
+                break;
+            case OctorateTestAction.PhotoRemove:
+                var gallery = await photos.DeleteAsync(scenario.PropertyId, Required(scenario.Text, nameof(scenario.Text)), ct);
+                logger.LogInformation("Octorate test scenario {Action}: property {PropertyId} has {Count} photos", scenario.Action, scenario.PropertyId, gallery.Count);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(scenario), scenario.Action, "Unknown test action.");
