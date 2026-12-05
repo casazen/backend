@@ -356,6 +356,9 @@ public sealed class ContentPushService(
         if (hashes.Count > 0)
             await AlignOtherBaselinesAsync(property.Id, accepted.Select(a => a.Row.Id).ToList(), hashes, ct);
 
+        if (userId == AutoSyncUserId && accepted.Count == rows.Count)
+            await MarkAutoSyncContentSentAsync(property, ct);
+
         var dedupKey = $"listing-published:{property.Id:N}";
         if (firstPublication && !await db.OutboxEvents.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AnyAsync(e => e.OrgId == orgId && e.DedupKey == dedupKey, ct))
         {
@@ -378,6 +381,25 @@ public sealed class ContentPushService(
 
         if (readFailure is not null)
             ExceptionDispatchInfo.Capture(readFailure).Throw();
+    }
+
+    private async Task MarkAutoSyncContentSentAsync(Property property, CancellationToken ct)
+    {
+        var mapping = await db.OctorateListingMappings
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .FirstOrDefaultAsync(
+                m => m.OrgId == property.OrgId
+                     && m.PropertyId == property.Id
+                     && m.Status == OctorateMappingStatus.Confirmed
+                     && m.OctorateProductId != null,
+                ct);
+        if (mapping is null)
+            return;
+
+        var now = Now();
+        mapping.ContentSyncedHash = await OctorateListingContentFingerprint.ForAsync(db, options.Value, publicPhotos, property, ct);
+        mapping.ContentSyncedAt = now;
+        mapping.UpdatedAt = now;
     }
 
     /// <summary>
