@@ -7,6 +7,7 @@ using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Octorate;
+using Casazen.Infrastructure.Services;
 using Hangfire;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -250,11 +251,18 @@ public class OctorateTestScenarioJob(
             throw new ArgumentException("The photo of a scenario is one the property already shows.", nameof(scenario));
 
         var bytes = await httpClients.CreateClient().GetByteArrayAsync(address, ct);
+        var (fileName, contentType) = ImageSignature.Detect(bytes.AsSpan(0, Math.Min(bytes.Length, ImageSignature.HeaderLength))) switch
+        {
+            "image/jpeg" => ("scenario.jpg", "image/jpeg"),
+            "image/png" => ("scenario.png", "image/png"),
+            "image/webp" => ("scenario.webp", "image/webp"),
+            _ => throw new ArgumentException("The photo of a scenario is a JPEG, PNG or WebP image.", nameof(scenario)),
+        };
         using var content = new MemoryStream(bytes);
-        var file = new FormFile(content, 0, bytes.Length, "file", "scenario.jpg")
+        var file = new FormFile(content, 0, bytes.Length, "file", fileName)
         {
             Headers = new HeaderDictionary(),
-            ContentType = "image/jpeg",
+            ContentType = contentType,
         };
         var gallery = await photos.AddAsync(scenario.PropertyId, [file], ct);
         logger.LogInformation(
