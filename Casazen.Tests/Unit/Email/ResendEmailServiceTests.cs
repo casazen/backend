@@ -161,6 +161,87 @@ public class ResendEmailServiceTests
     }
 
     [Fact]
+    public async Task SendCampaignEmailAsync_WithAMarketingAccount_UsesItsKeyAndAddress_WhileOtherMailStaysOnTheTransactionalOne()
+    {
+        var handler = new CapturingHandler();
+        await using var provider = EmailProvider(handler, new Dictionary<string, string?>
+        {
+            ["Email:MarketingApiKey"] = "re_marketing_key",
+            ["Email:MarketingFromAddress"] = "news@mail.casazen.app",
+        });
+        await using var scope = provider.CreateAsyncScope();
+        var email = scope.ServiceProvider.GetRequiredService<IEmailService>();
+        var deliveryId = Guid.NewGuid();
+
+        var campaign = await email.SendCampaignEmailAsync(
+            "guest@example.com", "Offerta", "<p>Ciao</p>", new Dictionary<string, string>(), "Casa Rossi", deliveryId);
+        var stay = await email.SendEmailAsync("guest@example.com", "Check-in", "<p>Ciao</p>");
+
+        Assert.True(campaign.Success, campaign.ErrorDetail);
+        Assert.True(stay.Success, stay.ErrorDetail);
+        Assert.Equal(2, handler.Requests.Count);
+        var (campaignRequest, stayRequest) = (handler.Requests[0], handler.Requests[1]);
+        Assert.Equal("Bearer re_marketing_key", campaignRequest.Authorization);
+        using var campaignBody = JsonDocument.Parse(campaignRequest.Body);
+        Assert.Contains("news@mail.casazen.app", campaignBody.RootElement.GetProperty("from").GetString());
+        Assert.Contains("Casa Rossi", campaignBody.RootElement.GetProperty("from").GetString());
+        Assert.Contains(deliveryId.ToString("N"), campaignRequest.Body);
+        Assert.Equal("Bearer re_test_key", stayRequest.Authorization);
+        using var stayBody = JsonDocument.Parse(stayRequest.Body);
+        Assert.Contains("noreply@casazen.app", stayBody.RootElement.GetProperty("from").GetString());
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("re_marketing_key", null)]
+    [InlineData(null, "news@mail.casazen.app")]
+    [InlineData("marketing_key_without_prefix", "news@mail.casazen.app")]
+    [InlineData("re_YOUR_RESEND_MARKETING_ACCOUNT_API_KEY", "news@YOUR_MARKETING_SENDING_SUBDOMAIN")]
+    [InlineData("re_YOUR_RESEND_MARKETING_ACCOUNT_API_KEY", "news@mail.casazen.app")]
+    [InlineData("re_marketing_key", "news@YOUR_MARKETING_SENDING_SUBDOMAIN")]
+    public async Task SendCampaignEmailAsync_WithoutACompleteMarketingAccount_FallsBackToTheTransactionalOne(string? key, string? address)
+    {
+        var handler = new CapturingHandler();
+        await using var provider = EmailProvider(handler, new Dictionary<string, string?>
+        {
+            ["Email:MarketingApiKey"] = key,
+            ["Email:MarketingFromAddress"] = address,
+        });
+        await using var scope = provider.CreateAsyncScope();
+
+        var result = await scope.ServiceProvider.GetRequiredService<IEmailService>().SendCampaignEmailAsync(
+            "guest@example.com", "Offerta", "<p>Ciao</p>", new Dictionary<string, string>(), "Casa Rossi", Guid.NewGuid());
+
+        Assert.True(result.Success, result.ErrorDetail);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("Bearer re_test_key", request.Authorization);
+        using var body = JsonDocument.Parse(request.Body);
+        Assert.Contains("noreply@casazen.app", body.RootElement.GetProperty("from").GetString());
+    }
+
+    private static ServiceProvider EmailProvider(CapturingHandler handler, Dictionary<string, string?> extra)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["Email:ApiKey"] = "re_test_key",
+            ["Email:FromAddress"] = "noreply@casazen.app",
+            ["Email:FromName"] = "CasaZen",
+            ["App:PublicSiteBaseUrl"] = "https://app.example.org",
+        };
+        foreach (var (name, value) in extra)
+            settings[name] = value;
+        var services = new ServiceCollection();
+        services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        services.AddSingleton(Mock.Of<IBackgroundJobClient>());
+        services.AddCasazenEmail(
+            new ConfigurationBuilder().AddInMemoryCollection(settings).Build(),
+            Mock.Of<IHostEnvironment>(e => e.EnvironmentName == Environments.Production));
+        services.ConfigureHttpClientDefaults(builder => builder.ConfigurePrimaryHttpMessageHandler(() => handler));
+        return services.BuildServiceProvider();
+    }
+
+    [Fact]
     public async Task SendEmailAsync_NotConfigured_SkipsWithoutCallingProvider()
     {
         var resend = new Mock<IResend>(MockBehavior.Strict);

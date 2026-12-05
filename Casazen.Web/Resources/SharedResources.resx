@@ -5629,6 +5629,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="MarketingContactSuppressed" xml:space="preserve">
     <value>Questo indirizzo risulta cancellato dalle comunicazioni promozionali: la conferma non può riattivarlo.</value>
   </data>
+  <data name="MarketingContactUndeliverable" xml:space="preserve">
+    <value>Non mandiamo più e-mail a questo indirizzo perché non sono state recapitate o sono state segnalate come indesiderate: la conferma non può riattivarlo.</value>
+  </data>
   <data name="MarketingConfirmationUnavailable" xml:space="preserve">
     <value>Non è stato possibile mettere in coda il messaggio di conferma: riprova tra qualche minuto.</value>
   </data>
@@ -5642,7 +5645,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Il messaggio di conferma è già stato inviato a questo contatto il numero massimo di volte.</value>
   </data>
   <data name="CrmContactSuppressed" xml:space="preserve">
-    <value>Il contatto ha chiesto di non ricevere comunicazioni promozionali: non gli si può inviare la conferma.</value>
+    <value>Il contatto non può ricevere comunicazioni promozionali: non gli si può inviare la conferma.</value>
   </data>
   <data name="DirectBookingWhatsAppRequiresPhone" xml:space="preserve">
     <value>Per ricevere messaggi su WhatsApp serve un numero di telefono valido: indicalo e riprova.</value>

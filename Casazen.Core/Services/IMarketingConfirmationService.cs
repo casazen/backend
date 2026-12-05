@@ -74,4 +74,6 @@ public enum MarketingConfirmationOutcome
     ContactNotFound = 7,
 
     ContactSuppressed = 8,
+
+    ContactUndeliverable = 9,
 }

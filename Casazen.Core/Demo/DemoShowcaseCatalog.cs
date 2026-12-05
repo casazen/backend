@@ -1396,6 +1396,20 @@ public static class DemoShowcaseCatalog
                     BookingSource.Direct,
                     PaymentOption: PaymentOption.OnSite,
                     SoftOptInNotice: true),
+                // Scenario.CrmProfiles: a direct customer whose address no longer receives mail. The reset puts it on the suppression list as a
+                // permanent bounce, the way the provider's event would, so the card shows «E-mail non consegnate» and not an opt-out.
+                new(
+                    "crm-email-non-consegnata",
+                    "Davide",
+                    "Marino",
+                    "davide.marino.demo@example.com",
+                    -40,
+                    3,
+                    BookingStatus.CheckedOut,
+                    Scenario.CrmProfiles,
+                    BookingSource.Direct,
+                    SoftOptInNotice: true,
+                    UndeliverableEmail: true),
             ]),
         new(
             Key: "villa-lugano",
@@ -2209,7 +2223,8 @@ public sealed record DemoBookingTemplate(
     DemoInvoiceData? InvoiceData = null,
     DemoComplianceTemplate? Compliance = null,
     IReadOnlyList<DemoPaymentTemplate>? Payments = null,
-    DemoAttributionTemplate? Attribution = null);
+    DemoAttributionTemplate? Attribution = null,
+    bool UndeliverableEmail = false);
 
 /// <summary>
 /// Where the guest of a demo stay came from (E27/F01/US01/T01, NF-123): the attribution the checkout or the import would have recorded on the booking, invented like

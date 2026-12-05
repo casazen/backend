@@ -8,6 +8,7 @@ using Casazen.Web.Authorization;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Web.Controllers;
@@ -165,10 +166,11 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
 
 [ApiController]
 [Route("api/marketing/visit")]
-public sealed class MarketingVisitController(AppDbContext db) : ControllerBase
+public sealed class MarketingVisitController(AppDbContext db, MarketingVisitCountLimiter counter) : ControllerBase
 {
     [HttpGet("{id:guid}")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicMarketingVisit)]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Visit(Guid id, CancellationToken ct)
     {
@@ -177,7 +179,9 @@ public sealed class MarketingVisitController(AppDbContext db) : ControllerBase
                 (c.Status == CampaignStatus.Scheduled || c.Status == CampaignStatus.Sent || c.Status == CampaignStatus.Approved))));
         var asset = await query.AsNoTracking().SingleOrDefaultAsync(ct);
         if (asset == null || !MarketingStudio.IsPublicUrl(asset.Destination)) return NotFound();
-        await query.ExecuteUpdateAsync(setters => setters.SetProperty(a => a.Clicks, a => a.Clicks + 1), ct);
+        // A preview, a scanner or a repeat from the same client still gets the link: only the counter skips it.
+        if (!AutomatedVisit.IsAutomated(Request) && counter.Counts(asset.Id, ClientIp.GetRateLimitKey(HttpContext)))
+            await query.ExecuteUpdateAsync(setters => setters.SetProperty(a => a.Clicks, a => a.Clicks + 1), ct);
         return Redirect(MarketingStudio.TaggedDestination(asset));
     }
 }

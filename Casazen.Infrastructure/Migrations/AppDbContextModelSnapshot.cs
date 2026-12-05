@@ -1795,9 +1795,6 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<Guid>("CampaignId")
                         .HasColumnType("uuid");
 
-                    b.Property<bool>("Clicked")
-                        .HasColumnType("boolean");
-
                     b.Property<Guid>("ContactId")
                         .HasColumnType("uuid");
 
@@ -1806,9 +1803,6 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<int>("Month")
                         .HasColumnType("integer");
-
-                    b.Property<bool>("Opened")
-                        .HasColumnType("boolean");
 
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");

@@ -1,3 +1,5 @@
+using Casazen.Core.Utilities;
+
 namespace Casazen.Web.Configuration;
 
 /// <summary>
@@ -13,24 +15,7 @@ public static class RequiredConfiguration
     public static bool IsEnforced(IHostEnvironment environment) =>
         !environment.IsDevelopment() && !environment.IsEnvironment("Testing");
 
-    /// <summary>
-    /// True when a value is empty or still one of the placeholders committed in <c>appsettings.json</c>, the
-    /// <c>secrets/*.example.json</c> files or the docs (<c>YOUR_…</c>, <c>your-domain…</c>, <c>dev-xxxxxxxx…</c>,
-    /// <c>sk_live_...</c>, <c>[whsec_…]</c>).
-    /// </summary>
-    public static bool IsMissing(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return true;
-
-        var trimmed = value.Trim();
-        return trimmed.Contains("YOUR_", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Contains("your-", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Contains("xxxxxxxx", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Contains("...", StringComparison.Ordinal)
-            || trimmed.Contains('…')
-            || trimmed.StartsWith('[');
-    }
+    public static bool IsMissing(string? value) => ConfigurationPlaceholder.IsMissing(value);
 
     public static void EnsureDatabaseConnection(string? connectionString, IHostEnvironment environment)
     {

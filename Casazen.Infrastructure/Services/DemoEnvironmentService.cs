@@ -4,11 +4,13 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
+using Casazen.Core.Multitenancy;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Scheduling;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
+using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Octorate;
@@ -1286,7 +1288,7 @@ public class DemoEnvironmentService(
     /// one of them (a real one the sync linked to a showcase profile) is let go of the profile first. A profile of a real guest has no marker and
     /// is never touched. Runs before the showcase guests and properties go: it finds its rows by the markers they drop.
     /// </summary>
-    private async Task RemoveShowcaseCrmAsync(Guid orgId, CancellationToken cancellationToken)
+    internal async Task RemoveShowcaseCrmAsync(Guid orgId, CancellationToken cancellationToken)
     {
         var profileIds = await Markers()
             .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase && m.EntityType == TestDataEntities.CrmProfile)
@@ -1302,6 +1304,17 @@ public class DemoEnvironmentService(
                 .ExecuteDeleteAsync(cancellationToken);
         }
 
+        var suppressionIds = await Markers()
+            .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase && m.EntityType == TestDataEntities.SuppressionListEntry)
+            .Select(m => m.EntityId)
+            .ToListAsync(cancellationToken);
+        if (suppressionIds.Count > 0)
+        {
+            await db.SuppressionListEntries.IgnoreQueryFilters([Tenant])
+                .Where(e => e.OrgId == orgId && suppressionIds.Contains(e.Id))
+                .ExecuteDeleteAsync(cancellationToken);
+        }
+
         await Markers()
             .Where(m => m.OrgId == orgId
                 && m.Origin == TestDataOrigins.Showcase
@@ -1309,7 +1322,8 @@ public class DemoEnvironmentService(
                     || m.EntityType == TestDataEntities.CrmContact
                     || m.EntityType == TestDataEntities.CrmMergeCandidate
                     || m.EntityType == TestDataEntities.GuestConsent
-                    || m.EntityType == TestDataEntities.MarketingConsent))
+                    || m.EntityType == TestDataEntities.MarketingConsent
+                    || m.EntityType == TestDataEntities.SuppressionListEntry))
             .ExecuteDeleteAsync(cancellationToken);
     }
 
@@ -1649,6 +1663,8 @@ public class DemoEnvironmentService(
             }
         }
 
+        await SeedUndeliverableAddressesAsync(orgId, cancellationToken);
+
         var made = (await db.GuestCrmProfiles.IgnoreQueryFilters([Tenant])
                 .AsNoTracking()
                 .Where(p => p.OrgId == orgId)
@@ -1674,6 +1690,29 @@ public class DemoEnvironmentService(
         await MarkManyAsync(orgId, TestDataEntities.CrmProfile, made, key, cancellationToken);
         await MarkManyAsync(orgId, TestDataEntities.CrmContact, contactIds, key, cancellationToken);
         await MarkManyAsync(orgId, TestDataEntities.CrmMergeCandidate, proposalIds, key, cancellationToken);
+    }
+
+    // Through the suppression service, as the provider's bounce event would: the entry and the flag of the contact with its source.
+    internal async Task SeedUndeliverableAddressesAsync(Guid orgId, CancellationToken cancellationToken)
+    {
+        var bounced = DemoShowcaseCatalog.Properties.SelectMany(p => p.Bookings).Where(b => b.UndeliverableEmail);
+        foreach (var template in bounced)
+        {
+            var hash = contactIndex.Hash(ShowcaseBookingRules.NormalizeEmail(template.Email));
+            var entries = db.SuppressionListEntries.IgnoreQueryFilters([Tenant]).Where(e => e.OrgId == orgId && e.EmailHash == hash);
+            if (await entries.AnyAsync(cancellationToken))
+                continue;
+
+            await using (var scope = scopeFactory.CreateAsyncScope())
+            {
+                scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(orgId);
+                await scope.ServiceProvider.GetRequiredService<ISuppressionService>()
+                    .AddByHashAsync(orgId, hash, CrmContactRules.SuppressionSourceBounce, cancellationToken);
+            }
+
+            var entryId = await entries.Select(e => e.Id).SingleAsync(cancellationToken);
+            await MarkAsync(orgId, TestDataEntities.SuppressionListEntry, entryId, TestDataOrigins.Showcase, template.Key, cancellationToken);
+        }
     }
 
     private async Task MarkManyAsync(

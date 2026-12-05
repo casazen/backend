@@ -13,7 +13,8 @@ namespace Casazen.Core.Services;
 /// (<see cref="GuestMarketingStates"/>); a soft opt-in is told apart from a consent, and a booking address the guest never consented with is
 /// <c>none</c> or <c>service_only</c>.</item>
 /// <item><b>An opt-out is final.</b> Turning a channel off suppresses its contacts (the address goes on the suppression list); turning it on again
-/// stores the new consent and changes nothing of the suppression (the state stays <c>withdrawn</c>).</item>
+/// stores the new consent and changes nothing of the suppression (the state stays <c>withdrawn</c>, or <c>undeliverable</c> when the address was
+/// suppressed because mail to it was not delivered).</item>
 /// <item><b>Masked.</b> The answer holds a masked address and a masked number, never the clear value.</item>
 /// <item>The logs carry ids, never an address or a number.</item>
 /// </list>
@@ -62,6 +63,9 @@ public static class GuestMarketingStates
     public const string ServiceOnly = "service_only";
 
     public const string Withdrawn = "withdrawn";
+
+    // A bounce, a spam report or the provider's own list stops the offers too, but the guest must not be told they chose it.
+    public const string Undeliverable = "undeliverable";
 }
 
 public static class GuestMarketingErrorCodes

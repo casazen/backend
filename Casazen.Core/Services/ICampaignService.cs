@@ -83,7 +83,8 @@ public interface ICampaignService
     /// <summary>
     /// Sends a campaign immediately (AC-NF24-7, AC-NF24-8, AC-NF24-9).
     /// Re-evaluates segment, filters by consent/suppression, sends via IEmailService.
-    /// Includes UTM params and one-click unsubscribe link. No tracking pixel.
+    /// Includes UTM params and one-click unsubscribe link. No tracking pixel: open and click tracking stay off on the sending domain, and link
+    /// visits are counted only in total by <c>/api/marketing/visit</c>, with no recipient identifier.
     /// While <c>Features:CrmMarketing</c> is off (E07/F06/US01/T01) it sends nothing: it logs a warning, returns without failing (the Hangfire
     /// job is not retried) and puts a scheduled campaign back to <c>Approved</c>, so the host can schedule it again once the module is on.
     /// </summary>

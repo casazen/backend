@@ -987,7 +987,7 @@ public class DemoShowcaseTests
     }
 
     [Fact]
-    public void CrmProfiles_TheDemoHasAReturningGuestAnOtaGuestADirectCustomerACheckInConsentAndTwoGuestsSharingAPhone_AllInvented()
+    public void CrmProfiles_TheDemoHasAReturningGuestAnOtaGuestADirectCustomerACheckInConsentAnUndeliverableAddressAndTwoGuestsSharingAPhone_AllInvented()
     {
         var stays = DemoShowcaseCatalog.Properties
             .SelectMany(p => p.Bookings.Where(b => b.Scenario == DemoShowcaseCatalog.Scenario.CrmProfiles).Select(b => (House: p.Key, Booking: b)))
@@ -1011,6 +1011,14 @@ public class DemoShowcaseTests
             stays,
             s => s.Booking.Source == BookingSource.Direct && s.Booking.SoftOptInNotice && CrmContactRules.IsPurchase(s.Booking.Status));
         Assert.Contains(stays, s => s.Booking.CheckInMarketingConsent);
+
+        var bounced = Assert.Single(stays, s => s.Booking.UndeliverableEmail);
+        Assert.True(bounced.Booking.SoftOptInNotice && CrmContactRules.IsPurchase(bounced.Booking.Status),
+            "The undeliverable address must be one the guest could otherwise be written to, so the card shows the bounce and not a missing basis.");
+        Assert.Single(stays, s => s.Booking.Email == bounced.Booking.Email);
+        Assert.DoesNotContain(
+            DemoShowcaseCatalog.Properties.SelectMany(p => p.Bookings),
+            b => b.UndeliverableEmail && b.Scenario != DemoShowcaseCatalog.Scenario.CrmProfiles);
 
         var sharing = stays.Where(s => s.Booking.Phone == DemoShowcaseCatalog.CrmSharedPhone).ToList();
         Assert.Equal(2, sharing.Count);

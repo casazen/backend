@@ -1,6 +1,9 @@
+using Casazen.Core.Features;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Storage;
+using Casazen.Tests.Unit.Services;
 using Casazen.Web.Configuration;
+using Casazen.Web.Controllers;
 using Casazen.Web.HealthChecks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -193,6 +196,74 @@ public class ConfigurationHealthChecksTests
     }
 
     [Fact]
+    public async Task EmailCheck_CrmMarketingOff_IgnoresTheMarketingSettings()
+    {
+        var result = await CheckEmailAsync(ConfiguredEmail(), "https://app.example.org");
+
+        Assert.Equal(HealthStatus.Healthy, result.Status);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("whsec-hyphen-instead-of-underscore")]
+    [InlineData("not-a-resend-secret")]
+    [InlineData("whsec_YOUR_RESEND_MARKETING_WEBHOOK_SECRET")]
+    public async Task EmailCheck_CrmMarketingOn_WithoutAResendSigningSecret_IsDegraded_AndNamesOnlyTheVariable(string? secret)
+    {
+        var result = await CheckEmailAsync(ConfiguredEmailWithMarketingAccount(), "https://app.example.org", crmMarketing: true, secret);
+
+        Assert.Equal(HealthStatus.Degraded, result.Status);
+        Assert.Contains("Email__MarketingWebhookSecret", result.Description);
+        Assert.DoesNotContain("Emails are not sent", result.Description);
+        if (secret is not null)
+            Assert.DoesNotContain(secret, result.Description);
+    }
+
+    [Fact]
+    public async Task EmailCheck_CrmMarketingOn_WithoutASeparateMarketingAccount_IsDegraded()
+    {
+        var result = await CheckEmailAsync(ConfiguredEmail(), "https://app.example.org", crmMarketing: true, "whsec_plJ3nmyCDGBKInavdOK15jsl");
+
+        Assert.Equal(HealthStatus.Degraded, result.Status);
+        Assert.Contains("Email__MarketingApiKey", result.Description);
+        Assert.Contains("Email__MarketingFromAddress", result.Description);
+        Assert.DoesNotContain("Email__MarketingWebhookSecret", result.Description);
+        Assert.DoesNotContain("plJ3nmyCDGBKInavdOK15jsl", result.Description);
+    }
+
+    [Fact]
+    public async Task EmailCheck_CrmMarketingOn_MarketingAccountStillTheExamplePlaceholders_IsDegraded()
+    {
+        var email = ConfiguredEmail();
+        email.MarketingApiKey = "re_YOUR_RESEND_MARKETING_ACCOUNT_API_KEY";
+        email.MarketingFromAddress = "news@YOUR_MARKETING_SENDING_SUBDOMAIN";
+
+        var result = await CheckEmailAsync(email, "https://app.example.org", crmMarketing: true, "whsec_plJ3nmyCDGBKInavdOK15jsl");
+
+        Assert.Equal(HealthStatus.Degraded, result.Status);
+        Assert.Contains("Email__MarketingApiKey", result.Description);
+        Assert.DoesNotContain("YOUR_", result.Description);
+    }
+
+    [Fact]
+    public async Task EmailCheck_CrmMarketingOn_BareBase64WebhookSecret_IsAcceptedLikeTheWebhook()
+    {
+        var result = await CheckEmailAsync(
+            ConfiguredEmailWithMarketingAccount(), "https://app.example.org", crmMarketing: true, "plJ3nmyCDGBKInavdOK15jsl");
+
+        Assert.Equal(HealthStatus.Healthy, result.Status);
+    }
+
+    [Fact]
+    public async Task EmailCheck_CrmMarketingOn_FullyConfigured_ReturnsHealthy()
+    {
+        var result = await CheckEmailAsync(
+            ConfiguredEmailWithMarketingAccount(), "https://app.example.org", crmMarketing: true, "whsec_plJ3nmyCDGBKInavdOK15jsl");
+
+        Assert.Equal(HealthStatus.Healthy, result.Status);
+    }
+
+    [Fact]
     public async Task StorageCheck_S3_ReturnsHealthy()
     {
         var check = new StorageConfigurationHealthCheck(Options.Create(new StorageOptions { Provider = StorageOptions.S3Provider }));
@@ -227,10 +298,26 @@ public class ConfigurationHealthChecksTests
             .CheckHealthAsync(new HealthCheckContext());
     }
 
-    private static Task<HealthCheckResult> CheckEmailAsync(EmailOptions email, string? publicSiteBaseUrl)
+    private static Task<HealthCheckResult> CheckEmailAsync(
+        EmailOptions email,
+        string? publicSiteBaseUrl,
+        bool crmMarketing = false,
+        string? marketingWebhookSecret = null)
     {
         var links = new PublicSiteLinks(Options.Create(new PublicSiteOptions { PublicSiteBaseUrl = publicSiteBaseUrl }));
-        return new EmailConfigurationHealthCheck(Options.Create(email), links).CheckHealthAsync(new HealthCheckContext());
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [MarketingDeliveryWebhookController.SecretKey] = marketingWebhookSecret })
+            .Build();
+        var flags = crmMarketing ? new TestFeatureFlags(FeatureFlags.CrmMarketing) : new TestFeatureFlags();
+        return new EmailConfigurationHealthCheck(Options.Create(email), links, configuration, flags).CheckHealthAsync(new HealthCheckContext());
+    }
+
+    private static EmailOptions ConfiguredEmailWithMarketingAccount()
+    {
+        var email = ConfiguredEmail();
+        email.MarketingApiKey = "re_marketing_key";
+        email.MarketingFromAddress = "news@mail.casazen.app";
+        return email;
     }
 
     private static EmailOptions ConfiguredEmail() => new()
