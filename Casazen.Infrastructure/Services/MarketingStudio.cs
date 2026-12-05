@@ -441,11 +441,15 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
         }
     }
 
+    private const string RevisionNumberIndex = "IX_MarketingAssetRevisions_AssetId_Number";
+
     // Two saves of one content at the same time: the serializable transaction lets one through and the other fails on a query, the save or the
-    // commit (40001, 40P01), and only the save wraps that failure in a DbUpdateException. A unique key or a value that does not fit is a
-    // different error and must reach the caller as itself.
+    // commit (40001, 40P01), and only the save wraps that failure in a DbUpdateException. The second save can also meet the first one's
+    // revision number before PostgreSQL sees the conflict: the revisions are written before the content row and neither transaction read that
+    // key, so it fails as a unique violation of that index. Any other unique key or a value that does not fit must reach the caller as itself.
     private static bool IsWriteConflict(Exception e) =>
         e is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.SerializationFailure or Npgsql.PostgresErrorCodes.DeadlockDetected }
+            or Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation, ConstraintName: RevisionNumberIndex }
         || e.InnerException is not null && IsWriteConflict(e.InnerException);
 
     public static string TaggedDestination(MarketingAsset asset)
