@@ -54,6 +54,8 @@ public sealed partial class OctorateApiClient(
     /// <summary>The <c>type</c> of Octorate's 403 for an access token that is not valid (any more): refresh and retry once.</summary>
     private const string ApiLoginInvalidType = "ApiLoginInvalid";
 
+    private const string ContentOperationPrefix = "content-";
+
     /// <summary>A number at or above this is a count of milliseconds since 1970 (as seconds it would be the year 5138).</summary>
     private const long EpochMillisecondsThreshold = 100_000_000_000;
 
@@ -1159,10 +1161,19 @@ public sealed partial class OctorateApiClient(
                     return new OctorateAnswer(status, body);
                 }
 
-                var errorType = OctorateHttp.ReadError(body).Type;
+                var (errorType, suggestion) = OctorateHttp.ReadError(body);
                 logger.LogWarning(
                     "Octorate {Operation} for {Caller}: HTTP {StatusCode} ({ErrorType}) in {ElapsedMs} ms",
                     operation, caller.Label, status, errorType ?? "no type", elapsedMs);
+
+                // A refused write of the content of a listing says which field Octorate did not take; the content is the listing's own public text,
+                // never a guest's data, so its suggestion can be logged. Other operations may echo personal data and never log it.
+                if (status == 400 && operation.StartsWith(ContentOperationPrefix, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(suggestion))
+                {
+                    logger.LogWarning(
+                        "Octorate {Operation} for {Caller}: suggestion {Suggestion}",
+                        operation, caller.Label, suggestion.Length > 300 ? suggestion[..300] : suggestion);
+                }
 
                 if (status == 429 && rateLimitRetries < OctorateRateLimiter.BackoffDelays.Count)
                 {
