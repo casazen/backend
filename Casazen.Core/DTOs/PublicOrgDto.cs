@@ -94,7 +94,7 @@ public class PublicOrgDto
         LogoUrl = org.LogoUrl,
         PrimaryColor = org.ThemeColor,
         ThemeColor = org.ThemeColor,
-        ContactEmail = org.ContactEmailPublic && !string.IsNullOrWhiteSpace(org.ContactEmail) ? org.ContactEmail : null,
+        ContactEmail = PublishedContactEmail(org),
         StorefrontChatEnabled = true,
         CanContactHost = !string.IsNullOrWhiteSpace(org.ContactEmail),
         HeroImageUrl = org.HeroImageUrl,
@@ -108,4 +108,7 @@ public class PublicOrgDto
         PublicFontId = PublicSiteFonts.Resolve(org.PublicFontId),
         ShowPoweredBy = effectiveTier == PlanTier.Starter,
     };
+
+    public static string? PublishedContactEmail(Org org) =>
+        org.ContactEmailPublic && !string.IsNullOrWhiteSpace(org.ContactEmail) ? org.ContactEmail : null;
 }

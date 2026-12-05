@@ -179,20 +179,20 @@ public class MarketingDeliveryEventJobPostgresTests
         {
             db.GuestSegments.Add(segment);
             db.Campaigns.Add(campaign);
-            CampaignServiceTests.AddContact(db, world.OrgId, "ospite.raggiungibile@example.com");
+            CampaignServiceTests.AddContact(db, world.OrgId, $"ospite.raggiungibile@{CampaignServiceTests.GuestDomain}");
             await db.SaveChangesAsync();
         }
 
         var recipients = new List<string>();
         var sender = new Mock<IEmailService>();
         sender.Setup(s => s.SendCampaignEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
-                It.IsAny<IReadOnlyDictionary<string, string>>(), It.IsAny<string>(), It.IsAny<Guid>()))
-            .Callback<string, string, string, IReadOnlyDictionary<string, string>, string, Guid>((to, _, _, _, _, _) => recipients.Add(to))
+                It.IsAny<IReadOnlyDictionary<string, string>>(), It.IsAny<string?>(), It.IsAny<Guid>(), It.IsAny<string?>()))
+            .Callback<string, string, string, IReadOnlyDictionary<string, string>, string?, Guid, string?>((to, _, _, _, _, _, _) => recipients.Add(to))
             .ReturnsAsync(EmailSendResult.Sent());
         await using (var db = database.CreateContext())
             await CampaignServiceTests.NewService(db, sender.Object, CampaignServiceTests.Links()).SendCampaignAsync(campaign.Id);
 
-        Assert.Equal(["ospite.raggiungibile@example.com"], recipients);
+        Assert.Equal([$"ospite.raggiungibile@{CampaignServiceTests.GuestDomain}"], recipients);
     }
 
     private static async Task RunAsync(

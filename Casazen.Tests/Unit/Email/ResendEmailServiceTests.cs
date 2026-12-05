@@ -174,7 +174,7 @@ public class ResendEmailServiceTests
         var deliveryId = Guid.NewGuid();
 
         var campaign = await email.SendCampaignEmailAsync(
-            "guest@example.com", "Offerta", "<p>Ciao</p>", new Dictionary<string, string>(), "Casa Rossi", deliveryId);
+            "guest@example.com", "Offerta", "<p>Ciao</p>", new Dictionary<string, string>(), "Casa Rossi", deliveryId, "titolare@rossi-host.it");
         var stay = await email.SendEmailAsync("guest@example.com", "Check-in", "<p>Ciao</p>");
 
         Assert.True(campaign.Success, campaign.ErrorDetail);
@@ -186,6 +186,7 @@ public class ResendEmailServiceTests
         Assert.Contains("news@mail.casazen.app", campaignBody.RootElement.GetProperty("from").GetString());
         Assert.Contains("Casa Rossi", campaignBody.RootElement.GetProperty("from").GetString());
         Assert.Contains(deliveryId.ToString("N"), campaignRequest.Body);
+        Assert.Equal("titolare@rossi-host.it", campaignBody.RootElement.GetProperty("reply_to").EnumerateArray().Single().GetString());
         Assert.Equal("Bearer re_test_key", stayRequest.Authorization);
         using var stayBody = JsonDocument.Parse(stayRequest.Body);
         Assert.Contains("noreply@casazen.app", stayBody.RootElement.GetProperty("from").GetString());
@@ -210,7 +211,7 @@ public class ResendEmailServiceTests
         await using var scope = provider.CreateAsyncScope();
 
         var result = await scope.ServiceProvider.GetRequiredService<IEmailService>().SendCampaignEmailAsync(
-            "guest@example.com", "Offerta", "<p>Ciao</p>", new Dictionary<string, string>(), "Casa Rossi", Guid.NewGuid());
+            "guest@example.com", "Offerta", "<p>Ciao</p>", new Dictionary<string, string>(), "Casa Rossi", Guid.NewGuid(), null);
 
         Assert.True(result.Success, result.ErrorDetail);
         var request = Assert.Single(handler.Requests);
@@ -279,6 +280,62 @@ public class ResendEmailServiceTests
     }
 
     [Fact]
+    public async Task SendCampaignEmailAsync_TheSameDeliveryWithAnotherBody_IsAPermanentFailure_NotARetry()
+    {
+        var exception = new ResendException(HttpStatusCode.Conflict, ErrorType.InvalidIdempotentRequest, "same key, other payload", null);
+        var resend = new Mock<IResend>();
+        resend
+            .Setup(r => r.EmailSendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ResendResponse<Guid>(exception, null));
+        resend
+            .Setup(r => r.EmailSendAsync(It.IsAny<string>(), It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ResendResponse<Guid>(exception, null));
+        var service = new ResendEmailService(
+            resend.Object, EmailTestHelpers.ConfiguredEmail(), NullLogger<ResendEmailService>.Instance);
+
+        var result = await service.SendCampaignEmailAsync("guest@casa.example", "Offerta", "<p>Ciao</p>",
+            new Dictionary<string, string>(), "Villa Rosa", Guid.NewGuid(), "host@casa.example");
+
+        Assert.False(result.Success);
+        Assert.False(result.IsTransient);
+    }
+
+    [Fact]
+    public async Task SendEmailWithHeadersAsync_InTheHostsName_PostsTheReplyAddressTheSenderNameAndTheHeaders()
+    {
+        var handler = new CapturingHandler();
+        var services = new ServiceCollection();
+        services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        services.AddSingleton(Mock.Of<IBackgroundJobClient>());
+        services.AddCasazenEmail(
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Email:ApiKey"] = "re_test_key",
+                ["Email:FromAddress"] = "noreply@casazen.app",
+                ["App:PublicSiteBaseUrl"] = "https://app.example.org",
+            }).Build(),
+            Mock.Of<IHostEnvironment>(e => e.EnvironmentName == Environments.Production));
+        services.ConfigureHttpClientDefaults(builder => builder.ConfigurePrimaryHttpMessageHandler(() => handler));
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+
+        var result = await scope.ServiceProvider.GetRequiredService<IEmailService>().SendEmailWithHeadersAsync(
+            "guest@casa.example", "Offerta", "<p>Ciao</p>",
+            new Dictionary<string, string> { ["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click" },
+            "host@casa.example", "Villa Rosa", "guest-message/0123abcd");
+
+        Assert.True(result.Success, result.ErrorDetail);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("guest-message/0123abcd", request.IdempotencyKey);
+        using var body = JsonDocument.Parse(request.Body);
+        Assert.Equal("host@casa.example", body.RootElement.GetProperty("reply_to").EnumerateArray().Single().GetString());
+        Assert.StartsWith("Villa Rosa", body.RootElement.GetProperty("from").GetString());
+        Assert.Contains("noreply@casazen.app", body.RootElement.GetProperty("from").GetString());
+        Assert.Equal("List-Unsubscribe=One-Click", body.RootElement.GetProperty("headers").GetProperty("List-Unsubscribe-Post").GetString());
+    }
+
+    [Fact]
     public async Task SendEmailAsync_NetworkFailure_ReturnsTransientFailure()
     {
         var resend = new Mock<IResend>();
@@ -294,7 +351,7 @@ public class ResendEmailServiceTests
         Assert.True(result.IsTransient);
     }
 
-    private sealed record CapturedRequest(HttpMethod Method, Uri Uri, string? Authorization, string Body);
+    private sealed record CapturedRequest(HttpMethod Method, Uri Uri, string? Authorization, string Body, string? IdempotencyKey = null);
 
     private sealed class CapturingHandler : HttpMessageHandler
     {
@@ -303,7 +360,8 @@ public class ResendEmailServiceTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
-            Requests.Add(new CapturedRequest(request.Method, request.RequestUri!, request.Headers.Authorization?.ToString(), body));
+            Requests.Add(new CapturedRequest(request.Method, request.RequestUri!, request.Headers.Authorization?.ToString(), body,
+                request.Headers.TryGetValues("Idempotency-Key", out var keys) ? keys.Single() : null));
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent($"{{\"id\":\"{Guid.NewGuid()}\"}}", Encoding.UTF8, "application/json"),

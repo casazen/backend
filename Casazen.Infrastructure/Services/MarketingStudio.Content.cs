@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -8,6 +9,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Marketing;
 using Casazen.Core.Services;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Marketing;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +18,8 @@ namespace Casazen.Infrastructure.Services;
 public record ContentEdit(string Subject, MarketingCreative Content, int? BaseRevision = null);
 public record RefineRequest(string Instruction, string? Subject = null, MarketingCreative? Content = null, int? BaseRevision = null);
 public record PreviewRequest(string? Subject = null, MarketingCreative? Content = null);
-public record EmailPreview(string Subject, string Preheader, string Html);
+public record EmailPreview(string Subject, string Preheader, string Html, string FromName);
+public record MarketingSenderSummary(string FromName, string SignedBy, bool LegalNameSet, bool RegisteredOfficeSet, bool ContactSet, string? ReplyTo, bool Complete);
 public record AssetRevisionView(int Number, string Source, string? Instruction, string Subject, MarketingCreative Content, DateTime CreatedAt);
 
 internal sealed record CreativeCopy(
@@ -287,7 +290,7 @@ public sealed partial class MarketingStudio
             await db.Campaigns.SingleOrDefaultAsync(c => c.Id == campaignId && c.OrgId == asset.OrgId && c.Status == CampaignStatus.Draft, ct) is { } campaign)
         {
             campaign.Subject = subject;
-            campaign.Body = EmailBodyOf(asset, creative, name);
+            campaign.Body = EmailBodyOf(asset, creative, name, await OrgCultureAsync(asset.OrgId, ct));
         }
 
         try
@@ -300,11 +303,11 @@ public sealed partial class MarketingStudio
         }
     }
 
-    private string EmailBodyOf(MarketingAsset asset, MarketingCreative creative, string propertyName)
+    private string EmailBodyOf(MarketingAsset asset, MarketingCreative creative, string propertyName, CultureInfo culture)
     {
         var link = TrackingUrl(asset);
         var html = MarketingEmailHtml.Render(creative, propertyName, link);
-        return creative.CallToAction.Length == 0 ? WithPropertyLink(asset, html) : html;
+        return creative.CallToAction.Length == 0 ? WithPropertyLink(asset, html, culture) : html;
     }
 
     public async Task<MarketingAsset> UpdateContentAsync(HostScope scope, Guid id, ContentEdit edit, string? userId, CancellationToken ct)
@@ -394,8 +397,23 @@ public sealed partial class MarketingStudio
         var subject = string.IsNullOrWhiteSpace(request?.Subject) ? asset.Subject : request.Subject.Trim();
         if (request?.Content is not null && MarketingChannelRules.Validate(asset.Channel, subject, creative, media.Contains) is { } error)
             throw Invalid(error);
-        var body = EmailBodyOf(asset, creative, name);
-        return new EmailPreview(subject, creative.Preheader, CampaignService.ComposeEmailBody(body, asset.CampaignId ?? asset.Id, "#"));
+        var org = await db.Orgs.AsNoTracking().SingleAsync(o => o.Id == scope.OrgId, ct);
+        var identity = CampaignSenderIdentity.Of(org);
+        var body = EmailBodyOf(asset, creative, name, GuestLanguages.CultureOf(org.DefaultLanguage));
+        var html = CampaignService.ComposeEmailBody(body, asset.CampaignId ?? asset.Id, "#", identity.Sender,
+            MarketingEmailFooter.CultureFor(null, org.DefaultLanguage));
+        return new EmailPreview(subject, creative.Preheader, html, identity.FromName ?? string.Empty);
+    }
+
+    // Only what every recipient reads in the e-mail anyway: the sender's name, the reply address, and whether the legal data are there.
+    public async Task<MarketingSenderSummary> SenderAsync(HostScope scope, CancellationToken ct)
+    {
+        var org = await db.Orgs.AsNoTracking().SingleAsync(o => o.Id == scope.OrgId, ct);
+        var identity = CampaignSenderIdentity.Of(org);
+        var sender = identity.Sender;
+        var signedBy = sender.Brand is null ? sender.Name : $"{sender.Name} ({sender.Brand})";
+        return new MarketingSenderSummary(identity.FromName ?? string.Empty, signedBy, sender.HasLegalName, sender.RegisteredOffice is not null,
+            sender.HasContact, identity.ReplyTo, sender.IsComplete);
     }
 
     public async Task<IReadOnlyList<string>> MediaAsync(HostScope scope, Guid propertyId, CancellationToken ct)

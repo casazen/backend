@@ -269,6 +269,51 @@ public class MarketingContentStudioTests
     }
 
     [Fact]
+    public async Task EmailPreview_ShowsTheSenderBlockAndTheSenderName_AsTheSendWill()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var org = await seed.Db.Orgs.SingleAsync(o => o.Id == seed.OrgId);
+        org.DisplayName = "Villa Aurora";
+        org.LegalName = "Aurora Ospitalità S.r.l.";
+        await seed.Db.SaveChangesAsync();
+        var studio = Studio(seed.Db, Ai(EmailCopy).Object, FeatureFlags.MarketingContentStudio);
+        var scope = new HostScope(seed.OrgId);
+        var asset = await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "email", "Autunno"), default);
+
+        var preview = await studio.EmailPreviewAsync(scope, asset.Id, null, default);
+
+        Assert.Equal("Villa Aurora", preview.FromName);
+        Assert.Contains("Comunicazione commerciale di Aurora Ospitalità S.r.l. (Villa Aurora)", preview.Html);
+        Assert.Contains(">Annulla iscrizione</a>", preview.Html);
+    }
+
+    [Fact]
+    public async Task Sender_SaysWhatTheFooterMisses_ForTheOrganizationOfTheScopeOnly()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var other = new OrgEntity
+        {
+            Name = "Altro",
+            DisplayName = "Casa Sole",
+            Slug = "altro-" + Guid.NewGuid().ToString("N")[..6],
+            LegalName = "Altro S.r.l.",
+            RegisteredOffice = "Via Verdi 2, 20100 Milano",
+            ContactEmail = "titolare@altro-host.it",
+        };
+        seed.Db.Orgs.Add(other);
+        await seed.Db.SaveChangesAsync();
+        var studio = Studio(seed.Db, Ai().Object, FeatureFlags.MarketingContentStudio);
+
+        var incomplete = await studio.SenderAsync(new HostScope(seed.OrgId), default);
+        var complete = await studio.SenderAsync(new HostScope(other.Id), default);
+
+        Assert.Equal(new MarketingSenderSummary("Host", "Host", false, false, false, null, false), incomplete);
+        Assert.Equal(new MarketingSenderSummary("Casa Sole", "Altro S.r.l. (Casa Sole)", true, true, true, "titolare@altro-host.it", true), complete);
+    }
+
+    [Fact]
     public async Task ContentOfACampaignInApprovalCannotChange()
     {
         var seed = await SeedAsync();

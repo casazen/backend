@@ -33,6 +33,10 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
     public Task<IActionResult> GetSettings(CancellationToken ct) =>
         WithinScope(async scope => Ok(await studio.SettingsAsync(scope, ct)));
 
+    [HttpGet("sender")]
+    public Task<IActionResult> Sender(CancellationToken ct) =>
+        WithinScope(async scope => Ok(await studio.SenderAsync(scope, ct)));
+
     [HttpPut("settings")]
     public Task<IActionResult> SaveSettings(StudioSettings settings, CancellationToken ct) =>
         WithinScope(async scope =>

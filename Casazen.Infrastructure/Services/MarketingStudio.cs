@@ -387,12 +387,12 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
             // The clients trim the text they send back: only a real change of words drops the visual layout.
             if (edit?.Body is { } edited && edited.Trim() != creative.Body.Trim()) creative = creative with { Body = edited, Html = null };
             var property = await db.Properties.SingleAsync(p => p.Id == asset.PropertyId && p.OrgId == asset.OrgId, ct);
-            html = EmailBodyOf(asset, creative, property.Name);
+            html = EmailBodyOf(asset, creative, property.Name, await OrgCultureAsync(scope.OrgId, ct));
             asset.ContentJson = JsonSerializer.Serialize(creative, Json);
         }
         else
         {
-            html = WithPropertyLink(asset, Marketing.MarketingEmailHtml.Paragraphs(body));
+            html = WithPropertyLink(asset, Marketing.MarketingEmailHtml.Paragraphs(body), await OrgCultureAsync(scope.OrgId, ct));
         }
         if (asset.SegmentId is not { } segment) throw Invalid("marketing_segment_required");
         var campaign = await campaigns.CreateDraftAsync(scope.OrgId, segment, subject, html, true, ct, asset.PropertyId);

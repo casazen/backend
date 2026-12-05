@@ -36,9 +36,19 @@ public sealed class ResendEmailService(
         IReadOnlyDictionary<string, string> headers) =>
         SendAsync(to, subject, htmlContent, replyTo: null, headers);
 
+    public Task<EmailSendResult> SendEmailWithHeadersAsync(
+        string to,
+        string subject,
+        string htmlContent,
+        IReadOnlyDictionary<string, string> headers,
+        string? replyTo,
+        string? fromName,
+        string? idempotencyKey) =>
+        SendAsync(to, subject, htmlContent, replyTo, headers, fromName, idempotencyKey: idempotencyKey);
+
     public Task<EmailSendResult> SendCampaignEmailAsync(string to, string subject, string htmlContent,
-        IReadOnlyDictionary<string, string> headers, string hostName, Guid deliveryId) =>
-        SendAsync(to, subject, htmlContent, null, headers, hostName, deliveryId);
+        IReadOnlyDictionary<string, string> headers, string? fromName, Guid deliveryId, string? replyTo) =>
+        SendAsync(to, subject, htmlContent, replyTo, headers, fromName, deliveryId);
 
     private async Task<EmailSendResult> SendAsync(
         string to,
@@ -46,7 +56,7 @@ public sealed class ResendEmailService(
         string htmlContent,
         string? replyTo,
         IReadOnlyDictionary<string, string>? headers = null,
-        string? fromName = null, Guid? deliveryId = null)
+        string? fromName = null, Guid? deliveryId = null, string? idempotencyKey = null)
     {
         var settings = options.Value;
         if (!settings.IsConfigured)
@@ -67,8 +77,9 @@ public sealed class ResendEmailService(
             // setting of the sending domain, so it would add a pixel to, and rewrite the links of, every e-mail of that domain.
             if (deliveryId.HasValue)
                 message.Tags = [new EmailTag { Name = "campaign_delivery", Value = deliveryId.Value.ToString("N") }];
-            var response = deliveryId is { } key
-                ? await client.EmailSendAsync($"marketing/{key:N}", message)
+            var idempotency = deliveryId is { } key ? $"marketing/{key:N}" : idempotencyKey;
+            var response = idempotency is not null
+                ? await client.EmailSendAsync(idempotency, message)
                 : await client.EmailSendAsync(message);
             if (response.Success)
             {
@@ -138,14 +149,17 @@ public sealed class ResendEmailService(
             return new EmailSendResult(false, "resend_error", IsTransient: true);
         }
 
+        // Resend refuses a known idempotency key with another payload for 24 hours (the footer changed between two attempts): a retry
+        // would only repeat the refusal.
+        var transient = ex.IsTransient && ex.ErrorType != ErrorType.InvalidIdempotentRequest;
         var detail = LogRedaction.MaskEmails(ex.Message);
         logger.LogError(
             "Resend API call failed: {ErrorType} (HTTP {StatusCode}, transient={IsTransient}): {Error}",
             ex.ErrorType,
             (int?)ex.StatusCode,
-            ex.IsTransient,
+            transient,
             detail);
-        return new EmailSendResult(false, Truncate($"{ex.ErrorType}: {ex.Message}"), IsTransient: ex.IsTransient);
+        return new EmailSendResult(false, Truncate($"{ex.ErrorType}: {ex.Message}"), IsTransient: transient);
     }
 
     /// <summary>

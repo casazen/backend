@@ -66,11 +66,11 @@ public class SegmentConditionPreviewTests
     {
         await using var db = NewDb();
         var org = Guid.NewGuid();
-        CampaignServiceTests.AddContact(db, org, "ok@example.com");
-        CampaignServiceTests.AddContact(db, org, "unconfirmed@example.com", confirmed: false);
-        CampaignServiceTests.AddContact(db, org, "unsubscribed@example.com");
-        CampaignServiceTests.AddContact(db, org, "legacy@example.com");
-        var capped = CampaignServiceTests.AddContact(db, org, "capped@example.com");
+        CampaignServiceTests.AddContact(db, org, $"ok@{CampaignServiceTests.GuestDomain}");
+        CampaignServiceTests.AddContact(db, org, $"unconfirmed@{CampaignServiceTests.GuestDomain}", confirmed: false);
+        CampaignServiceTests.AddContact(db, org, $"unsubscribed@{CampaignServiceTests.GuestDomain}");
+        CampaignServiceTests.AddContact(db, org, $"legacy@{CampaignServiceTests.GuestDomain}");
+        var capped = CampaignServiceTests.AddContact(db, org, $"capped@{CampaignServiceTests.GuestDomain}");
         var now = DateTime.UtcNow;
         db.CampaignDeliveries.AddRange(Enumerable.Range(1, 2).Select(slot => new CampaignDelivery
         {
@@ -85,14 +85,14 @@ public class SegmentConditionPreviewTests
         db.SuppressionListEntries.Add(new SuppressionListEntry
         {
             OrgId = org,
-            EmailHash = SuppressionService.LegacyEmailHash("legacy@example.com"),
+            EmailHash = SuppressionService.LegacyEmailHash($"legacy@{CampaignServiceTests.GuestDomain}"),
             Source = "unsubscribe",
         });
         var segment = new GuestSegment { OrgId = org, Name = "Tutti", ConditionJson = JsonSerializer.Serialize(new Condition()) };
         db.GuestSegments.Add(segment);
         await db.SaveChangesAsync();
         await new SuppressionService(db, CrmTestIndex.Create(), Mock.Of<ILogger<SuppressionService>>())
-            .AddToSuppressionListAsync(org, "unsubscribed@example.com", "unsubscribe");
+            .AddToSuppressionListAsync(org, $"unsubscribed@{CampaignServiceTests.GuestDomain}", "unsubscribe");
         var service = NewService(db);
 
         Assert.Equal(new AudienceReach(1, 2, 5), await service.PreviewConditionReachAsync(new Condition(), new HostScope(org), null));
@@ -119,7 +119,7 @@ public class SegmentConditionPreviewTests
     {
         await using var db = NewDb();
         var (org, casaA, _) = await SeedGuestsAsync(db);
-        var noConsent = CampaignServiceTests.AddContact(db, org, "dario@example.com");
+        var noConsent = CampaignServiceTests.AddContact(db, org, $"dario@{CampaignServiceTests.GuestDomain}");
         noConsent.TotalStays = 4;
         noConsent.PropertyIdsJson = JsonSerializer.Serialize(new[] { casaA });
         var contact = db.GuestContacts.Local.Single(c => c.GuestCrmProfileId == noConsent.Id);
@@ -163,9 +163,9 @@ public class SegmentConditionPreviewTests
         var casaA = new Property { OrgId = org, OwnerId = "host-a", Name = "Casa A" };
         var casaB = new Property { OrgId = org, OwnerId = "host-b", Name = "Casa B" };
         db.Properties.AddRange(casaA, casaB);
-        AddGuest(db, org, "anna@example.com", 3, "IT", casaA.Id);
-        AddGuest(db, org, "bruno@example.com", 1, "CH", casaB.Id);
-        AddGuest(db, org, "carla@example.com", 2, "IT", casaA.Id, casaB.Id);
+        AddGuest(db, org, $"anna@{CampaignServiceTests.GuestDomain}", 3, "IT", casaA.Id);
+        AddGuest(db, org, $"bruno@{CampaignServiceTests.GuestDomain}", 1, "CH", casaB.Id);
+        AddGuest(db, org, $"carla@{CampaignServiceTests.GuestDomain}", 2, "IT", casaA.Id, casaB.Id);
         await db.SaveChangesAsync();
         return (org, casaA.Id, casaB.Id);
     }

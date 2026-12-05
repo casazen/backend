@@ -65,6 +65,23 @@ internal sealed class ScheduledMessageRig
 
                 return Send(scope, bookingId, text, key, userId, origin);
             });
+        Replies
+            .Setup(r => r.StartConversationAsync(
+                It.IsAny<HostScope>(),
+                It.IsAny<Guid>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<string?>(),
+                It.IsAny<MessageOrigin>(),
+                It.IsAny<MessagePurpose>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(async (HostScope scope, Guid bookingId, string? text, string? key, string? userId, MessageOrigin origin, MessagePurpose purpose, CancellationToken _) =>
+            {
+                if (SendGate is { } gate)
+                    await gate();
+
+                return Send(scope, bookingId, text, key, userId, origin, purpose);
+            });
         AccessCodes
             .Setup(a => a.GetReleasableCodeAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Guid _, string channel, CancellationToken _) =>
@@ -106,6 +123,10 @@ internal sealed class ScheduledMessageRig
     public ConditionEvaluator Conditions { get; } = new(NullLogger<ConditionEvaluator>.Instance);
 
     public ScheduledMessageOptions Options { get; } = new();
+
+    public CrmOptions Crm { get; } = new();
+
+    public ICrmContactIndex ContactIndex { get; } = CrmTestIndex.Create();
 
     public Mock<IMessageReplyService> Replies { get; } = new();
 
@@ -178,7 +199,9 @@ internal sealed class ScheduledMessageRig
         new ReviewLinkTokens(_keys),
         Microsoft.Extensions.Options.Options.Create(Options),
         Flags,
-        NullLogger<ScheduledMessageDispatcher>.Instance);
+        NullLogger<ScheduledMessageDispatcher>.Instance,
+        contactIndex: ContactIndex,
+        crmOptions: Microsoft.Extensions.Options.Options.Create(Crm));
 
     public ScheduledMessageService Service(AppDbContext db, TimeProvider? clock = null)
     {
@@ -193,12 +216,15 @@ internal sealed class ScheduledMessageRig
             Microsoft.Extensions.Options.Options.Create(Options),
             Flags,
             time,
-            NullLogger<ScheduledMessageService>.Instance);
+            NullLogger<ScheduledMessageService>.Instance,
+            ContactIndex,
+            Microsoft.Extensions.Options.Options.Create(Crm));
     }
 
-    private MessageReplyResult Send(HostScope scope, Guid bookingId, string? text, string? key, string? userId, MessageOrigin origin)
+    private MessageReplyResult Send(HostScope scope, Guid bookingId, string? text, string? key, string? userId, MessageOrigin origin,
+        MessagePurpose purpose = MessagePurpose.Service)
     {
-        Sent.Add(new SentMessage(scope, bookingId, text, key, userId, origin));
+        Sent.Add(new SentMessage(scope, bookingId, text, key, userId, origin, purpose));
         if (SendThrows is { } exception)
             throw exception;
 
@@ -220,7 +246,8 @@ internal sealed class ScheduledMessageRig
         return new MessageReplyResult(channel, thread, null, State, replayed, null);
     }
 
-    internal sealed record SentMessage(HostScope Scope, Guid BookingId, string? Text, string? Key, string? UserId, MessageOrigin Origin);
+    internal sealed record SentMessage(HostScope Scope, Guid BookingId, string? Text, string? Key, string? UserId, MessageOrigin Origin,
+        MessagePurpose Purpose = MessagePurpose.Service);
 
     public async Task<Property> SeedPropertyAsync(Guid orgId, string name = "Casa Rosa (TEST)", TimeOnly? checkInFrom = null, TimeOnly? checkOutBy = null, string? siteProfileJson = null)
     {
@@ -274,6 +301,14 @@ internal sealed class ScheduledMessageRig
         db.Bookings.Add(booking);
         await db.SaveChangesAsync();
         return booking;
+    }
+
+    public async Task SetGuestEmailAsync(Booking booking, string email)
+    {
+        await using var db = NewDb();
+        var guest = await db.Guests.SingleAsync(g => g.Id == booking.GuestId);
+        guest.Email = email;
+        await db.SaveChangesAsync();
     }
 
     public async Task SetMarketingConsentAsync(Booking booking, bool granted)

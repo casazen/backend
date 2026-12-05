@@ -11,6 +11,7 @@ using Casazen.Web.BackgroundJobs;
 using Hangfire;
 using Hangfire.Common;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -63,6 +64,41 @@ public class MarketingUnsubscribeIntegrationTests(CasazenWebApplicationFactory f
         await using var verify = host.Services.CreateAsyncScope();
         Assert.Single(await verify.ServiceProvider.GetRequiredService<AppDbContext>().SuppressionListEntries.AsNoTracking()
             .Where(e => e.OrgId == org.Id).ToListAsync());
+    }
+
+    [PostgresFact]
+    public async Task OneClickPost_OfACampaignLink_TakesTheConsentToPromotionalRoutineMessages_ThoughTheFlagOfTheGuestStaysOn()
+    {
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?> { [MarketingUnsubscribeLinks.SecretVariable] = LinkSecret })));
+        var org = await factory.SeedOrgForOwnerAsync($"auth0|unsubscribe-routine-{Guid.NewGuid():N}");
+        var email = $"Ospite.{Guid.NewGuid():N}@casazen-ospiti.it";
+        var guest = new Guest { OrgId = org.Id, FirstName = "Alba", LastName = "Prova", Email = email, MarketingConsent = true };
+        using (var seed = host.Services.CreateScope())
+        {
+            var db = seed.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Guests.Add(guest);
+            await db.SaveChangesAsync();
+        }
+
+        async Task<bool> ConsentAsync()
+        {
+            using var scope = host.Services.CreateScope();
+            return await CampaignConsent.IsGrantedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), org.Id, guest.Id, default,
+                scope.ServiceProvider.GetRequiredService<ICrmContactIndex>());
+        }
+
+        Assert.True(await ConsentAsync());
+        var oneClick = new Uri(host.Services.GetRequiredService<MarketingUnsubscribeLinks>().Create(org.Id, email.ToLowerInvariant()).OneClickUrl!).PathAndQuery;
+        using var client = host.CreateClient();
+
+        var response = await client.PostAsync(oneClick, OneClickBody());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False(await ConsentAsync());
+        using var verify = host.Services.CreateScope();
+        Assert.True((await verify.ServiceProvider.GetRequiredService<AppDbContext>().Guests.IgnoreQueryFilters().AsNoTracking()
+            .SingleAsync(g => g.Id == guest.Id)).MarketingConsent);
     }
 
     [Fact]
