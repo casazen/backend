@@ -23,8 +23,8 @@ public class CrmProfileApiProofTests
     /// Permission rule: a collaborator limited to some properties never sees the guest of another property. One person stayed at the house the
     /// collaborator was given and, with another guest record, at one it was not: the profile is shown, with the stays, the spend and the channel of
     /// the first house only (not the totals stored on the profile, which are the whole org's), the name of the record it reaches and none of the
-    /// other, in the list, in the search, in the detail and in the link to the guest record. The guest of the other house only, a lead of the welcome
-    /// page and a guest of another org are not there; a collaborator with no property gets nothing, and the whole org sees what it should.
+    /// other, in the list, in the search, in the detail and in the link to the guest record. The guest of the other house only, a welcome lead linked to no
+    /// house and a guest of another org are not there; a collaborator with no property gets nothing, and the whole org sees what it should.
     /// </summary>
     [Fact]
     public async Task CrmProfiles_ScopedCaller_SeesOnlyProfilesOfItsProperties_Test()
@@ -517,12 +517,17 @@ public class CrmProfileApiProofTests
     {
         var today = CrmTestWorld.Day(0);
         var stayOf = GuestMatchRules.StayOf(today).Compile();
+        var upcomingOf = GuestMatchRules.UpcomingOf(today).Compile();
         foreach (var status in Enum.GetValues<BookingStatus>())
         {
             foreach (var offset in new[] { -3, -1, 0, 1, 3 })
             {
-                var booking = new Booking { Status = status, CheckOutDate = today.AddDays(offset) };
-                Assert.Equal(GuestMatchRules.IsStay(status, booking.CheckOutDate, today), stayOf(booking));
+                foreach (DateTime? noShowAt in new DateTime?[] { null, today.AddDays(-4) })
+                {
+                    var booking = new Booking { Status = status, CheckOutDate = today.AddDays(offset), NoShowAt = noShowAt };
+                    Assert.Equal(GuestMatchRules.IsStay(status, booking.CheckOutDate, noShowAt, today), stayOf(booking));
+                    Assert.Equal(GuestMatchRules.IsUpcoming(status, booking.CheckOutDate, noShowAt, today), upcomingOf(booking));
+                }
             }
         }
 

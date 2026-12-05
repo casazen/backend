@@ -43,6 +43,8 @@ public static class CrmServiceCollectionExtensions
 
         services.AddScoped<IEventHandler<DomainEvent>, CrmBookingEventHandler>();
         services.AddScoped<CrmProfileSyncJob>();
+        services.AddScoped<CrmProfileReconciler>();
+        services.AddScoped<CrmProfileReconcileJob>();
 
         // The contact of the guest of ONE Octorate booking, read when someone needs it and stored as contacts of
         // the CRM. Registered whatever the flags say; it reads nothing unless Crm:OctorateContactsEnabled (and the connector) is on, which the

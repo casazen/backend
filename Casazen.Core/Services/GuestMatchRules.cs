@@ -106,16 +106,29 @@ public static class GuestMatchRules
         return $"{normalizedName}|{date.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}";
     }
 
-    public static bool IsStay(BookingStatus status, DateTime checkOutDate, DateTime today)
+    // A no-show keeps the status Confirmed and only gets a date (StayLifecycleService): the rest of the code reads it as not attended, and so does
+    // the CRM, whose spend would otherwise count what may be a penalty charge.
+    public static bool IsNoShow(BookingStatus status, DateTime? noShowAt) => status == BookingStatus.Confirmed && noShowAt is not null;
+
+    public static bool IsStay(BookingStatus status, DateTime checkOutDate, DateTime? noShowAt, DateTime today)
     {
-        if (status is BookingStatus.Cancelled or BookingStatus.Pending)
+        if (status is BookingStatus.Cancelled or BookingStatus.Pending || IsNoShow(status, noShowAt))
             return false;
 
         return status == BookingStatus.CheckedOut || checkOutDate < today;
     }
 
+    public static bool IsUpcoming(BookingStatus status, DateTime checkOutDate, DateTime? noShowAt, DateTime today) =>
+        (status is BookingStatus.Confirmed or BookingStatus.CheckedIn) && !IsNoShow(status, noShowAt) && checkOutDate >= today;
+
     public static Expression<Func<Booking, bool>> StayOf(DateTime today) =>
         booking => booking.Status != BookingStatus.Cancelled
             && booking.Status != BookingStatus.Pending
+            && !(booking.Status == BookingStatus.Confirmed && booking.NoShowAt != null)
             && (booking.Status == BookingStatus.CheckedOut || booking.CheckOutDate < today);
+
+    public static Expression<Func<Booking, bool>> UpcomingOf(DateTime today) =>
+        booking => (booking.Status == BookingStatus.Confirmed || booking.Status == BookingStatus.CheckedIn)
+            && !(booking.Status == BookingStatus.Confirmed && booking.NoShowAt != null)
+            && booking.CheckOutDate >= today;
 }

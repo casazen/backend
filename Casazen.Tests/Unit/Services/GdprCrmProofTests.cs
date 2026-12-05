@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
@@ -105,11 +106,17 @@ public class GdprCrmProofTests
     }
 
     [Fact]
-    public async Task GdprExport_ProfileSharedWithOtherGuests_LeavesOutTheirAggregatesAndContacts_Test()
+    public async Task GdprExport_ProfileSharedWithOtherGuests_LeavesOutTheirAggregatesAndContacts_KeepsTheCategories_Test()
     {
         var store = CrmTestWorld.NewStore();
         var orgId = Guid.NewGuid();
         var world = await SeedSharedProfileAsync(store, orgId);
+        await using (var seed = CrmTestWorld.Open(store))
+        {
+            var shared = await seed.GuestCrmProfiles.SingleAsync(p => p.Id == world.ProfileId, Ct);
+            shared.MarketingCategoryOverridesJson = JsonSerializer.Serialize(new MarketingCategoryChoices { Interests = ["music"], TripType = ["couple"] });
+            await seed.SaveChangesAsync(Ct);
+        }
 
         GuestDataExport export;
         await using (var db = CrmTestWorld.Open(store))
@@ -122,6 +129,8 @@ public class GdprCrmProofTests
         Assert.Null(profile.TotalSpend);
         Assert.Null(profile.FirstStayAt);
         Assert.Null(profile.LastStayAt);
+        Assert.Equal(["music"], profile.Categories?.Interests);
+        Assert.Equal(["couple"], profile.Categories?.TripType);
 
         Assert.Equal(2, export.Contacts.Count);
         Assert.Contains(export.Contacts, c => c.Value == "mario.rossi@example.com");
@@ -297,6 +306,147 @@ public class GdprCrmProofTests
         Assert.Equal(world.ProfileId, lead.GuestCrmProfileId);
 
         Assert.Equal(1, await verify.GuestMergeCandidates.CountAsync(m => m.OrgId == orgId && (m.ProfileAId == world.ProfileId || m.ProfileBId == world.ProfileId), Ct));
+    }
+
+    /// <summary>
+    /// Erasing one guest of a profile shared with another: the totals count the stays of the guest that is left only, and what was inferred or
+    /// imported about the person (interests, trip type, imported stays, linked properties) goes, like the tags.
+    /// </summary>
+    [Fact]
+    public async Task GdprErasure_SharedProfile_TotalsCountOnlyTheOtherGuest_CategoriesAndImportedHistoryCleared_Test()
+    {
+        var store = CrmTestWorld.NewStore();
+        var orgId = Guid.NewGuid();
+        var world = await SeedSharedProfileAsync(store, orgId);
+        Guid propertyId;
+        await using (var seed = CrmTestWorld.Open(store))
+        {
+            var property = NewProperty(orgId);
+            seed.Properties.Add(property);
+            propertyId = property.Id;
+            var first = await seed.Guests.SingleAsync(g => g.Id == world.FirstGuestId, Ct);
+            var second = await seed.Guests.SingleAsync(g => g.Id == world.SecondGuestId, Ct);
+            CrmTestWorld.AddBooking(seed, first, property.Id, BookingStatus.CheckedOut, BookingSource.Direct, -90, 3, 300m);
+            CrmTestWorld.AddBooking(seed, second, property.Id, BookingStatus.CheckedOut, BookingSource.Direct, -20, 2, 150m);
+            var profile = await seed.GuestCrmProfiles.SingleAsync(p => p.Id == world.ProfileId, Ct);
+            profile.TotalStays = 3;
+            profile.TotalSpend = 450m;
+            profile.ImportedStays = 1;
+            profile.ImportedFirstStayAt = CrmTestWorld.Day(-700);
+            profile.LinkedPropertyIdsJson = JsonSerializer.Serialize(new[] { Guid.NewGuid() });
+            profile.MarketingCategoryOverridesJson = JsonSerializer.Serialize(new MarketingCategoryChoices { Interests = ["music"], TripType = ["couple"] });
+            await seed.SaveChangesAsync(Ct);
+        }
+
+        await using (var db = CrmTestWorld.Open(store))
+            await Service(db).EraseGuestDataAsync(orgId, world.FirstGuestId, "Richiesta dell'ospite", "auth0|host", Ct);
+
+        await using var verify = CrmTestWorld.Open(store);
+        var left = await verify.GuestCrmProfiles.AsNoTracking().SingleAsync(p => p.Id == world.ProfileId, Ct);
+        Assert.Equal(1, left.TotalStays);
+        Assert.Equal(150m, left.TotalSpend);
+        Assert.Equal(CrmTestWorld.Day(-20), left.FirstStayAt);
+        Assert.Equal(CrmTestWorld.Day(-20), left.LastStayAt);
+        Assert.Equal([propertyId], CrmProfileAggregates.ParseIds(left.PropertyIdsJson));
+        Assert.Equal("{}", left.MarketingCategoryOverridesJson);
+        Assert.Equal(0, left.ImportedStays);
+        Assert.Null(left.ImportedFirstStayAt);
+        Assert.Equal("[]", left.LinkedPropertyIdsJson);
+    }
+
+    [Fact]
+    public async Task GdprExport_GuestAloneInItsProfile_HoldsTheInterestsAndTripType_Test()
+    {
+        var store = CrmTestWorld.NewStore();
+        var orgId = Guid.NewGuid();
+        var world = await SeedMarioAndAnnaAsync(store, orgId);
+        await using (var seed = CrmTestWorld.Open(store))
+        {
+            var profile = await seed.GuestCrmProfiles.SingleAsync(p => p.Id == world.MarioProfileId, Ct);
+            profile.MarketingCategoryOverridesJson = JsonSerializer.Serialize(new MarketingCategoryChoices
+            {
+                Interests = ["music"],
+                DismissedInterests = ["nightlife"],
+                SuggestedInterests = ["cinema"],
+                TripType = ["couple"],
+            });
+            await seed.SaveChangesAsync(Ct);
+        }
+
+        await using var db = CrmTestWorld.Open(store);
+        var export = await Service(db).ExportGuestDataAsync(orgId, world.MarioId, new HostScope(orgId), true, "auth0|host", Ct);
+
+        var categories = export.CrmProfile?.Categories;
+        Assert.NotNull(categories);
+        Assert.Equal(["music"], categories.Interests);
+        Assert.Equal(["nightlife"], categories.DismissedInterests);
+        Assert.Equal(["cinema"], categories.SuggestedInterests);
+        Assert.Equal(["couple"], categories.TripType);
+    }
+
+    /// <summary>
+    /// Guard for the columns added to the CRM profile: the erasure of a guest clears every column of a profile it shares with others and of a
+    /// merged profile, unless the column is on the list of what is kept on purpose, with the reason. A new column that holds data about the person
+    /// fails here until the eraser clears it or the list says why it stays.
+    /// </summary>
+    [Fact]
+    public void GdprErasure_EveryProfileColumn_IsClearedOrKeptOnPurpose_Test()
+    {
+        var now = new DateTime(2026, 12, 5, 9, 0, 0, DateTimeKind.Utc);
+        var keptOnShared = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [nameof(GuestCrmProfile.Id)] = "the profile of the guests who stay",
+            [nameof(GuestCrmProfile.OrgId)] = "tenant",
+            [nameof(GuestCrmProfile.CreatedAt)] = "not about the person",
+            [nameof(GuestCrmProfile.MergedIntoProfileId)] = "a living profile points nowhere",
+            [nameof(GuestCrmProfile.Language)] = "the language of the guests who stay",
+            [nameof(GuestCrmProfile.MarketingConsentEmail)] = "the consent of the guests who stay, per contact",
+            [nameof(GuestCrmProfile.MarketingConsentWhatsApp)] = "the consent of the guests who stay, per contact",
+            [nameof(GuestCrmProfile.TotalStays)] = "recomputed from the bookings of the guests who stay",
+            [nameof(GuestCrmProfile.TotalSpend)] = "recomputed from the bookings of the guests who stay",
+            [nameof(GuestCrmProfile.FirstStayAt)] = "recomputed from the bookings of the guests who stay",
+            [nameof(GuestCrmProfile.LastStayAt)] = "recomputed from the bookings of the guests who stay",
+            [nameof(GuestCrmProfile.PropertyIdsJson)] = "recomputed from the bookings of the guests who stay",
+        };
+        var keptOnTombstone = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [nameof(GuestCrmProfile.Id)] = "what pointed at the tombstone still finds the survivor",
+            [nameof(GuestCrmProfile.OrgId)] = "tenant",
+            [nameof(GuestCrmProfile.CreatedAt)] = "not about the person",
+            [nameof(GuestCrmProfile.MergedIntoProfileId)] = "the pointer to the survivor",
+        };
+
+        var shared = Filled(out var sharedBefore);
+        GuestDataEraser.ClearSharedProfile(shared, shared.PrimaryGuestId!.Value, now);
+        var tombstone = Filled(out var tombstoneBefore);
+        GuestDataEraser.ClearTombstone(tombstone, now);
+
+        Assert.Empty(Unchanged(shared, sharedBefore).Except(keptOnShared.Keys));
+        Assert.Empty(Unchanged(tombstone, tombstoneBefore).Except(keptOnTombstone.Keys));
+
+        static IEnumerable<PropertyInfo> Columns() => typeof(GuestCrmProfile).GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.CanWrite && p.Name is not nameof(GuestCrmProfile.Org) and not nameof(GuestCrmProfile.Guests));
+
+        static GuestCrmProfile Filled(out Dictionary<string, object?> before)
+        {
+            var profile = new GuestCrmProfile();
+            foreach (var column in Columns())
+                column.SetValue(profile, Sentinel(Nullable.GetUnderlyingType(column.PropertyType) ?? column.PropertyType, column.Name));
+            before = Columns().ToDictionary(column => column.Name, column => column.GetValue(profile), StringComparer.Ordinal);
+            return profile;
+        }
+
+        static object Sentinel(Type type, string name) =>
+            type == typeof(string) ? $"[\"{name}\"]"
+            : type == typeof(Guid) ? Guid.NewGuid()
+            : type == typeof(int) ? 7
+            : type == typeof(decimal) ? 7m
+            : type == typeof(bool) ? true
+            : type == typeof(DateTime) ? new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            : throw new InvalidOperationException($"Column {name} of type {type.Name}: give it a sentinel value.");
+
+        static IEnumerable<string> Unchanged(GuestCrmProfile cleared, Dictionary<string, object?> before) =>
+            Columns().Where(column => Equals(column.GetValue(cleared), before[column.Name])).Select(column => column.Name);
     }
 
     [Fact]

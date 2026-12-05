@@ -5,6 +5,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Models;
 using Casazen.Core.Services;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Services;
@@ -149,6 +150,44 @@ public class SegmentConditionPreviewTests
         Assert.Equal(new AudienceReach(2, 2, 4), await service.PreviewConditionReachAsync(moreThanOneStay, new HostScope(org), null));
         Assert.Equal(new AudienceReach(2, 2, 4), await service.PreviewReachAsync(segment.Id, new HostScope(org), casaA));
         Assert.Equal(new AudienceReach(0, 0, 0), await service.PreviewConditionReachAsync(moreThanOneStay, new HostScope(org), Guid.NewGuid()));
+    }
+
+    /// <summary>
+    /// A welcome lead and a guest whose only booking is still to come have no stay: «guests of the last 60 days» does not count them, whatever
+    /// placeholder date their profile holds, and «with a stay coming» counts the guest with the future booking only, not the lead.
+    /// </summary>
+    [Fact]
+    public async Task RecentGuestsAndUpcomingStage_LeadsAreNeither_FutureBookerIsUpcoming_Test()
+    {
+        await using var db = NewDb();
+        var org = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        var recent = CampaignServiceTests.AddContact(db, org, "recent@example.com");
+        recent.TotalStays = 1;
+        recent.FirstStayAt = recent.LastStayAt = now.AddDays(-10);
+        var lead = CampaignServiceTests.AddContact(db, org, "lead@example.com");
+        lead.FirstStayAt = lead.LastStayAt = now.AddDays(-1);
+        var future = CampaignServiceTests.AddContact(db, org, "future@example.com");
+        future.FirstStayAt = future.LastStayAt = now.AddDays(-1);
+        var guest = new Guest { OrgId = org, FirstName = "Futuro", LastName = "Ospite", Email = "future@example.com", GuestCrmProfileId = future.Id };
+        db.Guests.Add(guest);
+        db.Bookings.Add(new Booking
+        {
+            OrgId = org,
+            GuestId = guest.Id,
+            PropertyId = Guid.NewGuid(),
+            Status = BookingStatus.Confirmed,
+            CheckInDate = TimeProvider.System.TodayInRome().AddDays(20),
+            CheckOutDate = TimeProvider.System.TodayInRome().AddDays(23),
+        });
+        await db.SaveChangesAsync();
+        var service = NewService(db);
+        Condition Rule(string field, string op, params string[] args) =>
+            new() { Version = "1", Groups = [new ConditionGroup { Operator = "AND", Rules = [new ConditionRule { FieldId = field, Operator = op, Value = args }] }] };
+
+        Assert.Equal(1, (await service.PreviewConditionReachAsync(Rule("lastStayAt", "inLast", "60"), new HostScope(org), null)).Matching);
+        Assert.Equal(1, (await service.PreviewConditionReachAsync(Rule("stage", "in", "upcoming"), new HostScope(org), null)).Matching);
+        Assert.Equal(2, (await service.PreviewConditionReachAsync(Rule("stage", "notIn", "upcoming"), new HostScope(org), null)).Matching);
     }
 
     private static AppDbContext NewDb() =>

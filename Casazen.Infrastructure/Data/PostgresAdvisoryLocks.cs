@@ -353,9 +353,11 @@ internal static class PostgresAdvisoryLocks
         CrmGuestProfile = 20_612,
 
         /// <summary>
-        /// The CRM profiles of one org (key: org id, <c>orgId.ToString("N")</c>, E07/F01/US03): the dismissal and the merge of a proposal, and the
-        /// tags a host gives to a profile, run one at a time, so a double click merges once, two people on the same pair decide it once, and a tag
-        /// is never lost to a merge that moves the tags of the profile at the same moment. Held for the whole change, which is saved in one go.
+        /// The CRM profiles of one org (key: org id, <c>orgId.ToString("N")</c>): the dismissal and the merge of a proposal, the
+        /// tags and the categories (interests, trip type) a host gives to a profile, the sync of a booker and the repair of the nightly reconcile
+        /// run one at a time, so a double click merges once, two people on the same pair decide it once, a tag or an interest is never lost to a
+        /// merge that moves them at the same moment, and a sync never links to a profile merged while it ran. Held for the whole change, which is
+        /// saved in one go; never across a call to an outside service.
         /// </summary>
         CrmProfileMerge = 20_613,
 

@@ -162,6 +162,12 @@ public static class DemoShowcaseCatalog
         public const string CrmImportedToConfirm = "crm-imported-to-confirm";
 
         /// <summary>
+        /// A person who left an address on the welcome page of a house and has no stay: the card says «No stay yet», the collaborators of that
+        /// house see it, and no campaign reaches it until the address is confirmed.
+        /// </summary>
+        public const string CrmWelcomeLead = "crm-welcome-lead";
+
+        /// <summary>
         /// The money and the state of a booking that has a reservation on the channel manager (E08/F03/US03/T02, NF-74, NF-77): two bookings of a
         /// channel as the import leaves them (one with the amounts, who collects and whether the commission is taken out of the payments, one with only
         /// what Octorate gives today and the rest «not available»), a booking of the booking site whose mirror is synced, and a booking the host entered
@@ -457,6 +463,7 @@ public static class DemoShowcaseCatalog
         Scenario.FiscalIssuerProfile,
         Scenario.CrmWelcomeLink,
         Scenario.CrmImportedToConfirm,
+        Scenario.CrmWelcomeLead,
         Scenario.BookingOtaAmounts,
         Scenario.OnboardingActivation,
         Scenario.OctoratePreparation,
@@ -2135,6 +2142,11 @@ public static class DemoShowcaseCatalog
             Scenario.CrmImportedToConfirm),
     ];
 
+    public static IReadOnlyList<DemoWelcomeLeadTemplate> WelcomeLeads { get; } =
+    [
+        new("benvenuto-lead-villa-lago", "villa-lago", "Giulia Benvenuto TEST", "giulia.benvenuto.demo@example.com", Scenario.CrmWelcomeLead),
+    ];
+
     /// <summary>
     /// The activation of CasaZen with Octorate of the demo org (E10/F01/US01/T04): a connected test connection (an account that says TEST and no
     /// token: nothing can be called with it, and a job of the connector that tries finds no token and marks it lost), the confirmed listings of two
@@ -3125,6 +3137,8 @@ public sealed record DemoMarketplaceFaq(string Question, string Answer);
 public sealed record DemoMarketplaceActivationTemplate(string Key, string PartnerKey, int DeclaredOffsetDays, string Scenario);
 
 public sealed record DemoWelcomeLinkTemplate(string Key, string PropertyKey, string Token, string Scenario);
+
+public sealed record DemoWelcomeLeadTemplate(string Key, string PropertyKey, string Name, string Email, string Scenario);
 
 public sealed record DemoImportedContactTemplate(
     string Key,

@@ -192,6 +192,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.TouristTaxChannelRules.Select(rule => rule.Scenario))
             .Concat(DemoShowcaseCatalog.WelcomeLinks.Select(link => link.Scenario))
             .Concat(DemoShowcaseCatalog.ImportedContacts.Select(contact => contact.Scenario))
+            .Concat(DemoShowcaseCatalog.WelcomeLeads.Select(lead => lead.Scenario))
             .Concat(DemoShowcaseCatalog.OnboardingActivations.Select(activation => activation.Scenario))
             .Concat(DemoShowcaseCatalog.OctoratePreparationExamples.Select(preparation => preparation.Scenario))
             .Concat(DemoShowcaseCatalog.LeaseMaintenanceExamples.Select(example => example.Scenario))
@@ -617,6 +618,25 @@ public class DemoShowcaseTests
             Assert.EndsWith("@example.com", contact.Email, StringComparison.Ordinal);
             Assert.Contains("TEST", contact.Name, StringComparison.Ordinal);
             Assert.True(CrmNormalizer.TryNormalizeEmail(contact.Email, out _));
+        });
+    }
+
+    [Fact]
+    public void WelcomeLeads_TheDemoLead_LeftAnInventedAddressAtAHouseWithAWelcomePage()
+    {
+        var leads = DemoShowcaseCatalog.WelcomeLeads;
+
+        Assert.Contains(DemoShowcaseCatalog.Scenario.CrmWelcomeLead, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(leads);
+        Assert.Equal(leads.Count, leads.Select(lead => lead.Key).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(leads, lead =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.CrmWelcomeLead, lead.Scenario);
+            Assert.Contains(DemoShowcaseCatalog.WelcomeLinks, link => link.PropertyKey == lead.PropertyKey);
+            Assert.EndsWith("@example.com", lead.Email, StringComparison.Ordinal);
+            Assert.Contains("TEST", lead.Name, StringComparison.Ordinal);
+            Assert.True(CrmNormalizer.TryNormalizeEmail(lead.Email, out _));
+            Assert.DoesNotContain(DemoShowcaseCatalog.ImportedContacts, imported => imported.Email == lead.Email);
         });
     }
 

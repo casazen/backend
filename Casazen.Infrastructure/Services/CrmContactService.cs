@@ -406,6 +406,12 @@ public class CrmContactService(
             db.GuestContacts.Add(contact);
         }
 
+        // A writer may hold the id of a profile merged since it read it (a guest linked before the merge): the contact goes to the survivor,
+        // never to the tombstone, which no screen and no campaign reads.
+        if (contact.GuestCrmProfileId is null && input.GuestCrmProfileId is { } requested
+            && await CrmProfileFamily.SurvivorIdAsync(db, input.OrgId, requested, cancellationToken) is { } survivorId && survivorId != requested)
+            input = input with { GuestCrmProfileId = survivorId };
+
         var changed = FillIn(contact, input);
 
         if (!created && string.IsNullOrEmpty(contact.Value))

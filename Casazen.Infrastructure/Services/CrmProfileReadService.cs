@@ -16,7 +16,7 @@ namespace Casazen.Infrastructure.Services;
 /// <remarks>
 /// <list type="bullet">
 /// <item><b>Scope is in the statement.</b> The profiles of a caller who reaches some properties are narrowed by <c>InScope</c> (one <c>EXISTS</c>
-/// on the bookings it reaches); the list sorts, filters and counts the stays with sub-queries over those same bookings, so a page costs the same
+/// on the bookings it reaches) and by the properties linked without a booking (<c>LinkedPropertyIdsJson</c>); the list sorts, filters and counts the stays with sub-queries over those same bookings, so a page costs the same
 /// queries whatever the number of profiles, and the figures of a limited caller never come from the totals stored on the profile. The merge of two
 /// profiles is decided on the ones the caller reaches <b>in full</b> (<see cref="ProfilesWhollyInScope"/>): it moves every guest and every contact.</item>
 /// <item><b>Few queries for a page.</b> The profiles of the page are found first (ids only); then one query each for their data, the guests that
@@ -48,11 +48,8 @@ public sealed class CrmProfileReadService(
         var live = db.GuestCrmProfiles.Where(profile => profile.OrgId == orgId && profile.MergedIntoProfileId == null);
         if (scope.IsOrgWide) return live;
         var reachable = db.Properties.Where(p => p.OrgId == orgId).InScope(scope).Select(p => p.Id.ToString());
-        var importContacts = db.GuestContacts.Where(CrmContactRules.IsImport);
-        var imported = live.Where(profile => !db.Guests.Any(g => g.OrgId == orgId && g.GuestCrmProfileId == profile.Id)
-            && importContacts.Any(c => c.OrgId == orgId && c.GuestCrmProfileId == profile.Id)
-            && reachable.Any(propertyId => profile.PropertyIdsJson.Contains(propertyId)));
-        return live.InScope(scope, db.Bookings).Union(imported);
+        var linked = live.Where(profile => reachable.Any(propertyId => profile.LinkedPropertyIdsJson.Contains(propertyId)));
+        return live.InScope(scope, db.Bookings).Union(linked);
     }
 
     public IQueryable<GuestCrmProfile> ProfilesWhollyInScope(HostScope scope)
@@ -68,8 +65,12 @@ public sealed class CrmProfileReadService(
         var guests = db.Guests.Where(guest => guest.OrgId == orgId && guest.GuestCrmProfileId != null);
         var contacts = db.GuestContacts.Where(contact => contact.OrgId == orgId && contact.GuestCrmProfileId != null);
         var visible = CrmProfileContactReader.VisibleTo(db, scope);
+        var inScope = db.Properties.Where(p => p.OrgId == orgId).InScope(scope).Select(p => p.Id);
+        var outside = db.Properties.Where(p => p.OrgId == orgId && !inScope.Contains(p.Id)).Select(p => p.Id.ToString());
         return reached.Where(profile => !guests.Any(guest => guest.GuestCrmProfileId == profile.Id && !stays.Any(stay => stay.GuestId == guest.Id))
-            && !contacts.Any(contact => contact.GuestCrmProfileId == profile.Id && !visible.Any(shown => shown.Id == contact.Id)));
+            && !contacts.Any(contact => contact.GuestCrmProfileId == profile.Id && !visible.Any(shown => shown.Id == contact.Id))
+            && !outside.Any(id => profile.LinkedPropertyIdsJson.Contains(id))
+            && (guests.Any(guest => guest.GuestCrmProfileId == profile.Id) || !outside.Any(id => profile.PropertyIdsJson.Contains(id))));
     }
 
     public IQueryable<GuestContact> ContactsInScope(HostScope scope) => CrmProfileContactReader.VisibleTo(db, scope);
@@ -140,7 +141,11 @@ public sealed class CrmProfileReadService(
                 candidate.FirstStayAt,
                 candidate.LastStayAt,
                 candidate.TagsJson,
-                candidate.PrimaryGuestId))
+                candidate.PrimaryGuestId,
+                candidate.ImportedStays,
+                candidate.ImportedFirstStayAt,
+                candidate.ImportedLastStayAt,
+                candidate.LinkedPropertyIdsJson))
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw ProfileNotFound();
 
@@ -148,7 +153,7 @@ public sealed class CrmProfileReadService(
         var guests = await GuestNamesAsync(scope, profileIds, cancellationToken);
         var contacts = await CrmProfileContactReader.LoadAsync(db, scope, profileIds, cancellationToken);
         var (guestId, name) = ChooseName(guests.Where(guest => guest.ProfileId == profileId), profile.PrimaryGuestId);
-        if (name.Length == 0 && (scope.IsOrgWide || contacts.All(CrmContactRules.IsImported)))
+        if (name.Length == 0 && (scope.IsOrgWide || contacts.All(CrmContactRules.IsLead)))
             name = LeadName(contacts);
 
         var stayRows = await BookingsInScope(scope)
@@ -165,6 +170,7 @@ public sealed class CrmProfileReadService(
                 booking.Source,
                 booking.ChannelLabel,
                 booking.Status,
+                booking.NoShowAt,
                 booking.TotalPrice,
                 booking.NumberOfAdults,
                 booking.NumberOfChildren,
@@ -172,7 +178,7 @@ public sealed class CrmProfileReadService(
                 booking.CreatedAt))
             .ToListAsync(cancellationToken);
 
-        var happened = stayRows.Where(row => GuestMatchRules.IsStay(row.Status, row.CheckOutDate, today)).ToList();
+        var happened = stayRows.Where(row => GuestMatchRules.IsStay(row.Status, row.CheckOutDate, row.NoShowAt, today)).ToList();
         var reviews = await ReviewsOfAsync(orgId, stayRows.Select(row => row.BookingId).ToList(), cancellationToken);
         var proposals = await ProposalCountsAsync(scope, profileIds, cancellationToken);
 
@@ -198,17 +204,17 @@ public sealed class CrmProfileReadService(
             })
             .ToList();
 
-        var historical = stayRows.Count == 0 && contacts.Any(CrmContactRules.IsImported) && profile.TotalStays > 0;
+        var imported = await VisibleImportAsync(scope, profile, cancellationToken);
         var totals = TotalsOf(happened);
-        if (historical) totals = totals with { Stays = profile.TotalStays, Spend = profile.TotalSpend };
+        if (imported is { } history) totals = totals with { Stays = totals.Stays + history.Stays };
         return new CrmProfileDetail(
             profile.Id,
             name,
             guestId,
             profile.Country,
             profile.Language,
-            happened.Count > 0 ? happened.Min(row => row.CheckInDate) : historical ? profile.FirstStayAt : null,
-            happened.Count > 0 ? happened.Max(row => row.CheckInDate) : historical ? profile.LastStayAt : null,
+            Earliest(happened.Count > 0 ? happened.Min(row => row.CheckInDate) : null, imported?.First),
+            Latest(happened.Count > 0 ? happened.Max(row => row.CheckInDate) : null, imported?.Last),
             CrmProfileRules.ParseTags(profile.TagsJson),
             shown,
             stayRows.Count > shown.Count,
@@ -458,7 +464,11 @@ public sealed class CrmProfileReadService(
                 profile.FirstStayAt,
                 profile.LastStayAt,
                 profile.TagsJson,
-                profile.PrimaryGuestId))
+                profile.PrimaryGuestId,
+                profile.ImportedStays,
+                profile.ImportedFirstStayAt,
+                profile.ImportedLastStayAt,
+                profile.LinkedPropertyIdsJson))
             .ToListAsync(cancellationToken);
         if (profileRows.Count == 0)
             return [];
@@ -470,6 +480,9 @@ public sealed class CrmProfileReadService(
             .ToLookup(contact => contact.GuestCrmProfileId);
         var proposals = await ProposalCountsAsync(scope, found, cancellationToken);
         var byId = profileRows.ToDictionary(row => row.Id);
+        var reachableProperties = !scope.IsOrgWide && profileRows.Any(row => row.ImportedStays > 0)
+            ? await ReachablePropertiesAsync(scope, cancellationToken)
+            : [];
 
         var items = new List<CrmProfileListItem>(ids.Count);
         foreach (var id in ids)
@@ -479,7 +492,7 @@ public sealed class CrmProfileReadService(
 
             var contactsOfProfile = contacts[id].ToList();
             var (_, name) = ChooseName(guests[id], row.PrimaryGuestId);
-            if (name.Length == 0 && (scope.IsOrgWide || contactsOfProfile.All(CrmContactRules.IsImported)))
+            if (name.Length == 0 && (scope.IsOrgWide || contactsOfProfile.All(CrmContactRules.IsLead)))
                 name = LeadName(contactsOfProfile);
 
             var bookingsOfProfile = bookings[id].ToList();
@@ -490,7 +503,7 @@ public sealed class CrmProfileReadService(
             decimal spend;
             DateTime? first;
             DateTime? last;
-            if (scope.IsOrgWide || (bookingsOfProfile.Count == 0 && contactsOfProfile.Any(CrmContactRules.IsImported)))
+            if (scope.IsOrgWide)
             {
                 stays = row.TotalStays;
                 spend = row.TotalSpend;
@@ -499,11 +512,12 @@ public sealed class CrmProfileReadService(
             }
             else
             {
-                var happened = bookingsOfProfile.Where(booking => GuestMatchRules.IsStay(booking.Status, booking.CheckOutDate, today)).ToList();
-                stays = happened.Count;
+                var happened = bookingsOfProfile.Where(booking => GuestMatchRules.IsStay(booking.Status, booking.CheckOutDate, booking.NoShowAt, today)).ToList();
+                var imported = ImportOf(row, reachableProperties);
+                stays = happened.Count + (imported?.Stays ?? 0);
                 spend = happened.Sum(booking => booking.TotalPrice);
-                first = stays > 0 ? happened.Min(booking => booking.CheckInDate) : null;
-                last = stays > 0 ? happened.Max(booking => booking.CheckInDate) : null;
+                first = Earliest(happened.Count > 0 ? happened.Min(booking => booking.CheckInDate) : null, imported?.First);
+                last = Latest(happened.Count > 0 ? happened.Max(booking => booking.CheckInDate) : null, imported?.Last);
             }
 
             items.Add(new CrmProfileListItem(
@@ -555,9 +569,54 @@ public sealed class CrmProfileReadService(
                 booking.Status,
                 booking.CheckInDate,
                 booking.CheckOutDate,
+                booking.NoShowAt,
                 booking.TotalPrice))
             .ToListAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// The stays imported from a list, as the caller may see them: a caller limited to some properties sees them only when it reaches a property
+    /// the list was imported for. <c>null</c> when there is none to show.
+    /// </summary>
+    private async Task<ImportedHistory?> VisibleImportAsync(HostScope scope, ProfileRow profile, CancellationToken cancellationToken)
+    {
+        if (profile.ImportedStays <= 0)
+            return null;
+
+        return ImportOf(profile, scope.IsOrgWide ? null : await ReachablePropertiesAsync(scope, cancellationToken));
+    }
+
+    private static ImportedHistory? ImportOf(ProfileRow profile, IReadOnlySet<Guid>? reachable)
+    {
+        if (profile.ImportedStays <= 0)
+            return null;
+
+        if (reachable is not null && !CrmProfileAggregates.ParseIds(profile.LinkedPropertyIdsJson).Any(reachable.Contains))
+            return null;
+
+        return new ImportedHistory(
+            profile.ImportedStays,
+            profile.ImportedFirstStayAt ?? profile.ImportedLastStayAt,
+            profile.ImportedLastStayAt ?? profile.ImportedFirstStayAt);
+    }
+
+    private async Task<HashSet<Guid>> ReachablePropertiesAsync(HostScope scope, CancellationToken cancellationToken)
+    {
+        var orgId = scope.OrgId;
+        return (await db.Properties
+                .AsNoTracking()
+                .Where(property => property.OrgId == orgId)
+                .InScope(scope)
+                .Select(property => property.Id)
+                .ToListAsync(cancellationToken))
+            .ToHashSet();
+    }
+
+    private static DateTime? Earliest(DateTime? first, DateTime? second) =>
+        first is null ? second : second is null ? first : first < second ? first : second;
+
+    private static DateTime? Latest(DateTime? first, DateTime? second) =>
+        first is null ? second : second is null ? first : first > second ? first : second;
 
     private async Task<CrmReviewSummary> ReviewsOfAsync(Guid orgId, List<Guid> bookingIds, CancellationToken cancellationToken)
     {
@@ -725,7 +784,13 @@ public sealed class CrmProfileReadService(
         DateTime FirstStayAt,
         DateTime LastStayAt,
         string TagsJson,
-        Guid? PrimaryGuestId);
+        Guid? PrimaryGuestId,
+        int ImportedStays,
+        DateTime? ImportedFirstStayAt,
+        DateTime? ImportedLastStayAt,
+        string LinkedPropertyIdsJson);
+
+    private sealed record ImportedHistory(int Stays, DateTime? First, DateTime? Last);
 
     private sealed record GuestNameRow(Guid GuestId, Guid ProfileId, string FirstName, string LastName, DateTime CreatedAt);
 
@@ -735,6 +800,7 @@ public sealed class CrmProfileReadService(
         BookingStatus Status,
         DateTime CheckInDate,
         DateTime CheckOutDate,
+        DateTime? NoShowAt,
         decimal TotalPrice);
 
     private sealed record StayRow(
@@ -746,6 +812,7 @@ public sealed class CrmProfileReadService(
         BookingSource Source,
         string? ChannelLabel,
         BookingStatus Status,
+        DateTime? NoShowAt,
         decimal TotalPrice,
         int NumberOfAdults,
         int NumberOfChildren,

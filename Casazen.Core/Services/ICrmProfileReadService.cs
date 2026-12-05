@@ -13,12 +13,13 @@ namespace Casazen.Core.Services;
 /// <remarks>
 /// <list type="bullet">
 /// <item><b>Scope.</b> A profile is in the scope of a caller who reaches some properties when one of its guests has a booking at one
-/// of them (<c>InScope</c>, one <c>EXISTS</c> in the same statement); a lead from the welcome page, with no guest, is in the scope of a caller who
-/// reaches the whole org only. A caller with no reach gets nothing and is never widened to the org. Stays, spend, first and last stay, channels,
-/// properties, reviews and the name shown are computed over the bookings and the guests the caller reaches, never read from the totals stored on
-/// the profile (those are the whole org's). The contacts are the ones given at a stay or a property the caller reaches
-/// (<see cref="ContactsInScope"/>): a profile groups the bookings of many houses, and the address a person left at one of them is not for the
-/// host of another. The tags are the person's, shown as they are.</item>
+/// of them (<c>InScope</c>, one <c>EXISTS</c> in the same statement), or when a property it reaches is one the profile is linked to without a
+/// booking (<c>LinkedPropertyIdsJson</c>: the property of an imported list, of a welcome page), also after the person booked another house: the
+/// campaigns of that property reach the person too. A caller with no reach gets nothing and is never widened to the org. Stays, spend, first
+/// and last stay, channels, properties, reviews and the name shown are computed over the bookings and the guests the caller reaches, plus the
+/// imported stays of a linked property it reaches, never read from the totals stored on the profile (those are the whole org's). The contacts
+/// are the ones given at a stay or a property the caller reaches (<see cref="ContactsInScope"/>): a profile groups the bookings of many houses,
+/// and the address a person left at one of them is not for the host of another. The tags are the person's, shown as they are.</item>
 /// <item><b>Tombstones</b> (<c>MergedIntoProfileId</c>) are not profiles any more: no list, no detail, no scope.</item>
 /// <item><b>Privacy.</b> No document, birth date, place of birth, <see cref="StayGuest"/> or Alloggiati field is read or returned.
 /// The e-mail of the list is masked; the detail shows the contact values to the people who may read the guests of the org.</item>

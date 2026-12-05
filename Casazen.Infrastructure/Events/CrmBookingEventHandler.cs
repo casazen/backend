@@ -8,8 +8,8 @@ namespace Casazen.Infrastructure.Events;
 
 /// <summary>
 /// A booking was made, confirmed, changed, cancelled or its stay ended: syncs the CRM of its booker right away, so the profile and its contacts
-/// do not wait for the next run of the job. It only shortens the delay: the recurring job
-/// <c>crm-profile-sync</c> guarantees the result, whether or not the event was delivered or this handler worked.
+/// do not wait for the next run of the job. It only shortens the delay: the recurring job <c>crm-profile-sync</c> catches what an event missed
+/// within two hours, and the nightly <c>crm-profile-reconcile</c> computes every profile again from the bookings.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">

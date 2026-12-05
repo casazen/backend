@@ -37,4 +37,17 @@ internal static class CrmSyncScopes
         scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(orgId);
         return await scope.ServiceProvider.GetRequiredService<ICrmProfileSyncService>().SyncGuestAsync(orgId, guestId, cancellationToken);
     }
+
+    public static async Task<CrmReconcileOutcome> ReconcileOrgAsync(
+        IServiceScopeFactory scopeFactory,
+        Guid orgId,
+        Func<bool> outOfTime,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scopeFactory);
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(orgId);
+        return await scope.ServiceProvider.GetRequiredService<CrmProfileReconciler>().ReconcileOrgAsync(orgId, outOfTime, cancellationToken);
+    }
 }

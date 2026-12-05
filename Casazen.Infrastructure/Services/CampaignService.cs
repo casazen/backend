@@ -233,24 +233,8 @@ public class CampaignService(
         CancellationToken cancellationToken = default)
         => EligibleEmailsAsync(segmentId, orgId, scope, null, cancellationToken);
 
-    private async Task<List<string>> EligibleEmailsAsync(Guid segmentId, Guid orgId, HostScope scope, Guid? propertyId, CancellationToken cancellationToken)
-    {
-        var recipients = await ResolveAudienceAsync(segmentId, orgId, scope, propertyId, cancellationToken);
-        return await WithinMonthlyLimitAsync(recipients, orgId, cancellationToken);
-    }
-
-    private async Task<List<string>> WithinMonthlyLimitAsync(List<GuestContact> recipients, Guid orgId, CancellationToken cancellationToken)
-    {
-        var now = timeProvider.GetUtcNow().UtcDateTime;
-        var month = now.Year * 100 + now.Month;
-        var limit = await db.Set<MarketingStudioSettings>().Where(s => s.OrgId == orgId)
-            .Select(s => (int?)s.MonthlyEmailLimit).SingleOrDefaultAsync(cancellationToken) ?? 2;
-        if (limit <= 0) return [];
-        var capped = (await db.CampaignDeliveries.AsNoTracking().Where(d => d.OrgId == orgId && d.Month == month)
-            .GroupBy(d => d.ProfileId).Where(g => g.Count() >= Math.Min(limit, 2)).Select(g => g.Key)
-            .ToListAsync(cancellationToken)).ToHashSet();
-        return recipients.Where(r => !capped.Contains(r.GuestCrmProfileId!.Value)).Select(r => r.Value).ToList();
-    }
+    private async Task<List<string>> EligibleEmailsAsync(Guid segmentId, Guid orgId, HostScope scope, Guid? propertyId, CancellationToken cancellationToken) =>
+        (await ResolveAudienceAsync(segmentId, orgId, scope, propertyId, applyMonthlyCap: true, cancellationToken)).Select(r => r.Value).ToList();
 
     private IQueryable<GuestContact> CampaignEmailContacts() =>
         db.GuestContacts.AsNoTracking().Where(CrmContactRules.MarketableEmail)
@@ -262,12 +246,14 @@ public class CampaignService(
             throw new DomainRuleException("invalid_scope", "marketing_invalid_scope");
     }
 
+    // The send applies the monthly limit itself, delivery by delivery (ReserveAsync), where it is safe against a concurrent send.
     private async Task<List<GuestContact>> ResolveAudienceAsync(Guid segmentId, Guid orgId, HostScope scope,
-        Guid? propertyId, CancellationToken ct)
+        Guid? propertyId, bool applyMonthlyCap, CancellationToken ct)
     {
         CheckScope(orgId, scope);
         var condition = await SegmentConditionAsync(segmentId, orgId, scope, ct);
-        return await ResolveConditionAudienceAsync(condition, orgId, scope, propertyId, ct);
+        if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return [];
+        return await new MarketingAudienceQuery(db, timeProvider).RecipientsAsync(condition, scope, propertyId, applyMonthlyCap, ct);
     }
 
     private async Task<Condition> SegmentConditionAsync(Guid segmentId, Guid orgId, HostScope scope, CancellationToken ct)
@@ -280,42 +266,11 @@ public class CampaignService(
             throw new DomainRuleException("invalid_condition_json", "marketing_invalid_condition");
     }
 
-    private async Task<HashSet<Guid>?> PropertiesOfAudienceAsync(Guid orgId, HostScope scope, Guid? propertyId, CancellationToken ct) =>
-        propertyId.HasValue || !scope.IsOrgWide
-            ? (await db.Properties.Where(p => p.OrgId == orgId).InScope(scope)
-                .Where(p => !propertyId.HasValue || p.Id == propertyId).Select(p => p.Id).ToListAsync(ct)).ToHashSet()
-            : null;
-
-    private async Task<List<GuestContact>> ResolveConditionAudienceAsync(Condition condition, Guid orgId, HostScope scope,
-        Guid? propertyId, CancellationToken ct)
-    {
-        if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return [];
-        var properties = await PropertiesOfAudienceAsync(orgId, scope, propertyId, ct);
-
-        var rows = await (from contact in CampaignEmailContacts()
-                          join profile in db.GuestCrmProfiles.AsNoTracking() on contact.GuestCrmProfileId equals profile.Id
-                          where contact.OrgId == orgId && profile.OrgId == orgId && profile.MergedIntoProfileId == null
-                          orderby profile.Id, contact.ConfirmedAt descending, contact.Id
-                          select new { contact, profile }).ToListAsync(ct);
-        var result = new List<GuestContact>();
-        var settings = await db.Set<MarketingStudioSettings>().AsNoTracking().FirstOrDefaultAsync(s => s.OrgId == orgId, ct);
-        var today = timeProvider.GetUtcNow().UtcDateTime;
-        var suppressed = (await db.SuppressionListEntries.AsNoTracking().Where(e => e.OrgId == orgId)
-            .Select(e => e.EmailHash).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
-        var selected = new HashSet<Guid>();
-        foreach (var row in rows)
-        {
-            if (selected.Contains(row.profile.Id)) continue;
-            if (properties != null && !MarketingSegmentRules.PropertyIds(row.profile).Any(properties.Contains)) continue;
-            var stage = MarketingGuestCategories.Loyalty(row.profile.TotalStays, row.profile.LastStayAt, today, settings?.LoyalStays ?? 3, settings?.LostMonths ?? 24);
-            if (!await conditionEvaluator.EvaluateAsync(condition, new MarketingSegmentFacts(row.profile, today, stage), scope, ct)) continue;
-            if (suppressed.Contains(row.contact.ValueHash) || suppressed.Contains(SuppressionService.LegacyEmailHash(row.contact.Value))) continue;
-            selected.Add(row.profile.Id);
-            result.Add(row.contact);
-        }
-        return result;
-    }
-
+    /// <summary>
+    /// Reserves the delivery of <paramref name="campaign"/> to the person of <paramref name="contact"/>, within the monthly limit. The person is
+    /// the merge family of the profile: what was sent to a profile since merged into it counts, and a campaign one of them already received is
+    /// not sent again. New deliveries go to the living profile only, so the unique slot of the month keeps two concurrent sends within the limit.
+    /// </summary>
     private async Task<CampaignDelivery?> ReserveAsync(Campaign campaign, GuestContact contact, int limit, CancellationToken ct)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -325,6 +280,15 @@ public class CampaignService(
         var previous = await db.CampaignDeliveries.FirstOrDefaultAsync(d => d.OrgId == campaign.OrgId && d.CampaignId == campaign.Id && d.ProfileId == profileId, ct);
         if (previous != null)
             return previous.Status == "Retry" && previous.ContactId == contact.Id && previous.CreatedAt > now.AddHours(-23) ? previous : null;
+        var (_, family) = await CrmProfileFamily.OfAsync(db, campaign.OrgId, profileId, ct);
+        var merged = family.Where(id => id != profileId).ToList();
+        var sentToMerged = 0;
+        if (merged.Count > 0)
+        {
+            var mergedHistory = db.CampaignDeliveries.AsNoTracking().Where(d => d.OrgId == campaign.OrgId && merged.Contains(d.ProfileId));
+            if (await mergedHistory.AnyAsync(d => d.CampaignId == campaign.Id, ct)) return null;
+            sentToMerged = await mergedHistory.CountAsync(d => d.Month == month, ct);
+        }
         var configuredLimit = configuration?.GetValue<int?>($"Marketing:Organizations:{campaign.OrgId:D}:MonthlyEmails")
             ?? configuration?.GetValue<int?>("Marketing:MonthlyOrganizationEmails");
         await using var transaction = configuredLimit.HasValue && db.Database.IsRelational()
@@ -336,9 +300,12 @@ public class CampaignService(
             if (await db.CampaignDeliveries.CountAsync(d => d.OrgId == campaign.OrgId && d.Month == month, ct) >= configuredLimit.Value)
                 return null;
         }
-        var used = await history.Where(d => d.Month == month).Select(d => d.Slot).ToListAsync(ct);
-        for (int slot = 1; slot <= Math.Clamp(limit, 0, 2); slot++)
+        var perPerson = Math.Clamp(limit, 0, 2);
+        for (int slot = 1; slot <= 2; slot++)
         {
+            // Read again on every slot: after losing a slot to a concurrent send the person may already be at the limit.
+            var used = await history.Where(d => d.Month == month).Select(d => d.Slot).ToListAsync(ct);
+            if (used.Count + sentToMerged >= perPerson) return null;
             if (used.Contains(slot)) continue;
             var delivery = new CampaignDelivery
             {
@@ -419,7 +386,7 @@ public class CampaignService(
         }
 
         var recipients = await ResolveAudienceAsync(campaign.SegmentId, campaign.OrgId, new HostScope(campaign.OrgId),
-            campaign.PropertyId, cancellationToken);
+            campaign.PropertyId, applyMonthlyCap: false, cancellationToken);
         var limit = await db.Set<MarketingStudioSettings>().Where(s => s.OrgId == campaign.OrgId)
             .Select(s => (int?)s.MonthlyEmailLimit).SingleOrDefaultAsync(cancellationToken) ?? 2;
         foreach (var candidate in recipients)
@@ -485,21 +452,8 @@ public class CampaignService(
     private async Task<AudienceReach> ReachAsync(Condition condition, HostScope scope, Guid? propertyId, CancellationToken ct)
     {
         if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return new AudienceReach(0, 0, 0);
-        var audience = await ResolveConditionAudienceAsync(condition, scope.OrgId, scope, propertyId, ct);
-        var reachable = (await WithinMonthlyLimitAsync(audience, scope.OrgId, ct)).Count;
-        var properties = await PropertiesOfAudienceAsync(scope.OrgId, scope, propertyId, ct);
-        var settings = await db.Set<MarketingStudioSettings>().AsNoTracking().FirstOrDefaultAsync(s => s.OrgId == scope.OrgId, ct);
-        var today = timeProvider.GetUtcNow().UtcDateTime;
-        var profiles = await db.GuestCrmProfiles.AsNoTracking()
-            .Where(p => p.OrgId == scope.OrgId && p.MergedIntoProfileId == null).ToListAsync(ct);
-        var matching = 0;
-        foreach (var profile in profiles)
-        {
-            if (properties != null && !MarketingSegmentRules.PropertyIds(profile).Any(properties.Contains)) continue;
-            var stage = MarketingGuestCategories.Loyalty(profile.TotalStays, profile.LastStayAt, today, settings?.LoyalStays ?? 3, settings?.LostMonths ?? 24);
-            if (await conditionEvaluator.EvaluateAsync(condition, new MarketingSegmentFacts(profile, today, stage), scope, ct)) matching++;
-        }
-        return new AudienceReach(reachable, audience.Count, Math.Max(matching, audience.Count));
+        var counts = await new MarketingAudienceQuery(db, timeProvider).CountAsync(condition, scope, propertyId, ct);
+        return new AudienceReach(counts.Reachable, counts.Eligible, Math.Max(counts.Matching, counts.Eligible));
     }
 
     internal static IReadOnlyDictionary<string, string> UnsubscribeHeaders(MarketingUnsubscribeLink link) =>

@@ -2,6 +2,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Identity;
 using Casazen.Core.Services;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +23,8 @@ namespace Casazen.Infrastructure.Services;
 /// without IP and note, and the per-channel marketing consents without e-mail and IP (proof of consent, art. 7.1 GDPR); the
 /// Alloggiati communication status and receipt reference; of the CRM (E07/F06/US02/T01), only the keyed hash of a contact that
 /// carries a suppression, with the flag and its date (the opt-out survives like the entry of the suppression list), the
-/// profile that other guests are still linked to, without its keyed hashes, tags and country, and the tombstones of the profiles
+/// profile that other guests are still linked to, without its keyed hashes, tags, categories, imported history and country, with its totals
+/// recomputed over the stays of the guests left, and the tombstones of the profiles
 /// merged into it, emptied but for the pointer to the profile that took their place.
 /// </remarks>
 public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, ILogger<GuestDataEraser> logger)
@@ -91,8 +93,9 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
     /// list does and a returning address is flagged again;</item>
     /// <item>the sources of the guest (<see cref="GuestContactSource"/>) are deleted, and every source of a contact deleted or stripped;</item>
     /// <item>the guest is unlinked from its profile; the profile is deleted when no other guest of the org is linked to it, with the proposals of
-    /// merge that involve it; otherwise it is <b>never deleted</b> (a profile of several guests is not the erasure of one) and loses its keyed
-    /// hashes, its tags and its country, which may be the erased guest's. Guests of one profile erased in the same unit of work (the retention erases
+    /// merge that involve it; otherwise it is <b>never deleted</b> (a profile of several guests is not the erasure of one), loses its keyed
+    /// hashes, its tags, its categories, its imported history and its country, which may be the erased guest's, and its totals are recomputed
+    /// without the stays of the guests this unit of work unlinked. Guests of one profile erased in the same unit of work (the retention erases
     /// a chunk of guests before one save) do not count for each other: the last of them takes the profile, and nothing is left with no guest;</item>
     /// <item><b>the profiles merged into it follow it</b> (<see cref="GuestCrmProfile.MergedIntoProfileId"/>, chains included, and a link of the guest
     /// that still points to a tombstone is followed to the survivor): when the survivor is deleted its tombstones are deleted with it; when it stays
@@ -203,6 +206,9 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
                     else
                         ClearTombstone(profile, now);
                 }
+
+                if (profiles.FirstOrDefault(p => p.Id == family[0] && p.MergedIntoProfileId is null) is { } survivor)
+                    await RecomputeWithoutErasedAsync(survivor, family, guest.Id, now, cancellationToken);
             }
         }
 
@@ -220,19 +226,54 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
         return new CrmErasureOutcome(removed, kept, profileRemoved, removed > 0 || kept > 0 || sourcesRemoved > 0 || profileTouched);
     }
 
-    private static void ClearSharedProfile(GuestCrmProfile profile, Guid guestId, DateTime now)
+    /// <summary>
+    /// The totals of the profile that stays, without the stays of the guests this unit of work unlinked (the guest erased now, and the others of
+    /// the same run): they are still linked in the database until the caller saves. Staged, not saved.
+    /// </summary>
+    private async Task RecomputeWithoutErasedAsync(GuestCrmProfile survivor, List<Guid> family, Guid erasedGuestId, DateTime now, CancellationToken cancellationToken)
     {
+        var unlinked = db.Guests.Local
+            .Where(g => g.GuestCrmProfileId is null
+                && db.Entry(g).Property(x => x.GuestCrmProfileId).OriginalValue is { } original
+                && family.Contains(original))
+            .Select(g => g.Id)
+            .Append(erasedGuestId)
+            .Distinct()
+            .ToList();
+        var facts = await CrmProfileAggregates.FactsByProfileAsync(db, survivor.OrgId, family, unlinked, cancellationToken);
+        var expected = CrmProfileAggregates.Compute(
+            facts.SelectMany(group => group).ToList(),
+            survivor,
+            RomeCalendar.TodayAt(new DateTimeOffset(DateTime.SpecifyKind(now, DateTimeKind.Utc))));
+        CrmProfileAggregates.Apply(survivor, expected, now);
+    }
+
+    internal static void ClearSharedProfile(GuestCrmProfile profile, Guid guestId, DateTime now)
+    {
+        profile.ConfirmedMarketingEmail = string.Empty;
         profile.PhoneKeyHash = null;
         profile.NameBirthKeyHash = null;
         profile.CompositeKeyHash = string.Empty;
         profile.TagsJson = "[]";
         profile.Country = string.Empty;
+        ClearHistoryAndCategories(profile);
         if (profile.PrimaryGuestId == guestId)
             profile.PrimaryGuestId = null;
         profile.UpdatedAt = now;
     }
 
-    private static void ClearTombstone(GuestCrmProfile profile, DateTime now)
+    // What cannot be told apart from the erased guest's own data goes with it, as the tags do: the interests and the trip type a host chose,
+    // the interests inferred from the person's texts, and the history imported for the profile.
+    private static void ClearHistoryAndCategories(GuestCrmProfile profile)
+    {
+        profile.MarketingCategoryOverridesJson = "{}";
+        profile.ImportedStays = 0;
+        profile.ImportedFirstStayAt = null;
+        profile.ImportedLastStayAt = null;
+        profile.LinkedPropertyIdsJson = "[]";
+    }
+
+    internal static void ClearTombstone(GuestCrmProfile profile, DateTime now)
     {
         profile.CompositeKeyHash = string.Empty;
         profile.PhoneKeyHash = null;
@@ -249,6 +290,7 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
         profile.PropertyIdsJson = "[]";
         profile.FirstStayAt = now;
         profile.LastStayAt = now;
+        ClearHistoryAndCategories(profile);
         profile.UpdatedAt = now;
     }
 

@@ -12,7 +12,8 @@ namespace Casazen.Web.Controllers;
 
 /// <summary>
 /// CRM guest profiles for the caller's org. <see cref="ICrmProfileReadService"/> decides the scope: a caller sees the profiles that have a
-/// booking at a property it reaches, and the figures it sees are computed over those bookings. A profile or a merge proposal of another org,
+/// booking at a property it reaches or are linked to one without a booking (an imported list, a welcome page), and the figures it sees are
+/// computed over those bookings and the imported stays of those properties. A profile or a merge proposal of another org,
 /// or one the caller does not reach, is a 404 like a missing one. Behind <c>Features:CrmMarketing</c>: 404 while it is off, before
 /// authentication.
 /// </summary>
@@ -38,7 +39,7 @@ public class CrmController(
     public const int SearchMaxBodyBytes = 4096;
 
     /// <summary>
-    /// The profiles of the caller's org that have a booking at a property the caller reaches, filtered and sorted. A caller with no reach gets
+    /// The profiles of the caller's org that the caller reaches (see the class), filtered and sorted. A caller with no reach gets
     /// 403 and is never widened to the whole org. Kept only for the web app deployed before <see cref="SearchGuests"/>: the search can be an
     /// e-mail address or a phone number, which a URL must not carry.
     /// </summary>

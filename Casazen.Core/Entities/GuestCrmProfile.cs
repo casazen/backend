@@ -51,6 +51,8 @@ public class GuestCrmProfile : ITenantOwned
     [MaxLength(100)]
     public string Country { get; set; } = string.Empty;
 
+    // TotalStays, TotalSpend, FirstStayAt, LastStayAt and PropertyIdsJson are a cache recomputed from the bookings plus the imported history
+    // below. With no stay the two dates hold a placeholder (the creation time): read them through CrmProfileRules.FirstStay and LastStay.
     public int TotalStays { get; set; }
 
     [Column(TypeName = "decimal(18,2)")]
@@ -68,6 +70,22 @@ public class GuestCrmProfile : ITenantOwned
     public DateTime FirstStayAt { get; set; }
 
     public DateTime LastStayAt { get; set; }
+
+    /// <summary>
+    /// Stays the host imported from a list of past guests, from before CasaZen: the recompute from the bookings adds them, it never overwrites them.
+    /// </summary>
+    public int ImportedStays { get; set; }
+
+    public DateTime? ImportedFirstStayAt { get; set; }
+
+    public DateTime? ImportedLastStayAt { get; set; }
+
+    /// <summary>
+    /// The properties the person is attached to without a booking: the property of an imported list, the welcome page of a property. Kept through
+    /// the recompute of <see cref="PropertyIdsJson"/> from the bookings; a JSON array of ids, sorted.
+    /// </summary>
+    [MaxLength(2000)]
+    public string LinkedPropertyIdsJson { get; set; } = "[]";
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

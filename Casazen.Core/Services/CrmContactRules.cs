@@ -117,6 +117,18 @@ public static class CrmContactRules
     public static readonly Expression<Func<GuestContact, bool>> IsImport = contact =>
         contact.Origin == GuestContactOrigin.Imported || contact.ConsentSource == GuestConsentSource.HistoricalImport;
 
+    /// <summary>
+    /// A contact that came without a booking: a list the host imported or the welcome page of a property. Origin is fixed when the contact is made;
+    /// the consent source covers the addresses of a list that were stored as OTA forwards.
+    /// </summary>
+    public static readonly Expression<Func<GuestContact, bool>> IsLeadContact = contact =>
+        contact.Origin == GuestContactOrigin.Imported
+        || contact.Origin == GuestContactOrigin.WelcomePage
+        || contact.ConsentSource == GuestConsentSource.HistoricalImport
+        || contact.ConsentSource == GuestConsentSource.WelcomePage;
+
+    private static readonly Func<GuestContact, bool> IsLeadContactCheck = IsLeadContact.Compile();
+
     private static readonly Func<GuestContact, bool> MarketableEmailCheck = MarketableEmail.Compile();
 
     private static readonly Func<GuestContact, bool> AwaitingConfirmationCheck = AwaitingConfirmation.Compile();
@@ -143,6 +155,13 @@ public static class CrmContactRules
     }
 
     public static bool CanRequestConfirmation(GuestContact contact) => NeedsConfirmation(contact) && !contact.IsSuppressed;
+
+    public static bool IsLead(GuestContact contact)
+    {
+        ArgumentNullException.ThrowIfNull(contact);
+
+        return IsLeadContactCheck(contact);
+    }
 
     public static bool IsImported(GuestContact contact)
     {

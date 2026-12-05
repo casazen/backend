@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
@@ -37,8 +36,6 @@ public class GuestMatchingService(
     private const int PhoneCandidateReadLimit = 50;
 
     private const int NameCandidateReadLimit = 2000;
-
-    private const int MaxPropertyIds = 50;
 
     private const int CountryMaxLength = 100;
 
@@ -196,76 +193,27 @@ public class GuestMatchingService(
         }
 
         var orgId = profile.OrgId;
-        var guestIds = db.Guests.Where(g => g.OrgId == orgId && g.GuestCrmProfileId == profileId).Select(g => g.Id);
-        var bookings = await db.Bookings
-            .AsNoTracking()
-            .Where(b => b.OrgId == orgId && b.Status != BookingStatus.Cancelled && guestIds.Contains(b.GuestId))
-            .Select(b => new { b.PropertyId, b.Status, b.CheckInDate, b.CheckOutDate, b.TotalPrice })
-            .ToListAsync(cancellationToken);
-
-        var today = timeProvider.TodayInRome();
-        var stays = bookings.Where(b => GuestMatchRules.IsStay(b.Status, b.CheckOutDate, today)).ToList();
-
-        var totalStays = stays.Count;
-        var totalSpend = stays.Sum(s => s.TotalPrice);
-        var firstStay = totalStays == 0 ? profile.CreatedAt : AsUtc(stays.Min(s => s.CheckInDate));
-        var lastStay = totalStays == 0 ? profile.CreatedAt : AsUtc(stays.Max(s => s.CheckInDate));
-
-        var propertyIds = bookings.Select(b => b.PropertyId).Distinct().Order().ToList();
-        if (propertyIds.Count > MaxPropertyIds)
+        var facts = await CrmProfileAggregates.FactsByProfileAsync(db, orgId, [profileId], [], cancellationToken);
+        var expected = CrmProfileAggregates.Compute(facts[profileId].ToList(), profile, timeProvider.TodayInRome());
+        if (expected.Capped)
         {
             logger.LogWarning(
                 "CRM profile {ProfileId} of org {OrgId} has {Count} properties: only {Max} are kept",
                 profileId,
                 orgId,
-                propertyIds.Count,
-                MaxPropertyIds);
-            propertyIds = propertyIds.Take(MaxPropertyIds).ToList();
+                expected.PropertyCount,
+                CrmProfileAggregates.MaxPropertyIds);
         }
 
-        var propertyIdsJson = JsonSerializer.Serialize(propertyIds);
-
-        var changed = false;
-        if (profile.TotalStays != totalStays)
-        {
-            profile.TotalStays = totalStays;
-            changed = true;
-        }
-
-        if (profile.TotalSpend != totalSpend)
-        {
-            profile.TotalSpend = totalSpend;
-            changed = true;
-        }
-
-        if (profile.FirstStayAt != firstStay)
-        {
-            profile.FirstStayAt = firstStay;
-            changed = true;
-        }
-
-        if (profile.LastStayAt != lastStay)
-        {
-            profile.LastStayAt = lastStay;
-            changed = true;
-        }
-
-        if (!string.Equals(profile.PropertyIdsJson, propertyIdsJson, StringComparison.Ordinal))
-        {
-            profile.PropertyIdsJson = propertyIdsJson;
-            changed = true;
-        }
-
-        if (!changed)
+        if (!CrmProfileAggregates.Apply(profile, expected, Now()))
             return;
 
-        profile.UpdatedAt = Now();
         await db.SaveChangesAsync(cancellationToken);
         logger.LogDebug(
             "Updated CRM profile {ProfileId}: {Stays} stays, {Properties} properties",
             profileId,
-            totalStays,
-            propertyIds.Count);
+            expected.TotalStays,
+            Math.Min(expected.PropertyCount, CrmProfileAggregates.MaxPropertyIds));
     }
 
     private sealed record MatchKeys(string? EmailKey, string? PhoneKey, string? NameBirthKey, string NormalizedName);
@@ -707,8 +655,6 @@ public class GuestMatchingService(
     }
 
     private DateTime Now() => timeProvider.GetUtcNow().UtcDateTime;
-
-    private static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
 
     private static string Truncate(string? value, int maxLength)
     {

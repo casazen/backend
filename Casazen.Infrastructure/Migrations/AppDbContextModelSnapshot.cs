@@ -4517,6 +4517,15 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime>("FirstStayAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("ImportedFirstStayAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ImportedLastStayAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ImportedStays")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Language")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -4524,6 +4533,13 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<DateTime>("LastStayAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LinkedPropertyIdsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasDefaultValue("[]");
 
                     b.Property<string>("MarketingCategoryOverridesJson")
                         .IsConcurrencyToken()

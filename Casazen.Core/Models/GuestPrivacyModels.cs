@@ -205,8 +205,8 @@ public sealed record GuestExportMarketingChannel(
 /// <param name="SharedWithOtherGuests">Other guests of the org are linked to the same profile.</param>
 /// <param name="TotalStays">Stays of the profile; <c>null</c> when the profile is shared.</param>
 /// <param name="TotalSpend">Amount spent on those stays; <c>null</c> when the profile is shared.</param>
-/// <param name="FirstStayAt">First stay; <c>null</c> when the profile is shared.</param>
-/// <param name="LastStayAt">Latest stay; <c>null</c> when the profile is shared.</param>
+/// <param name="FirstStayAt">First stay; <c>null</c> when the profile is shared or has no stay.</param>
+/// <param name="LastStayAt">Latest stay; <c>null</c> when the profile is shared or has no stay.</param>
 public sealed record GuestExportCrmProfile(
     Guid Id,
     string Language,
@@ -224,9 +224,25 @@ public sealed record GuestExportCrmProfile(
     /// cannot be told from their data (the erasure empties it for the same reason), so it is not in the file. Never the keyed hashes.
     /// </summary>
     public IReadOnlyList<GuestExportMergedProfile> MergedProfiles { get; init; } = [];
+
+    /// <summary>
+    /// The interests and the trip type the hosts chose for the person, and the interests suggested from its reviews and messages: personal data
+    /// inferred about the guest (art. 15 GDPR). Also when the profile is shared, like the tags: the erasure of the guest clears them as the guest's.
+    /// <c>null</c> when the profile holds none.
+    /// </summary>
+    public GuestExportCrmCategories? Categories { get; init; }
 }
 
-public sealed record GuestExportMergedProfile(string Language, string Country, IReadOnlyList<string> Tags);
+public sealed record GuestExportMergedProfile(string Language, string Country, IReadOnlyList<string> Tags)
+{
+    public GuestExportCrmCategories? Categories { get; init; }
+}
+
+public sealed record GuestExportCrmCategories(
+    IReadOnlyList<string> Interests,
+    IReadOnlyList<string> DismissedInterests,
+    IReadOnlyList<string> SuggestedInterests,
+    IReadOnlyList<string>? TripType);
 
 public sealed record GuestExportContact(
     GuestContactChannel Channel,

@@ -60,17 +60,9 @@ public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileRe
 
     private async Task<GuestCrmProfile> ProfileAsync(HostScope scope, Guid id, CancellationToken ct)
     {
-        var profile = await db.GuestCrmProfiles.SingleOrDefaultAsync(p => p.OrgId == scope.OrgId && p.Id == id && p.MergedIntoProfileId == null, ct);
-        if (profile != null && (scope.IsOrgWide || await profiles.ProfilesWhollyInScope(scope).AnyAsync(p => p.Id == id, ct)))
-            return profile;
-        if (profile != null && await db.GuestContacts.AnyAsync(c => c.OrgId == scope.OrgId && c.GuestCrmProfileId == id && c.Origin == GuestContactOrigin.Imported, ct)
-            && !await db.Guests.AnyAsync(g => g.OrgId == scope.OrgId && g.GuestCrmProfileId == id, ct))
-        {
-            var ids = JsonSerializer.Deserialize<Guid[]>(profile.PropertyIdsJson) ?? [];
-            if (ids.Length > 0 && await db.Properties.Where(p => p.OrgId == scope.OrgId && ids.Contains(p.Id)).InScope(scope).CountAsync(ct) == ids.Length)
-                return profile;
-        }
-        throw new NotFoundException("CRM profile not found") { Code = "crm_profile_not_found", MessageKey = "CrmProfileNotFound" };
+        if (!await profiles.ProfilesInScope(scope).AnyAsync(p => p.Id == id, ct))
+            throw ProfileNotFound();
+        return await db.GuestCrmProfiles.SingleAsync(p => p.OrgId == scope.OrgId && p.Id == id, ct);
     }
 
     public async Task<MarketingCategories> ReadAsync(HostScope scope, Guid id, CancellationToken ct)
@@ -79,13 +71,17 @@ public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileRe
         var settings = await db.MarketingStudioSettings.AsNoTracking().SingleOrDefaultAsync(s => s.OrgId == scope.OrgId, ct);
         var choices = MarketingGuestCategories.Choices(profile);
         var today = clock.TodayInRome();
-        var bookings = await profiles.BookingsInScope(scope).Where(b => b.Guest.GuestCrmProfileId == id)
-            .Select(b => new { b.Status, b.CheckInDate, b.CheckOutDate, b.TotalPrice, b.Source, b.CreatedAt, b.NumberOfAdults, b.NumberOfChildren, b.NumberOfGuests })
+        var bookings = await profiles.BookingsInScope(scope).Where(b => b.Guest.GuestCrmProfileId == id && b.Status != BookingStatus.Cancelled)
+            .Select(b => new { b.Status, b.CheckInDate, b.CheckOutDate, b.NoShowAt, b.TotalPrice, b.Source, b.CreatedAt, b.NumberOfAdults, b.NumberOfChildren, b.NumberOfGuests })
             .ToListAsync(ct);
-        var stays = bookings.Where(b => GuestMatchRules.IsStay(b.Status, b.CheckOutDate, today)).ToList();
-        var stayCount = bookings.Count == 0 ? profile.TotalStays : stays.Count;
-        var last = stays.Count > 0 ? stays.Max(s => s.CheckOutDate) : stayCount > 0 ? profile.LastStayAt : (DateTime?)null;
-        var spend = stays.Count > 0 ? stays.Sum(s => s.TotalPrice) : bookings.Count == 0 ? profile.TotalSpend : 0m;
+        var stays = bookings.Where(b => GuestMatchRules.IsStay(b.Status, b.CheckOutDate, b.NoShowAt, today)).ToList();
+        var imported = await ImportedStaysAsync(scope, profile, ct);
+        var stayCount = stays.Count + imported;
+        var importedLast = imported > 0 ? profile.ImportedLastStayAt ?? profile.ImportedFirstStayAt : null;
+        DateTime? last = stays.Count > 0 ? stays.Max(s => s.CheckOutDate) : null;
+        if (importedLast is { } lastImported && (last is null || lastImported > last)) last = lastImported;
+        var hasUpcoming = bookings.Any(b => GuestMatchRules.IsUpcoming(b.Status, b.CheckOutDate, b.NoShowAt, today));
+        var spend = stays.Sum(s => s.TotalPrice);
         var period = stays.Select(s => MarketingGuestCategories.Season(s.CheckInDate.Month)).ToList();
         if (period.Count == 0 && last.HasValue) period.Add(MarketingGuestCategories.Season(last.Value.Month));
         var ranked = period.GroupBy(p => p).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).ToList();
@@ -93,15 +89,21 @@ public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileRe
         var trip = stays.Select(s => s.NumberOfChildren > 0 ? "family" : s.NumberOfAdults == 2 ? "couple"
             : s.NumberOfAdults >= 3 || s.NumberOfGuests >= 3 ? "group" : "single").Distinct().ToArray();
         var interests = choices.Interests;
-        var peers = profiles.ProfilesWhollyInScope(scope).Where(p => p.TotalSpend > 0);
+        // The band compares with the spend stored on the other profiles, which is the whole org's: a caller limited to some properties would
+        // compare the spend it sees with figures it does not reach.
         string? spendBand = null;
-        var peerCount = spend > 0 ? await peers.CountAsync(ct) : 0;
-        if (peerCount >= 3)
+        if (scope.IsOrgWide && spend > 0)
         {
-            var lower = await peers.CountAsync(p => p.TotalSpend < spend, ct);
-            spendBand = lower * 3 < peerCount ? "lower" : lower * 3 < peerCount * 2 ? "middle" : "upper";
+            var peers = profiles.ProfilesInScope(scope).Where(p => p.TotalSpend > 0);
+            var peerCount = await peers.CountAsync(ct);
+            if (peerCount >= 3)
+            {
+                var lower = await peers.CountAsync(p => p.TotalSpend < spend, ct);
+                spendBand = lower * 3 < peerCount ? "lower" : lower * 3 < peerCount * 2 ? "middle" : "upper";
+            }
         }
-        return new(choices.TripType ?? trip, MarketingGuestCategories.Loyalty(stayCount, last, today, settings?.LoyalStays ?? 3, settings?.LostMonths ?? 24),
+        return new(choices.TripType ?? trip,
+            MarketingGuestCategories.Loyalty(stayCount, last, hasUpcoming, today, settings?.LoyalStays ?? 3, settings?.LostMonths ?? 24),
             spend, spendBand, last is { } date ? Math.Max(0, (today - date.Date).Days) : null, preferred,
             stays.Select(s => s.Source.ToString()).Distinct().ToArray(),
             stays.Count == 0 ? null : Math.Round(stays.Average(s => (s.CheckOutDate - s.CheckInDate).TotalDays), 1),
@@ -110,16 +112,31 @@ public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileRe
             choices.DismissedInterests, choices.TripType);
     }
 
+    private async Task<int> ImportedStaysAsync(HostScope scope, GuestCrmProfile profile, CancellationToken ct)
+    {
+        if (profile.ImportedStays <= 0)
+            return 0;
+        if (scope.IsOrgWide)
+            return profile.ImportedStays;
+        var linked = CrmProfileAggregates.ParseIds(profile.LinkedPropertyIdsJson);
+        return await db.Properties.Where(p => p.OrgId == scope.OrgId && linked.Contains(p.Id)).InScope(scope).AnyAsync(ct) ? profile.ImportedStays : 0;
+    }
+
     public async Task EditAsync(HostScope scope, Guid id, MarketingCategoryEdit edit, CancellationToken ct)
     {
-        var profile = await ProfileAsync(scope, id, ct);
         if (!CrmProfileRules.TryNormalizeTags(edit.Interests, out var interests)
             || !CrmProfileRules.TryNormalizeTags(edit.DismissedInterests, out var dismissed)
             || edit.TripType?.Any(t => !TripTypes.Contains(t)) == true)
             throw new DomainRuleException("marketing_invalid_categories", "CrmTagsInvalid");
+        // The merge rewrites the categories of the survivor under this lock: an edit outside it would be lost to the merge, or make it fail.
+        await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+            db, ct, (PostgresAdvisoryLocks.Scope.CrmProfileMerge, scope.OrgId.ToString("N")));
+        var profile = await ProfileAsync(scope, id, ct);
         var current = MarketingGuestCategories.Choices(profile);
         Save(profile, current with { Interests = interests.ToArray(), DismissedInterests = dismissed.ToArray(), TripType = edit.TripType?.Distinct().ToArray() });
         await CommitAsync(ct);
+        if (transaction is not null)
+            await transaction.CommitAsync(ct);
     }
 
     public async Task<InterestSuggestion> SuggestAsync(HostScope scope, Guid id, CancellationToken ct)
@@ -150,11 +167,21 @@ public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileRe
             if (!response.ProviderConfigured) throw new DomainRuleException("marketing_ai_unavailable", "marketing_ai_unavailable");
             picked = MarketingStudio.Parse<string[]>(response.Content).Where(counts.ContainsKey).Distinct().ToArray();
         }
-        await db.Entry(profile).ReloadAsync(ct);
-        var current = MarketingGuestCategories.Choices(profile);
-        var suggested = picked.Except(current.DismissedInterests, StringComparer.OrdinalIgnoreCase).Except(current.Interests, StringComparer.OrdinalIgnoreCase).ToArray();
-        Save(profile, current with { SuggestedInterests = suggested });
-        await CommitAsync(ct);
+        // The lock is taken only now, after the call to the AI, so no merge waits for the provider.
+        string[] suggested;
+        await using (var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+                         db, ct, (PostgresAdvisoryLocks.Scope.CrmProfileMerge, scope.OrgId.ToString("N"))))
+        {
+            await db.Entry(profile).ReloadAsync(ct);
+            if (profile.MergedIntoProfileId is not null)
+                throw ProfileNotFound();
+            var current = MarketingGuestCategories.Choices(profile);
+            suggested = picked.Except(current.DismissedInterests, StringComparer.OrdinalIgnoreCase).Except(current.Interests, StringComparer.OrdinalIgnoreCase).ToArray();
+            Save(profile, current with { SuggestedInterests = suggested });
+            await CommitAsync(ct);
+            if (transaction is not null)
+                await transaction.CommitAsync(ct);
+        }
         var outcome = texts.Count == 0 ? InterestSuggestion.NoTexts
             : counts.Count == 0 ? InterestSuggestion.NoSignals
             : picked.Length == 0 ? InterestSuggestion.NoneJustified
@@ -180,6 +207,9 @@ public sealed class MarketingGuestCategoryService(AppDbContext db, ICrmProfileRe
         entry.EndsWith('*')
             ? words.Any(word => word.StartsWith(entry[..^1], StringComparison.OrdinalIgnoreCase))
             : words.Contains(entry);
+
+    private static NotFoundException ProfileNotFound() =>
+        new("CRM profile not found") { Code = "crm_profile_not_found", MessageKey = "CrmProfileNotFound" };
 
     private void Save(GuestCrmProfile profile, MarketingCategoryChoices choices)
     {

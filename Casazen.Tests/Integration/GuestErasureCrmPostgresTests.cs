@@ -168,11 +168,24 @@ public class GuestErasureCrmPostgresTests
     }
 
     [PostgresFact]
-    public async Task GdprErasure_OnPostgres_ProfileOfOtherGuestsWithMergedProfiles_EmptiesTheTombstonesAndKeepsThePointer_Test()
+    public async Task GdprErasure_OnPostgres_ProfileOfOtherGuestsWithMergedProfiles_EmptiesTheTombstonesAndKeepsThePointer_ClearsCategoriesAndImports_Test()
     {
         await using var database = PostgresTestDatabase.CreateMigrated("crmerase");
         var provider = TestDataProtection.Shared;
         var seeded = await SeedAsync(database, provider, withSecondGuest: true, withMergedProfiles: true);
+        await using (var seed = Open(database, provider))
+        {
+            foreach (var profile in await seed.GuestCrmProfiles.Where(p => p.OrgId == seeded.OrgId && p.Id != OtherProfileId).ToListAsync())
+            {
+                profile.MarketingCategoryOverridesJson = """{"Interests":["music"],"TripType":["couple"]}""";
+                profile.ImportedStays = 1;
+                profile.ImportedFirstStayAt = ConsentAt;
+                profile.ImportedLastStayAt = ConsentAt;
+                profile.LinkedPropertyIdsJson = $"[\"{Guid.NewGuid()}\"]";
+            }
+
+            await seed.SaveChangesAsync();
+        }
 
         await using (var db = Open(database, provider))
         {
@@ -186,6 +199,14 @@ public class GuestErasureCrmPostgresTests
         var profiles = await verify.GuestCrmProfiles.AsNoTracking().Where(p => p.OrgId == seeded.OrgId).ToListAsync();
         Assert.Equal(4, profiles.Count);
         Assert.Null(Assert.Single(profiles, p => p.Id == ErasedProfileId).MergedIntoProfileId);
+        Assert.All(profiles.Where(p => p.Id != OtherProfileId), profile =>
+        {
+            Assert.Equal("{}", profile.MarketingCategoryOverridesJson);
+            Assert.Equal(0, profile.ImportedStays);
+            Assert.Null(profile.ImportedFirstStayAt);
+            Assert.Null(profile.ImportedLastStayAt);
+            Assert.Equal("[]", profile.LinkedPropertyIdsJson);
+        });
 
         foreach (var (id, pointsTo) in new[] { (FirstTombstoneId, ErasedProfileId), (SecondTombstoneId, FirstTombstoneId) })
         {
