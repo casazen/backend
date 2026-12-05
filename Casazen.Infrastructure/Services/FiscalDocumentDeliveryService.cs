@@ -46,10 +46,6 @@ public sealed class FiscalDocumentDeliveryService(
     IGuestEmailBrandingProvider? emailBranding = null,
     IGuestEmailLanguageProvider? emailLanguage = null) : IFiscalDocumentDeliveryService
 {
-    private static readonly string[] NeverDeliveredSuffixes = [".invalid", ".localhost", ".local", ".test", ".example"];
-
-    private static readonly string[] NeverDeliveredDomains = ["example.com", "example.org", "example.net"];
-
     /// <summary>How long this process remembers that it queued the e-mail of a document by itself, so that a second delivery of the issue event queues nothing (see the remarks).</summary>
     public static readonly TimeSpan AutomaticSendMemory = TimeSpan.FromHours(1);
 
@@ -228,7 +224,7 @@ public sealed class FiscalDocumentDeliveryService(
 
     /// <summary>
     /// The address an e-mail to the guest goes to: the one of the booking, trimmed, when it is a real address. False for an erased guest, an empty or malformed address, one without a dot in its domain
-    /// and one on a domain that is never delivered or kept for examples (<see cref="NeverDeliveredSuffixes"/>, <see cref="NeverDeliveredDomains"/>). A relay address of a portal (<c>…@guest.booking.com</c>)
+    /// and one on a domain that is never delivered or kept for examples (<see cref="ReservedEmailDomains"/>). A relay address of a portal (<c>…@guest.booking.com</c>)
     /// is a normal address: it forwards to the guest.
     /// </summary>
     internal static bool TryUseAddress(string? email, DateTime? anonymizedAt, out string address)
@@ -243,16 +239,12 @@ public sealed class FiscalDocumentDeliveryService(
 
         // The domain as a mail server reads it: lower case, and without the dot that ends a fully qualified name (a way round the list below otherwise).
         var domain = candidate[(candidate.LastIndexOf('@') + 1)..].ToLowerInvariant().TrimEnd('.');
-        if (!domain.Contains('.') || IsNeverDelivered(domain))
+        if (!domain.Contains('.') || ReservedEmailDomains.IsNeverDeliveredDomain(domain))
             return false;
 
         address = candidate;
         return true;
     }
-
-    private static bool IsNeverDelivered(string domain) =>
-        NeverDeliveredSuffixes.Any(suffix => domain.EndsWith(suffix, StringComparison.Ordinal))
-        || NeverDeliveredDomains.Any(name => string.Equals(domain, name, StringComparison.Ordinal) || domain.EndsWith($".{name}", StringComparison.Ordinal));
 
     private static DomainRuleException NotSent() => new(FiscalDocumentDeliveryErrors.EmailNotSent, "FiscalDocumentEmailNotSent");
 

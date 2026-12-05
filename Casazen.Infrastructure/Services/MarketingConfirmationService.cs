@@ -153,7 +153,11 @@ public class MarketingConfirmationService(
             return MarketingConfirmationOutcome.ContactNotFound;
 
         if (contact.IsSuppressed)
-            return MarketingConfirmationOutcome.ContactSuppressed;
+        {
+            return CrmContactRules.IsDeliveryFailure(contact.SuppressedSource)
+                ? MarketingConfirmationOutcome.ContactUndeliverable
+                : MarketingConfirmationOutcome.ContactSuppressed;
+        }
 
         var alreadyConfirmed = contact.Confirmation == GuestContactConfirmation.Confirmed;
         if (!alreadyConfirmed)

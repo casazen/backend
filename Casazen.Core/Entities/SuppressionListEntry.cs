@@ -6,7 +6,8 @@ namespace Casazen.Core.Entities;
 
 /// <summary>
 /// Suppression list entry for marketing campaigns: stores a blind index of email addresses
-/// that opted out via one-click unsubscribe, GDPR request or the host recording the guest's withdrawal. The blind index allows checking if
+/// that opted out via one-click unsubscribe, GDPR request or the host recording the guest's withdrawal, or that the e-mail provider reported
+/// as undeliverable for a campaign of the org. The blind index allows checking if
 /// an email is suppressed without storing the actual email address (privacy by design).
 /// </summary>
 /// <remarks>
@@ -34,7 +35,8 @@ public class SuppressionListEntry : ITenantOwned
     public DateTime AddedAt { get; set; } = DateTime.UtcNow;
 
     /// <summary>
-    /// Source of the suppression: "unsubscribe" (one-click link), "manual" (host action), "gdpr" (deletion request).
+    /// Source of the suppression: "unsubscribe" (one-click link), "manual" (host action), "gdpr" (deletion request), or a delivery failure
+    /// reported by the e-mail provider for a campaign of the org: "bounce" (permanent), "complaint" (spam report), "provider" (Resend's own list).
     /// </summary>
     [Required]
     [MaxLength(50)]

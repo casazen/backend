@@ -223,7 +223,11 @@ public class GuestMarketingPreferencesService(
             return GuestMarketingStates.None;
 
         if (contact.IsSuppressed)
-            return GuestMarketingStates.Withdrawn;
+        {
+            return CrmContactRules.IsDeliveryFailure(contact.SuppressedSource)
+                ? GuestMarketingStates.Undeliverable
+                : GuestMarketingStates.Withdrawn;
+        }
 
         return contact.LegalBasis switch
         {

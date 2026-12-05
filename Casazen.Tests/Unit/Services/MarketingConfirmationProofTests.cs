@@ -125,6 +125,27 @@ public class MarketingConfirmationProofTests
         Assert.False(CrmContactRules.CanReceiveMarketing(stored));
     }
 
+    [Theory]
+    [InlineData(CrmContactRules.SuppressionSourceBounce)]
+    [InlineData(CrmContactRules.SuppressionSourceComplaint)]
+    [InlineData(CrmContactRules.SuppressionSourceProvider)]
+    public async Task MarketingConfirmation_ContactSuppressedByADeliveryFailure_IsUndeliverableNotAnOptOut_Test(string source)
+    {
+        using var world = new Harness();
+        var orgId = Guid.NewGuid();
+        var consented = await world.ConsentAsync(orgId, "ospite@example.com");
+        var link = world.Links.Create(consented.Id);
+        await world.Suppression.AddToSuppressionListAsync(orgId, "ospite@example.com", source, Ct);
+
+        var values = QueryHelpers.ParseQuery(link.SignedQuery);
+        var outcome = await world.Service.ConfirmAsync(consented.Id, values["expiresAt"].ToString(), values["signature"].ToString(), Ct);
+
+        Assert.Equal(MarketingConfirmationOutcome.ContactUndeliverable, outcome);
+        var stored = await world.Db.GuestContacts.AsNoTracking().SingleAsync(c => c.Id == consented.Id, Ct);
+        Assert.True(stored.IsSuppressed);
+        Assert.NotEqual(GuestContactConfirmation.Confirmed, stored.Confirmation);
+    }
+
     [Fact]
     public async Task MarketingConfirmation_Confirm_NeedsTheSignatureAndIsIdempotent_Test()
     {

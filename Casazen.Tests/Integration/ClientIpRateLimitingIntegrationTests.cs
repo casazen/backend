@@ -49,6 +49,7 @@ public class ClientIpRateLimitingIntegrationTests : IClassFixture<ClientIpRateLi
         { 25, "GET", "/api/public/orgs/missing-org-db07a/calendar", null },
         { 26, "GET", "/api/public/stays?where=nowhere-search-global", null },
         { 27, "GET", "/api/public/stays/calendar?where=nowhere-search-global", null },
+        { 28, "GET", "/api/marketing/visit/0b6a1f0e-5c1d-4d7e-9a51-3f2c1e0a1028", null },
     };
 
     [Theory]

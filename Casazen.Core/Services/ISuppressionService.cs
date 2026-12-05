@@ -35,7 +35,7 @@ public interface ISuppressionService
     /// </summary>
     /// <param name="orgId">Organization ID</param>
     /// <param name="email">Email address to suppress (will be normalized and hashed)</param>
-    /// <param name="source">Source of suppression: "unsubscribe", "manual", "gdpr"</param>
+    /// <param name="source">Source of suppression: "unsubscribe", "manual", "gdpr", "bounce", "complaint", "provider"</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Task</returns>
     /// <exception cref="InvalidOperationException"><c>Crm:ContactIndexKey</c> is not configured outside Development and Testing.</exception>
@@ -49,7 +49,7 @@ public interface ISuppressionService
     /// </summary>
     /// <param name="orgId">Organization ID (the suppression list the hash goes in)</param>
     /// <param name="emailHash">The 64 hex characters of the link</param>
-    /// <param name="source">Source of suppression: "unsubscribe", "manual", "gdpr"</param>
+    /// <param name="source">Source of suppression: "unsubscribe", "manual", "gdpr", "bounce", "complaint", "provider"</param>
     /// <param name="cancellationToken">Cancellation token</param>
     Task AddByHashAsync(Guid orgId, string emailHash, string source, CancellationToken cancellationToken = default);
 

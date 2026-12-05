@@ -5,17 +5,19 @@ using Casazen.Core.Models;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Email;
 using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// The audience of a group, chosen by the database: the rules become one predicate (<see cref="MarketingSegmentPredicate"/>), so a count reads
-/// no profile and the recipients read only the contacts of the profiles that match.
+/// The audience of a group, chosen by the database: the rules become one predicate (<see cref="MarketingSegmentPredicate"/>), so a count and the
+/// recipients read only the contacts of the profiles that match.
 /// </summary>
 /// <remarks>
-/// <para>A suppression entry made before the keyed index holds the plain hash of the address, which only the decrypted value can give: those are
-/// checked in memory, on the contacts of the audience only, and only when the org has an entry at all.</para>
+/// <para>The address is encrypted at rest, so two checks need its decrypted value and run in memory, on the contacts of the audience only: the
+/// reserved domains that are never delivered (<see cref="ReservedEmailDomains"/>), and a suppression entry made before the keyed index, which
+/// holds the plain hash of the address (read only when the org has an entry at all).</para>
 /// <para>The monthly limit counts a person once across the merges: the deliveries of a merged profile count for the profile that took its place.</para>
 /// </remarks>
 internal sealed class MarketingAudienceQuery(AppDbContext db, TimeProvider timeProvider)
@@ -39,7 +41,7 @@ internal sealed class MarketingAudienceQuery(AppDbContext db, TimeProvider timeP
         var legacy = await LegacySuppressionAsync(orgId, ct);
         var chosen = new HashSet<Guid>();
         return contacts
-            .Where(contact => legacy is null || !legacy.Contains(SuppressionService.LegacyEmailHash(contact.Value)))
+            .Where(contact => Deliverable(contact.Value, legacy))
             .Where(contact => chosen.Add(contact.GuestCrmProfileId!.Value))
             .ToList();
     }
@@ -52,22 +54,17 @@ internal sealed class MarketingAudienceQuery(AppDbContext db, TimeProvider timeP
         if (matching == 0) return new Counts(0, 0, 0);
 
         var capped = await CappedAsync(orgId, ct);
-        var candidates = Candidates(orgId);
         var legacy = await LegacySuppressionAsync(orgId, ct);
-        if (legacy is null)
-        {
-            var contactable = profiles.Where(p => candidates.Any(c => c.GuestCrmProfileId == p.Id));
-            var eligible = await contactable.CountAsync(ct);
-            var reachable = capped is null ? 0 : await contactable.Where(p => !capped.Contains(p.Id)).CountAsync(ct);
-            return new Counts(reachable, eligible, matching);
-        }
-
-        var rows = await (from contact in candidates
+        var rows = await (from contact in Candidates(orgId)
                           join profile in profiles on contact.GuestCrmProfileId equals profile.Id
                           select new { ProfileId = profile.Id, contact.Value }).ToListAsync(ct);
-        var reached = rows.Where(row => !legacy.Contains(SuppressionService.LegacyEmailHash(row.Value))).Select(row => row.ProfileId).ToHashSet();
+        var reached = rows.Where(row => Deliverable(row.Value, legacy)).Select(row => row.ProfileId).ToHashSet();
         return new Counts(capped is null ? 0 : reached.Count(id => !capped.Contains(id)), reached.Count, matching);
     }
+
+    private static bool Deliverable(string address, HashSet<string>? legacySuppression) =>
+        !ReservedEmailDomains.IsNeverDeliveredAddress(address)
+        && (legacySuppression is null || !legacySuppression.Contains(SuppressionService.LegacyEmailHash(address)));
 
     private async Task<IQueryable<GuestCrmProfile>> MatchingAsync(Condition condition, HostScope scope, Guid? propertyId, CancellationToken ct)
     {

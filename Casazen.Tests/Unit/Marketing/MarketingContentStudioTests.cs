@@ -46,13 +46,15 @@ public class MarketingContentStudioTests
         return new Seed(db, org.Id, property, segment);
     }
 
-    internal static MarketingStudio Studio(AppDbContext db, IAiProvider ai, params string[] flags)
+    internal static MarketingStudio Studio(AppDbContext db, IAiProvider ai, params string[] flags) => Studio(db, ai, null, flags);
+
+    internal static MarketingStudio Studio(AppDbContext db, IAiProvider ai, IApprovalQueueService? approvals, params string[] flags)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["App:ApiBaseUrl"] = "https://api.example" }).Build();
         var campaigns = Casazen.Tests.Unit.Services.CampaignServiceTests.NewService(db, Mock.Of<Casazen.Infrastructure.External.IEmailService>(),
             Casazen.Tests.Unit.Services.CampaignServiceTests.Links());
         return new MarketingStudio(db, ai, Mock.Of<IWebSearchClient>(), null!, new MarketingAiQuota(db, config, TimeProvider.System), config, campaigns,
-            TimeProvider.System, null!, new Flags(flags));
+            TimeProvider.System, null!, new Flags(flags), approvals: approvals);
     }
 
     internal static Mock<IAiProvider> Ai(params string[] answers)
@@ -269,21 +271,256 @@ public class MarketingContentStudioTests
     }
 
     [Fact]
-    public async Task ContentOfACampaignInApprovalCannotChange()
+    public async Task EmailPreview_ShowsTheSenderBlockAndTheSenderName_AsTheSendWill()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var org = await seed.Db.Orgs.SingleAsync(o => o.Id == seed.OrgId);
+        org.DisplayName = "Villa Aurora";
+        org.LegalName = "Aurora Ospitalità S.r.l.";
+        await seed.Db.SaveChangesAsync();
+        var studio = Studio(seed.Db, Ai(EmailCopy).Object, FeatureFlags.MarketingContentStudio);
+        var scope = new HostScope(seed.OrgId);
+        var asset = await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "email", "Autunno"), default);
+
+        var preview = await studio.EmailPreviewAsync(scope, asset.Id, null, default);
+
+        Assert.Equal("Villa Aurora", preview.FromName);
+        Assert.Contains("Comunicazione commerciale di Aurora Ospitalità S.r.l. (Villa Aurora)", preview.Html);
+        Assert.Contains(">Annulla iscrizione</a>", preview.Html);
+    }
+
+    [Fact]
+    public async Task Sender_SaysWhatTheFooterMisses_ForTheOrganizationOfTheScopeOnly()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var other = new OrgEntity
+        {
+            Name = "Altro",
+            DisplayName = "Casa Sole",
+            Slug = "altro-" + Guid.NewGuid().ToString("N")[..6],
+            LegalName = "Altro S.r.l.",
+            RegisteredOffice = "Via Verdi 2, 20100 Milano",
+            ContactEmail = "titolare@altro-host.it",
+        };
+        seed.Db.Orgs.Add(other);
+        await seed.Db.SaveChangesAsync();
+        var studio = Studio(seed.Db, Ai().Object, FeatureFlags.MarketingContentStudio);
+
+        var incomplete = await studio.SenderAsync(new HostScope(seed.OrgId), default);
+        var complete = await studio.SenderAsync(new HostScope(other.Id), default);
+
+        Assert.Equal(new MarketingSenderSummary("Host", "Host", false, false, false, null, false), incomplete);
+        Assert.Equal(new MarketingSenderSummary("Casa Sole", "Altro S.r.l. (Casa Sole)", true, true, true, "titolare@altro-host.it", true), complete);
+    }
+
+    private static async Task<(MarketingAsset Asset, Campaign Campaign)> EmailWithCampaignAsync(Seed seed, MarketingStudio studio, CampaignStatus status)
+    {
+        var asset = await studio.GenerateAsync(new HostScope(seed.OrgId), new StudioBrief(seed.Property.Id, seed.Segment.Id, "email", "Autunno"), default);
+        var campaign = new Campaign { OrgId = seed.OrgId, SegmentId = seed.Segment.Id, PropertyId = seed.Property.Id, Subject = "s", Body = "b", Status = status };
+        seed.Db.Campaigns.Add(campaign);
+        asset.CampaignId = campaign.Id;
+        await seed.Db.SaveChangesAsync();
+        return (asset, campaign);
+    }
+
+    private static ApprovalQueueItem PendingItemOf(Seed seed, Campaign campaign) => new()
+    {
+        OrgId = seed.OrgId,
+        ItemType = ApprovalItemTypes.Campaign,
+        ItemId = campaign.Id,
+        ContentText = ApprovalQueueRules.CampaignTextOf(campaign.Subject, campaign.Body),
+        Status = ApprovalStatus.Pending,
+        ExpiresAt = DateTime.UtcNow.AddDays(7),
+        PropertyId = campaign.PropertyId,
+    };
+
+    [Theory]
+    [InlineData(CampaignStatus.Approved)]
+    [InlineData(CampaignStatus.Scheduled)]
+    [InlineData(CampaignStatus.Sent)]
+    public async Task ContentOfAnApprovedScheduledOrSentCampaign_StaysLocked(CampaignStatus status)
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var studio = Studio(seed.Db, Ai(EmailCopy).Object, Mock.Of<IApprovalQueueService>(), FeatureFlags.MarketingContentStudio);
+        var asset = (await EmailWithCampaignAsync(seed, studio, status)).Asset;
+
+        var locked = await Assert.ThrowsAsync<DomainConflictException>(() =>
+            studio.UpdateContentAsync(new HostScope(seed.OrgId), asset.Id, new ContentEdit("Nuovo", MarketingStudio.CreativeOf(asset)), "host", default));
+        Assert.Equal("marketing_asset_locked", locked.Code);
+    }
+
+    [Fact]
+    public async Task PendingCampaignWithoutAPendingItem_CannotChangeInTheStudio()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var approvals = new Mock<IApprovalQueueService>(MockBehavior.Strict);
+        var studio = Studio(seed.Db, Ai(EmailCopy).Object, approvals.Object, FeatureFlags.MarketingContentStudio);
+        var (asset, campaign) = await EmailWithCampaignAsync(seed, studio, CampaignStatus.PendingApproval);
+        var decided = PendingItemOf(seed, campaign);
+        decided.Status = ApprovalStatus.Rejected;
+        seed.Db.ApprovalQueueItems.Add(decided);
+        await seed.Db.SaveChangesAsync();
+
+        var refused = await Assert.ThrowsAsync<DomainConflictException>(() =>
+            studio.UpdateContentAsync(new HostScope(seed.OrgId), asset.Id, new ContentEdit("Nuovo", MarketingStudio.CreativeOf(asset)), "host", default));
+        Assert.Equal("marketing_campaign_in_approval", refused.Code);
+        Assert.Equal(1, asset.Revision);
+    }
+
+    [Fact]
+    public async Task PendingCampaignOfAnOrgWithoutCrmMarketing_CannotChangeInTheStudio()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var org = await seed.Db.Orgs.SingleAsync(o => o.Id == seed.OrgId);
+        org.CommercialSignupJson = "{}";
+        org.CommercialPaymentConfirmed = false;
+        var studio = Studio(seed.Db, Ai(EmailCopy).Object, new Mock<IApprovalQueueService>(MockBehavior.Strict).Object, FeatureFlags.MarketingContentStudio);
+        var (asset, campaign) = await EmailWithCampaignAsync(seed, studio, CampaignStatus.PendingApproval);
+        seed.Db.ApprovalQueueItems.Add(PendingItemOf(seed, campaign));
+        await seed.Db.SaveChangesAsync();
+
+        var refused = await Assert.ThrowsAsync<DomainConflictException>(() =>
+            studio.UpdateContentAsync(new HostScope(seed.OrgId), asset.Id, new ContentEdit("Nuovo", MarketingStudio.CreativeOf(asset)), "host", default));
+        Assert.Equal("marketing_campaign_in_approval", refused.Code);
+    }
+
+    [Fact]
+    public async Task DraftOfAMissingForeignOrDismissedContent_IsNotFound()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var studio = Studio(seed.Db, Ai(EmailCopy, EmailCopy).Object, FeatureFlags.MarketingContentStudio);
+        var scope = new HostScope(seed.OrgId);
+        var asset = await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "email", "Autunno"), default);
+        var dismissed = await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "email", "Autunno"), default);
+        dismissed.DismissedAt = DateTime.UtcNow;
+        await seed.Db.SaveChangesAsync();
+
+        foreach (var (caller, id) in new[] { (scope, Guid.NewGuid()), (new HostScope(Guid.NewGuid()), asset.Id), (scope, dismissed.Id) })
+        {
+            var missing = await Assert.ThrowsAsync<NotFoundException>(() => studio.DraftAsync(caller, id, null, default));
+            Assert.Equal("marketing_asset_not_found", missing.Code);
+        }
+        Assert.Empty(seed.Db.Campaigns);
+    }
+
+    [Fact]
+    public async Task ADraftFollowsALaterSaveOfChangedWords_AsANewVersion()
     {
         var seed = await SeedAsync();
         await using var _ = seed.Db;
         var studio = Studio(seed.Db, Ai(EmailCopy).Object, FeatureFlags.MarketingContentStudio);
         var scope = new HostScope(seed.OrgId);
         var asset = await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "email", "Autunno"), default);
-        var campaign = new Campaign { OrgId = seed.OrgId, SegmentId = seed.Segment.Id, Subject = "s", Body = "b", Status = CampaignStatus.PendingApproval };
-        seed.Db.Campaigns.Add(campaign);
-        asset.CampaignId = campaign.Id;
-        await seed.Db.SaveChangesAsync();
+        var first = await studio.DraftAsync(scope, asset.Id, null, default, "host");
+        Assert.Equal(1, asset.Revision);
 
-        var locked = await Assert.ThrowsAsync<DomainConflictException>(() =>
-            studio.UpdateContentAsync(scope, asset.Id, new ContentEdit("Nuovo", MarketingStudio.CreativeOf(asset)), "host", default));
-        Assert.Equal("marketing_asset_locked", locked.Code);
+        var again = await studio.DraftAsync(scope, asset.Id, new StudioEdit("Oggetto nuovo", "Testo riscritto"), default, "host");
+
+        Assert.Equal(first, again);
+        var campaign = await seed.Db.Campaigns.SingleAsync();
+        Assert.Equal("Oggetto nuovo", campaign.Subject);
+        Assert.Contains("Testo riscritto", campaign.Body);
+        Assert.Equal(2, asset.Revision);
+        var last = await seed.Db.MarketingAssetRevisions.OrderByDescending(r => r.Number).FirstAsync(r => r.AssetId == asset.Id);
+        Assert.Equal((MarketingStudio.RevisionSources.Manual, "Oggetto nuovo", "host"), (last.Source, last.Subject, last.CreatedBy));
+
+        var stale = await Assert.ThrowsAsync<DomainConflictException>(() => studio.UpdateContentAsync(scope, asset.Id,
+            new ContentEdit("Altro", MarketingStudio.CreativeOf(asset), BaseRevision: 1), "host", default));
+        Assert.Equal("marketing_asset_changed", stale.Code);
+        var staleDraft = await Assert.ThrowsAsync<DomainConflictException>(() =>
+            studio.DraftAsync(scope, asset.Id, new StudioEdit("Altro", "Altro testo", BaseRevision: 1), default, "host"));
+        Assert.Equal("marketing_asset_changed", staleDraft.Code);
+    }
+
+    [Theory]
+    [InlineData(CampaignStatus.PendingApproval, "marketing_campaign_in_approval")]
+    [InlineData(CampaignStatus.Approved, "marketing_asset_locked")]
+    public async Task ADraftThatLeftTheDraft_RefusesChangedWords_AndReturnsItsIdForTheSameOnes(CampaignStatus status, string code)
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var studio = Studio(seed.Db, Ai(EmailCopy).Object, FeatureFlags.MarketingContentStudio);
+        var scope = new HostScope(seed.OrgId);
+        var asset = await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "email", "Autunno"), default);
+        var id = await studio.DraftAsync(scope, asset.Id, null, default);
+        var campaign = await seed.Db.Campaigns.SingleAsync();
+        campaign.Status = status;
+        await seed.Db.SaveChangesAsync();
+        var body = campaign.Body;
+
+        var refused = await Assert.ThrowsAsync<DomainConflictException>(() =>
+            studio.DraftAsync(scope, asset.Id, new StudioEdit(asset.Subject, "Testo diverso"), default, "host"));
+
+        Assert.Equal(code, refused.Code);
+        Assert.Equal(body, campaign.Body);
+        Assert.Equal(1, asset.Revision);
+        Assert.Equal(id, await studio.DraftAsync(scope, asset.Id, new StudioEdit("  " + asset.Subject + " ", "\n" + asset.Body + "  "), default));
+        Assert.Equal(id, await studio.DraftAsync(scope, asset.Id, null, default));
+        Assert.Equal(id, await studio.DraftAsync(scope, asset.Id, new StudioEdit(null, null), default));
+    }
+
+    [Fact]
+    public async Task ADraftWithoutTheStudioLayout_FollowsALaterEditAsParagraphsWithThePropertyLink()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var studio = Studio(seed.Db, Ai("""{"subject":"Autunno","body":"Primo testo","keywords":"","audience":"","budget":""}""").Object);
+        var scope = new HostScope(seed.OrgId);
+        var asset = await studio.GenerateAsync(scope, new StudioBrief(seed.Property.Id, seed.Segment.Id, "email", "Autunno"), default);
+        Assert.Null(asset.ContentJson);
+        await studio.DraftAsync(scope, asset.Id, null, default);
+
+        await studio.DraftAsync(scope, asset.Id, new StudioEdit("Autunno", "Riga uno\nRiga due\n\nSecondo"), default);
+
+        var campaign = await seed.Db.Campaigns.SingleAsync();
+        Assert.StartsWith(MarketingEmailHtml.Paragraphs("Riga uno\nRiga due\n\nSecondo"), campaign.Body);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(campaign.Body, $"/api/marketing/visit/{asset.Id:D}"));
+    }
+
+    [Fact]
+    public async Task ACampaignBodyTypedAsText_GetsTheSameParagraphsAndPropertyLinkAsAtTheCreation()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var studio = Studio(seed.Db, Ai().Object);
+        var scope = new HostScope(seed.OrgId);
+        var created = await studio.CreatePropertyDraftAsync(scope, seed.Property.Id, seed.Segment.Id, "Oggetto", MarketingEmailHtml.Paragraphs("Ciao <amici> & è\nfine"), false, default);
+        var asset = await seed.Db.MarketingAssets.SingleAsync(a => a.CampaignId == created.Id);
+
+        var body = await studio.CampaignBodyFromTextAsync(scope, created.Id, "Ciao <amici> & è\nfine", default);
+        var orgWide = await studio.CampaignBodyFromTextAsync(scope, Guid.NewGuid(), "Testo", default);
+
+        Assert.Equal(created.Body, body);
+        Assert.Contains("Ciao &lt;amici&gt; &amp; &#232;<br>fine", body);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(body, $"/api/marketing/visit/{asset.Id:D}"));
+        Assert.Equal(MarketingEmailHtml.Paragraphs("Testo"), orgWide);
+    }
+
+    [Fact]
+    public async Task CampaignHtmlFromOutsideTheStudio_KeepsOnlyThePropertyPhotosAndSafeLinks()
+    {
+        var seed = await SeedAsync();
+        await using var _ = seed.Db;
+        var studio = Studio(seed.Db, Ai().Object);
+        var scope = new HostScope(seed.OrgId);
+        const string dirty = $"""<img src="https://tracker.example/p.gif"><img src="{Photo1}"><script>x()</script><p>Ciao <a href="http://x.example">no</a></p>""";
+
+        var forProperty = await studio.SanitizeNewCampaignBodyAsync(scope, seed.Property.Id, dirty, default);
+        var forOrg = await studio.SanitizeNewCampaignBodyAsync(scope, null, dirty, default);
+
+        Assert.Contains(Photo1, forProperty);
+        Assert.DoesNotContain("tracker.example", forProperty);
+        Assert.DoesNotContain("script", forProperty);
+        Assert.DoesNotContain("http://x.example", forProperty);
+        Assert.Contains("<p>Ciao", forProperty);
+        Assert.DoesNotContain("<img", forOrg);
+        Assert.Contains("<p>Ciao", forOrg);
     }
 
     [Fact]

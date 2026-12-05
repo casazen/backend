@@ -56,9 +56,10 @@ public interface ICampaignService
 
     /// <summary>
     /// The segment is evaluated again at send time and filtered by consent and suppression, so a guest who withdrew after the scheduling is
-    /// not written to. The links carry UTM parameters and the e-mail a one-click unsubscribe link; no tracking pixel. While
-    /// <c>Features:CrmMarketing</c> is off it sends nothing: it logs a warning, returns without failing (the Hangfire job is not retried) and
-    /// puts a scheduled campaign back to <c>Approved</c>, so the host can schedule it again once the module is on.
+    /// not written to. The links carry UTM parameters and the e-mail a one-click unsubscribe link. No tracking pixel: open and click tracking
+    /// stay off on the sending domain, and link visits are counted only in total by <c>/api/marketing/visit</c>, with no recipient identifier.
+    /// While <c>Features:CrmMarketing</c> is off it sends nothing: it logs a warning, returns without failing (the Hangfire job is not retried)
+    /// and puts a scheduled campaign back to <c>Approved</c>, so the host can schedule it again once the module is on.
     /// </summary>
     Task SendCampaignAsync(Guid campaignId, CancellationToken cancellationToken = default);
 

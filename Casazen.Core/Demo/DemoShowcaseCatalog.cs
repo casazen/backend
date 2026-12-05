@@ -18,7 +18,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-11-27.1";
+    public const string Version = "2026-12-05.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -67,6 +67,7 @@ public static class DemoShowcaseCatalog
         public const string CampaignSent = "campaign-sent";
         public const string MarketingStudioEmail = "marketing-studio-email";
         public const string MarketingStudioSocial = "marketing-studio-social";
+        public const string CampaignPendingApproval = "campaign-pending-approval";
         public const string AgencyPropertiesCrossRegion = "agency-properties-cross-region";
         public const string OwnerShares = "owner-shares";
         public const string OwnerMandate = "owner-mandate";
@@ -411,6 +412,7 @@ public static class DemoShowcaseCatalog
         Scenario.CampaignSent,
         Scenario.MarketingStudioEmail,
         Scenario.MarketingStudioSocial,
+        Scenario.CampaignPendingApproval,
         Scenario.AgencyPropertiesCrossRegion,
         Scenario.OwnerShares,
         Scenario.OwnerMandate,
@@ -730,20 +732,25 @@ public static class DemoShowcaseCatalog
 
     public static IReadOnlyList<DemoGuestSegmentTemplate> GuestSegments { get; } =
     [
-        new("ospiti-fedeli", "Ospiti fedeli (DEMO)", "{\"version\":\"1.0\",\"groups\":[]}", Scenario.CampaignDraft),
+        new("ospiti-fedeli", "Ospiti fedeli (DEMO)",
+            new Models.Condition
+            {
+                Groups = [new Models.ConditionGroup { Operator = "AND", Rules = [new Models.ConditionRule { FieldId = "stage", Operator = "in", Value = new[] { "returning", "loyal" } }] }],
+            },
+            Scenario.CampaignDraft),
     ];
 
     public static IReadOnlyList<DemoCampaignTemplate> Campaigns { get; } =
     [
         new("bozza", "ospiti-fedeli", "Offerta TEST - Sconto primavera (BOZZA)",
             "<p>Caro ospite,</p><p>Ti offriamo uno sconto del 15% per soggiorni primaverili. <strong>QUESTA È UNA EMAIL DI TEST</strong>.</p>",
-            false, CampaignStatus.Draft, -5, null, null, 0, 0, Scenario.CampaignDraft),
+            false, CampaignStatus.Draft, -5, null, null, 0, 0, Scenario.CampaignDraft, PropertyKey: "villa-lago"),
         new("approvata", "ospiti-fedeli", "Novità TEST - Nuova struttura disponibile",
             "<p>Ciao,</p><p>Abbiamo una nuova villa sul lago disponibile per prenotazioni. <strong>QUESTA È UNA EMAIL DI TEST</strong>.</p>",
-            false, CampaignStatus.Approved, -3, null, null, 0, 0, Scenario.CampaignApproved),
+            false, CampaignStatus.Approved, -3, null, null, 0, 0, Scenario.CampaignApproved, PropertyKey: "villa-lago"),
         new("inviata", "ospiti-fedeli", "Grazie TEST - Fine estate",
             "<p>Grazie per averci scelto quest'estate! <strong>QUESTA È UNA EMAIL DI TEST</strong>.</p>",
-            true, CampaignStatus.Sent, -10, -7, -7, 42, 3, Scenario.CampaignSent),
+            true, CampaignStatus.Sent, -10, -7, -7, 42, 3, Scenario.CampaignSent, PropertyKey: "villa-lago"),
     ];
 
     // Content of the studio: one e-mail written by the AI and reworked by a prompt and by hand, and one post scheduled on the host's page with no
@@ -756,7 +763,20 @@ public static class DemoShowcaseCatalog
                 Preheader: "Un weekend lento con il 10% riservato a chi è già stato da noi (TEST)",
                 Body: "Ciao,\n\nle giornate si accorciano e il lago diventa silenzioso: è il momento giusto per tornare.\n\nQUESTA È UNA EMAIL DI TEST.",
                 CallToAction: "Scegli le date"),
-            [new("ai", "Invito per l'autunno a chi è già stato da noi"), new("ai-refine", "Più calda e più breve"), new("manual", null)],
+            [
+                new("ai", "Invito per l'autunno a chi è già stato da noi", "Torna sul lago quest'autunno TEST", new Marketing.MarketingCreative(
+                    Headline: "Il lago in autunno ti aspetta",
+                    Preheader: "Barche a riva, sentieri vuoti e il camino acceso: il 10% per chi è già stato da noi (TEST)",
+                    Body: "Ciao,\n\nquando l'estate finisce il lago cambia volto: le barche tornano a riva, i sentieri si svuotano e la sera si accende il camino.\n\n"
+                        + "È il momento giusto per un weekend lento, con il 10% riservato a chi è già stato da noi.\n\nQUESTA È UNA EMAIL DI TEST.",
+                    CallToAction: "Scopri le date libere")),
+                new("ai-refine", "Più calda e più breve", Content: new Marketing.MarketingCreative(
+                    Headline: "Il lago ti aspetta, anche in autunno",
+                    Preheader: "Un weekend lento con il 10% riservato a chi è già stato da noi (TEST)",
+                    Body: "Ciao,\n\nil lago diventa silenzioso: è il momento giusto per tornare da noi.\n\nQUESTA È UNA EMAIL DI TEST.",
+                    CallToAction: "Scopri le date libere")),
+                new("manual", null),
+            ],
             null, Scenario.MarketingStudioEmail),
         new("post-vendemmia", "villa-lago", null, "facebook", "Post vendemmia TEST",
             new Marketing.MarketingCreative(
@@ -765,7 +785,15 @@ public static class DemoShowcaseCatalog
                 CallToAction: "Scrivici per le date",
                 Hashtags: ["lago", "autunno", "casazendemo"]),
             [new("ai", "Post per la fine dell'estate")],
-            SocialPostStatus.Scheduled, Scenario.MarketingStudioSocial),
+            SocialPostStatus.Scheduled, Scenario.MarketingStudioSocial, PostInDays: 3),
+        new("email-natale", "villa-lago", "ospiti-fedeli", "email", "Natale sul lago TEST",
+            new Marketing.MarketingCreative(
+                Headline: "Le feste sul lago, con calma",
+                Preheader: "Tre notti tra il 27 dicembre e il 6 gennaio per chi è già stato da noi (TEST)",
+                Body: "Ciao,\n\nquest'anno il lago si accende di luci e di silenzio: tre notti per staccare tra Natale e l'Epifania.\n\nQUESTA È UNA EMAIL DI TEST.",
+                CallToAction: "Vedi le date"),
+            [new("ai", "Invito per le feste a chi è già stato da noi")],
+            null, Scenario.CampaignPendingApproval, SubmittedForApproval: true),
     ];
 
     public static IReadOnlyList<DemoPropertyTemplate> Properties { get; } =
@@ -1410,6 +1438,20 @@ public static class DemoShowcaseCatalog
                     BookingSource.Direct,
                     PaymentOption: PaymentOption.OnSite,
                     SoftOptInNotice: true),
+                // Scenario.CrmProfiles: a direct customer whose address no longer receives mail. The reset puts it on the suppression list as a
+                // permanent bounce, the way the provider's event would, so the card shows «E-mail non consegnate» and not an opt-out.
+                new(
+                    "crm-email-non-consegnata",
+                    "Davide",
+                    "Marino",
+                    "davide.marino.demo@example.com",
+                    -40,
+                    3,
+                    BookingStatus.CheckedOut,
+                    Scenario.CrmProfiles,
+                    BookingSource.Direct,
+                    SoftOptInNotice: true,
+                    UndeliverableEmail: true),
             ]),
         new(
             Key: "villa-lugano",
@@ -2246,7 +2288,8 @@ public sealed record DemoBookingTemplate(
     DemoInvoiceData? InvoiceData = null,
     DemoComplianceTemplate? Compliance = null,
     IReadOnlyList<DemoPaymentTemplate>? Payments = null,
-    DemoAttributionTemplate? Attribution = null);
+    DemoAttributionTemplate? Attribution = null,
+    bool UndeliverableEmail = false);
 
 /// <summary>
 /// Where the guest of a demo stay came from (E27/F01/US01/T01, NF-123): the attribution the checkout or the import would have recorded on the booking, invented like
@@ -2797,7 +2840,7 @@ public sealed record DemoPropertyOwnershipTemplate(string OwnerKey, string Prope
 public sealed record DemoGuestSegmentTemplate(
     string Key,
     string Name,
-    string ConditionJson,
+    Models.Condition Condition,
     string Scenario);
 
 public sealed record DemoCampaignTemplate(
@@ -2812,9 +2855,11 @@ public sealed record DemoCampaignTemplate(
     int? SentOffsetDays,
     int SentCount,
     int ErrorCount,
-    string Scenario);
+    string Scenario,
+    string? PropertyKey = null);
 
-// A scheduled post of the demo never leaves: the demo has no linked social account.
+// A scheduled post of the demo never leaves: the seed queues no job for it. An e-mail submitted for approval waits in the queue as its campaign,
+// so the host can open it in the studio from there.
 public sealed record DemoMarketingAssetTemplate(
     string Key,
     string PropertyKey,
@@ -2824,9 +2869,12 @@ public sealed record DemoMarketingAssetTemplate(
     Marketing.MarketingCreative Content,
     IReadOnlyList<DemoMarketingRevisionTemplate> History,
     SocialPostStatus? Post,
-    string Scenario);
+    string Scenario,
+    int? PostInDays = null,
+    bool SubmittedForApproval = false);
 
-public sealed record DemoMarketingRevisionTemplate(string Source, string? Instruction);
+// A version without its own subject or content is the final one of the asset.
+public sealed record DemoMarketingRevisionTemplate(string Source, string? Instruction, string? Subject = null, Marketing.MarketingCreative? Content = null);
 
 public sealed record DemoAgencyInvoiceTemplate(
     string Key,

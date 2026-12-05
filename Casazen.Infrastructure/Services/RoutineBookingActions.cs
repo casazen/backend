@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Models;
+using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
@@ -9,6 +10,7 @@ using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.Push;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -20,7 +22,8 @@ public sealed class RoutineBookingActions(
     IEmailQueue email,
     IBackgroundJobClient jobs,
     TimeProvider clock,
-    IGuestEmailBrandingProvider? emailBranding = null)
+    IGuestEmailBrandingProvider? emailBranding = null,
+    IOptions<CrmOptions>? crmOptions = null)
 {
     public async Task<RoutineActionResult> ExecuteAsync(
         Guid orgId, Guid executionId, int index, RoutineAction action,
@@ -39,7 +42,8 @@ public sealed class RoutineBookingActions(
         {
             reason = action.Type switch
             {
-                RoutineActionType.MessageToGuest => await SendMessageAsync(orgId, bookingId, Guid.Parse(action.GetString("templateId")!), key, ct),
+                RoutineActionType.MessageToGuest => await SendMessageAsync(orgId, bookingId, Guid.Parse(action.GetString("templateId")!), key,
+                    action.IsOnUnlessFalse("isCampaign"), ct),
                 RoutineActionType.SendAccessCode => await SendCodeAsync(orgId, bookingId, ct),
                 RoutineActionType.AddTag => await AddTagAsync(orgId, bookingId, action.GetString("tag")!.Trim(), ct),
                 RoutineActionType.NotifyOwner => QueueNotification(bookingId, key, PushTypes.RoutineOwner),
@@ -60,24 +64,39 @@ public sealed class RoutineBookingActions(
         return reason switch
         {
             null => RoutineActionResult.Done(index, action.Type),
-            "routine_access_code_unavailable" or "no_conversation" or "routine_crm_profile_missing" =>
+            "routine_access_code_unavailable" or "no_conversation" or "routine_crm_profile_missing"
+                or RoutineCodes.CampaignNeedsEmail or RoutineCodes.CampaignNeedsConsent or RoutineCodes.CampaignEmailOff =>
                 RoutineActionResult.Blocked(index, action.Type, reason),
             _ => RoutineActionResult.Failed(index, action.Type, reason),
         };
     }
 
-    private async Task<string?> SendMessageAsync(Guid orgId, Guid bookingId, Guid templateId, string key, CancellationToken ct)
+    private async Task<string?> SendMessageAsync(Guid orgId, Guid bookingId, Guid templateId, string key, bool commercial, CancellationToken ct)
     {
         if (!await db.MessageTemplates.AnyAsync(t => t.Id == templateId && t.OrgId == orgId && t.IsActive, ct))
             return "message_template_not_found";
 
         var scope = new HostScope(orgId);
-        var contact = await messages.ChooseChannelAsync(scope, bookingId, ct);
-        if (contact.ThreadKey is not { } thread)
-            return contact.Reason ?? "no_conversation";
+        MessageReplyResult result;
+        if (commercial)
+        {
+            // A promotional message goes only by e-mail, whatever chat the booking has; its variables are read from the booking, not from a chat.
+            if (await CommercialEmailRoute.RefusalAsync(db, orgId, bookingId, crmOptions?.Value.OtaForwardDomains, ct) is { } refusal)
+                return refusal;
 
-        var text = await templates.RenderAsync(scope, templateId, thread, ct);
-        var result = await messages.ReplyAsync(scope, thread, text, key, null, MessageOrigin.Automation, null, ct);
+            var offer = await templates.RenderAsync(scope, templateId, MessageThreadKey.ForDirect(bookingId), ct);
+            result = await messages.StartConversationAsync(scope, bookingId, offer, key, null, MessageOrigin.Automation, MessagePurpose.Commercial, ct);
+        }
+        else
+        {
+            var contact = await messages.ChooseChannelAsync(scope, bookingId, ct);
+            if (contact.ThreadKey is not { } thread)
+                return contact.Reason ?? "no_conversation";
+
+            var text = await templates.RenderAsync(scope, templateId, thread, ct);
+            result = await messages.ReplyAsync(scope, thread, text, key, null, MessageOrigin.Automation, null, ct);
+        }
+
         return result.State == OtaMessageDeliveryState.Sent ? null : result.ErrorCode ?? "routine_message_unconfirmed";
     }
 

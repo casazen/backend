@@ -28,7 +28,9 @@ public class PublicMarketingController(
     /// The page <c>/marketing/confirm</c> reads the values from the fragment of its address and posts them here unchanged. The link names the
     /// contact, never the address, and the org is the contact's: HMAC-SHA256 of <c>contactId.expiresAt</c> with the secret of the signed links,
     /// checked in constant time by <see cref="IMarketingConfirmationService.ConfirmAsync"/>. A second click changes nothing; 404
-    /// <c>contact_not_found</c> only after a valid signature; 409 <c>contact_suppressed</c> when the address opted out, and the opt-out stands.
+    /// <c>contact_not_found</c> only after a valid signature; 409 <c>contact_suppressed</c> when the address opted out, and the opt-out stands,
+    /// or <c>contact_undeliverable</c> when it was suppressed after a bounce, a spam report or the provider's own list, which the guest must not
+    /// be told was their choice.
     /// </summary>
     [HttpPost("confirm")]
     [EnableRateLimiting(RateLimitPolicies.PublicMarketingConsent)]
@@ -63,6 +65,8 @@ public class PublicMarketingController(
                 return this.ApiProblem(StatusCodes.Status404NotFound, "contact_not_found", "ContactNotFound");
             case MarketingConfirmationOutcome.ContactSuppressed:
                 return this.ApiProblem(StatusCodes.Status409Conflict, "contact_suppressed", "MarketingContactSuppressed");
+            case MarketingConfirmationOutcome.ContactUndeliverable:
+                return this.ApiProblem(StatusCodes.Status409Conflict, "contact_undeliverable", "MarketingContactUndeliverable");
             default:
                 logger.LogWarning("Invalid HMAC signature for marketing confirmation: contactId={ContactId}", contactId);
                 return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, "invalid_signature", "InvalidSignature");

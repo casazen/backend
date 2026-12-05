@@ -4,19 +4,24 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
+using Casazen.Core.Marketing;
+using Casazen.Core.Multitenancy;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Scheduling;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
+using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Marketing;
 using Casazen.Infrastructure.Octorate;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -131,6 +136,13 @@ public class DemoEnvironmentService(
         if (!string.Equals(confirmation, DemoShowcaseCatalog.ResetConfirmation, StringComparison.Ordinal))
             throw new DomainRuleException("demo_reset_confirmation", "DemoResetConfirmation");
 
+        // Before any removal: a reset refused at the houses must not have emptied the rest of the showcase first.
+        var showcaseHouses = Markers()
+            .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase && m.EntityType == TestDataEntities.Property)
+            .Select(m => m.EntityId);
+        if (await db.LeaseContracts.IgnoreQueryFilters([Tenant]).AnyAsync(l => showcaseHouses.Contains(l.PropertyId), cancellationToken))
+            throw new DomainRuleException("demo_reset_blocked", "DemoResetBlocked");
+
         await RemoveShowcaseWizardDraftsAsync(orgId, cancellationToken);
         await RemoveShowcaseScheduledMessagesAsync(orgId, cancellationToken);
         await RemoveShowcaseRoutinesAsync(orgId, cancellationToken);
@@ -171,6 +183,15 @@ public class DemoEnvironmentService(
 
         foreach (var messageTemplate in DemoShowcaseCatalog.HostMessageTemplates)
             await CreateHostMessageTemplateAsync(orgId, messageTemplate, cancellationToken);
+
+        foreach (var segment in DemoShowcaseCatalog.GuestSegments)
+            await CreateGuestSegmentAsync(orgId, segment, cancellationToken);
+
+        foreach (var campaign in DemoShowcaseCatalog.Campaigns)
+            await CreateCampaignAsync(orgId, campaign, cancellationToken);
+
+        foreach (var asset in DemoShowcaseCatalog.MarketingStudioAssets)
+            await CreateMarketingAssetAsync(orgId, ownerId, asset, cancellationToken);
 
         foreach (var welcomeLink in DemoShowcaseCatalog.WelcomeLinks)
             await CreateWelcomeLinkAsync(orgId, ownerId, welcomeLink, cancellationToken);
@@ -234,10 +255,10 @@ public class DemoEnvironmentService(
             .Select(m => m.EntityId)
             .ToListAsync(cancellationToken);
         if (propertyIds.Count == 0)
+        {
+            await RemoveShowcaseMarketingAsync(orgId, cancellationToken);
             return 0;
-
-        if (await db.LeaseContracts.IgnoreQueryFilters([Tenant]).AnyAsync(l => propertyIds.Contains(l.PropertyId), cancellationToken))
-            throw new DomainRuleException("demo_reset_blocked", "DemoResetBlocked");
+        }
 
         var files = await db.PropertyDocuments.IgnoreQueryFilters([Tenant])
             .Where(d => propertyIds.Contains(d.PropertyId))
@@ -255,6 +276,8 @@ public class DemoEnvironmentService(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
+            // It also deletes the host's own campaigns and content on the showcase houses: in this transaction they stay if the houses cannot go.
+            await RemoveShowcaseMarketingAsync(orgId, cancellationToken);
             await db.Bookings.IgnoreQueryFilters([Tenant]).Where(b => propertyIds.Contains(b.PropertyId)).ExecuteDeleteAsync(cancellationToken);
             if (guestIds.Count > 0)
                 await db.Guests.IgnoreQueryFilters([Tenant]).Where(g => guestIds.Contains(g.Id)).ExecuteDeleteAsync(cancellationToken);
@@ -264,7 +287,8 @@ public class DemoEnvironmentService(
             await Markers().Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase).ExecuteDeleteAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
-        catch (DbUpdateException ex)
+        // ExecuteDelete does not wrap the database error in a DbUpdateException: a row the houses cannot lose arrives as the raw violation.
+        catch (Exception ex) when (ex is DbUpdateException || IsForeignKeyViolation(ex))
         {
             logger.LogWarning(ex, "Demo showcase of org {OrgId} could not be removed", orgId);
             throw new DomainRuleException("demo_reset_blocked", "DemoResetBlocked");
@@ -285,6 +309,17 @@ public class DemoEnvironmentService(
         }
 
         return propertyIds.Count;
+    }
+
+    private static bool IsForeignKeyViolation(Exception? ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+                return true;
+        }
+
+        return false;
     }
 
     private async Task RemoveShowcaseHostInvitesAsync(Guid orgId, CancellationToken cancellationToken)
@@ -1253,6 +1288,14 @@ public class DemoEnvironmentService(
                     || m.EntityType == TestDataEntities.OtaReview
                     || m.EntityType == TestDataEntities.ApprovalQueueItem))
             .ToListAsync(cancellationToken);
+        var markedItems = markers.Where(m => m.EntityType == TestDataEntities.ApprovalQueueItem).Select(m => m.EntityId).ToList();
+        // A campaign's item leaves with its campaign, in the removal a reset blocked at the houses rolls back: here it would leave the campaign
+        // waiting for an approval that no longer exists.
+        var campaignItems = await db.ApprovalQueueItems.IgnoreQueryFilters([Tenant])
+            .Where(i => i.OrgId == orgId && markedItems.Contains(i.Id) && i.ItemType == ApprovalItemTypes.Campaign)
+            .Select(i => i.Id)
+            .ToListAsync(cancellationToken);
+        markers.RemoveAll(m => m.EntityType == TestDataEntities.ApprovalQueueItem && campaignItems.Contains(m.EntityId));
         if (markers.Count == 0)
             return;
 
@@ -1416,6 +1459,312 @@ public class DemoEnvironmentService(
         await MarkAsync(orgId, TestDataEntities.MessageTemplate, row.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
     }
 
+    // Rows that point at a showcase house or campaign without a marker are the host's tries on the demo data: with no foreign key they would
+    // stay behind with a deleted house, so they go too, but only inside the transaction that deletes the houses (joined when one is open).
+    // A showcase group still used by a host campaign, content or the newsletter stays and only loses its marker: the cascade must never
+    // delete a host campaign.
+    internal async Task RemoveShowcaseMarketingAsync(Guid orgId, CancellationToken cancellationToken)
+    {
+        string[] types =
+        [
+            TestDataEntities.GuestSegment,
+            TestDataEntities.Campaign,
+            TestDataEntities.MarketingAsset,
+            TestDataEntities.MarketingAssetRevision,
+            TestDataEntities.MarketingSocialPost,
+        ];
+        var marked = (await Markers()
+                .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase && types.Contains(m.EntityType))
+                .Select(m => new { m.EntityType, m.EntityId })
+                .ToListAsync(cancellationToken))
+            .ToLookup(m => m.EntityType, m => m.EntityId);
+        var houses = await Markers()
+            .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase && m.EntityType == TestDataEntities.Property)
+            .Select(m => m.EntityId)
+            .ToListAsync(cancellationToken);
+        if (marked.Count == 0 && houses.Count == 0)
+            return;
+
+        var markedAssets = marked[TestDataEntities.MarketingAsset].ToList();
+        var markedCampaigns = marked[TestDataEntities.Campaign].ToList();
+        var markedSegments = marked[TestDataEntities.GuestSegment].ToList();
+        var assets = db.MarketingAssets.IgnoreQueryFilters([Tenant]).Where(a => a.OrgId == orgId);
+        var campaigns = db.Campaigns.IgnoreQueryFilters([Tenant]).Where(c => c.OrgId == orgId);
+        var assetIds = await assets
+            .Where(a => markedAssets.Contains(a.Id) || houses.Contains(a.PropertyId))
+            .Select(a => a.Id)
+            .ToListAsync(cancellationToken);
+        var campaignIds = await campaigns
+            .Where(c => markedCampaigns.Contains(c.Id) || (c.PropertyId != null && houses.Contains(c.PropertyId.Value)))
+            .Select(c => c.Id)
+            .ToListAsync(cancellationToken);
+        var approvals = await db.ApprovalQueueItems.IgnoreQueryFilters([Tenant])
+            .Where(i => i.OrgId == orgId && i.ItemType == ApprovalItemTypes.Campaign && campaignIds.Contains(i.ItemId))
+            .Select(i => new { i.Id, i.ActivityId })
+            .ToListAsync(cancellationToken);
+        var approvalIds = approvals.Select(i => i.Id).ToList();
+        var todoIds = approvals.Where(i => i.ActivityId != null).Select(i => i.ActivityId!.Value).ToList();
+
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        await db.MarketingSocialPosts.IgnoreQueryFilters([Tenant])
+            .Where(p => p.OrgId == orgId && assetIds.Contains(p.AssetId))
+            .ExecuteDeleteAsync(cancellationToken);
+        await db.MarketingAssetRevisions.IgnoreQueryFilters([Tenant])
+            .Where(r => r.OrgId == orgId && assetIds.Contains(r.AssetId))
+            .ExecuteDeleteAsync(cancellationToken);
+        await assets.Where(a => assetIds.Contains(a.Id)).ExecuteDeleteAsync(cancellationToken);
+
+        await db.ApprovalQueueItems.IgnoreQueryFilters([Tenant])
+            .Where(i => i.OrgId == orgId && approvalIds.Contains(i.Id))
+            .ExecuteDeleteAsync(cancellationToken);
+        await db.InternalActivities.IgnoreQueryFilters([Tenant])
+            .Where(a => a.OrgId == orgId
+                && (todoIds.Contains(a.Id)
+                    || (a.EntityType == ApprovalAlertDelivery.TodoEntityType && a.EntityId != null && approvalIds.Contains(a.EntityId.Value))))
+            .ExecuteDeleteAsync(cancellationToken);
+        // The deliveries hold the monthly slots of the contacts: left behind, they would keep counting against the limit of the month.
+        await db.CampaignDeliveries.IgnoreQueryFilters([Tenant])
+            .Where(d => d.OrgId == orgId && campaignIds.Contains(d.CampaignId))
+            .ExecuteDeleteAsync(cancellationToken);
+        await assets.Where(a => a.CampaignId != null && campaignIds.Contains(a.CampaignId.Value))
+            .ExecuteUpdateAsync(set => set.SetProperty(a => a.CampaignId, (Guid?)null), cancellationToken);
+        await campaigns.Where(c => campaignIds.Contains(c.Id)).ExecuteDeleteAsync(cancellationToken);
+
+        var newsletterSegment = NewsletterSegmentOf(await db.MarketingStudioSettings.IgnoreQueryFilters([Tenant])
+            .Where(s => s.OrgId == orgId)
+            .Select(s => s.NewsletterJson)
+            .SingleOrDefaultAsync(cancellationToken));
+        var inUse = (await campaigns.Where(c => markedSegments.Contains(c.SegmentId)).Select(c => c.SegmentId).ToListAsync(cancellationToken))
+            .Concat(await assets.Where(a => a.SegmentId != null && markedSegments.Contains(a.SegmentId.Value)).Select(a => a.SegmentId!.Value).ToListAsync(cancellationToken))
+            .ToHashSet();
+        if (newsletterSegment is { } planned && markedSegments.Contains(planned))
+            inUse.Add(planned);
+        if (inUse.Count > 0)
+            logger.LogInformation("Demo marketing groups {SegmentIds} of org {OrgId} are kept without their marker: the host still uses them", inUse, orgId);
+        var unused = markedSegments.Except(inUse).ToList();
+        await db.GuestSegments.IgnoreQueryFilters([Tenant])
+            .Where(s => s.OrgId == orgId && unused.Contains(s.Id))
+            .ExecuteDeleteAsync(cancellationToken);
+
+        await Markers()
+            .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase
+                && (types.Contains(m.EntityType) || (m.EntityType == TestDataEntities.ApprovalQueueItem && approvalIds.Contains(m.EntityId))))
+            .ExecuteDeleteAsync(cancellationToken);
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static Guid? NewsletterSegmentOf(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<NewsletterPlan>(json, MarketingStudio.Json)?.SegmentId;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal async Task CreateGuestSegmentAsync(Guid orgId, DemoGuestSegmentTemplate template, CancellationToken cancellationToken)
+    {
+        // Default options, as the segment endpoints write it: the readers are case-sensitive and would drop camelCase keys without an error.
+        var segment = new GuestSegment
+        {
+            OrgId = orgId,
+            Name = template.Name,
+            ConditionJson = System.Text.Json.JsonSerializer.Serialize(template.Condition),
+            CreatedAt = UtcNow(),
+        };
+        db.GuestSegments.Add(segment);
+        await db.SaveChangesAsync(cancellationToken);
+        await MarkAsync(orgId, TestDataEntities.GuestSegment, segment.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+    }
+
+    // No approval item and no job: only scheduling queues the send, so the approved campaign stays inert until the host schedules it. The sent
+    // one has no delivery rows: they need real contacts and would take their monthly slots.
+    internal async Task CreateCampaignAsync(Guid orgId, DemoCampaignTemplate template, CancellationToken cancellationToken)
+    {
+        var segmentId = await ShowcaseIdAsync(orgId, TestDataEntities.GuestSegment, template.SegmentKey, cancellationToken);
+        var propertyId = template.PropertyKey is null
+            ? null
+            : await ShowcaseIdAsync(orgId, TestDataEntities.Property, template.PropertyKey, cancellationToken);
+        if (segmentId is null || (template.PropertyKey is not null && propertyId is null))
+        {
+            logger.LogWarning("Demo campaign {Key} of org {OrgId} was skipped: the group or the house it names was not created", template.Key, orgId);
+            return;
+        }
+
+        var now = UtcNow();
+        var campaign = new Campaign
+        {
+            OrgId = orgId,
+            PropertyId = propertyId,
+            SegmentId = segmentId.Value,
+            Subject = template.Subject,
+            Body = template.Body,
+            IsAiGenerated = template.IsAiGenerated,
+            Status = template.Status,
+            CreatedAt = now.AddDays(template.CreatedOffsetDays),
+            ScheduledAt = template.ScheduledOffsetDays is { } scheduled ? now.AddDays(scheduled) : null,
+            SentAt = template.SentOffsetDays is { } sent ? now.AddDays(sent) : null,
+            SentCount = template.SentCount,
+            ErrorCount = template.ErrorCount,
+        };
+        db.Campaigns.Add(campaign);
+        await db.SaveChangesAsync(cancellationToken);
+        await MarkAsync(orgId, TestDataEntities.Campaign, campaign.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+    }
+
+    internal async Task CreateMarketingAssetAsync(Guid orgId, string ownerId, DemoMarketingAssetTemplate template, CancellationToken cancellationToken)
+    {
+        var propertyId = await ShowcaseIdAsync(orgId, TestDataEntities.Property, template.PropertyKey, cancellationToken);
+        var segmentId = template.SegmentKey is null
+            ? null
+            : await ShowcaseIdAsync(orgId, TestDataEntities.GuestSegment, template.SegmentKey, cancellationToken);
+        if (propertyId is null || (template.SegmentKey is not null && segmentId is null))
+        {
+            logger.LogWarning("Demo marketing content {Key} of org {OrgId} was skipped: the house or the group it names was not created", template.Key, orgId);
+            return;
+        }
+
+        var versions = template.History
+            .Select(v => new
+            {
+                v.Source,
+                v.Instruction,
+                Subject = (v.Subject ?? template.Subject).Trim(),
+                Creative = MarketingChannelRules.Normalize(v.Content ?? template.Content),
+            })
+            .ToList();
+        // No media passes: the demo houses have no photo a network could fetch.
+        if (versions.Select(v => MarketingChannelRules.Validate(template.Channel, v.Subject, v.Creative, _ => false)).FirstOrDefault(e => e is not null) is { } invalid)
+        {
+            logger.LogWarning("Demo marketing content {Key} of org {OrgId} was skipped: a version is not valid for its channel ({Error})", template.Key, orgId, invalid);
+            return;
+        }
+
+        var now = UtcNow();
+        var house = await Properties(orgId).AsNoTracking().Where(p => p.Id == propertyId).Select(p => new { p.Id, p.Slug, p.Name }).SingleAsync(cancellationToken);
+        var asset = new MarketingAsset
+        {
+            OrgId = orgId,
+            PropertyId = house.Id,
+            SegmentId = segmentId,
+            Channel = template.Channel,
+            Destination = await HousePageAsync(orgId, house.Slug ?? house.Id.ToString(), cancellationToken),
+            CreatedAt = now.AddHours(-versions.Count),
+        };
+        var revisions = new List<MarketingAssetRevision>();
+        for (var i = 0; i < versions.Count; i++)
+        {
+            var version = versions[i];
+            asset.Subject = version.Subject;
+            asset.ContentJson = System.Text.Json.JsonSerializer.Serialize(version.Creative, MarketingStudio.Json);
+            asset.Body = MarketingChannels.IsSocial(template.Channel) ? MarketingChannelRules.Caption(version.Creative) : version.Creative.Body;
+            // A version the AI wrote on its own has no author, as in the studio.
+            var author = version.Source == MarketingStudio.RevisionSources.Generated ? null : ownerId;
+            revisions.Add(MarketingStudio.NewRevision(asset, version.Source, version.Instruction, author, now.AddHours(i + 1 - versions.Count)));
+        }
+
+        db.MarketingAssets.Add(asset);
+        db.MarketingAssetRevisions.AddRange(revisions);
+
+        // Without the social module the host could neither see nor cancel the post, and the pending post would lock the content. The post gets no
+        // job, so it never leaves.
+        MarketingSocialPost? post = null;
+        if (template is { Post: SocialPostStatus.Scheduled, PostInDays: { } days } && SocialPublishingOpen())
+        {
+            post = new MarketingSocialPost
+            {
+                OrgId = orgId,
+                AssetId = asset.Id,
+                PropertyId = asset.PropertyId,
+                Platforms = template.Channel,
+                Status = SocialPostStatus.Scheduled,
+                Caption = MarketingChannelRules.Caption(versions[^1].Creative),
+                MediaUrlsJson = "[]",
+                ScheduledAt = now.AddDays(days),
+                CreatedBy = ownerId,
+                CreatedAt = now,
+            };
+            asset.ApprovedAt = now;
+            db.MarketingSocialPosts.Add(post);
+        }
+
+        // The campaign and its item are written as the submission writes them, without the "To do" and the alerts: nobody is told about
+        // invented data. The body has no tracking link, which the API address of the environment would give; a save in the studio adds it.
+        Campaign? campaign = null;
+        ApprovalQueueItem? item = null;
+        if (template.SubmittedForApproval && MarketingChannels.IsEmail(template.Channel) && segmentId is { } segment)
+        {
+            var body = MarketingEmailHtml.Render(versions[^1].Creative, house.Name, null);
+            campaign = new Campaign
+            {
+                OrgId = orgId,
+                PropertyId = house.Id,
+                SegmentId = segment,
+                Subject = asset.Subject,
+                Body = body,
+                IsAiGenerated = true,
+                Status = CampaignStatus.PendingApproval,
+                CreatedAt = now,
+            };
+            item = new ApprovalQueueItem
+            {
+                OrgId = orgId,
+                ItemType = ApprovalItemTypes.Campaign,
+                ItemId = campaign.Id,
+                ContentText = ApprovalQueueRules.CampaignTextOf(campaign.Subject, body),
+                IsAiGenerated = true,
+                Status = ApprovalStatus.Pending,
+                CreatedAt = now,
+                ExpiresAt = now.AddDays(ApprovalQueueRules.ExpirationDays),
+                PropertyId = house.Id,
+                OriginAction = ApprovalOriginActions.ApproveCampaign,
+                OriginActionStatus = ApprovalOriginActionStatus.Pending,
+            };
+            asset.CampaignId = campaign.Id;
+            db.Campaigns.Add(campaign);
+            db.ApprovalQueueItems.Add(item);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await MarkAsync(orgId, TestDataEntities.MarketingAsset, asset.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+        await MarkManyAsync(orgId, TestDataEntities.MarketingAssetRevision, revisions.Select(r => r.Id).ToList(), template.Key, cancellationToken);
+        if (post is not null)
+            await MarkAsync(orgId, TestDataEntities.MarketingSocialPost, post.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+        if (campaign is not null)
+            await MarkAsync(orgId, TestDataEntities.Campaign, campaign.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+        if (item is not null)
+            await MarkAsync(orgId, TestDataEntities.ApprovalQueueItem, item.Id, TestDataOrigins.Showcase, template.Key, cancellationToken);
+    }
+
+    private bool SocialPublishingOpen() =>
+        featureFlags.IsEnabled(FeatureFlags.CrmMarketing)
+        && featureFlags.IsEnabled(FeatureFlags.MarketingContentStudio)
+        && featureFlags.IsEnabled(FeatureFlags.MarketingSocialPublishing);
+
+    // The public site of the org is a scoped service the reset does not take; without it the e-mail only loses its button.
+    private async Task<string?> HousePageAsync(Guid orgId, string slugOrId, CancellationToken cancellationToken)
+    {
+        var org = await db.Orgs.AsNoTracking().SingleAsync(o => o.Id == orgId, cancellationToken);
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            return scope.ServiceProvider.GetService<PublicOrgSiteUrls>()?.TryPropertyUrl(org, slugOrId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Demo marketing content of org {OrgId} has no link to its house page", orgId);
+            return null;
+        }
+    }
+
     private async Task<Guid?> ShowcaseIdAsync(Guid orgId, string entityType, string templateKey, CancellationToken cancellationToken)
     {
         var id = await Markers()
@@ -1434,7 +1783,7 @@ public class DemoEnvironmentService(
     /// one of them (a real one the sync linked to a showcase profile) is let go of the profile first. A profile of a real guest has no marker and
     /// is never touched. Runs before the showcase guests and properties go: it finds its rows by the markers they drop.
     /// </summary>
-    private async Task RemoveShowcaseCrmAsync(Guid orgId, CancellationToken cancellationToken)
+    internal async Task RemoveShowcaseCrmAsync(Guid orgId, CancellationToken cancellationToken)
     {
         var profileIds = await Markers()
             .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase && m.EntityType == TestDataEntities.CrmProfile)
@@ -1450,6 +1799,17 @@ public class DemoEnvironmentService(
                 .ExecuteDeleteAsync(cancellationToken);
         }
 
+        var suppressionIds = await Markers()
+            .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase && m.EntityType == TestDataEntities.SuppressionListEntry)
+            .Select(m => m.EntityId)
+            .ToListAsync(cancellationToken);
+        if (suppressionIds.Count > 0)
+        {
+            await db.SuppressionListEntries.IgnoreQueryFilters([Tenant])
+                .Where(e => e.OrgId == orgId && suppressionIds.Contains(e.Id))
+                .ExecuteDeleteAsync(cancellationToken);
+        }
+
         await Markers()
             .Where(m => m.OrgId == orgId
                 && m.Origin == TestDataOrigins.Showcase
@@ -1457,7 +1817,8 @@ public class DemoEnvironmentService(
                     || m.EntityType == TestDataEntities.CrmContact
                     || m.EntityType == TestDataEntities.CrmMergeCandidate
                     || m.EntityType == TestDataEntities.GuestConsent
-                    || m.EntityType == TestDataEntities.MarketingConsent))
+                    || m.EntityType == TestDataEntities.MarketingConsent
+                    || m.EntityType == TestDataEntities.SuppressionListEntry))
             .ExecuteDeleteAsync(cancellationToken);
     }
 
@@ -1797,6 +2158,8 @@ public class DemoEnvironmentService(
             }
         }
 
+        await SeedUndeliverableAddressesAsync(orgId, cancellationToken);
+
         var made = (await db.GuestCrmProfiles.IgnoreQueryFilters([Tenant])
                 .AsNoTracking()
                 .Where(p => p.OrgId == orgId)
@@ -1822,6 +2185,29 @@ public class DemoEnvironmentService(
         await MarkManyAsync(orgId, TestDataEntities.CrmProfile, made, key, cancellationToken);
         await MarkManyAsync(orgId, TestDataEntities.CrmContact, contactIds, key, cancellationToken);
         await MarkManyAsync(orgId, TestDataEntities.CrmMergeCandidate, proposalIds, key, cancellationToken);
+    }
+
+    // Through the suppression service, as the provider's bounce event would: the entry and the flag of the contact with its source.
+    internal async Task SeedUndeliverableAddressesAsync(Guid orgId, CancellationToken cancellationToken)
+    {
+        var bounced = DemoShowcaseCatalog.Properties.SelectMany(p => p.Bookings).Where(b => b.UndeliverableEmail);
+        foreach (var template in bounced)
+        {
+            var hash = contactIndex.Hash(ShowcaseBookingRules.NormalizeEmail(template.Email));
+            var entries = db.SuppressionListEntries.IgnoreQueryFilters([Tenant]).Where(e => e.OrgId == orgId && e.EmailHash == hash);
+            if (await entries.AnyAsync(cancellationToken))
+                continue;
+
+            await using (var scope = scopeFactory.CreateAsyncScope())
+            {
+                scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(orgId);
+                await scope.ServiceProvider.GetRequiredService<ISuppressionService>()
+                    .AddByHashAsync(orgId, hash, CrmContactRules.SuppressionSourceBounce, cancellationToken);
+            }
+
+            var entryId = await entries.Select(e => e.Id).SingleAsync(cancellationToken);
+            await MarkAsync(orgId, TestDataEntities.SuppressionListEntry, entryId, TestDataOrigins.Showcase, template.Key, cancellationToken);
+        }
     }
 
     private async Task MarkManyAsync(

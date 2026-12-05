@@ -34,11 +34,11 @@ public record StudioCopy(
     [property: JsonConverter(typeof(LenientTextConverter))] string Keywords,
     [property: JsonConverter(typeof(LenientTextConverter))] string Audience,
     [property: JsonConverter(typeof(LenientTextConverter))] string Budget);
-public record StudioEdit(string Subject, string Body);
+public record StudioEdit(string? Subject, string? Body, int? BaseRevision = null);
 
 public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWebSearchClient web, PublicOrgSiteUrls sites,
     MarketingAiQuota quota, IConfiguration configuration, ICampaignService campaigns, TimeProvider clock, MarketingOpenEvents openEvents,
-    IFeatureFlags? flags = null, IPublicPlaceResearch? places = null, ILogger<MarketingStudio>? logger = null)
+    IFeatureFlags? flags = null, IPublicPlaceResearch? places = null, IApprovalQueueService? approvals = null, ILogger<MarketingStudio>? logger = null)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public static readonly string[] Channels = MarketingChannels.All;
@@ -370,39 +370,82 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
         asset.Destination is not null && configuration["App:ApiBaseUrl"]?.TrimEnd('/') is { Length: > 0 } url
             ? $"{url}/api/marketing/visit/{asset.Id:D}" : null;
 
-    public async Task<Guid> DraftAsync(HostScope scope, Guid id, StudioEdit? edit, CancellationToken ct)
+    // A draft campaign follows the e-mail it was made from: a later save of changed words updates it and is a version of the content, while
+    // the same words (a double click, the newsletter run, the library button) only return it. Once the campaign has left the draft its text
+    // is the approval's, so a changed save is refused instead of being dropped without a word.
+    public async Task<Guid> DraftAsync(HostScope scope, Guid id, StudioEdit? edit, CancellationToken ct, string? userId = null)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
-        var asset = await Assets(scope).SingleOrDefaultAsync(a => a.Id == id, ct) ?? throw Invalid("marketing_asset_not_found");
-        if (asset.Channel is not ("email" or "newsletter")) throw Invalid("marketing_email_required");
-        if (asset.CampaignId is Guid existing) return existing;
-        var subject = edit?.Subject ?? asset.Subject;
-        var body = edit?.Body ?? asset.Body;
-        if (string.IsNullOrWhiteSpace(subject) || subject.Length > 200 || string.IsNullOrWhiteSpace(body) || body.Length > 20000)
-            throw Invalid("marketing_brief_invalid");
-        string html;
-        if (asset.ContentJson is not null)
+        try
         {
-            var creative = CreativeOf(asset);
-            // The clients trim the text they send back: only a real change of words drops the visual layout.
-            if (edit?.Body is { } edited && edited.Trim() != creative.Body.Trim()) creative = creative with { Body = edited, Html = null };
-            var property = await db.Properties.SingleAsync(p => p.Id == asset.PropertyId && p.OrgId == asset.OrgId, ct);
-            html = EmailBodyOf(asset, creative, property.Name);
-            asset.ContentJson = JsonSerializer.Serialize(creative, Json);
+            await using var tx = db.Database.IsRelational()
+                ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct)
+                : null;
+            var asset = await Assets(scope).SingleOrDefaultAsync(a => a.Id == id, ct) ?? throw AssetNotFound();
+            if (asset.Channel is not ("email" or "newsletter")) throw Invalid("marketing_email_required");
+            if (edit?.BaseRevision is { } expected && expected != asset.Revision)
+                throw new DomainConflictException("marketing_asset_changed", "marketing_asset_changed");
+            var campaign = asset.CampaignId is Guid campaignId
+                ? await db.Campaigns.SingleOrDefaultAsync(c => c.Id == campaignId && c.OrgId == scope.OrgId, ct)
+                : null;
+            var subject = (edit?.Subject ?? asset.Subject).Trim();
+            var body = edit?.Body ?? asset.Body;
+            var changed = subject != asset.Subject.Trim() || body.Trim() != asset.Body.Trim();
+            if (campaign is not null && !changed) return campaign.Id;
+            if (campaign is { Status: CampaignStatus.PendingApproval })
+                throw new DomainConflictException("marketing_campaign_in_approval", "marketing_campaign_in_approval");
+            if (campaign is not null && campaign.Status != CampaignStatus.Draft)
+                throw new DomainConflictException("marketing_asset_locked", "marketing_asset_locked");
+            if (string.IsNullOrWhiteSpace(subject) || subject.Length > 200 || string.IsNullOrWhiteSpace(body) || body.Length > 20000)
+                throw Invalid("marketing_brief_invalid");
+            // The approval queue reads the subject as the first line of the campaign's text.
+            if (subject.Contains('\n')) throw Invalid("marketing_subject_invalid");
+
+            string html;
+            var culture = await OrgCultureAsync(scope.OrgId, ct);
+            if (asset.ContentJson is not null)
+            {
+                var creative = CreativeOf(asset);
+                // The clients trim the text they send back: only a real change of words drops the visual layout.
+                if (edit?.Body is { } edited && edited.Trim() != creative.Body.Trim()) creative = creative with { Body = edited, Html = null };
+                var property = await db.Properties.SingleAsync(p => p.Id == asset.PropertyId && p.OrgId == asset.OrgId, ct);
+                html = EmailBodyOf(asset, creative, property.Name, culture);
+                asset.ContentJson = JsonSerializer.Serialize(creative, Json);
+            }
+            else
+            {
+                html = WithPropertyLink(asset, Marketing.MarketingEmailHtml.Paragraphs(body), culture);
+            }
+
+            asset.Subject = subject;
+            asset.Body = body;
+            if (changed) AddRevision(asset, RevisionSources.Manual, null, userId);
+            if (campaign is null)
+            {
+                if (asset.SegmentId is not { } segment) throw Invalid("marketing_segment_required");
+                campaign = await campaigns.CreateDraftAsync(scope.OrgId, segment, subject, html, true, ct, asset.PropertyId);
+                asset.CampaignId = campaign.Id;
+            }
+            else
+            {
+                campaign.Subject = subject;
+                campaign.Body = html;
+            }
+
+            await db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
+            return campaign.Id;
         }
-        else
+        catch (Exception e) when (IsWriteConflict(e))
         {
-            html = WithPropertyLink(asset, Marketing.MarketingEmailHtml.Paragraphs(body));
+            throw new DomainConflictException("marketing_asset_changed", "marketing_asset_changed");
         }
-        if (asset.SegmentId is not { } segment) throw Invalid("marketing_segment_required");
-        var campaign = await campaigns.CreateDraftAsync(scope.OrgId, segment, subject, html, true, ct, asset.PropertyId);
-        asset.CampaignId = campaign.Id;
-        asset.Subject = subject;
-        asset.Body = body;
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-        return campaign.Id;
     }
+
+    // Two saves of one content at the same time: the serializable transaction lets one through and the other fails on a query, the save or the
+    // commit, and only the save wraps the failure in a DbUpdateException.
+    private static bool IsWriteConflict(Exception e) =>
+        e is DbUpdateException || e is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.SerializationFailure or Npgsql.PostgresErrorCodes.DeadlockDetected } ||
+        e.InnerException is not null && IsWriteConflict(e.InnerException);
 
     public static string TaggedDestination(MarketingAsset asset)
     {

@@ -5623,6 +5623,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="MarketingContactSuppressed" xml:space="preserve">
     <value>Questo indirizzo risulta cancellato dalle comunicazioni promozionali: la conferma non può riattivarlo.</value>
   </data>
+  <data name="MarketingContactUndeliverable" xml:space="preserve">
+    <value>Non mandiamo più e-mail a questo indirizzo perché non sono state recapitate o sono state segnalate come indesiderate: la conferma non può riattivarlo.</value>
+  </data>
   <data name="MarketingConfirmationUnavailable" xml:space="preserve">
     <value>Non è stato possibile mettere in coda il messaggio di conferma: riprova tra qualche minuto.</value>
   </data>
@@ -5636,7 +5639,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Il messaggio di conferma è già stato inviato a questo contatto il numero massimo di volte.</value>
   </data>
   <data name="CrmContactSuppressed" xml:space="preserve">
-    <value>Il contatto ha chiesto di non ricevere comunicazioni promozionali: non gli si può inviare la conferma.</value>
+    <value>Il contatto non può ricevere comunicazioni promozionali: non gli si può inviare la conferma.</value>
   </data>
   <data name="DirectBookingWhatsAppRequiresPhone" xml:space="preserve">
     <value>Per ricevere messaggi su WhatsApp serve un numero di telefono valido: indicalo e riprova.</value>
@@ -9127,7 +9130,8 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="marketing_email_fields_invalid" xml:space="preserve"><value>Anteprima e corpo HTML valgono solo per le e-mail.</value></data>
   <data name="marketing_channel_not_editable" xml:space="preserve"><value>Questo tipo di contenuto non si modifica nello studio.</value></data>
   <data name="marketing_asset_changed" xml:space="preserve"><value>Il contenuto è stato modificato nel frattempo: ricarica e riprova.</value></data>
-  <data name="marketing_asset_locked" xml:space="preserve"><value>La campagna è già in approvazione o approvata: il contenuto non si modifica più qui.</value></data>
+  <data name="marketing_asset_locked" xml:space="preserve"><value>La campagna è già approvata, programmata o inviata: il contenuto non si modifica più.</value></data>
+  <data name="marketing_campaign_in_approval" xml:space="preserve"><value>La campagna è in attesa di approvazione: il contenuto si modifica solo dalla coda delle approvazioni.</value></data>
   <data name="marketing_asset_scheduled" xml:space="preserve"><value>Il contenuto ha una pubblicazione programmata: annullala prima di modificarlo.</value></data>
   <data name="marketing_instruction_invalid" xml:space="preserve"><value>Scrivi un’istruzione per l’AI, al massimo di 1000 caratteri.</value></data>
   <data name="marketing_revision_not_found" xml:space="preserve"><value>La versione richiesta non esiste.</value></data>
@@ -9178,4 +9182,8 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="OctorateManagedConsentUnavailable" xml:space="preserve"><value>Il consenso Octorate non è disponibile per questa agenzia. Aggiorna la preparazione e verifica gli immobili da autorizzare.</value></data>
   <data name="OctorateManagedConsentRefused" xml:space="preserve"><value>Octorate ha rifiutato la verifica con la nuova autorizzazione. Controlla quali strutture vede l’utente che ha dato il consenso.</value></data>
   <data name="WhatsAppSetupFailed" xml:space="preserve"><value>Verifica la configurazione WhatsApp Business.</value></data>
+  <data name="MessageCampaignNeedsEmail" xml:space="preserve"><value>Un messaggio promozionale parte solo per e-mail, con chi lo invia e il link per annullare l’iscrizione, e solo verso l’indirizzo dell’ospite: questo ospite non ha un indirizzo utilizzabile, o la prenotazione viene da un portale, che dà solo un suo indirizzo di inoltro. Il messaggio non è stato inviato.</value></data>
+  <data name="MessageCampaignNeedsConsent" xml:space="preserve"><value>Questo ospite non riceve messaggi promozionali: non ha dato il consenso o ha annullato l’iscrizione.</value></data>
+  <data name="MessageCampaignOptOutUnavailable" xml:space="preserve"><value>Il link per annullare l’iscrizione non è configurato in questo ambiente: il messaggio promozionale non è stato inviato.</value></data>
+  <data name="MessageCampaignEmailOff" xml:space="preserve"><value>Nelle impostazioni del marketing il limite di e-mail promozionali è «Nessuna»: il messaggio promozionale non è stato inviato.</value></data>
 </root>

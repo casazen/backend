@@ -3,15 +3,17 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
+using Casazen.Core.Marketing;
 using Casazen.Core.Models;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Marketing;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Configuration;
-using System.Net;
+using System.Globalization;
 using System.Text.Json;
 
 namespace Casazen.Infrastructure.Services;
@@ -176,6 +178,8 @@ public class CampaignService(
         if (campaign.Status != CampaignStatus.PendingApproval)
             throw new DomainConflictException("campaign_not_pending_approval", "Only campaigns waiting for approval can be approved");
 
+        var edited = subject is not null && body is not null
+            && (!string.Equals(campaign.Subject, subject, StringComparison.Ordinal) || !string.Equals(campaign.Body, body, StringComparison.Ordinal));
         if (subject is not null && body is not null)
         {
             CheckEditedText(subject, body);
@@ -192,7 +196,7 @@ public class CampaignService(
 
         logger.LogInformation(
             "Campaign approved: campaignId={CampaignId}, orgId={OrgId}, edited={Edited}, hasTime={HasTime}",
-            campaignId, orgId, subject is not null, campaign.ScheduledAt is not null);
+            campaignId, orgId, edited, campaign.ScheduledAt is not null);
 
         return campaign;
     }
@@ -385,6 +389,7 @@ public class CampaignService(
                 "so the unsubscribe link cannot be built.");
         }
 
+        var identity = CampaignSenderIdentity.Of(org);
         var recipients = await ResolveAudienceAsync(campaign.SegmentId, campaign.OrgId, new HostScope(campaign.OrgId),
             campaign.PropertyId, applyMonthlyCap: false, cancellationToken);
         var limit = await db.Set<MarketingStudioSettings>().Where(s => s.OrgId == campaign.OrgId)
@@ -407,10 +412,12 @@ public class CampaignService(
                 continue;
             }
             var unsubscribe = unsubscribeLinks.Create(campaign.OrgId, contact.Value, delivery.Id);
-            var enrichedBody = ComposeEmailBody(campaign.Body, campaignId, unsubscribe.PageUrl);
+            var enrichedBody = ComposeEmailBody(campaign.Body, campaignId, unsubscribe.PageUrl, identity.Sender,
+                MarketingEmailFooter.CultureFor(contact.Language, org.DefaultLanguage));
             try
             {
-                var result = await emailService.SendCampaignEmailAsync(contact.Value, campaign.Subject, enrichedBody, UnsubscribeHeaders(unsubscribe), org.DisplayName, delivery.Id);
+                var result = await emailService.SendCampaignEmailAsync(contact.Value, campaign.Subject, enrichedBody, UnsubscribeHeaders(unsubscribe),
+                    identity.FromName, delivery.Id, identity.ReplyTo);
                 delivery.Status = result.Success ? "Sent" : result.IsTransient ? "Retry" : "Failed";
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -465,22 +472,13 @@ public class CampaignService(
             }
             : new Dictionary<string, string>();
 
-    // Public so that the studio's preview draws the same body as the send, with a placeholder unsubscribe link.
-    public static string ComposeEmailBody(string body, Guid campaignId, string unsubscribeUrl)
+    // Public so that the studio's preview draws the same body as the send, with a placeholder unsubscribe link. The footer comes after the
+    // tracking parameters, so the sender's contacts and the opt-out link never carry them.
+    public static string ComposeEmailBody(string body, Guid campaignId, string unsubscribeUrl, MarketingSender sender, CultureInfo culture)
     {
         var utmParams = $"utm_source=campaign&utm_medium=email&utm_campaign={campaignId}";
         body = AddUtmParametersToLinks(body, utmParams);
-
-        var unsubscribeLink = WebUtility.HtmlEncode(unsubscribeUrl);
-
-        var footer = $@"
-<hr style=""margin-top: 40px; border: none; border-top: 1px solid #e0e0e0;"">
-<p style=""font-size: 12px; color: #666; text-align: center;"">
-    <a href=""{unsubscribeLink}"" style=""color: #666; text-decoration: underline;"">Annulla iscrizione</a> |
-    <a href=""{unsubscribeLink}"" style=""color: #666; text-decoration: underline;"">Unsubscribe</a>
-</p>";
-
-        return body + footer;
+        return body + MarketingEmailFooter.Html(sender, unsubscribeUrl, culture);
     }
 
     private static string AddUtmParametersToLinks(string html, string utmParams)

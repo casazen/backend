@@ -89,8 +89,14 @@ internal sealed class RoutineRig
             Cleaning,
             Reviews(db, time),
             Ai,
-            scheduledMessages: ScheduledMessages);
+            scheduledMessages: ScheduledMessages,
+            contactIndex: ContactIndex,
+            crmOptions: Microsoft.Extensions.Options.Options.Create(Crm));
     }
+
+    public ICrmContactIndex ContactIndex { get; } = CrmTestIndex.Create();
+
+    public Casazen.Core.Options.CrmOptions Crm { get; } = new();
 
     public HostReviewService Reviews(AppDbContext db, TimeProvider? clock = null) =>
         new(db, Tokens, Emails, EmailTestHelpers.Links(), NullLogger<HostReviewService>.Instance, clock ?? new FixedTimeProvider(Now));
@@ -143,7 +149,8 @@ internal sealed class RoutineRig
         bool marketingConsent = false,
         bool deleted = false,
         bool erasureRequested = false,
-        bool anonymized = false)
+        bool anonymized = false,
+        string? email = null)
     {
         await using var db = NewDb();
         var guest = new Guest
@@ -151,7 +158,7 @@ internal sealed class RoutineRig
             OrgId = orgId,
             FirstName = "Mario",
             LastName = "Rossi",
-            Email = $"guest.{Guid.NewGuid():N}@example.com",
+            Email = email ?? $"guest.{Guid.NewGuid():N}@example.com",
             MarketingConsent = marketingConsent,
             IsDeleted = deleted,
             ErasureRequested = erasureRequested,

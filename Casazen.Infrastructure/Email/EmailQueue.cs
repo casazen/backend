@@ -19,6 +19,12 @@ public sealed record EmailContent(string Subject, string HtmlBody, string? Reply
     public string? FromName { get; init; }
 
     public CheckInLinkEmail? CheckInLink { get; init; }
+
+    // The List-Unsubscribe pair of a promotional e-mail. Null for every other e-mail, which is queued exactly as before.
+    public IReadOnlyDictionary<string, string>? Headers { get; init; }
+
+    // Sent with the headers only: the provider sends one e-mail per key for 24 hours, so a promotional e-mail queued twice goes out once.
+    public string? IdempotencyKey { get; init; }
 }
 
 public sealed record CheckInLinkEmail(Guid BookingId, Guid SessionId);
@@ -62,7 +68,11 @@ public sealed class HangfireEmailQueue(
         {
             var replyTo = string.IsNullOrWhiteSpace(content.ReplyTo) ? null : content.ReplyTo.Trim();
             var fromName = GuestEmailBranding.CleanName(content.FromName);
-            var jobId = content.CheckInLink is { } checkInLink
+            var headers = content.Headers is { Count: > 0 } given ? new Dictionary<string, string>(given) : null;
+            var jobId = headers is not null
+                ? backgroundJobClient.Enqueue<EmailDeliveryJob>(job =>
+                    job.SendWithHeadersAsync(to.Trim(), content.Subject, content.HtmlBody, template, replyTo, fromName, headers, content.IdempotencyKey))
+                : content.CheckInLink is { } checkInLink
                 ? fromName is null && replyTo is null
                     ? backgroundJobClient.Enqueue<BookingConfirmationEmailJob>(job =>
                         job.SendAsync(to.Trim(), content.Subject, content.HtmlBody, template, checkInLink.BookingId, checkInLink.SessionId, 1))
@@ -115,6 +125,12 @@ public sealed class EmailDeliveryJob(
     public Task SendBrandedAsync(string to, string subject, string htmlBody, string template, string? replyTo, string fromName) =>
         DeliverAsync(to, subject, htmlBody, template, replyTo, fromName);
 
+    // A new method, not a new parameter: the jobs already in the queue were created with the signatures of the others.
+    [AutomaticRetry(Attempts = MaxAttempts, OnAttemptsExceeded = AttemptsExceededAction.Delete)]
+    public Task SendWithHeadersAsync(string to, string subject, string htmlBody, string template, string? replyTo, string? fromName,
+        Dictionary<string, string> headers, string? idempotencyKey) =>
+        DeliverAsync(to, subject, htmlBody, template, replyTo, fromName, headers, idempotencyKey);
+
     [AutomaticRetry(Attempts = MaxAttempts, OnAttemptsExceeded = AttemptsExceededAction.Delete)]
     public async Task SendAccountInvitationAsync(
         string to, string subject, string htmlBody, string template, AccountInvitationEmail invitation, CancellationToken cancellationToken)
@@ -138,13 +154,16 @@ public sealed class EmailDeliveryJob(
         await DeliverAsync(to, subject, htmlBody, template, replyTo: null);
     }
 
-    private async Task DeliverAsync(string to, string subject, string htmlBody, string template, string? replyTo, string? fromName = null)
+    private async Task DeliverAsync(string to, string subject, string htmlBody, string template, string? replyTo, string? fromName = null,
+        IReadOnlyDictionary<string, string>? headers = null, string? idempotencyKey = null)
     {
-        var result = fromName is not null
-            ? await emailService.SendEmailAsync(to, subject, htmlBody, replyTo, fromName)
-            : replyTo is null
-                ? await emailService.SendEmailAsync(to, subject, htmlBody)
-                : await emailService.SendEmailAsync(to, subject, htmlBody, replyTo);
+        var result = headers is not null
+            ? await emailService.SendEmailWithHeadersAsync(to, subject, htmlBody, headers, replyTo, fromName, idempotencyKey)
+            : fromName is not null
+                ? await emailService.SendEmailAsync(to, subject, htmlBody, replyTo, fromName)
+                : replyTo is null
+                    ? await emailService.SendEmailAsync(to, subject, htmlBody)
+                    : await emailService.SendEmailAsync(to, subject, htmlBody, replyTo);
         if (result.Success)
         {
             logger.LogInformation("Email {Template} delivered to the provider", template);

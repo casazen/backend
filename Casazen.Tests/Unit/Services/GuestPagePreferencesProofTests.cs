@@ -97,6 +97,30 @@ public class GuestPagePreferencesProofTests
         Assert.Single(await world.Db.SuppressionListEntries.AsNoTracking().ToListAsync(Ct));
     }
 
+    [Theory]
+    [InlineData(CrmContactRules.SuppressionSourceBounce)]
+    [InlineData(CrmContactRules.SuppressionSourceComplaint)]
+    [InlineData(CrmContactRules.SuppressionSourceProvider)]
+    public async Task GuestPagePreferences_AddressSuppressedByADeliveryFailure_IsUndeliverableNotWithdrawn_Test(string source)
+    {
+        using var world = new World();
+        var (org, house) = await world.AddSiteAsync();
+        var booking = await world.AddBookingAsync(org, house, "anna@example.com");
+        var code = BookingCodes.Format(booking.BookingCode);
+        var ticket = world.TicketOf(org, "anna@example.com");
+        await world.Service.SetAsync(ticket, code, World.Enable(), "203.0.113.9", Ct);
+        var contact = await world.Db.GuestContacts.SingleAsync(Ct);
+        contact.IsSuppressed = true;
+        contact.SuppressedSource = source;
+        contact.SuppressedAt = world.Clock.GetUtcNow().UtcDateTime;
+        await world.Db.SaveChangesAsync(Ct);
+
+        var read = await world.Service.GetAsync(ticket, code, Ct);
+
+        Assert.Equal(GuestMarketingStates.Undeliverable, read.Email.State);
+        Assert.False(read.Email.CanResend);
+    }
+
     [Fact]
     public async Task GuestPagePreferences_ABookingWithARealAddress_ConsentsWithThatAddressOnly_Test()
     {

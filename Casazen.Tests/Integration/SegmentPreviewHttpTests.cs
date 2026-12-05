@@ -95,7 +95,7 @@ public class SegmentPreviewHttpTests(MarketingWorkflowFactory factory) : IClassF
 
     private static Core.Entities.GuestCrmProfile AddGuest(AppDbContext db, Guid org, int stays)
     {
-        var profile = CampaignServiceTests.AddContact(db, org, $"{Guid.NewGuid():N}@example.com");
+        var profile = CampaignServiceTests.AddContact(db, org, $"{Guid.NewGuid():N}@{CampaignServiceTests.GuestDomain}");
         profile.TotalStays = stays;
         return profile;
     }

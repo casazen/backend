@@ -27,6 +27,8 @@ public sealed class SuppressionService(
 {
     private const int HashLength = 64;
 
+    private const string UniqueIndex = "IX_SuppressionListEntries_OrgId_EmailHash";
+
     public bool CanIndexAddresses => contactIndex.IsConfigured;
 
     public async Task<bool> IsSuppressedAsync(Guid orgId, string email, CancellationToken cancellationToken = default)
@@ -42,8 +44,11 @@ public sealed class SuppressionService(
 
     public async Task AddToSuppressionListAsync(Guid orgId, string email, string source, CancellationToken cancellationToken = default)
     {
-        var added = await StageSuppressionAsync(orgId, email, source, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+
+        var emailHash = contactIndex.Hash(ShowcaseBookingRules.NormalizeEmail(email));
+        var added = await StageHashAsync(orgId, emailHash, source, cancellationToken);
+        added = await SaveAsync(orgId, emailHash, added, cancellationToken);
         LogAdded(orgId, source, added);
     }
 
@@ -53,8 +58,9 @@ public sealed class SuppressionService(
         if (emailHash.Length != HashLength || !emailHash.All(char.IsAsciiHexDigit))
             throw new ArgumentException("A suppression hash is 64 hexadecimal characters.", nameof(emailHash));
 
-        var added = await StageHashAsync(orgId, emailHash.ToLowerInvariant(), source, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
+        var hash = emailHash.ToLowerInvariant();
+        var added = await StageHashAsync(orgId, hash, source, cancellationToken);
+        added = await SaveAsync(orgId, hash, added, cancellationToken);
         LogAdded(orgId, source, added);
     }
 
@@ -100,6 +106,29 @@ public sealed class SuppressionService(
         }
 
         return !exists;
+    }
+
+    // Two calls for the same address can both find no entry and both insert one (an unsubscribe posted twice, a spam report racing the
+    // unsubscribe): the unique index keeps one, and the loser saves the rest of its unit of work, the flags of the contacts, without its entry.
+    private async Task<bool> SaveAsync(Guid orgId, string emailHash, bool added, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return added;
+        }
+        catch (DbUpdateException ex) when (added && CrmDatabaseErrors.IsUniqueViolation(ex, UniqueIndex))
+        {
+            foreach (var entry in db.ChangeTracker.Entries<SuppressionListEntry>()
+                         .Where(e => e.State == EntityState.Added && e.Entity.OrgId == orgId && e.Entity.EmailHash == emailHash)
+                         .ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            return false;
+        }
     }
 
     private void LogAdded(Guid orgId, string source, bool added)

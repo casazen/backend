@@ -1,5 +1,6 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Exceptions;
 
 namespace Casazen.Core.Services;
 
@@ -95,6 +96,39 @@ public interface IMessageReplyService
         string? userId,
         MessageOrigin origin,
         CancellationToken ct = default);
+
+    // A commercial message must carry the sender's identity and an opt-out (art. 8 D.Lgs. 70/2003, art. 130 Codice privacy), which only an
+    // e-mail to the guest's own address can: a sender that knows no commercial path refuses it rather than write it to a chat without them.
+    Task<MessageReplyResult> StartConversationAsync(
+        HostScope scope,
+        Guid bookingId,
+        string? text,
+        string? idempotencyKey,
+        string? userId,
+        MessageOrigin origin,
+        MessagePurpose purpose,
+        CancellationToken ct = default) =>
+        purpose == MessagePurpose.Service
+            ? StartConversationAsync(scope, bookingId, text, idempotencyKey, userId, origin, ct)
+            : throw new DomainRuleException(MessagePurposeRules.CampaignNeedsEmailCode, "MessageCampaignNeedsEmail");
+}
+
+public enum MessagePurpose
+{
+    Service = 0,
+
+    Commercial = 1,
+}
+
+public static class MessagePurposeRules
+{
+    public const string CampaignNeedsEmailCode = "campaign_needs_email";
+
+    public const string CampaignNeedsConsentCode = "campaign_needs_consent";
+
+    public const string CampaignOptOutUnavailableCode = "campaign_opt_out_unavailable";
+
+    public const string CampaignEmailOffCode = "campaign_email_off";
 }
 
 public enum MessageContactChannel

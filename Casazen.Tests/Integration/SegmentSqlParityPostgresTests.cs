@@ -76,13 +76,13 @@ public class SegmentSqlParityPostgresTests : IAsyncLifetime
 
         var byProfile = recipients.ToDictionary(r => r.GuestCrmProfileId!.Value, r => r.Value);
         Assert.Equal(recipients.Count, byProfile.Count);
-        Assert.Equal("anna.recente@example.com", byProfile[ProfileOf(db, "anna.recente@example.com")]);
-        Assert.Equal("bruno.mai@example.com", byProfile[ProfileOf(db, "bruno.mai@example.com")]);
-        Assert.Equal("carla.vecchia@example.com", byProfile[ProfileOf(db, "carla.vecchia@example.com")]);
-        Assert.DoesNotContain(recipients, r => r.Value is "carla.chiave@example.com" or "carla.legacy@example.com" or "dario@example.com");
+        Assert.Equal("anna.recente@casazen-ospiti.it", byProfile[ProfileOf(db, "anna.recente@casazen-ospiti.it")]);
+        Assert.Equal("bruno.mai@casazen-ospiti.it", byProfile[ProfileOf(db, "bruno.mai@casazen-ospiti.it")]);
+        Assert.Equal("carla.vecchia@casazen-ospiti.it", byProfile[ProfileOf(db, "carla.vecchia@casazen-ospiti.it")]);
+        Assert.DoesNotContain(recipients, r => r.Value is "carla.chiave@casazen-ospiti.it" or "carla.legacy@casazen-ospiti.it" or "dario@casazen-ospiti.it");
         Assert.Equal(3, recipients.Count);
         Assert.Equal(2, capped.Count);
-        Assert.DoesNotContain(capped, r => r.Value == "bruno.mai@example.com");
+        Assert.DoesNotContain(capped, r => r.Value == "bruno.mai@casazen-ospiti.it");
         Assert.Equal(new MarketingAudienceQuery.Counts(2, 3, counts.Matching), counts);
         Assert.True(onlyFirstHouse.Matching < counts.Matching);
     }
@@ -264,7 +264,7 @@ public class SegmentSqlParityPostgresTests : IAsyncLifetime
             db.GuestCrmProfiles.Add(profile);
             if (i % 4 == 0)
             {
-                var guest = CrmTestWorld.AddGuest(db, org.Id, $"Ospite{i}", "Prova", $"ospite{i}@example.com");
+                var guest = CrmTestWorld.AddGuest(db, org.Id, $"Ospite{i}", "Prova", $"ospite{i}@casazen-ospiti.it");
                 guest.GuestCrmProfileId = profile.Id;
                 var booking = CrmTestWorld.AddBooking(db, guest, first.Id, i % 8 == 0 ? BookingStatus.Confirmed : BookingStatus.CheckedIn, BookingSource.Direct, 5, 3, 300m);
                 if (i % 16 == 0)
@@ -316,28 +316,28 @@ public class SegmentSqlParityPostgresTests : IAsyncLifetime
         }
 
         var anna = Person("anna");
-        Email(anna, "anna.vecchia@example.com", today.AddDays(-50));
-        Email(anna, "anna.recente@example.com", today.AddDays(-5));
+        Email(anna, "anna.vecchia@casazen-ospiti.it", today.AddDays(-50));
+        Email(anna, "anna.recente@casazen-ospiti.it", today.AddDays(-5));
         var bruno = Person("bruno");
-        Email(bruno, "bruno.data@example.com", today.AddDays(-1));
-        Email(bruno, "bruno.mai@example.com", null);
+        Email(bruno, "bruno.data@casazen-ospiti.it", today.AddDays(-1));
+        Email(bruno, "bruno.mai@casazen-ospiti.it", null);
         var carla = Person("carla");
-        Email(carla, "carla.chiave@example.com", today.AddDays(-1));
-        Email(carla, "carla.legacy@example.com", today.AddDays(-2));
-        Email(carla, "carla.vecchia@example.com", today.AddDays(-3));
+        Email(carla, "carla.chiave@casazen-ospiti.it", today.AddDays(-1));
+        Email(carla, "carla.legacy@casazen-ospiti.it", today.AddDays(-2));
+        Email(carla, "carla.vecchia@casazen-ospiti.it", today.AddDays(-3));
         var dario = Person("dario");
-        Email(dario, "dario@example.com", today.AddDays(-1), GuestContactOrigin.OtaForward);
+        Email(dario, "dario@casazen-ospiti.it", today.AddDays(-1), GuestContactOrigin.OtaForward);
         var tombContact = CrmProfileApiWorld.NewContact(
-            org.Id, tomb.Id, GuestContactChannel.Email, "tomba@example.com", GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed);
+            org.Id, tomb.Id, GuestContactChannel.Email, "tomba@casazen-ospiti.it", GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed);
         db.GuestContacts.Add(tombContact);
         await db.SaveChangesAsync();
         tomb.MergedIntoProfileId = anna.Id;
 
-        db.SuppressionListEntries.Add(new SuppressionListEntry { OrgId = org.Id, EmailHash = Hash("carla.chiave@example.com"), Source = "unsubscribe", AddedAt = today });
+        db.SuppressionListEntries.Add(new SuppressionListEntry { OrgId = org.Id, EmailHash = Hash("carla.chiave@casazen-ospiti.it"), Source = "unsubscribe", AddedAt = today });
         db.SuppressionListEntries.Add(new SuppressionListEntry
         {
             OrgId = org.Id,
-            EmailHash = SuppressionService.LegacyEmailHash("carla.legacy@example.com"),
+            EmailHash = SuppressionService.LegacyEmailHash("carla.legacy@casazen-ospiti.it"),
             Source = "unsubscribe",
             AddedAt = today.AddYears(-1),
         });

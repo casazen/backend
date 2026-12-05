@@ -18,6 +18,12 @@ public static class CrmContactRules
 {
     public const string ReasonSuppressed = "suppressed";
 
+    /// <summary>
+    /// The address is suppressed because mail to it no longer arrives (a permanent bounce, a spam report, the provider's own suppression),
+    /// not because the guest opted out: the host must not be told the guest refused the e-mails.
+    /// </summary>
+    public const string ReasonUndeliverable = "undeliverable";
+
     public const string ReasonOtaForward = "ota_forward";
 
     public const string ReasonNotConfirmed = "not_confirmed";
@@ -31,6 +37,15 @@ public static class CrmContactRules
     /// again: the list does not say how the person opted out to the code that reads it, only that they did.
     /// </summary>
     public const string SuppressionSourceList = "suppression_list";
+
+    public const string SuppressionSourceBounce = "bounce";
+
+    public const string SuppressionSourceComplaint = "complaint";
+
+    public const string SuppressionSourceProvider = "provider";
+
+    public static bool IsDeliveryFailure(string? suppressedSource) =>
+        suppressedSource is SuppressionSourceBounce or SuppressionSourceComplaint or SuppressionSourceProvider;
 
     /// <summary>
     /// The basis a contact has by where it came from. The origin decides, the caller only reports what it saw:
@@ -198,7 +213,7 @@ public static class CrmContactRules
         ArgumentNullException.ThrowIfNull(contact);
 
         if (contact.IsSuppressed)
-            return ReasonSuppressed;
+            return IsDeliveryFailure(contact.SuppressedSource) ? ReasonUndeliverable : ReasonSuppressed;
 
         if (contact.Channel == GuestContactChannel.Email && contact.Origin == GuestContactOrigin.OtaForward)
             return ReasonOtaForward;
