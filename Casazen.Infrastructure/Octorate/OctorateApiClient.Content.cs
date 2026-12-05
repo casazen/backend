@@ -109,7 +109,10 @@ public sealed partial class OctorateApiClient
         if (rules.IsEmpty)
             throw new ArgumentException("A write of the rules sets at least one member.", nameof(rules));
 
-        return PostContentAsync(accommodationId, productId, "reservation", OctorateContentRequests.ReservationRulesBody(rules), "content-reservation", ct);
+        // The POST of this part replaces every setting and clears the ones not given (the welcome message, the instant booking options the owner set on
+        // Octorate); the PATCH keeps them, which is what a rule the host never declared needs.
+        return SendContentAsync(
+            HttpMethod.Patch, accommodationId, productId, "reservation", OctorateContentRequests.ReservationRulesBody(rules), "content-reservation", ct);
     }
 
     public Task UpdateCancellationPolicyAsync(string accommodationId, string productId, OctorateCancellationPolicy policy, CancellationToken ct)
@@ -217,13 +220,17 @@ public sealed partial class OctorateApiClient
 
     private static StringContent JsonContent(string json) => new(json, Encoding.UTF8, "application/json");
 
-    private Task PostContentAsync(string accommodationId, string productId, string part, string json, string operation, CancellationToken ct)
+    private Task PostContentAsync(string accommodationId, string productId, string part, string json, string operation, CancellationToken ct) =>
+        SendContentAsync(HttpMethod.Post, accommodationId, productId, part, json, operation, ct);
+
+    private Task SendContentAsync(
+        HttpMethod method, string accommodationId, string productId, string part, string json, string operation, CancellationToken ct)
     {
         var accommodation = CheckedAccommodationId(accommodationId);
         var product = CheckedId(productId, nameof(productId));
         return SendAsync(
             () => new HttpRequestMessage(
-                HttpMethod.Post,
+                method,
                 Address($"/rest/v1/content/products/{Uri.EscapeDataString(accommodation)}/{Uri.EscapeDataString(product)}/{part}"))
             {
                 Content = JsonContent(json),

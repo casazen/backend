@@ -268,7 +268,8 @@ public sealed class OctorateListingAutoSync(
             ["property"] = JsonSerializer.SerializeToNode(OctorateContentMapper.PropertyUpdate(property)),
             ["descriptions"] = OctorateContentReader.DescriptionsForm(OctorateContentMapper.Descriptions(property, document)),
             ["rooms"] = OctorateContentReader.RoomsForm(OctorateContentMapper.Rooms(rooms)),
-            ["rules"] = JsonSerializer.SerializeToNode(OctorateContentMapper.ReservationRules(property)),
+            // The body as it is sent, so a change of what is sent for the same rules sends them once more.
+            ["rules"] = OctorateContentRequests.ReservationRulesBody(OctorateContentMapper.ReservationRules(property)),
             ["amenities"] = settings.SendAmenities
                 ? new JsonArray([.. AmenityCatalogMapper.OctorateIds(property.Amenities).Order().Select(id => (JsonNode)JsonValue.Create(id)!)])
                 : null,
