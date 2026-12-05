@@ -35,8 +35,8 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
                 ["Billing:OwnerAddons:revenue:PriceMonthly"] = "9",
                 ["Features:OctorateConnector"] = "true",
                 ["Features:Routines"] = "true",
-                ["Billing:Addons:channels:PriceMonthly"] = "219",
-                ["Billing:Addons:channels:PricePerPropertyMonthly"] = "2",
+                ["Billing:Addons:channels:PriceMonthly"] = "50",
+                ["Billing:Addons:channels:PricePerPropertyMonthly"] = "3",
             })));
         using var client = AuthenticatedClient(app, $"auth0|catalog-{Guid.NewGuid():N}");
         var catalog = await client.GetFromJsonAsync<JsonElement[]>("/api/billing/commercial-catalog");
@@ -46,7 +46,7 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
         Assert.Equal(9m, revenue.GetProperty("ownerOffer").GetProperty("priceMonthly").GetDecimal());
         var channels = catalog!.Single(item => item.GetProperty("code").GetString() == "channels");
         Assert.Empty(channels.GetProperty("includedInPlans").Deserialize<string[]>()!);
-        Assert.Equal(2m, channels.GetProperty("pricePerPropertyMonthly").GetDecimal());
+        Assert.Equal(3m, channels.GetProperty("pricePerPropertyMonthly").GetDecimal());
         var ai = catalog!.Single(item => item.GetProperty("code").GetString() == "ai");
         Assert.Equal(new[] { "Scale" }, ai.GetProperty("includedInPlans").Deserialize<string[]>());
         Assert.DoesNotContain(catalog!, item => item.GetProperty("code").GetString() is "messages-ai" or "ai-agents");
