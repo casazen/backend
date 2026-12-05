@@ -5,7 +5,7 @@ using Casazen.Core.Multitenancy;
 namespace Casazen.Core.Entities;
 
 /// <summary>
-/// The link behind the welcome QR code of a property (NF-90, CRM-03, AC-NF90-3): the guest scans the code, lands on the welcome page of the
+/// The link behind the welcome QR code of a property: the guest scans the code, lands on the welcome page of the
 /// property and can leave a contact and the consents for it. A property has one active link at a time; a link that is revoked stays in the
 /// table, so that the code printed on it stops working for good and is never given to another property.
 /// </summary>
@@ -16,8 +16,8 @@ namespace Casazen.Core.Entities;
 /// property the page is about.</item>
 /// <item><b>One active link for each property</b>: the partial unique index on <see cref="PropertyId"/> where <see cref="RevokedAt"/> is
 /// <c>NULL</c>. Revoking the link and creating the new one is the way to change the code.</item>
-/// <item><b>Tenant.</b> <see cref="ITenantOwned"/>: <see cref="OrgId"/> is the org of the property, copied from it when the link is created
-/// (TN-2). The rows follow their property (cascade).</item>
+/// <item><b>Tenant.</b> <see cref="ITenantOwned"/>: <see cref="OrgId"/> is the org of the property, copied from it when the link is created.
+/// The rows follow their property (cascade).</item>
 /// </list>
 /// </remarks>
 [Table("PropertyWelcomeLinks")]

@@ -6,17 +6,16 @@ using Microsoft.EntityFrameworkCore;
 namespace Casazen.Core.Entities;
 
 /// <summary>
-/// CRM profile for guest matching and marketing (NF-23, ADR-021): aggregates a guest's stays, spend,
-/// marketing consent and tags across bookings. Matched by SHA-256 composite key of normalized guest data.
-/// Excludes Alloggiati submission data per ADR-021-R5.
+/// CRM profile for guest matching and marketing: aggregates a guest's stays, spend,
+/// marketing consent and tags across bookings. Matched by the keyed hash of a composite key of normalized guest data.
 /// </summary>
 /// <remarks>
-/// <para>Matching beyond the e-mail (NF-88, E07/F01): the e-mail of a booking made through an online travel agency is a forward address, so
+/// <para>Matching beyond the e-mail: the e-mail of a booking made through an online travel agency is a forward address, so
 /// the profile also carries two keyed hashes, <see cref="PhoneKeyHash"/> and <see cref="NameBirthKeyHash"/>, each indexed with the org, to
 /// find the profiles that share a phone or a name and a birth date. The hashes are keyed, so they say nothing without the key and are not
 /// a copy of the data. The index on the org alone is declared on purpose: without it EF would drop the one the list of the profiles of an org
 /// reads, now that two composite indexes start with the org. <b>No Alloggiati field</b> (document, citizenship, place of birth) is ever added
-/// to the profile (AC-NF88-6, Q1-05).</para>
+/// to the profile.</para>
 /// <para>The contacts of the profile (e-mail, phone, WhatsApp, with origin, confirmation and legal basis) are <see cref="GuestContact"/>
 /// rows; the duplicates the matching is not sure about are <see cref="GuestMergeCandidate"/> rows.</para>
 /// </remarks>
@@ -75,14 +74,14 @@ public class GuestCrmProfile : ITenantOwned
 
     /// <summary>
     /// Keyed hash (HMAC-SHA256, lowercase hex) of the normalized phone number: finds the profiles of the same org that share a phone
-    /// (NF-88, AC-NF88-2) without keeping the number here. <c>null</c> when the profile has no phone. Never the clear data.
+    /// without keeping the number here. <c>null</c> when the profile has no phone. Never the clear data.
     /// </summary>
     [MaxLength(KeyHashLength)]
     public string? PhoneKeyHash { get; set; }
 
     /// <summary>
     /// Keyed hash (HMAC-SHA256, lowercase hex) of the normalized name and the birth date together: finds the profiles of the same org
-    /// that share both (NF-88, AC-NF88-2). <c>null</c> when the name or the birth date is missing. Never the clear data.
+    /// that share both. <c>null</c> when the name or the birth date is missing. Never the clear data.
     /// </summary>
     [MaxLength(KeyHashLength)]
     public string? NameBirthKeyHash { get; set; }

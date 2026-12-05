@@ -12,11 +12,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Casazen.Web.Controllers;
 
 /// <summary>
-/// The CRM contacts of the caller's org (E07/F04/US01/T01, NF-90): what the host can do with one contact. Today it asks for the double opt-in
+/// The CRM contacts of the caller's org: what the host can do with one contact. Today it asks for the double opt-in
 /// e-mail of a consent that was never confirmed (for example a consent collected before the e-mail existed). Behind
 /// <c>Features:CrmMarketing</c> (404 while it is off, before authentication) and the policy <see cref="CasazenPolicies.GuestWrite"/>; the
 /// contact is the one of the caller's org (another org's is a 404) and, for a collaborator limited to some properties, one of a profile
-/// that has stays at a property the collaborator reaches (HostScope). Runbook <c>docs/runbooks/crm-consent.md</c>.
+/// that has stays at a property the collaborator reaches (HostScope).
 /// </summary>
 [ApiController]
 [Route("api/crm/contacts")]

@@ -11,7 +11,7 @@ public static partial class EmailTemplates
 
     /// <summary>
     /// The e-mail that asks a person to confirm that an address is theirs and that they want the offers and news of an org (the double opt-in
-    /// of the marketing consent, E07/F04/US01/T01, NF-90). It says what the person signed up to and with whom, carries the signed link to the
+    /// of the marketing consent). It says what the person signed up to and with whom, carries the signed link to the
     /// page that records the confirmation, says how long the link works and that, if it was not the person, ignoring the message is enough and
     /// nothing will be sent. It holds no tracking pixel and names nobody: the address that receives it is the only personal datum, and it is
     /// not in the body. Every dynamic value is HTML-encoded by the builder.

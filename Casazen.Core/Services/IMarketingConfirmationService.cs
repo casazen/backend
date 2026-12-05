@@ -1,7 +1,7 @@
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// The double opt-in of the marketing consent (E07/F04/US01/T01, NF-90, CRM-03, AC-NF90-5): a consent given on an e-mail address is not
+/// The double opt-in of the marketing consent: a consent given on an e-mail address is not
 /// marketable until the person follows the link of an e-mail sent to that address (<c>CrmContactRules.CanReceiveMarketing</c>). This service
 /// sends that e-mail and records the click. Every collection point of the epic (checkout, check-in, welcome page, guest page, the host) calls
 /// <see cref="SendConfirmationAsync"/> after it recorded a consent; the page of the link calls <see cref="ConfirmAsync"/>.

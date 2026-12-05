@@ -5,20 +5,20 @@ using Casazen.Core.Entities.Enums;
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// The read model of the CRM profiles for the host screens (E07/F01/US03/T01, NF-88, CRM-01): the list with search and filters, the detail of
+/// The read model of the CRM profiles for the host screens: the list with search and filters, the detail of
 /// a guest with its history, totals, reviews and contacts, and the one write on it, the tags. It is also where the <b>scope</b> of the CRM is
 /// decided, for everything that reads profiles: the merge of duplicates (<see cref="ICrmProfileMergeService"/>) and the segments of the
 /// campaigns ask it which profiles a caller reaches (<see cref="ProfilesInScope"/>).
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item><b>Scope (AC-NF88-5).</b> A profile is in the scope of a caller who reaches some properties when one of its guests has a booking at one
+/// <item><b>Scope.</b> A profile is in the scope of a caller who reaches some properties when one of its guests has a booking at one
 /// of them (<c>InScope</c>, one <c>EXISTS</c> in the same statement); a lead from the welcome page, with no guest, is in the scope of a caller who
 /// reaches the whole org only. A caller with no reach gets nothing and is never widened to the org. Stays, spend, first and last stay, channels,
 /// properties, reviews and the name shown are computed over the bookings and the guests the caller reaches, never read from the totals stored on
 /// the profile (those are the whole org's); the contacts and the tags are the person's, shown as they are.</item>
 /// <item><b>Tombstones</b> (<c>MergedIntoProfileId</c>) are not profiles any more: no list, no detail, no scope.</item>
-/// <item><b>Privacy (AC-NF88-6).</b> No document, birth date, place of birth, <see cref="StayGuest"/> or Alloggiati field is read or returned.
+/// <item><b>Privacy.</b> No document, birth date, place of birth, <see cref="StayGuest"/> or Alloggiati field is read or returned.
 /// The e-mail of the list is masked; the detail shows the contact values to the people who may read the guests of the org.</item>
 /// <item><b>Tenant.</b> Every query names the org of the scope, on top of the tenant filter of the request.</item>
 /// </list>

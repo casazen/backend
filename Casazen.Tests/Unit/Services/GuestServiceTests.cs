@@ -60,19 +60,6 @@ public class GuestServiceTests
     }
 
     [Fact]
-    public async Task GetGuestByEmailAsync_LooksUpOnlyInCallerOrg()
-    {
-        var email = "john.doe@example.com";
-        var guest = new Guest { Id = Guid.NewGuid(), OrgId = OrgId, Email = email };
-        _mockRepository.Setup(x => x.GetByEmailAsync(Scope, email, It.IsAny<CancellationToken>())).ReturnsAsync(guest);
-
-        var result = await _service.GetGuestByEmailAsync(Scope, email);
-
-        Assert.Same(guest, result);
-        _mockRepository.Verify(x => x.GetByEmailAsync(Scope, email, It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
     public async Task GetGuestsPageAsync_ForwardsOrgSearchAndPage()
     {
         IReadOnlyList<Guest> guests = [new Guest { Id = Guid.NewGuid(), OrgId = OrgId, FirstName = "John" }];

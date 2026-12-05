@@ -6,7 +6,7 @@ using Casazen.Core.Multitenancy;
 namespace Casazen.Core.Entities;
 
 /// <summary>
-/// One way to reach a person in the CRM (NF-88, NF-89, CRM-01, CRM-02): an e-mail address, a phone number or a WhatsApp number, with where
+/// One way to reach a person in the CRM: an e-mail address, a phone number or a WhatsApp number, with where
 /// it came from (<see cref="Origin"/>), whether the person confirmed it (<see cref="Confirmation"/>, the double opt-in), the legal basis it
 /// can be used on (<see cref="LegalBasis"/>) and whether the person asked not to be written to (<see cref="IsSuppressed"/>). One row for
 /// each org, channel and value: the same address given twice is one contact.

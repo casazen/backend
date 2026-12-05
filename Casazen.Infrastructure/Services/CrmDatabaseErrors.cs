@@ -4,7 +4,7 @@ using Npgsql;
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// What the CRM services say about a failed save, and how they tell a unique index that refused a row from any other error (E07/F01/US02). The
+/// What the CRM services say about a failed save, and how they tell a unique index that refused a row from any other error. The
 /// message of a database error can carry the values of the row (<c>Key (...)=(...) already exists</c>), and a CRM row is personal data or a keyed
 /// hash of it: a log line gets the type of the error, its SQLSTATE and the name of the constraint, never the message.
 /// </summary>

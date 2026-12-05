@@ -5,10 +5,10 @@ using Microsoft.Extensions.Options;
 namespace Casazen.Core.Options;
 
 /// <summary>
-/// Section <c>Crm</c> (E07/F06/US01/T01, NF-95): the settings the marketing module of epic E07 shares: the key of the keyed index of the
+/// Section <c>Crm</c>: the settings the marketing module shares: the key of the keyed index of the
 /// contacts and of the suppression list, the two switches that wait for a decision of the product owner, the relay domains of the OTAs
 /// and the limits of the double opt-in. Every value but the key has a default; the key is a secret and has none. Validated at startup
-/// (<see cref="CrmOptionsValidator"/>). Runbook <c>docs/runbooks/crm-marketing.md</c>.
+/// (<see cref="CrmOptionsValidator"/>).
 /// </summary>
 public class CrmOptions
 {
@@ -50,7 +50,7 @@ public class CrmOptions
     public const int DefaultOctorateContactReadsPerHour = 50;
 
     /// <summary>
-    /// How many bookings one org may have their guest contacts read from Octorate in an hour (E07/F06/US02/T02, NF-94, 50). The contacts are
+    /// How many bookings one org may have their guest contacts read from Octorate in an hour (50). The contacts are
     /// sensitive data that Octorate logs on every read: they are asked for one booking at a time and never in bulk, so a burst (the first import of
     /// a listing creates many bookings at once) is spread over the hours instead of reading them all; a booking over the cap is read by the next
     /// call that needs it, after the hour. Counted in memory, by the running instance: it holds only with ONE API instance (one replica while
@@ -61,8 +61,8 @@ public class CrmOptions
 
     /// <summary>
     /// Whether a customer of the booking engine of the agency's own site becomes a contact on soft opt-in for a confirmed booking. Off by
-    /// default; turning it on is the product owner's declaration that the terms of Octorate allow it (D24) and that the privacy notice is
-    /// shown at the booking (D34). Env var <c>Crm__BookingEngineSoftOptIn</c>.
+    /// default; turning it on is the product owner's declaration that the terms of Octorate allow it and that the privacy notice is
+    /// shown at the booking. Env var <c>Crm__BookingEngineSoftOptIn</c>.
     /// </summary>
     public bool BookingEngineSoftOptIn { get; set; }
 
@@ -157,7 +157,8 @@ public sealed class CrmOptionsValidator(IFeatureFlags featureFlags, IHostEnviron
                 {
                     failures.Add(
                         "Crm__ContactIndexKey is missing: Features__CrmMarketing is on, and the contacts of the CRM and the suppression list are "
-                        + "indexed by an HMAC keyed by it (docs/runbooks/crm-marketing.md).");
+                        + $"indexed by an HMAC keyed by it: set a random secret of at least {CrmOptions.MinContactIndexKeyLength} characters, and "
+                        + "never change it once contacts exist.");
                 }
             }
             else if (key.Length < CrmOptions.MinContactIndexKeyLength)

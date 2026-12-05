@@ -81,7 +81,7 @@ public class CampaignService(
         if (campaign.Status != CampaignStatus.Draft)
             throw new DomainRuleException("campaign_not_draft", "Only draft campaigns can be submitted for approval");
 
-        // Create approval queue item (AC-NF24-5). Since E05/F04 the queue creates it: it alerts the people who may decide and raises the "To do", and
+        // The approval queue creates the item: it alerts the people who may decide and raises the "To do", and
         // approving the item runs the campaign's own action (CampaignApprovalAction). The new status of the campaign is saved by the same statement
         // that saves the item (one context), so the two never part.
         var queue = approvalQueue ?? throw new InvalidOperationException("The approval queue is not registered (AddApprovalQueueActions).");
@@ -389,7 +389,7 @@ public class CampaignService(
 
         if (campaign.Status == CampaignStatus.Scheduled && campaign.ScheduledAt > timeProvider.GetUtcNow().UtcDateTime) return;
 
-        // E07/F06/US01/T01: the endpoints are closed by Features:CrmMarketing, but this job is the way a campaign leaves and a send scheduled
+        // The endpoints are closed by Features:CrmMarketing, but this job is the way a campaign leaves and a send scheduled
         // before the module was closed is still in Hangfire. With the flag off nothing is sent, whatever the key and the secret say: the job
         // ends here (it does not fail, so Hangfire does not retry it) and a campaign that was scheduled goes back to Approved, an explicit state
         // the host can schedule again once the module is on, instead of staying Scheduled for a send that will not happen.

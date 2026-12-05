@@ -4,7 +4,7 @@ using Casazen.Core.Services;
 namespace Casazen.Web.DTOs.Crm;
 
 /// <summary>
-/// The marketing choices of the guest of a booking, as the guest page shows them (E07/F04/US01/T04, NF-90): the versions of the texts and, for
+/// The marketing choices of the guest of a booking, as the guest page shows them: the versions of the texts and, for
 /// each channel, a state, the value masked, and whether the confirmation e-mail can be asked for again. Nothing is ever shown as ticked unless the
 /// guest ticked it: the page reads <c>state</c>, it does not guess.
 /// </summary>

@@ -11,12 +11,10 @@ using Microsoft.AspNetCore.Mvc;
 namespace Casazen.Web.Controllers;
 
 /// <summary>
-/// CRM guest profiles for the caller's org (NF-23, NF-88, ADR-021): the list with search and filters, the detail of a guest with its history,
-/// totals, reviews and contacts, and the tags (E07/F01/US03/T01), and the decisions on the merges the matching proposes (T02). A thin controller
-/// over <see cref="ICrmProfileReadService"/>, which decides the scope (a caller sees the profiles that have a booking at a property it reaches,
-/// and the figures it sees are computed over those bookings), and <see cref="ICrmProfileMergeService"/>, which lists, dismisses and merges. A
-/// profile or a proposal of another org, or one the caller does not reach, is a 404 like a missing one.
-/// Behind <c>Features:CrmMarketing</c> (E07/F06/US01/T01): 404 while it is off, before authentication.
+/// CRM guest profiles for the caller's org. <see cref="ICrmProfileReadService"/> decides the scope: a caller sees the profiles that have a
+/// booking at a property it reaches, and the figures it sees are computed over those bookings. A profile or a merge proposal of another org,
+/// or one the caller does not reach, is a 404 like a missing one. Behind <c>Features:CrmMarketing</c>: 404 while it is off, before
+/// authentication.
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
@@ -37,9 +35,12 @@ public class CrmController(
 
     public const string MergeCandidateNotFoundCode = "crm_merge_candidate_not_found";
 
+    public const int SearchMaxBodyBytes = 4096;
+
     /// <summary>
-    /// The profiles of the caller's org that have a booking at a property the caller reaches, filtered and sorted (ADR-021-R8, AC-NF88-5). A
-    /// caller with no reach gets 403 and is never widened to the whole org.
+    /// The profiles of the caller's org that have a booking at a property the caller reaches, filtered and sorted. A caller with no reach gets
+    /// 403 and is never widened to the whole org. Kept only for the web app deployed before <see cref="SearchGuests"/>: the search can be an
+    /// e-mail address or a phone number, which a URL must not carry.
     /// </summary>
     /// <param name="search">A part of the name of the guest, or an exact e-mail address or phone number.</param>
     /// <param name="country">The country of the profile.</param>
@@ -55,7 +56,7 @@ public class CrmController(
     [HttpGet("guests")]
     [ProducesResponseType(typeof(PagedResultDto<CrmProfileListItemDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<ActionResult<PagedResultDto<CrmProfileListItemDto>>> GetGuests(
+    public Task<ActionResult<PagedResultDto<CrmProfileListItemDto>>> GetGuests(
         [FromQuery] string? search,
         [FromQuery] string? country,
         [FromQuery] string? language,
@@ -66,25 +67,25 @@ public class CrmController(
         [FromQuery] CrmProfileSort sort = CrmProfileSort.LastStay,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = DefaultPageSize,
-        CancellationToken cancellationToken = default)
-    {
-        logger.LogInformation("Retrieving CRM guest profiles: search {HasSearch}, sort {Sort}", !string.IsNullOrWhiteSpace(search), sort);
+        CancellationToken cancellationToken = default) =>
+        ListAsync(
+            new CrmProfileFilter(search, country, language, channel, tag, minStays, reachableByEmail, sort),
+            page,
+            pageSize,
+            cancellationToken);
 
-        var scope = await ResolveScopeAsync(cancellationToken);
-        if (scope is null)
-            return Forbid();
-
-        var filter = new CrmProfileFilter(search, country, language, channel, tag, minStays, reachableByEmail, sort);
-        var result = await profiles.ListAsync(scope, filter, page, pageSize, cancellationToken);
-
-        return Ok(new PagedResultDto<CrmProfileListItemDto>
-        {
-            Items = result.Items.Select(CrmProfileListItemDto.From).ToList(),
-            TotalCount = result.TotalCount,
-            Page = result.Page,
-            PageSize = result.PageSize,
-        });
-    }
+    /// <summary>
+    /// The same list as <see cref="GetGuests"/>, with the filters in the body: the search can be an e-mail address or a phone number, and a
+    /// URL ends up in proxy and access logs.
+    /// </summary>
+    [HttpPost("guests/search")]
+    [RequestSizeLimit(SearchMaxBodyBytes)]
+    [ProducesResponseType(typeof(PagedResultDto<CrmProfileListItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public Task<ActionResult<PagedResultDto<CrmProfileListItemDto>>> SearchGuests(
+        [FromBody] CrmProfileSearchRequest request,
+        CancellationToken cancellationToken = default) =>
+        ListAsync(request.ToFilter(), request.Page, request.PageSize, cancellationToken);
 
     [HttpGet("guests/{id:guid}")]
     [ProducesResponseType(typeof(CrmProfileDetailDto), StatusCodes.Status200OK)]
@@ -123,7 +124,7 @@ public class CrmController(
 
     /// <summary>
     /// The merge proposals the caller can decide: both profiles reached in full (every guest of each at a property the caller reaches), the surest first, each with the score, the reasons and a
-    /// side-by-side summary of the two profiles (the values of the contacts masked) (AC-NF88-3). Nothing merges by itself; a person decides.
+    /// side-by-side summary of the two profiles (the values of the contacts masked). Nothing merges by itself; a person decides.
     /// A caller with no reach gets 403 and is never widened to the whole org.
     /// </summary>
     /// <param name="page">From 1.</param>
@@ -205,6 +206,30 @@ public class CrmController(
             id,
             survivor.Id);
         return Ok(CrmProfileListItemDto.From(survivor));
+    }
+
+    private async Task<ActionResult<PagedResultDto<CrmProfileListItemDto>>> ListAsync(
+        CrmProfileFilter filter,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken)
+    {
+        logger.LogInformation(
+            "Retrieving CRM guest profiles: search {HasSearch}, sort {Sort}", !string.IsNullOrWhiteSpace(filter.Search), filter.Sort);
+
+        var scope = await ResolveScopeAsync(cancellationToken);
+        if (scope is null)
+            return Forbid();
+
+        var result = await profiles.ListAsync(scope, filter, page, pageSize, cancellationToken);
+
+        return Ok(new PagedResultDto<CrmProfileListItemDto>
+        {
+            Items = result.Items.Select(CrmProfileListItemDto.From).ToList(),
+            TotalCount = result.TotalCount,
+            Page = result.Page,
+            PageSize = result.PageSize,
+        });
     }
 
     private async Task<HostScope?> ResolveScopeAsync(CancellationToken cancellationToken = default)

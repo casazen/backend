@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace Casazen.Infrastructure.Jobs;
 
 /// <summary>
-/// Keeps the CRM populated (E07/F01/US02/T03, NF-88, NF-20), every 15 minutes: the booker of every booking changed in the last two hours gets
+/// Keeps the CRM populated, every 15 minutes: the booker of every booking changed in the last two hours gets
 /// its profile, its contacts and its aggregates, and the guests who have no profile yet are linked, 200 a run, until none is left.
 /// </summary>
 /// <remarks>

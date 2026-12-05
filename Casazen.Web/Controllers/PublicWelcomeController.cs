@@ -8,12 +8,12 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace Casazen.Web.Controllers;
 
 /// <summary>
-/// The welcome page of a property, behind the QR code in the house (E07/F04/US01/T03, NF-90, CRM-03, AC-NF90-3): a guest reads what the page is
+/// The welcome page of a property, behind the QR code in the house: a guest reads what the page is
 /// about and, if they want, leaves an e-mail address and/or a phone number with a per-channel consent. Anonymous: the random token of the
 /// link is the only proof, and an unknown token and a revoked one are the same 404 <c>welcome_link_invalid</c>. <b>Not behind
 /// <c>Features:CrmMarketing</c></b>: a code already printed keeps working whatever the flag says. Limited per client IP
 /// (<see cref="RateLimitPolicies.PublicMarketingConsent"/>); never indexable and never cached, so a revoked code stops at once; no address and
-/// no number is ever logged. Runbook <c>docs/runbooks/crm-consent.md</c>.
+/// no number is ever logged.
 /// </summary>
 [ApiController]
 [Route("api/public/welcome/{token}")]

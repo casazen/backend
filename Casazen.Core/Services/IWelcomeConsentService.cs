@@ -1,7 +1,7 @@
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// The public welcome page of a property (E07/F04/US01/T03, NF-90, CRM-03, AC-NF90-3): a guest who scans the QR code in the apartment reads
+/// The public welcome page of a property: a guest who scans the QR code in the apartment reads
 /// what the page is about and, if they want, leaves an e-mail address and/or a phone number with a per-channel consent. Anonymous: the token of
 /// the link is the only thing the caller proves, and an unknown token and a revoked one are the same <see cref="Exceptions.NotFoundException"/>
 /// (<see cref="WelcomeConsentErrorCodes.LinkInvalid"/>).

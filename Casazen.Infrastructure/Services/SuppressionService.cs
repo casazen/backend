@@ -12,9 +12,9 @@ namespace Casazen.Infrastructure.Services;
 /// <inheritdoc cref="ISuppressionService"/>
 /// <remarks>
 /// <para>The index of an address is computed over the normalized form (<see cref="ShowcaseBookingRules.NormalizeEmail"/>: trimmed,
-/// lowercase). Since E07/F06/US01/T02 a new entry holds the HMAC-SHA256 of <see cref="ICrmContactIndex"/> (keyed by
-/// <c>Crm:ContactIndexKey</c>, like <c>ServiceCustomers.EmailHash</c>, NF-95): a copy of the table cannot be used to test addresses. The
-/// entries made before it hold the plain SHA-256 of the same form; they are never rewritten or deleted (the address is not there to compute
+/// lowercase). A new entry holds the HMAC-SHA256 of <see cref="ICrmContactIndex"/> (keyed by
+/// <c>Crm:ContactIndexKey</c>, like <c>ServiceCustomers.EmailHash</c>): a copy of the table cannot be used to test addresses. The
+/// entries made before the keyed index hold the plain SHA-256 of the same form; they are never rewritten or deleted (the address is not there to compute
 /// the new index from) and the check reads both (<see cref="LegacyEmailHash"/> is only used to read), so nobody who opted out is written to
 /// again. The column <c>EmailHash</c> is the same (64 hex characters): no schema change.</para>
 /// <para>Adding an entry also flags the CRM contacts of the org with the same keyed hash (<c>GuestContact.IsSuppressed</c>), in the same

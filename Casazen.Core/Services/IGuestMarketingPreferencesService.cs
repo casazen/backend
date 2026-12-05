@@ -1,7 +1,7 @@
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// The marketing choices of the guest on the guest page of a booking (E07/F04/US01/T04, NF-90, CRM-03, AC-NF90-2): the guest who proved a
+/// The marketing choices of the guest on the guest page of a booking: the guest who proved a
 /// booking (<c>api/public/guest/session</c>) reads what they agreed to for e-mail and WhatsApp, gives a consent, withdraws it and asks for the
 /// confirmation e-mail again. Every method finds the booking with <see cref="IGuestSessionService.FindBookingAsync"/>, so a booking of another
 /// guest, of another site or that does not exist is the same <see cref="Exceptions.NotFoundException"/> as everywhere in the guest area and

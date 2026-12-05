@@ -4,7 +4,7 @@ using Casazen.Core.Entities.Enums;
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// The one writer of the CRM contacts (E07/F01/US02/T02, NF-89, CRM-02): creates and changes <see cref="GuestContact"/> rows, with where each
+/// The one writer of the CRM contacts: creates and changes <see cref="GuestContact"/> rows, with where each
 /// contact came from, whether the person confirmed it (double opt-in), the legal basis per channel and the suppression. What a contact may be
 /// used for is decided by <see cref="CrmContactRules"/>, nowhere else. A value is normalized by <see cref="CrmNormalizer"/> and found by its
 /// keyed hash (<see cref="ICrmContactIndex"/>), so the same address given twice is one contact.
@@ -118,7 +118,7 @@ public sealed record CrmContactInput(
 /// <param name="BookedVia">The source of the booking the value arrived with.</param>
 /// <param name="RecordHistory">
 /// True (the default) to append the <see cref="GuestConsentRecord"/> of the privacy history when a guest is known. False when the caller
-/// already wrote that row itself, in the same insert as the booking (the public checkout, E07/F04/US01/T02), so the history holds the act once.
+/// already wrote that row itself, in the same insert as the booking (the public checkout), so the history holds the act once.
 /// </param>
 public sealed record CrmConsentInput(
     Guid OrgId,

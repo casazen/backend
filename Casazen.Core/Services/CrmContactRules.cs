@@ -5,7 +5,7 @@ using Casazen.Core.Entities.Enums;
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// Who may be written to, on which channel and why (E07/F01/US02/T02, NF-89, CRM-02): the only place of these rules. The contact service
+/// Who may be written to, on which channel and why: the only place of these rules. The contact service
 /// stores the facts and asks these functions what they allow; the segments, the audiences and the campaigns ask them too, so there is one answer.
 /// Pure: no clock, no database.
 /// </summary>
@@ -33,7 +33,7 @@ public static class CrmContactRules
     public const string SuppressionSourceList = "suppression_list";
 
     /// <summary>
-    /// The basis a contact has by where it came from (CRM-02, PO-07). The origin decides, the caller only reports what it saw:
+    /// The basis a contact has by where it came from. The origin decides, the caller only reports what it saw:
     /// <list type="bullet">
     /// <item><see cref="GuestContactOrigin.OtaForward"/> and <see cref="GuestContactOrigin.Manual"/>: service only.</item>
     /// <item><see cref="GuestContactOrigin.DirectBooking"/>: soft opt-in when the soft opt-in notice was recorded for the guest

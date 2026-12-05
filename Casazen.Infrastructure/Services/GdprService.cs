@@ -441,8 +441,7 @@ public class GdprService(
         if (openContacts.Count > 0 && !endContacts)
         {
             logger.LogError(
-                "Marketing withdrawal of guest {GuestId} cannot suppress its {ContactCount} CRM contacts: Crm__ContactIndexKey is not configured " +
-                "(docs/runbooks/crm-marketing.md, section 3)",
+                "Marketing withdrawal of guest {GuestId} cannot suppress its {ContactCount} CRM contacts: Crm__ContactIndexKey is not configured",
                 guest.Id,
                 openContacts.Count);
         }
@@ -532,7 +531,7 @@ public class GdprService(
         {
             logger.LogError(
                 "Marketing withdrawal {ConsentRecordId} of guest {GuestId} recorded WITHOUT its suppression: Crm__ContactIndexKey is not configured, " +
-                "so the addresses of the guest were not added to the suppression list (docs/runbooks/crm-marketing.md, section 3)",
+                "so the addresses of the guest were not added to the suppression list",
                 withdrawalId, guest.Id);
             return;
         }

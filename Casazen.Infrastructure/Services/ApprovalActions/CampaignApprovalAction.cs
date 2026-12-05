@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Casazen.Infrastructure.Services.ApprovalActions;
 
 /// <summary>
-/// Approving a campaign (<see cref="ApprovalItemTypes.Campaign"/>, E05/F04/US01/T02, NF-68, NF-24): the campaign <c>PendingApproval</c> becomes <c>Approved</c> (no
+/// Approving a campaign (<see cref="ApprovalItemTypes.Campaign"/>): the campaign <c>PendingApproval</c> becomes <c>Approved</c> (no
 /// production code set that state before: <c>ScheduleAsync</c> needed it and nothing gave it), with the subject and the body the host edited in the queue, and when
 /// the campaign already has a time it is scheduled for it. A rejection returns the campaign to a draft.
 /// </summary>

@@ -5,9 +5,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// The contacts of the CRM profiles as the host screens may show them (E07/F01/US03): the detail of a profile, the list and the summary of a
+/// The contacts of the CRM profiles as the host screens may show them: the detail of a profile, the list and the summary of a
 /// merge proposal read them here, so they all show the same contacts. A contact given by a guest that is erased is not shown: the erasure does
-/// not reach the contacts yet (<c>crm-profiles.md</c> § 1), so what the guest asked to be forgotten must not come back through the CRM. A contact
+/// not reach the contacts yet, so what the guest asked to be forgotten must not come back through the CRM. A contact
 /// with no guest (a lead from the welcome page, a manual entry) is shown. The values come out decrypted by the model, as every read of a contact.
 /// <para>The rule is one query, <see cref="Visible"/>: what a screen shows, what the filter «reachable by e-mail» counts and what the search by an
 /// exact e-mail address or phone number finds are the same contacts, so the filter never keeps a profile whose item says it cannot be written to,

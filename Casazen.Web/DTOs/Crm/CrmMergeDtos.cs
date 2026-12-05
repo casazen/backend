@@ -2,8 +2,8 @@ using Casazen.Core.Services;
 
 namespace Casazen.Web.DTOs.Crm;
 
-// The merge proposals of the CRM (E07/F01/US03/T02, NF-88). The values of the contacts are masked; nothing here holds a document, a birth date,
-// a place of birth, a stay guest or an Alloggiati field (AC-NF88-6).
+// The merge proposals of the CRM. The values of the contacts are masked; nothing here holds a document, a birth date,
+// a place of birth, a stay guest or an Alloggiati field.
 
 public class CrmMergeContactDto
 {

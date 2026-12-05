@@ -4,6 +4,7 @@ using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Integration.Postgres;
 using Casazen.Tests.Unit.Services;
@@ -26,8 +27,8 @@ public class CrmHostConsentFactory : ConsentCollectionFactory
 }
 
 /// <summary>
-/// E07/F04/US01/T01 and T03 (NF-90): the permissions of the two endpoints of the host, over the real pipeline on PostgreSQL (the roles and the
-/// contexts come from the migration seed). <c>POST api/crm/contacts/{id}/send-confirmation</c>: a contact of another org is a 404, a collaborator
+/// The permissions of the endpoints of the host, over the real pipeline on PostgreSQL (the roles and the contexts come from the migration
+/// seed). <c>POST api/crm/contacts/{id}/send-confirmation</c>: a contact of another org is a 404, a collaborator
 /// «Solo alcuni» reaches the contacts of a profile with stays at its properties and no other (a lead with no profile never), the owner reaches the
 /// whole org, and each outcome of the service has its status and its code. <c>api/properties/{id}/welcome-link</c>: a property of another org is a
 /// 404, a property the caller does not reach or may not edit is a 403, and nothing is written for a refused call.
@@ -181,6 +182,129 @@ public class CrmHostEndpointsIntegrationTests(CrmHostConsentFactory factory) : I
         Assert.Equal(secondUrl, kept.GetProperty("url").GetString());
         Assert.False((await owner.GetFromJsonAsync<JsonElement>(WelcomeLink(world.CasaA))).GetProperty("active").GetBoolean());
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(WelcomeLink(world.CasaB))).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task SearchGuests_TheFiltersInTheBody_AnswerTheListOfTheCallerScope_Test()
+    {
+        var world = await NewWorldAsync();
+        var profileA = await StayAsync(world.OrgId, world.CasaA, world.Reachable.Id);
+        var profileB = await StayAsync(world.OrgId, world.CasaB, world.Hidden.Id);
+        using var owner = factory.CreateAuthenticatedClient(world.OwnerId, roles: "PropertyOwner");
+        using var collaborator = factory.CreateAuthenticatedClient(world.CollaboratorId);
+
+        var byEmail = await SearchAsync(owner, new { search = world.Reachable.Address.ToUpperInvariant() });
+        var sameByGet = await owner.GetFromJsonAsync<JsonElement>($"/api/crm/guests?search={Uri.EscapeDataString(world.Reachable.Address)}");
+        var otherOrg = await SearchAsync(owner, new { search = world.OfAnotherOrg.Address });
+        var collaboratorOwn = await SearchAsync(collaborator, new { search = world.Reachable.Address });
+        var collaboratorOther = await SearchAsync(collaborator, new { search = world.Hidden.Address });
+        var collaboratorAll = await SearchAsync(collaborator, new { sort = "spend", page = 1, pageSize = 50 });
+        var tooLong = await SearchAsync(owner, new { search = new string('a', 150), sort = "name" });
+
+        Assert.Equal([profileA], ProfileIds(byEmail));
+        Assert.Equal(ProfileIds(sameByGet), ProfileIds(byEmail));
+        Assert.Empty(ProfileIds(otherOrg));
+        Assert.Equal([profileA], ProfileIds(collaboratorOwn));
+        Assert.Empty(ProfileIds(collaboratorOther));
+        Assert.Equal([profileA], ProfileIds(collaboratorAll));
+        Assert.Equal(50, collaboratorAll.GetProperty("pageSize").GetInt32());
+        Assert.Empty(ProfileIds(tooLong));
+        Assert.DoesNotContain(profileB, ProfileIds(collaboratorAll));
+    }
+
+    [PostgresFact]
+    public async Task GuestLists_ACollaboratorGivenNoProperty_GetAnEmptyListAndNeverTheWholeOrg_Test()
+    {
+        var world = await NewWorldAsync();
+        var profileA = await StayAsync(world.OrgId, world.CasaA, world.Reachable.Id);
+        var profileB = await StayAsync(world.OrgId, world.CasaB, world.Hidden.Id);
+        var givenNothing = await AddCollaboratorGivenNoPropertyAsync(world.OrgId);
+        using var collaborator = factory.CreateAuthenticatedClient(givenNothing);
+        using var owner = factory.CreateAuthenticatedClient(world.OwnerId, roles: "PropertyOwner");
+
+        Assert.Superset(new HashSet<Guid> { profileA, profileB }, ProfileIds(await SearchAsync(owner, new { })).ToHashSet());
+        Assert.Empty(ProfileIds(await SearchAsync(collaborator, new { })));
+        Assert.Empty(ProfileIds(await SearchAsync(collaborator, new { search = world.Reachable.Address })));
+        Assert.Empty(ProfileIds(await collaborator.GetFromJsonAsync<JsonElement>("/api/crm/guests")));
+        Assert.Equal(2, ProfileIds(await RegistryAsync(owner)).Count);
+        Assert.Empty(ProfileIds(await RegistryAsync(collaborator)));
+    }
+
+    [PostgresFact]
+    public async Task GuestLists_AMemberWithoutTheShortRentGuestPermission_GetTheGenericForbidden_Test()
+    {
+        var world = await NewWorldAsync();
+        var longRentOnly = await OrgTeamHttp.AddMemberAsync(factory, world.OrgId, OrgRole.Collaborator, ["long-rent"]);
+        using var member = factory.CreateAuthenticatedClient(longRentOnly);
+
+        await OrgTeamHttp.AssertProblemAsync(
+            await member.PostAsJsonAsync("/api/crm/guests/search", new { }), HttpStatusCode.Forbidden, "forbidden");
+        await OrgTeamHttp.AssertProblemAsync(await member.GetAsync("/api/crm/guests"), HttpStatusCode.Forbidden, "forbidden");
+        await OrgTeamHttp.AssertProblemAsync(
+            await member.PostAsJsonAsync("/api/guests/search", new { }), HttpStatusCode.Forbidden, "forbidden");
+        await OrgTeamHttp.AssertProblemAsync(await member.GetAsync("/api/guests"), HttpStatusCode.Forbidden, "forbidden");
+    }
+
+    private static async Task<JsonElement> RegistryAsync(HttpClient client)
+    {
+        var response = await client.PostAsJsonAsync("/api/guests/search", new { });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private async Task<string> AddCollaboratorGivenNoPropertyAsync(Guid orgId)
+    {
+        var userId = await OrgTeamHttp.AddMemberAsync(factory, orgId, OrgRole.Collaborator, ["short-rent"]);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var member = await db.OrgMembers.IgnoreQueryFilters().SingleAsync(m => m.UserId == userId);
+        member.PropertyScope = PropertyScope.Selected;
+        await db.SaveChangesAsync();
+        return userId;
+    }
+
+    private static async Task<JsonElement> SearchAsync(HttpClient client, object body)
+    {
+        var response = await client.PostAsJsonAsync("/api/crm/guests/search", body);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private static List<Guid> ProfileIds(JsonElement page) =>
+        page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ToList();
+
+    private async Task<Guid> StayAsync(Guid orgId, Guid propertyId, Guid contactId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var profileId = await db.GuestContacts.IgnoreQueryFilters()
+            .Where(contact => contact.Id == contactId)
+            .Select(contact => contact.GuestCrmProfileId)
+            .SingleAsync();
+        var guest = new Guest
+        {
+            OrgId = orgId,
+            FirstName = "Anna",
+            LastName = "Ospite",
+            Email = $"{Guid.NewGuid():N}@example.com",
+            GuestCrmProfileId = profileId,
+        };
+        db.Guests.Add(guest);
+        db.Bookings.Add(new Booking
+        {
+            OrgId = orgId,
+            PropertyId = propertyId,
+            GuestId = guest.Id,
+            CheckInDate = TimeProvider.System.TodayInRome().AddDays(10),
+            CheckOutDate = TimeProvider.System.TodayInRome().AddDays(12),
+            NumberOfGuests = 2,
+            Status = BookingStatus.Confirmed,
+            Source = BookingSource.Direct,
+            BasePrice = 200m,
+            TotalPrice = 200m,
+        });
+        await db.SaveChangesAsync();
+        return profileId!.Value;
     }
 
     private static string SendConfirmation(Guid contactId) => $"/api/crm/contacts/{contactId}/send-confirmation";

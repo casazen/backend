@@ -5,13 +5,13 @@ using Casazen.Core.Multitenancy;
 namespace Casazen.Core.Entities;
 
 /// <summary>
-/// Suppression list entry for marketing campaigns (NF-05): stores a blind index of email addresses
+/// Suppression list entry for marketing campaigns: stores a blind index of email addresses
 /// that opted out via one-click unsubscribe, GDPR request or the host recording the guest's withdrawal. The blind index allows checking if
 /// an email is suppressed without storing the actual email address (privacy by design).
 /// </summary>
 /// <remarks>
-/// ADR-007-R18, R22: One-click unsubscribe via HMAC-signed link adds entries here.
-/// <para><b>The EmailHash is a keyed index for the new rows (E07/F06/US01/T02, NF-95):</b> the HMAC-SHA256 of the normalized email address
+/// The one-click unsubscribe of the signed link adds entries here.
+/// <para><b>The EmailHash is a keyed index for the new rows:</b> the HMAC-SHA256 of the normalized email address
 /// (lowercase hex, 64 characters) keyed by <c>Crm:ContactIndexKey</c>, computed by <c>ICrmContactIndex</c>, like
 /// <c>ServiceCustomers.EmailHash</c>. The rows made before it hold the plain SHA-256 of the same normalized form: they are <b>legacy rows,
 /// never deleted and never rewritten</b> (the address is not there to compute the keyed index from), and the suppression check reads both

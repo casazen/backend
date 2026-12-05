@@ -2,9 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
+using Casazen.Tests.Unit.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -67,6 +69,72 @@ public class GuestTenantIsolationIntegrationTests : IClassFixture<CasazenWebAppl
     }
 
     [Fact]
+    public async Task Search_TwoOrgsWithSameGuestEmail_FindsOnlyCallerOrgGuest_WithTheTextInTheBody()
+    {
+        var s = await SeedTwoOrgsWithSameGuestEmailAsync();
+        using var clientA = _factory.CreateAuthenticatedClient(s.OwnerA, OwnerRole);
+        using var clientB = _factory.CreateAuthenticatedClient(s.OwnerB, OwnerRole);
+
+        using var foundByB = await ReadJsonAsync(await clientB.PostAsJsonAsync("/api/guests/search", new { search = s.Email }));
+        using var foundByA = await ReadJsonAsync(await clientA.PostAsJsonAsync("/api/guests/search", new { search = s.Email.ToUpperInvariant() }));
+        using var byPhone = await ReadJsonAsync(await clientB.PostAsJsonAsync("/api/guests/search", new { search = "+393331234567", page = 1, pageSize = 5 }));
+
+        Assert.Equal([s.GuestB], Ids(foundByB));
+        Assert.Equal([s.GuestA], Ids(foundByA));
+        Assert.Equal([s.GuestB], Ids(byPhone));
+        Assert.Equal(5, byPhone.RootElement.GetProperty("pageSize").GetInt32());
+        Assert.False(foundByB.RootElement.GetProperty("items")[0].TryGetProperty("documentNumber", out _));
+    }
+
+    [Fact]
+    public async Task Search_CollaboratorOfSomeProperties_FindsOnlyTheGuestsOfItsProperties()
+    {
+        var (ownerId, orgId) = await OrgTeamHttp.SeedOwnerWithTeamRowsAsync(_factory);
+        var collaboratorId = await OrgTeamHttp.AddMemberAsync(_factory, orgId, OrgRole.Collaborator, ["short-rent"]);
+        Property casaA, casaB;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            casaA = HostScopeScenario.NewProperty(orgId, ownerId, "Casa A");
+            casaB = HostScopeScenario.NewProperty(orgId, ownerId, "Casa B");
+            db.Properties.AddRange(casaA, casaB);
+            var member = await db.OrgMembers.IgnoreQueryFilters().SingleAsync(m => m.UserId == collaboratorId);
+            member.PropertyScope = PropertyScope.Selected;
+            db.PropertyMemberAccesses.Add(new PropertyMemberAccess { OrgId = orgId, UserId = collaboratorId, PropertyId = casaA.Id });
+            await db.SaveChangesAsync();
+        }
+
+        var emailA = $"ospite.a.{Guid.NewGuid():N}@example.com";
+        var emailB = $"ospite.b.{Guid.NewGuid():N}@example.com";
+        var guestA = await AddGuestAsync(orgId, emailA);
+        var guestB = await AddGuestAsync(orgId, emailB);
+        await AddBookingAsync(casaA, guestA, BookingStatus.Confirmed, daysFromToday: 5);
+        await AddBookingAsync(casaB, guestB, BookingStatus.Confirmed, daysFromToday: 5);
+        using var collaborator = _factory.CreateAuthenticatedClient(collaboratorId);
+        using var owner = _factory.CreateAuthenticatedClient(ownerId, OwnerRole);
+
+        using var ownProperty = await ReadJsonAsync(await collaborator.PostAsJsonAsync("/api/guests/search", new { search = emailA }));
+        using var otherProperty = await ReadJsonAsync(await collaborator.PostAsJsonAsync("/api/guests/search", new { search = emailB }));
+        using var wholeOrg = await ReadJsonAsync(await owner.PostAsJsonAsync("/api/guests/search", new { search = emailB }));
+
+        Assert.Equal([guestA], Ids(ownProperty));
+        Assert.Empty(Ids(otherProperty));
+        Assert.Equal(0, otherProperty.RootElement.GetProperty("totalCount").GetInt32());
+        Assert.Equal([guestB], Ids(wholeOrg));
+    }
+
+    [Fact]
+    public async Task LookupByEmailInThePath_IsGone()
+    {
+        var s = await SeedTwoOrgsWithSameGuestEmailAsync();
+        using var clientB = _factory.CreateAuthenticatedClient(s.OwnerB, OwnerRole);
+
+        var response = await clientB.GetAsync($"/api/guests/email/{Uri.EscapeDataString(s.Email)}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task GetById_GuestOfOtherOrg_Returns404GuestNotFound_AndOwnGuestIsDto()
     {
         var s = await SeedTwoOrgsWithSameGuestEmailAsync();
@@ -74,10 +142,6 @@ public class GuestTenantIsolationIntegrationTests : IClassFixture<CasazenWebAppl
         using var clientB = _factory.CreateAuthenticatedClient(s.OwnerB, OwnerRole);
         var leaked = await clientB.GetAsync($"/api/guests/{s.GuestA}");
         await AssertGuestNotFoundAsync(leaked);
-
-        var byEmail = await clientB.GetAsync($"/api/guests/email/{Uri.EscapeDataString(s.Email)}");
-        using (var byEmailDoc = await ReadJsonAsync(byEmail))
-            Assert.Equal(s.GuestB, byEmailDoc.RootElement.GetProperty("id").GetGuid());
 
         using var clientA = _factory.CreateAuthenticatedClient(s.OwnerA, OwnerRole);
         using var own = await ReadJsonAsync(await clientA.GetAsync($"/api/guests/{s.GuestA}"));
@@ -468,6 +532,9 @@ public class GuestTenantIsolationIntegrationTests : IClassFixture<CasazenWebAppl
         Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode}: {body}");
         return JsonDocument.Parse(body);
     }
+
+    private static List<Guid> Ids(JsonDocument page) =>
+        page.RootElement.GetProperty("items").EnumerateArray().Select(e => e.GetProperty("id").GetGuid()).ToList();
 
     private static string NewOwner() => $"auth0|tn1-{Guid.NewGuid():N}";
 }
