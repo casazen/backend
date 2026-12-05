@@ -79,6 +79,7 @@ public sealed partial class MessageHubService(
             .ToListAsync(cancellationToken);
 
         var lastMessages = await LastMessagesAsync(scope.OrgId, pageRows, cancellationToken);
+        var supplierNames = await SupplierNamesAsync(scope.OrgId, pageRows, cancellationToken);
         var ratings = new Dictionary<MessageThreadKey, decimal?>();
         if (reviewsOnly)
             await AddReviewPreviewsAsync(scope.OrgId, pageRows, lastMessages, ratings, cancellationToken);
@@ -87,7 +88,8 @@ public sealed partial class MessageHubService(
             .Select(r =>
             {
                 var key = new MessageThreadKey((MessageThreadSource)r.Source, r.KeyId);
-                return Summary(r, lastMessages.GetValueOrDefault(key), ratings.GetValueOrDefault(key), now);
+                return Summary(r, lastMessages.GetValueOrDefault(key), ratings.GetValueOrDefault(key), now,
+                    r.Source == (int)MessageThreadSource.WhatsApp ? supplierNames.GetValueOrDefault(r.KeyId) : null);
             })
             .ToList();
         return new MessageHubPage(items, total, page, pageSize);
@@ -384,6 +386,17 @@ public sealed partial class MessageHubService(
                 && bookings.Any()));
         }
 
+        if (filter.Suppliers is not null || filter.SupplierId is not null)
+        {
+            var supplierId = filter.SupplierId;
+            var linkedToSupplier = filter.Suppliers ?? true;
+            var supplierThreads = db.WhatsAppThreadLinks.Where(l => l.OrgId == scope.OrgId && l.SupplierId != null
+                && (supplierId == null || l.SupplierId == supplierId));
+            rows = linkedToSupplier
+                ? rows.Where(r => r.Source == (int)MessageThreadSource.WhatsApp && supplierThreads.Any(l => l.ThreadId == r.KeyId))
+                : rows.Where(r => r.Source != (int)MessageThreadSource.WhatsApp || !supplierThreads.Any(l => l.ThreadId == r.KeyId));
+        }
+
         if (filter.Unread is { } unread)
             rows = unread ? rows.Where(r => r.UnreadCount > 0) : rows.Where(r => r.UnreadCount == 0);
 
@@ -401,17 +414,23 @@ public sealed partial class MessageHubService(
 
             var lower = text.ToLowerInvariant();
             var code = BookingSearchRules.CodeFragment(text);
+            var namedSupplierThreads = db.WhatsAppThreadLinks
+                .Where(l => l.OrgId == scope.OrgId && l.SupplierId != null
+                    && db.SupplierProfiles.Any(s => s.OrgId == l.SupplierId && s.LegalName.ToLower().Contains(lower)))
+                .Select(l => l.ThreadId);
             if (code is null)
             {
                 rows = rows.Where(r => (r.GuestName ?? string.Empty).ToLower().Contains(lower)
-                    || (r.PropertyName ?? string.Empty).ToLower().Contains(lower));
+                    || (r.PropertyName ?? string.Empty).ToLower().Contains(lower)
+                    || (r.Source == (int)MessageThreadSource.WhatsApp && namedSupplierThreads.Contains(r.KeyId)));
             }
             else
             {
                 string fragment = code;
                 rows = rows.Where(r => (r.GuestName ?? string.Empty).ToLower().Contains(lower)
                     || (r.PropertyName ?? string.Empty).ToLower().Contains(lower)
-                    || (r.BookingCode ?? string.Empty).Contains(fragment));
+                    || (r.BookingCode ?? string.Empty).Contains(fragment)
+                    || (r.Source == (int)MessageThreadSource.WhatsApp && namedSupplierThreads.Contains(r.KeyId)));
             }
         }
 
@@ -515,7 +534,24 @@ public sealed partial class MessageHubService(
         return result;
     }
 
-    private static MessageHubThreadSummary Summary(HubRow r, LastMessage? last, decimal? rating, DateTime now)
+    private async Task<Dictionary<Guid, string>> SupplierNamesAsync(Guid orgId, IReadOnlyList<HubRow> pageRows, CancellationToken cancellationToken)
+    {
+        var whatsAppIds = pageRows.Where(r => r.Source == (int)MessageThreadSource.WhatsApp).Select(r => r.KeyId).ToList();
+        if (whatsAppIds.Count == 0)
+            return [];
+
+        var links = await db.WhatsAppThreadLinks.AsNoTracking()
+            .Where(l => l.OrgId == orgId && whatsAppIds.Contains(l.ThreadId) && l.SupplierId != null)
+            .Join(db.SupplierProfiles.AsNoTracking(), l => l.SupplierId!.Value, s => s.OrgId, (l, s) => new { l.ThreadId, s.LegalName })
+            .ToListAsync(cancellationToken);
+        return links
+            .GroupBy(l => l.ThreadId)
+            .Select(g => (g.Key, Name: g.Select(l => l.LegalName.Trim()).Where(n => n.Length > 0).Order(StringComparer.Ordinal).FirstOrDefault()))
+            .Where(x => x.Name is not null)
+            .ToDictionary(x => x.Key, x => x.Name!);
+    }
+
+    private static MessageHubThreadSummary Summary(HubRow r, LastMessage? last, decimal? rating, DateTime now, string? supplierName = null)
     {
         var source = (MessageThreadSource)r.Source;
         var key = new MessageThreadKey(source, r.KeyId);
@@ -541,7 +577,8 @@ public sealed partial class MessageHubService(
             r.UnreadCount,
             r.NeedsReply,
             rating,
-            r.BusinessNumber);
+            r.BusinessNumber,
+            supplierName);
     }
 
     private static MessageHubThreadState StateOf(HubRow row, DateTime now)

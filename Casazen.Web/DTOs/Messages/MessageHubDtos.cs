@@ -42,6 +42,7 @@ public sealed class MessageHubThreadDto
     public int UnreadCount { get; init; }
     public bool NeedsReply { get; init; }
     public decimal? Rating { get; init; }
+    public string? SupplierName { get; init; }
 
     public static MessageHubThreadDto From(MessageHubThreadSummary thread) => new()
     {
@@ -65,6 +66,7 @@ public sealed class MessageHubThreadDto
         UnreadCount = thread.UnreadCount,
         NeedsReply = thread.NeedsReply,
         Rating = thread.Rating,
+        SupplierName = thread.SupplierName,
     };
 }
 

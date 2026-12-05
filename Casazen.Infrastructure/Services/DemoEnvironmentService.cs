@@ -974,6 +974,13 @@ public class DemoEnvironmentService(
             IdempotencyKey = example.Scenario,
         });
         db.WhatsAppThreads.Add(thread);
+        // The example is a supplier's chat: it shows under «Fornitori» in the hub when the org has a trusted supplier to link it to.
+        var supplierOrgId = await db.TrustedSuppliers.IgnoreQueryFilters([Tenant]).AsNoTracking()
+            .Where(t => t.OrgId == orgId && db.SupplierProfiles.Any(s => s.OrgId == t.SupplierOrgId))
+            .OrderBy(t => t.Priority).ThenBy(t => t.Id)
+            .Select(t => (Guid?)t.SupplierOrgId).FirstOrDefaultAsync(ct);
+        if (supplierOrgId is { } supplierId)
+            db.WhatsAppThreadLinks.Add(new WhatsAppThreadLink { OrgId = orgId, ThreadId = thread.Id, SupplierId = supplierId });
         await MarkAsync(orgId, TestDataEntities.WhatsAppThread, thread.Id, TestDataOrigins.Showcase, example.Scenario, ct);
     }
 
