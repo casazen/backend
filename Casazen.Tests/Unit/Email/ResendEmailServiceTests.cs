@@ -192,6 +192,37 @@ public class ResendEmailServiceTests
         Assert.Contains("noreply@casazen.app", stayBody.RootElement.GetProperty("from").GetString());
     }
 
+    [Fact]
+    public async Task SendEmailWithHeadersAsync_ARoutinePromotion_UsesTheMarketingAccountEvenWithoutADelivery()
+    {
+        var handler = new CapturingHandler();
+        await using var provider = EmailProvider(handler, new Dictionary<string, string?>
+        {
+            ["Email:MarketingApiKey"] = "re_marketing_key",
+            ["Email:MarketingFromAddress"] = "news@your-stay.example",
+        });
+        await using var scope = provider.CreateAsyncScope();
+        var email = scope.ServiceProvider.GetRequiredService<IEmailService>();
+
+        var promo = await email.SendEmailWithHeadersAsync(
+            "guest@example.com", "Offerta", "<p>Ciao</p>",
+            new Dictionary<string, string> { ["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click" },
+            "host@casa.example", "Villa Rosa", "guest-message/0123abcd");
+        var stay = await email.SendEmailAsync("guest@example.com", "Check-in", "<p>Ciao</p>");
+
+        Assert.True(promo.Success, promo.ErrorDetail);
+        Assert.True(stay.Success, stay.ErrorDetail);
+        var (promoRequest, stayRequest) = (handler.Requests[0], handler.Requests[1]);
+        Assert.Equal("Bearer re_marketing_key", promoRequest.Authorization);
+        Assert.Equal("guest-message/0123abcd", promoRequest.IdempotencyKey);
+        using var promoBody = JsonDocument.Parse(promoRequest.Body);
+        Assert.Contains("news@your-stay.example", promoBody.RootElement.GetProperty("from").GetString());
+        Assert.DoesNotContain("campaign_delivery", promoRequest.Body, StringComparison.Ordinal);
+        Assert.Equal("Bearer re_test_key", stayRequest.Authorization);
+        using var stayBody = JsonDocument.Parse(stayRequest.Body);
+        Assert.Contains("noreply@casazen.app", stayBody.RootElement.GetProperty("from").GetString());
+    }
+
     [Theory]
     [InlineData(null, null)]
     [InlineData("re_marketing_key", null)]

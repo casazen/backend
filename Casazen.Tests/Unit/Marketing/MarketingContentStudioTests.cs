@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
@@ -10,6 +11,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Marketing;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Moq;
@@ -559,5 +561,29 @@ public class MarketingContentStudioTests
         var campaign = await seed.Db.Campaigns.SingleAsync(c => c.Id == campaignId);
         Assert.Equal(keepsLayout, campaign.Body.Contains("<strong>Layout</strong>", StringComparison.Ordinal));
         Assert.Equal(keepsLayout, MarketingStudio.CreativeOf(asset).Html is not null);
+    }
+
+    [Theory]
+    [InlineData(PostgresErrorCodes.SerializationFailure, true)]
+    [InlineData(PostgresErrorCodes.DeadlockDetected, true)]
+    [InlineData(PostgresErrorCodes.UniqueViolation, false)]
+    public void DraftSave_ADatabaseError_IsAConcurrentEditOnlyForASerializationFailureOrADeadlock(string sqlState, bool conflict)
+    {
+        var postgres = new PostgresException("the database refused it", "ERROR", "ERROR", sqlState);
+        var wrapped = new DbUpdateException("save failed", postgres);
+        var nested = new InvalidOperationException("commit failed", postgres);
+        var method = typeof(MarketingStudio).GetMethod("IsWriteConflict", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        Assert.Equal(conflict, (bool)method.Invoke(null, [postgres])!);
+        Assert.Equal(conflict, (bool)method.Invoke(null, [wrapped])!);
+        Assert.Equal(conflict, (bool)method.Invoke(null, [nested])!);
+    }
+
+    [Fact]
+    public void DraftSave_ASaveErrorWithoutADatabaseConflict_IsNotAConcurrentEdit()
+    {
+        var method = typeof(MarketingStudio).GetMethod("IsWriteConflict", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        Assert.False((bool)method.Invoke(null, [new DbUpdateException("value too long")])!);
     }
 }

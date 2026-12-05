@@ -442,10 +442,11 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
     }
 
     // Two saves of one content at the same time: the serializable transaction lets one through and the other fails on a query, the save or the
-    // commit, and only the save wraps the failure in a DbUpdateException.
+    // commit (40001, 40P01), and only the save wraps that failure in a DbUpdateException. A unique key or a value that does not fit is a
+    // different error and must reach the caller as itself.
     private static bool IsWriteConflict(Exception e) =>
-        e is DbUpdateException || e is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.SerializationFailure or Npgsql.PostgresErrorCodes.DeadlockDetected } ||
-        e.InnerException is not null && IsWriteConflict(e.InnerException);
+        e is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.SerializationFailure or Npgsql.PostgresErrorCodes.DeadlockDetected }
+        || e.InnerException is not null && IsWriteConflict(e.InnerException);
 
     public static string TaggedDestination(MarketingAsset asset)
     {
