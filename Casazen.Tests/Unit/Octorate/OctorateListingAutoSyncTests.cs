@@ -152,6 +152,27 @@ public class OctorateListingAutoSyncTests
     }
 
     [Fact]
+    public async Task Sync_TextsChangedOnOctorate_ButNotTaken_DoNotAdvanceTheBaseline()
+    {
+        var propertyId = await SeedAsync(photos: 0);
+        await RunAsync(propertyId);
+        string? baseline;
+        await using (var before = NewDb())
+        {
+            baseline = (await before.OctorateListingMappings.AsNoTracking().SingleAsync()).OctorateContentHashesJson;
+        }
+        _held = new OctorateDescriptions { Description = new Dictionary<string, string> { ["IT"] = "Un testo troppo lungo su Octorate" } };
+        _outside.Setup(o => o.AdoptDescriptionsAsync(OrgId, propertyId, _held, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+
+        await RunAsync(propertyId);
+        await RunAsync(propertyId);
+
+        _outside.Verify(o => o.AdoptDescriptionsAsync(OrgId, propertyId, _held, It.IsAny<CancellationToken>()), Times.Exactly(2));
+        await using var check = NewDb();
+        Assert.Equal(baseline, (await check.OctorateListingMappings.AsNoTracking().SingleAsync()).OctorateContentHashesJson);
+    }
+
+    [Fact]
     public async Task Sync_TheCalendarOfTheLinkIsTheFirstSend_AndAChangedPriceRecordsACalendarChangeOverTheHorizon()
     {
         var propertyId = await SeedAsync(photos: 0, publishedAtLink: true);
