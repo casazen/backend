@@ -208,7 +208,7 @@ public class RoutineGuardrailProofTests
     public async Task Routine_MarketingConsentGuardrail()
     {
         var rig = new RoutineRig();
-        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: false);
+        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: false, email: OwnAddress());
         var booking = await rig.SeedBookingAsync(OrgA, guestId: guest.Id);
 
         var result = await RunAsync(
@@ -237,7 +237,7 @@ public class RoutineGuardrailProofTests
     public async Task Campaign_AMarkerThatIsNotFalse_IsACampaign_AndNeedsTheConsent(string marker)
     {
         var rig = new RoutineRig();
-        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: false);
+        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: false, email: OwnAddress());
         var booking = await rig.SeedBookingAsync(OrgA, guestId: guest.Id);
 
         var result = await RunAsync(rig, "MessageToGuest", $$"""{"templateId":"promo","isCampaign":{{marker}}}""", new { BookingId = booking.Id });
@@ -253,8 +253,22 @@ public class RoutineGuardrailProofTests
         var rig = new RoutineRig();
         var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: true, email: OwnAddress());
         var booking = await rig.SeedBookingAsync(OrgA, guestId: guest.Id);
+        await rig.SeedMarketingEmailContactAsync(guest);
 
         AssertNotBlocked(await RunAsync(rig, "MessageToGuest", """{"isCampaign":true}""", new { BookingId = booking.Id }));
+    }
+
+    [Fact]
+    public async Task Campaign_AGuestWhoseEmailIsNotConfirmed_IsBlocked()
+    {
+        var rig = new RoutineRig();
+        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: true, email: OwnAddress());
+        var booking = await rig.SeedBookingAsync(OrgA, guestId: guest.Id);
+        await rig.SeedMarketingEmailContactAsync(guest, GuestContactConfirmation.Unconfirmed);
+
+        var result = await RunAsync(rig, "MessageToGuest", """{"isCampaign":true}""", new { BookingId = booking.Id });
+
+        AssertBlocked(result, RoutineActionType.MessageToGuest, RoutineCodes.CampaignNeedsConsent);
     }
 
     public static TheoryData<string> OptOuts => ["keyed-suppression-list", "crm-contact"];
@@ -267,6 +281,7 @@ public class RoutineGuardrailProofTests
         var address = OwnAddress();
         var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: true, email: address);
         var booking = await rig.SeedBookingAsync(OrgA, guestId: guest.Id);
+        await rig.SeedMarketingEmailContactAsync(guest);
         await using (var db = rig.NewDb())
         {
             if (optOut == "keyed-suppression-list")
@@ -334,19 +349,20 @@ public class RoutineGuardrailProofTests
     public async Task Campaign_AGuestWhoWasDeletedOrErased_HasNoConsent(bool deleted, bool erasureRequested, bool anonymized)
     {
         var rig = new RoutineRig();
-        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: true, deleted: deleted, erasureRequested: erasureRequested, anonymized: anonymized);
+        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: true, deleted: deleted, erasureRequested: erasureRequested, anonymized: anonymized,
+            email: OwnAddress());
         var booking = await rig.SeedBookingAsync(OrgA, guestId: guest.Id);
 
         var result = await RunAsync(rig, "MessageToGuest", """{"isCampaign":true}""", new { BookingId = booking.Id });
 
-        AssertBlocked(result, RoutineActionType.MessageToGuest, RoutineCodes.CampaignNeedsConsent);
+        AssertBlocked(result, RoutineActionType.MessageToGuest, deleted || anonymized ? RoutineCodes.CampaignNeedsEmail : RoutineCodes.CampaignNeedsConsent);
     }
 
     [Fact]
     public async Task Campaign_ThePlainMessageOfAnotherOrgsGuest_HasNoConsentEither()
     {
         var rig = new RoutineRig();
-        var guestOfAnotherOrg = await rig.SeedGuestAsync(OrgB, marketingConsent: true);
+        var guestOfAnotherOrg = await rig.SeedGuestAsync(OrgB, marketingConsent: true, email: OwnAddress());
         var booking = await rig.SeedBookingAsync(OrgA, guestId: guestOfAnotherOrg.Id);
 
         var result = await RunAsync(rig, "MessageToGuest", """{"isCampaign":true}""", new { BookingId = booking.Id });

@@ -76,7 +76,9 @@ public sealed class ScheduledMessageService(
         var changed = 0;
         var kept = new HashSet<(Guid RoutineId, int ActionIndex)>();
         var notMet = new HashSet<Guid>();
-        var withoutConsent = new HashSet<(Guid RoutineId, int ActionIndex)>();
+        var campaignBlocks = new Dictionary<(Guid RoutineId, int ActionIndex), string>();
+        var routeChecked = false;
+        string? routeRefusal = null;
         bool? consent = null;
         var facts = RoutineConditionFacts.OfBooking(stay.PropertyId, stay.Source, stay.Planning.CheckInDate, stay.Planning.CheckOutDate, stay.NumberOfGuests, stay.Planning.CreatedAt);
         foreach (var entry in routines)
@@ -96,10 +98,22 @@ public sealed class ScheduledMessageService(
             {
                 if (planned.IsCampaign)
                 {
+                    if (!routeChecked)
+                    {
+                        routeRefusal = await CommercialEmailRoute.RefusalAsync(db, stay.OrgId, bookingId, crmOptions?.Value.OtaForwardDomains, ct);
+                        routeChecked = true;
+                    }
+
+                    if (routeRefusal is not null)
+                    {
+                        campaignBlocks[(routine.Id, planned.ActionIndex)] = CampaignSkipReasonOf(routeRefusal);
+                        continue;
+                    }
+
                     consent ??= await CampaignConsent.IsGrantedAsync(db, stay.OrgId, stay.GuestId, ct, contactIndex);
                     if (consent != true)
                     {
-                        withoutConsent.Add((routine.Id, planned.ActionIndex));
+                        campaignBlocks[(routine.Id, planned.ActionIndex)] = ScheduledMessageReasons.CampaignNeedsConsent;
                         continue;
                     }
                 }
@@ -129,8 +143,8 @@ public sealed class ScheduledMessageService(
 
             var reason = !stayHappens
                 ? ScheduledMessageReasons.BookingCancelled
-                : row.RoutineId is { } noConsent && withoutConsent.Contains((noConsent, row.ActionIndex))
-                    ? ScheduledMessageReasons.CampaignNeedsConsent
+                : row.RoutineId is { } campaignBlocked && campaignBlocks.TryGetValue((campaignBlocked, row.ActionIndex), out var campaignReason)
+                    ? campaignReason
                     : row.RoutineId is { } held && notMet.Contains(held) ? ScheduledMessageReasons.ConditionNotMet : ScheduledMessageReasons.RoutineInactive;
             Close(row, ScheduledMessageStatus.Cancelled, reason, now);
             changed++;
@@ -704,4 +718,11 @@ public sealed class ScheduledMessageService(
         exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: ScheduledMessage.PlanIndexName };
 
     private static string Cut(string value, int max) => value.Length <= max ? value : value[..max];
+
+    private static string CampaignSkipReasonOf(string code) => code switch
+    {
+        MessagePurposeRules.CampaignEmailOffCode => ScheduledMessageReasons.CampaignEmailOff,
+        MessagePurposeRules.CampaignNeedsConsentCode => ScheduledMessageReasons.CampaignNeedsConsent,
+        _ => ScheduledMessageReasons.CampaignNeedsEmail,
+    };
 }

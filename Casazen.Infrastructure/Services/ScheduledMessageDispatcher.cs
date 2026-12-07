@@ -236,9 +236,6 @@ public sealed class ScheduledMessageDispatcher(
             return await EndAsync(row, ScheduledMessageStatus.Cancelled, ScheduledMessageReasons.ConditionNotMet, now, ct);
         }
 
-        if (held.IsCampaign && !await CampaignConsent.IsGrantedAsync(db, row.OrgId, facts.GuestId, ct, contactIndex))
-            return await SkipBySystemAsync(row, ScheduledMessageReasons.CampaignNeedsConsent, now, ct, alert: false, counted: false);
-
         var scope = new HostScope(row.OrgId);
         var language = await GuestLanguageAsync(row, facts, ct);
         var body = await BodyOfAsync(row, language, ct);
@@ -272,6 +269,9 @@ public sealed class ScheduledMessageDispatcher(
             // Known when the message is planned, so the host is not alerted for each guest it cannot reach.
             if (await CommercialEmailRoute.RefusalAsync(db, row.OrgId, row.BookingId, crmOptions?.Value.OtaForwardDomains, ct) is { } refusal)
                 return await SkipBySystemAsync(row, CampaignSkipReasonOf(refusal), now, ct, alert: false, counted: false);
+
+            if (!await CampaignConsent.IsGrantedAsync(db, row.OrgId, facts.GuestId, ct, contactIndex))
+                return await SkipBySystemAsync(row, ScheduledMessageReasons.CampaignNeedsConsent, now, ct, alert: false, counted: false);
 
             channel = new MessageContactOptions(MessageContactChannel.Email, null, null, true, false);
         }

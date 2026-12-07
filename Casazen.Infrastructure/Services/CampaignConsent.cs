@@ -7,9 +7,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// The one reading of «this guest agreed to marketing» that a message of a routine marked as a campaign needs (<c>isCampaign</c>, the guardrail that keeps marketing out of the service messages): the flag the campaigns themselves read
-/// (<c>Guest.MarketingConsent</c>, set once the e-mail is confirmed), and none for a guest who was erased, anonymized or asked for the erasure. The engine reads it when the routine fires
-/// (<c>RoutineService</c>) and the scheduled messages read it where a message is planned and again where it is sent, so the two can never disagree on who has the consent.
+/// The one reading of «this guest agreed to marketing» that a message of a routine marked as a campaign needs (<c>isCampaign</c>, the guardrail
+/// that keeps marketing out of the service messages): the guest consent flag, a confirmed CRM e-mail contact for the address that will receive the
+/// promotion, and no erasure or suppression. The engine reads it when the routine fires and the scheduled messages read it where a message is
+/// planned and again where it is sent, so the two can never disagree on who has the consent.
 /// </summary>
 internal static class CampaignConsent
 {
@@ -32,6 +33,10 @@ internal static class CampaignConsent
         if (guest is null)
             return false;
 
+        if (contactIndex?.IsConfigured != true || !CrmNormalizer.TryNormalizeEmail(guest.Email, out var address))
+            return false;
+
+        var addressHash = contactIndex.Hash(address);
         var contacts = await db.GuestContacts
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
@@ -43,15 +48,22 @@ internal static class CampaignConsent
         if (contacts.Any(c => c.IsSuppressed))
             return false;
 
-        var hashes = contacts.Select(c => c.ValueHash).Where(h => h.Length > 0).ToList();
-        if (!string.IsNullOrWhiteSpace(guest.Email))
-        {
-            hashes.Add(SuppressionService.LegacyEmailHash(guest.Email));
-            if (contactIndex?.IsConfigured == true)
-                hashes.Add(contactIndex.Hash(ShowcaseBookingRules.NormalizeEmail(guest.Email)));
-        }
+        var confirmedAddress = await db.GuestContacts
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .AsNoTracking()
+            .Where(c => c.OrgId == orgId
+                        && c.ValueHash == addressHash
+                        && (c.GuestId == guestId || (guest.GuestCrmProfileId != null && c.GuestCrmProfileId == guest.GuestCrmProfileId)))
+            .Where(CrmContactRules.MarketableEmail)
+            .AnyAsync(cancellationToken);
+        if (!confirmedAddress)
+            return false;
 
-        return hashes.Count == 0 || !await db.SuppressionListEntries
+        var hashes = contacts.Select(c => c.ValueHash).Where(h => h.Length > 0).ToList();
+        hashes.Add(SuppressionService.LegacyEmailHash(address));
+        hashes.Add(addressHash);
+
+        return !await db.SuppressionListEntries
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
             .AnyAsync(e => e.OrgId == orgId && hashes.Contains(e.EmailHash), cancellationToken);
