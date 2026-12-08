@@ -4,6 +4,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Pricing;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Repositories;
@@ -27,7 +28,8 @@ public class PropertyService(
     CinDeadlineCalendar cinDeadline,
     ILogger<PropertyService> logger,
     TimeProvider? timeProvider = null,
-    IPropertyImportReviewService? importReviews = null) : IPropertyService
+    IPropertyImportReviewService? importReviews = null,
+    IFeatureFlags? featureFlags = null) : IPropertyService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -286,7 +288,7 @@ public class PropertyService(
             .Select(DetailRow)
             .FirstOrDefaultAsync();
 
-        return row is null ? null : await WithSiteMediaAsync(MapPublicPropertyDetail(row));
+        return row is null ? null : await WithSiteMediaAsync(WithExactPosition(MapPublicPropertyDetail(row), row));
     }
 
     public async Task<PublicPropertyDetailDto?> GetPublicPropertyForOrgAsync(string slugOrId, Guid orgId)
@@ -301,7 +303,14 @@ public class PropertyService(
             .Select(DetailRow)
             .FirstOrDefaultAsync();
 
-        return row is null ? null : await WithSiteMediaAsync(MapPublicPropertyDetail(row));
+        return row is null ? null : await WithSiteMediaAsync(WithExactPosition(MapPublicPropertyDetail(row), row));
+    }
+
+    private PublicPropertyDetailDto WithExactPosition(PublicPropertyDetailDto page, PublicPropertyDetailRow row)
+    {
+        if (featureFlags?.IsEnabled(FeatureFlags.PublicExactPosition) == true)
+            page.ExactPosition = PublicPropertyPosition.Exact(row.Latitude, row.Longitude);
+        return page;
     }
 
     private async Task<PublicPropertyDetailDto> WithSiteMediaAsync(PublicPropertyDetailDto page)

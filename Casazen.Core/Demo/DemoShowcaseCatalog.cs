@@ -390,6 +390,12 @@ public static class DemoShowcaseCatalog
         /// quiet hours), the listing title and description and up to three guest extras, saved unpublished only when the host approves.
         /// </summary>
         public const string AskGuideDraft = "ask-guide-draft";
+
+        /// <summary>
+        /// The page of the villa on the booking site shows the pin of the house on a street map, from the position its host entered (a public spot on the
+        /// lakefront of Como, the address itself is invented), with flag <c>PublicExactPosition</c> on. Off, the map shows the area to about a kilometre.
+        /// </summary>
+        public const string PublicExactPosition = "public-exact-position";
     }
 
     public static IReadOnlyList<string> Scenarios { get; } =
@@ -504,6 +510,7 @@ public static class DemoShowcaseCatalog
         Scenario.IstatRegionCoverage,
         Scenario.SwissGuestRegistration,
         Scenario.AskGuideDraft,
+        Scenario.PublicExactPosition,
     ];
 
     public static IReadOnlyList<DemoHostInviteTemplate> HostInvites { get; } =
@@ -813,7 +820,8 @@ public static class DemoShowcaseCatalog
             NightlyRate: 180m,
             CleaningFee: 40m,
             Cadastral: null,
-            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.BookingManualLight, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft],
+            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.BookingManualLight, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft, Scenario.PublicExactPosition],
+            Position: new DemoPosition(45.813700m, 9.082200m),
             Profile: new DemoPropertyProfile(
                 AccommodationType.HouseOrVilla, 5, 140, "Villa sul lago con giardino (demo)",
                 new TimeOnly(15, 0), new TimeOnly(10, 0), SmokingPolicy.No, PetsPolicy.OnRequest, PartiesPolicy.No,
@@ -2756,7 +2764,10 @@ public sealed record DemoPropertyTemplate(
     DemoDeclaredTouristTaxRate? DeclaredTouristTaxRate = null,
     DemoComplianceSenderTemplate? ComplianceSender = null,
     IReadOnlyList<DemoDayRule>? DayRules = null,
-    DemoSwissProperty? Swiss = null);
+    DemoSwissProperty? Swiss = null,
+    DemoPosition? Position = null);
+
+public sealed record DemoPosition(decimal Latitude, decimal Longitude);
 
 public sealed record DemoRoom(PropertyRoomType Type, IReadOnlyList<RoomBed> Beds);
 
