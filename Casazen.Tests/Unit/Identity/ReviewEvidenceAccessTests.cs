@@ -234,6 +234,47 @@ public sealed class ReviewEvidenceAccessTests
     }
 
     [Fact]
+    public async Task ReviewEvidenceAccess_ANewPhotoRequest_DeletesTheEvidenceOfThatBookingOnly()
+    {
+        await using var world = await AccessWorld.CreateAsync();
+        await world.HandOffAsync(world.BookingOfP2);
+        await world.HandOffAsync(world.BookingOfP1);
+        var checkIn = new Mock<IGuestCheckInService>();
+        checkIn.Setup(s => s.IssueLinkAsync(world.BookingOfP2, world.OrgId))
+            .ReturnsAsync(new IssuedCheckInLink(Guid.NewGuid(), "token", Now.UtcDateTime.AddDays(7)));
+        var emails = new Mock<IEmailQueue>();
+        emails.Setup(q => q.Enqueue(It.IsAny<string?>(), It.IsAny<EmailContent>(), It.IsAny<string>())).Returns(true);
+
+        Assert.True(await world.Queue(checkIn.Object, emails.Object).RequestNewPhotoAsync(world.BookingOfP2, world.OwnerScope, AccessWorld.Owner, Ct));
+
+        var rows = await world.RowsAsync();
+        Assert.All(rows.Where(row => row.BookingId == world.BookingOfP2), row =>
+        {
+            Assert.Equal((Now.UtcDateTime, IdentityEvidenceDeletionReasons.Decided), (row.DeletedAt, row.DeletionReason));
+            Assert.False(world.Storage.Objects.ContainsKey(row.StorageKey));
+        });
+        var other = Assert.Single(rows, row => row.BookingId == world.BookingOfP1);
+        Assert.Null(other.DeletedAt);
+        Assert.True(world.Storage.Objects.ContainsKey(other.StorageKey));
+    }
+
+    [Fact]
+    public async Task ReviewEvidenceAccess_ANewPhotoRequestThatIsNotSent_KeepsTheEvidence()
+    {
+        await using var world = await AccessWorld.CreateAsync();
+        await world.HandOffAsync(world.BookingOfP2);
+        var checkIn = new Mock<IGuestCheckInService>();
+        checkIn.Setup(s => s.IssueLinkAsync(world.BookingOfP2, world.OrgId))
+            .ReturnsAsync(new IssuedCheckInLink(Guid.NewGuid(), "token", Now.UtcDateTime.AddDays(7)));
+        var emails = new Mock<IEmailQueue>();
+        emails.Setup(q => q.Enqueue(It.IsAny<string?>(), It.IsAny<EmailContent>(), It.IsAny<string>())).Returns(false);
+
+        Assert.False(await world.Queue(checkIn.Object, emails.Object).RequestNewPhotoAsync(world.BookingOfP2, world.OwnerScope, AccessWorld.Owner, Ct));
+
+        Assert.All((await world.RowsAsync()).Where(row => row.BookingId == world.BookingOfP2), row => Assert.Null(row.DeletedAt));
+    }
+
+    [Fact]
     public async Task ReviewEvidenceAccess_AFailedDeletion_DoesNotUndoTheDecision()
     {
         await using var world = await AccessWorld.CreateAsync();
@@ -367,12 +408,12 @@ public sealed class ReviewEvidenceAccessTests
                 NullLogger<IdentityReviewEvidenceStore>.Instance,
                 withActivityLog ? new ActivityLog(Db, Clock) : null);
 
-        public VerificationQueueService Queue() =>
+        public VerificationQueueService Queue(IGuestCheckInService? checkIn = null, IEmailQueue? emails = null) =>
             new(
                 Db,
-                Mock.Of<IEmailQueue>(),
+                emails ?? Mock.Of<IEmailQueue>(),
                 new PublicSiteLinks(Options.Create(new PublicSiteOptions { PublicSiteBaseUrl = "https://site.example.test" })),
-                Mock.Of<IGuestCheckInService>(),
+                checkIn ?? Mock.Of<IGuestCheckInService>(),
                 NullLogger<VerificationQueueService>.Instance,
                 timeProvider: Clock,
                 reviewEvidence: Store());

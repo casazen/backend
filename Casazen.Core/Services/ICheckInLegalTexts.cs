@@ -9,7 +9,7 @@ namespace Casazen.Core.Services;
 /// </summary>
 public interface ICheckInLegalTexts
 {
-    IReadOnlyList<CheckInLegalText> GetForStay(bool documentNotArchived, string? language);
+    IReadOnlyList<CheckInLegalText> GetForStay(bool documentNotArchived, string? language, bool reviewPhotos = false);
 
     CheckInLegalVersion? GetActiveVersion(string kind);
 

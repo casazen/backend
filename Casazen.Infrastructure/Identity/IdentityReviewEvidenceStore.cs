@@ -62,10 +62,12 @@ public sealed class IdentityReviewEvidenceStore(
 
     private const string StoredContentType = "application/octet-stream";
 
-    public bool EvidenceOn =>
-        featureFlags.IsEnabled(FeatureFlags.CheckInIdentityVerification)
-        && featureFlags.IsEnabled(FeatureFlags.CheckInIdentitySelfHosted)
-        && featureFlags.IsEnabled(FeatureFlags.CheckInIdentityReviewEvidence);
+    public bool EvidenceOn => IsOn(featureFlags);
+
+    public static bool IsOn(IFeatureFlags flags) =>
+        flags.IsEnabled(FeatureFlags.CheckInIdentityVerification)
+        && flags.IsEnabled(FeatureFlags.CheckInIdentitySelfHosted)
+        && flags.IsEnabled(FeatureFlags.CheckInIdentityReviewEvidence);
 
     public static string StorageKeyOf(Guid orgId, Guid bookingId, Guid evidenceId) =>
         StorageKeys.EnsureValid($"{StorageKeyPrefix}{orgId}/{bookingId}/{evidenceId}");
