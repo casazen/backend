@@ -117,6 +117,7 @@ public class ConfigurationFeatureFlagsTests
                 "CheckInAiDocumentReview",
                 "AskActions",
                 "OctorateTestScenarios",
+                "PublicExactPosition",
             },
             FeatureFlags.All);
     }

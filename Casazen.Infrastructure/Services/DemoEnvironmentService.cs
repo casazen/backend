@@ -2297,6 +2297,12 @@ public class DemoEnvironmentService(
             property.TicinoStructureId = TicinoStructureId.Normalize(swiss.TicinoStructureId);
         }
 
+        if (template.Position is { } hostPosition)
+        {
+            property.Latitude = hostPosition.Latitude;
+            property.Longitude = hostPosition.Longitude;
+        }
+
         if (template.Cadastral is { } cadastral)
         {
             property.CadastralSheet = cadastral.Sheet;

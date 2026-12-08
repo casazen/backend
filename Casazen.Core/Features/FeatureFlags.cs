@@ -480,6 +480,15 @@ public static class FeatureFlags
     /// </summary>
     public const string OctorateTestScenarios = "OctorateTestScenarios";
 
+    /// <summary>
+    /// The page of a house on the booking site shows the pin of the house on a street map, before any booking: the detail of a public property
+    /// (<c>api/public/orgs/{slug}/properties/{property}</c> and <c>api/properties/{id}/public</c>) also gives <c>exactPosition</c>, the latitude and
+    /// longitude the host entered, as they are stored. <b>Off by default</b>: it makes the place of the house public, so the product owner turns it on
+    /// once the privacy notice of the sites says so. Off, <c>exactPosition</c> is always <c>null</c> and every public position stays rounded to about
+    /// a kilometre. Lists, searches and the crawler pages (JSON-LD) stay rounded whatever the flag says. It needs no variable to start.
+    /// </summary>
+    public const string PublicExactPosition = "PublicExactPosition";
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -536,5 +545,6 @@ public static class FeatureFlags
         CheckInAiDocumentReview,
         AskActions,
         OctorateTestScenarios,
+        PublicExactPosition,
     ];
 }
