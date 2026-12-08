@@ -82,7 +82,7 @@ public sealed class OctorateMasterBoundary(
             .Select(row => (Guid?)row.Id).SingleOrDefaultAsync(ct);
         if (preparationId.HasValue)
             return new(orgId, preparationId);
-        // These routes name rooms or a process, not the accommodation: only a token scoped to the accommodation keeps them inside it.
+        // These routes name rooms, not the accommodation: only a token scoped to the accommodation keeps them inside it.
         if (IsAddressedRoute(segments, rest, method))
             throw OctorateAuthException.NotConnected();
         return orgGrant;
@@ -92,7 +92,6 @@ public sealed class OctorateMasterBoundary(
         rest >= 0 && segments[(rest + 1)..] switch
         {
             ["v1", "calendar", "bulk"] => method == HttpMethod.Post,
-            ["v1", "calendar", "process", _] => method == HttpMethod.Get,
             _ => false,
         };
 

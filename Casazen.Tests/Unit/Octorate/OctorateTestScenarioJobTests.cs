@@ -133,6 +133,63 @@ public sealed class OctorateTestScenarioJobTests
     }
 
     [Fact]
+    public async Task GetRaw_ARefusal_IsReturnedAsOctorateAnsweredIt_WithTheRequestId_NeverThrown()
+    {
+        var h = new OctorateConnectionClientHarness();
+        h.Handler.Answers.Enqueue(() =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("""{"error":"Access denied"}""") };
+            response.Headers.Add("request-id", "7c9e6679-7425-40de-944b-e07fc1f90ae7");
+            return response;
+        });
+
+        OctorateRawAnswer answer;
+        using (h.Scope.Use(Guid.NewGuid()))
+            answer = await h.Client.GetRawAsync("/rest/v1/chat/20318/threads", null, Ct);
+
+        Assert.Equal((403, "7c9e6679-7425-40de-944b-e07fc1f90ae7", false), (answer.StatusCode, answer.RequestId, answer.StructureToken));
+        Assert.Equal("""{"error":"Access denied"}""", answer.Body);
+        Assert.Equal($"{OctorateConnectionClientHarness.BaseAddress}/rest/v1/chat/20318/threads", answer.Url.ToString());
+        Assert.Equal(HttpMethod.Get, Assert.Single(h.Requests).Method);
+    }
+
+    [Fact]
+    public async Task GetRaw_OnlyAPathOfTheOctorateApi_IsRead()
+    {
+        var h = new OctorateConnectionClientHarness();
+
+        using (h.Scope.Use(Guid.NewGuid()))
+            await Assert.ThrowsAsync<ArgumentException>(() => h.Client.GetRawAsync("https://elsewhere.example.com/x", null, Ct));
+
+        Assert.Empty(h.Requests);
+    }
+
+    [Fact]
+    public void Redacted_HidesTokensContactsAndWhatAGuestWrote_AndKeepsTheShapeAndTheCodes()
+    {
+        const string body = """
+            {"environment":"SANDBOX","quotaLimit":200,"applicationName":"CasaZen","access_token":"eyJabc.def",
+             "reseller":{"resellerName":"Reseller","resellerEmail":"someone@example.com"},
+             "permissions":{"reservation":"READ_WRITE","cardDetail":"NONE"},
+             "threads":[{"id":5,"guestName":"Mario","lastMessage":{"text":"Arrivo alle 18"},"phone":"+39 333 0000000"}],
+             "note":"write to other@example.com"}
+            """;
+
+        var redacted = OctorateTestScenarioJob.Redacted(body);
+
+        Assert.DoesNotContain("eyJabc", redacted);
+        Assert.DoesNotContain("@example.com", redacted);
+        Assert.DoesNotContain("Mario", redacted);
+        Assert.DoesNotContain("Arrivo", redacted);
+        Assert.DoesNotContain("333", redacted);
+        Assert.Contains("\"environment\":\"SANDBOX\"", redacted);
+        Assert.Contains("\"quotaLimit\":200", redacted);
+        Assert.Contains("\"reservation\":\"READ_WRITE\"", redacted);
+        Assert.Contains("\"applicationName\":\"CasaZen\"", redacted);
+        Assert.Equal("not json at all…", OctorateTestScenarioJob.Redacted("not json at all, really", maxLength: 15));
+    }
+
+    [Fact]
     public void Scenario_AsWrittenInAHangfireJob_ReadsBackWithEveryValue()
     {
         const string json = """

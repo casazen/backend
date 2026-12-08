@@ -1044,33 +1044,38 @@ public sealed partial class OctorateApiClient(
         bool verifyRoomCreation = false)
     {
         var orgId = orgScope.OrgId;
-        var grant = new OctorateRequestGrant(orgId);
-        if (master is not null)
-        {
-            using var candidate = createRequest();
-            grant = await master.AuthorizeAsync(orgId, candidate.Method, candidate.RequestUri!, ct);
-        }
+        var grant = await AuthorizeAsync(orgId, createRequest, ct);
         if (verifyRoomCreation && !grant.PreparationId.HasValue)
             throw OctorateAuthException.NotConnected();
-        Caller caller;
+        return await SendAsync(createRequest, operation, CallerOf(orgId, grant), ct, answerStatus, translateError, mapError, binary, returnFirstResponse: verifyRoomCreation);
+    }
+
+    private async Task<OctorateRequestGrant> AuthorizeAsync(Guid orgId, Func<HttpRequestMessage> createRequest, CancellationToken ct)
+    {
+        if (master is null)
+            return new OctorateRequestGrant(orgId);
+
+        using var candidate = createRequest();
+        return await master.AuthorizeAsync(orgId, candidate.Method, candidate.RequestUri!, ct);
+    }
+
+    private Caller CallerOf(Guid orgId, OctorateRequestGrant grant)
+    {
         if (grant.PreparationId is { } preparationId)
         {
             var service = propertyGrants ?? throw OctorateAuthException.NotConnected();
-            caller = new Caller(
+            return new Caller(
                 $"org {orgId}",
                 token => service.GetAsync(orgId, preparationId, token),
                 (rejected, token) => service.RefreshRejectedAsync(orgId, preparationId, rejected, token),
                 () => rateLimiter.TryAcquireAsync(grant.QuotaOrgId));
         }
-        else
-        {
-            caller = new Caller(
-                $"org {orgId}",
-                token => tokenService.GetAccessTokenAsync(orgId, token),
-                (rejected, token) => tokenService.RefreshRejectedTokenAsync(orgId, rejected, token),
-                () => rateLimiter.TryAcquireAsync(grant.QuotaOrgId));
-        }
-        return await SendAsync(createRequest, operation, caller, ct, answerStatus, translateError, mapError, binary, returnFirstResponse: verifyRoomCreation);
+
+        return new Caller(
+            $"org {orgId}",
+            token => tokenService.GetAccessTokenAsync(orgId, token),
+            (rejected, token) => tokenService.RefreshRejectedTokenAsync(orgId, rejected, token),
+            () => rateLimiter.TryAcquireAsync(grant.QuotaOrgId));
     }
 
     /// <summary>
