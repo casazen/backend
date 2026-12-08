@@ -2,12 +2,14 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Models;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Services;
@@ -97,6 +99,9 @@ public sealed class CrmProfileReadService(
         pageSize = Math.Clamp(pageSize, 1, CrmProfileRules.MaxPageSize);
 
         var query = await FilteredAsync(scope, filter, cancellationToken);
+        var members = filter.SegmentId is { } segmentId ? await MembersAsync(scope, segmentId, filter.AudienceReason, cancellationToken) : null;
+        if (members is not null)
+            query = members.Narrow(query);
         var total = await query.CountAsync(cancellationToken);
         var skip = (long)(page - 1) * pageSize;
         if (total == 0 || skip >= total)
@@ -108,7 +113,44 @@ public sealed class CrmProfileReadService(
             .Select(profile => profile.Id)
             .ToListAsync(cancellationToken);
         var items = await BuildItemsAsync(scope, ids, cancellationToken);
+        if (members is not null)
+        {
+            var reasons = members.Reasons ?? await members.Audience.ReasonsAsync(members.Condition, scope, null, ids, cancellationToken);
+            items = items.Select(item => item with { AudienceReason = reasons.GetValueOrDefault(item.Id) }).ToList();
+        }
+
         return new CrmProfilePage(items, total, page, pageSize);
+    }
+
+    private sealed record SegmentMembers(MarketingAudienceQuery Audience, Condition Condition, IQueryable<GuestCrmProfile>? Matching, Dictionary<Guid, string>? Reasons)
+    {
+        public IQueryable<GuestCrmProfile> Narrow(IQueryable<GuestCrmProfile> query)
+        {
+            if (Reasons is { } reasons)
+            {
+                var ids = reasons.Keys.ToList();
+                return query.Where(profile => ids.Contains(profile.Id));
+            }
+
+            var matching = Matching;
+            return matching is null ? query.Where(profile => false) : query.Where(profile => matching.Any(member => member.Id == profile.Id));
+        }
+    }
+
+    // A group the caller does not see, or whose rules do not read, has no members: the list is empty, as for an unknown id.
+    private async Task<SegmentMembers> MembersAsync(HostScope scope, Guid segmentId, string? reason, CancellationToken cancellationToken)
+    {
+        var audience = new MarketingAudienceQuery(db, timeProvider);
+        var segment = await GuestSegmentScope.FindAsync(db, scope, segmentId, cancellationToken);
+        var condition = segment is null ? null : GuestSegmentScope.ConditionOf(segment);
+        if (condition is null || !MarketingSegmentRules.IsValid(condition, new ConditionEvaluator(NullLogger<ConditionEvaluator>.Instance)))
+            return new SegmentMembers(audience, new Condition(), null, null);
+
+        if (string.IsNullOrWhiteSpace(reason))
+            return new SegmentMembers(audience, condition, await audience.MatchingAsync(condition, scope, null, cancellationToken), null);
+
+        var reasons = await audience.ReasonsAsync(condition, scope, null, null, cancellationToken);
+        return new SegmentMembers(audience, condition, null, reasons.Where(pair => pair.Value == reason).ToDictionary(pair => pair.Key, pair => pair.Value));
     }
 
     public async Task<IReadOnlyList<CrmProfileListItem>> GetItemsAsync(
@@ -498,6 +540,11 @@ public sealed class CrmProfileReadService(
             var bookingsOfProfile = bookings[id].ToList();
             var email = BestContact(contactsOfProfile, GuestContactChannel.Email);
             var whatsapp = BestContact(contactsOfProfile, GuestContactChannel.WhatsApp);
+            // A person who already receives the campaigns is not asked again. The rules leave out the OTA forwards, the suppressed addresses and
+            // those with no basis: a consent request without one would itself be a promotion.
+            var confirmable = contactsOfProfile.Any(contact => contact.Channel == GuestContactChannel.Email && CrmContactRules.CanReceiveMarketing(contact))
+                ? null
+                : BestContact(contactsOfProfile.Where(CrmContactRules.CanRequestConfirmation), GuestContactChannel.Email);
 
             int stays;
             decimal spend;
@@ -541,7 +588,9 @@ public sealed class CrmProfileReadService(
                 contactsOfProfile.Any(contact => contact.Channel == GuestContactChannel.Email && CrmContactRules.CanReceiveMarketing(contact)),
                 whatsapp?.LegalBasis ?? GuestContactLegalBasis.None,
                 proposals.GetValueOrDefault(id) > 0,
-                email is null ? null : CrmContactRules.ReachabilityReason(email)));
+                email is null ? null : CrmContactRules.ReachabilityReason(email),
+                BestEmailContactId: (confirmable ?? email)?.Id,
+                CanRequestConfirmation: confirmable is not null));
         }
 
         return items;

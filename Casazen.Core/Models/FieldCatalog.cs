@@ -148,6 +148,14 @@ public static class FieldCatalog
             "field.propertyHistory",
             new[] { "in", "notIn" }),
 
+        new FieldDefinition("tripType", ConditionFieldType.Set, "field.tripType", new[] { "in", "notIn" }),
+        new FieldDefinition("bookingChannel", ConditionFieldType.Set, "field.bookingChannel", new[] { "in", "notIn" }),
+        new FieldDefinition("staySeason", ConditionFieldType.Set, "field.staySeason", new[] { "in", "notIn" }),
+        new FieldDefinition("spendBand", ConditionFieldType.Enum, "field.spendBand", new[] { "in", "notIn" }),
+        new FieldDefinition("profileOrigin", ConditionFieldType.Set, "field.profileOrigin", new[] { "in", "notIn" }),
+        new FieldDefinition("contactState", ConditionFieldType.Enum, "field.contactState", new[] { "in", "notIn" }),
+        new FieldDefinition("upcomingStay", ConditionFieldType.Boolean, "field.upcomingStay", new[] { "is" }),
+
         new FieldDefinition(
             "hasMarketingConsent",
             ConditionFieldType.Boolean,

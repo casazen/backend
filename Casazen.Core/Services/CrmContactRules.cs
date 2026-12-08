@@ -32,6 +32,81 @@ public static class CrmContactRules
 
     public const string ReasonChannelNotAvailable = "channel_not_available";
 
+    public const string ReasonReachable = "reachable";
+
+    /// <summary>The person may receive the campaigns but already got the monthly limit of e-mails: the next month counts again.</summary>
+    public const string ReasonCapped = "capped";
+
+    /// <summary>
+    /// An address on a domain that never receives mail (<c>example.com</c> and the other reserved ones): test or demo data, whatever its basis.
+    /// </summary>
+    public const string ReasonTestAddress = "test_address";
+
+    public const string ReasonNoEmail = "no_email";
+
+    /// <summary>
+    /// The reasons of an audience, best first: a person is counted once, under the best reason among the e-mail addresses the caller sees. The
+    /// first two are the ones a send reaches (now, or the next month).
+    /// </summary>
+    public static readonly IReadOnlyList<string> AudienceReasons =
+    [
+        ReasonReachable,
+        ReasonCapped,
+        ReasonNotConfirmed,
+        ReasonNoBasis,
+        ReasonOtaForward,
+        ReasonTestAddress,
+        ReasonUndeliverable,
+        ReasonSuppressed,
+        ReasonNoEmail,
+    ];
+
+    /// <summary>
+    /// The audience reason of one e-mail contact, the same answer as <see cref="ReachabilityReason"/> plus two facts that need the address
+    /// itself: a reserved domain (<paramref name="neverDelivered"/>, which wins, because nothing ever arrives there) and an entry of the
+    /// suppression list of the org (<paramref name="onSuppressionList"/>), which is an opt-out. The monthly limit is the caller's business.
+    /// </summary>
+    public static string AudienceReasonOf(GuestContact contact, bool neverDelivered, bool onSuppressionList)
+    {
+        ArgumentNullException.ThrowIfNull(contact);
+
+        if (neverDelivered)
+            return ReasonTestAddress;
+        if (onSuppressionList && !contact.IsSuppressed)
+            return ReasonSuppressed;
+        return ReachabilityReason(contact) ?? ReasonReachable;
+    }
+
+    public static string BestAudienceReason(IEnumerable<string> reasons)
+    {
+        ArgumentNullException.ThrowIfNull(reasons);
+
+        var best = ReasonNoEmail;
+        var rank = AudienceReasons.Count - 1;
+        foreach (var reason in reasons)
+        {
+            var position = AudienceRank(reason);
+            if (position < rank)
+            {
+                best = reason;
+                rank = position;
+            }
+        }
+
+        return best;
+    }
+
+    private static int AudienceRank(string reason)
+    {
+        for (var i = 0; i < AudienceReasons.Count; i++)
+        {
+            if (AudienceReasons[i] == reason)
+                return i;
+        }
+
+        return AudienceReasons.Count;
+    }
+
     /// <summary>
     /// <c>SuppressedSource</c> of a contact flagged because the address was already on the suppression list when the contact was made or read
     /// again: the list does not say how the person opted out to the code that reads it, only that they did.

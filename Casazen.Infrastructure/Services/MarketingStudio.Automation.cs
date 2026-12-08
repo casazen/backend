@@ -5,6 +5,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Models;
 using Casazen.Core.Services;
 using Microsoft.EntityFrameworkCore;
@@ -42,7 +43,8 @@ public sealed partial class MarketingStudio
         if (current is not null && (string.IsNullOrWhiteSpace(current.Name) || current.Name.Length > GuestSegment.NameMaxLength ||
                 current.Condition is null || JsonSerializer.Serialize(current.Condition, Json).Length > 20000))
             throw Invalid("marketing_brief_invalid");
-        var catalog = MarketingSegmentRules.Fields.Select(f => new { f.FieldId, f.Operators, type = f.Type.ToString() });
+        var fields = MarketingSegmentRules.FieldsFor(flags?.IsEnabled(FeatureFlags.MarketingAudienceInsights) == true);
+        var catalog = fields.Select(f => new { f.FieldId, f.Operators, type = f.Type.ToString() });
         var prompt = JsonSerializer.Serialize(new { brief, current, catalog }, Json);
         var task = current is null
             ? "Translate this audience description into one supported condition."
@@ -55,7 +57,7 @@ public sealed partial class MarketingStudio
         if (string.IsNullOrWhiteSpace(suggestion.Name) || suggestion.Name.Length > GuestSegment.NameMaxLength ||
             suggestion.Condition is not { Version: "1.0", Groups.Count: > 0 and <= 12 } condition ||
             condition.Groups.Any(g => g is null || g.Operator is not ("AND" or "OR") || g.Rules is not { Count: > 0 and <= 20 } ||
-                g.Rules.Any(r => r is null || r.Value is null || !MarketingSegmentRules.Fields.Any(f => f.FieldId == r.FieldId && f.Operators.Contains(r.Operator)))))
+                g.Rules.Any(r => r is null || r.Value is null || !fields.Any(f => f.FieldId == r.FieldId && f.Operators.Contains(r.Operator)))))
             throw Invalid("marketing_ai_invalid");
         return suggestion;
     }

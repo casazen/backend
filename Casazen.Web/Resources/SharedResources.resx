@@ -9118,6 +9118,28 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="segment_shared" xml:space="preserve"><value>Questo gruppo è usato anche per case che non gestisci: può cambiarlo solo chi gestisce tutta l'organizzazione.</value></data>
   <data name="marketing_segment_required" xml:space="preserve"><value>Scegli il gruppo di ospiti che riceverà l’e-mail.</value></data>
   <data name="segment_not_found" xml:space="preserve"><value>Il pubblico selezionato non è disponibile.</value></data>
+  <data name="segment_system_readonly" xml:space="preserve"><value>Questo è un gruppo automatico: le sue regole le tiene aggiornate CasaZen dai soggiorni. Per cambiarlo, duplicalo e modifica la copia.</value></data>
+  <data name="MarketingSystemSegment_recent60" xml:space="preserve"><value>Ospiti degli ultimi 60 giorni</value></data>
+  <data name="MarketingSystemSegment_upcoming" xml:space="preserve"><value>Con un soggiorno in arrivo</value></data>
+  <data name="MarketingSystemSegment_firstTime" xml:space="preserve"><value>Al primo soggiorno</value></data>
+  <data name="MarketingSystemSegment_returning" xml:space="preserve"><value>Tornati più volte</value></data>
+  <data name="MarketingSystemSegment_loyal" xml:space="preserve"><value>Ospiti fedeli</value></data>
+  <data name="MarketingSystemSegment_lost" xml:space="preserve"><value>Da riconquistare</value></data>
+  <data name="MarketingSystemSegment_families" xml:space="preserve"><value>Famiglie con bambini</value></data>
+  <data name="MarketingSystemSegment_couples" xml:space="preserve"><value>Coppie</value></data>
+  <data name="MarketingSystemSegment_groups" xml:space="preserve"><value>Gruppi di tre o più adulti</value></data>
+  <data name="MarketingSystemSegment_solo" xml:space="preserve"><value>Viaggiatori da soli</value></data>
+  <data name="MarketingSystemSegment_business" xml:space="preserve"><value>Viaggi di lavoro</value></data>
+  <data name="MarketingSystemSegment_withPets" xml:space="preserve"><value>Con animali</value></data>
+  <data name="MarketingSystemSegment_highSpend" xml:space="preserve"><value>Chi spende di più</value></data>
+  <data name="MarketingSystemSegment_directBookers" xml:space="preserve"><value>Prenotano direttamente</value></data>
+  <data name="MarketingSystemSegment_otaBookers" xml:space="preserve"><value>Prenotano dai portali</value></data>
+  <data name="MarketingSystemSegment_summerGuests" xml:space="preserve"><value>Ospiti d'estate</value></data>
+  <data name="MarketingSystemSegment_winterGuests" xml:space="preserve"><value>Ospiti d'inverno</value></data>
+  <data name="MarketingSystemSegment_imported" xml:space="preserve"><value>Contatti importati</value></data>
+  <data name="MarketingSystemSegment_welcomeLeads" xml:space="preserve"><value>Contatti dalla pagina di benvenuto</value></data>
+  <data name="MarketingSystemSegment_awaitingConfirmation" xml:space="preserve"><value>In attesa di conferma dell'e-mail</value></data>
+  <data name="MarketingSystemSegment_property" xml:space="preserve"><value>Ospiti di {0}</value></data>
   <data name="property_not_found" xml:space="preserve"><value>La struttura selezionata non è disponibile.</value></data>
   <data name="marketing_import_busy" xml:space="preserve"><value>Un altro import ha aggiornato gli stessi contatti. Riprova con lo stesso file.</value></data>
   <data name="marketing_invalid_mapping" xml:space="preserve"><value>Controlla l’abbinamento delle colonne del file.</value></data>

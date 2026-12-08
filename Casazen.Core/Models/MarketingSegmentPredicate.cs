@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 
 namespace Casazen.Core.Models;
@@ -13,7 +14,24 @@ public sealed record MarketingSegmentContext(
     int LoyalStays,
     int LostMonths,
     Expression<Func<GuestCrmProfile, bool>> HasUpcoming,
-    Func<string[], Expression<Func<GuestCrmProfile, bool>>> HasAnyTag);
+    Func<string[], Expression<Func<GuestCrmProfile, bool>>> HasAnyTag)
+{
+    // Without it the fields read from the bookings and the contacts select nobody.
+    public MarketingSegmentSources? Sources { get; init; }
+}
+
+/// <summary>
+/// The rows the fields of the system groups read, as queries of the same context: the org's bookings that are not cancelled, its contacts but
+/// those given by an erased guest, how the provider reads the trip types the host chose, and the limits of the spending bands
+/// (<see cref="MarketingSpendBandLimits"/>, <c>null</c> when the org has fewer than three guests who spent).
+/// </summary>
+public sealed record MarketingSegmentSources(
+    DateTime StayDay,
+    IQueryable<Booking> Bookings,
+    IQueryable<GuestContact> Contacts,
+    Expression<Func<GuestCrmProfile, bool>> HasTripTypeOverride,
+    Func<string[], Expression<Func<GuestCrmProfile, bool>>> TripTypeOverrideIn,
+    MarketingSpendBandLimits? SpendBands);
 
 /// <summary>
 /// The rules of a group as one predicate the database runs, so that an audience is counted and chosen without reading every profile. It must
@@ -48,6 +66,7 @@ public static class MarketingSegmentPredicate
         if (MarketingSegmentRules.TryParse(rule) is not { } parsed) return Never;
         return parsed.Kind switch
         {
+            SegmentRuleKind.Flag => parsed.Flag ? context.HasUpcoming : Not(context.HasUpcoming),
             SegmentRuleKind.Set => parsed.Operator == "in" ? InSet(parsed, context) : Not(InSet(parsed, context)),
             SegmentRuleKind.Date => Date(parsed, context.Today),
             _ => Number(parsed),
@@ -64,8 +83,128 @@ public static class MarketingSegmentPredicate
             "tag" => context.HasAnyTag(parsed.Values),
             "stage" => AnyOf(Stages.Where(stage => parsed.Values.Contains(stage, StringComparer.OrdinalIgnoreCase)).Select(stage => Stage(stage, context))),
             "propertyHistory" => AnyOf(PropertyNeedles(parsed.Values).Select(needle => (Expression<Func<GuestCrmProfile, bool>>)(p => p.PropertyIdsJson.Contains(needle)))),
+            _ when context.Sources is { } sources => Insight(parsed, lowered, sources),
             _ => Never,
         };
+    }
+
+    private static Expression<Func<GuestCrmProfile, bool>> Insight(ParsedSegmentRule parsed, string[] lowered, MarketingSegmentSources sources) =>
+        parsed.FieldId switch
+        {
+            "tripType" => TripType(lowered, sources),
+            "bookingChannel" => Channel(parsed.Values, sources),
+            "staySeason" => Season(lowered, sources),
+            "spendBand" => SpendBand(lowered, sources.SpendBands),
+            "profileOrigin" => AnyOf(lowered.Select(value => Origin(value, sources))),
+            "contactState" => AnyOf(lowered.Select(value => ContactState(value, sources))),
+            _ => Never,
+        };
+
+    private static readonly (string Trip, Expression<Func<Booking, bool>> Party)[] Parties =
+    [
+        ("family", b => b.NumberOfChildren > 0),
+        ("couple", b => b.NumberOfChildren <= 0 && b.NumberOfAdults == 2),
+        ("group", b => b.NumberOfChildren <= 0 && b.NumberOfAdults != 2 && (b.NumberOfAdults >= 3 || b.NumberOfGuests >= 3)),
+        ("single", b => b.NumberOfChildren <= 0 && b.NumberOfAdults != 2 && b.NumberOfAdults < 3 && b.NumberOfGuests < 3),
+    ];
+
+    // The same cascade as MarketingSegmentRules.TripOf, over the stays that happened; a choice of the host replaces it.
+    private static Expression<Func<GuestCrmProfile, bool>> TripType(string[] lowered, MarketingSegmentSources sources)
+    {
+        var stays = sources.Bookings.Where(GuestMatchRules.StayOf(sources.StayDay));
+        var derived = AnyBooking(stays, OrAll(Parties.Where(party => lowered.Contains(party.Trip.ToLowerInvariant())).Select(party => party.Party)));
+        var chosen = And(sources.HasTripTypeOverride, sources.TripTypeOverrideIn(lowered));
+        return Or(chosen, And(Not(sources.HasTripTypeOverride), derived));
+    }
+
+    private static Expression<Func<GuestCrmProfile, bool>> Channel(string[] values, MarketingSegmentSources sources) =>
+        AnyBooking(sources.Bookings, OrAll(MarketingSegmentRules.Channels(values).Select(channel => (Expression<Func<Booking, bool>>)(b => b.Source == channel))));
+
+    private static Expression<Func<GuestCrmProfile, bool>> Season(string[] lowered, MarketingSegmentSources sources)
+    {
+        var months = Enumerable.Range(1, 12).Where(month => lowered.Contains(MarketingGuestCategories.Season(month))).ToList();
+        var stays = sources.Bookings.Where(GuestMatchRules.StayOf(sources.StayDay));
+        return AnyBooking(stays, OrAll(months.Select(month => (Expression<Func<Booking, bool>>)(b => b.CheckInDate.Month == month))));
+    }
+
+    private static Expression<Func<GuestCrmProfile, bool>> SpendBand(string[] lowered, MarketingSpendBandLimits? limits)
+    {
+        if (limits is null) return Never;
+        var lower = limits.LowerMax;
+        var middle = limits.MiddleMax;
+        var bands = new List<Expression<Func<GuestCrmProfile, bool>>>();
+        if (lowered.Contains("lower")) bands.Add(p => p.TotalSpend > 0 && p.TotalSpend <= lower);
+        if (lowered.Contains("middle")) bands.Add(p => p.TotalSpend > lower && p.TotalSpend <= middle);
+        if (lowered.Contains("upper")) bands.Add(p => p.TotalSpend > middle);
+        return AnyOf(bands);
+    }
+
+    private static Expression<Func<GuestCrmProfile, bool>> Origin(string value, MarketingSegmentSources sources) => value switch
+    {
+        "booking" => AnyBooking(sources.Bookings, _ => true),
+        "imported" => Or(p => p.ImportedStays > 0, AnyContact(sources.Contacts, CrmContactRules.IsImport)),
+        "welcomelead" => AnyContact(sources.Contacts, c => c.Origin == GuestContactOrigin.WelcomePage || c.ConsentSource == GuestConsentSource.WelcomePage),
+        _ => Never,
+    };
+
+    // The best state of the e-mail addresses of the person, in the order of MarketingSegmentRules.ContactStates.
+    private static Expression<Func<GuestCrmProfile, bool>> ContactState(string value, MarketingSegmentSources sources)
+    {
+        var emails = sources.Contacts.Where(c => c.Channel == GuestContactChannel.Email);
+        var reachable = AnyContact(emails, CrmContactRules.MarketableEmail);
+        var awaiting = AnyContact(emails.Where(c => !c.IsSuppressed), CrmContactRules.AwaitingConfirmation);
+        var open = AnyContact(emails, c => !c.IsSuppressed);
+        var openOwn = AnyContact(emails, c => !c.IsSuppressed && c.Origin != GuestContactOrigin.OtaForward);
+        var any = AnyContact(emails, _ => true);
+        return value switch
+        {
+            "reachable" => reachable,
+            "awaitingconfirmation" => And(Not(reachable), awaiting),
+            "noconsent" => And(And(Not(reachable), Not(awaiting)), openOwn),
+            "otaonly" => And(open, Not(openOwn)),
+            "optedout" => And(any, Not(open)),
+            "noemail" => Not(any),
+            _ => Never,
+        };
+    }
+
+    private static Expression<Func<GuestCrmProfile, bool>> AnyBooking(IQueryable<Booking> bookings, Expression<Func<Booking, bool>>? test) =>
+        test is null ? Never : AnyOwned(bookings, (p, b) => b.Guest.GuestCrmProfileId == p.Id, test);
+
+    private static Expression<Func<GuestCrmProfile, bool>> AnyContact(IQueryable<GuestContact> contacts, Expression<Func<GuestContact, bool>> test) =>
+        AnyOwned(contacts, (p, c) => c.GuestCrmProfileId == p.Id, test);
+
+    private static Expression<Func<GuestCrmProfile, bool>> AnyOwned<T>(
+        IQueryable<T> rows,
+        Expression<Func<GuestCrmProfile, T, bool>> owner,
+        Expression<Func<T, bool>> test)
+    {
+        var profile = Expression.Parameter(typeof(GuestCrmProfile), "p");
+        var row = Expression.Parameter(typeof(T), "row");
+        var owned = new ParameterReplacer(owner.Parameters[1], row).Visit(new ParameterReplacer(owner.Parameters[0], profile).Visit(owner.Body)!)!;
+        var tested = new ParameterReplacer(test.Parameters[0], row).Visit(test.Body)!;
+        var inner = Expression.Lambda<Func<T, bool>>(Expression.AndAlso(owned, tested), row);
+        var any = Expression.Call(typeof(Queryable), nameof(Queryable.Any), [typeof(T)], rows.Expression, Expression.Quote(inner));
+        return Expression.Lambda<Func<GuestCrmProfile, bool>>(any, profile);
+    }
+
+    // null for an empty list: the rule then selects nobody instead of every booking.
+    private static Expression<Func<T, bool>>? OrAll<T>(IEnumerable<Expression<Func<T, bool>>> tests)
+    {
+        Expression<Func<T, bool>>? all = null;
+        foreach (var test in tests)
+        {
+            if (all is null)
+            {
+                all = test;
+                continue;
+            }
+
+            var body = new ParameterReplacer(test.Parameters[0], all.Parameters[0]).Visit(test.Body)!;
+            all = Expression.Lambda<Func<T, bool>>(Expression.OrElse(all.Body, body), all.Parameters);
+        }
+
+        return all;
     }
 
     public static Expression<Func<GuestCrmProfile, bool>> InAnyProperty(IEnumerable<Guid> propertyIds) =>
