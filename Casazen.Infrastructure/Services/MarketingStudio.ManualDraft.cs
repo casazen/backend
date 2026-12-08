@@ -1,7 +1,11 @@
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
+using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
+using Casazen.Core.Marketing;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.Marketing;
@@ -11,6 +15,10 @@ namespace Casazen.Infrastructure.Services;
 
 public sealed partial class MarketingStudio
 {
+    public bool CampaignViewerEnabled => ContentStudioEnabled && flags?.IsEnabled(FeatureFlags.MarketingCampaignViewer) == true;
+
+    public bool AllHomesEnabled => flags?.IsEnabled(FeatureFlags.MarketingAllHomes) == true;
+
     private async Task SetDestinationAsync(MarketingAsset asset, StudioSettings settings, Property property, CancellationToken ct)
     {
         var external = settings.PropertyUrls.GetValueOrDefault(property.Id);
@@ -32,6 +40,158 @@ public sealed partial class MarketingStudio
 
     private async Task<CultureInfo> OrgCultureAsync(Guid orgId, CancellationToken ct) =>
         GuestLanguages.CultureOf(await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.DefaultLanguage).SingleOrDefaultAsync(ct));
+
+    // With the viewer on, every new e-mail is a studio content drawn in the layout when it is written: the body stored is the body approved
+    // and the body sent, never restyled at the send.
+    public async Task<Campaign> CreateStudioDraftAsync(HostScope scope, Guid? propertyId, Guid segmentId, string subject, string? text,
+        string? html, bool aiGenerated, string? userId, CancellationToken ct)
+    {
+        Property? property = null;
+        if (propertyId is { } id)
+        {
+            property = await db.Properties.Where(p => p.OrgId == scope.OrgId).InScope(scope).SingleOrDefaultAsync(p => p.Id == id, ct)
+                ?? throw Invalid("property_not_found");
+        }
+        else
+        {
+            if (!AllHomesEnabled) throw Invalid("property_not_found");
+            MarketingScope.RequireOrgWide(scope);
+        }
+
+        if (await GuestSegmentScope.FindAsync(db, scope, segmentId, ct) is null) throw Invalid("segment_not_found");
+        List<string> media = property is null ? [] : PropertyMedia(property);
+        var clean = html is null ? null : MarketingEmailHtml.Sanitize(html, media.Contains) is { Length: > 0 } sanitized ? sanitized : null;
+        var creative = MarketingChannelRules.Normalize(new MarketingCreative(Body: (text ?? string.Empty).Trim(), Html: clean));
+        subject = subject.Trim();
+        if (MarketingChannelRules.Validate(MarketingChannels.Email, subject, creative, media.Contains) is { } error) throw Invalid(error);
+
+        var asset = new MarketingAsset
+        {
+            OrgId = scope.OrgId,
+            PropertyId = propertyId,
+            SegmentId = segmentId,
+            Channel = MarketingChannels.Email,
+            Subject = subject,
+            Body = creative.Body,
+        };
+        if (property is not null)
+            await SetDestinationAsync(asset, await SettingsAsync(scope, ct), property, ct);
+        else
+            asset.Destination = sites.TryLandingUrl(await db.Orgs.AsNoTracking().SingleAsync(o => o.Id == scope.OrgId, ct));
+
+        var culture = await OrgCultureAsync(scope.OrgId, ct);
+        if (TrackingUrl(asset) is not null) creative = creative with { CallToAction = LinkLabel(asset, creative, culture) };
+        asset.ContentJson = JsonSerializer.Serialize(creative, Json);
+        var body = await EmailBodyAsync(asset, creative, property?.Name ?? string.Empty, culture, ct);
+
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        var campaign = await campaigns.CreateDraftAsync(scope.OrgId, segmentId, subject, body, aiGenerated, ct, propertyId);
+        asset.CampaignId = campaign.Id;
+        db.MarketingAssets.Add(asset);
+        AddRevision(asset, RevisionSources.Manual, null, userId);
+        await db.SaveChangesAsync(ct);
+        if (transaction != null) await transaction.CommitAsync(ct);
+        return campaign;
+    }
+
+    // A campaign written before the studio has no content behind it: its first edit makes one, so from then on it is edited in the studio
+    // and drawn in the layout like the new ones.
+    public async Task<Guid> AdoptCampaignAsync(HostScope scope, Campaign campaign, string subject, string text, string? userId, CancellationToken ct)
+    {
+        var asset = await Assets(scope).Where(a => a.CampaignId == campaign.Id).OrderBy(a => a.CreatedAt).FirstOrDefaultAsync(ct);
+        if (asset?.ContentJson is not null) throw new DomainConflictException("campaign_edit_in_studio", "campaign_edit_in_studio");
+        var creative = MarketingChannelRules.Normalize(new MarketingCreative(Body: text.Trim()));
+        subject = subject.Trim();
+        if (MarketingChannelRules.Validate(MarketingChannels.Email, subject, creative, _ => false) is { } error) throw Invalid(error);
+
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        if (asset is null)
+        {
+            asset = new MarketingAsset
+            {
+                OrgId = scope.OrgId,
+                PropertyId = campaign.PropertyId,
+                SegmentId = campaign.SegmentId,
+                Channel = MarketingChannels.Email,
+                CampaignId = campaign.Id,
+            };
+            if (campaign.PropertyId is { } propertyId)
+            {
+                var property = await db.Properties.SingleAsync(p => p.Id == propertyId && p.OrgId == scope.OrgId, ct);
+                await SetDestinationAsync(asset, await SettingsAsync(scope, ct), property, ct);
+            }
+            else
+            {
+                asset.Destination = sites.TryLandingUrl(await db.Orgs.AsNoTracking().SingleAsync(o => o.Id == scope.OrgId, ct));
+            }
+            db.MarketingAssets.Add(asset);
+        }
+
+        var culture = await OrgCultureAsync(scope.OrgId, ct);
+        if (TrackingUrl(asset) is not null) creative = creative with { CallToAction = LinkLabel(asset, creative, culture) };
+        asset.Subject = subject;
+        asset.Body = creative.Body;
+        asset.ContentJson = JsonSerializer.Serialize(creative, Json);
+        AddRevision(asset, RevisionSources.Manual, null, userId);
+        campaign.Subject = subject;
+        campaign.Body = await EmailBodyAsync(asset, creative, string.Empty, culture, ct);
+        await db.SaveChangesAsync(ct);
+        if (transaction != null) await transaction.CommitAsync(ct);
+        return asset.Id;
+    }
+
+    // The copy is a new draft with its own content, so its link counts its own visits and bookings, not the original's.
+    public async Task<Guid> DuplicateCampaignAsync(HostScope scope, Campaign source, string? userId, CancellationToken ct)
+    {
+        var original = await Assets(scope).AsNoTracking().Where(a => a.CampaignId == source.Id)
+            .OrderByDescending(a => a.ContentJson != null).ThenBy(a => a.CreatedAt).FirstOrDefaultAsync(ct);
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        var body = source.Body;
+        MarketingAsset? copy = null;
+        if (original is not null)
+        {
+            copy = new MarketingAsset
+            {
+                OrgId = scope.OrgId,
+                PropertyId = original.PropertyId,
+                SegmentId = source.SegmentId,
+                Channel = original.Channel,
+                Subject = original.Subject,
+                Body = original.Body,
+                ContentJson = original.ContentJson,
+                Destination = original.Destination,
+                ExternalDestination = original.ExternalDestination,
+                TemplateKey = original.TemplateKey,
+            };
+            body = body.Replace($"/api/marketing/visit/{original.Id:D}", $"/api/marketing/visit/{copy.Id:D}", StringComparison.OrdinalIgnoreCase);
+        }
+
+        var campaign = await campaigns.CreateDraftAsync(scope.OrgId, source.SegmentId, source.Subject, body, source.IsAiGenerated, ct, source.PropertyId);
+        if (copy is not null)
+        {
+            copy.CampaignId = campaign.Id;
+            db.MarketingAssets.Add(copy);
+            AddRevision(copy, RevisionSources.Manual, null, userId);
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (transaction != null) await transaction.CommitAsync(ct);
+        return campaign.Id;
+    }
+
+    // The label of the link is in the language of the words, which the server cannot otherwise know; a generic campaign points to the
+    // homes of the org, not to one property.
+    private static string LinkLabel(MarketingAsset asset, MarketingCreative creative, CultureInfo fallback) =>
+        EmailTexts.Get(asset.PropertyId is null ? "MarketingEmail_SiteLink" : "MarketingEmail_PropertyLink",
+            GuestLanguages.CultureOf(MarketingContentLanguage.Detect($"{creative.Headline} {creative.Body} {creative.Html}", fallback.TwoLetterISOLanguageName)));
+
+    private async Task<string> EmailBodyAsync(MarketingAsset asset, MarketingCreative creative, string propertyName, CultureInfo culture, CancellationToken ct)
+    {
+        if (!CampaignViewerEnabled) return EmailBodyOf(asset, creative, propertyName, culture);
+        var link = TrackingUrl(asset);
+        if (creative.CallToAction.Length == 0 && link is not null) creative = creative with { CallToAction = LinkLabel(asset, creative, culture) };
+        return MarketingEmailHtml.Render(creative, await MarketingEmailLayouts.ForAsync(db, asset.OrgId, asset.PropertyId, ct), link);
+    }
 
     public async Task<Campaign> CreatePropertyDraftAsync(HostScope scope, Guid propertyId, Guid segmentId, string subject,
         string html, bool aiGenerated, CancellationToken ct)
@@ -64,7 +224,18 @@ public sealed partial class MarketingStudio
     {
         var html = MarketingEmailHtml.Paragraphs(text);
         var asset = await Assets(scope).AsNoTracking().Where(a => a.CampaignId == campaignId).OrderBy(a => a.CreatedAt).FirstOrDefaultAsync(ct);
-        return asset is null ? html : WithPropertyLink(asset, html, await OrgCultureAsync(scope.OrgId, ct));
+        var culture = await OrgCultureAsync(scope.OrgId, ct);
+        if (CampaignViewerEnabled)
+        {
+            // The words change, the rest of the content (title, photo, button) stays: the approver edits the text, not the layout.
+            var creative = (asset is { ContentJson: not null } ? CreativeOf(asset) : new MarketingCreative()) with { Body = text.Trim(), Html = null };
+            if (asset is not null) return await EmailBodyAsync(asset, creative, string.Empty, culture, ct);
+            var propertyId = await db.Campaigns.AsNoTracking().Where(c => c.Id == campaignId && c.OrgId == scope.OrgId)
+                .Select(c => c.PropertyId).SingleOrDefaultAsync(ct);
+            return MarketingEmailHtml.Render(creative, await MarketingEmailLayouts.ForAsync(db, scope.OrgId, propertyId, ct), null);
+        }
+
+        return asset is null ? html : WithPropertyLink(asset, html, culture);
     }
 
     public async Task<string> SanitizeCampaignBodyAsync(HostScope scope, Guid campaignId, string html, CancellationToken ct)

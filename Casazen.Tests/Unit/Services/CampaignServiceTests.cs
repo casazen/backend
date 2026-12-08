@@ -287,7 +287,7 @@ public class CampaignServiceTests
         }
 
         await using var verify = new AppDbContext(options);
-        Assert.Equal(CampaignStatus.Approved, (await verify.Campaigns.SingleAsync(c => c.Id == campaignId)).Status);
+        Assert.Equal(CampaignStatus.Scheduled, (await verify.Campaigns.SingleAsync(c => c.Id == campaignId)).Status);
     }
 
     /// <summary>
@@ -414,7 +414,8 @@ public class CampaignServiceTests
             SegmentId = segmentId,
             Subject = "Offerta",
             Body = "<p>Torna a trovarci</p>",
-            Status = CampaignStatus.Approved,
+            Status = CampaignStatus.Scheduled,
+            ScheduledAt = DateTime.UtcNow.AddMinutes(-1),
             CreatedAt = DateTime.UtcNow,
         });
         await context.SaveChangesAsync();

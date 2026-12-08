@@ -9152,6 +9152,17 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="marketing_social_not_cancellable" xml:space="preserve"><value>Questa pubblicazione non si può più annullare.</value></data>
   <data name="marketing_social_disabled" xml:space="preserve"><value>La pubblicazione sui social è stata disattivata.</value></data>
   <data name="invalid_schedule_time" xml:space="preserve"><value>Scegli una data e un’ora future.</value></data>
+  <data name="campaign_not_found" xml:space="preserve"><value>La campagna non esiste o non è visibile con i tuoi permessi.</value></data>
+  <data name="campaign_not_deletable" xml:space="preserve"><value>Si eliminano solo le bozze e le campagne approvate o non partite, se nessuna e-mail è stata inviata.</value></data>
+  <data name="campaign_not_pending_approval" xml:space="preserve"><value>La campagna non è in attesa di approvazione.</value></data>
+  <data name="campaign_approval_forbidden" xml:space="preserve"><value>Per approvare le campagne serve il modulo CRM e marketing attivo sull’organizzazione.</value></data>
+  <data name="campaign_not_approved" xml:space="preserve"><value>La campagna deve essere approvata prima di essere programmata o inviata.</value></data>
+  <data name="campaign_not_scheduled" xml:space="preserve"><value>La campagna non è programmata.</value></data>
+  <data name="campaign_sending" xml:space="preserve"><value>L’invio è in corso o sta per partire: non si può più spostare o annullare.</value></data>
+  <data name="campaign_test_failed" xml:space="preserve"><value>La prova non è partita. Riprova tra poco.</value></data>
+  <data name="campaign_test_email_unverified" xml:space="preserve"><value>La prova va solo al tuo indirizzo e-mail verificato: verifica l’indirizzo del tuo account e riprova.</value></data>
+  <data name="campaign_edit_in_studio" xml:space="preserve"><value>Questa campagna si modifica nello studio dei contenuti.</value></data>
+  <data name="campaign_withdrawn_reason" xml:space="preserve"><value>Ritirata prima della decisione, per modificarla.</value></data>
   <data name="marketing_ai_invalid" xml:space="preserve"><value>La risposta AI non è utilizzabile. Riprova o modifica la richiesta.</value></data>
   <data name="marketing_ai_quota_exhausted" xml:space="preserve"><value>La quota AI mensile dell’organizzazione è esaurita.</value></data>
   <data name="marketing_asset_not_found" xml:space="preserve"><value>La proposta selezionata non è disponibile.</value></data>

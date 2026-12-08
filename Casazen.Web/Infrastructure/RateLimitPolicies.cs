@@ -147,6 +147,9 @@ public static class RateLimitPolicies
     /// </summary>
     public const string PublicMarketingVisit = "PublicMarketingVisit";
 
+    // The test of a campaign goes to the caller's own address: bound per person, so the button cannot be used to flood a mailbox.
+    public const string CampaignTestSend = "CampaignTestSend";
+
     public const string AssistantSimulate = "AssistantSimulate";
 
     public const string OwnerPortalRead = "OwnerPortalRead";

@@ -30,13 +30,15 @@ public interface ICampaignService
     /// <param name="subject">The edited subject line, or <c>null</c> to keep the campaign's.</param>
     /// <param name="body">The edited body, or <c>null</c> to keep the campaign's.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="approvedBy">The user who approved it, kept on the campaign for its timeline.</param>
     /// <returns>The campaign as it is after the approval.</returns>
     Task<Campaign> MarkApprovedAsync(
         Guid campaignId,
         Guid orgId,
         string? subject,
         string? body,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? approvedBy = null);
 
     /// <summary>
     /// Returns a campaign whose approval was rejected (or whose item expired) to a draft: <c>PendingApproval</c> becomes <c>Draft</c>, so the host can change it and
@@ -62,6 +64,13 @@ public interface ICampaignService
     /// and puts a scheduled campaign back to <c>Approved</c>, so the host can schedule it again once the module is on.
     /// </summary>
     Task SendCampaignAsync(Guid campaignId, CancellationToken cancellationToken = default);
+
+    // The send of a job scheduled with ScheduleVersion: a job of an older schedule (rescheduled, unscheduled, back to a draft) sends nothing.
+    // A null version is a job stored before the versions existed, sent without the check.
+    Task SendCampaignAsync(Guid campaignId, int? scheduleVersion, CancellationToken cancellationToken);
+
+    // The last attempt of the send job failed: the campaign ends Failed with the code, never stays «in invio».
+    Task FailSendAsync(Guid campaignId, int? scheduleVersion, string code, CancellationToken cancellationToken);
 
     Task<AudienceReach> PreviewReachAsync(Guid segmentId, HostScope scope, Guid? propertyId, CancellationToken cancellationToken = default);
 

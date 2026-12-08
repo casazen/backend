@@ -70,7 +70,7 @@ public sealed class CampaignApprovalAction(ICampaignService campaigns, IFeatureF
 
         try
         {
-            var campaign = await campaigns.MarkApprovedAsync(item.ItemId, item.OrgId, subject, body, ct);
+            var campaign = await campaigns.MarkApprovedAsync(item.ItemId, item.OrgId, subject, body, ct, userId);
             if (campaign.Status == CampaignStatus.Scheduled)
                 return ApprovalActionResult.Executed(ScheduledState);
 

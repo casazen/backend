@@ -322,7 +322,7 @@ public sealed partial class MarketingStudio
             }
 
             campaign.Subject = subject;
-            campaign.Body = EmailBodyOf(asset, creative, name, await OrgCultureAsync(asset.OrgId, ct));
+            campaign.Body = await EmailBodyAsync(asset, creative, name, await OrgCultureAsync(asset.OrgId, ct), ct);
             itemText = ApprovalQueueRules.CampaignTextOf(campaign.Subject, campaign.Body);
         }
 
@@ -438,7 +438,7 @@ public sealed partial class MarketingStudio
             throw Invalid(error);
         var org = await db.Orgs.AsNoTracking().SingleAsync(o => o.Id == scope.OrgId, ct);
         var identity = CampaignSenderIdentity.Of(org);
-        var body = EmailBodyOf(asset, creative, name, GuestLanguages.CultureOf(org.DefaultLanguage));
+        var body = await EmailBodyAsync(asset, creative, name, GuestLanguages.CultureOf(org.DefaultLanguage), ct);
         var html = CampaignService.ComposeEmailBody(body, asset.CampaignId ?? asset.Id, "#", identity.Sender,
             MarketingEmailFooter.CultureFor(null, org.DefaultLanguage));
         return new EmailPreview(subject, creative.Preheader, html, identity.FromName ?? string.Empty);

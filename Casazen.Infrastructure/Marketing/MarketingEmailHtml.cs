@@ -94,6 +94,17 @@ public static class MarketingEmailHtml
         return html.ToString();
     }
 
+    // The sender block and the opt-out link go inside the canvas of a body this layout drew, so they sit on its background instead of
+    // under it on the client's white; any other body gets them at the end, as before.
+    public static string WithFooter(string body, string footer)
+    {
+        const string close = "</div>";
+        var trimmed = body.TrimEnd();
+        return trimmed.StartsWith(Marker, StringComparison.Ordinal) && trimmed.EndsWith(close, StringComparison.Ordinal)
+            ? trimmed[..^close.Length] + footer + close
+            : body + footer;
+    }
+
     public static string Paragraphs(string text)
     {
         var blocks = text.Replace("\r\n", "\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
