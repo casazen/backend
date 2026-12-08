@@ -185,6 +185,22 @@ public class OctorateBookingJobsTests
         Assert.Empty(await refusedDb.Bookings.ToListAsync());
     }
 
+    [Fact]
+    public async Task AnAccommodationOctorateRefusesToTheOrg_FailsAlone_TheOtherPropertiesOfTheOrgAreStillImported()
+    {
+        var h = new Octorate.BookingImportHarness();
+        await h.AddListingAsync("111111", "222222");
+        h.Serve(Res("7001"));
+        h.Client
+            .Setup(c => c.GetReservationsAsync("111111", It.IsAny<OctorateReservationQuery>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(OctorateAuthException.ResourceRefused(403));
+        await using var db = h.NewDb();
+
+        await Import(h, db).ExecuteAsync(CancellationToken.None);
+
+        Assert.Equal(["7001"], await db.Bookings.Select(b => b.OctorateReservationId!).ToListAsync());
+    }
+
     [Theory]
     [InlineData(DomainEventType.CheckInCompleted, BookingStatus.CheckedIn)]
     [InlineData(DomainEventType.CheckOutCompleted, BookingStatus.CheckedOut)]
