@@ -329,9 +329,9 @@ public class OctorateTestScenarioJob(
     {
         var reservation = await client.GetReservationAsync(target, reservationId, ct);
         logger.LogInformation(
-            "Octorate test scenario {Action}: reservation {ReservationId} refer {Refer} channel {ChannelId} status {Status} {CheckIn}..{CheckOut} guests {Guests} updated {UpdatedAt}",
+            "Octorate test scenario {Action}: reservation {ReservationId} refer {Refer} channel {ChannelId} status {Status} {CheckIn}..{CheckOut} guests {Guests} room gross {RoomGross} total gross {TotalGross} {Currency} updated {UpdatedAt}",
             action, reservation.Id, reservation.Refer, reservation.ChannelId, reservation.Status, reservation.CheckIn, reservation.CheckOut,
-            reservation.TotalGuests, reservation.UpdatedAt?.ToString("O", CultureInfo.InvariantCulture));
+            reservation.TotalGuests, reservation.RoomGross, reservation.TotalGross, reservation.Currency, reservation.UpdatedAt?.ToString("O", CultureInfo.InvariantCulture));
     }
 
     private async Task LogCalendarAsync(OctorateTestScenario scenario, OctorateBookingTarget target, CancellationToken ct)
