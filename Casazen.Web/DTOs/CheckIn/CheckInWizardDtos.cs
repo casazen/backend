@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.DTOs.TouristTax;
@@ -34,6 +35,8 @@ public sealed class CheckInWizardStateDto
     public CheckInWizardOctorateDto Octorate { get; init; } = new();
 
     public CheckInWizardAlloggiatiDto Alloggiati { get; init; } = new();
+
+    public GuestNotificationKind GuestNotification { get; init; }
 
     public CheckInWizardCapabilitiesDto Capabilities { get; init; } = new();
 
@@ -81,6 +84,7 @@ public sealed class CheckInWizardStateDto
             IsOverdue = state.Alloggiati.IsOverdue,
             ReportedAt = state.Alloggiati.ReportedAt,
         },
+        GuestNotification = state.Alloggiati.GuestNotification,
         Capabilities = new CheckInWizardCapabilitiesDto
         {
             DocumentReading = state.Capabilities.DocumentReading,

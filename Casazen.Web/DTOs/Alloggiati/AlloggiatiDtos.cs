@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.DTOs.CheckIn;
@@ -124,6 +125,8 @@ public class AlloggiatiStatusDto
     public bool IsOverdue { get; set; }
     public bool DataComplete { get; set; }
 
+    public GuestNotificationKind GuestNotification { get; set; }
+
     public AlloggiatiChannelManagerDto? ChannelManager { get; set; }
 
     /// <summary>What the host's retry of the write of the guests did; <c>null</c> in every other answer (E20/F01/US01/T02).</summary>
@@ -141,6 +144,7 @@ public class AlloggiatiStatusDto
         HoursUntilDeadline = info.HoursUntilDeadline,
         IsOverdue = info.IsOverdue,
         DataComplete = info.DataComplete,
+        GuestNotification = info.GuestNotification,
         ChannelManager = stay is null ? null : AlloggiatiChannelManagerDto.From(stay),
     };
 

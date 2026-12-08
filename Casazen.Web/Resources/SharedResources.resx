@@ -2419,6 +2419,15 @@
   <data name="CheckoutAlloggiatiFailed" xml:space="preserve">
     <value>La comunicazione Alloggiati Web di questo soggiorno è in errore o respinta: correggila e inviala di nuovo.</value>
   </data>
+  <data name="CheckoutStepGuestNotification" xml:space="preserve">
+    <value>Notifica degli ospiti</value>
+  </data>
+  <data name="CheckoutSwissNotificationNotDone" xml:space="preserve">
+    <value>La notifica degli ospiti alla polizia del cantone per il giorno di arrivo di questo soggiorno non risulta fatta: falla e segnala il giorno come notificato.</value>
+  </data>
+  <data name="CheckoutSwissNotificationToCheck" xml:space="preserve">
+    <value>Controlla negli adempimenti dell'immobile se e come il cantone chiede di notificare gli ospiti di questo soggiorno.</value>
+  </data>
   <data name="CheckoutTouristTaxNotDeclared" xml:space="preserve">
     <value>Non è stato indicato come è stata riscossa l'imposta di soggiorno.</value>
   </data>

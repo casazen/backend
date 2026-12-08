@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
@@ -31,7 +32,8 @@ public class AlloggiatiWebService(
     TimeProvider? timeProvider = null,
     IStayGuestService? stayGuestService = null,
     IAlloggiatiCodeTableService? codeTableService = null,
-    IComplianceSendLog? complianceSendLog = null, IDirectAlloggiatiRoute? directRoute = null) : IAlloggiatiWebService
+    IComplianceSendLog? complianceSendLog = null, IDirectAlloggiatiRoute? directRoute = null,
+    IPropertySwissPlaceResolver? swissPlaces = null) : IAlloggiatiWebService
 {
     public const string ManualDateBeforeArrivalCode = "alloggiati_manual_date_before_arrival";
 
@@ -57,17 +59,20 @@ public class AlloggiatiWebService(
 
     private readonly IComplianceSendLog _sendLog = complianceSendLog ?? new ComplianceSendLog(context, NullLogger<ComplianceSendLog>.Instance);
 
+    private readonly IPropertySwissPlaceResolver _swissPlaces = swissPlaces ?? new PropertySwissPlaceResolver(context);
+
     public async Task<bool> IsStayDataCompleteAsync(Guid bookingId)
     {
-        var booking = await context.Bookings.AsNoTracking().Include(b => b.Guest).FirstOrDefaultAsync(b => b.Id == bookingId);
-        return booking is not null && await IsDataCompleteAsync(booking);
+        var booking = await context.Bookings.AsNoTracking().Include(b => b.Guest).Include(b => b.Property).FirstOrDefaultAsync(b => b.Id == bookingId);
+        return booking is not null && await IsDataCompleteAsync(booking, await NotificationKindOfAsync(booking));
     }
 
     public async Task<AlloggiatiStatusInfo> GetStatusAsync(Guid bookingId)
     {
         var booking = await LoadBookingAsync(bookingId, tracking: false);
         var report = SlotReport(await ReportsOfAsync(bookingId, tracking: false), booking.GuestId);
-        return BuildStatusInfo(booking, report, await IsDataCompleteAsync(booking));
+        var kind = await NotificationKindOfAsync(booking);
+        return BuildStatusInfo(booking, report, await IsDataCompleteAsync(booking, kind)) with { GuestNotification = kind };
     }
 
     public async Task<IReadOnlyList<AlloggiatiSummaryInfo>> GetSummaryAsync(HostScope scope, Guid? propertyId)
@@ -344,7 +349,10 @@ public class AlloggiatiWebService(
     {
         var booking = await LoadBookingAsync(bookingId, tracking: true);
         if (!TouristTaxComune.IsItalianCountry(booking.Property.Country))
-            return BuildStatusInfo(booking, null, await IsDataCompleteAsync(booking));
+        {
+            var kind = await NotificationKindOfAsync(booking);
+            return BuildStatusInfo(booking, null, await IsDataCompleteAsync(booking, kind)) with { GuestNotification = kind };
+        }
 
         await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(context, CancellationToken.None,
             (PostgresAdvisoryLocks.Scope.InstitutionalSenderCutover, booking.PropertyId.ToString("N")));
@@ -437,6 +445,20 @@ public class AlloggiatiWebService(
 
     private async Task<bool> IsDataCompleteAsync(Booking booking) =>
         AlloggiatiRecordRules.IsDataComplete(await _stayGuests.GetForBookingAsync(booking));
+
+    private async Task<bool> IsDataCompleteAsync(Booking booking, GuestNotificationKind kind)
+    {
+        if (kind == GuestNotificationKind.Alloggiati)
+            return await IsDataCompleteAsync(booking);
+
+        var guests = await _stayGuests.GetForBookingAsync(booking);
+        return StayGuestNotification.IsSwissDataComplete(kind, TicinoStayFacts.From(booking, guests), _clock.TodayInRomeAsDateOnly());
+    }
+
+    private async Task<GuestNotificationKind> NotificationKindOfAsync(Booking booking) =>
+        SwissPlace.IsSwissCountry(booking.Property?.Country)
+            ? StayGuestNotification.KindOf(booking.Property!.Country, await _swissPlaces.ResolveAsync(booking.Property!))
+            : GuestNotificationKind.Alloggiati;
 
     private async Task<Booking> LoadBookingAsync(Guid bookingId, bool tracking)
     {
