@@ -13,6 +13,7 @@ using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
 using System.Text.Json;
 
 namespace Casazen.Web.Controllers;
@@ -38,7 +39,8 @@ public class CampaignsController(
     }
 
     [HttpGet("fields")]
-    public IActionResult Fields() => Ok(MarketingSegmentRules.Fields.Select(f => new { f.FieldId, fieldType = f.Type.ToString(), f.DisplayNameKey, f.Operators }));
+    public IActionResult Fields() =>
+        Ok(MarketingSegmentRules.FieldsFor(InsightsOn).Select(f => new { f.FieldId, fieldType = f.Type.ToString(), f.DisplayNameKey, f.Operators }));
 
     #region Segments
 
@@ -73,7 +75,30 @@ public class CampaignsController(
     {
         var (scope, refusal) = await ScopeAsync();
         if (scope is null) return refusal!;
-        return Ok(await DescribeAsync(scope, await GuestSegmentScope.VisibleAsync(db, scope, HttpContext.RequestAborted)));
+        var ct = HttpContext.RequestAborted;
+        // The system groups are written when they are read, so a new house or a change of the catalog shows at once. Kept rows whose key left
+        // the catalog (a house no longer let) are hidden: a campaign still uses them, and deleting a group deletes its campaigns.
+        var systemKeys = InsightsOn
+            ? await HttpContext.RequestServices.GetRequiredService<MarketingSystemSegmentService>().EnsureAsync(scope.OrgId, ct)
+            : null;
+        var visible = (await GuestSegmentScope.VisibleAsync(db, scope, ct))
+            .Where(s => s.SystemKey is null || systemKeys?.Contains(s.SystemKey) == true)
+            .ToList();
+        return Ok(await DescribeAsync(scope, visible));
+    }
+
+    [HttpGet("segments/{id:guid}")]
+    [FeatureGate(FeatureFlags.MarketingAudienceInsights)]
+    [ProducesResponseType(typeof(GuestSegmentDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<GuestSegmentDto>> GetSegment(Guid id)
+    {
+        var (scope, refusal) = await ScopeAsync();
+        if (scope is null) return refusal!;
+        var segment = await GuestSegmentScope.FindAsync(db, scope, id, HttpContext.RequestAborted);
+        if (segment is null)
+            return this.ApiProblem(StatusCodes.Status404NotFound, "segment_not_found", "segment_not_found");
+        return Ok((await DescribeAsync(scope, [segment]))[0]);
     }
 
     // A campaign not sent yet resolves its recipients at send time, so it follows the new rules; the host is told so
@@ -90,6 +115,8 @@ public class CampaignsController(
         var segment = await GuestSegmentScope.FindAsync(db, scope, id, HttpContext.RequestAborted);
         if (segment is null)
             return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, "segment_not_found", "segment_not_found");
+        if (segment.SystemKey is not null)
+            return this.ApiProblem(StatusCodes.Status409Conflict, "segment_system_readonly", "segment_system_readonly");
         if (!(await DescribeAsync(scope, [segment]))[0].CanEdit)
             return this.ApiProblem(StatusCodes.Status409Conflict, "segment_shared", "segment_shared");
         if (await RejectInvalidSegmentAsync(scope, request.Name, request.Condition) is { } invalid)
@@ -114,6 +141,8 @@ public class CampaignsController(
         var segment = await GuestSegmentScope.FindAsync(db, scope, id, HttpContext.RequestAborted);
         if (segment is null)
             return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, "segment_not_found", "segment_not_found");
+        if (segment.SystemKey is not null)
+            return this.ApiProblem(StatusCodes.Status409Conflict, "segment_system_readonly", "segment_system_readonly");
         var usage = (await DescribeAsync(scope, [segment]))[0];
         if (!usage.CanEdit)
             return this.ApiProblem(StatusCodes.Status409Conflict, "segment_shared", "segment_shared");
@@ -146,6 +175,19 @@ public class CampaignsController(
         var newsletterSegment = NewsletterSegmentOf(newsletterJson);
         var reachable = scope.IsOrgWide ? null : await GuestSegmentScope.ReachablePropertiesAsync(db, scope, ct);
         bool Reaches(Guid? propertyId) => reachable is null || propertyId is { } id && reachable.Contains(id);
+        var homeIds = segments.Select(s => MarketingSystemSegments.Find(s.SystemKey)?.PropertyId).OfType<Guid>().ToList();
+        var homes = homeIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.Properties.Where(p => p.OrgId == scope.OrgId && homeIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        var names = HttpContext.RequestServices.GetRequiredService<IMarketingSegmentNames>();
+        var language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+        // A system group is stored in the language of the org (campaigns, AI prompts and notifications read it); each caller reads it in theirs.
+        string NameOf(GuestSegment segment) => MarketingSystemSegments.Find(segment.SystemKey) switch
+        {
+            null => segment.Name,
+            { PropertyId: { } home } when !homes.ContainsKey(home) => segment.Name,
+            var system => names.Name(system.Key, system.PropertyId is { } home ? homes[home] : null, language),
+        };
         return segments.Select(s =>
         {
             var used = campaigns.Where(c => c.SegmentId == s.Id).ToList();
@@ -153,14 +195,18 @@ public class CampaignsController(
             return new GuestSegmentDto
             {
                 Id = s.Id,
-                Name = s.Name,
+                Name = NameOf(s),
+                SystemKey = s.SystemKey,
+                IsSystem = s.SystemKey is not null,
+                Theme = MarketingSystemSegments.Find(s.SystemKey)?.Theme,
                 Condition = GuestSegmentScope.ConditionOf(s),
                 CreatedAt = s.CreatedAt,
                 CampaignCount = used.Count(c => Reaches(c.PropertyId)),
                 ActiveCampaignCount = used.Count(c => !c.Sent && Reaches(c.PropertyId)),
                 ContentCount = posts.Count(a => a.CampaignId == null && Reaches(a.PropertyId)),
                 UsedByNewsletter = newsletterSegment == s.Id,
-                CanEdit = reachable is null || (newsletterSegment != s.Id && used.All(c => c.Sent || Reaches(c.PropertyId)) && posts.All(a => Reaches(a.PropertyId))),
+                CanEdit = s.SystemKey is null &&
+                    (reachable is null || (newsletterSegment != s.Id && used.All(c => c.Sent || Reaches(c.PropertyId)) && posts.All(a => Reaches(a.PropertyId)))),
             };
         }).ToList();
     }
@@ -202,6 +248,15 @@ public class CampaignsController(
         var (scope, refusal) = await ScopeAsync();
         if (scope is null) return refusal!;
 
+        if (InsightsOn)
+        {
+            var segment = await GuestSegmentScope.FindAsync(db, scope, id, HttpContext.RequestAborted)
+                ?? throw new DomainRuleException("segment_not_found", "segment_not_found");
+            var condition = GuestSegmentScope.ConditionOf(segment)
+                ?? throw new DomainRuleException("invalid_condition_json", "marketing_invalid_condition");
+            return Ok(await BreakdownAsync(condition, scope, propertyId));
+        }
+
         var reach = await campaignService.PreviewReachAsync(id, scope, propertyId, HttpContext.RequestAborted);
 
         return Ok(new SegmentPreviewDto { Count = reach.Reachable, Eligible = reach.Eligible, Matching = reach.Matching });
@@ -220,13 +275,53 @@ public class CampaignsController(
         if (!await GuestSegmentScope.ReachesAsync(db, scope, request.Condition, HttpContext.RequestAborted))
             return this.ApiProblem(StatusCodes.Status400BadRequest, "invalid_segment_rules", "marketing_invalid_condition");
 
+        if (InsightsOn)
+            return Ok(await BreakdownAsync(request.Condition, scope, request.PropertyId));
+
         var reach = await campaignService.PreviewConditionReachAsync(request.Condition, scope, request.PropertyId, HttpContext.RequestAborted);
 
         return Ok(new SegmentPreviewDto { Count = reach.Reachable, Eligible = reach.Eligible, Matching = reach.Matching });
     }
 
+    // The counts come from the breakdown itself, so the reasons always add up to the numbers shown next to them.
+    private async Task<SegmentPreviewDto> BreakdownAsync(Condition condition, HostScope scope, Guid? propertyId)
+    {
+        var breakdown = await HttpContext.RequestServices.GetRequiredService<IMarketingAudienceBreakdown>()
+            .BreakdownAsync(condition, scope, propertyId, HttpContext.RequestAborted);
+        return new SegmentPreviewDto
+        {
+            Count = breakdown.Reachable,
+            Eligible = breakdown.Eligible,
+            Matching = Math.Max(breakdown.Matching, breakdown.Eligible),
+            Reasons = breakdown.Reasons,
+            ConsentCollectionActive = breakdown.ConsentCollectionActive,
+        };
+    }
+
+    // The confirmation e-mail of the members who wait for it, asked at once: behind the flag of the bulk confirmations too (the legal review of
+    // a request sent by the host to many addresses), and only for a caller who may write to the guests.
+    [HttpPost("segments/{id:guid}/request-confirmations")]
+    [FeatureGate(FeatureFlags.MarketingAudienceInsights)]
+    [FeatureGate(FeatureFlags.MarketingImportConfirmation)]
+    [Authorize(Policy = CasazenPolicies.GuestWrite)]
+    [ProducesResponseType(typeof(GroupConfirmationsResponse), StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RequestConfirmations(Guid id)
+    {
+        var (scope, refusal) = await ScopeAsync();
+        if (scope is null) return refusal!;
+        var result = await HttpContext.RequestServices.GetRequiredService<MarketingGroupConfirmationService>()
+            .RequestAsync(scope, id, HttpContext.RequestAborted);
+        return Accepted(new GroupConfirmationsResponse(result.Queued, result.Remaining));
+    }
+
+    private bool InsightsOn =>
+        HttpContext.RequestServices.GetRequiredService<IFeatureFlags>().IsEnabled(FeatureFlags.MarketingAudienceInsights);
+
+    // The fields read from the stays and the contacts are refused while their flag is off, also in a group saved before it was turned off.
     private ObjectResult? RejectInvalidCondition(Condition condition) =>
         MarketingSegmentRules.IsValid(condition, HttpContext.RequestServices.GetRequiredService<IConditionEvaluator>())
+        && (InsightsOn || !MarketingSegmentRules.UsesInsightFields(condition))
             ? null
             : this.ApiProblem(StatusCodes.Status400BadRequest, "invalid_segment_rules", "marketing_invalid_condition");
 
@@ -407,6 +502,9 @@ public record GuestSegmentDto
     public int ContentCount { get; init; }
     public bool UsedByNewsletter { get; init; }
     public bool CanEdit { get; init; }
+    public string? SystemKey { get; init; }
+    public bool IsSystem { get; init; }
+    public string? Theme { get; init; }
 }
 
 public record SegmentPreviewRequest
@@ -420,7 +518,12 @@ public record SegmentPreviewDto
     public int Count { get; init; }
     public int Eligible { get; init; }
     public int Matching { get; init; }
+    // Null while MarketingAudienceInsights is off: one count per CrmContactRules.AudienceReasons code, summing to the people the rules select.
+    public IReadOnlyDictionary<string, int>? Reasons { get; init; }
+    public bool? ConsentCollectionActive { get; init; }
 }
+
+public sealed record GroupConfirmationsResponse(int Queued, int Remaining);
 
 public record CreateCampaignRequest
 {

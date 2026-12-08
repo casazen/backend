@@ -26,6 +26,7 @@ public class CrmController(
     ICrmProfileMergeService merges,
     IOrgContextResolver orgContextResolver,
     IHostScopeResolver hostScopeResolver,
+    IFeatureFlags featureFlags,
     ILogger<CrmController> logger) : ControllerBase
 {
     public const int DefaultPageSize = 20;
@@ -53,6 +54,8 @@ public class CrmController(
     /// <param name="sort"><c>lastStay</c> (default), <c>spend</c>, <c>stays</c> or <c>name</c>.</param>
     /// <param name="page">From 1.</param>
     /// <param name="pageSize">At most 100.</param>
+    /// <param name="segmentId">The members of a group (with <c>Features:MarketingAudienceInsights</c>, ignored otherwise).</param>
+    /// <param name="audienceReason">With <paramref name="segmentId"/>: the members counted under this reason.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     [HttpGet("guests")]
     [ProducesResponseType(typeof(PagedResultDto<CrmProfileListItemDto>), StatusCodes.Status200OK)]
@@ -68,9 +71,11 @@ public class CrmController(
         [FromQuery] CrmProfileSort sort = CrmProfileSort.LastStay,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = DefaultPageSize,
+        [FromQuery] Guid? segmentId = null,
+        [FromQuery] string? audienceReason = null,
         CancellationToken cancellationToken = default) =>
         ListAsync(
-            new CrmProfileFilter(search, country, language, channel, tag, minStays, reachableByEmail, sort),
+            new CrmProfileFilter(search, country, language, channel, tag, minStays, reachableByEmail, sort, segmentId, audienceReason),
             page,
             pageSize,
             cancellationToken);
@@ -221,6 +226,11 @@ public class CrmController(
         var scope = await ResolveScopeAsync(cancellationToken);
         if (scope is null)
             return Forbid();
+
+        if (!featureFlags.IsEnabled(FeatureFlags.MarketingAudienceInsights))
+            filter = filter with { SegmentId = null, AudienceReason = null };
+        else if (filter.SegmentId is null)
+            filter = filter with { AudienceReason = null };
 
         var result = await profiles.ListAsync(scope, filter, page, pageSize, cancellationToken);
 

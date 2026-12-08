@@ -9118,6 +9118,28 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="segment_shared" xml:space="preserve"><value>This group is also used for homes you don't manage: only someone who manages the whole organisation can change it.</value></data>
   <data name="marketing_segment_required" xml:space="preserve"><value>Choose the group of guests who will receive the e-mail.</value></data>
   <data name="segment_not_found" xml:space="preserve"><value>The selected audience is unavailable.</value></data>
+  <data name="segment_system_readonly" xml:space="preserve"><value>This is an automatic group: CasaZen keeps its rules up to date from the stays. To change it, duplicate it and edit the copy.</value></data>
+  <data name="MarketingSystemSegment_recent60" xml:space="preserve"><value>Guests of the last 60 days</value></data>
+  <data name="MarketingSystemSegment_upcoming" xml:space="preserve"><value>With a stay coming up</value></data>
+  <data name="MarketingSystemSegment_firstTime" xml:space="preserve"><value>First stay</value></data>
+  <data name="MarketingSystemSegment_returning" xml:space="preserve"><value>Came back more than once</value></data>
+  <data name="MarketingSystemSegment_loyal" xml:space="preserve"><value>Loyal guests</value></data>
+  <data name="MarketingSystemSegment_lost" xml:space="preserve"><value>To win back</value></data>
+  <data name="MarketingSystemSegment_families" xml:space="preserve"><value>Families with children</value></data>
+  <data name="MarketingSystemSegment_couples" xml:space="preserve"><value>Couples</value></data>
+  <data name="MarketingSystemSegment_groups" xml:space="preserve"><value>Groups of three or more adults</value></data>
+  <data name="MarketingSystemSegment_solo" xml:space="preserve"><value>Solo travellers</value></data>
+  <data name="MarketingSystemSegment_business" xml:space="preserve"><value>Business trips</value></data>
+  <data name="MarketingSystemSegment_withPets" xml:space="preserve"><value>With pets</value></data>
+  <data name="MarketingSystemSegment_highSpend" xml:space="preserve"><value>Top spenders</value></data>
+  <data name="MarketingSystemSegment_directBookers" xml:space="preserve"><value>Book direct</value></data>
+  <data name="MarketingSystemSegment_otaBookers" xml:space="preserve"><value>Book through the portals</value></data>
+  <data name="MarketingSystemSegment_summerGuests" xml:space="preserve"><value>Summer guests</value></data>
+  <data name="MarketingSystemSegment_winterGuests" xml:space="preserve"><value>Winter guests</value></data>
+  <data name="MarketingSystemSegment_imported" xml:space="preserve"><value>Imported contacts</value></data>
+  <data name="MarketingSystemSegment_welcomeLeads" xml:space="preserve"><value>Contacts from the welcome page</value></data>
+  <data name="MarketingSystemSegment_awaitingConfirmation" xml:space="preserve"><value>Waiting to confirm their e-mail</value></data>
+  <data name="MarketingSystemSegment_property" xml:space="preserve"><value>Guests of {0}</value></data>
   <data name="property_not_found" xml:space="preserve"><value>The selected property is unavailable.</value></data>
   <data name="marketing_import_busy" xml:space="preserve"><value>Another import updated the same contacts. Retry with the same file.</value></data>
   <data name="marketing_invalid_mapping" xml:space="preserve"><value>Check how the file columns are mapped.</value></data>

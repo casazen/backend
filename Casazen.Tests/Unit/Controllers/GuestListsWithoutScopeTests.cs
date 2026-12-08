@@ -33,6 +33,7 @@ public class GuestListsWithoutScopeTests
             Mock.Of<ICrmProfileMergeService>(MockBehavior.Strict),
             Org(hasOrg),
             NoScope(),
+            new Casazen.Tests.Unit.Services.TestFeatureFlags(),
             NullLogger<CrmController>.Instance)
         {
             ControllerContext = Caller(),

@@ -193,7 +193,7 @@ public class ConditionEvaluator(
         }
 
         if (context is MarketingSegmentFacts facts)
-            return MarketingSegmentRules.Matches(rule, facts.Profile, facts.Today, facts.Stage);
+            return MarketingSegmentRules.Matches(rule, facts);
 
         await Task.CompletedTask;
         return false;

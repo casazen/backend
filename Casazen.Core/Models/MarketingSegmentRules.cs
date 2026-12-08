@@ -1,17 +1,46 @@
 using System.Globalization;
 using System.Text.Json;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 
 namespace Casazen.Core.Models;
 
 public static class MarketingSegmentRules
 {
+    // The fields read from the bookings and the contacts of a profile, which the system groups use: refused while MarketingAudienceInsights is
+    // off. Declared before Fields, which reads it: static fields are initialized in the order of the file.
+    public static readonly IReadOnlySet<string> InsightFieldIds = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "tripType", "bookingChannel", "staySeason", "spendBand", "profileOrigin", "contactState", "upcomingStay",
+    };
+
     public static readonly FieldDefinition[] Fields =
     [
         .. FieldCatalog.Fields.Where(f => f.FieldId is "totalStays" or "country" or "language" or "totalSpend" or "firstStayAt" or "lastStayAt" or "propertyHistory"),
         new("tag", ConditionFieldType.Set, "field.tag", ["in", "notIn"]),
         new("stage", ConditionFieldType.Enum, "field.stage", ["in", "notIn"]),
+        .. FieldCatalog.Fields.Where(f => InsightFieldIds.Contains(f.FieldId)),
     ];
+
+    public static readonly string[] TripTypes = ["single", "couple", "family", "group", "business", "withPets"];
+
+    public static readonly string[] Seasons = ["winter", "spring", "summer", "autumn"];
+
+    public static readonly string[] SpendBands = ["lower", "middle", "upper"];
+
+    public static readonly string[] Origins = ["booking", "imported", "welcomeLead"];
+
+    public const string OtaChannels = "ota";
+
+    // Best first: a profile is in the state of the best of its e-mail addresses, the same order as CrmContactRules.AudienceReasons.
+    public static readonly string[] ContactStates = ["reachable", "awaitingConfirmation", "noConsent", "otaOnly", "optedOut", "noEmail"];
+
+    public static IReadOnlyList<FieldDefinition> FieldsFor(bool insights) =>
+        insights ? Fields : Fields.Where(field => !InsightFieldIds.Contains(field.FieldId)).ToArray();
+
+    public static bool UsesInsightFields(Condition condition) =>
+        (condition.Groups ?? []).Where(group => group?.Rules is not null).SelectMany(group => group.Rules)
+            .Any(rule => rule is not null && InsightFieldIds.Contains(rule.FieldId));
 
     public static bool IsValid(Condition condition, Casazen.Core.Services.IConditionEvaluator evaluator) =>
         evaluator.ValidateCondition(condition).Count == 0 && condition.Groups.SelectMany(group => group.Rules).All(IsAllowed);
@@ -36,19 +65,40 @@ public static class MarketingSegmentRules
     public static IEnumerable<Guid> PropertyIds(GuestCrmProfile profile) =>
         Strings(profile.PropertyIdsJson).Select(value => Guid.TryParse(value, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty);
 
-    public static bool Matches(ConditionRule rule, GuestCrmProfile profile, DateTime today, string stage)
+    public static bool Matches(ConditionRule rule, GuestCrmProfile profile, DateTime today, string stage) =>
+        Matches(rule, new MarketingSegmentFacts(profile, today, stage));
+
+    public static bool Matches(ConditionRule rule, MarketingSegmentFacts facts)
     {
+        ArgumentNullException.ThrowIfNull(facts);
+        var profile = facts.Profile;
+        var today = facts.Today;
         if (TryParse(rule) is not { } parsed) return false;
         switch (parsed.Kind)
         {
+            case SegmentRuleKind.Flag:
+                return parsed.Flag == facts.Bookings.Any(booking => booking.IsUpcoming);
             case SegmentRuleKind.Set:
+                if (parsed.FieldId == "bookingChannel")
+                {
+                    var channels = Channels(parsed.Values);
+                    bool booked = facts.Bookings.Any(booking => channels.Contains(booking.Source));
+                    return parsed.Operator == "in" ? booked : !booked;
+                }
+
                 string[] values = parsed.FieldId switch
                 {
                     "country" => [profile.Country],
                     "language" => [profile.Language],
-                    "stage" => [stage],
+                    "stage" => [facts.Stage],
                     "tag" => Casazen.Core.Services.MarketingGuestCategories.EffectiveTags(profile).ToArray(),
                     "propertyHistory" => Strings(profile.PropertyIdsJson),
+                    "tripType" => TripTypesOf(facts),
+                    "staySeason" => facts.Bookings.Where(booking => booking.IsStay)
+                        .Select(booking => Casazen.Core.Services.MarketingGuestCategories.Season(booking.CheckIn.Month)).ToArray(),
+                    "spendBand" => facts.SpendBand is { } band ? [band] : [],
+                    "profileOrigin" => OriginsOf(facts),
+                    "contactState" => [ContactStateOf(facts.EmailContacts)],
                     _ => [],
                 };
                 bool present = values.Intersect(parsed.Values, StringComparer.OrdinalIgnoreCase).Any();
@@ -89,6 +139,10 @@ public static class MarketingSegmentRules
         if (!IsAllowed(rule)) return null;
         var args = Arguments(rule.Value);
         if (args.Length == 0) return null;
+        if (rule.Operator == "is")
+            return args.Length == 1 && bool.TryParse(args[0], out var flag)
+                ? new ParsedSegmentRule(rule.FieldId, rule.Operator, SegmentRuleKind.Flag, args) { Flag = flag }
+                : null;
         if (rule.Operator is "in" or "notIn")
             return new ParsedSegmentRule(rule.FieldId, rule.Operator, SegmentRuleKind.Set, args);
         if (rule.FieldId is "firstStayAt" or "lastStayAt")
@@ -112,6 +166,68 @@ public static class MarketingSegmentRules
             : null;
     }
 
+    // "Ever": the party of any stay that happened, unless the host chose the trip types of the person, which then are the only ones.
+    public static string[] TripTypesOf(MarketingSegmentFacts facts)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        return TripTypeOverride(facts.Profile.MarketingCategoryOverridesJson)
+            ?? facts.Bookings.Where(booking => booking.IsStay).Select(booking => TripOf(booking.Adults, booking.Children, booking.Guests)).Distinct().ToArray();
+    }
+
+    // The same reading of a party as MarketingGuestCategoryService, on the numbers stored on the booking.
+    public static string TripOf(int adults, int children, int guests) =>
+        children > 0 ? "family" : adults == 2 ? "couple" : adults >= 3 || guests >= 3 ? "group" : "single";
+
+    public static string[]? TripTypeOverride(string? overridesJson)
+    {
+        if (string.IsNullOrWhiteSpace(overridesJson) || !overridesJson.TrimStart().StartsWith('{')) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(overridesJson);
+            return document.RootElement.TryGetProperty("TripType", out var trip) && trip.ValueKind == JsonValueKind.Array
+                ? trip.EnumerateArray().Select(value => value.ToString()).ToArray()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    public static HashSet<BookingSource> Channels(IEnumerable<string> values)
+    {
+        var channels = new HashSet<BookingSource>();
+        foreach (var value in values)
+        {
+            if (string.Equals(value, OtaChannels, StringComparison.OrdinalIgnoreCase))
+                channels.UnionWith(Enum.GetValues<BookingSource>().Where(Casazen.Core.Services.FiscalCopy.IsOtaBookingSource));
+            else if (Enum.GetNames<BookingSource>().FirstOrDefault(name => string.Equals(name, value, StringComparison.OrdinalIgnoreCase)) is { } name)
+                channels.Add(Enum.Parse<BookingSource>(name));
+        }
+
+        return channels;
+    }
+
+    private static string[] OriginsOf(MarketingSegmentFacts facts)
+    {
+        var origins = new List<string>();
+        if (facts.Bookings.Count > 0) origins.Add("booking");
+        if (facts.Profile.ImportedStays > 0 || facts.Contacts.Any(Casazen.Core.Services.CrmContactRules.IsImported)) origins.Add("imported");
+        if (facts.Contacts.Any(contact => contact.Origin == GuestContactOrigin.WelcomePage || contact.ConsentSource == GuestConsentSource.WelcomePage))
+            origins.Add("welcomeLead");
+        return [.. origins];
+    }
+
+    public static string ContactStateOf(IEnumerable<GuestContact> emailContacts)
+    {
+        var states = emailContacts.Select(contact => contact.IsSuppressed ? "optedOut"
+            : contact.Origin == GuestContactOrigin.OtaForward ? "otaOnly"
+            : Casazen.Core.Services.CrmContactRules.CanReceiveMarketing(contact) ? "reachable"
+            : Casazen.Core.Services.CrmContactRules.NeedsConfirmation(contact) ? "awaitingConfirmation"
+            : "noConsent").ToHashSet();
+        return ContactStates.FirstOrDefault(states.Contains) ?? "noEmail";
+    }
+
     // For the AI that writes to the group: who its rules select, in words, without the ids of the properties.
     public static string Describe(Condition condition) =>
         string.Join("; and ", (condition.Groups ?? []).Where(group => group?.Rules is { Count: > 0 })
@@ -130,6 +246,13 @@ public static class MarketingSegmentRules
             "lastStayAt" => "last stay",
             "stage" => "loyalty stage",
             "tag" => "interests and tags",
+            "tripType" => "travels as",
+            "bookingChannel" => "booked on",
+            "staySeason" => "stayed in the season",
+            "spendBand" => "spending band among the host's guests",
+            "profileOrigin" => "came from",
+            "contactState" => "e-mail contact state",
+            "upcomingStay" => "has a stay to come",
             _ => rule.FieldId,
         };
         var values = string.Join(", ", args);
@@ -142,6 +265,7 @@ public static class MarketingSegmentRules
             "greaterThan" => "more than " + values,
             "lessThan" => "less than " + values,
             "before" or "after" => $"{rule.Operator} {values}",
+            "is" => values,
             _ => values,
         };
         return $"{subject}: {value}";
@@ -155,13 +279,54 @@ public static class MarketingSegmentRules
     }
 }
 
-public sealed record MarketingSegmentFacts(GuestCrmProfile Profile, DateTime Today, string Stage);
+public sealed record MarketingSegmentFacts(GuestCrmProfile Profile, DateTime Today, string Stage)
+{
+    // The bookings of the person that are not cancelled, all the org's.
+    public IReadOnlyList<MarketingBookingFact> Bookings { get; init; } = [];
+
+    // The contacts of the person on every channel, but those given by an erased guest.
+    public IReadOnlyList<GuestContact> Contacts { get; init; } = [];
+
+    public IEnumerable<GuestContact> EmailContacts => Contacts.Where(contact => contact.Channel == GuestContactChannel.Email);
+
+    public string? SpendBand { get; init; }
+}
+
+/// <summary>
+/// The spending bands of the guests of an org as limits on the spend: the definition is the one of the guest categories
+/// (<see cref="BandOf"/>: lower when fewer than a third of the guests who spent anything spent less, middle when fewer than two thirds did), and the
+/// limits are the spends at those ranks, so that the database compares a number instead of counting the other guests for every guest.
+/// </summary>
+public sealed record MarketingSpendBandLimits(decimal LowerMax, decimal MiddleMax)
+{
+    public const int MinPeers = 3;
+
+    public static string? BandOf(decimal spend, IReadOnlyCollection<decimal> peers)
+    {
+        ArgumentNullException.ThrowIfNull(peers);
+        if (spend <= 0 || peers.Count < MinPeers) return null;
+        var lower = peers.Count(peer => peer < spend);
+        return lower * 3 < peers.Count ? "lower" : lower * 3 < peers.Count * 2 ? "middle" : "upper";
+    }
+
+    // With the spends a_0 <= ... <= a_(n-1): fewer than n/3 spends are below s exactly when s <= a_k, k = ceil(n/3) - 1; the same for 2n/3.
+    public static MarketingSpendBandLimits? Of(IReadOnlyList<decimal> ascendingPeers)
+    {
+        ArgumentNullException.ThrowIfNull(ascendingPeers);
+        var count = ascendingPeers.Count;
+        if (count < MinPeers) return null;
+        return new MarketingSpendBandLimits(ascendingPeers[(count + 2) / 3 - 1], ascendingPeers[(2 * count + 2) / 3 - 1]);
+    }
+}
+
+public sealed record MarketingBookingFact(DateTime CheckIn, BookingSource Source, int Adults, int Children, int Guests, bool IsStay, bool IsUpcoming);
 
 public enum SegmentRuleKind
 {
     Set,
     Date,
     Number,
+    Flag,
 }
 
 public sealed record ParsedSegmentRule(string FieldId, string Operator, SegmentRuleKind Kind, string[] Values)
@@ -175,4 +340,6 @@ public sealed record ParsedSegmentRule(string FieldId, string Operator, SegmentR
     public DateTime To { get; init; }
 
     public int Days { get; init; }
+
+    public bool Flag { get; init; }
 }
