@@ -9144,6 +9144,7 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="marketing_social_unavailable" xml:space="preserve"><value>Social publishing is not configured.</value></data>
   <data name="marketing_social_provider_error" xml:space="preserve"><value>The publishing service did not answer. Try again shortly.</value></data>
   <data name="marketing_social_org_only" xml:space="preserve"><value>Only people who manage the whole organization can link social accounts.</value></data>
+  <data name="marketing_org_wide_only" xml:space="preserve"><value>Only people who manage the whole organization can create or edit content for all homes.</value></data>
   <data name="marketing_social_channel_required" xml:space="preserve"><value>Only social posts can be published on social networks.</value></data>
   <data name="marketing_social_platform_invalid" xml:space="preserve"><value>Choose Instagram, Facebook or LinkedIn.</value></data>
   <data name="marketing_social_not_linked" xml:space="preserve"><value>This network's account is not linked: link it before publishing.</value></data>

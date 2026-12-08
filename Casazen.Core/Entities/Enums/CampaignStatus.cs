@@ -1,5 +1,6 @@
 namespace Casazen.Core.Entities.Enums;
 
+// Stored as an int: new values are appended with their number, never renumbered.
 public enum CampaignStatus
 {
     Draft,
@@ -10,5 +11,9 @@ public enum CampaignStatus
 
     Scheduled,
 
-    Sent
+    Sent,
+
+    Sending = 5,
+
+    Failed = 6,
 }

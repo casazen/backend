@@ -9144,6 +9144,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="marketing_social_unavailable" xml:space="preserve"><value>La pubblicazione sui social non è configurata.</value></data>
   <data name="marketing_social_provider_error" xml:space="preserve"><value>Il servizio di pubblicazione non ha risposto. Riprova tra poco.</value></data>
   <data name="marketing_social_org_only" xml:space="preserve"><value>Solo chi gestisce tutta l’organizzazione può collegare gli account social.</value></data>
+  <data name="marketing_org_wide_only" xml:space="preserve"><value>Solo chi gestisce tutta l’organizzazione può creare o modificare contenuti per tutte le case.</value></data>
   <data name="marketing_social_channel_required" xml:space="preserve"><value>Solo i post social si pubblicano sui social.</value></data>
   <data name="marketing_social_platform_invalid" xml:space="preserve"><value>Scegli Instagram, Facebook o LinkedIn.</value></data>
   <data name="marketing_social_not_linked" xml:space="preserve"><value>L’account di questo social non è collegato: collegalo prima di pubblicare.</value></data>

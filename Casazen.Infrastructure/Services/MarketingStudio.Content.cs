@@ -270,7 +270,8 @@ public sealed partial class MarketingStudio
 
     private async Task<(string Name, Property Property)> PropertyOfAsync(MarketingAsset asset, CancellationToken ct)
     {
-        var property = await db.Properties.SingleAsync(p => p.Id == asset.PropertyId && p.OrgId == asset.OrgId, ct);
+        if (asset.PropertyId is not { } propertyId) throw Invalid("property_not_found");
+        var property = await db.Properties.SingleAsync(p => p.Id == propertyId && p.OrgId == asset.OrgId, ct);
         return (property.Name, property);
     }
 

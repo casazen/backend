@@ -49,7 +49,9 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
     public IQueryable<MarketingAsset> Assets(HostScope scope)
     {
         var properties = db.Properties.Where(p => p.OrgId == scope.OrgId).InScope(scope);
-        return db.MarketingAssets.Where(a => a.OrgId == scope.OrgId && a.DismissedAt == null && properties.Any(p => p.Id == a.PropertyId));
+        var orgWide = scope.IsOrgWide;
+        return db.MarketingAssets.Where(a => a.OrgId == scope.OrgId && a.DismissedAt == null &&
+            (a.PropertyId == null ? orgWide : properties.Any(p => p.Id == a.PropertyId)));
     }
 
     public async Task<StudioSettings> SettingsAsync(HostScope scope, CancellationToken ct)
@@ -407,7 +409,8 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
                 var creative = CreativeOf(asset);
                 // The clients trim the text they send back: only a real change of words drops the visual layout.
                 if (edit?.Body is { } edited && edited.Trim() != creative.Body.Trim()) creative = creative with { Body = edited, Html = null };
-                var property = await db.Properties.SingleAsync(p => p.Id == asset.PropertyId && p.OrgId == asset.OrgId, ct);
+                if (asset.PropertyId is not { } propertyId) throw Invalid("property_not_found");
+                var property = await db.Properties.SingleAsync(p => p.Id == propertyId && p.OrgId == asset.OrgId, ct);
                 html = EmailBodyOf(asset, creative, property.Name, culture);
                 asset.ContentJson = JsonSerializer.Serialize(creative, Json);
             }

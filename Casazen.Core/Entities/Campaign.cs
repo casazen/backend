@@ -39,5 +39,21 @@ public class Campaign : ITenantOwned
 
     public int UnsubscribeCount { get; set; } = 0;
 
+    // Bumped by every schedule, reschedule, unschedule and return to draft: a send job carrying an older value does nothing.
+    public int ScheduleVersion { get; set; }
+
+    public DateTime? SubmittedAt { get; set; }
+
+    public DateTime? ApprovedAt { get; set; }
+
+    [MaxLength(128)]
+    public string? ApprovedBy { get; set; }
+
+    [Column(TypeName = "jsonb")]
+    public string? AudienceSnapshotJson { get; set; }
+
+    [MaxLength(100)]
+    public string? LastError { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

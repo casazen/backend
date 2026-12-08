@@ -29,7 +29,8 @@ public class MarketingAsset : ITenantOwned
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid OrgId { get; set; }
-    public Guid PropertyId { get; set; }
+    // No property: a content about all the homes of the org, which only who reaches the whole org sees and edits.
+    public Guid? PropertyId { get; set; }
     // A social post or an ad is public: it has a group only when the host picked one to shape the message.
     public Guid? SegmentId { get; set; }
     public string? Occurrence { get; set; }
@@ -52,6 +53,7 @@ public class MarketingAsset : ITenantOwned
     public string? ContentJson { get; set; }
     public int Revision { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    [MaxLength(80)] public string? TemplateKey { get; set; }
 }
 
 [Index(nameof(AssetId), nameof(Number), IsUnique = true)]

@@ -197,6 +197,53 @@ public static class FeatureFlags
     public const string MarketingImportConfirmation = "MarketingImportConfirmation";
 
     /// <summary>
+    /// The viewer of a campaign, <b>off by default</b>: one page per campaign with the e-mail drawn by the server as the guest receives it, the
+    /// timeline, the audience counted at the send and the actions its status allows (edit, withdraw, reschedule, send now, duplicate, test send). It
+    /// needs <c>CrmMarketing</c> and <c>MarketingContentStudio</c>, because a campaign is edited in the studio. Off, the campaigns keep the card of
+    /// the list and its endpoints answer 404. The frontend reads the key <c>marketingCampaignViewer</c>.
+    /// </summary>
+    public const string MarketingCampaignViewer = "MarketingCampaignViewer";
+
+    /// <summary>
+    /// Why a group reaches who it reaches, <b>off by default</b>: the reasons each guest is or is not reachable (no consent, waiting for the
+    /// confirmation, a channel forward address, a test address, unsubscribed), the members of a group and the system groups kept up to date from
+    /// the stays. It needs <c>CrmMarketing</c> and changes no legal rule of the contacts. Off, the groups page is the one of today and the endpoints
+    /// answer 404. The frontend reads the key <c>marketingAudienceInsights</c>.
+    /// </summary>
+    public const string MarketingAudienceInsights = "MarketingAudienceInsights";
+
+    /// <summary>
+    /// The contents for all the homes of the org («Tutte le case»), <b>off by default</b>: an e-mail, a newsletter or a post with no property,
+    /// about the whole portfolio and linking the org's site, and the search of the events by comune. Only who reaches the whole org may create one,
+    /// because the send reaches every guest of the org. It needs <c>CrmMarketing</c>, and <c>MarketingContentStudio</c> for the studio. Off, a
+    /// content without a property is refused as before (<c>property_not_found</c>). The frontend reads the key <c>marketingAllHomes</c>.
+    /// </summary>
+    public const string MarketingAllHomes = "MarketingAllHomes";
+
+    /// <summary>
+    /// The org's own images for the studio, <b>off by default</b>: uploaded photos, promotional graphics drawn in the browser and photos of the place
+    /// taken from Wikimedia Commons under a free licence with their credit, kept in the public storage and accepted by the studio besides the photos
+    /// of the properties. It needs <c>CrmMarketing</c> and <c>MarketingContentStudio</c>. Off, the studio uses the photos of the properties only and
+    /// the endpoints answer 404. The frontend reads the key <c>marketingMediaLibrary</c>.
+    /// </summary>
+    public const string MarketingMediaLibrary = "MarketingMediaLibrary";
+
+    /// <summary>
+    /// The e-mail templates by theme, <b>off by default</b>: preset templates in Italian and English and the org's own ones, written by hand or by
+    /// the AI, from which an e-mail starts in the studio. It needs <c>CrmMarketing</c> and <c>MarketingContentStudio</c>. Off, an e-mail starts from a
+    /// blank text as before and the endpoints answer 404. The frontend reads the key <c>marketingEmailTemplates</c>.
+    /// </summary>
+    public const string MarketingEmailTemplates = "MarketingEmailTemplates";
+
+    /// <summary>
+    /// The social area of the marketing module, <b>off by default</b>: the page with the connected accounts, the posts and their calendar, and the
+    /// step-by-step creation of a post or an ad. It needs <c>CrmMarketing</c> and <c>MarketingContentStudio</c>; the publication itself stays behind
+    /// <c>MarketingSocialPublishing</c>. Off, posts and ads are created in the window of the campaigns page as before and the new endpoints answer
+    /// 404. The frontend reads the key <c>marketingSocialHub</c>.
+    /// </summary>
+    public const string MarketingSocialHub = "MarketingSocialHub";
+
+    /// <summary>
     /// E10/F01/US01/T02 (NF-104..NF-107): the activation of CasaZen with Octorate, <b>off by default</b> until the plan, the flows and the
     /// panel steps are ready to be shown. Off, every endpoint of epic E10 answers 404 before authentication
     /// (<c>api/onboarding/flows/*</c> and the ones the later tasks of E10 add) <b>except</b> <c>GET api/onboarding/status</c>, which stays
@@ -545,6 +592,12 @@ public static class FeatureFlags
         MarketingContentStudio,
         MarketingSocialPublishing,
         MarketingImportConfirmation,
+        MarketingCampaignViewer,
+        MarketingAudienceInsights,
+        MarketingAllHomes,
+        MarketingMediaLibrary,
+        MarketingEmailTemplates,
+        MarketingSocialHub,
         CheckInIdentitySelfHosted,
         CheckInIdentityAutoApproval,
         CheckInIdentityReviewEvidence,
