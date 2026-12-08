@@ -195,7 +195,8 @@ public sealed class MarketingVisitController(AppDbContext db, MarketingVisitCoun
     {
         var query = db.MarketingAssets.IgnoreQueryFilters().Where(a => a.Id == id && a.Destination != null &&
             (a.ApprovedAt != null || db.Campaigns.IgnoreQueryFilters().Any(c => c.Id == a.CampaignId && c.OrgId == a.OrgId &&
-                (c.Status == CampaignStatus.Scheduled || c.Status == CampaignStatus.Sent || c.Status == CampaignStatus.Approved))));
+                (c.Status == CampaignStatus.Scheduled || c.Status == CampaignStatus.Sending || c.Status == CampaignStatus.Sent ||
+                 c.Status == CampaignStatus.Failed || c.Status == CampaignStatus.Approved))));
         var asset = await query.AsNoTracking().SingleOrDefaultAsync(ct);
         if (asset == null || !MarketingStudio.IsPublicUrl(asset.Destination)) return NotFound();
         // A preview, a scanner or a repeat from the same client still gets the link: only the counter skips it.

@@ -409,9 +409,23 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
                 var creative = CreativeOf(asset);
                 // The clients trim the text they send back: only a real change of words drops the visual layout.
                 if (edit?.Body is { } edited && edited.Trim() != creative.Body.Trim()) creative = creative with { Body = edited, Html = null };
-                if (asset.PropertyId is not { } propertyId) throw Invalid("property_not_found");
-                var property = await db.Properties.SingleAsync(p => p.Id == propertyId && p.OrgId == asset.OrgId, ct);
-                html = EmailBodyOf(asset, creative, property.Name, culture);
+                if (CampaignViewerEnabled)
+                {
+                    html = await EmailBodyAsync(asset, creative, string.Empty, culture, ct);
+                }
+                else
+                {
+                    if (asset.PropertyId is not { } propertyId) throw Invalid("property_not_found");
+                    var property = await db.Properties.SingleAsync(p => p.Id == propertyId && p.OrgId == asset.OrgId, ct);
+                    html = EmailBodyOf(asset, creative, property.Name, culture);
+                }
+                asset.ContentJson = JsonSerializer.Serialize(creative, Json);
+            }
+            else if (CampaignViewerEnabled)
+            {
+                // An older content without a layout becomes a studio content at its next save, so its e-mail is drawn like the new ones.
+                var creative = new MarketingCreative(Body: body);
+                html = await EmailBodyAsync(asset, creative, string.Empty, culture, ct);
                 asset.ContentJson = JsonSerializer.Serialize(creative, Json);
             }
             else

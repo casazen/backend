@@ -32,7 +32,8 @@ public class CampaignDeliveryConcurrencyPostgresTests
             SegmentId = segment.Id,
             Subject = $"Issue {i}",
             Body = "<p>Issue</p>",
-            Status = CampaignStatus.Approved
+            Status = CampaignStatus.Scheduled,
+            ScheduledAt = DateTime.UtcNow.AddMinutes(-1),
         }).ToArray();
         await using (var db = database.CreateContext())
         {

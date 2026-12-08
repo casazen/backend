@@ -128,7 +128,8 @@ public class ApprovalQueueRegistrationTests
 
         public Task ScheduleAsync(Guid campaignId, DateTime scheduledAt, Guid orgId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<Campaign> MarkApprovedAsync(Guid campaignId, Guid orgId, string? subject, string? body, CancellationToken cancellationToken = default) =>
+        public Task<Campaign> MarkApprovedAsync(Guid campaignId, Guid orgId, string? subject, string? body, CancellationToken cancellationToken = default,
+            string? approvedBy = null) =>
             throw new NotSupportedException();
 
         public Task ReturnToDraftAsync(Guid campaignId, Guid orgId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -137,6 +138,10 @@ public class ApprovalQueueRegistrationTests
             throw new NotSupportedException();
 
         public Task SendCampaignAsync(Guid campaignId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task SendCampaignAsync(Guid campaignId, int? scheduleVersion, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task FailSendAsync(Guid campaignId, int? scheduleVersion, string code, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<AudienceReach> PreviewReachAsync(Guid segmentId, HostScope scope, Guid? propertyId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

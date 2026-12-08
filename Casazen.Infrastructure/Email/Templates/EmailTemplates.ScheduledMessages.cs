@@ -43,4 +43,7 @@ public static partial class EmailTemplates
             : string.Format(culture, EmailTexts.Get("Push_ScheduledMessageIssueProperty_Body", culture), propertyName);
         return new PushText(EmailTexts.Get("Push_ScheduledMessageIssue_Title", culture), body);
     }
+
+    public static PushText CampaignFailedPush(CultureInfo culture, string subject) =>
+        new(EmailTexts.Get("Push_CampaignFailed_Title", culture), string.Format(culture, EmailTexts.Get("Push_CampaignFailed_Body", culture), subject));
 }

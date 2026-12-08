@@ -98,6 +98,8 @@ public static class RateLimitingServiceCollectionExtensions
 
         new(RateLimitPolicies.PublicMarketingConsent, 60, TimeSpan.FromMinutes(10)),
 
+        new(RateLimitPolicies.CampaignTestSend, 5, TimeSpan.FromHours(1), PartitionByUser: true),
+
         new(RateLimitPolicies.PublicMarketingVisit, 120, OneMinute),
 
         new(RateLimitPolicies.AssistantSimulate, 20, TimeSpan.FromHours(1), PartitionByUser: true),
