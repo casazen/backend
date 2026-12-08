@@ -31,7 +31,7 @@ public sealed class AddonUsageController(
     public const string TopUpUnavailableCode = "ai_credit_topup_unavailable";
 
     [HttpGet("addon-usage")]
-    [Authorize]
+    [Authorize(Policy = CasazenPolicies.OrgBillingAdmin)]
     public async Task<ActionResult<AddonUsageDto>> Get(CancellationToken ct)
     {
         var org = await OrgAsync(ct);
