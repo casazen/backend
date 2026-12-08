@@ -215,5 +215,8 @@ public class SegmentConditionPreviewTests
         profile.TotalStays = stays;
         profile.Country = country;
         profile.PropertyIdsJson = JsonSerializer.Serialize(properties);
+        var contact = db.GuestContacts.Local.Single(c => c.GuestCrmProfileId == profile.Id);
+        db.GuestContactSources.AddRange(properties.Select(property =>
+            new GuestContactSource { OrgId = orgId, GuestContactId = contact.Id, PropertyId = property }));
     }
 }

@@ -17,7 +17,7 @@ namespace Casazen.Web.Controllers;
 [Authorize(Policy = CasazenPolicies.BookingRead)]
 [Route("api/messages/whatsapp")]
 public sealed class WhatsAppConversationsController(IOrgContextResolver orgs, IHostScopeResolver scopes,
-    WhatsAppNumberDirectory numbers, WhatsAppChatService chat) : ControllerBase
+    WhatsAppNumberDirectory numbers, WhatsAppChatService chat, WhatsAppMediaService media) : ControllerBase
 {
     public sealed record Sender(string Id, string DisplayNumber, string OpeningText);
     public sealed record StartRequest(string NumberId, string Recipient);
@@ -52,6 +52,21 @@ public sealed class WhatsAppConversationsController(IOrgContextResolver orgs, IH
         if (scope is null) return Forbid();
         var messages = await chat.EarlierAsync(scope, threadId, before, ct);
         return Ok(messages.Select(MessageHubMessageDto.From));
+    }
+
+    // Pictures, videos and sounds are shown in the chat; any other file is only downloaded. Nothing is cached and nothing is sniffed.
+    [HttpGet("conversations/{threadId:guid}/messages/{messageId:guid}/media")]
+    public async Task<IActionResult> Media(Guid threadId, Guid messageId, CancellationToken ct)
+    {
+        var scope = await ScopeAsync(ct);
+        if (scope is null) return Forbid();
+        var file = await media.OpenAsync(scope, threadId, messageId, ct);
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
+        return file.Inline
+            ? File(file.Content, file.ContentType)
+            : File(file.Content, file.ContentType, file.FileName);
     }
 
     private async Task<HostScope?> ScopeAsync(CancellationToken ct) =>

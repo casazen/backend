@@ -42,6 +42,8 @@ public sealed class MessageHubThreadDto
     public int UnreadCount { get; init; }
     public bool NeedsReply { get; init; }
     public decimal? Rating { get; init; }
+    public string? SupplierName { get; init; }
+    public string? PreviewAttachment { get; init; }
 
     public static MessageHubThreadDto From(MessageHubThreadSummary thread) => new()
     {
@@ -65,6 +67,8 @@ public sealed class MessageHubThreadDto
         UnreadCount = thread.UnreadCount,
         NeedsReply = thread.NeedsReply,
         Rating = thread.Rating,
+        SupplierName = thread.SupplierName,
+        PreviewAttachment = thread.PreviewAttachment,
     };
 }
 
@@ -95,6 +99,12 @@ public sealed class MessageReadDto
 public sealed class MessageAttachmentDto
 {
     public string ContentType { get; init; } = string.Empty;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FileName { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Kind { get; init; }
 }
 
 /// <summary>
@@ -128,7 +138,9 @@ public sealed class MessageHubMessageDto
         SentAt = message.SentAt,
         ReadAt = message.ReadAt,
         DeliveryState = message.DeliveryState,
-        Attachment = message.AttachmentContentType is { } type ? new MessageAttachmentDto { ContentType = type } : null,
+        Attachment = message.AttachmentContentType is { } type
+            ? new MessageAttachmentDto { ContentType = type, FileName = message.AttachmentFileName, Kind = message.AttachmentKind }
+            : null,
     };
 }
 
