@@ -366,9 +366,7 @@ public sealed partial class OctorateApiClient(
         {
             ct.ThrowIfCancellationRequested();
 
-            var path = string.Create(
-                CultureInfo.InvariantCulture,
-                $"/rest/v1/calendar/{Uri.EscapeDataString(accommodation)}?dateFrom={from:yyyy-MM-dd}&dateTo={to:yyyy-MM-dd}&products={Uri.EscapeDataString(string.Join(',', chunk))}");
+            var path = CalendarReadPath(accommodation, chunk, from, to);
             using var document = await GetJsonAsync(path, "calendar", ct);
 
             var read = OctorateCalendarReader.Read(document.RootElement, chunk);
@@ -383,6 +381,15 @@ public sealed partial class OctorateApiClient(
         }
 
         return [.. days];
+    }
+
+    // The OpenAPI names the rooms with the repeated product[] and pages them by size, five by default and twenty at most: one page holds the chunk.
+    internal static string CalendarReadPath(string accommodation, IReadOnlyCollection<string> products, DateOnly from, DateOnly to)
+    {
+        var rooms = string.Concat(products.Select(p => $"&product%5B%5D={Uri.EscapeDataString(p)}"));
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"/rest/v1/calendar/{Uri.EscapeDataString(accommodation)}?dateFrom={from:yyyy-MM-dd}&dateTo={to:yyyy-MM-dd}{rooms}&size={products.Count}");
     }
 
     public async Task CancelReservationAsync(string accommodationId, string reservationId, CancellationToken ct)
