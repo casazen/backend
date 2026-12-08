@@ -30,6 +30,59 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
         }, cancellationToken: ct);
     }
 
+    public const string AiCreditTopUpMetadataKey = "aiCreditTopUp";
+    public const string AiCreditTopUpTokensMetadataKey = "aiCreditTokens";
+
+    public async Task SetSubscriptionItemQuantityAsync(string subscriptionId, string priceId, long quantity, CancellationToken ct)
+    {
+        var items = new Stripe.SubscriptionItemService(CreateClient());
+        var list = await items.ListAsync(new Stripe.SubscriptionItemListOptions { Subscription = subscriptionId, Limit = 100 }, cancellationToken: ct);
+        var item = list.Data.FirstOrDefault(i => i.Price?.Id == priceId);
+        if (quantity <= 0)
+        {
+            if (item is not null)
+                await items.DeleteAsync(item.Id, new Stripe.SubscriptionItemDeleteOptions { ProrationBehavior = "create_prorations" }, cancellationToken: ct);
+            return;
+        }
+        if (item is null)
+        {
+            await items.CreateAsync(new Stripe.SubscriptionItemCreateOptions
+            {
+                Subscription = subscriptionId,
+                Price = priceId,
+                Quantity = quantity,
+                ProrationBehavior = "create_prorations",
+            }, cancellationToken: ct);
+            return;
+        }
+        if (item.Quantity == quantity) return;
+        await items.UpdateAsync(item.Id, new Stripe.SubscriptionItemUpdateOptions { Quantity = quantity, ProrationBehavior = "create_prorations" }, cancellationToken: ct);
+    }
+
+    public async Task<string> CreateAiCreditTopUpCheckoutAsync(Org org, string priceId, long tokens, string successUrl, string cancelUrl, CancellationToken ct)
+    {
+        var metadata = new Dictionary<string, string>
+        {
+            ["orgId"] = org.Id.ToString(),
+            [AiCreditTopUpMetadataKey] = org.Id.ToString(),
+            [AiCreditTopUpTokensMetadataKey] = tokens.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        var session = await new SessionService(CreateClient()).CreateAsync(new SessionCreateOptions
+        {
+            Customer = org.StripeCustomerId,
+            Mode = "payment",
+            LineItems = [new SessionLineItemOptions { Price = priceId, Quantity = 1 }],
+            SuccessUrl = successUrl,
+            CancelUrl = cancelUrl,
+            Metadata = metadata,
+            PaymentIntentData = new SessionPaymentIntentDataOptions { Metadata = metadata },
+            AutomaticTax = new SessionAutomaticTaxOptions { Enabled = true },
+            InvoiceCreation = new SessionInvoiceCreationOptions { Enabled = true },
+            CustomerUpdate = string.IsNullOrWhiteSpace(org.StripeCustomerId) ? null : new SessionCustomerUpdateOptions { Address = "auto", Name = "auto" },
+        }, cancellationToken: ct);
+        return session.Url ?? throw new InvalidOperationException("Stripe checkout session URL missing");
+    }
+
     public async Task<string> EnsureCustomerAsync(Org org, CancellationToken cancellationToken = default)
     {
 
@@ -81,7 +134,8 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
         }
         if (selection is not null) metadata["commercialConfiguration"] = selection.Fingerprint;
         var options = BuildCommercialCheckoutOptions(org.StripeCustomerId, priceId, successUrl, cancelUrl, metadata, selection,
-            code => metered ? AgencyUsagePricing.PriceId(configuration, code) : CommercialPricing.Price(configuration, code, planTier));
+            code => metered ? AgencyUsagePricing.PriceId(configuration, code) : CommercialPricing.Price(configuration, code, planTier),
+            code => metered ? null : CommercialPricing.PerPropertyPrice(configuration, code, planTier), org.CommercialCatalog);
         var service = new SessionService(CreateClient());
         var session = await service.CreateAsync(
             options,
@@ -95,9 +149,9 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
 
     public static SessionCreateOptions BuildCommercialCheckoutOptions(string? customerId, string priceId,
         string successUrl, string cancelUrl, Dictionary<string, string> metadata, CommercialSignup? selection,
-        Func<string, string?> addonPrice)
+        Func<string, string?> addonPrice, Func<string, string?>? perPropertyPrice = null, int catalog = CommercialCatalogs.Current)
     {
-        if (selection?.Validate() is not null) throw new ArgumentException("Invalid commercial selection", nameof(selection));
+        if (selection?.Validate(catalog) is not null) throw new ArgumentException("Invalid commercial selection", nameof(selection));
         var options = BuildCheckoutSessionOptions(customerId, priceId, successUrl, cancelUrl, metadata);
         var agency = selection?.Profile == "agency";
         if (agency)
@@ -112,10 +166,13 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
         PlanCatalog.TryParseTier(selection?.PlanTier, out var selectedTier);
         foreach (var code in selection?.Addons ?? [])
         {
-            if ((agency && AgencyUsagePricing.Included.Contains(code)) || CommercialPricing.IsIncluded(selectedTier, code)) continue;
+            if ((agency && AgencyUsagePricing.Included.Contains(code)) || CommercialPricing.IsIncluded(selectedTier, code, catalog)) continue;
             var price = addonPrice(code)
                 ?? throw new DomainRuleException("commercial_addon_unavailable", BillingPrices.PlanUnavailableMessageKey);
             options.LineItems.Add(new SessionLineItemOptions { Price = price, Quantity = agency ? null : 1 });
+            // The per-property part starts at one property; the daily usage job keeps it at the number of properties of the org.
+            if (!agency && perPropertyPrice?.Invoke(code) is { } perProperty)
+                options.LineItems.Add(new SessionLineItemOptions { Price = perProperty, Quantity = 1 });
         }
         return options;
     }

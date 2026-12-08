@@ -19,7 +19,9 @@ public static class AiProviderRegistration
         services.Configure<AiOptions>(section);
         services.Configure<AiCacheOptions>(section.GetSection("Cache"));
         services.AddSingleton<IAiResponseCache, AiResponseCache>();
-        services.AddScoped<IAiBudgetGuard, PlatformAiBudgetGuard>();
+        services.AddScoped<PlatformAiBudgetGuard>();
+        services.AddScoped<IOrgAiCredit, OrgAiCreditService>();
+        services.AddScoped<IAiBudgetGuard, OrgAiCreditBudgetGuard>();
         services.AddSingleton<IAiRuntimeSettings, AiRuntimeSettings>();
         services.AddScoped<DeepSeekAiProvider>();
         services.AddScoped<StubAiProvider>();

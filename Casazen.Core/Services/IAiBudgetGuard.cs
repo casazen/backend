@@ -21,7 +21,12 @@ public interface IAiBudgetGuard
     Task SettleAsync(AiBudgetReservation reservation, long usedTokens, CancellationToken cancellationToken = default);
 }
 
-public sealed record AiBudgetReservation(Guid BudgetId, long ReservedTokens);
+public sealed record AiBudgetReservation(Guid BudgetId, long ReservedTokens)
+{
+    public AiCreditReservation? Credit { get; init; }
+}
+
+public sealed record AiCreditReservation(Guid OrgId, DateOnly Period, long ReservedTokens);
 
 public static class AiTokenEstimator
 {

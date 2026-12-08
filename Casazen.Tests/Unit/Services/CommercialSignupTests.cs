@@ -77,4 +77,38 @@ public class CommercialSignupTests
         Assert.NotNull((selection with { Addons = ["operations", "operations"] }).Validate());
         Assert.NotNull((selection with { Addons = ["invented"] }).Validate());
     }
+    [Theory]
+    [InlineData("ai", true)]
+    [InlineData("messages-ai", false)]
+    [InlineData("ai-agents", false)]
+    public void NewOffer_SellsOneAiAddon(string code, bool valid) =>
+        Assert.Equal(valid, new CommercialSignup { PlanTier = "Pro", Addons = [code] }.Validate() is null);
+
+    [Fact]
+    public void LegacyOffer_StillValidatesTheTwoAiAddons() =>
+        Assert.Null(new CommercialSignup { PlanTier = "Pro", Addons = ["messages-ai", "ai-agents"] }.Validate(CommercialCatalogs.Legacy));
+
+    [Fact]
+    public void SdiAddon_RequiresFiscalDocuments()
+    {
+        Assert.NotNull(new CommercialSignup { PlanTier = "Pro", Addons = ["sdi"] }.Validate());
+        Assert.Null(new CommercialSignup { PlanTier = "Pro", Addons = ["fiscal", "sdi"] }.Validate());
+    }
+
+    [Theory]
+    [InlineData(new[] { "ai" }, "ai", CommercialCatalogs.Addons2026, true)]
+    [InlineData(new[] { "messages-ai" }, "ai", CommercialCatalogs.Legacy, true)]
+    [InlineData(new[] { "ai-agents" }, "ai", CommercialCatalogs.Legacy, true)]
+    [InlineData(new[] { "fiscal" }, "sdi", CommercialCatalogs.Legacy, true)]
+    [InlineData(new[] { "fiscal" }, "sdi", CommercialCatalogs.Addons2026, false)]
+    [InlineData(new[] { "fiscal", "sdi" }, "sdi", CommercialCatalogs.Addons2026, true)]
+    [InlineData(new[] { "crm" }, "ai", CommercialCatalogs.Addons2026, false)]
+    public void Grants_MapsLegacyAddonsToTheMergedModules(string[] paid, string module, int catalog, bool expected) =>
+        Assert.Equal(expected, CommercialAddon.Grants(paid, module, catalog));
+    [Fact]
+    public void EnabledModules_AddTheMergedNamesOfLegacyAddons()
+    {
+        Assert.Equal(new[] { "messages-ai", "fiscal", "ai", "sdi" }, CommercialAddon.EnabledModules(["messages-ai", "fiscal"], CommercialCatalogs.Legacy));
+        Assert.Equal(new[] { "fiscal" }, CommercialAddon.EnabledModules(["fiscal"], CommercialCatalogs.Addons2026));
+    }
 }

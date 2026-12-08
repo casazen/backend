@@ -1285,6 +1285,12 @@
   <data name="AiBudgetExhaustedDetail" xml:space="preserve">
     <value>The platform's monthly budget for AI features is used up. Try again next month or contact support.</value>
   </data>
+  <data name="AiCreditExhaustedDetail" xml:space="preserve">
+    <value>Your organization's AI credit for this month is used up. Buy a top-up under Subscription or wait for next month's renewal.</value>
+  </data>
+  <data name="AiCreditTopUpUnavailable" xml:space="preserve">
+    <value>The AI credit top-up is not available right now.</value>
+  </data>
   <data name="ServiceCategoryRequired" xml:space="preserve">
     <value>Choose the service category.</value>
   </data>
