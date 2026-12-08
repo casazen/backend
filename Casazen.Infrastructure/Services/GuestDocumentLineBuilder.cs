@@ -242,12 +242,25 @@ public sealed class GuestDocumentLineBuilder(
 
         var occupancy = await db.Bookings.AsNoTracking()
             .Where(b => b.OrgId == stay.OrgId && b.Id == stay.Id)
-            .Select(b => new { b.OctorateReservationId, b.NumberOfAdults, b.NumberOfChildren })
+            .Select(b => new
+            {
+                b.OctorateReservationId,
+                b.NumberOfAdults,
+                b.NumberOfChildren,
+                b.PropertyId,
+                b.Property.Country,
+                b.Property.PostalCode,
+                b.Property.City,
+            })
             .FirstOrDefaultAsync(ct);
-        var declaredAllAdults = occupancy is not null && SwissStayTouristTax.DeclaredAllAdults(
+        if (occupancy is null)
+            return 0m;
+
+        var declaredAllAdults = SwissStayTouristTax.DeclaredAllAdults(
             stay.Source, occupancy.OctorateReservationId, stay.NumberOfGuests, occupancy.NumberOfAdults, occupancy.NumberOfChildren);
+        var place = new SwissPlaceLookup(occupancy.PropertyId, occupancy.Country, stay.SwissMunicipalityCode, occupancy.PostalCode, occupancy.City);
         var quote = await SwissStayTouristTax.QuoteAsync(
-            db, swissTouristTax.Value, stay.OrgId, stay.Id, stay.SwissMunicipalityCode,
+            db, swissTouristTax.Value, stay.OrgId, stay.Id, place,
             stay.CheckIn, stay.CheckOut, stay.NumberOfGuests, declaredAllAdults, ct);
         return quote.Amount ?? 0m;
     }
