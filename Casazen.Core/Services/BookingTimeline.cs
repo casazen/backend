@@ -93,11 +93,12 @@ public sealed record BookingTimelineCheckIn(HostTodayCheckInState State, DateTim
 /// <param name="ReportedAt">The time it was sent or declared sent.</param>
 public sealed record BookingTimelineAlloggiati(AlloggiatiWebStatus? Stored, DateTime? ReportedAt);
 
+/// <param name="Alloggiati"><c>null</c>: the stay owes no Alloggiati communication at all, because its property is not in Italy.</param>
 public sealed record BookingTimelineFacts(
     IReadOnlyList<BookingTimelinePayment> Payments,
     IReadOnlyList<BookingTimelineRefund> Refunds,
     BookingTimelineCheckIn CheckIn,
-    BookingTimelineAlloggiati Alloggiati);
+    BookingTimelineAlloggiati? Alloggiati);
 
 /// <summary>
 /// The timeline of a booking (SR-05a, SR-D17): what happened, in order, and what is waiting right now, derived from the timestamps the
@@ -191,7 +192,8 @@ public static class BookingTimeline
                     booking.ArrivedAt ?? booking.CheckInDate);
             }
 
-            AddAlloggiati(booking, facts.Alloggiati, RomeCalendar.TodayAt(now), Add);
+            if (facts.Alloggiati is { } alloggiati)
+                AddAlloggiati(booking, alloggiati, RomeCalendar.TodayAt(now), Add);
 
             if (booking.Status == BookingStatus.CheckedOut)
             {
