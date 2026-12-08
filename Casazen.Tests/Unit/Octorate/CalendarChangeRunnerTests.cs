@@ -3,7 +3,6 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
-using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Jobs;
@@ -18,11 +17,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Octorate;
 
-/// <summary>
-/// E08/F05/US02/T02 (NF-36, D7): what follows a calendar change after it was recorded (<see cref="CalendarChangeRunner"/>): the processes that are due, run oldest first and one org
-/// at a time in a bounded batch; the chunks the channel manager accepted, confirmed only when its process says every date was processed (never when the endpoint is not there); and the
-/// retry the host asks for. EF InMemory, the push and the channel manager mocked.
-/// </summary>
 public class CalendarChangeRunnerTests
 {
     private static readonly Guid OrgA = Guid.Parse("3d5f7a91-2c4e-4b6d-8f1a-0c2e4a6b8d01");
@@ -85,259 +79,15 @@ public class CalendarChangeRunnerTests
     }
 
     [Fact]
-    public async Task Follow_ANewOrNotProcessedProcess_LeavesTheChunkAccepted_AndIsAskedAgainLater()
+    public async Task RunDue_AProcessTheChannelManagerAccepted_IsDone_AndIsNotRunAgain()
     {
         var h = new Runner();
-        var id = await h.SeedAsync(OrgA, CalendarChangeState.Sent, due: 0, CalendarChunkState.Accepted, startedMinutesAgo: 1);
-        h.Client
-            .Setup(c => c.GetCalendarProcessAsync("100", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new OctorateCalendarProcess("100", "NEW", [new OctorateCalendarProcessDate(null, "NOT_PROCESSED")]));
+        await h.SeedAsync(OrgA, CalendarChangeState.Sent, due: -10, CalendarChunkState.Accepted);
+        await h.SeedAsync(OrgA, CalendarChangeState.Confirmed, due: -10, CalendarChunkState.Confirmed);
+        await h.SeedAsync(OrgA, CalendarChangeState.PartiallySent, due: -10, CalendarChunkState.Accepted, CalendarChunkState.Failed);
 
-        await h.Service().RunDueAsync();
-
-        var (process, chunks) = await h.ReadAsync(id);
-        Assert.Equal(CalendarChunkState.Accepted, Assert.Single(chunks).State);
-        Assert.Equal(CalendarChangeState.Sent, process.State);
-        Assert.Null(process.FinishedAt);
-        Assert.Equal(Now.UtcDateTime + CalendarPushRules.ConfirmationEvery, process.NextAttemptAt);
-    }
-
-    [Fact]
-    public async Task Follow_EveryDateProcessed_ConfirmsTheChunk_AndTheProcessIsConfirmedAndFinished()
-    {
-        var h = new Runner();
-        var id = await h.SeedAsync(OrgA, CalendarChangeState.Sent, due: 0, CalendarChunkState.Accepted, startedMinutesAgo: 1);
-        h.Client
-            .Setup(c => c.GetCalendarProcessAsync("100", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new OctorateCalendarProcess("100", Runner.Success, [new OctorateCalendarProcessDate(null, Runner.Success), new OctorateCalendarProcessDate(null, Runner.Success)]));
-
-        await h.Service().RunDueAsync();
-
-        var (process, chunks) = await h.ReadAsync(id);
-        Assert.Equal(CalendarChunkState.Confirmed, Assert.Single(chunks).State);
-        Assert.Equal(CalendarChangeState.Confirmed, process.State);
-        Assert.Equal(Now.UtcDateTime, process.FinishedAt);
-        Assert.Equal(Now.UtcDateTime + CalendarPushRules.ConfirmedRecheckAfter, process.NextAttemptAt);
-        Assert.Null(process.ErrorCode);
-    }
-
-    [Theory]
-    [InlineData("PROCESSING", Runner.Success, Runner.Success)]
-    [InlineData(Runner.Success, "SOMETHING_UNKNOWN", Runner.Success)]
-    [InlineData(null, Runner.Success, Runner.Success)]
-    [InlineData(Runner.Success, null, Runner.Success)]
-    [InlineData(Runner.Success, Runner.Success, "")]
-    public async Task Follow_AnUnknownInterimOrAbsentStatus_NeverConfirmsTheChunk_AndNoSuccessStatusConfiguredConfirmsNothing_Test(string? process, string? date, string configured)
-    {
-        var h = new Runner(successStatuses: configured);
-        var id = await h.SeedAsync(OrgA, CalendarChangeState.Sent, due: 0, CalendarChunkState.Accepted, startedMinutesAgo: 1);
-        h.Client
-            .Setup(c => c.GetCalendarProcessAsync("100", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new OctorateCalendarProcess("100", process, [new OctorateCalendarProcessDate(null, date)]));
-
-        await h.Service().RunDueAsync();
-
-        var (after, chunks) = await h.ReadAsync(id);
-        Assert.Equal(CalendarChunkState.Accepted, Assert.Single(chunks).State);
-        Assert.Equal(CalendarChangeState.Sent, after.State);
-        Assert.Null(after.FinishedAt);
-    }
-
-    /// <summary>
-    /// A process that is wholly confirmed is asked once more ten minutes later: an error the endpoint shows after the confirmation fails the chunk and is not left out of sight
-    /// (and nothing is asked in between, nor again after the second look).
-    /// </summary>
-    [Fact]
-    public async Task Follow_AnErrorThatShowsUpAfterTheConfirmation_FailsTheChunk_AndIsNotLeftOutOfSight()
-    {
-        var h = new Runner();
-        var id = await h.SeedAsync(OrgA, CalendarChangeState.Sent, due: 0, CalendarChunkState.Accepted, startedMinutesAgo: 1);
-        h.Client
-            .SetupSequence(c => c.GetCalendarProcessAsync("100", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new OctorateCalendarProcess("100", Runner.Success, [new OctorateCalendarProcessDate(null, Runner.Success)]))
-            .ReturnsAsync(new OctorateCalendarProcess("100", Runner.Success, [new OctorateCalendarProcessDate(null, "ERROR")]));
-
-        await h.Service().RunDueAsync();
-
-        var (confirmed, confirmedChunks) = await h.ReadAsync(id);
-        Assert.Equal((CalendarChangeState.Confirmed, CalendarChunkState.Confirmed), (confirmed.State, Assert.Single(confirmedChunks).State));
-        Assert.Equal(Now.UtcDateTime + CalendarPushRules.ConfirmedRecheckAfter, confirmed.NextAttemptAt);
-
-        await h.Service().RunDueAsync();
-        h.Client.Verify(c => c.GetCalendarProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-
-        await h.Service(Now.AddMinutes(11)).RunDueAsync();
-
-        var (after, chunks) = await h.ReadAsync(id);
-        var chunk = Assert.Single(chunks);
-        Assert.Equal((CalendarChunkState.Failed, "octorate_channel_error"), (chunk.State, chunk.ErrorCode));
-        Assert.Equal((CalendarChangeState.Failed, "octorate_channel_error"), (after.State, after.ErrorCode));
-        Assert.Null(after.NextAttemptAt);
-    }
-
-    [Fact]
-    public async Task Follow_AnErrorOfTheProcess_FailsTheChunkWithTheCodeOfTheChannelError()
-    {
-        var h = new Runner();
-        var id = await h.SeedAsync(OrgA, CalendarChangeState.Sent, due: 0, CalendarChunkState.Accepted, startedMinutesAgo: 1);
-        h.Client
-            .Setup(c => c.GetCalendarProcessAsync("100", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new OctorateCalendarProcess("100", Runner.Success, [new OctorateCalendarProcessDate(null, Runner.Success), new OctorateCalendarProcessDate(null, "ERROR")]));
-
-        await h.Service().RunDueAsync();
-
-        var (process, chunks) = await h.ReadAsync(id);
-        var chunk = Assert.Single(chunks);
-        Assert.Equal((CalendarChunkState.Failed, "octorate_channel_error"), (chunk.State, chunk.ErrorCode));
-        Assert.Equal((CalendarChangeState.Failed, "octorate_channel_error"), (process.State, process.ErrorCode));
-        Assert.Null(process.NextAttemptAt);
-    }
-
-    [Fact]
-    public async Task Follow_AnEndpointThatIsNotThere_LeavesTheChunkAccepted_ClaimsNothing_AndIsNotAskedAgain()
-    {
-        var h = new Runner();
-        var id = await h.SeedAsync(OrgA, CalendarChangeState.Sent, due: 0, CalendarChunkState.Accepted, startedMinutesAgo: 1);
-        h.Client.Setup(c => c.GetCalendarProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new OctorateNotFoundException());
-
-        await h.Service().RunDueAsync();
-
-        var (process, chunks) = await h.ReadAsync(id);
-        Assert.Equal(CalendarChunkState.Accepted, Assert.Single(chunks).State);
-        Assert.Equal(CalendarChangeState.Sent, process.State);
-        Assert.Null(process.NextAttemptAt);
-        Assert.Null(process.FinishedAt);
-        h.Client.Verify(c => c.GetCalendarProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task Follow_AQuotaThatIsUsedUp_IsAskedAgainAfterFiveMinutes_NeverTakenForAnEndpointThatIsNotThere()
-    {
-        var h = new Runner();
-        var id = await h.SeedAsync(OrgA, CalendarChangeState.Sent, due: 0, CalendarChunkState.Accepted, startedMinutesAgo: 1);
-        h.Client
-            .Setup(c => c.GetCalendarProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new OctorateRateLimitException(403, quotaExhausted: true));
-
-        await h.Service().RunDueAsync();
-
-        var (process, chunks) = await h.ReadAsync(id);
-        Assert.Equal(CalendarChunkState.Accepted, Assert.Single(chunks).State);
-        Assert.Equal(CalendarChangeState.Sent, process.State);
-        Assert.Equal(Now.UtcDateTime + CalendarPushRules.QuotaRetryAfter, process.NextAttemptAt);
-        h.Client.Verify(c => c.GetCalendarProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task Follow_ReadsAtMostTheBudgetOfAPassForAnOrg_TheQuotaIsReadOnce_AndWhatIsLeftWaitsAccepted_Test()
-    {
-        var h = new Runner();
-        var first = await h.SeedAsync(OrgA, CalendarChangeState.Sent, due: -10, Enumerable.Repeat(CalendarChunkState.Accepted, 20).ToArray());
-        var second = await h.SeedAsync(OrgA, CalendarChangeState.Sent, due: -5, Enumerable.Repeat(CalendarChunkState.Accepted, 20).ToArray());
-
-        await h.Service().RunDueAsync();
-
-        h.Client.Verify(c => c.GetCalendarProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Exactly(CalendarChangeRunner.MaxReadsPerPass));
-        h.Client.Verify(c => c.GetConfigurationAsync(It.IsAny<CancellationToken>()), Times.Once);
-        var (firstProcess, firstChunks) = await h.ReadAsync(first);
-        var (secondProcess, secondChunks) = await h.ReadAsync(second);
-        Assert.All(firstChunks.Concat(secondChunks), c => Assert.Equal(CalendarChunkState.Accepted, c.State));
-        Assert.Equal(Now.UtcDateTime + CalendarPushRules.ConfirmationEvery, firstProcess.NextAttemptAt);
-        Assert.Equal(Now.UtcDateTime + CalendarPushRules.QuotaRetryAfter, secondProcess.NextAttemptAt);
-    }
-
-    [Theory]
-    [InlineData(140, 4)]
-    [InlineData(150, 0)]
-    [InlineData(-1, 0)]
-    public async Task Follow_StopsAtTheQuotaLessTheReserveOfThePush_Test(int used, int reads)
-    {
-        var h = new Runner();
-        if (used >= 0)
-            h.Client.Setup(c => c.GetConfigurationAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new OctorateConfiguration("SANDBOX", 164, used, null));
-        else
-            h.Client.Setup(c => c.GetConfigurationAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new OctorateServerException(503));
-
-        var id = await h.SeedAsync(OrgA, CalendarChangeState.Sent, due: 0, Enumerable.Repeat(CalendarChunkState.Accepted, 10).ToArray());
-
-        await h.Service().RunDueAsync();
-
-        h.Client.Verify(c => c.GetCalendarProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Exactly(reads));
-        var (process, chunks) = await h.ReadAsync(id);
-        Assert.All(chunks, c => Assert.Equal(CalendarChunkState.Accepted, c.State));
-        Assert.Equal(Now.UtcDateTime + CalendarPushRules.QuotaRetryAfter, process.NextAttemptAt);
-    }
-
-    [Fact]
-    public async Task Follow_ARefusalToAnswerNow_IsAskedAgainLater_ButOnlyWhileTheWindowOfTheConfirmationIsOpen()
-    {
-        var h = new Runner();
-        var open = await h.SeedAsync(OrgA, CalendarChangeState.Sent, due: 0, CalendarChunkState.Accepted, startedMinutesAgo: 5);
-        var over = await h.SeedAsync(OrgA, CalendarChangeState.Sent, due: 0, CalendarChunkState.Accepted, startedMinutesAgo: 31);
-        h.Client.Setup(c => c.GetCalendarProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new OctorateServerException(503));
-
-        await h.Service().RunDueAsync();
-
-        Assert.Equal(Now.UtcDateTime + CalendarPushRules.ConfirmationEvery, (await h.ReadAsync(open)).Process.NextAttemptAt);
-        Assert.Null((await h.ReadAsync(over)).Process.NextAttemptAt);
-        Assert.Equal(CalendarChunkState.Accepted, (await h.ReadAsync(over)).Chunks.Single().State);
-    }
-
-    /// <summary>
-    /// The window of the follow-up is the chunk's own: it starts at the last call of that chunk, not at the first call of the process. A chunk sent late (a quota that made a bulk
-    /// wait, a retry the host asked for hours after the first call) is followed even though the process started two hours ago; one whose own window is over is not asked
-    /// any more and stays accepted; and a process with nothing left to follow is not due again.
-    /// </summary>
-    [Fact]
-    public async Task Follow_TheWindowIsTheChunksOwn_ALateChunkOfAnOldProcessIsFollowed_AndAnOldChunkIsNot_Test()
-    {
-        var h = new Runner();
-        var late = await h.SeedAsync(
-            OrgA,
-            CalendarChangeState.Sent,
-            due: 0,
-            CalendarChunkState.Accepted,
-            startedMinutesAgo: 120,
-            more: [CalendarChunkState.Accepted],
-            lastCallMinutesAgo: [45, 1]);
-
-        await h.Service().RunDueAsync();
-
-        h.Client.Verify(c => c.GetCalendarProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-        var (process, chunks) = await h.ReadAsync(late);
-        Assert.All(chunks, c => Assert.Equal(CalendarChunkState.Accepted, c.State));
-        Assert.Equal(Now.UtcDateTime + CalendarPushRules.ConfirmationEvery, process.NextAttemptAt);
-
-        var old = await h.SeedAsync(OrgB, CalendarChangeState.Sent, due: 0, CalendarChunkState.Accepted, startedMinutesAgo: 120, lastCallMinutesAgo: [45]);
-
-        await h.Service().RunDueAsync();
-
-        var (oldProcess, oldChunks) = await h.ReadAsync(old);
-        Assert.Equal(CalendarChunkState.Accepted, Assert.Single(oldChunks).State);
-        Assert.Null(oldProcess.NextAttemptAt);
-        h.Client.Verify(c => c.GetCalendarProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task Follow_AChunkWhoseProcessIdsWereNotAllKept_IsNeverConfirmed_ButAnErrorOfAKeptOneFailsIt()
-    {
-        var h = new Runner();
-        var kept = await h.SeedAsync(OrgA, CalendarChangeState.Sent, due: 0, CalendarChunkState.Accepted, startedMinutesAgo: 1, processIds: "100,101+");
-        var failing = await h.SeedAsync(OrgB, CalendarChangeState.Sent, due: 0, CalendarChunkState.Accepted, startedMinutesAgo: 1, processIds: "200,201+");
-        h.Client
-            .Setup(c => c.GetCalendarProcessAsync(It.IsIn("100", "101"), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new OctorateCalendarProcess("100", Runner.Success, [new OctorateCalendarProcessDate(null, Runner.Success)]));
-        h.Client
-            .Setup(c => c.GetCalendarProcessAsync("200", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new OctorateCalendarProcess("200", Runner.Success, [new OctorateCalendarProcessDate(null, "ERROR")]));
-        h.Client
-            .Setup(c => c.GetCalendarProcessAsync("201", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new OctorateCalendarProcess("201", Runner.Success, [new OctorateCalendarProcessDate(null, Runner.Success)]));
-
-        await h.Service().RunDueAsync();
-
-        Assert.Equal(CalendarChunkState.Accepted, (await h.ReadAsync(kept)).Chunks.Single().State);
-        Assert.Equal(CalendarChunkState.Failed, (await h.ReadAsync(failing)).Chunks.Single().State);
+        Assert.Equal(0, await h.Service().RunDueAsync());
+        h.Push.Verify(p => p.RunAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -385,28 +135,18 @@ public class CalendarChangeRunnerTests
 
     private sealed class Runner
     {
-        public const string Success = "SUCCESS_UNDER_TEST";
-
         private readonly string _database = $"calendar-runner-{Guid.NewGuid():N}";
         private readonly bool _connector;
-        private readonly string _successStatuses;
 
-        public Runner(bool connector = true, string successStatuses = Success)
+        public Runner(bool connector = true)
         {
             _connector = connector;
-            _successStatuses = successStatuses;
             Db = NewDb();
-            // Unless a test says otherwise the channel manager is still working on every process it is asked about.
-            Client
-                .Setup(c => c.GetCalendarProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new OctorateCalendarProcess("100", "NEW", []));
         }
 
         public AppDbContext Db { get; }
 
         public Mock<ICalendarPushService> Push { get; } = new();
-
-        public Mock<IOctorateApiClient> Client { get; } = new();
 
         public Mock<IBackgroundJobClient> Jobs { get; } = new();
 
@@ -420,34 +160,17 @@ public class CalendarChangeRunnerTests
             return new CalendarChangeRunner(
                 Db,
                 Push.Object,
-                Client.Object,
-                new OctorateOrgScope(NullTenantContext.Instance),
                 flags.Object,
-                Microsoft.Extensions.Options.Options.Create(new OctorateCalendarOptions { ProcessSuccessStatuses = _successStatuses }),
                 new FixedTimeProvider(at ?? Now),
                 NullLogger<CalendarChangeRunner>.Instance,
                 Jobs.Object);
         }
 
-        /// <summary>A process of <paramref name="orgId"/> with one chunk for each state given (the chunks that were accepted carry the process id «100» unless told otherwise), due <paramref name="due"/> minutes from now.</summary>
         public async Task<Guid> SeedAsync(
             Guid orgId,
             CalendarChangeState state,
             int? due,
-            params CalendarChunkState[] chunkStates)
-        {
-            return await SeedAsync(orgId, state, due, chunkStates[0], startedMinutesAgo: 0, processIds: "100", more: chunkStates[1..]);
-        }
-
-        public async Task<Guid> SeedAsync(
-            Guid orgId,
-            CalendarChangeState state,
-            int? due,
-            CalendarChunkState first,
-            int startedMinutesAgo,
-            string processIds = "100",
-            CalendarChunkState[]? more = null,
-            int?[]? lastCallMinutesAgo = null)
+            params CalendarChunkState[] all)
         {
             var propertyId = Guid.NewGuid();
             var process = new CalendarChangeProcess
@@ -458,14 +181,13 @@ public class CalendarChangeRunnerTests
                 PropertyCount = 1,
                 DayCount = 3,
                 CreatedAt = Now.UtcDateTime.AddMinutes(-40),
-                StartedAt = Now.UtcDateTime.AddMinutes(-startedMinutesAgo),
+                StartedAt = Now.UtcDateTime,
                 NextAttemptAt = due is null ? null : Now.UtcDateTime.AddMinutes(due.Value),
                 SummaryJson = CalendarChangeSummary.Build([new CalendarWindow(propertyId, new DateOnly(2026, 10, 10), new DateOnly(2026, 10, 12))], null),
             };
             await using var db = NewDb();
             db.CalendarChangeProcesses.Add(process);
-            var all = new[] { first }.Concat(more ?? []).ToList();
-            for (var i = 0; i < all.Count; i++)
+            for (var i = 0; i < all.Length; i++)
             {
                 db.CalendarChangeChunks.Add(new CalendarChangeChunk
                 {
@@ -475,10 +197,9 @@ public class CalendarChangeRunnerTests
                     FromDate = new DateOnly(2026, 10, 10).AddDays(i * 3),
                     ToDate = new DateOnly(2026, 10, 12).AddDays(i * 3),
                     State = all[i],
-                    OctorateProcessId = all[i] is CalendarChunkState.Accepted or CalendarChunkState.Confirmed ? processIds : null,
+                    OctorateProcessId = all[i] is CalendarChunkState.Accepted or CalendarChunkState.Confirmed ? "100" : null,
                     ErrorCode = all[i] == CalendarChunkState.Failed ? "octorate_unavailable" : null,
                     Attempts = all[i] == CalendarChunkState.Failed ? 5 : 1,
-                    LastAttemptAt = lastCallMinutesAgo is { } calls && i < calls.Length && calls[i] is { } ago ? Now.UtcDateTime.AddMinutes(-ago) : null,
                 });
             }
 

@@ -169,6 +169,23 @@ internal sealed class RoutineRig
         return guest;
     }
 
+    public async Task SeedMarketingEmailContactAsync(Guest guest, GuestContactConfirmation confirmation = GuestContactConfirmation.Confirmed, string? email = null)
+    {
+        await using var db = NewDb();
+        var address = CrmNormalizer.NormalizeEmail(email ?? guest.Email);
+        db.GuestContacts.Add(new GuestContact
+        {
+            OrgId = guest.OrgId,
+            GuestId = guest.Id,
+            Channel = GuestContactChannel.Email,
+            Value = address,
+            ValueHash = ContactIndex.Hash(address),
+            LegalBasis = GuestContactLegalBasis.Consent,
+            Confirmation = confirmation,
+        });
+        await db.SaveChangesAsync();
+    }
+
     public async Task<Booking> SeedBookingAsync(
         Guid orgId,
         BookingSource source = BookingSource.Direct,

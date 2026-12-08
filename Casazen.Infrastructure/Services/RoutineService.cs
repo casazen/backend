@@ -704,10 +704,13 @@ public class RoutineService(
                 if (!action.IsOnUnlessFalse("isCampaign"))
                     return null;
 
+                if (await CommercialEmailRoute.RefusalAsync(run.Db, run.OrgId, booking.Id, run.RelayDomains, cancellationToken) is { } refusal)
+                    return refusal;
+
                 if (!await run.MarketingConsentAsync(cancellationToken))
                     return RoutineCodes.CampaignNeedsConsent;
 
-                return await CommercialEmailRoute.RefusalAsync(run.Db, run.OrgId, booking.Id, run.RelayDomains, cancellationToken);
+                return null;
 
             default:
                 return null;

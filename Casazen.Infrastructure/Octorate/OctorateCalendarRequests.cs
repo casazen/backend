@@ -6,8 +6,7 @@ using Casazen.Core.Services;
 namespace Casazen.Infrastructure.Octorate;
 
 /// <summary>
-/// The body of the bulk write of the calendar and the reading of its answer and of the process it starts (E08/F05/US02/T01, T02, NF-36, D7): the names are
-/// the ones of the OpenAPI (<c>CalendarBulkRequest</c>, <c>CalendarBulkValues</c>) and of the Postman collection (<c>GET /rest/v1/calendar/process/{id}</c>).
+/// The body of the bulk write of the calendar and the reading of its answer, with the names of the OpenAPI (<c>CalendarBulkRequest</c>, <c>CalendarBulkValues</c>).
 /// Pure: nothing here calls Octorate.
 /// </summary>
 internal static class OctorateCalendarRequests
@@ -148,49 +147,6 @@ internal static class OctorateCalendarRequests
             JsonValueKind.Object => warnings.EnumerateObject().Any(),
             _ => false,
         };
-
-    /// <summary>
-    /// The process of a bulk call as <c>GET /rest/v1/calendar/process/{id}</c> answers: <c>status</c>, and <c>sent[]</c> with the <c>date</c> and the
-    /// <c>status</c> of each date. <c>null</c> for an answer that is not an object, and for one that carries an <c>error</c> (Octorate could not load the process:
-    /// the state is not known, which is not the state of the dates).
-    /// </summary>
-    internal static OctorateCalendarProcess? ReadProcess(string? body, string id)
-    {
-        if (string.IsNullOrWhiteSpace(body))
-            return null;
-
-        try
-        {
-            using var document = JsonDocument.Parse(body);
-            var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-                return null;
-
-            if (OctorateJson.Text(root, "error") is not null)
-                return null;
-
-            var dates = new List<OctorateCalendarProcessDate>();
-            if (root.TryGetProperty("sent", out var sent) && sent.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in sent.EnumerateArray())
-                {
-                    if (item.ValueKind != JsonValueKind.Object)
-                        continue;
-
-                    DateOnly? date = DateOnly.TryParseExact(OctorateJson.Text(item, "date"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
-                        ? parsed
-                        : null;
-                    dates.Add(new OctorateCalendarProcessDate(date, OctorateJson.Text(item, "status")));
-                }
-            }
-
-            return new OctorateCalendarProcess(id, OctorateJson.Text(root, "status"), dates);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
 
     private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }

@@ -152,6 +152,27 @@ public class OctorateListingAutoSyncTests
     }
 
     [Fact]
+    public async Task Sync_TextsChangedOnOctorate_ButNotTaken_DoNotAdvanceTheBaseline()
+    {
+        var propertyId = await SeedAsync(photos: 0);
+        await RunAsync(propertyId);
+        string? baseline;
+        await using (var before = NewDb())
+        {
+            baseline = (await before.OctorateListingMappings.AsNoTracking().SingleAsync()).OctorateContentHashesJson;
+        }
+        _held = new OctorateDescriptions { Description = new Dictionary<string, string> { ["IT"] = "Un testo troppo lungo su Octorate" } };
+        _outside.Setup(o => o.AdoptDescriptionsAsync(OrgId, propertyId, _held, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+
+        await RunAsync(propertyId);
+        await RunAsync(propertyId);
+
+        _outside.Verify(o => o.AdoptDescriptionsAsync(OrgId, propertyId, _held, It.IsAny<CancellationToken>()), Times.Exactly(2));
+        await using var check = NewDb();
+        Assert.Equal(baseline, (await check.OctorateListingMappings.AsNoTracking().SingleAsync()).OctorateContentHashesJson);
+    }
+
+    [Fact]
     public async Task Sync_TheCalendarOfTheLinkIsTheFirstSend_AndAChangedPriceRecordsACalendarChangeOverTheHorizon()
     {
         var propertyId = await SeedAsync(photos: 0, publishedAtLink: true);
@@ -203,7 +224,7 @@ public class OctorateListingAutoSyncTests
     }
 
     [Fact]
-    public async Task Sync_AListingWithChannels_IsSentThroughThem_AndNeverWrittenDirectly()
+    public async Task Sync_AListingWithChannels_QueuesARepublish_AndWaitsForTheJobToConfirmTheContent()
     {
         var propertyId = await SeedAsync(photos: 0, publishedAtLink: true);
         await using (var db = NewDb())
@@ -218,7 +239,16 @@ public class OctorateListingAutoSyncTests
             await db.SaveChangesAsync();
         }
 
-        _push.Setup(p => p.RepublishAsync(propertyId, It.IsAny<CancellationToken>())).ReturnsAsync(["booking_xml"]);
+        _push
+            .Setup(p => p.RepublishAsync(propertyId, It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                await using var db = NewDb();
+                var row = await db.ListingChannelStates.SingleAsync();
+                row.Status = ChannelPublishStatus.Sending;
+                await db.SaveChangesAsync();
+                return (IReadOnlyList<string>)new[] { "booking_xml" };
+            });
 
         await RunAsync(propertyId);
         await RunAsync(propertyId);
@@ -226,6 +256,31 @@ public class OctorateListingAutoSyncTests
         _push.Verify(p => p.RepublishAsync(propertyId, It.IsAny<CancellationToken>()), Times.Once);
         _client.Verify(c => c.UpdatePropertyAsync(It.IsAny<string>(), It.IsAny<OctoratePropertyUpdate>(), It.IsAny<CancellationToken>()), Times.Never);
         _client.Verify(c => c.GetPropertyAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        await using var check = NewDb();
+        Assert.Null((await check.OctorateListingMappings.SingleAsync()).ContentSyncedHash);
+    }
+
+    [Theory]
+    [InlineData(ChannelPublishStatus.Sending)]
+    [InlineData(ChannelPublishStatus.ToFix)]
+    public async Task Sync_AListingWithChannels_DoesNotQueueAgainWhileThePreviousRepublishNeedsAttention(ChannelPublishStatus status)
+    {
+        var propertyId = await SeedAsync(photos: 0, publishedAtLink: true);
+        await using (var db = NewDb())
+        {
+            db.ListingChannelStates.Add(new ListingChannelState
+            {
+                OrgId = OrgId,
+                PropertyId = propertyId,
+                ChannelCode = "booking_xml",
+                Status = status,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await RunAsync(propertyId);
+
+        _push.Verify(p => p.RepublishAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

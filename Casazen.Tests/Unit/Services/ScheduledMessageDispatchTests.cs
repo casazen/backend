@@ -1147,11 +1147,14 @@ public class ScheduledMessageDispatchTests
     }
 
     private static async Task<(Booking Booking, ScheduledMessage Row)> SeedCampaignAsync(ScheduledMessageRig rig, Property property, bool consent,
-        BookingSource source = BookingSource.Direct)
+        BookingSource source = BookingSource.Direct,
+        GuestContactConfirmation confirmation = GuestContactConfirmation.Confirmed)
     {
         var booking = await rig.SeedBookingAsync(property, source: source);
         await rig.SetMarketingConsentAsync(booking, consent);
         await rig.SetGuestEmailAsync(booking, $"guest.{Guid.NewGuid():N}@{CampaignServiceTests.GuestDomain}");
+        if (consent)
+            await rig.SeedMarketingEmailContactAsync(booking, confirmation);
         var template = await rig.SeedTemplateAsync(OrgA, "Un'offerta per te, {{guest_name}}! (TEST)", name: $"Offerta {Guid.NewGuid():N} (TEST)");
         var routine = await rig.SeedRoutineAsync(OrgA, template, actionsJson: $$$"""[{"type":"MessageToGuest","config":{"templateId":"{{{template.Id}}}","isCampaign":true}}]""");
         return (booking, await rig.SeedRowAsync(booking, routine, template));
@@ -1188,6 +1191,20 @@ public class ScheduledMessageDispatchTests
         var message = Assert.Single(rig.Sent);
         Assert.Equal("Un'offerta per te, Giulia! (TEST)", message.Text);
         Assert.Equal(ScheduledMessageStatus.Sent, (await rig.RowAsync(withConsent.Id)).Status);
+    }
+
+    [Fact]
+    public async Task ACampaign_IsNotSentBeforeTheGuestConfirmsTheEmailContact()
+    {
+        var rig = new ScheduledMessageRig();
+        var property = await rig.SeedPropertyAsync(OrgA);
+        var (_, row) = await SeedCampaignAsync(rig, property, consent: true, confirmation: GuestContactConfirmation.Unconfirmed);
+
+        var refused = await DispatchAsync(rig, row.Id);
+
+        Assert.Equal(ScheduledMessageDispatchOutcome.Skipped, refused.Outcome);
+        Assert.Equal(ScheduledMessageReasons.CampaignNeedsConsent, refused.Code);
+        Assert.Empty(rig.Sent);
     }
 
     /// <summary>
