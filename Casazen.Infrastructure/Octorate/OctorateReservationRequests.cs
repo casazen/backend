@@ -149,34 +149,6 @@ internal static class OctorateReservationRequests
         return body.ToJsonString();
     }
 
-    public const string CancelledStatus = "CANCELLED";
-
-    /// <summary>
-    /// The body of <c>PUT /rest/v1/reservation/{acc}/{id}</c> that cancels a reservation (E08/F02/US02/T02): <paramref name="current"/>, the
-    /// reservation as Octorate gave it, word for word, with only its <c>status</c> changed to <c>CANCELLED</c> and its <c>updateTime</c> moved to
-    /// <paramref name="nowUtc"/>, so the cancellation shows in the list of reservations modified since a moment. A PUT may replace what it does not
-    /// carry, so the reservation goes back whole and nothing of it (the dates, the guests, the price, the payments) is rewritten. The room and
-    /// the PMS room of <paramref name="target"/> complete a document that left them out (any other <c>pmsProduct</c> answers 500).
-    /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="current"/> is not a JSON object.</exception>
-    public static string CancelBody(JsonElement current, OctorateBookingTarget target, DateTime nowUtc)
-    {
-        ArgumentNullException.ThrowIfNull(target);
-        if (current.ValueKind != JsonValueKind.Object)
-            throw new ArgumentException("A reservation is a JSON object.", nameof(current));
-
-        var body = JsonNode.Parse(current.GetRawText())!.AsObject();
-        body["status"] = CancelledStatus;
-        body["updateTime"] = Instant(nowUtc);
-        if (body["product"] is null)
-            body["product"] = IdValue(target.ProductId);
-
-        if (!string.IsNullOrWhiteSpace(target.PmsProductId) && body["pmsProduct"] is null)
-            body["pmsProduct"] = IdValue(target.PmsProductId);
-
-        return body.ToJsonString();
-    }
-
     public static string PaymentBody(OctoratePaymentRegistration payment)
     {
         ArgumentNullException.ThrowIfNull(payment);

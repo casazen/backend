@@ -366,9 +366,7 @@ public sealed partial class OctorateApiClient(
         {
             ct.ThrowIfCancellationRequested();
 
-            var path = string.Create(
-                CultureInfo.InvariantCulture,
-                $"/rest/v1/calendar/{Uri.EscapeDataString(accommodation)}?dateFrom={from:yyyy-MM-dd}&dateTo={to:yyyy-MM-dd}&products={Uri.EscapeDataString(string.Join(',', chunk))}");
+            var path = CalendarReadPath(accommodation, chunk, from, to);
             using var document = await GetJsonAsync(path, "calendar", ct);
 
             var read = OctorateCalendarReader.Read(document.RootElement, chunk);
@@ -383,6 +381,15 @@ public sealed partial class OctorateApiClient(
         }
 
         return [.. days];
+    }
+
+    // The OpenAPI names the rooms with the repeated product[] and pages them by size, five by default and twenty at most: one page holds the chunk.
+    internal static string CalendarReadPath(string accommodation, IReadOnlyCollection<string> products, DateOnly from, DateOnly to)
+    {
+        var rooms = string.Concat(products.Select(p => $"&product%5B%5D={Uri.EscapeDataString(p)}"));
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"/rest/v1/calendar/{Uri.EscapeDataString(accommodation)}?dateFrom={from:yyyy-MM-dd}&dateTo={to:yyyy-MM-dd}{rooms}&size={products.Count}");
     }
 
     public async Task CancelReservationAsync(string accommodationId, string reservationId, CancellationToken ct)
@@ -402,55 +409,19 @@ public sealed partial class OctorateApiClient(
         ArgumentNullException.ThrowIfNull(target);
         var accommodation = CheckedAccommodationId(target.AccommodationId);
         var reservation = CheckedId(reservationId, nameof(reservationId));
-        var path = $"/rest/v1/reservation/{Uri.EscapeDataString(accommodation)}/{Uri.EscapeDataString(reservation)}";
 
-        // What Octorate holds now. A reservation that is cancelled already is done: the retry of a cancellation whose answer was lost sends
-        // nothing (Octorate has no idempotency key, D13). Otherwise this document is what the PUT sends back, with only its status changed.
-        string body;
-        using (var document = await GetJsonAsync(ReservationReadPath(accommodation, reservation), "reservation", ct))
-        {
-            var current = ReservationOf(document.RootElement, reservation);
-            var held = OctorateReservationReader.Read(current, reservation) ?? throw new OctorateServerException(null);
-            if (held.Status == OctorateBookingStatus.Cancelled)
-                return;
+        // Octorate has no idempotency key: the retry of a cancellation whose answer was lost finds the reservation cancelled and sends nothing.
+        if (await StatusOfReservationAsync(accommodation, reservation, ct) == OctorateBookingStatus.Cancelled)
+            return;
 
-            body = OctorateReservationRequests.CancelBody(current, target, timeProvider.GetUtcNow().UtcDateTime);
-        }
-
-        var accepted = false;
-        try
-        {
-            await SendAsync(
-                () => new HttpRequestMessage(HttpMethod.Put, Address(path))
-                {
-                    Content = new StringContent(body, Encoding.UTF8, "application/json"),
-                },
-                "reservation-cancel",
-                ct);
-            accepted = true;
-        }
-        catch (OctorateRequestRejectedException refused)
-        {
-            logger.LogInformation(
-                "Octorate reservation-cancel for org {OrgId}: the status change was refused (HTTP {StatusCode}), the reservation is deleted instead",
-                orgScope.OrgId,
-                refused.OctorateStatusCode);
-        }
-
-        if (accepted)
-        {
-            // A 2xx is not the proof: Octorate leaves out, without saying so, what it does not take (the sandbox ignores fields it does not write).
-            // The reservation is cancelled when Octorate reads it as cancelled; otherwise the status was ignored and the way the sandbox proved
-            // is next. A read that fails is its typed error (nothing is deleted on a guess, the caller sees no confirmation).
-            if (await StatusOfReservationAsync(accommodation, reservation, ct) == OctorateBookingStatus.Cancelled)
-                return;
-
-            logger.LogWarning(
-                "Octorate reservation-cancel for org {OrgId}: the status change was accepted but the reservation is not cancelled, it is deleted instead",
-                orgScope.OrgId);
-        }
-
-        await SendAsync(() => new HttpRequestMessage(HttpMethod.Delete, Address(path)), "reservation-delete", ct);
+        // The OpenAPI gives the DELETE as the way to cancel: the reservation stays on Octorate, CANCELLED, and Octorate moves its updateTime. A PUT
+        // needs the whole request document, which the read is not (Octorate refused it, 400 ApiParamsExemption), and a PATCH cannot cancel a confirmed one.
+        await SendAsync(
+            () => new HttpRequestMessage(
+                HttpMethod.Delete,
+                Address($"/rest/v1/reservation/{Uri.EscapeDataString(accommodation)}/{Uri.EscapeDataString(reservation)}")),
+            "reservation-cancel",
+            ct);
     }
 
     private async Task<OctorateBookingStatus?> StatusOfReservationAsync(string accommodation, string reservationId, CancellationToken ct)
