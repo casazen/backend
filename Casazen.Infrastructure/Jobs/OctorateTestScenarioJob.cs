@@ -388,7 +388,12 @@ public class OctorateTestScenarioJob(
         string text;
         try
         {
-            text = JsonNode.Parse(body) is { } node ? Mask(node)?.ToJsonString() ?? "null" : body;
+            text = JsonNode.Parse(body) switch
+            {
+                JsonObject error when IsOctorateError(error) => error.ToJsonString(),
+                { } node => Mask(node)?.ToJsonString() ?? "null",
+                null => body,
+            };
         }
         catch (JsonException)
         {
@@ -398,6 +403,14 @@ public class OctorateTestScenarioJob(
         text = EmailLike.Replace(text, "***");
         return text.Length > maxLength ? text[..maxLength] + "…" : text;
     }
+
+    // An Octorate error carries only its exception type and why it refused: support needs that text, the email filter still runs over it.
+    private static bool IsOctorateError(JsonObject node) =>
+        node.Count <= 3
+        && node.All(p => p.Key is "message" or "nested" or "type")
+        && node["type"] is JsonValue type && type.TryGetValue<string>(out var name) && name.EndsWith("Exception", StringComparison.Ordinal)
+        && node["message"] is null or JsonValue
+        && node["nested"] is null or JsonArray { Count: 0 };
 
     private static JsonNode? Mask(JsonNode? node)
     {
