@@ -230,7 +230,10 @@ public class OctorateTestScenarioJob(
         if (values.IsEmpty)
             throw new ArgumentException("A calendar scenario writes at least one value.", nameof(scenario));
 
-        var result = await client.UpdateCalendarAsync([new OctorateCalendarUpdate(target.ProductId, from, to, values)], ct);
+        // calendar/bulk names rooms, not the structure: the boundary takes the structure from the scope, as the push of CasaZen's calendar sets it.
+        OctorateCalendarUpdateResult result;
+        using (orgScope.UseAccommodation(target.AccommodationId))
+            result = await client.UpdateCalendarAsync([new OctorateCalendarUpdate(target.ProductId, from, to, values)], ct);
         logger.LogInformation(
             "Octorate test scenario {Action}: room {Room} {From}..{To} availability {Availability} price {Price} min stay {MinStay}, processes {Processes}",
             scenario.Action, target.ProductId, from, to, values.Availability, values.Price, values.MinStay, string.Join(",", result.ProcessIds));
@@ -326,9 +329,9 @@ public class OctorateTestScenarioJob(
     {
         var reservation = await client.GetReservationAsync(target, reservationId, ct);
         logger.LogInformation(
-            "Octorate test scenario {Action}: reservation {ReservationId} refer {Refer} channel {ChannelId} status {Status} {CheckIn}..{CheckOut} guests {Guests} updated {UpdatedAt}",
+            "Octorate test scenario {Action}: reservation {ReservationId} refer {Refer} channel {ChannelId} status {Status} {CheckIn}..{CheckOut} guests {Guests} room gross {RoomGross} total gross {TotalGross} {Currency} updated {UpdatedAt}",
             action, reservation.Id, reservation.Refer, reservation.ChannelId, reservation.Status, reservation.CheckIn, reservation.CheckOut,
-            reservation.TotalGuests, reservation.UpdatedAt?.ToString("O", CultureInfo.InvariantCulture));
+            reservation.TotalGuests, reservation.RoomGross, reservation.TotalGross, reservation.Currency, reservation.UpdatedAt?.ToString("O", CultureInfo.InvariantCulture));
     }
 
     private async Task LogCalendarAsync(OctorateTestScenario scenario, OctorateBookingTarget target, CancellationToken ct)
@@ -385,7 +388,12 @@ public class OctorateTestScenarioJob(
         string text;
         try
         {
-            text = JsonNode.Parse(body) is { } node ? Mask(node)?.ToJsonString() ?? "null" : body;
+            text = JsonNode.Parse(body) switch
+            {
+                JsonObject error when IsOctorateError(error) => error.ToJsonString(),
+                { } node => Mask(node)?.ToJsonString() ?? "null",
+                null => body,
+            };
         }
         catch (JsonException)
         {
@@ -395,6 +403,14 @@ public class OctorateTestScenarioJob(
         text = EmailLike.Replace(text, "***");
         return text.Length > maxLength ? text[..maxLength] + "…" : text;
     }
+
+    // An Octorate error carries only its exception type and why it refused: support needs that text, the email filter still runs over it.
+    private static bool IsOctorateError(JsonObject node) =>
+        node.Count <= 3
+        && node.All(p => p.Key is "message" or "nested" or "type")
+        && node["type"] is JsonValue type && type.TryGetValue<string>(out var name) && name.EndsWith("Exception", StringComparison.Ordinal)
+        && node["message"] is null or JsonValue
+        && node["nested"] is null or JsonArray { Count: 0 };
 
     private static JsonNode? Mask(JsonNode? node)
     {

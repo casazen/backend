@@ -31,4 +31,9 @@ public sealed class WhatsAppMessage : ITenantOwned
     public DateTime SentAt { get; set; }
     public OtaMessageDeliveryState? DeliveryState { get; set; }
     public DateTime? ReadAt { get; set; }
+    public string? MediaId { get; set; }
+    public string? MediaKind { get; set; }
+    public string? MediaMimeType { get; set; }
+    public string? MediaFileName { get; set; }
+    public string? MediaStorageKey { get; set; }
 }

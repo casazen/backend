@@ -1,6 +1,7 @@
 using Casazen.Core.Services;
 using Casazen.Core.Options;
 using Casazen.Infrastructure.External;
+using Casazen.Infrastructure.Jobs;
 using Casazen.Infrastructure.Services;
 
 namespace Casazen.Web.Extensions;
@@ -32,6 +33,17 @@ public static class MessagesHubServiceCollectionExtensions
         services.AddScoped<WhatsAppNumberDirectory>();
         services.AddScoped<WhatsAppChatService>();
         services.AddScoped<WhatsAppContextService>();
+        services.AddScoped<WhatsAppMediaService>();
+        services.AddScoped<WhatsAppWebhookProcessor>();
+        services.AddScoped<IWhatsAppWebhookQueue, WhatsAppWebhookQueue>();
+        services.AddScoped<WhatsAppWebhookJob>();
+        services.AddScoped<WhatsAppMediaJob>();
+        services.AddHttpClient<WhatsAppMediaClient>(client =>
+            {
+                ConfigureGraph(client);
+                client.Timeout = TimeSpan.FromMinutes(2);
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
         services.AddHttpClient<WhatsAppManagementClient>(ConfigureGraph)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
         services.AddHttpClient<WhatsAppTextClient>(ConfigureGraph)

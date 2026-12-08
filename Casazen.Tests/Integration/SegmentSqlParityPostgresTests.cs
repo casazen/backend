@@ -87,6 +87,80 @@ public class SegmentSqlParityPostgresTests : IAsyncLifetime
         Assert.True(onlyFirstHouse.Matching < counts.Matching);
     }
 
+    [PostgresFact]
+    public async Task SegmentSql_PropertyScopedAudience_UsesOnlyContactsGivenAtThatProperty_Test()
+    {
+        var world = await SeedAsync();
+        var clock = new FakeTimeProvider(Now);
+        var all = new Condition { Version = "1", Groups = [] };
+        var firstAddress = $"scope-first-{Guid.NewGuid():N}@casazen-ospiti.it";
+        var secondAddress = $"scope-second-{Guid.NewGuid():N}@casazen-ospiti.it";
+
+        await using (var seed = _database!.CreateContext())
+        {
+            var profile = new GuestCrmProfile
+            {
+                OrgId = world.OrgId,
+                CompositeKeyHash = Guid.NewGuid().ToString("N"),
+                Country = "IT",
+                Language = "it",
+                PropertyIdsJson = JsonSerializer.Serialize(new[] { world.First, world.Second }.Order()),
+                TagsJson = "[]",
+                TotalStays = 2,
+                TotalSpend = 200m,
+                FirstStayAt = Today.AddDays(-20),
+                LastStayAt = Today.AddDays(-10),
+                CreatedAt = Today.AddDays(-30),
+                UpdatedAt = Today.AddDays(-30),
+            };
+            seed.GuestCrmProfiles.Add(profile);
+            var firstContact = Email(seed, profile, firstAddress, world.First, Today.AddDays(-3));
+            _ = Email(seed, profile, secondAddress, world.Second, Today.AddDays(-1));
+            await seed.SaveChangesAsync();
+
+            Assert.Equal(world.First, await seed.GuestContactSources
+                .Where(source => source.GuestContactId == firstContact.Id)
+                .Select(source => source.PropertyId!.Value)
+                .SingleAsync());
+        }
+
+        await using var db = _database!.CreateContext();
+        var query = new MarketingAudienceQuery(db, clock);
+
+        var firstHouseRecipients = await query.RecipientsAsync(all, new HostScope(world.OrgId), world.First, applyMonthlyCap: false, CancellationToken.None);
+        var firstHouseCounts = await query.CountAsync(all, new HostScope(world.OrgId), world.First, CancellationToken.None);
+        var secondHouseRecipients = await query.RecipientsAsync(all, new HostScope(world.OrgId), world.Second, applyMonthlyCap: false, CancellationToken.None);
+
+        Assert.Contains(firstHouseRecipients, contact => contact.Value == firstAddress);
+        Assert.DoesNotContain(firstHouseRecipients, contact => contact.Value == secondAddress);
+        Assert.Contains(secondHouseRecipients, contact => contact.Value == secondAddress);
+        Assert.Equal(1, firstHouseCounts.Eligible);
+        Assert.Equal(1, firstHouseCounts.Reachable);
+
+        static GuestContact Email(AppDbContext db, GuestCrmProfile profile, string value, Guid propertyId, DateTime confirmedAt)
+        {
+            var contact = CrmProfileApiWorld.NewContact(
+                profile.OrgId,
+                profile.Id,
+                GuestContactChannel.Email,
+                value,
+                GuestContactOrigin.Imported,
+                GuestContactLegalBasis.Consent,
+                GuestContactConfirmation.Confirmed);
+            contact.ValueHash = Hash(value);
+            contact.ConfirmedAt = confirmedAt;
+            db.GuestContacts.Add(contact);
+            db.GuestContactSources.Add(new GuestContactSource
+            {
+                OrgId = profile.OrgId,
+                GuestContactId = contact.Id,
+                PropertyId = propertyId,
+                CreatedAt = confirmedAt,
+            });
+            return contact;
+        }
+    }
+
     private static Guid ProfileOf(AppDbContext db, string email) =>
         db.GuestContacts.AsNoTracking().IgnoreQueryFilters().Where(c => c.ValueHash == Hash(email)).Select(c => c.GuestCrmProfileId!.Value).Single();
 

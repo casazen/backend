@@ -116,7 +116,7 @@ internal static class OctorateReservationRequests
     /// Never a status, a guest, a payment or a field of Octorate's automatic charge (D9). The dates are the instants the Rome days start, as the create sends them.
     /// </summary>
     /// <exception cref="ArgumentException">A change Octorate could not take: no night, no guest, a negative price.</exception>
-    public static string UpdateBody(OctorateBookingTarget target, OctorateReservationUpdate update)
+    public static string UpdateBody(OctorateBookingTarget target, OctorateReservationUpdate update, DateTime nowUtc)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(update);
@@ -135,6 +135,8 @@ internal static class OctorateReservationRequests
             ["totalGuest"] = update.Guests,
             ["totalChildren"] = update.Children,
             ["roomGross"] = Money(update.RoomGross),
+            // Octorate does not move updateTime on a PATCH by itself, and the list of modified reservations and the version CasaZen compares both read it.
+            ["updateTime"] = Instant(nowUtc),
         };
 
         if (!string.IsNullOrWhiteSpace(target.PmsProductId))
@@ -143,32 +145,6 @@ internal static class OctorateReservationRequests
         var notes = update.Notes?.Trim();
         if (!string.IsNullOrEmpty(notes))
             body["privateNotes"] = notes.Length > MaxNotesLength ? notes[..MaxNotesLength] : notes;
-
-        return body.ToJsonString();
-    }
-
-    public const string CancelledStatus = "CANCELLED";
-
-    /// <summary>
-    /// The body of <c>PUT /rest/v1/reservation/{acc}/{id}</c> that cancels a reservation (E08/F02/US02/T02): <paramref name="current"/>, the
-    /// reservation as Octorate gave it, word for word, with only its <c>status</c> changed to <c>CANCELLED</c>. A PUT may replace what it does not
-    /// carry, so the reservation goes back whole and nothing of it (the dates, the guests, the price, the payments) is rewritten. The room and
-    /// the PMS room of <paramref name="target"/> complete a document that left them out (any other <c>pmsProduct</c> answers 500).
-    /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="current"/> is not a JSON object.</exception>
-    public static string CancelBody(JsonElement current, OctorateBookingTarget target)
-    {
-        ArgumentNullException.ThrowIfNull(target);
-        if (current.ValueKind != JsonValueKind.Object)
-            throw new ArgumentException("A reservation is a JSON object.", nameof(current));
-
-        var body = JsonNode.Parse(current.GetRawText())!.AsObject();
-        body["status"] = CancelledStatus;
-        if (body["product"] is null)
-            body["product"] = IdValue(target.ProductId);
-
-        if (!string.IsNullOrWhiteSpace(target.PmsProductId) && body["pmsProduct"] is null)
-            body["pmsProduct"] = IdValue(target.PmsProductId);
 
         return body.ToJsonString();
     }

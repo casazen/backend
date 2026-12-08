@@ -4,8 +4,8 @@ using Casazen.Core.Services;
 namespace Casazen.Infrastructure.Octorate;
 
 /// <summary>
-/// The collections of a reservation (FIS-05, E06/F04/US01/T03): the <c>payments</c> of the single read of the reservation
-/// (<c>GET /rest/v1/reservation/{acc}/{id}</c>), with who collects for it (<c>companyCollect</c>). Same HTTPS client, tenant isolation, rate-limit gate and
+/// The collections of a reservation (FIS-05, E06/F04/US01/T03): the <c>payments</c> of the read of the reservation by id
+/// (<c>GET /rest/v1/reservation/{acc}?ids[]={id}</c>), with who collects for it (<c>companyCollect</c>). Same HTTPS client, tenant isolation, rate-limit gate and
 /// typed errors as every other call of <see cref="OctorateApiClient"/>.
 /// </summary>
 /// <remarks>
@@ -21,11 +21,9 @@ public sealed partial class OctorateApiClient
         if (string.IsNullOrWhiteSpace(reservationId))
             throw new ArgumentException("A reservation id is required.", nameof(reservationId));
 
-        using var answer = await GetJsonAsync(
-            $"/rest/v1/reservation/{Uri.EscapeDataString(accommodation)}/{Uri.EscapeDataString(reservationId.Trim())}",
-            "reservation-payments",
-            ct);
-        return PaymentsOf(answer.RootElement);
+        var reservation = reservationId.Trim();
+        using var answer = await GetJsonAsync(ReservationReadPath(accommodation, reservation), "reservation-payments", ct);
+        return PaymentsOf(ReservationOf(answer.RootElement, reservation));
     }
 
     internal static IReadOnlyList<OctoratePayment> PaymentsOf(JsonElement root)

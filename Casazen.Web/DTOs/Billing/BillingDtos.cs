@@ -1,7 +1,7 @@
 namespace Casazen.Web.DTOs.Billing;
 
 public sealed record AgencyBandDto(int UpTo, decimal UnitPrice);
-public sealed record AgencyTariffDto(bool Purchasable, decimal Minimum, int QuoteFrom, AgencyBandDto[] Bands);
+public sealed record AgencyTariffDto(bool Purchasable, decimal Minimum, int QuoteFrom, AgencyBandDto[] Bands, int MinimumUnits = 0);
 
 public class PlanCatalogDto
 {
@@ -108,3 +108,9 @@ public class BillingProfileDto
     public string? PecEmail { get; set; }
     public string? FiscalCode { get; set; }
 }
+
+public sealed record AiCreditDto(DateOnly Period, long IncludedTokens, long TopUpTokens, long UsedTokens, long RemainingTokens, long TopUpSize, bool TopUpAvailable);
+
+public sealed record SdiSendsDto(DateOnly Period, int Sent, int Included, int Excess);
+
+public sealed record AddonUsageDto(AiCreditDto? Ai, SdiSendsDto? Sdi);

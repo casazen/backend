@@ -99,6 +99,41 @@ public sealed class OctorateTestScenarioJobTests
     }
 
     [Fact]
+    public async Task Run_CalendarValues_WritesTheRoomWithTheStructureNamedInTheScope_AsThePushOfTheCalendarDoes()
+    {
+        await using var db = Database();
+        var property = AddLinked(db, OctorateEnvironment.Test);
+        await db.SaveChangesAsync();
+        var scope = new OctorateOrgScope(NullTenantContext.Instance);
+        var api = new Mock<IOctorateApiClient>(MockBehavior.Strict);
+        string? addressed = null;
+        IReadOnlyList<OctorateCalendarUpdate>? sent = null;
+        api.Setup(c => c.UpdateCalendarAsync(It.IsAny<IReadOnlyList<OctorateCalendarUpdate>>(), Ct))
+            .Callback<IReadOnlyList<OctorateCalendarUpdate>, CancellationToken>((updates, _) => (addressed, sent) = (scope.AddressedAccommodationId, updates))
+            .ReturnsAsync(new OctorateCalendarUpdateResult(["9001"]));
+        var targets = new Mock<IOctorateBookingTargets>();
+        targets.Setup(t => t.LookupAsync(property.Id, Ct)).ReturnsAsync(OctorateTargetLookup.Of(Target));
+        var scenario = new OctorateTestScenario
+        {
+            Action = OctorateTestAction.CalendarValues,
+            OrgId = property.OrgId,
+            PropertyId = property.Id,
+            From = new DateOnly(2027, 5, 12),
+            To = new DateOnly(2027, 5, 13),
+            Amount = 111m,
+            MinStay = 2,
+        };
+
+        await Job(db, api, targets, scenariosOn: true, "Staging", scope: scope).RunAsync(scenario, Ct);
+
+        Assert.Equal(Target.AccommodationId, addressed);
+        Assert.Null(scope.AddressedAccommodationId);
+        var update = Assert.Single(sent!);
+        Assert.Equal((Target.ProductId, new DateOnly(2027, 5, 12), new DateOnly(2027, 5, 13)), (update.RoomId, update.From, update.To));
+        Assert.Equal((111m, 2), (update.Values.Price, update.Values.MinStay));
+    }
+
+    [Fact]
     public async Task CreateReservation_OnAPortalChannel_SendsThatChannelAndItsReference()
     {
         var h = new OctorateConnectionClientHarness();
@@ -190,6 +225,18 @@ public sealed class OctorateTestScenarioJobTests
     }
 
     [Fact]
+    public void Redacted_KeepsTheReasonOfAnOctorateError_ButNotAnEmailInIt_NorAChatMessage()
+    {
+        var error = OctorateTestScenarioJob.Redacted("""{"message":"No grant CHAT for user someone@example.com","nested":[],"type":"ApiSecurityException"}""");
+        var chat = OctorateTestScenarioJob.Redacted("""{"message":"Arrivo alle 18","type":"GuestMessage"}""");
+
+        Assert.Contains("No grant CHAT for user ***", error);
+        Assert.Contains("\"type\":\"ApiSecurityException\"", error);
+        Assert.DoesNotContain("@example.com", error);
+        Assert.DoesNotContain("Arrivo", chat);
+    }
+
+    [Fact]
     public void Scenario_AsWrittenInAHangfireJob_ReadsBackWithEveryValue()
     {
         const string json = """
@@ -247,7 +294,8 @@ public sealed class OctorateTestScenarioJobTests
         Mock<IOctorateBookingTargets> targets,
         bool scenariosOn,
         string hostEnvironment,
-        Mock<ICalendarChangeService>? calendarChanges = null)
+        Mock<ICalendarChangeService>? calendarChanges = null,
+        OctorateOrgScope? scope = null)
     {
         var flags = new Mock<IFeatureFlags>();
         flags.Setup(f => f.IsEnabled(FeatureFlags.OctorateConnector)).Returns(true);
@@ -255,7 +303,7 @@ public sealed class OctorateTestScenarioJobTests
         return new OctorateTestScenarioJob(
             db,
             api.Object,
-            new OctorateOrgScope(NullTenantContext.Instance),
+            scope ?? new OctorateOrgScope(NullTenantContext.Instance),
             targets.Object,
             Mock.Of<IBackgroundTenantScope>(),
             Mock.Of<IPropertyPhotoService>(),
