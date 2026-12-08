@@ -218,6 +218,12 @@ public interface IOctorateApiClient
     /// </summary>
     Task<OctorateChatThreadPage> GetChatThreadsAsync(string accommodationId, int offset, CancellationToken ct);
 
+    /// <summary>
+    /// A GET as Octorate answers it, whatever the status, for the test scenarios only (Octorate's support asks for raw answers). The token is the creation token of
+    /// <paramref name="preparationId"/> when one is given, otherwise the org's; the master boundary still decides whether the org may call the path.
+    /// </summary>
+    Task<OctorateRawAnswer> GetRawAsync(string pathAndQuery, Guid? preparationId, CancellationToken ct);
+
     Task<OctorateChatThread> GetChatThreadAsync(string accommodationId, string threadId, CancellationToken ct);
 
     /// <summary>
@@ -466,13 +472,6 @@ public interface IOctorateApiClient
     /// counts for one unit of quota for every 15 room-days it covers (decision D7).
     /// </summary>
     Task<OctorateCalendarUpdateResult> UpdateCalendarAsync(IReadOnlyList<OctorateCalendarUpdate> updates, CancellationToken ct);
-
-    /// <summary>
-    /// The state of the process Octorate runs for a bulk call (<c>GET /rest/v1/calendar/process/{id}</c>, E08/F05/US02/T02, D7): its status and the dates it has sent,
-    /// each with its status. The endpoint is documented only in the Postman collection: 404 is <c>OctorateNotFoundException</c> and an answer that cannot be read, or
-    /// that reports an error of its own, is <c>OctorateServerException</c>; a caller leaves what it asks about as it was and claims nothing.
-    /// </summary>
-    Task<OctorateCalendarProcess> GetCalendarProcessAsync(string processId, CancellationToken ct);
 
     /// <summary>
     /// The reviews of one booking (<c>GET /rest/v2/review/{accommodationId}/{refer}</c>, E05/F06/US01/T02, OCT-12): the guest's review, with the reply of the host to it, and the

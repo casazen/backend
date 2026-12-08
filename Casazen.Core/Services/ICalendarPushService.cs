@@ -26,20 +26,14 @@ public interface ICalendarPushService
 }
 
 /// <summary>
-/// What follows a calendar change after it was recorded (E08/F05/US02/T02, NF-36): the processes that are due, the confirmation of the chunks the channel
-/// manager accepted, and the retry the host asks for.
+/// What follows a calendar change after it was recorded: the processes that are due and the retry the host asks for.
 /// </summary>
 public interface ICalendarChangeRunner
 {
     /// <summary>
-    /// Runs the processes that are due (<c>Queued</c>, <c>Sending</c>, <c>Sent</c> or <c>PartiallySent</c> with <c>NextAttemptAt</c> reached): the oldest first, a bounded batch,
-    /// one org at a time, so the quota of one org never starves another. A process with chunks to send is sent (<see cref="ICalendarPushService.RunAsync"/>), then the
-    /// state of the chunks the channel manager accepted is asked (<c>GET /rest/v1/calendar/process/{id}</c>): <c>NEW</c> and <c>NOT_PROCESSED</c> leave the chunk
-    /// accepted, <c>ERROR</c> fails it with <c>octorate_channel_error</c>, and it is confirmed only when the process and every date show a status of
-    /// <c>Octorate:Calendar:ProcessSuccessStatuses</c> (empty until the sandbox shows them: nothing is confirmed; an unknown, absent or interim status confirms nothing); a
-    /// process that is wholly confirmed is asked once more after ten minutes, so an error that shows up later is not left out of sight; an endpoint that is not available (404, an
-    /// answer that cannot be read) leaves it accepted and claims nothing (decision D7), and a quota that is used up waits five minutes. Does nothing while the connector is off.
-    /// Returns how many processes it ran.
+    /// Sends the processes that are due (<c>Queued</c> or <c>Sending</c> with <c>NextAttemptAt</c> reached, <see cref="ICalendarPushService.RunAsync"/>): the oldest first,
+    /// a bounded batch, one org at a time, so the quota of one org never starves another. A chunk the channel manager accepted is done: Octorate considers a write finished
+    /// when it accepts the bulk call. Does nothing while the connector is off. Returns how many processes it ran.
     /// </summary>
     Task<int> RunDueAsync(CancellationToken cancellationToken = default);
 

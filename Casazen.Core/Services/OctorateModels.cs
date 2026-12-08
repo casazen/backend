@@ -19,6 +19,8 @@ public sealed record OctorateConfiguration(string? Environment, int? QuotaLimit,
     public string? RoomsPermission { get; init; }
 }
 
+public sealed record OctorateRawAnswer(Uri Url, int StatusCode, string Body, string? RequestId, bool StructureToken);
+
 public sealed record OctorateProperty
 {
     public required string Id { get; init; }

@@ -59,20 +59,6 @@ public sealed record OctorateCalendarUpdate(string RoomId, DateOnly From, DateOn
 /// <param name="ProcessIds">The ids of the processes, in the order Octorate gave them; empty when it wrote nothing.</param>
 public sealed record OctorateCalendarUpdateResult(IReadOnlyList<string> ProcessIds);
 
-/// <summary>One date of the process of a bulk call and what became of it on the channels (<c>sent[]</c> of <c>GET /rest/v1/calendar/process/{id}</c>).</summary>
-/// <param name="Date">The date, when the answer gives one.</param>
-/// <param name="Status">The status as Octorate spells it (<c>NOT_PROCESSED</c>, <c>ERROR</c>, ...); <c>null</c> when it gives none.</param>
-public sealed record OctorateCalendarProcessDate(DateOnly? Date, string? Status);
-
-/// <summary>
-/// The state of the process Octorate runs for a bulk call (<c>GET /rest/v1/calendar/process/{id}</c>, documented only in Postman, decision D7): its status
-/// (<c>NEW</c>, ...) and the dates it has sent, each with its status. What an answer means is decided by <see cref="CalendarPushRules.VerdictOf"/>.
-/// </summary>
-/// <param name="Id">The id of the process.</param>
-/// <param name="Status">The status of the process as Octorate spells it; <c>null</c> when it gives none.</param>
-/// <param name="Dates">The dates the process has sent.</param>
-public sealed record OctorateCalendarProcess(string Id, string? Status, IReadOnlyList<OctorateCalendarProcessDate> Dates);
-
 public sealed record CalendarChangeRecord(CalendarChangeProcess Process, IReadOnlyList<CalendarChangeChunk> Chunks)
 {
     public Guid ProcessId => Process.Id;

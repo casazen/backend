@@ -364,10 +364,6 @@ public sealed class CalendarPushService(
                 ? now + CalendarPushRules.QuotaRetryAfter
                 : run.RetryAt ?? now + CalendarPushRules.BackoffAfter(1);
         }
-        else if (states.Contains(CalendarChunkState.Accepted))
-        {
-            process.NextAttemptAt = now + CalendarPushRules.ConfirmationEvery;
-        }
         else
         {
             process.NextAttemptAt = null;

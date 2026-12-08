@@ -214,8 +214,8 @@ public class CalendarPushProofTests
         Assert.Equal(Push.Now.UtcDateTime, chunk.LastAttemptAt);
         Assert.Equal((CalendarChangeState.Sent, 1), (after.State, after.Attempts));
         Assert.Equal(Push.Now.UtcDateTime, after.StartedAt);
-        Assert.Null(after.FinishedAt);
-        Assert.Equal(Push.Now.UtcDateTime + CalendarPushRules.ConfirmationEvery, after.NextAttemptAt);
+        Assert.Equal(Push.Now.UtcDateTime, after.FinishedAt);
+        Assert.Null(after.NextAttemptAt);
         Assert.Null(after.ErrorCode);
     }
 

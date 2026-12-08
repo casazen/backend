@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -30,6 +33,7 @@ public enum OctorateTestAction
     HostUnblock = 10,
     HostDayRules = 11,
     PhotoRemove = 12,
+    RawReads = 13,
 }
 
 public sealed record OctorateTestScenario
@@ -158,6 +162,9 @@ public class OctorateTestScenarioJob(
             case OctorateTestAction.PhotoRemove:
                 var gallery = await photos.DeleteAsync(scenario.PropertyId, Required(scenario.Text, nameof(scenario.Text)), ct);
                 logger.LogInformation("Octorate test scenario {Action}: property {PropertyId} has {Count} photos", scenario.Action, scenario.PropertyId, gallery.Count);
+                break;
+            case OctorateTestAction.RawReads:
+                await LogRawReadsAsync(scenario, target, ct);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(scenario), scenario.Action, "Unknown test action.");
@@ -336,6 +343,82 @@ public class OctorateTestScenarioJob(
                 scenario.Action, day.ProductId, day.Date, day.Availability, day.Price, day.MinStay, day.StopSell);
         }
     }
+
+    private async Task LogRawReadsAsync(OctorateTestScenario scenario, OctorateBookingTarget target, CancellationToken ct)
+    {
+        var preparationId = await db.OctoratePreparations.AsNoTracking()
+            .Where(p => p.OrgId == scenario.OrgId && p.PropertyId == scenario.PropertyId && p.AccommodationId == target.AccommodationId
+                        && p.Environment == OctorateEnvironment.Test && p.Status == OctoratePreparationStatus.Ready && p.EncryptedRefreshToken != null)
+            .Select(p => (Guid?)p.Id)
+            .FirstOrDefaultAsync(ct);
+        var accommodation = Uri.EscapeDataString(target.AccommodationId);
+        string[] paths =
+        [
+            "/rest/v1/api/configuration",
+            $"/rest/v1/chat/{accommodation}/threads",
+            $"/rest/v1/chat/{accommodation}/threads?offset=0&filterReadStatus=false",
+        ];
+        foreach (var path in paths)
+        {
+            await LogRawReadAsync(scenario.Action, path, null, ct);
+            if (preparationId is not null)
+                await LogRawReadAsync(scenario.Action, path, preparationId, ct);
+        }
+    }
+
+    private async Task LogRawReadAsync(OctorateTestAction action, string path, Guid? preparationId, CancellationToken ct)
+    {
+        var answer = await client.GetRawAsync(path, preparationId, ct);
+        logger.LogInformation(
+            "Octorate test scenario {Action}: GET {Url} with Authorization: Bearer *** ({Token} token) -> HTTP {Status}, request-id {RequestId}, body {Body}",
+            action, answer.Url, answer.StructureToken ? "structure creation" : "account", answer.StatusCode, answer.RequestId ?? "none", Redacted(answer.Body));
+    }
+
+    private static readonly string[] PersonalKeys =
+        ["email", "mail", "phone", "mobile", "token", "secret", "password", "iban", "guest", "firstname", "lastname", "surname", "message", "text", "body"];
+
+    private static readonly Regex EmailLike = new(@"[^\s""@]+@[^\s""@]+\.[A-Za-z]{2,}", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    // The answers are pasted to Octorate's support: tokens, contact details and anything a guest wrote are hidden, the shape and the codes stay.
+    internal static string Redacted(string body, int maxLength = 3000)
+    {
+        string text;
+        try
+        {
+            text = JsonNode.Parse(body) is { } node ? Mask(node)?.ToJsonString() ?? "null" : body;
+        }
+        catch (JsonException)
+        {
+            text = body;
+        }
+
+        text = EmailLike.Replace(text, "***");
+        return text.Length > maxLength ? text[..maxLength] + "…" : text;
+    }
+
+    private static JsonNode? Mask(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                foreach (var key in obj.Select(p => p.Key).ToList())
+                {
+                    obj[key] = IsPersonal(key) && obj[key] is not null ? JsonValue.Create("***") : Mask(obj[key]?.DeepClone());
+                }
+
+                return obj;
+            case JsonArray array:
+                for (var i = 0; i < array.Count; i++)
+                    array[i] = Mask(array[i]?.DeepClone());
+                return array;
+            default:
+                return node;
+        }
+    }
+
+    private static bool IsPersonal(string key) =>
+        string.Equals(key, "name", StringComparison.OrdinalIgnoreCase)
+        || PersonalKeys.Any(word => key.Contains(word, StringComparison.OrdinalIgnoreCase));
 
     private static T Required<T>(T? value, string name)
         where T : struct =>
