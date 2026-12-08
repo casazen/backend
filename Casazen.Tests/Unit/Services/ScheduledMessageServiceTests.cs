@@ -785,11 +785,20 @@ public class ScheduledMessageServiceTests
         var rig = new ScheduledMessageRig();
         var (_, booking, template) = await StayAsync(rig);
         await rig.SeedRoutineAsync(OrgA, template, actionsJson: CampaignActions(template));
+        await rig.SetGuestEmailAsync(booking, $"guest.{Guid.NewGuid():N}@{CampaignServiceTests.GuestDomain}");
 
         Assert.Equal(0, await PlanAsync(rig, booking.Id));
         Assert.Empty(await rig.RowsAsync(booking.Id));
 
         await rig.SetMarketingConsentAsync(booking, true);
+        Assert.Equal(0, await PlanAsync(rig, booking.Id));
+        Assert.Empty(await rig.RowsAsync(booking.Id));
+
+        await rig.SeedMarketingEmailContactAsync(booking, GuestContactConfirmation.Unconfirmed);
+        Assert.Equal(0, await PlanAsync(rig, booking.Id));
+        Assert.Empty(await rig.RowsAsync(booking.Id));
+
+        await rig.SeedMarketingEmailContactAsync(booking);
         Assert.Equal(1, await PlanAsync(rig, booking.Id));
         var planned = Assert.Single(await rig.RowsAsync(booking.Id));
         Assert.Equal(ScheduledMessageStatus.Scheduled, planned.Status);
@@ -814,6 +823,7 @@ public class ScheduledMessageServiceTests
         var (_, booking, template) = await StayAsync(rig);
         await rig.SeedRoutineAsync(OrgA, template, actionsJson: CampaignActions(template));
         await rig.SetMarketingConsentAsync(booking, true);
+        await rig.SeedMarketingEmailContactAsync(booking);
         await using (var db = rig.NewDb())
         {
             var address = (await db.Guests.SingleAsync(g => g.Id == booking.GuestId)).Email;

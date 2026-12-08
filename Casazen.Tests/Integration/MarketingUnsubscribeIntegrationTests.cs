@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Integration.Postgres;
 using Microsoft.EntityFrameworkCore;
@@ -77,7 +78,19 @@ public class MarketingUnsubscribeIntegrationTests(CasazenWebApplicationFactory f
         using (var seed = host.Services.CreateScope())
         {
             var db = seed.ServiceProvider.GetRequiredService<AppDbContext>();
+            var contactIndex = seed.ServiceProvider.GetRequiredService<ICrmContactIndex>();
             db.Guests.Add(guest);
+            var address = CrmNormalizer.NormalizeEmail(email);
+            db.GuestContacts.Add(new GuestContact
+            {
+                OrgId = org.Id,
+                GuestId = guest.Id,
+                Channel = GuestContactChannel.Email,
+                Value = address,
+                ValueHash = contactIndex.Hash(address),
+                LegalBasis = GuestContactLegalBasis.Consent,
+                Confirmation = GuestContactConfirmation.Confirmed,
+            });
             await db.SaveChangesAsync();
         }
 

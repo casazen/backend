@@ -173,6 +173,15 @@ public sealed class OctorateListingAutoSync(
         }
 
         var taken = held is not null && await outsideChanges.AdoptDescriptionsAsync(property.OrgId, property.Id, held, ct);
+        if (held is not null && !taken)
+        {
+            logger.LogWarning(
+                "Octorate auto sync: property {PropertyId} of org {OrgId} changed descriptions on Octorate but they were not taken into CasaZen",
+                property.Id,
+                property.OrgId);
+            return;
+        }
+
         var fingerprint = mapping.ContentSyncedHash;
         if (taken && await LoadPropertyAsync(property.OrgId, property.Id, ct) is { } updated)
             fingerprint = await ContentFingerprintAsync(updated, ct);

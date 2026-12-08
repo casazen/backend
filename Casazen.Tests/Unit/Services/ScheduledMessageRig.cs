@@ -319,6 +319,24 @@ internal sealed class ScheduledMessageRig
         await db.SaveChangesAsync();
     }
 
+    public async Task SeedMarketingEmailContactAsync(Booking booking, GuestContactConfirmation confirmation = GuestContactConfirmation.Confirmed, string? email = null)
+    {
+        await using var db = NewDb();
+        var guest = await db.Guests.AsNoTracking().SingleAsync(g => g.Id == booking.GuestId);
+        var address = CrmNormalizer.NormalizeEmail(email ?? guest.Email);
+        db.GuestContacts.Add(new GuestContact
+        {
+            OrgId = booking.OrgId,
+            GuestId = guest.Id,
+            Channel = GuestContactChannel.Email,
+            Value = address,
+            ValueHash = ContactIndex.Hash(address),
+            LegalBasis = GuestContactLegalBasis.Consent,
+            Confirmation = confirmation,
+        });
+        await db.SaveChangesAsync();
+    }
+
     public async Task<MessageTemplate> SeedTemplateAsync(Guid orgId, string body, string name = "Arrivo (TEST)", string language = "it", bool active = true)
     {
         await using var db = NewDb();
