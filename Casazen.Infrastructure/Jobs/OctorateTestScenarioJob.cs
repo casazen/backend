@@ -230,7 +230,10 @@ public class OctorateTestScenarioJob(
         if (values.IsEmpty)
             throw new ArgumentException("A calendar scenario writes at least one value.", nameof(scenario));
 
-        var result = await client.UpdateCalendarAsync([new OctorateCalendarUpdate(target.ProductId, from, to, values)], ct);
+        // calendar/bulk names rooms, not the structure: the boundary takes the structure from the scope, as the push of CasaZen's calendar sets it.
+        OctorateCalendarUpdateResult result;
+        using (orgScope.UseAccommodation(target.AccommodationId))
+            result = await client.UpdateCalendarAsync([new OctorateCalendarUpdate(target.ProductId, from, to, values)], ct);
         logger.LogInformation(
             "Octorate test scenario {Action}: room {Room} {From}..{To} availability {Availability} price {Price} min stay {MinStay}, processes {Processes}",
             scenario.Action, target.ProductId, from, to, values.Availability, values.Price, values.MinStay, string.Join(",", result.ProcessIds));
