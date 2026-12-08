@@ -34,7 +34,7 @@ internal sealed class MarketingAudienceQuery(AppDbContext db, TimeProvider timeP
             profiles = profiles.Where(p => !capped.Contains(p.Id));
         }
 
-        var contacts = await (from contact in Candidates(orgId)
+        var contacts = await (from contact in Candidates(scope, propertyId)
                               join profile in profiles on contact.GuestCrmProfileId equals profile.Id
                               orderby profile.Id, contact.ConfirmedAt descending, contact.Id
                               select contact).ToListAsync(ct);
@@ -55,7 +55,7 @@ internal sealed class MarketingAudienceQuery(AppDbContext db, TimeProvider timeP
 
         var capped = await CappedAsync(orgId, ct);
         var legacy = await LegacySuppressionAsync(orgId, ct);
-        var rows = await (from contact in Candidates(orgId)
+        var rows = await (from contact in Candidates(scope, propertyId)
                           join profile in profiles on contact.GuestCrmProfileId equals profile.Id
                           select new { ProfileId = profile.Id, contact.Value }).ToListAsync(ct);
         var reached = rows.Where(row => Deliverable(row.Value, legacy)).Select(row => row.ProfileId).ToHashSet();
@@ -129,10 +129,31 @@ internal sealed class MarketingAudienceQuery(AppDbContext db, TimeProvider timeP
         MarketingGuestCategories.EffectiveTags(new GuestCrmProfile { TagsJson = tagsJson, MarketingCategoryOverridesJson = overridesJson })
             .Intersect(values, StringComparer.OrdinalIgnoreCase).Any();
 
-    private IQueryable<GuestContact> Candidates(Guid orgId) =>
-        db.GuestContacts.AsNoTracking().Where(CrmContactRules.MarketableEmail)
-            .Where(c => c.OrgId == orgId && c.GuestCrmProfileId != null
+    private IQueryable<GuestContact> Candidates(HostScope scope, Guid? propertyId)
+    {
+        var orgId = scope.OrgId;
+        var erased = db.Guests.Where(guest => guest.OrgId == orgId
+            && (guest.DataAnonymizedDate != null || guest.IsDeleted || guest.ErasureRequested));
+        var contacts = db.GuestContacts.AsNoTracking().Where(CrmContactRules.MarketableEmail)
+            .Where(c => c.OrgId == orgId
+                && c.GuestCrmProfileId != null
+                && !erased.Any(guest => guest.Id == c.GuestId)
                 && !db.SuppressionListEntries.Any(e => e.OrgId == orgId && e.EmailHash == c.ValueHash));
+        if (scope.IsOrgWide && propertyId is null)
+            return contacts;
+
+        var reachable = db.Properties.AsNoTracking().Where(p => p.OrgId == orgId).InScope(scope);
+        if (propertyId is { } property)
+            reachable = reachable.Where(p => p.Id == property);
+        var propertyIds = reachable.Select(p => p.Id);
+        var stays = db.Bookings.AsNoTracking().Where(booking => booking.OrgId == orgId && propertyIds.Contains(booking.PropertyId));
+        return contacts.Where(contact => db.GuestContactSources.Any(source => source.OrgId == orgId
+            && source.GuestContactId == contact.Id
+            && ((source.GuestId != null
+                    && !erased.Any(guest => guest.Id == source.GuestId)
+                    && stays.Any(booking => booking.GuestId == source.GuestId))
+                || (source.PropertyId != null && propertyIds.Contains(source.PropertyId.Value)))));
+    }
 
     private async Task<HashSet<string>?> LegacySuppressionAsync(Guid orgId, CancellationToken ct)
     {
