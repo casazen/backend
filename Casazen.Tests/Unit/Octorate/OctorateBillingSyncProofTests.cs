@@ -168,7 +168,7 @@ public class OctorateBillingSyncProofTests
 
         Assert.Equal(2, http.Requests.Count);
         Assert.Equal(HttpMethod.Get, http.Requests[0].Method);
-        Assert.EndsWith($"/rest/v1/reservation/{AccommodationId}/{ReservationId}", http.Requests[0].Uri.AbsolutePath);
+        Assert.EndsWith($"/rest/v1/reservation/{AccommodationId}?ids%5B%5D={ReservationId}", http.Requests[0].Uri.PathAndQuery);
         Assert.Equal(HttpMethod.Put, http.Requests[1].Method);
         Assert.EndsWith($"/rest/v1/guests/{AccommodationId}/{CustomerId}", http.Requests[1].Uri.AbsolutePath);
 
@@ -734,7 +734,7 @@ public class OctorateBillingSyncProofTests
 
             Assert.Equal(8, http.Requests.Count);
             Assert.All(http.Requests, request => Assert.Equal(HttpMethod.Get, request.Method));
-            Assert.All(http.Requests, request => Assert.EndsWith($"/rest/v1/reservation/{AccommodationId}/{ReservationId}", request.Uri.AbsolutePath));
+            Assert.All(http.Requests, request => Assert.EndsWith($"/rest/v1/reservation/{AccommodationId}?ids%5B%5D={ReservationId}", request.Uri.PathAndQuery));
 
             await Assert.ThrowsAsync<ArgumentException>(
                 () => client.UpsertBookerBillingDataAsync(AccommodationId, ReservationId, new OctorateBillingData { Name = "Mario Rossi" }, Ct));
