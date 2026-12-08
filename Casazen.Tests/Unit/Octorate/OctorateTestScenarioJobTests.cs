@@ -225,6 +225,18 @@ public sealed class OctorateTestScenarioJobTests
     }
 
     [Fact]
+    public void Redacted_KeepsTheReasonOfAnOctorateError_ButNotAnEmailInIt_NorAChatMessage()
+    {
+        var error = OctorateTestScenarioJob.Redacted("""{"message":"No grant CHAT for user someone@example.com","nested":[],"type":"ApiSecurityException"}""");
+        var chat = OctorateTestScenarioJob.Redacted("""{"message":"Arrivo alle 18","type":"GuestMessage"}""");
+
+        Assert.Contains("No grant CHAT for user ***", error);
+        Assert.Contains("\"type\":\"ApiSecurityException\"", error);
+        Assert.DoesNotContain("@example.com", error);
+        Assert.DoesNotContain("Arrivo", chat);
+    }
+
+    [Fact]
     public void Scenario_AsWrittenInAHangfireJob_ReadsBackWithEveryValue()
     {
         const string json = """
