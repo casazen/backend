@@ -3,12 +3,14 @@ using System.Security.Cryptography;
 using System.Text;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace Casazen.Infrastructure.Services;
@@ -23,6 +25,8 @@ public sealed class StayTouristTaxService(
     AppDbContext db,
     IStayGuestService stayGuests,
     ITouristTaxQuoteService quotes,
+    IGuestDocumentLineBuilder documentLines,
+    IOptions<SwissTouristTaxOptions> swissTouristTax,
     ILogger<StayTouristTaxService> logger,
     TimeProvider? timeProvider = null) : IStayTouristTaxService
 {
@@ -61,7 +65,9 @@ public sealed class StayTouristTaxService(
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
         var booking = await LoadBookingAsync(bookingId, cancellationToken);
         var rows = await db.StayGuests.Where(s => s.BookingId == booking.Id).ToListAsync(cancellationToken);
-        var choosable = (await ChoosableReasonsAsync(cancellationToken)).Select(r => r.Code).ToHashSet(StringComparer.Ordinal);
+        var choosable = IsSwiss(booking)
+            ? []
+            : (await ChoosableReasonsAsync(cancellationToken)).Select(r => r.Code).ToHashSet(StringComparer.Ordinal);
 
         var changes = new List<(StayGuest Row, string? Code)>(exemptions.Count);
         foreach (var exemption in exemptions)
@@ -99,7 +105,7 @@ public sealed class StayTouristTaxService(
         var booking = await LoadBookingAsync(bookingId, cancellationToken);
         var state = await CalculateAsync(booking, cancellationToken);
 
-        if (!TouristTaxCollectorRules.IsChannelBooking(booking.Source) || state.Rule is not null)
+        if (!TouristTaxCollectorRules.IsChannelBooking(booking.Source) || state.Rule is not null || IsSwiss(booking))
             throw new DomainRuleException(CollectorNotApplicableCode, "TouristTaxCollectorNotApplicable");
 
         var now = UtcNow();
@@ -263,6 +269,8 @@ public sealed class StayTouristTaxService(
         var nights = checkOut.DayNumber - checkIn.DayNumber;
         if (guests.Count == 0 || nights is <= 0 or > TouristTaxCalculator.MaxNights)
             throw new DomainRuleException(NotCalculableCode, "TouristTaxNotCalculable");
+        if (IsSwiss(booking))
+            return await CalculateSwissAsync(booking, guests, checkIn, checkOut, cancellationToken);
 
         var stay = new TouristTaxGuestStay(
             checkIn,
@@ -317,10 +325,100 @@ public sealed class StayTouristTaxService(
             reasons.Select(r => new TouristTaxExemptionReasonView(r.Code, r.LabelKey)).ToList(),
             record?.ConfirmedAt,
             Stale: record?.ConfirmedAt is not null
-                && (!string.Equals(record.CalculationHash, hash, StringComparison.Ordinal) || !LinesMatch(record, breakdown)));
+                && (!string.Equals(record.CalculationHash, hash, StringComparison.Ordinal) || !LinesMatch(record, breakdown)))
+        {
+            Currency = StayCurrency.ForProperty(booking.Property),
+        };
 
         return new StayTaxState(stay, breakdown, rule, decision, record, hash, view);
     }
+
+    /// <summary>
+    /// A stay in Switzerland owes the tax of its canton, in francs, from CasaZen's rules: never the rate of an Italian comune nor one the host types, and no exemption
+    /// but the age the canton sets. It is the quote the collection and the guest documents read, and the channel that collects is the one of the organization's
+    /// answer, so the wizard never shows an amount or a collector the guest and the documents do not see.
+    /// </summary>
+    private async Task<StayTaxState> CalculateSwissAsync(
+        Booking booking,
+        IReadOnlyList<StayGuest> guests,
+        DateOnly checkIn,
+        DateOnly checkOut,
+        CancellationToken cancellationToken)
+    {
+        var nights = checkOut.DayNumber - checkIn.DayNumber;
+        var quote = await SwissStayTouristTax.QuoteAsync(
+            db, swissTouristTax.Value, booking.OrgId, booking.Id, SwissPlaceLookup.From(booking.Property),
+            booking.CheckInDate, booking.CheckOutDate, booking.NumberOfGuests,
+            SwissStayTouristTax.DeclaredAllAdults(
+                booking.Source, booking.OctorateReservationId, booking.NumberOfGuests, booking.NumberOfAdults, booking.NumberOfChildren),
+            cancellationToken);
+        var platformCollected = await SwissStayTouristTax.PlatformCollectedAsync(db, documentLines, booking.OrgId, cancellationToken);
+        var decision = new TouristTaxCollectorDecision(
+            platformCollected.Contains(booking.Source) ? TouristTaxCollector.Channel : TouristTaxCollector.Host,
+            TouristTaxCollectorSource.Default,
+            CollectorNeeded: false);
+
+        var calculated = quote is { Status: TouristTaxQuoteStatus.Calculated, Amount: not null };
+        var results = calculated
+            ? quote.Guests
+                .Select(g => new TouristTaxGuestResult(
+                    g.Position,
+                    g.Amount ?? 0m,
+                    g.TaxableNights,
+                    g.Exempt ? TouristTaxExemptionKind.Age : TouristTaxExemptionKind.None,
+                    g.Exempt ? TouristTaxExemptionReason.MinorAgeCode : null,
+                    []))
+                .ToList()
+            : [];
+        var breakdown = new TouristTaxBreakdown(
+            quote.Status,
+            calculated ? quote.Amount : null,
+            nights,
+            results.Count == 0 ? 0 : results.Max(g => g.TaxableNights),
+            SwissStayTouristTax.AgeRulesApply(quote.Canton),
+            [],
+            [],
+            results);
+        var stay = new TouristTaxGuestStay(
+            checkIn,
+            checkOut,
+            guests.Select(g => new TouristTaxGuest(g.Position, AgeAt(g.DateOfBirth, checkIn))).ToList());
+        var record = await db.StayTouristTaxes
+            .Include(t => t.Guests)
+            .FirstOrDefaultAsync(t => t.BookingId == booking.Id, cancellationToken);
+        var hash = Hash(stay, breakdown, decision, null);
+
+        var lines = calculated
+            ? results.Select(g => new StayTouristTaxGuestView(g.Position, nights, g.TaxableNights, g.Amount, g.ExemptionKind, g.ExemptionCode)).ToList()
+            : guests.Select(g => new StayTouristTaxGuestView(g.Position, nights, 0, null, TouristTaxExemptionKind.None, null)).ToList();
+        var view = new StayTouristTaxView(
+            booking.Id,
+            quote.Status,
+            quote.Status == TouristTaxQuoteStatus.RateUnavailable ? TouristTaxRateSource.None : TouristTaxRateSource.Canton,
+            MissingRate: quote.Status == TouristTaxQuoteStatus.RateUnavailable,
+            nights,
+            breakdown.TaxableNights,
+            breakdown.AgeRulesApply,
+            [],
+            breakdown.Total,
+            calculated ? decision.AmountDue(quote.Amount!.Value) : null,
+            decision.Collector,
+            decision.Source,
+            decision.CollectorNeeded,
+            lines,
+            [],
+            record?.ConfirmedAt,
+            Stale: record?.ConfirmedAt is not null
+                && (!string.Equals(record.CalculationHash, hash, StringComparison.Ordinal) || !LinesMatch(record, breakdown)))
+        {
+            Currency = StayCurrency.ForProperty(booking.Property),
+            Switzerland = new SwissStayTouristTaxView(quote.Canton, quote.Gap),
+        };
+
+        return new StayTaxState(stay, breakdown, null, decision, record, hash, view);
+    }
+
+    private static bool IsSwiss(Booking booking) => FiscalDocumentRules.IsSwiss(booking.Property.Country);
 
     private void ReplaceLines(StayTouristTax record, IReadOnlyList<TouristTaxGuestResult> guests)
     {
