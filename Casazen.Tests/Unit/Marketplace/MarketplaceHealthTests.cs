@@ -538,6 +538,12 @@ public class MarketplaceHealthTests
         Assert.Equal([World.AccA1], w.Listed);
         Assert.Equal(1, refused.Failed);
 
+        w.Listed.Clear();
+        w.ListFailures[World.AccA1] = OctorateAuthException.ResourceRefused(403);
+        var oneRefused = await w.SyncAsync(w.OrgA);
+        Assert.Equal([World.AccA1, World.AccA2], w.Listed);
+        Assert.Equal(1, oneRefused.Failed);
+
         var unlinked = await World.CreateAsync(linkedA2: false);
         await unlinked.AddAsync(unlinked.PropertyA2, MarketplaceActivationKind.Channel, "274", MarketplaceActivationStatus.Active, "7002", verified: true);
         var skipped = await unlinked.SyncAsync(unlinked.OrgA);
