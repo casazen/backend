@@ -2,9 +2,9 @@ using Casazen.Core.Services;
 
 namespace Casazen.Web.DTOs.Crm;
 
-// The API of the CRM profiles (E07/F01/US03/T01, NF-88). Every enumeration is written by name (the same names as the rest of the API:
+// The API of the CRM profiles. Every enumeration is written by name (the same names as the rest of the API:
 // «Direct», «BookingCom», «ServiceOnly»...). None of these types has a document, a birth date, a place of birth, a stay guest or an
-// Alloggiati field, and none ever will (AC-NF88-6): the proof reads these types by reflection.
+// Alloggiati field, and none ever will: the proof reads these types by reflection.
 
 public class CrmProfileListItemDto
 {
@@ -38,6 +38,8 @@ public class CrmProfileListItemDto
 
     public bool HasMergeProposal { get; set; }
 
+    public string? EmailReachabilityReason { get; set; }
+
     public static CrmProfileListItemDto From(CrmProfileListItem item) => new()
     {
         Id = item.Id,
@@ -55,6 +57,7 @@ public class CrmProfileListItemDto
         EmailReachable = item.EmailReachable,
         WhatsappBasis = item.WhatsappBasis.ToString(),
         HasMergeProposal = item.HasMergeProposal,
+        EmailReachabilityReason = item.EmailReachabilityReason,
     };
 }
 
@@ -212,6 +215,8 @@ public class CrmContactDto
 
     public string? ReachabilityReason { get; set; }
 
+    public bool CanRequestConfirmation { get; set; }
+
     public static CrmContactDto From(CrmContactView contact) => new()
     {
         Id = contact.Id,
@@ -226,6 +231,7 @@ public class CrmContactDto
         Value = contact.Value,
         Marketable = contact.Marketable,
         ReachabilityReason = contact.ReachabilityReason,
+        CanRequestConfirmation = contact.CanRequestConfirmation,
     };
 }
 

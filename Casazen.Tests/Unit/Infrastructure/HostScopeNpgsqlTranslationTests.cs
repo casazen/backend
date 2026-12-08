@@ -80,7 +80,13 @@ public class HostScopeNpgsqlTranslationTests
         table.Columns.Add("LastStayAt", typeof(DateTime));
         table.Columns.Add("TagsJson", typeof(string));
         table.Columns.Add("PrimaryGuestId", typeof(Guid));
-        table.Rows.Add(Guid.NewGuid(), "Italia", "it", 1, 200m, HostScopeScenario.Day(2026, 9, 1), HostScopeScenario.Day(2026, 9, 3), "[]", DBNull.Value);
+        table.Columns.Add("ImportedStays", typeof(int));
+        table.Columns.Add("ImportedFirstStayAt", typeof(DateTime));
+        table.Columns.Add("ImportedLastStayAt", typeof(DateTime));
+        table.Columns.Add("LinkedPropertyIdsJson", typeof(string));
+        table.Rows.Add(
+            Guid.NewGuid(), "Italia", "it", 1, 200m, HostScopeScenario.Day(2026, 9, 1), HostScopeScenario.Day(2026, 9, 3), "[]", DBNull.Value,
+            1, HostScopeScenario.Day(2025, 7, 1), HostScopeScenario.Day(2025, 7, 4), "[]");
         return table;
     }
 
@@ -170,7 +176,8 @@ public class HostScopeNpgsqlTranslationTests
         ["crm-list-not-reachable-by-email"] = 2,
         ["crm-list-search-name"] = 2,
         ["crm-list-search-email"] = 3,
-        ["crm-list-search-phone"] = 4,
+        // The phone key is matched only for a whole-org caller: a limited caller never reaches a contact by a number nobody gave at its houses.
+        ["crm-list-search-phone"] = 3,
         ["crm-list-everything-at-once"] = 2,
         ["crm-detail"] = 5,
         ["crm-items-of-a-page"] = 5,

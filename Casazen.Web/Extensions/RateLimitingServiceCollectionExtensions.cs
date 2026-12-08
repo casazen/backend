@@ -17,7 +17,7 @@ namespace Casazen.Web.Extensions;
 /// A rejected request gets 429 ProblemDetails with <c>code</c> <c>rate_limited</c> and <c>Retry-After</c>.
 /// </summary>
 /// <remarks>
-/// Limits per client IP and window (runbook <c>docs/runbooks/proxy-ip.md</c>): <c>RateLimiting:{Policy}:PermitLimit</c>
+/// Limits per client IP and window (runbook <c>docs/03-documenti-ai/runbook/backend/proxy-ip.md</c>): <c>RateLimiting:{Policy}:PermitLimit</c>
 /// and <c>RateLimiting:{Policy}:WindowSeconds</c>. The keys used before FD-10 (e.g.
 /// <c>DirectBooking:RateLimitPermitLimit</c>) still apply when the new one is not set.
 /// </remarks>
@@ -98,6 +98,8 @@ public static class RateLimitingServiceCollectionExtensions
 
         new(RateLimitPolicies.PublicMarketingConsent, 60, TimeSpan.FromMinutes(10)),
 
+        new(RateLimitPolicies.PublicMarketingVisit, 120, OneMinute),
+
         new(RateLimitPolicies.AssistantSimulate, 20, TimeSpan.FromHours(1), PartitionByUser: true),
 
         // The owner portal operations (E07/F07/US01): per signed-in person, since an owner is a person outside the organization and the people of one network
@@ -149,6 +151,8 @@ public static class RateLimitingServiceCollectionExtensions
         services.AddSingleton<DoorCheckInIpRateLimiter>();
 
         services.AddSingleton<GuestPortalIpRateLimiter>();
+
+        services.AddSingleton<MarketingVisitCountLimiter>();
 
         services.AddSingleton<SupplierBookingManageEmailRateLimiter>();
 

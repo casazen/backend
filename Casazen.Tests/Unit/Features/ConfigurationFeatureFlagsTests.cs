@@ -110,11 +110,13 @@ public class ConfigurationFeatureFlagsTests
                 "MarketingGuestInterestAi",
                 "MarketingContentStudio",
                 "MarketingSocialPublishing",
+                "MarketingImportConfirmation",
                 "CheckInIdentitySelfHosted",
                 "CheckInIdentityAutoApproval",
                 "CheckInIdentityReviewEvidence",
                 "CheckInAiDocumentReview",
                 "AskActions",
+                "OctorateTestScenarios",
             },
             FeatureFlags.All);
     }

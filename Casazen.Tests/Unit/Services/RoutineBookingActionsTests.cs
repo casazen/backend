@@ -44,6 +44,57 @@ public class RoutineBookingActionsTests
     }
 
     [Theory]
+    [InlineData(BookingSource.Airbnb, "giulia@casazen-ospiti.it")]
+    [InlineData(BookingSource.Direct, "giulia@stay.example.com")]
+    [InlineData(BookingSource.Direct, "")]
+    public async Task ACampaignMessage_ForAGuestWithoutAnAddressOfTheirOwn_IsBlocked_AndNoChannelIsAsked(BookingSource source, string email)
+    {
+        var rig = new RoutineRig();
+        var guest = await rig.SeedGuestAsync(RoutineRig.OrgA, marketingConsent: true, email: email);
+        var booking = await rig.SeedBookingAsync(RoutineRig.OrgA, source: source, guestId: guest.Id);
+        await using var db = rig.NewDb();
+        var template = new MessageTemplate { OrgId = RoutineRig.OrgA, Name = "Offer", Body = "Offer", Language = "en", IsActive = true };
+        db.MessageTemplates.Add(template);
+        await db.SaveChangesAsync();
+        var messages = new Mock<IMessageReplyService>(MockBehavior.Strict);
+        var actions = new RoutineBookingActions(db, messages.Object, Mock.Of<IMessageTemplateService>(MockBehavior.Strict), Mock.Of<IAccessCodeService>(),
+            Mock.Of<IEmailQueue>(), rig.Jobs.Object, TimeProvider.System);
+
+        var result = await actions.ExecuteAsync(RoutineRig.OrgA, Guid.NewGuid(), 0,
+            Action("MessageToGuest", $$"""{"templateId":"{{template.Id}}","isCampaign":true}"""), RoutinePayload.Normalize(RoutineRig.PayloadOf(booking)), default);
+
+        Assert.Equal(RoutineActionOutcomes.Blocked, result.Outcome);
+        Assert.Equal(RoutineCodes.CampaignNeedsEmail, result.Code);
+        Assert.Empty(messages.Invocations);
+    }
+
+    [Fact]
+    public async Task ACampaignMessage_ForADirectGuestWithAnAddress_GoesAsACommercialEmail_WhateverTheStateOfTheChat()
+    {
+        var rig = new RoutineRig();
+        var guest = await rig.SeedGuestAsync(RoutineRig.OrgA, marketingConsent: true, email: "giulia@casazen-ospiti.it");
+        var booking = await rig.SeedBookingAsync(RoutineRig.OrgA, guestId: guest.Id);
+        await using var db = rig.NewDb();
+        var template = new MessageTemplate { OrgId = RoutineRig.OrgA, Name = "Offer", Body = "Offer", Language = "en", IsActive = true };
+        db.MessageTemplates.Add(template);
+        await db.SaveChangesAsync();
+        var messages = new Mock<IMessageReplyService>(MockBehavior.Strict);
+        var templates = new Mock<IMessageTemplateService>(MockBehavior.Strict);
+        templates.Setup(service => service.RenderAsync(It.IsAny<HostScope>(), template.Id, MessageThreadKey.ForDirect(booking.Id), default)).ReturnsAsync("Offer");
+        messages.Setup(service => service.StartConversationAsync(It.Is<HostScope>(scope => scope.OrgId == RoutineRig.OrgA), booking.Id, "Offer",
+                It.IsAny<string>(), null, MessageOrigin.Automation, MessagePurpose.Commercial, default))
+            .ReturnsAsync(new MessageReplyResult(MessageContactChannel.Email, null, null, OtaMessageDeliveryState.Sent, false, null));
+        var actions = new RoutineBookingActions(db, messages.Object, templates.Object, Mock.Of<IAccessCodeService>(),
+            Mock.Of<IEmailQueue>(), rig.Jobs.Object, TimeProvider.System);
+
+        var result = await actions.ExecuteAsync(RoutineRig.OrgA, Guid.NewGuid(), 0,
+            Action("MessageToGuest", $$"""{"templateId":"{{template.Id}}","isCampaign":true}"""), RoutinePayload.Normalize(RoutineRig.PayloadOf(booking)), default);
+
+        Assert.Equal(RoutineActionOutcomes.Done, result.Outcome);
+        messages.Verify(service => service.ChooseChannelAsync(It.IsAny<HostScope>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
     [InlineData(null, RoutineActionOutcomes.Blocked)]
     [InlineData("2468", RoutineActionOutcomes.Done)]
     public async Task TheAccessCodeEmailRequiresTheCentralReleaseGate(string? code, string outcome)

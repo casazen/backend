@@ -101,6 +101,8 @@ internal static class OctorateReservationRequests
 
         if (!string.IsNullOrWhiteSpace(target.PmsProductId))
             body["pmsProduct"] = IdValue(target.PmsProductId);
+        if (request.ChannelReference?.Trim() is { Length: > 0 } channelReference)
+            body["channelRefer"] = channelReference;
 
         return body.ToJsonString();
     }

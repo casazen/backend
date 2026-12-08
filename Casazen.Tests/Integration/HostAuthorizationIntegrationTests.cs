@@ -35,6 +35,7 @@ public class HostAuthorizationIntegrationTests : IClassFixture<AiSupplierDiscove
         { "GET", "/api/bookings/{booking}/cancellation" },
         { "POST", "/api/bookings/{booking}/cancel" },
         { "GET", "/api/guests" },
+        { "POST", "/api/guests/search" },
         { "GET", "/api/guests/{guest}" },
         { "GET", "/api/gdpr/guests/{guest}/export" },
         { "GET", "/api/pricing-adapter/config/{property}" },

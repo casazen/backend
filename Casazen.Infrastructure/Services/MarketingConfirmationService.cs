@@ -15,8 +15,8 @@ namespace Casazen.Infrastructure.Services;
 /// <remarks>
 /// <list type="bullet">
 /// <item><b>Rules before anything is queued</b>, in this order: the contact exists in the org; it is not suppressed; it is an e-mail address
-/// with a consent that is not confirmed yet; fewer than <c>Crm:ConfirmationMaxSends</c> messages were sent; the last one was sent ten minutes
-/// ago or more. A message that could not be queued is not counted.</item>
+/// whose basis allows promotions once confirmed and that is not confirmed yet (<see cref="CrmContactRules.NeedsConfirmation"/>); fewer messages
+/// were sent than the trigger allows; the last one was sent ten minutes ago or more. A message that could not be queued is not counted.</item>
 /// <item><b>The send is booked, then queued.</b> The same rules are the <c>WHERE</c> of one conditional <c>UPDATE</c> that also counts the
 /// send, and only the request whose update touched the row queues the message: requests that reach the same contact together (a script on the
 /// public pages, a double click) find the send already booked and queue nothing, so the limits hold whatever the concurrency. When the queue
@@ -43,9 +43,16 @@ public class MarketingConfirmationService(
 
     private const string FallbackOrgName = "CasaZen";
 
+    public Task<MarketingConfirmationSendOutcome> SendConfirmationAsync(
+        Guid orgId,
+        Guid contactId,
+        CancellationToken cancellationToken = default) =>
+        SendConfirmationAsync(orgId, contactId, MarketingConfirmationTrigger.Person, cancellationToken);
+
     public async Task<MarketingConfirmationSendOutcome> SendConfirmationAsync(
         Guid orgId,
         Guid contactId,
+        MarketingConfirmationTrigger trigger,
         CancellationToken cancellationToken = default)
     {
         var contact = await db.GuestContacts.AsNoTracking().FirstOrDefaultAsync(c => c.OrgId == orgId && c.Id == contactId, cancellationToken);
@@ -53,7 +60,8 @@ public class MarketingConfirmationService(
             return MarketingConfirmationSendOutcome.ContactNotFound;
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        if (RefusalOf(contact, now) is { } refusal)
+        var maxSends = SendsAllowed(trigger);
+        if (RefusalOf(contact, now, maxSends) is { } refusal)
             return refusal;
 
         string confirmUrl;
@@ -79,14 +87,15 @@ public class MarketingConfirmationService(
             EmailTemplates.CultureOf(contact.Language),
             string.IsNullOrWhiteSpace(orgName) ? FallbackOrgName : orgName.Trim(),
             confirmUrl,
-            link.ExpiresAtUtc);
+            link.ExpiresAtUtc,
+            WordingOf(contact, trigger));
 
-        if (!await BookSendAsync(contact, now, cancellationToken))
+        if (!await BookSendAsync(contact, now, maxSends, cancellationToken))
         {
             var current = await db.GuestContacts.AsNoTracking().FirstOrDefaultAsync(c => c.OrgId == orgId && c.Id == contactId, cancellationToken);
             return current is null
                 ? MarketingConfirmationSendOutcome.ContactNotFound
-                : RefusalOf(current, now) ?? MarketingConfirmationSendOutcome.TooSoon;
+                : RefusalOf(current, now, maxSends) ?? MarketingConfirmationSendOutcome.TooSoon;
         }
 
         var queued = false;
@@ -108,10 +117,11 @@ public class MarketingConfirmationService(
         }
 
         logger.LogInformation(
-            "Marketing confirmation of contact {ContactId} of org {OrgId} queued (send {SendCount})",
+            "Marketing confirmation of contact {ContactId} of org {OrgId} queued (send {SendCount}, {Trigger})",
             contact.Id,
             orgId,
-            contact.ConfirmationSentCount + 1);
+            contact.ConfirmationSentCount + 1,
+            trigger);
         return MarketingConfirmationSendOutcome.Queued;
     }
 
@@ -143,7 +153,11 @@ public class MarketingConfirmationService(
             return MarketingConfirmationOutcome.ContactNotFound;
 
         if (contact.IsSuppressed)
-            return MarketingConfirmationOutcome.ContactSuppressed;
+        {
+            return CrmContactRules.IsDeliveryFailure(contact.SuppressedSource)
+                ? MarketingConfirmationOutcome.ContactUndeliverable
+                : MarketingConfirmationOutcome.ContactSuppressed;
+        }
 
         var alreadyConfirmed = contact.Confirmation == GuestContactConfirmation.Confirmed;
         if (!alreadyConfirmed)
@@ -159,15 +173,41 @@ public class MarketingConfirmationService(
         return alreadyConfirmed ? MarketingConfirmationOutcome.AlreadyConfirmed : MarketingConfirmationOutcome.Confirmed;
     }
 
-    private MarketingConfirmationSendOutcome? RefusalOf(GuestContact contact, DateTime now)
+    /// <summary>
+    /// How many sends a request may reach. Anybody holding the printed code of a welcome page can post the form again, so after the first
+    /// message it never takes the last send: that one stays for the host or for the person on the guest page. The confirmation of a whole
+    /// imported list writes to people who never asked, so each address is asked once, even when the job that sends it runs again.
+    /// </summary>
+    private int SendsAllowed(MarketingConfirmationTrigger trigger)
+    {
+        var max = options.Value.ConfirmationMaxSends;
+        return trigger switch
+        {
+            MarketingConfirmationTrigger.PublicForm => Math.Max(1, max - 1),
+            MarketingConfirmationTrigger.Import => 1,
+            _ => max,
+        };
+    }
+
+    /// <summary>
+    /// The words of the message. «Someone asked with this address» is true when the person consented somewhere; when the host asks for a
+    /// person who never did (an imported list, a soft opt-in of a past guest) the message says the host put them in its list instead.
+    /// </summary>
+    private static MarketingConfirmationWording WordingOf(GuestContact contact, MarketingConfirmationTrigger trigger) =>
+        trigger is MarketingConfirmationTrigger.Host or MarketingConfirmationTrigger.Import
+            && (contact.Origin == GuestContactOrigin.Imported || contact.LegalBasis == GuestContactLegalBasis.SoftOptIn)
+            ? MarketingConfirmationWording.Invitation
+            : MarketingConfirmationWording.Request;
+
+    private static MarketingConfirmationSendOutcome? RefusalOf(GuestContact contact, DateTime now, int maxSends)
     {
         if (contact.IsSuppressed)
             return MarketingConfirmationSendOutcome.Suppressed;
 
-        if (!NeedsConfirmation(contact))
+        if (!CrmContactRules.NeedsConfirmation(contact))
             return MarketingConfirmationSendOutcome.NotRequired;
 
-        if (contact.ConfirmationSentCount >= options.Value.ConfirmationMaxSends)
+        if (contact.ConfirmationSentCount >= maxSends)
             return MarketingConfirmationSendOutcome.LimitReached;
 
         if (contact.ConfirmationSentAt is { } sentAt && now - sentAt < MinimumInterval)
@@ -178,13 +218,12 @@ public class MarketingConfirmationService(
 
     /// <summary>
     /// Counts one more send on the contact, once and only if the limits are still open in the database: the person is not suppressed nor
-    /// confirmed, fewer than <c>Crm:ConfirmationMaxSends</c> messages were sent, and the last one went out at least ten minutes ago. One
+    /// confirmed, fewer than <paramref name="maxSends"/> messages were sent, and the last one went out at least ten minutes ago. One
     /// conditional <c>UPDATE</c>, so of the requests that arrive together exactly one gets <c>true</c>. Without a relational database (the
     /// in-memory store of the unit tests: no bulk update, no concurrent writer) the same rules are applied to the tracked row.
     /// </summary>
-    private async Task<bool> BookSendAsync(GuestContact seen, DateTime now, CancellationToken cancellationToken)
+    private async Task<bool> BookSendAsync(GuestContact seen, DateTime now, int maxSends, CancellationToken cancellationToken)
     {
-        var maxSends = options.Value.ConfirmationMaxSends;
         var latestSentAt = now - MinimumInterval;
 
         if (db.Database.IsRelational())
@@ -271,13 +310,6 @@ public class MarketingConfirmationService(
         if (entry is not null)
             await entry.ReloadAsync(cancellationToken);
     }
-
-    private static bool NeedsConfirmation(GuestContact contact) =>
-        contact.Channel == GuestContactChannel.Email
-        && contact.Origin != GuestContactOrigin.OtaForward
-        && (contact.LegalBasis == GuestContactLegalBasis.Consent
-            || (contact.Origin == GuestContactOrigin.Imported && contact.LegalBasis == GuestContactLegalBasis.SoftOptIn))
-        && contact.Confirmation != GuestContactConfirmation.Confirmed;
 
     private async Task ConfirmLegacyRowsAsync(GuestContact contact, CancellationToken cancellationToken)
     {

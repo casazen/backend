@@ -3,6 +3,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Data.Configurations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -33,6 +34,13 @@ public class CrmContactService(
 {
     private const string ContactIndexName = "UIX_GuestContacts_OrgId_Channel_ValueHash";
 
+    private static readonly string[] RetriedIndexNames =
+    [
+        ContactIndexName,
+        GuestContactSourceConfiguration.GuestIndexName,
+        GuestContactSourceConfiguration.PropertyIndexName,
+    ];
+
     private const int NoteMaxLength = 500;
 
     public async Task<GuestContact?> UpsertContactAsync(CrmContactInput input, CancellationToken cancellationToken = default)
@@ -59,13 +67,15 @@ public class CrmContactService(
             input.GuestId,
             input.DisplayName,
             input.Language,
-            input.BookedVia);
+            input.BookedVia,
+            PropertyId: input.PropertyId,
+            Anonymous: input.Anonymous);
 
         var historyStaged = false;
         return await StageAndSaveAsync(
             async () =>
             {
-                var contact = await StageAsync(contactInput, new ConsentToApply(evidence, null, Fresh: true), cancellationToken);
+                var contact = await StageAsync(contactInput, new ConsentToApply(evidence, null, Fresh: true, input.Anonymous), cancellationToken);
                 if (contact is not null && input.RecordHistory && input.GuestId is { } guestId && !historyStaged)
                 {
                     db.GuestConsentRecords.Add(new GuestConsentRecord
@@ -330,7 +340,8 @@ public class CrmContactService(
     /// <param name="Evidence">Version, time, source and address of the consent.</param>
     /// <param name="ConfirmedAt">When the person confirmed the address (double opt-in), <c>null</c> when they did not.</param>
     /// <param name="Fresh">True for a consent the person has just given (it must be confirmed again, unless it renews a confirmed one); false for a consent read from what the check-in recorded before.</param>
-    private sealed record ConsentToApply(CrmBasisEvidence Evidence, DateTime? ConfirmedAt, bool Fresh);
+    /// <param name="Anonymous">True for a consent typed on an anonymous page (<see cref="CrmContactRules.AnonymousConsentMayApply"/>).</param>
+    private sealed record ConsentToApply(CrmBasisEvidence Evidence, DateTime? ConfirmedAt, bool Fresh, bool Anonymous = false);
 
     /// <summary>
     /// Stages the change, saves it and, when a second writer made the same contact at the same moment (the unique index refused the row),
@@ -348,9 +359,11 @@ public class CrmContactService(
                 return result;
             }
             catch (DbUpdateException ex) when (attempt == 0
-                && CrmDatabaseErrors.IsUniqueViolation(ex, ContactIndexName)
+                && RetriedIndexNames.Any(name => CrmDatabaseErrors.IsUniqueViolation(ex, name))
                 && db.Database.CurrentTransaction is null)
             {
+                foreach (var entry in db.ChangeTracker.Entries<GuestContactSource>().Where(e => e.State == EntityState.Added).ToList())
+                    entry.State = EntityState.Detached;
                 foreach (var entry in db.ChangeTracker.Entries<GuestContact>().Where(e => e.State == EntityState.Added).ToList())
                     entry.State = EntityState.Detached;
 
@@ -393,6 +406,12 @@ public class CrmContactService(
             db.GuestContacts.Add(contact);
         }
 
+        // A writer may hold the id of a profile merged since it read it (a guest linked before the merge): the contact goes to the survivor,
+        // never to the tombstone, which no screen and no campaign reads.
+        if (contact.GuestCrmProfileId is null && input.GuestCrmProfileId is { } requested
+            && await CrmProfileFamily.SurvivorIdAsync(db, input.OrgId, requested, cancellationToken) is { } survivorId && survivorId != requested)
+            input = input with { GuestCrmProfileId = survivorId };
+
         var changed = FillIn(contact, input);
 
         if (!created && string.IsNullOrEmpty(contact.Value))
@@ -418,6 +437,7 @@ public class CrmContactService(
             changed = true;
         }
 
+        var consentApplied = false;
         if (contact.Origin == GuestContactOrigin.OtaForward)
         {
             changed |= ApplyBasis(contact, GuestContactLegalBasis.ServiceOnly, null, now);
@@ -434,14 +454,55 @@ public class CrmContactService(
 
             changed |= ApplyBasis(contact, basis, basis == GuestContactLegalBasis.SoftOptIn ? input.Notice : null, now);
 
-            if (consent is not null && (consent.Fresh || !contact.IsSuppressed))
+            if (consent is not null
+                && (consent.Fresh || !contact.IsSuppressed)
+                && (!consent.Anonymous || consent.ConfirmedAt is not null || CrmContactRules.AnonymousConsentMayApply(contact)))
+            {
                 changed |= ApplyConsent(contact, consent, now);
+                consentApplied = true;
+            }
         }
+
+        // An anonymous form proves nothing about who owns an address already there: it names its property as a source only of a contact it made
+        // or whose consent it recorded, so that typing an address the host holds for another house does not show it to this house.
+        await StageSourcesAsync(contact, created, input, withProperty: !input.Anonymous || created || consentApplied, now, cancellationToken);
 
         if (changed && !created)
             contact.UpdatedAt = now;
 
         return contact;
+    }
+
+    /// <summary>
+    /// Records the guest and the property the contact was given by, once each: who may see the contact is decided on them, so a returning guest
+    /// who gives the same address under a new guest record adds that record, while <see cref="GuestContact.GuestId"/> keeps the first one.
+    /// </summary>
+    private async Task StageSourcesAsync(
+        GuestContact contact,
+        bool created,
+        CrmContactInput input,
+        bool withProperty,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        if (input.GuestId is { } guestId
+            && !db.GuestContactSources.Local.Any(s => s.GuestContactId == contact.Id && s.GuestId == guestId)
+            && (created || !await db.GuestContactSources.AnyAsync(
+                s => s.OrgId == contact.OrgId && s.GuestContactId == contact.Id && s.GuestId == guestId,
+                cancellationToken)))
+        {
+            db.GuestContactSources.Add(new GuestContactSource { OrgId = contact.OrgId, GuestContactId = contact.Id, GuestId = guestId, CreatedAt = now });
+        }
+
+        if (withProperty
+            && input.PropertyId is { } propertyId
+            && !db.GuestContactSources.Local.Any(s => s.GuestContactId == contact.Id && s.PropertyId == propertyId)
+            && (created || !await db.GuestContactSources.AnyAsync(
+                s => s.OrgId == contact.OrgId && s.GuestContactId == contact.Id && s.PropertyId == propertyId,
+                cancellationToken)))
+        {
+            db.GuestContactSources.Add(new GuestContactSource { OrgId = contact.OrgId, GuestContactId = contact.Id, PropertyId = propertyId, CreatedAt = now });
+        }
     }
 
     private async Task<GuestContact?> FindAsync(Guid orgId, GuestContactChannel channel, string hash, CancellationToken cancellationToken)
@@ -479,7 +540,9 @@ public class CrmContactService(
         }
 
         var language = NormalizeLanguage(input.Language);
-        if (language.Length > 0 && !string.Equals(contact.Language, language, StringComparison.Ordinal))
+        if (language.Length > 0
+            && !string.Equals(contact.Language, language, StringComparison.Ordinal)
+            && (!input.Anonymous || contact.Language.Length == 0))
         {
             contact.Language = language;
             changed = true;

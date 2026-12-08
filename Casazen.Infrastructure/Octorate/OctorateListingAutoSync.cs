@@ -109,9 +109,8 @@ public sealed class OctorateListingAutoSync(
         {
             if (hasChannels)
             {
-                var channels = await push.RepublishAsync(property.Id, ct);
-                if (channels.Count > 0)
-                    await MarkContentSentAsync(mapping, fingerprint, baseline: null, ct);
+                if (!await HasPendingOrFailedChannelPublicationAsync(property.Id, ct))
+                    await push.RepublishAsync(property.Id, ct);
                 return;
             }
 
@@ -174,6 +173,15 @@ public sealed class OctorateListingAutoSync(
         }
 
         var taken = held is not null && await outsideChanges.AdoptDescriptionsAsync(property.OrgId, property.Id, held, ct);
+        if (held is not null && !taken)
+        {
+            logger.LogWarning(
+                "Octorate auto sync: property {PropertyId} of org {OrgId} changed descriptions on Octorate but they were not taken into CasaZen",
+                property.Id,
+                property.OrgId);
+            return;
+        }
+
         var fingerprint = mapping.ContentSyncedHash;
         if (taken && await LoadPropertyAsync(property.OrgId, property.Id, ct) is { } updated)
             fingerprint = await ContentFingerprintAsync(updated, ct);
@@ -258,29 +266,13 @@ public sealed class OctorateListingAutoSync(
                      && db.CalendarChangeProcesses.Any(p => p.Id == c.ProcessId && p.Kind == CalendarChangeKind.Publication),
                 ct);
 
-    private async Task<string> ContentFingerprintAsync(Property property, CancellationToken ct)
-    {
-        var document = SitePropertyProfileJson.Parse(property.SiteProfileJson);
-        var rooms = await db.PropertyRooms.IgnoreQueryFilters([Tenant]).AsNoTracking().Where(r => r.PropertyId == property.Id).ToListAsync(ct);
-        var settings = options.Value;
-        var form = new JsonObject
-        {
-            ["property"] = JsonSerializer.SerializeToNode(OctorateContentMapper.PropertyUpdate(property)),
-            ["descriptions"] = OctorateContentReader.DescriptionsForm(OctorateContentMapper.Descriptions(property, document)),
-            ["rooms"] = OctorateContentReader.RoomsForm(OctorateContentMapper.Rooms(rooms)),
-            // The body as it is sent, so a change of what is sent for the same rules sends them once more.
-            ["rules"] = OctorateContentRequests.ReservationRulesBody(OctorateContentMapper.ReservationRules(property)),
-            ["amenities"] = settings.SendAmenities
-                ? new JsonArray([.. AmenityCatalogMapper.OctorateIds(property.Amenities).Order().Select(id => (JsonNode)JsonValue.Create(id)!)])
-                : null,
-            ["cancellation"] = settings.SendCancellationPolicy
-                ? JsonSerializer.SerializeToNode(OctorateContentMapper.CancellationPolicy(property))
-                : null,
-            ["photos"] = new JsonArray([.. publicPhotos.ListingPhotoUrls(property).Select(url => (JsonNode)JsonValue.Create(url)!)]),
-            ["stored"] = new JsonArray([.. property.PhotoUrls.Order(StringComparer.Ordinal).Select(url => (JsonNode)JsonValue.Create(url)!)]),
-        };
-        return OctorateContentReader.HashOf(form.ToJsonString());
-    }
+    private Task<string> ContentFingerprintAsync(Property property, CancellationToken ct) =>
+        OctorateListingContentFingerprint.ForAsync(db, options.Value, publicPhotos, property, ct);
+
+    private Task<bool> HasPendingOrFailedChannelPublicationAsync(Guid propertyId, CancellationToken ct) =>
+        db.ListingChannelStates
+            .IgnoreQueryFilters([Tenant])
+            .AnyAsync(s => s.PropertyId == propertyId && (s.Status == ChannelPublishStatus.Sending || s.Status == ChannelPublishStatus.ToFix), ct);
 
     private Task<Property?> LoadPropertyAsync(Guid orgId, Guid propertyId, CancellationToken ct) =>
         db.Properties.IgnoreQueryFilters([Tenant]).AsNoTracking().FirstOrDefaultAsync(p => p.Id == propertyId && p.OrgId == orgId, ct);

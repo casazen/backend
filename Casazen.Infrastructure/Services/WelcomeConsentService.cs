@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -19,8 +18,12 @@ namespace Casazen.Infrastructure.Services;
 /// <item><b>What is used</b>: only what the guest consented to. The e-mail address is used when the e-mail box is ticked, the phone number when
 /// the WhatsApp box is ticked; an address typed and not consented to is neither stored nor hashed.</item>
 /// <item><b>The lead profile</b> holds no stay and no guest: it is found through the keyed e-mail contact (or the phone key), else made empty,
-/// and the property of the link is added to its properties so that the host of that property sees it (HostScope). A later booking of the same
-/// person recomputes the properties from the bookings.</item>
+/// and the property of the link is added to the properties it is linked to without a booking, so that the host of that property sees it
+/// (HostScope), also after a later booking of the same person elsewhere. The form is anonymous, so what it says only enriches a profile made of
+/// what such forms said (<see cref="CrmLeadProfiles"/>): a profile with a guest or with a line of an imported list keeps its properties and its
+/// phone key. The property of the link becomes the source of a contact the form made or whose consent it recorded, never of an address already there.</item>
+/// <item><b>Never weaker than what is there</b>: the consent of the form is put only on a contact with no basis beyond the service messages
+/// (<see cref="CrmContactRules.AnonymousConsentMayApply"/>), and its e-mail never takes the last send of the double opt-in.</item>
 /// <item><b>Same answer, nothing lifted</b>: the outcome of the double opt-in (<see cref="IMarketingConfirmationService"/>) is not looked at, so
 /// a suppressed or confirmed address gets the same answer as a new one; the consent contact service never clears a suppression.</item>
 /// <item><b>Tenant</b>: the org is the one of the link. The logs carry ids only, never an address or a number.</item>
@@ -37,8 +40,6 @@ public class WelcomeConsentService(
     TimeProvider timeProvider,
     ILogger<WelcomeConsentService> logger) : IWelcomeConsentService
 {
-    private const int MaxPropertyIds = 50;
-
     public async Task<WelcomePage?> GetPageAsync(string token, CancellationToken cancellationToken = default)
     {
         var target = await FindAsync(token, cancellationToken);
@@ -91,7 +92,8 @@ public class WelcomeConsentService(
         var evidenceIp = string.IsNullOrWhiteSpace(ipAddress) ? null : ipAddress;
 
         var profile = await matching.FindOrCreateLeadProfileAsync(target.OrgId, email, phone, null, language, cancellationToken);
-        await AddPropertyAsync(profile, target.PropertyId, now, cancellationToken);
+        if (await CrmLeadProfiles.IsAnonymousLeadAsync(db, profile, cancellationToken))
+            await AddPropertyAsync(profile, target.PropertyId, now, cancellationToken);
 
         GuestContact? emailContact = null;
         if (email is not null)
@@ -107,7 +109,9 @@ public class WelcomeConsentService(
                     evidenceIp,
                     now,
                     language,
-                    GuestCrmProfileId: profile.Id),
+                    GuestCrmProfileId: profile.Id,
+                    PropertyId: target.PropertyId,
+                    Anonymous: true),
                 cancellationToken);
         }
 
@@ -124,12 +128,14 @@ public class WelcomeConsentService(
                     evidenceIp,
                     now,
                     language,
-                    GuestCrmProfileId: profile.Id),
+                    GuestCrmProfileId: profile.Id,
+                    PropertyId: target.PropertyId,
+                    Anonymous: true),
                 cancellationToken);
         }
 
         if (emailContact is not null)
-            _ = await confirmation.SendConfirmationAsync(target.OrgId, emailContact.Id, cancellationToken);
+            _ = await confirmation.SendConfirmationAsync(target.OrgId, emailContact.Id, MarketingConfirmationTrigger.PublicForm, cancellationToken);
 
         logger.LogInformation(
             "Welcome page consent recorded for property {PropertyId} of org {OrgId} (profile {ProfileId})",
@@ -169,35 +175,21 @@ public class WelcomeConsentService(
     }
 
     /// <summary>
-    /// Adds the property of the link to the properties of the profile (the column is a JSON array of ids, the form the profile sync writes: sorted,
-    /// at most <see cref="MaxPropertyIds"/>), so that the host of that property sees the lead. Nothing changes when it is already there.
+    /// Adds the property of the link to the properties of the profile, so that the host of that property sees the lead; also to the properties
+    /// linked without a booking, which the recompute from the bookings keeps.
     /// </summary>
     private async Task AddPropertyAsync(GuestCrmProfile profile, Guid propertyId, DateTime now, CancellationToken cancellationToken)
     {
-        var ids = ParseIds(profile.PropertyIdsJson);
-        if (ids.Contains(propertyId) || ids.Count >= MaxPropertyIds)
+        var properties = CrmProfileAggregates.AddId(profile.PropertyIdsJson, propertyId);
+        var linked = CrmProfileAggregates.AddId(profile.LinkedPropertyIdsJson, propertyId);
+        if (string.Equals(properties, profile.PropertyIdsJson, StringComparison.Ordinal)
+            && string.Equals(linked, profile.LinkedPropertyIdsJson, StringComparison.Ordinal))
             return;
 
-        ids.Add(propertyId);
-        ids.Sort();
-        profile.PropertyIdsJson = JsonSerializer.Serialize(ids);
+        profile.PropertyIdsJson = properties;
+        profile.LinkedPropertyIdsJson = linked;
         profile.UpdatedAt = now;
         await db.SaveChangesAsync(cancellationToken);
-    }
-
-    private static List<Guid> ParseIds(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json))
-            return [];
-
-        try
-        {
-            return JsonSerializer.Deserialize<List<Guid>>(json) ?? [];
-        }
-        catch (JsonException)
-        {
-            return [];
-        }
     }
 
     private sealed record WelcomeTarget(Guid OrgId, Guid PropertyId, string OrgName, string PropertyName);

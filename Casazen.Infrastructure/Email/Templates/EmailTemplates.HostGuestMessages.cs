@@ -43,4 +43,29 @@ public static partial class EmailTemplates
             .Build("HostGuestMessage_Subject", hostName);
         return string.IsNullOrWhiteSpace(replyTo) ? content : content with { ReplyTo = replyTo.Trim() };
     }
+
+    // A message the routine marks as promotional: art. 8 D.Lgs. 70/2003 asks it to be recognisable as commercial from the subject and the
+    // opening line, so neither speaks of the stay; the footer names the sender and carries the opt-out.
+    public static EmailContent HostGuestCommercialMessage(
+        CultureInfo culture,
+        string hostName,
+        string propertyName,
+        string message,
+        string? replyTo,
+        string footerHtml)
+    {
+        var builder = new EmailHtmlBuilder(culture);
+        builder.Paragraph("HostGuestCommercial_Body", hostName, propertyName);
+        builder.Quote("HostGuestMessage_MessageLabel", message);
+        if (string.IsNullOrWhiteSpace(replyTo))
+            builder.Paragraph("HostGuestMessage_NoReply");
+        else
+            builder.Paragraph("HostGuestMessage_Reply", hostName);
+
+        var content = builder
+            .Muted("HostGuestMessage_CommercialWhy")
+            .Trusted(footerHtml)
+            .Build("HostGuestCommercial_Subject", hostName);
+        return string.IsNullOrWhiteSpace(replyTo) ? content : content with { ReplyTo = replyTo.Trim() };
+    }
 }

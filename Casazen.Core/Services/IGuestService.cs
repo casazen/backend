@@ -12,7 +12,6 @@ namespace Casazen.Core.Services;
 public interface IGuestService
 {
     Task<Guest?> GetGuestAsync(HostScope scope, Guid id, CancellationToken cancellationToken = default);
-    Task<Guest?> GetGuestByEmailAsync(HostScope scope, string email, CancellationToken cancellationToken = default);
 
     Task<(IReadOnlyList<Guest> Items, int TotalCount)> GetGuestsPageAsync(
         HostScope scope,

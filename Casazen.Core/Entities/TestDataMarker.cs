@@ -98,6 +98,12 @@ public static class TestDataEntities
     public const string MarketingConsent = "MarketingConsentRecord";
 
     /// <summary>
+    /// An entry of the suppression list the showcase wrote for an invented address (a permanent bounce of the CRM demo). The only entries the
+    /// reset deletes: a real entry has no marker and stays, as every entry does.
+    /// </summary>
+    public const string SuppressionListEntry = "SuppressionListEntry";
+
+    /// <summary>
     /// Who an invoice of a showcase stay is made out to (<see cref="BookingInvoiceData"/>, E06/F02/US01, NF-81): written with the booking at the
     /// reset, invented and marked TEST. It goes with its booking (the table cascades), so the reset deletes it with the stay; a real row has no
     /// marker and is never touched.
@@ -210,4 +216,16 @@ public static class TestDataEntities
     public const string OtaReview = "OtaReview";
 
     public const string ApprovalQueueItem = "ApprovalQueueItem";
+
+    // None of the marketing tables has a foreign key to its house, and only the campaign has one to its group (cascade): the reset deletes
+    // these rows itself, before the houses go.
+    public const string GuestSegment = "GuestSegment";
+
+    public const string Campaign = "Campaign";
+
+    public const string MarketingAsset = "MarketingAsset";
+
+    public const string MarketingAssetRevision = "MarketingAssetRevision";
+
+    public const string MarketingSocialPost = "MarketingSocialPost";
 }

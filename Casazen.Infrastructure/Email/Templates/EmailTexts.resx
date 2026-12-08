@@ -2829,6 +2829,15 @@
   <data name="MarketingConfirmation_Ignore" xml:space="preserve">
     <value>Se non sei stato tu, ignora questo messaggio: non succede nulla e non ti verrà inviato niente. Potrai sempre cancellarti da ogni messaggio che riceverai.</value>
   </data>
+  <data name="MarketingConfirmationInvitation_Subject" xml:space="preserve">
+    <value>Vuoi ricevere le offerte di {0}?</value>
+  </data>
+  <data name="MarketingConfirmationInvitation_Body" xml:space="preserve">
+    <value>&lt;strong&gt;{0}&lt;/strong&gt; ti ha inserito nella sua lista perché sei stato suo ospite o gli hai lasciato il tuo indirizzo. Vuoi ricevere le sue offerte e novità? Conferma qui sotto: se non lo fai non ti scriverà nulla di promozionale.</value>
+  </data>
+  <data name="MarketingConfirmationInvitation_Ignore" xml:space="preserve">
+    <value>Se non ti interessa, ignora questo messaggio: non ti arriverà nulla di promozionale. Potrai sempre cancellarti da ogni messaggio che riceverai.</value>
+  </data>
   <data name="BookingPaymentLink_Subject" xml:space="preserve">
     <value>Pagamento del tuo soggiorno - {0}</value>
   </data>
@@ -3088,4 +3097,14 @@
   <data name="HostScheduledMessageIssue_Cta" xml:space="preserve"><value>Apri la prenotazione</value></data>
   <data name="HostScheduledMessageIssue_LinkFallback" xml:space="preserve"><value>Se il pulsante non funziona, copia questo link nel browser:</value></data>
   <data name="HostScheduledMessageIssue_Why" xml:space="preserve"><value>Ricevi questa email perché hai scelto di essere avvisato quando un messaggio programmato per un ospite non parte o parte fuori orario. Ne inviamo una per ogni messaggio. Puoi cambiare la scelta nelle preferenze di notifica del tuo profilo.</value></data>
+  <data name="MarketingFooter_Sender" xml:space="preserve"><value>Comunicazione commerciale di {0}</value></data>
+  <data name="MarketingFooter_SenderBrand" xml:space="preserve"><value>Comunicazione commerciale di {0} ({1})</value></data>
+  <data name="MarketingFooter_Vat" xml:space="preserve"><value>P. IVA {0}</value></data>
+  <data name="MarketingFooter_Contact" xml:space="preserve"><value>Contatti: {0}</value></data>
+  <data name="MarketingFooter_Reply" xml:space="preserve"><value>Per scriverci rispondi a questa e-mail.</value></data>
+  <data name="MarketingFooter_Unsubscribe" xml:space="preserve"><value>Annulla iscrizione</value></data>
+  <data name="MarketingEmail_PropertyLink" xml:space="preserve"><value>Scopri la struttura</value></data>
+  <data name="HostGuestMessage_CommercialWhy" xml:space="preserve"><value>Ricevi questa email perché hai accettato di ricevere offerte e novità da questa struttura: il messaggio lo ha scritto la struttura e CasaZen lo ha inviato per suo conto.</value></data>
+  <data name="HostGuestCommercial_Subject" xml:space="preserve"><value>Novità da {0}</value></data>
+  <data name="HostGuestCommercial_Body" xml:space="preserve"><value>Questo è un messaggio promozionale che &lt;strong&gt;{0}&lt;/strong&gt; ti invia da &lt;strong&gt;{1}&lt;/strong&gt;.</value></data>
 </root>

@@ -37,6 +37,7 @@ public class RecurringJobsConcurrencyTests
         "compliance-proof-retention",
         "guest-document-purge",
         "swiss-compliance-retention",
+        "crm-profile-reconcile",
     ];
 
     [Fact]

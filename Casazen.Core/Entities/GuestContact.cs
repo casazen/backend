@@ -6,7 +6,7 @@ using Casazen.Core.Multitenancy;
 namespace Casazen.Core.Entities;
 
 /// <summary>
-/// One way to reach a person in the CRM (NF-88, NF-89, CRM-01, CRM-02): an e-mail address, a phone number or a WhatsApp number, with where
+/// One way to reach a person in the CRM: an e-mail address, a phone number or a WhatsApp number, with where
 /// it came from (<see cref="Origin"/>), whether the person confirmed it (<see cref="Confirmation"/>, the double opt-in), the legal basis it
 /// can be used on (<see cref="LegalBasis"/>) and whether the person asked not to be written to (<see cref="IsSuppressed"/>). One row for
 /// each org, channel and value: the same address given twice is one contact.
@@ -22,7 +22,9 @@ namespace Casazen.Core.Entities;
 /// row, with its own <see cref="LegalBasis"/>, <see cref="BasisVersion"/>, <see cref="BasisRecordedAt"/>, <see cref="ConsentSource"/> and
 /// <see cref="ConsentIpAddress"/>. The model only records the facts; the rules that decide who may be written to are in the services.</item>
 /// <item><b>Profile and lead.</b> <see cref="GuestCrmProfileId"/> is empty for a lead that left a contact on the welcome page and has no
-/// profile yet. <see cref="GuestId"/> is the guest the contact was given by, when there is one.</item>
+/// profile yet. <see cref="GuestId"/> is the first guest the contact was given by, when there is one: a guest record is made for each booking,
+/// so a returning guest gives the same address again under another record. Every guest and every property the contact was given at are in
+/// <see cref="GuestContactSource"/>, which decides who may see it.</item>
 /// <item><b>Anonymization.</b> <see cref="ConsentIpAddress"/> is cleared when the contact is anonymized; the basis, its version and its time
 /// stay as proof without personal data.</item>
 /// <item><b>Tenant.</b> <see cref="ITenantOwned"/>: <see cref="OrgId"/> is the org of the guest. The row is read and written only in that org.</item>
@@ -93,7 +95,7 @@ public class GuestContact : ITenantOwned
 
     public DateTime? SuppressedAt { get; set; }
 
-    /// <summary>How it was suppressed, as <c>SuppressionListEntry.Source</c> (<c>unsubscribe</c>, <c>manual</c>, <c>gdpr</c>); <c>null</c> while the contact is not suppressed.</summary>
+    /// <summary>How it was suppressed, as <c>SuppressionListEntry.Source</c> (<c>unsubscribe</c>, <c>manual</c>, <c>gdpr</c>, or a delivery failure: <c>bounce</c>, <c>complaint</c>, <c>provider</c>); <c>null</c> while the contact is not suppressed.</summary>
     [MaxLength(SuppressedSourceMaxLength)]
     public string? SuppressedSource { get; set; }
 

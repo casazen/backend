@@ -215,8 +215,8 @@ public class GdprService(
     /// <summary>
     /// The CRM profile of the guest for the export, whether it is the guest's alone (no other guest of the org is linked to it, or to a profile that
     /// was merged into it), and the ids of the profiles the erasure would take with the guest's (the survivor of the merges and every tombstone that
-    /// leads to it, E07/F01/US03/T02). A profile that others share adds their stays to its aggregates, so those are left out; its language, country
-    /// and tags stay, because the erasure treats them as the guest's too. The profiles merged into it are in the file only when it is the guest's
+    /// leads to it, E07/F01/US03/T02). A profile that others share adds their stays to its aggregates, so those are left out; its language, country,
+    /// tags and categories (interests, trip type) stay, because the erasure treats them as the guest's too. The profiles merged into it are in the file only when it is the guest's
     /// alone (<see cref="GuestExportCrmProfile.MergedProfiles"/>): shared, what they hold cannot be told from the others' data. Never the keyed
     /// hashes, the proposals of merge or the confirmed marketing address (the per-channel consents hold the addresses). <c>null</c> when the guest
     /// has no profile.
@@ -247,7 +247,7 @@ public class GdprService(
                 .Where(p => p.Id != profile.Id)
                 .OrderBy(p => p.CreatedAt)
                 .ThenBy(p => p.Id)
-                .Select(p => new GuestExportMergedProfile(p.Language, p.Country, TagsOf(p.TagsJson))));
+                .Select(p => new GuestExportMergedProfile(p.Language, p.Country, TagsOf(p.TagsJson)) { Categories = CategoriesOf(p) }));
         }
 
         var export = new GuestExportCrmProfile(
@@ -258,12 +258,31 @@ public class GdprService(
             shared,
             shared ? null : profile.TotalStays,
             shared ? null : profile.TotalSpend,
-            shared ? null : profile.FirstStayAt,
-            shared ? null : profile.LastStayAt)
+            shared ? null : CrmProfileRules.FirstStay(profile),
+            shared ? null : CrmProfileRules.LastStay(profile))
         {
             MergedProfiles = merged,
+            Categories = CategoriesOf(profile),
         };
         return (export, !shared, profileIds);
+    }
+
+    private static GuestExportCrmCategories? CategoriesOf(GuestCrmProfile profile)
+    {
+        MarketingCategoryChoices choices;
+        try
+        {
+            choices = MarketingGuestCategories.Choices(profile);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        if (choices.Interests.Length == 0 && choices.DismissedInterests.Length == 0 && choices.SuggestedInterests.Length == 0 && choices.TripType is null)
+            return null;
+
+        return new GuestExportCrmCategories(choices.Interests, choices.DismissedInterests, choices.SuggestedInterests, choices.TripType);
     }
 
     private async Task<IReadOnlyList<GuestExportContact>> ReadCrmContactsAsync(
@@ -441,8 +460,7 @@ public class GdprService(
         if (openContacts.Count > 0 && !endContacts)
         {
             logger.LogError(
-                "Marketing withdrawal of guest {GuestId} cannot suppress its {ContactCount} CRM contacts: Crm__ContactIndexKey is not configured " +
-                "(docs/runbooks/crm-marketing.md, section 3)",
+                "Marketing withdrawal of guest {GuestId} cannot suppress its {ContactCount} CRM contacts: Crm__ContactIndexKey is not configured",
                 guest.Id,
                 openContacts.Count);
         }
@@ -532,7 +550,7 @@ public class GdprService(
         {
             logger.LogError(
                 "Marketing withdrawal {ConsentRecordId} of guest {GuestId} recorded WITHOUT its suppression: Crm__ContactIndexKey is not configured, " +
-                "so the addresses of the guest were not added to the suppression list (docs/runbooks/crm-marketing.md, section 3)",
+                "so the addresses of the guest were not added to the suppression list",
                 withdrawalId, guest.Id);
             return;
         }

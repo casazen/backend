@@ -30,38 +30,35 @@ public class GuestsController(
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 100;
 
+    public const int SearchMaxBodyBytes = 4096;
+
     public const string DocumentScanMissingCode = "guest_document_scan_missing";
 
     public const string DocumentNumberMissingCode = "guest_document_number_missing";
 
     private const string GuestDocumentKeyPrefix = "guest-documents/";
 
+    /// <summary>
+    /// Kept only for the web app deployed before <see cref="Search"/>: the search is matched against the e-mail and the phone too, and a URL
+    /// must not carry them.
+    /// </summary>
     [HttpGet]
-    public async Task<ActionResult<PagedResultDto<GuestSummaryDto>>> GetAll(
+    public Task<ActionResult<PagedResultDto<GuestSummaryDto>>> GetAll(
         [FromQuery] string? search,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = DefaultPageSize)
-    {
-        logger.LogInformation("Retrieving guests with search term: {HasSearch}", !string.IsNullOrWhiteSpace(search));
+        [FromQuery] int pageSize = DefaultPageSize) =>
+        ListAsync(search, page, pageSize);
 
-        var scope = await ResolveScopeAsync();
-        if (scope is null)
-            return Forbid();
-
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
-
-        var (guests, total) = await guestService.GetGuestsPageAsync(
-            scope, search, page, pageSize, HttpContext.RequestAborted);
-
-        return Ok(new PagedResultDto<GuestSummaryDto>
-        {
-            Items = guests.Select(GuestDtoMapper.ToSummary).ToList(),
-            TotalCount = total,
-            Page = page,
-            PageSize = pageSize,
-        });
-    }
+    /// <summary>
+    /// The same list as <see cref="GetAll"/>, with the search in the body: it can be an e-mail address or a phone number, and a URL ends up in
+    /// proxy and access logs.
+    /// </summary>
+    [HttpPost("search")]
+    [RequestSizeLimit(SearchMaxBodyBytes)]
+    [ProducesResponseType(typeof(PagedResultDto<GuestSummaryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public Task<ActionResult<PagedResultDto<GuestSummaryDto>>> Search([FromBody] GuestSearchRequest request) =>
+        ListAsync(request.Search, request.Page, request.PageSize);
 
     [HttpGet("{id}")]
     public async Task<ActionResult<GuestDto>> GetById(Guid id)
@@ -142,25 +139,6 @@ public class GuestsController(
         Response.Headers.CacheControl = "private, no-store";
         var extension = Path.GetExtension(key).ToLowerInvariant();
         return File(content, StorageKeys.ContentTypeFor(key), $"documento-ospite{extension}");
-    }
-
-    [HttpGet("email/{email}")]
-    public async Task<ActionResult<GuestDto>> GetByEmail(string email)
-    {
-        logger.LogInformation("Retrieving guest by email lookup");
-
-        var scope = await ResolveScopeAsync();
-        if (scope is null)
-            return GuestNotFound();
-
-        var guest = await guestService.GetGuestByEmailAsync(scope, email, HttpContext.RequestAborted);
-        if (guest is null)
-        {
-            logger.LogWarning("Guest not found for email lookup");
-            return GuestNotFound();
-        }
-
-        return Ok(GuestDtoMapper.ToDto(guest));
     }
 
     [HttpPost]
@@ -247,6 +225,29 @@ public class GuestsController(
         var result = await guestService.DeleteGuestAsync(scope, id, User.GetUserId(), HttpContext.RequestAborted);
         logger.LogInformation("Guest {GuestId} deletion completed: {Result}", id, result);
         return NoContent();
+    }
+
+    private async Task<ActionResult<PagedResultDto<GuestSummaryDto>>> ListAsync(string? search, int page, int pageSize)
+    {
+        logger.LogInformation("Retrieving guests with search term: {HasSearch}", !string.IsNullOrWhiteSpace(search));
+
+        var scope = await ResolveScopeAsync();
+        if (scope is null)
+            return Forbid();
+
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+
+        var (guests, total) = await guestService.GetGuestsPageAsync(
+            scope, search, page, pageSize, HttpContext.RequestAborted);
+
+        return Ok(new PagedResultDto<GuestSummaryDto>
+        {
+            Items = guests.Select(GuestDtoMapper.ToSummary).ToList(),
+            TotalCount = total,
+            Page = page,
+            PageSize = pageSize,
+        });
     }
 
     private Task<Guid?> ResolveOrgIdAsync() =>

@@ -76,6 +76,70 @@ public class CrmWelcomeIntegrationTests : IClassFixture<ConsentCollectionFactory
         Assert.Equal(fresh, Assert.Single(mails).To);
     }
 
+    /// <summary>
+    /// The form is anonymous, so it never replaces a basis worth more than the service messages: a direct customer keeps its soft opt-in and
+    /// the notice it was shown, an imported address already confirmed keeps its confirmation and gets no new e-mail, and both keep their language.
+    /// </summary>
+    [Fact]
+    public async Task WelcomeConsent_DoesNotTouchSoftOptInOrConfirmedImport_Test()
+    {
+        var (orgId, _, token) = await SeedLinkAsync();
+        var suffix = Guid.NewGuid().ToString("N");
+        var direct = $"diretto.{suffix}@example.com";
+        var imported = $"importato.{suffix}@example.com";
+        var confirmedAt = DateTime.UtcNow.AddDays(-30);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var contacts = scope.ServiceProvider.GetRequiredService<ICrmContactService>();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            foreach (var address in new[] { direct, imported })
+            {
+                var seeded = await contacts.RecordConsentAsync(new CrmConsentInput(
+                    orgId, GuestContactChannel.Email, address, GuestContactOrigin.GuestPage, ConsentCollectionFactory.MarketingVersion, GuestConsentSource.GuestPage));
+                Assert.NotNull(seeded);
+                var row = await db.GuestContacts.IgnoreQueryFilters().SingleAsync(c => c.Id == seeded.Id);
+                row.LegalBasis = GuestContactLegalBasis.SoftOptIn;
+                row.BasisVersion = "informativa-v1";
+                row.Language = "it";
+                if (address == direct)
+                {
+                    row.Origin = GuestContactOrigin.DirectBooking;
+                    row.ConsentSource = null;
+                }
+                else
+                {
+                    row.Origin = GuestContactOrigin.Imported;
+                    row.ConsentSource = GuestConsentSource.HistoricalImport;
+                    row.Confirmation = GuestContactConfirmation.Confirmed;
+                    row.ConfirmedAt = confirmedAt;
+                    row.ConfirmationSentCount = 1;
+                }
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        using var client = _factory.CreateClient();
+        foreach (var address in new[] { direct, imported })
+            Assert.Equal(HttpStatusCode.Accepted, (await PostConsentAsync(client, token, address)).StatusCode);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var rows = await db.GuestContacts.IgnoreQueryFilters().AsNoTracking().Where(c => c.OrgId == orgId).ToListAsync();
+            Assert.Equal(2, rows.Count);
+            Assert.All(rows, row => Assert.Equal((GuestContactLegalBasis.SoftOptIn, "informativa-v1", "it"), (row.LegalBasis, row.BasisVersion, row.Language)));
+            var directRow = Assert.Single(rows, r => r.Value == direct);
+            Assert.Equal((GuestContactOrigin.DirectBooking, (GuestConsentSource?)null), (directRow.Origin, directRow.ConsentSource));
+            var importedRow = Assert.Single(rows, r => r.Value == imported);
+            Assert.Equal((GuestContactConfirmation.Confirmed, 1), (importedRow.Confirmation, importedRow.ConfirmationSentCount));
+            Assert.Equal(confirmedAt, importedRow.ConfirmedAt!.Value, TimeSpan.FromMilliseconds(1));
+            Assert.True(CrmContactRules.CanReceiveMarketing(importedRow));
+        }
+
+        Assert.DoesNotContain(_factory.SentEmails(), mail => mail.To == imported);
+    }
+
     [Fact]
     public async Task WelcomeConsent_AdultNotConfirmed_IsRefused_Test()
     {

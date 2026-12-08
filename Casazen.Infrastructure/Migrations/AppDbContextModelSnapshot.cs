@@ -1795,9 +1795,6 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<Guid>("CampaignId")
                         .HasColumnType("uuid");
 
-                    b.Property<bool>("Clicked")
-                        .HasColumnType("boolean");
-
                     b.Property<Guid>("ContactId")
                         .HasColumnType("uuid");
 
@@ -1806,9 +1803,6 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<int>("Month")
                         .HasColumnType("integer");
-
-                    b.Property<bool>("Opened")
-                        .HasColumnType("boolean");
 
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
@@ -4442,6 +4436,54 @@ namespace Casazen.Infrastructure.Migrations
                     b.ToTable("GuestContacts");
                 });
 
+            modelBuilder.Entity("Casazen.Core.Entities.GuestContactSource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GuestContactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("GuestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PropertyId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GuestId")
+                        .HasDatabaseName("IX_GuestContactSources_GuestId");
+
+                    b.HasIndex("OrgId")
+                        .HasDatabaseName("IX_GuestContactSources_OrgId");
+
+                    b.HasIndex("PropertyId")
+                        .HasDatabaseName("IX_GuestContactSources_PropertyId");
+
+                    b.HasIndex("GuestContactId", "GuestId")
+                        .IsUnique()
+                        .HasDatabaseName("UIX_GuestContactSources_GuestContactId_GuestId")
+                        .HasFilter("\"GuestId\" IS NOT NULL");
+
+                    b.HasIndex("GuestContactId", "PropertyId")
+                        .IsUnique()
+                        .HasDatabaseName("UIX_GuestContactSources_GuestContactId_PropertyId")
+                        .HasFilter("\"PropertyId\" IS NOT NULL");
+
+                    b.ToTable("GuestContactSources", t =>
+                        {
+                            t.HasCheckConstraint("CK_GuestContactSources_GuestOrProperty", "num_nonnulls(\"GuestId\", \"PropertyId\") = 1");
+                        });
+                });
+
             modelBuilder.Entity("Casazen.Core.Entities.GuestCrmProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4469,6 +4511,15 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime>("FirstStayAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("ImportedFirstStayAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ImportedLastStayAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ImportedStays")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Language")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -4476,6 +4527,13 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<DateTime>("LastStayAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LinkedPropertyIdsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasDefaultValue("[]");
 
                     b.Property<string>("MarketingCategoryOverridesJson")
                         .IsConcurrencyToken()
@@ -21628,6 +21686,31 @@ namespace Casazen.Infrastructure.Migrations
                         .HasForeignKey("OrgId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Casazen.Core.Entities.GuestContactSource", b =>
+                {
+                    b.HasOne("Casazen.Core.Entities.GuestContact", null)
+                        .WithMany()
+                        .HasForeignKey("GuestContactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Casazen.Core.Entities.Guest", null)
+                        .WithMany()
+                        .HasForeignKey("GuestId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Casazen.Core.Entities.Org", null)
+                        .WithMany()
+                        .HasForeignKey("OrgId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Casazen.Core.Entities.Property", null)
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Casazen.Core.Entities.GuestCrmProfile", b =>

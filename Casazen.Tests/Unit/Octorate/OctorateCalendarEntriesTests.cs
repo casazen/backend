@@ -274,71 +274,15 @@ public class OctorateCalendarEntriesTests
     }
 
     [Fact]
-    public void ProcessIds_AreKeptInTheColumnOfTheChunk_AndAListThatDoesNotFitIsNeverReadAsWhole()
+    public void ProcessIds_AreKeptInTheColumnOfTheChunk_AndAListThatDoesNotFitEndsWithTheMarker()
     {
         Assert.Null(CalendarPushRules.JoinProcessIds([]));
         Assert.Equal("123,456", CalendarPushRules.JoinProcessIds(["123", " 456 ", "123", ""]));
-        var (whole, wholeComplete) = CalendarPushRules.ParseProcessIds("123,456");
-        Assert.Equal(["123", "456"], whole);
-        Assert.True(wholeComplete);
-        var (none, noneComplete) = CalendarPushRules.ParseProcessIds(null);
-        Assert.Empty(none);
-        Assert.True(noneComplete);
 
         var many = Enumerable.Range(0, 40).Select(i => (100_000_000 + i).ToString()).ToList();
         var stored = CalendarPushRules.JoinProcessIds(many)!;
         Assert.True(stored.Length <= CalendarChangeChunk.OctorateProcessIdMaxLength);
         Assert.EndsWith(CalendarPushRules.TruncatedMarker.ToString(), stored);
-        var (ids, complete) = CalendarPushRules.ParseProcessIds(stored);
-        Assert.False(complete);
-        Assert.Equal(many.Take(ids.Count), ids);
-        Assert.InRange(ids.Count, 1, 39);
-    }
-
-    private static readonly IReadOnlySet<string> Success = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SUCCESS_UNDER_TEST" };
-
-    private static readonly IReadOnlySet<string> NoSuccess = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-    [Theory]
-    [InlineData("NEW", new[] { "NOT_PROCESSED" }, CalendarProcessVerdict.Pending)]
-    [InlineData("SUCCESS_UNDER_TEST", new[] { "SUCCESS_UNDER_TEST", "NOT_PROCESSED" }, CalendarProcessVerdict.Pending)]
-    [InlineData("SUCCESS_UNDER_TEST", new[] { "SUCCESS_UNDER_TEST", "ERROR" }, CalendarProcessVerdict.Error)]
-    [InlineData("ERROR", new string[0], CalendarProcessVerdict.Error)]
-    [InlineData("SUCCESS_UNDER_TEST", new string[0], CalendarProcessVerdict.Pending)]
-    [InlineData("SUCCESS_UNDER_TEST", new[] { "SUCCESS_UNDER_TEST", "success_under_test" }, CalendarProcessVerdict.Confirmed)]
-    [InlineData("PROCESSING", new[] { "SUCCESS_UNDER_TEST" }, CalendarProcessVerdict.Pending)]
-    [InlineData("SUCCESS_UNDER_TEST", new[] { "SUCCESS_UNDER_TEST", "PROCESSING" }, CalendarProcessVerdict.Pending)]
-    [InlineData("SUCCESS_UNDER_TEST", new[] { "SUCCESS_UNDER_TEST", "SOMETHING_UNKNOWN" }, CalendarProcessVerdict.Pending)]
-    public void Verdict_ConfirmsOnlyWhatTheConfigurationNamesAsASuccess_OfTheProcessAndOfEveryDate(string status, string[] dates, CalendarProcessVerdict expected)
-    {
-        var process = new OctorateCalendarProcess("1", status, [.. dates.Select(s => new OctorateCalendarProcessDate(null, s))]);
-
-        Assert.Equal(expected, CalendarPushRules.VerdictOf(process, Success));
-    }
-
-    [Fact]
-    public void Verdict_AnAbsentStatus_NeverConfirms_AndWithNoSuccessStatusConfiguredNothingIsEverConfirmed()
-    {
-        var dated = new OctorateCalendarProcessDate(null, "SUCCESS_UNDER_TEST");
-        var withoutStatus = new OctorateCalendarProcessDate(null, null);
-
-        Assert.Equal(CalendarProcessVerdict.Pending, CalendarPushRules.VerdictOf(new OctorateCalendarProcess("1", null, [dated]), Success));
-        Assert.Equal(CalendarProcessVerdict.Pending, CalendarPushRules.VerdictOf(new OctorateCalendarProcess("1", "SUCCESS_UNDER_TEST", [dated, withoutStatus]), Success));
-        Assert.Equal(CalendarProcessVerdict.Pending, CalendarPushRules.VerdictOf(new OctorateCalendarProcess("1", "SUCCESS_UNDER_TEST", [withoutStatus]), Success));
-
-        var done = new OctorateCalendarProcess("1", "SUCCESS_UNDER_TEST", [dated]);
-        Assert.Equal(CalendarProcessVerdict.Pending, CalendarPushRules.VerdictOf(done, NoSuccess));
-        Assert.Equal(CalendarProcessVerdict.Pending, CalendarPushRules.VerdictOf(done, new OctorateCalendarOptions().SuccessStatuses));
-        Assert.Equal(CalendarProcessVerdict.Error, CalendarPushRules.VerdictOf(new OctorateCalendarProcess("1", "NEW", [new OctorateCalendarProcessDate(null, "ERROR")]), NoSuccess));
-    }
-
-    [Fact]
-    public void TheSuccessStatuses_AreTheCommaSeparatedListOfTheConfiguration_TrimmedAndWithoutRegardToCase()
-    {
-        var options = new OctorateCalendarOptions { ProcessSuccessStatuses = " Done , OK;; " };
-
-        Assert.Equal(["Done", "OK"], options.SuccessStatuses.Order().ToList());
-        Assert.Contains("DONE", options.SuccessStatuses);
-        Assert.Empty(new OctorateCalendarOptions { ProcessSuccessStatuses = "  " }.SuccessStatuses);
+        Assert.StartsWith(string.Join(',', many.Take(2)), stored);
     }
 }

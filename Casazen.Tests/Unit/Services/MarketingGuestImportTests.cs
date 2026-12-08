@@ -48,7 +48,34 @@ public class MarketingGuestImportTests
         var retry = await importer.ImportAsync(scope, property.Id, name, content, Mapping, "consent", "new source", default);
         Assert.Equal(1, retry.Skipped);
         Assert.Equal(1, await db.GuestCrmProfiles.CountAsync());
-        Assert.Equal(new[] { property.Id }, JsonSerializer.Deserialize<Guid[]>((await db.GuestCrmProfiles.SingleAsync()).PropertyIdsJson));
+        var profile = await db.GuestCrmProfiles.SingleAsync();
+        Assert.Equal(new[] { property.Id }, JsonSerializer.Deserialize<Guid[]>(profile.PropertyIdsJson));
+        Assert.Equal(new[] { property.Id }, JsonSerializer.Deserialize<Guid[]>(profile.LinkedPropertyIdsJson));
+        Assert.Equal(1, profile.ImportedStays);
+        Assert.Equal(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), profile.ImportedFirstStayAt);
+        Assert.Equal(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), profile.ImportedLastStayAt);
+    }
+
+    [Fact]
+    public async Task Import_RowWithoutADate_HasNoStayAndNoPlaceholderFromYearOne_Test()
+    {
+        using var db = CrmTestWorld.Open(CrmTestWorld.NewStore());
+        var property = new Property { OrgId = Guid.NewGuid() };
+        db.Properties.Add(property);
+        await db.SaveChangesAsync();
+        var importer = new MarketingGuestImport(db, CrmTestIndex.Create(), Options.Create(new CrmOptions()), CrmTestWorld.Clock());
+
+        var result = await importer.ImportAsync(
+            new HostScope(property.OrgId), property.Id, "a.csv", Encoding.UTF8.GetBytes("Name,Email,Last stay\nAda,ada@example.com,"), Mapping, "consent", "archivio", default);
+
+        Assert.Equal(1, result.Imported);
+        var profile = await db.GuestCrmProfiles.SingleAsync();
+        Assert.Equal(0, profile.TotalStays);
+        Assert.Equal(0, profile.ImportedStays);
+        Assert.Null(profile.ImportedFirstStayAt);
+        Assert.Equal(CrmTestWorld.Now.UtcDateTime, profile.FirstStayAt);
+        Assert.Null(CrmProfileRules.FirstStay(profile));
+        Assert.Equal(new[] { property.Id }, JsonSerializer.Deserialize<Guid[]>(profile.LinkedPropertyIdsJson));
     }
 
     [Fact]
@@ -85,7 +112,7 @@ public class MarketingGuestImportTests
             MarketingCategoryOverridesJson = JsonSerializer.Serialize(new MarketingCategoryChoices { Interests = ["music"], SuggestedInterests = ["cinema"] }),
         };
         Assert.Equal(["returning", "music"], MarketingGuestCategories.EffectiveTags(profile));
-        Assert.Equal("loyal", MarketingGuestCategories.Loyalty(3, CrmTestWorld.Day(-7), CrmTestWorld.Day(0), 3, 24));
-        Assert.Equal("lost", MarketingGuestCategories.Loyalty(3, CrmTestWorld.Day(-900), CrmTestWorld.Day(0), 3, 24));
+        Assert.Equal("loyal", MarketingGuestCategories.Loyalty(3, CrmTestWorld.Day(-7), false, CrmTestWorld.Day(0), 3, 24));
+        Assert.Equal("lost", MarketingGuestCategories.Loyalty(3, CrmTestWorld.Day(-900), false, CrmTestWorld.Day(0), 3, 24));
     }
 }

@@ -8,8 +8,8 @@ namespace Casazen.Tests.Integration;
 public class CrmMarketingFeatureFlagTests(CasazenWebApplicationFactory factory) : IClassFixture<CasazenWebApplicationFactory>
 {
     /// <summary>
-    /// Proof test (permission rule): while the flag is off nothing of the unfinished module is reachable, not even by an anonymous caller who
-    /// would otherwise be asked for a token (404, never 401). The segments, the campaigns and their sending, and the CRM profiles.
+    /// While the flag is off nothing of the unfinished module is reachable, not even by an anonymous caller who would otherwise be asked for a
+    /// token (404, never 401).
     /// </summary>
     [Theory]
     [InlineData("GET", "/api/campaigns")]
@@ -21,6 +21,7 @@ public class CrmMarketingFeatureFlagTests(CasazenWebApplicationFactory factory) 
     [InlineData("POST", "/api/campaigns/00000000-0000-0000-0000-000000000001/submit")]
     [InlineData("POST", "/api/campaigns/00000000-0000-0000-0000-000000000001/schedule")]
     [InlineData("GET", "/api/crm/guests")]
+    [InlineData("POST", "/api/crm/guests/search")]
     [InlineData("POST", "/api/crm/contacts/00000000-0000-0000-0000-000000000001/send-confirmation")]
     [InlineData("GET", "/api/properties/00000000-0000-0000-0000-000000000001/welcome-link")]
     [InlineData("POST", "/api/properties/00000000-0000-0000-0000-000000000001/welcome-link")]
@@ -48,14 +49,15 @@ public class CrmMarketingFeatureFlagTests(CasazenWebApplicationFactory factory) 
 
         var campaigns = await client.SendAsync(OtaPartnerApiFeatureFlagTests.Request("GET", "/api/campaigns"));
         var crm = await client.SendAsync(OtaPartnerApiFeatureFlagTests.Request("GET", "/api/crm/guests"));
+        var crmSearch = await client.SendAsync(OtaPartnerApiFeatureFlagTests.Request("POST", "/api/crm/guests/search"));
 
         Assert.Equal(HttpStatusCode.Unauthorized, campaigns.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, crm.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, crmSearch.StatusCode);
     }
 
     [Theory]
     [InlineData("/api/public/marketing/unsubscribe?orgId=00000000-0000-0000-0000-000000000001", "email_hash_missing")]
-    [InlineData("/api/public/marketing/confirm-email?guestId=00000000-0000-0000-0000-000000000001", "email_missing")]
     [InlineData("/api/public/marketing/confirm?contactId=00000000-0000-0000-0000-000000000001", "expires_at_missing")]
     public async Task PublicMarketingEndpoints_AreNotBehindTheFlag_TheyAnswerTheirOwnProblems(string path, string code)
     {
@@ -66,6 +68,18 @@ public class CrmMarketingFeatureFlagTests(CasazenWebApplicationFactory factory) 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal(code, body.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task LegacyConfirmEmail_WithTheAddressInTheQuery_IsGone()
+    {
+        using var client = factory.CreateClient();
+
+        var response = await client.SendAsync(OtaPartnerApiFeatureFlagTests.Request(
+            "POST",
+            "/api/public/marketing/confirm-email?guestId=00000000-0000-0000-0000-000000000001&email=mario%40example.com"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]

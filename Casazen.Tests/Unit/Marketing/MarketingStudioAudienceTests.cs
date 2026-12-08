@@ -41,6 +41,34 @@ public class MarketingStudioAudienceTests
         Assert.Equal(CampaignStatus.Draft, draft.Status);
     }
 
+    [Theory]
+    [InlineData("it", "Scopri la struttura")]
+    [InlineData("en", "Discover the property")]
+    [InlineData("de", "Unterkunft entdecken")]
+    public async Task ManualPropertyEmail_LabelsTheLinkInTheLanguageOfTheAccount(string language, string label)
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var org = new OrgEntity { Name = "Host", DefaultLanguage = language };
+        var property = new Property { OrgId = org.Id, OwnerId = "host", Name = "Villa" };
+        var segment = new GuestSegment { OrgId = org.Id, Name = "Guests", ConditionJson = "{}" };
+        db.AddRange(org, property, segment, new MarketingStudioSettings
+        {
+            OrgId = org.Id,
+            PropertyUrlsJson = JsonSerializer.Serialize(new Dictionary<Guid, string> { [property.Id] = "https://villa.example" })
+        });
+        await db.SaveChangesAsync();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        { ["App:ApiBaseUrl"] = "https://api.example" }).Build();
+        var campaigns = Casazen.Tests.Unit.Services.CampaignServiceTests.NewService(db, Mock.Of<Casazen.Infrastructure.External.IEmailService>(),
+            Casazen.Tests.Unit.Services.CampaignServiceTests.Links());
+        var studio = new MarketingStudio(db, Mock.Of<IAiProvider>(), Mock.Of<IWebSearchClient>(), null!,
+            new MarketingAiQuota(db, config, TimeProvider.System), config, campaigns, TimeProvider.System, null!);
+
+        var draft = await studio.CreatePropertyDraftAsync(new HostScope(org.Id), property.Id, segment.Id, "Soggiorno", "<p>Offerta</p>", false, default);
+
+        Assert.Contains($">{label}</a>", draft.Body);
+    }
+
     [Fact]
     public async Task StudioUsesOnlyPropertyAndEditorialInputsAndKeepsAssetsInScope()
     {

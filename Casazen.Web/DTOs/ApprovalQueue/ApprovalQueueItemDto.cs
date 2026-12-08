@@ -42,7 +42,10 @@ public class ApprovalQueueItemDto
 
     public string? RejectionReason { get; set; }
 
-    public static ApprovalQueueItemDto From(ApprovalQueueItem item, string? actionResult = null)
+    // The content studio is the editor of a campaign made from a studio e-mail: set only while the studio is on and the caller reaches the content.
+    public Guid? StudioAssetId { get; set; }
+
+    public static ApprovalQueueItemDto From(ApprovalQueueItem item, string? actionResult = null, Guid? studioAssetId = null)
     {
         ArgumentNullException.ThrowIfNull(item);
 
@@ -71,6 +74,7 @@ public class ApprovalQueueItemDto
             EditedContentText = item.EditedContentText,
             EditedAt = item.EditedAt,
             RejectionReason = item.RejectionReason,
+            StudioAssetId = studioAssetId,
         };
     }
 }

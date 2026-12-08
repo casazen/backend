@@ -785,11 +785,20 @@ public class ScheduledMessageServiceTests
         var rig = new ScheduledMessageRig();
         var (_, booking, template) = await StayAsync(rig);
         await rig.SeedRoutineAsync(OrgA, template, actionsJson: CampaignActions(template));
+        await rig.SetGuestEmailAsync(booking, $"guest.{Guid.NewGuid():N}@{CampaignServiceTests.GuestDomain}");
 
         Assert.Equal(0, await PlanAsync(rig, booking.Id));
         Assert.Empty(await rig.RowsAsync(booking.Id));
 
         await rig.SetMarketingConsentAsync(booking, true);
+        Assert.Equal(0, await PlanAsync(rig, booking.Id));
+        Assert.Empty(await rig.RowsAsync(booking.Id));
+
+        await rig.SeedMarketingEmailContactAsync(booking, GuestContactConfirmation.Unconfirmed);
+        Assert.Equal(0, await PlanAsync(rig, booking.Id));
+        Assert.Empty(await rig.RowsAsync(booking.Id));
+
+        await rig.SeedMarketingEmailContactAsync(booking);
         Assert.Equal(1, await PlanAsync(rig, booking.Id));
         var planned = Assert.Single(await rig.RowsAsync(booking.Id));
         Assert.Equal(ScheduledMessageStatus.Scheduled, planned.Status);
@@ -805,6 +814,70 @@ public class ScheduledMessageServiceTests
         await rig.SetMarketingConsentAsync(booking, true);
         await PlanAsync(rig, booking.Id);
         Assert.Equal(ScheduledMessageStatus.Scheduled, Assert.Single(await rig.RowsAsync(booking.Id)).Status);
+    }
+
+    [Fact]
+    public async Task ACampaign_IsNotPlannedForAGuestWhoUnsubscribedThroughTheLink_ThoughTheFlagOfTheGuestIsStillOn()
+    {
+        var rig = new ScheduledMessageRig();
+        var (_, booking, template) = await StayAsync(rig);
+        await rig.SeedRoutineAsync(OrgA, template, actionsJson: CampaignActions(template));
+        await rig.SetMarketingConsentAsync(booking, true);
+        await rig.SeedMarketingEmailContactAsync(booking);
+        await using (var db = rig.NewDb())
+        {
+            var address = (await db.Guests.SingleAsync(g => g.Id == booking.GuestId)).Email;
+            await new SuppressionService(db, rig.ContactIndex, NullLogger<SuppressionService>.Instance).AddToSuppressionListAsync(OrgA, address, "unsubscribe");
+        }
+
+        Assert.Equal(0, await PlanAsync(rig, booking.Id));
+        Assert.Empty(await rig.RowsAsync(booking.Id));
+    }
+
+    public static TheoryData<string> CampaignRoutes => ["own-address", "portal-booking", "email-off"];
+
+    [Theory]
+    [MemberData(nameof(CampaignRoutes))]
+    public async Task TheTimeline_ShowsTheEmailRouteOfACampaign_NotTheChatOfTheBooking(string route)
+    {
+        var rig = new ScheduledMessageRig();
+        var property = await rig.SeedPropertyAsync(OrgA);
+        var booking = await rig.SeedBookingAsync(property, source: route == "portal-booking" ? BookingSource.Airbnb : BookingSource.Direct);
+        await rig.SetGuestEmailAsync(booking, $"guest.{Guid.NewGuid():N}@{CampaignServiceTests.GuestDomain}");
+        var template = await rig.SeedTemplateAsync(OrgA, "Un'offerta per te (TEST)");
+        var campaignRoutine = await rig.SeedRoutineAsync(OrgA, template, actionsJson: CampaignActions(template));
+        var serviceRoutine = await rig.SeedRoutineAsync(OrgA, template);
+        var campaign = await rig.SeedRowAsync(booking, campaignRoutine, template);
+        var service = await rig.SeedRowAsync(booking, serviceRoutine, template);
+        if (route == "email-off")
+        {
+            await using var db = rig.NewDb();
+            db.Set<MarketingStudioSettings>().Add(new MarketingStudioSettings { OrgId = OrgA, MonthlyEmailLimit = 0 });
+            await db.SaveChangesAsync();
+        }
+
+        IReadOnlyList<ScheduledMessageView> views;
+        await using (var db = rig.NewDb())
+            views = await rig.Service(db).ListForBookingAsync(new HostScope(OrgA), booking.Id);
+
+        var campaignView = views.Single(v => v.Id == campaign.Id);
+        var serviceView = views.Single(v => v.Id == service.Id);
+        Assert.Equal(MessageContactChannel.Direct, serviceView.Channel);
+        switch (route)
+        {
+            case "own-address":
+                Assert.Equal(MessageContactChannel.Email, campaignView.Channel);
+                Assert.Null(campaignView.ChannelReason);
+                break;
+            case "portal-booking":
+                Assert.Equal(MessageContactChannel.None, campaignView.Channel);
+                Assert.Equal(ScheduledMessageReasons.CampaignNeedsEmail, campaignView.ChannelReason);
+                break;
+            default:
+                Assert.Equal(MessageContactChannel.None, campaignView.Channel);
+                Assert.Equal(ScheduledMessageReasons.CampaignEmailOff, campaignView.ChannelReason);
+                break;
+        }
     }
 
     /// <summary>

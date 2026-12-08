@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// Runs one CRM sync in a dependency-injection scope of its own, under the tenant of the org it works for (E07/F01/US02/T03, ADR-022-R6, R17):
+/// Runs one CRM sync in a dependency-injection scope of its own, under the tenant of the org it works for:
 /// the way the event bus runs a handler. The scope has its own <c>DbContext</c>, so a booking that fails leaves nothing behind for the next one,
 /// and the tenant query filter of the scope sees that org only, on top of the org every query of the sync names. For the callers that are not
 /// in a request or an event: the recurring job and the demo seed.
@@ -36,5 +36,18 @@ internal static class CrmSyncScopes
         await using var scope = scopeFactory.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(orgId);
         return await scope.ServiceProvider.GetRequiredService<ICrmProfileSyncService>().SyncGuestAsync(orgId, guestId, cancellationToken);
+    }
+
+    public static async Task<CrmReconcileOutcome> ReconcileOrgAsync(
+        IServiceScopeFactory scopeFactory,
+        Guid orgId,
+        Func<bool> outOfTime,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scopeFactory);
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(orgId);
+        return await scope.ServiceProvider.GetRequiredService<CrmProfileReconciler>().ReconcileOrgAsync(orgId, outOfTime, cancellationToken);
     }
 }

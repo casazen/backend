@@ -6,7 +6,7 @@ using Property = Casazen.Core.Entities.Property;
 namespace Casazen.Infrastructure.Data.Configurations;
 
 /// <summary>
-/// The welcome QR link of a property (NF-90): rows follow their property (cascade) and carry its org (TN-2, restrict like every other
+/// The welcome QR link of a property: rows follow their property (cascade) and carry its org (restrict like every other
 /// <c>OrgId</c> foreign key). The token is unique in the whole table, revoked links included, so a printed code never reaches another
 /// property; a property has one active link: the partial unique index on the property where the link is not revoked.
 /// </summary>

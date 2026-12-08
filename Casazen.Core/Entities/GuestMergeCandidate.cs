@@ -6,7 +6,7 @@ using Casazen.Core.Multitenancy;
 namespace Casazen.Core.Entities;
 
 /// <summary>
-/// Two CRM profiles that are probably the same guest, proposed to a person for a manual merge (NF-88, CRM-01, AC-NF88-3). The matching
+/// Two CRM profiles that are probably the same guest, proposed to a person for a manual merge. The matching
 /// writes a row when it finds a likely duplicate that it cannot be sure of; a person decides, and only then do the profiles merge.
 /// </summary>
 /// <remarks>

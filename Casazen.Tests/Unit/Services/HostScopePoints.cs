@@ -244,7 +244,8 @@ internal static class HostScopePoints
         Assert.True(await access.IsGuestAccessibleAsync(granted.Id, world.Restricted));
 
         Assert.Null(await repository.GetByIdInScopeAsync(world.Restricted, hidden.Id));
-        Assert.Null(await repository.GetByEmailAsync(world.Restricted, hidden.Email));
+        Assert.Empty((await repository.GetPageAsync(world.Restricted, hidden.Email, 1, 50)).Items);
+        Assert.Equal([hidden.Id], (await repository.GetPageAsync(world.OrgWide, hidden.Email, 1, 50)).Items.Select(g => g.Id));
         Assert.False(await access.IsGuestAccessibleAsync(hidden.Id, world.Restricted));
 
         Assert.NotNull(await repository.GetByIdInScopeAsync(world.OrgWide, hidden.Id));

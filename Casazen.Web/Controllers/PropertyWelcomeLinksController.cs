@@ -11,12 +11,12 @@ using Microsoft.AspNetCore.Mvc;
 namespace Casazen.Web.Controllers;
 
 /// <summary>
-/// The welcome link of a property (E07/F04/US01/T03, NF-90, CRM-03): the address behind the QR code the host prints for the house, where a
+/// The welcome link of a property: the address behind the QR code the host prints for the house, where a
 /// guest leaves a contact and the consents for it (<c>api/public/welcome/{token}</c>). A property has one active link; rotating it revokes the
 /// old one at once. Behind <c>Features:CrmMarketing</c> (404 while it is off, before authentication) and the policy
 /// <see cref="CasazenPolicies.PropertyWrite"/>, then the property is authorized like the other property writes: a property of another org is
 /// a 404, a visible property the caller may not edit (a collaborator with the permission on other properties only) is a 403. The public side
-/// is not behind the flag: a code already printed keeps working. Runbook <c>docs/runbooks/crm-consent.md</c>.
+/// is not behind the flag: a code already printed keeps working.
 /// </summary>
 [ApiController]
 [Route("api/properties/{propertyId:guid}/welcome-link")]

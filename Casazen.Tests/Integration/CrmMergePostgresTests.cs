@@ -78,6 +78,8 @@ public class CrmMergePostgresTests : IAsyncLifetime
         withdrawn.SuppressedAt = CrmTestWorld.Day(-20);
         withdrawn.SuppressedSource = "unsubscribe";
         db.GuestContacts.AddRange(address, consent, withdrawn);
+        foreach (var contact in new[] { address, consent, withdrawn })
+            CrmProfileApiWorld.AddSources(db, contact);
 
         var decided = Proposal(org.Id, first.Id, second.Id, 90);
         db.GuestMergeCandidates.AddRange(

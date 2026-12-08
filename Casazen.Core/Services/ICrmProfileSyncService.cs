@@ -3,7 +3,7 @@ using Casazen.Core.Features;
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// Keeps the CRM in step with the bookings (E07/F01/US02/T03, NF-88, NF-20): takes the booker of a booking, whatever its source (direct, manual,
+/// Keeps the CRM in step with the bookings: takes the booker of a booking, whatever its source (direct, manual,
 /// calendar block, Octorate import), and makes sure the booker has a profile and its contacts and that the profile's aggregates are right. Used
 /// by the event handler (<c>CrmBookingEventHandler</c>, which only shortens the delay), by the recurring job <c>crm-profile-sync</c> (which
 /// guarantees the result and backfills the guests with no profile) and by the demo seed.
@@ -15,7 +15,7 @@ namespace Casazen.Core.Services;
 /// request, of the event bus and of a job scope alike.
 /// <para><b>Part of the marketing module</b>: it runs only with <c>Features:CrmMarketing</c> on and the key of the index set
 /// (<see cref="CrmProfileSyncGate"/>). It copies the e-mail, the phone and the name of the bookers, and a keyed hash of the birth date, into
-/// tables that the erasure, the anonymization and the retention of the guests do not reach yet (E07/F06/US02/T01), so it must not run in an
+/// tables that the erasure, the anonymization and the retention of the guests do not reach yet, so it must not run in an
 /// environment before that task is delivered.</para>
 /// </remarks>
 public interface ICrmProfileSyncService
@@ -45,7 +45,7 @@ public enum CrmSyncOutcome
 }
 
 /// <summary>
-/// When the CRM sync exists (E07/F01/US02/T03): <c>Features:CrmMarketing</c> on <b>and</b> the key of the keyed index configured. One rule for
+/// When the CRM sync exists: <c>Features:CrmMarketing</c> on <b>and</b> the key of the keyed index configured. One rule for
 /// the service (<see cref="ICrmProfileSyncService.IsAvailable"/>), the event handler, the job <c>crm-profile-sync</c> and the demo seed, in
 /// the way of <see cref="RliProviderFiling"/>. The key alone does not open it: the index serves the always-on paths too (the suppression list of
 /// a withdrawal), so the flag is what keeps the sync closed with the rest of the module.

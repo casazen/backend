@@ -17,7 +17,7 @@ public sealed record WelcomeLinkDto(bool Active, string? Url, DateTime? CreatedA
     }
 }
 
-/// <summary>What the public welcome page shows: no personal data (E07/F04/US01/T03).</summary>
+/// <summary>What the public welcome page shows: no personal data.</summary>
 /// <param name="OrgName">The public name of the org.</param>
 /// <param name="PropertyName">The name of the property.</param>
 /// <param name="MarketingConsentVersion">The version of the consent text, <c>null</c> while it has none (the page then offers no consent).</param>

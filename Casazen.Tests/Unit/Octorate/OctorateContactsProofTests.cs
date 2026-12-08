@@ -234,7 +234,8 @@ public class OctorateContactsProofTests
         Assert.Equal(GuestContactOrigin.OctorateContactInfo, softOptIn.Origin);
         Assert.Equal(GuestContactLegalBasis.SoftOptIn, softOptIn.LegalBasis);
         Assert.Equal(OctorateContactsService.BookingEngineNoticeVersion, softOptIn.BasisVersion);
-        Assert.True(CrmContactRules.CanReceiveMarketing(softOptIn));
+        Assert.False(CrmContactRules.CanReceiveMarketing(softOptIn));
+        Assert.True(CrmContactRules.CanRequestConfirmation(softOptIn));
         var phone = Assert.Single(contacts, c => c.Channel == GuestContactChannel.Phone && c.GuestId == softOptIn.GuestId);
         Assert.Equal(GuestContactLegalBasis.ServiceOnly, phone.LegalBasis);
 

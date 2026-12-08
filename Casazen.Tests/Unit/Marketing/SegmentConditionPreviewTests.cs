@@ -5,6 +5,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Models;
 using Casazen.Core.Services;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Services;
@@ -66,11 +67,11 @@ public class SegmentConditionPreviewTests
     {
         await using var db = NewDb();
         var org = Guid.NewGuid();
-        CampaignServiceTests.AddContact(db, org, "ok@example.com");
-        CampaignServiceTests.AddContact(db, org, "unconfirmed@example.com", confirmed: false);
-        CampaignServiceTests.AddContact(db, org, "unsubscribed@example.com");
-        CampaignServiceTests.AddContact(db, org, "legacy@example.com");
-        var capped = CampaignServiceTests.AddContact(db, org, "capped@example.com");
+        CampaignServiceTests.AddContact(db, org, $"ok@{CampaignServiceTests.GuestDomain}");
+        CampaignServiceTests.AddContact(db, org, $"unconfirmed@{CampaignServiceTests.GuestDomain}", confirmed: false);
+        CampaignServiceTests.AddContact(db, org, $"unsubscribed@{CampaignServiceTests.GuestDomain}");
+        CampaignServiceTests.AddContact(db, org, $"legacy@{CampaignServiceTests.GuestDomain}");
+        var capped = CampaignServiceTests.AddContact(db, org, $"capped@{CampaignServiceTests.GuestDomain}");
         var now = DateTime.UtcNow;
         db.CampaignDeliveries.AddRange(Enumerable.Range(1, 2).Select(slot => new CampaignDelivery
         {
@@ -85,14 +86,14 @@ public class SegmentConditionPreviewTests
         db.SuppressionListEntries.Add(new SuppressionListEntry
         {
             OrgId = org,
-            EmailHash = SuppressionService.LegacyEmailHash("legacy@example.com"),
+            EmailHash = SuppressionService.LegacyEmailHash($"legacy@{CampaignServiceTests.GuestDomain}"),
             Source = "unsubscribe",
         });
         var segment = new GuestSegment { OrgId = org, Name = "Tutti", ConditionJson = JsonSerializer.Serialize(new Condition()) };
         db.GuestSegments.Add(segment);
         await db.SaveChangesAsync();
         await new SuppressionService(db, CrmTestIndex.Create(), Mock.Of<ILogger<SuppressionService>>())
-            .AddToSuppressionListAsync(org, "unsubscribed@example.com", "unsubscribe");
+            .AddToSuppressionListAsync(org, $"unsubscribed@{CampaignServiceTests.GuestDomain}", "unsubscribe");
         var service = NewService(db);
 
         Assert.Equal(new AudienceReach(1, 2, 5), await service.PreviewConditionReachAsync(new Condition(), new HostScope(org), null));
@@ -119,7 +120,7 @@ public class SegmentConditionPreviewTests
     {
         await using var db = NewDb();
         var (org, casaA, _) = await SeedGuestsAsync(db);
-        var noConsent = CampaignServiceTests.AddContact(db, org, "dario@example.com");
+        var noConsent = CampaignServiceTests.AddContact(db, org, $"dario@{CampaignServiceTests.GuestDomain}");
         noConsent.TotalStays = 4;
         noConsent.PropertyIdsJson = JsonSerializer.Serialize(new[] { casaA });
         var contact = db.GuestContacts.Local.Single(c => c.GuestCrmProfileId == noConsent.Id);
@@ -151,6 +152,44 @@ public class SegmentConditionPreviewTests
         Assert.Equal(new AudienceReach(0, 0, 0), await service.PreviewConditionReachAsync(moreThanOneStay, new HostScope(org), Guid.NewGuid()));
     }
 
+    /// <summary>
+    /// A welcome lead and a guest whose only booking is still to come have no stay: «guests of the last 60 days» does not count them, whatever
+    /// placeholder date their profile holds, and «with a stay coming» counts the guest with the future booking only, not the lead.
+    /// </summary>
+    [Fact]
+    public async Task RecentGuestsAndUpcomingStage_LeadsAreNeither_FutureBookerIsUpcoming_Test()
+    {
+        await using var db = NewDb();
+        var org = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        var recent = CampaignServiceTests.AddContact(db, org, "recent@example.com");
+        recent.TotalStays = 1;
+        recent.FirstStayAt = recent.LastStayAt = now.AddDays(-10);
+        var lead = CampaignServiceTests.AddContact(db, org, "lead@example.com");
+        lead.FirstStayAt = lead.LastStayAt = now.AddDays(-1);
+        var future = CampaignServiceTests.AddContact(db, org, "future@example.com");
+        future.FirstStayAt = future.LastStayAt = now.AddDays(-1);
+        var guest = new Guest { OrgId = org, FirstName = "Futuro", LastName = "Ospite", Email = "future@example.com", GuestCrmProfileId = future.Id };
+        db.Guests.Add(guest);
+        db.Bookings.Add(new Booking
+        {
+            OrgId = org,
+            GuestId = guest.Id,
+            PropertyId = Guid.NewGuid(),
+            Status = BookingStatus.Confirmed,
+            CheckInDate = TimeProvider.System.TodayInRome().AddDays(20),
+            CheckOutDate = TimeProvider.System.TodayInRome().AddDays(23),
+        });
+        await db.SaveChangesAsync();
+        var service = NewService(db);
+        Condition Rule(string field, string op, params string[] args) =>
+            new() { Version = "1", Groups = [new ConditionGroup { Operator = "AND", Rules = [new ConditionRule { FieldId = field, Operator = op, Value = args }] }] };
+
+        Assert.Equal(1, (await service.PreviewConditionReachAsync(Rule("lastStayAt", "inLast", "60"), new HostScope(org), null)).Matching);
+        Assert.Equal(1, (await service.PreviewConditionReachAsync(Rule("stage", "in", "upcoming"), new HostScope(org), null)).Matching);
+        Assert.Equal(2, (await service.PreviewConditionReachAsync(Rule("stage", "notIn", "upcoming"), new HostScope(org), null)).Matching);
+    }
+
     private static AppDbContext NewDb() =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
@@ -163,9 +202,9 @@ public class SegmentConditionPreviewTests
         var casaA = new Property { OrgId = org, OwnerId = "host-a", Name = "Casa A" };
         var casaB = new Property { OrgId = org, OwnerId = "host-b", Name = "Casa B" };
         db.Properties.AddRange(casaA, casaB);
-        AddGuest(db, org, "anna@example.com", 3, "IT", casaA.Id);
-        AddGuest(db, org, "bruno@example.com", 1, "CH", casaB.Id);
-        AddGuest(db, org, "carla@example.com", 2, "IT", casaA.Id, casaB.Id);
+        AddGuest(db, org, $"anna@{CampaignServiceTests.GuestDomain}", 3, "IT", casaA.Id);
+        AddGuest(db, org, $"bruno@{CampaignServiceTests.GuestDomain}", 1, "CH", casaB.Id);
+        AddGuest(db, org, $"carla@{CampaignServiceTests.GuestDomain}", 2, "IT", casaA.Id, casaB.Id);
         await db.SaveChangesAsync();
         return (org, casaA.Id, casaB.Id);
     }

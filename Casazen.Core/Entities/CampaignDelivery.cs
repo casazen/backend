@@ -17,8 +17,6 @@ public class CampaignDelivery : ITenantOwned
     public int Slot { get; set; }
     [MaxLength(20)] public string Status { get; set; } = "Reserved";
     public DateTime CreatedAt { get; set; }
-    public bool Opened { get; set; }
-    public bool Clicked { get; set; }
     public bool Bounced { get; set; }
     public DateTime? UnsubscribedAt { get; set; }
 }

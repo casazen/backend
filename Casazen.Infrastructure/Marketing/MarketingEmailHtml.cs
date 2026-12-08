@@ -8,7 +8,7 @@ using Ganss.Xss;
 namespace Casazen.Infrastructure.Marketing;
 
 // One renderer for the preview and the send, so the host approves what the guest receives. Tables and inline styles only, 600 pixels
-// wide: what Gmail, Outlook and Apple Mail draw alike. The unsubscribe footer is added at the send, by the campaign.
+// wide: what Gmail, Outlook and Apple Mail draw alike. The sender block and the unsubscribe footer are added at the send, by the campaign.
 public static class MarketingEmailHtml
 {
     private const string Font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";

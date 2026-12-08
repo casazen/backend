@@ -9,8 +9,6 @@ public interface IGuestRepository
 
     Task<Guest?> GetByIdInScopeAsync(HostScope scope, Guid id, CancellationToken cancellationToken = default);
 
-    Task<Guest?> GetByEmailAsync(HostScope scope, string email, CancellationToken cancellationToken = default);
-
     Task<(IReadOnlyList<Guest> Items, int TotalCount)> GetPageAsync(
         HostScope scope,
         string? searchTerm,

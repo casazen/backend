@@ -1,6 +1,8 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Models;
+using Casazen.Infrastructure.Services;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
@@ -206,7 +208,7 @@ public class RoutineGuardrailProofTests
     public async Task Routine_MarketingConsentGuardrail()
     {
         var rig = new RoutineRig();
-        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: false);
+        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: false, email: OwnAddress());
         var booking = await rig.SeedBookingAsync(OrgA, guestId: guest.Id);
 
         var result = await RunAsync(
@@ -235,7 +237,7 @@ public class RoutineGuardrailProofTests
     public async Task Campaign_AMarkerThatIsNotFalse_IsACampaign_AndNeedsTheConsent(string marker)
     {
         var rig = new RoutineRig();
-        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: false);
+        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: false, email: OwnAddress());
         var booking = await rig.SeedBookingAsync(OrgA, guestId: guest.Id);
 
         var result = await RunAsync(rig, "MessageToGuest", $$"""{"templateId":"promo","isCampaign":{{marker}}}""", new { BookingId = booking.Id });
@@ -243,14 +245,101 @@ public class RoutineGuardrailProofTests
         AssertBlocked(result, RoutineActionType.MessageToGuest, RoutineCodes.CampaignNeedsConsent);
     }
 
+    private static string OwnAddress() => $"guest.{Guid.NewGuid():N}@{CampaignServiceTests.GuestDomain}";
+
     [Fact]
     public async Task Campaign_AGuestWhoConsented_IsNotBlocked()
     {
         var rig = new RoutineRig();
-        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: true);
+        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: true, email: OwnAddress());
         var booking = await rig.SeedBookingAsync(OrgA, guestId: guest.Id);
+        await rig.SeedMarketingEmailContactAsync(guest);
 
         AssertNotBlocked(await RunAsync(rig, "MessageToGuest", """{"isCampaign":true}""", new { BookingId = booking.Id }));
+    }
+
+    [Fact]
+    public async Task Campaign_AGuestWhoseEmailIsNotConfirmed_IsBlocked()
+    {
+        var rig = new RoutineRig();
+        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: true, email: OwnAddress());
+        var booking = await rig.SeedBookingAsync(OrgA, guestId: guest.Id);
+        await rig.SeedMarketingEmailContactAsync(guest, GuestContactConfirmation.Unconfirmed);
+
+        var result = await RunAsync(rig, "MessageToGuest", """{"isCampaign":true}""", new { BookingId = booking.Id });
+
+        AssertBlocked(result, RoutineActionType.MessageToGuest, RoutineCodes.CampaignNeedsConsent);
+    }
+
+    public static TheoryData<string> OptOuts => ["keyed-suppression-list", "crm-contact"];
+
+    [Theory]
+    [MemberData(nameof(OptOuts))]
+    public async Task Campaign_AGuestWhoUnsubscribed_HasNoConsent_ThoughTheFlagOfTheGuestIsStillOn(string optOut)
+    {
+        var rig = new RoutineRig();
+        var address = OwnAddress();
+        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: true, email: address);
+        var booking = await rig.SeedBookingAsync(OrgA, guestId: guest.Id);
+        await rig.SeedMarketingEmailContactAsync(guest);
+        await using (var db = rig.NewDb())
+        {
+            if (optOut == "keyed-suppression-list")
+            {
+                await new SuppressionService(db, rig.ContactIndex, NullLogger<SuppressionService>.Instance).AddToSuppressionListAsync(OrgA, address, "unsubscribe");
+            }
+            else
+            {
+                db.GuestContacts.Add(new GuestContact
+                {
+                    OrgId = OrgA,
+                    GuestId = guest.Id,
+                    Channel = GuestContactChannel.Email,
+                    Value = address,
+                    ValueHash = new string('b', 64),
+                    IsSuppressed = true,
+                });
+                await db.SaveChangesAsync();
+            }
+        }
+
+        var result = await RunAsync(rig, "MessageToGuest", """{"isCampaign":true}""", new { BookingId = booking.Id });
+
+        AssertBlocked(result, RoutineActionType.MessageToGuest, RoutineCodes.CampaignNeedsConsent);
+    }
+
+    [Theory]
+    [InlineData(BookingSource.BookingCom, null)]
+    [InlineData(BookingSource.Direct, "")]
+    [InlineData(BookingSource.Direct, "mario@stay.example.com")]
+    [InlineData(BookingSource.Direct, "x42@guest.portal-relay.it")]
+    public async Task Campaign_AGuestWithoutAnAddressOfTheirOwn_IsBlocked_BeforeAnyChannelIsAsked(BookingSource source, string? email)
+    {
+        var rig = new RoutineRig();
+        rig.Crm.OtaForwardDomains.Add("guest.portal-relay.it");
+        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: true, email: email ?? OwnAddress());
+        var booking = await rig.SeedBookingAsync(OrgA, source: source, guestId: guest.Id);
+
+        var result = await RunAsync(rig, "MessageToGuest", """{"isCampaign":true}""", new { BookingId = booking.Id });
+
+        AssertBlocked(result, RoutineActionType.MessageToGuest, RoutineCodes.CampaignNeedsEmail);
+    }
+
+    [Fact]
+    public async Task Campaign_WhenTheMarketingSettingsAllowNoEmail_IsBlocked()
+    {
+        var rig = new RoutineRig();
+        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: true, email: OwnAddress());
+        var booking = await rig.SeedBookingAsync(OrgA, guestId: guest.Id);
+        await using (var db = rig.NewDb())
+        {
+            db.Set<MarketingStudioSettings>().Add(new MarketingStudioSettings { OrgId = OrgA, MonthlyEmailLimit = 0 });
+            await db.SaveChangesAsync();
+        }
+
+        var result = await RunAsync(rig, "MessageToGuest", """{"isCampaign":true}""", new { BookingId = booking.Id });
+
+        AssertBlocked(result, RoutineActionType.MessageToGuest, RoutineCodes.CampaignEmailOff);
     }
 
     [Theory]
@@ -260,19 +349,20 @@ public class RoutineGuardrailProofTests
     public async Task Campaign_AGuestWhoWasDeletedOrErased_HasNoConsent(bool deleted, bool erasureRequested, bool anonymized)
     {
         var rig = new RoutineRig();
-        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: true, deleted: deleted, erasureRequested: erasureRequested, anonymized: anonymized);
+        var guest = await rig.SeedGuestAsync(OrgA, marketingConsent: true, deleted: deleted, erasureRequested: erasureRequested, anonymized: anonymized,
+            email: OwnAddress());
         var booking = await rig.SeedBookingAsync(OrgA, guestId: guest.Id);
 
         var result = await RunAsync(rig, "MessageToGuest", """{"isCampaign":true}""", new { BookingId = booking.Id });
 
-        AssertBlocked(result, RoutineActionType.MessageToGuest, RoutineCodes.CampaignNeedsConsent);
+        AssertBlocked(result, RoutineActionType.MessageToGuest, deleted || anonymized ? RoutineCodes.CampaignNeedsEmail : RoutineCodes.CampaignNeedsConsent);
     }
 
     [Fact]
     public async Task Campaign_ThePlainMessageOfAnotherOrgsGuest_HasNoConsentEither()
     {
         var rig = new RoutineRig();
-        var guestOfAnotherOrg = await rig.SeedGuestAsync(OrgB, marketingConsent: true);
+        var guestOfAnotherOrg = await rig.SeedGuestAsync(OrgB, marketingConsent: true, email: OwnAddress());
         var booking = await rig.SeedBookingAsync(OrgA, guestId: guestOfAnotherOrg.Id);
 
         var result = await RunAsync(rig, "MessageToGuest", """{"isCampaign":true}""", new { BookingId = booking.Id });

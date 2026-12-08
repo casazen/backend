@@ -5,7 +5,7 @@ using Casazen.Core.Multitenancy;
 namespace Casazen.Core.Entities;
 
 /// <summary>
-/// Marketing consent record per booking guest (NF-05): stores per-channel consent (email, WhatsApp),
+/// Marketing consent record per booking guest: stores per-channel consent (email, WhatsApp),
 /// double opt-in confirmation status, and the GDPR-required metadata (timestamp, IP address, consent text version).
 /// The MarketingEmail field is separate from the booking contact email to allow guests to specify a different
 /// email for marketing purposes.

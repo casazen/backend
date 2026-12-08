@@ -44,6 +44,8 @@ public class EmailTextsGuestParityTests
         "HostReplyToGuest_",
         "FiscalDocumentDelivery_",
         "GuestPortalLinkRequested_",
+        "MarketingFooter_",
+        "MarketingEmail_",
     ];
 
     [Fact]

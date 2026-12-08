@@ -97,6 +97,30 @@ public class GuestPagePreferencesProofTests
         Assert.Single(await world.Db.SuppressionListEntries.AsNoTracking().ToListAsync(Ct));
     }
 
+    [Theory]
+    [InlineData(CrmContactRules.SuppressionSourceBounce)]
+    [InlineData(CrmContactRules.SuppressionSourceComplaint)]
+    [InlineData(CrmContactRules.SuppressionSourceProvider)]
+    public async Task GuestPagePreferences_AddressSuppressedByADeliveryFailure_IsUndeliverableNotWithdrawn_Test(string source)
+    {
+        using var world = new World();
+        var (org, house) = await world.AddSiteAsync();
+        var booking = await world.AddBookingAsync(org, house, "anna@example.com");
+        var code = BookingCodes.Format(booking.BookingCode);
+        var ticket = world.TicketOf(org, "anna@example.com");
+        await world.Service.SetAsync(ticket, code, World.Enable(), "203.0.113.9", Ct);
+        var contact = await world.Db.GuestContacts.SingleAsync(Ct);
+        contact.IsSuppressed = true;
+        contact.SuppressedSource = source;
+        contact.SuppressedAt = world.Clock.GetUtcNow().UtcDateTime;
+        await world.Db.SaveChangesAsync(Ct);
+
+        var read = await world.Service.GetAsync(ticket, code, Ct);
+
+        Assert.Equal(GuestMarketingStates.Undeliverable, read.Email.State);
+        Assert.False(read.Email.CanResend);
+    }
+
     [Fact]
     public async Task GuestPagePreferences_ABookingWithARealAddress_ConsentsWithThatAddressOnly_Test()
     {
@@ -138,6 +162,41 @@ public class GuestPagePreferencesProofTests
         Assert.Equal(GuestMarketingStates.Pending, on.Email.State);
         Assert.Equal("vera@example.com", Assert.Single(await world.Db.GuestContacts.AsNoTracking().ToListAsync(Ct)).Value);
         Assert.Equal("vera@example.com", Assert.Single(world.Queue.Snapshot()).To);
+    }
+
+    /// <summary>
+    /// A direct customer on soft opt-in gets no offer until the address is confirmed, so the page never tells them they receive offers before
+    /// that: not asked yet, the state is the soft opt-in with nothing to resend; once the host asked for the confirmation, it is waiting for
+    /// the link and the guest may have it sent again; once confirmed, it is confirmed.
+    /// </summary>
+    [Fact]
+    public async Task GuestPagePreferences_SoftOptIn_SaysWhereTheConfirmationStands_Test()
+    {
+        using var world = new World();
+        var (org, house) = await world.AddSiteAsync();
+        var booking = await world.AddBookingAsync(org, house, "anna@example.com");
+        var ticket = world.TicketOf(org, "anna@example.com");
+        var code = BookingCodes.Format(booking.BookingCode);
+        var contact = CrmProfileApiWorld.NewContact(
+            org.Id, Guid.NewGuid(), GuestContactChannel.Email, "anna@example.com", GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, guestId: booking.GuestId);
+        contact.GuestCrmProfileId = null;
+        world.Db.GuestContacts.Add(contact);
+        await world.Db.SaveChangesAsync(Ct);
+
+        var told = await world.Service.GetAsync(ticket, code, Ct);
+        Assert.Equal((GuestMarketingStates.SoftOptIn, false), (told.Email.State, told.Email.CanResend));
+
+        contact.Confirmation = GuestContactConfirmation.Pending;
+        contact.ConfirmationSentCount = 1;
+        contact.ConfirmationSentAt = world.Clock.GetUtcNow().UtcDateTime.AddDays(-1);
+        await world.Db.SaveChangesAsync(Ct);
+        var asked = await world.Service.GetAsync(ticket, code, Ct);
+        Assert.Equal((GuestMarketingStates.Pending, true), (asked.Email.State, asked.Email.CanResend));
+
+        contact.Confirmation = GuestContactConfirmation.Confirmed;
+        contact.ConfirmedAt = world.Clock.GetUtcNow().UtcDateTime;
+        await world.Db.SaveChangesAsync(Ct);
+        Assert.Equal(GuestMarketingStates.Confirmed, (await world.Service.GetAsync(ticket, code, Ct)).Email.State);
     }
 
     private sealed class World : IDisposable

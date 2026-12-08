@@ -13,8 +13,9 @@ namespace Casazen.Infrastructure.Services;
 /// <item><b>Closed with the module</b>: <see cref="IsAvailable"/> is the flag <c>Features:CrmMarketing</c> and the key of the index
 /// (<see cref="CrmProfileSyncGate"/>); without either nothing is read or written and the outcome is <see cref="CrmSyncOutcome.NotAvailable"/>.</item>
 /// <item><b>Order</b>: the profile first (<see cref="IGuestMatchingService.FindOrCreateProfileAsync"/>, so the contacts have a profile to belong
-/// to), then the contacts, then the aggregates. Each step saves what it changed and nothing when nothing changed, so a run that stops half way
-/// leaves what it did and the next run finishes it, and a run of an unchanged guest writes nothing.</item>
+/// to), then the contacts, then the aggregates. On PostgreSQL the whole sync is one transaction under the lock of the CRM profiles of the org
+/// (<c>CrmProfileMerge</c>, shared with the merge, the tags and the categories): all or nothing, and the next run retries a sync that failed.
+/// A run of an unchanged guest writes nothing.</item>
 /// <item><b>Privacy</b>: the guest is read with the columns the matching and the contacts use (name, e-mail, phone, birth date, country, the
 /// consent flag) and the flags that say the guest is erased: no document, no place of birth, no other Alloggiati field, and never
 /// <see cref="StayGuest"/>. The guests of a registration are not the booker: they never become profiles or contacts.</item>
@@ -56,6 +57,11 @@ public sealed class CrmProfileSyncService(
         if (!IsAvailable)
             return CrmSyncOutcome.NotAvailable;
 
+        // The merge, the tags and the categories of the org take this lock too: a sync that read a profile before a merge would otherwise link a
+        // guest or a contact to the tombstone, or write totals computed from the guests seen before the merge over the merged ones.
+        await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+            db, cancellationToken, (PostgresAdvisoryLocks.Scope.CrmProfileMerge, orgId.ToString("N")));
+
         var guest = await LoadGuestAsync(orgId, guestId, cancellationToken);
         if (guest is null || guest.DataAnonymizedDate is not null || guest.IsDeleted || guest.ErasureRequested)
         {
@@ -67,6 +73,8 @@ public sealed class CrmProfileSyncService(
         await contacts.SyncFromGuestAsync(guest.Id, cancellationToken);
         await matching.UpdateProfileAggregatesAsync(profile.Id, cancellationToken);
         await RefreshLanguageAsync(profile, cancellationToken);
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
         return CrmSyncOutcome.Synced;
     }
 

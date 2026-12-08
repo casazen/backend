@@ -9,13 +9,13 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace Casazen.Web.Controllers;
 
 /// <summary>
-/// The marketing choices of the guest of a booking, on the guest page (E07/F04/US01/T04, NF-90, CRM-03, AC-NF90-2): the guest who proved a
+/// The marketing choices of the guest of a booking, on the guest page: the guest who proved a
 /// booking (<c>api/public/guest/session</c>) reads what they agreed to for e-mail and WhatsApp, gives a consent, withdraws it and asks for the
 /// confirmation e-mail again. Behind the policy <see cref="CasazenPolicies.GuestSession"/>; the booking is the one
 /// <see cref="IGuestSessionService.FindBookingAsync"/> finds for the guest of the session, so a booking of another guest or another site answers
 /// the same uniform 404 <c>guest_booking_not_found</c> as everywhere in the area, whatever the body says. <b>Not behind
 /// <c>Features:CrmMarketing</c></b>: a legal record is made whatever the flag says. Never indexable and never cached; no address and no number
-/// is ever logged. Runbook <c>docs/runbooks/crm-consent.md</c>.
+/// is ever logged.
 /// </summary>
 [ApiController]
 [Route("api/public/guest/bookings/{code}/marketing")]

@@ -40,7 +40,9 @@ public sealed class ScheduledMessageService(
     IOptions<ScheduledMessageOptions> options,
     IFeatureFlags featureFlags,
     TimeProvider timeProvider,
-    ILogger<ScheduledMessageService> logger) : IScheduledMessageService
+    ILogger<ScheduledMessageService> logger,
+    ICrmContactIndex? contactIndex = null,
+    IOptions<CrmOptions>? crmOptions = null) : IScheduledMessageService
 {
     private const string Tenant = AppDbContext.TenantQueryFilter;
 
@@ -74,7 +76,9 @@ public sealed class ScheduledMessageService(
         var changed = 0;
         var kept = new HashSet<(Guid RoutineId, int ActionIndex)>();
         var notMet = new HashSet<Guid>();
-        var withoutConsent = new HashSet<(Guid RoutineId, int ActionIndex)>();
+        var campaignBlocks = new Dictionary<(Guid RoutineId, int ActionIndex), string>();
+        var routeChecked = false;
+        string? routeRefusal = null;
         bool? consent = null;
         var facts = RoutineConditionFacts.OfBooking(stay.PropertyId, stay.Source, stay.Planning.CheckInDate, stay.Planning.CheckOutDate, stay.NumberOfGuests, stay.Planning.CreatedAt);
         foreach (var entry in routines)
@@ -94,10 +98,22 @@ public sealed class ScheduledMessageService(
             {
                 if (planned.IsCampaign)
                 {
-                    consent ??= await CampaignConsent.IsGrantedAsync(db, stay.OrgId, stay.GuestId, ct);
+                    if (!routeChecked)
+                    {
+                        routeRefusal = await CommercialEmailRoute.RefusalAsync(db, stay.OrgId, bookingId, crmOptions?.Value.OtaForwardDomains, ct);
+                        routeChecked = true;
+                    }
+
+                    if (routeRefusal is not null)
+                    {
+                        campaignBlocks[(routine.Id, planned.ActionIndex)] = CampaignSkipReasonOf(routeRefusal);
+                        continue;
+                    }
+
+                    consent ??= await CampaignConsent.IsGrantedAsync(db, stay.OrgId, stay.GuestId, ct, contactIndex);
                     if (consent != true)
                     {
-                        withoutConsent.Add((routine.Id, planned.ActionIndex));
+                        campaignBlocks[(routine.Id, planned.ActionIndex)] = ScheduledMessageReasons.CampaignNeedsConsent;
                         continue;
                     }
                 }
@@ -127,8 +143,8 @@ public sealed class ScheduledMessageService(
 
             var reason = !stayHappens
                 ? ScheduledMessageReasons.BookingCancelled
-                : row.RoutineId is { } noConsent && withoutConsent.Contains((noConsent, row.ActionIndex))
-                    ? ScheduledMessageReasons.CampaignNeedsConsent
+                : row.RoutineId is { } campaignBlocked && campaignBlocks.TryGetValue((campaignBlocked, row.ActionIndex), out var campaignReason)
+                    ? campaignReason
                     : row.RoutineId is { } held && notMet.Contains(held) ? ScheduledMessageReasons.ConditionNotMet : ScheduledMessageReasons.RoutineInactive;
             Close(row, ScheduledMessageStatus.Cancelled, reason, now);
             changed++;
@@ -617,8 +633,15 @@ public sealed class ScheduledMessageService(
         if (list.Count == 0)
             return [];
 
+        var campaigns = await CampaignRowsAsync(scope.OrgId, list.Where(m => m.IsOpen).ToList(), ct);
+        var campaignChannel = campaigns.Count == 0
+            ? null
+            : await CommercialEmailRoute.RefusalAsync(db, scope.OrgId, bookingId, crmOptions?.Value.OtaForwardDomains, ct) is { } refusal
+                ? new MessageContactOptions(MessageContactChannel.None, null, refusal, false, false)
+                : new MessageContactOptions(MessageContactChannel.Email, null, null, true, false);
+
         var channel = new MessageContactOptions(MessageContactChannel.None, null, null, false, false);
-        if (list.Any(m => m.IsOpen))
+        if (list.Any(m => m.IsOpen && !campaigns.Contains(m.Id)))
         {
             try
             {
@@ -636,6 +659,7 @@ public sealed class ScheduledMessageService(
         foreach (var row in list)
         {
             var preview = row.IsOpen ? await dispatcher.PreviewAsync(row.Id, ct) : new ScheduledMessagePreview(null, []);
+            var rowChannel = campaigns.Contains(row.Id) ? campaignChannel! : channel;
             views.Add(new ScheduledMessageView(
                 row.Id,
                 row.BookingId,
@@ -651,8 +675,8 @@ public sealed class ScheduledMessageService(
                 row.OutsideHours,
                 row.SentAt,
                 row.SentThreadKey,
-                row.IsOpen ? channel.Channel : MessageContactChannel.None,
-                row.IsOpen ? channel.Reason : null,
+                row.IsOpen ? rowChannel.Channel : MessageContactChannel.None,
+                row.IsOpen ? rowChannel.Reason : null,
                 preview.Text,
                 preview.MissingVariables,
                 row.IsOpen,
@@ -663,10 +687,42 @@ public sealed class ScheduledMessageService(
         return views;
     }
 
+    // A promotional message leaves only by e-mail (CommercialEmailRoute), so the timeline shows that route, not the chat of the booking.
+    private async Task<HashSet<Guid>> CampaignRowsAsync(Guid orgId, IReadOnlyList<ScheduledMessage> open, CancellationToken ct)
+    {
+        var routineIds = open.Where(m => m.RoutineId is not null).Select(m => m.RoutineId!.Value).Distinct().ToList();
+        if (routineIds.Count == 0)
+            return [];
+
+        var actions = (await db.Routines
+                .AsNoTracking()
+                .Where(r => r.OrgId == orgId && routineIds.Contains(r.Id))
+                .Select(r => new { r.Id, r.ActionsJson })
+                .ToListAsync(ct))
+            .ToDictionary(r => r.Id, r => RoutineAction.TryParseList(r.ActionsJson, out var parsed) ? parsed : Array.Empty<RoutineAction>());
+
+        return open
+            .Where(m => m.RoutineId is { } routineId
+                        && actions.TryGetValue(routineId, out var list)
+                        && m.ActionIndex >= 0
+                        && m.ActionIndex < list.Count
+                        && list[m.ActionIndex].Type == RoutineActionType.MessageToGuest
+                        && list[m.ActionIndex].IsOnUnlessFalse(ScheduledMessagePlanner.CampaignMarker))
+            .Select(m => m.Id)
+            .ToHashSet();
+    }
+
     private DateTime Now() => timeProvider.GetUtcNow().UtcDateTime;
 
     private static bool IsPlanConflict(DbUpdateException exception) =>
         exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: ScheduledMessage.PlanIndexName };
 
     private static string Cut(string value, int max) => value.Length <= max ? value : value[..max];
+
+    private static string CampaignSkipReasonOf(string code) => code switch
+    {
+        MessagePurposeRules.CampaignEmailOffCode => ScheduledMessageReasons.CampaignEmailOff,
+        MessagePurposeRules.CampaignNeedsConsentCode => ScheduledMessageReasons.CampaignNeedsConsent,
+        _ => ScheduledMessageReasons.CampaignNeedsEmail,
+    };
 }
