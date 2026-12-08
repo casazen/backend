@@ -143,6 +143,7 @@ public class OctorateApiClientTests
             await h.Client.UpsertCheckInGuestsAsync("4711", "7001", [upsert], CancellationToken.None);
 
         var body = Assert.Single(h.Handler.Bodies);
+        Assert.Equal("https://api.octorate.test/connect/rest/v2/checkin/4711/7001/guest", Assert.Single(h.Handler.Addresses).ToString());
         Assert.Contains("\"documentCode\":\"YA0000001\"", body, StringComparison.Ordinal);
         Assert.Contains("\"documentType\":\"PASOR\"", body, StringComparison.Ordinal);
 

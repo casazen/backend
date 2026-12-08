@@ -464,6 +464,7 @@ public sealed partial class OctorateApiClient(
     {
         ArgumentNullException.ThrowIfNull(guests);
         var path = CheckInGuestsPath(accommodationId, reservationId);
+        var createPath = CheckInGuestCreatePath(accommodationId, reservationId);
         var results = new List<OctorateCheckInGuestResult>(guests.Count);
         foreach (var guest in guests)
         {
@@ -474,7 +475,7 @@ public sealed partial class OctorateApiClient(
             {
                 var answer = existingId is null
                     ? await SendAsync(
-                        () => new HttpRequestMessage(HttpMethod.Post, Address(path))
+                        () => new HttpRequestMessage(HttpMethod.Post, Address(createPath))
                         {
                             Content = new StringContent(json, Encoding.UTF8, "application/json"),
                         },
@@ -556,6 +557,14 @@ public sealed partial class OctorateApiClient(
         var accommodation = CheckedAccommodationId(accommodationId);
         var reservation = CheckedId(reservationId, nameof(reservationId));
         return $"/rest/v1/checkin/{Uri.EscapeDataString(accommodation)}/{Uri.EscapeDataString(reservation)}/guest";
+    }
+
+    // The OpenAPI documents the creation of a guest only under v2 (createGuest); its update and deletion stay under v1.
+    private static string CheckInGuestCreatePath(string accommodationId, string reservationId)
+    {
+        var accommodation = CheckedAccommodationId(accommodationId);
+        var reservation = CheckedId(reservationId, nameof(reservationId));
+        return $"/rest/v2/checkin/{Uri.EscapeDataString(accommodation)}/{Uri.EscapeDataString(reservation)}/guest";
     }
 
     /// <summary>
