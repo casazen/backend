@@ -160,7 +160,7 @@ public interface IOctorateApiClient
     Task<OctorateReservation> CreateReservationAsync(OctorateBookingTarget target, OctorateReservationCreate request, CancellationToken ct);
 
     /// <summary>
-    /// The reservation as Octorate holds it now, read for the accommodation of <paramref name="target"/> (<c>GET /rest/v1/reservation/{acc}/{id}</c>,
+    /// The reservation as Octorate holds it now, read for the accommodation of <paramref name="target"/> (<c>GET /rest/v1/reservation/{acc}?ids[]={id}</c>,
     /// E08/F02/US01/T02): the re-read after a change was refused with a 409, so the host sees both versions. The same read as
     /// <see cref="GetReservationAsync(string, string, CancellationToken)"/>; 404 is <c>OctorateNotFoundException</c>.
     /// </summary>
