@@ -488,8 +488,7 @@ public sealed partial class IdentityVerificationFlowService
             "Presence of session {SessionId}: the review is handed to a person (outcome {Outcome}, shadow {Shadow}, checks [{Checks}], {Frames} frames, {Chosen} chosen)",
             session.Id, decision.OutcomeCode, decision.Shadow, string.Join(',', notPassed), sequence?.Frames.Count ?? 0, evidence?.Selection?.MatchIndices.Count ?? 0);
 
-        if (reviewEvidence is null || decision.Final != IdentityFinalDecision.Review || !reviewEvidence.EvidenceOn
-            || ReadCheck(session)?.FromSavedScan == true)
+        if (reviewEvidence is null || decision.Final != IdentityFinalDecision.Review || !reviewEvidence.EvidenceOn)
             return;
 
         try

@@ -3,16 +3,16 @@
   "texts": [
     {
       "kind": "biometric-consent",
-      "version": "checkin-biometric-2026-12-temporary-document",
+      "version": "checkin-biometric-2026-12-review-photos",
       "status": "draft",
       "approvedBy": null,
       "approvedAt": null,
       "languages": {
-        "it": { "file": "biometric-consent.it.md", "sha256": "da06773d6a50d9910205c313b97a3b08ce2acfd69ef6026fd58e235ef4080564" },
-        "en": { "file": "biometric-consent.en.md", "sha256": "bddb83ead887125c52bc4a8f43825db2e48ca2c537fd7a30a13931555019acce" },
-        "de": { "file": "biometric-consent.de.md", "sha256": "0afce07b491880437ad25edbc429390a7d6cc7cccbbb67d842a3f541ed0e6291" },
-        "fr": { "file": "biometric-consent.fr.md", "sha256": "34272395217ace093d2b2262b509c121e9b214399bdf8a387cbce46805dd9953" },
-        "es": { "file": "biometric-consent.es.md", "sha256": "7c2e46c3037cdc4d1d1c0af3ccbd6d911b12d0aa8e2481be7e6035bbdabefead" }
+        "it": { "file": "biometric-consent.it.md", "sha256": "ef95da61b5a2baf0e04a29d84bf0773c57a46d675a13a3f9adb487c294be5436" },
+        "en": { "file": "biometric-consent.en.md", "sha256": "d1f588e3ab5c9dd37ccafc058a1eb19233055a12a0b780c960978c7126096652" },
+        "de": { "file": "biometric-consent.de.md", "sha256": "11fd400e6082549b1fd254423293af27503761413dfc7eb1048dad3d727a08bb" },
+        "fr": { "file": "biometric-consent.fr.md", "sha256": "636262eed3c0d1ead35c6f6f0aa7b75d4c9e77f33896fd092d7ce5a40edc0765" },
+        "es": { "file": "biometric-consent.es.md", "sha256": "76c6e8df6a53876e7aae75395148b154b4d963ab4e55c54809a2574240b0b203" }
       }
     },
     {
