@@ -38,46 +38,78 @@ public static class MarketingSegmentRules
 
     public static bool Matches(ConditionRule rule, GuestCrmProfile profile, DateTime today, string stage)
     {
-        if (!IsAllowed(rule)) return false;
-        var args = Arguments(rule.Value);
-        if (args.Length == 0) return false;
-        string[] values = rule.FieldId switch
+        if (TryParse(rule) is not { } parsed) return false;
+        switch (parsed.Kind)
         {
-            "country" => [profile.Country],
-            "language" => [profile.Language],
-            "stage" => [stage],
-            "tag" => Casazen.Core.Services.MarketingGuestCategories.EffectiveTags(profile).ToArray(),
-            "propertyHistory" => Strings(profile.PropertyIdsJson),
-            _ => [],
-        };
-        if (rule.Operator is "in" or "notIn")
-        {
-            bool present = values.Intersect(args, StringComparer.OrdinalIgnoreCase).Any();
-            return rule.Operator == "in" ? present : !present;
+            case SegmentRuleKind.Set:
+                string[] values = parsed.FieldId switch
+                {
+                    "country" => [profile.Country],
+                    "language" => [profile.Language],
+                    "stage" => [stage],
+                    "tag" => Casazen.Core.Services.MarketingGuestCategories.EffectiveTags(profile).ToArray(),
+                    "propertyHistory" => Strings(profile.PropertyIdsJson),
+                    _ => [],
+                };
+                bool present = values.Intersect(parsed.Values, StringComparer.OrdinalIgnoreCase).Any();
+                return parsed.Operator == "in" ? present : !present;
+            case SegmentRuleKind.Date:
+                // A profile with no stay holds a placeholder date: a rule on the first or the last stay states a fact about a stay.
+                if ((parsed.FieldId == "firstStayAt" ? Casazen.Core.Services.CrmProfileRules.FirstStay(profile) : Casazen.Core.Services.CrmProfileRules.LastStay(profile)) is not { } date)
+                    return false;
+                return parsed.Operator switch
+                {
+                    "inLast" => date >= today.AddDays(-parsed.Days) && date <= today,
+                    "before" => date < parsed.From,
+                    "after" => date > parsed.From,
+                    "between" => date >= parsed.From && date <= parsed.To,
+                    _ => false,
+                };
+            default:
+                decimal value = parsed.FieldId == "totalStays" ? profile.TotalStays : profile.TotalSpend;
+                return parsed.Operator switch
+                {
+                    "equals" => value == parsed.Low,
+                    "greaterThan" => value > parsed.Low,
+                    "lessThan" => value < parsed.Low,
+                    "between" => value >= parsed.Low && value <= parsed.High,
+                    _ => false,
+                };
         }
+    }
+
+    /// <summary>
+    /// The rule read once, with its arguments parsed as the matching reads them: the in-memory matching and the SQL predicate of the audience
+    /// share it, so they agree on what a rule means. <c>null</c> for a rule that never matches (not allowed, no argument, an argument that does not
+    /// parse, a range without exactly two ends).
+    /// </summary>
+    public static ParsedSegmentRule? TryParse(ConditionRule rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        if (!IsAllowed(rule)) return null;
+        var args = Arguments(rule.Value);
+        if (args.Length == 0) return null;
+        if (rule.Operator is "in" or "notIn")
+            return new ParsedSegmentRule(rule.FieldId, rule.Operator, SegmentRuleKind.Set, args);
         if (rule.FieldId is "firstStayAt" or "lastStayAt")
         {
-            DateTime date = rule.FieldId == "firstStayAt" ? profile.FirstStayAt : profile.LastStayAt;
-            if (rule.Operator == "inLast") return int.TryParse(args[0], out var days) && days is >= 0 and <= 36500 && date >= today.AddDays(-days) && date <= today;
-            if (!DateTimeOffset.TryParse(args[0], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var start)) return false;
-            return rule.Operator switch
-            {
-                "before" => date < start.UtcDateTime,
-                "after" => date > start.UtcDateTime,
-                "between" => args.Length == 2 && DateTimeOffset.TryParse(args[1], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var end) && date >= start.UtcDateTime && date <= end.UtcDateTime,
-                _ => false,
-            };
+            if (rule.Operator == "inLast")
+                return int.TryParse(args[0], out var days) && days is >= 0 and <= 36500
+                    ? new ParsedSegmentRule(rule.FieldId, rule.Operator, SegmentRuleKind.Date, args) { Days = days }
+                    : null;
+            if (!DateTimeOffset.TryParse(args[0], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var start)) return null;
+            if (rule.Operator != "between")
+                return new ParsedSegmentRule(rule.FieldId, rule.Operator, SegmentRuleKind.Date, args) { From = start.UtcDateTime };
+            return args.Length == 2 && DateTimeOffset.TryParse(args[1], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var end)
+                ? new ParsedSegmentRule(rule.FieldId, rule.Operator, SegmentRuleKind.Date, args) { From = start.UtcDateTime, To = end.UtcDateTime }
+                : null;
         }
-        decimal value = rule.FieldId == "totalStays" ? profile.TotalStays : profile.TotalSpend;
-        if (!decimal.TryParse(args[0], NumberStyles.Number, CultureInfo.InvariantCulture, out var lower)) return false;
-        return rule.Operator switch
-        {
-            "equals" => value == lower,
-            "greaterThan" => value > lower,
-            "lessThan" => value < lower,
-            "between" => args.Length == 2 && decimal.TryParse(args[1], NumberStyles.Number, CultureInfo.InvariantCulture, out var upper) && value >= lower && value <= upper,
-            _ => false,
-        };
+        if (!decimal.TryParse(args[0], NumberStyles.Number, CultureInfo.InvariantCulture, out var lower)) return null;
+        if (rule.Operator != "between")
+            return new ParsedSegmentRule(rule.FieldId, rule.Operator, SegmentRuleKind.Number, args) { Low = lower };
+        return args.Length == 2 && decimal.TryParse(args[1], NumberStyles.Number, CultureInfo.InvariantCulture, out var upper)
+            ? new ParsedSegmentRule(rule.FieldId, rule.Operator, SegmentRuleKind.Number, args) { Low = lower, High = upper }
+            : null;
     }
 
     // For the AI that writes to the group: who its rules select, in words, without the ids of the properties.
@@ -124,3 +156,23 @@ public static class MarketingSegmentRules
 }
 
 public sealed record MarketingSegmentFacts(GuestCrmProfile Profile, DateTime Today, string Stage);
+
+public enum SegmentRuleKind
+{
+    Set,
+    Date,
+    Number,
+}
+
+public sealed record ParsedSegmentRule(string FieldId, string Operator, SegmentRuleKind Kind, string[] Values)
+{
+    public decimal Low { get; init; }
+
+    public decimal High { get; init; }
+
+    public DateTime From { get; init; }
+
+    public DateTime To { get; init; }
+
+    public int Days { get; init; }
+}

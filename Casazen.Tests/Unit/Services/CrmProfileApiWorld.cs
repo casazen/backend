@@ -63,6 +63,37 @@ internal static class CrmProfileApiWorld
         };
     }
 
+    /// <summary>
+    /// A contact as the writers record it: given by a guest (at the stays of that guest) or at a house (its welcome page, a list imported for it).
+    /// A caller limited to some houses sees a contact only through such a source, so a test that leaves it out tests a contact no writer makes.
+    /// </summary>
+    public static GuestContact AddContact(
+        AppDbContext db,
+        Guid orgId,
+        Guid profileId,
+        GuestContactChannel channel,
+        string value,
+        GuestContactOrigin origin,
+        GuestContactLegalBasis basis,
+        GuestContactConfirmation confirmation = GuestContactConfirmation.Unconfirmed,
+        bool suppressed = false,
+        Guid? guestId = null,
+        Guid? propertyId = null)
+    {
+        var contact = NewContact(orgId, profileId, channel, value, origin, basis, confirmation, suppressed, guestId);
+        db.GuestContacts.Add(contact);
+        AddSources(db, contact, propertyId);
+        return contact;
+    }
+
+    public static void AddSources(AppDbContext db, GuestContact contact, Guid? propertyId = null)
+    {
+        if (contact.GuestId is { } guestId)
+            db.GuestContactSources.Add(new GuestContactSource { OrgId = contact.OrgId, GuestContactId = contact.Id, GuestId = guestId, CreatedAt = contact.CreatedAt });
+        if (propertyId is { } houseId)
+            db.GuestContactSources.Add(new GuestContactSource { OrgId = contact.OrgId, GuestContactId = contact.Id, PropertyId = houseId, CreatedAt = contact.CreatedAt });
+    }
+
     public static (GuestCrmProfile Profile, Property House, Guest Guest) AddPerson(
         AppDbContext db,
         Guid orgId,

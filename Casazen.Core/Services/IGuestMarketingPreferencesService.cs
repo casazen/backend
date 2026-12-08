@@ -1,7 +1,7 @@
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// The marketing choices of the guest on the guest page of a booking (E07/F04/US01/T04, NF-90, CRM-03, AC-NF90-2): the guest who proved a
+/// The marketing choices of the guest on the guest page of a booking: the guest who proved a
 /// booking (<c>api/public/guest/session</c>) reads what they agreed to for e-mail and WhatsApp, gives a consent, withdraws it and asks for the
 /// confirmation e-mail again. Every method finds the booking with <see cref="IGuestSessionService.FindBookingAsync"/>, so a booking of another
 /// guest, of another site or that does not exist is the same <see cref="Exceptions.NotFoundException"/> as everywhere in the guest area and
@@ -13,7 +13,8 @@ namespace Casazen.Core.Services;
 /// (<see cref="GuestMarketingStates"/>); a soft opt-in is told apart from a consent, and a booking address the guest never consented with is
 /// <c>none</c> or <c>service_only</c>.</item>
 /// <item><b>An opt-out is final.</b> Turning a channel off suppresses its contacts (the address goes on the suppression list); turning it on again
-/// stores the new consent and changes nothing of the suppression (the state stays <c>withdrawn</c>).</item>
+/// stores the new consent and changes nothing of the suppression (the state stays <c>withdrawn</c>, or <c>undeliverable</c> when the address was
+/// suppressed because mail to it was not delivered).</item>
 /// <item><b>Masked.</b> The answer holds a masked address and a masked number, never the clear value.</item>
 /// <item>The logs carry ids, never an address or a number.</item>
 /// </list>
@@ -56,12 +57,18 @@ public static class GuestMarketingStates
 
     public const string Confirmed = "confirmed";
 
-    /// <summary>The address is on soft opt-in (art. 130 c. 4): the guest was told, not asked, and can object.</summary>
+    /// <summary>
+    /// The address is on soft opt-in (art. 130 c. 4): the guest was told, not asked, and can object. No offer goes to it until the guest confirms
+    /// the address; a soft opt-in asked to confirm is <see cref="Pending"/>, a confirmed one <see cref="Confirmed"/>.
+    /// </summary>
     public const string SoftOptIn = "soft_opt_in";
 
     public const string ServiceOnly = "service_only";
 
     public const string Withdrawn = "withdrawn";
+
+    // A bounce, a spam report or the provider's own list stops the offers too, but the guest must not be told they chose it.
+    public const string Undeliverable = "undeliverable";
 }
 
 public static class GuestMarketingErrorCodes

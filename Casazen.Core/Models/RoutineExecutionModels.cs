@@ -65,6 +65,10 @@ public static class RoutineCodes
     public const string AirbnbNotConfirmed = "airbnb_not_confirmed";
 
     public const string CampaignNeedsConsent = "campaign_needs_consent";
+
+    public const string CampaignNeedsEmail = "campaign_needs_email";
+
+    public const string CampaignEmailOff = "campaign_email_off";
 }
 
 public static class RoutineExecutionOutcomes

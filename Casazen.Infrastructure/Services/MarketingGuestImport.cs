@@ -102,10 +102,14 @@ public sealed class MarketingGuestImport(AppDbContext db, ICrmContactIndex index
                 CompositeKeyHash = index.Hash(GuestMatchRules.CompositeKeyText(row.Email, row.Name, "", null, null)),
                 PhoneKeyHash = row.PhoneHash,
                 PropertyIdsJson = JsonSerializer.Serialize(new[] { propertyId }),
+                LinkedPropertyIdsJson = JsonSerializer.Serialize(new[] { propertyId }),
                 TagsJson = CrmProfileRules.SerializeTags(row.Tags),
-                FirstStayAt = row.First ?? row.Last ?? default,
-                LastStayAt = row.Last ?? row.First ?? default,
+                FirstStayAt = row.First ?? row.Last ?? now,
+                LastStayAt = row.Last ?? row.First ?? now,
                 TotalStays = row.First != null || row.Last != null ? 1 : 0,
+                ImportedStays = row.First != null || row.Last != null ? 1 : 0,
+                ImportedFirstStayAt = row.First ?? row.Last,
+                ImportedLastStayAt = row.Last ?? row.First,
                 CreatedAt = now,
                 UpdatedAt = now,
             };
@@ -124,7 +128,7 @@ public sealed class MarketingGuestImport(AppDbContext db, ICrmContactIndex index
             void Add(GuestContactChannel channel, string value, string hash, GuestContactLegalBasis contactBasis, GuestContactOrigin origin, bool blocked)
             {
                 seen.Add(hash);
-                db.GuestContacts.Add(new GuestContact
+                var contact = new GuestContact
                 {
                     OrgId = scope.OrgId,
                     GuestCrmProfileId = profile.Id,
@@ -143,7 +147,9 @@ public sealed class MarketingGuestImport(AppDbContext db, ICrmContactIndex index
                     SuppressedAt = blocked ? now : null,
                     CreatedAt = now,
                     UpdatedAt = now,
-                });
+                };
+                db.GuestContacts.Add(contact);
+                db.GuestContactSources.Add(new GuestContactSource { OrgId = scope.OrgId, GuestContactId = contact.Id, PropertyId = propertyId, CreatedAt = now });
             }
         }
         try

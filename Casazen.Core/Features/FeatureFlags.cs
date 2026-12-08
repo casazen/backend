@@ -157,7 +157,7 @@ public static class FeatureFlags
     public const string InstitutionalSenderSettings = "InstitutionalSenderSettings";
 
     /// <summary>
-    /// E07/F06/US01/T01 (NF-95, CRM-08, Q1-29): the unfinished marketing module, <b>off by default</b> until it is safe to send. It closes the
+    /// The unfinished marketing module, <b>off by default</b> until it is safe to send. It closes the
     /// CRM profiles (<c>api/crm/*</c>), the segments and the campaigns (<c>api/campaigns/*</c>), and the menu entries of the web app that open
     /// them (the frontend reads the key <c>crmMarketing</c>). Off, every endpoint of <c>CrmController</c> and <c>CampaignsController</c> answers
     /// 404 like a route that does not exist, before authentication, and the Hangfire job that sends a campaign scheduled before
@@ -165,8 +165,7 @@ public static class FeatureFlags
     /// <b>Not behind it, on purpose</b>: the public consent, confirmation, unsubscribe and welcome endpoints, the GDPR endpoints, and the
     /// collection of contacts and consents at the check-in and at the checkout: a legal record is made whatever the flag says, also without
     /// the key (the withdrawal the host records is saved and its suppression is skipped, with an error in the log). On, outside Development and
-    /// Testing, <c>Crm:ContactIndexKey</c> is required at startup (<c>CrmOptionsValidator</c>), and only then. Runbook
-    /// <c>docs/runbooks/crm-marketing.md</c>.
+    /// Testing, <c>Crm:ContactIndexKey</c> is required at startup (<c>CrmOptionsValidator</c>), and only then.
     /// </summary>
     public const string CrmMarketing = "CrmMarketing";
 
@@ -187,6 +186,15 @@ public static class FeatureFlags
     /// published: its job marks it failed with <c>marketing_social_disabled</c>.
     /// </summary>
     public const string MarketingSocialPublishing = "MarketingSocialPublishing";
+
+    /// <summary>
+    /// The confirmation e-mail sent to a whole imported list at once, <b>off by default</b>: the host asks it after an import and every
+    /// address imported with a declared consent or soft opt-in, never asked before, gets one message (at most <c>Crm:ImportConfirmationDailyLimit</c>
+    /// for each org a day). A message that asks for a consent is itself promotional for the Garante when nothing grounds it, so it waits for the
+    /// legal review of the wording and a check of how the bounces of old lists are handled. It needs <c>CrmMarketing</c>. Off, the endpoint answers
+    /// 404 and the host asks the confirmation one guest at a time. The frontend reads the key <c>marketingImportConfirmation</c>.
+    /// </summary>
+    public const string MarketingImportConfirmation = "MarketingImportConfirmation";
 
     /// <summary>
     /// E10/F01/US01/T02 (NF-104..NF-107): the activation of CasaZen with Octorate, <b>off by default</b> until the plan, the flows and the
@@ -536,6 +544,7 @@ public static class FeatureFlags
         MarketingGuestInterestAi,
         MarketingContentStudio,
         MarketingSocialPublishing,
+        MarketingImportConfirmation,
         CheckInIdentitySelfHosted,
         CheckInIdentityAutoApproval,
         CheckInIdentityReviewEvidence,

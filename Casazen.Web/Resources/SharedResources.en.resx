@@ -3235,9 +3235,6 @@
   <data name="EmailRequired" xml:space="preserve">
     <value>Email is required.</value>
   </data>
-  <data name="EmailMissing" xml:space="preserve">
-    <value>Email is required.</value>
-  </data>
   <data name="EmailHashMissing" xml:space="preserve">
     <value>The email_hash parameter is required</value>
   </data>
@@ -3270,9 +3267,6 @@
   </data>
   <data name="ConsentRequired" xml:space="preserve">
     <value>Consent is required.</value>
-  </data>
-  <data name="ConsentRecordNotFound" xml:space="preserve">
-    <value>Consent record not found</value>
   </data>
   <data name="InvalidPaymentOption" xml:space="preserve">
     <value>Invalid payment option.</value>
@@ -5635,6 +5629,9 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="MarketingContactSuppressed" xml:space="preserve">
     <value>This address has opted out of promotional messages: confirming cannot switch it back on.</value>
   </data>
+  <data name="MarketingContactUndeliverable" xml:space="preserve">
+    <value>E-mails are no longer sent to this address because they were not delivered or were reported as unwanted: confirming cannot switch it back on.</value>
+  </data>
   <data name="MarketingConfirmationUnavailable" xml:space="preserve">
     <value>The confirmation message could not be queued: try again in a few minutes.</value>
   </data>
@@ -5648,7 +5645,7 @@ Once active, the function works on the data the channel manager already holds.</
     <value>The confirmation message has already been sent to this contact the maximum number of times.</value>
   </data>
   <data name="CrmContactSuppressed" xml:space="preserve">
-    <value>The contact asked not to receive promotional messages: no confirmation can be sent to them.</value>
+    <value>The contact cannot receive promotional messages: no confirmation can be sent to them.</value>
   </data>
   <data name="DirectBookingWhatsAppRequiresPhone" xml:space="preserve">
     <value>To receive messages on WhatsApp a valid phone number is needed: enter one and try again.</value>
@@ -9139,7 +9136,8 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="marketing_email_fields_invalid" xml:space="preserve"><value>Preview text and HTML body apply to e-mails only.</value></data>
   <data name="marketing_channel_not_editable" xml:space="preserve"><value>This kind of content cannot be edited in the studio.</value></data>
   <data name="marketing_asset_changed" xml:space="preserve"><value>The content was changed meanwhile: reload and try again.</value></data>
-  <data name="marketing_asset_locked" xml:space="preserve"><value>The campaign is already in approval or approved: the content can no longer be edited here.</value></data>
+  <data name="marketing_asset_locked" xml:space="preserve"><value>The campaign is already approved, scheduled or sent: its content can no longer be edited.</value></data>
+  <data name="marketing_campaign_in_approval" xml:space="preserve"><value>The campaign is waiting for approval: its content can only be changed from the approval queue.</value></data>
   <data name="marketing_asset_scheduled" xml:space="preserve"><value>The content has a scheduled publication: cancel it before editing.</value></data>
   <data name="marketing_instruction_invalid" xml:space="preserve"><value>Write an instruction for the AI, up to 1000 characters.</value></data>
   <data name="marketing_revision_not_found" xml:space="preserve"><value>The requested version does not exist.</value></data>
@@ -9190,4 +9188,8 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="OctorateManagedConsentUnavailable" xml:space="preserve"><value>Octorate consent is unavailable for this agency. Refresh preparation and check which properties need authorization.</value></data>
   <data name="OctorateManagedConsentRefused" xml:space="preserve"><value>Octorate refused verification with the new authorization. Check which properties the user who granted consent can access.</value></data>
   <data name="WhatsAppSetupFailed" xml:space="preserve"><value>Check the WhatsApp Business configuration.</value></data>
+  <data name="MessageCampaignNeedsEmail" xml:space="preserve"><value>A promotional message goes out only by e-mail, with who sends it and the link to unsubscribe, and only to the guest’s own address: this guest has no usable address, or the booking comes from a portal, which gives only a forwarding address of its own. The message was not sent.</value></data>
+  <data name="MessageCampaignNeedsConsent" xml:space="preserve"><value>This guest does not receive promotional messages: they did not give consent or they unsubscribed.</value></data>
+  <data name="MessageCampaignOptOutUnavailable" xml:space="preserve"><value>The unsubscribe link is not configured in this environment: the promotional message was not sent.</value></data>
+  <data name="MessageCampaignEmailOff" xml:space="preserve"><value>The marketing settings set the limit of promotional e-mails to «None»: the promotional message was not sent.</value></data>
 </root>

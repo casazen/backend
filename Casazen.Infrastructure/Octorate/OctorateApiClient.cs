@@ -273,9 +273,26 @@ public sealed partial class OctorateApiClient(
     {
         var accommodation = CheckedAccommodationId(accommodationId);
         var reservation = CheckedId(reservationId, nameof(reservationId));
-        using var document = await GetJsonAsync(
-            $"/rest/v1/reservation/{Uri.EscapeDataString(accommodation)}/{Uri.EscapeDataString(reservation)}", "reservation", ct);
-        return OctorateReservationReader.Read(Unwrap(document.RootElement), reservation) ?? throw new OctorateServerException(null);
+        using var document = await GetJsonAsync(ReservationReadPath(accommodation, reservation), "reservation", ct);
+        return OctorateReservationReader.Read(ReservationOf(document.RootElement, reservation), reservation) ?? throw new OctorateServerException(null);
+    }
+
+    // The OpenAPI deprecates GET /rest/v1/reservation/{acc}/{id} in favour of the list read by id (ids[], an exclusive search).
+    internal static string ReservationReadPath(string accommodation, string reservation) =>
+        $"/rest/v1/reservation/{Uri.EscapeDataString(accommodation)}?ids%5B%5D={Uri.EscapeDataString(reservation)}";
+
+    internal static JsonElement ReservationOf(JsonElement root, string reservation)
+    {
+        if (root.ValueKind == JsonValueKind.Object && !(root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array))
+            return Unwrap(root);
+
+        foreach (var item in Items(root))
+        {
+            if (item.ValueKind == JsonValueKind.Object && OctorateJson.Text(item, "id") == reservation)
+                return item;
+        }
+
+        throw new OctorateNotFoundException();
     }
 
     public async Task<OctorateGuestContactInfo> GetGuestContactInfoAsync(string accommodationId, string guestId, CancellationToken ct)
@@ -390,14 +407,14 @@ public sealed partial class OctorateApiClient(
         // What Octorate holds now. A reservation that is cancelled already is done: the retry of a cancellation whose answer was lost sends
         // nothing (Octorate has no idempotency key, D13). Otherwise this document is what the PUT sends back, with only its status changed.
         string body;
-        using (var document = await GetJsonAsync(path, "reservation", ct))
+        using (var document = await GetJsonAsync(ReservationReadPath(accommodation, reservation), "reservation", ct))
         {
-            var current = Unwrap(document.RootElement);
+            var current = ReservationOf(document.RootElement, reservation);
             var held = OctorateReservationReader.Read(current, reservation) ?? throw new OctorateServerException(null);
             if (held.Status == OctorateBookingStatus.Cancelled)
                 return;
 
-            body = OctorateReservationRequests.CancelBody(current, target);
+            body = OctorateReservationRequests.CancelBody(current, target, timeProvider.GetUtcNow().UtcDateTime);
         }
 
         var accepted = false;
@@ -425,7 +442,7 @@ public sealed partial class OctorateApiClient(
             // A 2xx is not the proof: Octorate leaves out, without saying so, what it does not take (the sandbox ignores fields it does not write).
             // The reservation is cancelled when Octorate reads it as cancelled; otherwise the status was ignored and the way the sandbox proved
             // is next. A read that fails is its typed error (nothing is deleted on a guess, the caller sees no confirmation).
-            if (await StatusOfReservationAsync(path, reservation, ct) == OctorateBookingStatus.Cancelled)
+            if (await StatusOfReservationAsync(accommodation, reservation, ct) == OctorateBookingStatus.Cancelled)
                 return;
 
             logger.LogWarning(
@@ -436,10 +453,10 @@ public sealed partial class OctorateApiClient(
         await SendAsync(() => new HttpRequestMessage(HttpMethod.Delete, Address(path)), "reservation-delete", ct);
     }
 
-    private async Task<OctorateBookingStatus?> StatusOfReservationAsync(string path, string reservationId, CancellationToken ct)
+    private async Task<OctorateBookingStatus?> StatusOfReservationAsync(string accommodation, string reservationId, CancellationToken ct)
     {
-        using var document = await GetJsonAsync(path, "reservation", ct);
-        var held = OctorateReservationReader.Read(Unwrap(document.RootElement), reservationId) ?? throw new OctorateServerException(null);
+        using var document = await GetJsonAsync(ReservationReadPath(accommodation, reservationId), "reservation", ct);
+        var held = OctorateReservationReader.Read(ReservationOf(document.RootElement, reservationId), reservationId) ?? throw new OctorateServerException(null);
         return held.Status;
     }
 
@@ -464,6 +481,7 @@ public sealed partial class OctorateApiClient(
     {
         ArgumentNullException.ThrowIfNull(guests);
         var path = CheckInGuestsPath(accommodationId, reservationId);
+        var createPath = CheckInGuestCreatePath(accommodationId, reservationId);
         var results = new List<OctorateCheckInGuestResult>(guests.Count);
         foreach (var guest in guests)
         {
@@ -474,7 +492,7 @@ public sealed partial class OctorateApiClient(
             {
                 var answer = existingId is null
                     ? await SendAsync(
-                        () => new HttpRequestMessage(HttpMethod.Post, Address(path))
+                        () => new HttpRequestMessage(HttpMethod.Post, Address(createPath))
                         {
                             Content = new StringContent(json, Encoding.UTF8, "application/json"),
                         },
@@ -517,9 +535,8 @@ public sealed partial class OctorateApiClient(
     {
         var accommodation = CheckedAccommodationId(accommodationId);
         var reservation = CheckedId(reservationId, nameof(reservationId));
-        using var document = await GetJsonAsync(
-            $"/rest/v1/reservation/{Uri.EscapeDataString(accommodation)}/{Uri.EscapeDataString(reservation)}", "reservation-arrival", ct);
-        var root = Unwrap(document.RootElement);
+        using var document = await GetJsonAsync(ReservationReadPath(accommodation, reservation), "reservation-arrival", ct);
+        var root = ReservationOf(document.RootElement, reservation);
         if (root.ValueKind != JsonValueKind.Object)
             throw new OctorateServerException(null);
 
@@ -556,6 +573,14 @@ public sealed partial class OctorateApiClient(
         var accommodation = CheckedAccommodationId(accommodationId);
         var reservation = CheckedId(reservationId, nameof(reservationId));
         return $"/rest/v1/checkin/{Uri.EscapeDataString(accommodation)}/{Uri.EscapeDataString(reservation)}/guest";
+    }
+
+    // The OpenAPI documents the creation of a guest only under v2 (createGuest); its update and deletion stay under v1.
+    private static string CheckInGuestCreatePath(string accommodationId, string reservationId)
+    {
+        var accommodation = CheckedAccommodationId(accommodationId);
+        var reservation = CheckedId(reservationId, nameof(reservationId));
+        return $"/rest/v2/checkin/{Uri.EscapeDataString(accommodation)}/{Uri.EscapeDataString(reservation)}/guest";
     }
 
     /// <summary>
@@ -699,7 +724,7 @@ public sealed partial class OctorateApiClient(
         var accommodation = CheckedAccommodationId(target.AccommodationId);
         var reservation = CheckedId(reservationId, nameof(reservationId));
 
-        var json = OctorateReservationRequests.UpdateBody(target, update);
+        var json = OctorateReservationRequests.UpdateBody(target, update, timeProvider.GetUtcNow().UtcDateTime);
         var path = $"/rest/v1/reservation/{Uri.EscapeDataString(accommodation)}/{Uri.EscapeDataString(reservation)}";
 
         // Never over a reservation that changed on Octorate since the version the change is based on: Octorate has no ETag (D13), so the version CasaZen
@@ -1044,33 +1069,38 @@ public sealed partial class OctorateApiClient(
         bool verifyRoomCreation = false)
     {
         var orgId = orgScope.OrgId;
-        var grant = new OctorateRequestGrant(orgId);
-        if (master is not null)
-        {
-            using var candidate = createRequest();
-            grant = await master.AuthorizeAsync(orgId, candidate.Method, candidate.RequestUri!, ct);
-        }
+        var grant = await AuthorizeAsync(orgId, createRequest, ct);
         if (verifyRoomCreation && !grant.PreparationId.HasValue)
             throw OctorateAuthException.NotConnected();
-        Caller caller;
+        return await SendAsync(createRequest, operation, CallerOf(orgId, grant), ct, answerStatus, translateError, mapError, binary, returnFirstResponse: verifyRoomCreation);
+    }
+
+    private async Task<OctorateRequestGrant> AuthorizeAsync(Guid orgId, Func<HttpRequestMessage> createRequest, CancellationToken ct)
+    {
+        if (master is null)
+            return new OctorateRequestGrant(orgId);
+
+        using var candidate = createRequest();
+        return await master.AuthorizeAsync(orgId, candidate.Method, candidate.RequestUri!, ct);
+    }
+
+    private Caller CallerOf(Guid orgId, OctorateRequestGrant grant)
+    {
         if (grant.PreparationId is { } preparationId)
         {
             var service = propertyGrants ?? throw OctorateAuthException.NotConnected();
-            caller = new Caller(
+            return new Caller(
                 $"org {orgId}",
                 token => service.GetAsync(orgId, preparationId, token),
                 (rejected, token) => service.RefreshRejectedAsync(orgId, preparationId, rejected, token),
                 () => rateLimiter.TryAcquireAsync(grant.QuotaOrgId));
         }
-        else
-        {
-            caller = new Caller(
-                $"org {orgId}",
-                token => tokenService.GetAccessTokenAsync(orgId, token),
-                (rejected, token) => tokenService.RefreshRejectedTokenAsync(orgId, rejected, token),
-                () => rateLimiter.TryAcquireAsync(grant.QuotaOrgId));
-        }
-        return await SendAsync(createRequest, operation, caller, ct, answerStatus, translateError, mapError, binary, returnFirstResponse: verifyRoomCreation);
+
+        return new Caller(
+            $"org {orgId}",
+            token => tokenService.GetAccessTokenAsync(orgId, token),
+            (rejected, token) => tokenService.RefreshRejectedTokenAsync(orgId, rejected, token),
+            () => rateLimiter.TryAcquireAsync(grant.QuotaOrgId));
     }
 
     /// <summary>

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
@@ -143,5 +144,174 @@ public class MarketingContentStudioHttpTests(MarketingContentStudioFactory facto
         Assert.False(await social.RunAsync(postId, default));
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(SocialPostStatus.Cancelled, (await db.MarketingSocialPosts.AsNoTracking().SingleAsync(p => p.Id == postId)).Status);
+    }
+
+    private static async Task<(MarketingAsset Asset, Guid Campaign)> SubmittedStudioEmailAsync(CasazenWebApplicationFactory app, HttpClient client, Guid org, Guid propertyId)
+    {
+        Guid assetId;
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var segment = new GuestSegment { OrgId = org, Name = "Ospiti di ritorno", ConditionJson = """{"version":"1.0","groups":[]}""" };
+            var asset = new MarketingAsset
+            {
+                OrgId = org,
+                PropertyId = propertyId,
+                SegmentId = segment.Id,
+                Channel = "email",
+                Subject = "Autunno sul lago",
+                Body = "Abbiamo acceso il camino.",
+                ContentJson = """{"headline":"Torna sul lago","preheader":"Un weekend lento","body":"Abbiamo acceso il camino.","callToAction":"Scopri le date"}""",
+                Destination = "https://villa.example.org",
+                Revision = 1,
+            };
+            db.GuestSegments.Add(segment);
+            db.MarketingAssets.Add(asset);
+            await db.SaveChangesAsync();
+            assetId = asset.Id;
+        }
+
+        var draft = await client.PostAsJsonAsync($"/api/campaigns/studio/assets/{assetId}/draft", new { });
+        draft.EnsureSuccessStatusCode();
+        var campaignId = (await draft.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        (await client.PostAsync($"/api/campaigns/{campaignId}/submit", null)).EnsureSuccessStatusCode();
+        await using var read = app.Services.CreateAsyncScope();
+        return (await read.ServiceProvider.GetRequiredService<AppDbContext>().MarketingAssets.AsNoTracking().SingleAsync(a => a.Id == assetId), campaignId);
+    }
+
+    private static JsonElement QueueItemOf(JsonElement queue, Guid campaignId) =>
+        queue.EnumerateArray().Single(i => i.GetProperty("itemId").GetGuid() == campaignId);
+
+    [Fact]
+    public async Task ACampaignInApproval_IsEditedInTheStudioFromTheQueue_AndApprovedAsTheStudioRendersIt()
+    {
+        var (owner, org) = await OrgTeamHttp.SeedOwnerWithTeamRowsAsync(factory);
+        var property = await factory.SeedPropertyAsync(owner);
+        using var client = factory.CreateAuthenticatedClient(owner, roles: "PropertyOwner");
+        var (asset, campaignId) = await SubmittedStudioEmailAsync(factory, client, org, property.Id);
+
+        var pending = QueueItemOf(await client.GetFromJsonAsync<JsonElement>("/api/approval-queue"), campaignId);
+        Assert.Equal(asset.Id, pending.GetProperty("studioAssetId").GetGuid());
+        var refused = await client.PostAsJsonAsync($"/api/campaigns/studio/assets/{asset.Id}/draft", new { subject = "Altro oggetto" });
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("marketing_campaign_in_approval", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        (await client.PutAsJsonAsync($"/api/campaigns/studio/assets/{asset.Id}/content", new
+        {
+            subject = "Autunno sul lago, ancora",
+            content = new { headline = "Il camino ci aspetta", body = "Weekend lenti fino a novembre.", callToAction = "Scopri le date" },
+            baseRevision = 1,
+        })).EnsureSuccessStatusCode();
+
+        var edited = QueueItemOf(await client.GetFromJsonAsync<JsonElement>("/api/approval-queue"), campaignId);
+        Assert.Equal(asset.Id, edited.GetProperty("studioAssetId").GetGuid());
+        Assert.StartsWith("Autunno sul lago, ancora\n\n", edited.GetProperty("editedContentText").GetString());
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var rendered = (await db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == campaignId)).Body;
+        Assert.Contains("Weekend lenti fino a novembre.", rendered);
+
+        var approve = await client.PostAsync($"/api/approval-queue/{edited.GetProperty("id").GetGuid()}/approve", null);
+        approve.EnsureSuccessStatusCode();
+        Assert.Equal(asset.Id, (await approve.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("studioAssetId").GetGuid());
+        var approved = await db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == campaignId);
+        Assert.Equal((CampaignStatus.Approved, "Autunno sul lago, ancora", rendered), (approved.Status, approved.Subject, approved.Body));
+
+        var late = await client.PutAsJsonAsync($"/api/campaigns/studio/assets/{asset.Id}/content",
+            new { subject = "Troppo tardi", content = new { body = "Non parte." } });
+        Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
+        Assert.Equal("marketing_asset_locked", (await late.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        var unchanged = await db.MarketingAssets.AsNoTracking().SingleAsync(a => a.Id == asset.Id);
+        Assert.Equal((2, "Autunno sul lago, ancora"), (unchanged.Revision, unchanged.Subject));
+        Assert.Equal(rendered, (await db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == campaignId)).Body);
+    }
+
+    private static async Task StudioSaveAsync(HttpClient client, Guid assetId) =>
+        (await client.PutAsJsonAsync($"/api/campaigns/studio/assets/{assetId}/content", new
+        {
+            subject = "Autunno sul lago, ancora",
+            content = new { headline = "Il camino ci aspetta", preheader = "Weekend lenti", body = "Weekend lenti fino a novembre.", callToAction = "Scopri le date" },
+            baseRevision = 1,
+        })).EnsureSuccessStatusCode();
+
+    [Fact]
+    public async Task AStudioVersionPutBackToTheOriginalInTheQueue_IsApprovedAsTheOriginal()
+    {
+        var (owner, org) = await OrgTeamHttp.SeedOwnerWithTeamRowsAsync(factory);
+        var property = await factory.SeedPropertyAsync(owner);
+        using var client = factory.CreateAuthenticatedClient(owner, roles: "PropertyOwner");
+        var (asset, campaignId) = await SubmittedStudioEmailAsync(factory, client, org, property.Id);
+        await StudioSaveAsync(client, asset.Id);
+
+        var item = QueueItemOf(await client.GetFromJsonAsync<JsonElement>("/api/approval-queue"), campaignId);
+        var original = item.GetProperty("contentText").GetString()!;
+        Assert.True(ApprovalQueueRules.TryParseCampaignText(original, out var originalSubject, out var originalBody));
+        var putBack = await client.PutAsJsonAsync($"/api/approval-queue/{item.GetProperty("id").GetGuid()}/edit", new { text = original });
+        putBack.EnsureSuccessStatusCode();
+        Assert.Equal(JsonValueKind.Null, (await putBack.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("editedContentText").ValueKind);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.NotEqual(originalBody, (await db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == campaignId)).Body);
+
+        (await client.PostAsync($"/api/approval-queue/{item.GetProperty("id").GetGuid()}/approve", null)).EnsureSuccessStatusCode();
+
+        var approved = await db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == campaignId);
+        Assert.Equal((CampaignStatus.Approved, originalSubject, originalBody), (approved.Status, approved.Subject, approved.Body));
+    }
+
+    [Fact]
+    public async Task ASubjectChangedInTheQueueAfterAStudioSave_KeepsTheStudioBodyByteForByte()
+    {
+        var (owner, org) = await OrgTeamHttp.SeedOwnerWithTeamRowsAsync(factory);
+        var property = await factory.SeedPropertyAsync(owner);
+        using var client = factory.CreateAuthenticatedClient(owner, roles: "PropertyOwner");
+        var (asset, campaignId) = await SubmittedStudioEmailAsync(factory, client, org, property.Id);
+        await StudioSaveAsync(client, asset.Id);
+
+        var item = QueueItemOf(await client.GetFromJsonAsync<JsonElement>("/api/approval-queue"), campaignId);
+        Assert.True(ApprovalQueueRules.TryParseCampaignText(item.GetProperty("editedContentText").GetString(), out _, out var studioBody));
+        Assert.Contains("mso-hide:all", studioBody);
+        var subjectOnly = await client.PutAsJsonAsync($"/api/approval-queue/{item.GetProperty("id").GetGuid()}/edit",
+            new { text = ApprovalQueueRules.CampaignTextOf("Ultimi weekend sul lago", studioBody), bodyFormat = "html" });
+        subjectOnly.EnsureSuccessStatusCode();
+        Assert.Equal(ApprovalQueueRules.CampaignTextOf("Ultimi weekend sul lago", studioBody),
+            (await subjectOnly.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("editedContentText").GetString());
+
+        (await client.PostAsync($"/api/approval-queue/{item.GetProperty("id").GetGuid()}/approve", null)).EnsureSuccessStatusCode();
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var approved = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Campaigns.AsNoTracking().SingleAsync(c => c.Id == campaignId);
+        Assert.Equal((CampaignStatus.Approved, "Ultimi weekend sul lago", studioBody), (approved.Status, approved.Subject, approved.Body));
+    }
+
+    [Fact]
+    public async Task AContentOpensByItsOwnLink_OnlyWithinTheHostScope_AndADraftIsFoundOnlyThere()
+    {
+        var (owner, org) = await OrgTeamHttp.SeedOwnerWithTeamRowsAsync(factory);
+        var (stranger, _) = await OrgTeamHttp.SeedOwnerWithTeamRowsAsync(factory);
+        var property = await factory.SeedPropertyAsync(owner);
+        var asset = await SeedAssetAsync(factory, org, property.Id, "facebook");
+        using var client = factory.CreateAuthenticatedClient(owner, roles: "PropertyOwner");
+        using var other = factory.CreateAuthenticatedClient(stranger, roles: "PropertyOwner");
+
+        var view = await client.GetFromJsonAsync<JsonElement>($"/api/campaigns/studio/assets/{asset.Id}");
+        Assert.Equal(asset.Id, view.GetProperty("id").GetGuid());
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/campaigns/studio/assets/{asset.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/campaigns/studio/assets/{Guid.NewGuid()}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync($"/api/campaigns/studio/assets/{asset.Id}/draft", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"/api/campaigns/studio/assets/{Guid.NewGuid()}/draft", new { })).StatusCode);
+    }
+
+    [Fact]
+    public async Task WithTheStudioOff_TheQueueDoesNotPointToIt_AndItsLinkIsHidden()
+    {
+        var (owner, org) = await OrgTeamHttp.SeedOwnerWithTeamRowsAsync(flagsOff);
+        var property = await flagsOff.SeedPropertyAsync(owner);
+        using var client = flagsOff.CreateAuthenticatedClient(owner, roles: "PropertyOwner");
+        var (asset, campaignId) = await SubmittedStudioEmailAsync(flagsOff, client, org, property.Id);
+
+        var item = QueueItemOf(await client.GetFromJsonAsync<JsonElement>("/api/approval-queue"), campaignId);
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("studioAssetId").ValueKind);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/campaigns/studio/assets/{asset.Id}")).StatusCode);
     }
 }

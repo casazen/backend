@@ -170,7 +170,6 @@ public class OctorateManagedConsentBoundaryTests
             using (scope.UseAccommodation("101"))
             {
                 Assert.Equal(new OctorateRequestGrant(org, first.Id), await Permit("v1/calendar/bulk", HttpMethod.Post));
-                Assert.Equal(new OctorateRequestGrant(org, first.Id), await Permit("v1/calendar/process/9001"));
                 Assert.Equal(new OctorateRequestGrant(org, second.Id), await Permit("v1/calendar/202"));
             }
             using (scope.UseAccommodation("303"))

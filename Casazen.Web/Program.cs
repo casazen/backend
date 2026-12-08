@@ -192,6 +192,7 @@ builder.Services.AddScoped<OtaSyncJob>();
 builder.Services.AddScoped<BookingPullJob>();
 builder.Services.AddScoped<DynamicPricingJob>();
 builder.Services.AddScoped<StripeWebhookJob>();
+builder.Services.AddScoped<MarketingDeliveryEventJob>();
 builder.Services.AddScoped<AlloggiatiWebReportJob>();
 builder.Services.AddScoped<StayAlertsJob>();
 builder.Services.AddScoped<CinDeadlineAlertJob>();

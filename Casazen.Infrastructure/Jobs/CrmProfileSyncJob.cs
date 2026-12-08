@@ -10,13 +10,15 @@ using Microsoft.Extensions.Logging;
 namespace Casazen.Infrastructure.Jobs;
 
 /// <summary>
-/// Keeps the CRM populated (E07/F01/US02/T03, NF-88, NF-20), every 15 minutes: the booker of every booking changed in the last two hours gets
+/// Keeps the CRM populated, every 15 minutes: the booker of every booking changed in the last two hours gets
 /// its profile, its contacts and its aggregates, and the guests who have no profile yet are linked, 200 a run, until none is left.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item><b>It guarantees the result</b>; the event handler (<c>CrmBookingEventHandler</c>) only shortens the delay. A booking whose event was
-/// never recorded (an import, a producer that does not record the lifecycle events) is covered here, within 15 minutes.</item>
+/// <item><b>The fast path</b>; the event handler (<c>CrmBookingEventHandler</c>) only shortens the delay. A booking whose event was never
+/// recorded (an import, a producer that does not record the lifecycle events) is covered here, within 15 minutes, if it changed in the last two
+/// hours. What changes with the calendar alone (a stay that ended, a gap of the job longer than two hours) is repaired every night by
+/// <see cref="CrmProfileReconcileJob"/>.</item>
 /// <item><b>The backfill</b> needs no watermark and no flag: it reads the guests with no <c>GuestCrmProfileId</c> (not erased), oldest first,
 /// and ends by itself when every guest is linked. A guest who cannot be linked is logged and tried again by the next run.</item>
 /// <item><b>Across the orgs, one at a time</b>: the lists of what to sync are read across every org (<c>IgnoreQueryFilters([TenantQueryFilter])</c>,

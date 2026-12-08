@@ -11,7 +11,7 @@ using Xunit;
 namespace Casazen.Tests.Unit.Octorate;
 
 /// <summary>
-/// E08/F05/US02/T01, T02 (NF-36, D7): the bulk write of the calendar and the read of the process it starts, through the client. What the body says (the names of the OpenAPI,
+/// E08/F05/US02/T01 (NF-36, D7): the bulk write of the calendar, through the client. What the body says (the names of the OpenAPI,
 /// nothing that is not set), and that an answer is read for what it is: a process id is the only acceptance, a 200 without one wrote nothing, <c>success: false</c> is a refusal
 /// and an answer that cannot be read is a failure, never a success.
 /// </summary>
@@ -143,67 +143,17 @@ public class OctorateCalendarWriteClientTests
     }
 
     [Fact]
-    public async Task TheProcessOfACall_IsReadWithItsStatusAndItsDates()
+    public async Task AQuotaThatIsUsedUp_IsAWaitOfItsOwn_NotARefusalOfTheAccess()
     {
         var h = new Harness();
-        h.Serve("""
-            { "id": 12345678, "status": "NEW", "room": 956528, "dateFrom": "2026-12-04", "dateTo": "2026-12-05",
-              "sent": [ { "date": "2026-12-04", "status": "NOT_PROCESSED", "siteId": 1 }, { "date": "2026-12-05", "status": "ERROR", "siteId": 1 } ] }
-            """);
-
-        OctorateCalendarProcess process;
-        using (h.Scope.Use(Org))
-            process = await h.Client.GetCalendarProcessAsync("12345678", CancellationToken.None);
-
-        Assert.Equal("12345678", process.Id);
-        Assert.Equal("NEW", process.Status);
-        Assert.Equal(
-            [(new DateOnly(2026, 12, 4), "NOT_PROCESSED"), (new DateOnly(2026, 12, 5), "ERROR")],
-            process.Dates.Select(d => (d.Date!.Value, d.Status!)));
-        Assert.EndsWith("/rest/v1/calendar/process/12345678", Assert.Single(h.Requests).Uri.AbsolutePath);
-        Assert.Equal(CalendarProcessVerdict.Error, CalendarPushRules.VerdictOf(process, new HashSet<string>()));
-    }
-
-    [Fact]
-    public async Task AProcessThatReportsAnErrorOfItsOwn_OrCannotBeRead_IsAFailureOfTheRead_NeverAState()
-    {
-        var h = new Harness();
-        h.Serve("""{ "error": "Error loading process info!", "id": 123456, "status": "NEW" }""");
-        h.Serve("nope");
-
-        using (h.Scope.Use(Org))
-        {
-            await Assert.ThrowsAsync<OctorateServerException>(() => h.Client.GetCalendarProcessAsync("123456", CancellationToken.None));
-            await Assert.ThrowsAsync<OctorateServerException>(() => h.Client.GetCalendarProcessAsync("123456", CancellationToken.None));
-            await Assert.ThrowsAsync<ArgumentException>(() => h.Client.GetCalendarProcessAsync("  ", CancellationToken.None));
-        }
-    }
-
-    [Fact]
-    public async Task AProcessOctorateDoesNotKnow_IsNotFound_TheEndpointBeingDocumentedOnlyInPostman()
-    {
-        var h = new Harness();
-        h.Serve("""{ "type": "ApiResourceMissing" }""", HttpStatusCode.NotFound);
-
-        using (h.Scope.Use(Org))
-            await Assert.ThrowsAsync<OctorateNotFoundException>(() => h.Client.GetCalendarProcessAsync("123456", CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task AQuotaThatIsUsedUp_IsAWaitOfItsOwn_NotARefusalOfTheAccess_OnTheWriteAndOnTheRead()
-    {
-        var h = new Harness();
-        h.Serve("""{ "type": "ApiQuotaException" }""", HttpStatusCode.Forbidden);
         h.Serve("""{ "type": "ApiQuotaException" }""", HttpStatusCode.Forbidden);
         h.Serve("""{ "type": "ApiSecurityException" }""", HttpStatusCode.Forbidden);
 
         using (h.Scope.Use(Org))
         {
             var write = await Assert.ThrowsAsync<OctorateRateLimitException>(() => h.Client.UpdateCalendarAsync([Update()], CancellationToken.None));
-            var read = await Assert.ThrowsAsync<OctorateRateLimitException>(() => h.Client.GetCalendarProcessAsync("123456", CancellationToken.None));
 
             Assert.True(write.QuotaExhausted);
-            Assert.True(read.QuotaExhausted);
             Assert.Equal("octorate_rate_limited", write.Code);
 
             await Assert.ThrowsAsync<OctorateAuthException>(() => h.Client.UpdateCalendarAsync([Update()], CancellationToken.None));

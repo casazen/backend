@@ -1,8 +1,8 @@
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// The contact of the guest of a portal booking, read from the channel manager <b>for the check-in link and for nothing else</b> (E23/F01/US01/T02, NF-122, NF-63, S18,
-/// D24, decision O10). Octorate releases the e-mail address and the phone number of a guest only to an application with the dedicated permission, from the static IP
+/// The contact of the guest of a portal booking, read from the channel manager <b>for the check-in link and for nothing else</b>. Octorate
+/// releases the e-mail address and the phone number of a guest only to an application with the dedicated permission, from the static IP
 /// addresses registered with it, and records every read, so CasaZen asks for the contact of ONE booking, once, when its link has no other way to the guest: never in
 /// bulk, never for a guest that has no booking, and <b>never into the CRM</b> (the CRM path, <c>IOctorateContactsService</c>, stays separate and off: this service
 /// calls neither it nor the CRM store).

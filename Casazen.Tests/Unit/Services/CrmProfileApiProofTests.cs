@@ -23,8 +23,8 @@ public class CrmProfileApiProofTests
     /// Permission rule: a collaborator limited to some properties never sees the guest of another property. One person stayed at the house the
     /// collaborator was given and, with another guest record, at one it was not: the profile is shown, with the stays, the spend and the channel of
     /// the first house only (not the totals stored on the profile, which are the whole org's), the name of the record it reaches and none of the
-    /// other, in the list, in the search, in the detail and in the link to the guest record. The guest of the other house only, a lead of the welcome
-    /// page and a guest of another org are not there; a collaborator with no property gets nothing, and the whole org sees what it should.
+    /// other, in the list, in the search, in the detail and in the link to the guest record. The guest of the other house only, a welcome lead linked to no
+    /// house and a guest of another org are not there; a collaborator with no property gets nothing, and the whole org sees what it should.
     /// </summary>
     [Fact]
     public async Task CrmProfiles_ScopedCaller_SeesOnlyProfilesOfItsProperties_Test()
@@ -217,8 +217,8 @@ public class CrmProfileApiProofTests
             guest.DocumentNumber = "DOC-SEGRETO-4711";
             guest.DocumentIssuingCountry = "Atlantide";
             guest.Notes = "NOTA-PRIVATA";
-            seed.GuestContacts.Add(CrmProfileApiWorld.NewContact(
-                orgId, profile.Id, GuestContactChannel.Email, "greta.bianchi@example.com", GuestContactOrigin.DirectBooking, GuestContactLegalBasis.ServiceOnly, guestId: guest.Id));
+            CrmProfileApiWorld.AddContact(
+                seed, orgId, profile.Id, GuestContactChannel.Email, "greta.bianchi@example.com", GuestContactOrigin.DirectBooking, GuestContactLegalBasis.ServiceOnly, guestId: guest.Id);
             await seed.SaveChangesAsync(Ct);
             profileId = profile.Id;
         }
@@ -313,6 +313,180 @@ public class CrmProfileApiProofTests
             Assert.Empty((await service.GetAsync(scope, profileId, Ct)).Contacts);
     }
 
+    /// <summary>
+    /// Permission rule: a profile groups the guest records of many stays, at many houses, so reaching one stay must not open what the person
+    /// left at another house. A collaborator of the Trullo sees, on the profile of a guest who stayed at both houses, the address given at the
+    /// Trullo stay and the one of the list imported for the Trullo; not the address given at the Casa Bianca stay, nor the one left at the
+    /// welcome page of the Casa Bianca, nor a number entered by hand with no house. The search and the filter «reachable by e-mail» answer the
+    /// same: a contact the collaborator does not see neither finds the profile nor makes it reachable. The whole org sees every contact.
+    /// </summary>
+    [Fact]
+    public async Task CrmProfiles_ScopedCaller_SeesOnlyTheContactsGivenAtItsHouses_Test()
+    {
+        const string atTrullo = "anna.trullo@example.com";
+        const string atBianca = "anna.bianca@example.com";
+        const string welcomeAtBianca = "anna.benvenuto@example.com";
+        const string listOfTrullo = "anna.lista@example.com";
+        const string byHand = "+39 333 7654321";
+        var store = CrmTestWorld.NewStore();
+        var clock = CrmTestWorld.Clock();
+        var index = CrmTestIndex.Create();
+        var orgId = Guid.NewGuid();
+        Guid sharedId;
+        await using (var seed = CrmTestWorld.Open(store))
+        {
+            var granted = CrmProfileApiWorld.AddHouse(seed, orgId, "Trullo");
+            var hidden = CrmProfileApiWorld.AddHouse(seed, orgId, "Casa Bianca");
+            seed.PropertyMemberAccesses.Add(new PropertyMemberAccess { OrgId = orgId, UserId = CrmProfileApiWorld.Collaborator, PropertyId = granted.Id });
+            var atGranted = CrmTestWorld.AddGuest(seed, orgId, "Anna", "Rossi", atTrullo);
+            var atHidden = CrmTestWorld.AddGuest(seed, orgId, "Anna", "Rossi", atBianca);
+            CrmTestWorld.AddBooking(seed, atGranted, granted.Id, BookingStatus.CheckedOut, BookingSource.Direct, -30, 2, 200m);
+            CrmTestWorld.AddBooking(seed, atHidden, hidden.Id, BookingStatus.CheckedOut, BookingSource.Direct, -60, 3, 300m);
+            var shared = CrmProfileApiWorld.NewProfile(orgId, atGranted.Id, stays: 2, spend: 500m);
+            atGranted.GuestCrmProfileId = shared.Id;
+            atHidden.GuestCrmProfileId = shared.Id;
+            seed.GuestCrmProfiles.Add(shared);
+
+            Hashed(index, CrmProfileApiWorld.AddContact(
+                seed, orgId, shared.Id, GuestContactChannel.Email, atTrullo, GuestContactOrigin.DirectBooking, GuestContactLegalBasis.ServiceOnly, guestId: atGranted.Id));
+            Hashed(index, CrmProfileApiWorld.AddContact(
+                seed, orgId, shared.Id, GuestContactChannel.Email, atBianca, GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, guestId: atHidden.Id));
+            Hashed(index, CrmProfileApiWorld.AddContact(
+                seed, orgId, shared.Id, GuestContactChannel.Email, welcomeAtBianca, GuestContactOrigin.WelcomePage, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, propertyId: hidden.Id));
+            Hashed(index, CrmProfileApiWorld.AddContact(
+                seed, orgId, shared.Id, GuestContactChannel.Email, listOfTrullo, GuestContactOrigin.Imported, GuestContactLegalBasis.SoftOptIn, propertyId: granted.Id));
+            Hashed(index, CrmProfileApiWorld.AddContact(
+                seed, orgId, shared.Id, GuestContactChannel.Phone, byHand, GuestContactOrigin.Manual, GuestContactLegalBasis.ServiceOnly));
+            await seed.SaveChangesAsync(Ct);
+            sharedId = shared.Id;
+        }
+
+        var restricted = new HostScope(orgId, GrantedToUserId: CrmProfileApiWorld.Collaborator);
+        var orgWide = new HostScope(orgId);
+        await using var db = CrmTestWorld.Open(store);
+        var service = CrmProfileApiWorld.ReadService(db, clock);
+
+        var limited = await service.GetAsync(restricted, sharedId, Ct);
+        Assert.True(limited.Contacts.Select(contact => contact.Value).ToHashSet().SetEquals([atTrullo, listOfTrullo]));
+        Assert.Equal(5, (await service.GetAsync(orgWide, sharedId, Ct)).Contacts.Count);
+
+        foreach (var hiddenValue in new[] { atBianca, welcomeAtBianca, byHand })
+        {
+            Assert.Empty((await service.ListAsync(restricted, new CrmProfileFilter(Search: hiddenValue), 1, 50, Ct)).Items);
+            Assert.Equal(sharedId, Assert.Single((await service.ListAsync(orgWide, new CrmProfileFilter(Search: hiddenValue), 1, 50, Ct)).Items).Id);
+        }
+
+        Assert.Equal(sharedId, Assert.Single((await service.ListAsync(restricted, new CrmProfileFilter(Search: listOfTrullo), 1, 50, Ct)).Items).Id);
+        Assert.Empty((await service.ListAsync(restricted, new CrmProfileFilter(ReachableByEmail: true), 1, 50, Ct)).Items);
+        Assert.False(Assert.Single((await service.ListAsync(restricted, NoFilter, 1, 50, Ct)).Items).EmailReachable);
+        Assert.True(Assert.Single((await service.ListAsync(orgWide, new CrmProfileFilter(ReachableByEmail: true), 1, 50, Ct)).Items).EmailReachable);
+    }
+
+    /// <summary>
+    /// Privacy rule: an erased guest asked to be forgotten, so its stays open nothing. An address first given at the Casa Bianca and given again by
+    /// a returning guest at the Trullo reaches the collaborator of the Trullo through that guest; once the returning guest is erased it does not,
+    /// even if the link of the erased guest is still there. The same address given again by a guest who is not erased still reaches it.
+    /// </summary>
+    [Fact]
+    public async Task CrmProfiles_ScopedCaller_SeesNoContactThroughAnErasedGuest_Test()
+    {
+        var store = CrmTestWorld.NewStore();
+        var orgId = Guid.NewGuid();
+        Guid throughErased, throughKept;
+        await using (var seed = CrmTestWorld.Open(store))
+        {
+            var granted = CrmProfileApiWorld.AddHouse(seed, orgId, "Trullo");
+            var hidden = CrmProfileApiWorld.AddHouse(seed, orgId, "Casa Bianca");
+            seed.PropertyMemberAccesses.Add(new PropertyMemberAccess { OrgId = orgId, UserId = CrmProfileApiWorld.Collaborator, PropertyId = granted.Id });
+
+            Guid Returning(string name, bool erased)
+            {
+                var first = CrmTestWorld.AddGuest(seed, orgId, name, "Prima", $"{name}.prima@example.com");
+                var again = CrmTestWorld.AddGuest(seed, orgId, name, "Ritorno", $"{name}.ritorno@example.com");
+                CrmTestWorld.AddBooking(seed, first, hidden.Id, BookingStatus.CheckedOut, BookingSource.Direct, -90, 2, 200m);
+                CrmTestWorld.AddBooking(seed, again, granted.Id, BookingStatus.CheckedOut, BookingSource.Direct, -30, 2, 200m);
+                if (erased)
+                    again.DataAnonymizedDate = CrmTestWorld.Day(-1);
+                var profile = CrmProfileApiWorld.NewProfile(orgId, first.Id, stays: 2, spend: 400m);
+                seed.GuestCrmProfiles.Add(profile);
+                var contact = CrmProfileApiWorld.AddContact(
+                    seed, orgId, profile.Id, GuestContactChannel.Email, $"{name}@example.com", GuestContactOrigin.DirectBooking, GuestContactLegalBasis.ServiceOnly, guestId: first.Id);
+                seed.GuestContactSources.Add(new GuestContactSource { OrgId = orgId, GuestContactId = contact.Id, GuestId = again.Id, CreatedAt = contact.CreatedAt });
+                return contact.Id;
+            }
+
+            throughErased = Returning("anna", erased: true);
+            throughKept = Returning("bruno", erased: false);
+            await seed.SaveChangesAsync(Ct);
+        }
+
+        await using var db = CrmTestWorld.Open(store);
+        var service = CrmProfileApiWorld.ReadService(db, CrmTestWorld.Clock());
+        var restricted = await service.ContactsInScope(new HostScope(orgId, GrantedToUserId: CrmProfileApiWorld.Collaborator)).Select(c => c.Id).ToListAsync(Ct);
+        var orgWide = await service.ContactsInScope(new HostScope(orgId)).Select(c => c.Id).ToListAsync(Ct);
+
+        Assert.Equal([throughKept], restricted);
+        Assert.True(orgWide.ToHashSet().SetEquals([throughErased, throughKept]));
+    }
+
+    /// <summary>
+    /// The list and the card say why an address cannot receive offers, so that the screen does not guess it from the basis alone: an imported
+    /// line and a past guest of a direct booking wait for the confirmation (the host may ask it), a withdrawn address is withdrawn (nobody may ask
+    /// it), a confirmed consent has no reason. The words travel to the screen unchanged.
+    /// </summary>
+    [Fact]
+    public async Task CrmProfiles_ListAndCard_SayWhyAnAddressIsNotReachable_Test()
+    {
+        var store = CrmTestWorld.NewStore();
+        var clock = CrmTestWorld.Clock();
+        var orgId = Guid.NewGuid();
+        var profiles = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        await using (var seed = CrmTestWorld.Open(store))
+        {
+            var house = CrmProfileApiWorld.AddHouse(seed, orgId, "Trullo");
+            void Person(string key, GuestContactOrigin origin, GuestContactLegalBasis basis, GuestContactConfirmation confirmation, bool suppressed)
+            {
+                var (profile, _, guest) = CrmProfileApiWorld.AddPerson(seed, orgId, "Ospite", key, house);
+                CrmProfileApiWorld.AddContact(seed, orgId, profile.Id, GuestContactChannel.Email, $"{key}@example.com", origin, basis, confirmation, suppressed, guestId: guest.Id);
+                profiles[key] = profile.Id;
+            }
+
+            Person("importato", GuestContactOrigin.Imported, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, suppressed: false);
+            Person("diretto", GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, suppressed: false);
+            Person("ritirato", GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, suppressed: true);
+            Person("confermato", GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, suppressed: false);
+            await seed.SaveChangesAsync(Ct);
+        }
+
+        var scope = new HostScope(orgId);
+        await using var db = CrmTestWorld.Open(store);
+        var service = CrmProfileApiWorld.ReadService(db, clock);
+        var list = (await service.ListAsync(scope, NoFilter, 1, 50, Ct)).Items.Select(CrmProfileListItemDto.From).ToDictionary(item => item.Id);
+
+        var expected = new[]
+        {
+            ("importato", (string?)CrmContactRules.ReasonNotConfirmed, false, true),
+            ("diretto", CrmContactRules.ReasonNotConfirmed, false, true),
+            ("ritirato", CrmContactRules.ReasonSuppressed, false, false),
+            ("confermato", null, true, false),
+        };
+        foreach (var (key, reason, reachable, canAsk) in expected)
+        {
+            var item = list[profiles[key]];
+            Assert.Equal((reason, reachable), (item.EmailReachabilityReason, item.EmailReachable));
+            var contact = CrmContactDto.From(Assert.Single((await service.GetAsync(scope, profiles[key], Ct)).Contacts));
+            Assert.Equal((reason, canAsk), (contact.ReachabilityReason, contact.CanRequestConfirmation));
+        }
+
+        var json = JsonSerializer.Serialize(list[profiles["importato"]], new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Contains("\"emailReachabilityReason\":\"not_confirmed\"", json, StringComparison.Ordinal);
+    }
+
+    private static void Hashed(ICrmContactIndex index, GuestContact contact) =>
+        contact.ValueHash = index.Hash(contact.Channel == GuestContactChannel.Email
+            ? CrmNormalizer.NormalizeEmail(contact.Value)
+            : CrmNormalizer.NormalizePhone(contact.Value)!);
+
     private static void AddMarketableContacts(
         AppDbContext db,
         ICrmContactIndex index,
@@ -323,12 +497,14 @@ public class CrmProfileApiProofTests
         string phone)
     {
         var address = CrmProfileApiWorld.NewContact(
-            orgId, profile.Id, GuestContactChannel.Email, email, GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, guestId: guest.Id);
+            orgId, profile.Id, GuestContactChannel.Email, email, GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Confirmed, guestId: guest.Id);
         address.ValueHash = index.Hash(CrmNormalizer.NormalizeEmail(email));
         var number = CrmProfileApiWorld.NewContact(
             orgId, profile.Id, GuestContactChannel.Phone, phone, GuestContactOrigin.Manual, GuestContactLegalBasis.ServiceOnly, guestId: guest.Id);
         number.ValueHash = index.Hash(CrmNormalizer.NormalizePhone(phone)!);
         db.GuestContacts.AddRange(address, number);
+        CrmProfileApiWorld.AddSources(db, address);
+        CrmProfileApiWorld.AddSources(db, number);
     }
 
     /// <summary>
@@ -341,12 +517,17 @@ public class CrmProfileApiProofTests
     {
         var today = CrmTestWorld.Day(0);
         var stayOf = GuestMatchRules.StayOf(today).Compile();
+        var upcomingOf = GuestMatchRules.UpcomingOf(today).Compile();
         foreach (var status in Enum.GetValues<BookingStatus>())
         {
             foreach (var offset in new[] { -3, -1, 0, 1, 3 })
             {
-                var booking = new Booking { Status = status, CheckOutDate = today.AddDays(offset) };
-                Assert.Equal(GuestMatchRules.IsStay(status, booking.CheckOutDate, today), stayOf(booking));
+                foreach (DateTime? noShowAt in new DateTime?[] { null, today.AddDays(-4) })
+                {
+                    var booking = new Booking { Status = status, CheckOutDate = today.AddDays(offset), NoShowAt = noShowAt };
+                    Assert.Equal(GuestMatchRules.IsStay(status, booking.CheckOutDate, noShowAt, today), stayOf(booking));
+                    Assert.Equal(GuestMatchRules.IsUpcoming(status, booking.CheckOutDate, noShowAt, today), upcomingOf(booking));
+                }
             }
         }
 

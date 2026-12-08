@@ -3,7 +3,7 @@ using Casazen.Core.Entities;
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// The welcome link of a property (E07/F04/US01/T03, NF-90, CRM-03): the address behind the QR code printed in the house, where a guest leaves
+/// The welcome link of a property: the address behind the QR code printed in the house, where a guest leaves
 /// a contact and the consents for it (<see cref="IWelcomeConsentService"/>). A property has <b>one active link</b> at a time. The token is
 /// 192 random bits in base64url, carries nothing about the property and is unique in the whole table, so a code never reaches another
 /// property. Rotating revokes the active link and makes the new one in the same unit of work: the code printed on the old one stops working at

@@ -458,6 +458,7 @@ public class MarketingStudioResilienceTests
         await db.SaveChangesAsync();
         var profiles = new Mock<ICrmProfileReadService>();
         profiles.Setup(p => p.BookingsInScope(It.IsAny<HostScope>())).Returns(db.Bookings);
+        profiles.Setup(p => p.ProfilesInScope(It.IsAny<HostScope>())).Returns(db.GuestCrmProfiles);
         var config = new ConfigurationBuilder().Build();
         var service = new MarketingGuestCategoryService(db, profiles.Object, MarketingContentStudioTests.Ai(answer).Object,
             new MarketingContentStudioTests.Flags(FeatureFlags.MarketingGuestInterestAi), new MarketingAiQuota(db, config, TimeProvider.System), TimeProvider.System);

@@ -28,6 +28,7 @@ public class BookingUpdatePushTests
     private const string ReservationId = "130219355";
 
     private static readonly DateTime T1 = new(2026, 11, 6, 8, 0, 5, DateTimeKind.Utc);
+    private static readonly DateTime Now = OctorateSyncHarness.Now.UtcDateTime;
 
     /// <summary>
     /// PROOF TEST: data rule (NF-75, AC-NF75-2). Octorate holds a newer version of the reservation than the one CasaZen knew (the dates and the guests
@@ -405,7 +406,7 @@ public class BookingUpdatePushTests
             BasedOnUpdateTime = T1,
         };
 
-        using var body = JsonDocument.Parse(OctorateReservationRequests.UpdateBody(target, update));
+        using var body = JsonDocument.Parse(OctorateReservationRequests.UpdateBody(target, update, Now));
         var root = body.RootElement;
 
         Assert.Equal("2026-12-11T23:00:00+00:00[UTC]", root.GetProperty("checkin").GetString());
@@ -415,14 +416,15 @@ public class BookingUpdatePushTests
         Assert.Equal(450.01m, root.GetProperty("roomGross").GetDecimal());
         Assert.Equal(956527, root.GetProperty("pmsProduct").GetInt64());
         Assert.Equal("Arrivo alle 22", root.GetProperty("privateNotes").GetString());
+        Assert.Equal("2026-11-06T08:00:00+00:00[UTC]", root.GetProperty("updateTime").GetString());
 
         var names = root.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(["checkin", "checkout", "pmsProduct", "privateNotes", "roomGross", "totalChildren", "totalGuest"], names);
+        Assert.Equal(["checkin", "checkout", "pmsProduct", "privateNotes", "roomGross", "totalChildren", "totalGuest", "updateTime"], names);
 
-        using var noNotes = JsonDocument.Parse(OctorateReservationRequests.UpdateBody(target, update with { Notes = "  " }));
+        using var noNotes = JsonDocument.Parse(OctorateReservationRequests.UpdateBody(target, update with { Notes = "  " }, Now));
         Assert.False(noNotes.RootElement.TryGetProperty("privateNotes", out _));
-        Assert.Throws<ArgumentException>(() => OctorateReservationRequests.UpdateBody(target, update with { CheckOut = update.CheckIn }));
-        Assert.Throws<ArgumentException>(() => OctorateReservationRequests.UpdateBody(target, update with { Guests = 1, Children = 1 }));
+        Assert.Throws<ArgumentException>(() => OctorateReservationRequests.UpdateBody(target, update with { CheckOut = update.CheckIn }, Now));
+        Assert.Throws<ArgumentException>(() => OctorateReservationRequests.UpdateBody(target, update with { Guests = 1, Children = 1 }, Now));
     }
 
     [Fact]

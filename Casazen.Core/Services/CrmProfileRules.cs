@@ -21,6 +21,18 @@ public static class CrmProfileRules
 
     private static readonly JsonSerializerOptions TagJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    public static DateTime? FirstStay(GuestCrmProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return profile.TotalStays > 0 ? profile.FirstStayAt : null;
+    }
+
+    public static DateTime? LastStay(GuestCrmProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return profile.TotalStays > 0 ? profile.LastStayAt : null;
+    }
+
     public static IReadOnlyList<string> ParseTags(string? tagsJson)
     {
         if (string.IsNullOrWhiteSpace(tagsJson))

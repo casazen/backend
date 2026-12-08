@@ -12,13 +12,14 @@ namespace Casazen.Tests.Unit.Octorate;
 
 /// <summary>
 /// The client call that cancels a reservation (E08/F02/US02/T02, NF-76): the reservation is read; a reservation that is cancelled already sends
-/// nothing; otherwise the same document goes back with <c>PUT</c> and only its status changed; Octorate refusing that way of cancelling it makes
+/// nothing; otherwise the same document goes back with <c>PUT</c> and only its status and its update time changed; Octorate refusing that way of cancelling it makes
 /// the client <c>DELETE</c> the reservation; every other answer is the typed error and never leads to a delete.
 /// </summary>
 public class OctorateCancelReservationClientTests
 {
     private static readonly OctorateBookingTarget Target = new("585492", "956528", "956527");
     private static readonly Guid OrgA = Guid.Parse("4f1e2d3c-6b5a-4978-8a1b-2c3d4e5f6a91");
+    private static readonly DateTime Now = new(2026, 11, 6, 8, 0, 0, DateTimeKind.Utc);
 
     private const string ConfirmedReservation =
         """{ "id": 7001, "refer": "K7Q2M9X4TB", "channelId": 274, "status": "CONFIRMED", "product": 956528, "pmsProduct": 956527, "roomGross": 300.5, "updateTime": "2026-11-05T10:00:00+00:00[UTC]", "guests": [ { "type": "BOOKER", "givenName": "Giulia", "familyName": "Rossi" } ] }""";
@@ -34,11 +35,11 @@ public class OctorateCancelReservationClientTests
 
         var read = Assert.Single(h.Requests);
         Assert.Equal(HttpMethod.Get, read.Method);
-        Assert.EndsWith("/rest/v1/reservation/585492/7001", read.Uri.PathAndQuery);
+        Assert.EndsWith("/rest/v1/reservation/585492?ids%5B%5D=7001", read.Uri.PathAndQuery);
     }
 
     [Fact]
-    public async Task CancelReservationAsync_PutAccepted_SendsTheWholeReservationWithOnlyTheStatusChanged()
+    public async Task CancelReservationAsync_PutAccepted_SendsTheWholeReservationWithOnlyTheStatusAndTheUpdateTimeChanged()
     {
         var h = new ClientHarness();
         h.Answer(HttpStatusCode.OK, ConfirmedReservation);
@@ -49,7 +50,7 @@ public class OctorateCancelReservationClientTests
             await h.Client.CancelReservationAsync(Target, "7001", CancellationToken.None);
 
         Assert.Equal([HttpMethod.Get, HttpMethod.Put, HttpMethod.Get], h.Requests.Select(r => r.Method).ToList());
-        Assert.EndsWith("/rest/v1/reservation/585492/7001", h.Requests[2].Uri.PathAndQuery);
+        Assert.EndsWith("/rest/v1/reservation/585492?ids%5B%5D=7001", h.Requests[2].Uri.PathAndQuery);
         var put = h.Requests[1];
         Assert.EndsWith("/rest/v1/reservation/585492/7001", put.Uri.PathAndQuery);
         using var document = JsonDocument.Parse(put.Body);
@@ -61,7 +62,7 @@ public class OctorateCancelReservationClientTests
         Assert.Equal(956528, body.GetProperty("product").GetInt64());
         Assert.Equal(956527, body.GetProperty("pmsProduct").GetInt64());
         Assert.Equal(300.5m, body.GetProperty("roomGross").GetDecimal());
-        Assert.Equal("2026-11-05T10:00:00+00:00[UTC]", body.GetProperty("updateTime").GetString());
+        Assert.Equal("2026-11-06T08:00:00+00:00[UTC]", body.GetProperty("updateTime").GetString());
         var booker = Assert.Single(body.GetProperty("guests").EnumerateArray());
         Assert.Equal("Giulia", booker.GetProperty("givenName").GetString());
     }
@@ -165,20 +166,41 @@ public class OctorateCancelReservationClientTests
         using var complete = JsonDocument.Parse(ConfirmedReservation);
         using var list = JsonDocument.Parse("[]");
 
-        using (var completed = JsonDocument.Parse(OctorateReservationRequests.CancelBody(bare.RootElement, Target)))
+        using (var completed = JsonDocument.Parse(OctorateReservationRequests.CancelBody(bare.RootElement, Target, Now)))
         {
             Assert.Equal("CANCELLED", completed.RootElement.GetProperty("status").GetString());
+            Assert.Equal("2026-11-06T08:00:00+00:00[UTC]", completed.RootElement.GetProperty("updateTime").GetString());
             Assert.Equal(956528, completed.RootElement.GetProperty("product").GetInt64());
             Assert.Equal(956527, completed.RootElement.GetProperty("pmsProduct").GetInt64());
         }
 
-        using (var kept = JsonDocument.Parse(OctorateReservationRequests.CancelBody(complete.RootElement, new OctorateBookingTarget("585492", "111", "222"))))
+        using (var kept = JsonDocument.Parse(OctorateReservationRequests.CancelBody(complete.RootElement, new OctorateBookingTarget("585492", "111", "222"), Now)))
         {
             Assert.Equal(956528, kept.RootElement.GetProperty("product").GetInt64());
             Assert.Equal(956527, kept.RootElement.GetProperty("pmsProduct").GetInt64());
         }
 
-        Assert.Throws<ArgumentException>(() => OctorateReservationRequests.CancelBody(list.RootElement, Target));
+        Assert.Throws<ArgumentException>(() => OctorateReservationRequests.CancelBody(list.RootElement, Target, Now));
+    }
+
+    [Fact]
+    public void ReservationOf_TakesTheReservationOfItsIdFromTheListReadById_AndAnAbsentOneIsNotFound()
+    {
+        Assert.Equal("/rest/v1/reservation/585492?ids%5B%5D=7001", OctorateApiClient.ReservationReadPath("585492", "7001"));
+
+        using var page = JsonDocument.Parse("""{ "data": [ { "id": 7002, "status": "CONFIRMED" }, { "id": 7001, "status": "CANCELLED" } ] }""");
+        Assert.Equal("CANCELLED", OctorateApiClient.ReservationOf(page.RootElement, "7001").GetProperty("status").GetString());
+
+        using var array = JsonDocument.Parse("""[ { "id": "7001", "status": "CONFIRMED" } ]""");
+        Assert.Equal("CONFIRMED", OctorateApiClient.ReservationOf(array.RootElement, "7001").GetProperty("status").GetString());
+
+        using var single = JsonDocument.Parse("""{ "data": { "id": 7001, "status": "WAITING" } }""");
+        Assert.Equal("WAITING", OctorateApiClient.ReservationOf(single.RootElement, "7001").GetProperty("status").GetString());
+
+        using var empty = JsonDocument.Parse("""{ "data": [] }""");
+        Assert.Throws<OctorateNotFoundException>(() => OctorateApiClient.ReservationOf(empty.RootElement, "7001"));
+        using var other = JsonDocument.Parse("""[ { "id": 7002 } ]""");
+        Assert.Throws<OctorateNotFoundException>(() => OctorateApiClient.ReservationOf(other.RootElement, "7001"));
     }
 
     private sealed class ClientHarness

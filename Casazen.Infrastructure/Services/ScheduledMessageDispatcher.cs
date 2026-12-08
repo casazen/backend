@@ -56,7 +56,9 @@ public sealed class ScheduledMessageDispatcher(
     IFeatureFlags featureFlags,
     ILogger<ScheduledMessageDispatcher> logger,
     ICheckInLinkDeliveryService? linkDeliveries = null,
-    AgencyDomainLinks? agencyLinks = null) : IScheduledMessageDispatcher
+    AgencyDomainLinks? agencyLinks = null,
+    ICrmContactIndex? contactIndex = null,
+    IOptions<CrmOptions>? crmOptions = null) : IScheduledMessageDispatcher
 {
     internal const string UnexpectedErrorCode = "scheduled_message_error";
 
@@ -234,9 +236,6 @@ public sealed class ScheduledMessageDispatcher(
             return await EndAsync(row, ScheduledMessageStatus.Cancelled, ScheduledMessageReasons.ConditionNotMet, now, ct);
         }
 
-        if (held.IsCampaign && !await CampaignConsent.IsGrantedAsync(db, row.OrgId, facts.GuestId, ct))
-            return await SkipBySystemAsync(row, ScheduledMessageReasons.CampaignNeedsConsent, now, ct, alert: false, counted: false);
-
         var scope = new HostScope(row.OrgId);
         var language = await GuestLanguageAsync(row, facts, ct);
         var body = await BodyOfAsync(row, language, ct);
@@ -265,17 +264,31 @@ public sealed class ScheduledMessageDispatcher(
             return await BlockAsync(row, ScheduledMessageReasons.VariableMissing(missing), wasBlocked, previousReason, now, ct);
 
         MessageContactOptions channel;
-        try
+        if (held.IsCampaign)
         {
-            channel = await replies.ChooseChannelAsync(scope, row.BookingId, ct);
-        }
-        catch (Exception ex) when (ex is OctorateException or DomainException or NotFoundException)
-        {
-            return await FailAsync(row, CodeOf(ex), now, userId, ct, counted: false);
-        }
+            // Known when the message is planned, so the host is not alerted for each guest it cannot reach.
+            if (await CommercialEmailRoute.RefusalAsync(db, row.OrgId, row.BookingId, crmOptions?.Value.OtaForwardDomains, ct) is { } refusal)
+                return await SkipBySystemAsync(row, CampaignSkipReasonOf(refusal), now, ct, alert: false, counted: false);
 
-        if (channel.Channel == MessageContactChannel.None)
-            return await SkipBySystemAsync(row, SkipReasonOf(channel.Reason), now, ct);
+            if (!await CampaignConsent.IsGrantedAsync(db, row.OrgId, facts.GuestId, ct, contactIndex))
+                return await SkipBySystemAsync(row, ScheduledMessageReasons.CampaignNeedsConsent, now, ct, alert: false, counted: false);
+
+            channel = new MessageContactOptions(MessageContactChannel.Email, null, null, true, false);
+        }
+        else
+        {
+            try
+            {
+                channel = await replies.ChooseChannelAsync(scope, row.BookingId, ct);
+            }
+            catch (Exception ex) when (ex is OctorateException or DomainException or NotFoundException)
+            {
+                return await FailAsync(row, CodeOf(ex), now, userId, ct, counted: false);
+            }
+
+            if (channel.Channel == MessageContactChannel.None)
+                return await SkipBySystemAsync(row, SkipReasonOf(channel.Reason), now, ct);
+        }
 
         OtaThreadFacts? otaThread = null;
         if (channel.Channel == MessageContactChannel.Ota && channel.ThreadKey is { } threadKey)
@@ -346,7 +359,7 @@ public sealed class ScheduledMessageDispatcher(
         if (text is null)
             return await BlockAsync(row, reason!, wasBlocked, previousReason, now, ct);
 
-        return await SendAsync(row, scope, channel, text, codeChannel, now, mode, userId, facts, ct);
+        return await SendAsync(row, scope, channel, text, codeChannel, now, mode, userId, facts, held.IsCampaign, ct);
     }
 
     private const int CheckInTokenLength = 64;
@@ -385,17 +398,27 @@ public sealed class ScheduledMessageDispatcher(
         ScheduledMessageDispatchMode mode,
         string? userId,
         BookingFacts facts,
+        bool commercial,
         CancellationToken ct)
     {
         var attempt = await NextKeyAttemptAsync(row, channel, ct);
+        var key = ScheduledMessageRules.SendKeyOf(row.Id, attempt);
         MessageReplyResult result;
         try
         {
-            result = await replies.StartConversationAsync(scope, row.BookingId, text, ScheduledMessageRules.SendKeyOf(row.Id, attempt), null, MessageOrigin.Automation, ct);
+            result = commercial
+                ? await replies.StartConversationAsync(scope, row.BookingId, text, key, null, MessageOrigin.Automation, MessagePurpose.Commercial, ct)
+                : await replies.StartConversationAsync(scope, row.BookingId, text, key, null, MessageOrigin.Automation, ct);
         }
         catch (DomainRuleException ex) when (ex.Code == MessageChannelRules.ContactDetailsCode)
         {
             return await SkipBySystemAsync(row, ScheduledMessageReasons.ChannelRule, now, ct);
+        }
+        catch (DomainRuleException ex) when (ex.Code is MessagePurposeRules.CampaignNeedsEmailCode
+                                                 or MessagePurposeRules.CampaignNeedsConsentCode
+                                                 or MessagePurposeRules.CampaignEmailOffCode)
+        {
+            return await SkipBySystemAsync(row, CampaignSkipReasonOf(ex.Code), now, ct, alert: false, counted: false);
         }
         catch (DomainRuleException ex) when (ex.Code == MessageChannelRules.TextInvalidCode)
         {
@@ -1095,6 +1118,13 @@ public sealed class ScheduledMessageDispatcher(
         db.ChangeTracker.Clear();
         return stale.Count;
     }
+
+    private static string CampaignSkipReasonOf(string code) => code switch
+    {
+        MessagePurposeRules.CampaignEmailOffCode => ScheduledMessageReasons.CampaignEmailOff,
+        MessagePurposeRules.CampaignNeedsConsentCode => ScheduledMessageReasons.CampaignNeedsConsent,
+        _ => ScheduledMessageReasons.CampaignNeedsEmail,
+    };
 
     private static string SkipReasonOf(string? reason) => reason switch
     {

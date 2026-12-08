@@ -1,6 +1,7 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Marketing;
 using Casazen.Core.Models;
@@ -244,12 +245,15 @@ public class CampaignsController(
 
         var scope = await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, HttpContext.RequestAborted);
         if (scope == null || (!scope.IsOrgWide && request.PropertyId == null)) return Forbid();
+        var studio = HttpContext.RequestServices.GetRequiredService<MarketingStudio>();
         // The web app sends what the host typed as plain text: as HTML its line breaks would collapse into one paragraph in the mail client.
         var body = string.Equals(request.BodyFormat, "text", StringComparison.OrdinalIgnoreCase)
             ? Casazen.Infrastructure.Marketing.MarketingEmailHtml.Paragraphs(request.Body)
-            : request.Body;
+            : await studio.SanitizeNewCampaignBodyAsync(scope, request.PropertyId, request.Body, HttpContext.RequestAborted);
+        if (string.IsNullOrWhiteSpace(body))
+            throw new DomainRuleException("marketing_brief_invalid", "marketing_brief_invalid");
         var campaign = request.PropertyId is { } propertyId
-            ? await HttpContext.RequestServices.GetRequiredService<MarketingStudio>().CreatePropertyDraftAsync(scope, propertyId,
+            ? await studio.CreatePropertyDraftAsync(scope, propertyId,
                 request.SegmentId, request.Subject, body, request.IsAiGenerated, HttpContext.RequestAborted)
             : await campaignService.CreateDraftAsync(orgId.Value, request.SegmentId, request.Subject, body, request.IsAiGenerated,
                 HttpContext.RequestAborted);
@@ -331,32 +335,35 @@ public class CampaignsController(
     #endregion
 
     [HttpGet("{id:guid}/report")]
+    [ProducesResponseType(typeof(CampaignReportDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Report(Guid id)
     {
         var ct = HttpContext.RequestAborted;
         var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(ct);
         if (!orgId.HasValue) return Unauthorized();
-        var campaign = await (await AccessibleAsync(orgId.Value)).SingleOrDefaultAsync(c => c.Id == id, ct);
+        var campaign = await (await AccessibleAsync(orgId.Value)).AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct);
         if (campaign == null) return NotFound();
         var metrics = await db.CampaignDeliveries.Where(d => d.OrgId == orgId.Value && d.CampaignId == id)
             .GroupBy(d => d.CampaignId).Select(g => new
             {
-                Opened = g.Count(d => d.Opened),
-                Clicked = g.Count(d => d.Clicked),
                 Bounced = g.Count(d => d.Bounced),
                 Unsubscribed = g.Count(d => d.UnsubscribedAt != null)
             }).SingleOrDefaultAsync(ct);
-        return Ok(new
-        {
+        var assets = await db.MarketingAssets.AsNoTracking()
+            .Where(a => a.OrgId == orgId.Value && a.CampaignId == id && a.Destination != null)
+            .Select(a => new { a.Id, a.Clicks })
+            .ToListAsync(ct);
+        // The visits are the total of our own redirect, which knows no recipient; a body without the link would show a false 0.
+        var linked = assets.Where(a => campaign.Body.Contains($"/api/marketing/visit/{a.Id:D}", StringComparison.OrdinalIgnoreCase)).ToList();
+        return Ok(new CampaignReportDto(
             campaign.Id,
             campaign.Status,
             campaign.SentCount,
             campaign.ErrorCount,
-            openedCount = metrics?.Opened ?? 0,
-            clickedCount = metrics?.Clicked ?? 0,
-            bouncedCount = metrics?.Bounced ?? 0,
-            unsubscribeCount = metrics?.Unsubscribed ?? campaign.UnsubscribeCount
-        });
+            metrics?.Bounced ?? 0,
+            metrics?.Unsubscribed ?? campaign.UnsubscribeCount,
+            linked.Count == 0 ? null : linked.Sum(a => a.Clicks)));
     }
 
     private static CampaignDto MapToCampaignDto(Campaign campaign)
@@ -443,6 +450,15 @@ public record CampaignDto
     public int UnsubscribeCount { get; init; }
     public DateTime CreatedAt { get; init; }
 }
+
+public sealed record CampaignReportDto(
+    Guid Id,
+    CampaignStatus Status,
+    int SentCount,
+    int ErrorCount,
+    int BouncedCount,
+    int UnsubscribeCount,
+    int? VisitCount);
 
 public record ScheduleCampaignRequest
 {

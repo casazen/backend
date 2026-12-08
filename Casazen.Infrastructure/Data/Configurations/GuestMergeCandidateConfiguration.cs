@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Casazen.Infrastructure.Data.Configurations;
 
 /// <summary>
-/// The proposed merges of two CRM profiles (NF-88): a row follows its two profiles (cascade) and carries their org (TN-2, restrict like every
+/// The proposed merges of two CRM profiles: a row follows its two profiles (cascade) and carries their org (restrict like every
 /// other <c>OrgId</c> foreign key). A pair is stored in one order only, the smaller profile id first, and the database enforces it with a check
 /// (<c>"ProfileAId" &lt; "ProfileBId"</c>, which also refuses a profile paired with itself): (A, B) and (B, A) cannot both exist, so the unique
 /// index on the org and the two profiles keeps one row for each pair. PostgreSQL compares a <c>uuid</c> byte by byte in its canonical order, which

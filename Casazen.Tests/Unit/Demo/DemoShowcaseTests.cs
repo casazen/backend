@@ -155,6 +155,109 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void MarketingStudioAssets_SubmittedForApproval_AreEmailsWithAGroup_SoTheQueueOpensThemInTheStudio()
+    {
+        var submitted = DemoShowcaseCatalog.MarketingStudioAssets.Where(a => a.SubmittedForApproval).ToList();
+        var email = Assert.Single(submitted);
+        Assert.Equal(DemoShowcaseCatalog.Scenario.CampaignPendingApproval, email.Scenario);
+        Assert.True(Casazen.Core.Marketing.MarketingChannels.IsEmail(email.Channel));
+        Assert.NotNull(email.SegmentKey);
+        Assert.Null(email.Post);
+        Assert.True(email.Subject.Length <= ApprovalQueueRules.CampaignSubjectMaxLength);
+        Assert.DoesNotContain('\n', email.Subject);
+    }
+
+    [Fact]
+    public void GuestSegments_SurviveTheRoundTripTheServiceUses()
+    {
+        var evaluator = new ConditionEvaluator(Microsoft.Extensions.Logging.Abstractions.NullLogger<ConditionEvaluator>.Instance);
+        var segment = Assert.Single(DemoShowcaseCatalog.GuestSegments);
+
+        var read = JsonSerializer.Deserialize<Condition>(JsonSerializer.Serialize(segment.Condition))!;
+
+        var rule = Assert.Single(Assert.Single(read.Groups).Rules);
+        Assert.Equal(("stage", "in"), (rule.FieldId, rule.Operator));
+        Assert.Equal(["returning", "loyal"], ((JsonElement)rule.Value!).EnumerateArray().Select(v => v.GetString()));
+        Assert.True(MarketingSegmentRules.IsValid(read, evaluator));
+        Assert.Empty(MarketingSegmentRules.PropertyReferences(read));
+        var profile = new GuestCrmProfile();
+        Assert.True(MarketingSegmentRules.Matches(rule, profile, DateTime.UtcNow, "loyal"));
+        Assert.False(MarketingSegmentRules.Matches(rule, profile, DateTime.UtcNow, "first"));
+        Assert.Contains("DEMO", segment.Name, StringComparison.Ordinal);
+        Assert.True(segment.Name.Length <= GuestSegment.NameMaxLength);
+    }
+
+    [Fact]
+    public void Campaigns_PointAtACatalogSegmentAndHouse_AndTheirDatesMatchTheStatus()
+    {
+        var campaigns = DemoShowcaseCatalog.Campaigns;
+        Assert.Equal([CampaignStatus.Draft, CampaignStatus.Approved, CampaignStatus.Sent], campaigns.Select(c => c.Status));
+        Assert.Equal(campaigns.Count, campaigns.Select(c => c.Key).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(campaigns, campaign =>
+        {
+            Assert.Contains(DemoShowcaseCatalog.GuestSegments, s => s.Key == campaign.SegmentKey);
+            Assert.Contains(DemoShowcaseCatalog.Properties, p => p.Key == campaign.PropertyKey);
+            Assert.Contains("TEST", campaign.Subject, StringComparison.Ordinal);
+            Assert.Contains("TEST", campaign.Body, StringComparison.Ordinal);
+            Assert.True(campaign.Subject.Length <= 200);
+            Assert.True(campaign.CreatedOffsetDays < 0);
+            if (campaign.Status == CampaignStatus.Sent)
+            {
+                Assert.NotNull(campaign.ScheduledOffsetDays);
+                Assert.NotNull(campaign.SentOffsetDays);
+                Assert.True(campaign.SentOffsetDays <= 0);
+                Assert.True(campaign.ScheduledOffsetDays <= campaign.SentOffsetDays);
+                Assert.True(campaign.CreatedOffsetDays <= campaign.ScheduledOffsetDays);
+                Assert.True(campaign.SentCount > 0);
+            }
+            else
+            {
+                Assert.Null(campaign.ScheduledOffsetDays);
+                Assert.Null(campaign.SentOffsetDays);
+                Assert.Equal((0, 0), (campaign.SentCount, campaign.ErrorCount));
+            }
+        });
+    }
+
+    [Fact]
+    public void MarketingStudioAssets_HistoryIsAValidSequenceOfVersions()
+    {
+        string[] sources = [MarketingStudio.RevisionSources.Generated, MarketingStudio.RevisionSources.Refined, MarketingStudio.RevisionSources.Manual];
+        Assert.Contains(DemoShowcaseCatalog.MarketingStudioAssets, a => a.History.Count >= 3);
+        Assert.All(DemoShowcaseCatalog.MarketingStudioAssets, asset =>
+        {
+            var versions = asset.History
+                .Select(v => (Subject: (v.Subject ?? asset.Subject).Trim(), Creative: Casazen.Core.Marketing.MarketingChannelRules.Normalize(v.Content ?? asset.Content)))
+                .ToList();
+            Assert.All(asset.History, v => Assert.Contains(v.Source, sources));
+            Assert.All(asset.History, v => Assert.True(v.Instruction is null || v.Instruction.Length <= Casazen.Core.Marketing.MarketingChannelRules.InstructionMax));
+            Assert.All(versions, v =>
+            {
+                Assert.Null(Casazen.Core.Marketing.MarketingChannelRules.Validate(asset.Channel, v.Subject, v.Creative, _ => false));
+                Assert.Contains("TEST", v.Subject + v.Creative.Body, StringComparison.Ordinal);
+            });
+            Assert.Equal(
+                (asset.Subject, JsonSerializer.Serialize(Casazen.Core.Marketing.MarketingChannelRules.Normalize(asset.Content))),
+                (versions[^1].Subject, JsonSerializer.Serialize(versions[^1].Creative)));
+            for (var i = 1; i < versions.Count; i++)
+                Assert.NotEqual(
+                    (versions[i - 1].Subject, JsonSerializer.Serialize(versions[i - 1].Creative)),
+                    (versions[i].Subject, JsonSerializer.Serialize(versions[i].Creative)));
+
+            if (asset.Post is null)
+            {
+                Assert.Null(asset.PostInDays);
+            }
+            else
+            {
+                Assert.True(Casazen.Core.Marketing.MarketingChannels.IsSocial(asset.Channel));
+                Assert.Equal(SocialPostStatus.Scheduled, asset.Post);
+                Assert.InRange(asset.PostInDays ?? 0, 1, 180);
+            }
+        });
+    }
+
+    [Fact]
     public void Catalog_CoversEveryScenario_WithUniqueKeys()
     {
         var keys = DemoShowcaseCatalog.Properties.Select(p => p.Key).ToList();
@@ -191,6 +294,8 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.FiscalIssuerProfiles.Select(profile => profile.Scenario))
             .Concat(DemoShowcaseCatalog.TouristTaxChannelRules.Select(rule => rule.Scenario))
             .Concat(DemoShowcaseCatalog.WelcomeLinks.Select(link => link.Scenario))
+            .Concat(DemoShowcaseCatalog.ImportedContacts.Select(contact => contact.Scenario))
+            .Concat(DemoShowcaseCatalog.WelcomeLeads.Select(lead => lead.Scenario))
             .Concat(DemoShowcaseCatalog.OnboardingActivations.Select(activation => activation.Scenario))
             .Concat(DemoShowcaseCatalog.OctoratePreparationExamples.Select(preparation => preparation.Scenario))
             .Concat(DemoShowcaseCatalog.LeaseMaintenanceExamples.Select(example => example.Scenario))
@@ -599,6 +704,46 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void ImportedContacts_TheDemoListHasAConsentAndAPastGuest_ToConfirm_AtAShowcaseHouse_AllInvented()
+    {
+        var imported = DemoShowcaseCatalog.ImportedContacts;
+
+        Assert.Contains(DemoShowcaseCatalog.Scenario.CrmImportedToConfirm, DemoShowcaseCatalog.Scenarios);
+        Assert.Equal(imported.Count, imported.Select(contact => contact.Key).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(imported.Count, imported.Select(contact => contact.Email).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(
+            [GuestContactLegalBasis.SoftOptIn, GuestContactLegalBasis.Consent],
+            imported.Select(contact => contact.Basis).Distinct().Order());
+        Assert.All(imported, contact =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.CrmImportedToConfirm, contact.Scenario);
+            Assert.Contains(DemoShowcaseCatalog.Properties, property => property.Key == contact.PropertyKey);
+            Assert.EndsWith("@example.com", contact.Email, StringComparison.Ordinal);
+            Assert.Contains("TEST", contact.Name, StringComparison.Ordinal);
+            Assert.True(CrmNormalizer.TryNormalizeEmail(contact.Email, out _));
+        });
+    }
+
+    [Fact]
+    public void WelcomeLeads_TheDemoLead_LeftAnInventedAddressAtAHouseWithAWelcomePage()
+    {
+        var leads = DemoShowcaseCatalog.WelcomeLeads;
+
+        Assert.Contains(DemoShowcaseCatalog.Scenario.CrmWelcomeLead, DemoShowcaseCatalog.Scenarios);
+        Assert.NotEmpty(leads);
+        Assert.Equal(leads.Count, leads.Select(lead => lead.Key).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(leads, lead =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.CrmWelcomeLead, lead.Scenario);
+            Assert.Contains(DemoShowcaseCatalog.WelcomeLinks, link => link.PropertyKey == lead.PropertyKey);
+            Assert.EndsWith("@example.com", lead.Email, StringComparison.Ordinal);
+            Assert.Contains("TEST", lead.Name, StringComparison.Ordinal);
+            Assert.True(CrmNormalizer.TryNormalizeEmail(lead.Email, out _));
+            Assert.DoesNotContain(DemoShowcaseCatalog.ImportedContacts, imported => imported.Email == lead.Email);
+        });
+    }
+
+    [Fact]
     public void WizardDrafts_TheDemoDraft_IsObviouslyTestData_InsideItsThirtyDays_AndHasPersonalDataToEncrypt()
     {
         var drafts = DemoShowcaseCatalog.WizardDrafts;
@@ -987,7 +1132,7 @@ public class DemoShowcaseTests
     }
 
     [Fact]
-    public void CrmProfiles_TheDemoHasAReturningGuestAnOtaGuestADirectCustomerACheckInConsentAndTwoGuestsSharingAPhone_AllInvented()
+    public void CrmProfiles_TheDemoHasAReturningGuestAnOtaGuestADirectCustomerACheckInConsentAnUndeliverableAddressAndTwoGuestsSharingAPhone_AllInvented()
     {
         var stays = DemoShowcaseCatalog.Properties
             .SelectMany(p => p.Bookings.Where(b => b.Scenario == DemoShowcaseCatalog.Scenario.CrmProfiles).Select(b => (House: p.Key, Booking: b)))
@@ -1011,6 +1156,14 @@ public class DemoShowcaseTests
             stays,
             s => s.Booking.Source == BookingSource.Direct && s.Booking.SoftOptInNotice && CrmContactRules.IsPurchase(s.Booking.Status));
         Assert.Contains(stays, s => s.Booking.CheckInMarketingConsent);
+
+        var bounced = Assert.Single(stays, s => s.Booking.UndeliverableEmail);
+        Assert.True(bounced.Booking.SoftOptInNotice && CrmContactRules.IsPurchase(bounced.Booking.Status),
+            "The undeliverable address must be one the guest could otherwise be written to, so the card shows the bounce and not a missing basis.");
+        Assert.Single(stays, s => s.Booking.Email == bounced.Booking.Email);
+        Assert.DoesNotContain(
+            DemoShowcaseCatalog.Properties.SelectMany(p => p.Bookings),
+            b => b.UndeliverableEmail && b.Scenario != DemoShowcaseCatalog.Scenario.CrmProfiles);
 
         var sharing = stays.Where(s => s.Booking.Phone == DemoShowcaseCatalog.CrmSharedPhone).ToList();
         Assert.Equal(2, sharing.Count);

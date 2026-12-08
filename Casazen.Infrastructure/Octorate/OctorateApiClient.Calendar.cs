@@ -17,14 +17,4 @@ public sealed partial class OctorateApiClient
             ct);
         return OctorateCalendarRequests.ReadUpdateResult(answer.Body, answer.StatusCode) ?? throw new OctorateServerException(answer.StatusCode);
     }
-
-    public async Task<OctorateCalendarProcess> GetCalendarProcessAsync(string processId, CancellationToken ct)
-    {
-        var process = CheckedId(processId, nameof(processId));
-        var answer = await SendAsync(
-            () => new HttpRequestMessage(HttpMethod.Get, Address($"/rest/v1/calendar/process/{Uri.EscapeDataString(process)}")),
-            "calendar-process",
-            ct);
-        return OctorateCalendarRequests.ReadProcess(answer.Body, process) ?? throw new OctorateServerException(answer.StatusCode);
-    }
 }

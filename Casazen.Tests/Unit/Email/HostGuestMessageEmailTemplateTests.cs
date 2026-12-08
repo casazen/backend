@@ -74,6 +74,43 @@ public class HostGuestMessageEmailTemplateTests
         Assert.Contains("contact the property directly", withoutReply.HtmlBody, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void ThePromotionalMessage_EncodesTheTextOfTheHost_GivesTheConsentAsTheReason_AndEndsWithTheFooter(string culture)
+    {
+        const string footer = "<table role=\"presentation\"><tr><td>FOOTER-MARK</td></tr></table>";
+
+        var content = EmailTemplates.HostGuestCommercialMessage(
+            CultureInfo.GetCultureInfo(culture), Payload, Payload, Payload, " info@casa.example ", footer);
+        var service = EmailTemplates.HostGuestMessage(CultureInfo.GetCultureInfo(culture), "Villa Rosa", "Trullo", CheckIn, CheckOut, "Ciao", null);
+
+        Assert.DoesNotContain("<a href=\"https://phish.example\"", content.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains(EncodedPayload, content.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains(footer, content.HtmlBody, StringComparison.Ordinal);
+        Assert.Equal("info@casa.example", content.ReplyTo);
+        var reason = culture == "en" ? "agreed to receive offers" : "accettato di ricevere offerte";
+        Assert.Contains(reason, content.HtmlBody, StringComparison.Ordinal);
+        Assert.DoesNotContain(reason, service.HtmlBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("FOOTER-MARK", service.HtmlBody, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void ThePromotionalMessage_SaysItIsPromotional_FromTheSubjectAndTheFirstLine_AndNeverPresentsItselfAsAboutTheStay(string culture)
+    {
+        var info = CultureInfo.GetCultureInfo(culture);
+
+        var content = EmailTemplates.HostGuestCommercialMessage(info, "Villa Rosa", "Trullo", "Sconto del 10%", null, "<p>footer</p>");
+        var service = EmailTemplates.HostGuestMessage(info, "Villa Rosa", "Trullo", CheckIn, CheckOut, "Ciao", null);
+
+        Assert.NotEqual(service.Subject, content.Subject);
+        Assert.Equal(culture == "en" ? "News from Villa Rosa" : "Novità da Villa Rosa", content.Subject);
+        Assert.Contains(culture == "en" ? "This is a promotional message" : "Questo è un messaggio promozionale", content.HtmlBody, StringComparison.Ordinal);
+        var stay = culture == "en" ? "about your stay" : "a proposito del tuo soggiorno";
+        Assert.Contains(stay, service.HtmlBody, StringComparison.Ordinal);
+        Assert.DoesNotContain(stay, content.HtmlBody, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheName_IsInTheRegistryOfTheTemplateNames()
     {

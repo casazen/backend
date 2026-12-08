@@ -87,7 +87,7 @@ public sealed partial class WhatsAppContextService(AppDbContext db, IOptions<Crm
         if (term.Length == 0 && access.Guests && index.IsConfigured)
         {
             var hash = index.Hash("+" + number);
-            var matches = await db.GuestContacts.Where(c => c.OrgId == scope.OrgId && c.ValueHash == hash &&
+            var matches = await CrmProfileContactReader.VisibleTo(db, scope).Where(c => c.ValueHash == hash &&
                 (c.Channel == GuestContactChannel.Phone || c.Channel == GuestContactChannel.WhatsApp))
                 .Select(c => new { c.GuestId, c.GuestCrmProfileId }).ToListAsync(ct);
             crmMatches.AddRange(matches.Select(c => (c.GuestId, c.GuestCrmProfileId)));

@@ -7,6 +7,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Octorate;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
 
@@ -1145,10 +1146,15 @@ public class ScheduledMessageDispatchTests
         Assert.Single(await notVerified.OpenTodosAsync(booking.Id));
     }
 
-    private static async Task<(Booking Booking, ScheduledMessage Row)> SeedCampaignAsync(ScheduledMessageRig rig, Property property, bool consent)
+    private static async Task<(Booking Booking, ScheduledMessage Row)> SeedCampaignAsync(ScheduledMessageRig rig, Property property, bool consent,
+        BookingSource source = BookingSource.Direct,
+        GuestContactConfirmation confirmation = GuestContactConfirmation.Confirmed)
     {
-        var booking = await rig.SeedBookingAsync(property);
+        var booking = await rig.SeedBookingAsync(property, source: source);
         await rig.SetMarketingConsentAsync(booking, consent);
+        await rig.SetGuestEmailAsync(booking, $"guest.{Guid.NewGuid():N}@{CampaignServiceTests.GuestDomain}");
+        if (consent)
+            await rig.SeedMarketingEmailContactAsync(booking, confirmation);
         var template = await rig.SeedTemplateAsync(OrgA, "Un'offerta per te, {{guest_name}}! (TEST)", name: $"Offerta {Guid.NewGuid():N} (TEST)");
         var routine = await rig.SeedRoutineAsync(OrgA, template, actionsJson: $$$"""[{"type":"MessageToGuest","config":{"templateId":"{{{template.Id}}}","isCampaign":true}}]""");
         return (booking, await rig.SeedRowAsync(booking, routine, template));
@@ -1187,6 +1193,20 @@ public class ScheduledMessageDispatchTests
         Assert.Equal(ScheduledMessageStatus.Sent, (await rig.RowAsync(withConsent.Id)).Status);
     }
 
+    [Fact]
+    public async Task ACampaign_IsNotSentBeforeTheGuestConfirmsTheEmailContact()
+    {
+        var rig = new ScheduledMessageRig();
+        var property = await rig.SeedPropertyAsync(OrgA);
+        var (_, row) = await SeedCampaignAsync(rig, property, consent: true, confirmation: GuestContactConfirmation.Unconfirmed);
+
+        var refused = await DispatchAsync(rig, row.Id);
+
+        Assert.Equal(ScheduledMessageDispatchOutcome.Skipped, refused.Outcome);
+        Assert.Equal(ScheduledMessageReasons.CampaignNeedsConsent, refused.Code);
+        Assert.Empty(rig.Sent);
+    }
+
     /// <summary>
     /// The case the review found: the routine fired and the engine BLOCKED the campaign (the guardrail), so the row stayed planned; the sweep then reaches it after the catch-up time. The consent that the
     /// guardrail read is read again, and the campaign for the guest who did not agree does not go; the guest who agreed later gets none either, because the row ended.
@@ -1209,5 +1229,143 @@ public class ScheduledMessageDispatchTests
             Assert.Equal(0, await rig.Dispatcher(db).SweepAsync(Now.AddMinutes(30)));
 
         Assert.Empty(rig.Sent);
+    }
+
+    public static TheoryData<string> OptOutKinds => ["keyed-suppression-list", "legacy-suppression-list", "crm-contact"];
+
+    [Theory]
+    [MemberData(nameof(OptOutKinds))]
+    public async Task ACampaign_IsNotSentToAGuestWhoUnsubscribed_ButAServiceMessageStillIs(string optOut)
+    {
+        var rig = new ScheduledMessageRig();
+        var property = await rig.SeedPropertyAsync(OrgA);
+        var (booking, campaign) = await SeedCampaignAsync(rig, property, consent: true);
+        await using (var db = rig.NewDb())
+        {
+            var guest = await db.Guests.SingleAsync(g => g.Id == booking.GuestId);
+            switch (optOut)
+            {
+                case "keyed-suppression-list":
+                    await new SuppressionService(db, rig.ContactIndex, NullLogger<SuppressionService>.Instance)
+                        .AddToSuppressionListAsync(OrgA, guest.Email!.ToUpperInvariant(), "unsubscribe");
+                    break;
+                case "legacy-suppression-list":
+                    db.SuppressionListEntries.Add(new SuppressionListEntry { OrgId = OrgA, EmailHash = SuppressionService.LegacyEmailHash(guest.Email!), Source = "unsubscribe" });
+                    break;
+                default:
+                    db.GuestContacts.Add(new GuestContact { OrgId = OrgA, GuestId = guest.Id, Channel = GuestContactChannel.Email, Value = guest.Email!, ValueHash = new string('a', 64), IsSuppressed = true });
+                    break;
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        var refused = await DispatchAsync(rig, campaign.Id);
+
+        Assert.Equal(ScheduledMessageDispatchOutcome.Skipped, refused.Outcome);
+        Assert.Equal(ScheduledMessageReasons.CampaignNeedsConsent, refused.Code);
+        Assert.Empty(rig.Sent);
+
+        var template = await rig.SeedTemplateAsync(OrgA, "Ti aspettiamo, {{guest_name}} (TEST)", name: "Arrivo servizio (TEST)");
+        var routine = await rig.SeedRoutineAsync(OrgA, template);
+        var service = await rig.SeedRowAsync(booking, routine, template);
+
+        var sent = await DispatchAsync(rig, service.Id);
+
+        Assert.Equal(ScheduledMessageDispatchOutcome.Sent, sent.Outcome);
+        Assert.Equal(MessagePurpose.Service, Assert.Single(rig.Sent).Purpose);
+    }
+
+    public static TheoryData<string> GuestsWithoutAnOwnAddress => ["portal-booking", "no-email", "reserved-domain", "relay-domain"];
+
+    [Theory]
+    [MemberData(nameof(GuestsWithoutAnOwnAddress))]
+    public async Task ACampaign_ForAGuestWithoutAnAddressOfTheirOwn_IsSkippedQuietly_AndNoChannelIsAsked(string guest)
+    {
+        var rig = new ScheduledMessageRig();
+        rig.Crm.OtaForwardDomains.Add("guest.portal-relay.it");
+        var property = await rig.SeedPropertyAsync(OrgA);
+        var (booking, campaign) = await SeedCampaignAsync(rig, property, consent: true,
+            source: guest == "portal-booking" ? BookingSource.BookingCom : BookingSource.Direct);
+        switch (guest)
+        {
+            case "no-email":
+                await rig.SetGuestEmailAsync(booking, string.Empty);
+                break;
+            case "reserved-domain":
+                await rig.SetGuestEmailAsync(booking, "giulia@stay.example.com");
+                break;
+            case "relay-domain":
+                await rig.SetGuestEmailAsync(booking, "x12345@guest.portal-relay.it");
+                break;
+        }
+
+        var result = await DispatchAsync(rig, campaign.Id);
+
+        Assert.Equal(ScheduledMessageDispatchOutcome.Skipped, result.Outcome);
+        Assert.Equal(ScheduledMessageReasons.CampaignNeedsEmail, result.Code);
+        Assert.Empty(rig.Sent);
+        Assert.Empty(rig.Contexts);
+        rig.Replies.Verify(r => r.ChooseChannelAsync(It.IsAny<HostScope>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        var row = await rig.RowAsync(campaign.Id);
+        Assert.Equal(ScheduledMessageStatus.Skipped, row.Status);
+        Assert.Equal(ScheduledMessageReasons.CampaignNeedsEmail, row.SkipReason);
+        Assert.Equal(0, row.Attempts);
+    }
+
+    [Fact]
+    public async Task ACampaign_WhenTheMarketingSettingsAllowNoEmail_IsSkipped()
+    {
+        var rig = new ScheduledMessageRig();
+        var property = await rig.SeedPropertyAsync(OrgA);
+        var (_, campaign) = await SeedCampaignAsync(rig, property, consent: true);
+        await using (var db = rig.NewDb())
+        {
+            db.Set<MarketingStudioSettings>().Add(new MarketingStudioSettings { OrgId = OrgA, MonthlyEmailLimit = 0 });
+            await db.SaveChangesAsync();
+        }
+
+        var result = await DispatchAsync(rig, campaign.Id);
+
+        Assert.Equal(ScheduledMessageDispatchOutcome.Skipped, result.Outcome);
+        Assert.Equal(ScheduledMessageReasons.CampaignEmailOff, result.Code);
+        Assert.Empty(rig.Sent);
+        Assert.Empty(rig.Contexts);
+    }
+
+    public static TheoryData<string> GuestAreaStates => ["open", "closed"];
+
+    [Theory]
+    [MemberData(nameof(GuestAreaStates))]
+    public async Task ACampaign_ForADirectGuestWithAnAddress_IsHandedOverAsACommercialEmail_WhateverTheStateOfTheChat(string chat)
+    {
+        var rig = new ScheduledMessageRig
+        {
+            Channel = chat == "open"
+                ? null
+                : new MessageContactOptions(MessageContactChannel.None, null, MessageContactOptions.ThreadClosedReason, true, false),
+        };
+        var property = await rig.SeedPropertyAsync(OrgA);
+        var (_, campaign) = await SeedCampaignAsync(rig, property, consent: true);
+
+        var result = await DispatchAsync(rig, campaign.Id);
+
+        Assert.Equal(ScheduledMessageDispatchOutcome.Sent, result.Outcome);
+        Assert.Equal(MessagePurpose.Commercial, Assert.Single(rig.Sent).Purpose);
+        rig.Replies.Verify(r => r.ChooseChannelAsync(It.IsAny<HostScope>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ACampaign_TheMessageLayerRefusesForWantOfAnEmail_IsSkippedQuietly()
+    {
+        var rig = new ScheduledMessageRig { SendThrows = new DomainRuleException(MessagePurposeRules.CampaignNeedsEmailCode, "MessageCampaignNeedsEmail") };
+        var property = await rig.SeedPropertyAsync(OrgA);
+        var (_, campaign) = await SeedCampaignAsync(rig, property, consent: true);
+
+        var result = await DispatchAsync(rig, campaign.Id);
+
+        Assert.Equal(ScheduledMessageDispatchOutcome.Skipped, result.Outcome);
+        Assert.Equal(ScheduledMessageReasons.CampaignNeedsEmail, (await rig.RowAsync(campaign.Id)).SkipReason);
+        Assert.Empty(rig.Contexts);
     }
 }

@@ -22,12 +22,6 @@ public class GuestService(
         return await repository.GetByIdInScopeAsync(scope, id, cancellationToken);
     }
 
-    public async Task<Guest?> GetGuestByEmailAsync(HostScope scope, string email, CancellationToken cancellationToken = default)
-    {
-        logger.LogInformation("Retrieving guest by email lookup");
-        return await repository.GetByEmailAsync(scope, email, cancellationToken);
-    }
-
     public async Task<(IReadOnlyList<Guest> Items, int TotalCount)> GetGuestsPageAsync(
         HostScope scope,
         string? searchTerm,

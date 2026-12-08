@@ -278,6 +278,123 @@ public class CrmContactProofTests
             (replaced.BasisVersion, replaced.ConsentSource, replaced.ConsentIpAddress, replaced.Confirmation));
     }
 
+    /// <summary>
+    /// Permission rule: every guest that gave an address and every house it was left at are kept with the contact, once each, whoever wrote it
+    /// first and however often it is written again. A caller limited to some houses sees the address only through them: one source too few
+    /// hides it from a collaborator who should see it, one too many shows it to a collaborator of another house.
+    /// </summary>
+    [Fact]
+    public async Task CrmContact_Sources_RecordEveryGiverAndHouseOnce_Test()
+    {
+        await using var db = CrmTestWorld.Open(CrmTestWorld.NewStore());
+        var contacts = CrmTestWorld.Contacts(db, CrmTestWorld.Clock());
+        var orgId = Guid.NewGuid();
+        var houseId = Guid.NewGuid();
+        var mario = CrmTestWorld.AddGuest(db, orgId, "Mario", "Rossi", "famiglia.rossi@example.com");
+        var lucia = CrmTestWorld.AddGuest(db, orgId, "Lucia", "Rossi", "famiglia.rossi@example.com");
+        await db.SaveChangesAsync(Ct);
+
+        var byMario = new CrmContactInput(orgId, GuestContactChannel.Email, "famiglia.rossi@example.com", GuestContactOrigin.DirectBooking, GuestId: mario.Id);
+        var first = await contacts.UpsertContactAsync(byMario, Ct);
+        var again = await contacts.UpsertContactAsync(byMario, Ct);
+        var byLucia = await contacts.UpsertContactAsync(
+            new CrmContactInput(orgId, GuestContactChannel.Email, "Famiglia.Rossi@example.com", GuestContactOrigin.CheckIn, GuestId: lucia.Id),
+            Ct);
+        var welcome = new CrmConsentInput(
+            orgId, GuestContactChannel.Email, "famiglia.rossi@example.com", GuestContactOrigin.WelcomePage, "welcome-v1", GuestConsentSource.WelcomePage, PropertyId: houseId, Anonymous: true);
+        var atHouse = await contacts.RecordConsentAsync(welcome, Ct);
+        await contacts.RecordConsentAsync(welcome, Ct);
+
+        Assert.NotNull(first);
+        Assert.All(new[] { again, byLucia, atHouse }, contact => Assert.Equal(first.Id, contact?.Id));
+        db.ChangeTracker.Clear();
+        var stored = await db.GuestContacts.AsNoTracking().SingleAsync(Ct);
+        Assert.Equal(mario.Id, stored.GuestId);
+        var sources = await db.GuestContactSources.AsNoTracking().Where(source => source.GuestContactId == first.Id).ToListAsync(Ct);
+        Assert.Equal(3, sources.Count);
+        Assert.All(sources, source => Assert.Equal(orgId, source.OrgId));
+        Assert.True(sources.Where(source => source.GuestId != null).Select(source => source.GuestId!.Value).ToHashSet().SetEquals([mario.Id, lucia.Id]));
+        Assert.Equal(houseId, Assert.Single(sources, source => source.PropertyId != null).PropertyId);
+        Assert.All(sources, source => Assert.True(source.GuestId is null ^ source.PropertyId is null));
+    }
+
+    /// <summary>
+    /// Privacy rule: a consent typed on the welcome page of a house is anonymous, anyone holding the printed code can type any address, so it
+    /// proves nothing about who owns it. It is recorded on an address with no basis or with the service messages only, to be confirmed by e-mail
+    /// as every consent; it never replaces a soft opt-in, a consent, a confirmation or the evidence they rest on, nor the language of the person.
+    /// The house of the form becomes a source only of the addresses it made or whose consent it recorded, never of one the host holds already.
+    /// A consent given where the guest is known (the guest page, the check-in) still upgrades the same addresses.
+    /// </summary>
+    [Fact]
+    public async Task CrmContact_AnonymousConsent_NeverReplacesABasisWorthMore_Test()
+    {
+        await using var db = CrmTestWorld.Open(CrmTestWorld.NewStore());
+        var clock = CrmTestWorld.Clock();
+        var contacts = CrmTestWorld.Contacts(db, clock);
+        var orgId = Guid.NewGuid();
+        var houseId = Guid.NewGuid();
+        var customer = CrmTestWorld.AddGuest(db, orgId, "Carlo", "Diretti", "cliente@example.com");
+        var stayer = CrmTestWorld.AddGuest(db, orgId, "Sara", "Servizi", "servizio@example.com");
+        await db.SaveChangesAsync(Ct);
+
+        var softOptIn = await contacts.UpsertContactAsync(
+            new CrmContactInput(
+                orgId, GuestContactChannel.Email, "cliente@example.com", GuestContactOrigin.DirectBooking, GuestId: customer.Id, Language: "it",
+                BookedVia: BookingSource.Direct, Notice: new CrmBasisEvidence("notice-v1", CrmTestWorld.Day(-30)), PurchaseConfirmed: true),
+            Ct);
+        var consent = await contacts.RecordConsentAsync(
+            new CrmConsentInput(orgId, GuestContactChannel.Email, "confermato@example.com", GuestContactOrigin.CheckIn, "consent-v1", GuestConsentSource.GuestPortal, IpAddress: "203.0.113.5"),
+            Ct);
+        Assert.NotNull(consent);
+        await contacts.MarkConfirmedAsync(orgId, consent.Id, Ct);
+        var serviceOnly = await contacts.UpsertContactAsync(
+            new CrmContactInput(orgId, GuestContactChannel.Email, "servizio@example.com", GuestContactOrigin.Manual, GuestId: stayer.Id),
+            Ct);
+        Assert.Equal(GuestContactLegalBasis.SoftOptIn, softOptIn?.LegalBasis);
+        Assert.Equal(GuestContactLegalBasis.ServiceOnly, serviceOnly?.LegalBasis);
+
+        clock.Advance(TimeSpan.FromDays(3));
+        foreach (var address in new[] { "cliente@example.com", "confermato@example.com", "servizio@example.com", "nuovo@example.com" })
+        {
+            await contacts.RecordConsentAsync(
+                new CrmConsentInput(
+                    orgId, GuestContactChannel.Email, address, GuestContactOrigin.WelcomePage, "welcome-v9", GuestConsentSource.WelcomePage, IpAddress: "198.51.100.7",
+                    Language: "en", PropertyId: houseId, Anonymous: true),
+                Ct);
+        }
+
+        db.ChangeTracker.Clear();
+        var all = await db.GuestContacts.AsNoTracking().ToListAsync(Ct);
+        var direct = all.Single(c => c.Id == softOptIn!.Id);
+        Assert.Equal(
+            (GuestContactLegalBasis.SoftOptIn, "notice-v1", GuestContactConfirmation.Unconfirmed, "it"),
+            (direct.LegalBasis, direct.BasisVersion, direct.Confirmation, direct.Language));
+        var confirmed = all.Single(c => c.Id == consent.Id);
+        Assert.Equal(
+            (GuestContactLegalBasis.Consent, "consent-v1", GuestConsentSource.GuestPortal, "203.0.113.5", GuestContactConfirmation.Confirmed),
+            (confirmed.LegalBasis, confirmed.BasisVersion, confirmed.ConsentSource, confirmed.ConsentIpAddress, confirmed.Confirmation));
+        Assert.True(CrmContactRules.CanReceiveMarketing(confirmed));
+        foreach (var upgraded in new[] { all.Single(c => c.Id == serviceOnly!.Id), all.Single(c => c.Value == "nuovo@example.com") })
+        {
+            Assert.Equal(
+                (GuestContactLegalBasis.Consent, "welcome-v9", GuestConsentSource.WelcomePage, GuestContactConfirmation.Unconfirmed),
+                (upgraded.LegalBasis, upgraded.BasisVersion, upgraded.ConsentSource, upgraded.Confirmation));
+            Assert.False(CrmContactRules.CanReceiveMarketing(upgraded));
+            Assert.True(CrmContactRules.CanRequestConfirmation(upgraded));
+        }
+
+        var atHouse = await db.GuestContactSources.AsNoTracking().Where(source => source.PropertyId == houseId).Select(source => source.GuestContactId).ToListAsync(Ct);
+        Assert.True(atHouse.ToHashSet().SetEquals([serviceOnly!.Id, all.Single(c => c.Value == "nuovo@example.com").Id]));
+
+        var known = await contacts.RecordConsentAsync(
+            new CrmConsentInput(
+                orgId, GuestContactChannel.Email, "cliente@example.com", GuestContactOrigin.GuestPage, "consent-v2", GuestConsentSource.GuestPortal, GuestId: customer.Id),
+            Ct);
+        Assert.Equal(
+            (GuestContactLegalBasis.Consent, "consent-v2"),
+            (known?.LegalBasis, known?.BasisVersion));
+    }
+
     private static MarketingConsentRecord ConsentOf(Booking booking, Guest guest, bool confirmed) => new()
     {
         OrgId = booking.OrgId,

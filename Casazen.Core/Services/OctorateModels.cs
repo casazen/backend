@@ -19,6 +19,8 @@ public sealed record OctorateConfiguration(string? Environment, int? QuotaLimit,
     public string? RoomsPermission { get; init; }
 }
 
+public sealed record OctorateRawAnswer(Uri Url, int StatusCode, string Body, string? RequestId, bool StructureToken);
+
 public sealed record OctorateProperty
 {
     public required string Id { get; init; }
@@ -256,9 +258,8 @@ public sealed record OctorateReservationPage(IReadOnlyList<OctorateReservation> 
 public sealed record OctoratePriceComponent(string Type, decimal? Amount);
 
 /// <summary>
-/// A reservation as Octorate describes it (<c>GET /rest/v1/reservation/{acc}</c> and <c>.../{id}</c>, <c>ApiReservationRespDTO</c>, E02/F02/US01/T01):
-/// only the members the import uses. The list gives the identification, the dates, the state and <see cref="UpdatedAt"/>; the single
-/// read adds <see cref="TotalPaid"/> and <see cref="PriceBreakdown"/>. The contact values of the guest are not in the answer (only flags),
+/// A reservation as Octorate describes it (<c>GET /rest/v1/reservation/{acc}</c>, also read by id with <c>ids[]</c>, <c>ApiReservationRespDTO</c>,
+/// E02/F02/US01/T01): only the members the import uses, among them <see cref="UpdatedAt"/>, <see cref="TotalPaid"/> and <see cref="PriceBreakdown"/>. The contact values of the guest are not in the answer (only flags),
 /// so <see cref="GuestEmail"/> and <see cref="GuestPhone"/> are empty unless the answer carries them. Never logged.
 /// </summary>
 public sealed record OctorateReservation

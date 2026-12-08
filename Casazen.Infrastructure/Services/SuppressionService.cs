@@ -12,9 +12,9 @@ namespace Casazen.Infrastructure.Services;
 /// <inheritdoc cref="ISuppressionService"/>
 /// <remarks>
 /// <para>The index of an address is computed over the normalized form (<see cref="ShowcaseBookingRules.NormalizeEmail"/>: trimmed,
-/// lowercase). Since E07/F06/US01/T02 a new entry holds the HMAC-SHA256 of <see cref="ICrmContactIndex"/> (keyed by
-/// <c>Crm:ContactIndexKey</c>, like <c>ServiceCustomers.EmailHash</c>, NF-95): a copy of the table cannot be used to test addresses. The
-/// entries made before it hold the plain SHA-256 of the same form; they are never rewritten or deleted (the address is not there to compute
+/// lowercase). A new entry holds the HMAC-SHA256 of <see cref="ICrmContactIndex"/> (keyed by
+/// <c>Crm:ContactIndexKey</c>, like <c>ServiceCustomers.EmailHash</c>): a copy of the table cannot be used to test addresses. The
+/// entries made before the keyed index hold the plain SHA-256 of the same form; they are never rewritten or deleted (the address is not there to compute
 /// the new index from) and the check reads both (<see cref="LegacyEmailHash"/> is only used to read), so nobody who opted out is written to
 /// again. The column <c>EmailHash</c> is the same (64 hex characters): no schema change.</para>
 /// <para>Adding an entry also flags the CRM contacts of the org with the same keyed hash (<c>GuestContact.IsSuppressed</c>), in the same
@@ -26,6 +26,8 @@ public sealed class SuppressionService(
     ILogger<SuppressionService> logger) : ISuppressionService
 {
     private const int HashLength = 64;
+
+    private const string UniqueIndex = "IX_SuppressionListEntries_OrgId_EmailHash";
 
     public bool CanIndexAddresses => contactIndex.IsConfigured;
 
@@ -42,8 +44,11 @@ public sealed class SuppressionService(
 
     public async Task AddToSuppressionListAsync(Guid orgId, string email, string source, CancellationToken cancellationToken = default)
     {
-        var added = await StageSuppressionAsync(orgId, email, source, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+
+        var emailHash = contactIndex.Hash(ShowcaseBookingRules.NormalizeEmail(email));
+        var added = await StageHashAsync(orgId, emailHash, source, cancellationToken);
+        added = await SaveAsync(orgId, emailHash, added, cancellationToken);
         LogAdded(orgId, source, added);
     }
 
@@ -53,8 +58,9 @@ public sealed class SuppressionService(
         if (emailHash.Length != HashLength || !emailHash.All(char.IsAsciiHexDigit))
             throw new ArgumentException("A suppression hash is 64 hexadecimal characters.", nameof(emailHash));
 
-        var added = await StageHashAsync(orgId, emailHash.ToLowerInvariant(), source, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
+        var hash = emailHash.ToLowerInvariant();
+        var added = await StageHashAsync(orgId, hash, source, cancellationToken);
+        added = await SaveAsync(orgId, hash, added, cancellationToken);
         LogAdded(orgId, source, added);
     }
 
@@ -100,6 +106,29 @@ public sealed class SuppressionService(
         }
 
         return !exists;
+    }
+
+    // Two calls for the same address can both find no entry and both insert one (an unsubscribe posted twice, a spam report racing the
+    // unsubscribe): the unique index keeps one, and the loser saves the rest of its unit of work, the flags of the contacts, without its entry.
+    private async Task<bool> SaveAsync(Guid orgId, string emailHash, bool added, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return added;
+        }
+        catch (DbUpdateException ex) when (added && CrmDatabaseErrors.IsUniqueViolation(ex, UniqueIndex))
+        {
+            foreach (var entry in db.ChangeTracker.Entries<SuppressionListEntry>()
+                         .Where(e => e.State == EntityState.Added && e.Entity.OrgId == orgId && e.Entity.EmailHash == emailHash)
+                         .ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            return false;
+        }
     }
 
     private void LogAdded(Guid orgId, string source, bool added)

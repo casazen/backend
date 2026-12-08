@@ -293,4 +293,11 @@
   <data name="GuestPrepareArrival_Greeting" xml:space="preserve"><value>Guten Tag {0},</value></data>
   <data name="GuestPrepareArrival_Body" xml:space="preserve"><value>Ihr Aufenthalt in &lt;strong&gt;{0}&lt;/strong&gt; beginnt am &lt;strong&gt;{1}&lt;/strong&gt;. In Ihrem persönlichen Bereich, ganz ohne Passwort, bereiten Sie Ihre Anreise in Ruhe vor und finden alles, was Sie brauchen.</value></data>
   <data name="GuestCheckInChat_StayLink" xml:space="preserve"><value>Hier finden Sie alles zu Ihrem Aufenthalt: {0}</value></data>
+  <data name="MarketingFooter_Sender" xml:space="preserve"><value>Werbemitteilung von {0}</value></data>
+  <data name="MarketingFooter_SenderBrand" xml:space="preserve"><value>Werbemitteilung von {0} ({1})</value></data>
+  <data name="MarketingFooter_Vat" xml:space="preserve"><value>USt-IdNr. {0}</value></data>
+  <data name="MarketingFooter_Contact" xml:space="preserve"><value>Kontakt: {0}</value></data>
+  <data name="MarketingFooter_Reply" xml:space="preserve"><value>Um uns zu schreiben, antworten Sie auf diese E-Mail.</value></data>
+  <data name="MarketingFooter_Unsubscribe" xml:space="preserve"><value>Abmelden</value></data>
+  <data name="MarketingEmail_PropertyLink" xml:space="preserve"><value>Unterkunft entdecken</value></data>
 </root>
