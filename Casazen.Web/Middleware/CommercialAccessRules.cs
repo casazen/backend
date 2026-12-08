@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Services;
 
 namespace Casazen.Web.Middleware;
 
@@ -29,12 +30,8 @@ public static class CommercialAccessRules
         if (!org.CommercialPaymentConfirmed || org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing or SubscriptionStatus.PastDue))
             return CommercialAccessDecision.OnboardingRequired;
 
-        if (module is not null)
-        {
-            var paid = JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? [];
-            if (!paid.Contains(module, StringComparer.Ordinal))
-                return CommercialAccessDecision.ModuleRequired;
-        }
+        if (module is not null && !CommercialAddon.Grants(JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? [], module, org.CommercialCatalog))
+            return CommercialAccessDecision.ModuleRequired;
 
         return CommercialAccessDecision.Allowed;
     }

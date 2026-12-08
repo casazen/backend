@@ -622,18 +622,12 @@ public sealed class TouristTaxCollectionService(
     private async Task<TaxFigures> SwissFiguresAsync(Booking booking, CancellationToken ct)
     {
         var currency = StayCurrency.ForProperty(booking.Property);
-        var profile = await db.OrgFiscalIssuerProfiles
-            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-            .AsNoTracking()
-            .OfOrganization(booking.OrgId)
-            .FirstOrDefaultAsync(ct);
-        var platformCollected = documentLines.PlatformCollectedChannelsOf(
-            profile ?? new OrgFiscalIssuerProfile { OrgId = booking.OrgId, CountryCode = FiscalDocumentRules.Switzerland });
+        var platformCollected = await SwissStayTouristTax.PlatformCollectedAsync(db, documentLines, booking.OrgId, ct);
         if (platformCollected.Contains(booking.Source))
             return new TaxFigures(TouristTaxCollector.Channel, 0m, 0m, currency, [], TouristTaxQuoteStatus.Calculated);
 
         var quote = await SwissStayTouristTax.QuoteAsync(
-            db, swissTouristTax.Value, booking.OrgId, booking.Id, booking.Property.SwissMunicipalityCode,
+            db, swissTouristTax.Value, booking.OrgId, booking.Id, SwissPlaceLookup.From(booking.Property),
             booking.CheckInDate, booking.CheckOutDate, booking.NumberOfGuests,
             SwissStayTouristTax.DeclaredAllAdults(booking.Source, booking.OctorateReservationId, booking.NumberOfGuests, booking.NumberOfAdults, booking.NumberOfChildren), ct);
         return new TaxFigures(TouristTaxCollector.Host, quote.Amount, quote.Amount, currency, quote.Guests, quote.Status);

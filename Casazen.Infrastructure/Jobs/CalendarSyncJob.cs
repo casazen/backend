@@ -128,7 +128,7 @@ public class CalendarSyncJob(
         {
             throw;
         }
-        catch (Exception ex) when (ex is OctorateAuthException or OctorateWrongEnvironmentException or OctorateRateLimitException)
+        catch (Exception ex) when (OctorateOrgFailure.StopsTheOrg(ex))
         {
             db.ChangeTracker.Clear();
             totals.Failed++;

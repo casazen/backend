@@ -52,6 +52,15 @@ public sealed class AgencyUsageJob(AppDbContext db, IStripeBillingService stripe
             WHERE "OrgId" = {orgId} AND "StartedAt" < {until} AND ("EndedAt" IS NULL OR "EndedAt" > {from})
             """).SingleAsync(ct);
 
+    /// <summary>
+    /// An Agency on the offer of 2026-12 pays its plan for at least 10 properties (DEC-GEN-92); the add-ons billed per property follow the real count.
+    /// An Agency that bought before keeps its floor in the tariff.
+    /// </summary>
+    public static async Task<int> MinimumUnitsAsync(AppDbContext db, Guid orgId, CancellationToken ct) =>
+        await db.Database.SqlQuery<int>($"""
+            SELECT "CommercialCatalog" AS "Value" FROM "Orgs" WHERE "Id" = {orgId}
+            """).SingleOrDefaultAsync(ct) >= CommercialCatalogs.Addons2026 ? CommercialCatalogs.AgencyMinimumProperties : 0;
+
     private async Task<bool> ReportAsync(string subscriptionId, DateTime now, CancellationToken ct)
     {
         while (true)
@@ -69,6 +78,7 @@ public sealed class AgencyUsageJob(AppDbContext db, IStripeBillingService stripe
             var observed = until < next ? until : next;
             var from = contract.StartedAt > month ? contract.StartedAt : month;
             int units = await CountAsync(db, contract.OrgId, from, observed, ct);
+            var minimum = await MinimumUnitsAsync(db, contract.OrgId, ct);
 
             // The last aggregator replaces the snapshot. Retrying after Stripe's 24h request-key
             // lifetime still yields the same quantity. On month rollover the final sample belongs
@@ -81,7 +91,8 @@ public sealed class AgencyUsageJob(AppDbContext db, IStripeBillingService stripe
                 {
                     // A new request identifier on retry avoids duplicate-event errors. The provider's
                     // required LAST meter makes duplicate equal-valued samples idempotent.
-                    await stripe.ReportAgencyUnitsAsync(contract.CustomerId, eventName, units, stamp, ct);
+                    var billed = eventName == AgencyUsagePricing.EventName(AgencyUsagePricing.Base) ? Math.Max(units, minimum) : units;
+                    await stripe.ReportAgencyUnitsAsync(contract.CustomerId, eventName, billed, stamp, ct);
                 }
                 if (units >= AgencyUsagePricing.QuoteFrom)
                     logger.LogWarning("Agency {OrgId} reached {Units} units in {Month:yyyy-MM}; a custom quote is required", contract.OrgId, units, month);

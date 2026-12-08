@@ -40,6 +40,11 @@ internal static class WhatsAppConfiguration
         message.Property(m => m.IdempotencyKey).HasMaxLength(64);
         message.HasIndex(m => new { m.ThreadId, m.Direction, m.IdempotencyKey }).IsUnique();
         message.HasIndex(m => new { m.ThreadId, m.SentAt });
+        message.Property(m => m.MediaId).HasMaxLength(128);
+        message.Property(m => m.MediaKind).HasMaxLength(16);
+        message.Property(m => m.MediaMimeType).HasMaxLength(128);
+        message.Property(m => m.MediaFileName).HasMaxLength(255);
+        message.Property(m => m.MediaStorageKey).HasMaxLength(256);
         thread.HasMany(t => t.Messages).WithOne().HasForeignKey(m => m.ThreadId).OnDelete(DeleteBehavior.Cascade);
     }
 }

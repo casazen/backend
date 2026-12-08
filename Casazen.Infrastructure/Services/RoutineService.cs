@@ -104,13 +104,16 @@ public class RoutineService(
         if (routines.Count == 0 || !await HasAgentAccessAsync(orgId, cancellationToken))
             return;
 
-        logger.LogInformation(
-            "Triggering {Count} routine(s) for org {OrgId} event {EventType} with ID {EventId}",
-            routines.Count, orgId, eventType, eventId);
-
-        foreach (var routine in routines)
+        using (AiCreditScope.Enter(orgId))
         {
-            await ExecuteRoutineAsync(routine, eventId, data, cancellationToken);
+            logger.LogInformation(
+                "Triggering {Count} routine(s) for org {OrgId} event {EventType} with ID {EventId}",
+                routines.Count, orgId, eventType, eventId);
+
+            foreach (var routine in routines)
+            {
+                await ExecuteRoutineAsync(routine, eventId, data, cancellationToken);
+            }
         }
     }
 
@@ -179,8 +182,11 @@ public class RoutineService(
             return;
         }
 
-        var run = new Run(db, execution.OrgId, RoutinePayload.FromJson(saved.PayloadJson), contactIndex, crmOptions?.Value.OtaForwardDomains);
-        await RunAsync(routine, execution, run, results, saved.NextActionIndex, resumed: true, cancellationToken);
+        using (AiCreditScope.Enter(execution.OrgId))
+        {
+            var run = new Run(db, execution.OrgId, RoutinePayload.FromJson(saved.PayloadJson), contactIndex, crmOptions?.Value.OtaForwardDomains);
+            await RunAsync(routine, execution, run, results, saved.NextActionIndex, resumed: true, cancellationToken);
+        }
     }
 
     public async Task<RoutineSimulationResult> SimulateAsync(
@@ -414,12 +420,8 @@ public class RoutineService(
 
     private async Task<bool> HasAgentAccessAsync(Guid orgId, CancellationToken ct)
     {
-        var org = await db.Orgs.AsNoTracking().Where(o => o.Id == orgId)
-            .Select(o => new { o.CommercialSignupJson, o.CommercialPaymentConfirmed, o.SubscriptionStatus, o.CommercialPaidAddonsJson })
-            .FirstOrDefaultAsync(ct);
-        return org is not null && (org.CommercialSignupJson is null ||
-            (org.CommercialPaymentConfirmed && org.SubscriptionStatus is SubscriptionStatus.Active or SubscriptionStatus.Trialing or SubscriptionStatus.PastDue &&
-             (System.Text.Json.JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? []).Contains("ai-agents")));
+        var org = await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId, ct);
+        return org is not null && CommercialAddon.Grants(org, CommercialAddon.Ai);
     }
 
     private async Task<AgentPlan> PlanAsync(Routine routine, Run run, IReadOnlyList<RoutineAction> actions,

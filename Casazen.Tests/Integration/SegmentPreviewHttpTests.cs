@@ -23,6 +23,12 @@ public class SegmentPreviewHttpTests(MarketingWorkflowFactory factory) : IClassF
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var atCasa = AddGuest(db, org, stays: 2);
             atCasa.PropertyIdsJson = JsonSerializer.Serialize(new[] { casa.Id });
+            db.GuestContactSources.Add(new Core.Entities.GuestContactSource
+            {
+                OrgId = org,
+                GuestContactId = db.GuestContacts.Local.Single(c => c.GuestCrmProfileId == atCasa.Id).Id,
+                PropertyId = casa.Id,
+            });
             AddGuest(db, org, stays: 2);
             AddGuest(db, org, stays: 1);
             db.GuestCrmProfiles.Add(new Core.Entities.GuestCrmProfile { OrgId = org, CompositeKeyHash = Guid.NewGuid().ToString("N"), TotalStays = 3 });

@@ -141,7 +141,9 @@ public sealed record MessageHubFilter(
     Guid? BookingId = null,
     bool? Unread = null,
     MessageHubThreadKind? Kind = null,
-    string? Query = null)
+    string? Query = null,
+    bool? Suppliers = null,
+    Guid? SupplierId = null)
 {
     public const int QueryMaxLength = 64;
 }
@@ -166,7 +168,9 @@ public sealed record MessageHubThreadSummary(
     int UnreadCount,
     bool NeedsReply,
     decimal? Rating = null,
-    string? BusinessNumber = null);
+    string? BusinessNumber = null,
+    string? SupplierName = null,
+    string? PreviewAttachment = null);
 
 public sealed record MessageHubPage(IReadOnlyList<MessageHubThreadSummary> Items, int TotalCount, int Page, int PageSize);
 
@@ -184,7 +188,9 @@ public sealed record MessageHubMessage(
     DateTime SentAt,
     DateTime? ReadAt,
     OtaMessageDeliveryState? DeliveryState,
-    string? AttachmentContentType);
+    string? AttachmentContentType,
+    string? AttachmentFileName = null,
+    string? AttachmentKind = null);
 
 /// <summary>
 /// The amounts of a booking in <see cref="MessageBookingCard.Currency"/>. For a booking whose money is the channel manager's

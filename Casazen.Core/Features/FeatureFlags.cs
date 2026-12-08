@@ -481,6 +481,21 @@ public static class FeatureFlags
     public const string OctorateTestScenarios = "OctorateTestScenarios";
 
     /// <summary>
+    /// The monthly token credit of the AI add-on (DEC-GEN-90), <b>off by default</b>: on, the calls of the agents and of the message assistant of an org that signed up through the
+    /// commercial offer use its credit of the month (<c>Billing:AiCredit:MonthlyTokens</c>, 2,000,000 by default, not carried over) and the top-ups it bought, and stop when it is
+    /// used up (<c>ai_credit_exhausted</c>); a top-up is a one-off Stripe payment of <c>Billing:AiCredit:TopUpPriceId</c> that adds <c>Billing:AiCredit:TopUpTokens</c>. Off, the
+    /// usage is not counted and only the platform budget applies. The frontend reads the key <c>aiTokenCredit</c>.
+    /// </summary>
+    public const string AiTokenCredit = "AiTokenCredit";
+
+    /// <summary>
+    /// The count of the SDI sends of the SDI add-on (DEC-GEN-91), <b>off by default</b>: on, every document the channel accepts counts once in the month of the org; the sends beyond
+    /// <c>Billing:Sdi:IncludedMonthlySends</c> (1,000 by default) are reported each day to the Stripe meter <c>Billing:Sdi:ExcessMeterEvent</c> when it is set, and billed with the
+    /// subscription. Off, nothing is counted. The frontend reads the key <c>sdiSendMetering</c>.
+    /// </summary>
+    public const string SdiSendMetering = "SdiSendMetering";
+
+    /// <summary>
     /// The page of a house on the booking site shows the pin of the house on a street map, before any booking: the detail of a public property
     /// (<c>api/public/orgs/{slug}/properties/{property}</c> and <c>api/properties/{id}/public</c>) also gives <c>exactPosition</c>, the latitude and
     /// longitude the host entered, as they are stored. <b>Off by default</b>: it makes the place of the house public, so the product owner turns it on
@@ -545,6 +560,8 @@ public static class FeatureFlags
         CheckInAiDocumentReview,
         AskActions,
         OctorateTestScenarios,
+        AiTokenCredit,
+        SdiSendMetering,
         PublicExactPosition,
     ];
 }

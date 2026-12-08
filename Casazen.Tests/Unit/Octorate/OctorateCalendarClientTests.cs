@@ -34,7 +34,7 @@ public class OctorateCalendarClientTests
         Assert.Equal(new OctorateCalendarDay("956528", new DateOnly(2026, 11, 10), 0, 90m, false, null, null, null, null), day);
 
         var request = Assert.Single(h.Requests);
-        Assert.EndsWith("/rest/v1/calendar/585492?dateFrom=2026-11-06&dateTo=2027-11-06&products=956528", request.PathAndQuery);
+        Assert.EndsWith("/rest/v1/calendar/585492?dateFrom=2026-11-06&dateTo=2027-11-06&product%5B%5D=956528&size=1", request.PathAndQuery);
         Assert.Equal(["Bearer token-" + Org.ToString("N")], h.Authorizations);
     }
 
@@ -52,9 +52,10 @@ public class OctorateCalendarClientTests
             days = await h.Client.GetCalendarAsync("585492", [.. rooms, "R1", "R2"], From, To, CancellationToken.None);
 
         Assert.Equal(3, h.Requests.Count);
-        var asked = h.Requests.Select(r => Uri.UnescapeDataString(r.Query.Split("products=")[1]).Split(',')).ToList();
-        Assert.Equal([20, 20, 5], asked.Select(a => a.Length));
+        var asked = h.Requests.Select(r => RoomsAsked(r.Query)).ToList();
+        Assert.Equal([20, 20, 5], asked.Select(a => a.Count));
         Assert.Equal(rooms, asked.SelectMany(a => a));
+        Assert.Equal(["size=20", "size=20", "size=5"], h.Requests.Select(r => r.Query.Split('&').Last()));
         Assert.Equal(["R1", "R21", "R41"], days.Select(d => d.ProductId));
     }
 
@@ -87,6 +88,13 @@ public class OctorateCalendarClientTests
 
         Assert.Empty(h.Requests);
     }
+
+    private static List<string> RoomsAsked(string query) =>
+    [
+        .. query.TrimStart('?').Split('&')
+            .Where(p => p.StartsWith("product%5B%5D=", StringComparison.Ordinal))
+            .Select(p => Uri.UnescapeDataString(p["product%5B%5D=".Length..])),
+    ];
 
     private sealed class Harness
     {

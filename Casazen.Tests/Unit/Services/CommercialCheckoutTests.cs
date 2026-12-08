@@ -37,7 +37,7 @@ public class CommercialCheckoutTests
     {
         var options = StripeBillingService.BuildCommercialCheckoutOptions("cus_test", "price_agency",
             "https://example.test/onboarding?checkout=success", "https://example.test/onboarding?checkout=cancel", [],
-            new CommercialSignup { Profile = "agency", AgencyName = "Demo Agency", PlanTier = "Agency", Rooms = 37, Addons = ["channels", "revenue", "ai-agents"] },
+            new CommercialSignup { Profile = "agency", AgencyName = "Demo Agency", PlanTier = "Agency", Rooms = 37, Addons = ["channels", "revenue", "ai"] },
             code => "price_" + code);
         Assert.Equal(3, options.LineItems.Count);
         Assert.All(options.LineItems, item => Assert.Null(item.Quantity));
@@ -47,7 +47,7 @@ public class CommercialCheckoutTests
         Assert.Equal(AgencyUsagePricing.Version, options.SubscriptionData.Metadata[AgencyUsagePricing.MetadataKey]);
         Assert.Equal("price_agency", options.LineItems[0].Price);
         Assert.Equal("price_revenue", options.LineItems[1].Price);
-        Assert.Equal("price_ai-agents", options.LineItems[2].Price);
+        Assert.Equal("price_ai", options.LineItems[2].Price);
         Assert.Equal("subscription", options.Mode);
     }
     [Theory]
@@ -57,9 +57,43 @@ public class CommercialCheckoutTests
     {
         var options = StripeBillingService.BuildCommercialCheckoutOptions("cus_test", "price_base",
             "https://example.test", "https://example.test", [],
-            new CommercialSignup { PlanTier = tier, Addons = ["channels", "direct-booking", "compliance", "operations"] },
+            new CommercialSignup { PlanTier = tier, Addons = ["direct-booking", "compliance", "operations"] },
             _ => throw new InvalidOperationException("Included modules do not need a Stripe price"));
         Assert.Equal("price_base", Assert.Single(options.LineItems).Price);
+    }
+
+    [Theory]
+    [InlineData("Pro")]
+    [InlineData("Scale")]
+    public void ChannelManager_IsNoLongerIncluded_ChargesFeeAndOnePropertyUnit(string tier)
+    {
+        var options = StripeBillingService.BuildCommercialCheckoutOptions("cus_test", "price_base",
+            "https://example.test", "https://example.test", [],
+            new CommercialSignup { PlanTier = tier, Addons = ["channels"] },
+            code => "price_" + code, code => code == "channels" ? "price_channels_property" : null);
+        Assert.Equal(new[] { "price_base", "price_channels", "price_channels_property" }, options.LineItems.Select(i => i.Price));
+        Assert.All(options.LineItems, item => Assert.Equal(1, item.Quantity));
+    }
+
+    [Fact]
+    public void ChannelManager_LegacyCatalog_StaysIncludedInPro()
+    {
+        var options = StripeBillingService.BuildCommercialCheckoutOptions("cus_test", "price_base",
+            "https://example.test", "https://example.test", [],
+            new CommercialSignup { PlanTier = "Pro", Addons = ["channels"] },
+            _ => throw new InvalidOperationException("Included in the legacy offer"), null, CommercialCatalogs.Legacy);
+        Assert.Equal("price_base", Assert.Single(options.LineItems).Price);
+    }
+
+    [Theory]
+    [InlineData("Pro", 2)]
+    [InlineData("Scale", 1)]
+    public void AiAddon_IsPaidOnProAndIncludedInScale(string tier, int lines)
+    {
+        var options = StripeBillingService.BuildCommercialCheckoutOptions("cus_test", "price_base",
+            "https://example.test", "https://example.test", [],
+            new CommercialSignup { PlanTier = tier, Addons = ["ai"] }, code => "price_" + code);
+        Assert.Equal(lines, options.LineItems.Count);
     }
 
     [Fact]

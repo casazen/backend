@@ -238,6 +238,63 @@ public class OctorateApiClientTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => h.Client.GetPoliceAccountStatusAsync("4711", CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, """{"message":"The system has detected an attempt to access an unauthorized resource.","nested":[],"type":"ApiSecurityException"}""", true)]
+    [InlineData(HttpStatusCode.Unauthorized, """{"type":"ApiSecurityException"}""", false)]
+    [InlineData(HttpStatusCode.Forbidden, "<html><body>HTTP Status 403 - Forbidden</body></html>", false)]
+    public async Task OctorateClient_ARefusalOfOneAccommodationToATokenOctorateTakes_IsTheAccommodationsOwn_Test(
+        HttpStatusCode status,
+        string body,
+        bool resourceRefused)
+    {
+        var h = new Harness();
+        h.Handler.StatusCode = status;
+        h.Handler.Body = body;
+
+        OctorateAuthException refused;
+        using (h.Scope.Use(OrgA))
+        {
+            refused = await Assert.ThrowsAsync<OctorateAuthException>(
+                () => h.Client.GetCalendarAsync("520897", ["970168"], new DateOnly(2026, 12, 8), new DateOnly(2027, 12, 8), CancellationToken.None));
+        }
+
+        Assert.Equal(resourceRefused, refused.IsResourceRefused);
+        Assert.Equal(OctorateAuthException.RefusedCode, refused.Code);
+        Assert.Equal(resourceRefused, !OctorateOrgFailure.StopsTheOrg(refused));
+    }
+
+    [Theory]
+    [InlineData(OctorateWrongEnvironmentException.OctorateErrorType, typeof(OctorateWrongEnvironmentException))]
+    [InlineData(OctorateRateLimitException.QuotaErrorType, typeof(OctorateRateLimitException))]
+    public async Task OctorateClient_AWrongEnvironmentOrASpentQuota_StopsTheOrg_WhateverTheResource_Test(string type, Type expected)
+    {
+        var h = new Harness();
+        h.Handler.StatusCode = HttpStatusCode.Forbidden;
+        h.Handler.Body = $$"""{"type":"{{type}}"}""";
+
+        Exception error;
+        using (h.Scope.Use(OrgA))
+        {
+            error = await Assert.ThrowsAnyAsync<OctorateException>(
+                () => h.Client.GetCalendarAsync("520897", ["970168"], new DateOnly(2026, 12, 8), new DateOnly(2027, 12, 8), CancellationToken.None));
+        }
+
+        Assert.IsType(expected, error);
+        Assert.True(OctorateOrgFailure.StopsTheOrg(error));
+    }
+
+    [Fact]
+    public void OctorateClient_TheRefusalOfATokenRefresh_IsNeverTheRefusalOfOneResource_Test()
+    {
+        var refused = Assert.IsType<OctorateAuthException>(
+            OctorateApiClient.ErrorOf(403, "ApiSecurityException", """{"type":"ApiSecurityException","suggestion":"errOtherReason"}"""));
+
+        Assert.False(refused.IsResourceRefused);
+        Assert.True(OctorateOrgFailure.StopsTheOrg(refused));
+        Assert.True(OctorateOrgFailure.StopsTheOrg(OctorateAuthException.NotConnected()));
+        Assert.False(OctorateOrgFailure.StopsTheOrg(new OctorateServerException(500)));
+    }
+
     private sealed class Harness
     {
         public Harness()

@@ -19,6 +19,10 @@ public static partial class RecurringJobsRegistration
             "agency-monthly-unit-usage", job => job.ExecuteAsync(CancellationToken.None),
             "*/5 * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 
+        recurringJobManager.AddOrUpdate<CommercialUsageJob>(
+            "commercial-addon-usage", job => job.ExecuteAsync(CancellationToken.None),
+            "40 2 * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+
         recurringJobManager.AddOrUpdate<PropertyActivationAccounts>(
             "expire-activation-credentials", accounts => accounts.PurgeExpiredAsync(CancellationToken.None),
             "10 3 * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });

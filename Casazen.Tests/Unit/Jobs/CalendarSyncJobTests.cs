@@ -224,6 +224,24 @@ public class CalendarSyncJobTests
     }
 
     [Fact]
+    public async Task AnAccommodationOctorateRefusesToTheOrg_FailsAlone_TheOtherPropertiesOfTheOrgAreStillRead()
+    {
+        var h = new Octorate.BookingImportHarness();
+        await h.AddListingAsync("111111", "222222");
+        Serve(h, Closed(10));
+        h.Client
+            .Setup(c => c.GetCalendarAsync("111111", It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<DateOnly>(), It.IsAny<DateOnly>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(OctorateAuthException.ResourceRefused(403));
+        await using var db = h.NewDb();
+
+        await Job(h, db).ExecuteAsync(CancellationToken.None);
+
+        var block = Assert.Single(await OctorateBlocksAsync(h));
+        Assert.Equal(h.PropertyId, block.PropertyId);
+        Assert.Equal(Utc(10), block.StartUtc);
+    }
+
+    [Fact]
     public async Task AnAnswerWithoutADayOfTheRoom_ChangesNothing_AndDeprecatesNothing()
     {
         var h = new Octorate.BookingImportHarness();

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.External;
+using Casazen.Infrastructure.Jobs;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Extensions;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,7 +39,8 @@ public class MessagesHubRegistrationTests
         Assert.Equal(typeof(MessageTranslationService), Assert.Single(services, d => d.ServiceType == typeof(IMessageTranslationService)).ImplementationType);
         Assert.All(
             new[] { typeof(IMessageHubService), typeof(IMessageReplyService), typeof(IMessageTemplateService), typeof(IMessageTranslationService), typeof(StorefrontChatService),
-                typeof(WhatsAppChatService), typeof(WhatsAppContextService) },
+                typeof(WhatsAppChatService), typeof(WhatsAppContextService), typeof(WhatsAppMediaService), typeof(WhatsAppWebhookProcessor),
+                typeof(IWhatsAppWebhookQueue), typeof(WhatsAppWebhookJob), typeof(WhatsAppMediaJob) },
             type => Assert.Equal(ServiceLifetime.Scoped, Assert.Single(services, d => d.ServiceType == type).Lifetime));
 
         Assert.Equal(
@@ -48,12 +50,18 @@ public class MessagesHubRegistrationTests
                 nameof(IMessageTemplateService),
                 nameof(IMessageTranslationService),
                 nameof(IOtaAttachmentFetcher),
+                nameof(IWhatsAppWebhookQueue),
                 nameof(StorefrontChatService),
                 nameof(WhatsAppChatService),
                 nameof(WhatsAppContextService),
                 nameof(WhatsAppManagementClient),
+                nameof(WhatsAppMediaClient),
+                nameof(WhatsAppMediaJob),
+                nameof(WhatsAppMediaService),
                 nameof(WhatsAppNumberDirectory),
                 nameof(WhatsAppTextClient),
+                nameof(WhatsAppWebhookJob),
+                nameof(WhatsAppWebhookProcessor),
             ],
             services.Select(d => d.ServiceType).Where(t => t.Namespace?.StartsWith("Casazen.", StringComparison.Ordinal) == true).Select(t => t.Name).Order());
     }
