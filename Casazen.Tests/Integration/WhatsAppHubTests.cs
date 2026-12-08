@@ -8,6 +8,7 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.External;
+using Casazen.Infrastructure.Jobs;
 using Casazen.Infrastructure.Services;
 using Casazen.Tests.Integration.Postgres;
 using Casazen.Tests.Unit.Messages;
@@ -46,7 +47,7 @@ public sealed class WhatsAppHubTests
         using var http = new HttpClient(graph) { BaseAddress = new Uri("https://graph.facebook.com/") };
         var directory = new WhatsAppNumberDirectory(db, options, new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), new WhatsAppManagementClient(http, options), TimeProvider.System);
         var chat = new WhatsAppChatService(db, directory, index.Object, new WhatsAppTextClient(http, options), TimeProvider.System);
-        var hooks = new WhatsAppWebhookController(options, chat);
+        var hooks = new WhatsAppWebhookController(options, new InlineQueue(new WhatsAppWebhookProcessor(chat)));
         Assert.IsType<UnauthorizedResult>(hooks.Verify("subscribe", "wrong", "1234"));
         Assert.Equal("1234", Assert.IsType<ContentResult>(hooks.Verify("subscribe", "verify", "1234")).Content);
 
@@ -125,6 +126,11 @@ public sealed class WhatsAppHubTests
         Assert.Equal(0, (await chat.MarkReadAsync(scope, key, ct)).UnreadCount);
         Assert.Empty((await hub.ListAsync(new HostScope(Guid.NewGuid()), new(), 1, 20)).Items);
         await Assert.ThrowsAsync<NotFoundException>(() => chat.GetForHostAsync(new HostScope(org.Id, GrantedToUserId: "restricted"), key, ct));
+    }
+
+    private sealed class InlineQueue(WhatsAppWebhookProcessor processor) : IWhatsAppWebhookQueue
+    {
+        public async Task EnqueueAsync(byte[] body, CancellationToken ct) => await processor.ProcessAsync(body, ct);
     }
 
     private sealed class Graph : HttpMessageHandler
