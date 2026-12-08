@@ -119,6 +119,7 @@ public class ConfigurationFeatureFlagsTests
                 "OctorateTestScenarios",
                 "AiTokenCredit",
                 "SdiSendMetering",
+                "StaySupplements",
             },
             FeatureFlags.All);
     }

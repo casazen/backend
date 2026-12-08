@@ -897,6 +897,25 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void StaySupplements_TheDemoHouseChargesChildrenByAgeAndPetsPerStay_WithValidBands()
+    {
+        var house = Assert.Single(
+            DemoShowcaseCatalog.Properties,
+            p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.StaySupplements));
+
+        var bands = ChildRateBands.Normalize(house.Profile?.ChildRateBands);
+
+        Assert.Contains(DemoShowcaseCatalog.Scenario.StaySupplements, DemoShowcaseCatalog.Scenarios);
+        Assert.True(ChildRateBands.AgeMatters(bands));
+        Assert.Equal(0m, ChildRateBands.AmountFor(bands, 1));
+        Assert.Equal(15m, ChildRateBands.AmountFor(bands, 8));
+        Assert.Equal(25m, ChildRateBands.AmountFor(bands, 17));
+        Assert.Equal(30m, house.Profile!.PetFee);
+        Assert.Equal(PetFeeUnit.PerStay, house.Profile.PetFeeUnit);
+        Assert.NotEqual(PetsPolicy.No, house.Profile.Pets);
+    }
+
+    [Fact]
     public void PopupAlerts_TheDemoHostHasOneOpenAndOneSnoozedAlert_AboutStaysAndHousesOfTheShowcase()
     {
         var alerts = DemoShowcaseCatalog.PopupAlerts;

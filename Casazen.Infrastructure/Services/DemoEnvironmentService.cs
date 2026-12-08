@@ -2348,6 +2348,9 @@ public class DemoEnvironmentService(
             property.QuietHoursFrom = profile.QuietHoursFrom;
             property.QuietHoursTo = profile.QuietHoursTo;
             property.ExtraGuestFeePerNight = profile.ExtraGuestFeePerNight;
+            property.ChildRateBandsJson = ChildRateBands.Serialize(ChildRateBands.Normalize(profile.ChildRateBands));
+            property.PetFee = profile.PetFee;
+            property.PetFeeUnit = profile.PetFeeUnit;
             PropertyHouseRules.SyncAmenities(property);
         }
 

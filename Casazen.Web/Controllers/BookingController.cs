@@ -506,13 +506,21 @@ public class BookingsController(
             adults,
             request.NumberOfChildren,
             request.ChildrenAges,
-            HttpContext.RequestAborted);
+            cancellationToken: HttpContext.RequestAborted);
         if (price.TouristTax.Status == TouristTaxQuoteStatus.ChildAgesRequired)
         {
             return this.ApiProblem(
                 StatusCodes.Status422UnprocessableEntity,
                 DirectBookingErrorCodes.ChildAgesRequired,
                 "TouristTaxChildAgesRequired");
+        }
+
+        if (price.Supplements.ChildAgesRequired)
+        {
+            return this.ApiProblem(
+                StatusCodes.Status422UnprocessableEntity,
+                DirectBookingErrorCodes.StayChildAgesRequired,
+                "StayChildAgesRequired");
         }
 
         logger.LogInformation("Creating manual booking for property {PropertyId}", request.PropertyId);

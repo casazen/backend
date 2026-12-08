@@ -102,6 +102,9 @@ public class CreateDirectBookingRequest : IValidatableObject
     /// </summary>
     public List<int>? ChildrenAges { get; set; }
 
+    /// <summary>The guest travels with pets: the pet supplement of the property is added (flag <c>StaySupplements</c>).</summary>
+    public bool Pets { get; set; }
+
     /// <summary>
     /// The guest ticked the optional "send me offers" box (DB-03). Optional, <c>false</c> when left out or <c>null</c>,
     /// never required and never a condition of the booking; the box is never preselected. Offered only when the public org carries a

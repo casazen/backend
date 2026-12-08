@@ -162,6 +162,9 @@ public class Booking : ITenantOwned
 
     public int NumberOfChildren { get; set; }
 
+    /// <summary>The guest of a direct booking said they travel with pets: a change of the stay prices the pet supplement again.</summary>
+    public bool TravelsWithPets { get; set; }
+
     [MaxLength(1000)]
     public string SpecialRequests { get; set; } = string.Empty;
 

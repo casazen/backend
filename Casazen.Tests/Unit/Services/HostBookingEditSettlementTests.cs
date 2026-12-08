@@ -770,8 +770,8 @@ public class HostBookingEditSettlementTests
         public void PriceOf(decimal total, TouristTaxQuoteStatus taxStatus = TouristTaxQuoteStatus.Calculated) =>
             Pricing
                 .Setup(p => p.PriceHostStayAsync(
-                    It.IsAny<Property>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<IReadOnlyList<int>?>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync((Property property, DateTime checkIn, DateTime checkOut, int _, int _, IReadOnlyList<int>? _, CancellationToken _) =>
+                    It.IsAny<Property>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<IReadOnlyList<int>?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((Property property, DateTime checkIn, DateTime checkOut, int _, int _, IReadOnlyList<int>? _, bool _, CancellationToken _) =>
                 {
                     var nights = (checkOut - checkIn).Days;
                     return new DirectBookingQuote(
