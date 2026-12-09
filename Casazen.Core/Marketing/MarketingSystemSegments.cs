@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Casazen.Core.Entities;
 using Casazen.Core.Models;
 
 namespace Casazen.Core.Marketing;
@@ -66,6 +67,11 @@ public static class MarketingSystemSegments
             return Guid.TryParseExact(key[PropertyKeyPrefix.Length..], "N", out var id) ? ForProperty(id) : null;
         return Fixed.FirstOrDefault(segment => segment.Key == key);
     }
+
+    // The row keeps the name in the org's language; a reader sees a fixed system group in theirs. A group of one home keeps the stored name,
+    // which already carries the name of the home.
+    public static string ReaderName(GuestSegment segment, IMarketingSegmentNames? names, string language) =>
+        names is not null && Find(segment.SystemKey) is { PropertyId: null } system ? names.Name(system.Key, null, language) : segment.Name;
 
     private static Condition One(string field, string op, string value) =>
         new() { Version = "1.0", Groups = [new ConditionGroup { Operator = "AND", Rules = [new ConditionRule { FieldId = field, Operator = op, Value = new[] { value } }] }] };

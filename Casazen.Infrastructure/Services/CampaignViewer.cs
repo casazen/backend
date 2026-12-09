@@ -1,4 +1,5 @@
 using System.Net;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Casazen.Core.Authorization;
@@ -67,7 +68,8 @@ public sealed class CampaignViewerService(
     IBackgroundJobClient jobs,
     IEmailService email,
     TimeProvider clock,
-    ILogger<CampaignViewerService> logger)
+    ILogger<CampaignViewerService> logger,
+    IMarketingSegmentNames? segmentNames = null)
 {
     public const string TestSubjectPrefix = "[Prova] ";
 
@@ -107,7 +109,9 @@ public sealed class CampaignViewerService(
             campaign.PropertyId,
             propertyName,
             campaign.SegmentId,
-            campaign.Segment?.Name,
+            campaign.Segment is { } segment
+                ? MarketingSystemSegments.ReaderName(segment, segmentNames, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)
+                : null,
             asset?.Id,
             campaign.Subject,
             creative?.Preheader ?? string.Empty,

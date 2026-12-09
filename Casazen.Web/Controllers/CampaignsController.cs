@@ -663,14 +663,17 @@ public class CampaignsController(
         return Ok(report);
     }
 
-    private static CampaignDto MapToCampaignDto(Campaign campaign)
+    private CampaignDto MapToCampaignDto(Campaign campaign)
     {
         return new CampaignDto
         {
             Id = campaign.Id,
             PropertyId = campaign.PropertyId,
             SegmentId = campaign.SegmentId,
-            SegmentName = campaign.Segment?.Name,
+            SegmentName = campaign.Segment is { } segment
+                ? MarketingSystemSegments.ReaderName(segment, HttpContext.RequestServices.GetService<IMarketingSegmentNames>(),
+                    CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)
+                : null,
             Subject = campaign.Subject,
             Body = campaign.Body,
             IsAiGenerated = campaign.IsAiGenerated,

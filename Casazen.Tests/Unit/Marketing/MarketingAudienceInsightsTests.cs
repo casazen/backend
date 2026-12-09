@@ -189,6 +189,20 @@ public class MarketingAudienceInsightsTests
     }
 
     [Fact]
+    public void ReaderName_NamesAFixedSystemGroupInTheReadersLanguage_AndKeepsTheOthersAsStored()
+    {
+        var names = new ResxMarketingSegmentNames();
+        var recent = new GuestSegment { Name = "Ospiti degli ultimi 60 giorni", SystemKey = "recent60" };
+        var home = new GuestSegment { Name = "Ospiti di Trullo", SystemKey = MarketingSystemSegments.PropertyKey(Guid.NewGuid()) };
+        var own = new GuestSegment { Name = "I miei ospiti" };
+
+        Assert.Equal(names.Name("recent60", null, "en"), MarketingSystemSegments.ReaderName(recent, names, "en"));
+        Assert.Equal("Ospiti di Trullo", MarketingSystemSegments.ReaderName(home, names, "en"));
+        Assert.Equal("I miei ospiti", MarketingSystemSegments.ReaderName(own, names, "en"));
+        Assert.Equal(recent.Name, MarketingSystemSegments.ReaderName(recent, null, "en"));
+    }
+
+    [Fact]
     public void ConsentCollectionActive_NeedsBothVersionsOfTheTexts()
     {
         Assert.False(MarketingAudienceReasonBreakdown.ConsentCollectionActive(new Core.Options.GdprOptions()));

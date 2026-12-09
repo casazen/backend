@@ -5,6 +5,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Marketing;
 using Casazen.Core.Services;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Casazen.Tests.Integration.Postgres;
@@ -147,7 +148,7 @@ public class CampaignViewerPostgresTests(CampaignViewerFactory factory, Marketin
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var guest = new Guest { OrgId = property.OrgId, FirstName = "Anna", LastName = "Verdi", Email = $"anna.{Guid.NewGuid():N}@example.com" };
-        var checkIn = DateTime.UtcNow.Date.AddDays(Random.Shared.Next(30, 300));
+        var checkIn = TimeProvider.System.TodayInRome().AddDays(Random.Shared.Next(30, 300));
         db.AddRange(guest, new Booking
         {
             PropertyId = property.Id,
