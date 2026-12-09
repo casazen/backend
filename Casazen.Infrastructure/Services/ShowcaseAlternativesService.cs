@@ -63,7 +63,8 @@ public sealed class ShowcaseAlternativesService(
         foreach (var candidate in ranked)
         {
             var supplier = candidate.Profile;
-            if (supplier.OrgId == query.ExcludedSupplierOrgId || string.IsNullOrWhiteSpace(supplier.ShowcaseSlug))
+            if (supplier.OrgId == query.ExcludedSupplierOrgId || string.IsNullOrWhiteSpace(supplier.ShowcaseSlug)
+                || !SupplierCurrency.Serves(supplier.Currency, query.Currency))
                 continue;
 
             if (looked++ >= ShowcaseAlternativesLimits.MaxCandidates)
@@ -101,7 +102,8 @@ public sealed class ShowcaseAlternativesService(
                 hasCover && !string.IsNullOrWhiteSpace(cover!.Alt) ? cover.Alt : null,
                 page.Verified,
                 extension.MedianResponseMinutes,
-                ShowcaseAlternativeRules.ServiceFor(extension.Services, category));
+                ShowcaseAlternativeRules.ServiceFor(extension.Services, category),
+                SupplierCurrency.Of(supplier));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Stripe;
 
@@ -131,7 +132,7 @@ public sealed partial class GuestSupplierCheckout
         var charge = await Intents.CreateAsync(new PaymentIntentCreateOptions
         {
             Amount = order.SupplierPriceCents + order.CommissionCents,
-            Currency = "eur",
+            Currency = StayCurrency.ForStripe(order.Currency),
             Customer = order.StripeCustomerId,
             PaymentMethod = saved.PaymentMethodId,
             PaymentMethodTypes = ["card"],

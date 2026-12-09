@@ -25,6 +25,10 @@ public class SupplierProfile
     [Required, MaxLength(255)]
     public string Email { get; set; } = string.Empty;
 
+    // The currency of the supplier's prices and payments (EUR or CHF). Nothing is converted: the supplier works only for properties in this currency.
+    [Required, MaxLength(3)]
+    public string Currency { get; set; } = "EUR";
+
     [Column(TypeName = "jsonb")]
     public string CategoriesJson { get; set; } = "[]";
 

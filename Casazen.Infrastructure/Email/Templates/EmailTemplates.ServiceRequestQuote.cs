@@ -45,14 +45,14 @@ public static partial class EmailTemplates
         int totalCents,
         string? note,
         DateTime? answerByUtc,
-        string? url)
+        string? url, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
         if (!string.IsNullOrWhiteSpace(customerName))
             builder.Paragraph("SupplierBooking_Greeting", customerName);
 
         builder
-            .Paragraph("ServiceRequestQuoteReceived_Body", supplierName, serviceName, FormatEuro(totalCents, culture))
+            .Paragraph("ServiceRequestQuoteReceived_Body", supplierName, serviceName, FormatMoney(totalCents, currency, culture))
             .Paragraph("ServiceRequestQuoteReceived_Lines")
             .ValueList(lines.Select(line => QuoteLineText(culture, line)))
             .Paragraph(
@@ -68,10 +68,10 @@ public static partial class EmailTemplates
         return builder.Build("ServiceRequestQuoteReceived_Subject", supplierName);
     }
 
-    private static string QuoteLineText(CultureInfo culture, ServiceRequestQuoteLine line) =>
+    private static string QuoteLineText(CultureInfo culture, ServiceRequestQuoteLine line, string? currency = null) =>
         line is { Quantity: > 1, UnitAmountCents: { } unit }
-            ? $"{line.Label} ({line.Quantity} × {FormatEuro(unit, culture)}): {FormatEuro(line.AmountCents, culture)}"
-            : $"{line.Label}: {FormatEuro(line.AmountCents, culture)}";
+            ? $"{line.Label} ({line.Quantity} × {FormatMoney(unit, currency, culture)}): {FormatMoney(line.AmountCents, currency, culture)}"
+            : $"{line.Label}: {FormatMoney(line.AmountCents, currency, culture)}";
 
     public static EmailContent ServiceRequestQuoteAnswered(
         CultureInfo culture,
@@ -82,13 +82,13 @@ public static partial class EmailTemplates
         bool accepted,
         int totalCents,
         DateTime? startUtc,
-        string inboxUrl)
+        string inboxUrl, string? currency = null)
     {
         var prefix = accepted ? "ServiceRequestQuoteAccepted" : "ServiceRequestQuoteRejected";
         var builder = new EmailHtmlBuilder(culture).Paragraph("SupplierBooking_Greeting", supplierName);
         if (accepted)
         {
-            builder.Paragraph($"{prefix}_Body", serviceName, comune, FormatEuro(totalCents, culture));
+            builder.Paragraph($"{prefix}_Body", serviceName, comune, FormatMoney(totalCents, currency, culture));
             if (startUtc is { } start)
                 builder.Paragraph("ServiceRequestQuoteAccepted_When", builder.FormatInstant(start));
         }

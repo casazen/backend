@@ -139,7 +139,8 @@ public sealed record ShowcaseBookingPrice(
     int? EstimatedAmountCents,
     int? QuotedAmountCents,
     int? FinalAmountCents,
-    IReadOnlyList<ShowcaseBookingPriceLine> Lines)
+    IReadOnlyList<ShowcaseBookingPriceLine> Lines,
+    string Currency = "EUR")
 {
     public int? AmountCents => FinalAmountCents ?? QuotedAmountCents ?? EstimatedAmountCents;
 

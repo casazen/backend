@@ -63,7 +63,7 @@ public static class CleaningAutomationCodes
 {
     public const string StayNotFound = "cleaning_stay_not_found";
 
-    public const string StaffUnavailable = "cleaning_staff_unavailable";
+    public const string StaffNotSupported = "cleaning_staff_not_supported";
 
     public const string SetupInvalid = "cleaning_setup_invalid";
 
@@ -73,7 +73,7 @@ public static class CleaningAutomationCodes
     /// </summary>
     public const string CreationFailed = "cleaning_creation_failed";
 
-    public const string SupplierCurrencyUnsupported = "cleaning_supplier_currency_unsupported";
+    public const string SupplierCurrencyMismatch = "cleaning_supplier_currency_mismatch";
 }
 
 public sealed record CleaningAutomationPreview(

@@ -72,7 +72,7 @@ public sealed partial class SupplierPaymentService
                 dispute.NoShow,
                 PayableToSupplier(payment),
                 dispute.SupplierReplyDueAt,
-                links.SupplierRequest(payment.ServiceRequestId));
+                links.SupplierRequest(payment.ServiceRequestId), currency: payment.Currency);
             if (!emailQueue.Enqueue(supplier, content, EmailTemplates.Names.ServiceDisputeOpenedSupplier))
                 logger.LogWarning("The notice of dispute {DisputeId} to the supplier was not queued", dispute.Id);
         }
@@ -119,7 +119,7 @@ public sealed partial class SupplierPaymentService
         {
             emailQueue.Enqueue(
                 contact.Email,
-                EmailTemplates.ServiceDisputeResolvedToPayer(contact.Culture, context.SupplierName, context.ServiceName, forCustomer, refund),
+                EmailTemplates.ServiceDisputeResolvedToPayer(contact.Culture, context.SupplierName, context.ServiceName, forCustomer, refund, currency: payment.Currency),
                 EmailTemplates.Names.ServiceDisputeResolvedPayer);
         }
 
@@ -137,7 +137,7 @@ public sealed partial class SupplierPaymentService
                 PayableToSupplier(payment),
                 refund,
                 remaining,
-                links.SupplierRequest(payment.ServiceRequestId)),
+                links.SupplierRequest(payment.ServiceRequestId), currency: payment.Currency),
             EmailTemplates.Names.ServiceDisputeResolvedSupplier);
     }
 
@@ -149,7 +149,7 @@ public sealed partial class SupplierPaymentService
 
         emailQueue.Enqueue(
             supplier,
-            EmailTemplates.ServiceDisputeWithdrawnToSupplier(EmailTemplates.DefaultCulture, context.ServiceName, PayableToSupplier(payment)),
+            EmailTemplates.ServiceDisputeWithdrawnToSupplier(EmailTemplates.DefaultCulture, context.ServiceName, PayableToSupplier(payment), currency: payment.Currency),
             EmailTemplates.Names.ServiceDisputeWithdrawnSupplier);
     }
 
@@ -173,7 +173,7 @@ public sealed partial class SupplierPaymentService
         }
 
         var content = EmailTemplates.ServiceDisputeAdminAlert(
-            EmailTemplates.DefaultCulture, dispute.Id, payment.Id, payment.ServiceRequestId, context.SupplierName, payment.AmountCents, detail);
+            EmailTemplates.DefaultCulture, dispute.Id, payment.Id, payment.ServiceRequestId, context.SupplierName, payment.AmountCents, detail, currency: payment.Currency);
         foreach (var admin in admins)
         {
             if (!emailQueue.Enqueue(admin, content, EmailTemplates.Names.ServiceDisputeAdminAlert))

@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -56,7 +57,7 @@ public sealed partial class GuestSupplierCheckout(AppDbContext db, TimeProvider 
             intent = await Intents.CreateAsync(new PaymentIntentCreateOptions
             {
                 Amount = total,
-                Currency = "eur",
+                Currency = StayCurrency.ForStripe(order.Currency),
                 CaptureMethod = "manual",
                 PaymentMethodTypes = ["card"],
                 Metadata = new() { ["kind"] = Kind, ["orderId"] = order.Id.ToString("D") }
@@ -194,7 +195,7 @@ public sealed partial class GuestSupplierCheckout(AppDbContext db, TimeProvider 
         intent.Metadata?.GetValueOrDefault("kind") == Kind && intent.Metadata.GetValueOrDefault("orderId") == order.Id.ToString("D") &&
         (order.StripeDeferred
             ? intent.CaptureMethod == "automatic" && order.StripeCustomerId is not null && intent.CustomerId == order.StripeCustomerId
-            : intent.CaptureMethod == "manual") && intent.Currency == "eur" && intent.Amount == order.SupplierPriceCents + order.CommissionCents;
+            : intent.CaptureMethod == "manual") && intent.Currency == StayCurrency.ForStripe(order.Currency) && intent.Amount == order.SupplierPriceCents + order.CommissionCents;
 
     internal static void Apply(GuestSupplierOrder order, PaymentIntent intent)
     {

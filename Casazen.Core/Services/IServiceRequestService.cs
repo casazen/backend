@@ -112,6 +112,8 @@ public static class ServiceRequestErrorCodes
 
     public const string SupplierOutsideComune = "service_request_supplier_outside_comune";
 
+    public const string SupplierCurrencyMismatch = "service_request_supplier_currency_mismatch";
+
     public const string SupplierNotActive = "service_request_supplier_not_active";
 
     public const string ChargeToGuestNotAllowed = "service_request_charge_to_guest_not_allowed";
@@ -177,6 +179,8 @@ public static class ServiceRequestErrorCodes
     public const string SupplierInactiveMessageKey = "ServiceRequestSupplierInactive";
     public const string SupplierNotActiveMessageKey = "ServiceRequestSupplierNotActive";
     public const string SupplierOutsideComuneMessageKey = "ServiceRequestSupplierOutsideComune";
+
+    public const string SupplierCurrencyMismatchMessageKey = "ServiceRequestSupplierCurrencyMismatch";
     public const string ChargeToGuestNotAllowedMessageKey = "ServiceRequestChargeToGuestNotAllowed";
     public const string CannotTakeMessageKey = "ServiceRequestCannotTake";
     public const string CannotRejectMessageKey = "ServiceRequestCannotReject";
@@ -222,6 +226,7 @@ public static class ServiceRequestErrorCodes
         SupplierInactiveMessageKey,
         SupplierNotActiveMessageKey,
         SupplierOutsideComuneMessageKey,
+        SupplierCurrencyMismatchMessageKey,
         ChargeToGuestNotAllowedMessageKey,
         CannotTakeMessageKey,
         CannotRejectMessageKey,

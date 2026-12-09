@@ -554,7 +554,7 @@ public sealed partial class SupplierPaymentService
             recipient,
             EmailTemplates.ServicePaymentFailed(
                 EmailTemplates.DefaultCulture, context.SupplierName, context.ServiceName, context.PropertyName, payment.AmountCents,
-                validUntil, links.ServicePayment(payment.Id, token)),
+                validUntil, links.ServicePayment(payment.Id, token), currency: payment.Currency),
             EmailTemplates.Names.ServicePaymentFailed);
     }
 }

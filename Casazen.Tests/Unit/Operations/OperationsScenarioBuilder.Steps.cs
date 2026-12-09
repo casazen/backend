@@ -541,6 +541,25 @@ internal sealed partial class OperationsScenarioBuilder
         return await scope.Db.Payments.AsNoTracking().Where(p => p.BookingId == bookingId).OrderBy(p => p.CreatedAt).ToListAsync();
     }
 
+    /// <summary>A cleaning of the staff made before the option was removed (the routine no longer makes one): the activity of the member and its key, as they were.</summary>
+    public async Task AddLegacyStaffCleaningAsync(Guid bookingId)
+    {
+        await using var scope = Scope();
+        var start = InRome(CheckOutDay, 10, 0).UtcDateTime;
+        var activity = await scope.Get<IInternalActivityService>().CreateActivityAsync(
+            PropertyId, StaffUser, InternalActivity.CleaningActivityType, start, CleaningPriceCents / 100m, rechargeToOwner: true, bookingId, null);
+        scope.Db.StayCleanings.Add(new StayCleaning
+        {
+            OrgId = OrgId,
+            BookingId = bookingId,
+            PropertyId = PropertyId,
+            CleanerKind = PropertyCleanerKind.Staff,
+            InternalActivityId = activity.Id,
+            ScheduledStartUtc = start,
+        });
+        await scope.Db.SaveChangesAsync();
+    }
+
     public async Task<List<StayCleaning>> CleaningsOfAsync(Guid bookingId)
     {
         await using var scope = Scope(underTheOrg: false);

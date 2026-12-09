@@ -194,12 +194,12 @@ public sealed class ShowcaseInquiryService(
             if (inquiry.ExpiresAt <= now)
                 throw ShowcaseBookingErrors.ExpiredLink();
 
-            var status = await db.SupplierProfiles
+            var supplierNow = await db.SupplierProfiles
                 .AsNoTracking()
                 .Where(sp => sp.OrgId == orgId)
-                .Select(sp => (SupplierStatus?)sp.Status)
+                .Select(sp => new { sp.Status, sp.Currency })
                 .FirstOrDefaultAsync(cancellationToken);
-            if (status != SupplierStatus.Active)
+            if (supplierNow?.Status != SupplierStatus.Active)
                 throw ShowcaseBookingErrors.InactiveSupplier();
 
             var payload = ShowcaseInquiryPayload.FromJson(inquiry.Payload);
@@ -216,6 +216,7 @@ public sealed class ShowcaseInquiryService(
             {
                 OrgId = orgId,
                 SupplierOrgId = orgId,
+                Currency = StayCurrency.Normalize(supplierNow.Currency),
                 RentalContext = ServiceRequestRentalContext.Showcase,
                 Source = ServiceRequestSource.Showcase,
                 Kind = ServiceRequestKind.Custom,

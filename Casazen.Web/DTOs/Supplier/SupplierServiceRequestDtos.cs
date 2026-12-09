@@ -380,7 +380,8 @@ public static class SupplierServiceRequestMapper
             view.Price.QuotedAmountCents,
             view.Price.FinalAmountCents,
             view.Price.FinalAmountNeedsConfirmation,
-            view.Price.Lines);
+            view.Price.Lines,
+            view.Price.Currency);
         dto.Proposal = view.Proposal is null
             ? null
             : new ServiceRequestProposalDto

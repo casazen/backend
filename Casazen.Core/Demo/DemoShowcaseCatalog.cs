@@ -1943,7 +1943,7 @@ public static class DemoShowcaseCatalog
     public static IReadOnlyList<DemoCleaningSetupTemplate> CleaningSetups { get; } =
     [
         new("villa-lago-fornitore", "villa-lago", PropertyCleanerKind.Supplier, "pulizie-express", null, 6500, new TimeOnly(11, 0), 120, Scenario.CleaningAtCheckout),
-        new("casa-trastevere-staff", "casa-trastevere", PropertyCleanerKind.Staff, null, "sofia-conte", 3500, null, null, Scenario.CleaningAtCheckout),
+        new("casa-trastevere-fornitore", "casa-trastevere", PropertyCleanerKind.Supplier, "pulizie-express", null, 3500, null, null, Scenario.CleaningAtCheckout),
     ];
 
     /// <summary>

@@ -51,6 +51,8 @@ public class PublicSupplierServiceDto
 
     public int? PriceFromCents { get; set; }
 
+    public string Currency { get; set; } = "EUR";
+
     public SupplierServicePriceUnit PriceUnit { get; set; }
 
     /// <summary>

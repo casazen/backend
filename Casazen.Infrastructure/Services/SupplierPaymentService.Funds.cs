@@ -57,7 +57,7 @@ public sealed partial class SupplierPaymentService
         var charge = await Platform.CreateAsync(
             new PlatformChargeRequest(
                 request.AmountCents,
-                ServiceCharges.Currency,
+                StayCurrency.ForStripe(request.Currency),
                 ManualCapture: true,
                 ServiceCharges.HoldTransferGroup(request.HoldId),
                 new Dictionary<string, string>
@@ -160,7 +160,7 @@ public sealed partial class SupplierPaymentService
             AmountCents = input.AmountCents,
             CommissionAddedToPrice = true,
             Guaranteed = true,
-            Currency = ServiceCharges.Currency,
+            Currency = StayCurrency.ForStripe(request.Currency),
             CommissionPercent = percent,
 
             ApplicationFeeCents = fee,

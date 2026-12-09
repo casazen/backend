@@ -17,6 +17,9 @@ internal sealed class SupplierProfileConfiguration : IEntityTypeConfiguration<Su
 
         entity.HasIndex(sp => sp.Status);
 
+        entity.Property(sp => sp.Currency)
+            .HasDefaultValue("EUR");
+
         entity.Property(sp => sp.ComuneIstatCodesJson)
             .HasDefaultValueSql("'[]'::jsonb");
 
@@ -99,6 +102,9 @@ internal sealed class ServiceRequestConfiguration : IEntityTypeConfiguration<Ser
             .WithMany()
             .HasForeignKey(sr => sr.OrgId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        entity.Property(sr => sr.Currency)
+            .HasDefaultValue("EUR");
 
         entity.HasOne(sr => sr.Property)
             .WithMany()

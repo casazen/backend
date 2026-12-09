@@ -1,3 +1,4 @@
+using Casazen.Core.Entities;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
@@ -74,6 +75,7 @@ public class PublicSupplierController(
                 .Select(service =>
                 {
                     var card = PublicSupplierMapper.ToSummaryDto(service);
+                    card.Currency = StayCurrency.Normalize(profile.Currency);
                     if (nextSlots.TryGetValue(service.Slug, out var next))
                         card.NextSlotUtc = next;
                     return card;
@@ -106,7 +108,7 @@ public class PublicSupplierController(
         var services = await showcase.ListServicesAsync(supplier, ct);
         return Ok(new PublicSupplierServiceListResponse
         {
-            Items = services.Select(PublicSupplierMapper.ToDetailDto).ToList(),
+            Items = services.Select(service => WithCurrency(PublicSupplierMapper.ToDetailDto(service), supplier)).ToList(),
             Total = services.Count,
         });
     }
@@ -124,7 +126,7 @@ public class PublicSupplierController(
             return SupplierNotFound();
 
         var service = await showcase.FindServiceAsync(supplier, serviceSlug, ct);
-        return service is null ? ServiceNotFound() : Ok(PublicSupplierMapper.ToDetailDto(service));
+        return service is null ? ServiceNotFound() : Ok(WithCurrency(PublicSupplierMapper.ToDetailDto(service), supplier));
     }
 
     /// <summary>
@@ -237,4 +239,10 @@ public class PublicSupplierController(
 
     private ObjectResult ServiceNotFound() =>
         this.ApiProblem(StatusCodes.Status404NotFound, SupplierServiceCatalogErrors.NotFound, "SupplierServiceNotFound");
+
+    private static PublicSupplierServiceDetailDto WithCurrency(PublicSupplierServiceDetailDto dto, SupplierProfile supplier)
+    {
+        dto.Currency = StayCurrency.Normalize(supplier.Currency);
+        return dto;
+    }
 }

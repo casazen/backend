@@ -94,7 +94,7 @@ public sealed partial class SupplierPaymentService
 
         var context = await ReadContextAsync(payment, cancellationToken);
         var content = EmailTemplates.ServiceFundsAccountNotReady(
-            EmailTemplates.DefaultCulture, context.ServiceName, payment.NetCents, links.SupplierSettings());
+            EmailTemplates.DefaultCulture, context.ServiceName, payment.NetCents, links.SupplierSettings(), currency: payment.Currency);
         if (!emailQueue.Enqueue(recipient, content, EmailTemplates.Names.ServiceFundsAccountNotReady))
             logger.LogWarning("The account notice of held payment {PaymentId} was not queued", payment.Id);
     }
@@ -115,7 +115,7 @@ public sealed partial class SupplierPaymentService
 
         var context = await ReadContextAsync(payment, cancellationToken);
         var content = EmailTemplates.ServiceFundsAlert(
-            EmailTemplates.DefaultCulture, payment.Id, payment.ServiceRequestId, context.SupplierName, payment.AmountCents, detail);
+            EmailTemplates.DefaultCulture, payment.Id, payment.ServiceRequestId, context.SupplierName, payment.AmountCents, detail, currency: payment.Currency);
         foreach (var admin in admins)
         {
             if (!emailQueue.Enqueue(admin, content, EmailTemplates.Names.ServiceFundsAlert))
@@ -184,12 +184,12 @@ public sealed partial class SupplierPaymentService
                 payment.ApplicationFeeCents,
                 payment.NetCents,
                 payment.PaidAt ?? Now(),
-                links.SupplierInbox());
+                links.SupplierInbox(), currency: payment.Currency);
             if (!emailQueue.Enqueue(recipient, content, EmailTemplates.Names.ServicePaymentReceived))
                 logger.LogWarning("The receipt of service payment {PaymentId} was not queued", payment.Id);
         }
 
-        var push = EmailTemplates.ServicePaymentReceivedPush(EmailTemplates.DefaultCulture, context.ServiceName, payment.NetCents);
+        var push = EmailTemplates.ServicePaymentReceivedPush(EmailTemplates.DefaultCulture, context.ServiceName, payment.NetCents, currency: payment.Currency);
         pushNotifications.Enqueue(
             PushDeliveryKeys.ServicePaymentReceived(payment.Id),
             PushAudience.SupplierOrg(payment.SupplierOrgId),
@@ -214,7 +214,7 @@ public sealed partial class SupplierPaymentService
 
         var context = await ReadContextAsync(payment, cancellationToken);
         var content = EmailTemplates.ServicePaymentAdminAlert(
-            EmailTemplates.DefaultCulture, dispute, payment.Id, payment.ServiceRequestId, context.SupplierName, payment.AmountCents, detail);
+            EmailTemplates.DefaultCulture, dispute, payment.Id, payment.ServiceRequestId, context.SupplierName, payment.AmountCents, detail, currency: payment.Currency);
         foreach (var admin in admins)
         {
             if (!emailQueue.Enqueue(admin, content, EmailTemplates.Names.ServicePaymentAdminAlert))
@@ -236,7 +236,7 @@ public sealed partial class SupplierPaymentService
             emailQueue.Enqueue(
                 contact.Email,
                 EmailTemplates.ServicePaymentRefundedToPayer(
-                    contact.Culture, context.SupplierName, context.ServiceName, context.PropertyName, refund.AmountCents),
+                    contact.Culture, context.SupplierName, context.ServiceName, context.PropertyName, refund.AmountCents, currency: payment.Currency),
                 EmailTemplates.Names.ServicePaymentRefundedPayer);
         }
 
@@ -256,7 +256,7 @@ public sealed partial class SupplierPaymentService
                     context.PropertyName,
                     refund.AmountCents,
                     refund.ApplicationFeeRefundedCents ?? 0,
-                    links.SupplierInbox()),
+                    links.SupplierInbox(), currency: payment.Currency),
                 EmailTemplates.Names.ServicePaymentRefundedSupplier);
         }
     }

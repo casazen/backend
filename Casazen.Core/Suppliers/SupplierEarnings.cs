@@ -126,6 +126,7 @@ public sealed record SupplierEarningsQuery(
 /// <param name="PaidVia"><c>Stripe</c> or <c>Offline</c> (outside CasaZen, recorded by the supplier or marked paid by the host); null until it is paid.</param>
 /// <param name="RefundedCents">Cents given back to the payer so far. They do not change the net: the row keeps the figures of the payment.</param>
 /// <param name="LateSince">When the payment was flagged late; only for a <c>late</c> row.</param>
+/// <param name="Currency">The currency of the job (EUR or CHF): the supplier's at the time, so a row stays in it if the supplier changes currency later.</param>
 public sealed record SupplierEarningRow(
     Guid RequestId,
     string? ServiceName,
@@ -143,7 +144,8 @@ public sealed record SupplierEarningRow(
     DateTime? PaidAt,
     ServicePaymentChannel? PaidVia,
     int RefundedCents,
-    DateTime? LateSince);
+    DateTime? LateSince,
+    string Currency = "EUR");
 
 public sealed record SupplierToCollect(long Cents, int Jobs);
 

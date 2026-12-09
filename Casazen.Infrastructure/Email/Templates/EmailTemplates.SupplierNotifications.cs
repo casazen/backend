@@ -53,6 +53,6 @@ public static partial class EmailTemplates
     public static PushText ServiceRequestDayBeforePush(CultureInfo culture, string serviceName, string comune, DateTime startUtc) =>
         Push(culture, "Push_ServiceRequestDayBefore", serviceName, comune, RomeCalendar.ToRome(startUtc).ToString("HH:mm", culture));
 
-    public static PushText ServicePaymentReceivedPush(CultureInfo culture, string serviceName, int netCents) =>
-        Push(culture, "Push_ServicePaymentReceived", serviceName, FormatEuro(netCents, culture));
+    public static PushText ServicePaymentReceivedPush(CultureInfo culture, string serviceName, int netCents, string? currency = null) =>
+        Push(culture, "Push_ServicePaymentReceived", serviceName, FormatMoney(netCents, currency, culture));
 }

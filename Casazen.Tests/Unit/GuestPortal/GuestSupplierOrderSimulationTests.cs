@@ -3,6 +3,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.GuestPortal;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.GuestPortal;
+using Casazen.Tests.Unit.Services;
 using Casazen.Web.Controllers;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Http;
@@ -96,6 +97,9 @@ public class GuestSupplierOrderSimulationTests
         await world.Db.SaveChangesAsync();
         var orders = new GuestSupplierOrders(world.Db, TimeProvider.System);
         var otherOrg = Guid.NewGuid();
+        var otherProperty = HostScopeScenario.NewProperty(otherOrg, "auth0|altro-titolare", "Casa Altrui");
+        world.Db.Properties.Add(otherProperty);
+        await world.Db.SaveChangesAsync();
         Assert.Empty(await orders.ManagementListings(otherOrg, stay.PropertyId, true).ToListAsync());
         Assert.Empty(await orders.ManagementListings(stay.OrgId, Guid.NewGuid(), false).ToListAsync());
         Assert.True((await orders.ManagementListings(stay.OrgId, stay.PropertyId, false).SingleAsync()).HostOrigin);
@@ -103,8 +107,8 @@ public class GuestSupplierOrderSimulationTests
         partner.GuestPortalMarketplaceFirstPublishedAt = trusted.CreatedAt.AddHours(1);
         await world.Db.SaveChangesAsync();
         Assert.True((await orders.ManagementListings(stay.OrgId, stay.PropertyId, false).SingleAsync()).HostOrigin);
-        Assert.False((await orders.ManagementListings(otherOrg, stay.PropertyId, true).SingleAsync()).HostOrigin);
-        Assert.Empty(await orders.ManagementListings(otherOrg, stay.PropertyId, false).ToListAsync());
+        Assert.False((await orders.ManagementListings(otherOrg, otherProperty.Id, true).SingleAsync()).HostOrigin);
+        Assert.Empty(await orders.ManagementListings(otherOrg, otherProperty.Id, false).ToListAsync());
     }
 
     [Fact]

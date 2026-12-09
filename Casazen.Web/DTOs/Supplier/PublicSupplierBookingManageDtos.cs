@@ -457,6 +457,7 @@ public static class PublicSupplierBookingViewMapper
             },
             Price = new PublicSupplierBookingPriceDto
             {
+                Currency = view.Price.Currency,
                 EstimatedAmountCents = view.Price.EstimatedAmountCents,
                 QuotedAmountCents = view.Price.QuotedAmountCents,
                 FinalAmountCents = view.Price.FinalAmountCents,

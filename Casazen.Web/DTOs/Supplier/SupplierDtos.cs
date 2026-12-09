@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Casazen.Core.Entities;
+using Casazen.Core.Services;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Suppliers;
 
@@ -72,6 +73,10 @@ public class UpdateSupplierProfileRequest
     public string? Bio { get; set; }
 
     public IEnumerable<string>? PhotoUrls { get; set; }
+
+    /// <summary>EUR or CHF: the currency of the supplier's prices and payments; omitted keeps it. 422 <c>supplier_currency_locked</c> while jobs or orders are not over.</summary>
+    [MaxLength(3)]
+    public string? Currency { get; set; }
 }
 
 public class CompleteActivationRequest
@@ -194,6 +199,7 @@ public class SupplierProfileDto
     public string? VatNumber { get; set; }
     public string Phone { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
+    public string Currency { get; set; } = "EUR";
     public IEnumerable<string> Categories { get; set; } = [];
 
     public IEnumerable<string> Comuni { get; set; } = [];
@@ -323,6 +329,9 @@ public class SupplierPickerDto
     /// </summary>
     public bool Recommended { get; set; }
 
+    /// <summary>EUR or CHF: the currency the supplier works in (a supplier is offered only for the properties in it).</summary>
+    public string Currency { get; set; } = "EUR";
+
     /// <summary>
     /// The supplier as a host sees it when choosing one (short-rent and long-rent search alike). <c>comuni</c> lists the names
     /// of the comuni the supplier chose from the official list (<paramref name="listed"/>, by ISTAT code) and then what it
@@ -334,6 +343,7 @@ public class SupplierPickerDto
         LegalName = sp.LegalName,
         Phone = sp.Phone,
         Email = sp.Email,
+        Currency = StayCurrency.Normalize(sp.Currency),
         Categories = JsonSerializer.Deserialize<IEnumerable<string>>(sp.CategoriesJson, JsonOpts) ?? [],
         Comuni = SupplierComuniView.Names(sp, listed),
         Coverage = SupplierComuniView.CoverageOrNull(sp, listed),
@@ -567,6 +577,10 @@ public class SupplierShowcaseDto
     public string? Slug { get; set; }
 
     public string LegalName { get; set; } = string.Empty;
+
+    /// <summary>EUR or CHF: the currency of every price of the page.</summary>
+    public string Currency { get; set; } = "EUR";
+
     public IReadOnlyList<string> Categories { get; set; } = [];
 
     public IReadOnlyList<string> Comuni { get; set; } = [];

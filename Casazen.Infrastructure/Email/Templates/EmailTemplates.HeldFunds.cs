@@ -22,12 +22,12 @@ public static partial class EmailTemplates
         Guid requestId,
         string supplierName,
         int amountCents,
-        string? detail)
+        string? detail, string? currency = null)
     {
         var lines = new List<(string Key, object?[] Args)>
         {
             ("ServicePaymentAlert_Supplier", [supplierName]),
-            ("ServicePaymentAlert_Amount", [FormatEuro(amountCents, culture)]),
+            ("ServicePaymentAlert_Amount", [FormatMoney(amountCents, currency, culture)]),
             ("ServicePaymentAlert_Payment", [paymentId.ToString("D")]),
             ("ServicePaymentAlert_Request", [requestId.ToString("D")]),
         };
@@ -41,9 +41,9 @@ public static partial class EmailTemplates
             .Build("ServiceFundsAlert_Subject", supplierName);
     }
 
-    public static EmailContent ServiceFundsAccountNotReady(CultureInfo culture, string serviceName, int netCents, string settingsUrl)
+    public static EmailContent ServiceFundsAccountNotReady(CultureInfo culture, string serviceName, int netCents, string settingsUrl, string? currency = null)
     {
-        var amount = FormatEuro(netCents, culture);
+        var amount = FormatMoney(netCents, currency, culture);
         return new EmailHtmlBuilder(culture)
             .Paragraph("ServiceFundsAccountNotReady_Body", serviceName, amount)
             .Button("ServiceFundsAccountNotReady_Cta", settingsUrl)

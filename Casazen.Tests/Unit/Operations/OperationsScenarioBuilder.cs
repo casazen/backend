@@ -489,13 +489,6 @@ internal sealed partial class OperationsScenarioBuilder : IAsyncDisposable
         db.Routines.Add(NewRoutine("Pulizia al check-out", RoutineEventType.AfterCheckout, """{"hours":0}""", """[{"type":"CreateCleaningRequest","config":{}}]"""));
         db.Routines.Add(NewRoutine("Richiesta di recensione", RoutineEventType.AfterCheckout, """{"days":1,"hours":0}""", """[{"type":"RequestReview","config":{}}]"""));
         await db.SaveChangesAsync();
-
-        await using var host = Scope();
-        await host.Get<IPropertyCleaningSetupService>().SaveAsync(
-            OrgId,
-            PropertyId,
-            new CleaningSetupInput(PropertyCleanerKind.Staff, null, StaffUser, CleaningPriceCents, "EUR", null, null),
-            HostUser);
     }
 
     private Routine NewRoutine(string name, RoutineEventType eventType, string eventConfig, string actionsJson) => new()

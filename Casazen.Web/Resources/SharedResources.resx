@@ -2146,6 +2146,9 @@
   <data name="ServiceRequestSupplierOutsideComune" xml:space="preserve">
     <value>Il fornitore non opera nel comune dell'immobile.</value>
   </data>
+  <data name="ServiceRequestSupplierCurrencyMismatch" xml:space="preserve">
+    <value>Il fornitore lavora in {0} e l'immobile in {1}: non si converte nulla, quindi questo fornitore non può ricevere richieste per l'immobile.</value>
+  </data>
   <data name="ServiceRequestChargeToGuestNotAllowed" xml:space="preserve">
     <value>L'addebito all'ospite non è disponibile per le richieste ai fornitori.</value>
   </data>
@@ -3524,10 +3527,10 @@
     <value>Si può spostare solo una richiesta nuova che aspetta ancora la risposta del fornitore, senza altri orari o preventivi in sospeso.</value>
   </data>
   <data name="CleaningSetupCleanerRequired" xml:space="preserve">
-    <value>Scegli chi fa la pulizia: un fornitore o una persona dello staff.</value>
+    <value>Scegli il fornitore che fa la pulizia.</value>
   </data>
   <data name="CleaningSetupCleanerMismatch" xml:space="preserve">
-    <value>Il fornitore o la persona dello staff non corrispondono al tipo di addetto scelto: indica solo quello che serve.</value>
+    <value>Indica solo il fornitore che pulisce.</value>
   </data>
   <data name="CleaningSetupPriceInvalid" xml:space="preserve">
     <value>Il prezzo concordato deve essere di almeno 1 centesimo e non superare il massimo ammesso; per un fornitore è obbligatorio.</value>
@@ -3553,8 +3556,8 @@
   <data name="CleaningSetupSupplierOutsideComune" xml:space="preserve">
     <value>Il fornitore scelto non opera nel comune dell'immobile.</value>
   </data>
-  <data name="CleaningSetupStaffInvalid" xml:space="preserve">
-    <value>La persona scelta non è un membro attivo della tua organizzazione con accesso a questo immobile.</value>
+  <data name="CleaningSetupStaffNotSupported" xml:space="preserve">
+    <value>Le pulizie le fa sempre un fornitore: anche un collaboratore dell'agenzia si registra come fornitore (di fiducia o privato). Scegli un fornitore.</value>
   </data>
   <data name="CleaningSetupBulkEmpty" xml:space="preserve">
     <value>Scegli almeno un immobile: un elenco vuoto non vale «tutti».</value>
@@ -3565,14 +3568,20 @@
   <data name="CleaningAutomationSetupInvalid" xml:space="preserve">
     <value>L'impostazione della pulizia di questo immobile non è completa: il fornitore o la persona dello staff e il prezzo non corrispondono al tipo scelto.</value>
   </data>
-  <data name="CleaningAutomationStaffUnavailable" xml:space="preserve">
-    <value>La persona dello staff scelta per la pulizia non è più attiva o non ha più accesso all'immobile.</value>
+  <data name="CleaningAutomationStaffNotSupported" xml:space="preserve">
+    <value>Le pulizie le fa sempre un fornitore: questa impostazione usa una persona dello staff e non viene più eseguita. Scegli un fornitore (anche un collaboratore, registrato come fornitore).</value>
   </data>
-  <data name="CleaningSetupSupplierCurrencyUnsupported" xml:space="preserve">
-    <value>I fornitori del marketplace lavorano in euro e non si converte nulla: un immobile in {0} può avere la pulizia solo a una persona dello staff.</value>
+  <data name="CleaningSetupSupplierCurrencyMismatch" xml:space="preserve">
+    <value>Questo fornitore lavora in {0} e l'immobile in {1}: non si converte nulla. Scegli un fornitore che lavora in {1}.</value>
   </data>
-  <data name="CleaningAutomationSupplierCurrencyUnsupported" xml:space="preserve">
-    <value>L'immobile è in {0} e i fornitori del marketplace lavorano in euro: la pulizia non può essere richiesta al fornitore.</value>
+  <data name="SupplierCurrencyInvalid" xml:space="preserve">
+    <value>Per ora si può lavorare solo in euro (EUR) o in franchi svizzeri (CHF).</value>
+  </data>
+  <data name="SupplierCurrencyLocked" xml:space="preserve">
+    <value>Non puoi cambiare valuta finché hai richieste o ordini non conclusi: nulla viene convertito, quindi la valuta cambia solo tra un lavoro e l'altro.</value>
+  </data>
+  <data name="CleaningAutomationSupplierCurrencyMismatch" xml:space="preserve">
+    <value>Il fornitore scelto lavora in {0} e l'immobile in {1}: non si converte nulla, quindi la pulizia non può essere richiesta a lui. Scegli un fornitore che lavora in {1}.</value>
   </data>
   <data name="InternalActivityCancelled" xml:space="preserve">
     <value>L'attività è stata annullata: il suo stato non può più cambiare.</value>

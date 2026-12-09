@@ -30,10 +30,10 @@ public static partial class EmailTemplates
 
         builder
             .Paragraph("SupplierAlternatives_Intro")
-            .LinkList(alternatives.Select(alternative => (alternative.Supplier.Name, alternative.Url, (string?)AlternativeDetail(culture, alternative.Supplier))));
+            .LinkList(alternatives.Select(alternative => (alternative.Supplier.Name, alternative.Url, (string?)AlternativeDetail(culture, alternative.Supplier, alternative.Supplier.Currency))));
     }
 
-    internal static string AlternativeDetail(CultureInfo culture, ShowcaseAlternative supplier)
+    internal static string AlternativeDetail(CultureInfo culture, ShowcaseAlternative supplier, string? currency = null)
     {
         ArgumentNullException.ThrowIfNull(supplier);
 
@@ -55,7 +55,7 @@ public static partial class EmailTemplates
                     culture,
                     EmailTexts.Get("SupplierAlternative_From", culture),
                     service.Name,
-                    FormatEuro(cents, culture),
+                    FormatMoney(cents, currency, culture),
                     EmailTexts.Get($"SupplierAlternative_Unit_{service.PriceUnit}", culture))
                 : string.Format(culture, EmailTexts.Get("SupplierAlternative_OnQuote", culture), service.Name));
         }
