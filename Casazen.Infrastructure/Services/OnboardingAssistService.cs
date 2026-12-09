@@ -39,7 +39,8 @@ public sealed class OnboardingAssistService(
     TimeProvider timeProvider,
     ILogger<OnboardingAssistService> logger,
     IAssistPanelVerification? panelVerification = null,
-    IInAppNotificationPublisher? notificationPublisher = null) : IOnboardingAssistService
+    IInAppNotificationPublisher? notificationPublisher = null,
+    IPropertySwissPlaceResolver? swissPlaces = null) : IOnboardingAssistService
 {
     private const string Tenant = AppDbContext.TenantQueryFilter;
 
@@ -567,9 +568,12 @@ public sealed class OnboardingAssistService(
             .OrderBy(p => p.Name)
             .ThenBy(p => p.Id)
             .Take(OnboardingAssistLimits.MaxChecklistProperties)
-            .Select(p => new { p.Id, p.Name, p.City, p.Country })
+            .Select(p => new { p.Id, p.Name, p.City, p.Country, p.SwissMunicipalityCode, p.PostalCode })
             .ToListAsync(ct);
         var ids = properties.Select(p => p.Id).ToList();
+        var places = await (swissPlaces ?? new PropertySwissPlaceResolver(db)).ResolveManyAsync(
+            [.. properties.Select(p => new SwissPlaceLookup(p.Id, p.Country, p.SwissMunicipalityCode, p.PostalCode, p.City))],
+            ct);
 
         var vault = await db.SupportVaultSecrets
             .IgnoreQueryFilters([Tenant])
@@ -649,7 +653,8 @@ public sealed class OnboardingAssistService(
                     IstatRequirementOf(request, property.Country)) : null,
                 senderLine,
                 StepsOf(request, applicableKinds, steps.Where(s => s.PropertyId == property.Id), placeholders: request.PropertyId is not null),
-                property.Country));
+                property.Country,
+                places.TryGetValue(property.Id, out var place) && !place.Ambiguous ? place.CantonCode : null));
         }
 
         return blocks;
