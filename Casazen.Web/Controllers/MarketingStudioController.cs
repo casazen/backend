@@ -123,7 +123,7 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
         var asset = await studio.Assets(scope).AsNoTracking().SingleOrDefaultAsync(a => a.Id == id, ct);
         if (asset == null) return NotFound();
         var key = asset.Id.ToString("D");
-        var revenue = await db.Bookings.Where(b => !asset.ExternalDestination && b.OrgId == scope.OrgId && b.PropertyId == asset.PropertyId &&
+        var revenue = await db.Bookings.Where(b => !asset.ExternalDestination && b.OrgId == scope.OrgId && (asset.PropertyId == null || b.PropertyId == asset.PropertyId) &&
             b.AttributionCampaign == key && (b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.CheckedIn || b.Status == BookingStatus.CheckedOut))
             .GroupBy(b => b.Property.Currency).Select(g => new { currency = g.Key, revenue = g.Sum(b => b.TotalPrice), count = g.Count() }).ToListAsync(ct);
         return Ok(new { asset.Clicks, bookings = revenue.Sum(g => g.count), revenueByCurrency = revenue, asset.ExternalDestination });
@@ -131,7 +131,7 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
 
     [HttpGet("media")]
     [FeatureGate(FeatureFlags.MarketingContentStudio)]
-    public Task<IActionResult> Media([FromQuery] Guid propertyId, CancellationToken ct) =>
+    public Task<IActionResult> Media([FromQuery] Guid? propertyId, CancellationToken ct) =>
         WithinScope(async scope => Ok(await studio.MediaAsync(scope, propertyId, ct)));
 
     [HttpPut("assets/{id:guid}/content")]

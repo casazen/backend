@@ -13,6 +13,7 @@ namespace Casazen.Core.Services;
 /// <item><c>properties/{propertyId}/documents/{file}</c> — private bucket</item>
 /// <item><c>guest-documents/{orgId}/{guestId}/{file}</c> — private bucket</item>
 /// <item><c>orgs/{orgId}/branding/{logo|hero}/{file}</c> — public bucket (BK-12)</item>
+/// <item><c>orgs/{orgId}/marketing/media/{file}</c> — public bucket (the images of the marketing media library)</item>
 /// <item><c>service-requests/{requestId}/photos/{file}</c> — private bucket (photos of a supplier's work, SP-04)</item>
 /// <item><c>orgs/{orgId}/leases/{leaseId}/maintenance/{requestId}/{file}</c> — private bucket (photos of a tenant maintenance request)</item>
 /// <item><c>tourist-tax/{orgId}/{remittanceId}/{file}</c> — private bucket (the receipt of a tourist tax payment, NF-100)</item>
@@ -71,6 +72,9 @@ public static partial class StorageKeys
 
     public static string OrgBrandingImage(Guid orgId, BrandingImageKind kind, string fileName) =>
         $"orgs/{orgId}/branding/{kind.ToString().ToLowerInvariant()}/{fileName}";
+
+    public static string MarketingMedia(Guid orgId, string fileName) =>
+        $"orgs/{orgId}/marketing/media/{fileName}";
 
     public static string LeaseRegistrationReceipt(Guid orgId, Guid leaseId, string fileName) =>
         $"leases/{orgId}/{leaseId}/registration/{fileName}";
