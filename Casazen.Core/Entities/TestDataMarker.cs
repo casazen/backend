@@ -228,4 +228,8 @@ public static class TestDataEntities
     public const string MarketingAssetRevision = "MarketingAssetRevision";
 
     public const string MarketingSocialPost = "MarketingSocialPost";
+
+    public const string MarketingTemplate = "MarketingTemplate";
+
+    public const string MarketingMediaItem = "MarketingMediaItem";
 }

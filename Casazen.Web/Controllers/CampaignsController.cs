@@ -11,8 +11,12 @@ using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
+using Casazen.Web.Resources;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
+using System.Globalization;
 using System.Text.Json;
 
 namespace Casazen.Web.Controllers;
@@ -38,7 +42,8 @@ public class CampaignsController(
     }
 
     [HttpGet("fields")]
-    public IActionResult Fields() => Ok(MarketingSegmentRules.Fields.Select(f => new { f.FieldId, fieldType = f.Type.ToString(), f.DisplayNameKey, f.Operators }));
+    public IActionResult Fields() =>
+        Ok(MarketingSegmentRules.FieldsFor(InsightsOn).Select(f => new { f.FieldId, fieldType = f.Type.ToString(), f.DisplayNameKey, f.Operators }));
 
     #region Segments
 
@@ -73,7 +78,30 @@ public class CampaignsController(
     {
         var (scope, refusal) = await ScopeAsync();
         if (scope is null) return refusal!;
-        return Ok(await DescribeAsync(scope, await GuestSegmentScope.VisibleAsync(db, scope, HttpContext.RequestAborted)));
+        var ct = HttpContext.RequestAborted;
+        // The system groups are written when they are read, so a new house or a change of the catalog shows at once. Kept rows whose key left
+        // the catalog (a house no longer let) are hidden: a campaign still uses them, and deleting a group deletes its campaigns.
+        var systemKeys = InsightsOn
+            ? await HttpContext.RequestServices.GetRequiredService<MarketingSystemSegmentService>().EnsureAsync(scope.OrgId, ct)
+            : null;
+        var visible = (await GuestSegmentScope.VisibleAsync(db, scope, ct))
+            .Where(s => s.SystemKey is null || systemKeys?.Contains(s.SystemKey) == true)
+            .ToList();
+        return Ok(await DescribeAsync(scope, visible));
+    }
+
+    [HttpGet("segments/{id:guid}")]
+    [FeatureGate(FeatureFlags.MarketingAudienceInsights)]
+    [ProducesResponseType(typeof(GuestSegmentDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<GuestSegmentDto>> GetSegment(Guid id)
+    {
+        var (scope, refusal) = await ScopeAsync();
+        if (scope is null) return refusal!;
+        var segment = await GuestSegmentScope.FindAsync(db, scope, id, HttpContext.RequestAborted);
+        if (segment is null)
+            return this.ApiProblem(StatusCodes.Status404NotFound, "segment_not_found", "segment_not_found");
+        return Ok((await DescribeAsync(scope, [segment]))[0]);
     }
 
     // A campaign not sent yet resolves its recipients at send time, so it follows the new rules; the host is told so
@@ -90,6 +118,8 @@ public class CampaignsController(
         var segment = await GuestSegmentScope.FindAsync(db, scope, id, HttpContext.RequestAborted);
         if (segment is null)
             return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, "segment_not_found", "segment_not_found");
+        if (segment.SystemKey is not null)
+            return this.ApiProblem(StatusCodes.Status409Conflict, "segment_system_readonly", "segment_system_readonly");
         if (!(await DescribeAsync(scope, [segment]))[0].CanEdit)
             return this.ApiProblem(StatusCodes.Status409Conflict, "segment_shared", "segment_shared");
         if (await RejectInvalidSegmentAsync(scope, request.Name, request.Condition) is { } invalid)
@@ -114,6 +144,8 @@ public class CampaignsController(
         var segment = await GuestSegmentScope.FindAsync(db, scope, id, HttpContext.RequestAborted);
         if (segment is null)
             return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, "segment_not_found", "segment_not_found");
+        if (segment.SystemKey is not null)
+            return this.ApiProblem(StatusCodes.Status409Conflict, "segment_system_readonly", "segment_system_readonly");
         var usage = (await DescribeAsync(scope, [segment]))[0];
         if (!usage.CanEdit)
             return this.ApiProblem(StatusCodes.Status409Conflict, "segment_shared", "segment_shared");
@@ -146,6 +178,19 @@ public class CampaignsController(
         var newsletterSegment = NewsletterSegmentOf(newsletterJson);
         var reachable = scope.IsOrgWide ? null : await GuestSegmentScope.ReachablePropertiesAsync(db, scope, ct);
         bool Reaches(Guid? propertyId) => reachable is null || propertyId is { } id && reachable.Contains(id);
+        var homeIds = segments.Select(s => MarketingSystemSegments.Find(s.SystemKey)?.PropertyId).OfType<Guid>().ToList();
+        var homes = homeIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.Properties.Where(p => p.OrgId == scope.OrgId && homeIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        var names = HttpContext.RequestServices.GetRequiredService<IMarketingSegmentNames>();
+        var language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+        // A system group is stored in the language of the org (campaigns, AI prompts and notifications read it); each caller reads it in theirs.
+        string NameOf(GuestSegment segment) => MarketingSystemSegments.Find(segment.SystemKey) switch
+        {
+            null => segment.Name,
+            { PropertyId: { } home } when !homes.ContainsKey(home) => segment.Name,
+            var system => names.Name(system.Key, system.PropertyId is { } home ? homes[home] : null, language),
+        };
         return segments.Select(s =>
         {
             var used = campaigns.Where(c => c.SegmentId == s.Id).ToList();
@@ -153,14 +198,18 @@ public class CampaignsController(
             return new GuestSegmentDto
             {
                 Id = s.Id,
-                Name = s.Name,
+                Name = NameOf(s),
+                SystemKey = s.SystemKey,
+                IsSystem = s.SystemKey is not null,
+                Theme = MarketingSystemSegments.Find(s.SystemKey)?.Theme,
                 Condition = GuestSegmentScope.ConditionOf(s),
                 CreatedAt = s.CreatedAt,
                 CampaignCount = used.Count(c => Reaches(c.PropertyId)),
                 ActiveCampaignCount = used.Count(c => !c.Sent && Reaches(c.PropertyId)),
                 ContentCount = posts.Count(a => a.CampaignId == null && Reaches(a.PropertyId)),
                 UsedByNewsletter = newsletterSegment == s.Id,
-                CanEdit = reachable is null || (newsletterSegment != s.Id && used.All(c => c.Sent || Reaches(c.PropertyId)) && posts.All(a => Reaches(a.PropertyId))),
+                CanEdit = s.SystemKey is null &&
+                    (reachable is null || (newsletterSegment != s.Id && used.All(c => c.Sent || Reaches(c.PropertyId)) && posts.All(a => Reaches(a.PropertyId)))),
             };
         }).ToList();
     }
@@ -202,6 +251,15 @@ public class CampaignsController(
         var (scope, refusal) = await ScopeAsync();
         if (scope is null) return refusal!;
 
+        if (InsightsOn)
+        {
+            var segment = await GuestSegmentScope.FindAsync(db, scope, id, HttpContext.RequestAborted)
+                ?? throw new DomainRuleException("segment_not_found", "segment_not_found");
+            var condition = GuestSegmentScope.ConditionOf(segment)
+                ?? throw new DomainRuleException("invalid_condition_json", "marketing_invalid_condition");
+            return Ok(await BreakdownAsync(condition, scope, propertyId));
+        }
+
         var reach = await campaignService.PreviewReachAsync(id, scope, propertyId, HttpContext.RequestAborted);
 
         return Ok(new SegmentPreviewDto { Count = reach.Reachable, Eligible = reach.Eligible, Matching = reach.Matching });
@@ -220,13 +278,53 @@ public class CampaignsController(
         if (!await GuestSegmentScope.ReachesAsync(db, scope, request.Condition, HttpContext.RequestAborted))
             return this.ApiProblem(StatusCodes.Status400BadRequest, "invalid_segment_rules", "marketing_invalid_condition");
 
+        if (InsightsOn)
+            return Ok(await BreakdownAsync(request.Condition, scope, request.PropertyId));
+
         var reach = await campaignService.PreviewConditionReachAsync(request.Condition, scope, request.PropertyId, HttpContext.RequestAborted);
 
         return Ok(new SegmentPreviewDto { Count = reach.Reachable, Eligible = reach.Eligible, Matching = reach.Matching });
     }
 
+    // The counts come from the breakdown itself, so the reasons always add up to the numbers shown next to them.
+    private async Task<SegmentPreviewDto> BreakdownAsync(Condition condition, HostScope scope, Guid? propertyId)
+    {
+        var breakdown = await HttpContext.RequestServices.GetRequiredService<IMarketingAudienceBreakdown>()
+            .BreakdownAsync(condition, scope, propertyId, HttpContext.RequestAborted);
+        return new SegmentPreviewDto
+        {
+            Count = breakdown.Reachable,
+            Eligible = breakdown.Eligible,
+            Matching = Math.Max(breakdown.Matching, breakdown.Eligible),
+            Reasons = breakdown.Reasons,
+            ConsentCollectionActive = breakdown.ConsentCollectionActive,
+        };
+    }
+
+    // The confirmation e-mail of the members who wait for it, asked at once: behind the flag of the bulk confirmations too (the legal review of
+    // a request sent by the host to many addresses), and only for a caller who may write to the guests.
+    [HttpPost("segments/{id:guid}/request-confirmations")]
+    [FeatureGate(FeatureFlags.MarketingAudienceInsights)]
+    [FeatureGate(FeatureFlags.MarketingImportConfirmation)]
+    [Authorize(Policy = CasazenPolicies.GuestWrite)]
+    [ProducesResponseType(typeof(GroupConfirmationsResponse), StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RequestConfirmations(Guid id)
+    {
+        var (scope, refusal) = await ScopeAsync();
+        if (scope is null) return refusal!;
+        var result = await HttpContext.RequestServices.GetRequiredService<MarketingGroupConfirmationService>()
+            .RequestAsync(scope, id, HttpContext.RequestAborted);
+        return Accepted(new GroupConfirmationsResponse(result.Queued, result.Remaining));
+    }
+
+    private bool InsightsOn =>
+        HttpContext.RequestServices.GetRequiredService<IFeatureFlags>().IsEnabled(FeatureFlags.MarketingAudienceInsights);
+
+    // The fields read from the stays and the contacts are refused while their flag is off, also in a group saved before it was turned off.
     private ObjectResult? RejectInvalidCondition(Condition condition) =>
         MarketingSegmentRules.IsValid(condition, HttpContext.RequestServices.GetRequiredService<IConditionEvaluator>())
+        && (InsightsOn || !MarketingSegmentRules.UsesInsightFields(condition))
             ? null
             : this.ApiProblem(StatusCodes.Status400BadRequest, "invalid_segment_rules", "marketing_invalid_condition");
 
@@ -246,8 +344,16 @@ public class CampaignsController(
         var scope = await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, HttpContext.RequestAborted);
         if (scope == null || (!scope.IsOrgWide && request.PropertyId == null)) return Forbid();
         var studio = HttpContext.RequestServices.GetRequiredService<MarketingStudio>();
+        var asText = string.Equals(request.BodyFormat, "text", StringComparison.OrdinalIgnoreCase);
+        if (studio.CampaignViewerEnabled && (request.PropertyId is not null || studio.AllHomesEnabled))
+        {
+            var created = await studio.CreateStudioDraftAsync(scope, request.PropertyId, request.SegmentId, request.Subject,
+                asText ? request.Body : null, asText ? null : request.Body, request.IsAiGenerated, User.GetUserId(), HttpContext.RequestAborted);
+            return Ok(MapToCampaignDto(created));
+        }
+
         // The web app sends what the host typed as plain text: as HTML its line breaks would collapse into one paragraph in the mail client.
-        var body = string.Equals(request.BodyFormat, "text", StringComparison.OrdinalIgnoreCase)
+        var body = asText
             ? Casazen.Infrastructure.Marketing.MarketingEmailHtml.Paragraphs(request.Body)
             : await studio.SanitizeNewCampaignBodyAsync(scope, request.PropertyId, request.Body, HttpContext.RequestAborted);
         if (string.IsNullOrWhiteSpace(body))
@@ -276,8 +382,37 @@ public class CampaignsController(
             .ToListAsync(HttpContext.RequestAborted);
 
         var dtos = campaigns.Select(MapToCampaignDto).ToList();
+        var studio = HttpContext.RequestServices.GetRequiredService<MarketingStudio>();
+        if (studio.CampaignViewerEnabled && dtos.Count > 0)
+            dtos = await WithViewerFieldsAsync(studio, orgId.Value, dtos);
 
         return Ok(dtos);
+    }
+
+    // The rows of the campaign list show the property, the cover and why a send failed; the body stays for the clients that still read it.
+    private async Task<List<CampaignDto>> WithViewerFieldsAsync(MarketingStudio studio, Guid orgId, List<CampaignDto> dtos)
+    {
+        var ct = HttpContext.RequestAborted;
+        var scope = await hostScopeResolver.ResolveHostScopeAsync(User, orgId, ct);
+        if (scope is null) return dtos;
+        var ids = dtos.Select(d => d.Id).ToList();
+        var propertyIds = dtos.Where(d => d.PropertyId != null).Select(d => d.PropertyId!.Value).Distinct().ToList();
+        var names = await db.Properties.AsNoTracking().Where(p => p.OrgId == orgId && propertyIds.Contains(p.Id))
+            .Select(p => new { p.Id, p.Name }).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        var assets = (await studio.Assets(scope).AsNoTracking()
+                .Where(a => a.CampaignId != null && ids.Contains(a.CampaignId.Value) && a.ContentJson != null)
+                .ToListAsync(ct))
+            .GroupBy(a => a.CampaignId!.Value)
+            .ToDictionary(g => g.Key, g => g.OrderBy(a => a.CreatedAt).First());
+        var errors = await db.Campaigns.AsNoTracking().Where(c => c.OrgId == orgId && ids.Contains(c.Id) && c.LastError != null)
+            .Select(c => new { c.Id, c.LastError }).ToDictionaryAsync(c => c.Id, c => c.LastError, ct);
+        return dtos.Select(d => d with
+        {
+            PropertyName = d.PropertyId is { } p ? names.GetValueOrDefault(p) : null,
+            AssetId = assets.TryGetValue(d.Id, out var asset) ? asset.Id : null,
+            CoverUrl = asset is null ? null : MarketingStudio.CreativeOf(asset).Media.FirstOrDefault(),
+            LastError = errors.GetValueOrDefault(d.Id),
+        }).ToList();
     }
 
     [HttpGet("{id}")]
@@ -332,6 +467,157 @@ public class CampaignsController(
         return NoContent();
     }
 
+    [HttpGet("{id:guid}/detail")]
+    [FeatureGate(FeatureFlags.MarketingCampaignViewer)]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    [ProducesResponseType(typeof(CampaignDetail), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> Detail(Guid id) =>
+        WithViewerAsync(async (viewer, scope, ct) => Ok(await viewer.DetailAsync(scope, id, ct)));
+
+    [HttpGet("{id:guid}/preview")]
+    [FeatureGate(FeatureFlags.MarketingCampaignViewer)]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    [ProducesResponseType(typeof(CampaignPreview), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> Preview(Guid id) =>
+        WithViewerAsync(async (viewer, scope, ct) => Ok(await viewer.PreviewAsync(scope, id, ct)));
+
+    [HttpPut("{id:guid}")]
+    [FeatureGate(FeatureFlags.MarketingCampaignViewer)]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> UpdateText(Guid id, [FromBody] UpdateCampaignTextRequest request) =>
+        WithAuthorAsync(async (viewer, scope, userId, ct) =>
+            Ok(new { assetId = await viewer.UpdateTextAsync(scope, id, request.Subject, request.Body, userId, ct) }));
+
+    [HttpDelete("{id:guid}")]
+    [FeatureGate(FeatureFlags.MarketingCampaignViewer)]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> Delete(Guid id) =>
+        WithViewerAsync(async (viewer, scope, ct) =>
+        {
+            await viewer.DeleteAsync(scope, id, ct);
+            return NoContent();
+        });
+
+    [HttpPost("{id:guid}/duplicate")]
+    [FeatureGate(FeatureFlags.MarketingCampaignViewer)]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public Task<IActionResult> Duplicate(Guid id) =>
+        WithAuthorAsync(async (viewer, scope, userId, ct) => Ok(new { id = await viewer.DuplicateAsync(scope, id, userId, ct) }));
+
+    [HttpPost("{id:guid}/withdraw")]
+    [FeatureGate(FeatureFlags.MarketingCampaignViewer)]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> Withdraw(Guid id) =>
+        WithAuthorAsync(async (viewer, scope, userId, ct) =>
+        {
+            var localizer = HttpContext.RequestServices.GetRequiredService<IStringLocalizer<SharedResources>>();
+            await viewer.WithdrawAsync(scope, id, userId, localizer["campaign_withdrawn_reason"], ct);
+            return NoContent();
+        });
+
+    [HttpPost("{id:guid}/approve")]
+    [FeatureGate(FeatureFlags.MarketingCampaignViewer)]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> Approve(Guid id) =>
+        WithAuthorAsync(async (viewer, scope, userId, ct) =>
+        {
+            await viewer.ApproveAsync(scope, id, userId, ct);
+            return NoContent();
+        });
+
+    [HttpPost("{id:guid}/return-to-draft")]
+    [FeatureGate(FeatureFlags.MarketingCampaignViewer)]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> ReturnToDraft(Guid id) =>
+        WithViewerAsync(async (viewer, scope, ct) =>
+        {
+            await viewer.ReturnToDraftAsync(scope, id, ct);
+            return NoContent();
+        });
+
+    [HttpPost("{id:guid}/unschedule")]
+    [FeatureGate(FeatureFlags.MarketingCampaignViewer)]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> Unschedule(Guid id) =>
+        WithViewerAsync(async (viewer, scope, ct) =>
+        {
+            await viewer.UnscheduleAsync(scope, id, ct);
+            return NoContent();
+        });
+
+    [HttpPut("{id:guid}/schedule")]
+    [FeatureGate(FeatureFlags.MarketingCampaignViewer)]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public Task<IActionResult> Reschedule(Guid id, [FromBody] ScheduleCampaignRequest request) =>
+        WithViewerAsync(async (viewer, scope, ct) =>
+        {
+            await viewer.ScheduleAsync(scope, id, request.ScheduledAt, ct);
+            return NoContent();
+        });
+
+    [HttpPost("{id:guid}/send-now")]
+    [FeatureGate(FeatureFlags.MarketingCampaignViewer)]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> SendNow(Guid id) =>
+        WithViewerAsync(async (viewer, scope, ct) =>
+        {
+            await viewer.SendNowAsync(scope, id, ct);
+            return NoContent();
+        });
+
+    [HttpPost("{id:guid}/test")]
+    [FeatureGate(FeatureFlags.MarketingCampaignViewer)]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    [EnableRateLimiting(RateLimitPolicies.CampaignTestSend)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public Task<IActionResult> SendTest(Guid id) =>
+        WithAuthorAsync(async (viewer, scope, userId, ct) =>
+        {
+            // Only the caller's own address, verified by the identity provider: the test is never a way to write to someone else.
+            var (address, verified) = await HttpContext.RequestServices.GetRequiredService<IAccountEmailResolver>().ResolveAsync(User, userId, ct);
+            if (string.IsNullOrWhiteSpace(address) || !verified)
+                throw new DomainRuleException("campaign_test_email_unverified", "campaign_test_email_unverified");
+            await viewer.SendTestAsync(scope, id, address, ct);
+            return Ok(new { sentTo = address });
+        });
+
+    private async Task<IActionResult> WithViewerAsync(Func<CampaignViewerService, HostScope, CancellationToken, Task<IActionResult>> action)
+    {
+        var ct = HttpContext.RequestAborted;
+        var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(ct);
+        if (orgId is null) return Unauthorized();
+        var scope = await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, ct);
+        if (scope is null) return NotFound();
+        return await action(HttpContext.RequestServices.GetRequiredService<CampaignViewerService>(), scope, ct);
+    }
+
+    private Task<IActionResult> WithAuthorAsync(Func<CampaignViewerService, HostScope, string, CancellationToken, Task<IActionResult>> action) =>
+        User.GetUserId() is { Length: > 0 } userId
+            ? WithViewerAsync((viewer, scope, ct) => action(viewer, scope, userId, ct))
+            : Task.FromResult<IActionResult>(Unauthorized());
+
     #endregion
 
     [HttpGet("{id:guid}/report")]
@@ -356,24 +642,38 @@ public class CampaignsController(
             .ToListAsync(ct);
         // The visits are the total of our own redirect, which knows no recipient; a body without the link would show a false 0.
         var linked = assets.Where(a => campaign.Body.Contains($"/api/marketing/visit/{a.Id:D}", StringComparison.OrdinalIgnoreCase)).ToList();
-        return Ok(new CampaignReportDto(
+        var report = new CampaignReportDto(
             campaign.Id,
             campaign.Status,
             campaign.SentCount,
             campaign.ErrorCount,
             metrics?.Bounced ?? 0,
             metrics?.Unsubscribed ?? campaign.UnsubscribeCount,
-            linked.Count == 0 ? null : linked.Sum(a => a.Clicks)));
+            linked.Count == 0 ? null : linked.Sum(a => a.Clicks));
+        if (HttpContext.RequestServices.GetRequiredService<MarketingStudio>().CampaignViewerEnabled &&
+            await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, ct) is { } scope)
+        {
+            report = report with
+            {
+                Results = await HttpContext.RequestServices.GetRequiredService<CampaignViewerService>().ResultsAsync(scope, id, ct),
+                AudienceSnapshot = CampaignViewerService.SnapshotOf(campaign),
+            };
+        }
+
+        return Ok(report);
     }
 
-    private static CampaignDto MapToCampaignDto(Campaign campaign)
+    private CampaignDto MapToCampaignDto(Campaign campaign)
     {
         return new CampaignDto
         {
             Id = campaign.Id,
             PropertyId = campaign.PropertyId,
             SegmentId = campaign.SegmentId,
-            SegmentName = campaign.Segment?.Name,
+            SegmentName = campaign.Segment is { } segment
+                ? MarketingSystemSegments.ReaderName(segment, HttpContext.RequestServices.GetService<IMarketingSegmentNames>(),
+                    CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)
+                : null,
             Subject = campaign.Subject,
             Body = campaign.Body,
             IsAiGenerated = campaign.IsAiGenerated,
@@ -407,6 +707,9 @@ public record GuestSegmentDto
     public int ContentCount { get; init; }
     public bool UsedByNewsletter { get; init; }
     public bool CanEdit { get; init; }
+    public string? SystemKey { get; init; }
+    public bool IsSystem { get; init; }
+    public string? Theme { get; init; }
 }
 
 public record SegmentPreviewRequest
@@ -420,7 +723,12 @@ public record SegmentPreviewDto
     public int Count { get; init; }
     public int Eligible { get; init; }
     public int Matching { get; init; }
+    // Null while MarketingAudienceInsights is off: one count per CrmContactRules.AudienceReasons code, summing to the people the rules select.
+    public IReadOnlyDictionary<string, int>? Reasons { get; init; }
+    public bool? ConsentCollectionActive { get; init; }
 }
+
+public sealed record GroupConfirmationsResponse(int Queued, int Remaining);
 
 public record CreateCampaignRequest
 {
@@ -449,6 +757,10 @@ public record CampaignDto
     public int ErrorCount { get; init; }
     public int UnsubscribeCount { get; init; }
     public DateTime CreatedAt { get; init; }
+    public string? PropertyName { get; init; }
+    public Guid? AssetId { get; init; }
+    public string? CoverUrl { get; init; }
+    public string? LastError { get; init; }
 }
 
 public sealed record CampaignReportDto(
@@ -458,11 +770,21 @@ public sealed record CampaignReportDto(
     int ErrorCount,
     int BouncedCount,
     int UnsubscribeCount,
-    int? VisitCount);
+    int? VisitCount)
+{
+    public CampaignResults? Results { get; init; }
+    public CampaignAudienceSnapshot? AudienceSnapshot { get; init; }
+}
 
 public record ScheduleCampaignRequest
 {
     public DateTime ScheduledAt { get; init; }
+}
+
+public record UpdateCampaignTextRequest
+{
+    public required string Subject { get; init; }
+    public required string Body { get; init; }
 }
 
 #endregion

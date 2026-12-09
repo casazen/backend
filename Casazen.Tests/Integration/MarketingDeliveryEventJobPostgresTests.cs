@@ -174,7 +174,8 @@ public class MarketingDeliveryEventJobPostgresTests
             SegmentId = segment.Id,
             Subject = "Offerta",
             Body = "<p>Offerta</p>",
-            Status = CampaignStatus.Approved,
+            Status = CampaignStatus.Scheduled,
+            ScheduledAt = DateTime.UtcNow.AddMinutes(-1),
         };
         await using (var db = database.CreateContext())
         {

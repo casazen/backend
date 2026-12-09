@@ -1,5 +1,6 @@
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Events;
+using Casazen.Core.Marketing;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Email;
@@ -7,6 +8,7 @@ using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.Jobs;
 using Casazen.Infrastructure.Octorate;
 using Casazen.Infrastructure.Services;
+using Casazen.Web.Resources;
 using Microsoft.Extensions.Options;
 
 namespace Casazen.Web.Extensions;
@@ -33,6 +35,11 @@ public static class CrmServiceCollectionExtensions
         services.AddScoped<ImportedContactConfirmationService>();
         services.AddScoped<ImportedContactConfirmationJob>();
         services.AddScoped<MarketingGuestCategoryService>();
+        services.AddSingleton<IMarketingSegmentNames, ResxMarketingSegmentNames>();
+        services.AddScoped<MarketingSystemSegmentService>();
+        services.AddScoped<IMarketingAudienceBreakdown, MarketingAudienceReasonBreakdown>();
+        services.AddScoped<MarketingGroupConfirmationService>();
+        services.AddScoped<MarketingGroupConfirmationJob>();
 
         // The matching of a guest to a CRM profile; the one writer of the contacts, with the rules of who may be written to (CrmContactRules); and the sync that keeps both in
         // step with the bookings of every source. The sync does nothing unless Features:CrmMarketing is on and the key of the index is set

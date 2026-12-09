@@ -358,8 +358,11 @@ public static class EncryptedColumns
             nameof(OtaReview.GuestReviewText),
             nameof(OtaReview.HostReplyText),
             nameof(OtaReview.HostReviewJson)),
-        // The key of the organization's profile at the publishing provider: whoever holds it can post on the host's pages. Never change the purpose.
+        // The key of the organization's profile at the publishing provider (the Ayrshare profile key or the Meta Page token): whoever holds it can post
+        // on the host's pages. Never change the purpose.
         new EncryptedEntity<MarketingSocialConnection>("Casazen.Marketing.SocialProfile", nameof(MarketingSocialConnection.ProfileKey)),
+        // The long-lived Meta user token of a connection in progress, kept only until the host chooses the Page. Never change the purpose.
+        new EncryptedEntity<MarketingSocialLinkSession>("Casazen.Marketing.SocialLinkToken", nameof(MarketingSocialLinkSession.UserToken)),
         new EncryptedEntity<WhatsAppThread>("Casazen.WhatsApp.Contact", nameof(WhatsAppThread.Recipient)),
         new EncryptedEntity<WhatsAppMessage>("Casazen.WhatsApp.Text", nameof(WhatsAppMessage.Text)),
         new EncryptedEntity<StorefrontChatThread>("Casazen.StorefrontChat.Contact", nameof(StorefrontChatThread.VisitorEmail)),

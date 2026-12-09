@@ -23,13 +23,40 @@ public static class MarketingServiceCollectionExtensions
         });
         services.AddScoped<MarketingAiQuota>();
         services.AddScoped<MarketingStudio>();
+        services.AddHttpClient(Casazen.Infrastructure.External.WikimediaCommonsClient.HttpClientName, client =>
+        {
+            client.Timeout = Casazen.Infrastructure.External.WikimediaCommonsClient.Timeout;
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(Casazen.Infrastructure.External.WikimediaCommonsClient.UserAgent);
+        });
+        services.AddScoped<Casazen.Infrastructure.External.WikimediaCommonsClient>();
+        services.AddScoped<MarketingMediaLibrary>();
         services.AddScoped<ICampaignService, CampaignService>();
+        services.AddScoped<CampaignViewerService>();
         services.AddOptions<Casazen.Core.Options.SocialPublishingOptions>()
             .BindConfiguration(Casazen.Core.Options.SocialPublishingOptions.SectionName);
-        services.AddHttpClient<ISocialPublisher, Casazen.Infrastructure.External.AyrshareSocialPublisher>(
+        // No validation at startup: a missing or invalid Social value turns publishing off and the health check «social» degraded.
+        services.AddOptions<Casazen.Core.Options.SocialOptions>().BindConfiguration(Casazen.Core.Options.SocialOptions.SectionName);
+        services.AddOptions<Casazen.Core.Options.MetaSocialOptions>().BindConfiguration(Casazen.Core.Options.MetaSocialOptions.SectionName);
+        services.AddHttpClient<Casazen.Infrastructure.External.AyrshareSocialPublisher>(
             Casazen.Infrastructure.External.AyrshareSocialPublisher.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
+        services.AddTransient<ISocialPublisher>(sp => sp.GetRequiredService<Casazen.Infrastructure.External.AyrshareSocialPublisher>());
+        // The URLs carry the appsecret_proof, the OAuth exchanges the code and the client secret: no redirect is followed and the HTTP client
+        // logs, which print URLs, are removed.
+        services.AddHttpClient<Casazen.Infrastructure.External.Meta.MetaGraphClient>(Casazen.Infrastructure.External.Meta.MetaGraphClient.HttpClientName,
+                client =>
+                {
+                    client.BaseAddress = Casazen.Infrastructure.External.Meta.MetaGraphClient.BaseAddress;
+                    client.Timeout = TimeSpan.FromSeconds(60);
+                })
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
+        services.AddTransient<ISocialPublisher, Casazen.Infrastructure.External.Meta.MetaSocialPublisher>();
+        services.AddScoped<SocialPublishers>();
+        services.AddScoped<Casazen.Infrastructure.External.Meta.MetaSocialConnector>();
+        services.AddScoped<SocialMediaPreparer>();
         services.AddScoped<MarketingSocialService>();
         services.AddScoped<Casazen.Infrastructure.Jobs.SocialPostPublishJob>();
+        services.AddScoped<Casazen.Infrastructure.Jobs.SocialConnectionCheckJob>();
+        services.AddScoped<Casazen.Infrastructure.Jobs.MetaUserDataDeletionJob>();
 
         return services;
     }

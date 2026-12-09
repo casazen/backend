@@ -3090,6 +3090,11 @@
   <data name="Push_ScheduledMessageIssue_Title" xml:space="preserve"><value>Messaggio programmato da controllare</value></data>
   <data name="Push_ScheduledMessageIssue_Body" xml:space="preserve"><value>Un messaggio programmato per un ospite non è partito o chiede la tua attenzione. Apri la prenotazione per vedere cosa è successo.</value></data>
   <data name="Push_ScheduledMessageIssueProperty_Body" xml:space="preserve"><value>{0}: un messaggio programmato per un ospite non è partito o chiede la tua attenzione. Apri la prenotazione per vedere cosa è successo.</value></data>
+  <data name="Push_CampaignFailed_Title" xml:space="preserve"><value>Campagna non inviata</value></data>
+  <data name="Push_CampaignFailed_Body" xml:space="preserve"><value>«{0}» non è partita. Apri le approvazioni in CasaZen per vedere perché e riprovare.</value></data>
+  <data name="Push_SocialPostFailed_Title" xml:space="preserve"><value>Post non pubblicato</value></data>
+  <data name="Push_SocialPostPartly_Title" xml:space="preserve"><value>Post pubblicato solo in parte</value></data>
+  <data name="Push_SocialPostFailed_Body" xml:space="preserve"><value>«{0}» non è uscito su tutti i social. Apri la pagina Social di CasaZen per vedere il motivo e riprovare.</value></data>
   <data name="HostScheduledMessageIssue_Subject" xml:space="preserve"><value>Un messaggio programmato chiede la tua attenzione</value></data>
   <data name="HostScheduledMessageIssue_Body" xml:space="preserve"><value>Un messaggio programmato per un ospite non è partito o è partito fuori orario.</value></data>
   <data name="HostScheduledMessageIssue_BodyProperty" xml:space="preserve"><value>Un messaggio programmato per un ospite di &lt;strong&gt;{0}&lt;/strong&gt; non è partito o è partito fuori orario.</value></data>
@@ -3104,6 +3109,7 @@
   <data name="MarketingFooter_Reply" xml:space="preserve"><value>Per scriverci rispondi a questa e-mail.</value></data>
   <data name="MarketingFooter_Unsubscribe" xml:space="preserve"><value>Annulla iscrizione</value></data>
   <data name="MarketingEmail_PropertyLink" xml:space="preserve"><value>Scopri la struttura</value></data>
+  <data name="MarketingEmail_SiteLink" xml:space="preserve"><value>Scopri le nostre case</value></data>
   <data name="HostGuestMessage_CommercialWhy" xml:space="preserve"><value>Ricevi questa email perché hai accettato di ricevere offerte e novità da questa struttura: il messaggio lo ha scritto la struttura e CasaZen lo ha inviato per suo conto.</value></data>
   <data name="HostGuestCommercial_Subject" xml:space="preserve"><value>Novità da {0}</value></data>
   <data name="HostGuestCommercial_Body" xml:space="preserve"><value>Questo è un messaggio promozionale che &lt;strong&gt;{0}&lt;/strong&gt; ti invia da &lt;strong&gt;{1}&lt;/strong&gt;.</value></data>

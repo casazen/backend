@@ -15,6 +15,12 @@ public static partial class RecurringJobsRegistration
         else
             recurringJobManager.RemoveIfExists("marketing-studio");
 
+        if (featureFlags.IsEnabled(FeatureFlags.MarketingSocialPublishing))
+            recurringJobManager.AddOrUpdate<SocialConnectionCheckJob>("social-connection-check", job => job.RunAsync(CancellationToken.None),
+                "25 4 * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+        else
+            recurringJobManager.RemoveIfExists("social-connection-check");
+
         recurringJobManager.AddOrUpdate<AgencyUsageJob>(
             "agency-monthly-unit-usage", job => job.ExecuteAsync(CancellationToken.None),
             "*/5 * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });

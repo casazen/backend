@@ -25,10 +25,14 @@ public class CrmProfileSearchRequest
 
     public CrmProfileSort Sort { get; set; } = CrmProfileSort.LastStay;
 
+    public Guid? SegmentId { get; set; }
+
+    public string? AudienceReason { get; set; }
+
     public int Page { get; set; } = 1;
 
     public int PageSize { get; set; } = CrmController.DefaultPageSize;
 
     public CrmProfileFilter ToFilter() =>
-        new(Search, Country, Language, Channel, Tag, MinStays, ReachableByEmail, Sort);
+        new(Search, Country, Language, Channel, Tag, MinStays, ReachableByEmail, Sort, SegmentId, AudienceReason);
 }

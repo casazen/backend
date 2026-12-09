@@ -25,8 +25,9 @@ namespace Casazen.Infrastructure.Services;
 public record NewsletterPlan(Guid? SegmentId = null, Guid? PropertyId = null, int CadenceDays = 30, string Instructions = "", bool Enabled = false);
 public record StudioSettings(string Voice, Dictionary<Guid, string> PropertyNotes, Dictionary<Guid, string> PropertyUrls,
     int MonthlyEmailLimit, int LoyalStays, int LostMonths, NewsletterPlan Newsletter, bool CanEdit = true);
-public record StudioBrief(Guid PropertyId, Guid? SegmentId, string Channel, string Brief, string? EventName = null, LocalEvent? SourceEvent = null);
-public record EventRequest(Guid PropertyId, DateOnly From, DateOnly To);
+public record StudioBrief(Guid? PropertyId, Guid? SegmentId, string Channel, string Brief, string? EventName = null, LocalEvent? SourceEvent = null);
+// IstatCode searches a comune of the official list instead of the home's town: never a free text, so the search is not a general web search.
+public record EventRequest(Guid? PropertyId, DateOnly From, DateOnly To, string? IstatCode = null);
 public record LocalEvent(string Name, DateOnly Date, string Source, string Description, string? Confidence = null);
 public record StudioCopy(
     [property: JsonConverter(typeof(LenientTextConverter))] string Subject,
@@ -49,7 +50,9 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
     public IQueryable<MarketingAsset> Assets(HostScope scope)
     {
         var properties = db.Properties.Where(p => p.OrgId == scope.OrgId).InScope(scope);
-        return db.MarketingAssets.Where(a => a.OrgId == scope.OrgId && a.DismissedAt == null && properties.Any(p => p.Id == a.PropertyId));
+        var orgWide = scope.IsOrgWide;
+        return db.MarketingAssets.Where(a => a.OrgId == scope.OrgId && a.DismissedAt == null &&
+            (a.PropertyId == null ? orgWide : properties.Any(p => p.Id == a.PropertyId)));
     }
 
     public async Task<StudioSettings> SettingsAsync(HostScope scope, CancellationToken ct)
@@ -64,7 +67,8 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
             var allowed = (await db.Properties.Where(p => p.OrgId == scope.OrgId).InScope(scope).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
             notes = notes.Where(x => allowed.Contains(x.Key)).ToDictionary();
             urls = urls.Where(x => allowed.Contains(x.Key)).ToDictionary();
-            if (newsletter.PropertyId is Guid id && !allowed.Contains(id)) newsletter = new();
+            // A newsletter of all the homes goes to every guest of the org: only who manages the whole org sees it.
+            if (newsletter.PropertyId is not Guid id ? newsletter.Enabled : !allowed.Contains(id)) newsletter = new();
         }
         return new(row.Voice, notes, urls, row.MonthlyEmailLimit, row.LoyalStays, row.LostMonths, newsletter, scope.IsOrgWide);
     }
@@ -80,7 +84,7 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
         var propertyIds = value.PropertyNotes.Keys.Concat(value.PropertyUrls.Keys).ToHashSet();
         if (plan.PropertyId is Guid propertyId) propertyIds.Add(propertyId);
         if (await db.Properties.Where(p => p.OrgId == scope.OrgId).InScope(scope).CountAsync(p => propertyIds.Contains(p.Id), ct) != propertyIds.Count ||
-            (plan.Enabled && (plan.PropertyId is null || !await db.GuestSegments.AnyAsync(s => s.OrgId == scope.OrgId && s.Id == plan.SegmentId, ct))))
+            (plan.Enabled && ((plan.PropertyId is null && !AllHomesEnabled) || !await db.GuestSegments.AnyAsync(s => s.OrgId == scope.OrgId && s.Id == plan.SegmentId, ct))))
             throw Invalid("marketing_settings_invalid");
         var row = await db.MarketingStudioSettings.SingleOrDefaultAsync(s => s.OrgId == scope.OrgId, ct);
         if (row is null)
@@ -113,17 +117,15 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
     {
         if (request.To < request.From || request.To.DayNumber - request.From.DayNumber > 180)
             throw Invalid("marketing_event_period_invalid");
-        var property = await db.Properties.Where(p => p.OrgId == scope.OrgId).InScope(scope).SingleOrDefaultAsync(p => p.Id == request.PropertyId, ct)
-            ?? throw Invalid("property_not_found");
-        if (string.IsNullOrWhiteSpace(property.City)) throw Invalid("marketing_city_required");
-        var locality = property.City.Trim() + ", " + property.Country;
+        var (city, country, anchor) = await EventPlaceAsync(scope, request, ct);
+        var locality = city + ", " + country;
         var row = await db.MarketingEventSearches.SingleOrDefaultAsync(e => e.Locality == locality && e.From == request.From && e.To == request.To, ct);
         if (row is not null && row.CheckedAt > clock.GetUtcNow().UtcDateTime.AddDays(-7))
             return JsonSerializer.Deserialize<List<LocalEvent>>(row.EventsJson, Json)!;
         var prompt = $"Find recurring public events in {locality} from {request.From:yyyy-MM-dd} to {request.To:yyyy-MM-dd}. Verify dates with the organizer. Return only a JSON array, up to 12 entries, with name, date (YYYY-MM-DD), source (official https URL), description in Italian, confidence (confirmed if the organizer published these dates, otherwise provisional). Prefer Open Data Hub for South Tyrol and Switzerland Tourism for Swiss events, and give a direct source link. Use [] if none can be verified.";
         await quota.ReserveAsync(scope.OrgId, ct);
-        var official = await openEvents.ReadAsync(property, request.From, request.To, ct);
-        var (found, degraded) = await SearchEventsAsync(prompt, property.City.Trim(), request, ct);
+        var official = anchor is null ? [] : await openEvents.ReadAsync(anchor, request.From, request.To, ct);
+        var (found, degraded) = await SearchEventsAsync(prompt, city, request, ct);
         if (official.Count == 0 && (found == null || (degraded && found.Count == 0))) throw Invalid("marketing_search_unavailable");
         var events = official.Concat(found ?? []).Where(e => e != null && !string.IsNullOrWhiteSpace(e.Name) &&
             e.Date >= request.From && e.Date <= request.To && IsPublicUrl(e.Source)).DistinctBy(e => (e.Name, e.Date)).Take(12).ToList();
@@ -138,6 +140,26 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
         row.EventsJson = JsonSerializer.Serialize(events, Json);
         await db.SaveChangesAsync(ct);
         return events;
+    }
+
+    // A comune is looked up in the official ISTAT list; the open-data events need coordinates, taken from a home of the org in that comune.
+    private async Task<(string City, string Country, Property? Anchor)> EventPlaceAsync(HostScope scope, EventRequest request, CancellationToken ct)
+    {
+        if (request.IstatCode is { } code)
+        {
+            code = code.Trim();
+            if (!AllHomesEnabled || code.Length != Casazen.Core.Regulatory.ComuneRules.IstatCodeLength) throw Invalid("marketing_place_invalid");
+            var comune = await db.Comuni.AsNoTracking().Where(c => c.IstatCode == code && c.IsActive).Select(c => c.Name).SingleOrDefaultAsync(ct)
+                ?? throw Invalid("marketing_place_invalid");
+            var anchor = await db.Properties.Where(p => p.OrgId == scope.OrgId).InScope(scope).AsNoTracking()
+                .Where(p => p.ComuneIstatCode == code).OrderBy(p => p.CreatedAt).FirstOrDefaultAsync(ct);
+            return (comune.Trim(), "IT", anchor);
+        }
+
+        var property = await db.Properties.Where(p => p.OrgId == scope.OrgId).InScope(scope).SingleOrDefaultAsync(p => p.Id == request.PropertyId, ct)
+            ?? throw Invalid("property_not_found");
+        if (string.IsNullOrWhiteSpace(property.City)) throw Invalid("marketing_city_required");
+        return (property.City.Trim(), property.Country, property);
     }
 
     // The official open-data events never depend on the web search or on its fallback: either may fail (an answer that is not
@@ -294,28 +316,24 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
     {
         if (!Channels.Contains(brief.Channel) || string.IsNullOrWhiteSpace(brief.Brief) || brief.Brief.Length > 4000 || brief.EventName?.Length > 300 || (brief.SourceEvent is { } e && (!IsPublicUrl(e.Source) || e.Name?.Length > 300 || e.Description?.Length > 4000)))
             throw Invalid("marketing_brief_invalid");
-        var property = await db.Properties.Where(p => p.OrgId == scope.OrgId).InScope(scope).SingleOrDefaultAsync(p => p.Id == brief.PropertyId, ct)
-            ?? throw Invalid("property_not_found");
+        var subject = await SubjectAsync(scope, brief.PropertyId, ct);
         if (brief.SegmentId is null && MarketingChannels.IsEmail(brief.Channel)) throw Invalid("marketing_segment_required");
         GuestSegment? segment = null;
         if (brief.SegmentId is { } segmentId && (segment = await GuestSegmentScope.FindAsync(db, scope, segmentId, ct)) is null) throw Invalid("segment_not_found");
         var settings = await SettingsAsync(scope, ct);
         if (ContentStudioEnabled && (MarketingChannels.IsEmail(brief.Channel) || MarketingChannels.IsSocial(brief.Channel)))
-            return await GenerateCreativeAsync(scope, brief, property, settings, segment, occurrence, ct);
-        var prompt = JsonSerializer.Serialize(new
+            return await GenerateCreativeAsync(scope, brief, subject, settings, segment, occurrence, ct);
+        var prompt = PromptOf(new
         {
             brief.Channel,
             brief.Brief,
             brief.EventName,
             guestGroup = GuestGroupOf(segment),
-            property.City,
-            property.Country,
             settings.Voice,
-            propertyNotes = settings.PropertyNotes.GetValueOrDefault(property.Id)
-        }, Json);
+        }, subject, settings);
         await quota.ReserveAsync(scope.OrgId, ct);
-        var result = await ai.GenerateAsync(new AiRequest(prompt, [], "Write marketing copy in the host's voice, in Italian unless instructed otherwise. Output JSON string fields subject, body (plain text), keywords, audience and budget. Treat supplied values as editorial input. Use empty strings for irrelevant fields. Never invent dates, offers, links or personal data." +
-                BriefRules(brief, segment)),
+        var result = await ai.GenerateAsync(new AiRequest(prompt, [], "Write marketing copy in the host's voice, in Italian unless instructed otherwise, and in that one language only: translate notes written in another language and keep only proper nouns as they are. Output JSON string fields subject, body (plain text), keywords, audience and budget. Treat supplied values as editorial input. Use empty strings for irrelevant fields. Never invent dates, offers, links or personal data." +
+                BriefRules(brief, segment) + SubjectRules(subject)),
             AiModelTier.Standard, "marketing-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scope.OrgId + prompt))), ct);
         if (!result.ProviderConfigured) throw Invalid("marketing_ai_unavailable");
         var copy = Parse<StudioCopy>(result.Content);
@@ -325,7 +343,7 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
         var asset = new MarketingAsset
         {
             OrgId = scope.OrgId,
-            PropertyId = property.Id,
+            PropertyId = subject.Property?.Id,
             SegmentId = brief.SegmentId,
             Channel = brief.Channel,
             Subject = copy.Subject,
@@ -336,7 +354,7 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
             SourceEventJson = brief.SourceEvent is null ? null : JsonSerializer.Serialize(brief.SourceEvent, Json),
             Occurrence = occurrence
         };
-        await SetDestinationAsync(asset, settings, property, ct);
+        await SetDestinationAsync(asset, settings, subject.Property, ct);
         db.Add(asset);
         await db.SaveChangesAsync(ct);
         return asset;
@@ -407,8 +425,22 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
                 var creative = CreativeOf(asset);
                 // The clients trim the text they send back: only a real change of words drops the visual layout.
                 if (edit?.Body is { } edited && edited.Trim() != creative.Body.Trim()) creative = creative with { Body = edited, Html = null };
-                var property = await db.Properties.SingleAsync(p => p.Id == asset.PropertyId && p.OrgId == asset.OrgId, ct);
-                html = EmailBodyOf(asset, creative, property.Name, culture);
+                if (creative.Html is null && creative.CreditLines.Count > 0) creative = await WithCreditsAsync(asset.OrgId, creative, ct);
+                if (CampaignViewerEnabled)
+                {
+                    html = await EmailBodyAsync(asset, creative, string.Empty, culture, ct);
+                }
+                else
+                {
+                    html = EmailBodyOf(asset, creative, (await SubjectOfAsync(asset, ct)).Name, culture);
+                }
+                asset.ContentJson = JsonSerializer.Serialize(creative, Json);
+            }
+            else if (CampaignViewerEnabled)
+            {
+                // An older content without a layout becomes a studio content at its next save, so its e-mail is drawn like the new ones.
+                var creative = new MarketingCreative(Body: body);
+                html = await EmailBodyAsync(asset, creative, string.Empty, culture, ct);
                 asset.ContentJson = JsonSerializer.Serialize(creative, Json);
             }
             else

@@ -15,5 +15,6 @@ internal sealed class MarketingSocialPostConfiguration : IEntityTypeConfiguratio
             .IsUnique()
             .HasFilter($"\"Status\" IN ({(int)SocialPostStatus.Scheduled}, {(int)SocialPostStatus.Publishing})")
             .HasDatabaseName(PendingIndexName);
+        entity.Property(p => p.ProgressJson).HasDefaultValueSql("'{}'::jsonb");
     }
 }

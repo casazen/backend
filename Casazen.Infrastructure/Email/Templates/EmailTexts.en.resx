@@ -3090,6 +3090,11 @@
   <data name="Push_ScheduledMessageIssue_Title" xml:space="preserve"><value>Scheduled message needs a look</value></data>
   <data name="Push_ScheduledMessageIssue_Body" xml:space="preserve"><value>A scheduled message for a guest did not go out or needs your attention. Open the booking to see what happened.</value></data>
   <data name="Push_ScheduledMessageIssueProperty_Body" xml:space="preserve"><value>{0}: a scheduled message for a guest did not go out or needs your attention. Open the booking to see what happened.</value></data>
+  <data name="Push_CampaignFailed_Title" xml:space="preserve"><value>Campaign not sent</value></data>
+  <data name="Push_CampaignFailed_Body" xml:space="preserve"><value>“{0}” did not go out. Open approvals in CasaZen to see why and try again.</value></data>
+  <data name="Push_SocialPostFailed_Title" xml:space="preserve"><value>Post not published</value></data>
+  <data name="Push_SocialPostPartly_Title" xml:space="preserve"><value>Post only partly published</value></data>
+  <data name="Push_SocialPostFailed_Body" xml:space="preserve"><value>“{0}” did not go out on every network. Open the Social page in CasaZen to see why and try again.</value></data>
   <data name="HostScheduledMessageIssue_Subject" xml:space="preserve"><value>A scheduled message needs your attention</value></data>
   <data name="HostScheduledMessageIssue_Body" xml:space="preserve"><value>A scheduled message for a guest did not go out, or went out at an unusual hour.</value></data>
   <data name="HostScheduledMessageIssue_BodyProperty" xml:space="preserve"><value>A scheduled message for a guest of &lt;strong&gt;{0}&lt;/strong&gt; did not go out, or went out at an unusual hour.</value></data>
@@ -3104,6 +3109,7 @@
   <data name="MarketingFooter_Reply" xml:space="preserve"><value>To write to us, reply to this e-mail.</value></data>
   <data name="MarketingFooter_Unsubscribe" xml:space="preserve"><value>Unsubscribe</value></data>
   <data name="MarketingEmail_PropertyLink" xml:space="preserve"><value>Discover the property</value></data>
+  <data name="MarketingEmail_SiteLink" xml:space="preserve"><value>Discover our homes</value></data>
   <data name="HostGuestMessage_CommercialWhy" xml:space="preserve"><value>You receive this email because you agreed to receive offers and news from this property: the property wrote the message and CasaZen sent it on its behalf.</value></data>
   <data name="HostGuestCommercial_Subject" xml:space="preserve"><value>News from {0}</value></data>
   <data name="HostGuestCommercial_Body" xml:space="preserve"><value>This is a promotional message that &lt;strong&gt;{0}&lt;/strong&gt; sends you from &lt;strong&gt;{1}&lt;/strong&gt;.</value></data>

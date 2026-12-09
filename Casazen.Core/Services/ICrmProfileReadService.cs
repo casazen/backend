@@ -97,6 +97,8 @@ public enum CrmProfileSort
 /// <param name="MinStays">At least this many stays (over the bookings the caller reaches).</param>
 /// <param name="ReachableByEmail"><c>true</c>: the profile has an e-mail contact that may receive the campaigns (<see cref="CrmContactRules.MarketableEmail"/>: a basis and a confirmed address); <c>false</c>: it has none. Only the contacts the caller sees count (<see cref="ICrmProfileReadService.ContactsInScope"/>), so the filter says what <c>EmailReachable</c> of the item says.</param>
 /// <param name="Sort">The order.</param>
+/// <param name="SegmentId">The members of a group the caller sees (the rules chosen now, as a send would choose them); none when the caller does not see the group.</param>
+/// <param name="AudienceReason">With <paramref name="SegmentId"/>: only the members counted under this reason (<see cref="CrmContactRules.AudienceReasons"/>).</param>
 public sealed record CrmProfileFilter(
     string? Search = null,
     string? Country = null,
@@ -105,7 +107,9 @@ public sealed record CrmProfileFilter(
     string? Tag = null,
     int? MinStays = null,
     bool? ReachableByEmail = null,
-    CrmProfileSort Sort = CrmProfileSort.LastStay);
+    CrmProfileSort Sort = CrmProfileSort.LastStay,
+    Guid? SegmentId = null,
+    string? AudienceReason = null);
 
 public sealed record CrmProfilePage(IReadOnlyList<CrmProfileListItem> Items, int TotalCount, int Page, int PageSize);
 
@@ -130,6 +134,9 @@ public sealed record CrmProfilePage(IReadOnlyList<CrmProfileListItem> Items, int
 /// <param name="WhatsappBasis">The strongest legal basis of the WhatsApp contacts (<see cref="GuestContactLegalBasis.None"/> when there is none).</param>
 /// <param name="HasMergeProposal">There is a merge proposal on this profile that the caller may decide.</param>
 /// <param name="EmailReachabilityReason">Why that e-mail contact cannot receive the campaigns, a code of <see cref="CrmContactRules"/> (<c>not_confirmed</c>, <c>suppressed</c>...); <c>null</c> when it can or when there is no e-mail.</param>
+/// <param name="AudienceReason">In the members of a group: the reason the person is counted under (<see cref="CrmContactRules.AudienceReasons"/>); <c>null</c> elsewhere.</param>
+/// <param name="BestEmailContactId">The e-mail contact the double opt-in would go to when it may be asked, else the best e-mail contact; <c>null</c> without one.</param>
+/// <param name="CanRequestConfirmation">No address of the person may receive the campaigns and one may be asked to confirm (<see cref="CrmContactRules.CanRequestConfirmation"/>).</param>
 public sealed record CrmProfileListItem(
     Guid Id,
     string DisplayName,
@@ -146,7 +153,10 @@ public sealed record CrmProfileListItem(
     bool EmailReachable,
     GuestContactLegalBasis WhatsappBasis,
     bool HasMergeProposal,
-    string? EmailReachabilityReason = null);
+    string? EmailReachabilityReason = null,
+    string? AudienceReason = null,
+    Guid? BestEmailContactId = null,
+    bool CanRequestConfirmation = false);
 
 /// <summary>One booking in the history of a profile.</summary>
 /// <param name="BookingId">The booking.</param>

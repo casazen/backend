@@ -282,7 +282,7 @@ public class ApprovalDecisionProofTests : IDisposable
         var campaignId = Guid.NewGuid();
         var at = ApprovalQueueRig.Noon.AddDays(2);
         _rig.Campaigns
-            .Setup(c => c.MarkApprovedAsync(campaignId, _rig.OrgId, "Nuovo oggetto", "<p>Nuovo testo</p>", It.IsAny<CancellationToken>()))
+            .Setup(c => c.MarkApprovedAsync(campaignId, _rig.OrgId, "Nuovo oggetto", "<p>Nuovo testo</p>", It.IsAny<CancellationToken>(), ApprovalQueueRig.Owner))
             .ReturnsAsync(new Campaign { Id = campaignId, OrgId = _rig.OrgId, Status = CampaignStatus.Approved, ScheduledAt = at });
         var item = await service.SubmitForApprovalAsync(
             _rig.OrgId,
@@ -308,7 +308,7 @@ public class ApprovalDecisionProofTests : IDisposable
         var service = _rig.Service();
         var campaignId = Guid.NewGuid();
         _rig.Campaigns
-            .Setup(c => c.MarkApprovedAsync(campaignId, _rig.OrgId, "Oggetto", "<p>Testo</p>", It.IsAny<CancellationToken>()))
+            .Setup(c => c.MarkApprovedAsync(campaignId, _rig.OrgId, "Oggetto", "<p>Testo</p>", It.IsAny<CancellationToken>(), ApprovalQueueRig.Owner))
             .ReturnsAsync(new Campaign { Id = campaignId, OrgId = _rig.OrgId, Status = CampaignStatus.Approved });
         var item = await service.SubmitForApprovalAsync(
             _rig.OrgId, ApprovalItemTypes.Campaign, campaignId, ApprovalQueueRules.CampaignTextOf("Oggetto", "<p>Testo</p>"), isAiGenerated: false);
@@ -326,7 +326,7 @@ public class ApprovalDecisionProofTests : IDisposable
         var service = _rig.Service();
         var campaignId = Guid.NewGuid();
         _rig.Campaigns
-            .Setup(c => c.MarkApprovedAsync(campaignId, _rig.OrgId, "Oggetto", "<p>Testo</p>", It.IsAny<CancellationToken>()))
+            .Setup(c => c.MarkApprovedAsync(campaignId, _rig.OrgId, "Oggetto", "<p>Testo</p>", It.IsAny<CancellationToken>(), ApprovalQueueRig.Owner))
             .ThrowsAsync(new DomainConflictException("campaign_not_pending_approval", "Only campaigns waiting for approval can be approved"));
         var item = await service.SubmitForApprovalAsync(
             _rig.OrgId, ApprovalItemTypes.Campaign, campaignId, ApprovalQueueRules.CampaignTextOf("Oggetto", "<p>Testo</p>"), isAiGenerated: false);

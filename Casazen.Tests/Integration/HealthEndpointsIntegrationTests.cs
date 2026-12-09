@@ -59,7 +59,7 @@ public class HealthEndpointsIntegrationTests : IClassFixture<HealthEndpointsInte
 
         var checks = ReadChecks(body);
         Assert.Equal(
-            new[] { "api-url", "auth0", "biometrics", "comuni", "database", "db-connections", "einvoicing", "email", "hangfire", "legal", "storage", "stripe", "vercel" },
+            new[] { "api-url", "auth0", "biometrics", "comuni", "database", "db-connections", "einvoicing", "email", "hangfire", "legal", "social", "storage", "stripe", "vercel" },
             checks.Keys.Order().ToArray());
         Assert.Equal("degraded", checks["stripe"]);
         Assert.Equal("degraded", checks["email"]);
@@ -74,6 +74,7 @@ public class HealthEndpointsIntegrationTests : IClassFixture<HealthEndpointsInte
         // The factory loads the official sample of the ISTAT list (SU-04): a list in place and every configured pilot comune in it.
         Assert.Equal("healthy", checks["comuni"]);
         Assert.Equal("healthy", checks["biometrics"]);
+        Assert.Equal("healthy", checks["social"]);
     }
 
     [Fact]

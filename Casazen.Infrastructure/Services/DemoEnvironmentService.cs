@@ -1518,7 +1518,7 @@ public class DemoEnvironmentService(
         var assets = db.MarketingAssets.IgnoreQueryFilters([Tenant]).Where(a => a.OrgId == orgId);
         var campaigns = db.Campaigns.IgnoreQueryFilters([Tenant]).Where(c => c.OrgId == orgId);
         var assetIds = await assets
-            .Where(a => markedAssets.Contains(a.Id) || houses.Contains(a.PropertyId))
+            .Where(a => markedAssets.Contains(a.Id) || (a.PropertyId != null && houses.Contains(a.PropertyId.Value)))
             .Select(a => a.Id)
             .ToListAsync(cancellationToken);
         var campaignIds = await campaigns

@@ -89,6 +89,8 @@ public static class RateLimitingServiceCollectionExtensions
 
         new(RateLimitPolicies.SupplierShowcaseMedia, 40, TimeSpan.FromMinutes(10), PartitionByUser: true),
 
+        new(RateLimitPolicies.MarketingMediaLibrary, 120, TimeSpan.FromMinutes(10), PartitionByUser: true),
+
         // The signed-in guest of the mobile app (GuestAccountController): per person, since the people of one network share an address.
         // The reads at every opening of a screen and pull to refresh; the session is minted when the guest enters the cancellation or the
         // messages of a booking and lasts hours; the deletion cannot be taken back, and a few tries leave room for the retry after a 502.
@@ -98,7 +100,10 @@ public static class RateLimitingServiceCollectionExtensions
 
         new(RateLimitPolicies.PublicMarketingConsent, 60, TimeSpan.FromMinutes(10)),
 
+        new(RateLimitPolicies.CampaignTestSend, 5, TimeSpan.FromHours(1), PartitionByUser: true),
+
         new(RateLimitPolicies.PublicMarketingVisit, 120, OneMinute),
+        new(RateLimitPolicies.PublicMetaCallback, 30, OneMinute),
 
         new(RateLimitPolicies.AssistantSimulate, 20, TimeSpan.FromHours(1), PartitionByUser: true),
 

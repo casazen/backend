@@ -147,6 +147,16 @@ public static class RateLimitPolicies
     /// </summary>
     public const string PublicMarketingVisit = "PublicMarketingVisit";
 
+    // Meta's deauthorize and data deletion callbacks: anonymous by nature, checked by their signature, bounded per address.
+    public const string PublicMetaCallback = "PublicMetaCallback";
+
+    // The test of a campaign goes to the caller's own address: bound per person, so the button cannot be used to flood a mailbox.
+    public const string CampaignTestSend = "CampaignTestSend";
+
+    // The uploads, the image reads of the graphic editor and the searches on Wikimedia Commons of the marketing media library: per person,
+    // so a script cannot fill the storage or make Commons block our User-Agent.
+    public const string MarketingMediaLibrary = "MarketingMediaLibrary";
+
     public const string AssistantSimulate = "AssistantSimulate";
 
     public const string OwnerPortalRead = "OwnerPortalRead";

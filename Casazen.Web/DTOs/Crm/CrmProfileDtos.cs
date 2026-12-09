@@ -40,6 +40,12 @@ public class CrmProfileListItemDto
 
     public string? EmailReachabilityReason { get; set; }
 
+    public string? AudienceReason { get; set; }
+
+    public Guid? BestEmailContactId { get; set; }
+
+    public bool CanRequestConfirmation { get; set; }
+
     public static CrmProfileListItemDto From(CrmProfileListItem item) => new()
     {
         Id = item.Id,
@@ -58,6 +64,9 @@ public class CrmProfileListItemDto
         WhatsappBasis = item.WhatsappBasis.ToString(),
         HasMergeProposal = item.HasMergeProposal,
         EmailReachabilityReason = item.EmailReachabilityReason,
+        AudienceReason = item.AudienceReason,
+        BestEmailContactId = item.BestEmailContactId,
+        CanRequestConfirmation = item.CanRequestConfirmation,
     };
 }
 

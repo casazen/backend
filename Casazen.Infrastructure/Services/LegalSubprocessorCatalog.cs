@@ -32,6 +32,8 @@ public static partial class LegalSubprocessorCatalog
     public const string Vercel = "vercel";
     public const string Ai = "ai";
     public const string AiWebSearch = "aiWebSearch";
+    public const string Meta = "meta";
+    public const string Ayrshare = "ayrshare";
 
     private static readonly string[] RailwayMarkers = ["RAILWAY_PROJECT_ID", "RAILWAY_ENVIRONMENT_NAME", "RAILWAY_GIT_COMMIT_SHA"];
 
@@ -66,6 +68,15 @@ public static partial class LegalSubprocessorCatalog
 
         if (IsEnabled(configuration, Vercel, IsVercelHost(PublicSiteOptions.ResolveBaseUrl(configuration))))
             items.Add(Item(configuration, Vercel, "Vercel", "https://vercel.com", "frontendHosting", detectedRegion: null));
+
+        // The host's own Facebook Page and Instagram account receive the posts it publishes. Whether Meta acts as a sub-processor or as an
+        // independent controller here is an open legal question: its details stay empty (pending) until someone checks Meta's declarations.
+        var socialPublishing = bool.TryParse(configuration["Features:MarketingSocialPublishing"], out var social) && social;
+        var meta = configuration.GetSection(MetaSocialOptions.SectionName).Get<MetaSocialOptions>() ?? new MetaSocialOptions();
+        if (socialPublishing && meta.IsConfigured)
+            items.Add(Item(configuration, Meta, "Meta", "https://www.meta.com", "socialPublishing", detectedRegion: null));
+        if (socialPublishing && !string.IsNullOrWhiteSpace(configuration[$"{SocialPublishingOptions.SectionName}:{nameof(SocialPublishingOptions.ApiKey)}"]))
+            items.Add(Item(configuration, Ayrshare, "Ayrshare", "https://www.ayrshare.com", "socialPublishing", detectedRegion: null));
 
         var aiOptions = effectiveAi ?? configuration.GetSection(AiOptions.SectionName).Get<AiOptions>() ?? new AiOptions();
         var ai = BuildActiveAiProviderItem(aiOptions);
@@ -205,6 +216,7 @@ public static partial class LegalSubprocessorCatalog
         ["backendHosting"] = "API hosting",
         ["frontendHosting"] = "Web app hosting",
         ["aiWebSearch"] = "AI web search",
+        ["socialPublishing"] = "Publishing on the host's social accounts",
     };
 
     /// <summary>

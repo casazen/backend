@@ -300,4 +300,5 @@
   <data name="MarketingFooter_Reply" xml:space="preserve"><value>Um uns zu schreiben, antworten Sie auf diese E-Mail.</value></data>
   <data name="MarketingFooter_Unsubscribe" xml:space="preserve"><value>Abmelden</value></data>
   <data name="MarketingEmail_PropertyLink" xml:space="preserve"><value>Unterkunft entdecken</value></data>
+  <data name="MarketingEmail_SiteLink" xml:space="preserve"><value>Unsere Unterkünfte entdecken</value></data>
 </root>

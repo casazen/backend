@@ -62,6 +62,7 @@ public class EncryptedColumnsTests
                 "LeaseContract.TransitoryDocumentation:Casazen.LeaseContract.TransitoryNeed",
                 "LeaseContract.TransitoryNeed:Casazen.LeaseContract.TransitoryNeed",
                 "MarketingSocialConnection.ProfileKey:Casazen.Marketing.SocialProfile",
+                "MarketingSocialLinkSession.UserToken:Casazen.Marketing.SocialLinkToken",
                 "OctorateConnection.EncryptedAccessToken:Casazen.Octorate.OAuth",
                 "OctorateConnection.EncryptedRefreshToken:Casazen.Octorate.OAuth",
                 "OctoratePreparation.EncryptedAccessToken:Casazen.Octorate.Preparation",

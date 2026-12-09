@@ -24,6 +24,7 @@ public sealed class MarketingContentStudioFactory : CasazenWebApplicationFactory
             ["Features:CrmMarketing"] = "true",
             ["Features:MarketingContentStudio"] = "true",
             ["Features:MarketingSocialPublishing"] = "true",
+            ["Social:Provider"] = "stub",
         }));
         builder.ConfigureTestServices(services =>
         {
@@ -32,10 +33,11 @@ public sealed class MarketingContentStudioFactory : CasazenWebApplicationFactory
         });
     }
 
-    private sealed class StubPublisher : ISocialPublisher
+    private sealed class StubPublisher : ISocialPublisher, IHostedSocialLink
     {
         public string Name => "stub";
         public bool IsConfigured => true;
+        public IReadOnlyList<string> Platforms => ["instagram", "facebook"];
 
         public Task<SocialProfile> CreateProfileAsync(string title, CancellationToken cancellationToken = default) =>
             Task.FromResult(new SocialProfile("key-" + title, null));
@@ -43,11 +45,12 @@ public sealed class MarketingContentStudioFactory : CasazenWebApplicationFactory
         public Task<Uri> LinkUrlAsync(string profileKey, CancellationToken cancellationToken = default) =>
             Task.FromResult(new Uri("https://link.example.org/connect"));
 
-        public Task<IReadOnlyList<SocialAccount>> AccountsAsync(string profileKey, CancellationToken cancellationToken = default) =>
+        public Task<IReadOnlyList<SocialAccount>> AccountsAsync(SocialCredential credential, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<SocialAccount>>([new("facebook", "Villa", null, null)]);
 
-        public Task<SocialPublishResult> PublishAsync(string profileKey, SocialPublishRequest request, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new SocialPublishResult("stub", request.Platforms.Select(p => new SocialPlatformResult(p, true, null, null)).ToList()));
+        public Task<SocialPublishResult> PublishAsync(SocialCredential credential, SocialPublishRequest request, ISocialPublishProgress progress,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SocialPublishResult("stub", request.Platforms.Select(p => new SocialPlatformResult(p, true, null, null)).ToList(), []));
     }
 }
 
@@ -128,7 +131,9 @@ public class MarketingContentStudioHttpTests(MarketingContentStudioFactory facto
         var publish = await client.PostAsJsonAsync($"/api/campaigns/social/assets/{asset.Id}/publish",
             new { platforms = new[] { "facebook" }, scheduledAt = DateTime.UtcNow.AddDays(1) });
         publish.EnsureSuccessStatusCode();
-        var post = await publish.Content.ReadFromJsonAsync<JsonElement>();
+        var answer = await publish.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("scheduled", answer.GetProperty("outcome").GetString());
+        var post = answer.GetProperty("post");
         Assert.Equal("Scheduled", post.GetProperty("status").GetString());
         var postId = post.GetProperty("id").GetGuid();
 
@@ -141,7 +146,7 @@ public class MarketingContentStudioHttpTests(MarketingContentStudioFactory facto
         await using var scope = factory.Services.CreateAsyncScope();
         var social = scope.ServiceProvider.GetRequiredService<Casazen.Infrastructure.Services.MarketingSocialService>();
         scope.ServiceProvider.GetRequiredService<Casazen.Core.Multitenancy.IBackgroundTenantScope>().EnterOrg(org);
-        Assert.False(await social.RunAsync(postId, default));
+        Assert.False((await social.RunAsync(postId, default)).RunAgain);
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(SocialPostStatus.Cancelled, (await db.MarketingSocialPosts.AsNoTracking().SingleAsync(p => p.Id == postId)).Status);
     }

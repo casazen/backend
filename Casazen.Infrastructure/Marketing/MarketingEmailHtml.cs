@@ -11,15 +11,25 @@ namespace Casazen.Infrastructure.Marketing;
 // wide: what Gmail, Outlook and Apple Mail draw alike. The sender block and the unsubscribe footer are added at the send, by the campaign.
 public static class MarketingEmailHtml
 {
+    // The first bytes of every body drawn by this layout: the clients tell a body made by the renderer from a hand-written or older one by it.
+    public const string Marker = "<!--cz-email:v2-->";
+
     private const string Font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
     private const string Ink = "#1f2933";
     private const string Muted = "#52606d";
-    private const string Accent = "#0f766e";
     private const string Canvas = "#f4f1ec";
 
-    public static string Render(MarketingCreative creative, string propertyName, string? linkUrl)
+    public static string Render(MarketingCreative creative, string propertyName, string? linkUrl) =>
+        Render(creative, new MarketingEmailLayout(string.Empty, propertyName, MarketingEmailLayouts.DefaultAccent, null), linkUrl);
+
+    public static string Render(MarketingCreative creative, MarketingEmailLayout layout, string? linkUrl)
     {
-        var html = new StringBuilder();
+        ArgumentNullException.ThrowIfNull(creative);
+        ArgumentNullException.ThrowIfNull(layout);
+        var accent = MarketingEmailLayouts.AccentOf(layout.AccentColor);
+        var eyebrow = layout.Eyebrow?.Trim() ?? string.Empty;
+        var brand = layout.BrandName.Trim();
+        var html = new StringBuilder(Marker);
         html.Append($"<div style=\"margin:0;padding:24px 12px;background:{Canvas};font-family:{Font};color:{Ink};\">");
         if (creative.Preheader.Length > 0)
         {
@@ -31,23 +41,31 @@ public static class MarketingEmailHtml
                 .Append("</div>");
         }
 
-        html.Append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td align=\"center\">")
+        html.Append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">");
+        // No logo yet: an image in a mass e-mail may only be a photo of the org's own, so the brand is written.
+        if (brand.Length > 0 && !string.Equals(brand, eyebrow, StringComparison.OrdinalIgnoreCase))
+        {
+            html.Append($"<tr><td align=\"center\" style=\"padding:0 0 14px 0;font-size:15px;font-weight:700;letter-spacing:0.02em;color:{Ink};\">")
+                .Append(Encode(brand)).Append("</td></tr>");
+        }
+
+        html.Append("<tr><td align=\"center\">")
             .Append("<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" ")
             .Append("style=\"width:100%;max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;border-collapse:separate;\">");
 
         if (creative.Media.FirstOrDefault() is { } cover)
         {
             html.Append("<tr><td style=\"padding:0;\">")
-                .Append($"<img src=\"{Encode(cover)}\" width=\"600\" alt=\"{Encode(propertyName)}\" ")
+                .Append($"<img src=\"{Encode(cover)}\" width=\"600\" alt=\"{Encode(eyebrow.Length > 0 ? eyebrow : brand)}\" ")
                 .Append("style=\"display:block;width:100%;max-width:600px;height:auto;border:0;\">")
                 .Append("</td></tr>");
         }
 
         html.Append("<tr><td style=\"padding:32px 36px 8px 36px;\">");
-        if (propertyName.Length > 0)
+        if (eyebrow.Length > 0)
         {
-            html.Append($"<p style=\"margin:0 0 10px 0;font-size:12px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:{Accent};\">")
-                .Append(Encode(propertyName)).Append("</p>");
+            html.Append($"<p style=\"margin:0 0 10px 0;font-size:12px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:{accent};\">")
+                .Append(Encode(eyebrow)).Append("</p>");
         }
 
         if (creative.Html is null && creative.Headline.Length > 0)
@@ -64,14 +82,33 @@ public static class MarketingEmailHtml
         {
             html.Append("<tr><td style=\"padding:28px 36px 8px 36px;\">")
                 .Append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>")
-                .Append($"<td style=\"border-radius:999px;background:{Accent};\">")
+                .Append($"<td style=\"border-radius:999px;background:{accent};\">")
                 .Append($"<a href=\"{Encode(linkUrl)}\" style=\"display:inline-block;padding:14px 28px;font-size:16px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:999px;\">")
                 .Append(Encode(creative.CallToAction)).Append("</a></td></tr></table></td></tr>");
         }
 
+        if (creative.CreditLines.Count > 0)
+        {
+            html.Append($"<tr><td style=\"padding:24px 36px 0 36px;font-size:12px;line-height:1.5;color:{Muted};\">")
+                .Append(string.Join("<br>", creative.CreditLines.Select(Encode))).Append("</td></tr>");
+        }
+
         html.Append("<tr><td style=\"padding:28px 36px 32px 36px;\">&nbsp;</td></tr>")
-            .Append("</table></td></tr></table></div>");
+            .Append("</table></td></tr></table>");
+        if (layout.FooterHtml is { Length: > 0 } footer) html.Append(footer);
+        html.Append("</div>");
         return html.ToString();
+    }
+
+    // The sender block and the opt-out link go inside the canvas of a body this layout drew, so they sit on its background instead of
+    // under it on the client's white; any other body gets them at the end, as before.
+    public static string WithFooter(string body, string footer)
+    {
+        const string close = "</div>";
+        var trimmed = body.TrimEnd();
+        return trimmed.StartsWith(Marker, StringComparison.Ordinal) && trimmed.EndsWith(close, StringComparison.Ordinal)
+            ? trimmed[..^close.Length] + footer + close
+            : body + footer;
     }
 
     public static string Paragraphs(string text)
