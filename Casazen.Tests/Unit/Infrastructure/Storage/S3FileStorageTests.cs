@@ -12,7 +12,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Infrastructure.Storage;
 
-/// <summary>FD-07: the Supabase (S3 API) adapter against a mocked <see cref="IAmazonS3"/>.</summary>
 public class S3FileStorageTests
 {
     private const string PublicBaseUrl = "https://ref.supabase.co/storage/v1/object/public/casazen-test-public";
@@ -147,6 +146,26 @@ public class S3FileStorageTests
     }
 
     [Fact]
+    public async Task DeleteAsync_TheKeyOfAGuestDocument_IsNeverWrittenInTheLog_Test()
+    {
+        var log = new CapturingLogger<S3FileStorage>();
+        var storage = new S3FileStorage(_s3.Object, Options.Create(CreateOptions()), log);
+        var guestKey = StorageKeys.GuestDocument(Guid.NewGuid(), Guid.NewGuid(), $"{Guid.NewGuid():N}.bin");
+        _s3.Setup(s => s.DeleteObjectAsync("casazen-test-private", guestKey, It.IsAny<CancellationToken>())).ReturnsAsync(new DeleteObjectResponse());
+        _s3.Setup(s => s.DeleteObjectAsync("casazen-test-private", "properties/p/documents/a.pdf", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DeleteObjectResponse());
+
+        await storage.DeleteAsync(StorageBucket.Private, guestKey);
+        await storage.DeleteAsync(StorageBucket.Private, "properties/p/documents/a.pdf");
+
+        _s3.Verify(s => s.DeleteObjectAsync("casazen-test-private", guestKey, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.NotEmpty(log.Lines);
+        Assert.DoesNotContain(log.Lines, line => line.Contains(StorageKeys.GuestDocumentPrefix, StringComparison.Ordinal) || line.Contains(guestKey, StringComparison.Ordinal));
+        Assert.Contains(log.Lines, line => line.Contains("guests' documents", StringComparison.Ordinal));
+        Assert.Contains(log.Lines, line => line.Contains("properties/p/documents/a.pdf", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void GetPublicUrl_ReturnsAbsoluteUrlUnderPublicBaseUrl()
     {
         var url = _storage.GetPublicUrl("properties/p1/photos/a.jpg");
@@ -202,8 +221,6 @@ public class S3FileStorageTests
         Assert.Equal("ref.storage.supabase.co", url.Host);
         Assert.Equal("/storage/v1/s3/casazen-test-private/properties/p/documents/k.pdf", url.AbsolutePath);
         var query = HttpUtility.ParseQueryString(url.Query);
-        // The SDK derives X-Amz-Expires from an absolute expiry. Loaded CI workers can spend a few seconds
-        // between calculating that instant and returning the presigned URL.
         Assert.InRange(int.Parse(query["X-Amz-Expires"]!, CultureInfo.InvariantCulture), 295, 300);
         Assert.Contains("eu-central-1", query["X-Amz-Credential"]);
         Assert.False(string.IsNullOrEmpty(query["X-Amz-Signature"]));

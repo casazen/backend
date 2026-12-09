@@ -1,3 +1,4 @@
+using Casazen.Core.Bookings;
 using Casazen.Core.Services;
 
 namespace Casazen.Web.DTOs;
@@ -6,10 +7,6 @@ public class BookingResponseDto
 {
     public Guid Id { get; set; }
 
-    /// <summary>
-    /// The code the guest knows, as shown to people (<c>XXXXX-XXXXX</c>): in the confirmation email, on the checkout outcome page
-    /// and in "Le mie prenotazioni". What the host reads out on the phone and searches by (SR-03); never the booking id.
-    /// </summary>
     public string BookingCode { get; set; } = string.Empty;
 
     public Guid PropertyId { get; set; }
@@ -18,97 +15,70 @@ public class BookingResponseDto
     public DateTime CheckOutDate { get; set; }
     public int NumberOfGuests { get; set; }
 
-    /// <summary>Adults and minors among <see cref="NumberOfGuests"/> (every guest an adult when the split is unknown).</summary>
     public int NumberOfAdults { get; set; }
     public int NumberOfChildren { get; set; }
 
     public decimal TotalPrice { get; set; }
 
-    /// <summary>Lodging plus <see cref="CleaningFee"/>, tourist tax excluded.</summary>
     public decimal BasePrice { get; set; }
 
-    /// <summary>Cleaning fee included in <see cref="BasePrice"/>: the lodging is <c>BasePrice - CleaningFee</c>.</summary>
     public decimal CleaningFee { get; set; }
 
     public decimal TouristTax { get; set; }
 
-    /// <summary>
-    /// The host entered a total other than the quote's when they created the booking by hand (SR-06a): <see cref="TotalPrice"/> is the
-    /// price they agreed with the guest, <see cref="TouristTax"/> stays the tax of the quote.
-    /// </summary>
     public bool PriceOverridden { get; set; }
 
-    /// <summary>The host's note on that price (at most 80 characters); <c>null</c> when there is none.</summary>
     public string? PriceOverrideNote { get; set; }
 
-    /// <summary>ISO 4217 code of the property (EUR or CHF, <see cref="StayCurrency"/>): every amount of the booking is in it.</summary>
     public string Currency { get; set; } = StayCurrency.Default;
     public string Status { get; set; } = string.Empty;
 
-    /// <summary>Reason the host wrote when cancelling (host only).</summary>
     public string? CancellationNote { get; set; }
     public string Source { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The channel of a booking that came from a channel through the channel manager (E02/F02/US01/T01, E08/F03/US03/T02, ADR-033-R9, read-only):
+    /// <c>Airbnb</c>, <c>BookingCom</c>, <c>Expedia</c>, <c>Vrbo</c>, <c>TripAdvisor</c>, <c>Agoda</c> or <c>OtherChannel</c> (the name is in
+    /// <see cref="ChannelLabel"/>). <c>null</c> for every other booking: one the host entered, one made on the booking site (CasaZen sends it to Octorate,
+    /// where it has a reservation too, but it does not come from a channel), a stay from an iCal feed, a reservation of the booking engine of the agency
+    /// (it counts as direct). This is what the "OTA" badge reads.
+    /// </summary>
+    public string? OtaSource { get; set; }
+
+    public string Origin { get; set; } = string.Empty;
+
+    public string? OriginChannel { get; set; }
+
     public string SpecialRequests { get; set; } = string.Empty;
 
-    /// <summary>
-    /// When the guest said they would arrive (DB-03b), from the public checkout: <c>HH:mm</c>, or <c>late</c> for after the check-in window;
-    /// <c>null</c> when they did not say and for the bookings that do not come from the checkout. The note "arrivo previsto alle…".
-    /// </summary>
     public string? ExpectedArrivalTime { get; set; }
 
-    /// <summary>Immediate, OnCancellationDeadline or OnSite.</summary>
     public string PaymentOption { get; set; } = string.Empty;
 
-    /// <summary>
-    /// Open "pay at the property" request (BK-06, D5): <c>AwaitingGuestEmail</c> or <c>AwaitingHostApproval</c>;
-    /// <c>null</c> for every other booking.
-    /// </summary>
     public string? OnSiteRequestState { get; set; }
 
-    /// <summary>Deadline of an open "pay at the property" request (the host's answer once the email is confirmed).</summary>
     public DateTime? RequestExpiresAt { get; set; }
 
-    /// <summary>
-    /// OTA stay created by the host from an iCal block (CO-21): the import feed it came from, kept when the calendar is
-    /// disconnected. Null for every other booking.
-    /// </summary>
     public Guid? IcalFeedId { get; set; }
 
-    /// <summary>Label of that feed when the stay was created (e.g. "camera 2"), shown next to the source.</summary>
     public string? ChannelLabel { get; set; }
 
-    /// <summary>
-    /// OTA stay "da verificare" (CO-21): <c>BlockRemoved</c> (the reservation left the channel's calendar) or
-    /// <c>BlockDatesChanged</c> (other dates on the channel). Null when there is nothing to check, and for a cancelled stay.
-    /// </summary>
     public string? OtaReviewReason { get; set; }
 
-    /// <summary>When the iCal sync found the change (UTC).</summary>
     public DateTime? OtaReviewRaisedAt { get; set; }
 
-    /// <summary>
-    /// The linked block with its dates on the channel (booking detail only, <c>GET /api/bookings/{id}</c>); null when the
-    /// stay has no block (not from iCal, or the block left the feed).
-    /// </summary>
     public OtaChannelBlockDto? ChannelBlock { get; set; }
 
     public BookingGuestDto Guest { get; set; } = new();
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
-    /// <summary>
-    /// When the booking became confirmed (UTC, SR-05a). <c>null</c> while it is not confirmed and for a booking confirmed before the
-    /// time was kept (nothing is backfilled: its timeline shows the confirmation without a time).
-    /// </summary>
     public DateTime? ConfirmedAt { get; set; }
 
-    /// <summary>When the booking was cancelled (UTC); <c>null</c> while it is not, and for one cancelled before the time was kept.</summary>
     public DateTime? CancelledAt { get; set; }
 
-    /// <summary>When the host registered the arrival (UTC); <c>null</c> before, and when it was registered after the check-in day.</summary>
     public DateTime? ArrivedAt { get; set; }
 
-    /// <summary>When the host checked the stay out (UTC); <c>null</c> before, and for a stay checked out before the time was kept.</summary>
     public DateTime? CheckedOutAt { get; set; }
 
     /// <summary>
@@ -117,19 +87,14 @@ public class BookingResponseDto
     /// booking that is not cancelled can always be changed.
     /// </summary>
     public BookingEditabilityDto CanEdit { get; set; } = new();
+
+    public BookingChangeOptionsDto ChangeOptions { get; set; } = new();
 }
 
-/// <summary>Whether the dates and guests of a booking may be changed (SR-05a), and why not.</summary>
 public sealed class BookingEditabilityDto
 {
-    /// <summary>True when the dates and the guests may be changed.</summary>
     public bool Allowed { get; init; }
 
-    /// <summary>
-    /// Why not: <c>Cancelled</c> (the booking is cancelled), <c>Started</c> (the guest has arrived or left) or <c>SourceLocked</c> (it comes
-    /// from the booking site or a channel, with price and payment settled there: it is cancelled or made again, not edited). <c>null</c>
-    /// when <see cref="Allowed"/>.
-    /// </summary>
     public BookingEditLock? Reason { get; init; }
 
     public static BookingEditabilityDto From(BookingEditability editability) => new()
@@ -139,20 +104,30 @@ public sealed class BookingEditabilityDto
     };
 }
 
-/// <summary>
-/// The booking of <c>GET /api/bookings/{id}</c> (SR-05a): the booking, as everywhere, and the state of what is tied to it. Only the detail
-/// reads these (they cost a query), so they are not on the booking of the other endpoints; the lists have their own (<see cref="BookingListItemDto"/>).
-/// </summary>
 public class BookingDetailDto : BookingResponseDto
 {
-    /// <summary>How much of the total came in: <c>None</c>, <c>Partial</c>, <c>Paid</c> or <c>Refunded</c> (a failed or open payment is nothing).</summary>
     public string PaymentState { get; set; } = string.Empty;
 
-    /// <summary>
-    /// The money that came in, in euros: the payments collected minus what was refunded. <c>null</c> for a caller who may not read
-    /// payments (the collaborator): the state is still there.
-    /// </summary>
     public decimal? PaidAmount { get; set; }
+
+    /// <summary>
+    /// The amounts of the channel of a booking that came from a channel (E02/F02/US01/T01, E08/F03/US03/T02, ADR-033-R8, read-only): commission, net, paid
+    /// and balance, each <c>null</c> when Octorate does not give it ("not available", never zero), exactly as stored. They are also there for a reservation
+    /// of the booking engine of the agency that the import made (it counts as direct, but its money is Octorate's). <c>null</c> for any other booking,
+    /// one CasaZen made and sent to Octorate included, and for a caller without <c>payment.read</c> (as <see cref="PaidAmount"/>).
+    /// </summary>
+    public OtaAmountsDto? OtaAmounts { get; set; }
+
+    public BookingCollectionDto? Collection { get; set; }
+
+    /// <summary>
+    /// Where each figure of the booking comes from (E08/F03/US03/T02, NF-77): Stripe for a booking of the booking site, the channel manager for a booking of a
+    /// channel (or a reservation of the booking engine of the agency), the host for what was entered by hand. <c>null</c> for a caller without
+    /// <c>payment.read</c> (as <see cref="PaidAmount"/>).
+    /// </summary>
+    public BookingAmountSourcesDto? AmountSources { get; set; }
+
+    public BookingOctorateSyncDto? OctorateSync { get; set; }
 
     /// <summary>
     /// Every guest of the stay has every field of the Alloggiati record, whoever entered them; <c>null</c> for a booking that has no
@@ -161,25 +136,25 @@ public class BookingDetailDto : BookingResponseDto
     public bool? GuestDataComplete { get; set; }
 }
 
-/// <summary>
-/// A row of the booking list (SR-03b, <c>GET /api/bookings</c> and <c>GET /api/bookings/search</c>): the booking, as everywhere, and
-/// what a list says besides it. Only the lists read these, so they are not on the booking of the other endpoints.
-/// </summary>
+public sealed class OtaAmountsDto
+{
+    public decimal? Commission { get; init; }
+
+    public decimal? Net { get; init; }
+
+    public decimal? Paid { get; init; }
+
+    public decimal? Balance { get; init; }
+
+    public string Currency { get; init; } = StayCurrency.Default;
+}
+
 public class BookingListItemDto : BookingResponseDto
 {
-    /// <summary>
-    /// The channel the booking came from, in the words of the channel filter: <c>Direct</c> (the booking site), <c>Manual</c> (entered
-    /// by the host), <c>Airbnb</c>, <c>BookingCom</c> or <c>Other</c>. The exact one is <see cref="BookingResponseDto.Source"/>.
-    /// </summary>
     public string Channel { get; set; } = string.Empty;
 
-    /// <summary>How much of the total came in: <c>None</c>, <c>Partial</c>, <c>Paid</c> or <c>Refunded</c> (a failed or open payment is nothing).</summary>
     public string PaymentState { get; set; } = string.Empty;
 
-    /// <summary>
-    /// The money that came in, in euros: the payments collected minus what was refunded. <c>null</c> for a caller who may not read
-    /// payments (the collaborator): the state is still there.
-    /// </summary>
     public decimal? PaidAmount { get; set; }
 
     /// <summary>
@@ -188,14 +163,11 @@ public class BookingListItemDto : BookingResponseDto
     /// </summary>
     public string? AlloggiatiStatus { get; set; }
 
-    /// <summary>Until when the host may answer a "pay at the property" request (UTC); <c>null</c> for any other booking.</summary>
     public DateTime? RespondBy { get; set; }
 }
 
-/// <summary>The bookings in each chip of the list (SR-03b, <c>GET /api/bookings/counts</c>).</summary>
 public class BookingCountsDto
 {
-    /// <summary>Every booking that satisfies the filters.</summary>
     public int All { get; set; }
 
     public int ToConfirm { get; set; }
@@ -219,7 +191,6 @@ public class BookingCountsDto
     };
 }
 
-/// <summary>The iCal block of an OTA stay (CO-21): its dates as the channel publishes them (check-out day excluded).</summary>
 public class OtaChannelBlockDto
 {
     public Guid Id { get; set; }

@@ -1,4 +1,5 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
@@ -66,6 +67,13 @@ public class ManualBookingsController(
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "PropertyNotFound");
         }
 
+        var arrangement = request.PaymentArrangement ?? HostPaymentArrangement.None;
+        if (arrangement == HostPaymentArrangement.PaymentLink
+            && !await authorizationService.IsAuthorizedAsync(User, HostResource.ForProperty(property), PaymentOperations.Write))
+        {
+            return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "PaymentLinkPermissionRequired");
+        }
+
         var result = await manualBookings.CreateAsync(
             new ManualBookingInput(
                 property,
@@ -84,15 +92,17 @@ public class ManualBookingsController(
                 request.TotalPrice,
                 request.PriceNote,
                 request.BlockId,
-                request.Source),
+                request.Source,
+                arrangement),
             cancellationToken);
 
-        // The booking as every other answer shows it: with its property and its guest.
         var booking = await bookingService.GetBookingAsync(result.Booking.Id) ?? result.Booking;
         var response = BookingMapper.Fill(new ManualBookingResponse(), booking, DateTime.UtcNow);
         response.BelowMinimum = result.BelowMinimum;
         response.MinNights = result.MinNights;
         response.GuestDataComplete = await alloggiatiWebService.IsStayDataCompleteAsync(booking.Id);
+        response.PaymentLinkUrl = result.PaymentLinkUrl;
+        response.PaymentLinkError = result.PaymentLinkError;
         return Created($"/api/bookings/{booking.Id}", response);
     }
 }

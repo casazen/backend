@@ -15,10 +15,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Infrastructure;
 
-/// <summary>
-/// Platform billing webhooks (A1-11): the tier is granted only by an active or trialing subscription, and events
-/// processed out of order or belonging to another subscription of the customer never reopen paid access.
-/// </summary>
 public class StripeWebhookSubscriptionStateTests
 {
     private const string ProPrice = "price_test_pro";
@@ -30,6 +26,10 @@ public class StripeWebhookSubscriptionStateTests
             ["Billing:Prices:Pro"] = ProPrice,
             ["Billing:Prices:Scale"] = ScalePrice,
             ["Billing:PastDueGraceDays"] = "7",
+            ["Billing:Addons:ai-agents:PriceId"] = "price_agents",
+            ["Billing:Addons:ai:PriceId"] = "price_ai",
+            ["Features:OctorateConnector"] = "true",
+            ["Billing:OwnerAddons:fiscal:PriceId"] = "price_fiscal",
         })
         .Build();
 
@@ -201,6 +201,106 @@ public class StripeWebhookSubscriptionStateTests
         Assert.True(stored.PastDueSince > oldStart);
     }
 
+    [Fact]
+    public async Task CommercialSignup_GrantsSelectedIncludedAndPaidModulesAfterConfirmation()
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.Incomplete, PlanTier.Starter, "sub_new");
+        var signup = new CommercialSignup { PlanTier = "Pro", Addons = ["direct-booking", "channels", "ai", "fiscal", "crm"] };
+        var trackedOrg = await _db.Orgs.FindAsync(org.Id);
+        trackedOrg!.CommercialSignupJson = signup.Serialize();
+        await _db.SaveChangesAsync();
+        var evt = Subscription("customer.subscription.created", "sub_new", "active", org, ProPrice);
+        var subscription = (Stripe.Subscription)evt.Data.Object;
+        subscription.Metadata["commercialConfiguration"] = signup.Fingerprint;
+        subscription.Items.Data[0].Quantity = 1;
+        subscription.Items.Data.Add(new SubscriptionItem { Price = new Price { Id = "price_ai" }, Quantity = 1 });
+        subscription.Items.Data.Add(new SubscriptionItem { Price = new Price { Id = "price_fiscal" }, Quantity = 1 });
+        await HandleAsync(evt);
+        var paid = await ReloadAsync(org.Id);
+        Assert.True(paid.CommercialPaymentConfirmed);
+        Assert.Equal(new[] { "direct-booking", "ai", "fiscal" }, System.Text.Json.JsonSerializer.Deserialize<string[]>(paid.CommercialPaidAddonsJson!));
+    }
+
+    [Fact]
+    public async Task CommercialSignup_LegacyCatalog_KeepsChannelsIncludedInPro()
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.Active, PlanTier.Pro, "sub_legacy");
+        var signup = new CommercialSignup { PlanTier = "Pro", Addons = ["direct-booking", "channels", "ai-agents", "fiscal"] };
+        var trackedOrg = await _db.Orgs.FindAsync(org.Id);
+        trackedOrg!.CommercialSignupJson = signup.Serialize();
+        trackedOrg.CommercialCatalog = CommercialCatalogs.Legacy;
+        await _db.SaveChangesAsync();
+        var evt = Subscription("customer.subscription.updated", "sub_legacy", "active", org, ProPrice);
+        var subscription = (Stripe.Subscription)evt.Data.Object;
+        subscription.Metadata["commercialConfiguration"] = signup.Fingerprint;
+        subscription.Items.Data[0].Quantity = 1;
+        subscription.Items.Data.Add(new SubscriptionItem { Price = new Price { Id = "price_agents" }, Quantity = 1 });
+        subscription.Items.Data.Add(new SubscriptionItem { Price = new Price { Id = "price_fiscal" }, Quantity = 1 });
+        await HandleAsync(evt);
+        var paid = await ReloadAsync(org.Id);
+        Assert.Equal(new[] { "channels", "direct-booking", "ai-agents", "fiscal" }, System.Text.Json.JsonSerializer.Deserialize<string[]>(paid.CommercialPaidAddonsJson!));
+    }
+
+    [Theory]
+    [InlineData("paid", true)]
+    [InlineData("unpaid", false)]
+    public async Task AiCreditTopUp_PaidCheckout_AddsTheTokensOfTheSession(string paymentStatus, bool added)
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.Active, PlanTier.Pro, "sub_topup");
+        var credit = new Mock<IOrgAiCredit>();
+        credit.Setup(c => c.AddTopUpAsync(org.Id, "cs_topup", 1_000_000, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var evt = new Event
+        {
+            Id = "evt_" + Guid.NewGuid().ToString("N"),
+            Type = "checkout.session.completed",
+            Data = new EventData
+            {
+                Object = new Stripe.Checkout.Session
+                {
+                    Id = "cs_topup",
+                    Mode = "payment",
+                    PaymentStatus = paymentStatus,
+                    CustomerId = org.StripeCustomerId,
+                    Metadata = new Dictionary<string, string>
+                    {
+                        [StripeBillingService.AiCreditTopUpMetadataKey] = org.Id.ToString(),
+                        [StripeBillingService.AiCreditTopUpTokensMetadataKey] = "1000000",
+                    },
+                },
+            },
+        };
+        await HandleAsync(evt, credit.Object);
+        credit.Verify(c => c.AddTopUpAsync(org.Id, "cs_topup", 1_000_000, It.IsAny<CancellationToken>()), added ? Times.Once() : Times.Never());
+    }
+
+    [Fact]
+    public async Task AiCreditTopUp_ForAnotherCustomer_AddsNothing()
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.Active, PlanTier.Pro, "sub_topup_other");
+        var credit = new Mock<IOrgAiCredit>();
+        var evt = new Event
+        {
+            Id = "evt_" + Guid.NewGuid().ToString("N"),
+            Type = "checkout.session.completed",
+            Data = new EventData
+            {
+                Object = new Stripe.Checkout.Session
+                {
+                    Id = "cs_foreign",
+                    PaymentStatus = "paid",
+                    CustomerId = "cus_someone_else",
+                    Metadata = new Dictionary<string, string>
+                    {
+                        [StripeBillingService.AiCreditTopUpMetadataKey] = org.Id.ToString(),
+                        [StripeBillingService.AiCreditTopUpTokensMetadataKey] = "1000000",
+                    },
+                },
+            },
+        };
+        await HandleAsync(evt, credit.Object);
+        credit.Verify(c => c.AddTopUpAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private async Task<OrgEntity> SeedOrgAsync(
         SubscriptionStatus status,
         PlanTier tier,
@@ -232,7 +332,7 @@ public class StripeWebhookSubscriptionStateTests
         return await _db.Orgs.AsNoTracking().SingleAsync(o => o.Id == orgId);
     }
 
-    private async Task HandleAsync(Event stripeEvent)
+    private async Task HandleAsync(Event stripeEvent, IOrgAiCredit? aiCredit = null)
     {
         var handler = new StripeWebhookHandler(
             new PaymentRepository(_db),
@@ -247,7 +347,9 @@ public class StripeWebhookSubscriptionStateTests
             TestCheckoutPaymentSettlement.Create(_db),
             TestDeferredCharges.Create(_db),
             Mock.Of<ISupplierPaymentWebhookService>(),
-            NullLogger<StripeWebhookHandler>.Instance);
+            NullLogger<StripeWebhookHandler>.Instance,
+            commercialConfiguration: Config,
+            aiCredit: aiCredit);
         await handler.HandleEventAsync(stripeEvent, WebhookSource.Platform);
         _db.ChangeTracker.Clear();
     }

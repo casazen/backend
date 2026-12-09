@@ -6,88 +6,80 @@ using Casazen.Core.Multitenancy;
 namespace Casazen.Core.Entities;
 
 /// <summary>
-/// Defines the commission and settlement terms between a property manager and an owner
-/// for a specific PropertyOwnership (ADR-012-R8). The mandate covers commission rates,
-/// flat-rate services, withholding treatment, and settlement frequency.
-/// Multiple mandates per PropertyOwnership preserve history (EffectiveFrom/EffectiveUntil).
+/// The terms between the agency and an owner (ADR-012-R8, E13/F01/US01/T01): the commission of the agency, what it is a percentage of, the flat fees of a
+/// stay, whether the payment fees pass to the owner, the withholding treatment and the settlement frequency. A mandate is a <b>version</b> in force from
+/// <see cref="ValidFrom"/> to <see cref="ValidTo"/> (both included, Rome days): a new version of an owner ends the one in force the day before it starts, so
+/// the versions of an owner never overlap, as the fiscal profiles do.
 /// </summary>
+/// <remarks>
+/// <para><b>Of the owner.</b> The mandates the API writes cover every property of the owner (<see cref="PropertyOwnershipId"/> <c>null</c>). A mandate of
+/// one ownership (<see cref="PropertyOwnershipId"/> set) is the shape of before E13 that nothing writes any more: it is still read, and for its ownership it
+/// wins over the owner's (<c>OwnerMandateRules.InForce</c>, the one definition every reader uses).</para>
+/// <para><b>Money.</b> The commission is posted on the owner's share of a stay; the flat fees are per stay in the owner's settlement currency; none of
+/// them includes VAT unless <see cref="CommissionIncludesVat"/> says so (⚖ R4), the VAT is the owner invoice's (E14).</para>
+/// </remarks>
 [Table("OwnerMandates")]
 public class OwnerMandate : ITenantOwned
 {
+    public const string OwnerValidFromIndexName = "UIX_OwnerMandates_OrgId_PropertyOwnerId_ValidFrom";
+
+    public const int DocumentMaxLength = 500;
+
+    public const int UserIdMaxLength = 255;
+
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    /// <summary>Tenant key (ADR-012-R8). Inherited from PropertyOwnership; never client-supplied.</summary>
     public Guid OrgId { get; set; }
     public virtual Org Org { get; set; } = null!;
 
-    /// <summary>
-    /// The PropertyOwnership this mandate applies to. One ownership may have multiple mandates
-    /// over time (history preserved via EffectiveFrom/EffectiveUntil).
-    /// </summary>
-    public Guid PropertyOwnershipId { get; set; }
-    public virtual PropertyOwnership PropertyOwnership { get; set; } = null!;
+    public Guid PropertyOwnerId { get; set; }
 
-    /// <summary>
-    /// Commission percentage charged by the property manager on gross rental revenue.
-    /// Stored as decimal(5,2) in PostgreSQL (e.g., 15.00 = 15%).
-    /// </summary>
+    public Guid? PropertyOwnershipId { get; set; }
+    public virtual PropertyOwnership? PropertyOwnership { get; set; }
+
     [Column(TypeName = "decimal(5,2)")]
     public decimal CommissionPercent { get; set; }
 
+    public CommissionBase CommissionBase { get; set; } = CommissionBase.GrossExclTouristTax;
+
     /// <summary>
-    /// Optional flat rate charged per stay for cleaning services (EUR).
-    /// Null = cleaning fees are passed through to the owner without markup.
-    /// Stored as decimal(10,2) in PostgreSQL.
+    /// Whether the percent and the flat fees already include VAT. <c>false</c> by default (⚖ R4): they are «+ IVA», and the owner invoice (E14) adds the
+    /// VAT; the ledger posts the amounts as they are written here.
     /// </summary>
+    public bool CommissionIncludesVat { get; set; }
+
     [Column(TypeName = "decimal(10,2)")]
     public decimal? CleaningFlatRate { get; set; }
 
-    /// <summary>
-    /// Optional flat rate charged per stay for linen services (EUR).
-    /// Null = linen fees are passed through to the owner without markup.
-    /// Stored as decimal(10,2) in PostgreSQL.
-    /// </summary>
+    public CleaningRechargeMode? CleaningRechargeMode { get; set; }
+
     [Column(TypeName = "decimal(10,2)")]
     public decimal? LinenFlatRate { get; set; }
 
-    /// <summary>
-    /// Whether payment processing fees (Stripe) are passed through to the owner (true)
-    /// or absorbed by the property manager (false). Default: false.
-    /// </summary>
     public bool PassthroughPaymentFees { get; set; }
 
-    /// <summary>
-    /// Tax treatment of the commission for the owner's tax calculation (ADR-012).
-    /// Deductible = commission reduces taxable income; NotDeductible = owner pays tax on gross revenue.
-    /// </summary>
     public CommissionTreatment WithholdingTreatment { get; set; }
 
     /// <summary>
-    /// Settlement frequency in months (ADR-012-R8).
-    /// 1 = monthly settlements (default and most common).
-    /// Other values (e.g., 3 = quarterly) may be supported in future.
+    /// How the withholding evidence and the CU of a property held by several co-owners are written (E18/F01/US03/T01, ⚖ I6): <see cref="CoOwnerTaxReporting.Signatory"/> by
+    /// default (everything on the co-owner who signed the mandate: «altrimenti sul firmatario»), or <see cref="CoOwnerTaxReporting.PerShare"/> (split by the share of each
+    /// co-owner). Read by the withholding facts and by the annual tax data; every mandate written before this field is <see cref="CoOwnerTaxReporting.Signatory"/>.
     /// </summary>
+    public CoOwnerTaxReporting CoOwnerTaxReporting { get; set; } = CoOwnerTaxReporting.Signatory;
+
     public int MonthlyFrequency { get; set; } = 1;
 
-    /// <summary>
-    /// URL of the signed mandate PDF stored in blob storage (ADR-012-R8).
-    /// The PDF is the legal contract between property manager and owner.
-    /// Required before the first settlement can be generated.
-    /// </summary>
-    [Required, MaxLength(500)]
+    [Required, MaxLength(DocumentMaxLength)]
     public string MandatePdfUrl { get; set; } = string.Empty;
 
-    /// <summary>
-    /// When this mandate becomes effective (UTC). Used to select the correct mandate
-    /// when generating a settlement for a given period.
-    /// </summary>
-    public DateTime EffectiveFrom { get; set; }
+    public DateOnly ValidFrom { get; set; }
 
-    /// <summary>
-    /// When this mandate ends (UTC). Null = currently active mandate.
-    /// Used to preserve history when terms change or the mandate is terminated.
-    /// </summary>
-    public DateTime? EffectiveUntil { get; set; }
+    public DateOnly? ValidTo { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    [MaxLength(UserIdMaxLength)]
+    public string? CreatedByUserId { get; set; }
 }

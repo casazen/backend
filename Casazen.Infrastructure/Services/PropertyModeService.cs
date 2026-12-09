@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -8,7 +9,9 @@ using Casazen.Core.OrgTeam;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Jobs;
 using Casazen.Infrastructure.Repositories;
+using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
@@ -43,7 +46,9 @@ namespace Casazen.Infrastructure.Services;
 /// change, so a stay cannot arrive between the programming and the day), confirmed when it is applied, removed if the
 /// change is cancelled or fails. A change <b>to short stays</b> removes the block when it is applied.
 /// Written in the transaction of the change, not through <see cref="ICalendarBlockService"/> (its checks are the host's: a
-/// year at most, not in the past, no overlap).</item>
+/// year at most, not in the past, no overlap). The channel manager is told in the same save (E08/F05/US02, NF-78): a block that is
+/// written or removed records its <see cref="ICalendarChangeRecorder"/> change in the unit of work, run once after the commit, so a
+/// property that goes long-term does not stay sellable on the portals of the channel manager.</item>
 /// <item><b>Compliance.</b> A property back in short-stay mode is evaluated again by
 /// <see cref="IPropertyComplianceStatusService.ReevaluateAsync"/>: its status was frozen while it was long-term (PM-01) and
 /// its CIN, documents or checklist may no longer be complete. Done after the commit: a failure there is logged and the
@@ -63,7 +68,9 @@ public sealed class PropertyModeService(
     INotificationService notifications,
     IActivityLog activityLog,
     ILogger<PropertyModeService> logger,
-    TimeProvider? timeProvider = null) : IPropertyModeService
+    TimeProvider? timeProvider = null,
+    ICalendarChangeRecorder? changeRecorder = null,
+    IBackgroundJobClient? jobs = null) : IPropertyModeService
 {
     private const string RunLockKey = "property-mode-change";
 
@@ -78,6 +85,7 @@ public sealed class PropertyModeService(
         EnsureDefinedTarget(to);
         var property = await LoadPropertyAsync(propertyId, cancellationToken);
         EnsureDifferentMode(property, to);
+        EnsureTargetAllowed(property, to);
 
         return await AssessAsync(property, to, date, cancellationToken);
     }
@@ -109,11 +117,14 @@ public sealed class PropertyModeService(
         EnsureDefinedTarget(to);
 
         PropertyModeChange change;
+        CalendarChangeRecord? blockChange = null;
+
+        var resolved = to == RentalMode.Long ? await ResolveTargetAsync(propertyId, cancellationToken) : null;
         await using (var transaction = await BeginLockedAsync(propertyId, cancellationToken))
         {
-            // Inside the lock: every booking that was being saved has finished, the next one will find the change.
             var property = await LoadPropertyAsync(propertyId, cancellationToken);
             EnsureDifferentMode(property, to);
+            EnsureTargetAllowed(property, to);
 
             var day = AsDay(effectiveDate);
             var preview = await AssessAsync(property, to, day, cancellationToken);
@@ -130,15 +141,11 @@ public sealed class PropertyModeService(
                 CreatedByUserId = userId,
                 CreatedAt = _clock.GetUtcNow().UtcDateTime,
             };
+            if (to == RentalMode.Long)
+                blockChange = await CloseCalendarAsync(property.Id, property.OrgId, day, resolved, cancellationToken);
+
             db.PropertyModeChanges.Add(change);
 
-            // To long-term the calendar closes from the night before the change right now, so nothing new can take a night
-            // that would still be in the way on the day (a checkout that morning). The site and the host are refused, the
-            // portals read the export. Back to short stays nothing closes.
-            if (to == RentalMode.Long)
-                await CloseCalendarAsync(property.Id, property.OrgId, day, cancellationToken);
-
-            // Who programmed which change, in the save that writes it (AM-02c): the property is still in the mode it leaves.
             RecordMode(
                 OrgActivityType.PropertyModeChangeScheduled,
                 change,
@@ -153,13 +160,14 @@ public sealed class PropertyModeService(
             }
             catch (DbUpdateException ex) when (IsOneScheduledViolation(ex))
             {
-                // Another change was programmed between the check and the insert (a writer outside the lock).
                 throw new DomainConflictException(PropertyModeErrorCodes.ChangeExists, PropertyModeErrorCodes.ChangeExistsMessageKey);
             }
 
             if (transaction is not null)
                 await transaction.CommitAsync(cancellationToken);
         }
+
+        EnqueueRun(blockChange);
 
         logger.LogInformation(
             "Mode change {ChangeId} of property {PropertyId} programmed by user {UserId}: {From} to {To} on {EffectiveDate:yyyy-MM-dd}",
@@ -174,9 +182,11 @@ public sealed class PropertyModeService(
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
         PropertyModeChange change;
+        CalendarChangeRecord? blockChange = null;
+
+        var resolved = await ResolveTargetAsync(propertyId, cancellationToken);
         await using (var transaction = await BeginLockedAsync(propertyId, cancellationToken))
         {
-            // Read inside the lock: the job may have applied or failed the change a moment ago.
             change = await db.PropertyModeChanges
                     .FirstOrDefaultAsync(c => c.Id == changeId && c.PropertyId == propertyId, cancellationToken)
                 ?? throw new NotFoundException($"Mode change {changeId} not found")
@@ -190,14 +200,12 @@ public sealed class PropertyModeService(
                     PropertyModeErrorCodes.ChangeNotScheduled, PropertyModeErrorCodes.ChangeNotScheduledMessageKey);
             }
 
+            if (change.ToMode == RentalMode.Long)
+                blockChange = await ReopenCalendarAsync(propertyId, tell: true, resolved, cancellationToken);
+
             change.Status = PropertyModeChangeStatus.Cancelled;
             change.CancelledAt = _clock.GetUtcNow().UtcDateTime;
             change.CancelledByUserId = userId;
-
-            // The change to long-term had closed the calendar: the nights are free again. A change to short stays closed
-            // nothing, and the block of the property (it is long-term) stays where it is.
-            if (change.ToMode == RentalMode.Long)
-                await ReopenCalendarAsync(propertyId, cancellationToken);
 
             RecordMode(
                 OrgActivityType.PropertyModeChangeCancelled,
@@ -210,6 +218,8 @@ public sealed class PropertyModeService(
             if (transaction is not null)
                 await transaction.CommitAsync(cancellationToken);
         }
+
+        EnqueueRun(blockChange);
 
         logger.LogInformation(
             "Mode change {ChangeId} of property {PropertyId} cancelled by user {UserId}", change.Id, change.PropertyId, userId);
@@ -225,8 +235,6 @@ public sealed class PropertyModeService(
             return new PropertyModeRunResult(Skipped: true, Examined: 0, Applied: 0, Failed: 0);
         }
 
-        // Background run: no tenant context, every org's changes. "Due" is the calendar day of Rome (RomeCalendar): the
-        // first run after its midnight applies a change, a run after a long stop applies the ones it missed.
         var today = _clock.TodayInRome();
         var due = await db.PropertyModeChanges
             .AsNoTracking()
@@ -255,7 +263,6 @@ public sealed class PropertyModeService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // The change stays scheduled and the next run tries again; one change never stops the others.
                 failed++;
                 logger.LogError(ex, "Mode change {ChangeId} could not be processed; it stays scheduled", changeId);
             }
@@ -276,16 +283,11 @@ public sealed class PropertyModeService(
 
     private enum Outcome
     {
-        /// <summary>Not scheduled any more (another run, a cancellation) or gone: nothing to do.</summary>
         NothingToDo,
         Applied,
         Failed,
     }
 
-    /// <summary>
-    /// Applies one change that is due, or fails it. Everything it writes (mode, calendar block, status) is one transaction
-    /// under the dates lock of the property; the compliance evaluation and the notice come after the commit.
-    /// </summary>
     private async Task<Outcome> ApplyOneAsync(Guid changeId, DateTime today, CancellationToken cancellationToken)
     {
         var propertyId = await db.PropertyModeChanges
@@ -295,8 +297,11 @@ public sealed class PropertyModeService(
         if (propertyId is null)
             return Outcome.NothingToDo;
 
+        var resolved = await ResolveTargetAsync(propertyId.Value, cancellationToken);
+
         PropertyModeChange change;
         PropertyModeNotice? notice = null;
+        CalendarChangeRecord? blockChange = null;
         var reevaluate = false;
         var outcome = Outcome.NothingToDo;
         await using (var transaction = await BeginLockedAsync(propertyId.Value, cancellationToken))
@@ -315,7 +320,15 @@ public sealed class PropertyModeService(
                 Fail(change, PropertyModeErrorCodes.PropertyNotFound, now);
                 outcome = Outcome.Failed;
                 if (change.ToMode == RentalMode.Long)
-                    await ReopenCalendarAsync(change.PropertyId, cancellationToken);
+                    await ReopenCalendarAsync(change.PropertyId, tell: false, resolved, cancellationToken);
+            }
+            else if (change.ToMode == RentalMode.Long && !PropertyRentalModeRules.AllowsLongRent(property.Country))
+            {
+                // A change programmed before long rents were refused outside Italy: never applied, the calendar it closed is open again.
+                blockChange = await ReopenCalendarAsync(property.Id, tell: true, resolved, cancellationToken);
+                Fail(change, PropertyRentalModeErrorCodes.LongRentNotInItaly, now);
+                notice = new PropertyModeNotice(change.Id, PropertyModeNoticeKind.Failed);
+                outcome = Outcome.Failed;
             }
             else if (property.RentalMode != change.FromMode)
             {
@@ -327,38 +340,31 @@ public sealed class PropertyModeService(
             }
             else
             {
-                // A change that is due is checked for today: its own day when it is today, and when the run is late a stay
-                // that left in the meantime is no obstacle. Same rule as the creation (PropertyModeRules).
                 var candidates = await LoadCandidatesAsync(property.Id, change.ToMode, today, cancellationToken);
                 var blockers = PropertyModeRules.BlockersFor(candidates, today);
                 if (PropertyModeRules.FailureReasonOf(blockers) is { } reason)
                 {
+                    if (change.ToMode == RentalMode.Long)
+                        blockChange = await ReopenCalendarAsync(property.Id, tell: true, resolved, cancellationToken);
+
                     Fail(change, reason, now);
                     notice = new PropertyModeNotice(
                         change.Id, PropertyModeNoticeKind.Failed, PropertyModeRules.EarliestDate(today, candidates));
                     outcome = Outcome.Failed;
-                    if (change.ToMode == RentalMode.Long)
-                        await ReopenCalendarAsync(property.Id, cancellationToken);
                 }
                 else
                 {
+                    blockChange = change.ToMode == RentalMode.Long
+                        ? await CloseCalendarAsync(property.Id, property.OrgId, change.EffectiveDate, resolved, cancellationToken)
+                        : await ReopenCalendarAsync(property.Id, tell: true, resolved, cancellationToken);
                     property.RentalMode = change.ToMode;
                     property.UpdatedAt = now;
-                    if (change.ToMode == RentalMode.Long)
-                        await CloseCalendarAsync(property.Id, property.OrgId, change.EffectiveDate, cancellationToken);
-                    else
-                        await ReopenCalendarAsync(property.Id, cancellationToken);
 
                     change.Status = PropertyModeChangeStatus.Applied;
                     change.AppliedAt = now;
 
-                    // The mode decides what a collaborator «Solo alcuni» that works in one area reaches (AM-02c): one that works only
-                    // in the mode the property just left no longer reaches it, and cannot stay in charge of it (AM-03b), in the same
-                    // save as the change. The lists follow the mode at once; the cached copy of that person's reach, on the single
-                    // resources, within the cache duration (docs/runbooks/org-team.md, section 42).
                     var released = await PropertyResponsibility.ReleaseIfOutsideItsAreasAsync(db, property, now, cancellationToken);
 
-                    // The daily job did it: no actor. The area is the one the property is in now (AM-02c).
                     var applied = new List<(string Key, string Value)>
                     {
                         (OrgActivityDetailKeys.FromMode, change.FromMode.ToString()),
@@ -379,6 +385,8 @@ public sealed class PropertyModeService(
             if (transaction is not null)
                 await transaction.CommitAsync(cancellationToken);
         }
+
+        EnqueueRun(blockChange);
 
         if (outcome == Outcome.Applied)
         {
@@ -401,18 +409,12 @@ public sealed class PropertyModeService(
         return outcome;
     }
 
-    /// <summary>
-    /// Stages a line of the activity log (AM-02c) in the unit of work of the change; the caller saves. The area is the one of the
-    /// property in the mode it is in at that moment: the one it leaves for a programming and a cancellation, the one it enters for
-    /// an application.
-    /// </summary>
     private void RecordMode(
         OrgActivityType type,
         PropertyModeChange change,
         string? actorUserId,
         params (string Key, string Value)[] details)
     {
-        // Programmed and cancelled: the property is still in FromMode; applied: it has just entered ToMode.
         var inMode = type == OrgActivityType.PropertyModeChanged ? change.ToMode : change.FromMode;
         activityLog.Record(new OrgActivity(
             change.OrgId,
@@ -430,8 +432,6 @@ public sealed class PropertyModeService(
         change.FailureReason = reason;
     }
 
-    // ─── The calendar block of a property that goes long-term ───────────────────────────────────────
-
     private IQueryable<CalendarBlock> HeldBlocks(Guid propertyId) =>
         db.CalendarBlocks.Where(b => b.PropertyId == propertyId
                                      && b.Source == CalendarBlockSource.Manual
@@ -445,18 +445,36 @@ public sealed class PropertyModeService(
     /// take and still check out on the day of the change, which <see cref="PropertyModeRules.BlockersFor"/> treats as not
     /// free yet; occupancy is half-open, so a block that started on the day would leave that night open. Idempotent: an
     /// identical block is kept (the portals keep its event), any other block of that reason (a stale one) is removed.
-    /// Saved by the caller, in its transaction.
+    /// Saved by the caller, in its transaction. Returns the calendar change that tells the channel manager (E08/F05/US02, NF-78: the nights
+    /// stop selling there too), recorded in the same unit of work before anything is staged (<c>null</c> when nothing changes: an identical
+    /// block is kept, or no recorder is registered); the caller runs it once its save is committed.
     /// </summary>
-    private async Task CloseCalendarAsync(Guid propertyId, Guid orgId, DateTime effectiveDay, CancellationToken cancellationToken)
+    private async Task<CalendarChangeRecord?> CloseCalendarAsync(
+        Guid propertyId,
+        Guid orgId,
+        DateTime effectiveDay,
+        IReadOnlyDictionary<Guid, CalendarSendOutcome>? resolved,
+        CancellationToken cancellationToken)
     {
         var day = AsDay(effectiveDay);
         var start = AsDay(PropertyModeRules.CalendarBlockStart(day));
         var end = AsDay(PropertyModeRules.CalendarBlockEnd(day));
         var held = await HeldBlocks(propertyId).ToListAsync(cancellationToken);
         var keep = held.FirstOrDefault(b => b.StartUtc.Date == start && b.EndUtc.Date == end);
-        db.CalendarBlocks.RemoveRange(held.Where(b => !ReferenceEquals(b, keep)));
+        var stale = held.Where(b => !ReferenceEquals(b, keep)).ToList();
+
+        var changed = stale.Select(b => (From: b.StartUtc.Date, To: b.EndUtc.Date)).ToList();
+        if (keep is null)
+            changed.Add((start, end));
+
+        var record = changed.Count == 0
+            ? null
+            : await RecordCalendarChangeAsync(
+                propertyId, changed.Min(r => r.From), changed.Max(r => r.To), keep is null ? "created" : "removed", resolved, cancellationToken);
+
+        db.CalendarBlocks.RemoveRange(stale);
         if (keep is not null)
-            return;
+            return record;
 
         db.CalendarBlocks.Add(new CalendarBlock
         {
@@ -470,11 +488,66 @@ public sealed class PropertyModeService(
             ManualReason = CalendarBlockReason.ModeChange,
             Summary = null,
         });
+        return record;
     }
 
-    /// <summary>Removes the block of reason <see cref="CalendarBlockReason.ModeChange"/>: the nights are free again. Saved by the caller.</summary>
-    private async Task ReopenCalendarAsync(Guid propertyId, CancellationToken cancellationToken) =>
-        db.CalendarBlocks.RemoveRange(await HeldBlocks(propertyId).ToListAsync(cancellationToken));
+    private async Task<CalendarChangeRecord?> ReopenCalendarAsync(
+        Guid propertyId,
+        bool tell,
+        IReadOnlyDictionary<Guid, CalendarSendOutcome>? resolved,
+        CancellationToken cancellationToken)
+    {
+        var held = await HeldBlocks(propertyId).ToListAsync(cancellationToken);
+        var record = tell && held.Count > 0
+            ? await RecordCalendarChangeAsync(
+                propertyId, held.Min(b => b.StartUtc.Date), held.Max(b => b.EndUtc.Date), "removed", resolved, cancellationToken)
+            : null;
+
+        db.CalendarBlocks.RemoveRange(held);
+        return record;
+    }
+
+    private async Task<CalendarChangeRecord?> RecordCalendarChangeAsync(
+        Guid propertyId,
+        DateTime from,
+        DateTime toExclusive,
+        string action,
+        IReadOnlyDictionary<Guid, CalendarSendOutcome>? resolved,
+        CancellationToken cancellationToken)
+    {
+        if (changeRecorder is null)
+            return null;
+
+        var window = new CalendarWindow(propertyId, DateOnly.FromDateTime(from), DateOnly.FromDateTime(toExclusive).AddDays(-1));
+        return await changeRecorder.RecordAsync(
+            CalendarChangeKind.Block,
+            [window],
+            null,
+            JsonSerializer.Serialize(new { action, reason = nameof(CalendarBlockReason.ModeChange) }),
+            cancellationToken,
+            resolved: resolved);
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, CalendarSendOutcome>?> ResolveTargetAsync(Guid propertyId, CancellationToken cancellationToken) =>
+        changeRecorder is null
+            ? null
+            : new Dictionary<Guid, CalendarSendOutcome> { [propertyId] = await changeRecorder.ResolveAsync(propertyId, cancellationToken) };
+
+    private void EnqueueRun(CalendarChangeRecord? change)
+    {
+        if (change is not { NeedsRun: true } || jobs is null)
+            return;
+
+        var processId = change.ProcessId;
+        try
+        {
+            jobs.Enqueue<CalendarChangeProcessJob>(job => job.RunAsync(processId, CancellationToken.None));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Calendar change {ProcessId} could not be enqueued: the recurring job sends it", processId);
+        }
+    }
 
     private async Task ReevaluateComplianceAsync(Guid propertyId, CancellationToken cancellationToken)
     {
@@ -486,7 +559,6 @@ public sealed class PropertyModeService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // The mode is committed. The nightly check (property-compliance-check) evaluates the property anyway.
             logger.LogError(ex, "Compliance of property {PropertyId} could not be evaluated after its change to short stays", propertyId);
         }
     }
@@ -500,12 +572,9 @@ public sealed class PropertyModeService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // The change is committed: a notice that cannot be prepared never undoes it.
             logger.LogError(ex, "{Kind} notice of mode change {ChangeId} could not be prepared", notice.Kind, notice.ChangeId);
         }
     }
-
-    // ─── What stands in the way ─────────────────────────────────────────────────────────────────────
 
     private async Task<PropertyModePreview> AssessAsync(
         Property property,
@@ -536,12 +605,6 @@ public sealed class PropertyModeService(
             ? await LoadShortRentCandidatesAsync(propertyId, since.Date, cancellationToken)
             : await LoadLongRentCandidatesAsync(propertyId, since.Date, cancellationToken);
 
-    /// <summary>
-    /// The stays (pending, confirmed, checked in; an abandoned checkout hold takes no dates, BK-21) and the blocks imported
-    /// from the portal calendars that are not already counted through an OTA stay (CO-21,
-    /// <see cref="PropertyOccupancy.IsRepresentedByStay"/>). The reservations of the portals arrive as blocks. The manual
-    /// blocks of the host (owner stay, works) are not in the way: they close nights, they do not host anybody.
-    /// </summary>
     private async Task<IReadOnlyList<PropertyModeBlocker>> LoadShortRentCandidatesAsync(
         Guid propertyId,
         DateTime since,
@@ -610,10 +673,6 @@ public sealed class PropertyModeService(
             .Where(LeaseOccupancy.RunsOnOrAfter(propertyId, RomeCalendar.StartOfDayUtc(since)))
             .Select(l => new { l.Id, l.StartDate, EndDate = l.CurrentTermEndDate, l.Status })
             .ToListAsync(cancellationToken);
-        // A lease that renews by itself and whose period has just ended is waiting for the hourly renewal job (LR-14): it still holds the
-        // property, and no day frees it until the job has run and the lease has its new end (or the notice stops it). Without this a change
-        // due on the first morning after the end would be applied before the renewal and leave a renewed lease on a property let for short
-        // stays; with it that change fails like any other that meets a lease.
         var renewing = await db.LeaseContracts
             .AsNoTracking()
             .Where(l => l.PropertyId == propertyId)
@@ -651,9 +710,6 @@ public sealed class PropertyModeService(
         return candidates;
     }
 
-    // ─── Small helpers ──────────────────────────────────────────────────────────────────────────────
-
-    /// <summary>The property, read only; another org's property is not found (tenant filter), neither is a deleted one.</summary>
     private async Task<Property> LoadPropertyAsync(Guid propertyId, CancellationToken cancellationToken) =>
         await db.Properties.AsNoTracking().FirstOrDefaultAsync(p => p.Id == propertyId, cancellationToken)
         ?? throw new NotFoundException($"Property {propertyId} not found")
@@ -695,6 +751,12 @@ public sealed class PropertyModeService(
         }
     }
 
+    private static void EnsureTargetAllowed(Property property, RentalMode to)
+    {
+        if (to == RentalMode.Long)
+            PropertyRentalModeRules.EnsureLongRentAllowed(property);
+    }
+
     private static void EnsureDifferentMode(Property property, RentalMode to)
     {
         if (property.RentalMode == to)
@@ -704,7 +766,6 @@ public sealed class PropertyModeService(
         }
     }
 
-    /// <summary>A stay date: midnight UTC of the calendar day (the storage convention).</summary>
     private static DateTime AsDay(DateTime value) => DateTime.SpecifyKind(value.Date, DateTimeKind.Utc);
 
     private static bool IsOneScheduledViolation(DbUpdateException exception) =>

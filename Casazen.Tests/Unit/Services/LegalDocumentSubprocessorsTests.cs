@@ -248,6 +248,59 @@ public class LegalDocumentSubprocessorsTests
     }
 
     [Fact]
+    public void GetSubprocessors_WebSearchWithItsOwnVendor_ListedApartAndChangesTheVersion()
+    {
+        var document = Service(new()
+        {
+            ["Ai:Provider"] = "OpenAI",
+            ["Ai:ApiKey"] = "sk-test",
+            ["Ai:OpenAiBaseUrl"] = "https://api.openai.com/v1",
+            ["Ai:WebSearch:Provider"] = "DeepSeek",
+            ["Ai:WebSearch:ApiKey"] = "sk-search",
+        }).GetSubprocessors();
+
+        var search = Assert.Single(document.Items, i => i.Key == LegalSubprocessorCatalog.AiWebSearch);
+        Assert.Equal("DeepSeek", search.Name);
+        Assert.Equal("aiWebSearch", search.PurposeKey);
+        Assert.True(search.DetailsPending);
+        Assert.Equal("2026-10-v1+ai-openai+search-deepseek", document.Version);
+
+        var detailed = Service(new()
+        {
+            ["Ai:Provider"] = "OpenAI",
+            ["Ai:ApiKey"] = "sk-test",
+            ["Ai:OpenAiBaseUrl"] = "https://api.openai.com/v1",
+            ["Ai:WebSearch:Provider"] = "Anthropic",
+            ["Ai:WebSearch:ApiKey"] = "sk-search",
+            ["Ai:WebSearch:Model"] = "claude-model",
+            ["Legal:Documents:Subprocessors:Providers:AiWebSearch:Entity"] = "Entity set by the product owner",
+            ["Legal:Documents:Subprocessors:Providers:AiWebSearch:Region"] = "Region set by the product owner",
+            ["Legal:Documents:Subprocessors:Providers:AiWebSearch:TransferMechanism"] = "Mechanism set by the product owner",
+        }).GetSubprocessors();
+
+        var anthropic = Assert.Single(detailed.Items, i => i.Key == LegalSubprocessorCatalog.AiWebSearch);
+        Assert.Equal("Anthropic", anthropic.Name);
+        Assert.False(anthropic.DetailsPending);
+    }
+
+    [Theory]
+    [InlineData("DeepSeek", "")]
+    [InlineData("Stub", "sk-search")]
+    public void GetSubprocessors_WebSearchOfTheChatProviderOrAiTurnedOff_NoSecondItem(string provider, string searchKey)
+    {
+        var document = Service(new()
+        {
+            ["Ai:Provider"] = provider,
+            ["Ai:ApiKey"] = "sk-test",
+            ["Ai:WebSearch:Provider"] = "DeepSeek",
+            ["Ai:WebSearch:ApiKey"] = searchKey,
+        }).GetSubprocessors();
+
+        Assert.DoesNotContain(document.Items, i => i.Key == LegalSubprocessorCatalog.AiWebSearch);
+        Assert.DoesNotContain("+search-", document.Version);
+    }
+
+    [Fact]
     public void GetSubprocessors_EffectiveAtConfigured_ReadAsUtc()
     {
         var document = Service(new() { ["Legal:Documents:Subprocessors:EffectiveAt"] = "2026-10-15" }).GetSubprocessors();
@@ -271,10 +324,6 @@ public class LegalDocumentSubprocessorsTests
             NullLogger<LegalDocumentService>.Instance);
 }
 
-/// <summary>
-/// PL-14 (A1-06): the texts are the files provided by the product owner (D14); while one is missing the document is not
-/// available and nothing is invented.
-/// </summary>
 public sealed class LegalDocumentTextTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"legal-docs-{Guid.NewGuid():N}");

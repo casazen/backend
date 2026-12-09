@@ -49,7 +49,6 @@ public class GdprControllerTests
             .Setup(x => x.GetOrProvisionOrgIdAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(OrgId);
         Authorize(true);
-        // SR-04b: a guest is looked up inside the caller's scope, so the caller has one (the whole org here).
         TheCallerIsTheHolder();
     }
 
@@ -62,7 +61,7 @@ public class GdprControllerTests
 
         Assert.IsType<NotFoundResult>(result);
         _mockGdprService.Verify(
-            x => x.ExportGuestDataAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            x => x.ExportGuestDataAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<HostScope>(), It.IsAny<bool>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -76,7 +75,7 @@ public class GdprControllerTests
 
         Assert.IsType<ForbidResult>(result);
         _mockGdprService.Verify(
-            x => x.ExportGuestDataAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            x => x.ExportGuestDataAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<HostScope>(), It.IsAny<bool>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -90,8 +89,52 @@ public class GdprControllerTests
         Assert.IsType<OkObjectResult>(result);
         Assert.Equal("private, no-store", _controller.Response.Headers.CacheControl.ToString());
         _mockGdprService.Verify(
-            x => x.ExportGuestDataAsync(OrgId, guestId, It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            x => x.ExportGuestDataAsync(OrgId, guestId, new HostScope(OrgId), true, It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task ExportGuestData_WithoutBookingRead_AsksTheServiceToLeaveTheMessagesOut()
+    {
+        var guestId = GuestAccessible(true);
+        _mockAuthorization
+            .Setup(a => a.AuthorizeAsync(
+                It.IsAny<ClaimsPrincipal>(),
+                It.IsAny<object?>(),
+                It.Is<IEnumerable<IAuthorizationRequirement>>(r => r.OfType<HostOperationRequirement>().Any(q => q.PermissionKey == BookingOperations.Read.PermissionKey))))
+            .ReturnsAsync(AuthorizationResult.Failed());
+
+        var result = await _controller.ExportGuestData(guestId);
+
+        Assert.IsType<OkObjectResult>(result);
+        _mockGdprService.Verify(
+            x => x.ExportGuestDataAsync(OrgId, guestId, new HostScope(OrgId), false, It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task ExportGuestData_CollaboratorWithPartialScope_PassesItsOwnScopeToTheService()
+    {
+        var restricted = new HostScope(OrgId, GrantedToUserId: "auth0|collaborator");
+        _controller.ControllerContext.HttpContext.User =
+            new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "auth0|collaborator")], "Test"));
+        _mockScopeResolver
+            .Setup(r => r.ResolveAsync("auth0|collaborator", It.IsAny<IReadOnlySet<string>>(), OrgId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(restricted);
+        var guestId = Guid.NewGuid();
+        _mockGuestAccessService
+            .Setup(x => x.IsGuestAccessibleAsync(guestId, restricted, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var result = await _controller.ExportGuestData(guestId);
+
+        Assert.IsType<OkObjectResult>(result);
+        _mockGdprService.Verify(
+            x => x.ExportGuestDataAsync(OrgId, guestId, restricted, true, It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        _mockGdprService.Verify(
+            x => x.ExportGuestDataAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), new HostScope(OrgId), It.IsAny<bool>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
@@ -130,8 +173,6 @@ public class GdprControllerTests
             Times.Once);
     }
 
-    // ─── The org export carries the activity log, for who may read it (AM-02b) ───────────────────────────
-
     private static OrgActivityItem ActivityItem() => new(
         Guid.Parse("11111111-2222-3333-4444-555555555555"),
         new DateTime(2026, 10, 9, 10, 30, 0, DateTimeKind.Utc),
@@ -153,7 +194,6 @@ public class GdprControllerTests
             .Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<object?>(), CasazenPolicies.OrgActivityRead))
             .ReturnsAsync(allowed ? AuthorizationResult.Success() : AuthorizationResult.Failed());
 
-    /// <summary>The caller of the export is the holder (AM-03b): it has a scope, the whole org.</summary>
     private void TheCallerIsTheHolder()
     {
         _controller.ControllerContext.HttpContext.User =

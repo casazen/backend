@@ -1,5 +1,4 @@
 using Casazen.Core.Entities;
-using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External;
 using Casazen.Web.BackgroundJobs;
@@ -57,9 +56,9 @@ public class AlloggiatiReportSchedulingTests
         await using var db = CreateDb();
         var booking = await SeedBookingAsync(db);
 
-        await CreateScheduler(db, CheckIn.AddDays(-2)).EnsureScheduledAsync(booking.Id); // guest portal
-        await CreateJob(db, RomeMidnightOfCheckIn).ReportGuestAsync(booking.GuestId, booking.Id); // arrival day
-        await CreateScheduler(db, RomeMidnightOfCheckIn.AddHours(15)).EnsureScheduledAsync(booking.Id); // host check-in
+        await CreateScheduler(db, CheckIn.AddDays(-2)).EnsureScheduledAsync(booking.Id);
+        await CreateJob(db, RomeMidnightOfCheckIn).ReportGuestAsync(booking.GuestId, booking.Id);
+        await CreateScheduler(db, RomeMidnightOfCheckIn.AddHours(15)).EnsureScheduledAsync(booking.Id);
 
         _jobs.Verify(c => c.Create(It.IsAny<Job>(), It.IsAny<IState>()), Times.Once);
         var report = await db.AlloggiatiWebReports.SingleAsync();
@@ -72,8 +71,8 @@ public class AlloggiatiReportSchedulingTests
         await using var db = CreateDb();
         var booking = await SeedBookingAsync(db);
 
-        await CreateScheduler(db, CheckIn.AddDays(-2)).EnsureScheduledAsync(booking.Id); // guest portal
-        await CreateScheduler(db, RomeMidnightOfCheckIn.AddMinutes(30)).EnsureScheduledAsync(booking.Id); // host check-in
+        await CreateScheduler(db, CheckIn.AddDays(-2)).EnsureScheduledAsync(booking.Id);
+        await CreateScheduler(db, RomeMidnightOfCheckIn.AddMinutes(30)).EnsureScheduledAsync(booking.Id);
 
         _jobs.Verify(c => c.Create(It.IsAny<Job>(), It.IsAny<IState>()), Times.Once);
         _jobs.Verify(c => c.ChangeState(It.IsAny<string>(), It.IsAny<IState>(), It.IsAny<string>()), Times.Never);
@@ -187,10 +186,21 @@ public class AlloggiatiReportSchedulingTests
     {
         var orgId = Guid.NewGuid();
         var guest = new Guest { Id = Guid.NewGuid(), OrgId = orgId, FirstName = "Anna", LastName = "Bianchi", Email = "anna@example.com" };
+        var property = new Property
+        {
+            Id = Guid.NewGuid(),
+            OrgId = orgId,
+            OwnerId = "auth0|test-host",
+            Name = "Casa Test",
+            Address = "Via Test 1",
+            City = "Roma",
+            PostalCode = "00100",
+            Country = "IT",
+        };
         var booking = new Booking
         {
             Id = Guid.NewGuid(),
-            PropertyId = Guid.NewGuid(),
+            PropertyId = property.Id,
             OrgId = orgId,
             GuestId = guest.Id,
             CheckInDate = CheckIn,
@@ -199,6 +209,7 @@ public class AlloggiatiReportSchedulingTests
             Source = BookingSource.Direct,
             NumberOfGuests = 1,
         };
+        db.Properties.Add(property);
         db.Guests.Add(guest);
         db.Bookings.Add(booking);
         await db.SaveChangesAsync();

@@ -6,7 +6,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Infrastructure.Storage;
 
-/// <summary>FD-07: the Development/Testing provider keeps buckets apart and never escapes its root.</summary>
 public class FileSystemFileStorageTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "casazen-fs-storage", Guid.NewGuid().ToString("N"));
@@ -56,6 +55,33 @@ public class FileSystemFileStorageTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() =>
             _storage.PutAsync(StorageBucket.Private, key, new MemoryStream([1]), "application/pdf"));
         Assert.False(File.Exists(Path.Combine(Path.GetTempPath(), "outside.pdf")));
+    }
+
+    [Fact]
+    public async Task DeleteAsync_TheKeyOfAGuestDocument_IsNeverWrittenInTheLog_Test()
+    {
+        var log = new CapturingLogger<FileSystemFileStorage>();
+        var storage = new FileSystemFileStorage(
+            Options.Create(new StorageOptions
+            {
+                Provider = StorageOptions.FileSystemProvider,
+                PublicBaseUrl = "http://localhost:5100/storage/public",
+                FileSystem = new FileSystemStorageOptions { RootPath = _root },
+            }),
+            log);
+        var guestKey = StorageKeys.GuestDocument(Guid.NewGuid(), Guid.NewGuid(), $"{Guid.NewGuid():N}.bin");
+        await storage.PutAsync(StorageBucket.Private, guestKey, new MemoryStream([1, 2]), "application/octet-stream");
+        await storage.PutAsync(StorageBucket.Private, "properties/p/documents/a.pdf", new MemoryStream([3]), "application/pdf");
+        log.Lines.Clear();
+
+        await storage.DeleteAsync(StorageBucket.Private, guestKey);
+        await storage.DeleteAsync(StorageBucket.Private, "properties/p/documents/a.pdf");
+
+        Assert.False(await storage.ExistsAsync(StorageBucket.Private, guestKey));
+        Assert.NotEmpty(log.Lines);
+        Assert.DoesNotContain(log.Lines, line => line.Contains(StorageKeys.GuestDocumentPrefix, StringComparison.Ordinal) || line.Contains(guestKey, StringComparison.Ordinal));
+        Assert.Contains(log.Lines, line => line.Contains("guests' documents", StringComparison.Ordinal));
+        Assert.Contains(log.Lines, line => line.Contains("properties/p/documents/a.pdf", StringComparison.Ordinal));
     }
 
     [Fact]

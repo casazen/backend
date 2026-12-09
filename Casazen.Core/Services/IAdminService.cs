@@ -20,7 +20,6 @@ public record AdminStats(
     int OtaFailed,
     int OtaNeverSynced);
 
-/// <summary>Single property row in the CIN compliance report.</summary>
 public record CinComplianceItem(
     Guid PropertyId,
     string PropertyName,
@@ -30,7 +29,8 @@ public record CinComplianceItem(
     string CinStatus,
     string City);
 
-/// <summary>Hangfire recurring-job status row.</summary>
+public record OtaSyncItem(Guid Id, string PropertyName, string Platform, DateTime? LastSyncAt);
+
 public record JobStatus(
     string JobName,
     string CronExpression,
@@ -44,6 +44,9 @@ public interface IAdminService
 
     Task<(IEnumerable<CinComplianceItem> Items, int TotalCount)> GetCinComplianceAsync(
         string? cinStatus, int page, int pageSize);
+
+    Task<(IEnumerable<OtaSyncItem> Items, int TotalCount)> GetOtaSyncAsync(
+        string status, int page, int pageSize, CancellationToken cancellationToken);
 
     Task<IEnumerable<JobStatus>> GetJobStatusesAsync();
 }

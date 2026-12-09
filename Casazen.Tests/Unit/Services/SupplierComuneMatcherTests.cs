@@ -1,5 +1,6 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
@@ -14,6 +15,22 @@ namespace Casazen.Tests.Unit.Services;
 /// </summary>
 public class SupplierComuneMatcherTests
 {
+    [Fact]
+    public async Task FilterAnyAsync_MatchesBothAreasWithoutDuplicates()
+    {
+        await using var db = CreateDb();
+        await ComuneTestData.ImportSampleAsync(db);
+        var shared = Supplier(chosen: [ComuneTestData.Milano, ComuneTestData.Firenze]);
+        var inFirenze = Supplier(written: ["Firenze"]);
+        var inTorino = Supplier(chosen: [ComuneTestData.Torino]);
+
+        var found = await Matcher(db).FilterAnyAsync(
+            [shared, inFirenze, inTorino],
+            [new ComuneTarget(null, "Milano"), new ComuneTarget(ComuneTestData.Firenze, "Firenze")]);
+
+        Assert.Equal([shared.OrgId, inFirenze.OrgId], found.Select(s => s.OrgId));
+    }
+
     [Fact]
     public async Task FilterAsync_SupplierChoseTheComuneFromTheList_MatchesThePropertyByCode()
     {
@@ -30,7 +47,6 @@ public class SupplierComuneMatcherTests
     [Fact]
     public async Task FilterAsync_OldCadastralCodeF205_IsMilanoNotFirenze()
     {
-        // The audit case: an invite with comune=F205 for a supplier of Milano showed it to the hosts of Firenze.
         await using var db = CreateDb();
         await ComuneTestData.ImportSampleAsync(db);
         var supplier = Supplier(written: ["F205"]);
@@ -66,7 +82,6 @@ public class SupplierComuneMatcherTests
         await using var db = CreateDb();
         await ComuneTestData.ImportSampleAsync(db);
 
-        // 010025 is Genova; Torino is 001272 (the old registry said Torino for 010025).
         var torino = Supplier(chosen: [ComuneTestData.Torino]);
         var genova = Supplier(chosen: [ComuneTestData.Genova]);
 
@@ -78,7 +93,6 @@ public class SupplierComuneMatcherTests
     [Fact]
     public async Task FilterAsync_PropertyCityWithAProvinceSuffix_MatchesByTheChosenCode()
     {
-        // The audit case (b): the supplier writes "Cesano Maderno", the property's city is "Cesano Maderno (MB)".
         await using var db = CreateDb();
         await ComuneTestData.ImportSampleAsync(db);
         var supplier = Supplier(written: ["Cesano Maderno"]);
@@ -109,7 +123,6 @@ public class SupplierComuneMatcherTests
         await ComuneTestData.ImportSampleAsync(db);
         var supplier = Supplier(written: ["Castro"]);
 
-        // Not resolvable: the written name equals the written city, as it did before the list.
         Assert.Single(await Matcher(db).FilterAsync([supplier], new ComuneTarget(null, "castro")));
         Assert.Empty(await Matcher(db).FilterAsync([supplier], new ComuneTarget(null, "Roma")));
     }
@@ -122,7 +135,6 @@ public class SupplierComuneMatcherTests
         var matcher = Matcher(db);
 
         Assert.Single(await matcher.FilterAsync([supplier], new ComuneTarget(null, "ROMA")));
-        // Nothing can say that H501 is Roma without the list.
         Assert.Empty(await matcher.FilterAsync([Supplier(written: ["H501"])], new ComuneTarget(null, "Roma")));
         Assert.Empty(await matcher.FilterAsync([supplier], new ComuneTarget(null, "Milano")));
     }
@@ -158,7 +170,7 @@ public class SupplierComuneMatcherTests
         Assert.Equal(expectedCode is null ? input.Trim() : null, target.Name);
     }
 
-    private static SupplierComuneMatcher Matcher(AppDbContext db) => new(new ComuneDirectory(db));
+    private static SupplierComuneMatcher Matcher(AppDbContext db) => new(new ComuneDirectory(db), new TestFeatureFlags(FeatureFlags.SupplierCoverageAreas));
 
     private static SupplierProfile Supplier(string[]? chosen = null, string[]? written = null) => new()
     {

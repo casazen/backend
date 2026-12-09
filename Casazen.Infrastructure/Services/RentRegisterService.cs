@@ -75,6 +75,8 @@ public sealed class RentRegisterService(
                     TenantAnonymized = e.LeaseContract.Parties.Where(p => p.Role == PartyRole.Tenant).OrderBy(p => p.Position).Select(p => p.AnonymizedAt != null).FirstOrDefault(),
                     HasTenantEmail = e.LeaseContract.Parties.Any(p =>
                         p.Role == PartyRole.Tenant && p.AnonymizedAt == null && p.ContactEmail != ""),
+                    HasTenantPhone = e.LeaseContract.Parties.Any(p =>
+                        p.Role == PartyRole.Tenant && p.AnonymizedAt == null && p.ContactPhone != null && p.ContactPhone != ""),
                     e.PeriodStart,
                     e.PeriodEnd,
                     e.DueDate,
@@ -85,6 +87,10 @@ public sealed class RentRegisterService(
                     e.PaymentRequestedAt,
                     e.LastReminderAt,
                     e.ReminderCount,
+                    Rent = e.Components.Where(c => c.Kind == RentLedgerComponentKind.Rent).Sum(c => (decimal?)c.Amount),
+                    Advance = e.Components.Where(c => c.Kind == RentLedgerComponentKind.CondominiumAdvance).Sum(c => (decimal?)c.Amount),
+                    Settlement = e.Components.Where(c => c.Kind == RentLedgerComponentKind.CondominiumSettlement).Sum(c => (decimal?)c.Amount),
+                    Other = e.Components.Where(c => c.Kind == RentLedgerComponentKind.Other).Sum(c => (decimal?)c.Amount),
                 })
                 .ToListAsync(cancellationToken);
 
@@ -97,30 +103,42 @@ public sealed class RentRegisterService(
 
         var reminderAllowedFrom = now.AddHours(-intervalHours);
         var items = rows
-            .Select(r => new RentRegisterRow(
-                r.Id,
-                r.LeaseContractId,
-                r.PropertyId,
-                r.PropertyName,
-                r.TenantAnonymized ? null : r.TenantFirstName,
-                r.TenantAnonymized ? null : r.TenantLastName,
-                r.TenantAnonymized,
-                r.PeriodStart,
-                r.PeriodEnd,
-                r.DueDate,
-                r.AmountDue,
-                RentCharges.Currency.ToUpperInvariant(),
-                r.Status,
-                RentInstallmentRules.IsOverdue(r.Status, r.DueDate, today),
-                RentInstallmentRules.DaysOverdue(r.Status, r.DueDate, today),
-                r.PaidVia,
-                r.PaidOn,
-                r.PaymentRequestedAt,
-                r.LastReminderAt,
-                r.ReminderCount,
-                RentInstallmentRules.IsRemindable(r.Status)
-                    && r.HasTenantEmail
-                    && (r.LastReminderAt is null || r.LastReminderAt <= reminderAllowedFrom)))
+            .Select(r =>
+            {
+                var parts = ComponentAmounts(r.AmountDue, r.Rent, r.Advance, r.Settlement, r.Other);
+                var remindable = RentInstallmentRules.IsRemindable(r.Status)
+                    && (r.LastReminderAt is null || r.LastReminderAt <= reminderAllowedFrom);
+                return new RentRegisterRow(
+                    r.Id,
+                    r.LeaseContractId,
+                    r.PropertyId,
+                    r.PropertyName,
+                    r.TenantAnonymized ? null : r.TenantFirstName,
+                    r.TenantAnonymized ? null : r.TenantLastName,
+                    r.TenantAnonymized,
+                    r.PeriodStart,
+                    r.PeriodEnd,
+                    r.DueDate,
+                    r.AmountDue,
+                    RentCharges.Currency.ToUpperInvariant(),
+                    r.Status,
+                    RentInstallmentRules.IsOverdue(r.Status, r.DueDate, today),
+                    RentInstallmentRules.DaysOverdue(r.Status, r.DueDate, today),
+                    r.PaidVia,
+                    r.PaidOn,
+                    r.PaymentRequestedAt,
+                    r.LastReminderAt,
+                    r.ReminderCount,
+                    remindable && r.HasTenantEmail,
+                    parts.Rent,
+                    parts.Advance,
+                    parts.Settlement,
+                    parts.Other,
+                    RentInstallmentRules.AmountPaid(r.Status, r.AmountDue),
+                    RentInstallmentRules.AmountOutstanding(r.Status, r.AmountDue),
+                    r.HasTenantPhone,
+                    remindable && r.HasTenantPhone);
+            })
             .ToList();
 
         return new RentRegisterPage(
@@ -142,13 +160,18 @@ public sealed class RentRegisterService(
         if (wanted.Count == 0)
             return [];
 
-        // The tenant filter keeps other orgs' installments out: an id that is not the caller's is simply not here.
         return await db.RentLedgerEntries
             .AsNoTracking()
             .Where(e => wanted.Contains(e.Id))
             .Select(e => new RentInstallmentRef(e.Id, e.LeaseContractId, e.LeaseContract.PropertyId))
             .ToListAsync(cancellationToken);
     }
+
+    private static (decimal Rent, decimal Advance, decimal Settlement, decimal Other) ComponentAmounts(
+        decimal amountDue, decimal? rent, decimal? advance, decimal? settlement, decimal? other) =>
+        rent is null && advance is null && settlement is null && other is null
+            ? (amountDue, 0m, 0m, 0m)
+            : (rent ?? 0m, advance ?? 0m, settlement ?? 0m, other ?? 0m);
 }
 
 /// <summary>
@@ -162,11 +185,9 @@ internal static class RentRegisterAggregates
     private const int PendingBucket = 1;
     private const int OverdueBucket = 2;
 
-    /// <summary>The installments of the month (by due date) that are still part of the rent: not cancelled.</summary>
     public static IQueryable<RentLedgerEntry> OfMonth(IQueryable<RentLedgerEntry> entries, DateOnly first, DateOnly last) =>
         entries.Where(e => e.DueDate >= first && e.DueDate <= last && e.Status != RentLedgerStatus.Cancelled);
 
-    /// <summary>One statement: the three buckets of the month with their count and amount.</summary>
     public static async Task<RentRegisterCounters> CountersAsync(
         IQueryable<RentLedgerEntry> month, DateOnly today, CancellationToken cancellationToken)
     {

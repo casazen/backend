@@ -9,6 +9,10 @@ namespace Casazen.Core.Entities;
 [Table("Payments")]
 public class Payment : ITenantOwned
 {
+    public const int OctorateTransactionIdMaxLength = 100;
+
+    public const string OctorateTransactionIndexName = "UIX_Payments_OrgId_OctorateTransactionId";
+
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -17,16 +21,12 @@ public class Payment : ITenantOwned
     public Guid BookingId { get; set; }
     public virtual Booking Booking { get; set; } = null!;
 
-    /// <summary>Tenant key (AC2). Inherited from the payment's booking; never client-supplied.</summary>
     public Guid OrgId { get; set; }
     public virtual Org Org { get; set; } = null!;
 
     [Precision(18, 2)]
     public decimal Amount { get; set; }
 
-    /// <summary>
-    /// Total amount refunded so far (for partial refunds tracking)
-    /// </summary>
     [Precision(18, 2)]
     public decimal RefundedAmount { get; set; } = 0m;
 
@@ -63,7 +63,6 @@ public class Payment : ITenantOwned
 
     public DateTime? ProcessedAt { get; set; }
 
-    /// <summary>OTA 21% acconto (issue #3). <see cref="Amount"/> remains gross.</summary>
     [Precision(18, 2)]
     public decimal OtaWithholdingTax { get; set; }
 
@@ -73,6 +72,42 @@ public class Payment : ITenantOwned
     public decimal NetAmountAfterWithholding { get; set; }
 
     public WithholdingSource WithholdingSource { get; set; } = WithholdingSource.None;
+
+    /// <summary>
+    /// The <c>transaction</c> this payment was recorded with on its Octorate reservation (E08/F01/US01/T04): the Stripe PaymentIntent id, or
+    /// <c>casazen-{paymentId}</c> for a payment the host recorded by hand. Unique in the org (<see cref="OctorateTransactionIndexName"/>), so
+    /// a payment is recorded in Octorate once; <c>null</c> while it is not recorded there.
+    /// </summary>
+    [MaxLength(OctorateTransactionIdMaxLength)]
+    public string? OctorateTransactionId { get; set; }
+
+    public DateTime? OctorateRegisteredAt { get; set; }
+
+    // ---------------------------------------------------------------- what the payment provider kept and credited (FIS-05, NF-85)
+    // Information only, written once by the capture of E06/F04/US01/T02 (IPaymentProviderFeeService) from the balance transaction of the charge:
+    // they never change Amount, RefundedAmount or Status, and nothing computes them from another figure. Null until the capture found them.
+
+    public const int ProviderBalanceCurrencyMaxLength = 3;
+
+    public const int ProviderBalanceTransactionIdMaxLength = 255;
+
+    [Precision(18, 2)]
+    public decimal? ProviderFeeAmount { get; set; }
+
+    [Precision(18, 2)]
+    public decimal? ProviderNetAmount { get; set; }
+
+    [MaxLength(ProviderBalanceCurrencyMaxLength)]
+    public string? ProviderBalanceCurrency { get; set; }
+
+    [MaxLength(ProviderBalanceTransactionIdMaxLength)]
+    public string? ProviderBalanceTransactionId { get; set; }
+
+    public DateTime? ProviderAvailableOn { get; set; }
+
+    public DateTime? ProviderFeeFetchedAt { get; set; }
+
+    public int ProviderFeeFetchAttempts { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -87,7 +122,6 @@ public enum PaymentStatus
     Refunded,
     PartiallyRefunded,
 
-    /// <summary>Never collected: the PaymentIntent or SetupIntent was canceled with the booking (BK-02).</summary>
     Canceled
 }
 

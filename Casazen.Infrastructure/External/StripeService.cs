@@ -11,7 +11,6 @@ public interface IStripeService
         long amountCents,
         string currency,
         Dictionary<string, string> metadata);
-    Task<PaymentIntent> ConfirmPaymentAsync(string paymentIntentId);
 
     /// <summary>
     /// Creates an on-session PaymentIntent on the connected account (direct charge, automatic payment methods), sent with
@@ -26,6 +25,13 @@ public interface IStripeService
         string? description,
         CancellationToken cancellationToken = default);
 
+    Task<PaymentIntent> CreateConnectedAuthorizationAsync(string connectedAccountId, long amountCents,
+        string currency, Dictionary<string, string> metadata, string idempotencyKey, string description, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    Task<PaymentIntent> CaptureConnectedAuthorizationAsync(string connectedAccountId, string paymentIntentId,
+        string idempotencyKey, CancellationToken ct) => throw new NotSupportedException();
+
     /// <summary>
     /// Creates a refund of a PaymentIntent (BK-02). Direct charges live on the connected account, so the request carries
     /// its <c>Stripe-Account</c> header (<see cref="StripeRefundCreateRequest.ConnectedAccountId"/>); null only for a
@@ -33,7 +39,6 @@ public interface IStripeService
     /// </summary>
     Task<Refund> CreateRefundAsync(StripeRefundCreateRequest request, CancellationToken cancellationToken = default);
 
-    /// <summary>Every refund of a PaymentIntent, on the connected account when <paramref name="connectedAccountId"/> is set.</summary>
     Task<IReadOnlyList<Refund>> ListRefundsAsync(
         string paymentIntentId,
         string? connectedAccountId,
@@ -44,7 +49,6 @@ public interface IStripeService
         string? connectedAccountId,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Cancels a PaymentIntent that was not paid (the guest is never charged afterwards).</summary>
     Task<PaymentIntent> CancelPaymentIntentAsync(
         string paymentIntentId,
         string? connectedAccountId,
@@ -56,14 +60,12 @@ public interface IStripeService
         string connectedAccountId,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Cancels a SetupIntent that has not saved a card yet.</summary>
     Task<SetupIntent> CancelSetupIntentAsync(
         string setupIntentId,
         string connectedAccountId,
         string idempotencyKey,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Detaches a saved card from its customer, so it can no longer be charged off-session.</summary>
     Task DetachPaymentMethodAsync(
         string paymentMethodId,
         string connectedAccountId,
@@ -91,10 +93,6 @@ public interface IStripeService
         string idempotencyKey,
         CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Confirms again, off-session, a deferred charge PaymentIntent whose previous attempt failed (BK-08), with the saved
-    /// payment method. Same 402 behaviour as <see cref="ChargePaymentMethodAsync"/>.
-    /// </summary>
     Task<PaymentIntent> ConfirmPaymentIntentOffSessionAsync(
         string paymentIntentId,
         string connectedAccountId,
@@ -102,15 +100,30 @@ public interface IStripeService
         string idempotencyKey,
         CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// PaymentIntents of a customer of the connected account (most recent first, at most 100): finds a deferred charge
-    /// created by an attempt whose answer was lost (timeout) before a new one is created (BK-08).
-    /// </summary>
     Task<IReadOnlyList<PaymentIntent>> ListCustomerPaymentIntentsAsync(
         string customerId,
         string connectedAccountId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The balance transaction of the latest charge of a PaymentIntent (FIS-05, E06/F04/US01/T02): the commission Stripe kept, the net credited, the
+    /// currency of the balance and the day the funds are available. The intent is read with <c>latest_charge.balance_transaction</c> expanded, with the
+    /// <c>Stripe-Account</c> header of a direct charge (<paramref name="connectedAccountId"/>) and without it for an intent on the platform (null), as the
+    /// refunds choose. <c>null</c> while the charge has no balance transaction yet (or the intent has no charge).
+    /// </summary>
+    Task<StripeBalanceTransactionInfo?> GetChargeBalanceTransactionAsync(
+        string paymentIntentId,
+        string? connectedAccountId,
+        CancellationToken cancellationToken = default);
 }
+
+/// <summary>The figures of a Stripe balance transaction, in minor units of <paramref name="Currency"/>.</summary>
+/// <param name="Id">The balance transaction (<c>txn_…</c>).</param>
+/// <param name="FeeMinor">The fees Stripe kept.</param>
+/// <param name="NetMinor">What was credited after the fees.</param>
+/// <param name="Currency">The currency of the balance (lower case, as Stripe writes it).</param>
+/// <param name="AvailableOnUtc">The day the funds become available.</param>
+public sealed record StripeBalanceTransactionInfo(string Id, long FeeMinor, long NetMinor, string Currency, DateTime AvailableOnUtc);
 
 /// <summary>Refund of <paramref name="AmountCents"/> of <paramref name="PaymentIntentId"/>.</summary>
 /// <param name="PaymentIntentId">PaymentIntent to refund.</param>
@@ -216,7 +229,6 @@ public class StripeService(ILogger<StripeService> logger, IStripeClient? stripeC
             Currency = currency,
             Metadata = metadata,
             Description = description,
-            // No application fee (A3-40): see CreateConnectedAccountPaymentIntentAsync above.
             AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions { Enabled = true },
         };
 
@@ -229,22 +241,6 @@ public class StripeService(ILogger<StripeService> logger, IStripeClient? stripeC
             paymentIntent.Id,
             connectedAccountId);
         return paymentIntent;
-    }
-
-    public async Task<PaymentIntent> ConfirmPaymentAsync(string paymentIntentId)
-    {
-        try
-        {
-            var service = new PaymentIntentService(Client);
-            var paymentIntent = await service.ConfirmAsync(paymentIntentId);
-            logger.LogInformation("Payment confirmed: {PaymentIntentId}", paymentIntentId);
-            return paymentIntent;
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Error confirming payment");
-            throw;
-        }
     }
 
     public async Task<Refund> CreateRefundAsync(StripeRefundCreateRequest request, CancellationToken cancellationToken = default)
@@ -301,6 +297,23 @@ public class StripeService(ILogger<StripeService> logger, IStripeClient? stripeC
             RequestOptionsFor(connectedAccountId),
             cancellationToken);
 
+    public Task<PaymentIntent> CreateConnectedAuthorizationAsync(string connectedAccountId, long amountCents,
+        string currency, Dictionary<string, string> metadata, string idempotencyKey, string description, CancellationToken ct) =>
+        new PaymentIntentService(Client).CreateAsync(new PaymentIntentCreateOptions
+        {
+            Amount = amountCents,
+            Currency = currency,
+            Metadata = metadata,
+            Description = description,
+            CaptureMethod = "manual",
+            AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions { Enabled = true, AllowRedirects = "never" },
+        }, RequestOptionsFor(connectedAccountId, idempotencyKey), ct);
+
+    public Task<PaymentIntent> CaptureConnectedAuthorizationAsync(string connectedAccountId, string paymentIntentId,
+        string idempotencyKey, CancellationToken ct) =>
+        new PaymentIntentService(Client).CaptureAsync(paymentIntentId, new PaymentIntentCaptureOptions(),
+            RequestOptionsFor(connectedAccountId, idempotencyKey), ct);
+
     public async Task<PaymentIntent> CancelPaymentIntentAsync(
         string paymentIntentId,
         string? connectedAccountId,
@@ -355,6 +368,31 @@ public class StripeService(ILogger<StripeService> logger, IStripeClient? stripeC
             RequestOptionsFor(connectedAccountId),
             cancellationToken);
         logger.LogInformation("Payment method {PaymentMethodId} detached on {AccountId}", paymentMethodId, connectedAccountId);
+    }
+
+    public async Task<StripeBalanceTransactionInfo?> GetChargeBalanceTransactionAsync(
+        string paymentIntentId,
+        string? connectedAccountId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(paymentIntentId);
+
+        var intent = await new PaymentIntentService(Client).GetAsync(
+            paymentIntentId,
+            new PaymentIntentGetOptions { Expand = ["latest_charge.balance_transaction"] },
+            RequestOptionsFor(connectedAccountId),
+            cancellationToken);
+
+        var transaction = intent.LatestCharge?.BalanceTransaction;
+        if (transaction is null || string.IsNullOrWhiteSpace(transaction.Id) || string.IsNullOrWhiteSpace(transaction.Currency))
+            return null;
+
+        return new StripeBalanceTransactionInfo(
+            transaction.Id,
+            transaction.Fee,
+            transaction.Net,
+            transaction.Currency,
+            DateTime.SpecifyKind(transaction.AvailableOn, DateTimeKind.Utc));
     }
 
     private static RequestOptions RequestOptionsFor(string? connectedAccountId, string? idempotencyKey = null) => new()
@@ -469,7 +507,6 @@ public class StripeService(ILogger<StripeService> logger, IStripeClient? stripeC
             Confirm = true,
             OffSession = true,
             Metadata = metadata,
-            // See CreateConnectedAccountPaymentIntentAsync above (A3-40): omitted, not an explicit 0.
         };
 
         var paymentIntent = await new PaymentIntentService(Client).CreateAsync(
@@ -496,8 +533,6 @@ public class StripeService(ILogger<StripeService> logger, IStripeClient? stripeC
         ArgumentException.ThrowIfNullOrWhiteSpace(paymentMethodId);
         ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
 
-        // Same parameters as the creation (see ChargePaymentMethodAsync): off-session, no return_url, no
-        // error_on_requires_action.
         var paymentIntent = await new PaymentIntentService(Client).ConfirmAsync(
             paymentIntentId,
             new PaymentIntentConfirmOptions { PaymentMethod = paymentMethodId, OffSession = true },

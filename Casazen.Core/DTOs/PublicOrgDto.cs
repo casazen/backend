@@ -10,10 +10,8 @@ public class PublicOrgDto
     public string DisplayName { get; set; } = string.Empty;
     public string? LogoUrl { get; set; }
 
-    /// <summary>Primary color of the site (<c>#rrggbb</c>), or null for the theme's own color (spec US-023 AC11, BK-12).</summary>
     public string? PrimaryColor { get; set; }
 
-    /// <summary>Same value as <see cref="PrimaryColor"/>, kept for clients written before BK-12.</summary>
     public string? ThemeColor { get; set; }
 
     /// <summary>
@@ -22,16 +20,15 @@ public class PublicOrgDto
     /// </summary>
     public string? ContactEmail { get; set; }
 
+    public bool CanContactHost { get; set; }
+
+    public bool StorefrontChatEnabled { get; set; }
+
     public string? HeroImageUrl { get; set; }
     public string? Tagline { get; set; }
 
-    /// <summary>The sentence under the slogan in the cover (DB-03, <c>Org.Subtitle</c>), or null: the cover shows the slogan alone.</summary>
     public string? Subtitle { get; set; }
 
-    /// <summary>
-    /// How the host is named on the site (DB-03, <c>Org.HostName</c>, "Scrivi a Giulia"), or null: the site shows
-    /// <see cref="DisplayName"/> only.
-    /// </summary>
     public string? HostName { get; set; }
 
     /// <summary>
@@ -62,10 +59,16 @@ public class PublicOrgDto
     /// </summary>
     public string? MarketingConsentVersion { get; set; }
 
-    /// <summary>The theme the site renders: always one of <c>PublicSiteThemes.All</c> (unset or unsupported → default).</summary>
+    /// <summary>
+    /// Version of the soft opt-in notice the checkout shows to the customer (<c>Gdpr:SoftOptInNoticeVersion</c>, art. 130 c. 4 Codice privacy,
+    /// PO-07, E07/F04/US01/T02), or null while the product owner has not set it: the checkout then shows no notice and the booking refuses a
+    /// <c>softOptInNoticeVersion</c> (409 <c>direct_booking_soft_opt_in_notice_outdated</c>). The booking sends back the version it showed, so the
+    /// notice recorded is the one the customer read. Set by the endpoint.
+    /// </summary>
+    public string? SoftOptInNoticeVersion { get; set; }
+
     public string PublicThemeId { get; set; } = PublicSiteThemes.Default;
 
-    /// <summary>The font pair the host chose (<c>PublicSiteFonts.All</c>), or null: the site uses the font its theme starts with.</summary>
     public string? PublicFontId { get; set; }
 
     public bool ShowPoweredBy { get; set; }
@@ -76,6 +79,8 @@ public class PublicOrgDto
     /// endpoint, never built in the browser.
     /// </summary>
     public string? CanonicalUrl { get; set; }
+
+    public bool EmbedEnabled { get; set; }
 
     /// <param name="org">The public org.</param>
     /// <param name="effectiveTier">
@@ -89,7 +94,9 @@ public class PublicOrgDto
         LogoUrl = org.LogoUrl,
         PrimaryColor = org.ThemeColor,
         ThemeColor = org.ThemeColor,
-        ContactEmail = org.ContactEmailPublic && !string.IsNullOrWhiteSpace(org.ContactEmail) ? org.ContactEmail : null,
+        ContactEmail = PublishedContactEmail(org),
+        StorefrontChatEnabled = true,
+        CanContactHost = !string.IsNullOrWhiteSpace(org.ContactEmail),
         HeroImageUrl = org.HeroImageUrl,
         Tagline = org.Tagline,
         Subtitle = org.Subtitle,
@@ -101,4 +108,7 @@ public class PublicOrgDto
         PublicFontId = PublicSiteFonts.Resolve(org.PublicFontId),
         ShowPoweredBy = effectiveTier == PlanTier.Starter,
     };
+
+    public static string? PublishedContactEmail(Org org) =>
+        org.ContactEmailPublic && !string.IsNullOrWhiteSpace(org.ContactEmail) ? org.ContactEmail : null;
 }

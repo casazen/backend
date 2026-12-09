@@ -10,12 +10,12 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Email;
 
-/// <summary>FD-13 (A4-08, A5-33): localized IT/EN templates where every dynamic value is HTML-encoded.</summary>
 public class EmailTemplatesTests
 {
     private const string Payload = "<a href=\"https://phish.example\">Paga qui</a>";
     private const string EncodedPayload = "&lt;a href=&quot;https://phish.example&quot;&gt;Paga qui&lt;/a&gt;";
     private const string Link = "https://casazen-app.test/app/supplier/inbox";
+    private const string CheckInLinkUrl = "https://casazen-app.test/checkin/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     private static readonly DateTime CheckIn = new(2026, 10, 5);
     private static readonly BookingHostContact Host = new("Villa Rosa Srl", "info@villarosa.test");
 
@@ -27,7 +27,8 @@ public class EmailTemplatesTests
         "time-proposed", "proposal-accepted", "proposal-rejected", "paid", "invite", "checkin-link", "checkin-incomplete", "alloggiati", "refund",
         "late-payment-refunded", "rli-reminder", "rli-overdue", "questura-reminder", "questura-overdue", "onsite-received", "onsite-to-host",
         "onsite-declined", "onsite-expired", "booking-cancelled", "booking-confirmed-paid", "booking-confirmed-late",
-        "booking-confirmed-deferred", "booking-confirmed-onsite", "host-booking-confirmed", "host-booking-confirmed-deferred",
+        "booking-confirmed-deferred", "booking-confirmed-onsite", "booking-confirmed-checkin-link", "booking-confirmed-checkin-day",
+        "booking-confirmed-checkin-request", "host-booking-confirmed", "host-booking-confirmed-deferred",
         "deferred-failed-guest", "deferred-failed-host", "deferred-cancelled-guest", "deferred-cancelled-host",
         "ota-stay-removed", "ota-stay-dates-changed",
     };
@@ -67,7 +68,6 @@ public class EmailTemplatesTests
     [Fact]
     public void ServiceRequestCreated_Italian_NamesTheComuneTheTimeAndTheAmountButNeverThePropertyNorTheNotes()
     {
-        // Decision D9 (SP-04): before the take the supplier knows the comune, not the name of the property nor the host's notes.
         var content = EmailTemplates.ServiceRequestCreated(
             EmailTemplates.DefaultCulture,
             "Pulizie Srl",
@@ -181,7 +181,6 @@ public class EmailTemplatesTests
         var english = EmailTemplates.SupplierInvite(
             CultureInfo.GetCultureInfo("en"), "fornitore@example.com", "Roma (H501)", null, Link, expiresAt);
 
-        // 23:30 UTC on 1 December is 00:30 of 2 December in Rome (CET, UTC+1).
         Assert.Contains("<strong>02/12/2026 00:30</strong> (ora italiana)", italian.HtmlBody);
         Assert.Contains("(Italian time)", english.HtmlBody);
     }
@@ -210,7 +209,6 @@ public class EmailTemplatesTests
 
         Assert.Equal("Complete the check-in for your stay — Villa Rosa", content.Subject);
         Assert.Contains("starts on <strong>5 October 2026</strong>", content.HtmlBody);
-        // CO-09: the configurable validity is shown as the end of the link, in Italian time.
         Assert.Contains("The link is valid until", content.HtmlBody);
         Assert.DoesNotContain("7 days", content.HtmlBody);
     }
@@ -396,6 +394,75 @@ public class EmailTemplatesTests
     }
 
     [Fact]
+    public void GuestBookingConfirmed_CheckInOpen_CarriesTheLinkAsAButtonWithTheUsualFallbackAndItsValidity()
+    {
+        var myBookings = EmailTestHelpers.Links().GuestBookings("villa-rosa");
+        var notice = BookingCheckInNotice.WithLink(CheckInLinkUrl, new DateTime(2026, 10, 16, 9, 0, 0, DateTimeKind.Utc));
+
+        var italian = EmailTemplates.GuestBookingConfirmed(
+            EmailTemplates.DefaultCulture, "Anna", Summary(), BookingConfirmationKind.PaidOnline, 1262m, null, Host, myBookings, notice);
+        var english = EmailTemplates.GuestBookingConfirmed(
+            CultureInfo.GetCultureInfo("en"), "Anna", Summary(), BookingConfirmationKind.PaidOnline, 1262m, null, Host, myBookings, notice);
+
+        Assert.Contains("Il check-in online è già aperto: completalo in anticipo con il pulsante qui sotto.", italian.HtmlBody);
+        Assert.Contains($"<a href=\"{CheckInLinkUrl}\" style=", italian.HtmlBody);
+        Assert.Contains("Fai il check-in online</a>", italian.HtmlBody);
+        Assert.Contains(
+            $"Se il pulsante non funziona, copia questo link nel browser:<br /><a href=\"{CheckInLinkUrl}\">{CheckInLinkUrl}</a>", italian.HtmlBody);
+        Assert.Contains("Il link è valido fino al 16/10/2026 11:00.", italian.HtmlBody);
+        Assert.True(
+            italian.HtmlBody.IndexOf("Fai il check-in online", StringComparison.Ordinal) < italian.HtmlBody.IndexOf("Le mie prenotazioni</a>", StringComparison.Ordinal),
+            "The check-in button comes before the one of the bookings.");
+        Assert.DoesNotContain("arriverà via email", italian.HtmlBody);
+        Assert.Contains("Online check-in is already open: complete it in advance with the button below.", english.HtmlBody);
+        Assert.Contains("Check in online</a>", english.HtmlBody);
+        Assert.Contains("The link is valid until 16 October 2026, 11:00.", english.HtmlBody);
+    }
+
+    [Fact]
+    public void GuestBookingConfirmed_CheckInOnADay_SaysTheDayLikeTheOtherDatesAndWhereToRequestTheLink()
+    {
+        var notice = BookingCheckInNotice.OnDay(CheckIn.AddDays(-3));
+
+        var italian = EmailTemplates.GuestBookingConfirmed(
+            EmailTemplates.DefaultCulture, "Anna", Summary(), BookingConfirmationKind.PaidOnline, 1262m, null, Host, Link, notice);
+        var english = EmailTemplates.GuestBookingConfirmed(
+            CultureInfo.GetCultureInfo("en"), "Anna", Summary(), BookingConfirmationKind.PaidOnline, 1262m, null, Host, Link, notice);
+
+        Assert.Contains(
+            "Il link per il check-in online ti arriverà via email il <strong>02/10/2026</strong>. Da quel giorno puoi anche richiederlo in «Le mie prenotazioni».",
+            italian.HtmlBody);
+        Assert.Contains(
+            "The link for the online check-in will reach you by email on <strong>2 October 2026</strong>. From that day you can also request it in “My bookings”.",
+            english.HtmlBody);
+        Assert.DoesNotContain("/checkin/", italian.HtmlBody);
+        Assert.DoesNotContain("Fai il check-in online", italian.HtmlBody);
+        Assert.DoesNotContain("Il link è valido", italian.HtmlBody);
+    }
+
+    [Fact]
+    public void GuestBookingConfirmed_CheckInRequestOnly_NamesNoDay()
+    {
+        var italian = EmailTemplates.GuestBookingConfirmed(
+            EmailTemplates.DefaultCulture, "Anna", Summary(), BookingConfirmationKind.PaidOnline, 1262m, null, Host, Link, BookingCheckInNotice.RequestOnly);
+
+        Assert.Contains("Puoi richiedere il link per il check-in online in «Le mie prenotazioni».", italian.HtmlBody);
+        Assert.DoesNotContain("arriverà via email", italian.HtmlBody);
+        Assert.DoesNotContain("/checkin/", italian.HtmlBody);
+    }
+
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void GuestBookingConfirmed_NoCheckInNotice_SaysNothingAboutTheCheckIn(string culture)
+    {
+        var content = EmailTemplates.GuestBookingConfirmed(
+            CultureInfo.GetCultureInfo(culture), "Anna", Summary(), BookingConfirmationKind.PaidOnline, 1262m, null, Host, Link);
+
+        Assert.DoesNotContain("check-in", content.HtmlBody, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("/checkin/", content.HtmlBody);
+    }
+
+    [Fact]
     public void HostBookingConfirmed_Italian_ShowsGuestStayPaymentAndConsoleLink()
     {
         var bookingUrl = EmailTestHelpers.Links().HostBooking(Guid.Parse("b7d3c1f0-0000-4000-8000-000000000001"));
@@ -450,7 +517,6 @@ public class EmailTemplatesTests
     [Fact]
     public void RliDeadlineReminder_ContractNotSignedYet_ExplainsDeadlineFromStartDate()
     {
-        // LT-04: a lease not signed yet whose start date has passed counts its deadline from the start date.
         var italian = EmailTemplates.RliDeadlineReminder(EmailTemplates.DefaultCulture, "Villa Rosa", CheckIn, 7, contractNotSignedYet: true);
         var english = EmailTemplates.RliDeadlineOverdue(CultureInfo.GetCultureInfo("en"), "Villa Rosa", CheckIn, contractNotSignedYet: true);
         var signed = EmailTemplates.RliDeadlineReminder(EmailTemplates.DefaultCulture, "Villa Rosa", CheckIn, 7);
@@ -463,7 +529,6 @@ public class EmailTemplatesTests
     [Fact]
     public void QuesturaCommunicationReminder_EnglishAndItalian_DeliveryDeadlineAndHowToMarkDone()
     {
-        // LT-07 (A7-08): 48 hours from the delivery (5/10) end at the latest on 7/10.
         var italian = EmailTemplates.QuesturaCommunicationReminder(
             EmailTemplates.DefaultCulture, "Villa Rosa", CheckIn, CheckIn.AddDays(2), deliveryDateDeclared: false);
         var english = EmailTemplates.QuesturaCommunicationReminder(
@@ -573,8 +638,6 @@ public class EmailTemplatesTests
         ServiceRequestStatus status,
         ServiceRequestActorParty? cancelledBy)
     {
-        // SP-04 (D4): an unknown status sends nothing; before, it threw and was logged as an error. A request the host
-        // cancelled is not told back to the host.
         Assert.Null(EmailTemplates.ServiceRequestStatusChanged(
             EmailTemplates.DefaultCulture, status, "cleaning", "Villa", cancelledBy: cancelledBy));
         Assert.Null(EmailTemplates.ServiceRequestStatusPush(
@@ -642,7 +705,6 @@ public class EmailTemplatesTests
         Assert.Contains("Motivo:</strong><br />Ospiti partiti prima", byHost.HtmlBody);
         Assert.Equal("Richiesta scaduta — Roma", expired.Subject);
         Assert.Contains("non hai risposto entro il termine", expired.HtmlBody);
-        // The code of the automatic cancellation is not a sentence: it is never printed.
         Assert.DoesNotContain("NoResponse", expired.HtmlBody);
     }
 
@@ -661,7 +723,6 @@ public class EmailTemplatesTests
 
         Assert.Contains("punteggio di affidabilità", lost.HtmlBody);
         Assert.Contains("reliability score", lostInEnglish.HtmlBody);
-        // A supplier that was excused, and one whose request the host cancelled, are told nothing about points.
         Assert.DoesNotContain("punteggio", excused.HtmlBody);
         Assert.DoesNotContain("punteggio", byHost.HtmlBody);
         Assert.Equal(excused.Subject, lost.Subject);
@@ -698,8 +759,6 @@ public class EmailTemplatesTests
     [Fact]
     public void ServiceRequestTexts_ToTheSupplier_NeverNameThePropertyBecauseTheyOnlyGetTheComune()
     {
-        // Every email and push that can reach the supplier before the take takes the comune and has no parameter for the
-        // property name: this guards the signatures against a regression of decision D9.
         var parameterNames = new[]
         {
             typeof(EmailTemplates).GetMethod(nameof(EmailTemplates.ServiceRequestCreated)),
@@ -710,7 +769,6 @@ public class EmailTemplatesTests
             typeof(EmailTemplates).GetMethod(nameof(EmailTemplates.ServiceRequestCancelledToSupplierPush)),
             typeof(EmailTemplates).GetMethod(nameof(EmailTemplates.ServiceRequestReminderPush)),
             typeof(EmailTemplates).GetMethod(nameof(EmailTemplates.ServiceRequestProposalAnsweredPush)),
-            // SP-16d: the reminder of the day before has the service, the time and the comune, and nothing of the property.
             typeof(EmailTemplates).GetMethod(nameof(EmailTemplates.ServiceRequestDayBefore)),
             typeof(EmailTemplates).GetMethod(nameof(EmailTemplates.ServiceRequestDayBeforePush)),
         }.SelectMany(method => method!.GetParameters().Select(parameter => parameter.Name)).ToList();
@@ -762,6 +820,22 @@ public class EmailTemplatesTests
         return set
             .Cast<DictionaryEntry>()
             .ToDictionary(entry => (string)entry.Key, entry => entry.Value as string ?? string.Empty, StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void GuestAccessCode_ItalianAndEnglish_ShowTheHtmlEncodedCodeInTheSameLayoutBlock()
+    {
+        const string block = "<p><strong style=\"font-size:22px;letter-spacing:2px;\">7391</strong></p>";
+        var italian = EmailTemplates.GuestAccessCode(EmailTemplates.DefaultCulture, "Anna", "Villa Rosa", CheckIn, "7391");
+        var english = EmailTemplates.GuestAccessCode(CultureInfo.GetCultureInfo("en"), "Anna", "Villa Rosa", CheckIn, "7391");
+        var hostile = EmailTemplates.GuestAccessCode(EmailTemplates.DefaultCulture, "Anna", "Villa Rosa", CheckIn, Payload);
+
+        Assert.Contains(block, italian.HtmlBody);
+        Assert.Contains(block, english.HtmlBody);
+        Assert.Contains("Gentile Anna,", italian.HtmlBody);
+        Assert.Contains("Dear Anna,", english.HtmlBody);
+        Assert.Contains($"<strong style=\"font-size:22px;letter-spacing:2px;\">{EncodedPayload}</strong>", hostile.HtmlBody);
+        Assert.DoesNotContain("<a href", hostile.HtmlBody);
     }
 
     [Fact]
@@ -876,6 +950,12 @@ public class EmailTemplatesTests
             "booking-confirmed-late" => BookingConfirmed(culture, value, BookingConfirmationKind.PaidOnlineLate),
             "booking-confirmed-deferred" => BookingConfirmed(culture, value, BookingConfirmationKind.DeferredCharge),
             "booking-confirmed-onsite" => BookingConfirmed(culture, value, BookingConfirmationKind.OnSite),
+            "booking-confirmed-checkin-link" => BookingConfirmed(
+                culture, value, BookingConfirmationKind.PaidOnline, BookingCheckInNotice.WithLink(CheckInLinkUrl, CheckIn.AddDays(-2))),
+            "booking-confirmed-checkin-day" => BookingConfirmed(
+                culture, value, BookingConfirmationKind.PaidOnline, BookingCheckInNotice.OnDay(CheckIn.AddDays(-3))),
+            "booking-confirmed-checkin-request" => BookingConfirmed(
+                culture, value, BookingConfirmationKind.PaidOnline, BookingCheckInNotice.RequestOnly),
             "host-booking-confirmed" => EmailTemplates.HostBookingConfirmed(
                 culture, value, Summary(value), BookingConfirmationKind.PaidOnline, 1262m, null, Link),
             "host-booking-confirmed-deferred" => EmailTemplates.HostBookingConfirmed(
@@ -902,11 +982,16 @@ public class EmailTemplatesTests
         };
     }
 
-    private static EmailContent BookingConfirmed(CultureInfo culture, string value, BookingConfirmationKind kind) =>
-        EmailTemplates.GuestBookingConfirmed(
-            culture, value, Summary(value), kind, 1262m, CheckIn.AddDays(-7), new BookingHostContact(value, value), Link);
+    private static EmailContent BookingConfirmed(
+        CultureInfo culture,
+        string value,
+        BookingConfirmationKind kind,
+        BookingCheckInNotice? checkIn = null)
+    {
+        return EmailTemplates.GuestBookingConfirmed(
+            culture, value, Summary(value), kind, 1262m, CheckIn.AddDays(-7), new BookingHostContact(value, value), Link, checkIn);
+    }
 
-    /// <summary>Villa Rosa, 3 nights for 2 guests: 1,200 lodging + 50 cleaning + 12 tourist tax = 1,262.</summary>
     private static BookingEmailSummary Summary(string propertyName = "Villa Rosa", string code = "b7d3c1f0-0000-4000-8000-000000000001") =>
         new(code, propertyName, CheckIn, CheckIn.AddDays(3), 2, 1200m, 50m, 12m, 1262m);
 }

@@ -5,6 +5,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
+using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.External;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -34,9 +35,10 @@ public sealed class PaymentRefundService(
     IPaymentRefundRetryScheduler retryScheduler,
     IEmailQueue emailQueue,
     ILogger<PaymentRefundService> logger,
-    TimeProvider? timeProvider = null) : IPaymentRefundService
+    TimeProvider? timeProvider = null,
+    IDomainEventRecorder? domainEvents = null,
+    IGuestEmailBrandingProvider? emailBranding = null) : IPaymentRefundService
 {
-    /// <summary>Metadata key that links a Stripe refund to its <see cref="PaymentRefund"/> row.</summary>
     internal const string RefundIdMetadataKey = "paymentRefundId";
 
     internal const string RefundKind = "booking-refund";
@@ -67,19 +69,35 @@ public sealed class PaymentRefundService(
             var payment = await db.Payments.FirstOrDefaultAsync(p => p.Id == request.PaymentId, cancellationToken)
                 ?? throw PaymentNotFound(request.PaymentId);
 
-            refund = await ReserveAsync(
+            PaymentRefund? known = null;
+            if (!string.IsNullOrWhiteSpace(request.IdempotencyKey))
+            {
+                known = await db.PaymentRefunds.FirstOrDefaultAsync(
+                    r => r.PaymentId == payment.Id && r.IdempotencyKey == request.IdempotencyKey,
+                    cancellationToken);
+            }
+
+            refund = known ?? await ReserveAsync(
                 payment,
                 request.Amount,
                 PaymentRefundOrigin.Host,
                 request.Reason,
                 request.RequestedByUserId,
-                cancellationToken);
+                cancellationToken,
+                request.IdempotencyKey);
 
             if (transaction is not null)
                 await transaction.CommitAsync(cancellationToken);
         }
 
-        return await SubmitAsync(refund, throwOnTransientFailure: false, cancellationToken);
+        var submitted = await SubmitAsync(refund, throwOnTransientFailure: false, cancellationToken, notifyGuest: request.NotifyGuest);
+
+        // The caller tells the guest itself, in one email: a refund Stripe confirmed at once has its own "refund confirmed" claimed, so no other path
+        // (a delivery of the webhook, a retry) sends it later. One still pending keeps its notification: the guest is told when Stripe confirms it.
+        if (!request.NotifyGuest && submitted.Status == PaymentRefundStatus.Succeeded)
+            await ClaimGuestNotificationAsync(submitted.Id, cancellationToken);
+
+        return submitted;
     }
 
     public async Task<IReadOnlyList<PaymentRefund>> GetRefundsAsync(Guid paymentId, CancellationToken cancellationToken = default) =>
@@ -128,7 +146,6 @@ public sealed class PaymentRefundService(
                 var refund = await FindRefundAsync(payment, snapshot, cancellationToken);
                 if (refund is null)
                 {
-                    // Made outside CasaZen (Stripe Dashboard or API): recorded so the payment reflects it (A3-05).
                     refund = new PaymentRefund
                     {
                         PaymentId = payment.Id,
@@ -162,7 +179,6 @@ public sealed class PaymentRefundService(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(paymentIntentId);
 
-        // Only PaymentIntents of our payments: Stripe is not called for charges CasaZen does not know.
         if (await FindPaymentForStripeEventAsync(paymentIntentId, connectedAccountId, cancellationToken) is null)
             return [];
 
@@ -184,6 +200,7 @@ public sealed class PaymentRefundService(
                 {
                     r.Amount,
                     r.IdempotencyKey,
+                    r.OrgId,
                     r.Payment.Booking.CheckInDate,
                     r.Payment.Booking.CheckOutDate,
                     GuestFirstName = r.Payment.Booking.Guest.FirstName,
@@ -196,10 +213,9 @@ public sealed class PaymentRefundService(
             if (details is null)
                 return;
 
-            // The automatic refund of a late payment tells the guest why the booking was not confirmed (BK-04). The amount is in the
-            // currency of the charge, which is the one of the property (CHF-MONEY).
             var currency = StayCurrency.Normalize(details.PropertyCurrency);
             var latePayment = details.IdempotencyKey.StartsWith(LatePaymentRefundKeyPrefix, StringComparison.Ordinal);
+            var branding = await emailBranding.ForOrgOrNullAsync(details.OrgId, cancellationToken);
             var email = latePayment
                 ? EmailTemplates.GuestPaymentRefundedDatesUnavailable(
                     EmailTemplates.DefaultCulture,
@@ -208,14 +224,16 @@ public sealed class PaymentRefundService(
                     details.CheckInDate,
                     details.CheckOutDate,
                     details.Amount,
-                    currency)
+                    currency,
+                    branding)
                 : EmailTemplates.GuestRefundConfirmed(
                     EmailTemplates.DefaultCulture,
                     details.GuestFirstName,
                     details.PropertyName,
                     details.CheckInDate,
                     details.Amount,
-                    currency);
+                    currency,
+                    branding);
             var template = latePayment
                 ? EmailTemplates.Names.GuestPaymentRefundedDatesUnavailable
                 : EmailTemplates.Names.GuestRefundConfirmed;
@@ -383,7 +401,6 @@ public sealed class PaymentRefundService(
     internal static bool IsInProgress(PaymentRefund refund) =>
         refund.Status is PaymentRefundStatus.Pending or PaymentRefundStatus.RequiresAction;
 
-    /// <summary>The PaymentIntent of a payment: the stored id, or the transaction id when it is one.</summary>
     internal static string? PaymentIntentIdOf(Payment payment)
     {
         if (!string.IsNullOrWhiteSpace(payment.StripePaymentIntentId))
@@ -392,11 +409,14 @@ public sealed class PaymentRefundService(
         return payment.TransactionId.StartsWith("pi_", StringComparison.Ordinal) ? payment.TransactionId : null;
     }
 
+    internal Task<string?> ResolveAccountAsync(Payment payment, CancellationToken cancellationToken) =>
+        ResolveStripeAccountAsync(db, payment, cancellationToken);
+
     /// <summary>
-    /// The connected account of the payment's intent: the stored one, else the org's current account; null for a
-    /// PaymentIntent of the platform account (<see cref="Payment.StripeIntentOnPlatform"/>, no <c>Stripe-Account</c>).
+    /// The one rule that chooses the <c>Stripe-Account</c> of a payment's intent (refunds, and the read of its balance transaction, E06/F04/US01/T02):
+    /// none for an intent on the platform, the stored connected account of a direct charge, else the org's current account.
     /// </summary>
-    internal async Task<string?> ResolveAccountAsync(Payment payment, CancellationToken cancellationToken)
+    internal static async Task<string?> ResolveStripeAccountAsync(AppDbContext db, Payment payment, CancellationToken cancellationToken)
     {
         if (payment.StripeIntentOnPlatform)
             return null;
@@ -413,7 +433,7 @@ public sealed class PaymentRefundService(
 
     internal static long ToCents(decimal amount) => (long)Math.Round(amount * 100m, MidpointRounding.AwayFromZero);
 
-    private static decimal FromCents(long cents) => Math.Round(cents / 100m, 2);
+    internal static decimal FromCents(long cents) => Math.Round(cents / 100m, 2);
 
     internal static StripeRefundSnapshot ToSnapshot(Refund refund) => new(
         refund.Id,
@@ -423,7 +443,6 @@ public sealed class PaymentRefundService(
         refund.FailureReason,
         refund.Metadata is null ? null : new Dictionary<string, string>(refund.Metadata));
 
-    /// <summary>Applies a Stripe refund to its row; true when the row has just become succeeded.</summary>
     private bool Apply(PaymentRefund refund, StripeRefundSnapshot snapshot)
     {
         var wasSucceeded = refund.Status == PaymentRefundStatus.Succeeded;
@@ -461,12 +480,12 @@ public sealed class PaymentRefundService(
         _ => PaymentRefundStatus.Pending,
     };
 
-    /// <summary>Refunded amount and status of the payment from its succeeded refunds only.</summary>
     internal async Task RecomputePaymentAsync(Payment payment, CancellationToken cancellationToken)
     {
         var refunds = await LoadRefundsAsync(payment.Id, cancellationToken);
         var refunded = refunds.Where(r => r.Status == PaymentRefundStatus.Succeeded).Sum(r => r.Amount);
 
+        var previouslyRefunded = payment.RefundedAmount;
         payment.RefundedAmount = refunded;
         if (payment.Status is PaymentStatus.Completed or PaymentStatus.PartiallyRefunded or PaymentStatus.Refunded)
         {
@@ -476,9 +495,11 @@ public sealed class PaymentRefundService(
         }
 
         payment.UpdatedAt = UtcNow;
+
+        if (refunded > previouslyRefunded)
+            await PaymentEvents.RecordRefundedAsync(domainEvents, db, payment, refunded, cancellationToken);
     }
 
-    /// <summary>Refunds of the payment, including the ones added to this context and not saved yet.</summary>
     private async Task<List<PaymentRefund>> LoadRefundsAsync(Guid paymentId, CancellationToken cancellationToken)
     {
         var stored = await db.PaymentRefunds.Where(r => r.PaymentId == paymentId).ToListAsync(cancellationToken);
@@ -496,7 +517,6 @@ public sealed class PaymentRefundService(
         if (byStripeId is not null)
             return byStripeId;
 
-        // Created by CasaZen but the response never came back (timeout): linked through the metadata.
         if (snapshot.Metadata?.TryGetValue(RefundIdMetadataKey, out var raw) == true && Guid.TryParse(raw, out var refundId))
         {
             return await db.PaymentRefunds.FirstOrDefaultAsync(
@@ -507,11 +527,6 @@ public sealed class PaymentRefundService(
         return null;
     }
 
-    /// <summary>
-    /// The payment of a PaymentIntent reported by a webhook, when the event comes from the account the intent was
-    /// created on: the Connect endpoint for payments of a connected account (<paramref name="connectedAccountId"/> =
-    /// the event's <c>account</c>), the platform endpoint only for payments without one.
-    /// </summary>
     private async Task<Payment?> FindPaymentForStripeEventAsync(
         string paymentIntentId,
         string? connectedAccountId,
@@ -547,10 +562,6 @@ public sealed class PaymentRefundService(
         return null;
     }
 
-    /// <summary>
-    /// Marks a succeeded refund as told to the guest, once: false when it is not succeeded or was already claimed (by the
-    /// synchronous answer, the webhook or a host cancellation email).
-    /// </summary>
     internal async Task<bool> ClaimGuestNotificationAsync(Guid refundId, CancellationToken cancellationToken)
     {
         var now = UtcNow;
@@ -574,7 +585,6 @@ public sealed class PaymentRefundService(
         return true;
     }
 
-    /// <summary>Stripe answered and did not create the refund (4xx other than 429).</summary>
     private static bool IsRejected(StripeException ex)
     {
         var status = (int)ex.HttpStatusCode;

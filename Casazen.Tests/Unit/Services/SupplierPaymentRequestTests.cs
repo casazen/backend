@@ -3,18 +3,12 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
-using Casazen.Infrastructure.Email.Templates;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
 
-/// <summary>
-/// SP-15a: the supplier asks for the payment of a completed request paid inside CasaZen, or reminds the payer
-/// (<c>POST api/supplier/requests/{id}/payment-request</c>): a new personal link replaces the previous one, at most one email a
-/// day, only when the supplier can be paid, and only for a request the supplier owns and may still act on.
-/// </summary>
 public class SupplierPaymentRequestTests
 {
     private static async Task<ServiceRequest> CompletedAsync(ServiceRequestScenario s) => await s.CompletedOnlineAsync();
@@ -31,7 +25,6 @@ public class SupplierPaymentRequestTests
 
         Assert.Equal(2, payment.SentCount);
         Assert.Equal(s.Clock.GetUtcNow().UtcDateTime, payment.LastSentAt);
-        // RequestedAt is when the payer was first asked; the reminder moves only the last email and the validity of the link.
         Assert.Equal(ServiceRequestScenario.Instant.UtcDateTime, payment.RequestedAt);
         var reminder = Assert.Single(s.Emails.ReminderEmails());
         Assert.Equal("host@test.com", reminder.To);
@@ -41,7 +34,6 @@ public class SupplierPaymentRequestTests
         var saved = await s.OnlyPaymentOfAsync(completed.Id);
         Assert.True(CheckoutOutcomes.TokenMatches(saved.PaymentTokenHash, secondLink.Token));
         Assert.False(CheckoutOutcomes.TokenMatches(saved.PaymentTokenHash, firstLink.Token));
-        // Still one request email: the first one.
         Assert.Single(s.Emails.RequestEmails());
     }
 
@@ -98,7 +90,6 @@ public class SupplierPaymentRequestTests
 
         Assert.Equal(ServicePaymentErrors.RequestNotSent, ex.Code);
         var after = await s.OnlyPaymentOfAsync(completed.Id);
-        // Nothing was sent, so nothing changed: the link the host already has keeps working and the count did not move.
         Assert.Equal(before.PaymentTokenHash, after.PaymentTokenHash);
         Assert.Equal(before.LastSentAt, after.LastSentAt);
         Assert.Equal(before.RequestedAt, after.RequestedAt);
@@ -193,8 +184,11 @@ public class SupplierPaymentRequestTests
         Assert.Single(s.Emails.ReminderEmails());
     }
 
-    [Fact]
-    public async Task RequestPayment_WhenThePaymentWasCanceled_CreatesANewOneWithTheCommissionOfToday()
+    [Theory]
+    [InlineData(true, 10, 600)]
+    [InlineData(false, 15, 900)]
+    public async Task RequestPayment_WhenThePaymentWasCanceled_CreatesANewOne_WithTheSurchargeOfTheRequest_ElseTheCommissionOfToday(
+        bool surchargeFixedOnTheRequest, int percent, int fee)
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var completed = await CompletedAsync(s);
@@ -203,6 +197,8 @@ public class SupplierPaymentRequestTests
             p.Status = ServicePaymentStatus.Canceled;
             p.CanceledAt = ServiceRequestScenario.Instant.UtcDateTime;
         });
+        if (!surchargeFixedOnTheRequest)
+            await s.ChangeRequestAsync(completed.Id, r => r.HostSurchargePercent = null);
         s.Kit.PaymentOptions.CommissionPercent = 15m;
         s.Clock.Advance(TimeSpan.FromMinutes(1));
         s.ForgetNotifications();
@@ -214,8 +210,10 @@ public class SupplierPaymentRequestTests
         Assert.Equal(ServicePaymentStatus.Canceled, all[0].Status);
         Assert.Equal(created.Id, all[1].Id);
         Assert.Equal(ServicePaymentStatus.Requested, created.Status);
-        Assert.Equal(15m, created.CommissionPercent);
-        Assert.Equal(900, created.ApplicationFeeCents);
+        Assert.Equal(percent, created.CommissionPercent);
+        Assert.Equal(fee, created.ApplicationFeeCents);
+        Assert.Equal(ServiceRequestScenario.ServicePriceCents + fee, created.AmountCents);
+        Assert.Equal(ServiceRequestScenario.ServicePriceCents, created.NetCents);
         Assert.Equal(1, created.SentCount);
         Assert.Single(s.Emails.RequestEmails());
     }
@@ -282,7 +280,6 @@ public class SupplierPaymentRequestTests
     [Fact]
     public async Task RequestPayment_ASecondLivePaymentRefusedByTheDatabase_Is409AndNothingIsSent()
     {
-        // The unique index "one payment per request that is not canceled" is the last guard: its violation is a conflict, never a 500.
         var interceptor = new FailingSaveInterceptor();
         using var s = await ServiceRequestScenario.CreateAsync(saveInterceptor: interceptor);
         var completed = await CompletedAsync(s);
@@ -323,8 +320,6 @@ public class SupplierPaymentRequestTests
     [Fact]
     public async Task RequestPayment_TheCallerGoesAwayRightAfterTheLinkIsSaved_TheEmailIsStillQueued()
     {
-        // A dropped connection after the commit must not leave the payer's old link dead and nothing sent (and the supplier
-        // locked out for a day).
         var interceptor = new FailingSaveInterceptor();
         using var s = await ServiceRequestScenario.CreateAsync(saveInterceptor: interceptor);
         var completed = await CompletedAsync(s);
@@ -342,7 +337,6 @@ public class SupplierPaymentRequestTests
         Assert.True(CheckoutOutcomes.TokenMatches((await s.OnlyPaymentOfAsync(completed.Id)).PaymentTokenHash, link.Token));
     }
 
-    /// <summary>Writes a change straight to the only live payment of a request.</summary>
     internal static async Task ChangePaymentAsync(ServiceRequestScenario s, Guid requestId, Action<ServiceRequestPayment> change)
     {
         var payment = await s.Db.ServiceRequestPayments.SingleAsync(p => p.ServiceRequestId == requestId);

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "texts": [
+    {
+      "kind": "biometric-consent",
+      "version": "checkin-biometric-2026-12-review-photos",
+      "status": "draft",
+      "approvedBy": null,
+      "approvedAt": null,
+      "languages": {
+        "it": { "file": "biometric-consent.it.md", "sha256": "ef95da61b5a2baf0e04a29d84bf0773c57a46d675a13a3f9adb487c294be5436" },
+        "en": { "file": "biometric-consent.en.md", "sha256": "d1f588e3ab5c9dd37ccafc058a1eb19233055a12a0b780c960978c7126096652" },
+        "de": { "file": "biometric-consent.de.md", "sha256": "11fd400e6082549b1fd254423293af27503761413dfc7eb1048dad3d727a08bb" },
+        "fr": { "file": "biometric-consent.fr.md", "sha256": "636262eed3c0d1ead35c6f6f0aa7b75d4c9e77f33896fd092d7ce5a40edc0765" },
+        "es": { "file": "biometric-consent.es.md", "sha256": "76c6e8df6a53876e7aae75395148b154b4d963ab4e55c54809a2574240b0b203" }
+      }
+    },
+    {
+      "kind": "ticino-notice",
+      "version": "checkin-ticino-2026-12-temporary-document",
+      "status": "draft",
+      "approvedBy": null,
+      "approvedAt": null,
+      "languages": {
+        "it": { "file": "ticino-notice.it.md", "sha256": "78dd422f00031d3c88eb28b902cd04ba4099c0b1ad9c38747d3b1a32c1f19c4c" },
+        "en": { "file": "ticino-notice.en.md", "sha256": "45fe8a2cd6810fd3a0a2a557ab99f700fd3a1d4867665eadb53a2cf462c081ad" }
+      }
+    }
+  ]
+}

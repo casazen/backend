@@ -1,3 +1,4 @@
+using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Services;
 using Casazen.Web.DTOs;
@@ -6,24 +7,20 @@ namespace Casazen.Web.Infrastructure;
 
 public static class BookingMapper
 {
-    public static BookingResponseDto ToResponse(Booking booking) => ToResponse(booking, DateTime.UtcNow);
+    public static BookingResponseDto ToResponse(Booking booking, OtaChannelActionPolicy? channelPolicy = null) =>
+        ToResponse(booking, DateTime.UtcNow, channelPolicy);
 
-    /// <param name="booking">The booking, with its property and guest when loaded.</param>
-    /// <param name="nowUtc">Instant that decides whether a "pay at the property" request is still open.</param>
-    public static BookingResponseDto ToResponse(Booking booking, DateTime nowUtc) => Fill(new BookingResponseDto(), booking, nowUtc);
+    public static BookingResponseDto ToResponse(Booking booking, DateTime nowUtc, OtaChannelActionPolicy? channelPolicy = null) =>
+        Fill(new BookingResponseDto(), booking, nowUtc, channelPolicy);
 
-    /// <summary>
-    /// A row of the booking list (SR-03b): the booking and what the list says besides it. Without <paramref name="details"/> (a row
-    /// the service did not describe) nothing has come in.
-    /// </summary>
-    public static BookingListItemDto ToListItem(Booking booking, BookingRowDetails? details, DateTime nowUtc)
+    public static BookingListItemDto ToListItem(
+        Booking booking, BookingRowDetails? details, DateTime nowUtc, OtaChannelActionPolicy? channelPolicy = null)
     {
-        var item = Fill(new BookingListItemDto(), booking, nowUtc);
+        var item = Fill(new BookingListItemDto(), booking, nowUtc, channelPolicy);
         item.Channel = BookingListRules.ChannelOf(booking.Source).ToString();
         item.PaymentState = (details?.PaymentState ?? BookingPaymentState.None).ToString();
         item.PaidAmount = details?.PaidAmount;
         item.AlloggiatiStatus = details?.AlloggiatiStatus?.ToString();
-        // The answer is the host's only once the guest confirmed the email; a request that is not the host's yet has no term to show.
         item.RespondBy = OnSiteRequests.StateOf(booking, nowUtc) == OnSiteRequestState.AwaitingHostApproval
             ? booking.RequestExpiresAt
             : null;
@@ -34,7 +31,15 @@ public static class BookingMapper
     /// Fills <paramref name="response"/> (a <see cref="BookingResponseDto"/> or a response that adds fields to it, such
     /// as <see cref="ArrivalRegisteredResponse"/>) with the booking.
     /// </summary>
-    public static T Fill<T>(T response, Booking booking, DateTime nowUtc) where T : BookingResponseDto
+    /// <param name="response">The answer to fill.</param>
+    /// <param name="booking">The booking, with its property and guest when loaded.</param>
+    /// <param name="nowUtc">Instant that decides whether a "pay at the property" request is still open.</param>
+    /// <param name="channelPolicy">
+    /// Which channels let the host change or cancel a booking that came from them (D8): it decides the <c>changeOptions</c> of a booking of a channel
+    /// and nothing else. Without one every channel is closed, which is the answer of every booking that is not one of a channel, so only an answer that
+    /// can carry a booking of a channel needs to pass it.
+    /// </param>
+    public static T Fill<T>(T response, Booking booking, DateTime nowUtc, OtaChannelActionPolicy? channelPolicy = null) where T : BookingResponseDto
     {
         ArgumentNullException.ThrowIfNull(response);
         ArgumentNullException.ThrowIfNull(booking);
@@ -52,13 +57,15 @@ public static class BookingMapper
         response.BasePrice = booking.BasePrice;
         response.CleaningFee = booking.CleaningFee;
         response.TouristTax = booking.TouristTax;
-        // The amounts are in the currency of the property (CHF-MONEY); a booking read without its property says the default one.
         response.Currency = StayCurrency.ForProperty(booking.Property);
         response.PriceOverridden = booking.PriceOverridden;
         response.PriceOverrideNote = booking.PriceOverrideNote;
         response.Status = booking.Status.ToString();
         response.CancellationNote = booking.CancellationNote;
         response.Source = booking.Source.ToString();
+        response.OtaSource = OtaChannelActionPolicy.IsChannelBooking(booking) ? booking.Source.ToString() : null;
+        response.Origin = BookingOrigins.Of(booking).ToString();
+        response.OriginChannel = BookingOrigins.PortalOf(booking);
         response.SpecialRequests = booking.SpecialRequests;
         response.ExpectedArrivalTime = booking.ExpectedArrivalTime;
         response.PaymentOption = booking.PaymentOption.ToString();
@@ -66,7 +73,6 @@ public static class BookingMapper
         response.RequestExpiresAt = OnSiteRequests.StateOf(booking, nowUtc) is null ? null : booking.RequestExpiresAt;
         response.IcalFeedId = booking.ICalFeedId;
         response.ChannelLabel = booking.ChannelLabel;
-        // A cancelled stay has nothing left to check (CO-21).
         var review = booking.Status == BookingStatus.Cancelled ? null : booking.OtaReviewReason;
         response.OtaReviewReason = review?.ToString();
         response.OtaReviewRaisedAt = review is null ? null : booking.OtaReviewRaisedAt;
@@ -86,8 +92,8 @@ public static class BookingMapper
         response.CancelledAt = booking.CancelledAt;
         response.ArrivedAt = booking.ArrivedAt;
         response.CheckedOutAt = booking.CheckedOutAt;
-        // The rule of PUT /api/bookings/{id}: the booking sheet and the calendar do not guess it (SR-05a).
         response.CanEdit = BookingEditabilityDto.From(BookingEditRules.Of(booking));
+        response.ChangeOptions = BookingChangeOptionsDto.From(BookingEditRules.ChangeOptionsOf(booking, channelPolicy));
         return response;
     }
 }

@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Repositories;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Events;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -29,8 +30,6 @@ public class BookingRepository(AppDbContext context) : IBookingRepository
     {
         ArgumentNullException.ThrowIfNull(scope);
 
-        // One query whatever the number of bookings (A2-17): org and scope filters in SQL, property and guest joined,
-        // never a lookup per row. Read only, so nothing is tracked.
         var query = context.Bookings
             .AsNoTracking()
             .Where(b => b.OrgId == scope.OrgId)
@@ -67,8 +66,6 @@ public class BookingRepository(AppDbContext context) : IBookingRepository
         DateTime checkOut,
         int? directPendingTtlMinutes = null)
     {
-        // Normalize to date-only to prevent time-component false conflicts (e.g. same-day turnover).
-        // A checkout on Apr 5 at 10:00 and a checkin on Apr 5 at 15:00 is a valid same-day turnover.
         var checkInDate = checkIn.Date;
         var checkOutDate = checkOut.Date;
 
@@ -81,20 +78,22 @@ public class BookingRepository(AppDbContext context) : IBookingRepository
         return !conflicting;
     }
 
-    public Task<Booking> AddAsync(Booking booking) => AddCoreAsync(booking, guestConsent: null);
+    public Task<Booking> AddAsync(Booking booking) => AddCoreAsync(booking, guestConsents: null);
 
-    public Task<Booking> AddWithGuestConsentAsync(Booking booking, GuestConsentRecord consent)
+    public Task<Booking> AddWithGuestConsentsAsync(Booking booking, IReadOnlyList<GuestConsentRecord> consents)
     {
         ArgumentNullException.ThrowIfNull(booking);
-        ArgumentNullException.ThrowIfNull(consent);
-        // The record belongs to the guest snapshot written with the booking: a consent of another guest is a bug, not a row.
-        if (consent.GuestId != booking.GuestId)
-            throw new ArgumentException("The consent must belong to the guest of the booking.", nameof(consent));
+        ArgumentNullException.ThrowIfNull(consents);
+        if (consents.Count == 0)
+            throw new ArgumentException("At least one record of the privacy history is expected.", nameof(consents));
 
-        return AddCoreAsync(booking, consent);
+        if (consents.Any(consent => consent.GuestId != booking.GuestId))
+            throw new ArgumentException("Every record must belong to the guest of the booking.", nameof(consents));
+
+        return AddCoreAsync(booking, consents);
     }
 
-    private async Task<Booking> AddCoreAsync(Booking booking, GuestConsentRecord? guestConsent)
+    private async Task<Booking> AddCoreAsync(Booking booking, IReadOnlyList<GuestConsentRecord>? guestConsents)
     {
         await using var transaction = await BeginPropertyGuardTransactionAsync(booking.PropertyId);
 
@@ -102,12 +101,13 @@ public class BookingRepository(AppDbContext context) : IBookingRepository
             (await HasActiveOverlapAsync(booking.PropertyId, booking.CheckInDate.Date, booking.CheckOutDate.Date) ||
              await HasBlockingCalendarBlockAsync(booking)))
         {
+            BookingEvents.Withdraw(context, booking.Id);
             throw new InvalidOperationException(PropertyUnavailableMessage);
         }
 
         context.Bookings.Add(booking);
-        if (guestConsent is not null)
-            context.GuestConsentRecords.Add(guestConsent);
+        if (guestConsents is not null)
+            context.GuestConsentRecords.AddRange(guestConsents);
         await context.SaveChangesAsync();
 
         if (transaction is not null)
@@ -128,11 +128,10 @@ public class BookingRepository(AppDbContext context) : IBookingRepository
                 pendingCutoff: null,
                 excludeBookingId: booking.Id))
         {
+            BookingEvents.Withdraw(context, booking.Id);
             throw new InvalidOperationException(PropertyUnavailableMessage);
         }
 
-        // A booking loaded by this context is saved with its changed columns only: Update() would mark the whole graph
-        // (property, guest, payments) modified and write back values another request may have changed meanwhile.
         if (context.Entry(booking).State == EntityState.Detached)
             context.Bookings.Update(booking);
         await context.SaveChangesAsync();
@@ -171,11 +170,16 @@ public class BookingRepository(AppDbContext context) : IBookingRepository
             return;
 
         var guestId = booking.GuestId;
+        context.GuestHostExtraOrders.RemoveRange(await context.GuestHostExtraOrders.Where(x =>
+            x.OrgId == booking.OrgId && x.BookingId == booking.Id).ToListAsync());
         context.Payments.RemoveRange(booking.Payments);
         context.Bookings.Remove(booking);
+        context.OutboxEvents.RemoveRange(await context.OutboxEvents
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(e => e.OrgId == booking.OrgId && e.EntityId == bookingId && e.DispatchedAt == null)
+            .ToListAsync());
         await context.SaveChangesAsync();
 
-        // IgnoreQueryFilters: a reference from any org keeps the guest, as the Restrict foreign keys count every row.
         var guestStillReferenced =
             await context.Bookings.IgnoreQueryFilters().AnyAsync(b => b.GuestId == guestId) ||
             await context.AlloggiatiWebReports.IgnoreQueryFilters().AnyAsync(r => r.GuestId == guestId);
@@ -226,9 +230,26 @@ public class BookingRepository(AppDbContext context) : IBookingRepository
         HoldExpiryCutoff? pendingCutoff = null,
         Guid? excludeBookingId = null)
     {
-        // With a cutoff, expired checkout holds do not count (availability); without one (the final check under the
-        // property lock before an insert or update) every booking that is not cancelled does. The nights are those of the
-        // public availability (PropertyOccupancy, BK-05).
+        return await BookingsTakingNights(context, propertyId, checkInDate, checkOutDate, pendingCutoff, excludeBookingId).AnyAsync();
+    }
+
+    internal static Task<bool> TakesNightsOfAnotherBookingAsync(
+        AppDbContext context,
+        Guid bookingId,
+        Guid propertyId,
+        DateTime checkInDate,
+        DateTime checkOutDate,
+        CancellationToken cancellationToken) =>
+        BookingsTakingNights(context, propertyId, checkInDate.Date, checkOutDate.Date, pendingCutoff: null, bookingId).AnyAsync(cancellationToken);
+
+    private static IQueryable<Booking> BookingsTakingNights(
+        AppDbContext context,
+        Guid propertyId,
+        DateTime checkInDate,
+        DateTime checkOutDate,
+        HoldExpiryCutoff? pendingCutoff,
+        Guid? excludeBookingId)
+    {
         var query = context.Bookings
             .Where(PropertyOccupancy.BookingTakesNightIn(propertyId, checkInDate, checkOutDate))
             .Where(CheckoutHolds.OccupiesDates(pendingCutoff));
@@ -236,7 +257,7 @@ public class BookingRepository(AppDbContext context) : IBookingRepository
         if (excludeBookingId.HasValue)
             query = query.Where(b => b.Id != excludeBookingId.Value);
 
-        return await query.AnyAsync();
+        return query;
     }
 
     /// <summary>

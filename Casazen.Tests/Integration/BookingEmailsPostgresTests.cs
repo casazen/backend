@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
@@ -11,10 +12,13 @@ using Casazen.Infrastructure.External;
 using Casazen.Tests.Integration.Postgres;
 using Casazen.Tests.Unit.Email;
 using Casazen.Tests.Unit.Push;
+using Casazen.Web.BackgroundJobs;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Stripe;
 using Xunit;
 using PaymentMethod = Casazen.Core.Entities.PaymentMethod;
@@ -32,7 +36,6 @@ public class BookingEmailsPostgresTests : IClassFixture<BookingEmailsPostgresTes
 {
     private const string HostRole = "PropertyOwner";
 
-    /// <summary><c>App:PublicSiteBaseUrl</c> of <see cref="CasazenWebApplicationFactory"/>.</summary>
     private const string PublicSite = "https://casazen-app.vercel.app";
 
     private readonly EmailsFactory _factory;
@@ -55,7 +58,6 @@ public class BookingEmailsPostgresTests : IClassFixture<BookingEmailsPostgresTes
         Assert.Equal(EmailTemplates.Names.GuestBookingConfirmed, guest.Template);
         Assert.Equal(seed.GuestEmail, guest.To);
         Assert.Equal($"Prenotazione confermata - {host.PropertyName}", guest.Content.Subject);
-        // BK-11: the readable code of "Le mie prenotazioni", never the booking id.
         var bookingCode = BookingCodes.Format(confirmed.BookingCode);
         Assert.Contains($"Codice prenotazione: <strong>{bookingCode}</strong>", guest.Content.HtmlBody);
         Assert.DoesNotContain(seed.BookingId.ToString("D"), guest.Content.HtmlBody);
@@ -77,6 +79,58 @@ public class BookingEmailsPostgresTests : IClassFixture<BookingEmailsPostgresTes
         Assert.Contains($"href=\"{PublicSite}/app/short-rent/bookings/{seed.BookingId:D}\"", toHost.Content.HtmlBody);
     }
 
+    /// <summary>
+    /// E23/F02/US01/T01 on real PostgreSQL, with the services of the application (the branch the other tests do not reach: they book a stay 40 days ahead): a booking confirmed with the
+    /// arrival inside the check-in window gets a confirmation that carries a working link, which is «in attesa» (one session, queued; the row Email / Sending) until the provider takes the
+    /// e-mail, then sent (the session Sent with its time; the row Email / Sent), and the next run of the daily job sends nothing more: no second session, no second e-mail.
+    /// </summary>
+    [PostgresFact]
+    public async Task HandleEventAsync_PaymentSucceededWithTheCheckInOpen_LinkInTheConfirmationSentOnce_NoSecondSendFromTheJob()
+    {
+        var host = await SeedHostAsync();
+        var seed = await SeedCheckoutHoldAsync(host, PaymentOption.Immediate, daysAhead: 2);
+
+        await HandleAsync(PaymentSucceeded(seed.IntentId, host.Account), WebhookSource.Connected);
+
+        var guest = Assert.Single(Emails(seed));
+        var token = Regex.Match(guest.Content.HtmlBody, $"{Regex.Escape(PublicSite)}/checkin/([0-9a-f]{{64}})").Groups[1].Value;
+        Assert.Equal(64, token.Length);
+        Assert.Contains("Fai il check-in online</a>", guest.Content.HtmlBody);
+        var link = Assert.IsType<CheckInLinkEmail>(guest.Content.CheckInLink);
+        Assert.Equal(seed.BookingId, link.BookingId);
+
+        var waiting = await LoadCheckInAsync(seed.BookingId);
+        var queued = Assert.Single(waiting.Sessions);
+        Assert.Equal(Casazen.Infrastructure.Services.GuestCheckInService.HashToken(token), queued.TokenHash);
+        Assert.Equal(link.SessionId, queued.Id);
+        Assert.Equal(GuestCheckInSessionStatus.Inviato, queued.Status);
+        Assert.Equal(GuestCheckInLinkEmailStatus.Queued, queued.LinkEmailStatus);
+        Assert.Null(queued.SentAt);
+        Assert.Equal((CheckInLinkChannel.Email, CheckInLinkDeliveryState.Sending), (waiting.Row.Channel, waiting.Row.State));
+        Assert.Null(waiting.Row.LinkToken);
+
+        await RunConfirmationJobAsync(guest, link);
+        var sent = await LoadCheckInAsync(seed.BookingId);
+        var sentSession = Assert.Single(sent.Sessions);
+        Assert.Equal(GuestCheckInLinkEmailStatus.Sent, sentSession.LinkEmailStatus);
+        Assert.NotNull(sentSession.SentAt);
+        Assert.Equal((CheckInLinkChannel.Email, CheckInLinkDeliveryState.Sent), (sent.Row.Channel, sent.Row.State));
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<GuestCheckInSendJob>().ExecuteAsync();
+        Assert.Single((await LoadCheckInAsync(seed.BookingId)).Sessions);
+        Assert.Single(Emails(seed));
+    }
+
+    [PostgresFact]
+    public void Container_ResolvesTheNotifierWithItsCheckInServices_AndTheJobOfTheConfirmation()
+    {
+        using var scope = _factory.Services.CreateScope();
+
+        Assert.True(scope.ServiceProvider.GetRequiredService<Casazen.Infrastructure.Services.BookingNotifier>().IssuesCheckInLinks);
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<BookingConfirmationEmailJob>());
+    }
+
     [PostgresFact]
     public async Task HandleEventAsync_DuplicateAndRepeatedPaymentEvents_NoSecondEmail()
     {
@@ -84,7 +138,6 @@ public class BookingEmailsPostgresTests : IClassFixture<BookingEmailsPostgresTes
         var seed = await SeedCheckoutHoldAsync(host, PaymentOption.Immediate);
         var stripeEvent = PaymentSucceeded(seed.IntentId, host.Account);
 
-        // Two workers on the same delivery at once, the same event again, then another event of the same payment.
         await Task.WhenAll(
             Task.Run(() => HandleAsync(stripeEvent, WebhookSource.Connected)),
             Task.Run(() => HandleAsync(stripeEvent, WebhookSource.Connected)));
@@ -94,7 +147,6 @@ public class BookingEmailsPostgresTests : IClassFixture<BookingEmailsPostgresTes
         Assert.Equal(BookingStatus.Confirmed, (await LoadAsync(seed.BookingId)).Status);
         Assert.Equal([EmailTemplates.Names.GuestBookingConfirmed], Emails(seed).Select(e => e.Template));
         Assert.Equal([EmailTemplates.Names.HostBookingConfirmed], HostEmails(host).Select(e => e.Template));
-        // MO-04 (A6-08): one "new booking" push to the hosts, queued with the host email.
         var push = Assert.Single(Pushes(seed));
         Assert.Equal(PushTypes.NewBooking, push.Payload.Type);
         Assert.Equal(PushAudience.BookingHosts(seed.BookingId), push.Audience);
@@ -162,7 +214,6 @@ public class BookingEmailsPostgresTests : IClassFixture<BookingEmailsPostgresTes
         var refund = await SingleRefundAsync(seed.BookingId);
         Assert.NotNull(refund.GuestNotifiedAt);
 
-        // Stripe's webhook for the same refund arrives afterwards: nothing more for the guest.
         await HandleAsync(RefundUpdated(refund, seed.IntentId, host.Account), WebhookSource.Connected);
         Assert.Single(Emails(seed));
         Assert.Empty(HostEmails(host));
@@ -195,18 +246,38 @@ public class BookingEmailsPostgresTests : IClassFixture<BookingEmailsPostgresTes
         Assert.Equal(PaymentStatus.Refunded, (await LoadAsync(seed.BookingId)).Payments.Single().Status);
     }
 
-    /// <summary>Emails of the guest of <paramref name="seed"/>, in queue order.</summary>
     private List<(string? To, EmailContent Content, string Template)> Emails(BookingSeed seed) =>
         _factory.Emails.Snapshot().Where(e => e.To == seed.GuestEmail).ToList();
 
-    /// <summary>Pushes queued about the booking (MO-04).</summary>
+    private async Task<(List<GuestCheckInSession> Sessions, CheckInLinkDelivery Row)> LoadCheckInAsync(Guid bookingId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sessions = await db.GuestCheckInSessions.AsNoTracking().Where(s => s.BookingId == bookingId).ToListAsync();
+        var row = await db.CheckInLinkDeliveries.AsNoTracking().SingleAsync(d => d.BookingId == bookingId);
+        return (sessions, row);
+    }
+
+    private async Task RunConfirmationJobAsync((string? To, EmailContent Content, string Template) email, CheckInLinkEmail link)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var emailService = new Mock<IEmailService>();
+        emailService.Setup(s => s.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(EmailSendResult.Sent());
+        var job = new BookingConfirmationEmailJob(
+            emailService.Object,
+            scope.ServiceProvider.GetRequiredService<ICheckInLinkDeliveryService>(),
+            Mock.Of<Hangfire.IBackgroundJobClient>(),
+            NullLogger<BookingConfirmationEmailJob>.Instance);
+
+        await job.SendAsync(email.To!, email.Content.Subject, email.Content.HtmlBody, email.Template, link.BookingId, link.SessionId, 1);
+    }
+
     private List<QueuedPushRecord> Pushes(BookingSeed seed) =>
         _factory.Pushes.Queued.Where(p => p.Payload.BookingId == seed.BookingId).ToList();
 
     private List<(string? To, EmailContent Content, string Template)> HostEmails(HostSeed host) =>
         _factory.Emails.Snapshot().Where(e => e.To == host.ContactEmail).ToList();
 
-    /// <summary>One delivery of the event with the application's handler, in its own DI scope, as the Hangfire job runs it.</summary>
     private async Task HandleAsync(Event stripeEvent, WebhookSource source)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
@@ -280,7 +351,6 @@ public class BookingEmailsPostgresTests : IClassFixture<BookingEmailsPostgresTes
 
     private sealed record BookingSeed(Guid BookingId, string IntentId, string GuestEmail, DateTime? FreeRefundDeadline);
 
-    /// <summary>A host whose org has a connected account, a public name and contact email, and a bookable property.</summary>
     private async Task<HostSeed> SeedHostAsync()
     {
         var hostId = $"auth0|bk10-host-{Guid.NewGuid():N}";
@@ -301,15 +371,11 @@ public class BookingEmailsPostgresTests : IClassFixture<BookingEmailsPostgresTes
         return new HostSeed(hostId, org.Id, org.Slug, org.ContactEmail, org.StripeConnectedAccountId, property.Id, property.Name);
     }
 
-    /// <summary>
-    /// A checkout hold made 5 minutes ago (valid): 3 nights, 300 lodging + 50 cleaning + 12 tourist tax = 362. Immediate:
-    /// a pending PaymentIntent; deferred: a pending SetupIntent.
-    /// </summary>
-    private async Task<BookingSeed> SeedCheckoutHoldAsync(HostSeed host, PaymentOption option)
+    private async Task<BookingSeed> SeedCheckoutHoldAsync(HostSeed host, PaymentOption option, int daysAhead = 40)
     {
         var deferred = option == PaymentOption.OnCancellationDeadline;
         var intentId = deferred ? $"seti_bk10_{Guid.NewGuid():N}" : $"pi_bk10_{Guid.NewGuid():N}";
-        var (booking, guest) = NewBooking(host, BookingStatus.Pending, option, minutesAgo: 5);
+        var (booking, guest) = NewBooking(host, BookingStatus.Pending, option, minutesAgo: 5, daysAhead);
         booking.StripeSetupIntentId = deferred ? intentId : null;
         var payment = new Payment
         {
@@ -331,7 +397,6 @@ public class BookingEmailsPostgresTests : IClassFixture<BookingEmailsPostgresTes
         return new BookingSeed(booking.Id, intentId, guest.Email, booking.FreeRefundDeadline);
     }
 
-    /// <summary>A "pay at the property" request whose guest confirmed the email, waiting for the host (BK-06).</summary>
     private async Task<BookingSeed> SeedOnSiteRequestAsync(HostSeed host)
     {
         var (booking, guest) = NewBooking(host, BookingStatus.Pending, PaymentOption.OnSite, minutesAgo: 30);
@@ -350,7 +415,6 @@ public class BookingEmailsPostgresTests : IClassFixture<BookingEmailsPostgresTes
         return new BookingSeed(booking.Id, string.Empty, guest.Email, booking.FreeRefundDeadline);
     }
 
-    /// <summary>A confirmed booking of the booking site, paid on Stripe on the host's connected account.</summary>
     private async Task<BookingSeed> SeedPaidBookingAsync(HostSeed host)
     {
         var intentId = $"pi_bk10_{Guid.NewGuid():N}";
@@ -371,10 +435,10 @@ public class BookingEmailsPostgresTests : IClassFixture<BookingEmailsPostgresTes
         return new BookingSeed(booking.Id, intentId, guest.Email, booking.FreeRefundDeadline);
     }
 
-    private static (Booking Booking, Guest Guest) NewBooking(HostSeed host, BookingStatus status, PaymentOption option, int minutesAgo)
+    private static (Booking Booking, Guest Guest) NewBooking(HostSeed host, BookingStatus status, PaymentOption option, int minutesAgo, int daysAhead = 40)
     {
         var createdAt = DateTime.UtcNow.AddMinutes(-minutesAgo);
-        var checkIn = TimeProvider.System.TodayInRome().AddDays(40);
+        var checkIn = TimeProvider.System.TodayInRome().AddDays(daysAhead);
         var guest = new Guest
         {
             OrgId = host.OrgId,
@@ -429,7 +493,6 @@ public class BookingEmailsPostgresTests : IClassFixture<BookingEmailsPostgresTes
         return await db.PaymentRefunds.AsNoTracking().SingleAsync(r => r.Payment.BookingId == bookingId);
     }
 
-    /// <summary>The integration host with a recording email queue.</summary>
     public sealed class EmailsFactory : CasazenWebApplicationFactory
     {
         internal RecordingEmailQueue Emails { get; } = new();

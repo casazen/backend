@@ -27,19 +27,13 @@ public class UsersController(
     ILogger<UsersController> logger,
     IEntitlementService entitlementService,
     IHostOnboardingGate hostOnboardingGate,
-    PublicSiteLinks publicSiteLinks) : ControllerBase
+    PublicSiteLinks publicSiteLinks,
+    Casazen.Infrastructure.Data.AppDbContext? commercialDb = null) : ControllerBase
 {
-    /// <summary>
-    /// 422 on <c>PUT /api/users/onboarding</c> from a user without an org and without consents: the first org is
-    /// created only together with the legal consents. The client answers it with the consents step (A1-01).
-    /// </summary>
     public const string ConsentsRequiredCode = "consents_required";
     public const string ConsentsIncompleteCode = "consents_incomplete";
     public const string StaleDocumentsCode = "stale_documents";
 
-    // ─── Admin endpoints ────────────────────────────────────────────────────
-
-    /// <summary>Returns a paginated, filtered list of all users. Admin only.</summary>
     [HttpGet]
     [Authorize(Policy = "AdminOnly")]
     public async Task<ActionResult<PagedResultDto<UserSummaryDto>>> GetAll(
@@ -49,7 +43,6 @@ public class UsersController(
         [FromQuery] bool? isActive = null,
         [FromQuery] string? search = null)
     {
-        // Out-of-range values would become a negative OFFSET/LIMIT in SQL, i.e. a 500 (A1-26): clamp them instead.
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
         logger.LogInformation("Admin: listing users page={Page} pageSize={PageSize}", page, pageSize);
@@ -68,7 +61,6 @@ public class UsersController(
         });
     }
 
-    /// <summary>Returns a single user by ID. Admin only.</summary>
     [HttpGet("{id}")]
     [Authorize(Policy = "AdminOnly")]
     public async Task<ActionResult<UserDetailDto>> GetById(string id)
@@ -80,12 +72,6 @@ public class UsersController(
         return Ok(ToDetail(user, await ResolveOrgAsync(user)));
     }
 
-    // ─── Self-service endpoints ──────────────────────────────────────────────
-
-    /// <summary>
-    /// Returns the caller's own profile. Creates the DB record on first call (upsert by sub). <c>emailVerified</c> tells whether
-    /// Auth0 verified the account's email address: the guest area of the mobile app (<c>api/guest/*</c>) needs it.
-    /// </summary>
     [HttpGet("me")]
     public async Task<ActionResult<UserDetailDto>> GetMe(
         [FromServices] IAccountEmailResolver accountEmails,
@@ -101,7 +87,6 @@ public class UsersController(
         return Ok(await ToOwnDetailAsync(user, accountEmails, cancellationToken));
     }
 
-    /// <summary>Completes first-time onboarding by assigning roles from rental type choice.</summary>
     [HttpPost("onboarding")]
     public Task<ActionResult<OnboardingResponseDto>> PostOnboarding([FromBody] OnboardingRequestDto dto) =>
         CompleteOnboardingAsync(dto, requireConsents: true);
@@ -137,7 +122,6 @@ public class UsersController(
         return Ok(new SignupAttributionResultDto { Recorded = recorded });
     }
 
-    /// <summary>Updates the caller's own profile (first name, last name, phone).</summary>
     [HttpPut("me")]
     public async Task<ActionResult<UserDetailDto>> UpdateMe(
         [FromBody] UpdateProfileDto dto,
@@ -163,7 +147,6 @@ public class UsersController(
         return Ok(await ToOwnDetailAsync(updated, accountEmails, cancellationToken));
     }
 
-    /// <summary>Changes the role of a user. Admin only.</summary>
     [HttpPut("{id}/role")]
     [Authorize(Policy = "AdminOnly")]
     public async Task<ActionResult> ChangeRole(string id, [FromBody] ChangeRoleDto dto)
@@ -200,8 +183,6 @@ public class UsersController(
         return Ok(new { id, role = newRole.ToString(), rolesSynced = true });
     }
 
-    /// <summary>Returns the roles the user currently holds in Auth0, restricted to the ones an admin can manage
-    /// (A1-17: Admin, PropertyOwner, LongTermLandlord, Supplier). Admin only.</summary>
     [HttpGet("{id}/roles")]
     [Authorize(Policy = "AdminOnly")]
     public async Task<ActionResult<UserRolesDto>> GetRoles(string id)
@@ -265,7 +246,6 @@ public class UsersController(
 
         if (!result.RoleSync.Succeeded)
         {
-            // Same as ChangeRole: the roles are unchanged, so this must not be reported as done. Retrying is safe.
             return this.ApiProblem(
                 StatusCodes.Status502BadGateway,
                 result.RoleSync.ErrorCode ?? Auth0SyncResult.ApiErrorCode,
@@ -302,10 +282,6 @@ public class UsersController(
             localizer[result.Auth0Sync.Succeeded ? "UserDeactivated" : "UserDeactivatedAuth0NotSynced"]));
     }
 
-    /// <summary>
-    /// Reactivates a deactivated user (PL-03). Admin only. Auth0 gets back the roles removed by the deactivation, then the
-    /// account is unblocked; when Auth0 fails the user stays unable to log in until the call is repeated.
-    /// </summary>
     [HttpPost("{id}/reactivate")]
     [Authorize(Policy = "AdminOnly")]
     public async Task<ActionResult<UserActivationResponseDto>> Reactivate(
@@ -352,15 +328,14 @@ public class UsersController(
         OnboardingRequestDto dto,
         bool requireConsents)
     {
-        // Enum.TryParse alone also accepts a numeric string with no declared member (e.g. "7"), which then reached
-        // MapRentalTypeToRoles as a value nothing was written to handle: ArgumentOutOfRangeException -> 500 instead
-        // of a clean 400 (A1-35, A7-31).
         if (!EnumNames.TryParseDefined<RentalType>(dto.RentalType, out var rentalType))
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "RentalTypeUnknown");
 
-        // The requested plan is only validated: the org starts on Starter, paid tiers come from Stripe (#274).
         if (!string.IsNullOrWhiteSpace(dto.PlanTier) && !PlanCatalog.TryParseTier(dto.PlanTier, out _))
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "BillingPlanTierUnknown");
+
+        if (dto.CommercialSignup is { } commercial && commercial.RentalType != dto.RentalType)
+            return BadRequest(new { code = "commercial_selection_invalid" });
 
         var sub = GetSub();
         if (sub == null)
@@ -370,6 +345,23 @@ public class UsersController(
 
         var existingUser = await userService.GetUserAsync(sub);
         var hadOrg = existingUser?.OrgId.HasValue == true;
+        var hadHostOrg = hadOrg;
+        Org? existingOrg = null;
+        if (existingUser?.OrgId is Guid existingOrgId && commercialDb is not null)
+        {
+            existingOrg = await commercialDb.Orgs.FindAsync([existingOrgId], HttpContext.RequestAborted);
+            hadHostOrg = existingOrg?.OrgType != OrgType.Supplier;
+            if (existingOrg?.CommercialSignupJson is not null && (!requireConsents || dto.RentalType != existingUser.RentalType?.ToString()))
+            {
+                var authorization = HttpContext.RequestServices.GetRequiredService<IAuthorizationService>();
+                var allowed = await authorization.AuthorizeAsync(User, null, Casazen.Web.Authorization.CasazenPolicies.OrgBillingAdmin);
+                if (!allowed.Succeeded) return Forbid();
+            }
+        }
+
+        var offer = existingOrg is { CommercialSignupJson: not null } priced ? priced.CommercialCatalog : CommercialCatalogs.Current;
+        if (dto.CommercialSignup?.Validate(offer) is not null)
+            return BadRequest(new { code = "commercial_selection_invalid" });
 
         // The first org of a user is created only together with the consents (PLG-AC2), whatever the verb. A PUT
         // from a user with Auth0 roles but no org (roles assigned by hand, org never provisioned) is not refused:
@@ -389,13 +381,16 @@ public class UsersController(
         if (!validationSuccess)
             return ToConsentError(validationError);
 
+        var initialSelection = dto.CommercialSignup ?? (!hadHostOrg
+            ? new CommercialSignup { Profile = rentalType == RentalType.LongTerm ? "long-rent" : "owner", RentalArea = rentalType == RentalType.Both ? "Both" : null }
+            : null);
+
         var (user, rolesAssigned, roleSync) = await userService.CompleteOnboardingAsync(
             sub, rentalType, email, firstName, lastName);
 
         if (user.OrgId is not Guid orgId)
             return this.ApiProblem(StatusCodes.Status500InternalServerError, ProblemCodes.InternalError, "InternalServerErrorDetail");
 
-        // TN-4: the rest of this request (consent records, tenant filter) is scoped to the org just created or linked.
         tenantContext.SetOrgId(orgId);
 
         var (success, error, consentsRecorded) = await onboardingService.ValidateAndRecordConsentsAsync(
@@ -408,6 +403,29 @@ public class UsersController(
 
         if (!success)
             return ToConsentError(error);
+
+        if (initialSelection is { } selection && commercialDb is not null)
+        {
+            var commercialOrg = await commercialDb.Orgs.FindAsync([orgId], HttpContext.RequestAborted);
+            if (commercialOrg is not null && !BillingSubscriptionPolicy.BlocksNewCheckout(commercialOrg))
+            {
+                var savedCommercial = CommercialSignup.Read(commercialOrg.CommercialSignupJson);
+                if (savedCommercial is not null && savedCommercial.Fingerprint != selection.Fingerprint)
+                    return Conflict(new { code = "commercial_selection_changed" });
+                commercialOrg.CommercialSignupJson = selection.Serialize();
+                // The first selection takes the current offer. A selection already stored keeps the catalog it was priced under,
+                // so a later save, including a canceled subscription checking out again, still validates those add-ons and inclusions.
+                if (savedCommercial is null)
+                    commercialOrg.CommercialCatalog = CommercialCatalogs.Current;
+                if (selection.Profile == "agency")
+                {
+                    commercialOrg.IsAgency = true;
+                    commercialOrg.Name = selection.AgencyName!.Trim();
+                    commercialOrg.DisplayName = commercialOrg.Name;
+                }
+                await commercialDb.SaveChangesAsync(HttpContext.RequestAborted);
+            }
+        }
 
         return Ok(new OnboardingResponseDto
         {
@@ -424,7 +442,6 @@ public class UsersController(
     private ActionResult<OnboardingResponseDto> ToConsentError(ConsentValidationError? error) =>
         error?.Type switch
         {
-            // The clients recognize a stale legal document by the `staleDocuments` field, kept next to the stable code.
             ConsentValidationErrorType.StaleVersion => StaleDocumentsProblem(error),
             _ => this.ApiProblem(StatusCodes.Status400BadRequest, ConsentsIncompleteCode, "ConsentsIncomplete"),
         };
@@ -439,8 +456,6 @@ public class UsersController(
             ContentTypes = { ApiProblemDetails.ContentType },
         };
     }
-
-    // ─── Helpers ────────────────────────────────────────────────────────────
 
     private string? GetSub() =>
         User.FindFirst("sub")?.Value
@@ -476,10 +491,6 @@ public class UsersController(
     private async Task<Org?> ResolveOrgAsync(User user) =>
         user.OrgId.HasValue ? await orgService.GetByIdAsync(user.OrgId.Value) : null;
 
-    /// <summary>
-    /// The caller's own profile, with where it stands with the host onboarding gate (PL-02) and whether its email address is
-    /// verified (the token's claim; Auth0 only when the token has none, <see cref="IAccountEmailResolver"/>).
-    /// </summary>
     private async Task<UserDetailDto> ToOwnDetailAsync(
         User user,
         IAccountEmailResolver accountEmails,
@@ -490,9 +501,14 @@ public class UsersController(
         var onboarding = await hostOnboardingGate.GetStatusAsync(user.Id, HttpContext.RequestAborted);
         detail.OnboardingRequired = !onboarding.IsComplete;
         detail.ConsentsAccepted = onboarding.ConsentsAccepted;
-        // A supplier org owns no properties: the "first property" step is for host orgs only.
         if (user.OrgId is Guid orgId && org?.OrgType != OrgType.Supplier)
             detail.HasProperties = await onboardingService.OrgHasPropertiesAsync(orgId, HttpContext.RequestAborted);
+        detail.CommercialEnabledAddons = CommercialAddon.EnabledModules(
+            System.Text.Json.JsonSerializer.Deserialize<string[]>(org?.CommercialPaidAddonsJson ?? "[]") ?? [], org?.CommercialCatalog ?? CommercialCatalogs.Current);
+        detail.CommercialSignup = CommercialSignup.Read(org?.CommercialSignupJson);
+        detail.CommercialSetupRequired = detail.CommercialSignup is not null &&
+            (org?.CommercialPaymentConfirmed != true ||
+             org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing or SubscriptionStatus.PastDue));
         detail.EmailVerified = (await accountEmails.ResolveAsync(User, user.Id, cancellationToken)).EmailVerified;
         return detail;
     }
@@ -511,7 +527,6 @@ public class UsersController(
         UpdatedAt = u.UpdatedAt,
         OnboardingCompletedAt = u.OnboardingCompletedAt,
         OrgId = u.OrgId,
-        // A user whose only org is a supplier org registered before SupplierOrgId existed counts as linked too.
         SupplierOrgId = u.SupplierOrgId ?? (org?.OrgType == OrgType.Supplier ? org.Id : null),
         Org = org is null
             ? null
@@ -519,10 +534,12 @@ public class UsersController(
             {
                 Id = org.Id,
                 Name = org.Name,
+                IsAgency = org.IsAgency || org.PlanTier == PlanTier.Agency,
                 Slug = org.Slug,
                 PublicSiteUrl = string.IsNullOrWhiteSpace(org.Slug)
                     ? null
                     : publicSiteLinks.TryPublicPage($"/book/{Uri.EscapeDataString(org.Slug)}"),
+                LogoUrl = string.IsNullOrWhiteSpace(org.LogoUrl) ? null : org.LogoUrl,
                 PlanTier = entitlementService.ResolveEffectiveTier(org).ToString()
             }
     };

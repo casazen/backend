@@ -2,17 +2,13 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Casazen.Web.Authorization;
 using Casazen.Web.Controllers;
+using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 
 namespace Casazen.Tests.Unit.Authorization;
 
-/// <summary>
-/// One routed action of the API protected by the org policy <see cref="CasazenPolicies.OrgBillingAdmin"/> (AM-00): the
-/// HTTP verb, the route template with the controller's prefix, the body type it consumes and whether an
-/// <c>[AllowAnonymous]</c> overrides the policy.
-/// </summary>
 internal sealed partial record OrgBillingAdminAction(
     Type Controller,
     MethodInfo Method,
@@ -20,11 +16,11 @@ internal sealed partial record OrgBillingAdminAction(
     string RouteTemplate,
     string? ConsumedContentType,
     bool IsAnonymous,
-    IReadOnlyList<string> Policies)
+    IReadOnlyList<string> Policies,
+    IReadOnlyList<string> FeatureGates)
 {
     public string Key => $"{Controller.Name}.{Method.Name}";
 
-    /// <summary>The route with every parameter replaced by a value of its constraint type (<c>orgId</c> by the given org).</summary>
     public string ResolveRoute(Guid orgId) =>
         "/" + RouteParameter().Replace(RouteTemplate, match =>
         {
@@ -45,11 +41,6 @@ internal sealed partial record OrgBillingAdminAction(
     private static partial Regex RouteParameter();
 }
 
-/// <summary>
-/// Every action of the API whose class or method carries <c>[Authorize(Policy = OrgBillingAdmin)]</c>, found by
-/// reflection like <see cref="EndpointAuthorizationArchitectureTests"/> does: a new endpoint under the policy is picked up
-/// by the tests on the policy without anyone listing it (AM-00).
-/// </summary>
 internal static class OrgBillingAdminActions
 {
     public static IReadOnlyList<OrgBillingAdminAction> All { get; } = Discover();
@@ -98,7 +89,8 @@ internal static class OrgBillingAdminActions
                     route,
                     attributes.OfType<ConsumesAttribute>().FirstOrDefault()?.ContentTypes.FirstOrDefault(),
                     classAnonymous || attributes.OfType<IAllowAnonymous>().Any(),
-                    policies));
+                    policies,
+                    [.. classAttributes.Concat(attributes).OfType<FeatureGateAttribute>().Select(gate => gate.Flag).Distinct(StringComparer.Ordinal)]));
             }
         }
 

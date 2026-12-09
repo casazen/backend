@@ -7,13 +7,10 @@ API .NET 10 per la gestione di immobili, prenotazioni, ospiti, organizzazioni, a
 
 ## Documentazione
 
-- [Indice tecnico e operativo](docs/index.md)
-- [Architettura e responsabilità](docs/technical/architecture.md)
-- [Sviluppo e verifica locale](docs/technical/development.md)
-- [Riferimento API e modello dati](docs/TECHNICAL.md)
-- [Runbook per argomento](docs/runbooks/index.md)
-- [Checklist di deploy](docs/runbooks/deploy-checklist.md)
-- **Guida utenti:** nella webapp, dopo il login, aprire **Guida** nell’intestazione. [Contenuti e manutenzione](https://github.com/casazen/frontend/blob/develop/docs/product/README.md).
+- [AGENTS.md](AGENTS.md): struttura, comandi, flusso di consegna e regole per chi sviluppa (anche agenti AI).
+- Runbook, checklist di deploy e riferimento API e modello dati: nella cartella `docs/03-documenti-ai/runbook/` del workspace (indice in `README.md`, file in `backend/`), non più in questo repository.
+- Requisiti, punti aperti, decisioni, revisioni legali e fiscali, ADR e integrazioni stanno nella cartella `docs/` del workspace di progetto, fuori dai repository (questo è pubblico).
+- **Guida utenti:** nella webapp, dopo il login, aprire **Guida** nell’intestazione.
 
 ## Avvio rapido
 
@@ -33,14 +30,14 @@ dotnet ef database update --project Casazen.Infrastructure --startup-project Cas
 dotnet run --project Casazen.Web
 ```
 
-`postgres/dev` è solo un esempio per un database locale. Per autenticazione e servizi esterni usare i valori dell’ambiente di sviluppo e i [runbook](docs/runbooks/index.md).
+`postgres/dev` è solo un esempio per un database locale. Per autenticazione e servizi esterni usare i valori dell’ambiente di sviluppo e i runbook (`docs/03-documenti-ai/runbook/README.md`).
 
 - API locale: `http://localhost:5000/api`
 - Swagger, in sviluppo: `http://localhost:5000/swagger`
 - Liveness: `/api/health/live`
 - Readiness: `/api/health/ready` (verificare anche il contenuto della risposta)
 
-Non esiste un `docker-compose.yml` alla radice. Il `Dockerfile` descrive l’immagine dell’API; per l’infrastruttura leggere [INFRA.md](docs/INFRA.md) e le note sullo stato dell’hosting.
+Non esiste un `docker-compose.yml` alla radice. Il `Dockerfile` descrive l’immagine dell’API; per l’infrastruttura leggere INFRA.md (`docs/03-documenti-ai/runbook/backend/INFRA.md`) (da rivedere: vedere [docs/README.md](docs/README.md)).
 
 ## Build e test
 
@@ -50,8 +47,8 @@ dotnet test --configuration Release --no-build
 dotnet format --verify-no-changes
 ```
 
-Per un’esecuzione riproducibile dei test di integrazione, impostare `TEST_POSTGRES_CONNECTION` verso un PostgreSQL locale dedicato ai test; le factory creano database temporanei. Dettagli e limiti nella [guida sviluppo](docs/technical/development.md).
+Per un’esecuzione riproducibile dei test di integrazione, impostare `TEST_POSTGRES_CONNECTION` verso un PostgreSQL locale dedicato ai test; le factory creano database temporanei (dettagli in [AGENTS.md](AGENTS.md) e nel runbook CI (`docs/03-documenti-ai/runbook/backend/ci-backend.md`)).
 
 ## Contribuire
 
-Il flusso è Web → Core/Infrastructure; il dominio resta in Core. Ogni modifica a un comportamento operativo deve aggiornare il relativo runbook e, se cambia il flusso visibile, la guida utenti della webapp. Pianificazione e interviste in `Sessions/` sono materiale di lavoro, non il riferimento tecnico delle funzioni consegnate.
+Il flusso è Web → Core/Infrastructure; il dominio resta in Core. Branch da `develop`, PR verso `develop`, mai push diretto su `develop` o `main` ([AGENTS.md](AGENTS.md)). Ogni modifica a un comportamento operativo aggiorna il relativo runbook, i documenti in `docs/` toccati e, se cambia il flusso visibile, la guida utenti della webapp.

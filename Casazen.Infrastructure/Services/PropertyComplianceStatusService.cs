@@ -1,9 +1,11 @@
+using Casazen.Core.TouristTax;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Options;
 using Casazen.Core.OrgTeam;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
@@ -12,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -38,18 +41,19 @@ public class PropertyComplianceStatusService(
     IOptions<ComplianceOptions> complianceOptions,
     IActivityLog activityLog,
     ILogger<PropertyComplianceStatusService> logger,
-    TimeProvider? timeProvider = null) : IPropertyComplianceStatusService
+    TimeProvider? timeProvider = null,
+    IPropertySwissPlaceResolver? swissPlaces = null) : IPropertyComplianceStatusService
 {
     private const string RunLockKey = "property-compliance-check";
 
-    /// <summary>
-    /// The ids of the compliance steps that are reminders and still open (the documents, the safety checklist): what a host
-    /// acknowledges when activating. Empty when every reminder is complete.
-    /// </summary>
+    public const string GuestRegistrationStepId = "guest-registration";
+
     public static IReadOnlyList<string> OpenReminders(IEnumerable<ComplianceActivationStep> steps) =>
         steps.Where(s => !s.Blocker && s.Status != "complete").Select(s => s.Id).ToList();
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+
+    private readonly IPropertySwissPlaceResolver _swissPlaces = swissPlaces ?? new PropertySwissPlaceResolver(db);
 
     public async Task<IReadOnlyList<ComplianceActivationStep>> GetBlockingStepsAsync(
         Property property,
@@ -69,13 +73,22 @@ public class PropertyComplianceStatusService(
             .Select(type => type.ToString())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        // D.L. 145/2023 art. 13-ter (CO-07): only the required items of the checklist block.
         var safetyChecklist = await db.PropertySafetyChecklists
             .AsNoTracking()
             .Include(c => c.Items)
             .FirstOrDefaultAsync(c => c.PropertyId == property.Id, cancellationToken);
 
-        return BuildBlockingSteps(property, comuneListImported, uploadedTypes, safetyChecklist);
+        var steps = BuildBlockingSteps(property, comuneListImported, uploadedTypes, safetyChecklist);
+        if (SwissPlace.IsSwissCountry(property.Country))
+        {
+            var place = await _swissPlaces.ResolveAsync(property, cancellationToken);
+            steps = [.. steps, BuildGuestRegistrationStep(property, place)];
+        }
+
+        if (!property.IsActive && await db.OctorateListingMappings.AnyAsync(m => m.OrgId == property.OrgId &&
+                m.PropertyId == property.Id && m.Status == OctorateMappingStatus.Confirmed, cancellationToken))
+            return RequireDraftReview(steps);
+        return steps;
     }
 
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<ComplianceActivationStep>>> GetBlockingStepsManyAsync(
@@ -88,8 +101,6 @@ public class PropertyComplianceStatusService(
         if (properties.Count == 0)
             return stepsOf;
 
-        // The facts of all the properties in one read each — the documents, the checklists (with their items) and the comuni
-        // list, three queries whatever the number of properties — then the very same rules as for one property.
         var ids = properties.Select(p => p.Id).Distinct().ToList();
         var comuneListImported = properties.Any(p => p.ComuneIstatCode is null)
                                  && await db.Comuni.AsNoTracking().AnyAsync(c => c.IsActive, cancellationToken);
@@ -110,17 +121,70 @@ public class PropertyComplianceStatusService(
             .GroupBy(c => c.PropertyId)
             .ToDictionary(g => g.Key, g => g.First());
 
+        var draftIds = properties.Where(p => !p.IsActive).Select(p => p.Id).ToArray();
+        var importedDraftIds = draftIds.Length == 0 ? new HashSet<Guid>() :
+            (await db.OctorateListingMappings.AsNoTracking()
+                .Where(m => m.PropertyId != null && draftIds.Contains(m.PropertyId.Value) && m.Status == OctorateMappingStatus.Confirmed)
+                .Select(m => m.PropertyId!.Value).ToListAsync(cancellationToken)).ToHashSet();
+
+        var swiss = properties.Where(p => SwissPlace.IsSwissCountry(p.Country)).ToList();
+        var placeOf = swiss.Count == 0
+            ? new Dictionary<Guid, SwissPlace>()
+            : (await _swissPlaces.ResolveManyAsync([.. swiss.Select(SwissPlaceLookup.From)], cancellationToken)).ToDictionary();
+
         foreach (var property in properties)
         {
-            stepsOf[property.Id] = BuildBlockingSteps(
+            var propertySteps = BuildBlockingSteps(
                 property,
                 comuneListImported,
                 typesOf.GetValueOrDefault(property.Id) ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase),
                 checklistOf.GetValueOrDefault(property.Id));
+            if (SwissPlace.IsSwissCountry(property.Country))
+                propertySteps = [.. propertySteps, BuildGuestRegistrationStep(property, placeOf.GetValueOrDefault(property.Id))];
+            stepsOf[property.Id] = importedDraftIds.Contains(property.Id) ? RequireDraftReview(propertySteps) : propertySteps;
         }
 
         return stepsOf;
     }
+
+    /// <summary>
+    /// The step «Guest registration» of a Swiss property (E29/F02/US01/T02, NF-129): whether its municipality is known and, in Ticino, whether it has the
+    /// structure number the police file starts with (<see cref="GuestRegistrationReadiness"/>, the one definition). It stands for every Swiss property,
+    /// complete or not, so the activation wizard can show the card of the property's regime; an Italian property has none (the Italian rules are untouched).
+    /// </summary>
+    /// <remarks>
+    /// <para><b>A gate on the way in, never on the way out.</b> For a property that is not <see cref="PropertyComplianceStatus.Active"/> (pending, or suspended
+    /// for another reason) what is missing blocks the activation: the property stays pending with the reason, which the cockpit lists in the <c>Missing</c> of
+    /// <c>propertiesPending</c> (the code of the blocker, the step id as the field). For an active property it is a reminder (a warning that blocks nothing),
+    /// so the nightly check and every re-evaluation after an edit never suspend a published house because its structure number is not entered yet: the
+    /// onboarding part «Guest registration» and <c>GET api/properties/{id}/guest-registration</c> say what it still lacks.</para>
+    /// <para>No flag and no read of the host's setting: the readiness is the same whatever <c>Features:GuestRegistrationRegimes</c> says.</para>
+    /// </remarks>
+    private static ComplianceActivationStep BuildGuestRegistrationStep(Property property, SwissPlace? place)
+    {
+        var missing = GuestRegistrationReadiness.MissingOf(property.Country, place, property.TicinoStructureId);
+        if (missing.Count == 0)
+        {
+            return new ComplianceActivationStep(GuestRegistrationStepId, "Notifica degli ospiti", "complete", false)
+            {
+                LabelKey = "ActivationStepGuestRegistration",
+            };
+        }
+
+        var blocks = property.ComplianceStatus != PropertyComplianceStatus.Active;
+        return new ComplianceActivationStep(GuestRegistrationStepId, "Notifica degli ospiti", blocks ? "pending" : "warning", blocks)
+        {
+            LabelKey = "ActivationStepGuestRegistration",
+            MessageKey = GuestRegistrationMessageKey(missing[0]),
+            Blockers = [.. missing.Select(code => new ActivationBlocker(code, GuestRegistrationMessageKey(code)))],
+        };
+    }
+
+    private static string GuestRegistrationMessageKey(string reason) =>
+        reason == GuestRegistrationReadiness.TicinoStructureIdMissing ? "TicinoStructureIdMissing" : "SwissMunicipalityMissing";
+
+    private static IReadOnlyList<ComplianceActivationStep> RequireDraftReview(IReadOnlyList<ComplianceActivationStep> steps) =>
+        steps.Select(step => step.Status == "complete" ? step : step with { Blocker = true }).ToList();
 
     // The rules of the four compliance steps, on facts already read: one definition for the wizard, the activation, the
     // re-evaluation, the nightly check and the host's list (SR-07a) — which read the facts of one property or of many. The base
@@ -134,20 +198,28 @@ public class PropertyComplianceStatusService(
         IReadOnlySet<string> uploadedTypes,
         PropertySafetyChecklist? safetyChecklist)
     {
-        var cinStatus = CinComplianceRules.ResolveStatus(property.CinCode);
+        var cinStatus = string.Equals(property.Country, "CH", StringComparison.OrdinalIgnoreCase)
+            ? "valid"
+            : CinComplianceRules.ResolveStatus(property.CinCode);
         var cinGuidanceUrl = configuration["Compliance:CinGuidanceUrl"]
             ?? ComplianceOptions.DefaultCinGuidanceUrl;
 
-        // Bedrooms are not checked: 0 is a studio flat (monolocale, A2-27).
-        var baseComplete = !string.IsNullOrWhiteSpace(property.Name)
+        var baseDataComplete = !string.IsNullOrWhiteSpace(property.Name)
             && !string.IsNullOrWhiteSpace(property.Address)
             && !string.IsNullOrWhiteSpace(property.City)
             && property.MaxGuests > 0
             && property.NightlyRate > 0;
+        var countryKnown = property.Country.Length == 2;
+        var baseComplete = baseDataComplete && countryKnown;
+        var baseBlockers = new List<ActivationBlocker>();
+        if (!baseDataComplete)
+            baseBlockers.Add(new("activation_base_data_incomplete", "ActivationBaseDataIncomplete"));
+        if (!countryKnown)
+            baseBlockers.Add(new("activation_country_unknown", "ActivationBaseDataIncomplete"));
 
         var requiredDocs = ResolveRequiredDocuments(property);
 
-        var comuneMissing = property.ComuneIstatCode is null && comuneListImported;
+        var comuneMissing = TouristTaxComune.IsItalianCountry(property.Country) && property.ComuneIstatCode is null && comuneListImported;
         var cinIstatMismatch = CinFormat.HasIstatComuneMismatch(property.CinCode, property.ComuneIstatCode);
         var missingDocs = requiredDocs.Where(d => !uploadedTypes.Contains(d)).ToList();
         var docsComplete = missingDocs.Count == 0;
@@ -155,8 +227,8 @@ public class PropertyComplianceStatusService(
         var safety = SafetyChecklistRules.Evaluate(safetyChecklist);
         var safetyComplete = safety.IsComplete;
 
-        return
-        [
+        var steps = new List<ComplianceActivationStep>
+        {
             new ComplianceActivationStep(
                 "base-data",
                 "Dati base proprietà",
@@ -165,7 +237,7 @@ public class PropertyComplianceStatusService(
             {
                 LabelKey = "ActivationStepBaseData",
                 MessageKey = baseComplete ? null : "ActivationBaseDataIncomplete",
-                Blockers = baseComplete ? [] : [new("activation_base_data_incomplete", "ActivationBaseDataIncomplete")],
+                Blockers = baseBlockers,
                 Warnings = comuneMissing ? [new("comune_istat_missing", "ActivationComuneMissing")] : [],
             },
             new ComplianceActivationStep(
@@ -222,7 +294,12 @@ public class PropertyComplianceStatusService(
                 MessageArgs = safetyComplete ? null : [safety.Blockers.Count],
                 Blockers = safety.Blockers.Select(b => new ActivationBlocker(b.Code, b.MessageKey, b.MessageArgs)).ToList(),
             },
-        ];
+        };
+        if (!CinFormat.IsRequiredForCountry(property.Country))
+            steps.RemoveAll(step => step.Id == "cin");
+        if (property.Country.Length == 2 && !TouristTaxComune.IsItalianCountry(property.Country))
+            steps.RemoveAll(step => step.Id == "safety");
+        return steps;
     }
 
     public Task<PropertyComplianceCheck> ReevaluateAsync(Guid propertyId, CancellationToken cancellationToken = default) =>
@@ -363,7 +440,6 @@ public class PropertyComplianceStatusService(
             else if (!PropertyRentalModeRules.IsShort(property))
                 return new PropertyComplianceCheck(propertyId, previous, previous, [], false);
 
-            // A pending property is published only by the host's activation (terms accepted), never by a re-evaluation.
             if (!activate && previous == PropertyComplianceStatus.Pending)
                 return new PropertyComplianceCheck(propertyId, previous, previous, [], false);
 
@@ -383,11 +459,8 @@ public class PropertyComplianceStatusService(
 
             if (incomplete.Count == 0)
             {
-                // The activation, or the reactivation of a suspended property whose requirements are complete again.
                 if (activate || previous == PropertyComplianceStatus.Suspended)
                 {
-                    // The host's acknowledgement goes to the activity log of the org, in this same transaction: who, when, and
-                    // which reminders were open. Only when the property becomes active by the host's hand.
                     if (host is not null && reminders.Count > 0 && previous != PropertyComplianceStatus.Active)
                     {
                         activityLog.Record(OrgActivity.Of(
@@ -399,6 +472,10 @@ public class PropertyComplianceStatusService(
                     }
 
                     property.ComplianceStatus = PropertyComplianceStatus.Active;
+                    if (host is not null && !property.IsActive && await db.OctorateListingMappings.AnyAsync(
+                            m => m.OrgId == property.OrgId && m.PropertyId == property.Id &&
+                                 m.Status == OctorateMappingStatus.Confirmed, cancellationToken))
+                        property.IsActive = true;
                     property.ComplianceCompletedAt = now;
                     property.ComplianceSuspendedAt = null;
                     property.ComplianceSuspensionReasons = null;
@@ -415,7 +492,15 @@ public class PropertyComplianceStatusService(
             }
 
             property.ComplianceCheckedAt = now;
-            await db.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: PropertyAddress.UniqueIndexName })
+            {
+                throw new DomainConflictException(PropertyAddress.DuplicateCode, "PropertyAddressTaken");
+            }
             if (transaction is not null)
                 await transaction.CommitAsync(cancellationToken);
         }
@@ -458,14 +543,12 @@ public class PropertyComplianceStatusService(
     {
         try
         {
-            // Orgs carry no tenant filter; the org is the property's own.
             var contactEmail = await db.Orgs
                 .AsNoTracking()
                 .Where(o => o.Id == property.OrgId)
                 .Select(o => o.ContactEmail)
                 .FirstOrDefaultAsync(cancellationToken);
 
-            // Validated at startup outside Development/Testing (FD-13); without it the email has no button.
             var activationUrl = links.IsConfigured ? links.HostPropertyActivation(property.Id) : null;
             var email = EmailTemplates.PropertyComplianceSuspended(
                 EmailTemplates.DefaultCulture,
@@ -482,7 +565,6 @@ public class PropertyComplianceStatusService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // The suspension is committed: a failed email never undoes it (the host sees it in the console).
             logger.LogError(ex, "Suspension email of property {PropertyId} could not be prepared", property.Id);
             return false;
         }
@@ -501,6 +583,8 @@ public class PropertyComplianceStatusService(
     /// </summary>
     private IReadOnlyList<string> ResolveRequiredDocuments(Property property)
     {
+        if (string.Equals(property.Country, "CH", StringComparison.OrdinalIgnoreCase))
+            return [];
         var section = configuration.GetSection("Compliance:RequiredDocuments");
         var keys = section.GetChildren().Select(c => c.Key).ToList();
 

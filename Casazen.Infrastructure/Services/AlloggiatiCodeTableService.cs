@@ -24,10 +24,8 @@ public class AlloggiatiCodeTableService(
     ILogger<AlloggiatiCodeTableService> logger,
     TimeProvider? timeProvider = null) : IAlloggiatiCodeTableService
 {
-    /// <summary>Largest file accepted (the comuni table is the largest one).</summary>
     public const int MaxFileBytes = 10 * 1024 * 1024;
 
-    /// <summary>Line errors listed in a rejected import; the file is rejected as a whole anyway.</summary>
     public const int MaxReportedErrors = 50;
 
     public const int MaxSearchResults = 50;
@@ -73,10 +71,13 @@ public class AlloggiatiCodeTableService(
         limit = Math.Clamp(limit, 1, MaxSearchResults);
         var tableList = tables.Distinct().ToList();
         var code = AlloggiatiRecordRules.NormalizeCode(query);
+        var citizenshipKey = ItalianCitizenshipNames.OfficialNormalizedKey(query);
         var scope = db.AlloggiatiCodeEntries.AsNoTracking().Where(e => tableList.Contains(e.Table));
 
         var results = await scope
-            .Where(e => e.NormalizedDescription.StartsWith(key) || e.Code == code)
+            .Where(e => e.NormalizedDescription.StartsWith(key)
+                || e.Code == code
+                || (citizenshipKey != null && e.NormalizedDescription == citizenshipKey))
             .OrderBy(e => e.NormalizedDescription.Length)
             .ThenBy(e => e.NormalizedDescription)
             .Take(limit)
@@ -92,7 +93,12 @@ public class AlloggiatiCodeTableService(
                 .ToListAsync(cancellationToken));
         }
 
-        return results.Select(e => new AlloggiatiCodeEntryInfo(e.Table, e.Code, e.Description, e.Province)).ToList();
+        return results.Select(e => new AlloggiatiCodeEntryInfo(
+            e.Table,
+            e.Code,
+            e.Description,
+            e.Province,
+            e.Table == AlloggiatiCodeTable.Stati ? ItalianCitizenshipNames.LabelFor(e.NormalizedDescription) : null)).ToList();
     }
 
     public async Task<AlloggiatiCodeBook> LoadCodeBookAsync(IEnumerable<StayGuest> guests, CancellationToken cancellationToken = default)
@@ -145,13 +151,13 @@ public class AlloggiatiCodeTableService(
         if (string.IsNullOrWhiteSpace(sourceVersion))
             return Rejected(table, AlloggiatiCodeImportErrors.SourceVersionMissing);
 
-        var bytes = await ReadAllAsync(content, cancellationToken);
+        var bytes = await ImportFileText.ReadAllAsync(content, MaxFileBytes, cancellationToken);
         if (bytes is null)
             return Rejected(table, AlloggiatiCodeImportErrors.FileTooLarge);
         if (bytes.Length == 0)
             return Rejected(table, AlloggiatiCodeImportErrors.EmptyFile);
 
-        var text = Decode(bytes);
+        var text = ImportFileText.Decode(bytes);
         if (text is null)
             return Rejected(table, AlloggiatiCodeImportErrors.UnreadableEncoding);
 
@@ -340,7 +346,6 @@ public class AlloggiatiCodeTableService(
 
     private static string Cell(IReadOnlyList<string> cells, int index) => index < cells.Count ? cells[index] : string.Empty;
 
-    /// <summary>Splits a delimited line; double quotes enclose a cell and <c>""</c> is a literal quote.</summary>
     private static List<string> SplitLine(string line, char delimiter)
     {
         var cells = new List<string>();
@@ -383,44 +388,6 @@ public class AlloggiatiCodeTableService(
 
         cells.Add(current.ToString());
         return cells;
-    }
-
-    /// <summary>UTF-8 (with or without BOM) when valid, otherwise Windows-1252; null when neither applies.</summary>
-    private static string? Decode(byte[] bytes)
-    {
-        try
-        {
-            var text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
-            return text.TrimStart('﻿');
-        }
-        catch (DecoderFallbackException)
-        {
-            try
-            {
-                var windows1252 = CodePagesEncodingProvider.Instance.GetEncoding(
-                    1252, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
-                return windows1252?.GetString(bytes);
-            }
-            catch (DecoderFallbackException)
-            {
-                return null;
-            }
-        }
-    }
-
-    private static async Task<byte[]?> ReadAllAsync(Stream content, CancellationToken cancellationToken)
-    {
-        using var buffer = new MemoryStream();
-        var chunk = new byte[81920];
-        int read;
-        while ((read = await content.ReadAsync(chunk, cancellationToken)) > 0)
-        {
-            if (buffer.Length + read > MaxFileBytes)
-                return null;
-            buffer.Write(chunk, 0, read);
-        }
-
-        return buffer.ToArray();
     }
 
     private static AlloggiatiCodeImportResult Rejected(AlloggiatiCodeTable table, string error) =>

@@ -29,7 +29,24 @@ public class HostInviteServiceTests
     private static readonly HostInviteActor HostB = new("auth0|host-b", OrgB, IsAdmin: false);
     private static readonly HostInviteActor Admin = new("auth0|admin", null, IsAdmin: true);
 
-    // ─── creation ───
+    [Fact]
+    public async Task CreateAsync_PersonalQrLink_IsReturnedOnlyToSuperAdminAndMatchesTheEmail()
+    {
+        using var f = new Fixture();
+        var sent = await f.Service.CreateAsync(new CreateHostInvite(Admin, "founder@example.com", null, "it"));
+        var (_, content, _) = Assert.Single(f.Queue.Queued);
+        Assert.NotNull(sent.Url);
+        Assert.Contains(sent.Url, content.HtmlBody, StringComparison.Ordinal);
+        Assert.True((await f.Service.LookupAsync(sent.Url.Split('/').Last())).IsAgency);
+    }
+
+    [Fact]
+    public async Task CreateAsync_OrdinaryHost_DoesNotReceiveAPersonalQrLink()
+    {
+        using var f = new Fixture();
+        var sent = await f.Service.CreateAsync(new CreateHostInvite(HostA, "private@example.com", null, "it"));
+        Assert.Null(sent.Url);
+    }
 
     [Fact]
     public async Task CreateAsync_Host_StoresHashOnlyAttributionAndQueuesEmailWithPublicLink()
@@ -94,7 +111,7 @@ public class HostInviteServiceTests
         await f.Service.CreateAsync(new CreateHostInvite(Admin, "en@example.com", null, "en"));
 
         var content = Assert.Single(f.Queue.Queued).Content;
-        Assert.Equal("CasaZen invitation — Sign up as a host", content.Subject);
+        Assert.Equal("CasaZen invitation — Create your agency", content.Subject);
         Assert.Equal("en", Assert.Single(f.Db.HostInviteRecords).Locale);
     }
 
@@ -158,8 +175,6 @@ public class HostInviteServiceTests
         Assert.Equal(HostInviteRecord.MessageMaxLength, Assert.Single(f.Db.HostInviteRecords).Message!.Length);
     }
 
-    // ─── duplicates ───
-
     [Fact]
     public async Task CreateAsync_PendingInviteOfTheSameInviterForTheEmail_Throws409Duplicate()
     {
@@ -202,8 +217,6 @@ public class HostInviteServiceTests
 
         Assert.Equal(2, f.Db.HostInviteRecords.Count());
     }
-
-    // ─── account enumeration ───
 
     [Fact]
     public async Task CreateAsync_HostInvitesRegisteredEmail_AnswersLikeSuccessAndSendsNothing()
@@ -259,8 +272,6 @@ public class HostInviteServiceTests
         Assert.Empty(f.Db.HostInviteRecords);
         Assert.Empty(f.Queue.Queued);
     }
-
-    // ─── quota and pending cap ───
 
     [Fact]
     public async Task CreateAsync_DailyQuotaUsedUp_Throws429WithQuotaCode()
@@ -354,8 +365,6 @@ public class HostInviteServiceTests
 
         Assert.Equal(new HostInviteQuota(10, 0, 10, Start.UtcDateTime.AddHours(24)), quota);
     }
-
-    // ─── list and authorization ───
 
     [Fact]
     public async Task ListAsync_Host_SeesOnlyItsOwnInvites()
@@ -460,8 +469,6 @@ public class HostInviteServiceTests
 
         Assert.Equal(1, (await f.Service.GetQuotaAsync(OrgA)).Used);
     }
-
-    // ─── resend / revoke state rules ───
 
     [Fact]
     public async Task ResendAsync_Pending_RotatesTheTokenSoTheOldLinkStopsWorking()
@@ -586,8 +593,6 @@ public class HostInviteServiceTests
         Assert.Equal(HostInviteErrors.NotPending, ex.Code);
     }
 
-    // ─── lookup ───
-
     [Fact]
     public async Task LookupAsync_PendingInvite_ReturnsInviterNameAndMaskedEmailNeverTheWholeAddress()
     {
@@ -655,8 +660,6 @@ public class HostInviteServiceTests
         Assert.Equal(new HostInviteLookup(false, "Invalid", null, null), malformed);
         Assert.Equal(malformed, unknown);
     }
-
-    // ─── acceptance ───
 
     [Fact]
     public async Task AcceptAsync_VerifiedMatchingEmail_MarksUsedWithoutGrantingAnything()
@@ -802,8 +805,6 @@ public class HostInviteServiceTests
         Assert.Equal(HostInviteErrors.Invalid, unknown.Code);
     }
 
-    // ─── retention ───
-
     [Fact]
     public async Task RunAsync_ClosedUnusedInvitesPastRetention_AreDeletedAndAuditIsKept()
     {
@@ -852,8 +853,6 @@ public class HostInviteServiceTests
         Assert.Equal(OrgA, stored.InvitedByOrgId);
         Assert.Equal("auth0|new", stored.UsedByUserId);
     }
-
-    // ─── fixture ───
 
     private static HostInviteRecord Invite(HostInviteActor actor, string email, Action<HostInviteRecord>? configure = null)
     {

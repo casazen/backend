@@ -108,7 +108,6 @@ public sealed class CinDeadlineAlertService(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // At most once: the stage stays claimed, the next run does not send it again.
                 logger.LogError(
                     ex,
                     "CIN alert (stage {Stage}) of org {OrgId} claimed for {PropertyCount} properties but not delivered",
@@ -133,13 +132,15 @@ public sealed class CinDeadlineAlertService(
 
     /// <summary>
     /// The properties the alert looks at, before the CIN check: short-rent ones (PM-01: the CIN is an obligation of the
-    /// short stays, D.L. 145/2023, so a property in long-term mode is never alerted nor claimed), active, with compliance
+    /// short stays, D.L. 145/2023, so a property in long-term mode is never alerted nor claimed) in a country where the
+    /// CIN applies (a Swiss property has none to miss), active, with compliance
     /// <see cref="PropertyComplianceStatus.Pending"/> or <see cref="PropertyComplianceStatus.Active"/>. Internal for the
     /// tests.
     /// </summary>
     internal static IQueryable<Property> CandidateProperties(IQueryable<Property> properties) =>
         properties
             .Where(PropertyRentalModeRules.IsShortRent)
+            .Where(CinComplianceRules.IsRequiredFor)
             .Where(p => p.IsActive
                 && (p.ComplianceStatus == PropertyComplianceStatus.Pending
                     || p.ComplianceStatus == PropertyComplianceStatus.Active));

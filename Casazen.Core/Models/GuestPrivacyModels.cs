@@ -1,4 +1,6 @@
+using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 
 namespace Casazen.Core.Models;
 
@@ -9,7 +11,6 @@ namespace Casazen.Core.Models;
 /// </summary>
 public sealed record GuestDataExport
 {
-    /// <summary>Version of this layout; the first export (a flat dictionary, before CO-15) was version 1.</summary>
     public const string CurrentSchemaVersion = "casazen.guest-data-export/2";
 
     public string SchemaVersion { get; init; } = CurrentSchemaVersion;
@@ -29,6 +30,14 @@ public sealed record GuestDataExport
     public required IReadOnlyList<GuestExportAlloggiatiCommunication> AlloggiatiCommunications { get; init; }
     public required GuestExportConsents Consents { get; init; }
     public required GuestExportProcessing Processing { get; init; }
+
+    public IReadOnlyList<GuestExportMarketingChannel> MarketingChannels { get; init; } = [];
+
+    public GuestExportCrmProfile? CrmProfile { get; init; }
+
+    public IReadOnlyList<GuestExportContact> Contacts { get; init; } = [];
+
+    public IReadOnlyList<GuestExportMessage> Messages { get; init; } = [];
 }
 
 public sealed record GuestExportSubject(
@@ -56,6 +65,15 @@ public sealed record GuestExportDocument(
     string IssuingPlace,
     bool HasScan);
 
+/// <summary>
+/// A stay of the guest in the export. E27/F01/US01/T01 (NF-123, art. 15): <paramref name="AttributionSource"/>, <paramref name="AttributionMedium"/>,
+/// <paramref name="AttributionCampaign"/> and <paramref name="AttributionReferrerHost"/> are where the guest came from, as the booking holds it (the
+/// <c>utm_*</c> of the link and the host name of the site the guest came from, never an address of a page); <c>null</c> when the booking holds none. The
+/// source of a reservation of the booking engine of the agency goes as <see cref="BookingAttribution.AgencyBookingEngineExportName"/>: the stored token
+/// names the supplier of the channel manager, which no file for a guest or a host does. E30/F01/US01/T01 (NF-132, art. 15):
+/// <paramref name="VehiclePlate"/> is the plate of the car of the stay as the booking holds it (typed at the check-in with the guests' data, cleared with
+/// them); <c>null</c> when none was given.
+/// </summary>
 public sealed record GuestExportBooking(
     Guid Id,
     string BookingCode,
@@ -72,7 +90,12 @@ public sealed record GuestExportBooking(
     string SpecialRequests,
     DateTime CreatedAt,
     IReadOnlyList<GuestExportPayment> Payments,
-    string? ExpectedArrivalTime = null);
+    string? ExpectedArrivalTime = null,
+    string? AttributionSource = null,
+    string? AttributionMedium = null,
+    string? AttributionCampaign = null,
+    string? AttributionReferrerHost = null,
+    string? VehiclePlate = null);
 
 public sealed record GuestExportPayment(
     decimal Amount,
@@ -82,6 +105,11 @@ public sealed record GuestExportPayment(
     DateTime? ProcessedAt,
     DateTime CreatedAt);
 
+/// <summary>
+/// A guest of a stay in the export. E30/F01/US01/T01 (NF-132, art. 15): <paramref name="ResidenceStreet"/>, <paramref name="ResidencePostalCode"/> and
+/// <paramref name="ResidenceCityName"/> are the home of the guest as the check-in recorded it (encrypted at rest, cleared with the guest); <c>null</c> when
+/// none was given.
+/// </summary>
 public sealed record GuestExportStayGuest(
     Guid BookingId,
     int Position,
@@ -105,7 +133,10 @@ public sealed record GuestExportStayGuest(
     string? DocumentIssuePlaceCode,
     string DocumentIssuePlaceName,
     StayGuestDataSource DataSource,
-    DateTime? AnonymizedAt);
+    DateTime? AnonymizedAt,
+    string? ResidenceStreet = null,
+    string? ResidencePostalCode = null,
+    string? ResidenceCityName = null);
 
 public sealed record GuestExportCheckInSession(
     Guid Id,
@@ -118,8 +149,6 @@ public sealed record GuestExportCheckInSession(
 
 public sealed record GuestExportAlloggiatiCommunication(Guid BookingId, AlloggiatiWebStatus Status, DateTime? ReportedAt);
 
-/// <param name="PrivacyNoticeVersion">Version stored on the guest record (direct booking checkout, before CO-15 also the check-in).</param>
-/// <param name="History">Every event of <see cref="GuestConsentRecord"/>, oldest first, IP included.</param>
 public sealed record GuestExportConsents(
     string PrivacyNoticeVersion,
     DateTime? PrivacyNoticeDate,
@@ -144,6 +173,96 @@ public sealed record GuestExportProcessing(
     bool IsDeleted,
     DateTime? DeletedAt,
     IReadOnlyList<GuestRetentionScheduleItem> Retention);
+
+/// <summary>One per-channel marketing consent of the check-in (<see cref="MarketingConsentRecord"/>), as the guest gave it.</summary>
+/// <param name="BookingId">The booking the consent was given with.</param>
+/// <param name="ConsentEmail">The guest ticked the e-mail channel.</param>
+/// <param name="ConsentWhatsApp">The guest ticked the WhatsApp channel.</param>
+/// <param name="MarketingEmail">The address the guest gave for marketing (may differ from the one of the booking).</param>
+/// <param name="EmailConfirmed">The guest confirmed the address with the link of the double opt-in.</param>
+/// <param name="ConsentTextVersion">Version of the text of the consent the guest saw.</param>
+/// <param name="ConsentTimestamp">When the guest gave it (UTC).</param>
+/// <param name="IpAddress">The address of the guest's connection when it was given.</param>
+public sealed record GuestExportMarketingChannel(
+    Guid BookingId,
+    bool ConsentEmail,
+    bool ConsentWhatsApp,
+    string? MarketingEmail,
+    bool EmailConfirmed,
+    string ConsentTextVersion,
+    DateTime ConsentTimestamp,
+    string IpAddress);
+
+/// <summary>
+/// The CRM profile of the guest (E07/F06/US02/T01): language, country, tags and, when the profile is the guest's alone, the aggregates of
+/// its stays. A profile that other guests are linked to (a merge of duplicates) adds their stays to its aggregates, so the aggregates are
+/// not exported then (<c>null</c>): the stays of the guest are in <see cref="GuestDataExport.Bookings"/>.
+/// </summary>
+/// <param name="Id">The profile.</param>
+/// <param name="Language">The language of the messages to the guest, empty when not known.</param>
+/// <param name="Country">The country of the guest as the CRM holds it.</param>
+/// <param name="Tags">The tags the hosts gave the profile.</param>
+/// <param name="SharedWithOtherGuests">Other guests of the org are linked to the same profile.</param>
+/// <param name="TotalStays">Stays of the profile; <c>null</c> when the profile is shared.</param>
+/// <param name="TotalSpend">Amount spent on those stays; <c>null</c> when the profile is shared.</param>
+/// <param name="FirstStayAt">First stay; <c>null</c> when the profile is shared or has no stay.</param>
+/// <param name="LastStayAt">Latest stay; <c>null</c> when the profile is shared or has no stay.</param>
+public sealed record GuestExportCrmProfile(
+    Guid Id,
+    string Language,
+    string Country,
+    IReadOnlyList<string> Tags,
+    bool SharedWithOtherGuests,
+    int? TotalStays,
+    decimal? TotalSpend,
+    DateTime? FirstStayAt,
+    DateTime? LastStayAt)
+{
+    /// <summary>
+    /// What the CRM still holds in the profiles that were merged into this one (the tombstones of a merge of duplicates, chains included): the same
+    /// set the erasure deletes with the profile. <b>Only when the profile is the guest's alone</b>: when other guests share it, what a tombstone holds
+    /// cannot be told from their data (the erasure empties it for the same reason), so it is not in the file. Never the keyed hashes.
+    /// </summary>
+    public IReadOnlyList<GuestExportMergedProfile> MergedProfiles { get; init; } = [];
+
+    /// <summary>
+    /// The interests and the trip type the hosts chose for the person, and the interests suggested from its reviews and messages: personal data
+    /// inferred about the guest (art. 15 GDPR). Also when the profile is shared, like the tags: the erasure of the guest clears them as the guest's.
+    /// <c>null</c> when the profile holds none.
+    /// </summary>
+    public GuestExportCrmCategories? Categories { get; init; }
+}
+
+public sealed record GuestExportMergedProfile(string Language, string Country, IReadOnlyList<string> Tags)
+{
+    public GuestExportCrmCategories? Categories { get; init; }
+}
+
+public sealed record GuestExportCrmCategories(
+    IReadOnlyList<string> Interests,
+    IReadOnlyList<string> DismissedInterests,
+    IReadOnlyList<string> SuggestedInterests,
+    IReadOnlyList<string>? TripType);
+
+public sealed record GuestExportContact(
+    GuestContactChannel Channel,
+    string Value,
+    string? DisplayName,
+    string Language,
+    GuestContactOrigin Origin,
+    GuestContactConfirmation Confirmation,
+    DateTime? ConfirmedAt,
+    GuestContactLegalBasis LegalBasis,
+    string BasisVersion,
+    DateTime? BasisRecordedAt,
+    GuestConsentSource? ConsentSource,
+    string? ConsentIpAddress,
+    bool IsSuppressed,
+    DateTime? SuppressedAt,
+    string? SuppressedSource,
+    DateTime CreatedAt);
+
+public sealed record GuestExportMessage(Guid BookingId, GuestMessageSender Sender, string Text, DateTime CreatedAt);
 
 /// <summary>
 /// Retention of one category of the guest's data (CO-15), computed on read from <c>Gdpr:Retention</c>.
@@ -177,13 +296,10 @@ public sealed record GuestPrivacySummary(
     bool HasDocumentScan,
     bool HasOpenBookings);
 
-/// <param name="Version">Version of the text of the consent in force (latest grant), empty when given before CO-15.</param>
 public sealed record GuestMarketingConsentState(bool Granted, DateTime? Since, string Version);
 
-/// <summary>Latest privacy notice presented (check-in portal) or stored on the record (direct booking checkout).</summary>
 public sealed record GuestPrivacyNoticeState(string Version, DateTime? PresentedAt);
 
-/// <summary>A consent event as the host sees it: no IP address.</summary>
 public sealed record GuestConsentHistoryItem(
     GuestConsentPurpose Purpose,
     GuestConsentAction Action,
@@ -192,7 +308,6 @@ public sealed record GuestConsentHistoryItem(
     DateTime RecordedAt,
     string? Note);
 
-/// <summary>Outcome of one run of the retention job (CO-15).</summary>
 public sealed record GuestRetentionRunResult(IReadOnlyList<GuestRetentionCategoryResult> Categories);
 
 /// <param name="Configured">False: nothing of the category was deleted (see the warning in the logs).</param>

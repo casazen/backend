@@ -22,17 +22,12 @@ public class AlloggiatiWebReport : ITenantOwned
     public Guid BookingId { get; set; }
     public virtual Booking Booking { get; set; } = null!;
 
-    /// <summary>Tenant of the row, copied from <see cref="Booking"/> when it is created (TN-2).</summary>
     public Guid OrgId { get; set; }
 
     [ForeignKey("Guest")]
     public Guid GuestId { get; set; }
     public virtual Guest Guest { get; set; } = null!;
 
-    /// <summary>
-    /// When the communication was sent: the transmission time with a receipt (<see cref="AlloggiatiWebStatus.Inviato"/>)
-    /// or the date the host declared (<see cref="AlloggiatiWebStatus.InviatoManualmente"/>). Null while not sent.
-    /// </summary>
     public DateTime? ReportedAt { get; set; }
 
     public AlloggiatiWebStatus Status { get; set; } = AlloggiatiWebStatus.DaInviare;
@@ -50,15 +45,18 @@ public class AlloggiatiWebReport : ITenantOwned
 
     public int RetryCount { get; set; }
 
-    /// <summary>True when the host declared having sent the communication on the portal.</summary>
     public bool ManuallyCompleted { get; set; }
 
-    /// <summary>Hangfire id of the job scheduled for the arrival day (<see cref="ScheduledFor"/>).</summary>
     [MaxLength(100)]
     public string? ScheduledJobId { get; set; }
 
-    /// <summary>UTC instant the job is scheduled for: the start of the arrival day in Europe/Rome, or later.</summary>
     public DateTime? ScheduledFor { get; set; }
+
+    /// <summary>
+    /// The daily receipt of the Questura account that covers this communication (AW-R05), once retrieved and stored; <c>null</c> until
+    /// then. FK to <see cref="AlloggiatiReceipt"/>, SET NULL: a receipt removed at the end of its retention never removes the communication.
+    /// </summary>
+    public Guid? ReceiptId { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -70,27 +68,34 @@ public class AlloggiatiWebReport : ITenantOwned
 /// </summary>
 public enum AlloggiatiWebStatus
 {
-    /// <summary>Waiting for the arrival day (Europe/Rome): the portal does not accept a future arrival date.</summary>
     DaInviare = 0,
 
-    // 1 was "Submitted", set without transmitting anything: retired by CO-11, the migration
-    // AlloggiatiHonestStatus moved those rows to DaInviareManualmente.
-
-    /// <summary>Transmitted, with the real receipt in <see cref="AlloggiatiWebReport.ConfirmationNumber"/> (web service client, not implemented). Never without a receipt.</summary>
     Inviato = 2,
 
-    /// <summary>Technical error while preparing or transmitting the communication.</summary>
     Errore = 3,
 
     /// <summary>Ready, but CasaZen does not transmit: the host must send it on the Questura portal.</summary>
     DaInviareManualmente = 4,
 
-    /// <summary>Rejected by Alloggiati Web (web service client, not implemented).</summary>
     Rifiutato = 5,
 
-    /// <summary>The host declared having sent it on the portal (date in <see cref="AlloggiatiWebReport.ReportedAt"/>). CasaZen holds no receipt.</summary>
     InviatoManualmente = 6,
 
-    /// <summary>Transmitted via SOAP client, awaiting receipt retrieval (ADR-015). Set by <c>AlloggiatiSendJob</c> on successful send; moved to <c>Inviato</c> by <c>AlloggiatiReceiptJob</c> when the receipt is retrieved.</summary>
     SentReceiptPending = 7,
+
+    Sending = 8,
+
+    PartiallyAccepted = 9,
+
+    ToVerify = 10,
+
+    NotDue = 11,
+
+    EntrustedToChannelManager = 12,
+
+    /// <summary>
+    /// At least one guest of the stay could not be written to the channel manager (Octorate refused or did not answer, or a place of the guest is not in
+    /// its table): the host retries or corrects the guest, and the errors per guest position say why. Derived, never stored.
+    /// </summary>
+    ChannelManagerWriteFailed = 13,
 }

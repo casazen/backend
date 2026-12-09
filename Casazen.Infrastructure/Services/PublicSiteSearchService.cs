@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Options;
 using Casazen.Core.Repositories;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
@@ -11,15 +12,18 @@ using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Services;
 
 /// <inheritdoc cref="IPublicSiteSearchService"/>
 /// <remarks>
 /// <para>Reads, whatever the number of houses (at most 50): the published houses of the org, the taken nights of all of them
-/// (<see cref="PublicOccupancyReader"/>, two queries), the prices the hosts confirmed (one), the tourist tax rates of the period (one) and
-/// the ratings (one). The decisions are <see cref="PublicStayPlanner"/>: no price or availability rule lives here, so the list, the
-/// calendar and the quote of the checkout cannot disagree.</para>
+/// (<see cref="PublicOccupancyReader"/>, two queries), the prices the hosts confirmed (one), the rules of the nights of all of them
+/// (<see cref="IPropertyDayRuleService.GetRulesForSiteAsync"/>, one read for the whole search, never one per house; the prices a host wrote in its
+/// calendar are the ones of these rules), the tourist tax rates of the period (one) and the ratings (one). The decisions are
+/// <see cref="PublicStayPlanner"/>: no price or availability rule lives here, so the list, the calendar and the quote of the checkout
+/// cannot disagree.</para>
 /// <para>Anonymous: the tenant filter is off, so every query names the org (a signed-in host of another org who looks at a site must get the
 /// answer everybody gets). The search and the calendar are kept for a few seconds in <see cref="PublicReadCache"/>.</para>
 /// </remarks>
@@ -28,12 +32,13 @@ public sealed class PublicSiteSearchService(
     ITouristTaxRateRepository taxRates,
     IConfiguration configuration,
     PublicReadCache cache,
-    TimeProvider? timeProvider = null) : IPublicSiteSearchService
+    IPropertyDayRuleService dayRules,
+    TimeProvider? timeProvider = null,
+    IOptions<SwissTouristTaxOptions>? swissTouristTax = null) : IPublicSiteSearchService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
     private readonly PublicOccupancyReader _occupancy = new(db, configuration, timeProvider);
 
-    // How far before the check-in the nearby dates (alternatives) go.
     private const int AlternativeLookBehindDays = 21;
 
     public async Task<PublicStaysResult> SearchStaysAsync(Org org, PublicStaysCriteria criteria, CancellationToken cancellationToken = default)
@@ -44,7 +49,6 @@ public sealed class PublicSiteSearchService(
         var today = _clock.TodayInRomeAsDateOnly();
         ValidateStay(criteria);
 
-        // The answer is shared by whoever asks the same thing within a few seconds, so it is not worked out for one caller's token.
         var key = string.Join('|', "stays", org.Id.ToString("N"), today.DayNumber, org.CanTakeDirectPayments, CriteriaKey(criteria));
         return await cache.GetOrCreateAsync(key, () => BuildStaysAsync(org, criteria, today));
     }
@@ -76,8 +80,6 @@ public sealed class PublicSiteSearchService(
     public async Task<IReadOnlyList<PublicDestination>> GetDestinationsAsync(Guid orgId, CancellationToken cancellationToken = default) =>
         PublicStayPlanner.Destinations(await LoadHousesAsync(orgId, cancellationToken));
 
-    // ─── The same across all the sites (the public /search of CasaZen) ──────────────────────────────
-
     public async Task<PublicStaysResult> SearchPlatformStaysAsync(PublicStaysCriteria criteria, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(criteria);
@@ -85,7 +87,6 @@ public sealed class PublicSiteSearchService(
         var today = _clock.TodayInRomeAsDateOnly();
         ValidateStay(criteria);
 
-        // Whatever scope the caller wrote, this is the platform search: the place, the sort and the page are read the platform way.
         var platform = criteria with { Scope = PublicStaysScope.Platform };
         var key = string.Join('|', "platform-stays", today.DayNumber, CriteriaKey(platform));
         return await cache.GetOrCreateAsync(key, () => BuildStaysAsync(null, platform, today));
@@ -119,7 +120,6 @@ public sealed class PublicSiteSearchService(
         var key = string.Join('|', "platform-destinations", _clock.TodayInRomeAsDateOnly().DayNumber);
         return await cache.GetOrCreateAsync(key, async () =>
         {
-            // Only the written comune of each house: the places do not need the houses.
             var rows = await PublishedHouses(null)
                 .OrderBy(p => p.Name)
                 .ThenBy(p => p.Id)
@@ -153,19 +153,21 @@ public sealed class PublicSiteSearchService(
 
         var today = _clock.TodayInRomeAsDateOnly();
         var ids = houses.Select(house => house.Id).ToList();
+
+        var until = today.AddDays(PublicSiteSearch.FromPriceDays);
+        var rules = await LoadDayRulesAsync(ids, today, until, cancellationToken);
         var data = new PublicStayData(
             today,
             AcceptsBookings: true,
             Taken: new Dictionary<Guid, IReadOnlySet<DateOnly>>(),
-            await LoadHostPricesAsync(ids, today, today.AddDays(PublicSiteSearch.FromPriceDays), cancellationToken),
+            await LoadHostPricesAsync(ids, today, until, rules, cancellationToken),
             TaxRates: [],
-            await LoadRatingsAsync(orgId, ids, cancellationToken));
+            await LoadRatingsAsync(orgId, ids, cancellationToken),
+            rules,
+            _clock.GetUtcNow().UtcDateTime);
         return PublicStayPlanner.Similar(target, houses, data, max);
     }
 
-    // ─── The list ───────────────────────────────────────────────────────────────────────────────────
-
-    /// <param name="org">The org of the site; <c>null</c> for the search across all the sites.</param>
     private async Task<PublicStaysResult> BuildStaysAsync(Org? org, PublicStaysCriteria criteria, DateOnly today)
     {
         var houses = org is null
@@ -173,20 +175,24 @@ public sealed class PublicSiteSearchService(
             : await LoadHousesAsync(org.Id, CancellationToken.None);
         var ids = houses.Select(house => house.Id).ToList();
 
-        // The window the answer needs: the nights of the stay and of the nearby dates, and the days the first free date is looked for in.
         DateOnly from;
         DateOnly to;
         var taxRatesOfPeriod = new List<TouristTaxRate>();
-        if (criteria.CheckIn is { } checkIn && criteria.CheckOut is { } checkOut)
+        Func<PublicStayHouse, TouristTaxStay, TouristTaxQuote>? swissTax = null;
+        var asked = criteria.CheckIn is { } && criteria.CheckOut is { };
+        var nightsAsked = asked ? criteria.CheckOut!.Value.DayNumber - criteria.CheckIn!.Value.DayNumber : 0;
+        var length = Math.Max(nightsAsked, houses.Count == 0 ? 1 : houses.Max(house => house.MinNights ?? 1));
+        if (asked)
         {
-            var nights = checkOut.DayNumber - checkIn.DayNumber;
-            var length = Math.Max(nights, houses.Count == 0 ? 1 : houses.Max(house => house.MinNights ?? 1));
+            var checkIn = criteria.CheckIn!.Value;
+            var checkOut = criteria.CheckOut!.Value;
             from = Max(today, checkIn.AddDays(-AlternativeLookBehindDays));
             to = Max(from, checkIn.AddDays(PublicSiteSearch.FirstFreeHorizonDays + length + 1));
             if (checkIn >= today && ids.Count > 0)
             {
                 taxRatesOfPeriod.AddRange(await taxRates.GetActiveInPeriodAsync(
                     ToStoredDate(checkIn), ToStoredDate(checkOut.AddDays(-1)), CancellationToken.None));
+                swissTax = await SwissTouristTaxOfAsync(houses, CancellationToken.None);
             }
         }
         else
@@ -195,22 +201,49 @@ public sealed class PublicSiteSearchService(
             to = today.AddDays(PublicSiteSearch.FromPriceDays);
         }
 
+        var rules = await LoadDayRulesAsync(ids, from, to.AddDays(1), CancellationToken.None);
+        if (asked && LongestMinimumStay(rules) is var longest && longest > length)
+        {
+            to = Max(from, criteria.CheckIn!.Value.AddDays(PublicSiteSearch.FirstFreeHorizonDays + longest + 1));
+            rules = await LoadDayRulesAsync(ids, from, to.AddDays(1), CancellationToken.None);
+        }
+
         var taken = criteria.CheckIn is null
             ? new Dictionary<Guid, IReadOnlySet<DateOnly>>()
             : await LoadTakenAsync(ids, from, to);
-        // Across the sites the houses read are those of orgs that can take a booking already: nothing is «not bookable» there.
         var data = new PublicStayData(
             today,
             org?.CanTakeDirectPayments ?? true,
             taken,
-            await LoadHostPricesAsync(ids, from, to, CancellationToken.None),
+            await LoadHostPricesAsync(ids, from, to, rules, CancellationToken.None),
             taxRatesOfPeriod,
-            await LoadRatingsAsync(org?.Id, ids, CancellationToken.None));
+            await LoadRatingsAsync(org?.Id, ids, CancellationToken.None),
+            rules,
+            _clock.GetUtcNow().UtcDateTime,
+            swissTax);
 
         return PublicStayPlanner.Search(houses, data, criteria, _clock.GetUtcNow().UtcDateTime);
     }
 
-    /// <param name="org">The org of the site; <c>null</c> for the calendar across all the sites, optionally of one <paramref name="where"/>.</param>
+    private async Task<Func<PublicStayHouse, TouristTaxStay, TouristTaxQuote>?> SwissTouristTaxOfAsync(
+        IReadOnlyList<PublicStayHouse> houses,
+        CancellationToken cancellationToken)
+    {
+        var swissIds = houses.Where(house => !TouristTaxComune.IsItalianCountry(house.Country)).Select(house => house.Id).ToList();
+        if (swissIds.Count == 0)
+            return null;
+
+        var lookups = await db.Properties
+            .AsNoTracking()
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(p => swissIds.Contains(p.Id))
+            .Select(p => new SwissPlaceLookup(p.Id, p.Country, p.SwissMunicipalityCode, p.PostalCode, p.City))
+            .ToListAsync(cancellationToken);
+        var places = await new PropertySwissPlaceResolver(db).ResolveManyAsync(lookups, cancellationToken);
+        var rules = swissTouristTax?.Value ?? new SwissTouristTaxOptions();
+        return (house, stay) => SwissStayTouristTax.QuoteStay(rules, places.GetValueOrDefault(house.Id), stay);
+    }
+
     private async Task<PublicSiteCalendar> BuildSiteCalendarAsync(
         Org? org,
         string? where,
@@ -229,20 +262,22 @@ public sealed class PublicSiteSearchService(
         var days = new List<PublicSiteCalendarDay>();
         if (first < end)
         {
+            var rules = await LoadDayRulesAsync(ids, first, end, CancellationToken.None);
             var data = new PublicStayData(
                 today,
                 org?.CanTakeDirectPayments ?? true,
                 await LoadTakenAsync(ids, first, end),
-                await LoadHostPricesAsync(ids, first, end, CancellationToken.None),
+                await LoadHostPricesAsync(ids, first, end, rules, CancellationToken.None),
                 TaxRates: [],
-                Ratings: new Dictionary<Guid, PublicRatingSummary>());
+                Ratings: new Dictionary<Guid, PublicRatingSummary>(),
+                DayRules: rules,
+                NowUtc: _clock.GetUtcNow().UtcDateTime);
             days.AddRange(PublicStayPlanner.SiteDays(houses, data, first, end, adults + children));
         }
 
         return new PublicSiteCalendar(first, end, today, PublicStayPlanner.CurrencyOf(houses), adults, children, days, _clock.GetUtcNow().UtcDateTime);
     }
 
-    /// <summary>The rules of the stay asked, the ones the quote and the checkout apply to every stay: a 422 before anything is read.</summary>
     private static void ValidateStay(PublicStaysCriteria criteria)
     {
         if (criteria.CheckIn is null && criteria.CheckOut is null)
@@ -258,13 +293,9 @@ public sealed class PublicSiteSearchService(
         }
     }
 
-    // ─── What is read ───────────────────────────────────────────────────────────────────────────────
-
-    /// <summary>The published houses of the org (at most <see cref="PublicSiteSearch.MaxHouses"/>, by name): the rule of the site search.</summary>
     private Task<IReadOnlyList<PublicStayHouse>> LoadHousesAsync(Guid orgId, CancellationToken cancellationToken) =>
         LoadHousesCoreAsync(orgId, cancellationToken);
 
-    /// <summary>The published houses of every org that can take a booking (at most <see cref="PublicSiteSearch.MaxPlatformHouses"/>, by name), each with its site.</summary>
     private Task<IReadOnlyList<PublicStayHouse>> LoadPlatformHousesAsync(CancellationToken cancellationToken) =>
         LoadHousesCoreAsync(null, cancellationToken);
 
@@ -302,6 +333,7 @@ public sealed class PublicSiteSearchService(
                 OrgStripeConnectedAccountId = p.Org.StripeConnectedAccountId,
                 OrgConnectChargesEnabled = p.Org.ConnectChargesEnabled,
                 Currency = p.Currency,
+                Timezone = p.Timezone,
                 Country = p.Country,
                 Id = p.Id,
                 Slug = p.Slug,
@@ -340,11 +372,9 @@ public sealed class PublicSiteSearchService(
             if (platform && !Org.AcceptsDirectPayments(row.OrgStripeConnectedAccountId, row.OrgConnectChargesEnabled))
                 continue;
 
-            // What the host wrote for the page (the zone) and the labels of the house: the ones the host chose and the ones its data give.
-            var profile = SitePropertyProfileJson.Parse(row.SiteProfileJson);
+            var profile = SitePropertyProfileJson.ParseForPublicPage(row.SiteProfileJson);
             var tags = SitePropertyProfileRules.EffectiveTags(
                 profile.Tags, SitePropertyProfileRules.DerivedTags(row.Amenities, row.AreaKind, row.PetsPolicy));
-            // The position the public sees: rounded to about 1 km, and for a house whose host gave none, the centre of its comune.
             var (latitude, longitude) = PublicPropertyPosition.Of(row.Latitude, row.Longitude, row.ComuneIstatCode);
             houses.Add(new PublicStayHouse(
                 row.Id,
@@ -373,18 +403,16 @@ public sealed class PublicSiteSearchService(
                 row.CatalogPolicy,
                 new HostCancellationOverrides(
                     row.OverrideFullRefundHours, row.OverridePartialRefundHours, row.OverridePartialRefundPercent, row.OverrideRefundType),
-                // The site of the house and the name of its host: only where the list mixes the sites.
                 platform ? row.OrgSlug : null,
                 platform ? HostNameOf(row) : null,
-                // The property says its own currency and country (EUR and IT, or CHF and CH): the price of a card is in that currency.
                 string.IsNullOrWhiteSpace(row.Currency) ? PublicStayHouse.DefaultCurrency : row.Currency.Trim().ToUpperInvariant(),
-                string.IsNullOrWhiteSpace(row.Country) ? PublicStayHouse.DefaultCountry : row.Country.Trim().ToUpperInvariant()));
+                string.IsNullOrWhiteSpace(row.Country) ? PublicStayHouse.DefaultCountry : row.Country.Trim().ToUpperInvariant(),
+                string.IsNullOrWhiteSpace(row.Timezone) ? PublicStayHouse.DefaultTimezone : row.Timezone.Trim()));
         }
 
         return houses;
     }
 
-    /// <summary>The name the host chose for the site, else the name of the org: never the account of the owner.</summary>
     private static string HostNameOf(HouseRow row) =>
         !string.IsNullOrWhiteSpace(row.OrgHostName) ? row.OrgHostName.Trim() : row.OrgDisplayName;
 
@@ -404,11 +432,17 @@ public sealed class PublicSiteSearchService(
         return result;
     }
 
-    /// <summary>The prices the hosts confirmed for dates of <paramref name="from"/> (included) to <paramref name="to"/> (excluded): what the quote reads for one house, for all of them.</summary>
+    /// <summary>
+    /// The prices the hosts set for dates of <paramref name="from"/> (included) to <paramref name="to"/> (excluded): what the quote reads for one
+    /// house (<see cref="IPricingAdapterService.GetAppliedNightlyPricesAsync"/>), for all of them. The seasonal prices the hosts confirmed are read
+    /// in one query; the price a host wrote for a night in its calendar (<paramref name="rules"/>, NF-36) overrides it, by the same function
+    /// (<see cref="DayRulePricing.HostPrices"/>), so a card and the quote of the same stay never disagree.
+    /// </summary>
     private async Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<DateOnly, decimal>>> LoadHostPricesAsync(
         IReadOnlyCollection<Guid> ids,
         DateOnly from,
         DateOnly to,
+        IReadOnlyDictionary<Guid, IReadOnlyDictionary<DateOnly, DayRuleValues>> rules,
         CancellationToken cancellationToken)
     {
         var result = new Dictionary<Guid, IReadOnlyDictionary<DateOnly, decimal>>();
@@ -421,13 +455,37 @@ public sealed class PublicSiteSearchService(
             .Where(s => ids.Contains(s.PropertyId) && s.AppliedPrice != null && s.StayDate >= from && s.StayDate < to)
             .Select(s => new { s.PropertyId, s.StayDate, Price = s.AppliedPrice!.Value })
             .ToListAsync(cancellationToken);
-        foreach (var group in rows.GroupBy(row => row.PropertyId))
-            result[group.Key] = group.ToDictionary(row => row.StayDate, row => row.Price);
+        var seasonal = rows
+            .GroupBy(row => row.PropertyId)
+            .ToDictionary(group => group.Key, group => (IReadOnlyDictionary<DateOnly, decimal>)group.ToDictionary(row => row.StayDate, row => row.Price));
+
+        foreach (var id in seasonal.Keys.Concat(rules.Keys).Distinct())
+        {
+            seasonal.TryGetValue(id, out var ofSeason);
+            rules.TryGetValue(id, out var ofRules);
+            var prices = DayRulePricing.HostPrices(ofSeason, ofRules);
+            if (prices.Count > 0)
+                result[id] = prices;
+        }
 
         return result;
     }
 
-    /// <param name="orgId">The org of the site; <c>null</c> across all the sites (the houses named by <paramref name="ids"/> are the limit).</param>
+    private async Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<DateOnly, DayRuleValues>>> LoadDayRulesAsync(
+        IReadOnlyCollection<Guid> ids,
+        DateOnly from,
+        DateOnly toExclusive,
+        CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0 || toExclusive <= from)
+            return new Dictionary<Guid, IReadOnlyDictionary<DateOnly, DayRuleValues>>();
+
+        return await dayRules.GetRulesForSiteAsync(ids, from, toExclusive, cancellationToken);
+    }
+
+    private static int LongestMinimumStay(IReadOnlyDictionary<Guid, IReadOnlyDictionary<DateOnly, DayRuleValues>> rules) =>
+        rules.Values.SelectMany(house => house.Values).Select(rule => rule.MinNights ?? 0).DefaultIfEmpty(0).Max();
+
     private async Task<IReadOnlyDictionary<Guid, PublicRatingSummary>> LoadRatingsAsync(
         Guid? orgId,
         IReadOnlyCollection<Guid> ids,
@@ -437,7 +495,6 @@ public sealed class PublicSiteSearchService(
         if (ids.Count == 0)
             return result;
 
-        // The reviews the public reads: published and reported ones, never a removed one (the same rule as the property page).
         var reviews = db.Reviews
             .AsNoTracking()
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
@@ -455,9 +512,6 @@ public sealed class PublicSiteSearchService(
         return result;
     }
 
-    // ─── Small helpers ──────────────────────────────────────────────────────────────────────────────
-
-    /// <summary>Everything in the query that changes the answer, in a fixed order: the key the answer is kept under.</summary>
     private static string CriteriaKey(PublicStaysCriteria c) => string.Join(
         '|',
         c.CheckIn?.DayNumber,
@@ -485,16 +539,15 @@ public sealed class PublicSiteSearchService(
 
     private sealed class HouseRow
     {
-        // The org of the house: read for the search across all the sites (its site, its host, and whether it can take a booking).
         public string OrgSlug { get; init; } = string.Empty;
         public string OrgDisplayName { get; init; } = string.Empty;
         public string? OrgHostName { get; init; }
         public string? OrgStripeConnectedAccountId { get; init; }
         public bool OrgConnectChargesEnabled { get; init; }
 
-        // The currency and the country of the property (EUR / IT by default, CHF / CH in Switzerland).
         public string Currency { get; init; } = PublicStayHouse.DefaultCurrency;
         public string Country { get; init; } = PublicStayHouse.DefaultCountry;
+        public string Timezone { get; init; } = PublicStayHouse.DefaultTimezone;
 
         public Guid Id { get; init; }
         public string? Slug { get; init; }
@@ -520,7 +573,6 @@ public sealed class PublicSiteSearchService(
         public bool? ChildrenWelcome { get; init; }
         public string? SiteProfileJson { get; init; }
 
-        // The cancellation policy of the house (the catalog row and what the host changed of it): the card of a stay says what cancelling costs.
         public CancellationPolicy? CatalogPolicy { get; init; }
         public int? OverrideFullRefundHours { get; init; }
         public int? OverridePartialRefundHours { get; init; }

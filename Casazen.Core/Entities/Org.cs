@@ -15,16 +15,11 @@ public class Org
     [Key]
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    /// <summary>
-    /// Name given to an org provisioned without a display name (the access token carries none, A1-02). An org still
-    /// named so has not chosen its name yet: the activation checklist (PL-15) keeps asking for it.
-    /// </summary>
     public const string PlaceholderName = "La mia organizzazione";
 
     [Required, MaxLength(200)]
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>Unique, URL-safe org identifier (internal in US-004; public branding added later).</summary>
     [Required, MaxLength(100)]
     public string Slug { get; set; } = string.Empty;
 
@@ -34,11 +29,24 @@ public class Org
     [Required]
     public PlanTier PlanTier { get; set; } = PlanTier.Starter;
 
-    /// <summary>
-    /// Tier downgrade flag: when tier is Agency and this is true, B2B mutations return 403 tier_insufficient
-    /// but reads succeed (ADR-010-R5). Agency data is retained in read-only mode.
-    /// </summary>
     public bool IsAgencyTierDowngraded { get; set; }
+
+    public string? CommercialSignupJson { get; set; }
+    public bool CommercialPaymentConfirmed { get; set; }
+    public string? CommercialPaidAddonsJson { get; set; }
+    public int CommercialRoomAllowance { get; set; }
+    public int CommercialCatalog { get; set; } = Services.CommercialCatalogs.Current;
+
+
+    public bool IsAgency { get; set; }
+
+    [ConcurrencyCheck]
+    public ComplianceSenderType? DefaultComplianceSender { get; set; }
+    [ConcurrencyCheck]
+    public DateTime? DefaultComplianceSenderChangedAt { get; set; }
+    [MaxLength(255)]
+    public string? DefaultComplianceSenderChangedByUserId { get; set; }
+
 
     [Required, MaxLength(200)]
     public string DisplayName { get; set; } = string.Empty;
@@ -52,10 +60,6 @@ public class Org
     [MaxLength(50)]
     public string? PublicThemeId { get; set; }
 
-    /// <summary>
-    /// The font pair of the public site (DB-01): one of <c>PublicSiteFonts.All</c> (editoriale, moderno, classico). Null = the
-    /// font its theme starts with. Set by the branding endpoint, read anonymously through <c>PublicOrgDto</c>.
-    /// </summary>
     [MaxLength(20)]
     public string? PublicFontId { get; set; }
 
@@ -65,11 +69,6 @@ public class Org
     [MaxLength(500)]
     public string? Tagline { get; set; }
 
-    /// <summary>
-    /// The sentence under the slogan in the cover of the public site (DB-03, the "sottotitolo"): plain text, at most
-    /// <c>OrgBrandingRules.SubtitleMaxLength</c> characters once the whitespace is collapsed. Null = none: the cover shows the
-    /// slogan alone. Set by the branding endpoint, read anonymously through <c>PublicOrgDto</c>.
-    /// </summary>
     [MaxLength(500)]
     public string? Subtitle { get; set; }
 
@@ -102,11 +101,6 @@ public class Org
     [MaxLength(200)]
     public string? LegalName { get; set; }
 
-    /// <summary>
-    /// Registered office ("sede legale") of the operator of the booking site (DB-03b-a), one free-text line such as
-    /// <c>Via Roma 1, 70121 Bari (BA)</c>: plain text, at most <c>OrgOperatorRules.RegisteredOfficeMaxLength</c> characters once
-    /// the whitespace is collapsed. Null = not entered. Written and read like <see cref="LegalName"/>.
-    /// </summary>
     [MaxLength(300)]
     public string? RegisteredOffice { get; set; }
 
@@ -119,11 +113,6 @@ public class Org
     [MaxLength(20)]
     public string? ContactPhone { get; set; }
 
-    /// <summary>
-    /// Language of the account (AM-08b-b): <c>it</c> (default) or <c>en</c>. It is the language of the emails the org sends to its team
-    /// when nobody chooses another (the default of <c>OrgInvitation.Language</c>). The language of the guests is theirs to choose, not
-    /// the org's. Existing orgs have <c>it</c>.
-    /// </summary>
     [MaxLength(2)]
     public string DefaultLanguage { get; set; } = OrgInvitationRules.DefaultLanguage;
 
@@ -135,6 +124,27 @@ public class Org
     /// </summary>
     public bool SupplierBackupsEnabled { get; set; } = true;
 
+    public bool TouristTaxOnlinePaymentEnabled { get; set; }
+
+    /// <summary>
+    /// The channel of the organization's electronic invoices to the SDI: <see cref="Enums.SdiChannel.Own"/> by default, because CasaZen pays the
+    /// intermediary for every file it sends and the organization chooses to have it in its subscription. Read only while the feature flag
+    /// <c>SdiChannelChoice</c> is on; written only by <c>ISdiChannelService</c>.
+    /// </summary>
+    public Enums.SdiChannel SdiChannel { get; set; } = Enums.SdiChannel.Own;
+
+    public DateTime? SdiChannelChangedAt { get; set; }
+
+    [MaxLength(255)]
+    public string? SdiChannelChangedByUserId { get; set; }
+
+    /// <summary>
+    /// Whether the lock code is held back until the tourist tax is paid (E25/F01/US01/T01, <c>RequiredBeforeAccessCode</c>): the server holds it back
+    /// (<c>IAccessCodeService.ReleaseToGuestAsync</c>) while the stay owes a tax the guest can pay online and has not paid, and the guest page asks for the tax
+    /// first. <b>Off by default</b>: without it the tax never holds the code back. Read only while <see cref="TouristTaxOnlinePaymentEnabled"/> is on.
+    /// </summary>
+    public bool TouristTaxRequiredBeforeAccessCode { get; set; }
+
     [MaxLength(255)]
     public string ContactEmail { get; set; } = string.Empty;
 
@@ -145,11 +155,16 @@ public class Org
     /// </summary>
     public bool ContactEmailPublic { get; set; }
 
-    /// <summary>Non-secret Stripe customer reference (billing). Set by <c>spec-saas-billing</c>.</summary>
     [MaxLength(255)]
     public string? StripeCustomerId { get; set; }
 
-    /// <summary>Stripe subscription id (<c>sub_xxx</c>) synced from platform webhooks.</summary>
+    /// <summary>
+    /// Financial Connections account (<c>fca_…</c>) the landlord linked for an optional bank debit. A Stripe account id,
+    /// never an IBAN or account number. Null while the org pays by the manual bank transfer.
+    /// </summary>
+    [MaxLength(255)]
+    public string? FinancialConnectionsAccountId { get; set; }
+
     [MaxLength(255)]
     public string? SubscriptionId { get; set; }
 
@@ -176,7 +191,6 @@ public class Org
     [MaxLength(7)]
     public string? BillingSdiRecipientCode { get; set; }
 
-    /// <summary>Certified e-mail (PEC) for the e-invoice, alternative to <see cref="BillingSdiRecipientCode"/>.</summary>
     [MaxLength(255)]
     public string? BillingPecEmail { get; set; }
 
@@ -186,20 +200,15 @@ public class Org
 
     public DateTime? PastDueSince { get; set; }
 
-    /// <summary>Non-secret Stripe Connect account reference (payouts). Used by <c>spec-direct-checkout</c>.</summary>
     [MaxLength(255)]
     public string? StripeConnectedAccountId { get; set; }
 
-    /// <summary>Cached from Stripe <c>account.updated</c> â€” true when the connected account can accept charges.</summary>
     public bool ConnectChargesEnabled { get; set; }
 
-    /// <summary>Cached from Stripe â€” payouts capability on the connected account.</summary>
     public bool ConnectPayoutsEnabled { get; set; }
 
-    /// <summary>Cached from Stripe â€” KYC/details submitted on the connected account.</summary>
     public bool ConnectDetailsSubmitted { get; set; }
 
-    /// <summary>JSON array of outstanding Stripe requirement field names (e.g. <c>["individual.verification.document"]</c>).</summary>
     public string? ConnectRequirementsDueJson { get; set; }
 
     /// <summary>
@@ -211,12 +220,6 @@ public class Org
     [NotMapped]
     public bool CanTakeDirectPayments => AcceptsDirectPayments(StripeConnectedAccountId, ConnectChargesEnabled);
 
-    /// <summary>
-    /// The rule of <see cref="CanTakeDirectPayments"/> on the two columns it reads, for the places that read them in a
-    /// projection without loading the org. A booking of the public site, whatever its payment option (card now, card at the
-    /// deadline, or a "pay at the property" request), needs a ready connected account: without it the checkout answers 409
-    /// <c>direct_booking_payments_not_ready</c>, so this is also the <c>acceptsBookings</c> the site shows.
-    /// </summary>
     public static bool AcceptsDirectPayments(string? stripeConnectedAccountId, bool connectChargesEnabled) =>
         !string.IsNullOrWhiteSpace(stripeConnectedAccountId) && connectChargesEnabled;
 
@@ -225,7 +228,6 @@ public class Org
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
-    /// <summary>STR fiscal profile (issue #3). Distinct from billing <see cref="VatId"/>.</summary>
     public bool HasPartitaIva { get; set; }
 
     [MaxLength(11)]
@@ -236,58 +238,83 @@ public class Org
 
     public DateTime? FiscalDataRetentionUntil { get; set; }
 
-    // ─── Custom domain / subdomain booking (US-024 / #298) ───────────────────────
-
-    /// <summary>How this org publishes its public booking site: path, subdomain, or custom domain.</summary>
     [Required]
     public PublicHostMode PublicHostMode { get; set; } = PublicHostMode.CasazenPath;
 
-    /// <summary>Normalized FQDN (lowercase, no scheme/port) — Pro/Scale feature; requires verification.</summary>
     [MaxLength(253)]
     public string? CustomDomain { get; set; }
 
-    /// <summary>TXT ownership challenge state for <see cref="CustomDomain"/>.</summary>
     [Required]
     public DomainVerificationStatus DomainVerificationStatus { get; set; } = DomainVerificationStatus.Pending;
 
-    /// <summary>Cryptographically random token expected in the <c>_casazen-challenge</c> TXT record.</summary>
     [MaxLength(128)]
     public string? DomainVerificationToken { get; set; }
 
-    /// <summary>
-    /// Why <see cref="DomainVerificationStatus"/> is what it is (BK-17): a stable code of <c>DomainIssues</c> (e.g.
-    /// <c>dns_not_pointing</c>), <c>null</c> when the domain is verified. The UI explains it in the user's language.
-    /// </summary>
     [MaxLength(64)]
     public string? DomainStatusDetail { get; set; }
 
-    /// <summary>UTC instant of the last check of the domain (manual or by the periodic job), <c>null</c> before the first.</summary>
     public DateTime? DomainCheckedAt { get; set; }
 
-    /// <summary>UTC instant the domain last became <c>Verified</c>; <c>null</c> while it is not.</summary>
     public DateTime? DomainVerifiedAt { get; set; }
 
-    /// <summary>UTC instant the owner set <see cref="CustomDomain"/>: the periodic job stops checking a pending domain a while after it.</summary>
     public DateTime? DomainConfiguredAt { get; set; }
 
-    /// <summary>
-    /// UTC instant the domain was found on the Vercel project (added by the platform, BK-17); <c>null</c> when it is not
-    /// there. A domain that was there is removed from the project when the owner changes or drops it.
-    /// </summary>
     public DateTime? DomainVercelAddedAt { get; set; }
 
-    /// <summary>Consecutive failed checks of a verified domain: it is only demoted after a few, so a DNS hiccup does not take a site down.</summary>
     public int DomainCheckFailures { get; set; }
 
-    /// <summary>TXT record Vercel asks for before the domain may be used on the project (domain already on another Vercel account), host.</summary>
     [MaxLength(253)]
     public string? DomainVercelTxtHost { get; set; }
 
-    /// <summary>Value of the TXT record of <see cref="DomainVercelTxtHost"/>.</summary>
     [MaxLength(500)]
     public string? DomainVercelTxtValue { get; set; }
 
-    /// <summary>Label for <c>{Subdomain}.casazen.it</c>; falls back to <see cref="Slug"/> when null.</summary>
     [MaxLength(63)]
     public string? Subdomain { get; set; }
+
+    // ─── Surfaces on the agency's own domain (E40/F01/US01, NF-140..NF-142, NF-149) ─────────
+    // The agency's choices; what is really served is decided by Casazen.Core.Services.HostSurfaceRules (flag WhiteLabelHost, a verified
+    // custom domain the org pays for, these settings). A platform subdomain never serves them.
+
+    public bool GuestAreaOnOwnDomain { get; set; }
+
+    public bool OwnerPortalOnOwnDomain { get; set; }
+
+    public bool UseOwnDomainForLinks { get; set; } = true;
+
+    [Required]
+    public OwnerLoginHostState OwnerLoginHostState { get; set; } = OwnerLoginHostState.NotRequested;
+
+    public const int GtmContainerIdMaxLength = 20;
+
+    [MaxLength(GtmContainerIdMaxLength)]
+    public string? GtmContainerId { get; set; }
+
+    public const int AlloggiatiDelegationUserIdMaxLength = 255;
+
+    public const int AlloggiatiDelegationTextVersionMaxLength = 50;
+
+    /// <summary>
+    /// When the org delegated the transmission of its Alloggiati communications to CasaZen, its tool (AW-R02: the agency or the host
+    /// stays responsible); <c>null</c> when never granted. Written only by <c>IAlloggiatiDelegationService</c>.
+    /// </summary>
+    public DateTime? AlloggiatiDelegationGrantedAt { get; set; }
+
+    [MaxLength(AlloggiatiDelegationUserIdMaxLength)]
+    public string? AlloggiatiDelegationGrantedByUserId { get; set; }
+
+    [MaxLength(AlloggiatiDelegationTextVersionMaxLength)]
+    public string? AlloggiatiDelegationTextVersion { get; set; }
+
+    public DateTime? AlloggiatiDelegationRevokedAt { get; set; }
+
+    [MaxLength(AlloggiatiDelegationUserIdMaxLength)]
+    public string? AlloggiatiDelegationRevokedByUserId { get; set; }
+
+    public bool AutoSendGuestsToOctorate { get; set; }
+
+    public DateTime? AutoSendGuestsToOctorateChangedAt { get; set; }
+
+    [MaxLength(AlloggiatiDelegationUserIdMaxLength)]
+    public string? AutoSendGuestsToOctorateChangedByUserId { get; set; }
 }

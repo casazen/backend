@@ -18,11 +18,21 @@ namespace Casazen.Infrastructure.Services;
 /// id of the property the caller was authorized on; the encrypted import URL of a feed is never read. The only difference with the
 /// final check that refuses a booking on taken dates is timing: an expired checkout hold is shown free here and released (or kept, if
 /// its guest paid meanwhile) by that check (BK-21).
+/// <para>
+/// <b>The channel manager (E08/F01/US02/T01).</b> For a stay that can be asked (not invalid, not the reservation of a portal that the host is
+/// about to complete) on a property mirrored on Octorate, <see cref="IChannelManagerAvailability"/> is asked too, after CasaZen's own read
+/// (so a long-term property and an impossible stay never reach Octorate). "Not available" there makes the answer
+/// <see cref="HostAvailabilityState.Occupied"/> with a <see cref="HostAvailabilityConflictType.ChannelManager"/> conflict for the dates asked,
+/// whatever CasaZen's calendar says; the nearest free window is still CasaZen's own and is advice. An Octorate that cannot be asked is
+/// <c>ChannelManagerChecked = false</c> and changes nothing else. The answer is remembered by the service for 60 seconds, and the public
+/// availability never asks it.
+/// </para>
 /// </remarks>
 public sealed class HostAvailabilityService(
     AppDbContext db,
     IConfiguration configuration,
-    TimeProvider? timeProvider = null) : IHostAvailabilityService
+    TimeProvider? timeProvider = null,
+    IChannelManagerAvailability? channelManager = null) : IHostAvailabilityService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -35,7 +45,22 @@ public sealed class HostAvailabilityService(
     {
         ArgumentNullException.ThrowIfNull(property);
 
-        // PM-01: a property in long-term mode takes no stay, the same answer as the quote of the host.
+        var own = await CheckOwnNightsAsync(property, from, to, channel, cancellationToken);
+
+        if (channelManager is null || own.State is HostAvailabilityState.Invalid or HostAvailabilityState.LinkableBlock)
+            return own;
+
+        var answer = await channelManager.CheckAsync(property.Id, property.OrgId, from, to, 1, cancellationToken);
+        return WithChannelManager(own, answer, from, to);
+    }
+
+    private async Task<HostStayAvailability> CheckOwnNightsAsync(
+        Property property,
+        DateOnly from,
+        DateOnly to,
+        BookingChannel? channel,
+        CancellationToken cancellationToken)
+    {
         PropertyRentalModeRules.EnsureShortRent(property);
 
         var today = _clock.TodayInRomeAsDateOnly();
@@ -115,7 +140,6 @@ public sealed class HostAvailabilityService(
                 below ? HostAvailabilityState.BelowMinimum : HostAvailabilityState.Ok, null, nights, minNights, [], null, null);
         }
 
-        // A reservation of a portal that sits on exactly these dates and nothing else: the host completes it, not a second booking.
         if (conflicts.Count == 1 && linkable.Count == 1 && linkable[0].Id == conflicts[0].Id)
             return new HostStayAvailability(HostAvailabilityState.LinkableBlock, null, nights, minNights, conflicts, null, linkable[0].Id);
 
@@ -129,8 +153,28 @@ public sealed class HostAvailabilityService(
     private static HostStayAvailability Invalid(HostAvailabilityInvalidReason reason, int nights, int? minNights) =>
         new(HostAvailabilityState.Invalid, reason, nights, minNights, [], null, null);
 
-    // The block of a portal's calendar that the host can turn into the stay: exactly these dates, not yet a stay (OtaStays.IsConvertible),
-    // and, when the host says which portal, the calendar of that portal.
+    // What Octorate said, added to CasaZen's own answer. Not mirrored: nothing was asked and nothing is said. Could not be asked: said, and
+    // nothing else changes. "Not available": the stay is occupied whatever CasaZen's calendar says, with one more conflict for the dates asked
+    // (Octorate does not say which night); the nearest free window stays CasaZen's own, or none when CasaZen's calendar was free.
+    private static HostStayAvailability WithChannelManager(
+        HostStayAvailability own,
+        ChannelManagerAvailability answer,
+        DateOnly from,
+        DateOnly to)
+    {
+        if (answer.Checked is not { } asked)
+            return own;
+
+        if (!answer.IsNotAvailable)
+            return own with { ChannelManagerChecked = asked };
+
+        var conflicts = own.Conflicts
+            .Append(new HostAvailabilityConflict(Guid.Empty, HostAvailabilityConflictType.ChannelManager, null, null, from, to))
+            .OrderBy(c => c.From).ThenBy(c => c.Type).ThenBy(c => c.Id)
+            .ToList();
+        return own with { State = HostAvailabilityState.Occupied, Conflicts = conflicts, ChannelManagerChecked = true };
+    }
+
     private static bool IsLinkable(BlockRow block, DateOnly from, DateOnly to, DateOnly today, BookingChannel? channel)
     {
         if (Day(block.Start) != from || Day(block.End) != to)
@@ -157,7 +201,6 @@ public sealed class HostAvailabilityService(
         _ => BookingChannel.Other,
     };
 
-    // Stay dates are calendar dates, kept as midnight UTC: the date of the stored value, as PropertyOccupancy reads them in SQL.
     private static DateOnly Day(DateTime value) => DateOnly.FromDateTime(value);
 
     private static DateTime Utc(DateOnly day) => DateTime.SpecifyKind(day.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);

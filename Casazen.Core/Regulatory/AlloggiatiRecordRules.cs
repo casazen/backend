@@ -14,22 +14,16 @@ namespace Casazen.Core.Regulatory;
 /// </summary>
 public static partial class AlloggiatiRecordRules
 {
-    /// <summary>Cognome: 50 characters in the record.</summary>
     public const int MaxLastNameLength = 50;
 
-    /// <summary>Nome: 30 characters in the record.</summary>
     public const int MaxFirstNameLength = 30;
 
-    /// <summary>Numero documento: 20 characters in the record.</summary>
     public const int MaxDocumentNumberLength = 20;
 
-    /// <summary>Guests per booking accepted by CasaZen (a sanity limit of the application, not a legal one).</summary>
     public const int MaxStayGuests = 30;
 
-    /// <summary>Age under which a guest is shown as a minor.</summary>
     public const int AdultAge = 18;
 
-    // Field names of the record, as reported in MissingFields/CodesToComplete (camelCase, shared with the frontend).
     public const string FieldType = "type";
     public const string FieldLastName = "lastName";
     public const string FieldFirstName = "firstName";
@@ -44,10 +38,8 @@ public static partial class AlloggiatiRecordRules
     public const string FieldDocumentNumber = "documentNumber";
     public const string FieldDocumentIssuePlace = "documentIssuePlace";
 
-    /// <summary>Normalized description of Italy in the "Stati" table: the state of birth of those born in Italy.</summary>
     public const string ItalyNormalizedDescription = "ITALIA";
 
-    /// <summary>True for the kinds of guest that carry the identity document (single guest, head of family or group).</summary>
     public static bool RequiresDocument(StayGuestType type) =>
         type is StayGuestType.SingleGuest or StayGuestType.HeadOfFamily or StayGuestType.HeadOfGroup;
 
@@ -55,7 +47,6 @@ public static partial class AlloggiatiRecordRules
 
     public static bool IsMember(StayGuestType type) => type is StayGuestType.FamilyMember or StayGuestType.GroupMember;
 
-    /// <summary>The kind of the guests that follow a head: family member or group member; null for a single guest.</summary>
     public static StayGuestType? MemberTypeOf(StayGuestType head) => head switch
     {
         StayGuestType.HeadOfFamily => StayGuestType.FamilyMember,
@@ -63,10 +54,6 @@ public static partial class AlloggiatiRecordRules
         _ => null,
     };
 
-    /// <summary>
-    /// Normalized official name of each kind in the "Tipi alloggiato" table (Ospite singolo, Capo famiglia, Capo gruppo,
-    /// Familiare, Membro gruppo; RS-1, verified U). The code comes from the imported table by this name, never from here.
-    /// </summary>
     public static string OfficialNormalizedName(StayGuestType type) => type switch
     {
         StayGuestType.SingleGuest => "OSPITESINGOLO",
@@ -77,11 +64,6 @@ public static partial class AlloggiatiRecordRules
         _ => string.Empty,
     };
 
-    /// <summary>
-    /// Checks the order of the guests of a stay: a family member follows its head of family (or another family member
-    /// of that head), a group member its head of group, and a head is followed by at least one member ("Capofamiglia e
-    /// capogruppo richiedono l'inserimento delle schedine collegate", RS-1). Returns the error of each position at fault.
-    /// </summary>
     public static IReadOnlyList<StayGuestCompositionError> CompositionErrors(IReadOnlyList<StayGuestType> types)
     {
         var errors = new List<StayGuestCompositionError>();
@@ -123,11 +105,6 @@ public static partial class AlloggiatiRecordRules
         return errors.OrderBy(e => e.Index).ToList();
     }
 
-    /// <summary>
-    /// Fields of the record the guest lacks or has in a form the record does not accept (too long, sex other than
-    /// male/female, document kind "other"), as camelCase names (<c>Field*</c> constants). Codes are checked apart
-    /// (<see cref="AlloggiatiCodeBook"/>): a missing code does not make the data incomplete, it only blocks the export.
-    /// </summary>
     public static IReadOnlyList<string> MissingFields(StayGuest guest)
     {
         var missing = new List<string>();
@@ -161,7 +138,7 @@ public static partial class AlloggiatiRecordRules
             var hasKind = guest.DocumentType is GuestDocumentType.Passport or GuestDocumentType.IdentityCard
                 or GuestDocumentType.DriversLicense;
             if (!hasKind && string.IsNullOrWhiteSpace(guest.DocumentTypeCode)) missing.Add(FieldDocumentType);
-            if (!IsValidDocumentNumber(NormalizeDocumentNumber(guest.DocumentNumber))) missing.Add(FieldDocumentNumber);
+            if (!IsValidDocumentNumber(NormalizeDocumentNumber(guest.DocumentNumber), guest.DocumentType, guest.CitizenshipCode)) missing.Add(FieldDocumentNumber);
             if (string.IsNullOrWhiteSpace(guest.DocumentIssuePlaceName) && string.IsNullOrWhiteSpace(guest.DocumentIssuePlaceCode))
                 missing.Add(FieldDocumentIssuePlace);
         }
@@ -169,16 +146,11 @@ public static partial class AlloggiatiRecordRules
         return missing;
     }
 
-    /// <summary>
-    /// True when the stay has at least one guest, the order of the guests is valid and no guest lacks a record field.
-    /// Codes are not part of it: they block only the export.
-    /// </summary>
     public static bool IsDataComplete(IReadOnlyList<StayGuest> guests) =>
         guests.Count > 0
         && CompositionErrors(guests.Select(g => g.Type).ToList()).Count == 0
         && guests.All(g => MissingFields(g).Count == 0);
 
-    /// <summary>Stable snake_case code of a composition error, shown per guest.</summary>
     public static string CompositionIssueCode(StayGuestCompositionErrorKind kind) => kind switch
     {
         StayGuestCompositionErrorKind.MemberWithoutHead => "member_without_head",
@@ -186,7 +158,6 @@ public static partial class AlloggiatiRecordRules
         _ => "invalid_type",
     };
 
-    /// <summary>True when the guest was under <see cref="AdultAge"/> on the arrival date; null without a date of birth.</summary>
     public static bool? IsMinor(DateTime? dateOfBirth, DateTime arrivalDate)
     {
         if (dateOfBirth is not { } birth)
@@ -198,11 +169,20 @@ public static partial class AlloggiatiRecordRules
         return age < AdultAge;
     }
 
-    /// <summary>Province of birth: two-letter car plate code (e.g. RM), verified format of the record.</summary>
-    public static bool IsValidProvince(string? province) =>
-        province is not null && ProvinceRegex().IsMatch(province);
+    private static readonly HashSet<string> Provinces = new(StringComparer.Ordinal)
+    {
+        "AG", "AL", "AN", "AO", "AP", "AQ", "AR", "AT", "AV", "BA", "BG", "BI", "BL", "BN", "BO", "BR", "BS", "BT",
+        "BZ", "CA", "CB", "CE", "CH", "CI", "CL", "CN", "CO", "CR", "CS", "CT", "CZ", "EN", "FC", "FE", "FG", "FI",
+        "FM", "FR", "GE", "GO", "GR", "IM", "IS", "KR", "LC", "LE", "LI", "LO", "LT", "LU", "MB", "MC", "ME", "MI",
+        "MN", "MO", "MS", "MT", "NA", "NO", "NU", "OG", "OR", "OT", "PA", "PC", "PD", "PE", "PG", "PI", "PN", "PO",
+        "PR", "PT", "PU", "PV", "PZ", "RA", "RC", "RE", "RG", "RI", "RM", "RN", "RO", "SA", "SI", "SO", "SP", "SR",
+        "SS", "SU", "SV", "TA", "TE", "TN", "TO", "TP", "TR", "TS", "TV", "UD", "VA", "VB", "VC", "VE", "VI", "VR",
+        "VS", "VT", "VV",
+    };
 
-    /// <summary>Length of the codes of a table in the record: 9 (comuni, stati), 5 (documents), 2 (kind of guest).</summary>
+    public static bool IsValidProvince(string? province) =>
+        province is not null && Provinces.Contains(province.Trim().ToUpperInvariant());
+
     public static int CodeLength(AlloggiatiCodeTable table) => table switch
     {
         AlloggiatiCodeTable.Comuni or AlloggiatiCodeTable.Stati => 9,
@@ -211,35 +191,52 @@ public static partial class AlloggiatiRecordRules
         _ => 0,
     };
 
-    /// <summary>
-    /// Shape check of a table code: uppercase letters and digits, at most the length of the field in the record. The
-    /// exact code list comes only from the imported official table.
-    /// </summary>
     public static bool IsValidCodeShape(AlloggiatiCodeTable table, string? code) =>
         code is not null
         && code.Length >= 1
         && code.Length <= CodeLength(table)
         && code.All(c => c is >= 'A' and <= 'Z' or >= '0' and <= '9');
 
-    /// <summary>Trimmed, uppercase code, or null when blank.</summary>
     public static string? NormalizeCode(string? code)
     {
         var value = code?.Trim().ToUpperInvariant();
         return string.IsNullOrEmpty(value) ? null : value;
     }
 
-    /// <summary>Document number without spaces, uppercase.</summary>
     public static string NormalizeDocumentNumber(string? documentNumber) =>
         string.Concat((documentNumber ?? string.Empty).Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant();
 
-    /// <summary>Letters and digits only (no special symbols in the record), at most 20 characters.</summary>
     public static bool IsValidDocumentNumber(string? documentNumber) =>
         documentNumber is not null && DocumentNumberRegex().IsMatch(documentNumber);
 
     /// <summary>
-    /// Description normalized for matching a table entry: accents removed, uppercase, letters and digits only
-    /// ("Reggio nell'Emilia" → "REGGIONELLEMILIA"). Used for search and for the unique-name match of a code.
+    /// The number of a document of a given type. An Italian citizen is checked against the format of the Italian document (the electronic and the paper identity card, the
+    /// Italian passport); any other document, and a driving licence, has no format this application can know, so it is held to the common rule: 4 to 20 letters and digits, at
+    /// least one digit. Existence is not checked: no register of the documents is consulted.
     /// </summary>
+    public static bool IsValidDocumentNumber(string? documentNumber, GuestDocumentType? type, string? citizenshipCode)
+    {
+        if (documentNumber is null)
+            return false;
+
+        if (!string.Equals(citizenshipCode, ItalyStateCode, StringComparison.Ordinal))
+            return IsValidCommonDocumentNumber(documentNumber);
+
+        return type switch
+        {
+            GuestDocumentType.IdentityCard => ItalianIdentityCardRegex().IsMatch(documentNumber) || ItalianPaperCardRegex().IsMatch(documentNumber),
+            GuestDocumentType.Passport => ItalianPaperCardRegex().IsMatch(documentNumber),
+            _ => IsValidCommonDocumentNumber(documentNumber),
+        };
+    }
+
+    public const string ItalyStateCode = "100000100";
+
+    private static bool IsValidCommonDocumentNumber(string documentNumber) =>
+        documentNumber.Length is >= 4 and <= MaxDocumentNumberLength
+        && CommonDocumentNumberRegex().IsMatch(documentNumber)
+        && documentNumber.Any(char.IsDigit);
+
     public static string NormalizeDescription(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -260,25 +257,26 @@ public static partial class AlloggiatiRecordRules
     private static bool IsBlankOrLonger(string? value, int maxLength) =>
         string.IsNullOrWhiteSpace(value) || value.Trim().Length > maxLength;
 
-    [GeneratedRegex("^[A-Z]{2}$")]
-    private static partial Regex ProvinceRegex();
-
     [GeneratedRegex("^[A-Z0-9]{1,20}$")]
     private static partial Regex DocumentNumberRegex();
+
+    [GeneratedRegex("^[A-Z0-9]+$")]
+    private static partial Regex CommonDocumentNumberRegex();
+
+    [GeneratedRegex("^C[A-Z]\\d{5}[A-Z]{2}$")]
+    private static partial Regex ItalianIdentityCardRegex();
+
+    [GeneratedRegex("^[A-Z]{2}\\d{7}$")]
+    private static partial Regex ItalianPaperCardRegex();
 }
 
-/// <summary>Why a guest does not fit in the order of the stay.</summary>
 public enum StayGuestCompositionErrorKind
 {
-    /// <summary>A family or group member without its head before it.</summary>
     MemberWithoutHead,
 
-    /// <summary>A head of family or group with no member after it.</summary>
     HeadWithoutMembers,
 
-    /// <summary>Unknown kind of guest.</summary>
     InvalidType,
 }
 
-/// <param name="Index">Position (0-based) of the guest at fault.</param>
 public sealed record StayGuestCompositionError(int Index, StayGuestCompositionErrorKind Kind);

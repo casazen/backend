@@ -5,7 +5,6 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Hangfire;
-using Hangfire.InMemory;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -24,8 +23,6 @@ public sealed class LeaseDocumentServiceTests : IDisposable
 
     public LeaseDocumentServiceTests()
     {
-        // Initialize Hangfire with an in-memory storage for unit tests
-        // The LeaseDocumentService enqueues extraction jobs using BackgroundJob.Enqueue
         GlobalConfiguration.Configuration.UseInMemoryStorage();
 
         _storage.Setup(s => s.PutAsync(StorageBucket.Private, It.IsAny<string>(), It.IsAny<Stream>(), "application/pdf", It.IsAny<CancellationToken>()))
@@ -33,6 +30,19 @@ public sealed class LeaseDocumentServiceTests : IDisposable
             { using var copy = new MemoryStream(); stream.CopyTo(copy); _objects[key] = copy.ToArray(); }).Returns(Task.CompletedTask);
         _storage.Setup(s => s.OpenReadAsync(StorageBucket.Private, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((StorageBucket _, string key, CancellationToken _) => _objects.TryGetValue(key, out var bytes) ? new MemoryStream(bytes) : null);
+        _storage.Setup(s => s.DeleteAsync(StorageBucket.Private, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback<StorageBucket, string, CancellationToken>((_, key, _) => _objects.Remove(key))
+            .Returns(Task.CompletedTask);
+    }
+
+    [Fact]
+    public async Task Upload_RegistrationIdentity_StaysPrivateAndSkipsAiExtraction()
+    {
+        var lease = await Seed();
+        var saved = await Service.UploadAsync(lease.Id, File(Pdf), LeaseDocumentKind.RegistrationIdentity, "owner");
+        var row = await _db.LeaseDocuments.SingleAsync(d => d.Id == saved.Id);
+        Assert.Equal(Casazen.Core.Entities.Enums.LeaseDocumentExtractionStatus.Skipped, row.ExtractionStatus);
+        Assert.StartsWith($"orgs/{lease.OrgId}/leases/{lease.Id}/documents/", row.StorageKey);
     }
 
     [Fact]
@@ -63,7 +73,41 @@ public sealed class LeaseDocumentServiceTests : IDisposable
         var saved = await Service.UploadAsync(first.Id, File(Pdf), LeaseDocumentKind.Contract, "owner");
         Assert.Empty(await Service.ListAsync(second.Id));
         Assert.Null(await Service.DownloadAsync(second.Id, saved.Id));
-        _storage.Verify(s => s.OpenReadAsync(It.IsAny<StorageBucket>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.False(await Service.DeleteAsync(second.Id, saved.Id));
+        Assert.NotNull(await Service.DownloadAsync(first.Id, saved.Id));
+        _storage.Verify(s => s.DeleteAsync(It.IsAny<StorageBucket>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Delete_RemovesTheRowAndTheFile()
+    {
+        var lease = await Seed();
+        var saved = await Service.UploadAsync(lease.Id, File(Pdf), LeaseDocumentKind.Attestation, "owner");
+        Assert.True(await Service.DeleteAsync(lease.Id, saved.Id));
+        Assert.Empty(await _db.LeaseDocuments.ToListAsync());
+        Assert.Empty(_objects);
+        Assert.Empty(await Service.ListAsync(lease.Id));
+        Assert.Null(await Service.DownloadAsync(lease.Id, saved.Id));
+        Assert.False(await Service.DeleteAsync(lease.Id, saved.Id));
+    }
+
+    [Fact]
+    public async Task Delete_DropsTheRowBeforeTheFile_SoAStorageFailureLeavesNothingListed()
+    {
+        var lease = await Seed();
+        var saved = await Service.UploadAsync(lease.Id, File(Pdf), LeaseDocumentKind.Attestation, "owner");
+        var rowCommittedBeforeStorageDelete = false;
+        _storage.Setup(s => s.DeleteAsync(StorageBucket.Private, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback<StorageBucket, string, CancellationToken>((_, _, _) =>
+                rowCommittedBeforeStorageDelete = !_db.ChangeTracker.HasChanges() && !_db.LeaseDocuments.Any(d => d.Id == saved.Id))
+            .ThrowsAsync(new IOException("storage down"));
+
+        Assert.True(await Service.DeleteAsync(lease.Id, saved.Id));
+
+        Assert.True(rowCommittedBeforeStorageDelete);
+        Assert.Empty(await Service.ListAsync(lease.Id));
+        Assert.Null(await Service.DownloadAsync(lease.Id, saved.Id));
+        Assert.NotEmpty(_objects);
     }
 
     [Theory]

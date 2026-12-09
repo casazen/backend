@@ -23,8 +23,6 @@ public static class PushServiceCollectionExtensions
             client.Timeout = TimeSpan.FromSeconds(30);
         });
 
-        // The services ask for IPushNotificationService and get the queue wrapped by the decorator that gives every push an in-app
-        // notification (UI-12a).
         services.AddScoped<HangfirePushQueue>();
         services.AddScoped<IPushNotificationService>(provider =>
             ActivatorUtilities.CreateInstance<InAppNotificationPushDecorator>(provider, provider.GetRequiredService<HangfirePushQueue>()));
@@ -32,16 +30,16 @@ public static class PushServiceCollectionExtensions
         services.AddScoped<PushReceiptService>();
         services.AddScoped<PushReceiptsJob>();
 
-        // The bell of the shell (UI-12a): the job queued next to every push, the service behind api/me/notifications and the
-        // daily retention job (runbook docs/runbooks/in-app-notifications.md).
         services.AddScoped<InAppNotificationJob>();
         services.AddScoped<IInAppNotificationService, InAppNotificationService>();
         services.AddScoped<InAppNotificationRetentionJob>();
 
-        // Real time: SignalR hub at /hubs/notifications (single instance, runbook). Replaces the no-op publisher that other hosts keep.
         services.AddSignalR();
         services.TryAddSingleton<IInAppNotificationPublisher, NoOpInAppNotificationPublisher>();
         services.Replace(ServiceDescriptor.Singleton<IInAppNotificationPublisher, SignalRInAppNotificationPublisher>());
+
+        services.TryAddSingleton<IPopupAlertPublisher, NoOpPopupAlertPublisher>();
+        services.Replace(ServiceDescriptor.Singleton<IPopupAlertPublisher, SignalRPopupAlertPublisher>());
         return services;
     }
 }

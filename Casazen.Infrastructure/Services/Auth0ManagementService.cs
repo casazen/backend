@@ -27,10 +27,8 @@ public class Auth0ManagementService(
     IMemoryCache memoryCache,
     ILogger<Auth0ManagementService> logger) : IAuth0ManagementService
 {
-    /// <summary>How long the Auth0 role name → id map stays cached.</summary>
     public static readonly TimeSpan RoleIdCacheDuration = TimeSpan.FromHours(1);
 
-    // Map C# enum values to Auth0 role names that match the Auth0 Action output.
     private static readonly Dictionary<UserRole, string> RoleNames = new()
     {
         { UserRole.Admin,            "Admin" },
@@ -68,7 +66,6 @@ public class Auth0ManagementService(
         CancellationToken cancellationToken = default) =>
         ChangeRolesAsync(userId, roles, remove: true, cancellationToken);
 
-    /// <inheritdoc />
     public Task<Auth0SyncResult> SetBlockedAsync(
         string userId,
         bool blocked,
@@ -81,7 +78,31 @@ public class Auth0ManagementService(
                 ct),
             cancellationToken);
 
-    /// <inheritdoc />
+    public Task<Auth0SyncResult> SetOwnerPortalClaimsAsync(
+        string userId,
+        Guid ownerUserId,
+        IReadOnlyCollection<Guid> agencyIds,
+        IReadOnlyCollection<Guid> propertyIds,
+        CancellationToken cancellationToken = default)
+    {
+        var claims = new Dictionary<string, object>
+        {
+            ["owner_portal"] = new Dictionary<string, object>
+            {
+                ["owner_id"] = ownerUserId.ToString("D"),
+                ["agency_ids"] = agencyIds.Select(id => id.ToString("D")).ToArray(),
+                ["owned_property_ids"] = propertyIds.Select(id => id.ToString("D")).ToArray(),
+            },
+        };
+        return CallAsync(
+            "write the owner portal claims of",
+            userId,
+            ct => ExecuteAsync(
+                client => client.Users.UpdateAsync(userId, new UserUpdateRequest { AppMetadata = claims }, ct),
+                ct),
+            cancellationToken);
+    }
+
     public async Task<Auth0SyncResult> DeleteUserAsync(string userId, CancellationToken cancellationToken = default)
     {
         if (!tokenProvider.IsConfigured)
@@ -102,10 +123,16 @@ public class Auth0ManagementService(
             logger.LogInformation("Auth0ManagementService: Auth0 user {UserId} is already gone", userId);
             return Auth0SyncResult.Synced;
         }
+        catch (ErrorApiException ex) when (ex.StatusCode == HttpStatusCode.Forbidden)
+        {
+            // A retry cannot add a missing grant. Keep this distinct from outages and never remove the local user.
+            logger.LogWarning("Auth0ManagementService: delete refused (403); verify delete:users grant for user {UserId}", userId);
+            return Auth0SyncResult.Failed(Auth0SyncResult.DeleteNotAllowedCode);
+        }
         catch (Auth0ManagementTokenException ex)
         {
             logger.LogError(ex, "Auth0ManagementService: No Management API token — cannot delete user {UserId}", userId);
-            return Auth0SyncResult.Failed(Auth0SyncResult.TokenFailedCode);
+            return Auth0SyncResult.Failed(ex.ErrorCode);
         }
         catch (RateLimitApiException ex)
         {
@@ -121,7 +148,6 @@ public class Auth0ManagementService(
         }
     }
 
-    /// <inheritdoc />
     public async Task<Auth0UserRolesResult> GetUserRolesAsync(string userId, CancellationToken cancellationToken = default)
     {
         var roles = new List<UserRole>();
@@ -156,7 +182,6 @@ public class Auth0ManagementService(
             : Auth0UserRolesResult.Failed(sync);
     }
 
-    /// <inheritdoc />
     public async Task<Auth0UserProfile?> GetUserProfileAsync(string userId)
     {
         if (!tokenProvider.IsConfigured)
@@ -252,7 +277,7 @@ public class Auth0ManagementService(
             logger.LogError(ex,
                 "Auth0ManagementService: No Management API token — cannot {Operation} roles [{Roles}] for user {UserId}",
                 operation, string.Join(", ", roleNames), userId);
-            return Auth0SyncResult.Failed(Auth0SyncResult.TokenFailedCode);
+            return Auth0SyncResult.Failed(ex.ErrorCode);
         }
         catch (RateLimitApiException ex)
         {
@@ -270,10 +295,6 @@ public class Auth0ManagementService(
         }
     }
 
-    /// <summary>
-    /// Runs one Management API <paramref name="call"/> for <paramref name="userId"/> and maps its outcome like the role
-    /// sync: not configured, token failure, rate limit or API error are logged and returned, never thrown.
-    /// </summary>
     private async Task<Auth0SyncResult> CallAsync(
         string operation,
         string userId,
@@ -297,7 +318,7 @@ public class Auth0ManagementService(
         {
             logger.LogError(ex,
                 "Auth0ManagementService: No Management API token — cannot {Operation} {UserId}", operation, userId);
-            return Auth0SyncResult.Failed(Auth0SyncResult.TokenFailedCode);
+            return Auth0SyncResult.Failed(ex.ErrorCode);
         }
         catch (RateLimitApiException ex)
         {
@@ -314,10 +335,6 @@ public class Auth0ManagementService(
         }
     }
 
-    /// <summary>
-    /// Returns the Auth0 ids of <paramref name="roleNames"/>, or null when any of them does not exist.
-    /// The full name → id map is cached; a miss triggers one refresh before giving up.
-    /// </summary>
     private async Task<string[]?> ResolveRoleIdsAsync(
         IReadOnlyList<string> roleNames,
         CancellationToken cancellationToken)
@@ -376,10 +393,6 @@ public class Auth0ManagementService(
         return map;
     }
 
-    /// <summary>
-    /// Runs <paramref name="call"/> with a fresh client. On HTTP 401 the cached token is dropped and
-    /// the call is retried once with a new token.
-    /// </summary>
     private async Task<T> ExecuteAsync<T>(Func<ManagementApiClient, Task<T>> call, CancellationToken cancellationToken)
     {
         for (var attempt = 0; ; attempt++)

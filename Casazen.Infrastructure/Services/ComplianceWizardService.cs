@@ -1,15 +1,21 @@
+using System.Globalization;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
+using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Services;
+using Casazen.Core.Suppliers;
 using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -20,8 +26,17 @@ public class ComplianceWizardService(
     ITouristTaxQuoteService touristTaxQuoteService,
     IPropertyComplianceStatusService complianceStatus,
     ILogger<ComplianceWizardService> logger,
-    TimeProvider? timeProvider = null) : IComplianceWizardService
+    TimeProvider? timeProvider = null,
+    IComplianceStatusService? statusService = null,
+    IComplianceActivityFeeder? activityFeeder = null,
+    IFeatureFlags? featureFlags = null,
+    IBookingFlowSettingsService? flowSettings = null,
+    ITicinoNotificationService? ticinoNotifications = null,
+    ISwissNotificationService? swissNotifications = null,
+    IOptions<SwissTouristTaxOptions>? swissTouristTax = null) : IComplianceWizardService
 {
+    internal const int StatusSectionMaxItems = 50;
+
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
     public async Task<(Property Property, IReadOnlyList<ComplianceActivationStep> Steps)> GetActivationWizardAsync(
@@ -45,8 +60,6 @@ public class ComplianceWizardService(
         var property = await LoadPropertyAsync(propertyId, cancellationToken)
             ?? throw new KeyNotFoundException($"Property {propertyId} not found");
 
-        // PM-01: activating the listing publishes the property on the booking site; a property in long-term mode is never
-        // published (422 property_not_bookable_in_long_mode), whatever its other data say.
         PropertyRentalModeRules.EnsureShortRent(property);
 
         if (tosAccepted != true)
@@ -77,6 +90,10 @@ public class ComplianceWizardService(
             .AsNoTracking()
             .Where(PropertyRentalModeRules.IsShortRent)
             .Where(p => p.OrgId == orgId && p.ComplianceStatus != PropertyComplianceStatus.Active)
+            // The essentials are entered: the CIN for an Italian property, which a Swiss one never has (E29/F02/US01/T02, NF-129: it is listed with what
+            // its activation still lacks, the municipality and the structure number of Ticino, in the Missing of the item).
+            .Where(p => p.Name != "" && p.Address != "" && p.City != ""
+                        && ((p.CinCode != null && p.CinCode != "") || p.Country.Trim().ToUpper() == "CH"))
             .InScope(scope)
             .OrderBy(p => p.Name)
             .Select(p => new { p.Id, p.Name })
@@ -87,75 +104,280 @@ public class ComplianceWizardService(
             .Include(b => b.Guest)
             .Where(b => b.OrgId == orgId)
             .InScope(scope)
+            .Where(OpenableStayRules.CanShow)
             .Where(b => b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.CheckedIn)
+            .Where(AlloggiatiStatusRules.ItalianProperties) // casazen/backend#979: Alloggiati data, an Italian duty; Ticino has its own section
+            .Where(b => b.NoShowAt == null)
             .Where(b => b.CheckInDate.Date <= today.AddDays(1))
             .ToListAsync(cancellationToken);
 
+        var checkInDecisions = await ListedStays.OfAsync(
+            db, checkInCandidates.Select(b => b.Id).ToList(), today, cancellationToken);
         var incompleteCheckIns = new List<ComplianceSummaryItem>();
         foreach (var booking in checkInCandidates)
         {
-            // Every guest of the stay, not only the booker (CO-12).
-            var dataComplete = await alloggiatiWebService.IsStayDataCompleteAsync(booking.Id);
-            if (!dataComplete)
+            // A current stay with unfinished guest data stays: the Alloggiati screen is where the host completes it.
+            // One that has ended, or that the screen cannot name, does not.
+            if (!checkInDecisions.TryGetValue(booking.Id, out var decision) || !decision.Listed || decision.DataComplete)
+                continue;
+
+            incompleteCheckIns.Add(ComplianceSummaryItem.ForBooking(
+                ComplianceCockpitAction.CompleteGuestCheckIn,
+                booking.Id,
+                $"{booking.Guest.FirstName} {booking.Guest.LastName}".Trim()) with
             {
-                incompleteCheckIns.Add(ComplianceSummaryItem.ForBooking(
-                    ComplianceCockpitAction.CompleteGuestCheckIn,
-                    booking.Id,
-                    $"{booking.Guest.FirstName} {booking.Guest.LastName}".Trim()) with
-                {
-                    DueAt = ComplianceDeadlines.Of(
-                        ComplianceCockpitAction.CompleteGuestCheckIn, booking.CheckInDate, booking.CheckOutDate, booking.ArrivedAt),
-                });
-            }
+                DueAt = ComplianceDeadlines.Of(
+                    ComplianceCockpitAction.CompleteGuestCheckIn, booking.CheckInDate, booking.CheckOutDate, booking.ArrivedAt),
+            });
         }
 
-        // Departures of today (Europe/Rome), with or without the arrival registered, and checked-in stays not closed
-        // (CO-08, A5-08): until then only checked-in stays counted and none could be checked in from the apps.
+        var flow = flowSettings is null ? null : await flowSettings.GetAsync(orgId, cancellationToken);
+
         var checkoutDue = (await db.Bookings
                 .AsNoTracking()
                 .Where(b => b.OrgId == orgId)
                 .InScope(scope)
+                .Where(OpenableStayRules.CanShow)
                 .Where(StayLifecycleRules.CheckOutDue(today))
                 .OrderBy(b => b.CheckOutDate)
-                .Select(b => new { b.Id, b.CheckInDate, b.CheckOutDate, b.ArrivedAt, GuestName = (b.Guest.FirstName + " " + b.Guest.LastName).Trim() })
+                .Select(b => new
+                {
+                    b.Id,
+                    b.Status,
+                    b.CheckInDate,
+                    b.CheckOutDate,
+                    b.ArrivedAt,
+                    b.NoShowAt,
+                    b.CheckoutWizardStartedAt,
+                    GuestName = (b.Guest.FirstName + " " + b.Guest.LastName).Trim(),
+                })
                 .ToListAsync(cancellationToken))
+            .Where(b => !(flow is { RegistersDeparture: true }
+                          && b.CheckOutDate.Date == today.Date
+                          && b.NoShowAt is null
+                          && b.CheckoutWizardStartedAt is null
+                          && (b.Status == BookingStatus.CheckedIn || flow.RegistersArrival)))
             .Select(b => ComplianceSummaryItem.ForBooking(ComplianceCockpitAction.CheckOut, b.Id, b.GuestName) with
             {
                 DueAt = ComplianceDeadlines.Of(ComplianceCockpitAction.CheckOut, b.CheckInDate, b.CheckOutDate, b.ArrivedAt),
             })
             .ToList();
 
-        var (alloggiatiFailures, alloggiatiManualRequired) = await GetAlloggiatiSectionsAsync(scope, today, cancellationToken);
-        var turnoversPending = await GetTurnoversPendingAsync(scope, cancellationToken);
+        var lights = statusService is not null && featureFlags is not null && featureFlags.IsEnabled(FeatureFlags.ComplianceTrafficLight);
+        var status = lights ? await statusService!.EvaluateAsync(scope, cancellationToken) : null;
+        var statusOfStay = (status?.Items ?? [])
+            .Where(i => i.Kind == ComplianceItemKind.Alloggiati && i.BookingId is not null)
+            .ToDictionary(i => i.BookingId!.Value);
+        var supersededByStatus = statusOfStay.Values
+            .Where(i => i.Action is ComplianceCockpitAction.UploadAlloggiatiReceipt or ComplianceCockpitAction.SendAlloggiatiManually)
+            .Select(i => i.BookingId!.Value)
+            .ToHashSet();
 
-        return new ComplianceSummaryResult(
+        var (alloggiatiFailures, alloggiatiManualRequired) =
+            await GetAlloggiatiSectionsAsync(scope, today, status is null ? null : statusOfStay, supersededByStatus, cancellationToken);
+        var turnoversPending = await GetTurnoversPendingAsync(scope, flow, cancellationToken);
+        var ticinoDays = await GetTicinoNotificationsAsync(scope, cancellationToken);
+        var swissDays = await GetSwissNotificationsAsync(scope, cancellationToken);
+
+        ComplianceSummaryItem Lit(ComplianceSummaryItem item) => status is null ? item : WithOpenVerdict(item);
+
+        var summary = new ComplianceSummaryResult(
             new ComplianceSummarySection(
                 pendingProperties.Count,
-                // Pending and suspended alike: the activation wizard opens on the first blocking step still open.
-                pendingProperties.Select(p => ComplianceSummaryItem.ForProperty(
-                    ComplianceCockpitAction.ActivateProperty, p.Id, p.Name)).ToList()),
-            new ComplianceSummarySection(incompleteCheckIns.Count, incompleteCheckIns),
-            new ComplianceSummarySection(checkoutDue.Count, checkoutDue),
+                pendingProperties.Select(p => Lit(ComplianceSummaryItem.ForProperty(
+                    ComplianceCockpitAction.ActivateProperty, p.Id, p.Name))).ToList()),
+            new ComplianceSummarySection(incompleteCheckIns.Count, incompleteCheckIns.Select(Lit).ToList()),
+            new ComplianceSummarySection(checkoutDue.Count, checkoutDue.Select(Lit).ToList()),
             alloggiatiFailures,
             alloggiatiManualRequired,
-            turnoversPending);
+            new ComplianceSummarySection(
+                turnoversPending.Count,
+                turnoversPending.Items.Select(Lit).ToList()))
+        {
+            IdentityPending = StatusSection(status, i => i.Kind == ComplianceItemKind.Identity),
+            ReceiptsToUpload = StatusSection(status, i => i.Kind == ComplianceItemKind.Alloggiati && i.Action == ComplianceCockpitAction.UploadAlloggiatiReceipt),
+            ManualSendsRequired = StatusSection(status, i => i.Kind == ComplianceItemKind.Alloggiati && i.Action == ComplianceCockpitAction.SendAlloggiatiManually),
+            ConnectionsToFix = StatusSection(status, i => i.Kind is ComplianceItemKind.Connection or ComplianceItemKind.Credentials),
+            PeriodItems = StatusSection(
+                status, i => i.Kind is ComplianceItemKind.Istat or ComplianceItemKind.TouristTax or ComplianceItemKind.MunicipalityRate),
+            TicinoNotifications = new ComplianceSummarySection(
+                ticinoDays.Count,
+                ticinoDays.Take(StatusSectionMaxItems)
+                    .Select(item => status is null ? item : WithVerdict(item, ComplianceLightRules.OpenAction(item.Action), item.Period))
+                    .ToList()),
+            SwissNotifications = new ComplianceSummarySection(
+                swissDays.Count,
+                swissDays.Take(StatusSectionMaxItems)
+                    .Select(item => status is null ? item : WithVerdict(item, ComplianceLightRules.OpenAction(item.Action), item.Period))
+                    .ToList()),
+        };
+
+        if (activityFeeder is not null && status is not null)
+        {
+            try
+            {
+                await activityFeeder.FeedAsync(scope, status, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "The To do list of org {OrgId} could not be kept in step with the compliance cockpit", scope.OrgId);
+            }
+        }
+
+        return summary;
     }
 
-    /// <summary>Most recent turnovers listed; the count covers all of them.</summary>
-    internal const int TurnoverSectionMaxItems = 10;
+    private async Task<List<ComplianceSummaryItem>> GetTicinoNotificationsAsync(HostScope scope, CancellationToken cancellationToken)
+    {
+        if (ticinoNotifications is null)
+            return [];
+
+        var propertyIds = await db.Properties
+            .AsNoTracking()
+            .Where(PropertyRentalModeRules.IsShortRent)
+            .Where(p => p.OrgId == scope.OrgId)
+            .InScope(scope)
+            .Select(p => p.Id)
+            .ToListAsync(cancellationToken);
+        if (propertyIds.Count == 0)
+            return [];
+
+        var days = await ticinoNotifications.ListPendingDaysAsync(scope.OrgId, propertyIds, _clock.TodayInRomeAsDateOnly(), cancellationToken);
+        return days
+            .Select(d => ComplianceSummaryItem.ForProperty(ComplianceCockpitAction.NotifyTicinoPolice, d.PropertyId, d.PropertyName) with
+            {
+                DueAt = d.DueAtUtc,
+                Period = d.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            })
+            .ToList();
+    }
+
+    private async Task<List<ComplianceSummaryItem>> GetSwissNotificationsAsync(HostScope scope, CancellationToken cancellationToken)
+    {
+        if (swissNotifications is null)
+            return [];
+
+        var propertyIds = await db.Properties
+            .AsNoTracking()
+            .Where(PropertyRentalModeRules.IsShortRent)
+            .Where(p => p.OrgId == scope.OrgId)
+            .InScope(scope)
+            .Select(p => p.Id)
+            .ToListAsync(cancellationToken);
+        if (propertyIds.Count == 0)
+            return [];
+
+        var days = await swissNotifications.ListPendingDaysAsync(scope.OrgId, propertyIds, _clock.TodayInRomeAsDateOnly(), cancellationToken);
+        return days
+            .Select(d => ComplianceSummaryItem.ForProperty(ComplianceCockpitAction.NotifyGuestsAuthority, d.PropertyId, d.PropertyName) with
+            {
+                DueAt = d.DueAtUtc,
+                Period = d.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            })
+            .ToList();
+    }
+
+    private static ComplianceSummaryItem WithOpenVerdict(ComplianceSummaryItem item) =>
+        WithVerdict(item, ComplianceLightRules.OpenAction(item.Action), null);
 
     /// <summary>
-    /// Turnovers still open (CO-17): stays checked out whose property was not declared ready, from the check-out record
-    /// (a stay closed before CO-17 has none and is not listed). A later stay of the same property whose arrival is
-    /// registered closes it: the property was obviously ready for it.
+    /// An Alloggiati item of the cockpit that exists today (to send, to resolve) with the light the status gives its stay when the status asks
+    /// for the same action; otherwise the light of an item the host has to act on.
     /// </summary>
-    private async Task<ComplianceSummarySection> GetTurnoversPendingAsync(HostScope scope, CancellationToken cancellationToken)
+    private static ComplianceSummaryItem WithStayVerdict(
+        ComplianceSummaryItem item,
+        IReadOnlyDictionary<Guid, ComplianceStatusItem>? statusOfStay) =>
+        statusOfStay is null
+            ? item
+            : item.BookingId is { } bookingId && statusOfStay.TryGetValue(bookingId, out var stayStatus) && stayStatus.Action == item.Action
+                ? WithVerdict(item, stayStatus.Verdict, null)
+                : WithOpenVerdict(item);
+
+    private static ComplianceSummaryItem WithVerdict(ComplianceSummaryItem item, ComplianceVerdict verdict, string? period) =>
+        item with
+        {
+            Light = verdict.Light,
+            Reason = verdict.Reason,
+            Period = period,
+            EvidenceClass = verdict.EvidenceClass,
+            EvidenceSource = verdict.EvidenceSource,
+            LastVerifiedAt = verdict.LastVerifiedAt,
+            HandoffTopic = verdict.HandoffTopic,
+        };
+
+    private static ComplianceSummarySection StatusSection(ComplianceStatusResult? status, Func<ComplianceStatusItem, bool> belongs)
+    {
+        if (status is null)
+            return ComplianceSummarySection.Empty;
+
+        var matching = status.Items
+            .Where(belongs)
+            .OrderByDescending(i => i.Verdict.Light)
+            .ThenBy(i => i.DueAt ?? DateTime.MaxValue)
+            .ThenBy(i => i.Label, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(i => i.Period, StringComparer.Ordinal)
+            .ToList();
+
+        return new ComplianceSummarySection(
+            matching.Count(i => i.Verdict.NeedsAttention),
+            matching.Take(StatusSectionMaxItems).Select(ToSummaryItem).ToList());
+    }
+
+    private static ComplianceSummaryItem ToSummaryItem(ComplianceStatusItem item)
+    {
+        var summaryItem = item.BookingId is { } bookingId
+            ? ComplianceSummaryItem.ForBooking(item.Action, bookingId, item.Label)
+            : ComplianceSummaryItem.ForProperty(item.Action, item.PropertyId, item.Label);
+
+        IReadOnlyList<ComplianceMissing> missing = item.Verdict.NeedsAttention
+            ? [new ComplianceMissing(item.Verdict.Reason, MissingFieldOf(item.Kind))]
+            : [];
+        return WithVerdict(summaryItem with { DueAt = item.DueAt, Missing = missing }, item.Verdict, item.Period);
+    }
+
+    private static string MissingFieldOf(ComplianceItemKind kind) => kind switch
+    {
+        ComplianceItemKind.Alloggiati => "alloggiati",
+        ComplianceItemKind.Identity => "identity",
+        ComplianceItemKind.Connection => "connection",
+        ComplianceItemKind.Credentials => "credentials",
+        ComplianceItemKind.Istat => "istat",
+        ComplianceItemKind.TouristTax => "touristTax",
+        ComplianceItemKind.MunicipalityRate => "municipalityRate",
+        _ => "compliance",
+    };
+
+    internal const int TurnoverSectionMaxItems = 10;
+
+    private async Task<ComplianceSummarySection> GetTurnoversPendingAsync(
+        HostScope scope,
+        BookingFlowSettingsView? flow,
+        CancellationToken cancellationToken)
     {
         var pending = db.StayCheckouts
             .AsNoTracking()
             .Where(c => c.OrgId == scope.OrgId && c.CompletedAt != null && c.PropertyReadyAt == null)
             .InScope(scope)
-            .Where(c => c.Booking.Status == BookingStatus.CheckedOut)
+            .Where(c => c.Booking.Status == BookingStatus.CheckedOut);
+
+        if (flow is { DeclaresReadyWhenCleaningDone: true })
+        {
+            pending = pending.Where(c => c.PropertyReady == false
+                || !(db.ServiceRequests.Any(r => r.OrgId == c.OrgId
+                                                 && r.BookingId == c.BookingId
+                                                 && r.Category == ServiceCategories.Cleaning
+                                                 && r.Status != ServiceRequestStatus.Annullato
+                                                 && r.Status != ServiceRequestStatus.Rifiutato)
+                     || db.InternalActivities.Any(a => a.OrgId == c.OrgId
+                                                       && a.BookingId == c.BookingId
+                                                       && a.Action == null
+                                                       && a.ActivityType == InternalActivity.CleaningActivityType
+                                                       && a.Status != InternalActivity.StatusCancelled)));
+        }
+
+        pending = pending
+            .Where(c => c.Booking.Property != null && c.Booking.Guest != null && !c.Booking.Guest.IsDeleted
+                && c.Booking.Property.Name != "" && c.Booking.Guest.FirstName != "" && c.Booking.Guest.LastName != "")
             .Where(c => !db.Bookings.Any(next =>
                 next.PropertyId == c.Booking.PropertyId
                 && next.Id != c.BookingId
@@ -188,20 +410,23 @@ public class ComplianceWizardService(
     /// <summary>
     /// Alloggiati sections of the cockpit (CO-11): errors/rejections, and communications the host must send on the
     /// portal. Every stay whose arrival day has come is counted until it is sent with a receipt or declared sent by
-    /// the host, with or without a report row: CasaZen does not transmit, so nothing turns "done" on its own.
+    /// the host, with or without a report row: CasaZen does not transmit, so nothing turns "done" on its own. A no-show (NF-45)
+    /// owes no communication and is never listed.
     /// </summary>
     private async Task<(ComplianceSummarySection Failures, ComplianceSummarySection ManualRequired)> GetAlloggiatiSectionsAsync(
         HostScope scope,
         DateTime today,
+        IReadOnlyDictionary<Guid, ComplianceStatusItem>? statusOfStay,
+        IReadOnlySet<Guid> supersededByStatus,
         CancellationToken cancellationToken)
     {
         var stays = await db.Bookings
             .AsNoTracking()
             .Where(b => b.OrgId == scope.OrgId)
             .InScope(scope)
-            .Where(b => b.Status == BookingStatus.Confirmed
-                || b.Status == BookingStatus.CheckedIn
-                || b.Status == BookingStatus.CheckedOut)
+            .Where(OpenableStayRules.CanShow)
+            .Where(AlloggiatiStatusRules.ItalianProperties)
+            .Where(b => AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status) && b.NoShowAt == null)
             .Where(b => b.CheckInDate <= today)
             .Select(b => new
             {
@@ -213,6 +438,9 @@ public class ComplianceWizardService(
                 GuestName = (b.Guest.FirstName + " " + b.Guest.LastName).Trim(),
             })
             .ToListAsync(cancellationToken);
+
+        var listed = await ListedStays.OfAsync(db, stays.Select(b => b.Id).ToList(), today, cancellationToken);
+        stays = stays.Where(b => listed.TryGetValue(b.Id, out var decision) && decision.Listed).ToList();
 
         var stayIds = stays.Select(b => b.Id).ToList();
         var reports = (await db.AlloggiatiWebReports
@@ -232,21 +460,23 @@ public class ComplianceWizardService(
             var status = AlloggiatiStatusRules.Effective(report?.Status, stay.CheckInDate, today);
             if (AlloggiatiStatusRules.IsFailure(status))
             {
-                failures.Add((stay.CheckInDate, ComplianceSummaryItem.ForBooking(
-                    ComplianceCockpitAction.ResolveAlloggiatiFailure, stay.Id, stay.GuestName) with
-                {
-                    DueAt = ComplianceDeadlines.Of(
-                        ComplianceCockpitAction.ResolveAlloggiatiFailure, stay.CheckInDate, stay.CheckOutDate, stay.ArrivedAt),
-                }));
+                failures.Add((stay.CheckInDate, WithStayVerdict(
+                    ComplianceSummaryItem.ForBooking(ComplianceCockpitAction.ResolveAlloggiatiFailure, stay.Id, stay.GuestName) with
+                    {
+                        DueAt = ComplianceDeadlines.Of(
+                            ComplianceCockpitAction.ResolveAlloggiatiFailure, stay.CheckInDate, stay.CheckOutDate, stay.ArrivedAt),
+                    },
+                    statusOfStay)));
             }
-            else if (status == AlloggiatiWebStatus.DaInviareManualmente)
+            else if (status == AlloggiatiWebStatus.DaInviareManualmente && !supersededByStatus.Contains(stay.Id))
             {
-                manual.Add((stay.CheckInDate, ComplianceSummaryItem.ForBooking(
-                    ComplianceCockpitAction.SendAlloggiati, stay.Id, stay.GuestName) with
-                {
-                    DueAt = ComplianceDeadlines.Of(
-                        ComplianceCockpitAction.SendAlloggiati, stay.CheckInDate, stay.CheckOutDate, stay.ArrivedAt),
-                }));
+                manual.Add((stay.CheckInDate, WithStayVerdict(
+                    ComplianceSummaryItem.ForBooking(ComplianceCockpitAction.SendAlloggiati, stay.Id, stay.GuestName) with
+                    {
+                        DueAt = ComplianceDeadlines.Of(
+                            ComplianceCockpitAction.SendAlloggiati, stay.CheckInDate, stay.CheckOutDate, stay.ArrivedAt),
+                    },
+                    statusOfStay)));
             }
         }
 
@@ -265,7 +495,6 @@ public class ComplianceWizardService(
         bool registerArrival = false,
         CancellationToken cancellationToken = default)
     {
-        // Same rules and transition as the completion and POST /check-out (CO-08).
         await stayLifecycle.StartCheckOutAsync(bookingId, registerArrival, cancellationToken);
         return await BuildCheckoutStateAsync(bookingId, cancellationToken);
     }
@@ -292,7 +521,6 @@ public class ComplianceWizardService(
         if (!input.ConfirmDeparture)
             throw new DomainRuleException(BookingErrorCodes.DepartureNotConfirmed, "CheckoutDepartureNotConfirmed");
 
-        // Before CO-17 a supplier alone meant "request": the app still sends it that way.
         var cleaning = input.CleaningChoice ?? (input.SupplierOrgId is null ? null : CheckoutCleaningChoice.Request);
         if ((cleaning == CheckoutCleaningChoice.Request && input.SupplierOrgId is null)
             || (cleaning == CheckoutCleaningChoice.Skip && input.SupplierOrgId is not null))
@@ -331,7 +559,6 @@ public class ComplianceWizardService(
         return await BuildCheckoutStateAsync(bookingId, cancellationToken);
     }
 
-    /// <summary>The wizard as committed now: the booking, its check-out record and what each step shows.</summary>
     private async Task<CheckoutWizardState> BuildCheckoutStateAsync(Guid bookingId, CancellationToken cancellationToken)
     {
         var booking = await db.Bookings
@@ -355,28 +582,80 @@ public class ComplianceWizardService(
             RecordedTouristTax(booking),
             await IsTouristTaxCollectedOnlineAsync(booking, cancellationToken),
             checkout?.TouristTaxCollection);
+        var guestNotification = await CheckoutGuestNotificationAsync(booking, alloggiatiStatus.GuestNotification, cancellationToken);
 
         return new CheckoutWizardState(
             booking,
             checkout,
-            BuildCheckoutSteps(booking, checkout, alloggiati),
+            BuildCheckoutSteps(booking, checkout, alloggiati, guestNotification),
             alloggiati,
-            touristTax);
+            touristTax,
+            guestNotification);
     }
 
-    /// <summary>
-    /// The tax CasaZen recorded on the booking (BK-03): only bookings it priced (booking site, host booking) and only an
-    /// amount above 0. A channel booking or a comune without a rate records 0, which is not the tax of the stay.
-    /// </summary>
+    private async Task<CheckoutGuestNotification> CheckoutGuestNotificationAsync(
+        Booking booking,
+        GuestNotificationKind kind,
+        CancellationToken cancellationToken)
+    {
+        var day = DateOnly.FromDateTime(booking.CheckInDate);
+        if (kind == GuestNotificationKind.Alloggiati)
+            return new CheckoutGuestNotification(kind, null, day, null);
+
+        if (!AlloggiatiStatusRules.ActiveBookingStatuses.Contains(booking.Status) || booking.NoShowAt is not null)
+            return new CheckoutGuestNotification(kind, SwissStayNotificationState.NotOwed, day, null);
+
+        try
+        {
+            var (state, dueAt) = kind == GuestNotificationKind.Ticino
+                ? await TicinoDayStateAsync(booking.PropertyId, day, cancellationToken)
+                : await CantonDayStateAsync(booking.PropertyId, day, cancellationToken);
+            return new CheckoutGuestNotification(kind, state, day, dueAt);
+        }
+        catch (Exception ex) when (ex is DomainException or NotFoundException)
+        {
+            logger.LogInformation(
+                "Swiss notification of the arrival day of booking {BookingId} not readable in the checkout wizard: {Error}", booking.Id, ex.GetType().Name);
+            return new CheckoutGuestNotification(kind, SwissStayNotificationState.Unknown, day, null);
+        }
+    }
+
+    private async Task<(SwissStayNotificationState State, DateTime? DueAt)> TicinoDayStateAsync(
+        Guid propertyId,
+        DateOnly day,
+        CancellationToken cancellationToken)
+    {
+        if (ticinoNotifications is null)
+            return (SwissStayNotificationState.Unknown, null);
+
+        var ticinoDay = await ticinoNotifications.GetDayAsync(propertyId, day, cancellationToken);
+        return (ticinoDay.AlreadyDeclared ? SwissStayNotificationState.Notified : SwissStayNotificationState.ToNotify, ticinoDay.DueAtUtc);
+    }
+
+    private async Task<(SwissStayNotificationState State, DateTime? DueAt)> CantonDayStateAsync(
+        Guid propertyId,
+        DateOnly day,
+        CancellationToken cancellationToken)
+    {
+        // The duty of the other cantons is read only behind the module of the regimes: while it is off nobody may read the host's answer.
+        if (swissNotifications is null || featureFlags?.IsEnabled(FeatureFlags.GuestRegistrationRegimes) != true)
+            return (SwissStayNotificationState.Unknown, null);
+
+        var cantonDay = await swissNotifications.GetDayAsync(propertyId, day, cancellationToken);
+        return cantonDay.EffectiveDuty switch
+        {
+            GuestRegistrationEffectiveDuty.NotRequired => (SwissStayNotificationState.NotRequired, null),
+            GuestRegistrationEffectiveDuty.Required => (
+                cantonDay.AlreadyDeclared ? SwissStayNotificationState.Notified : SwissStayNotificationState.ToNotify, cantonDay.DueAtUtc),
+            _ => (SwissStayNotificationState.Unknown, cantonDay.DueAtUtc),
+        };
+    }
+
     private static decimal? RecordedTouristTax(Booking booking) =>
         booking.Source is BookingSource.Direct or BookingSource.Manual && booking.TouristTax > 0
             ? booking.TouristTax
             : null;
 
-    /// <summary>
-    /// The tax was in the total paid online on the booking site (BK-03: the direct booking charges it with the stay):
-    /// a booking-site booking not paid at the property, with a Stripe payment collected.
-    /// </summary>
     private async Task<bool> IsTouristTaxCollectedOnlineAsync(Booking booking, CancellationToken cancellationToken)
     {
         if (booking.Source != BookingSource.Direct || booking.PaymentOption == PaymentOption.OnSite || booking.TouristTax <= 0)
@@ -390,7 +669,6 @@ public class ComplianceWizardService(
                 cancellationToken);
     }
 
-    // The documents and the checklist are read by the evaluation itself (IPropertyComplianceStatusService).
     private async Task<Property?> LoadPropertyAsync(Guid propertyId, CancellationToken cancellationToken) =>
         await db.Properties.FirstOrDefaultAsync(p => p.Id == propertyId, cancellationToken);
 
@@ -402,10 +680,8 @@ public class ComplianceWizardService(
         // re-evaluation after every change and the nightly check (CO-06).
         var blockingSteps = await complianceStatus.GetBlockingStepsAsync(property, cancellationToken);
 
-        // The regional documents are decided by the region of the comune the host chose (PropertyComplianceStatusService, SU-04).
         var touristTax = await ResolveTouristTaxAsync(property, cancellationToken);
 
-        // Any import feed of the property (PC-11: Airbnb, Booking.com, ... each its own feed).
         var icalComplete = await db.PropertyICalFeeds
             .AnyAsync(f => f.PropertyId == property.Id && f.ImportUrl != null && f.ImportUrl != "", cancellationToken);
 
@@ -441,6 +717,16 @@ public class ComplianceWizardService(
             TouristTax = touristTax,
         };
 
+        if (touristTax.Switzerland is { } swiss)
+        {
+            return swiss.Gap switch
+            {
+                SwissTouristTaxGap.None => step with { Status = "complete" },
+                SwissTouristTaxGap.MunicipalityUnknown => step with { MessageKey = "ActivationTouristTaxSwissMunicipalityUnknown" },
+                _ => step with { MessageKey = "ActivationTouristTaxSwissNoRule", MessageArgs = [swiss.Canton ?? string.Empty] },
+            };
+        }
+
         if (touristTax.Rate is not null)
             return step;
 
@@ -457,6 +743,9 @@ public class ComplianceWizardService(
         CancellationToken cancellationToken)
     {
         var city = property.City?.Trim() ?? string.Empty;
+        if (FiscalDocumentRules.IsSwiss(property.Country))
+            return new TouristTaxActivationInfo(city, null, null) { Switzerland = await SwissTouristTaxAsync(property, cancellationToken) };
+
         if (city.Length == 0)
             return new TouristTaxActivationInfo(city, null, null);
 
@@ -496,6 +785,26 @@ public class ComplianceWizardService(
         return new TouristTaxActivationInfo(city, rate, publicPageSlug) { CategoryRequired = categoryRequired };
     }
 
+    private async Task<SwissActivationTouristTax> SwissTouristTaxAsync(Property property, CancellationToken cancellationToken)
+    {
+        var place = await new PropertySwissPlaceResolver(db).ResolveAsync(property, cancellationToken);
+        if (place is not { IsKnown: true, CantonCode: { } found })
+            return new SwissActivationTouristTax(null, SwissTouristTaxGap.MunicipalityUnknown, null, StayCurrency.SwissFranc, null, null, null);
+
+        var canton = found.Trim().ToUpperInvariant();
+        var rule = swissTouristTax?.Value.RuleOn(canton, _clock.TodayInRomeAsDateOnly());
+        return rule is null
+            ? new SwissActivationTouristTax(canton, SwissTouristTaxGap.CantonRateUnknown, null, StayCurrency.SwissFranc, null, null, null)
+            : new SwissActivationTouristTax(
+                canton,
+                SwissTouristTaxGap.None,
+                rule.RatePerPersonPerNight,
+                StayCurrency.SwissFranc,
+                SwissStayTouristTax.AgeRulesApply(canton) ? SwissStayTouristTax.TicinoMinimumAge : null,
+                rule.ValidFrom,
+                rule.SourceUrl);
+    }
+
     /// <summary>ISTAT code of the only active comune with this name; <c>null</c> when none or more than one has it.</summary>
     private async Task<string?> FindComuneCodeByUniqueNameAsync(string city, CancellationToken cancellationToken)
     {
@@ -520,7 +829,8 @@ public class ComplianceWizardService(
     private static IReadOnlyList<ComplianceActivationStep> BuildCheckoutSteps(
         Booking booking,
         StayCheckout? checkout,
-        CheckoutAlloggiatiSummary alloggiati)
+        CheckoutAlloggiatiSummary alloggiati,
+        CheckoutGuestNotification guestNotification)
     {
         var checkedOut = booking.Status == BookingStatus.CheckedOut;
 
@@ -531,19 +841,9 @@ public class ComplianceWizardService(
             true)
         { LabelKey = "CheckoutStepStaySummary" };
 
-        var alloggiatiStep = new ComplianceActivationStep(
-            CheckoutWizardSteps.Alloggiati,
-            "Alloggiati Web",
-            alloggiati.Sent ? "complete" : "warning",
-            false)
-        {
-            LabelKey = "CheckoutStepAlloggiati",
-            MessageKey = alloggiati.Sent
-                ? null
-                : AlloggiatiStatusRules.IsFailure(alloggiati.Status)
-                    ? "CheckoutAlloggiatiFailed"
-                    : "CheckoutAlloggiatiNotSent",
-        };
+        var policeStep = guestNotification.SwissState is { } swissState
+            ? SwissNotificationStep(swissState)
+            : AlloggiatiStep(alloggiati);
 
         var cleaningChosen = checkout?.CleaningChoice is not null || checkout?.CleaningRequestId is not null;
         var cleaning = new ComplianceActivationStep(
@@ -575,7 +875,43 @@ public class ComplianceWizardService(
             MessageKey = !ready && checkedOut ? "CheckoutPropertyNotReady" : null,
         };
 
-        return [departure, alloggiatiStep, cleaning, touristTax, propertyReady];
+        return [departure, policeStep, cleaning, touristTax, propertyReady];
+    }
+
+    private static ComplianceActivationStep AlloggiatiStep(CheckoutAlloggiatiSummary alloggiati)
+    {
+        var policeComplete = alloggiati.Sent || AlloggiatiStatusRules.IsNotDue(alloggiati.Status);
+        return new ComplianceActivationStep(
+            CheckoutWizardSteps.Alloggiati,
+            "Alloggiati Web",
+            policeComplete ? "complete" : "warning",
+            false)
+        {
+            LabelKey = "CheckoutStepAlloggiati",
+            MessageKey = policeComplete
+                ? null
+                : AlloggiatiStatusRules.IsFailure(alloggiati.Status)
+                    ? "CheckoutAlloggiatiFailed"
+                    : "CheckoutAlloggiatiNotSent",
+        };
+    }
+
+    private static ComplianceActivationStep SwissNotificationStep(SwissStayNotificationState state)
+    {
+        var done = StayGuestNotification.IsDone(state);
+        return new ComplianceActivationStep(
+            CheckoutWizardSteps.Alloggiati,
+            "Notifica degli ospiti",
+            done ? "complete" : "warning",
+            false)
+        {
+            LabelKey = "CheckoutStepGuestNotification",
+            MessageKey = done
+                ? null
+                : state == SwissStayNotificationState.ToNotify
+                    ? "CheckoutSwissNotificationNotDone"
+                    : "CheckoutSwissNotificationToCheck",
+        };
     }
 
 }

@@ -23,10 +23,8 @@ public sealed partial class HostDashboardService(
     IConfiguration configuration,
     TimeProvider? timeProvider = null) : IHostDashboardService
 {
-    /// <summary>Items listed for upcoming check-ins and recent bookings (the count covers all of them).</summary>
     public const int ListSize = 5;
 
-    /// <summary>Items listed for today's arrivals and departures (the count covers all of them).</summary>
     public const int TodayListSize = 10;
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
@@ -50,17 +48,17 @@ public sealed partial class HostDashboardService(
         var today = RomeCalendar.TodayAt(now);
         var period = PeriodOf(query, today);
 
-        // One 404 for a property that is missing, another org's or not reached by the caller: nothing tells them apart.
         if (query.PropertyId is { } filtered && !await IsPropertyInScopeAsync(scope, filtered, cancellationToken))
             throw new NotFoundException($"Property {filtered} not found") { MessageKey = "PropertyNotFound" };
 
         var propertyIds = await ActivePropertiesInScope(scope, query.PropertyId)
             .Select(p => p.Id)
             .ToListAsync(cancellationToken);
+        var money = await MoneyScope.ReadAsync(db, scope, query.PropertyId, null, query.Currency, cancellationToken);
 
-        var current = await GetFiguresAsync(scope, query, propertyIds, period, now.UtcDateTime, cancellationToken);
+        var current = await GetFiguresAsync(scope, query, propertyIds, money, period, now.UtcDateTime, cancellationToken);
         var previous = query.Compare
-            ? await GetFiguresAsync(scope, query, propertyIds, period.Previous(), now.UtcDateTime, cancellationToken)
+            ? await GetFiguresAsync(scope, query, propertyIds, money, period.Previous(), now.UtcDateTime, cancellationToken)
             : null;
 
         var stays = BookingsInScope(scope, query.PropertyId);
@@ -95,6 +93,8 @@ public sealed partial class HostDashboardService(
             Collected = current.Collected,
             DirectShare = current.DirectShare,
             Previous = previous,
+            Currency = money.Currency,
+            Currencies = money.Currencies,
         };
     }
 
@@ -110,7 +110,6 @@ public sealed partial class HostDashboardService(
         var departures = await ListAsync(
             stays.Where(StayKpiRules.DepartsOn(today)).OrderBy(b => b.Property.Name).ThenBy(b => b.Id),
             TodayListSize, cancellationToken);
-        // After today: the arrivals of today are already in the first list.
         var upcoming = await ListAsync(
             stays.Where(StayKpiRules.UpcomingCheckIn(today.AddDays(1))).OrderBy(b => b.CheckInDate).ThenBy(b => b.Id),
             ListSize, cancellationToken);
@@ -124,8 +123,6 @@ public sealed partial class HostDashboardService(
     {
         ArgumentNullException.ThrowIfNull(propertyIds);
 
-        // The period and the nights of the Home's «ultimi 30 giorni» (HostDashboardPeriod.ForLast30Days, GetNightsByPropertyAsync):
-        // the list of the properties shows the very number the Home would give for each of them.
         var now = _clock.GetUtcNow();
         var period = HostDashboardPeriod.ForLast30Days(RomeCalendar.TodayAt(now));
         return await GetNightsByPropertyAsync(propertyIds, period, now.UtcDateTime, cancellationToken);
@@ -139,7 +136,6 @@ public sealed partial class HostDashboardService(
 
         var feeds = db.PropertyICalFeeds.AsNoTracking().Where(f => f.OrgId == scope.OrgId).InScope(scope);
 
-        // Never the import URL (encrypted, A2-20): the projection does not read it. Feeds with a sync error first.
         return await feeds
             .OrderBy(f => f.LastImportStatus == PropertyICalImportStatus.Failure
                           || f.LastImportStatus == PropertyICalImportStatus.PartialFailure ? 0 : 1)
@@ -154,7 +150,8 @@ public sealed partial class HostDashboardService(
                 f.Label,
                 f.LastImportAt,
                 f.LastImportStatus,
-                f.LastError))
+                f.LastError,
+                f.Deprecated))
             .ToListAsync(cancellationToken);
     }
 
@@ -165,7 +162,6 @@ public sealed partial class HostDashboardService(
         CancellationToken cancellationToken) =>
         TotalOccupancy((await GetNightsByPropertyAsync(propertyIds, period, nowUtc, cancellationToken)).Values);
 
-    // The Home's occupancy is the sum of its properties' (SR-10): the reports read the nights of each property through this same code.
     private static HostDashboardOccupancy TotalOccupancy(IEnumerable<HostDashboardOccupancy> properties)
     {
         var occupied = 0;
@@ -181,18 +177,36 @@ public sealed partial class HostDashboardService(
         return new HostDashboardOccupancy(occupied, available, closed);
     }
 
-    // The occupancy of each property of <propertyIds>, one entry for every one of them.
     private async Task<IReadOnlyDictionary<Guid, HostDashboardOccupancy>> GetNightsByPropertyAsync(
         IReadOnlyCollection<Guid> propertyIds,
         HostDashboardPeriod period,
         DateTime nowUtc,
         CancellationToken cancellationToken)
     {
-        var byProperty = new Dictionary<Guid, HostDashboardOccupancy>();
+        var sets = await GetNightSetsByPropertyAsync(propertyIds, period, nowUtc, cancellationToken);
+        return sets.ToDictionary(property => property.Key, property => property.Value.Occupancy(period));
+    }
+
+    private sealed class PropertyNights(HashSet<DateTime> taken, HashSet<DateTime> closedOnly)
+    {
+        public HashSet<DateTime> Taken { get; } = taken;
+
+        public HashSet<DateTime> ClosedOnly { get; } = closedOnly;
+
+        public HostDashboardOccupancy Occupancy(HostDashboardPeriod period) =>
+            new(Taken.Count, period.Nights - ClosedOnly.Count, ClosedOnly.Count);
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, PropertyNights>> GetNightSetsByPropertyAsync(
+        IReadOnlyCollection<Guid> propertyIds,
+        HostDashboardPeriod period,
+        DateTime nowUtc,
+        CancellationToken cancellationToken)
+    {
+        var byProperty = new Dictionary<Guid, PropertyNights>();
         if (propertyIds.Count == 0)
             return byProperty;
 
-        // The nights the booking site shows as taken (BK-05): same expressions and hold TTL as the public availability.
         var expiredHoldCutoff = CheckoutHolds.CutoffAt(nowUtc, CheckoutHolds.GetTtlMinutes(configuration));
         var stays = await db.Bookings
             .AsNoTracking()
@@ -209,7 +223,6 @@ public sealed partial class HostDashboardService(
             .Select(b => new { b.PropertyId, b.Source, Start = b.StartUtc, End = b.EndUtc })
             .ToListAsync(cancellationToken);
 
-        // A period of up to 24 months (the reports) over many properties: grouped once, not searched for every property.
         var staysOf = stays.ToLookup(s => s.PropertyId);
         var blocksOf = blocks.ToLookup(b => b.PropertyId);
         foreach (var propertyId in propertyIds)
@@ -226,69 +239,79 @@ public sealed partial class HostDashboardService(
                 closedOnly.UnionWith(PropertyOccupancy.NightsIn(block.Start, block.End, period.From, period.To));
             closedOnly.ExceptWith(taken);
 
-            byProperty[propertyId] = new HostDashboardOccupancy(taken.Count, period.Nights - closedOnly.Count, closedOnly.Count);
+            byProperty[propertyId] = new PropertyNights(taken, closedOnly);
         }
 
         return byProperty;
     }
 
-    // The figures of one period (SR-03): the current one, and the one before it when the caller compares.
     private async Task<HostDashboardFigures> GetFiguresAsync(
         HostScope scope,
         HostDashboardQuery query,
         IReadOnlyCollection<Guid> propertyIds,
+        MoneyScope money,
         HostDashboardPeriod period,
         DateTime nowUtc,
         CancellationToken cancellationToken) =>
-        (await GetFiguresWithStaysAsync(scope, query, propertyIds, period, nowUtc, cancellationToken)).Figures;
+        (await GetFiguresWithStaysAsync(scope, query, propertyIds, money, period, nowUtc, cancellationToken)).Figures;
 
-    // The same, with the confirmed stays the revenue is made of: the overview (SR-03b) cuts them into the bars of its chart.
+    // The money (revenue, its stays, the cash) is of the properties of one currency; the occupancy and the direct share are not money
+    // and stay of the whole scope.
     private async Task<(HostDashboardFigures Figures, IReadOnlyList<HostRevenueStay> Stays)> GetFiguresWithStaysAsync(
         HostScope scope,
         HostDashboardQuery query,
         IReadOnlyCollection<Guid> propertyIds,
+        MoneyScope money,
         HostDashboardPeriod period,
         DateTime nowUtc,
         CancellationToken cancellationToken)
     {
         var occupancy = await GetOccupancyAsync(propertyIds, period, nowUtc, cancellationToken);
-        var stays = await GetRevenueStaysAsync(scope, query.PropertyId, period, cancellationToken);
-        var counted = StayKpiRules.WithNightsIn(stays, period.From, period.To).ToList();
+        var stays = await RevenueStays(scope, query.PropertyId, period)
+            .Select(b => new { b.PropertyId, b.BasePrice, b.CheckInDate, b.CheckOutDate, b.Source })
+            .ToListAsync(cancellationToken);
+        var all = StayKpiRules
+            .WithNightsIn(stays.Select(s => new HostRevenueStay(s.BasePrice, s.CheckInDate, s.CheckOutDate, s.Source)), period.From, period.To)
+            .ToList();
+        var inCurrency = stays
+            .Where(s => money.Covers(s.PropertyId))
+            .Select(s => new HostRevenueStay(s.BasePrice, s.CheckInDate, s.CheckOutDate, s.Source))
+            .ToList();
+        var counted = StayKpiRules.WithNightsIn(inCurrency, period.From, period.To).ToList();
         var revenue = StayKpiRules.RevenueOf(counted, period.From, period.To);
-        var directStays = counted.Count(s => s.Source == BookingSource.Direct);
+        var directStays = all.Count(s => s.Source == BookingSource.Direct);
         var collected = query.IncludeCollected
-            ? await GetCollectedAsync(scope, query.PropertyId, period, cancellationToken)
+            ? await GetCollectedAsync(scope, query.PropertyId, money, period, cancellationToken)
             : null;
 
         var figures = new HostDashboardFigures(
-            period, occupancy, revenue, counted.Count, collected, new HostDashboardDirectShare(directStays, counted.Count));
-        return (figures, stays);
+            period, occupancy, revenue, counted.Count, collected, new HostDashboardDirectShare(directStays, all.Count));
+        return (figures, inCurrency);
     }
 
-    // The confirmed stays that have a night in the period, with what the revenue needs of each.
     private async Task<IReadOnlyList<HostRevenueStay>> GetRevenueStaysAsync(
         HostScope scope,
         Guid? propertyId,
+        MoneyScope money,
         HostDashboardPeriod period,
         CancellationToken cancellationToken) =>
-        await RevenueStays(scope, propertyId, period)
+        await RevenueStays(scope, propertyId, period).InCurrency(money)
             .Select(b => new HostRevenueStay(b.BasePrice, b.CheckInDate, b.CheckOutDate, b.Source))
             .ToListAsync(cancellationToken);
 
-    // The rows the revenue is made of, defined once: the reports (SR-10) cut the very same stays by property and by channel.
     private IQueryable<Booking> RevenueStays(HostScope scope, Guid? propertyId, HostDashboardPeriod period) =>
         BookingsInScope(scope, propertyId)
             .Where(StayKpiRules.IsConfirmedStay())
             .Where(PropertyOccupancy.BookingTakesNightIn(period.From, period.To));
 
-    // Money collected in the period, by cash (SR-03, PaymentCashRules): the payments of the scope that came in on those days.
     private async Task<HostDashboardCollected> GetCollectedAsync(
         HostScope scope,
         Guid? propertyId,
+        MoneyScope money,
         HostDashboardPeriod period,
         CancellationToken cancellationToken)
     {
-        var payments = db.Payments.AsNoTracking().Where(p => p.OrgId == scope.OrgId).InScope(scope);
+        var payments = db.Payments.AsNoTracking().Where(p => p.OrgId == scope.OrgId).InScope(scope).InCurrency(money);
         if (propertyId is { } id)
             payments = payments.Where(p => p.Booking.PropertyId == id);
 
@@ -316,8 +339,6 @@ public sealed partial class HostDashboardService(
         _ => HostDashboardPeriod.ForMonth(query.Month ?? DateOnly.FromDateTime(todayInRome)),
     };
 
-    // Active short-rent properties of the scope, as GET /api/properties lists them, minus the ones in long-term mode (SR-03:
-    // they were still counted in the number of properties and in the denominator of the occupancy, PM-01 follow-up).
     private IQueryable<Property> ActivePropertiesInScope(HostScope scope, Guid? propertyId)
     {
         var properties = db.Properties
@@ -363,12 +384,13 @@ public sealed partial class HostDashboardService(
         Source = b.Source,
         NumberOfGuests = b.NumberOfGuests,
         ArrivedAt = b.ArrivedAt,
+        Currency = b.Property.Currency,
     };
 
-    // Stay dates as their Europe/Rome calendar date (midnight UTC), whatever time a legacy value carries.
     private static HostDashboardStay ToRomeDates(HostDashboardStay stay) => stay with
     {
         CheckInDate = StayKpiRules.RomeDateOf(stay.CheckInDate),
         CheckOutDate = StayKpiRules.RomeDateOf(stay.CheckOutDate),
+        Currency = StayCurrency.Normalize(stay.Currency),
     };
 }

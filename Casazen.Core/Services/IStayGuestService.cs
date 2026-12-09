@@ -9,19 +9,35 @@ namespace Casazen.Core.Services;
 /// </summary>
 public interface IStayGuestService
 {
-    /// <summary>
-    /// The guests of the booking by <see cref="StayGuest.Position"/>. When none has been registered yet, the booker as
-    /// single guest or head of family (<see cref="StayGuest.FromBooker"/>), not saved.
-    /// </summary>
     Task<IReadOnlyList<StayGuest>> GetForBookingAsync(Booking booking, CancellationToken cancellationToken = default);
 
-    /// <summary>The guests of several bookings of the same org, with the same fallback, keyed by booking id.</summary>
+    /// <summary>
+    /// The positions of the guests of <paramref name="booking"/> whose <b>full document number</b> the host may read (<c>GET api/alloggiati/{bookingId}/stay-guests/document-numbers</c>): the
+    /// single guests and the heads (<see cref="Regulatory.AlloggiatiRecordRules.RequiresDocument"/>, as ever) and, in a stay of a property in canton Ticino (NF-132), every <b>adult</b> family or
+    /// group member the police file notifies on their own row (<see cref="Regulatory.TicinoPoliceFile.NotifiedAdultPositions"/>, the very predicate <see cref="ReplaceAsync"/> and the check-in use to
+    /// ask and keep the document of every adult the file notifies), because the Ticino check-in stores their numbers. Never a minor family or group member, whatever is stored; any other stay,
+    /// Italian or of another canton, answers exactly what it always did. <paramref name="guests"/> are the guests of the stay as <see cref="GetForBookingAsync"/> reads them.
+    /// </summary>
+    Task<IReadOnlySet<int>> GetDocumentNumberPositionsAsync(
+        Booking booking,
+        IReadOnlyList<StayGuest> guests,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyDictionary<Guid, IReadOnlyList<StayGuest>>> GetForBookingsAsync(
         IReadOnlyCollection<Booking> bookings,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Checks the guests without saving; empty when they can be saved.</summary>
+    /// <summary>
+    /// Checks the guests without saving, as the guest portal sends them; empty when they can be saved. The tourist tax exemption is not
+    /// read: it is the host's decision, checked only when a host replaces the guests (<see cref="ReplaceAsync"/>). Only the Alloggiati record
+    /// is applied: <see cref="ValidateAsync(Booking, IReadOnlyList{StayGuestInput}, CancellationToken)"/> adds the rules of the property.
+    /// </summary>
     Task<IReadOnlyList<StayGuestFieldError>> ValidateAsync(
+        IReadOnlyList<StayGuestInput> guests,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<StayGuestFieldError>> ValidateAsync(
+        Booking booking,
         IReadOnlyList<StayGuestInput> guests,
         CancellationToken cancellationToken = default);
 
@@ -31,11 +47,22 @@ public interface IStayGuestService
     /// Does not call <c>SaveChanges</c> on success when <paramref name="save"/> is false, so a caller can commit it with
     /// its own changes.
     /// </summary>
+    /// <remarks>
+    /// <para>The input is the whole truth (a null clears the field), with one exception: when <paramref name="author"/> is the guest portal,
+    /// <see cref="StayGuest.TaxExemptionCode"/> of each row is kept and never read from the input, because the exemption is the host's
+    /// decision (NF-46). A host author sets or clears it, and only to an active, non-automatic exemption reason.</para>
+    /// <para>The rules of the property apply: in canton Ticino (NF-132) every guest the police file notifies on their own row needs a document type
+    /// and number, and keeps them even as a family or group member (elsewhere a member's document is dropped, as the Alloggiati record has none).</para>
+    /// <para><paramref name="vehiclePlate"/> is the plate of the stay (<see cref="Booking.VehiclePlate"/>, NF-132): <c>null</c> leaves the stored one
+    /// as it is (a client that does not know the field), an empty text clears it, any other text is normalized (upper case, no spaces) and must be
+    /// a plate (<see cref="Regulatory.VehiclePlates"/>), otherwise a field error on <c>VehiclePlate</c>.</para>
+    /// </remarks>
     Task<StayGuestSaveResult> ReplaceAsync(
         Booking booking,
         IReadOnlyList<StayGuestInput> guests,
         StayGuestAuthor author,
         bool save = true,
+        string? vehiclePlate = null,
         CancellationToken cancellationToken = default);
 }
 
@@ -64,20 +91,34 @@ public sealed class StayGuestInput
     public string? DocumentNumber { get; init; }
     public string? DocumentIssuePlaceCode { get; init; }
     public string? DocumentIssuePlaceName { get; init; }
+
+    public DateOnly? DocumentIssuedOn { get; init; }
+
+    public DateOnly? DocumentExpiresOn { get; init; }
+
+    public bool? ResidenceInItaly { get; init; }
+    public string? ResidenceComuneCode { get; init; }
+    public string? ResidenceComuneName { get; init; }
+    public string? ResidenceProvince { get; init; }
+    public string? ResidenceCountryCode { get; init; }
+    public string? ResidenceCountryName { get; init; }
+
+    public string? ResidenceStreet { get; init; }
+    public string? ResidencePostalCode { get; init; }
+    public string? ResidenceCityName { get; init; }
+
+    public string? TourismType { get; init; }
+    public string? TravelWay { get; init; }
+    public string? EducationLevel { get; init; }
+
+    public string? TaxExemptionCode { get; init; }
 }
 
-/// <summary>
-/// A field error of the guests: <paramref name="Index"/> is the position of the guest (null for an error of the list or
-/// of the request, e.g. <c>Guests</c>), <paramref name="Field"/> the <see cref="StayGuestInput"/> property name and <paramref name="MessageKey"/> a
-/// SharedResources key formatted with <paramref name="MessageArgs"/>.
-/// </summary>
 public sealed record StayGuestFieldError(int? Index, string Field, string MessageKey, params object[] MessageArgs)
 {
-    /// <summary>Model state key of the error in a request whose guest list is named <paramref name="listName"/> (e.g. <c>Guests[1].DocumentNumber</c>).</summary>
     public string ModelStateKey(string listName) => Index is { } index ? $"{listName}[{index}].{Field}" : Field;
 }
 
-/// <summary>Who enters the guests of a stay (CO-09): the guest on the portal or a host (user id kept for the audit).</summary>
 public sealed record StayGuestAuthor(StayGuestDataSource Source, string? UserId)
 {
     public static readonly StayGuestAuthor GuestPortal = new(StayGuestDataSource.GuestPortal, null);

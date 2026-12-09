@@ -2,21 +2,21 @@ using Casazen.Core.Entities.Enums;
 
 namespace Casazen.Core.Services;
 
-/// <summary>
-/// Face comparison service for biometric check-in verification (ADR-013, NF-11).
-/// Uses AuraFace-v1 or SFace for face recognition with YuNet for face detection.
-/// All processing is in-memory only with immediate deletion (ADR-013-R2).
-/// </summary>
 public interface IBiometricVerificationService
 {
     /// <summary>
     /// Verifies a selfie against the document photo from the guest's identity document.
     /// Processes in-memory only and deletes all image data before returning (ADR-013-R2).
+    /// <para>
+    /// The safe default is the operator: when the models are not available (file missing, hash not pinned or different), on a timeout or on an
+    /// error the outcome is <see cref="BiometricOutcome.Escalate"/>, never <c>Accept</c>, and the reason is a code in
+    /// <see cref="BiometricVerificationResult.ReasonCode"/>.
+    /// </para>
     /// </summary>
     /// <param name="selfieStream">The selfie image stream.</param>
     /// <param name="documentPhotoStream">The document photo image stream (from identity document).</param>
     /// <param name="acceptThreshold">Accept threshold (e.g., 0.85). Similarity >= this is Accept.</param>
-    /// <param name="escalateThreshold">Escalate threshold (e.g., 0.70). Similarity < acceptThreshold and >= this is Escalate.</param>
+    /// <param name="escalateThreshold">Escalate threshold (e.g., 0.70). Similarity above this and below acceptThreshold is Escalate; at or under it is Reject (ADR-013-R4).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Biometric outcome based on face comparison similarity and thresholds.</returns>
     Task<BiometricVerificationResult> VerifyAsync(
@@ -27,23 +27,48 @@ public interface IBiometricVerificationService
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>
-/// Result of biometric verification with model metadata for audit logging.
-/// </summary>
 public class BiometricVerificationResult
 {
-    /// <summary>The outcome: Accept, Escalate, or Reject.</summary>
     public BiometricOutcome Outcome { get; set; }
 
-    /// <summary>Similarity score (0.0 to 1.0) between the selfie and document photo.</summary>
     public double Similarity { get; set; }
 
-    /// <summary>Name of the face recognition model used (e.g., "AuraFace-v1", "SFace").</summary>
     public string ModelName { get; set; } = string.Empty;
 
-    /// <summary>Version of the model used (e.g., "1.0.0").</summary>
     public string ModelVersion { get; set; } = string.Empty;
 
-    /// <summary>True if the anti-spoofing check detected a live selfie, false if likely spoofed.</summary>
     public bool IsLive { get; set; }
+
+    public double LivenessScore { get; set; }
+
+    public bool FaceInSelfie { get; set; }
+
+    public bool FaceInDocument { get; set; }
+
+    public double FaceAreaRatioSelfie { get; set; }
+
+    public int DurationMs { get; set; }
+
+    public string? ReasonCode { get; set; }
+}
+
+public static class BiometricReasonCodes
+{
+    public const string NoFace = "no_face";
+
+    public const string MultipleFaces = "multiple_faces";
+
+    public const string FaceTooSmall = "face_too_small";
+
+    public const string NotLive = "not_live";
+
+    public const string ImageUnreadable = "image_unreadable";
+
+    public const string Unavailable = "biometrics_unavailable";
+
+    public const string Timeout = "timeout";
+
+    public const string Error = "error";
+
+    public const string ThresholdsInvalid = "thresholds_invalid";
 }

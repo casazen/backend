@@ -25,6 +25,7 @@ public class CheckInIdentityVerificationFeatureFlagTests(CasazenWebApplicationFa
     [Theory]
     [InlineData("document", "document")]
     [InlineData("selfie", "selfie")]
+    [InlineData("selfie-challenge", "unused")]
     public async Task ImageEndpoint_FlagOff_Returns404_AndTheSessionIsUntouched(string endpoint, string field)
     {
         var (token, sessionId, bookingId) = await SeedSessionAsync();
@@ -44,22 +45,26 @@ public class CheckInIdentityVerificationFeatureFlagTests(CasazenWebApplicationFa
     [Fact]
     public async Task ImageEndpoints_FlagOn_AreReached()
     {
+        var (token, _, _) = await SeedSessionAsync();
         await using var enabled = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
-            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:CheckInIdentityVerification"] = "true" })));
+            config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Features:CheckInIdentityVerification"] = "true",
+                ["Features:CheckInIdentitySelfHosted"] = "false",
+            })));
         using var client = enabled.CreateClient();
 
-        // A form without the image: the model validation of the action answers, so the request went past the gate.
-        var document = await client.PostAsync($"/api/public/checkin/{Guid.NewGuid():N}/document", FormWithoutImage());
-        var selfie = await client.PostAsync($"/api/public/checkin/{Guid.NewGuid():N}/selfie", FormWithoutImage());
+        var document = await client.PostAsync($"/api/public/checkin/{token}/document", FormWithoutImage());
+        var selfie = await client.PostAsync($"/api/public/checkin/{token}/selfie", FormWithoutImage());
 
         Assert.Equal(HttpStatusCode.BadRequest, document.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, selfie.StatusCode);
     }
 
     [Theory]
-    [InlineData(nameof(PublicGuestCheckInController.UploadDocument))]
-    [InlineData(nameof(PublicGuestCheckInController.UploadSelfie))]
-    public void ImageEndpoint_BuffersTheWholeRequestInMemory_NeverOnDisk(string action)
+    [InlineData(nameof(PublicGuestCheckInController.UploadDocument), PublicGuestCheckInController.MaxImageRequestBytes)]
+    [InlineData(nameof(PublicGuestCheckInController.UploadSelfie), PublicGuestCheckInController.MaxSelfieRequestBytes)]
+    public void ImageEndpoint_BuffersTheWholeRequestInMemory_NeverOnDisk(string action, int cap)
     {
         var method = typeof(PublicGuestCheckInController).GetMethod(action)!;
         var formLimits = method.GetCustomAttribute<RequestFormLimitsAttribute>();
@@ -67,8 +72,8 @@ public class CheckInIdentityVerificationFeatureFlagTests(CasazenWebApplicationFa
 
         Assert.NotNull(formLimits);
         Assert.NotNull(sizeLimit);
-        Assert.Equal((long?)PublicGuestCheckInController.MaxImageRequestBytes, ((IRequestSizeLimitMetadata)sizeLimit).MaxRequestBodySize);
-        Assert.True(formLimits.MemoryBufferThreshold >= PublicGuestCheckInController.MaxImageRequestBytes);
+        Assert.Equal((long?)cap, ((IRequestSizeLimitMetadata)sizeLimit).MaxRequestBodySize);
+        Assert.True(formLimits.MemoryBufferThreshold >= cap);
     }
 
     private async Task<(string Token, Guid SessionId, Guid BookingId)> SeedSessionAsync()
@@ -88,7 +93,6 @@ public class CheckInIdentityVerificationFeatureFlagTests(CasazenWebApplicationFa
         return (token, sessionId, seed.BookingId);
     }
 
-    /// <summary>A form with one small PNG under <paramref name="field"/>.</summary>
     private static MultipartFormDataContent ImageForm(string field)
     {
         var image = new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D]);

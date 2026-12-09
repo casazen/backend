@@ -7,7 +7,6 @@ using Casazen.Core.TouristTax;
 
 namespace Casazen.Core.Services;
 
-/// <summary>A published house of the site with what the search needs of it: a projection, nothing private.</summary>
 public sealed record PublicStayHouse(
     Guid Id,
     string? Slug,
@@ -37,70 +36,73 @@ public sealed record PublicStayHouse(
     string? OrgSlug = null,
     string? HostName = null,
     string Currency = PublicStayHouse.DefaultCurrency,
-    string Country = PublicStayHouse.DefaultCountry)
+    string Country = PublicStayHouse.DefaultCountry,
+    string Timezone = PublicStayHouse.DefaultTimezone)
 {
-    /// <summary>What a house without a currency of its own costs in (the property says <c>EUR</c> until it is in Switzerland).</summary>
     public const string DefaultCurrency = "EUR";
 
     public const string DefaultCountry = "IT";
 
-    /// <summary>The labels of the house (what the host chose and what its data give), in the order of the vocabulary.</summary>
+    public const string DefaultTimezone = Casazen.Core.Utilities.RomeCalendar.TimeZoneId;
+
     public IReadOnlyList<string> Tags => Labels ?? [];
 
-    /// <summary>Pets are welcome, or welcome on request (the host decides then): a stay with a pet is not refused for it. Without the rule, the amenity says.</summary>
     public bool AcceptsPets => Pets is { } rule ? rule != PetsPolicy.No : Amenities.Contains(PropertyAmenity.PetFriendly);
 
     public bool AllowsSmoking => Smoking is { } rule ? rule == SmokingPolicy.Yes : Amenities.Contains(PropertyAmenity.SmokingAllowed);
 
-    /// <summary>The rule has no «yes», only «on request»: a house where parties are possible at all.</summary>
     public bool AllowsParties => Parties == PartiesPolicy.OnRequest;
 
     public bool HasSelfCheckIn => Amenities.Contains(PropertyAmenity.SelfCheckIn);
 }
 
 /// <summary>
-/// What the search reads about the houses of one site, loaded for all of them together: the taken nights, the prices the hosts confirmed,
-/// the tourist tax rates of the period and the ratings.
+/// What the search reads about the houses of one site, loaded for all of them together: the taken nights, the prices the hosts set, the rules
+/// of the nights, the tourist tax rates of the period and the ratings.
 /// </summary>
 /// <param name="Today">Today in Europe/Rome.</param>
 /// <param name="AcceptsBookings">The host can take a booking on the site (<see cref="Org.CanTakeDirectPayments"/>).</param>
 /// <param name="Taken">The taken nights of each house (<see cref="PublicOccupancyReader"/> in the Infrastructure).</param>
-/// <param name="HostPrices">The prices the host confirmed for dates, of each house (<see cref="IPricingAdapterService.GetAppliedNightlyPricesAsync"/> for many).</param>
+/// <param name="HostPrices">
+/// The prices the host set for dates, of each house, for many houses at once: the seasonal prices it confirmed, overridden by the prices written
+/// in its calendar (<see cref="DayRulePricing.HostPrices"/>, the same prices <see cref="IPricingAdapterService.GetAppliedNightlyPricesAsync"/>
+/// gives the quote of one house).
+/// </param>
 /// <param name="TaxRates">The active tourist tax rates of every comune that overlap the stay: the planner picks the ones of each house.</param>
 /// <param name="Ratings">The public rating of each house that has reviews.</param>
+/// <param name="NowUtc">
+/// The instant the search is worked out at (UTC). The advance rules of the nights count the days from «today» on the clock of each house
+/// (<see cref="PublicStayHouse.Timezone"/>, <see cref="DayRuleRules.TodayOf"/>), as the quote and the checkout do; <c>null</c> (a caller that did not say) counts them
+/// from <paramref name="Today"/>, the calendar of Rome, for every house.
+/// </param>
+/// <param name="DayRules">
+/// The rules of the nights of each house that has any (E08/F05/US01/T04, NF-36), by date: the closed arrival and departure, the minimum and the
+/// maximum stay, the advance. The planner judges a stay with <see cref="DayRuleStayChecks"/>, the check of the quote and the checkout, so a
+/// house it offers is a house the checkout accepts. <c>null</c> (or a house with no entry) means no rule: the minimum stay of the house alone.
+/// </param>
 public sealed record PublicStayData(
     DateOnly Today,
     bool AcceptsBookings,
     IReadOnlyDictionary<Guid, IReadOnlySet<DateOnly>> Taken,
     IReadOnlyDictionary<Guid, IReadOnlyDictionary<DateOnly, decimal>> HostPrices,
     IReadOnlyList<TouristTaxRate> TaxRates,
-    IReadOnlyDictionary<Guid, PublicRatingSummary> Ratings);
+    IReadOnlyDictionary<Guid, PublicRatingSummary> Ratings,
+    IReadOnlyDictionary<Guid, IReadOnlyDictionary<DateOnly, DayRuleValues>>? DayRules = null,
+    DateTime? NowUtc = null,
+    Func<PublicStayHouse, TouristTaxStay, TouristTaxQuote>? SwissTouristTax = null);
 
-/// <summary>
-/// The decisions of the search of the site (DB-07a), as pure functions of the houses and of what was read about them: which house is free
-/// and why not, what the stay costs, the first free date, the nearby dates, the days of the whole site, the places and the houses that look
-/// alike. The price of a night and of a stay is the quote's own (<see cref="StayPricing"/>, <see cref="TouristTaxCalculator"/>); the planner
-/// has no price rule of its own, so the list, the calendar and the quote cannot disagree.
-/// </summary>
 public static class PublicStayPlanner
 {
-    /// <summary>
-    /// The currency a list or a calendar says it is in: the one of its houses when they share it, else euros (the houses of two countries
-    /// in one list each carry their own on their price; amounts of two currencies are not converted).
-    /// </summary>
     public static string CurrencyOf(IEnumerable<PublicStayHouse> houses)
     {
         var currencies = houses.Select(house => house.Currency).Distinct(StringComparer.Ordinal).Take(2).ToList();
         return currencies.Count == 1 ? currencies[0] : PublicStayHouse.DefaultCurrency;
     }
 
-    /// <summary>The age every child is counted at while the list does not know theirs: the oldest minor, a payer wherever a minor pays.</summary>
     private const int EstimatedChildAge = TouristTaxCalculator.AdultAge - 1;
 
-    // The date offsets tried when nothing is free (altDates of the design): the nearest first, a day later before a day earlier.
     private static readonly int[] AlternativeOffsets = [1, -1, 2, -2, 3, -3, 4, 5, 6, 7, 10, 14, 21];
 
-    // The amenities a card shows, in this order, at most six.
     private static readonly PropertyAmenity[] MainAmenities =
     [
         PropertyAmenity.Pool, PropertyAmenity.BeachAccess, PropertyAmenity.Terrace, PropertyAmenity.Garden, PropertyAmenity.Balcony,
@@ -114,10 +116,7 @@ public static class PublicStayPlanner
 
     private static readonly CompareInfo Italian = CultureInfo.GetCultureInfo("it-IT").CompareInfo;
 
-    /// <summary>The id of a comune as a place of the site: its normalized name with hyphens (<c>polignano-a-mare</c>).</summary>
     public static string DestinationId(string? city) => TouristTaxComune.NormalizeName(city).Replace(' ', '-');
-
-    // ─── The list ───────────────────────────────────────────────────────────────────────────────────
 
     public static PublicStaysResult Search(
         IReadOnlyList<PublicStayHouse> houses,
@@ -129,7 +128,6 @@ public static class PublicStayPlanner
         ArgumentNullException.ThrowIfNull(data);
         ArgumentNullException.ThrowIfNull(criteria);
 
-        // What no house can match (an amenity, a rule or a label that does not exist) was left out by the query and is declared here.
         var unsupported = new List<string>(criteria.IgnoredValues);
         var rules = criteria.Rules;
 
@@ -155,8 +153,6 @@ public static class PublicStayPlanner
                 cards.Add(card);
         }
 
-        // The search across all the sites lists what can be booked (a long list would be mostly houses taken or too small for the party),
-        // best rated first, a page at a time; the houses that are not free are counted in TotalCount and not listed.
         var platform = criteria.Scope == PublicStaysScope.Platform;
         var ordered = Order(cards, criteria.Sort, hasDates, platform);
         var availableCount = cards.Count(card => card.Availability.Available);
@@ -168,7 +164,6 @@ public static class PublicStayPlanner
         var listed = platform ? ordered.Where(card => card.Availability.Available) : ordered;
         var items = listed.Skip((page - 1) * pageSize).Take(pageSize).ToList();
 
-        // Another date helps only the houses that pass every filter, the price too.
         var kept = cards.Select(card => card.Id).ToHashSet();
         var alternatives = hasDates && availableCount == 0
             ? Alternatives(pool.Where(house => kept.Contains(house.Id)).ToList(), data, criteria, checkIn, nights)
@@ -193,11 +188,6 @@ public static class PublicStayPlanner
             platform ? Facets(InPlace(houses, criteria.Where, lenient: true)) : null);
     }
 
-    /// <summary>
-    /// The houses in the place asked (all of them for an empty place). On a site the place is the id of a destination, or the name of a
-    /// comune; across all the sites it is what the visitor typed, so the comune or the zone the host wrote only has to contain it, and a
-    /// phrase that contains the name of the comune finds it too («lago di como»).
-    /// </summary>
     public static IReadOnlyList<PublicStayHouse> InPlace(IReadOnlyList<PublicStayHouse> houses, string? place, bool lenient)
     {
         ArgumentNullException.ThrowIfNull(houses);
@@ -205,7 +195,6 @@ public static class PublicStayPlanner
         return string.IsNullOrWhiteSpace(place) ? houses : houses.Where(house => MatchesPlace(house, place, lenient)).ToList();
     }
 
-    /// <summary>What the controls of the search need to know about <paramref name="houses"/>: the reach of the sliders, the guests, the pets, the labels.</summary>
     private static PublicStaysFacets Facets(IReadOnlyList<PublicStayHouse> houses)
     {
         var rates = houses.Select(house => StayPricing.ToCents(house.NightlyRate)).ToList();
@@ -251,16 +240,13 @@ public static class PublicStayPlanner
             "selfCheckin" => house.HasSelfCheckIn,
             "smoking" => house.AllowsSmoking,
             "parties" => house.AllowsParties,
-            // Children are welcome only when the host said so (DB-11a): a house that never said is not offered for «adatta ai bambini».
             "children" => house.ChildrenWelcome == true,
             _ => true,
         });
     }
 
-    // A comune this short is a word of other names («Lu», «Ro»): a phrase that contains it does not find it.
     private const int MinCityLengthForPhrase = 4;
 
-    // The countries CasaZen has houses in (IT and CH, ADR-001-R7), by the ids of what a visitor types for them (see DestinationId).
     private static readonly IReadOnlyDictionary<string, string> CountryNames = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["italia"] = "IT",
@@ -281,7 +267,6 @@ public static class PublicStayPlanner
         if (!lenient || wanted.Length == 0)
             return false;
 
-        // The country, by the names people use for it: «svizzera» or «switzerland» find the houses in Switzerland.
         if (CountryNames.TryGetValue(wanted, out var country))
             return string.Equals(house.Country, country, StringComparison.OrdinalIgnoreCase);
 
@@ -290,7 +275,6 @@ public static class PublicStayPlanner
             || ZoneIds(house).Any(zone => zone.Contains(wanted, StringComparison.Ordinal));
     }
 
-    /// <summary>The zone the host wrote, in both languages, as ids comparable with a typed place.</summary>
     private static IEnumerable<string> ZoneIds(PublicStayHouse house)
     {
         if (house.Zone is not { } zone)
@@ -311,8 +295,6 @@ public static class PublicStayPlanner
             && (criteria.MaxPrice is not { } max || perNight <= StayPricing.ToCents(max));
     }
 
-    // ─── A house for the dates asked ────────────────────────────────────────────────────────────────
-
     private static PublicStayCard CardForStay(
         PublicStayHouse house,
         PublicStayData data,
@@ -324,14 +306,22 @@ public static class PublicStayPlanner
     {
         var taken = TakenOf(data, house.Id);
         var hostPrices = HostPricesOf(data, house.Id);
+        var rules = RulesOf(data, house.Id);
         var party = criteria.Adults + criteria.Children;
 
-        var reason = ReasonNotFree(house, data, criteria, party, checkIn, checkOut, nights, taken);
+        var todayOfHouse = TodayOf(data, house);
+        var violation = DayRuleStayChecks.FirstViolation(checkIn, checkOut, todayOfHouse, house.MinNights, rules);
+        var reason = ReasonNotFree(house, data, criteria, party, checkIn, checkOut, taken, violation);
         DateOnly? firstFree = reason switch
         {
             null => checkIn,
-            PublicStayReasons.Busy or PublicStayReasons.MinNights => NextFreeCheckIn(
-                taken, checkIn < data.Today ? data.Today : checkIn, nights, house.MinNights),
+            PublicStayReasons.Busy
+                or PublicStayReasons.MinNights
+                or PublicStayReasons.ArrivalClosed
+                or PublicStayReasons.DepartureClosed
+                or PublicStayReasons.MaxNights
+                or PublicStayReasons.Advance => NextFreeCheckIn(
+                    taken, checkIn < data.Today ? data.Today : checkIn, nights, house, rules, todayOfHouse),
             _ => null,
         };
 
@@ -339,12 +329,10 @@ public static class PublicStayPlanner
         long? total = null;
         string? includes = null;
 
-        // A total only for a stay the quote of the checkout would price: in the future, not longer than the longest priced, for a party
-        // the house sleeps, not shorter than its minimum stay. Busy or not, the price of the stay is still the price of the stay.
         var quotable = checkIn >= data.Today
             && nights <= TouristTaxCalculator.MaxNights
             && party <= house.MaxGuests
-            && (house.MinNights is not { } minimum || nights >= minimum);
+            && violation is null;
         if (quotable)
         {
             var tax = TouristTaxOf(house, data, rateCache, checkIn, checkOut, criteria, lodging);
@@ -354,7 +342,6 @@ public static class PublicStayPlanner
                 : criteria.Children > 0 && tax.AgeRulesApply ? PublicStayTaxStates.Estimated : PublicStayTaxStates.Exact;
         }
 
-        // What cancelling costs for this stay, on the policy of the house with what the host changed of it: the dates of the quote.
         var cancellation = house.CatalogPolicy is null
             ? null
             : PublicCancellation.StayOf(
@@ -362,15 +349,15 @@ public static class PublicStayPlanner
                 checkIn.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
                 data.Today);
 
+        var minNightsOfArrival = rules.TryGetValue(checkIn, out var onArrival) && onArrival.MinNights is { } ruled ? ruled : house.MinNights;
         return Card(
             house,
             data,
-            new PublicStayAvailability(reason is null, reason, house.MinNights, firstFree),
+            new PublicStayAvailability(reason is null, reason, minNightsOfArrival, firstFree),
             new PublicStayPrice(house.Currency, StayPricing.ToCents(lodging.Total / nights), total, includes),
             cancellation);
     }
 
-    /// <summary>Why the house is not free for the stay, in the order of the design (<c>stayEval</c>); <c>null</c> when it is.</summary>
     private static string? ReasonNotFree(
         PublicStayHouse house,
         PublicStayData data,
@@ -378,8 +365,8 @@ public static class PublicStayPlanner
         int party,
         DateOnly checkIn,
         DateOnly checkOut,
-        int nights,
-        IReadOnlySet<DateOnly> taken)
+        IReadOnlySet<DateOnly> taken,
+        DayRuleViolation? violation)
     {
         if (checkIn < data.Today)
             return PublicStayReasons.Past;
@@ -391,11 +378,18 @@ public static class PublicStayPlanner
             return PublicStayReasons.Pets;
         if (AnyTaken(taken, checkIn, checkOut))
             return PublicStayReasons.Busy;
-        if (house.MinNights is { } minimum && nights < minimum)
-            return PublicStayReasons.MinNights;
 
-        return null;
+        return violation is null ? null : ReasonOf(violation);
     }
+
+    private static string ReasonOf(DayRuleViolation violation) => violation.Kind switch
+    {
+        DayRuleViolationKind.ArrivalClosed => PublicStayReasons.ArrivalClosed,
+        DayRuleViolationKind.DepartureClosed => PublicStayReasons.DepartureClosed,
+        DayRuleViolationKind.MinNights => PublicStayReasons.MinNights,
+        DayRuleViolationKind.MaxNights => PublicStayReasons.MaxNights,
+        _ => PublicStayReasons.Advance,
+    };
 
     private static TouristTaxQuote TouristTaxOf(
         PublicStayHouse house,
@@ -406,6 +400,21 @@ public static class PublicStayPlanner
         PublicStaysCriteria criteria,
         StayLodging lodging)
     {
+        IReadOnlyList<int>? ages = criteria.Children > 0 ? Enumerable.Repeat(EstimatedChildAge, criteria.Children).ToList() : null;
+        var stay = new TouristTaxStay(
+            checkIn,
+            checkOut,
+            criteria.Adults,
+            criteria.Children,
+            ages,
+            AccommodationCategory: null,
+            NightlyPrice: house.NightlyRate,
+            NightlyPrices: StayPricing.NightPrices(checkIn, lodging));
+
+        // A Swiss house owes the tax of its canton, never the rates of an Italian comune that happens to share its name.
+        if (!TouristTaxComune.IsItalianCountry(house.Country))
+            return data.SwissTouristTax?.Invoke(house, stay) ?? TouristTaxCalculator.Calculate([], stay);
+
         var comune = new TouristTaxComune(house.ComuneIstatCode, house.City);
         if (comune.IsEmpty)
             return TouristTaxCalculator.Calculate([], new TouristTaxStay(checkIn, checkOut, criteria.Adults, criteria.Children));
@@ -414,40 +423,37 @@ public static class PublicStayPlanner
         if (!rateCache.TryGetValue(key, out var rates))
             rateCache[key] = rates = data.TaxRates.Where(comune.Matches).ToList();
 
-        // The ages of the children are not known to a list: every child is counted at the oldest age a minor has, so a rate that charges
-        // some minors charges them (an upper bound, said so with «estimated»); a rate that does not look at ages gives the exact figure.
-        IReadOnlyList<int>? ages = criteria.Children > 0 ? Enumerable.Repeat(EstimatedChildAge, criteria.Children).ToList() : null;
-        return TouristTaxCalculator.Calculate(
-            rates,
-            new TouristTaxStay(
-                checkIn,
-                checkOut,
-                criteria.Adults,
-                criteria.Children,
-                ages,
-                AccommodationCategory: null,
-                NightlyPrice: house.NightlyRate,
-                NightlyPrices: StayPricing.NightPrices(checkIn, lodging)));
+        return TouristTaxCalculator.Calculate(rates, stay);
     }
 
     /// <summary>
-    /// The first day, from <paramref name="after"/> on, a stay as long as the one asked (and at least the minimum stay) can start in the
-    /// next <see cref="PublicSiteSearch.FirstFreeHorizonDays"/> days, or <c>null</c> (<c>nextFree</c> of the design).
+    /// The first day, from <paramref name="after"/> on, a stay as long as the one asked (and at least the minimum stay of the night it starts
+    /// on) can start in the next <see cref="PublicSiteSearch.FirstFreeHorizonDays"/> days, or <c>null</c> (<c>nextFree</c> of the design). A
+    /// day is proposed only when no night of the stay is taken <b>and</b> the stay breaks no rule of its nights (<see cref="DayRuleStayChecks"/>,
+    /// NF-36): the first free date never falls on a day the checkout would refuse.
     /// </summary>
-    private static DateOnly? NextFreeCheckIn(IReadOnlySet<DateOnly> taken, DateOnly after, int nights, int? minNights)
+    private static DateOnly? NextFreeCheckIn(
+        IReadOnlySet<DateOnly> taken,
+        DateOnly after,
+        int nights,
+        PublicStayHouse house,
+        IReadOnlyDictionary<DateOnly, DayRuleValues> rules,
+        DateOnly today)
     {
-        var length = Math.Max(nights, minNights ?? 1);
         for (var offset = 0; offset < PublicSiteSearch.FirstFreeHorizonDays; offset++)
         {
             var start = after.AddDays(offset);
-            if (!AnyTaken(taken, start, start.AddDays(length)))
+            rules.TryGetValue(start, out var onStart);
+            var end = start.AddDays(Math.Max(nights, DayRuleDefaults.MinNightsOf(onStart, house.MinNights)));
+            if (!AnyTaken(taken, start, end)
+                && DayRuleStayChecks.FirstViolation(start, end, today, house.MinNights, rules) is null)
+            {
                 return start;
+            }
         }
 
         return null;
     }
-
-    // ─── A house without dates ──────────────────────────────────────────────────────────────────────
 
     private static PublicStayCard CardWithoutDates(PublicStayHouse house, PublicStayData data) =>
         Card(
@@ -456,7 +462,6 @@ public static class PublicStayPlanner
             new PublicStayAvailability(true, null, house.MinNights, null),
             new PublicStayPrice(house.Currency, FromPerNightCents(house, data), null, null));
 
-    /// <summary>The lowest night of the next <see cref="PublicSiteSearch.FromPriceDays"/> days: the «da X € a notte» of a house.</summary>
     private static long FromPerNightCents(PublicStayHouse house, PublicStayData data)
     {
         var hostPrices = HostPricesOf(data, house.Id);
@@ -503,9 +508,6 @@ public static class PublicStayPlanner
     private static IReadOnlyList<string> MainAmenitiesOf(PublicStayHouse house) =>
         MainAmenities.Where(house.Amenities.Contains).Take(MaxCardAmenities).Select(amenity => amenity.ToString()).ToList();
 
-    // ─── Order ──────────────────────────────────────────────────────────────────────────────────────
-
-    /// <summary>The free houses in the sort asked, then the others by name, as the design shows them.</summary>
     private static IReadOnlyList<PublicStayCard> Order(IReadOnlyList<PublicStayCard> cards, string sort, bool hasDates, bool platform = false)
     {
         var free = cards.Where(card => card.Availability.Available);
@@ -524,7 +526,6 @@ public static class PublicStayPlanner
                 .ThenBy(card => card.Name, ByName),
             PublicSiteSearch.Rating => ByRating(),
             PublicSiteSearch.Largest => free.OrderByDescending(card => card.AreaSqm ?? -1).ThenBy(card => card.Name, ByName),
-            // Across all the sites «recommended» is the best rated first (houses of many hosts have no order of their own); on a site, by name.
             _ => platform ? ByRating() : free.OrderBy(card => card.Name, ByName),
         };
 
@@ -534,12 +535,6 @@ public static class PublicStayPlanner
     private static readonly IComparer<string> ByName = Comparer<string>.Create(
         (a, b) => Italian.Compare(a, b, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace));
 
-    // ─── Nearby dates ───────────────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// When no house is free: up to three ranges of the same length, a few days from the one asked, in which some house that could host the
-    /// party is (<c>altDates</c> of the design), with how many and the lowest price per night; oldest first.
-    /// </summary>
     private static List<PublicStayAlternative> Alternatives(
         IReadOnlyList<PublicStayHouse> pool,
         PublicStayData data,
@@ -549,11 +544,11 @@ public static class PublicStayPlanner
     {
         var party = criteria.Adults + criteria.Children;
 
-        // A house that cannot sleep the party, or take the pet, or be booked at all, is not helped by another date.
         var candidates = !data.AcceptsBookings
             ? []
             : pool.Where(house => party <= house.MaxGuests && (!criteria.Pets || house.AcceptsPets)).ToList();
 
+        var todays = candidates.ToDictionary(house => house.Id, house => TodayOf(data, house));
         var found = new List<PublicStayAlternative>();
         foreach (var offset in AlternativeOffsets)
         {
@@ -566,8 +561,11 @@ public static class PublicStayPlanner
             var lowest = long.MaxValue;
             foreach (var house in candidates)
             {
-                if ((house.MinNights is { } minimum && nights < minimum) || AnyTaken(TakenOf(data, house.Id), start, end))
+                if (AnyTaken(TakenOf(data, house.Id), start, end)
+                    || DayRuleStayChecks.FirstViolation(start, end, todays[house.Id], house.MinNights, RulesOf(data, house.Id)) is not null)
+                {
                     continue;
+                }
 
                 count++;
                 var lodging = StayPricing.Lodging(start, nights, house.NightlyRate, house.WeekendSurchargePercent, HostPricesOf(data, house.Id));
@@ -584,12 +582,6 @@ public static class PublicStayPlanner
         return [.. found.OrderBy(alternative => alternative.CheckIn)];
     }
 
-    // ─── The days of the whole site ─────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// For each day from <paramref name="first"/> to <paramref name="to"/> (excluded): whether some house that sleeps the party is free for
-    /// the night, the cheapest night among those houses and the shortest minimum stay (the "more houses" mode of the date picker of the home).
-    /// </summary>
     public static IReadOnlyList<PublicSiteCalendarDay> SiteDays(
         IReadOnlyList<PublicStayHouse> houses,
         PublicStayData data,
@@ -601,6 +593,7 @@ public static class PublicStayPlanner
         ArgumentNullException.ThrowIfNull(data);
 
         var candidates = data.AcceptsBookings ? houses.Where(house => party <= house.MaxGuests).ToList() : [];
+        var todays = candidates.ToDictionary(house => house.Id, house => TodayOf(data, house));
         var days = new List<PublicSiteCalendarDay>();
         for (var day = first; day < to; day = day.AddDays(1))
         {
@@ -608,13 +601,15 @@ public static class PublicStayPlanner
             int? minNights = null;
             foreach (var house in candidates)
             {
-                if (TakenOf(data, house.Id).Contains(day))
+                RulesOf(data, house.Id).TryGetValue(day, out var rule);
+                if (TakenOf(data, house.Id).Contains(day) || !DayRuleStayChecks.CanArriveOn(day, todays[house.Id], rule))
                     continue;
 
                 var price = StayPricing.ToCents(StayPricing.NightPrice(
                     day, house.NightlyRate, house.WeekendSurchargePercent, HostPricesOf(data, house.Id)));
+                var minimum = DayRuleDefaults.MinNightsOf(rule, house.MinNights);
                 lowest = lowest is { } current ? Math.Min(current, price) : price;
-                minNights = minNights is { } shortest ? Math.Min(shortest, house.MinNights ?? 1) : house.MinNights ?? 1;
+                minNights = minNights is { } shortest ? Math.Min(shortest, minimum) : minimum;
             }
 
             days.Add(new PublicSiteCalendarDay(day, lowest is not null, lowest, minNights));
@@ -623,9 +618,6 @@ public static class PublicStayPlanner
         return days;
     }
 
-    // ─── The places and the houses that look alike ──────────────────────────────────────────────────
-
-    /// <summary>The comuni of the houses, the most houses first.</summary>
     public static IReadOnlyList<PublicDestination> Destinations(IReadOnlyList<PublicStayHouse> houses)
     {
         ArgumentNullException.ThrowIfNull(houses);
@@ -633,7 +625,6 @@ public static class PublicStayPlanner
         return DestinationsOfCities(houses.Select(house => house.City));
     }
 
-    /// <summary>The same places from the written comuni of the houses alone (the platform lists them without loading the houses).</summary>
     public static IReadOnlyList<PublicDestination> DestinationsOfCities(IEnumerable<string> cities)
     {
         ArgumentNullException.ThrowIfNull(cities);
@@ -643,7 +634,6 @@ public static class PublicStayPlanner
             .GroupBy(DestinationId)
             .Select(group =>
             {
-                // The way the hosts wrote the comune most often (they may differ by an accent or a capital).
                 var comune = group.GroupBy(city => city.Trim()).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).First().Key;
                 return new PublicDestination(group.Key, comune, comune, group.Count());
             })
@@ -652,10 +642,6 @@ public static class PublicStayPlanner
             .ToList();
     }
 
-    /// <summary>
-    /// Up to <paramref name="max"/> other houses that look like <paramref name="target"/> (<c>similarTo</c> of the design): the same kind of
-    /// place (the labels they share: «mare», «con piscina»…), the same comune and a price near. The cards carry the «from» price, no stay.
-    /// </summary>
     public static IReadOnlyList<PublicStayCard> Similar(
         PublicStayHouse target,
         IReadOnlyList<PublicStayHouse> houses,
@@ -678,13 +664,19 @@ public static class PublicStayPlanner
             .ToList();
     }
 
-    // ─── Small helpers ──────────────────────────────────────────────────────────────────────────────
-
     private static IReadOnlySet<DateOnly> TakenOf(PublicStayData data, Guid houseId) =>
         data.Taken.TryGetValue(houseId, out var taken) ? taken : NoNights;
 
     private static IReadOnlyDictionary<DateOnly, decimal>? HostPricesOf(PublicStayData data, Guid houseId) =>
         data.HostPrices.TryGetValue(houseId, out var prices) ? prices : null;
+
+    private static DateOnly TodayOf(PublicStayData data, PublicStayHouse house) =>
+        data.NowUtc is { } now
+            ? DayRuleRules.TodayOf(house.Timezone, new DateTimeOffset(DateTime.SpecifyKind(now, DateTimeKind.Utc)))
+            : data.Today;
+
+    private static IReadOnlyDictionary<DateOnly, DayRuleValues> RulesOf(PublicStayData data, Guid houseId) =>
+        data.DayRules is not null && data.DayRules.TryGetValue(houseId, out var rules) ? rules : DayRuleStayChecks.NoRules;
 
     private static bool AnyTaken(IReadOnlySet<DateOnly> taken, DateOnly from, DateOnly to)
     {

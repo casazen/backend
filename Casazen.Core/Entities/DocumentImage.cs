@@ -16,7 +16,6 @@ public class DocumentImage : ITenantOwned
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    /// <summary>Tenant key (AC2). Inherited from the booking's property; never client-supplied.</summary>
     public Guid OrgId { get; set; }
     public virtual Org Org { get; set; } = null!;
 
@@ -30,21 +29,16 @@ public class DocumentImage : ITenantOwned
 
     /// <summary>
     /// Encrypted URL to the front of the identity document in private storage (ADR-009-R21).
-    /// Encrypted at rest with purpose DocumentImagePurpose.
+    /// Encrypted at rest with purpose DocumentImagePurpose. Empty only while the back of a two-sided document (the Italian electronic identity
+    /// card, a TD1 card) was sent before its front (E22/F01/US01/T02): the cleaners skip a blank address.
     /// </summary>
     [Required]
     public string FrontImageUrl { get; set; } = string.Empty;
 
-    /// <summary>
-    /// Encrypted URL to the back of the identity document in private storage (ADR-009-R21).
-    /// Nullable for documents with single-sided content. Encrypted at rest with purpose DocumentImagePurpose.
-    /// </summary>
     public string? BackImageUrl { get; set; }
 
-    /// <summary>When the document images were uploaded by the guest (UTC).</summary>
     public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
 
-    /// <summary>When OCR/MRZ extraction completed (UTC). Null while processing or never processed.</summary>
     public DateTime? ProcessedAt { get; set; }
 
     /// <summary>

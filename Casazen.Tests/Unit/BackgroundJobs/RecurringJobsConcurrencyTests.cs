@@ -33,6 +33,11 @@ public class RecurringJobsConcurrencyTests
         "property-mode-change",
         "lease-draft-retention",
         "supplier-showcase-media-cleanup",
+        "accountant-package-monthly",
+        "compliance-proof-retention",
+        "guest-document-purge",
+        "swiss-compliance-retention",
+        "crm-profile-reconcile",
     ];
 
     [Fact]
@@ -111,10 +116,9 @@ public class RecurringJobsConcurrencyTests
             .Setup(m => m.AddOrUpdate(It.IsAny<string>(), It.IsAny<Job>(), It.IsAny<string>(), It.IsAny<RecurringJobOptions>()))
             .Callback<string, Job, string, RecurringJobOptions>((id, job, _, _) => jobs[id] = job);
 
-        // Every flag on: the jobs behind a feature flag must be lock-protected too (FD-20).
         RecurringJobsRegistration.Configure(
             manager.Object,
-            RecurringJobsFeatureFlagTests.Flags(otaPartnerApi: true, rliProvider: true, eSignProvider: true, supplierRequestAutoCancel: true));
+            RecurringJobsFeatureFlagTests.Flags(otaPartnerApi: true, rliProvider: true, eSignProvider: true, supplierRequestAutoCancel: true, accountantPackage: true));
 
         return jobs;
     }

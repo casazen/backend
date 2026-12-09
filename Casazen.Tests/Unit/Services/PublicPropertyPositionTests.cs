@@ -1,3 +1,4 @@
+using Casazen.Core.DTOs;
 using Casazen.Infrastructure.Services;
 using Xunit;
 
@@ -12,7 +13,6 @@ public class PublicPropertyPositionTests
     [Fact]
     public void Of_NoPositionAndAKnownComune_IsTheCentreOfTheComuneToAboutAKilometre()
     {
-        // Como: the centre in the seed is 45.8103, 9.0861.
         var (latitude, longitude) = PublicPropertyPosition.Of(0m, 0m, "013075");
 
         Assert.Equal(45.81m, latitude);
@@ -41,13 +41,35 @@ public class PublicPropertyPositionTests
     }
 
     [Theory]
-    [InlineData(0, 9.1)] // on the equator
-    [InlineData(51.48, 0)] // on the meridian of Greenwich
+    [InlineData(0, 9.1)]
+    [InlineData(51.48, 0)]
     public void Of_OnlyOneOfTheTwoIsZero_IsARealPositionAndIsKept(double latitude, double longitude)
     {
         var (shownLatitude, shownLongitude) = PublicPropertyPosition.Of((decimal)latitude, (decimal)longitude, "013075");
 
         Assert.Equal((decimal)latitude, shownLatitude);
         Assert.Equal((decimal)longitude, shownLongitude);
+    }
+
+    [Fact]
+    public void Exact_APositionOfTheHost_IsGivenAsStored()
+    {
+        var position = PublicPropertyPosition.Exact(45.464211m, 9.191383m);
+
+        Assert.Equal(new PublicExactPosition(45.464211m, 9.191383m), position);
+    }
+
+    [Fact]
+    public void Exact_NoPositionOfTheHost_IsNullAndNeverTheCentreOfTheComune()
+    {
+        Assert.Null(PublicPropertyPosition.Exact(0m, 0m));
+    }
+
+    [Theory]
+    [InlineData(0, 9.1)]
+    [InlineData(51.48, 0)]
+    public void Exact_OnlyOneOfTheTwoIsZero_IsARealPosition(double latitude, double longitude)
+    {
+        Assert.Equal(new PublicExactPosition((decimal)latitude, (decimal)longitude), PublicPropertyPosition.Exact((decimal)latitude, (decimal)longitude));
     }
 }

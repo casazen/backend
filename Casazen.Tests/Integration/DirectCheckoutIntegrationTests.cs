@@ -1,4 +1,6 @@
+using Casazen.Core.GuestPortal;
 using System.Net;
+using Microsoft.Extensions.Configuration;
 using System.Text;
 using System.Text.Json;
 using Casazen.Core.Entities;
@@ -27,6 +29,67 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
     }
 
     [Fact]
+    public async Task CheckoutExtras_UsesOneBookingPaymentAndChargesOnlyConfirmedExtras()
+    {
+        using var sandbox = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Stripe:SecretKey"] = "sk_test_fixture" })));
+        var property = await SeedConnectReadyPropertyAsync(sandbox.Services);
+        using var scope = sandbox.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        using var client = sandbox.CreateClient();
+        var kit = new GuestHostExtra
+        {
+            OrgId = property.OrgId,
+            PropertyIds = [property.Id],
+            Name = "Kit",
+            Price = 15m,
+            Pricing = GuestHostExtraPricing.PerUnit,
+            Inventory = 2
+        };
+        var breakfast = new GuestHostExtra
+        {
+            OrgId = property.OrgId,
+            PropertyIds = [property.Id],
+            Name = "Breakfast",
+            Price = 10m,
+            RequiresApproval = true
+        };
+        db.GuestHostExtras.AddRange(kit, breakfast);
+        await db.SaveChangesAsync();
+
+        var stay = BuildPayload(property.Id);
+        using var quoteResponse = await client.PostAsync("/api/public/bookings/quote",
+            new StringContent(JsonSerializer.Serialize(stay), Encoding.UTF8, "application/json"));
+        quoteResponse.EnsureSuccessStatusCode();
+        using var quote = JsonDocument.Parse(await quoteResponse.Content.ReadAsStringAsync());
+        Assert.Equal(2, quote.RootElement.GetProperty("extraOffers").GetArrayLength());
+        var stayTotal = quote.RootElement.GetProperty("totalPrice").GetDecimal();
+
+        var wrongPrice = BuildPayload(property.Id, extras: [new { id = kit.Id, quantity = 2, expectedUnitPrice = 1 }]);
+        Assert.Equal(HttpStatusCode.Conflict, (await PostDirectBookingAsync(client, wrongPrice)).StatusCode);
+        var payload = BuildPayload(property.Id, extras: [new { id = kit.Id, quantity = 2, expectedUnitPrice = 15 },
+            new { id = breakfast.Id, quantity = 1, expectedUnitPrice = 10 }]);
+        using var booked = await PostDirectBookingAsync(client, payload);
+        booked.EnsureSuccessStatusCode();
+        using var result = JsonDocument.Parse(await booked.Content.ReadAsStringAsync());
+        Assert.Equal(stayTotal + 30, result.RootElement.GetProperty("amount").GetDecimal());
+        var bookingId = result.RootElement.GetProperty("bookingId").GetGuid();
+        Assert.Equal(HttpStatusCode.Conflict, (await PostDirectBookingAsync(client, payload)).StatusCode);
+        var payment = await db.Payments.AsNoTracking().SingleAsync(x => x.BookingId == bookingId);
+        Assert.Equal(stayTotal + 30, payment.Amount);
+        var handler = scope.ServiceProvider.GetRequiredService<StripeWebhookHandler>();
+        var paid = DirectBookingPaymentSucceeded(payment.StripePaymentIntentId!, bookingId, decimal.ToInt64(payment.Amount * 100));
+        await handler.HandleEventAsync(paid, WebhookSource.Connected);
+        await handler.HandleEventAsync(paid, WebhookSource.Connected);
+        db.ChangeTracker.Clear();
+        var rows = await db.GuestHostExtraOrders.AsNoTracking().Where(x => x.BookingId == bookingId).ToListAsync();
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(GuestHostExtraStatus.Paid, rows.Single(x => x.ExtraId == kit.Id).Status);
+        Assert.Null(rows.Single(x => x.ExtraId == kit.Id).StripeIntentId);
+        Assert.Equal(GuestHostExtraStatus.AwaitingAuthorization, rows.Single(x => x.ExtraId == breakfast.Id).Status);
+    }
+
+    [Fact]
     public async Task AC1_MissingConsent_Returns400()
     {
         var property = await SeedConnectReadyPropertyAsync();
@@ -50,7 +113,6 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
             checkOut: TimeProvider.System.TodayInRome().AddDays(5));
         var response = await PostDirectBookingAsync(client, payload);
 
-        // BK-06: a business rule of the checkout is a 422 ProblemDetails with a code the frontend translates.
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("direct_booking_invalid_stay", problem.RootElement.GetProperty("code").GetString());
@@ -162,11 +224,9 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
         var (bookingId, token) = await CreateCheckoutAsync(client, BuildPayload(property.Id, guestEmail: email));
         var orgSlug = await OrgSlugOfAsync(property.OrgId);
 
-        // A3-10 / R-06: the page used to send the email alone and always got a 400.
         var emailOnly = await PostLookupAsync(client, new { orgSlug, email });
         Assert.Equal(HttpStatusCode.BadRequest, emailOnly.StatusCode);
 
-        // The code the guest sees on the outcome page (and in the confirmation email), typed in lower case.
         var outcome = await PostWithCheckoutTokenAsync(client, bookingId, "outcome", token);
         using var outcomeDoc = JsonDocument.Parse(await outcome.Content.ReadAsStringAsync());
         var bookingCode = outcomeDoc.RootElement.GetProperty("bookingCode").GetString()!;
@@ -339,7 +399,6 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
     [Fact]
     public async Task Webhook_PaymentOnCancelledDirectBookingWithFreeDates_ReconfirmsBooking()
     {
-        // A3-04: the payment used to be marked Completed on the cancelled booking, with no booking and no refund.
         var property = await SeedConnectReadyPropertyAsync();
         var client = _factory.CreateClient();
         var response = await PostDirectBookingAsync(client, BuildPayload(property.Id));
@@ -383,7 +442,6 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var stripe = (FakeStripeService)scope.ServiceProvider.GetRequiredService<IStripeService>();
 
-        // The first guest's hold is cancelled and a second guest books the same dates before the payment arrives.
         await CancelAsync(db, bookingId);
         var secondResponse = await PostDirectBookingAsync(client, BuildPayload(property.Id));
         Assert.Equal(HttpStatusCode.OK, secondResponse.StatusCode);
@@ -409,7 +467,7 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
         db.ChangeTracker.Clear();
     }
 
-    private static Event DirectBookingPaymentSucceeded(string paymentIntentId, Guid bookingId) => new()
+    private static Event DirectBookingPaymentSucceeded(string paymentIntentId, Guid bookingId, long amountCents = 65000) => new()
     {
         Type = "payment_intent.succeeded",
         Data = new EventData
@@ -417,7 +475,7 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
             Object = new PaymentIntent
             {
                 Id = paymentIntentId,
-                Amount = 65000,
+                Amount = amountCents,
                 Metadata = new Dictionary<string, string>
                 {
                     ["kind"] = "direct-booking",
@@ -486,17 +544,14 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
         var body = await response.Content.ReadAsStringAsync();
         using var doc = JsonDocument.Parse(body);
         var root = doc.RootElement;
-        // A3-15: the page shows the real state, never "confirmed" before the payment webhook.
         Assert.Equal("AwaitingPayment", root.GetProperty("state").GetString());
         Assert.Equal("Immediate", root.GetProperty("paymentOption").GetString());
         Assert.Equal("Direct Checkout Villa", root.GetProperty("propertyName").GetString());
         Assert.Equal(JsonValueKind.String, root.GetProperty("expiresAt").ValueKind);
-        // Nothing personal about the guest.
         Assert.DoesNotContain(email, body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Mario", body, StringComparison.Ordinal);
         Assert.DoesNotContain("+393331234567", body, StringComparison.Ordinal);
 
-        // Only the hash of the token is stored.
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var stored = await db.Bookings.AsNoTracking().SingleAsync(b => b.Id == bookingId);
@@ -514,7 +569,6 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
             client,
             BuildPayload(property.Id, checkIn: TimeProvider.System.TodayInRome().AddDays(60), checkOut: TimeProvider.System.TodayInRome().AddDays(62)));
 
-        // Another guest's token, a made-up token, a guessed id: the same answer, nothing to enumerate.
         foreach (var (bookingId, token) in new[]
                  {
                      (first.BookingId, second.Token),
@@ -534,7 +588,6 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
         var missingToken = await PostWithCheckoutTokenAsync(client, first.BookingId, "outcome", null);
         Assert.Equal(HttpStatusCode.BadRequest, missingToken.StatusCode);
 
-        // The booking id alone reveals nothing: the anonymous GET status endpoint is gone.
         var legacy = await client.GetAsync($"/api/public/bookings/{first.BookingId}/status");
         Assert.True(
             legacy.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed,
@@ -665,7 +718,6 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
     [Fact]
     public async Task Quote_ArrivalTomorrowForTenNights_OffersNeitherDeferredPaymentNorFreeCancellation()
     {
-        // A3-16: the option used to be offered for stays of more than 7 nights, with a deadline already past.
         var property = await SeedConnectReadyPropertyAsync();
         var client = _factory.CreateClient();
         var tomorrow = TimeProvider.System.TodayInRome().AddDays(1);
@@ -674,7 +726,6 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
 
         Assert.False(options.GetProperty("deferredPaymentAvailable").GetBoolean());
         Assert.Equal(JsonValueKind.Null, options.GetProperty("deferredChargeDate").ValueKind);
-        // The guest cannot cancel by themselves (BK-02): no free cancellation is promised.
         Assert.Equal(JsonValueKind.Null, options.GetProperty("freeCancellationUntil").ValueKind);
     }
 
@@ -785,7 +836,8 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
         string guestLastName = "Rossi",
         string guestPhone = "+393331234567",
         string guestCountry = "IT",
-        PaymentOption paymentOption = PaymentOption.Immediate)
+        PaymentOption paymentOption = PaymentOption.Immediate,
+        object[]? extras = null)
     {
         var inDate = checkIn ?? TimeProvider.System.TodayInRome().AddDays(30);
         var outDate = checkOut ?? inDate.AddDays(4);
@@ -810,6 +862,7 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
                 consentVersion = ConsentVersion,
             },
             paymentOption = paymentOption.ToString(),
+            extras,
         };
     }
 
@@ -836,9 +889,9 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
         return await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.Slug).SingleAsync();
     }
 
-    private async Task<Property> SeedConnectReadyPropertyAsync()
+    private async Task<Property> SeedConnectReadyPropertyAsync(IServiceProvider? services = null)
     {
-        using var scope = _factory.Services.CreateScope();
+        using var scope = (services ?? _factory.Services).CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         var org = new OrgEntity
@@ -938,23 +991,16 @@ internal sealed class FakeStripeService : IStripeService
     /// <summary>Cancellations sent (intent, <c>Stripe-Account</c>, idempotency key), in order.</summary>
     public static IReadOnlyList<(string IntentId, string? AccountId, string IdempotencyKey)> CancelledIntents => Cancellations.ToList();
 
-    // Intent statuses and cancellations are keyed by unique intent ids and never cleared: test classes run in parallel
-    // on this shared fake, so a Reset from one class must not wipe what another is asserting on.
     public static void Reset()
     {
         LastPaymentIntentId = null;
         LastClientSecret = "pi_test_secret_direct";
     }
 
-    /// <summary>Stripe status returned for one intent id, whatever the defaults (BK-21: a hold whose guest has paid).</summary>
     public static void SetIntentStatus(string intentId, string status) => IntentStatuses[intentId] = status;
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> UnavailableAccounts = new();
 
-    /// <summary>
-    /// Stripe refuses every PaymentIntent and SetupIntent of this connected account (BK-18: payment not started). Keyed by
-    /// account, so tests of other classes running in parallel on this shared fake are not affected.
-    /// </summary>
     public static void FailIntentsOfAccount(string connectedAccountId) => UnavailableAccounts[connectedAccountId] = 0;
 
     private static void ThrowWhenUnavailable(string connectedAccountId)
@@ -999,9 +1045,6 @@ internal sealed class FakeStripeService : IStripeService
         });
     }
 
-    public Task<PaymentIntent> ConfirmPaymentAsync(string paymentIntentId) =>
-        Task.FromResult(new PaymentIntent { Id = paymentIntentId });
-
     /// <summary>Idempotent creations received (LT-06 rent): one PaymentIntent per idempotency key, as Stripe does.</summary>
     public System.Collections.Concurrent.ConcurrentDictionary<string, PaymentIntent> IdempotentPaymentIntents { get; } = new();
 
@@ -1033,7 +1076,6 @@ internal sealed class FakeStripeService : IStripeService
     /// <summary>Refund requests received, in order (BK-02): account, idempotency key and amount are asserted on them.</summary>
     public System.Collections.Concurrent.ConcurrentQueue<StripeRefundCreateRequest> RefundRequests { get; } = new();
 
-    /// <summary>Status Stripe answers to a refund request (<c>succeeded</c> for cards, <c>pending</c> for some methods).</summary>
     public string RefundStatus { get; set; } = "succeeded";
 
     /// <summary>
@@ -1072,6 +1114,7 @@ internal sealed class FakeStripeService : IStripeService
             Id = paymentIntentId,
             Status = StatusOf(paymentIntentId, PaymentIntentStatus),
             ClientSecret = $"{paymentIntentId}_secret_test",
+            TransferData = IdempotentPaymentIntents.Values.FirstOrDefault(pi => pi.Id == paymentIntentId)?.TransferData,
             // Amount of an intent created with an idempotency key (LT-06), so a payable one can be reused.
             Amount = IdempotentPaymentIntents.Values.FirstOrDefault(pi => pi.Id == paymentIntentId)?.Amount ?? 0,
         });
@@ -1165,4 +1208,10 @@ internal sealed class FakeStripeService : IStripeService
         string connectedAccountId,
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<PaymentIntent>>([]);
+
+    public Task<StripeBalanceTransactionInfo?> GetChargeBalanceTransactionAsync(
+        string paymentIntentId,
+        string? connectedAccountId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<StripeBalanceTransactionInfo?>(null);
 }

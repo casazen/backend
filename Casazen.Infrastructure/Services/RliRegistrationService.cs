@@ -43,16 +43,16 @@ public class RliRegistrationService(
     IOptions<RliOptions> rliOptions,
     IOrgHolderService orgHolder,
     ILogger<RliRegistrationService> logger,
-    TimeProvider? timeProvider = null) : IRliRegistrationService
+    TimeProvider? timeProvider = null,
+    IOpenapiDocuEngineClient? openapi = null,
+    IOpenapiRegistrationPaymentGate? registrationPayment = null,
+    IOpenapiRegistrationPreparation? preparation = null) : IRliRegistrationService
 {
-    /// <summary>A provider reservation still Pending after this long has lost its outcome.</summary>
     public static readonly TimeSpan StaleSubmissionAfter = TimeSpan.FromMinutes(15);
 
     private const string PdfContentType = "application/pdf";
     private const string ManualEventPayload = "manual";
     private const string ProviderEventPayload = "provider";
-
-    private static readonly byte[] PdfSignature = "%PDF-"u8.ToArray();
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -67,15 +67,14 @@ public class RliRegistrationService(
         ArgumentException.ThrowIfNullOrWhiteSpace(ownerId);
         ArgumentNullException.ThrowIfNull(delega);
 
-        // Flag off or no configured provider: nothing is recorded and nothing reaches a provider.
-        if (!IsProviderFilingAvailable)
+        if (!featureFlags.IsEnabled(FeatureFlags.RliProvider))
             throw new DomainConflictException(RliRegistrationErrorCodes.ProviderUnavailable, "RliProviderUnavailable");
 
         var lease = await LoadLeaseAsync(leaseId, cancellationToken);
+        var openapiFiling = openapi?.IsConfigured == true && OpenapiRegistrationFee.Applies(lease.ContractType);
+        if (!IsProviderFilingAvailable && !openapiFiling)
+            throw new DomainConflictException(RliRegistrationErrorCodes.ProviderUnavailable, "RliProviderUnavailable");
 
-        // The delega is the landlord's: only the holder of the org (its owner or an administrator, S5, AM-03) can authorize a
-        // filing in its name. The creator of the property is the holder only for an account in no org team (before the team,
-        // the creator was the owner); a property manager who created the property is not.
         if (lease.Property is null
             || !await orgHolder.IsHolderAsync(ownerId, lease.OrgId, lease.Property.OwnerId, cancellationToken))
             throw new UnauthorizedAccessException("Only the holder of the org can give the RLI delega.");
@@ -95,13 +94,39 @@ public class RliRegistrationService(
 
         await apeCompliance.EnsurePropertyHasValidApeAsync(lease.PropertyId);
 
-        var registration = await ReserveProviderSubmissionAsync(lease, ownerId, delega.TosVersion, cancellationToken);
+        if (openapiFiling)
+        {
+            if (registrationPayment is null)
+                throw new DomainConflictException(OpenapiRegistrationFee.UnpaidCode, "OpenapiRegistrationUnpaid");
+            await registrationPayment.EnsurePaidAsync(lease, cancellationToken);
+            if (preparation is null) throw new InvalidOperationException("Registration preparation is not registered.");
+            await preparation.EnsureReadyAsync(lease, cancellationToken);
+        }
 
-        // From here on the outcome is always recorded: a client that disconnects must not leave the reservation behind.
+        var registration = await ReserveProviderSubmissionAsync(lease, ownerId, delega.TosVersion, cancellationToken, openapiFiling);
+
         string externalId;
         try
         {
-            externalId = await provider.SubmitAsync(lease, CancellationToken.None);
+            if (openapiFiling)
+            {
+                await using var signed = await storage.OpenReadAsync(
+                        StorageBucket.Private, lease.SignedPdfStoragePath!, CancellationToken.None)
+                    ?? throw new LeaseRegistrationProviderException(
+                        RliRegistrationFailureCodes.ProviderError, "The signed contract is missing.");
+                using var buffer = new MemoryStream();
+                await signed.CopyToAsync(buffer, CancellationToken.None);
+                externalId = await openapi!.SubmitLeaseRegistrationAsync(lease, buffer.ToArray(), CancellationToken.None);
+                logger.LogInformation(
+                    "OpenAPI lease registration submitted. LeaseId={LeaseId} OrgId={OrgId} ContractType={ContractType}",
+                    lease.Id,
+                    lease.OrgId,
+                    lease.ContractType);
+            }
+            else
+            {
+                externalId = await provider.SubmitAsync(lease, CancellationToken.None);
+            }
         }
         catch (LeaseRegistrationProviderException ex)
         {
@@ -154,9 +179,6 @@ public class RliRegistrationService(
 
         var lease = await LoadLeaseAsync(leaseId, cancellationToken);
 
-        // The document has to be a registration document of THIS lease and of its org (stated here, not left to the filter of the request):
-        // the receipt of another lease, another org's, a document of another kind, or none, are all the same «not there», and the bucket
-        // is not opened for them.
         var document = await db.LeaseDocuments
                 .AsNoTracking()
                 .FirstOrDefaultAsync(
@@ -177,7 +199,6 @@ public class RliRegistrationService(
         return await RecordManualRegistrationAsync(lease, userId, code, registrationDate, receipt, cancellationToken);
     }
 
-    /// <summary>The number or protocol and the date of a declaration, checked: 422 <c>rli_registration_code_invalid</c> / <c>rli_registration_date_in_future</c>.</summary>
     private (string Code, DateTime Date) CheckDeclared(string? registrationCode, DateTime registrationDate)
     {
         var code = NormalizeRegistrationCode(registrationCode);
@@ -206,7 +227,6 @@ public class RliRegistrationService(
         MemoryStream receipt,
         CancellationToken cancellationToken)
     {
-        // Receipt first, in the private bucket: a failed upload changes nothing; a failed database update removes it.
         var receiptKey = StorageKeys.LeaseRegistrationReceipt(lease.OrgId, lease.Id, StorageKeys.NewFileName(".pdf"));
         await storage.PutAsync(StorageBucket.Private, receiptKey, receipt, PdfContentType, cancellationToken);
 
@@ -227,6 +247,7 @@ public class RliRegistrationService(
 
             registration.Status = RegistrationStatus.Registered;
             registration.Channel = RegistrationChannel.Manual;
+            registration.ProviderCode = null;
             registration.RegistrationCode = code;
             registration.RegistrationDate = registrationDate;
             registration.ReceiptStoragePath = receiptKey;
@@ -288,7 +309,9 @@ public class RliRegistrationService(
 
     public async Task<ProviderSyncResult> SyncProviderRegistrationsAsync(CancellationToken cancellationToken = default)
     {
-        if (!IsProviderFilingAvailable)
+        var canPoll = IsProviderFilingAvailable
+            || (featureFlags.IsEnabled(FeatureFlags.RliProvider) && openapi?.IsConfigured == true);
+        if (!canPoll)
         {
             logger.LogInformation("RLI provider sync skipped: the provider path is not available");
             return new ProviderSyncResult(0, 0, 0, 0);
@@ -327,13 +350,15 @@ public class RliRegistrationService(
             .Where(r => r.Channel == RegistrationChannel.Provider
                 && r.Status == RegistrationStatus.SentToProvider
                 && r.ExternalRegistrationId != null)
-            .Select(r => new { r.Id, r.LeaseContractId, r.ExternalRegistrationId, r.LeaseContract.OrgId })
+            .Select(r => new { r.Id, r.LeaseContractId, r.ExternalRegistrationId, r.LeaseContract.OrgId, r.ProviderCode })
             .ToListAsync(cancellationToken);
         foreach (var request in submitted)
         {
             try
             {
-                var status = await provider.GetStatusAsync(request.ExternalRegistrationId!, cancellationToken);
+                var status = request.ProviderCode == "openapi" && openapi is not null
+                    ? await openapi.GetStatusAsync(request.ExternalRegistrationId!, cancellationToken)
+                    : await provider.GetStatusAsync(request.ExternalRegistrationId!, cancellationToken);
                 switch (status.State)
                 {
                     case ProviderRegistrationState.Registered:
@@ -362,7 +387,6 @@ public class RliRegistrationService(
             }
             catch (Exception ex)
             {
-                // The registration stays SentToProvider and is polled again at the next run.
                 errors++;
                 logger.LogError(ex, "RLI provider sync failed. LeaseId={LeaseId}", request.LeaseContractId);
             }
@@ -371,7 +395,6 @@ public class RliRegistrationService(
         return new ProviderSyncResult(registered, failed, inProgress, errors);
     }
 
-    /// <summary>A registration can start (provider or manual) only on a Signed lease with nothing in progress or done.</summary>
     private static void EnsureCanRegister(LeaseContract lease, LeaseRegistration? registration)
     {
         if (lease.Status == LeaseStatus.Registered || registration?.Status == RegistrationStatus.Registered)
@@ -388,7 +411,7 @@ public class RliRegistrationService(
     }
 
     private async Task<LeaseRegistration> ReserveProviderSubmissionAsync(
-        LeaseContract lease, string ownerId, string tosVersion, CancellationToken cancellationToken)
+        LeaseContract lease, string ownerId, string tosVersion, CancellationToken cancellationToken, bool openapiFiling)
     {
         await using var transaction = await BeginTransactionAsync(cancellationToken);
         await LockLeaseAsync(lease.Id, cancellationToken);
@@ -403,9 +426,9 @@ public class RliRegistrationService(
             db.LeaseRegistrations.Add(registration);
         }
 
-        // A Failed row is reused: one registration per lease (unique index), its previous attempt stays in the timeline.
         registration.Status = RegistrationStatus.Pending;
         registration.Channel = RegistrationChannel.Provider;
+        registration.ProviderCode = openapiFiling ? "openapi" : "legacy";
         registration.ExternalRegistrationId = null;
         registration.RegistrationCode = null;
         registration.RegistrationDate = null;
@@ -481,7 +504,6 @@ public class RliRegistrationService(
         await RecordProviderFailureAsync(registration.Id, leaseId, failureCode, CancellationToken.None);
     }
 
-    /// <summary>Registration Failed, lease back to Signed, event; false when the registration is no longer in progress.</summary>
     private async Task<bool> RecordProviderFailureAsync(
         Guid registrationId, Guid leaseId, string failureCode, CancellationToken cancellationToken)
     {
@@ -519,10 +541,6 @@ public class RliRegistrationService(
         return true;
     }
 
-    /// <summary>
-    /// Copies the provider's receipt into the private bucket (its download URL expires), then marks registration and
-    /// lease Registered. Without a valid PDF receipt nothing changes and the request is polled again.
-    /// </summary>
     private async Task<bool> ConfirmProviderRegistrationAsync(
         Guid registrationId,
         Guid leaseId,
@@ -532,7 +550,10 @@ public class RliRegistrationService(
         CancellationToken cancellationToken)
     {
         MemoryStream? receipt;
-        await using (var download = await provider.DownloadReceiptAsync(externalId, cancellationToken))
+        var providerCode = await db.LeaseRegistrations.Where(r => r.Id == registrationId).Select(r => r.ProviderCode).SingleAsync(cancellationToken);
+        await using (var download = providerCode == "openapi" && openapi is not null
+            ? await openapi.DownloadReceiptAsync(externalId, cancellationToken)
+            : await provider.DownloadReceiptAsync(externalId, cancellationToken))
         {
             receipt = await ReadPdfAsync(download, declaredLength: null, cancellationToken);
         }
@@ -619,34 +640,8 @@ public class RliRegistrationService(
     /// The whole content when it is a PDF (<c>%PDF-</c> signature) of at most <see cref="RliRegistrationLimits.MaxReceiptBytes"/>, positioned
     /// at the start; null otherwise. The declared length is not trusted: the content is counted while it is read.
     /// </summary>
-    private static async Task<MemoryStream?> ReadPdfAsync(Stream content, long? declaredLength, CancellationToken cancellationToken)
-    {
-        if (declaredLength is <= 0 or > RliRegistrationLimits.MaxReceiptBytes)
-            return null;
-
-        var buffer = new MemoryStream();
-        var chunk = new byte[81920];
-        int read;
-        while ((read = await content.ReadAsync(chunk, cancellationToken)) > 0)
-        {
-            if (buffer.Length + read > RliRegistrationLimits.MaxReceiptBytes)
-            {
-                await buffer.DisposeAsync();
-                return null;
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        if (buffer.Length < PdfSignature.Length || !buffer.GetBuffer().AsSpan(0, PdfSignature.Length).SequenceEqual(PdfSignature))
-        {
-            await buffer.DisposeAsync();
-            return null;
-        }
-
-        buffer.Position = 0;
-        return buffer;
-    }
+    private static Task<MemoryStream?> ReadPdfAsync(Stream content, long? declaredLength, CancellationToken cancellationToken) =>
+        ReceiptPdfReader.ReadPdfAsync(content, declaredLength, RliRegistrationLimits.MaxReceiptBytes, cancellationToken);
 
     private async Task TryDeleteReceiptAsync(string key)
     {
@@ -668,7 +663,6 @@ public class RliRegistrationService(
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            // Another request created the lease's registration first (one per lease).
             throw new DomainConflictException(RliRegistrationErrorCodes.InProgress, "RliRegistrationInProgress");
         }
     }
@@ -692,7 +686,6 @@ public class RliRegistrationService(
             .ToListAsync(cancellationToken);
     }
 
-    /// <summary>The lease as stored now (a tracked instance is refreshed: its values may predate the lock).</summary>
     private async Task<LeaseContract?> ReloadLeaseAsync(Guid leaseId, CancellationToken cancellationToken)
     {
         var lease = await db.LeaseContracts.SingleOrDefaultAsync(l => l.Id == leaseId, cancellationToken);

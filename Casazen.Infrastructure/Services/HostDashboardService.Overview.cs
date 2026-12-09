@@ -17,7 +17,6 @@ namespace Casazen.Infrastructure.Services;
 /// </remarks>
 public sealed partial class HostDashboardService
 {
-    /// <summary>Arrivals listed as "the next ones" (the Home shows three).</summary>
     public const int NextArrivalsSize = 3;
 
     public async Task<HostOverview> GetOverviewAsync(
@@ -35,17 +34,17 @@ public sealed partial class HostDashboardService
         var period = PeriodOf(periodQuery, today);
         var previousPeriod = period.Previous();
 
-        // One 404 for a property that is missing, another org's or not reached by the caller: nothing tells them apart.
         if (query.PropertyId is { } filtered && !await IsPropertyInScopeAsync(scope, filtered, cancellationToken))
             throw new NotFoundException($"Property {filtered} not found") { MessageKey = "PropertyNotFound" };
 
         var propertyIds = await ActivePropertiesInScope(scope, query.PropertyId)
             .Select(p => p.Id)
             .ToListAsync(cancellationToken);
+        var money = await MoneyScope.ReadAsync(db, scope, query.PropertyId, null, query.Currency, cancellationToken);
 
-        var (current, stays) = await GetFiguresWithStaysAsync(scope, periodQuery, propertyIds, period, now.UtcDateTime, cancellationToken);
+        var (current, stays) = await GetFiguresWithStaysAsync(scope, periodQuery, propertyIds, money, period, now.UtcDateTime, cancellationToken);
         var (before, previousStays) = await GetFiguresWithStaysAsync(
-            scope, periodQuery, propertyIds, previousPeriod, now.UtcDateTime, cancellationToken);
+            scope, periodQuery, propertyIds, money, previousPeriod, now.UtcDateTime, cancellationToken);
         var upcoming = await GetUpcomingAsync(scope, query.PropertyId, period, previousPeriod, now.UtcDateTime, cancellationToken);
         var nextArrivals = await GetNextArrivalsAsync(scope, query.PropertyId, today, now.UtcDateTime, cancellationToken);
 
@@ -76,11 +75,13 @@ public sealed partial class HostDashboardService
                 previousRevenue,
                 before.Collected,
                 before.DirectShare),
-            series);
+            series)
+        {
+            Currency = money.Currency,
+            Currencies = money.Currencies,
+        };
     }
 
-    // The stays that arrive in the period and in the one before: confirmed stays, and the "pay at the property" requests the host has
-    // still to answer (which StayKpiRules leaves out of every KPI). Bounded by the two periods; counted here, by the Rome day.
     private async Task<HostOverviewUpcoming> GetUpcomingAsync(
         HostScope scope,
         Guid? propertyId,
@@ -105,7 +106,6 @@ public sealed partial class HostDashboardService
             inPeriod.Count(a => a.Awaiting));
     }
 
-    // The next arrivals from today on, whatever the period: the soonest confirmed stays and requests waiting for the host.
     private async Task<IReadOnlyList<HostDashboardStay>> GetNextArrivalsAsync(
         HostScope scope,
         Guid? propertyId,

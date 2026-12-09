@@ -4,16 +4,15 @@ namespace Casazen.Core.Services;
 
 public interface IGuestCheckInService
 {
-    /// <summary>Creates a new session, returns the raw (unhashed) token.</summary>
     Task<string> CreateSessionAsync(Guid bookingId, Guid orgId);
 
-    /// <summary>Returns the active session matching the raw token, or null if expired/invalid.</summary>
     Task<GuestCheckInSession?> GetSessionByTokenAsync(string token);
 
     /// <summary>
     /// What the public check-in portal may show for the raw token, or null if the token is unknown, expired or
     /// its booking is no longer eligible. A completed session exposes only its status (no booking data, no guest
-    /// PII); an open one the booking context and a guest prefill whose document number is masked.
+    /// PII); an open one the booking context and a guest prefill whose document number is masked. Both carry the slug
+    /// of the org that owns the stay (<see cref="GuestCheckInPublicView.OrgSlug"/>, public data).
     /// </summary>
     Task<GuestCheckInPublicView?> GetPublicViewAsync(string token);
 
@@ -24,35 +23,40 @@ public interface IGuestCheckInService
     /// </summary>
     Task<GuestCheckInSession?> GetSessionForBookingAsync(Guid bookingId);
 
-    /// <summary>
-    /// Issues a new link for the booking (host "generate" or "send link", daily send job): every open link of the booking
-    /// is expired, then a session valid for <c>CheckIn:SessionLifetimeDays</c> is created with no email requested yet.
-    /// </summary>
     Task<IssuedCheckInLink> IssueLinkAsync(Guid bookingId, Guid orgId);
 
-    /// <summary>Marks <see cref="GuestCheckInSessionStatus.Scaduto"/> the open sessions whose expiry has passed (A5-27). Returns how many.</summary>
+    Task<IssuedCheckInLink> ReissueLinkAsync(Guid bookingId, Guid orgId);
+
     Task<int> ExpireStaleSessionsAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Submit guest data. Returns result indicating success or duplicate.</summary>
+    Task<bool> RequestInvoiceAsync(string token, GuestCheckInInvoice invoice, CancellationToken ct);
+
     Task<GuestCheckInSubmitResult> SubmitAsync(string token, GuestCheckInSubmitRequest request);
 
-    /// <summary>Expires any active session for the booking and creates a fresh one.</summary>
     Task<string> RegenerateTokenAsync(Guid bookingId, Guid orgId);
 
-    /// <summary>Expires the session matching the raw token.</summary>
     Task ExpireTokenAsync(string token);
 
-    /// <summary>Expires active sessions for the booking except the session matching the raw token.</summary>
     Task ExpireOtherActiveSessionsAsync(Guid bookingId, string tokenToKeep);
+
+    Task<GuestCheckInLanguageOutcome> SetLanguageAsync(string token, string language);
 }
 
-/// <summary>A link just issued: the raw token exists only here (the session stores its hash).</summary>
+public enum GuestCheckInLanguageOutcome
+{
+    Saved = 0,
+
+    Unsupported = 1,
+
+    NotFound = 2,
+
+    Completed = 3,
+}
+
 public sealed record IssuedCheckInLink(Guid SessionId, string Token, DateTime ExpiresAt);
 
-/// <summary>Data submitted on the guest portal: every guest of the stay (CO-12) plus the booker's consents.</summary>
 public class GuestCheckInSubmitRequest
 {
-    /// <summary>Guests in record order: a head of family or group before its members.</summary>
     public IReadOnlyList<StayGuestInput> Guests { get; set; } = [];
 
     /// <summary>
@@ -62,10 +66,12 @@ public class GuestCheckInSubmitRequest
     /// </summary>
     public bool MarketingConsent { get; set; }
 
-    /// <summary>The guest ticked the e-mail channel of the per-channel marketing consent (NF-05).</summary>
+    public bool? PrivacyNoticeAcknowledged { get; set; }
+
+    public string? HouseRulesVersion { get; set; }
+
     public bool MarketingConsentEmail { get; set; }
 
-    /// <summary>The guest ticked the WhatsApp channel of the per-channel marketing consent (NF-05).</summary>
     public bool MarketingConsentWhatsApp { get; set; }
 
     /// <summary>
@@ -76,12 +82,29 @@ public class GuestCheckInSubmitRequest
 
     /// <summary>Client IP recorded with the notice presented and the consent given (proof, art. 7.1 GDPR).</summary>
     public string ConsentIpAddress { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The optional answer to «Ti serve la fattura?» (FIS-01, E06/F02/US01/T03): <c>null</c> when the guest did not answer. Never required and
+    /// never a reason to refuse the check-in for what it does not say: only data that is not valid is refused (422).
+    /// </summary>
+    public GuestCheckInInvoice? Invoice { get; set; }
+
+    public string? VehiclePlate { get; set; }
 }
 
 /// <summary>
-/// SharedResources keys of the public check-in validation messages (Italian and English texts in
-/// <c>Casazen.Web/Resources/SharedResources*.resx</c>).
+/// The guest's answer to «Ti serve la fattura?» at the check-in (FIS-01, NF-81, E06/F02/US01/T03). <see cref="NeedInvoice"/> <c>false</c> changes
+/// nothing, whatever else is sent. <c>true</c> records the «yes» and, when <see cref="Data"/> says anything about the recipient, saves it as the
+/// invoice data of the booking with the source <see cref="Casazen.Core.Entities.Enums.InvoiceDataSource.CheckIn"/>: it fills what the host did not
+/// write and never overwrites what the host wrote.
 /// </summary>
+public sealed class GuestCheckInInvoice
+{
+    public bool NeedInvoice { get; set; }
+
+    public SaveInvoiceDataCommand Data { get; set; } = new();
+}
+
 public static class CheckInValidationKeys
 {
     public const string FieldRequired = "CheckInFieldRequired";
@@ -101,6 +124,16 @@ public static class CheckInValidationKeys
     public const string CodeInvalid = "CheckInCodeInvalid";
     public const string CodeUnknown = "CheckInCodeUnknown";
     public const string DocumentNumberInvalid = "CheckInDocumentNumberInvalid";
+
+    public const string DocumentIssuedOnInvalid = "CheckInDocumentIssuedOnInvalid";
+
+    public const string DocumentExpiresBeforeIssue = "CheckInDocumentExpiresBeforeIssue";
+
+    public const string StatisticalValueInvalid = "CheckInStatisticalValueInvalid";
+
+    public const string TaxExemptionInvalid = "CheckInTaxExemptionInvalid";
+
+    public const string VehiclePlateInvalid = "CheckInVehiclePlateInvalid";
 }
 
 public class GuestCheckInSubmitResult
@@ -111,40 +144,62 @@ public class GuestCheckInSubmitResult
     public Guid? BookingId { get; set; }
     public Guid? GuestId { get; set; }
 
-    /// <summary>Field errors of the submitted data (empty when valid); keys via <see cref="StayGuestFieldError.ModelStateKey"/>.</summary>
     public IReadOnlyList<StayGuestFieldError> ValidationErrors { get; set; } = [];
 }
 
-/// <summary>Public portal view of a check-in session (see <see cref="IGuestCheckInService.GetPublicViewAsync"/>).</summary>
 public sealed class GuestCheckInPublicView
 {
     public required GuestCheckInSessionStatus Status { get; init; }
 
-    /// <summary>True once the guest has submitted the data: then every other property is null.</summary>
     public bool IsCompleted { get; init; }
+
+    /// <summary>
+    /// The slug of the org that owns the stay (NF-140), filled for every usable link, a completed one included. It is public data (it is in every public address of the org), not personal
+    /// data, so the rule that a completed link shows only that the check-in is done (A5-28) does not hide it. The page on an agency's own domain compares it with the org of the domain,
+    /// so the check-in of another agency never opens there under the domain's name. Unlike <see cref="PrivacyNoticeOrgSlug"/> it does not depend on a published privacy notice.
+    /// Null only when the org cannot be read, which the foreign key of the booking does not allow.
+    /// </summary>
+    public string? OrgSlug { get; init; }
 
     public Guid? SessionId { get; init; }
     public string? PropertyName { get; init; }
     public DateTime? CheckInDate { get; init; }
     public DateTime? CheckOutDate { get; init; }
 
-    /// <summary>Guests declared on the booking (the form starts with as many).</summary>
     public int? DeclaredGuests { get; init; }
 
-    /// <summary>Guests on file (or the booker), to prefill the form; document numbers masked.</summary>
     public IReadOnlyList<StayGuestPrefill>? Guests { get; init; }
 
-    /// <summary>Official tables imported, i.e. the form can offer codes for them.</summary>
     public IReadOnlyList<AlloggiatiCodeTable>? AvailableCodeTables { get; init; }
 
     /// <summary>Version of the privacy notice the portal shows (<c>Gdpr:PrivacyNoticeVersion</c>), or null when not configured.</summary>
     public string? PrivacyNoticeVersion { get; init; }
 
-    /// <summary>Version of the marketing consent text; null when not configured, and then the consent is not offered.</summary>
+    public string? PrivacyNoticeOrgSlug { get; init; }
+
     public string? MarketingConsentVersion { get; init; }
+
+    /// <summary>
+    /// The guest (or the host) already said that an invoice is needed (E06/F02/US01/T03). Only this and <see cref="HasInvoiceData"/> reach the public
+    /// page: the link is anonymous, so the stored fiscal code, VAT number, address and PEC are never returned by it.
+    /// </summary>
+    public bool InvoiceRequested { get; init; }
+
+    public bool HasInvoiceData { get; init; }
+
+    /// <summary>
+    /// The guest fields the regime of the property requires, so the page asks nothing more than it needs (data minimization, ADR-030-R1): the
+    /// statistical fields (<c>IstatGuestFieldLists</c> names) the region requires, empty when the comune is unknown, the region has no verified row in
+    /// the ISTAT region table (E21/F01/US01/T01) or it requires none; and, for a property in canton Ticino (NF-132), the names of
+    /// <see cref="Regulatory.TicinoCheckInFields.Required"/> (the document of every adult, the home address and the state of residence).
+    /// </summary>
+    public IReadOnlyList<string>? RequiredGuestFields { get; init; }
+
+    public bool AskVehiclePlate { get; init; }
+
+    public string? Language { get; init; }
 }
 
-/// <summary>A guest already on file, shown to prefill the portal form before completion.</summary>
 public sealed class StayGuestPrefill
 {
     public StayGuestType Type { get; init; }
@@ -163,9 +218,23 @@ public sealed class StayGuestPrefill
     public GuestDocumentType? DocumentType { get; init; }
     public string? DocumentTypeCode { get; init; }
 
-    /// <summary>Document number with all but the last characters hidden, or null when none is on file.</summary>
     public string? DocumentNumberMasked { get; init; }
 
     public string? DocumentIssuePlaceCode { get; init; }
     public string DocumentIssuePlaceName { get; init; } = string.Empty;
+
+    public DateOnly? DocumentIssuedOn { get; init; }
+    public DateOnly? DocumentExpiresOn { get; init; }
+    public bool? ResidenceInItaly { get; init; }
+    public string? ResidenceComuneCode { get; init; }
+    public string? ResidenceComuneName { get; init; }
+    public string? ResidenceProvince { get; init; }
+    public string? ResidenceCountryCode { get; init; }
+    public string? ResidenceCountryName { get; init; }
+    public string? ResidenceStreet { get; init; }
+    public string? ResidencePostalCode { get; init; }
+    public string? ResidenceCityName { get; init; }
+    public string? TourismType { get; init; }
+    public string? TravelWay { get; init; }
+    public string? EducationLevel { get; init; }
 }

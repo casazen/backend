@@ -2,19 +2,25 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
+using Casazen.Core.Marketing;
 using Casazen.Core.Models;
+using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Email.Templates;
+using Casazen.Infrastructure.Marketing;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using System.Net;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+using System.Globalization;
 using System.Text.Json;
 
 namespace Casazen.Infrastructure.Services;
 
-/// <inheritdoc cref="ICampaignService"/>
 public class CampaignService(
     AppDbContext db,
     IConditionEvaluator conditionEvaluator,
@@ -22,8 +28,14 @@ public class CampaignService(
     Infrastructure.External.IEmailService emailService,
     MarketingUnsubscribeLinks unsubscribeLinks,
     IBackgroundJobClient backgroundJobClient,
+    IFeatureFlags featureFlags,
     TimeProvider timeProvider,
-    ILogger<CampaignService> logger) : ICampaignService
+    ILogger<CampaignService> logger,
+    IApprovalQueueService? approvalQueue = null,
+    IConfiguration? configuration = null,
+    IMarketingAudienceBreakdown? audienceBreakdown = null,
+    IPushNotificationService? push = null,
+    INotificationPreferenceService? notificationPreferences = null) : ICampaignService
 {
     public async Task<Campaign> CreateDraftAsync(
         Guid orgId,
@@ -31,12 +43,11 @@ public class CampaignService(
         string subject,
         string body,
         bool isAiGenerated,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, Guid? propertyId = null)
     {
         ArgumentNullException.ThrowIfNull(subject);
         ArgumentNullException.ThrowIfNull(body);
 
-        // Verify segment exists and belongs to org
         var segment = await db.GuestSegments
             .Where(s => s.Id == segmentId && s.OrgId == orgId)
             .FirstOrDefaultAsync(cancellationToken);
@@ -48,6 +59,7 @@ public class CampaignService(
         {
             OrgId = orgId,
             SegmentId = segmentId,
+            PropertyId = propertyId,
             Subject = subject,
             Body = body,
             IsAiGenerated = isAiGenerated,
@@ -77,26 +89,22 @@ public class CampaignService(
         if (campaign.Status != CampaignStatus.Draft)
             throw new DomainRuleException("campaign_not_draft", "Only draft campaigns can be submitted for approval");
 
-        // Create approval queue item (AC-NF24-5)
-        var expiresAt = timeProvider.GetUtcNow().AddDays(7).UtcDateTime;
-        var queueItem = new ApprovalQueueItem
-        {
-            OrgId = orgId,
-            ItemType = "Campaign",
-            ItemId = campaignId,
-            ContentText = $"{campaign.Subject}\n\n{campaign.Body}",
-            ContentVersion = null,
-            IsAiGenerated = campaign.IsAiGenerated,
-            Status = ApprovalStatus.Pending,
-            CreatedAt = timeProvider.GetUtcNow().UtcDateTime,
-            ExpiresAt = expiresAt
-        };
-
-        db.ApprovalQueueItems.Add(queueItem);
-
+        // The approval queue creates the item: it alerts the people who may decide and raises the "To do", and
+        // approving the item runs the campaign's own action (CampaignApprovalAction). The new status of the campaign is saved by the same statement
+        // that saves the item (one context), so the two never part.
+        var queue = approvalQueue ?? throw new InvalidOperationException("The approval queue is not registered (AddApprovalQueueActions).");
         campaign.Status = CampaignStatus.PendingApproval;
+        campaign.SubmittedAt = timeProvider.GetUtcNow().UtcDateTime;
 
-        await db.SaveChangesAsync(cancellationToken);
+        var queueItem = await queue.SubmitForApprovalAsync(
+            orgId,
+            ApprovalItemTypes.Campaign,
+            campaignId,
+            ApprovalQueueRules.CampaignTextOf(campaign.Subject, campaign.Body),
+            campaign.IsAiGenerated,
+            propertyId: campaign.PropertyId,
+            originAction: ApprovalOriginActions.ApproveCampaign,
+            cancellationToken: cancellationToken);
 
         logger.LogInformation(
             "Campaign submitted for approval: campaignId={CampaignId}, queueId={QueueId}",
@@ -112,6 +120,7 @@ public class CampaignService(
         if (campaign is null)
             throw new DomainRuleException("campaign_not_found", $"Campaign {campaignId} not found");
 
+        if (campaign.Status == CampaignStatus.Scheduled && campaign.ScheduledAt == scheduledAt) return;
         if (campaign.Status != CampaignStatus.Approved)
             throw new DomainRuleException("campaign_not_approved", "Only approved campaigns can be scheduled");
 
@@ -120,68 +129,233 @@ public class CampaignService(
 
         campaign.ScheduledAt = scheduledAt;
         campaign.Status = CampaignStatus.Scheduled;
+        campaign.ScheduleVersion++;
 
         await db.SaveChangesAsync(cancellationToken);
 
-        // Schedule Hangfire job for the specified time (AC-NF24-6)
-        backgroundJobClient.Schedule<Jobs.CampaignSendJob>(
-            job => job.SendCampaignAsync(campaignId, CancellationToken.None),
-            scheduledAt);
+        try
+        {
+            Jobs.CampaignSendJob.Schedule(backgroundJobClient, campaign, scheduledAt);
+        }
+        catch
+        {
+            campaign.Status = CampaignStatus.Approved;
+            campaign.ScheduledAt = null;
+            await db.SaveChangesAsync(CancellationToken.None);
+            throw;
+        }
 
         logger.LogInformation(
             "Campaign scheduled: campaignId={CampaignId}, scheduledAt={ScheduledAt}",
             campaignId, scheduledAt);
     }
 
-    public async Task<List<string>> GetRecipientsAsync(
+    public async Task<Campaign> MarkApprovedAsync(
+        Guid campaignId,
+        Guid orgId,
+        string? subject,
+        string? body,
+        CancellationToken cancellationToken = default,
+        string? approvedBy = null)
+    {
+        if ((subject is null) != (body is null))
+            throw new ArgumentException("The edited subject and the edited body come together: both, or neither.", nameof(subject));
+
+        var campaign = await db.Campaigns
+            .Where(c => c.Id == campaignId && c.OrgId == orgId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (campaign is null)
+            throw new DomainRuleException("campaign_not_found", $"Campaign {campaignId} not found");
+
+        // A retry after a scheduling that failed (or after the item could not be saved) finds the work done. What the host approved last is the text that goes out, so an edit of this
+        // call is applied (to a scheduled campaign too: the send job reads the campaign when it runs); with no edit the campaign is returned as it is.
+        if (campaign.Status is CampaignStatus.Approved or CampaignStatus.Scheduled)
+        {
+            if (subject is not null && body is not null
+                && (!string.Equals(campaign.Subject, subject, StringComparison.Ordinal) || !string.Equals(campaign.Body, body, StringComparison.Ordinal)))
+            {
+                CheckEditedText(subject, body);
+                campaign.Subject = subject;
+                campaign.Body = body;
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
+            return campaign;
+        }
+
+        if (campaign.Status != CampaignStatus.PendingApproval)
+            throw new DomainConflictException("campaign_not_pending_approval", "Only campaigns waiting for approval can be approved");
+
+        var edited = subject is not null && body is not null
+            && (!string.Equals(campaign.Subject, subject, StringComparison.Ordinal) || !string.Equals(campaign.Body, body, StringComparison.Ordinal));
+        if (subject is not null && body is not null)
+        {
+            CheckEditedText(subject, body);
+
+            campaign.Subject = subject;
+            campaign.Body = body;
+        }
+
+        if (campaign.ScheduledAt is { } scheduledAt && scheduledAt <= timeProvider.GetUtcNow().UtcDateTime)
+            campaign.ScheduledAt = null;
+
+        campaign.Status = CampaignStatus.Approved;
+        campaign.ApprovedAt = timeProvider.GetUtcNow().UtcDateTime;
+        campaign.ApprovedBy = approvedBy is { Length: > 0 and <= 128 } ? approvedBy : null;
+        await db.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation(
+            "Campaign approved: campaignId={CampaignId}, orgId={OrgId}, edited={Edited}, hasTime={HasTime}",
+            campaignId, orgId, edited, campaign.ScheduledAt is not null);
+
+        return campaign;
+    }
+
+    private static void CheckEditedText(string subject, string body)
+    {
+        if (subject.Length is 0 or > ApprovalQueueRules.CampaignSubjectMaxLength || string.IsNullOrWhiteSpace(body))
+            throw new ArgumentException("The edited subject is one line of at most 200 characters and the body is not empty.", nameof(subject));
+    }
+
+    public async Task ReturnToDraftAsync(Guid campaignId, Guid orgId, CancellationToken cancellationToken = default)
+    {
+        var campaign = await db.Campaigns
+            .Where(c => c.Id == campaignId && c.OrgId == orgId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (campaign is null || campaign.Status is not (CampaignStatus.PendingApproval or CampaignStatus.Approved or CampaignStatus.Scheduled))
+        {
+            logger.LogInformation(
+                "Campaign {CampaignId} of org {OrgId} was not waiting for approval: nothing to return to a draft",
+                campaignId, orgId);
+            return;
+        }
+
+        if (campaign.Status is CampaignStatus.Approved or CampaignStatus.Scheduled)
+            campaign.ScheduledAt = null;
+
+        campaign.Status = CampaignStatus.Draft;
+        campaign.ScheduleVersion++;
+        campaign.ApprovedAt = null;
+        campaign.ApprovedBy = null;
+        await db.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation("Campaign returned to a draft after a rejection: campaignId={CampaignId}", campaignId);
+    }
+
+    public Task<List<string>> GetRecipientsAsync(
         Guid segmentId,
         Guid orgId,
         HostScope scope,
         CancellationToken cancellationToken = default)
+        => EligibleEmailsAsync(segmentId, orgId, scope, null, cancellationToken);
+
+    private async Task<List<string>> EligibleEmailsAsync(Guid segmentId, Guid orgId, HostScope scope, Guid? propertyId, CancellationToken cancellationToken) =>
+        (await ResolveAudienceAsync(segmentId, orgId, scope, propertyId, applyMonthlyCap: true, cancellationToken)).Select(r => r.Value).ToList();
+
+    private IQueryable<GuestContact> CampaignEmailContacts() =>
+        db.GuestContacts.AsNoTracking().Where(CrmContactRules.MarketableEmail)
+            .Where(c => c.Confirmation == GuestContactConfirmation.Confirmed);
+
+    private static void CheckScope(Guid orgId, HostScope scope)
     {
-        var segment = await db.GuestSegments
-            .Where(s => s.Id == segmentId && s.OrgId == orgId)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (segment is null)
-            throw new DomainRuleException("segment_not_found", $"Segment {segmentId} not found");
-
-        // Deserialize condition from JSON (ADR-014-R1)
-        var condition = JsonSerializer.Deserialize<Condition>(segment.ConditionJson);
-        if (condition is null)
-            throw new DomainRuleException("invalid_condition_json", "Segment condition JSON is invalid");
-
-        // Get all guests in the org with marketing consent (AC-NF24-2)
-        var eligibleGuests = await db.Guests
-            .Where(g => g.OrgId == orgId && g.MarketingConsent && !g.IsDeleted)
-            .ToListAsync(cancellationToken);
-
-        // Filter by segment condition (server-side evaluation, ADR-014-R3)
-        var recipients = new List<string>();
-        foreach (var guest in eligibleGuests)
-        {
-            var matches = await conditionEvaluator.EvaluateAsync(condition, guest, scope, cancellationToken);
-            if (matches)
-            {
-                // Check suppression list (AC-NF24-11)
-                var suppressed = await suppressionService.IsSuppressedAsync(orgId, guest.Email, cancellationToken);
-                if (!suppressed)
-                {
-                    recipients.Add(guest.Email);
-                }
-            }
-        }
-
-        logger.LogInformation(
-            "Recipients for segment {SegmentId}: {Count} eligible (from {TotalGuests} guests with consent)",
-            segmentId, recipients.Count, eligibleGuests.Count);
-
-        return recipients;
+        if (scope.OrgId != orgId)
+            throw new DomainRuleException("invalid_scope", "marketing_invalid_scope");
     }
 
-    public async Task SendCampaignAsync(Guid campaignId, CancellationToken cancellationToken = default)
+    // The send applies the monthly limit itself, delivery by delivery (ReserveAsync), where it is safe against a concurrent send.
+    private async Task<List<GuestContact>> ResolveAudienceAsync(Guid segmentId, Guid orgId, HostScope scope,
+        Guid? propertyId, bool applyMonthlyCap, CancellationToken ct)
     {
-        // Re-fetch campaign inside the job (may run hours later)
+        CheckScope(orgId, scope);
+        var condition = await SegmentConditionAsync(segmentId, orgId, scope, ct);
+        if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return [];
+        return await new MarketingAudienceQuery(db, timeProvider).RecipientsAsync(condition, scope, propertyId, applyMonthlyCap, ct);
+    }
+
+    private async Task<Condition> SegmentConditionAsync(Guid segmentId, Guid orgId, HostScope scope, CancellationToken ct)
+    {
+        var segment = (scope.IsOrgWide
+                ? await db.GuestSegments.AsNoTracking().SingleOrDefaultAsync(s => s.Id == segmentId && s.OrgId == orgId, ct)
+                : await GuestSegmentScope.FindAsync(db, scope, segmentId, ct))
+            ?? throw new DomainRuleException("segment_not_found", "segment_not_found");
+        return JsonSerializer.Deserialize<Condition>(segment.ConditionJson) ??
+            throw new DomainRuleException("invalid_condition_json", "marketing_invalid_condition");
+    }
+
+    /// <summary>
+    /// Reserves the delivery of <paramref name="campaign"/> to the person of <paramref name="contact"/>, within the monthly limit. The person is
+    /// the merge family of the profile: what was sent to a profile since merged into it counts, and a campaign one of them already received is
+    /// not sent again. New deliveries go to the living profile only, so the unique slot of the month keeps two concurrent sends within the limit.
+    /// </summary>
+    private async Task<CampaignDelivery?> ReserveAsync(Campaign campaign, GuestContact contact, int limit, CancellationToken ct)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        int month = now.Year * 100 + now.Month;
+        var profileId = contact.GuestCrmProfileId!.Value;
+        var history = db.CampaignDeliveries.AsNoTracking().Where(d => d.OrgId == campaign.OrgId && d.ProfileId == profileId);
+        var previous = await db.CampaignDeliveries.FirstOrDefaultAsync(d => d.OrgId == campaign.OrgId && d.CampaignId == campaign.Id && d.ProfileId == profileId, ct);
+        if (previous != null)
+            return previous.Status == "Retry" && previous.ContactId == contact.Id && previous.CreatedAt > now.AddHours(-23) ? previous : null;
+        var (_, family) = await CrmProfileFamily.OfAsync(db, campaign.OrgId, profileId, ct);
+        var merged = family.Where(id => id != profileId).ToList();
+        var sentToMerged = 0;
+        if (merged.Count > 0)
+        {
+            var mergedHistory = db.CampaignDeliveries.AsNoTracking().Where(d => d.OrgId == campaign.OrgId && merged.Contains(d.ProfileId));
+            if (await mergedHistory.AnyAsync(d => d.CampaignId == campaign.Id, ct)) return null;
+            sentToMerged = await mergedHistory.CountAsync(d => d.Month == month, ct);
+        }
+        var configuredLimit = configuration?.GetValue<int?>($"Marketing:Organizations:{campaign.OrgId:D}:MonthlyEmails")
+            ?? configuration?.GetValue<int?>("Marketing:MonthlyOrganizationEmails");
+        await using var transaction = configuredLimit.HasValue && db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(ct) : null;
+        if (configuredLimit.HasValue)
+        {
+            if (db.Database.IsNpgsql())
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({campaign.OrgId.ToString()}, 981))", ct);
+            if (await db.CampaignDeliveries.CountAsync(d => d.OrgId == campaign.OrgId && d.Month == month, ct) >= configuredLimit.Value)
+                return null;
+        }
+        var perPerson = Math.Clamp(limit, 0, 2);
+        for (int slot = 1; slot <= 2; slot++)
+        {
+            // Read again on every slot: after losing a slot to a concurrent send the person may already be at the limit.
+            var used = await history.Where(d => d.Month == month).Select(d => d.Slot).ToListAsync(ct);
+            if (used.Count + sentToMerged >= perPerson) return null;
+            if (used.Contains(slot)) continue;
+            var delivery = new CampaignDelivery
+            {
+                CampaignId = campaign.Id,
+                OrgId = campaign.OrgId,
+                ProfileId = profileId,
+                ContactId = contact.Id,
+                Month = month,
+                Slot = slot,
+                CreatedAt = now
+            };
+            db.CampaignDeliveries.Add(delivery);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                if (transaction != null) await transaction.CommitAsync(ct);
+                return delivery;
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+            {
+                db.Entry(delivery).State = EntityState.Detached;
+                if (await history.AnyAsync(d => d.CampaignId == campaign.Id, ct)) return null;
+            }
+        }
+        return null;
+    }
+
+    public Task SendCampaignAsync(Guid campaignId, CancellationToken cancellationToken = default) =>
+        SendCampaignAsync(campaignId, null, cancellationToken);
+
+    public async Task SendCampaignAsync(Guid campaignId, int? scheduleVersion, CancellationToken cancellationToken)
+    {
         var campaign = await db.Campaigns
             .Include(c => c.Segment)
             .Where(c => c.Id == campaignId)
@@ -193,16 +367,50 @@ public class CampaignService(
             return;
         }
 
-        if (campaign.Status != CampaignStatus.Scheduled && campaign.Status != CampaignStatus.Approved)
+        if (scheduleVersion is { } version && version != campaign.ScheduleVersion)
+        {
+            logger.LogInformation(
+                "Campaign {CampaignId}: the job of schedule {JobVersion} is stale (the campaign is at {Version}), nothing sent",
+                campaignId, version, campaign.ScheduleVersion);
+            return;
+        }
+
+        // Only a schedule sends: an approved campaign waits for one, and a stale job of an unscheduled campaign must find nothing to send.
+        // Sending is a run of the same schedule that a retry of the provider interrupted.
+        if (campaign.Status is not (CampaignStatus.Scheduled or CampaignStatus.Sending))
         {
             logger.LogWarning(
-                "Campaign {CampaignId} status is {Status}, expected Scheduled or Approved",
+                "Campaign {CampaignId} status is {Status}, expected Scheduled or Sending",
                 campaignId, campaign.Status);
             return;
         }
 
-        // DEB-01: a marketing e-mail leaves only with its signed unsubscribe link. Without the secret or the public URL of the web app
-        // nothing is sent and the job fails, so the error shows and the job is retried.
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        if (campaign.Status == CampaignStatus.Scheduled && campaign.ScheduledAt > now) return;
+
+        // The endpoints are closed by Features:CrmMarketing, but this job is the way a campaign leaves and a send scheduled
+        // before the module was closed is still in Hangfire. With the flag off nothing is sent, whatever the key and the secret say: the job
+        // ends here (it does not fail, so Hangfire does not retry it) and a campaign that was scheduled goes back to Approved, an explicit state
+        // the host can schedule again once the module is on, instead of staying Scheduled for a send that will not happen.
+        if (!featureFlags.IsEnabled(FeatureFlags.CrmMarketing))
+        {
+            logger.LogWarning(
+                "Campaign {CampaignId} of org {OrgId} not sent: Features:CrmMarketing is off (status was {Status}; a scheduled campaign goes back to Approved)",
+                campaignId, campaign.OrgId, campaign.Status);
+            campaign.Status = CampaignStatus.Approved;
+            campaign.ScheduledAt = null;
+            campaign.ScheduleVersion++;
+            await db.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
+        var org = await db.Orgs.AsNoTracking().SingleOrDefaultAsync(o => o.Id == campaign.OrgId, cancellationToken);
+        if (org == null || !CommercialSignup.HasCrmMarketing(org))
+        {
+            await FailAsync(campaign, CampaignSendErrors.CrmUnavailable, null, cancellationToken);
+            return;
+        }
+
         if (!unsubscribeLinks.IsConfigured)
         {
             throw new EmailConfigurationException(
@@ -210,52 +418,84 @@ public class CampaignService(
                 "so the unsubscribe link cannot be built.");
         }
 
-        // Re-evaluate segment recipients at send time (AC-NF24-2)
-        var scope = new HostScope(campaign.OrgId); // Job runs without user context, org-wide scope
-        var recipients = await GetRecipientsAsync(campaign.SegmentId, campaign.OrgId, scope, cancellationToken);
-
-        if (recipients.Count == 0)
+        // Sending first: from here an unschedule or a reschedule is refused instead of racing the job.
+        if (campaign.Status != CampaignStatus.Sending)
         {
-            logger.LogInformation(
-                "Campaign {CampaignId} has no eligible recipients, marked as sent",
-                campaignId);
-            campaign.Status = CampaignStatus.Sent;
-            campaign.SentAt = timeProvider.GetUtcNow().UtcDateTime;
+            campaign.Status = CampaignStatus.Sending;
+            campaign.LastError = null;
             await db.SaveChangesAsync(cancellationToken);
+        }
+
+        var scope = new HostScope(campaign.OrgId);
+        var audience = await BreakdownAsync(campaign, scope, cancellationToken);
+
+        var identity = CampaignSenderIdentity.Of(org);
+        var recipients = await ResolveAudienceAsync(campaign.SegmentId, campaign.OrgId, scope,
+            campaign.PropertyId, applyMonthlyCap: false, cancellationToken);
+        var limit = await db.Set<MarketingStudioSettings>().Where(s => s.OrgId == campaign.OrgId)
+            .Select(s => (int?)s.MonthlyEmailLimit).SingleOrDefaultAsync(cancellationToken) ?? 2;
+        int suppressed = 0, skipped = 0;
+        foreach (var candidate in recipients)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var contact = await CampaignEmailContacts()
+                .SingleOrDefaultAsync(c => c.OrgId == campaign.OrgId && c.Id == candidate.Id &&
+                    c.GuestCrmProfileId == candidate.GuestCrmProfileId, cancellationToken);
+            if (contact == null || await suppressionService.IsSuppressedAsync(campaign.OrgId, contact.Value, cancellationToken))
+            {
+                suppressed++;
+                continue;
+            }
+            var delivery = await ReserveAsync(campaign, contact, limit, cancellationToken);
+            if (delivery == null)
+            {
+                skipped++;
+                continue;
+            }
+            if (!await CampaignEmailContacts()
+                    .AnyAsync(c => c.Id == contact.Id && c.OrgId == campaign.OrgId && c.GuestCrmProfileId == delivery.ProfileId, cancellationToken) ||
+                await suppressionService.IsSuppressedAsync(campaign.OrgId, contact.Value, cancellationToken))
+            {
+                delivery.Status = "Suppressed";
+                await db.SaveChangesAsync(cancellationToken);
+                continue;
+            }
+            var unsubscribe = unsubscribeLinks.Create(campaign.OrgId, contact.Value, delivery.Id);
+            var enrichedBody = ComposeEmailBody(campaign.Body, campaignId, unsubscribe.PageUrl, identity.Sender,
+                MarketingEmailFooter.CultureFor(contact.Language, org.DefaultLanguage));
+            try
+            {
+                var result = await emailService.SendCampaignEmailAsync(contact.Value, campaign.Subject, enrichedBody, UnsubscribeHeaders(unsubscribe),
+                    identity.FromName, delivery.Id, identity.ReplyTo);
+                delivery.Status = result.Success ? "Sent" : result.IsTransient ? "Retry" : "Failed";
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Provider outcome unknown for campaign delivery {DeliveryId}", delivery.Id);
+                delivery.Status = "Unknown";
+            }
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        var deliveries = db.CampaignDeliveries.Where(d => d.OrgId == campaign.OrgId && d.CampaignId == campaignId);
+        campaign.SentCount = await deliveries.CountAsync(d => d.Status == "Sent", cancellationToken);
+        // A contact suppressed between the reservation and the send is the consent working, not a failed delivery.
+        campaign.ErrorCount = await deliveries.CountAsync(d => d.Status != "Sent" && d.Status != "Suppressed", cancellationToken);
+        suppressed += await deliveries.CountAsync(d => d.Status == "Suppressed", cancellationToken);
+        campaign.AudienceSnapshotJson = SnapshotJson(audience, campaign.SentCount, campaign.ErrorCount, suppressed, skipped);
+        var retryWindow = timeProvider.GetUtcNow().UtcDateTime.AddHours(-23);
+        if (await deliveries.AnyAsync(d => d.Status == "Retry" && d.CreatedAt > retryWindow, cancellationToken))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            throw new InvalidOperationException("The email provider requested a retry; reserved deliveries retain their idempotency keys.");
+        }
+
+        // Nobody could receive it (consent, address, monthly limit): a campaign that sent no e-mail is not «Inviata», and it stays re-sendable.
+        if (!await deliveries.AnyAsync(d => d.Status != "Suppressed", cancellationToken))
+        {
+            await FailAsync(campaign, CampaignSendErrors.NoRecipients, campaign.AudienceSnapshotJson, cancellationToken);
             return;
         }
 
-        int sentCount = 0;
-        int errorCount = 0;
-
-        // Send emails (AC-NF24-7, AC-NF24-8, AC-NF24-9)
-        foreach (var email in recipients)
-        {
-            try
-            {
-                // Build email body with UTM params and the signed unsubscribe link (DEB-01: no address in it)
-                var unsubscribe = unsubscribeLinks.Create(campaign.OrgId, email);
-                var enrichedBody = EnrichEmailBody(campaign.Body, campaignId, unsubscribe.PageUrl);
-
-                // Send via IEmailService (no tracking pixel, AC-NF24-8), with the one-click unsubscribe headers
-                var result = await emailService.SendEmailWithHeadersAsync(
-                    email, campaign.Subject, enrichedBody, UnsubscribeHeaders(unsubscribe));
-                if (result.Success)
-                    sentCount++;
-                else
-                    errorCount++;
-            }
-            catch (Exception ex)
-            {
-                // Never the address in the log (DEB-01).
-                logger.LogError(ex, "Error sending campaign {CampaignId} to one recipient", campaignId);
-                errorCount++;
-            }
-        }
-
-        // Update campaign stats (AC-NF24-10)
-        campaign.SentCount = sentCount;
-        campaign.ErrorCount = errorCount;
         campaign.Status = CampaignStatus.Sent;
         campaign.SentAt = timeProvider.GetUtcNow().UtcDateTime;
 
@@ -263,23 +503,97 @@ public class CampaignService(
 
         logger.LogInformation(
             "Campaign {CampaignId} sent: {SentCount} successful, {ErrorCount} failed",
-            campaignId, sentCount, errorCount);
+            campaignId, campaign.SentCount, campaign.ErrorCount);
     }
 
-    public async Task<int> PreviewCountAsync(
-        Guid segmentId,
-        Guid orgId,
-        HostScope scope,
-        CancellationToken cancellationToken = default)
+    public async Task FailSendAsync(Guid campaignId, int? scheduleVersion, string code, CancellationToken cancellationToken)
     {
-        var recipients = await GetRecipientsAsync(segmentId, orgId, scope, cancellationToken);
-        return recipients.Count;
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        var campaign = await db.Campaigns.SingleOrDefaultAsync(c => c.Id == campaignId, cancellationToken);
+        if (campaign is null || scheduleVersion is { } version && version != campaign.ScheduleVersion) return;
+        if (campaign.Status is not (CampaignStatus.Scheduled or CampaignStatus.Sending)) return;
+        var deliveries = db.CampaignDeliveries.Where(d => d.OrgId == campaign.OrgId && d.CampaignId == campaignId);
+        campaign.SentCount = await deliveries.CountAsync(d => d.Status == "Sent", cancellationToken);
+        campaign.ErrorCount = await deliveries.CountAsync(d => d.Status != "Sent" && d.Status != "Suppressed", cancellationToken);
+        await FailAsync(campaign, code, campaign.AudienceSnapshotJson, cancellationToken);
     }
 
-    /// <summary>
-    /// <c>List-Unsubscribe</c> and <c>List-Unsubscribe-Post</c> (RFC 2369, RFC 8058): the mail client offers the unsubscribe itself and
-    /// posts to the one-click endpoint. None when the API has no public https URL: the link in the body is still there.
-    /// </summary>
+    private async Task FailAsync(Campaign campaign, string code, string? snapshotJson, CancellationToken ct)
+    {
+        campaign.Status = CampaignStatus.Failed;
+        campaign.LastError = code;
+        campaign.AudienceSnapshotJson = snapshotJson ?? campaign.AudienceSnapshotJson;
+        await db.SaveChangesAsync(ct);
+        logger.LogWarning("Campaign {CampaignId} of org {OrgId} failed: {Code}", campaign.Id, campaign.OrgId, code);
+        await NotifyFailedAsync(campaign, ct);
+    }
+
+    // The person who approved the campaign is the one who expects it to leave: told on the phone, best effort (the campaign page says it too).
+    // The campaign came through the approval queue, so the approver's choice for that queue (and the quiet hours) decides whether the push goes.
+    private async Task NotifyFailedAsync(Campaign campaign, CancellationToken ct)
+    {
+        if (push is null || notificationPreferences is null || campaign.ApprovedBy is not { Length: > 0 } userId) return;
+        try
+        {
+            var recipients = await notificationPreferences.ResolveAsync(new NotificationEventContext(
+                campaign.OrgId,
+                NotificationEventType.AiDraftToApprove,
+                campaign.PropertyId,
+                RequiredPermission: new NotificationPermission(OrgRoleCatalog.ShortRent, HostPermissions.Marketing),
+                OnlyUserId: userId), ct);
+            if (!recipients.Any(r => r.UserId == userId && r.NowChannels.HasFlag(NotificationChannels.MobilePush))) return;
+            var text = EmailTemplates.CampaignFailedPush(EmailTemplates.DefaultCulture, campaign.Subject);
+            push.Enqueue($"campaign-failed:{campaign.Id:N}:{campaign.ScheduleVersion}", PushAudience.User(campaign.OrgId, userId),
+                new PushNotificationPayload(text.Title, text.Body, PushTypes.CampaignFailed, null, PushRoutes.Approvals()));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "The push about the failed campaign {CampaignId} could not be queued", campaign.Id);
+        }
+    }
+
+    private async Task<AudienceBreakdown> BreakdownAsync(Campaign campaign, HostScope scope, CancellationToken ct)
+    {
+        try
+        {
+            var condition = await SegmentConditionAsync(campaign.SegmentId, campaign.OrgId, scope, ct);
+            if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return AudienceBreakdown.Empty;
+            var breakdown = audienceBreakdown ??
+                new MarketingAudienceReasonBreakdown(db, timeProvider, conditionEvaluator, Options.Create(new GdprOptions()));
+            return await breakdown.BreakdownAsync(condition, scope, campaign.PropertyId, ct);
+        }
+        catch (DomainRuleException)
+        {
+            return AudienceBreakdown.Empty;
+        }
+    }
+
+    private string SnapshotJson(AudienceBreakdown audience, int sent, int failed, int suppressed, int skipped)
+    {
+        var leftOut = audience.Reasons.Where(r => r.Key != CrmContactRules.ReasonReachable && r.Value > 0).ToDictionary(r => r.Key, r => r.Value);
+        return JsonSerializer.Serialize(new CampaignAudienceSnapshot(timeProvider.GetUtcNow().UtcDateTime,
+            Math.Max(audience.Matching, audience.Eligible), audience.Eligible, audience.Reachable, leftOut, sent, failed, suppressed, skipped),
+            SnapshotJsonOptions);
+    }
+
+    internal static readonly JsonSerializerOptions SnapshotJsonOptions = new(JsonSerializerDefaults.Web);
+
+    public async Task<AudienceReach> PreviewReachAsync(Guid segmentId, HostScope scope, Guid? propertyId, CancellationToken cancellationToken = default)
+    {
+        CheckScope(scope.OrgId, scope);
+        return await ReachAsync(await SegmentConditionAsync(segmentId, scope.OrgId, scope, cancellationToken), scope, propertyId, cancellationToken);
+    }
+
+    public Task<AudienceReach> PreviewConditionReachAsync(Condition condition, HostScope scope, Guid? propertyId, CancellationToken cancellationToken = default) =>
+        ReachAsync(condition, scope, propertyId, cancellationToken);
+
+    private async Task<AudienceReach> ReachAsync(Condition condition, HostScope scope, Guid? propertyId, CancellationToken ct)
+    {
+        if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return new AudienceReach(0, 0, 0);
+        var counts = await new MarketingAudienceQuery(db, timeProvider).CountAsync(condition, scope, propertyId, ct);
+        return new AudienceReach(counts.Reachable, counts.Eligible, Math.Max(counts.Matching, counts.Eligible));
+    }
+
     internal static IReadOnlyDictionary<string, string> UnsubscribeHeaders(MarketingUnsubscribeLink link) =>
         link.OneClickUrl is { } oneClick
             ? new Dictionary<string, string>
@@ -289,39 +603,17 @@ public class CampaignService(
             }
             : new Dictionary<string, string>();
 
-    /// <summary>
-    /// Enriches email body with UTM params and the signed one-click unsubscribe link (AC-NF24-7, AC-NF24-9, DEB-01): the link is the page
-    /// of the web app (<see cref="MarketingUnsubscribeLinks"/>), with the SHA-256 index of the address and never the address.
-    /// </summary>
-    private static string EnrichEmailBody(string body, Guid campaignId, string unsubscribeUrl)
+    // Public so that the studio's preview draws the same body as the send, with a placeholder unsubscribe link. The footer comes after the
+    // tracking parameters, so the sender's contacts and the opt-out link never carry them.
+    public static string ComposeEmailBody(string body, Guid campaignId, string unsubscribeUrl, MarketingSender sender, CultureInfo culture)
     {
-        // Add UTM parameters to links (AC-NF24-9)
         var utmParams = $"utm_source=campaign&utm_medium=email&utm_campaign={campaignId}";
         body = AddUtmParametersToLinks(body, utmParams);
-
-        // One-click unsubscribe link (AC-NF24-7), added after the UTM parameters so it carries none.
-        var unsubscribeLink = WebUtility.HtmlEncode(unsubscribeUrl);
-
-        // Append unsubscribe footer
-        var footer = $@"
-<hr style=""margin-top: 40px; border: none; border-top: 1px solid #e0e0e0;"">
-<p style=""font-size: 12px; color: #666; text-align: center;"">
-    <a href=""{unsubscribeLink}"" style=""color: #666; text-decoration: underline;"">Annulla iscrizione</a> |
-    <a href=""{unsubscribeLink}"" style=""color: #666; text-decoration: underline;"">Unsubscribe</a>
-</p>";
-
-        // No tracking pixel (AC-NF24-8)
-        return body + footer;
+        return MarketingEmailHtml.WithFooter(body, MarketingEmailFooter.Html(sender, unsubscribeUrl, culture));
     }
 
-    /// <summary>
-    /// Adds UTM parameters to anchor tag href attributes in HTML content (AC-NF24-9).
-    /// Uses regex to find and modify links. Preserves existing query parameters.
-    /// </summary>
     private static string AddUtmParametersToLinks(string html, string utmParams)
     {
-        // Pattern matches <a href="URL"> where URL doesn't already contain utm_source
-        // This prevents double-adding UTM params and handles both " and ' quotes
         var pattern = @"<a\s+([^>]*\s+)?href\s*=\s*[""']([^""']+?)[""']";
 
         return System.Text.RegularExpressions.Regex.Replace(html, pattern, match =>
@@ -329,7 +621,6 @@ public class CampaignService(
             var fullMatch = match.Value;
             var url = match.Groups[2].Value;
 
-            // Skip if already has UTM params or is not an HTTP(S) link
             if (url.Contains("utm_source=") ||
                 !(url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                   url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
@@ -337,11 +628,13 @@ public class CampaignService(
                 return fullMatch;
             }
 
-            // Append UTM params (use & if URL already has query params, otherwise ?)
-            var separator = url.Contains('?') ? "&" : "?";
-            var enrichedUrl = url + separator + utmParams;
+            // The parameters go before the fragment: after it the browser never sends them and the visit is not attributed.
+            var hash = url.IndexOf('#');
+            var path = hash >= 0 ? url[..hash] : url;
+            var fragment = hash >= 0 ? url[hash..] : "";
+            var separator = path.Contains('?') ? "&amp;" : "?";
+            var enrichedUrl = path + separator + utmParams.Replace("&", "&amp;") + fragment;
 
-            // Replace the URL in the original match
             return fullMatch.Replace($"\"{url}\"", $"\"{enrichedUrl}\"")
                             .Replace($"'{url}'", $"'{enrichedUrl}'");
         });

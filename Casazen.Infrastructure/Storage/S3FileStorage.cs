@@ -100,7 +100,11 @@ public sealed class S3FileStorage(
     {
         StorageKeys.EnsureValid(key);
         await s3.DeleteObjectAsync(BucketName(bucket), key, cancellationToken);
-        logger.LogInformation("Deleted object {Key} from {Bucket} bucket", key, bucket);
+
+        if (StorageKeys.IsGuestDocument(key))
+            logger.LogDebug("Deleted an object of the guests' documents from {Bucket} bucket", bucket);
+        else
+            logger.LogInformation("Deleted object {Key} from {Bucket} bucket", key, bucket);
     }
 
     public string GetPublicUrl(string key) =>

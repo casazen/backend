@@ -1,8 +1,10 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.External;
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.Services;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
@@ -18,15 +20,9 @@ namespace Casazen.Infrastructure.Email;
 /// </summary>
 public interface IGuestCheckInLinkEmailQueue
 {
-    /// <summary>
-    /// Queues the email of the link <paramref name="token"/> of <paramref name="sessionId"/> to the booking's guest
-    /// (<see cref="GuestCheckInLinkEmailJob"/>) and records <see cref="GuestCheckInLinkEmailStatus.Queued"/>, or
-    /// <see cref="GuestCheckInLinkEmailStatus.Failed"/> with the reason when it cannot be queued (no address, no provider).
-    /// </summary>
     Task<GuestCheckInLinkEmailOutcome> QueueAsync(Guid sessionId, string token, CancellationToken cancellationToken = default);
 }
 
-/// <summary>State of a link email after <see cref="IGuestCheckInLinkEmailQueue.QueueAsync"/>; <paramref name="Error"/> only when failed.</summary>
 public sealed record GuestCheckInLinkEmailOutcome(GuestCheckInLinkEmailStatus Status, string? Error = null);
 
 public sealed class GuestCheckInLinkEmailQueue(
@@ -53,7 +49,6 @@ public sealed class GuestCheckInLinkEmailQueue(
                 ? GuestCheckInLinkEmailErrors.NoRecipient
                 : null;
 
-        // Saved before the job is queued: the job may finish before this request and must find "queued" to update.
         await SetAsync(session, error is null ? GuestCheckInLinkEmailStatus.Queued : GuestCheckInLinkEmailStatus.Failed, error, cancellationToken);
         if (error is not null)
         {
@@ -92,8 +87,12 @@ public sealed class GuestCheckInLinkEmailQueue(
 
 /// <summary>
 /// Hangfire job that sends the email of one check-in link and records the outcome on the session. The email is built when
-/// it is sent (current guest address, template <see cref="EmailTemplates.GuestCheckInLink"/>), and only while the link is
-/// still usable. Temporary provider errors are retried up to <see cref="MaxAttempts"/> times; a refused email is not.
+/// it is sent (current guest address, template <see cref="EmailTemplates.GuestCheckInLink"/>, or
+/// <see cref="EmailTemplates.GuestCheckInReminder"/> for the link the send job issued as the reminder of the missing data, in the
+/// language of the session), and only while the link is still usable. Temporary provider errors are retried up to
+/// <see cref="MaxAttempts"/> times; a refused email is not. With <c>Features:GuestPortal</c> on (E50/F01/US03/T01-T03) the e-mail of the link is
+/// «Prepara il tuo arrivo» (<see cref="EmailTemplates.GuestPrepareArrival"/>: the stay link first, the check-in link second), in the language and with the
+/// brand of the host, and goes in its name; the delivery tracking on the session is the same.
 /// </summary>
 public sealed class GuestCheckInLinkEmailJob(
     AppDbContext db,
@@ -101,12 +100,14 @@ public sealed class GuestCheckInLinkEmailJob(
     PublicSiteLinks publicSiteLinks,
     IBackgroundJobClient backgroundJobClient,
     ILogger<GuestCheckInLinkEmailJob> logger,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null,
+    AgencyDomainLinks? agencyLinks = null,
+    IGuestEmailBrandingProvider? emailBranding = null,
+    IGuestEmailLanguageProvider? emailLanguage = null,
+    IGuestStayLinkProvider? stayLinks = null)
 {
-    /// <summary>Attempts of one email, the first one included.</summary>
     public const int MaxAttempts = 4;
 
-    /// <summary>Delay before attempt 2, 3 and 4.</summary>
     public static readonly TimeSpan[] RetryDelays = [TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(10), TimeSpan.FromHours(1)];
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
@@ -149,18 +150,54 @@ public sealed class GuestCheckInLinkEmailJob(
             return;
         }
 
-        var content = EmailTemplates.GuestCheckInLink(
-            EmailTemplates.DefaultCulture,
-            booking.Guest!.FirstName,
-            booking.Property.Name,
-            booking.CheckInDate,
-            publicSiteLinks.GuestCheckIn(token),
-            session.ExpiresAt);
+        // NF-40: the email is in the language of the guest page (the choice saved on the session, Italian otherwise); a link issued as the
+        // reminder of the missing data (ReminderSentAt set by the send job) carries the reminder text. E40/F01/US01/T03: the link is on the
+        // agency's own domain when its guest area is served there (AgencyDomainLinks), on the CasaZen domain otherwise.
+        var link = (await agencyLinks.ForOrgOrPlatformAsync(publicSiteLinks, booking.OrgId)).GuestCheckIn(token);
+        var culture = await emailLanguage.CultureOrAsync(
+            booking.OrgId,
+            booking.Id,
+            GuestLanguages.CultureOf(GuestLanguages.Resolve(session.Language, null)),
+            session.Language);
+        var branding = await emailBranding.ForOrgOrNullAsync(booking.OrgId);
+        // E50/F01/US03/T03: with the guest portal on, «Prepara il tuo arrivo» takes the place of the e-mail of the check-in link (same job, same timing, same delivery tracking below; the reminder
+        // of the missing data stays what it is): the stay link, made by the link service of the portal, is the main button and the check-in link of this session the second one. A booking that may
+        // not have a stay link gets the e-mail it always got.
+        var stayUrl = session.ReminderSentAt is null ? await stayLinks.UrlOrNullAsync(booking.OrgId, booking.Id) : null;
+        var content = session.ReminderSentAt is null
+            ? stayUrl is null
+                ? EmailTemplates.GuestCheckInLink(
+                    culture,
+                    booking.Guest!.FirstName,
+                    booking.Property.Name,
+                    booking.CheckInDate,
+                    link,
+                    session.ExpiresAt,
+                    branding)
+                : EmailTemplates.GuestPrepareArrival(
+                    culture,
+                    booking.Guest!.FirstName,
+                    booking.Property.Name,
+                    booking.CheckInDate,
+                    stayUrl,
+                    link,
+                    session.ExpiresAt,
+                    branding)
+            : EmailTemplates.GuestCheckInReminder(
+                culture,
+                booking.Guest!.FirstName,
+                booking.Property.Name,
+                booking.CheckInDate,
+                link,
+                session.ExpiresAt,
+                branding);
 
         EmailSendResult result;
         try
         {
-            result = await emailService.SendEmailAsync(recipient, content.Subject, content.HtmlBody);
+            result = content.FromName is null && content.ReplyTo is null
+                ? await emailService.SendEmailAsync(recipient, content.Subject, content.HtmlBody)
+                : await emailService.SendEmailAsync(recipient, content.Subject, content.HtmlBody, content.ReplyTo, content.FromName);
         }
         catch (Exception ex)
         {

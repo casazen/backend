@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -22,25 +23,46 @@ public sealed class QueuedInAppNotification
 
     public Guid AudienceId { get; set; }
 
-    /// <summary>A value of <c>PushTypes</c>.</summary>
     public string Type { get; set; } = string.Empty;
 
-    /// <summary>The service request for the <c>service-request-*</c> types, else the booking; <c>null</c> when there is none.</summary>
     public Guid? EntityId { get; set; }
 
     /// <summary>UTC instant of the event (when the push was queued), so a late run or a retry does not move it.</summary>
     public DateTime OccurredAt { get; set; }
 
-    public PushAudience ToAudience() => new(AudienceKind, AudienceId);
+    public string? AudiencePermissionContext { get; set; }
+
+    public string? AudiencePermissionKey { get; set; }
+
+    public PushAudience ToAudience() => new(AudienceKind, AudienceId, RequiredPermission: AudienceRequiredPermission());
+
+    internal NotificationPermission? AudienceRequiredPermission() =>
+        AudiencePermissionContext is { Length: > 0 } context && AudiencePermissionKey is { Length: > 0 } key ? new NotificationPermission(context, key) : null;
 
     public static QueuedInAppNotification From(PushAudience audience, PushNotificationPayload payload, DateTime occurredAtUtc) => new()
     {
         AudienceKind = audience.Kind,
         AudienceId = audience.Id,
+        AudiencePermissionContext = audience.RequiredPermission?.ContextKey,
+        AudiencePermissionKey = audience.RequiredPermission?.PermissionKey,
         Type = payload.Type,
-        EntityId = payload.ServiceRequestId ?? payload.BookingId,
+        EntityId = EntityOf(audience, payload),
         OccurredAt = UtcDateTime.Normalize(occurredAtUtc),
     };
+
+    private static Guid? EntityOf(PushAudience audience, PushNotificationPayload payload)
+    {
+        if (audience.Kind is PushAudienceKind.PlatformStaff or PushAudienceKind.OrgAdmins)
+            return audience.Id;
+
+        if (audience.Kind == PushAudienceKind.PropertyHosts && PushTypes.IsTicinoNotification(payload.Type))
+            return audience.Id;
+
+        if (audience.Kind == PushAudienceKind.PropertyHosts && PushTypes.IsSwissNotification(payload.Type))
+            return audience.Id;
+
+        return payload.ServiceRequestId ?? payload.BookingId;
+    }
 }
 
 /// <summary>
@@ -59,7 +81,10 @@ public sealed class QueuedInAppNotification
 /// <para><b>Who.</b> Exactly the people the push tells, with the same rules (<see cref="HostNotificationAudience"/> for the hosts
 /// of a booking or a property, the active users linked to the supplier org for the supplier's inbox), so the bell and the phone
 /// cannot disagree. A user without a registered device still gets the notification: the bell does not depend on a phone. An
-/// audience with nobody in it (a booking that is gone, an org whose members are all deactivated) writes nothing and is not an error.</para>
+/// audience with nobody in it (a booking that is gone, an org whose members are all deactivated) writes nothing and is not an error.
+/// The platform staff (<see cref="PushAudienceKind.PlatformStaff"/>, <see cref="PlatformAdministrators"/>) has no push on a phone: the
+/// bell is its only channel, and each of its rows carries the staff member's own org, the one its bell reads, never the org of the event.
+/// The administrators of an org told about its domain (<see cref="PushAudienceKind.OrgAdmins"/>, E40/F01/US02/T01) have no push on a phone either.</para>
 /// <para>Runs without a tenant (no HTTP request): every read states the org it means. Logs carry the key, the type, the
 /// audience and counts, never a user id or a push text.</para>
 /// </remarks>
@@ -67,7 +92,8 @@ public sealed class InAppNotificationJob(
     AppDbContext db,
     TimeProvider timeProvider,
     IInAppNotificationPublisher publisher,
-    ILogger<InAppNotificationJob> logger)
+    ILogger<InAppNotificationJob> logger,
+    IContextAuthorizationService? contextAuthorization = null)
 {
     public const int MaxAttempts = 5;
 
@@ -95,7 +121,6 @@ public sealed class InAppNotificationJob(
             return;
         }
 
-        // IgnoreQueryFilters([Tenant]): a job without a tenant; the key identifies the event, whatever its org.
         var alreadyTold = (await db.InAppNotifications
                 .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
                 .AsNoTracking()
@@ -103,7 +128,10 @@ public sealed class InAppNotificationJob(
                 .Select(n => n.UserId)
                 .ToListAsync(cancellationToken))
             .ToHashSet(StringComparer.Ordinal);
-        var toTell = recipients.Users.Where(userId => !alreadyTold.Contains(userId)).Order(StringComparer.Ordinal).ToList();
+        var toTell = recipients.Users
+            .Where(recipient => !alreadyTold.Contains(recipient.UserId))
+            .OrderBy(recipient => recipient.UserId, StringComparer.Ordinal)
+            .ToList();
         if (toTell.Count == 0)
         {
             logger.LogInformation(
@@ -121,14 +149,14 @@ public sealed class InAppNotificationJob(
         // that won has committed, so the next attempt is the unique violation (23505) and is skipped.
         var written = 0;
         var writtenUsers = new List<string>();
-        foreach (var userId in toTell)
+        foreach (var recipient in toTell)
         {
             for (var attempt = 1; ; attempt++)
             {
                 db.InAppNotifications.Add(new InAppNotification
                 {
-                    OrgId = recipients.OrgId,
-                    UserId = userId,
+                    OrgId = recipient.OrgId,
+                    UserId = recipient.UserId,
                     Type = notification.Type,
                     EntityId = notification.EntityId,
                     DeliveryKey = deliveryKey,
@@ -139,7 +167,7 @@ public sealed class InAppNotificationJob(
                 {
                     await db.SaveChangesAsync(cancellationToken);
                     written++;
-                    writtenUsers.Add(userId);
+                    writtenUsers.Add(recipient.UserId);
                     break;
                 }
                 catch (Exception ex) when (IsRaceOrVanishedUser(ex))
@@ -156,7 +184,6 @@ public sealed class InAppNotificationJob(
             }
         }
 
-        // Real time (UI-12a): the open sessions of each user written now learn the new count. Best effort, after the rows are stored.
         foreach (var userId in writtenUsers)
         {
             try
@@ -179,7 +206,6 @@ public sealed class InAppNotificationJob(
             notification.AudienceId);
     }
 
-    /// <summary>How many times one user is inserted again after PostgreSQL aborts the statement with 40P01.</summary>
     private const int DeadlockAttempts = 4;
 
     private static bool IsRaceOrVanishedUser(Exception ex) =>
@@ -198,22 +224,32 @@ public sealed class InAppNotificationJob(
         return null;
     }
 
-    private sealed record Recipients(Guid OrgId, IReadOnlyList<string> Users)
+    private sealed record Recipient(string UserId, Guid OrgId);
+
+    private sealed record Recipients(IReadOnlyList<Recipient> Users)
     {
-        public static Recipients None { get; } = new(Guid.Empty, []);
+        public static Recipients None { get; } = new([]);
+
+        public static Recipients Of(Guid orgId, IEnumerable<string> userIds) =>
+            new([.. userIds.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(userId => new Recipient(userId, orgId))]);
     }
 
-    /// <summary>The org the event belongs to and the ids of the users of the audience, each once.</summary>
     private async Task<Recipients> ResolveRecipientsAsync(QueuedInAppNotification notification, CancellationToken cancellationToken)
     {
         switch (notification.AudienceKind)
         {
             case PushAudienceKind.BookingHosts:
-                return await BookingHostsAsync(notification.AudienceId, cancellationToken);
+                return await BookingHostsAsync(notification.AudienceId, notification.Type, cancellationToken);
             case PushAudienceKind.PropertyHosts:
-                return await PropertyHostsAsync(notification.AudienceId, cancellationToken);
+                return await PropertyHostsAsync(notification.AudienceId, notification.AudienceRequiredPermission(), cancellationToken);
             case PushAudienceKind.SupplierOrg:
                 return await SupplierUsersAsync(notification.AudienceId, cancellationToken);
+            case PushAudienceKind.VerificationOperators:
+                return await VerificationOperatorsAsync(notification.AudienceId, cancellationToken);
+            case PushAudienceKind.PlatformStaff:
+                return await PlatformStaffAsync(cancellationToken);
+            case PushAudienceKind.OrgAdmins:
+                return await OrgAdministratorsAsync(notification.AudienceId, cancellationToken);
             default:
                 // A new kind of audience the push knows and this job does not: nothing to retry, the log says which.
                 logger.LogError(
@@ -224,9 +260,8 @@ public sealed class InAppNotificationJob(
         }
     }
 
-    private async Task<Recipients> BookingHostsAsync(Guid bookingId, CancellationToken cancellationToken)
+    private async Task<Recipients> BookingHostsAsync(Guid bookingId, string type, CancellationToken cancellationToken)
     {
-        // IgnoreQueryFilters: background job without a tenant; the recipients are limited to the booking's org.
         var booking = await db.Bookings
             .AsNoTracking()
             .IgnoreQueryFilters()
@@ -239,12 +274,19 @@ public sealed class InAppNotificationJob(
             return Recipients.None;
         }
 
-        return await HostsAsync(booking.OrgId, booking.PropertyId, booking.ResponsibleUserId, booking.OwnerId, cancellationToken);
+        var hosts = HostNotificationAudience.UsersToTell(db, booking.OrgId, booking.PropertyId, booking.ResponsibleUserId, booking.OwnerId);
+        if (type == PushTypes.RoutineStaff)
+            hosts = hosts.Where(user => user.Id == booking.ResponsibleUserId);
+        if (type == PushTypes.RoutineOwner)
+            hosts = HostNotificationAudience.AdministratorsToTell(db, booking.OrgId)
+                .Where(user => db.OrgMembers.Any(member => member.OrgId == booking.OrgId && member.UserId == user.Id &&
+                    member.Status == OrgMemberStatus.Active && member.Role == OrgRole.Owner));
+
+        return Recipients.Of(booking.OrgId, await hosts.Select(user => user.Id).ToListAsync(cancellationToken));
     }
 
-    private async Task<Recipients> PropertyHostsAsync(Guid propertyId, CancellationToken cancellationToken)
+    private async Task<Recipients> PropertyHostsAsync(Guid propertyId, NotificationPermission? requiredPermission, CancellationToken cancellationToken)
     {
-        // IgnoreQueryFilters: background job without a tenant; the recipients are limited to the property's org.
         var property = await db.Properties
             .AsNoTracking()
             .IgnoreQueryFilters()
@@ -257,14 +299,86 @@ public sealed class InAppNotificationJob(
             return Recipients.None;
         }
 
-        return await HostsAsync(property.OrgId, propertyId, property.ResponsibleUserId, property.OwnerId, cancellationToken);
+        var hosts = await HostsAsync(property.OrgId, propertyId, property.ResponsibleUserId, property.OwnerId, cancellationToken);
+        return requiredPermission is null ? hosts : await HoldingAsync(hosts, requiredPermission, cancellationToken);
     }
 
     /// <summary>
-    /// The people the push tells about a property of the org (AM-03, AM-03b): the member in charge, while they still reach the
-    /// property, and the org's administrators, active and not deactivated (<see cref="HostNotificationAudience"/>), the same query
-    /// the delivery job joins to the devices.
+    /// The people of <paramref name="hosts"/> who also hold <paramref name="required"/> (an alert only a person with a permission can act on, <see cref="PushAudience.RequiredPermission"/>), by the one
+    /// evaluation of a permission (<see cref="HostNotificationAudience.HoldingAsync"/>), the same the push job applies to the same event: the bell and the phone tell the same people. Without that
+    /// evaluation (a job built without it) nobody is told: a permission is never taken as held, and the log says so.
     /// </summary>
+    private async Task<Recipients> HoldingAsync(Recipients hosts, NotificationPermission required, CancellationToken cancellationToken)
+    {
+        if (hosts.Users.Count == 0)
+            return hosts;
+
+        if (contextAuthorization is null)
+        {
+            logger.LogError("In-app notification skipped: its audience asks the permission {Permission} and no evaluation of permissions is available, so nobody is told", required.PermissionKey);
+            return Recipients.None;
+        }
+
+        var holders = (await HostNotificationAudience.HoldingAsync(contextAuthorization, hosts.Users.Select(user => user.UserId), required, cancellationToken))
+            .ToHashSet(StringComparer.Ordinal);
+        return new Recipients([.. hosts.Users.Where(user => holders.Contains(user.UserId))]);
+    }
+
+    private async Task<Recipients> VerificationOperatorsAsync(Guid bookingId, CancellationToken cancellationToken)
+    {
+        var booking = await db.Bookings
+            .AsNoTracking()
+            .IgnoreQueryFilters()
+            .Where(b => b.Id == bookingId)
+            .Select(b => new { b.OrgId, b.PropertyId, b.Property.OwnerId })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (booking is null)
+        {
+            logger.LogWarning("In-app notification to the verification operators of booking {BookingId} skipped: booking not found", bookingId);
+            return Recipients.None;
+        }
+
+        var users = await VerificationOperatorAudience.UsersToTell(db, booking.OrgId, booking.PropertyId, booking.OwnerId)
+            .Select(u => u.Id)
+            .ToListAsync(cancellationToken);
+        return Recipients.Of(booking.OrgId, users);
+    }
+
+    /// <summary>
+    /// The platform administrators (<see cref="PlatformAdministrators"/>: the user role <c>Admin</c> or a membership of the administration context),
+    /// active, each with its <b>own</b> org: its host org, else its supplier org. The bell lists only the rows of the user's own org
+    /// (<c>InAppNotificationService.OwnNotifications</c>), so a row under the org of the event (the host who asked) would never show; a staff account
+    /// in no org has no bell to write to and is left out.
+    /// </summary>
+    private async Task<Recipients> PlatformStaffAsync(CancellationToken cancellationToken)
+    {
+        var staff = await PlatformAdministrators.Of(db)
+            .AsNoTracking()
+            .Where(u => u.IsActive && (u.OrgId != null || u.SupplierOrgId != null))
+            .Select(u => new { u.Id, OrgId = u.OrgId ?? u.SupplierOrgId })
+            .ToListAsync(cancellationToken);
+        return new Recipients(
+        [
+            .. staff
+                .DistinctBy(u => u.Id, StringComparer.Ordinal)
+                .OrderBy(u => u.Id, StringComparer.Ordinal)
+                .Select(u => new Recipient(u.Id, u.OrgId!.Value)),
+        ]);
+    }
+
+    /// <summary>
+    /// The administrators of the org (E40/F01/US02/T01, <see cref="PushAudienceKind.OrgAdmins"/>): its active owner and <c>Admin</c>s, never a deactivated member
+    /// (<see cref="HostNotificationAudience.AdministratorsToTell"/>, the people <c>OrgBillingAdminAuthorizationHandler</c> lets into the domain settings). The rows
+    /// belong to the org, the one their bell reads. Nobody of another org, and nobody of the team who is not an administrator.
+    /// </summary>
+    private async Task<Recipients> OrgAdministratorsAsync(Guid orgId, CancellationToken cancellationToken)
+    {
+        var users = await HostNotificationAudience.AdministratorsToTell(db, orgId)
+            .Select(u => u.Id)
+            .ToListAsync(cancellationToken);
+        return Recipients.Of(orgId, users);
+    }
+
     private async Task<Recipients> HostsAsync(
         Guid orgId,
         Guid propertyId,
@@ -275,13 +389,9 @@ public sealed class InAppNotificationJob(
         var users = await HostNotificationAudience.UsersToTell(db, orgId, propertyId, responsibleUserId, ownerId)
             .Select(u => u.Id)
             .ToListAsync(cancellationToken);
-        return new Recipients(orgId, users.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList());
+        return Recipients.Of(orgId, users);
     }
 
-    /// <summary>
-    /// The active users who operate the supplier org's inbox (linked by <c>User.SupplierOrgId</c>, or members whose org is the
-    /// supplier org): the people whose devices the delivery job reads for the same audience. The rows belong to the supplier org.
-    /// </summary>
     private async Task<Recipients> SupplierUsersAsync(Guid supplierOrgId, CancellationToken cancellationToken)
     {
         var users = await db.Users
@@ -289,6 +399,6 @@ public sealed class InAppNotificationJob(
             .Where(u => u.IsActive && (u.SupplierOrgId == supplierOrgId || u.OrgId == supplierOrgId))
             .Select(u => u.Id)
             .ToListAsync(cancellationToken);
-        return new Recipients(supplierOrgId, users.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList());
+        return Recipients.Of(supplierOrgId, users);
     }
 }

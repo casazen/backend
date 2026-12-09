@@ -2,20 +2,13 @@ using Casazen.Core.Entities;
 
 namespace Casazen.Core.Services;
 
-/// <summary>
-/// Limits of «Suggerisci un testo» of the wizard «Aggiungi immobile» (the headline and the description of a listing written by the AI from the
-/// photos, the comune and the data of the property). The photos follow <see cref="AiPhotoLimits"/>.
-/// </summary>
 public static class ListingTextLimits
 {
-    /// <summary>Photos the AI looks at: the cover and the next ones of the gallery, in its order.</summary>
     public const int MaxPhotos = 6;
 
-    /// <summary>The headline: the limit of the field of the listing.</summary>
     public const int TitleMaxLength = PropertyHouseRules.ListingTitleMaxLength;
 
-    /// <summary>The description: the limit of the field of the property.</summary>
-    public const int DescriptionMaxLength = 2000;
+    public const int DescriptionMaxLength = 10_000;
 }
 
 /// <summary>What a suggestion was written from, for the line the host reads under it («Basato su: 6 foto, Como, 3 annunci simili»).</summary>
@@ -33,7 +26,10 @@ public sealed record ListingTextBasis(int Photos, string? Comune, string? Provin
 /// <param name="Title">At most <see cref="ListingTextLimits.TitleMaxLength"/> characters; <c>null</c> without the AI.</param>
 /// <param name="Description">At most <see cref="ListingTextLimits.DescriptionMaxLength"/> characters, paragraphs separated by a blank line.</param>
 /// <param name="BasedOn">What the text was (or would have been) written from.</param>
-public sealed record ListingTextSuggestion(bool AiUsed, string? Reason, string? Title, string? Description, ListingTextBasis BasedOn);
+public sealed record ListingTextSuggestion(bool AiUsed, string? Reason, string? Title, string? Description, ListingTextBasis BasedOn)
+{
+    public IReadOnlyDictionary<string, string>? Fields { get; init; }
+}
 
 /// <summary>
 /// «Suggerisci un testo» (the wizard «Aggiungi immobile»): the AI writes the headline and the description of a listing from the photos the host
@@ -48,9 +44,15 @@ public interface IPropertyListingTextService
     /// photos of the gallery, cover first. An answer of the AI for the same data and photos is reused for a while, unless
     /// <paramref name="regenerate"/> asks for a new text.
     /// </summary>
+    Task<ListingTextSuggestion> SuggestFieldsAsync(
+        Property property, IReadOnlyList<AiImage> photos, string language, bool regenerate, CancellationToken cancellationToken = default);
+
     Task<ListingTextSuggestion> SuggestAsync(
         Property property,
         IReadOnlyList<AiImage> photos,
         bool regenerate,
         CancellationToken cancellationToken = default);
+
+    Task<ListingTextSuggestion> SuggestForRequestAsync(
+        Property property, string? hostRequest, bool regenerate, CancellationToken cancellationToken = default);
 }

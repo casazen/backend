@@ -74,12 +74,10 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         Assert.Equal(0m, root.GetProperty("refundedAmount").GetDecimal());
         Assert.Equal("Villa Lookup Srl", root.GetProperty("host").GetProperty("name").GetString());
         Assert.Equal(org.ContactEmail, root.GetProperty("host").GetProperty("email").GetString());
-        // Arrival in 40 days: the check-in link is emailed 3 days before (CheckIn:SendWindowDays).
         var checkIn = root.GetProperty("checkIn");
         Assert.Equal("NotYetOpen", checkIn.GetProperty("status").GetString());
         Assert.Equal(seed.CheckIn.AddDays(-3).ToString("yyyy-MM-dd"), checkIn.GetProperty("opensOn").GetString());
 
-        // Nothing personal, and not the internal booking id.
         Assert.DoesNotContain(seed.Email, body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Giulia", body, StringComparison.Ordinal);
         Assert.DoesNotContain("Bianchi", body, StringComparison.Ordinal);
@@ -96,13 +94,9 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
 
         var answers = new[]
         {
-            // Right code, email of someone else.
             await PostAsync(LookupPath, new { orgSlug = org.Slug, bookingCode = seed.Code, email = $"other.{Guid.NewGuid():N}@example.com" }),
-            // Right email, code that does not exist.
             await PostAsync(LookupPath, new { orgSlug = org.Slug, bookingCode = UnusedCode(seed.Code), email = seed.Email }),
-            // Right email, not a code at all (e.g. the booking id).
             await PostAsync(LookupPath, new { orgSlug = org.Slug, bookingCode = seed.BookingId.ToString("D"), email = seed.Email }),
-            // Right code and email, on the site of another org.
             await PostAsync(LookupPath, new { orgSlug = otherOrg.Slug, bookingCode = seed.Code, email = $"x.{Guid.NewGuid():N}@example.com" }),
         };
 
@@ -122,7 +116,6 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
             }));
         }
 
-        // Identical answers (the trace id aside): nothing tells which bookings exist.
         Assert.Single(bodies.Distinct(StringComparer.Ordinal));
     }
 
@@ -152,7 +145,6 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
     [PostgresFact]
     public async Task LookupGuestBooking_PreviousSlugOfTheOrg_StillFindsTheBooking()
     {
-        // PL-04 (A1-23): the host changed the public slug; links in emails sent before keep working.
         var org = await SeedOrgAsync();
         var seed = await SeedBookingAsync(org, BookingStatus.Confirmed, checkInInDays: 30);
         var previousSlug = $"old-{Guid.NewGuid():N}";
@@ -174,14 +166,12 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         var org = await SeedOrgAsync();
         var seed = await SeedBookingAsync(org, BookingStatus.Confirmed, checkInInDays: 20);
 
-        // LookupFactory: 3 attempts per email and window, whatever the IP.
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var guess = await PostAsync(LookupPath, new { orgSlug = org.Slug, bookingCode = UnusedCode(seed.Code), email = seed.Email });
             Assert.Equal(HttpStatusCode.NotFound, guess.StatusCode);
         }
 
-        // Even the right code is not checked once the email has no attempt left.
         var limited = await PostAsync(LookupPath, new { orgSlug = org.Slug, bookingCode = seed.Code, email = seed.Email.ToUpperInvariant() });
         var problem = await ClientIpRateLimitingIntegrationTests.AssertRateLimitedAsync(limited);
         Assert.DoesNotContain(seed.Email, problem.ToString(), StringComparison.OrdinalIgnoreCase);
@@ -197,7 +187,6 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         var seed = await SeedBookingAsync(org, BookingStatus.Confirmed, checkInInDays: 20);
         var peer = NextPeer();
 
-        // LookupFactory: 4 attempts per IP and window, whatever the email.
         for (var attempt = 0; attempt < 4; attempt++)
         {
             var guess = await PostAsync(
@@ -250,7 +239,6 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         Assert.Equal(JsonValueKind.Null, before.GetProperty("checkIn").GetProperty("linkSentAt").ValueKind);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         Assert.DoesNotContain("/checkin/", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
-        // CO-09: the link email goes through its own job, which records the real outcome for the host.
         await _factory.RunCheckInLinkEmailJobsAsync(seed.BookingId);
         var email = Assert.Single(_factory.LinkEmails.Snapshot(), e => e.To == seed.Email);
         Assert.Contains("Completa il check-in", email.Subject, StringComparison.Ordinal);
@@ -286,8 +274,6 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
     [PostgresFact]
     public async Task GuestSession_AGuestNeverReadsTheBookingOfAnotherGuestOrSite_AndEveryRefusalLooksAlike()
     {
-        // DB-06a: two sites, and on each a guest with THE SAME email and THE SAME booking code (codes are unique per org only), plus
-        // another guest of the first site.
         var orgA = await SeedOrgAsync();
         var orgB = await SeedOrgAsync();
         var own = await SeedBookingAsync(orgA, BookingStatus.Confirmed, checkInInDays: 30);
@@ -308,13 +294,11 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         Assert.InRange(session.GetProperty("expiresAt").GetDateTime(), DateTime.UtcNow, DateTime.UtcNow.AddHours(24));
         Assert.DoesNotContain(own.Email, openedBody + token, StringComparison.OrdinalIgnoreCase);
 
-        // The guest reads their own booking; the same code on the other site (same email) is not reachable with this token.
         Assert.Equal(orgA.PropertyName, await PropertyNameAsync(await GetAsync($"{GuestBookingsPath}/{BookingCodes.Format(own.Code)}", token)));
         var otherSiteSession = await PostAsync(SessionPath, new { orgSlug = orgB.Slug, bookingCode = sameEmailOtherSite.Code, email = own.Email });
         var otherSiteToken = JsonDocument.Parse(await otherSiteSession.Content.ReadAsStringAsync()).RootElement.GetProperty("accessToken").GetString()!;
         Assert.Equal(orgB.PropertyName, await PropertyNameAsync(await GetAsync($"{GuestBookingsPath}/{sameEmailOtherSite.Code}", otherSiteToken)));
 
-        // Another guest of the site, a code that does not exist, not a code, a wrong email at the door: the same 404, nothing leaked.
         var refusals = new[]
         {
             await GetAsync($"{GuestBookingsPath}/{otherGuestOfTheSite.Code}", token),
@@ -342,13 +326,125 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
 
         Assert.Single(bodies.Distinct(StringComparer.Ordinal));
 
-        // No token, an altered token and a token of nothing: 401, never a booking.
         var path = $"{GuestBookingsPath}/{BookingCodes.Format(own.Code)}";
         var altered = token[..20] + (token[20] == 'A' ? 'B' : 'A') + token[21..];
         Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(path, null)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(path, altered)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(path, "gs1.not-a-real-token")).StatusCode);
     }
+
+    [PostgresFact]
+    public async Task PhoneVariant_RightDigitsOpenTheSessionOfTheEmail_AndEveryRefusalLooksLikeAWrongEmail()
+    {
+        var org = await SeedOrgAsync();
+        var otherOrg = await SeedOrgAsync();
+        var seed = await SeedBookingAsync(org, BookingStatus.Confirmed, checkInInDays: 30, phone: PhoneOfTheGuest);
+        var withoutPhone = await SeedBookingAsync(org, BookingStatus.Confirmed, checkInInDays: 35, phone: string.Empty);
+        var otherSite = await SeedBookingAsync(otherOrg, BookingStatus.Confirmed, checkInInDays: 40, phone: PhoneOfTheGuest);
+
+        var byPhone = await PostAsync(SessionPath, new
+        {
+            orgSlug = org.Slug,
+            bookingCode = BookingCodes.Format(seed.Code).ToLowerInvariant(),
+            phoneLast4 = "7364",
+        });
+        Assert.Equal(HttpStatusCode.OK, byPhone.StatusCode);
+        var phoneSession = JsonDocument.Parse(await byPhone.Content.ReadAsStringAsync()).RootElement;
+        var byEmail = await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = seed.Code, email = seed.Email });
+        var emailSession = JsonDocument.Parse(await byEmail.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal(emailSession.EnumerateObject().Select(p => p.Name), phoneSession.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(BookingCodes.Format(seed.Code), phoneSession.GetProperty("bookingCode").GetString());
+        var token = phoneSession.GetProperty("accessToken").GetString()!;
+        Assert.Equal(org.PropertyName, await PropertyNameAsync(await GetAsync($"{GuestBookingsPath}/{BookingCodes.Format(seed.Code)}", token)));
+
+        var refusals = new[]
+        {
+            await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = seed.Code, phoneLast4 = "4821" }),
+            await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = UnusedCode(seed.Code), phoneLast4 = "7364" }),
+            await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = otherSite.Code, phoneLast4 = "7364" }),
+            await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = seed.BookingId.ToString("D"), phoneLast4 = "7364" }),
+            await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = withoutPhone.Code, phoneLast4 = "0000" }),
+            await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = seed.Code, email = $"other.{Guid.NewGuid():N}@example.com" }),
+        };
+        var answers = new List<string>();
+        foreach (var refusal in refusals)
+        {
+            Assert.Equal(HttpStatusCode.NotFound, refusal.StatusCode);
+            var problem = JsonDocument.Parse(await refusal.Content.ReadAsStringAsync()).RootElement;
+
+            var said = SupplierBookingManageHttp.SameBody(problem);
+            Assert.DoesNotContain("7364", said, StringComparison.Ordinal);
+            Assert.DoesNotContain("4821", said, StringComparison.Ordinal);
+            Assert.Equal(GuestBookingLookupErrorCodes.NotFound, problem.GetProperty("code").GetString());
+            answers.Add(JsonSerializer.Serialize(new
+            {
+                status = problem.GetProperty("status").GetInt32(),
+                code = problem.GetProperty("code").GetString(),
+                title = problem.GetProperty("title").GetString(),
+                detail = problem.GetProperty("detail").GetString(),
+                keys = problem.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToArray(),
+                headers = HeadersOf(refusal),
+            }));
+        }
+
+        Assert.Single(answers.Distinct(StringComparer.Ordinal));
+
+        var withoutPhoneByEmail = await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = withoutPhone.Code, email = withoutPhone.Email });
+        Assert.Equal(HttpStatusCode.OK, withoutPhoneByEmail.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task PhoneVariant_FifthFailureLocksTheCode_EvenWithTheRightDigits_AndTheEmailStillOpensIt()
+    {
+        var org = await SeedOrgAsync();
+        var seed = await SeedBookingAsync(org, BookingStatus.Confirmed, checkInInDays: 30, phone: PhoneOfTheGuest);
+        var madeUp = UnusedCode(seed.Code);
+
+        foreach (var code in new[] { seed.Code, madeUp })
+        {
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                var failed = await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = code, phoneLast4 = "4821" });
+                Assert.Equal(HttpStatusCode.NotFound, failed.StatusCode);
+            }
+        }
+
+        var locked = await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = BookingCodes.Format(seed.Code), phoneLast4 = "7364" });
+        var problem = await ClientIpRateLimitingIntegrationTests.AssertRateLimitedAsync(locked);
+        Assert.Equal(TimeSpan.FromMinutes(60), locked.Headers.RetryAfter?.Delta);
+        Assert.Equal(3600, problem.GetProperty("retryAfterSeconds").GetInt32());
+        var lockedMadeUp = await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = madeUp, phoneLast4 = "7364" });
+        await ClientIpRateLimitingIntegrationTests.AssertRateLimitedAsync(lockedMadeUp);
+        Assert.Equal(TimeSpan.FromMinutes(60), lockedMadeUp.Headers.RetryAfter?.Delta);
+
+        var byEmail = await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = seed.Code, email = seed.Email });
+        Assert.Equal(HttpStatusCode.OK, byEmail.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task PhoneVariant_TooManyCallsFromOneIp_TheEleventhIs429()
+    {
+        var org = await SeedOrgAsync();
+        var peer = NextPeer();
+
+        for (var call = 0; call < 10; call++)
+        {
+            var answer = await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = BookingCodes.New(), phoneLast4 = "7364" }, peer);
+            Assert.Equal(HttpStatusCode.NotFound, answer.StatusCode);
+        }
+
+        await ClientIpRateLimitingIntegrationTests.AssertRateLimitedAsync(
+            await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = BookingCodes.New(), phoneLast4 = "7364" }, peer));
+    }
+
+    private const string PhoneOfTheGuest = "+39 347 555 7364";
+
+    private static string[] HeadersOf(HttpResponseMessage response) =>
+        response.Headers.Concat(response.Content.Headers)
+            .Where(header => header.Key is not ("Date" or "Content-Length"))
+            .Select(header => $"{header.Key}={string.Join(",", header.Value)}")
+            .Order(StringComparer.Ordinal)
+            .ToArray();
 
     [PostgresFact]
     public async Task GuestMessages_AGuestNeverReachesTheThreadOfAnotherGuestOrSite_AndAHostNeverListsTheThreadOfAnotherOrg()
@@ -363,9 +459,10 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         var token = await OpenGuestSessionAsync(orgA, own);
         var otherGuestToken = await OpenGuestSessionAsync(orgA, otherGuestOfTheSite);
         var otherSiteToken = await OpenGuestSessionAsync(orgB, sameCodeOtherSite);
+        var hostEmail = await SeedHostWhoChoseTheEmailAsync(orgA);
 
         var path = $"{GuestBookingsPath}/{BookingCodes.Format(own.Code)}/messages";
-        var marker = $"marker-{Guid.NewGuid():N}";
+        var marker = MarkerOf("marker");
         var sent = await PostMessageAsync(path, token, $"{marker} IBAN IT60X0542811101000000123456 grazie", Guid.NewGuid().ToString());
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
         var sentBody = JsonDocument.Parse(await sent.Content.ReadAsStringAsync()).RootElement;
@@ -374,19 +471,19 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         Assert.Contains(marker, stored, StringComparison.Ordinal);
         Assert.DoesNotContain("IT60X0542811101000000123456", stored, StringComparison.Ordinal);
 
-        // The host is told by email that the guest wrote, and the email does not hold the text.
-        var queued = _factory.Emails.Queued.Where(e => e.To == orgA.ContactEmail).ToList();
-        var email = Assert.Single(queued);
+        // NF-65: the host is told by email only because the person chose it, at the address of the person (never the one of the org), once,
+        // and the email does not hold the text.
+        var email = Assert.Single(_factory.Emails.Snapshot(), e => e.To == hostEmail);
+        Assert.Equal(EmailTemplates.Names.GuestMessageToHost, email.Template);
         Assert.DoesNotContain(marker, email.Content.HtmlBody + email.Content.Subject, StringComparison.Ordinal);
+        Assert.DoesNotContain(_factory.Emails.Snapshot(), e => e.To == orgA.ContactEmail);
 
-        // The guest reads their thread; the other guest of the site and the guest of the other site (same code, same email) do not see it.
         var own1 = JsonDocument.Parse(await (await GetAsync(path, token)).Content.ReadAsStringAsync()).RootElement;
         Assert.Contains(marker, own1.GetProperty("messages")[0].GetProperty("text").GetString(), StringComparison.Ordinal);
         var otherSiteView = await GetAsync(path, otherSiteToken);
         Assert.Equal(HttpStatusCode.OK, otherSiteView.StatusCode);
         Assert.Equal(0, JsonDocument.Parse(await otherSiteView.Content.ReadAsStringAsync()).RootElement.GetProperty("messages").GetArrayLength());
 
-        // Another guest of the site, a code that does not exist, not a code: neither read nor write, and every refusal looks alike.
         var refusals = new[]
         {
             await GetAsync(path, otherGuestToken),
@@ -413,10 +510,8 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         Assert.Single(bodies.Distinct(StringComparer.Ordinal));
         Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(path, null)).StatusCode);
 
-        // The host's side: the guest of the other site writes too; each org lists only its own thread, and a collaborator who reaches
-        // another property lists none.
         var otherSitePath = $"{GuestBookingsPath}/{BookingCodes.Format(sameCodeOtherSite.Code)}/messages";
-        var otherMarker = $"other-{Guid.NewGuid():N}";
+        var otherMarker = MarkerOf("other");
         Assert.Equal(HttpStatusCode.OK, (await PostMessageAsync(otherSitePath, otherSiteToken, otherMarker, Guid.NewGuid().ToString())).StatusCode);
         using var scope = _factory.Services.CreateScope();
         var messages = scope.ServiceProvider.GetRequiredService<IGuestMessageService>();
@@ -436,6 +531,11 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         Assert.Empty(restricted.Items);
     }
 
+    // Letters only: the hex of a GUID can read as an IBAN with valid check digits (or as a card number) and the message redaction
+    // would then remove part of the marker.
+    private static string MarkerOf(string prefix) =>
+        $"{prefix}-{string.Concat(Guid.NewGuid().ToString("N").Select(c => char.IsAsciiDigit(c) ? (char)('g' + (c - '0')) : c))}";
+
     private async Task<string> OpenGuestSessionAsync(OrgSeed org, BookingSeed booking)
     {
         var opened = await PostAsync(SessionPath, new { orgSlug = org.Slug, bookingCode = booking.Code, email = booking.Email });
@@ -443,7 +543,6 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         return JsonDocument.Parse(await opened.Content.ReadAsStringAsync()).RootElement.GetProperty("accessToken").GetString()!;
     }
 
-    /// <summary>POST of a message from a client IP of its own, with the guest-session token as the bearer and the key of the send.</summary>
     private async Task<HttpResponseMessage> PostMessageAsync(string path, string bearerToken, string text, string idempotencyKey)
     {
         using var client = _factory.CreateClient();
@@ -465,7 +564,6 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            // As the migration finds them: the column added with an empty default.
             await db.Bookings.IgnoreQueryFilters()
                 .Where(b => b.Id == withoutCodeA.BookingId || b.Id == withoutCodeB.BookingId)
                 .ExecuteUpdateAsync(u => u.SetProperty(b => b.BookingCode, string.Empty));
@@ -500,7 +598,6 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         return await client.SendAsync(request);
     }
 
-    /// <summary>GET from a client IP of its own, with the guest-session token (if any) as the bearer.</summary>
     private async Task<HttpResponseMessage> GetAsync(string path, string? bearerToken)
     {
         using var client = _factory.CreateClient();
@@ -562,7 +659,36 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         return new OrgSeed(org.Id, org.Slug, org.ContactEmail, property.Id, property.Name);
     }
 
-    /// <summary>A booking of the public checkout: 3 nights, 300 lodging + 50 cleaning + 12 tourist tax = 362.</summary>
+    private async Task<string> SeedHostWhoChoseTheEmailAsync(OrgSeed org)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var ownerId = await db.Properties.IgnoreQueryFilters().Where(p => p.Id == org.PropertyId).Select(p => p.OwnerId).SingleAsync();
+        var host = new User
+        {
+            Id = ownerId,
+            Email = $"person.{Guid.NewGuid():N}@example.com",
+            FirstName = "Anna",
+            LastName = "Host",
+            OrgId = org.OrgId,
+            Role = UserRole.PropertyOwner,
+            IsActive = true,
+        };
+        db.Users.Add(host);
+        await HostOnboardingSeed.MarkOnboardedAsync(db, host, org.OrgId, scope.ServiceProvider.GetRequiredService<ILegalDocumentService>());
+        await db.SaveChangesAsync();
+
+        await scope.ServiceProvider.GetRequiredService<INotificationPreferenceService>().SaveAsync(
+            host.Id,
+            new NotificationPreferencesUpdate(
+                new QuietHoursUpdate(new TimeOnly(0, 0), new TimeOnly(0, 0)),
+                [new NotificationEventUpdate(
+                    NotificationEventType.NewGuestMessage,
+                    NotificationChannels.MobilePush | NotificationChannels.Email | NotificationChannels.CounterOnly)]),
+            CancellationToken.None);
+        return host.Email;
+    }
+
     private async Task<BookingSeed> SeedBookingAsync(
         OrgSeed org,
         BookingStatus status,
@@ -572,7 +698,8 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         int createdMinutesAgo = 60,
         string? code = null,
         bool unpaidIntent = false,
-        string? email = null)
+        string? email = null,
+        string phone = "+393331112222")
     {
         var createdAt = DateTime.UtcNow.AddMinutes(-createdMinutesAgo);
         var checkIn = TimeProvider.System.TodayInRome().AddDays(checkInInDays);
@@ -582,7 +709,7 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
             FirstName = "Giulia",
             LastName = "Bianchi",
             Email = email ?? $"giulia.{Guid.NewGuid():N}@example.com",
-            PhoneNumber = "+393331112222",
+            PhoneNumber = phone,
             DataProcessingPurpose = "Direct Booking Checkout",
         };
         var booking = new Booking
@@ -630,7 +757,6 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
 
         if (unpaidIntent)
         {
-            // A checkout hold: its PaymentIntent was created, nothing was paid.
             db.Payments.Add(new Payment
             {
                 BookingId = booking.Id,
@@ -649,15 +775,10 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         return new BookingSeed(booking.Id, booking.BookingCode, guest.Email, checkIn);
     }
 
-    /// <summary>
-    /// The integration host with a recording email queue, client IPs from <see cref="TestPeerIpStartupFilter"/> and low
-    /// limits for "Le mie prenotazioni": 4 attempts per IP, 3 per email.
-    /// </summary>
     public sealed class LookupFactory : CasazenWebApplicationFactory
     {
         internal RecordingEmailQueue Emails { get; } = new();
 
-        /// <summary>Emails handed to the provider by the check-in link email job (CO-09).</summary>
         internal RecordingEmailService LinkEmails { get; } = new();
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -667,6 +788,8 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
             {
                 ["RateLimiting:PublicGuestBookingLookup:PermitLimit"] = "4",
                 ["RateLimiting:GuestBookingLookupPerEmail:PermitLimit"] = "3",
+                ["RateLimiting:PublicGuestSession:PermitLimit"] = "10",
+                ["Features:WhiteLabelHost"] = "true",
                 ["CheckIn:SendWindowDays"] = "3",
                 ["Email:Provider"] = "Resend",
                 ["Email:ApiKey"] = "re_test_lookup",
@@ -682,12 +805,10 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
             });
         }
 
-        /// <summary>Runs the check-in link email jobs queued for the sessions of <paramref name="bookingId"/>.</summary>
         internal async Task RunCheckInLinkEmailJobsAsync(Guid bookingId)
         {
             using var scope = Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            // No request here: the filter is off anyway, explicit for the reader.
             var sessionIds = await db.GuestCheckInSessions.IgnoreQueryFilters()
                 .Where(s => s.BookingId == bookingId)
                 .Select(s => s.Id)

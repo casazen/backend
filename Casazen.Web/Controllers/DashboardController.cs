@@ -27,10 +27,10 @@ public class DashboardController(
     IHostScopeResolver hostScopeResolver,
     IAuthorizationService authorizationService) : ControllerBase
 {
-    /// <summary>Code of a <c>period</c> or <c>month</c> query value that is not accepted.</summary>
     public const string InvalidPeriodCode = "dashboard_invalid_period";
 
-    /// <summary>First and last year a month may be asked for.</summary>
+    public const string InvalidCurrencyCode = "dashboard_invalid_currency";
+
     private const int MinYear = 2000;
     private const int MaxYear = 2100;
 
@@ -40,7 +40,9 @@ public class DashboardController(
     /// current month when missing), <c>period=Last30Days</c> (today included) or <c>period=Next30Days</c> (today included).
     /// 400 <c>dashboard_invalid_period</c>. SR-03, all optional: <c>propertyId</c> narrows everything to one property of the
     /// caller's reach (404 for any other), <c>compare=true</c> adds the figures of the period before (<c>previous</c>), and the
-    /// money collected (<c>collected</c>) is there only for a caller who may read payments.
+    /// money collected (<c>collected</c>) is there only for a caller who may read payments. The money is of the properties of one
+    /// currency, never two added up: <c>currency</c> (<c>EUR</c>, <c>CHF</c>; 400 <c>dashboard_invalid_currency</c>) when the scope has
+    /// properties in it, otherwise the currency of most of them; the answer says its <c>currency</c> and the <c>currencies</c> of the scope.
     /// </summary>
     [HttpGet("kpis")]
     [ProducesResponseType(typeof(HostDashboardKpisDto), StatusCodes.Status200OK)]
@@ -52,16 +54,19 @@ public class DashboardController(
         [FromQuery] string? month,
         [FromQuery] Guid? propertyId,
         [FromQuery] bool compare,
+        [FromQuery] string? currency,
         CancellationToken cancellationToken)
     {
         if (!TryParsePeriod(period, month, out var kind, out var monthStart))
             return this.ApiProblem(StatusCodes.Status400BadRequest, InvalidPeriodCode, "DashboardInvalidPeriod");
+        if (!ReportCurrencyRules.TryParse(currency, out var asked))
+            return this.ApiProblem(StatusCodes.Status400BadRequest, InvalidCurrencyCode, "ReportInvalidCurrency");
 
         var scope = await GetScopeAsync(cancellationToken);
         if (scope is null)
             return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
 
-        var query = new HostDashboardQuery(kind, monthStart, propertyId, compare, await CanReadPaymentsAsync());
+        var query = new HostDashboardQuery(kind, monthStart, propertyId, compare, await CanReadPaymentsAsync(), Currency: asked);
         var kpis = await dashboardService.GetKpisAsync(scope, query, cancellationToken);
         return Ok(HostDashboardKpisDto.From(kpis));
     }
@@ -75,7 +80,7 @@ public class DashboardController(
     /// <c>Custom</c> with <c>from</c> and <c>to</c> (<c>yyyy-MM-dd</c>, both included, at most 366 days); 400
     /// <c>dashboard_invalid_period</c>. <c>propertyId</c> narrows everything to one property of the caller's reach (404 for any other).
     /// Money is payment data (SR-D7): without <c>payment.read</c> the answer has no <c>revenue</c>, <c>collected</c> or <c>series</c>
-    /// (nor the same inside <c>previous</c>) at all.
+    /// (nor the same inside <c>previous</c>) at all. The money follows the currency rule of <c>kpis</c> (<c>currency</c>, <c>currencies</c>).
     /// </summary>
     [HttpGet("overview")]
     [ProducesResponseType(typeof(HostOverviewDto), StatusCodes.Status200OK)]
@@ -88,10 +93,13 @@ public class DashboardController(
         [FromQuery(Name = "from")] DateOnly? fromDay,
         [FromQuery(Name = "to")] DateOnly? toDay,
         [FromQuery] Guid? propertyId,
+        [FromQuery] string? currency,
         CancellationToken cancellationToken)
     {
         if (!TryParseOverviewPeriod(period, month, fromDay, toDay, out var kind, out var monthStart))
             return this.ApiProblem(StatusCodes.Status400BadRequest, InvalidPeriodCode, "DashboardInvalidOverviewPeriod");
+        if (!ReportCurrencyRules.TryParse(currency, out var asked))
+            return this.ApiProblem(StatusCodes.Status400BadRequest, InvalidCurrencyCode, "ReportInvalidCurrency");
 
         var scope = await GetScopeAsync(cancellationToken);
         if (scope is null)
@@ -99,7 +107,7 @@ public class DashboardController(
 
         var overview = await dashboardService.GetOverviewAsync(
             scope,
-            new HostOverviewQuery(kind, monthStart, fromDay, toDay, propertyId, await CanReadPaymentsAsync()),
+            new HostOverviewQuery(kind, monthStart, fromDay, toDay, propertyId, await CanReadPaymentsAsync(), asked),
             cancellationToken);
         return Ok(HostOverviewDto.From(overview));
     }
@@ -123,10 +131,6 @@ public class DashboardController(
         return Ok(HostTodayDto.From(today));
     }
 
-    /// <summary>
-    /// The iCal import feeds of the caller's properties (PC-11): last sync, status and the translated error of each,
-    /// feeds with an error first. Never the import URL.
-    /// </summary>
     [HttpGet("ical-feeds")]
     [Authorize(Policy = CasazenPolicies.PropertyRead)]
     [ProducesResponseType(typeof(IReadOnlyList<HostDashboardIcalFeedDto>), StatusCodes.Status200OK)]
@@ -154,6 +158,7 @@ public class DashboardController(
                 LastImportStatus = feed.LastImportStatus?.ToString(),
                 LastErrorCode = code,
                 LastError = message,
+                Deprecated = feed.Deprecated,
             };
         }).ToList());
     }
@@ -164,28 +169,16 @@ public class DashboardController(
         return orgId is null ? null : await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, cancellationToken);
     }
 
-    // Money (collected, failed payments) is payment data: it needs payment.read, which the collaborator does not hold (AM-03). The
-    // permission of the role, as the policy of PaymentsController asks it; which payments are then counted is the scope's, in SQL.
     private async Task<bool> CanReadPaymentsAsync() =>
         (await authorizationService.AuthorizeAsync(User, CasazenPolicies.PaymentRead)).Succeeded;
 
-    /// <summary>
-    /// <c>period</c>: <c>Month</c> (default), <c>Last30Days</c> or <c>Next30Days</c>, case-insensitive; <c>month</c>:
-    /// <c>yyyy-MM</c>, only with <c>Month</c>.
-    /// </summary>
     public static bool TryParsePeriod(string? period, string? month, out HostDashboardPeriodKind kind, out DateOnly? monthStart)
     {
         monthStart = null;
 
-        // A free period has days to say, which kpis does not take: it is as unknown a name there as before it existed.
         return TryParseKind(period, out kind) && kind != HostDashboardPeriodKind.Custom && TryParseMonth(kind, month, out monthStart);
     }
 
-    /// <summary>
-    /// <c>period</c> of the overview (SR-03b): the periods of <see cref="TryParsePeriod"/> and <c>Custom</c>, which needs <c>from</c>
-    /// and <c>to</c> (both days, in order, at most <see cref="HostDashboardPeriod.MaxCustomDays"/> days, in the supported years) and
-    /// takes no <c>month</c>; the others take no <c>from</c> or <c>to</c>.
-    /// </summary>
     public static bool TryParseOverviewPeriod(
         string? period,
         string? month,
@@ -209,7 +202,6 @@ public class DashboardController(
         return from is null && to is null && TryParseMonth(kind, month, out monthStart);
     }
 
-    // Names only: a number would bind to an undefined enum value.
     private static bool TryParseKind(string? period, out HostDashboardPeriodKind kind)
     {
         kind = HostDashboardPeriodKind.Month;

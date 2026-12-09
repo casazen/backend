@@ -1,10 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -25,6 +23,36 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
         var client = _factory.CreateClient();
         var response = await client.GetAsync("/api/billing/plans");
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CommercialCatalog_OwnerFeesAreSeparateFromAgencyAndPlanInclusions()
+    {
+        await using var app = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Billing:OwnerAddons:revenue:PriceId"] = "price_revenue",
+                ["Billing:OwnerAddons:revenue:PriceMonthly"] = "9",
+                ["Features:OctorateConnector"] = "true",
+                ["Features:Routines"] = "true",
+                ["Billing:Addons:channels:PriceMonthly"] = "50",
+                ["Billing:Addons:channels:PricePerPropertyMonthly"] = "3",
+            })));
+        using var client = AuthenticatedClient(app, $"auth0|catalog-{Guid.NewGuid():N}");
+        var catalog = await client.GetFromJsonAsync<JsonElement[]>("/api/billing/commercial-catalog");
+        var revenue = catalog!.Single(item => item.GetProperty("code").GetString() == "revenue");
+        Assert.False(revenue.GetProperty("purchasable").GetBoolean());
+        Assert.True(revenue.GetProperty("ownerOffer").GetProperty("purchasable").GetBoolean());
+        Assert.Equal(9m, revenue.GetProperty("ownerOffer").GetProperty("priceMonthly").GetDecimal());
+        var channels = catalog!.Single(item => item.GetProperty("code").GetString() == "channels");
+        Assert.Empty(channels.GetProperty("includedInPlans").Deserialize<string[]>()!);
+        Assert.Equal(3m, channels.GetProperty("pricePerPropertyMonthly").GetDecimal());
+        var ai = catalog!.Single(item => item.GetProperty("code").GetString() == "ai");
+        Assert.Equal(new[] { "Scale" }, ai.GetProperty("includedInPlans").Deserialize<string[]>());
+        Assert.DoesNotContain(catalog!, item => item.GetProperty("code").GetString() is "messages-ai" or "ai-agents");
+        var sdi = catalog!.Single(item => item.GetProperty("code").GetString() == "sdi");
+        Assert.Equal(new[] { "fiscal" }, sdi.GetProperty("requires").Deserialize<string[]>());
+        Assert.Equal(1000, sdi.GetProperty("includedMonthlySends").GetInt32());
     }
 
     [Fact]
@@ -74,7 +102,6 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
         Assert.False(string.IsNullOrWhiteSpace(problem.GetProperty("detail").GetString()));
     }
 
-    /// <summary>Public URL of the web app configured by <see cref="CasazenWebApplicationFactory"/>.</summary>
     private const string PublicSite = "https://casazen-app.vercel.app";
 
     private const string PlanPage = PublicSite + "/app/short-rent/settings/plan";
@@ -85,7 +112,6 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
     [Fact]
     public async Task CreateCheckoutSession_WithoutReturnUrls_ReturnsToPlanPageOfConfiguredPublicSite()
     {
-        // PL-11 (A1-31): no domain in code, the return pages are built from App:PublicSiteBaseUrl on a real route.
         using var client = await NewBillingAdminClientAsync();
 
         var response = await client.PostAsJsonAsync("/api/billing/checkout-session", new { planTier = "Pro", billingCountry = "IT" });
@@ -147,7 +173,6 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            // The org of this test's admin already has a Stripe customer.
             var stored = await db.Orgs.SingleAsync(o => o.Id == org.Id);
             stored.StripeCustomerId = FakeStripeBillingService.CustomerIdFor(org.Id);
             await db.SaveChangesAsync();
@@ -164,7 +189,6 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
     [Fact]
     public async Task CreateCheckoutSession_PlanWithoutPriceId_Returns422AndPlanIsNotPurchasable()
     {
-        // PL-11 (A1-31): outside Production a plan without a Stripe Price id is disabled with an explicit error.
         await using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
             config.AddInMemoryCollection(new Dictionary<string, string?> { ["Billing:Prices:Scale"] = "price_PLACEHOLDER_scale" })));
         var userId = $"auth0|pl11-{Guid.NewGuid():N}";
@@ -229,7 +253,6 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
         return client;
     }
 
-    /// <summary>Query of the fake Stripe Checkout URL: the return pages the checkout was created with.</summary>
     private static async Task<System.Collections.Specialized.NameValueCollection> CheckoutQueryAsync(HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

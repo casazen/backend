@@ -1,3 +1,5 @@
+using System.Data;
+using System.Text.RegularExpressions;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
@@ -5,15 +7,13 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Documents;
 using Casazen.Infrastructure.External;
-using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Repositories;
 using Casazen.Infrastructure.Services;
-using Casazen.Tests.Unit.Email;
+using Casazen.Infrastructure.Services.ApprovalActions;
 using Casazen.Tests.Unit.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Moq;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Infrastructure;
@@ -44,10 +44,62 @@ public class HostScopeNpgsqlTranslationTests
     private static HostDashboardService Dashboard(AppDbContext db) =>
         new(db, new ConfigurationBuilder().Build(), Clock);
 
-    // The service as the API builds it (SP-04 kit, over the database of the test): the listings below write no file.
     private static ServiceRequestService ServiceRequests(AppDbContext db) => new ServiceRequestTestKit(db).Service;
 
-    /// <summary>Every call of the code that takes the scope of the caller, by the name the failure reports.</summary>
+    private static ApprovalQueueService ApprovalQueue(AppDbContext db) =>
+        new(
+            db,
+            Clock,
+            new ApprovalOriginActionRegistry(() => []),
+            new InternalActivityService(db, NullLogger<InternalActivityService>.Instance, Clock),
+            null!,
+            NullLogger<ApprovalQueueService>.Instance);
+
+    private static CrmProfileReadService CrmRead(AppDbContext db) => CrmProfileApiWorld.ReadService(db, Clock);
+
+    private static CrmProfileMergeService CrmMerge(AppDbContext db) => CrmProfileApiWorld.MergeService(db, Clock);
+
+    private static Task<CrmProfilePage> CrmList(AppDbContext db, HostScope scope, CrmProfileFilter filter) => CrmRead(db).ListAsync(scope, filter, 1, 20);
+
+    private static readonly CrmProfileFilter EveryFilter = new("anna ross", "Italia", "it", "Direct", "vip", 2, true, CrmProfileSort.Name);
+
+    private static readonly Regex ProfileSelect = new(@"^SELECT\s+\w+\.""Id"",\s*\w+\.""Country"",\s*\w+\.""Language"",\s*\w+\.""TotalStays""", RegexOptions.Compiled);
+
+    private static DataTable? ProfileRowOf(string sql)
+    {
+        if (!ProfileSelect.IsMatch(sql.TrimStart()))
+            return null;
+
+        var table = new DataTable();
+        table.Columns.Add("Id", typeof(Guid));
+        table.Columns.Add("Country", typeof(string));
+        table.Columns.Add("Language", typeof(string));
+        table.Columns.Add("TotalStays", typeof(int));
+        table.Columns.Add("TotalSpend", typeof(decimal));
+        table.Columns.Add("FirstStayAt", typeof(DateTime));
+        table.Columns.Add("LastStayAt", typeof(DateTime));
+        table.Columns.Add("TagsJson", typeof(string));
+        table.Columns.Add("PrimaryGuestId", typeof(Guid));
+        table.Columns.Add("ImportedStays", typeof(int));
+        table.Columns.Add("ImportedFirstStayAt", typeof(DateTime));
+        table.Columns.Add("ImportedLastStayAt", typeof(DateTime));
+        table.Columns.Add("LinkedPropertyIdsJson", typeof(string));
+        table.Rows.Add(
+            Guid.NewGuid(), "Italia", "it", 1, 200m, HostScopeScenario.Day(2026, 9, 1), HostScopeScenario.Day(2026, 9, 3), "[]", DBNull.Value,
+            1, HostScopeScenario.Day(2025, 7, 1), HostScopeScenario.Day(2025, 7, 4), "[]");
+        return table;
+    }
+
+    private sealed record ProbeAnswer(int Count = 0, Func<string, DataTable?>? Rows = null);
+
+    private static ProbeAnswer AnswerFor(string call) => call switch
+    {
+        "crm-detail" or "crm-items-of-a-page" => new ProbeAnswer(Rows: ProfileRowOf),
+        "crm-merge-candidates" => new ProbeAnswer(Count: 1),
+        _ when call.StartsWith("crm-list-", StringComparison.Ordinal) => new ProbeAnswer(Count: 1),
+        _ => new ProbeAnswer(),
+    };
+
     private static readonly Dictionary<string, Func<AppDbContext, HostScope, Task>> Calls = new()
     {
         ["bookings"] = (db, scope) => new BookingRepository(db).GetByScopeAsync(scope),
@@ -72,9 +124,27 @@ public class HostScopeNpgsqlTranslationTests
         ["cockpit"] = (db, scope) => ComplianceWizardServiceTests.CreateService(db, Clock).GetSummaryAsync(scope),
         ["alloggiati-list"] = (db, scope) =>
             new AlloggiatiWebService(db, NullLogger<AlloggiatiWebService>.Instance, Clock).GetSummaryAsync(scope, null),
+
+        ["approval-queue-list"] = (db, scope) => ApprovalQueue(db).GetPendingAsync(scope),
+        ["approval-queue-item"] = (db, scope) => ApprovalQueue(db).EditAsync(scope, Guid.NewGuid(), "Un testo", "auth0|utente"),
+
+        ["crm-list-by-last-stay"] = (db, scope) => CrmList(db, scope, new CrmProfileFilter(Sort: CrmProfileSort.LastStay)),
+        ["crm-list-by-spend"] = (db, scope) => CrmList(db, scope, new CrmProfileFilter(Sort: CrmProfileSort.Spend)),
+        ["crm-list-by-stays"] = (db, scope) => CrmList(db, scope, new CrmProfileFilter(Sort: CrmProfileSort.Stays)),
+        ["crm-list-by-name"] = (db, scope) => CrmList(db, scope, new CrmProfileFilter(Sort: CrmProfileSort.Name)),
+        ["crm-list-country-language-tag"] = (db, scope) => CrmList(db, scope, new CrmProfileFilter(Country: "Italia", Language: "it", Tag: "vip")),
+        ["crm-list-channel-min-stays"] = (db, scope) => CrmList(db, scope, new CrmProfileFilter(Channel: "Direct", MinStays: 2)),
+        ["crm-list-reachable-by-email"] = (db, scope) => CrmList(db, scope, new CrmProfileFilter(ReachableByEmail: true)),
+        ["crm-list-not-reachable-by-email"] = (db, scope) => CrmList(db, scope, new CrmProfileFilter(ReachableByEmail: false)),
+        ["crm-list-search-name"] = (db, scope) => CrmList(db, scope, new CrmProfileFilter(Search: "anna ross")),
+        ["crm-list-search-email"] = (db, scope) => CrmList(db, scope, new CrmProfileFilter(Search: "anna.rossi@example.com")),
+        ["crm-list-search-phone"] = (db, scope) => CrmList(db, scope, new CrmProfileFilter(Search: "+39 333 1234567")),
+        ["crm-list-everything-at-once"] = (db, scope) => CrmList(db, scope, EveryFilter),
+        ["crm-detail"] = (db, scope) => CrmRead(db).GetAsync(scope, Guid.NewGuid()),
+        ["crm-items-of-a-page"] = (db, scope) => CrmRead(db).GetItemsAsync(scope, [Guid.NewGuid()]),
+        ["crm-merge-candidates"] = (db, scope) => CrmMerge(db).ListProposedAsync(scope, 1, 20),
     };
 
-    /// <summary>How many statements each call sends at least (all of them are reached when nothing was swallowed early).</summary>
     private static readonly Dictionary<string, int> MinimumStatements = new()
     {
         ["bookings"] = 1,
@@ -93,6 +163,25 @@ public class HostScopeNpgsqlTranslationTests
         ["intervention-by-id"] = 1,
         ["cockpit"] = 6,
         ["alloggiati-list"] = 3,
+        ["approval-queue-list"] = 1,
+        ["approval-queue-item"] = 1,
+
+        ["crm-list-by-last-stay"] = 2,
+        ["crm-list-by-spend"] = 2,
+        ["crm-list-by-stays"] = 2,
+        ["crm-list-by-name"] = 2,
+        ["crm-list-country-language-tag"] = 2,
+        ["crm-list-channel-min-stays"] = 2,
+        ["crm-list-reachable-by-email"] = 2,
+        ["crm-list-not-reachable-by-email"] = 2,
+        ["crm-list-search-name"] = 2,
+        ["crm-list-search-email"] = 3,
+        // The phone key is matched only for a whole-org caller: a limited caller never reaches a contact by a number nobody gave at its houses.
+        ["crm-list-search-phone"] = 3,
+        ["crm-list-everything-at-once"] = 2,
+        ["crm-detail"] = 5,
+        ["crm-items-of-a-page"] = 5,
+        ["crm-merge-candidates"] = 2,
     };
 
     public static TheoryData<string, string> EveryCallWithEveryScope()
@@ -112,20 +201,25 @@ public class HostScopeNpgsqlTranslationTests
     public async Task Call_IsTranslatedToSqlByNpgsql(string call, string scope)
     {
         var statements = new List<string>();
-        await using var db = NpgsqlTranslationProbe.NewContext(statements);
+        var answer = AnswerFor(call);
+        await using var db = NpgsqlTranslationProbe.NewContext(statements, answer.Count, answer.Rows);
 
         await NpgsqlTranslationProbe.AssertTranslatesAsync(() => Calls[call](db, ScopeOf(scope)));
 
-        // The probe must have got as far as the last query of the call, or it proved nothing about the ones after the first.
         Assert.True(
             statements.Count >= MinimumStatements[call],
             $"{call}: only {statements.Count} of the expected {MinimumStatements[call]} statements were reached.");
     }
 
     [Fact]
+    public void EveryCall_HasItsMinimum()
+    {
+        Assert.Equal(Calls.Keys.Order(), MinimumStatements.Keys.Order());
+    }
+
+    [Fact]
     public async Task Probe_CatchesAQueryThatNpgsqlCannotTranslate()
     {
-        // The probe must be able to fail: a method call EF has no SQL for is a translation failure, not an empty result.
         await using var db = NpgsqlTranslationProbe.NewContext();
 
         await Assert.ThrowsAnyAsync<InvalidOperationException>(() => NpgsqlTranslationProbe.AssertTranslatesAsync(

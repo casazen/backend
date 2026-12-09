@@ -1,0 +1,67 @@
+namespace Casazen.Core.Services;
+
+/// <summary>
+/// The connection of a site to the org (S022, PLG-BE-CONNECT, site integration plan §10, NF-201, NF-203, NF-204): the WordPress plugin presses «Connetti a
+/// CasaZen», a billing administrator of the org confirms the site on the console (<see cref="AuthorizeAsync"/>, a one-time code bound to the org, the
+/// account, the site and a PKCE challenge), and the plugin exchanges the code with its verifier for a credential of its own (<see cref="ExchangeAsync"/>),
+/// which the scheme <c>SiteToken</c> checks at every call (<see cref="AuthenticateAsync"/>). The console lists and revokes the connections; the plugin
+/// revokes its own when it disconnects.
+/// </summary>
+/// <remarks>
+/// <para>Services never check roles: the web layer decides that the caller is a billing administrator of <c>orgId</c> (policy <c>RequireOrgBillingAdmin</c>
+/// and the IDOR check of the console) or holds the credential (policy <c>SiteConnection</c>).</para>
+/// <para>Nothing secret leaves this service but the answers of creation: the code in <see cref="SiteConnectionAuthorization.RedirectUrl"/> and the credential in
+/// <see cref="SiteConnectionGrant.AccessToken"/>. The database holds their SHA-256 only, and the logs hold the org, the connection and the host of the site.</para>
+/// </remarks>
+public interface ISiteConnectionService
+{
+    /// <summary>
+    /// A one-time code for the site <paramref name="siteUrl"/> to connect to <paramref name="orgId"/>, confirmed by <paramref name="userId"/>: 32 random bytes,
+    /// five minutes, stored as its hash with the challenge. The answer is the address WordPress is sent back to (<paramref name="returnUrl"/> with the code
+    /// and <paramref name="state"/> added). <c>null</c> when the request breaks any rule of <c>SiteConnectionRules</c>: nothing is stored then. The codes
+    /// expired for more than a day are deleted on the way.
+    /// </summary>
+    Task<SiteConnectionAuthorization?> AuthorizeAsync(
+        Guid orgId,
+        string userId,
+        string? siteUrl,
+        string? returnUrl,
+        string? state,
+        string? codeChallenge,
+        string? codeChallengeMethod,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Exchanges a code for a credential: the code is spent first, in one conditional update (of two requests with one code only one goes on), then its
+    /// expiry, its site and the PKCE proof of <paramref name="codeVerifier"/> are checked (constant time). The active connections of the same org and site
+    /// are revoked and the new one is created. <c>null</c> for every failure, whatever the reason: the caller gives one answer.
+    /// </summary>
+    Task<SiteConnectionGrant?> ExchangeAsync(
+        string? code,
+        string? codeVerifier,
+        string? siteUrl,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<SiteConnectionSummary>> ListAsync(Guid orgId, CancellationToken cancellationToken = default);
+
+    Task<bool> RevokeAsync(Guid orgId, Guid connectionId, CancellationToken cancellationToken = default);
+
+    Task<bool> RevokeAsync(Guid connectionId, CancellationToken cancellationToken = default);
+
+    Task<SiteConnectionPrincipal?> AuthenticateAsync(string? credential, CancellationToken cancellationToken = default);
+}
+
+public sealed record SiteConnectionAuthorization(string RedirectUrl, string SiteUrl, DateTime ExpiresAt);
+
+public sealed record SiteConnectionOrg(Guid Id, string Slug, string DisplayName);
+
+/// <summary>A credential just created: shown once.</summary>
+/// <param name="AccessToken"><c>czs_</c> and 43 characters; sent as <c>Authorization: Bearer</c> to <c>api/site/v1/*</c>.</param>
+/// <param name="ConnectionId">The connection the credential is.</param>
+/// <param name="Org">The org it acts on.</param>
+public sealed record SiteConnectionGrant(string AccessToken, Guid ConnectionId, SiteConnectionOrg Org);
+
+public sealed record SiteConnectionSummary(Guid Id, string SiteUrl, DateTime CreatedAt, DateTime? LastUsedAt);
+
+/// <summary>What a valid credential proves: the connection and its org (never a person).</summary>
+public sealed record SiteConnectionPrincipal(Guid ConnectionId, Guid OrgId);

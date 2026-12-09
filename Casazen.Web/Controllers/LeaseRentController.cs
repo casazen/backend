@@ -26,7 +26,6 @@ public class LeaseRentController(
 {
     private const string LeaseNotFoundCode = "lease_not_found";
 
-    /// <summary>Schedule, installments (state, overdue, how paid) and what the landlord can do.</summary>
     [HttpGet]
     public async Task<ActionResult<RentLedgerView>> Get(Guid leaseId, CancellationToken cancellationToken)
     {
@@ -55,7 +54,31 @@ public class LeaseRentController(
             cancellationToken));
     }
 
-    /// <summary>Stops the schedule: unpaid installments are cancelled (their payable PaymentIntents canceled on Stripe).</summary>
+    [HttpPut("condominium-terms")]
+    [Authorize(Policy = CasazenPolicies.LeaseCreate)]
+    public async Task<ActionResult<RentLedgerView>> ConfirmCondominiumTerms(
+        Guid leaseId, [FromBody] ConfirmLeaseCondominiumTermsDto dto, CancellationToken cancellationToken)
+    {
+        if (User.GetUserId() is not { } userId)
+            return Unauthorized();
+        if (await AuthorizeLeaseAsync(leaseId, LeaseOperations.Create) is { } denied)
+            return denied;
+        return Ok(await rentBilling.ConfirmCondominiumTermsAsync(
+            leaseId,
+            new ConfirmLeaseCondominiumTermsRequest(
+                dto.AdvanceMode!.Value,
+                dto.AdvanceAmount,
+                dto.Cadence,
+                dto.SettlementRequired,
+                dto.ProrationRule,
+                dto.EffectiveFrom,
+                dto.EffectiveTo,
+                dto.SourceDocumentId,
+                dto.ExtractionConfidence),
+            userId,
+            cancellationToken));
+    }
+
     [HttpPost("schedule/disable")]
     [Authorize(Policy = CasazenPolicies.LeaseCreate)]
     public async Task<ActionResult<RentLedgerView>> Disable(Guid leaseId, CancellationToken cancellationToken)
@@ -65,11 +88,6 @@ public class LeaseRentController(
         return Ok(await rentBilling.DisableScheduleAsync(leaseId, cancellationToken));
     }
 
-    /// <summary>
-    /// Declares an installment paid outside CasaZen (bank transfer, cash). 409 <c>rent_installment_not_payable</c> when it
-    /// is already paid (also online meanwhile) or cancelled, 409 <c>rent_installment_in_flight</c> while an online payment
-    /// is being processed, 422 <c>rent_paid_on_invalid</c> for a date in the future.
-    /// </summary>
     [HttpPost("installments/{installmentId:guid}/mark-paid")]
     [Authorize(Policy = CasazenPolicies.LeaseCreate)]
     public async Task<ActionResult<RentInstallmentView>> MarkPaid(
@@ -113,10 +131,6 @@ public class LeaseRentController(
     }
 }
 
-/// <summary>
-/// Rent schedule chosen by the landlord: cadence, due day (1-28, default the start day), amount (default monthly rent × months), the
-/// day the rents are tracked from (LR-04a) and whether the daily job emails the tenants the payment links (LR-04a).
-/// </summary>
 public sealed class ConfigureRentScheduleDto
 {
     [Required(ErrorMessage = "RentCadenceRequired")]
@@ -130,14 +144,40 @@ public sealed class ConfigureRentScheduleDto
         ErrorMessage = "RentAmountInvalid")]
     public decimal? Amount { get; set; }
 
-    /// <summary>LR-04a: the day the rents are tracked from (<c>yyyy-MM-dd</c>); absent = the whole lease, or the day the plan already has.</summary>
     public DateOnly? TrackFrom { get; set; }
 
-    /// <summary>LR-04a: the daily job emails the tenants the payment links; absent = off for a new plan, unchanged for an existing one.</summary>
     public bool? OnlineRequests { get; set; }
 }
 
-/// <summary>Offline payment of an installment: the day it was paid (not in the future) and an optional note.</summary>
+public sealed class ConfirmLeaseCondominiumTermsDto
+{
+    [Required(ErrorMessage = "RentCondominiumTermsInvalid")]
+    [EnumDataType(typeof(CondominiumAdvanceMode), ErrorMessage = "RentCondominiumTermsInvalid")]
+    public CondominiumAdvanceMode? AdvanceMode { get; set; }
+
+    [Range(typeof(decimal), "0.01", "1000000", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
+        ErrorMessage = "RentCondominiumTermsInvalid")]
+    public decimal? AdvanceAmount { get; set; }
+
+    [EnumDataType(typeof(RentCadence), ErrorMessage = "RentCondominiumTermsInvalid")]
+    public RentCadence? Cadence { get; set; }
+
+    public bool SettlementRequired { get; set; }
+
+    [MaxLength(200, ErrorMessage = "RentCondominiumTermsInvalid")]
+    public string? ProrationRule { get; set; }
+
+    public DateOnly? EffectiveFrom { get; set; }
+
+    public DateOnly? EffectiveTo { get; set; }
+
+    public Guid? SourceDocumentId { get; set; }
+
+    [Range(typeof(decimal), "0", "1", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
+        ErrorMessage = "RentCondominiumTermsInvalid")]
+    public decimal? ExtractionConfidence { get; set; }
+}
+
 public sealed class MarkRentPaidDto
 {
     [Required(ErrorMessage = "RentPaidOnInvalid")]

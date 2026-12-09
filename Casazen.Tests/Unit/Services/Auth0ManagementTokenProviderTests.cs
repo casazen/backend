@@ -45,10 +45,8 @@ public class Auth0ManagementTokenProviderTests
         var provider = CreateProvider(http, time, M2MConfig());
 
         var first = await provider.GetTokenAsync();
-        // expires_in − 60 s − 1 s: still cached.
         time.Advance(TimeSpan.FromSeconds(3600 - 60 - 1));
         var stillCached = await provider.GetTokenAsync();
-        // Inside the last 60 s of validity: renewed.
         time.Advance(TimeSpan.FromSeconds(2));
         var renewed = await provider.GetTokenAsync();
 
@@ -98,6 +96,35 @@ public class Auth0ManagementTokenProviderTests
         Assert.DoesNotContain("m2m-secret", ex.Message);
 
         Assert.Equal("tok-after-fix", await provider.GetTokenAsync());
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task GetTokenAsync_RejectedConfiguration_HasStableNonSecretCode(HttpStatusCode status)
+    {
+        var http = new MockHttpMessageHandler();
+        http.When(HttpMethod.Post, TokenUrl).Respond(status, "application/json", "{\"error\":\"access_denied\",\"error_description\":\"m2m-secret must never be exposed\"}");
+        var provider = CreateProvider(http, new Auth0TestTimeProvider(), M2MConfig());
+
+        var error = await Assert.ThrowsAsync<Auth0ManagementTokenException>(() => provider.GetTokenAsync());
+
+        Assert.Equal(Casazen.Core.Services.Auth0SyncResult.CredentialsRejectedCode, error.ErrorCode);
+        Assert.DoesNotContain("m2m-secret", error.Message);
+        Assert.DoesNotContain("access_denied", error.Message);
+    }
+
+    [Fact]
+    public async Task GetTokenAsync_ServerFailure_RemainsRetryableTokenFailure()
+    {
+        var http = new MockHttpMessageHandler();
+        http.When(HttpMethod.Post, TokenUrl).Respond(HttpStatusCode.ServiceUnavailable);
+        var provider = CreateProvider(http, new Auth0TestTimeProvider(), M2MConfig());
+
+        var error = await Assert.ThrowsAsync<Auth0ManagementTokenException>(() => provider.GetTokenAsync());
+
+        Assert.Equal(Casazen.Core.Services.Auth0SyncResult.TokenFailedCode, error.ErrorCode);
     }
 
     [Fact]

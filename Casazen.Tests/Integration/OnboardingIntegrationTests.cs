@@ -56,7 +56,7 @@ public class OnboardingIntegrationTests : IClassFixture<CasazenWebApplicationFac
     }
 
     [Fact]
-    public async Task PostOnboarding_Both_ReturnsBothRoles()
+    public async Task PostOnboarding_Both_ReturnsBothHostRoles()
     {
         await AssertOnboardingSuccess("Both", ["PropertyOwner", "LongTermLandlord"]);
     }
@@ -74,7 +74,6 @@ public class OnboardingIntegrationTests : IClassFixture<CasazenWebApplicationFac
         foreach (var role in expectedRoles)
             Assert.Contains(role, assigned);
 
-        // No Management API credentials in the test host: the failed Auth0 sync is reported, not hidden.
         Assert.False(body.GetProperty("rolesSynced").GetBoolean());
         Assert.Equal("auth0_management_not_configured", body.GetProperty("rolesSyncError").GetString());
 

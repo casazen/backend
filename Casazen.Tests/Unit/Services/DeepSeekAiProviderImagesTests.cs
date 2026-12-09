@@ -5,14 +5,14 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.External;
+using Casazen.Tests.Unit.Logging;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
 
-/// <summary>The calls with images (<see cref="AiRequest"/>): what each provider receives, and the text alone when the images are refused.</summary>
 public class DeepSeekAiProviderImagesTests
 {
     private const string ChatAnswer =
@@ -78,6 +78,141 @@ public class DeepSeekAiProviderImagesTests
         Assert.Equal(0, result.ImagesRead);
         using var body = JsonDocument.Parse(Assert.Single(handler.Bodies));
         Assert.Equal(JsonValueKind.String, body.RootElement.GetProperty("messages")[1].GetProperty("content").ValueKind);
+    }
+
+    [Theory]
+    [InlineData(AiOptions.DeepSeekProvider, "deepseek-v4-flash", true)]
+    [InlineData(AiOptions.DeepSeekProvider, "deepseek-chat", false)]
+    [InlineData(AiOptions.OpenAiProvider, "gpt-4o", false)]
+    public async Task GenerateAsync_EveryCall_OnlySendsTheThinkingToggleToSupportedDeepSeekModels(
+        string providerName, string model, bool expectsToggle)
+    {
+        var handler = new RecordingHandler(_ => Ok(ChatAnswer));
+        var options = Options(providerName);
+        options.Model = model;
+
+        await Provider(handler).GenerateAsync(Request(0), AiModelTier.Standard, "k", options);
+        await Provider(handler).GenerateAsync("Un testo", AiModelTier.Standard, "k", options);
+
+        Assert.Equal(2, handler.Bodies.Count);
+        Assert.All(handler.Bodies, text =>
+        {
+            using var body = JsonDocument.Parse(text);
+            Assert.Equal(expectsToggle, body.RootElement.TryGetProperty("thinking", out var thinking));
+            if (expectsToggle)
+                Assert.Equal("disabled", thinking.GetProperty("type").GetString());
+            Assert.DoesNotContain("reasoning_effort", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("chat_template_kwargs", text, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task GenerateAsync_ACompatibleServer_IsAskedForNoReasoningInEveryDialect_OnEveryCall()
+    {
+        var handler = new RecordingHandler(_ => Ok(ChatAnswer));
+        var options = Options(AiOptions.CompatibleProvider);
+        options.Model = "reasoning-model";
+        options.OpenAiBaseUrl = "https://every-dialect.example/v1";
+
+        await Provider(handler).GenerateAsync(Request(0), AiModelTier.Economy, "k", options);
+        await Provider(handler).GenerateAsync("Un testo", AiModelTier.Economy, "k", options);
+
+        Assert.Equal(2, handler.Bodies.Count);
+        Assert.All(handler.Bodies, text =>
+        {
+            using var body = JsonDocument.Parse(text);
+            var root = body.RootElement;
+            Assert.Equal("none", root.GetProperty("reasoning_effort").GetString());
+            Assert.False(root.GetProperty("chat_template_kwargs").GetProperty("enable_thinking").GetBoolean());
+            Assert.False(root.GetProperty("enable_thinking").GetBoolean());
+            Assert.Equal("disabled", root.GetProperty("thinking").GetProperty("type").GetString());
+        });
+    }
+
+    [Fact]
+    public async Task GenerateAsync_AServerThatRefusesTheEffort_KeepsTheOtherSwitches_AndIsNotSentTheEffortAgain()
+    {
+        var handler = new RecordingHandler(call => call == 1 ? Refused("unsupported value of reasoning_effort") : Ok(ChatAnswer));
+        var options = Options(AiOptions.CompatibleProvider);
+        options.OpenAiBaseUrl = "https://refusing-effort.example/v1";
+
+        var first = await Provider(handler).GenerateAsync(Request(0), AiModelTier.Economy, "k", options);
+        var second = await Provider(handler).GenerateAsync(Request(0), AiModelTier.Economy, "k", options);
+
+        Assert.Equal("{\"title\":\"T\",\"description\":\"D\"}", first.Content);
+        Assert.Equal(first.Content, second.Content);
+        Assert.Equal(3, handler.Bodies.Count);
+        Assert.Equal(["reasoning_effort", "chat_template_kwargs", "enable_thinking", "thinking"], Switches(handler.Bodies[0]));
+        Assert.Equal(["chat_template_kwargs", "enable_thinking", "thinking"], Switches(handler.Bodies[1]));
+        Assert.Equal(["chat_template_kwargs", "enable_thinking", "thinking"], Switches(handler.Bodies[2]));
+    }
+
+    [Fact]
+    public async Task GenerateAsync_AStrictServer_GetsTheRequestWithoutAnySwitch_AndIsNotSentThemAgain()
+    {
+        var handler = new RecordingHandler(call => call <= 3 ? Refused("unknown member") : Ok(ChatAnswer));
+        var options = Options(AiOptions.CompatibleProvider);
+        options.OpenAiBaseUrl = "https://strict.example/v1";
+
+        var first = await Provider(handler).GenerateAsync(Request(0), AiModelTier.Economy, "k", options);
+        var second = await Provider(handler).GenerateAsync(Request(0), AiModelTier.Economy, "k", options);
+
+        Assert.Equal(first.Content, second.Content);
+        Assert.Equal(5, handler.Bodies.Count);
+        Assert.Equal(["reasoning_effort", "chat_template_kwargs", "enable_thinking", "thinking"], Switches(handler.Bodies[0]));
+        Assert.Equal(["chat_template_kwargs", "enable_thinking", "thinking"], Switches(handler.Bodies[1]));
+        Assert.Equal(["chat_template_kwargs"], Switches(handler.Bodies[2]));
+        Assert.Empty(Switches(handler.Bodies[3]));
+        Assert.Empty(Switches(handler.Bodies[4]));
+    }
+
+    [Fact]
+    public async Task GenerateAsync_ARequestRefusedForAnotherReason_StillFails_AndTheSwitchesAreKeptForTheNextCall()
+    {
+        var handler = new RecordingHandler(call => call <= 4 ? Refused("context too long") : Ok(ChatAnswer));
+        var options = Options(AiOptions.CompatibleProvider);
+        options.OpenAiBaseUrl = "https://refusing-request.example/v1";
+
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            Provider(handler).GenerateAsync(Request(0), AiModelTier.Economy, "k", options));
+        await Provider(handler).GenerateAsync(Request(0), AiModelTier.Economy, "k", options);
+
+        Assert.Equal(5, handler.Bodies.Count);
+        Assert.Equal(["reasoning_effort", "chat_template_kwargs", "enable_thinking", "thinking"], Switches(handler.Bodies[4]));
+    }
+
+    [Fact]
+    public async Task GenerateAsync_FieldsTheServerDropped_AreLoggedOnce()
+    {
+        var handler = new RecordingHandler(_ => Ok(ChatAnswer, droppedFields: "chat_template_kwargs, reasoning_effort"));
+        var logger = new CapturingLogger<DeepSeekAiProvider>();
+        var options = Options(AiOptions.CompatibleProvider);
+        options.OpenAiBaseUrl = "https://dropping.example/v1";
+
+        await Provider(handler, logger).GenerateAsync(Request(0), AiModelTier.Economy, "k", options);
+        await Provider(handler, logger).GenerateAsync(Request(0), AiModelTier.Economy, "k", options);
+
+        var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("chat_template_kwargs, reasoning_effort", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_AReasoningCutByTheLimit_IsAnEmptyAnswer_NotAFailure_AndTheLogSaysWhichSwitchesWereSent()
+    {
+        var handler = new RecordingHandler(_ => Ok(
+            "{\"choices\":[{\"message\":{\"content\":null,\"reasoning_content\":\"The guest asks\"},\"finish_reason\":\"length\"}],\"usage\":{\"prompt_tokens\":500,\"completion_tokens\":300}}"));
+        var logger = new CapturingLogger<DeepSeekAiProvider>();
+        var options = Options(AiOptions.CompatibleProvider);
+        options.OpenAiBaseUrl = "https://cut-by-the-limit.example/v1";
+
+        var result = await Provider(handler, logger).GenerateAsync(Request(0), AiModelTier.Economy, "k", options);
+
+        Assert.Equal(string.Empty, result.Content);
+        Assert.Equal(300, result.CompletionTokens);
+        var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("reasoning_effort, chat_template_kwargs, enable_thinking, thinking", warning.Message, StringComparison.Ordinal);
+        Assert.Equal("length", DeepSeekAiProvider.ExtractFinishReason("{\"choices\":[{\"finish_reason\":\"length\"}]}"));
+        Assert.Null(DeepSeekAiProvider.ExtractFinishReason("{\"choices\":[]}"));
     }
 
     [Fact]
@@ -169,15 +304,33 @@ public class DeepSeekAiProviderImagesTests
         AnthropicBaseUrl = "https://anthropic.example",
     };
 
-    private static DeepSeekAiProvider Provider(RecordingHandler handler)
+    private static DeepSeekAiProvider Provider(RecordingHandler handler, ILogger<DeepSeekAiProvider>? logger = null)
     {
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(handler, disposeHandler: false));
-        return new DeepSeekAiProvider(factory.Object, Microsoft.Extensions.Options.Options.Create(new AiOptions()), NullLogger<DeepSeekAiProvider>.Instance);
+        return new DeepSeekAiProvider(factory.Object, Microsoft.Extensions.Options.Options.Create(new AiOptions()), logger ?? NullLogger<DeepSeekAiProvider>.Instance);
     }
 
-    private static HttpResponseMessage Ok(string json) =>
-        new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+    private static HttpResponseMessage Ok(string json, string? droppedFields = null)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        if (droppedFields is not null)
+            response.Headers.Add(DeepSeekAiProvider.DroppedFieldsHeader, droppedFields);
+        return response;
+    }
+
+    private static HttpResponseMessage Refused(string reason) =>
+        new(HttpStatusCode.BadRequest) { Content = new StringContent($"{{\"error\":\"{reason}\"}}") };
+
+    private static readonly string[] SwitchNames = ["reasoning_effort", "chat_template_kwargs", "enable_thinking", "thinking"];
+
+    private static string[] Switches(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+        return SwitchNames
+            .Where(name => document.RootElement.TryGetProperty(name, out _))
+            .ToArray();
+    }
 
     private sealed class RecordingHandler(Func<int, HttpResponseMessage> answer) : HttpMessageHandler
     {

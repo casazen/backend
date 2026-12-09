@@ -8,7 +8,6 @@ using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
-using Casazen.Tests.Unit.Email;
 using Casazen.Tests.Unit.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,8 +27,6 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
     private const string SupplierAccount = "acct_supplier_admin_http";
 
     private HttpClient Admin() => factory.CreateAuthenticatedClient($"auth0|sp15b-admin-{Guid.NewGuid():N}", roles: "Admin");
-
-    // ─── Who may call ───
 
     public static TheoryData<string, string> Endpoints => new()
     {
@@ -72,8 +69,6 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
     private static HttpContent? Body(string method) =>
         method is "POST" or "PUT" ? JsonContent.Create(new { reason = "x", percent = 5 }) : null;
 
-    // ─── The list ───
-
     [Fact]
     public async Task List_ShowsThePaymentWithItsMoney_AndNoPersonalDataOfThePayerOrTheSupplier()
     {
@@ -91,9 +86,9 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
         Assert.Equal(paid.RequestId, item.GetProperty("serviceRequestId").GetGuid());
         Assert.Equal("Paid", item.GetProperty("status").GetString());
         Assert.Equal("Stripe", item.GetProperty("paidVia").GetString());
-        Assert.Equal(6_000, item.GetProperty("amountCents").GetInt32());
+        Assert.Equal(6_600, item.GetProperty("amountCents").GetInt32());
         Assert.Equal(600, item.GetProperty("commissionCents").GetInt32());
-        Assert.Equal(5_400, item.GetProperty("netCents").GetInt32());
+        Assert.Equal(6_000, item.GetProperty("netCents").GetInt32());
         Assert.Equal(10m, item.GetProperty("commissionPercent").GetDecimal());
         Assert.Equal("EUR", item.GetProperty("currency").GetString());
         Assert.Equal(0, item.GetProperty("refundedCents").GetInt32());
@@ -123,7 +118,6 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
 
         Assert.Equal(0, refunded.GetProperty("totalCount").GetInt32());
         Assert.Equal(1, paidOnes.GetProperty("totalCount").GetInt32());
-        // A status that is not one leaves the filter off, it does not fail and does not filter by nothing.
         Assert.Equal(1, unknown.GetProperty("totalCount").GetInt32());
         Assert.Equal(1, numeric.GetProperty("totalCount").GetInt32());
     }
@@ -143,8 +137,6 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
         Assert.InRange(page.GetProperty("pageSize").GetInt32(), 1, 100);
     }
 
-    // ─── The detail and the refund ───
-
     private static string RefundUrl(Guid paymentId) => $"/api/admin/service-payments/{paymentId}/refund";
 
     [Fact]
@@ -163,8 +155,7 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
         Assert.Equal(1, refund.GetProperty("sequence").GetInt32());
         Assert.Equal("Admin", refund.GetProperty("origin").GetString());
         Assert.Equal("Servizio non completato", refund.GetProperty("reason").GetString());
-        // 10 % of 15 euro: the commission goes back with the refund, in proportion.
-        Assert.Equal(150, refund.GetProperty("commissionRefundedCents").GetInt32());
+        Assert.Equal(136, refund.GetProperty("commissionRefundedCents").GetInt32());
         Assert.StartsWith("re_", refund.GetProperty("stripeRefundId").GetString(), StringComparison.Ordinal);
 
         var request = Assert.Single(factory.Gateway.RefundRequests, r => r.PaymentIntentId == paid.IntentId);
@@ -192,10 +183,9 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
 
         Assert.Equal(HttpStatusCode.OK, rest.StatusCode);
         var body = await Json(rest);
-        Assert.Equal(5_000, body.GetProperty("amountCents").GetInt32());
+        Assert.Equal(5_600, body.GetProperty("amountCents").GetInt32());
         Assert.Equal(2, body.GetProperty("sequence").GetInt32());
-        // 600 in all, 100 went back with the first refund: the rest brings the commission to the total.
-        Assert.Equal(500, body.GetProperty("commissionRefundedCents").GetInt32());
+        Assert.Equal(509, body.GetProperty("commissionRefundedCents").GetInt32());
         Assert.Equal(ServicePaymentStatus.Refunded, (await PaymentAsync(paid.PaymentId)).Status);
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, again.StatusCode);
@@ -219,11 +209,11 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
         var payment = detail.GetProperty("payment");
         Assert.Equal("PartiallyRefunded", payment.GetProperty("status").GetString());
         Assert.Equal(1_500, payment.GetProperty("refundedCents").GetInt32());
-        Assert.Equal(150, payment.GetProperty("commissionRefundedCents").GetInt32());
+        Assert.Equal(136, payment.GetProperty("commissionRefundedCents").GetInt32());
         var refunds = detail.GetProperty("refunds").EnumerateArray().ToList();
         Assert.Equal(new[] { 1, 2 }, refunds.Select(r => r.GetProperty("sequence").GetInt32()).ToArray());
         Assert.Equal(new[] { "primo", "secondo" }, refunds.Select(r => r.GetProperty("reason").GetString()!).ToArray());
-        Assert.Equal(new[] { 100, 50 }, refunds.Select(r => r.GetProperty("commissionRefundedCents").GetInt32()).ToArray());
+        Assert.Equal(new[] { 91, 45 }, refunds.Select(r => r.GetProperty("commissionRefundedCents").GetInt32()).ToArray());
     }
 
     [Fact]
@@ -245,18 +235,18 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
     {
         var paid = await PaidAsync();
         using var admin = Admin();
-        using var english = new HttpRequestMessage(HttpMethod.Post, RefundUrl(paid.PaymentId)) { Content = JsonContent.Create(new { amountCents = 6_001 }) };
+        using var english = new HttpRequestMessage(HttpMethod.Post, RefundUrl(paid.PaymentId)) { Content = JsonContent.Create(new { amountCents = 6_601 }) };
         english.Headers.Add("Accept-Language", "en");
 
-        var italian = await admin.PostAsJsonAsync(RefundUrl(paid.PaymentId), new { amountCents = 6_001 });
+        var italian = await admin.PostAsJsonAsync(RefundUrl(paid.PaymentId), new { amountCents = 6_601 });
         var inEnglish = await admin.SendAsync(english);
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, italian.StatusCode);
         var it = await Json(italian);
         Assert.Equal("service_payment_refund_amount_exceeds", it.GetProperty("code").GetString());
-        Assert.Contains("60,00", it.GetProperty("detail").GetString());
+        Assert.Contains("66,00", it.GetProperty("detail").GetString());
         Assert.Contains("supera", it.GetProperty("detail").GetString());
-        Assert.Contains("60.00", (await Json(inEnglish)).GetProperty("detail").GetString());
+        Assert.Contains("66.00", (await Json(inEnglish)).GetProperty("detail").GetString());
         Assert.DoesNotContain(factory.Gateway.RefundRequests, r => r.PaymentIntentId == paid.IntentId);
     }
 
@@ -317,8 +307,6 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
         Assert.DoesNotContain(factory.Gateway.RefundRequests, r => r.PaymentIntentId == paid.IntentId);
     }
 
-    // ─── The commission of a supplier ───
-
     private static string CommissionUrl(Guid orgId) => $"/api/admin/suppliers/{orgId}/commission";
 
     [Fact]
@@ -340,7 +328,7 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
     }
 
     [Fact]
-    public async Task Commission_Put_SetsTheOverride_TheNextPaymentUsesIt_AndTheAuditTrailKeepsTheChange()
+    public async Task Commission_Put_SetsTheOverride_ButTheNextPaymentStillCarriesTheGuaranteeOnTop_AndTheAuditTrailKeepsTheChange()
     {
         var world = await ReadyWorldAsync();
         using var admin = Admin();
@@ -354,11 +342,10 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
         Assert.Equal(5m, body.GetProperty("effectivePercent").GetDecimal());
         Assert.Equal(10m, body.GetProperty("platformPercent").GetDecimal());
 
-        // A payment created afterwards is charged the override, and keeps it.
         var requested = await RequestedAsync(world);
         var payment = await PaymentAsync(requested.PaymentId);
-        Assert.Equal(5m, payment.CommissionPercent);
-        Assert.Equal(300, payment.ApplicationFeeCents);
+        Assert.Equal(10m, payment.CommissionPercent);
+        Assert.Equal(600, payment.ApplicationFeeCents);
 
         var audit = await admin.GetFromJsonAsync<JsonElement>($"/api/admin/suppliers/{world.SupplierOrgId}/audit");
         var entry = audit.EnumerateArray().Single(e => e.GetProperty("action").GetString() == "CommissionChanged");
@@ -419,7 +406,6 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
         Assert.Equal(HttpStatusCode.UnprocessableEntity, untilInThePast.StatusCode);
         Assert.Equal("supplier_commission_until_invalid", (await Json(untilInThePast)).GetProperty("code").GetString());
         Assert.Equal(HttpStatusCode.UnprocessableEntity, untilWithoutPercent.StatusCode);
-        // Nothing was saved by the three calls.
         var current = await Json(await admin.GetAsync(CommissionUrl(world.SupplierOrgId)));
         Assert.Equal(JsonValueKind.Null, current.GetProperty("overridePercent").ValueKind);
     }
@@ -436,8 +422,6 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
         Assert.Equal(HttpStatusCode.NotFound, put.StatusCode);
         Assert.Equal("supplier_not_found", (await Json(get)).GetProperty("code").GetString());
     }
-
-    // ─── The export of the month ───
 
     [Fact]
     public async Task Export_IsACsvWithAByteOrderMark_WithOneLineForEachPaymentAndRefundOfTheMonth()
@@ -460,14 +444,13 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
         var lines = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(string.Join(",", CommissionExportCsv.Columns), lines[0]);
 
-        // The payment: gross 60 euro, 10 %, commission 6 euro, net 54, and the P.IVA of the supplier. No VAT: it is open.
+        // The payment: gross 66 euro, 10 %, commission 6 euro on top of the price, net 60, and the P.IVA of the supplier. No VAT: it is open.
         var paymentLine = Assert.Single(lines, l => l.StartsWith("payment,", StringComparison.Ordinal) && l.Contains(paid.PaymentId.ToString("D"), StringComparison.Ordinal)).Split(",");
         Assert.Equal(CommissionExportCsv.Columns.Count, paymentLine.Length);
-        Assert.Equal(new[] { "6000", "10", "600", string.Empty, "5400" }, paymentLine[10..]);
+        Assert.Equal(new[] { "6600", "10", "600", string.Empty, "6000" }, paymentLine[10..]);
         Assert.Equal(paid.World.SupplierOrgId.ToString("D"), paymentLine[4]);
-        // The refund: negative amounts, the part of the commission that went back with it.
         var refundLine = Assert.Single(lines, l => l.StartsWith("refund,", StringComparison.Ordinal) && l.Contains(paid.PaymentId.ToString("D"), StringComparison.Ordinal)).Split(",");
-        Assert.Equal(new[] { "-1500", "10", "-150", string.Empty, "-1350" }, refundLine[10..]);
+        Assert.Equal(new[] { "-1500", "10", "-136", string.Empty, "-1364" }, refundLine[10..]);
     }
 
     [Theory]
@@ -521,8 +504,6 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
         Assert.Equal(string.Join(",", CommissionExportCsv.Columns) + "\r\n", Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3));
     }
 
-    // ─── Helpers ───
-
     private sealed record RequestedPayment(ServiceRequestWorld World, Guid RequestId, Guid PaymentId);
 
     private sealed record PaidPayment(ServiceRequestWorld World, Guid RequestId, Guid PaymentId, string IntentId);
@@ -540,7 +521,6 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
         return world;
     }
 
-    /// <summary>A payment asked for: the request was taken and completed inside CasaZen (60 euro) and the link was emailed to the host.</summary>
     private async Task<RequestedPayment> RequestedAsync(ServiceRequestWorld? existing = null)
     {
         var world = existing ?? await ReadyWorldAsync();
@@ -554,7 +534,6 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
         return new RequestedPayment(world, id, payment.Id);
     }
 
-    /// <summary>A payment paid: the payer opened the session, the PaymentIntent succeeded and the webhook was applied.</summary>
     private async Task<PaidPayment> PaidAsync()
     {
         var requested = await RequestedAsync();
@@ -605,7 +584,6 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
         await db.SaveChangesAsync();
     }
 
-    /// <summary>The answer describes money and names suppliers: it is private and never stored.</summary>
     private static void AssertNeverCached(HttpResponseMessage response)
     {
         Assert.True(response.Headers.CacheControl?.NoStore, "Cache-Control must say no-store");

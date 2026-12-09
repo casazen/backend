@@ -9,6 +9,7 @@ public static class PersonalDataMasking
 {
     private const char MaskChar = '*';
     private const int FiscalCodeVisibleChars = 4;
+    private const int PhoneVisibleDigits = 3;
 
     /// <summary>
     /// Keeps the last four characters of a codice fiscale (or partita IVA): <c>RSSMRA80A01H501Z</c> becomes
@@ -26,10 +27,6 @@ public static class PersonalDataMasking
         return new string(MaskChar, value.Length - FiscalCodeVisibleChars) + value[^FiscalCodeVisibleChars..];
     }
 
-    /// <summary>
-    /// First character of the local part plus the domain: <c>mario.rossi@example.it</c> becomes
-    /// <c>m***@example.it</c>. A value that is not an address is hidden completely.
-    /// </summary>
     public static string MaskEmail(string? email)
     {
         if (string.IsNullOrWhiteSpace(email))
@@ -41,5 +38,17 @@ public static class PersonalDataMasking
             return new string(MaskChar, 3);
 
         return $"{value[0]}{new string(MaskChar, 3)}{value[at..]}";
+    }
+
+    public static string MaskPhone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+            return string.Empty;
+
+        var digits = phone.Where(char.IsAsciiDigit).ToArray();
+        if (digits.Length <= PhoneVisibleDigits)
+            return new string(MaskChar, 3);
+
+        return new string(MaskChar, digits.Length - PhoneVisibleDigits) + new string(digits[^PhoneVisibleDigits..]);
     }
 }

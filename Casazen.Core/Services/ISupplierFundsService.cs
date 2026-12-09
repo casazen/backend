@@ -32,12 +32,14 @@ public sealed record OfferPaymentSession(string ClientSecret, string Publishable
 /// <param name="AuthorizedAt">When the block succeeded.</param>
 /// <param name="TransferGroup">The transfer group the PaymentIntent was created with (<see cref="ServiceCharges.HoldTransferGroup"/> of the hold).</param>
 /// <param name="Lines">The price lines of the work as the customer saw them.</param>
+/// <param name="GuaranteeCents">CasaZen's guarantee included in <paramref name="AmountCents"/> (<see cref="ISupplierFundsService.GuaranteeCentsFor"/>); 0 when there is none.</param>
 public sealed record AuthorizedPaymentInput(
     string PaymentIntentId,
     int AmountCents,
     DateTime AuthorizedAt,
     string TransferGroup,
-    IReadOnlyList<ServiceRequestPriceLine> Lines);
+    IReadOnlyList<ServiceRequestPriceLine> Lines,
+    int GuaranteeCents = 0);
 
 /// <summary>What one run of the funds job (<see cref="ISupplierFundsJobService"/>) did.</summary>
 /// <param name="Released">Payments transferred to the supplier.</param>
@@ -48,10 +50,8 @@ public sealed record AuthorizedPaymentInput(
 /// <param name="Errors">Payments the run could not handle (logged; the next run retries them).</param>
 public sealed record ServiceFundsRun(int Released, int ReleaseFailed, int ClosedSettled, int AuthorizationsLapsed, int HoldWarnings, int Errors)
 {
-    /// <summary>A run that found nothing to do.</summary>
     public static ServiceFundsRun Empty { get; } = new(0, 0, 0, 0, 0, 0);
 
-    /// <summary>The run did something or failed on something worth a log line.</summary>
     public bool HadWork => Released + ReleaseFailed + ClosedSettled + AuthorizationsLapsed + HoldWarnings + Errors > 0;
 }
 
@@ -71,14 +71,18 @@ public sealed record ServiceFundsRun(int Released, int ReleaseFailed, int Closed
 /// </remarks>
 public interface ISupplierFundsService
 {
-    // ─── The card of a booking, before the request exists ────────────────────────────────────────────────────────────
-
     /// <summary>
     /// A booking of <paramref name="amountCents"/> from <paramref name="supplierOrgId"/>'s showcase is paid inside CasaZen: the flag is on, the
     /// supplier's Stripe account takes charges and payouts, and the amount is at least <c>SupplierPayments:MinAmountCents</c>. False means the
     /// booking goes on as it always did (no payment).
     /// </summary>
     Task<bool> CanAuthorizeAsync(Guid supplierOrgId, int amountCents, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The guarantee CasaZen adds to <paramref name="supplierPriceCents"/> when the client pays a marketplace supplier inside CasaZen
+    /// (<c>SupplierPayments:CommissionPercent</c>); 0 for a price of 0.
+    /// </summary>
+    int GuaranteeCentsFor(int supplierPriceCents) => 0;
 
     /// <summary>
     /// Creates the PaymentIntent that blocks the customer's card (on the platform, <c>capture_method = manual</c>, cards only, no commission) and
@@ -118,8 +122,6 @@ public interface ISupplierFundsService
     /// </summary>
     DateTime LatestResponseAt(DateTime authorizedAt);
 
-    // ─── The offer of a request on measure (SP-10b-b) ────────────────────────────────────────────────────────────────
-
     /// <summary>
     /// The customer of a request on measure accepts the offer and the offer is paid inside CasaZen (<see cref="CanAuthorizeAsync"/> for its total):
     /// creates the payment of the request (<see cref="ServicePaymentStatus.Requested"/>, platform funds, private payer, the commission snapshotted) and
@@ -139,9 +141,6 @@ public interface ISupplierFundsService
     /// </summary>
     Task CancelOfferPaymentAsync(Guid requestId, CancellationToken cancellationToken = default);
 
-    // ─── The life of the request ─────────────────────────────────────────────────────────────────────────────────────
-
-    /// <summary>The request has a payment held by CasaZen that is not canceled: its mode is <see cref="ServiceRequestPaymentMode.Online"/> and its amount is locked.</summary>
     Task<bool> HasHeldPaymentAsync(Guid requestId, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -170,10 +169,6 @@ public interface ISupplierFundsService
     /// </summary>
     Task<ServiceRequestPayment> ConfirmOkAsync(Guid requestId, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// The most recent payment held by CasaZen of a request — a block that was released (<see cref="ServicePaymentStatus.Canceled"/>) included, so
-    /// a refused or cancelled booking can still say that nothing was charged — read without tracking; null when the request has none.
-    /// </summary>
     Task<ServiceRequestPayment?> FindHeldPaymentAsync(Guid requestId, CancellationToken cancellationToken = default);
 }
 
@@ -184,6 +179,5 @@ public interface ISupplierFundsService
 /// </summary>
 public interface ISupplierFundsJobService
 {
-    /// <summary>Runs the five steps. Each payment is handled on its own, under its lock; an error on one is logged and counted, and the others go on.</summary>
     Task<ServiceFundsRun> RunFundsAsync(CancellationToken cancellationToken = default);
 }

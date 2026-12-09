@@ -14,21 +14,17 @@ public class StayAlertOptions
     /// </summary>
     public int GuestDataReminderHourLocal { get; set; } = 10;
 
-    /// <summary>
-    /// Hours before the deadline of the "deadline approaching" alert, never before the start of the arrival day (the
-    /// portal refuses a communication before it). Default 12: noon of the arrival day when the arrival time is not
-    /// registered.
-    /// </summary>
     public int DeadlineWarningHours { get; set; } = 12;
 
-    /// <summary>
-    /// Daily reminders after the "overdue" alert, at <see cref="OverdueReminderHourLocal"/> of the following days.
-    /// 0 disables them. Default 2.
-    /// </summary>
     public int MaxOverdueReminders { get; set; } = 2;
 
-    /// <summary>Hour (Europe/Rome) of the daily overdue reminders. Default 9.</summary>
     public int OverdueReminderHourLocal { get; set; } = 9;
+
+    public int ReceiptMissingHourLocal { get; set; } = 10;
+
+    public int ShortStayRiskHours { get; set; } = 6;
+
+    public int OverThirtyNightsHourLocal { get; set; } = 9;
 
     /// <summary>
     /// Maximum Alloggiati deadline messages for one stay: guest data missing, deadline approaching, overdue and the

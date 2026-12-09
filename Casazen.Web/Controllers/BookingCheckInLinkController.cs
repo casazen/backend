@@ -30,9 +30,10 @@ public class BookingCheckInLinkController(
     IGuestCheckInLinkEmailQueue linkEmails,
     PublicSiteLinks publicSiteLinks,
     ILogger<BookingCheckInLinkController> logger,
-    TimeProvider? timeProvider = null) : ControllerBase
+    TimeProvider? timeProvider = null,
+    ICheckInLinkDeliveryService? deliveries = null,
+    AgencyDomainLinks? agencyLinks = null) : ControllerBase
 {
-    /// <summary>409: a link exists only for confirmed or checked-in bookings.</summary>
     public const string BookingNotEligibleCode = "checkin_link_booking_not_eligible";
 
     /// <summary>409: the guest has already completed the check-in (the host corrects the data in the Alloggiati tab).</summary>
@@ -40,7 +41,6 @@ public class BookingCheckInLinkController(
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
-    /// <summary>The current check-in link of the booking and the state of its email.</summary>
     [HttpGet("{id:guid}/checkin-session")]
     [ProducesResponseType(typeof(CheckInSessionStatusResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -56,8 +56,30 @@ public class BookingCheckInLinkController(
     }
 
     /// <summary>
-    /// Generates a new link to copy and send to the guest another way (no email). The previous link stops working.
+    /// Where the check-in link of the booking stands on its way to the guest (E23/F01/US01/T01, T02, NF-122): the channel (<c>Email</c>, <c>PortalChat</c>, <c>Manual</c>), the state
+    /// (<c>Sent</c>, a waiting state or <c>Failed</c>) with its stable error code, and the link to copy («Copia link»), which is returned <b>only</b> to a caller who can already
+    /// copy one (<c>booking.write</c> on the property, as for <c>POST .../checkin/link</c>) and only while the delivery waits or failed and the link can still be opened. A booking
+    /// with no delivery record answers 200 with an empty body of members. A booking of another org is a 404, whatever the permission. The answer can hold the link, a secret that opens the
+    /// guest page, so it is private: <c>Cache-Control: no-store</c> (<see cref="PrivateAnswerAttribute"/>).
     /// </summary>
+    [HttpGet("{id:guid}/checkin/link-delivery")]
+    [PrivateAnswer]
+    [ProducesResponseType(typeof(CheckInLinkDeliveryResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CheckInLinkDeliveryResponse>> GetCheckInLinkDelivery(Guid id)
+    {
+        var (booking, denied) = await AuthorizeBookingAsync(id, BookingOperations.Read);
+        if (denied is not null)
+            return denied;
+
+        var service = deliveries ?? throw new InvalidOperationException("The delivery of the check-in link is not registered (AddCheckInLinkDelivery).");
+
+        var canCopy = IsEligible(booking!.Status) && await CanAsync(booking, BookingOperations.Write);
+        var view = await service.GetAsync(booking.OrgId, booking.Id, includeLink: canCopy, HttpContext.RequestAborted);
+        return Ok(CheckInLinkDeliveryResponse.From(view));
+    }
+
     [HttpPost("{id:guid}/checkin/link")]
     [Authorize(Policy = CasazenPolicies.BookingWrite)]
     [ProducesResponseType(typeof(CheckInLinkResponse), StatusCodes.Status200OK)]
@@ -65,11 +87,6 @@ public class BookingCheckInLinkController(
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public Task<ActionResult<CheckInLinkResponse>> CreateCheckInLink(Guid id) => IssueAsync(id, sendEmail: false);
 
-    /// <summary>
-    /// Generates a new link and queues its email to the guest (also the reminder). The link is returned whatever happens
-    /// to the email, with its real state: <c>Queued</c>, or <c>Failed</c> with the reason (no address, no provider).
-    /// The previous link stops working.
-    /// </summary>
     [HttpPost("{id:guid}/checkin/resend-link")]
     [Authorize(Policy = CasazenPolicies.BookingWrite)]
     [ProducesResponseType(typeof(CheckInLinkResponse), StatusCodes.Status200OK)]
@@ -90,10 +107,13 @@ public class BookingCheckInLinkController(
         if (current?.IsCompleted == true)
             return this.ApiProblem(StatusCodes.Status409Conflict, AlreadyCompletedCode, "CheckInAlreadyCompleted");
 
-        // A missing App:PublicSiteBaseUrl is a configuration error (500) before any link is issued: never a wrong link.
         publicSiteLinks.EnsureConfigured();
 
+        var agency = await agencyLinks.ForOrgOrPlatformAsync(publicSiteLinks, booking.OrgId, HttpContext.RequestAborted);
         var link = await checkInService.IssueLinkAsync(booking.Id, booking.OrgId);
+
+        await EndDeliveryAsync(booking);
+
         var email = sendEmail
             ? await linkEmails.QueueAsync(link.SessionId, link.Token, HttpContext.RequestAborted)
             : new GuestCheckInLinkEmailOutcome(GuestCheckInLinkEmailStatus.NotRequested);
@@ -104,7 +124,7 @@ public class BookingCheckInLinkController(
 
         return Ok(new CheckInLinkResponse
         {
-            CheckInLink = publicSiteLinks.GuestCheckIn(link.Token),
+            CheckInLink = agency.GuestCheckIn(link.Token),
             ExpiresAt = link.ExpiresAt,
             EmailStatus = email.Status,
             EmailError = email.Error,
@@ -136,6 +156,28 @@ public class BookingCheckInLinkController(
         }
 
         return (booking, null);
+    }
+
+    private async Task<bool> CanAsync(Booking booking, HostOperationRequirement operation)
+    {
+        var property = await hostResources.ForPropertyAsync(booking.PropertyId, HttpContext.RequestAborted);
+        return property is not null
+               && await authorizationService.IsAuthorizedAsync(User, property with { OrgId = booking.OrgId }, operation);
+    }
+
+    private async Task EndDeliveryAsync(Booking booking)
+    {
+        if (deliveries is null)
+            return;
+
+        try
+        {
+            await deliveries.EndAsync(booking.OrgId, booking.Id, CheckInLinkEndReasons.HostLink, HttpContext.RequestAborted);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "The delivery of the check-in link of booking {BookingId} could not be ended after the host issued a link", booking.Id);
+        }
     }
 
     private static bool IsEligible(BookingStatus status) =>

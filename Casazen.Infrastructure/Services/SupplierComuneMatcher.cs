@@ -1,83 +1,114 @@
 using System.Text.Json;
 using Casazen.Core.Entities;
+using Casazen.Core.Features;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 
 namespace Casazen.Infrastructure.Services;
 
-/// <inheritdoc cref="ISupplierComuneMatcher" />
-public class SupplierComuneMatcher(IComuneDirectory directory) : ISupplierComuneMatcher
+public class SupplierComuneMatcher(IComuneDirectory directory, IFeatureFlags featureFlags) : ISupplierComuneMatcher
 {
     public async Task<bool> CoversAsync(SupplierProfile supplier, ComuneTarget target, CancellationToken cancellationToken = default) =>
         (await FilterAsync([supplier], target, cancellationToken)).Count == 1;
 
-    public async Task<IReadOnlyList<SupplierProfile>> FilterAsync(
+    public Task<IReadOnlyList<SupplierProfile>> FilterAsync(
         IReadOnlyCollection<SupplierProfile> suppliers,
         ComuneTarget target,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(suppliers);
         ArgumentNullException.ThrowIfNull(target);
+        return FilterAnyAsync(suppliers, [target], cancellationToken);
+    }
 
-        if (target.IsEmpty || suppliers.Count == 0)
+    public async Task<IReadOnlyList<SupplierProfile>> FilterAnyAsync(
+        IReadOnlyCollection<SupplierProfile> suppliers,
+        IReadOnlyCollection<ComuneTarget> targets,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(suppliers);
+        ArgumentNullException.ThrowIfNull(targets);
+
+        var relevantTargets = targets.Where(target => !target.IsEmpty).ToList();
+        if (relevantTargets.Count == 0 || suppliers.Count == 0)
             return [];
 
         var legacy = suppliers.ToDictionary(s => s.OrgId, s => ReadStrings(s.ComuniJson));
+        var areasEnabled = featureFlags.IsEnabled(FeatureFlags.SupplierCoverageAreas);
+        var givenCodes = relevantTargets.Select(target => ComuneRules.NormalizeIstatCode(target.IstatCode)).OfType<string>();
 
-        // One lookup for everything that is written as text: the target and every legacy entry of every supplier.
-        var identifiers = legacy.Values.SelectMany(v => v).ToList();
-        if (target.Name is { } name)
-            identifiers.Add(name);
+        var identifiers = legacy.Values.SelectMany(values => values)
+            .Concat(relevantTargets.Select(target => target.Name).OfType<string>())
+            .Concat(areasEnabled ? givenCodes : []);
         var resolved = await directory.ResolveAsync(identifiers, cancellationToken);
+        var targetComuni = relevantTargets
+            .Select(target => (Target: target, Code: ComuneRules.NormalizeIstatCode(target.IstatCode)
+                ?? (target.Name is { } text && resolved.TryGetValue(text.Trim(), out var comune) ? comune.IstatCode : null)))
+            .ToList();
+        var targetCodes = targetComuni.Select(place => place.Code).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var targetNames = relevantTargets.Select(target => ComuneNames.Normalize(target.Name))
+            .Where(name => name.Length > 0)
+            .ToHashSet(StringComparer.Ordinal);
+        var places = areasEnabled
+            ? targetComuni.Select(place => Locate(place.Target, place.Code, resolved)).ToList()
+            : [];
 
-        var targetIstat = ComuneRules.NormalizeIstatCode(target.IstatCode)
-                          ?? (target.Name is { } targetText && resolved.TryGetValue(targetText.Trim(), out var comune) ? comune.IstatCode : null);
-        var targetName = ComuneNames.Normalize(target.Name);
-
-        var covering = new List<SupplierProfile>();
-        foreach (var supplier in suppliers)
+        return suppliers.Where(supplier =>
         {
             var written = legacy[supplier.OrgId];
             var chosen = ReadStrings(supplier.ComuneIstatCodesJson);
-
-            if (targetIstat is not null && Covers(targetIstat, chosen, written, resolved))
-                covering.Add(supplier);
-            // Not resolvable (list not imported, unknown or ambiguous name): the old comparison of the written names.
-            else if (targetName.Length > 0 && written.Any(w => ComuneNames.Normalize(w) == targetName))
-                covering.Add(supplier);
-        }
-
-        return covering;
+            return chosen.Any(targetCodes.Contains)
+                   || written.Any(entry => Covers(entry, targetCodes, targetNames, resolved))
+                   || (areasEnabled && CoversByArea(supplier, places));
+        }).ToList();
     }
 
-    private static bool Covers(
-        string istatCode,
-        IReadOnlyList<string> chosen,
-        IReadOnlyList<string> written,
-        IReadOnlyDictionary<string, Comune> resolved)
+    private sealed record Place(string? RegionIstatCode, ComuneCentre? Position);
+
+    private static Place Locate(ComuneTarget target, string? code, IReadOnlyDictionary<string, Comune> resolved)
     {
-        if (chosen.Contains(istatCode, StringComparer.Ordinal))
+        var comune = code is not null && resolved.TryGetValue(code, out var byCode) ? byCode
+            : target.Name is { } text && resolved.TryGetValue(text.Trim(), out var byName) ? byName
+            : null;
+        ComuneCentre? position = target is { Latitude: { } latitude, Longitude: { } longitude }
+            ? new ComuneCentre(latitude, longitude)
+            : ComuneCentroids.TryGet(code ?? comune?.IstatCode, out var centre) ? centre : null;
+        return new Place(comune?.RegionIstatCode, position);
+    }
+
+    private static bool CoversByArea(SupplierProfile supplier, IReadOnlyList<Place> places)
+    {
+        if (places.Count == 0)
+            return false;
+
+        var regions = SupplierCoverageAreas.ReadRegions(supplier.RegionIstatCodesJson);
+        if (regions.Count > 0 && places.Any(place => place.RegionIstatCode is { } region && regions.Contains(region, StringComparer.Ordinal)))
             return true;
 
-        foreach (var entry in written)
+        foreach (var area in SupplierCoverageAreas.ReadRadiusAreas(supplier.RadiusAreasJson))
         {
-            var trimmed = entry.Trim();
-            if (ComuneRules.IsIstatCode(trimmed))
-            {
-                if (trimmed == istatCode)
-                    return true;
-            }
-            else if (resolved.TryGetValue(trimmed, out var comune) && comune.IstatCode == istatCode)
-            {
+            if (!ComuneCentroids.TryGet(area.ComuneIstatCode, out var centre))
+                continue;
+
+            if (places.Any(place => place.Position is { } position
+                    && SupplierCoverageAreas.DistanceKm(centre.Latitude, centre.Longitude, position.Latitude, position.Longitude) <= area.RadiusKm))
                 return true;
-            }
         }
 
         return false;
     }
 
-    /// <summary>String items of a JSON array column; anything else (not an array, non-string items) is ignored.</summary>
+    private static bool Covers(
+        string entry,
+        HashSet<string> targetCodes,
+        HashSet<string> targetNames,
+        IReadOnlyDictionary<string, Comune> resolved)
+    {
+        var trimmed = entry.Trim();
+        var code = ComuneRules.IsIstatCode(trimmed) ? trimmed : resolved.GetValueOrDefault(trimmed)?.IstatCode;
+        return (code is not null && targetCodes.Contains(code)) || targetNames.Contains(ComuneNames.Normalize(entry));
+    }
+
     internal static IReadOnlyList<string> ReadStrings(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
@@ -13,7 +14,6 @@ using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace Casazen.Infrastructure.Services;
@@ -27,7 +27,8 @@ public partial class SupplierService(
     IComuneDirectory comuneDirectory,
     ISupplierComuneMatcher comuneMatcher,
     ILegalDocumentService legalDocuments,
-    ILogger<SupplierService> logger) : ISupplierService
+    ILogger<SupplierService> logger,
+    IFeatureFlags? featureFlags = null) : ISupplierService
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
@@ -42,7 +43,6 @@ public partial class SupplierService(
         var userId = registration.UserId;
         var accountEmail = registration.AccountEmail?.Trim();
 
-        // A malformed or truncated token is "invalid invite" (422), never a parse error (A4-21).
         string? tokenHash = null;
         if (!string.IsNullOrEmpty(registration.InviteToken))
         {
@@ -50,7 +50,6 @@ public partial class SupplierService(
                 throw InviteInvalid();
             tokenHash = SupplierInviteTokens.Hash(token);
 
-            // The invite is accepted by the Auth0 account of the invited email: an anonymous request cannot prove it.
             if (userId is null)
                 throw new DomainRuleException("supplier_invite_login_required", "SupplierInviteLoginRequired");
         }
@@ -58,7 +57,6 @@ public partial class SupplierService(
         if (userId is not null && string.IsNullOrEmpty(accountEmail))
             throw new DomainRuleException("supplier_account_email_missing", "SupplierAccountEmailMissing");
 
-        // One registration per user and one acceptance per invite, across requests and instances (TN-4).
         var locks = new List<(PostgresAdvisoryLocks.Scope, string)>();
         if (userId is not null)
             locks.Add((PostgresAdvisoryLocks.Scope.OrgProvisioningUser, userId));
@@ -76,6 +74,9 @@ public partial class SupplierService(
                 var existing = await TryGetExistingSupplierRegistrationAsync(user, cancellationToken);
                 if (existing is not null)
                 {
+                    if (tokenHash is not null)
+                        await AcceptHostInviteOfRegisteredSupplierAsync(tokenHash, accountEmail, existing.Value.Org.Id, cancellationToken);
+
                     logger.LogInformation(
                         "User {UserId} is already linked to supplier org {OrgId}; returning existing registration",
                         userId,
@@ -93,7 +94,6 @@ public partial class SupplierService(
             invite = await db.SupplierInviteRecords.FirstOrDefaultAsync(i => i.TokenHash == tokenHash, cancellationToken);
             EnsureInviteUsable(invite);
 
-            // The token is bound to the invited email (account and form) and comune (A4-04).
             if (!EmailsMatch(invite!.Email, accountEmail) || !EmailsMatch(invite.Email, email))
                 throw new DomainRuleException("supplier_invite_email_mismatch", "SupplierInviteEmailMismatch");
             if (!string.IsNullOrWhiteSpace(invite.ComuneCode)
@@ -124,7 +124,8 @@ public partial class SupplierService(
 
         // One profile per email (SU-14, A4-22): a second registration would create the duplicate that fix-orphaned had
         // to merge. The unique index is the guarantee under concurrency (23505 below); this check answers early.
-        if (await IsSupplierEmailTakenAsync(email, cancellationToken))
+        // An invitation bound to a known organization must still be accepted by that organization after a change of contact.
+        if (invite?.IdentifiedSupplierOrgId != null || await IsSupplierEmailTakenAsync(email, cancellationToken))
             throw SupplierEmailTaken();
 
         var slug = $"supplier-{Guid.NewGuid():N}"[..30];
@@ -146,11 +147,8 @@ public partial class SupplierService(
             Phone = registration.Phone,
             ComuniJson = JsonSerializer.Serialize(new[] { comuneCode }, JsonOpts),
         };
-        // A comune that is in the official list is also recorded by its code (SU-04); one that is not (the list is not
-        // imported, an old invite) stays as written.
         if (await comuneDirectory.FindByIstatCodeAsync(comuneCode, activeOnly: true, cancellationToken) is { } listed)
             profile.ComuneIstatCodesJson = JsonSerializer.Serialize(new[] { listed.IstatCode }, JsonOpts);
-        // The invite's categories are codes already (validated when the invite was created, SU-03).
         if (!string.IsNullOrWhiteSpace(invite?.CategoriesJson))
             profile.CategoriesJson = invite.CategoriesJson;
 
@@ -168,12 +166,14 @@ public partial class SupplierService(
 
         db.SupplierProfiles.Add(profile);
 
+        if (invite?.InvitedByOrgId is Guid invitingOrgId)
+            await AddTrustedSupplierAsync(invitingOrgId, org.Id, invite, cancellationToken);
+
         // Link the authenticated user to the new org so subsequent supplier endpoint
         // calls resolve the org via User.SupplierOrgId instead of falling back to
         // email lookup or auto-provisioning a duplicate.
         if (user is not null)
         {
-            // PL-05 (A1-40): only SupplierOrgId. User.OrgId is the host org, set by the host onboarding alone.
             user.SupplierOrgId = org.Id;
             user.UpdatedAt = DateTime.UtcNow;
             logger.LogInformation("Linked user {UserId} to supplier org {OrgId} during registration", userId, org.Id);
@@ -185,7 +185,6 @@ public partial class SupplierService(
         }
         catch (DbUpdateException ex) when (SupplierProfileEmailIndex.IsViolation(ex))
         {
-            // A parallel registration took the email between the check and the insert.
             throw SupplierEmailTaken();
         }
 
@@ -195,8 +194,8 @@ public partial class SupplierService(
         if (invite is not null)
         {
             logger.LogInformation(
-                "Supplier org {OrgId} registered for {MaskedEmail} by accepting invite {InviteId}",
-                org.Id, LogRedaction.MaskEmail(email), invite.Id);
+                "Supplier org {OrgId} registered for {MaskedEmail} by accepting invite {InviteId} (inviting org {InvitingOrgId})",
+                org.Id, LogRedaction.MaskEmail(email), invite.Id, invite.InvitedByOrgId);
         }
         else
         {
@@ -210,6 +209,83 @@ public partial class SupplierService(
         return new SupplierRegistrationResult(org, profile, claimTicket);
     }
 
+    /// <summary>
+    /// A supplier already linked to its org opens the link of a host's invite (#977): the invite, still usable and for the
+    /// account's email, adds the relation with the inviting host and is used up (saved here, in the caller's transaction). The
+    /// link of an admin invite changes nothing: the account is a supplier already.
+    /// </summary>
+    private async Task AcceptHostInviteOfRegisteredSupplierAsync(
+        string tokenHash,
+        string? accountEmail,
+        Guid supplierOrgId,
+        CancellationToken cancellationToken)
+    {
+        var invite = await db.SupplierInviteRecords.FirstOrDefaultAsync(i => i.TokenHash == tokenHash, cancellationToken);
+        if (invite?.InvitedByOrgId is not Guid invitingOrgId)
+            return;
+
+        EnsureInviteUsable(invite);
+        var profileEmail = await db.SupplierProfiles.Where(p => p.OrgId == supplierOrgId)
+            .Select(p => p.Email).SingleAsync(cancellationToken);
+        if (!EmailsMatch(invite.Email, accountEmail) || !EmailsMatch(invite.Email, profileEmail) ||
+            invite.IdentifiedSupplierOrgId is { } matched && matched != supplierOrgId)
+            throw new DomainRuleException("supplier_invite_email_mismatch", "SupplierInviteEmailMismatch");
+
+        await AddTrustedSupplierAsync(invitingOrgId, supplierOrgId, invite, cancellationToken);
+        invite.IsUsed = true;
+        await db.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation(
+            "Supplier org {OrgId} accepted invite {InviteId}: trusted supplier of org {InvitingOrgId}",
+            supplierOrgId, invite.Id, invitingOrgId);
+    }
+
+    /// <summary>
+    /// Stages the relation of a host with one of its trusted suppliers, unless the host has it already; the caller saves. The
+    /// caller is the supplier, so the host's relations are read outside the tenant filter.
+    /// </summary>
+    private async Task AddTrustedSupplierAsync(
+        Guid hostOrgId,
+        Guid supplierOrgId,
+        SupplierInviteRecord invite,
+        CancellationToken cancellationToken)
+    {
+        await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, cancellationToken,
+            PostgresAdvisoryLocks.TrustedSupplierRelation(hostOrgId, supplierOrgId));
+        var relations = db.TrustedSuppliers
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(t => t.OrgId == hostOrgId);
+        var previous = await db.TrustedSuppliers
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter, AppDbContext.TrustedSupplierActiveFilter])
+            .Where(t => t.OrgId == hostOrgId && t.SupplierOrgId == supplierOrgId)
+            .OrderBy(t => t.RemovedAt != null).ThenBy(t => t.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (previous is not null)
+        {
+            if (previous.RemovedAt is not null)
+            {
+                previous.RemovedAt = null;
+                previous.AssignedPropertyIds = invite.AssignedPropertyIds?.Distinct().ToList() ?? [];
+                previous.VisibleInMarketplace = false;
+            }
+            return;
+        }
+
+        var hostOrigin = invite.HostOriginAtInvitation ?? !await db.SupplierProfiles.AnyAsync(p => p.OrgId == supplierOrgId &&
+            (p.GuestPortalMarketplaceFirstPublishedAt <= invite.CreatedAt ||
+             (p.GuestPortalMarketplaceFirstPublishedAt == null && p.GuestPortalMarketplaceEnabled)), cancellationToken);
+        var lastPriority = await relations.MaxAsync(t => (int?)t.Priority, cancellationToken);
+        db.TrustedSuppliers.Add(new TrustedSupplier
+        {
+            OrgId = hostOrgId,
+            SupplierOrgId = supplierOrgId,
+            HostOrigin = hostOrigin,
+            AssignedPropertyIds = invite.AssignedPropertyIds?.Distinct().ToList() ?? [],
+            Priority = (lastPriority ?? -1) + 1,
+            CreatedAt = DateTime.UtcNow,
+        });
+    }
+
     public async Task<SupplierClaimResult> ClaimAsync(SupplierClaim claim, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(claim);
@@ -217,7 +293,6 @@ public partial class SupplierService(
         var userId = claim.UserId;
         var accountEmail = claim.AccountEmail?.Trim();
 
-        // A malformed or truncated token is "invalid claim" (422), never a parse error.
         string? tokenHash = null;
         if (!string.IsNullOrWhiteSpace(claim.ClaimToken))
         {
@@ -226,7 +301,6 @@ public partial class SupplierService(
             tokenHash = SupplierClaimTokens.Hash(token);
         }
 
-        // One supplier link per user, across requests and instances (TN-4); registrations take the same lock.
         await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
             db, cancellationToken, (PostgresAdvisoryLocks.Scope.OrgProvisioningUser, userId));
 
@@ -268,8 +342,6 @@ public partial class SupplierService(
                 ?? throw ClaimInvalid();
             await LockSupplierClaimAsync(profile.OrgId, cancellationToken);
 
-            // Merged into another profile by fix-orphaned while this claim waited for the lock (SU-14): the token no
-            // longer names a profile, and linking it would point the account to a deleted org.
             if (!await db.SupplierProfiles.AsNoTracking().AnyAsync(sp => sp.OrgId == profile.OrgId, cancellationToken))
                 throw ClaimInvalid();
 
@@ -277,19 +349,16 @@ public partial class SupplierService(
                 throw new DomainRuleException("supplier_claim_used", "SupplierClaimUsed");
             if (profile.ClaimTokenExpiresAt is not DateTime expiresAt || expiresAt <= DateTime.UtcNow)
                 throw new DomainRuleException("supplier_claim_expired", "SupplierClaimExpired");
-            // The token proves the registrant; the account must still be the one of the registered email.
             if (!EmailsMatch(profile.Email, accountEmail))
                 throw new DomainRuleException("supplier_claim_email_mismatch", "SupplierClaimEmailMismatch");
             method = "claim token";
         }
         else
         {
-            // Without the token only an email that Auth0 verified may pick the profile (A4-23, A1-13).
             if (!claim.AccountEmailVerified)
                 throw new DomainRuleException("supplier_claim_email_unverified", "SupplierClaimEmailUnverified");
 
             var normalizedEmail = accountEmail.ToLowerInvariant();
-            // Users has no tenant filter (allow-listed identity table): the check spans every org on purpose.
             var candidates = await db.SupplierProfiles.AsNoTracking()
                 .Where(sp => sp.Email.ToLower() == normalizedEmail
                              && !db.Users.Any(u => u.SupplierOrgId == sp.OrgId || u.OrgId == sp.OrgId))
@@ -303,16 +372,13 @@ public partial class SupplierService(
                 throw new DomainConflictException("supplier_claim_ambiguous", "SupplierClaimAmbiguous");
 
             await LockSupplierClaimAsync(candidates[0], cancellationToken);
-            // Null when fix-orphaned merged it into another profile while this claim waited for the lock (SU-14).
             profile = await db.SupplierProfiles.FirstOrDefaultAsync(sp => sp.OrgId == candidates[0], cancellationToken)
                 ?? throw new DomainRuleException("supplier_claim_not_found", "SupplierClaimNotFound");
-            // Taken by a parallel claim while this one waited for the lock.
             if (await IsSupplierProfileHeldAsync(profile.OrgId, cancellationToken))
                 throw new DomainRuleException("supplier_claim_used", "SupplierClaimUsed");
             method = "verified email";
         }
 
-        // PL-05 (A1-40): only SupplierOrgId. User.OrgId is the host org, set by the host onboarding alone.
         user.SupplierOrgId = profile.OrgId;
         user.UpdatedAt = DateTime.UtcNow;
 
@@ -328,14 +394,12 @@ public partial class SupplierService(
     private static DomainRuleException ClaimInvalid() =>
         new("supplier_claim_invalid", "SupplierClaimInvalid");
 
-    /// <summary>Serializes the claims of one profile: at most one account is linked to it (joins the open transaction).</summary>
     private async Task LockSupplierClaimAsync(Guid supplierOrgId, CancellationToken cancellationToken)
     {
         await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
             db, cancellationToken, (PostgresAdvisoryLocks.Scope.SupplierClaim, supplierOrgId.ToString("N")));
     }
 
-    /// <summary>True when an account is already linked to the supplier org (claimed, registered signed in, invited).</summary>
     private Task<bool> IsSupplierProfileHeldAsync(Guid supplierOrgId, CancellationToken cancellationToken) =>
         db.Users.AsNoTracking().AnyAsync(
             u => u.SupplierOrgId == supplierOrgId || u.OrgId == supplierOrgId, cancellationToken);
@@ -382,7 +446,6 @@ public partial class SupplierService(
             throw InviteInvalid();
         if (invite.IsUsed)
             throw new DomainRuleException("supplier_invite_used", "SupplierInviteUsed");
-        // An admin revoked it (SU-12): the link no longer works.
         if (invite.RevokedAt is not null)
             throw new DomainRuleException("supplier_invite_revoked", "SupplierInviteRevoked");
         if (invite.ExpiresAt <= DateTime.UtcNow)
@@ -397,10 +460,6 @@ public partial class SupplierService(
     private static DomainConflictException SupplierEmailTaken() =>
         new("supplier_email_taken", "SupplierEmailTaken");
 
-    /// <summary>
-    /// True when a supplier profile already has <paramref name="email"/> (trimmed, case-insensitive), the key of the
-    /// unique index <see cref="SupplierProfileEmailIndex"/>. A blank email is never taken.
-    /// </summary>
     private async Task<bool> IsSupplierEmailTakenAsync(string? email, CancellationToken cancellationToken)
     {
         var normalized = SupplierProfileEmailIndex.Normalize(email);
@@ -424,21 +483,23 @@ public partial class SupplierService(
         string? bio,
         IEnumerable<string>? photoUrls,
         CancellationToken cancellationToken = default,
-        IEnumerable<string>? comuneIstatCodes = null)
+        IEnumerable<string>? comuneIstatCodes = null,
+        IEnumerable<string>? coverageRegions = null,
+        IReadOnlyCollection<SupplierRadiusArea>? coverageRadiusAreas = null)
     {
-        // Only category codes are stored (SU-03): an Italian label or unknown value is rejected (422), never saved.
         var categoryCodes = categories is null ? null : ServiceCategories.RequireAll(categories);
 
-        // Only codes of the official list are stored (SU-04): an unknown code, or any code while the list is not imported,
-        // is rejected (422), never saved.
         var istatCodes = comuneIstatCodes is null ? null : await RequireListedComuniAsync(comuneIstatCodes, cancellationToken);
+        var regionCodes = coverageRegions is null ? null : RequireCoverageRegions(coverageRegions);
+        var radiusAreas = coverageRadiusAreas is null ? null : await RequireRadiusAreasAsync(coverageRadiusAreas, cancellationToken);
+        if ((regionCodes is { Count: > 0 } || radiusAreas is { Count: > 0 })
+            && featureFlags?.IsEnabled(FeatureFlags.SupplierCoverageAreas) != true)
+            throw new DomainRuleException(SupplierCoverageAreas.DisabledCode, SupplierCoverageAreas.DisabledMessageKey);
 
         var profile = await db.SupplierProfiles.FirstOrDefaultAsync(sp => sp.OrgId == orgId, cancellationToken);
         if (profile is null)
             return null;
 
-        // Requirements already missing before this edit (a profile activated before SU-05): the edit may leave them missing,
-        // it just cannot take one more away.
         var missingBefore = SupplierActivationRules.ProfileBlockers(profile).Select(b => b.Code).ToHashSet();
 
         if (legalName is not null) profile.LegalName = legalName;
@@ -447,6 +508,8 @@ public partial class SupplierService(
         if (categoryCodes is not null) profile.CategoriesJson = JsonSerializer.Serialize(categoryCodes, JsonOpts);
         if (comuni is not null) profile.ComuniJson = JsonSerializer.Serialize(comuni, JsonOpts);
         if (istatCodes is not null) profile.ComuneIstatCodesJson = JsonSerializer.Serialize(istatCodes, JsonOpts);
+        if (regionCodes is not null) profile.RegionIstatCodesJson = SupplierCoverageAreas.WriteRegions(regionCodes);
+        if (radiusAreas is not null) profile.RadiusAreasJson = SupplierCoverageAreas.WriteRadiusAreas(radiusAreas);
         if (bio is not null) profile.Bio = bio.Length == 0 ? null : bio;
         if (photoUrls is not null) profile.PhotoUrlsJson = JsonSerializer.Serialize(photoUrls, JsonOpts);
         profile.UpdatedAt = DateTime.UtcNow;
@@ -513,11 +576,9 @@ public partial class SupplierService(
         var profile = await db.SupplierProfiles.FirstOrDefaultAsync(sp => sp.OrgId == orgId, cancellationToken)
             ?? throw new KeyNotFoundException($"Supplier profile not found for org {orgId}");
 
-        // A suspended supplier does not lift its own suspension through the wizard: only an admin reactivates it (SU-12).
         if (profile.Status == SupplierStatus.Suspended)
             throw new DomainRuleException("supplier_suspended", "SupplierSuspended");
 
-        // The requirements are read from the stored profile (SU-05): the client cannot declare them done.
         var blockers = SupplierActivationRules.ProfileBlockers(profile).Select(b => b.Code).ToList();
         if (!tosAccepted)
             blockers.Add(SupplierActivation.Blockers.TosNotAccepted);
@@ -535,8 +596,6 @@ public partial class SupplierService(
         await db.SaveChangesAsync(cancellationToken);
         logger.LogInformation("Supplier {OrgId} activated (Terms {TosVersion})", orgId, accepted);
 
-        // The public showcase address (SU-13). The profile is active either way: a failure here is retried by the
-        // preview endpoint, which asks for the slug again.
         try
         {
             await EnsureShowcaseSlugAsync(orgId, cancellationToken);
@@ -626,7 +685,6 @@ public partial class SupplierService(
         profile.TosVersion = version;
         profile.UpdatedAt = now;
 
-        // Proof of the acceptance, like the host consents (A4-31): who, which version, when, from which IP.
         db.ConsentRecords.Add(new ConsentRecord
         {
             UserId = userId,
@@ -661,7 +719,6 @@ public partial class SupplierService(
         var entriesList = entries.ToList();
         var dates = entriesList.Select(e => e.Date).ToList();
 
-        // Same lock as the iCal sync (SU-15): a sync running meanwhile never writes or frees the same days.
         await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
             db, cancellationToken, CalendarSyncService.AvailabilityLock(orgId));
 
@@ -685,13 +742,10 @@ public partial class SupplierService(
             }
             else if (record.Available != available)
             {
-                // A change by the supplier makes the day manual: the iCal sync no longer frees it.
                 record.Available = available;
                 record.Source = SupplierAvailabilitySource.Manual;
             }
 
-            // Same value: the day keeps its source. The page saves every visible day, and a busy day of the feed saved
-            // unchanged must stay a feed day (freed when its event leaves the calendar).
             count++;
         }
 
@@ -702,26 +756,44 @@ public partial class SupplierService(
         return count;
     }
 
-    public async Task<IReadOnlyList<SupplierProfile>> GetActiveByComuneAsync(
+    public Task<IReadOnlyList<SupplierProfile>> GetActiveByComuneAsync(
         ComuneTarget target,
         string? category,
-        CancellationToken cancellationToken = default)
-    {
-        // Filter by category code (SU-03). An unknown code is an error (422), not an empty list that hides the mistake;
-        // a supplier matches only when it declared the code (no categories = no match).
-        var categoryCode = string.IsNullOrWhiteSpace(category) ? null : ServiceCategories.Require(category);
+        CancellationToken cancellationToken = default) =>
+        GetActiveByComuniAsync([target], category, cancellationToken);
 
-        var active = await db.SupplierProfiles
+    public async Task<PropertySupplierChoices> GetActiveForPropertyAsync(Guid hostOrgId, Guid propertyId,
+        IReadOnlyCollection<ComuneTarget> targets, string? category, CancellationToken cancellationToken = default)
+    {
+        var visible = await ActiveCoveringAsync(SupplierServiceCatalogService.SuppliersForProperty(db, hostOrgId, propertyId),
+            targets, category, cancellationToken);
+        var ids = visible.Select(s => s.OrgId).ToArray();
+        var hostOrigin = await SupplierServiceCatalogService.HostOriginSupplierIds(db, hostOrgId)
+            .Where(id => ids.Contains(id)).ToHashSetAsync(cancellationToken);
+        return new PropertySupplierChoices(visible, hostOrigin);
+    }
+
+    public Task<IReadOnlyList<SupplierProfile>> GetActiveByComuniAsync(
+        IReadOnlyCollection<ComuneTarget> targets,
+        string? category,
+        CancellationToken cancellationToken = default) =>
+        ActiveCoveringAsync(db.SupplierProfiles.Where(sp => sp.GuestPortalMarketplaceEnabled), targets, category, cancellationToken);
+
+    private async Task<IReadOnlyList<SupplierProfile>> ActiveCoveringAsync(IQueryable<SupplierProfile> profiles,
+        IReadOnlyCollection<ComuneTarget> targets, string? category, CancellationToken cancellationToken)
+    {
+        var categoryCode = string.IsNullOrWhiteSpace(category) ? null : ServiceCategories.Require(category);
+        if (targets.Count == 0)
+            return [];
+
+        var active = await profiles.AsNoTracking()
             .Where(sp => sp.Status == SupplierStatus.Active)
             .ToListAsync(cancellationToken);
-
-        // By ISTAT code when the comune is known (SU-04): the supplier's chosen comuni, and what it wrote before resolved
-        // against the official list; by the written name only when the comune cannot be resolved.
-        var inComune = await comuneMatcher.FilterAsync(active, target, cancellationToken);
+        var covering = await comuneMatcher.FilterAnyAsync(active, targets, cancellationToken);
 
         return categoryCode is null
-            ? inComune.ToList()
-            : inComune.Where(sp => DeserializeStrings(sp.CategoriesJson).Contains(categoryCode, StringComparer.Ordinal)).ToList();
+            ? covering
+            : covering.Where(sp => DeserializeStrings(sp.CategoriesJson).Contains(categoryCode, StringComparer.Ordinal)).ToList();
     }
 
     public async Task<IReadOnlyList<UnmappedServiceCategory>> GetUnmappedCategoriesAsync(CancellationToken cancellationToken = default)
@@ -754,7 +826,6 @@ public partial class SupplierService(
         }
 
         var known = ServiceCategories.All.ToList();
-        // Platform admin report across every host org (the endpoint is AdminOnly); ServiceRequest has no tenant filter.
         var requests = await db.ServiceRequests
             .AsNoTracking()
             .Where(sr => !known.Contains(sr.Category))
@@ -766,7 +837,6 @@ public partial class SupplierService(
         return unmapped;
     }
 
-    /// <summary>String items of a JSON array column; anything else (not an array, non-string items) is ignored.</summary>
     private static IReadOnlyList<string> DeserializeStrings(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -807,50 +877,156 @@ public partial class SupplierService(
         if (comune is not null)
             comuneCode = comune.IstatCode;
 
-        // Invites created before SU-01 (no token hash) can no longer be accepted, and a revoked one (SU-12) does not work
-        // anymore: neither blocks a new one.
         var existing = await db.SupplierInviteRecords
             .FirstOrDefaultAsync(
-                i => i.Email == email && i.TokenHash != null && !i.IsUsed && i.RevokedAt == null && i.ExpiresAt > DateTime.UtcNow,
+                i => i.Email == email && i.InvitedByOrgId == null && i.TokenHash != null && !i.IsUsed && i.RevokedAt == null
+                    && i.ExpiresAt > DateTime.UtcNow,
                 cancellationToken);
 
         if (existing is not null)
             throw new DomainConflictException(
                 SupplierAdminErrorCodes.DuplicateInvite, SupplierAdminErrorCodes.DuplicateInviteMessageKey);
 
-        // Accepting the invite creates a profile with this email: with a profile already there it could never succeed
-        // (SU-14). The owner of that profile links it with the claim instead.
         if (await IsSupplierEmailTakenAsync(email, cancellationToken))
             throw SupplierEmailTaken();
 
-        // The token only travels in the email; the database keeps its hash (A4-04).
-        var token = SupplierInviteTokens.Generate();
         var invite = new SupplierInviteRecord
         {
             Email = email,
-            TokenHash = SupplierInviteTokens.Hash(token),
             ComuneCode = comuneCode,
             CategoriesJson = categoryCodes is not null
                 ? JsonSerializer.Serialize(categoryCodes, JsonOpts)
                 : null,
             Message = message,
-            ExpiresAt = DateTime.UtcNow.Add(SupplierInviteTokens.Validity),
         };
+        return await IssueInviteAsync(
+            invite, comune?.Name ?? await ResolveComuneNameAsync(comuneCode, cancellationToken), cancellationToken);
+    }
 
-        // Rendered before saving: a missing App:PublicSiteBaseUrl is a configuration error, not an invite with a wrong link.
-        var inviteEmail = BuildInviteEmail(invite, token, comune?.Name ?? await ResolveComuneNameAsync(comuneCode, cancellationToken));
+    public async Task<SupplierInvite> CreateTrustedSupplierInviteAsync(
+        Guid hostOrgId,
+        string email,
+        IReadOnlyCollection<Guid> propertyIds,
+        CancellationToken cancellationToken = default,
+        SupplierInviteIdentity? identity = null)
+    {
+        email = email.Trim();
+        var assigned = propertyIds.Distinct().ToList();
+        await using var transaction = await LockHostInviteAsync(hostOrgId, email, cancellationToken);
 
-        db.SupplierInviteRecords.Add(invite);
+        var duplicate = await db.SupplierInviteRecords.AnyAsync(
+            i => i.Email.ToLower() == email.ToLower() && i.InvitedByOrgId == hostOrgId && (i.TokenHash != null || i.IdentityReviewJson != null) && !i.IsUsed && i.RevokedAt == null
+                && i.ExpiresAt > DateTime.UtcNow,
+            cancellationToken);
+        if (duplicate)
+            throw new DomainConflictException(
+                SupplierAdminErrorCodes.DuplicateInvite, SupplierAdminErrorCodes.DuplicateInviteMessageKey);
+
+        var (comuneCode, comuneName) = await ResolveHostInviteComuneAsync(hostOrgId, assigned, cancellationToken);
+        var supplied = NormalizeIdentity(identity);
+        var matches = await FindIdentityMatchesAsync(email, supplied, cancellationToken);
+        var known = matches.SingleOrDefault(x => x.EmailMatch);
+        var invite = new SupplierInviteRecord
+        {
+            Email = email,
+            ComuneCode = comuneCode,
+            InvitedByOrgId = hostOrgId,
+            HostOriginAtInvitation = known?.Published != true,
+            IdentifiedSupplierOrgId = known?.Id,
+            AssignedPropertyIds = assigned.Count == 0 ? null : assigned,
+        };
+        if (matches.Any(x => !x.EmailMatch) || known != null &&
+            ((supplied.VatNumber != null && known.HasVat && !known.VatMatch) ||
+             (supplied.FiscalCode != null && known.HasFiscal && !known.FiscalMatch) ||
+             (supplied.Phone != null && known.HasPhone && !known.PhoneMatch)))
+        {
+            invite.IdentityReviewJson = JsonSerializer.Serialize(new ReviewEvidence(supplied, matches), JsonOpts);
+            invite.ExpiresAt = DateTime.UtcNow.Add(SupplierInviteTokens.Validity);
+            db.SupplierInviteRecords.Add(invite);
+            await db.SaveChangesAsync(cancellationToken);
+            if (transaction != null) await transaction.CommitAsync(cancellationToken);
+            return new SupplierInvite(invite.Id, invite.ExpiresAt);
+        }
+        return await IssueInviteAsync(invite, comuneName, cancellationToken, transaction);
+    }
+
+    private async Task<SupplierInvite> IssueInviteAsync(
+        SupplierInviteRecord invite,
+        string? comuneName,
+        CancellationToken cancellationToken,
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null)
+    {
+        var token = SupplierInviteTokens.Generate();
+        invite.TokenHash = SupplierInviteTokens.Hash(token);
+        invite.ExpiresAt = DateTime.UtcNow.Add(SupplierInviteTokens.Validity);
+
+        var inviteEmail = BuildInviteEmail(invite, token, comuneName);
+
+        if (db.Entry(invite).State == EntityState.Detached)
+            db.SupplierInviteRecords.Add(invite);
         await db.SaveChangesAsync(cancellationToken);
 
+        if (transaction != null)
+            await transaction.CommitAsync(cancellationToken);
         if (!emailQueue.Enqueue(invite.Email, inviteEmail, EmailTemplates.Names.SupplierInvite))
             logger.LogWarning("Supplier invite {InviteId} created but its email was not queued", invite.Id);
 
         logger.LogInformation(
-            "Admin invite {InviteId} created for {MaskedEmail}, expires {ExpiresAt}",
-            invite.Id, LogRedaction.MaskEmail(email), invite.ExpiresAt);
+            "Supplier invite {InviteId} created for {MaskedEmail} by {Inviter}, expires {ExpiresAt}",
+            invite.Id,
+            LogRedaction.MaskEmail(invite.Email),
+            invite.InvitedByOrgId is Guid hostOrgId ? $"org {hostOrgId}" : "an admin",
+            invite.ExpiresAt);
         return new SupplierInvite(invite.Id, invite.ExpiresAt);
     }
+
+    /// <summary>
+    /// The comune of a host's invite (#977), from its properties, the assigned ones first and then the oldest: the first ISTAT
+    /// code they store, else the first city the official list knows, else the first city as written (a place outside the
+    /// list, abroad for instance), as an invite created before the list kept it. 422
+    /// <c>trusted_supplier_invite_comune_missing</c> when no property names a place.
+    /// </summary>
+    private async Task<(string Code, string? Name)> ResolveHostInviteComuneAsync(
+        Guid hostOrgId,
+        IReadOnlyCollection<Guid> assigned,
+        CancellationToken cancellationToken)
+    {
+        var properties = (await db.Properties.AsNoTracking()
+                .Where(p => p.OrgId == hostOrgId)
+                .OrderBy(p => p.CreatedAt)
+                .Select(p => new { p.Id, p.ComuneIstatCode, p.City })
+                .ToListAsync(cancellationToken))
+            .OrderBy(p => assigned.Contains(p.Id) ? 0 : 1)
+            .ToList();
+
+        var istatCode = properties
+            .Select(p => p.ComuneIstatCode?.Trim())
+            .FirstOrDefault(code => !string.IsNullOrEmpty(code));
+        if (istatCode is not null)
+            return (istatCode, (await comuneDirectory.FindByIstatCodeAsync(istatCode, activeOnly: false, cancellationToken))?.Name);
+
+        var cities = properties
+            .Select(p => p.City?.Trim() ?? string.Empty)
+            .Where(city => city.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (cities.Count > 0 && await comuneDirectory.IsAvailableAsync(cancellationToken))
+        {
+            var listed = await comuneDirectory.ResolveAsync(cities, cancellationToken);
+            foreach (var city in cities)
+            {
+                if (listed.TryGetValue(city, out var comune) && comune.IsActive)
+                    return (comune.IstatCode, comune.Name);
+            }
+        }
+
+        var asWritten = cities.FirstOrDefault(city => city.Length <= HostInviteComuneMaxLength);
+        return asWritten is not null
+            ? (asWritten, null)
+            : throw new DomainRuleException("trusted_supplier_invite_comune_missing", "TrustedSupplierInviteComuneMissing");
+    }
+
+    private const int HostInviteComuneMaxLength = 20;
 
     public async Task<Guid?> GetOrProvisionSupplierOrgIdAsync(
         string userId,
@@ -873,7 +1049,6 @@ public partial class SupplierService(
             }
             catch (DbUpdateException ex) when (SupplierProfileEmailIndex.IsViolation(ex))
             {
-                // Another account provisioned or registered a profile with this email in parallel (SU-14).
                 throw SupplierEmailTaken();
             }
             catch (Exception ex) when (attempt == 1 && IsProvisioningSerializationRace(ex))
@@ -901,11 +1076,8 @@ public partial class SupplierService(
         if (user is null)
             return null;
 
-        // Only the contact of a provisioned profile: never used to find one (A4-23).
         var resolvedEmail = string.IsNullOrWhiteSpace(email) ? user.Email : email;
 
-        // Step 1a: User.SupplierOrgId — set explicitly during registration or
-        // auto-provisioning, survives even when User.OrgId points to a host org.
         if (user.SupplierOrgId is Guid supplierOrgId)
         {
             var supplierOrg = await db.Orgs.AsNoTracking()
@@ -919,8 +1091,6 @@ public partial class SupplierService(
             }
         }
 
-        // Step 1b: User.OrgId — legacy rows only: before PL-05 (A1-40) a supplier-only account had OrgId = its supplier
-        // org. The migration SeparateSupplierOrgFromHostOrgId moved that link to SupplierOrgId; nothing writes it any more.
         if (user.OrgId is Guid linkedOrgId)
         {
             var linkedOrg = await db.Orgs.AsNoTracking()
@@ -931,7 +1101,6 @@ public partial class SupplierService(
                     .FirstOrDefaultAsync(sp => sp.OrgId == linkedOrgId, cancellationToken);
                 if (linkedProfile is not null)
                 {
-                    // Backfill SupplierOrgId for consistency
                     if (user.SupplierOrgId != linkedOrgId)
                     {
                         user.SupplierOrgId = linkedOrgId;
@@ -986,15 +1155,8 @@ public partial class SupplierService(
         };
         db.SupplierProfiles.Add(profile);
 
-        // A pending invite for the same email is left alone: it is accepted only with its token (SU-01), never
-        // consumed by an account that merely shows the invited email (A4-23).
-
-        // Set SupplierOrgId — always, even when User.OrgId is already set (dual-role).
         user.SupplierOrgId = org.Id;
         user.UpdatedAt = DateTime.UtcNow;
-
-        // PL-05 (A1-40): User.OrgId stays untouched. It is the host org, set by the host onboarding alone: a supplier org
-        // there would become the tenant of the properties and bookings of a supplier who later becomes a host.
 
         await db.SaveChangesAsync(cancellationToken);
         logger.LogInformation("Auto-provisioned supplier org {OrgId} for user {UserId}", org.Id, userId);
@@ -1050,17 +1212,13 @@ public partial class SupplierService(
 
         var today = TimeProvider.System.TodayInRomeAsDateOnly();
 
-        // Profile completion: 5 dimensions — identity(=1) + categories + comuni + bio + tos
         var categories = JsonSerializer.Deserialize<string[]>(profile.CategoriesJson, JsonOpts) ?? [];
-        var comuni = SupplierComuneMatcher.ReadStrings(profile.ComuniJson)
-            .Concat(SupplierComuneMatcher.ReadStrings(profile.ComuneIstatCodesJson))
-            .ToArray();
+        var hasZone = SupplierActivationRules.HasComuni(profile);
         var hasBio = !string.IsNullOrWhiteSpace(profile.Bio);
         var hasTos = profile.TosAcceptedAt.HasValue;
-        int completionSteps = 1 + (categories.Length > 0 ? 1 : 0) + (comuni.Length > 0 ? 1 : 0) + (hasBio ? 1 : 0) + (hasTos ? 1 : 0);
+        int completionSteps = 1 + (categories.Length > 0 ? 1 : 0) + (hasZone ? 1 : 0) + (hasBio ? 1 : 0) + (hasTos ? 1 : 0);
         int profileCompletionPercent = (int)Math.Round(completionSteps / 5.0 * 100);
 
-        // Availability rate over the next 30 days
         var thirtyDaysFromNow = today.AddDays(29);
         var availRows = await db.SupplierAvailability.AsNoTracking()
             .Where(sa => sa.OrgId == orgId && sa.Date >= today && sa.Date <= thirtyDaysFromNow)
@@ -1092,7 +1250,6 @@ public partial class SupplierService(
         string? calendarSyncError,
         CancellationToken cancellationToken = default)
     {
-        // The feed is downloaded by the server: only an external https URL is accepted (FD-16, A4-10 / A9-32).
         if (icalFeedUrl is not null && !externalHttpClient.TryValidateUrl(icalFeedUrl, out _))
         {
             throw new DomainRuleException(
@@ -1109,8 +1266,6 @@ public partial class SupplierService(
             || !string.Equals(profile.IcalFeedUrl, newUrl, StringComparison.Ordinal);
         if (feedChanged)
         {
-            // Unlinked or another calendar: the answers about the old feed's free-looking events (with their titles, personal
-            // data) go with it, in the same save as the URL, so a sync still running for the old URL finds nothing to keep.
             var staleEvents = await db.SupplierFreeCalendarEvents
                 .Where(e => e.OrgId == orgId)
                 .ToListAsync(cancellationToken);
@@ -1120,7 +1275,6 @@ public partial class SupplierService(
         profile.CalendarSyncType = syncType;
         profile.IcalFeedUrl = newUrl;
         profile.CalendarSyncError = calendarSyncError;
-        // An iCal URL is synced by a queued job (SU-15): the caller queues it, the state says so until it has run.
         profile.CalendarSyncStatus = syncType == CalendarSyncType.ICalFeed && !string.IsNullOrWhiteSpace(profile.IcalFeedUrl)
             ? SupplierCalendarSyncStatus.Syncing
             : SupplierCalendarSyncStatus.None;
@@ -1150,6 +1304,45 @@ public partial class SupplierService(
             return comune;
 
         throw new DomainRuleException(ComuneErrorCodes.IstatUnknown, ComuneErrorCodes.IstatUnknownMessageKey, comuneCode);
+    }
+
+    private static IReadOnlyList<string> RequireCoverageRegions(IEnumerable<string> values)
+    {
+        var codes = new List<string>();
+        foreach (var value in values.Where(v => !string.IsNullOrWhiteSpace(v)))
+        {
+            var region = SupplierCoverageAreas.FindRegion(value)
+                ?? throw new DomainRuleException(SupplierCoverageAreas.RegionUnknownCode, SupplierCoverageAreas.RegionUnknownMessageKey, value.Trim());
+            if (!codes.Contains(region.IstatCode, StringComparer.Ordinal))
+                codes.Add(region.IstatCode);
+        }
+
+        return codes;
+    }
+
+    private async Task<IReadOnlyList<SupplierRadiusArea>> RequireRadiusAreasAsync(
+        IReadOnlyCollection<SupplierRadiusArea> areas,
+        CancellationToken cancellationToken)
+    {
+        if (areas.Count > SupplierCoverageAreas.MaxRadiusAreas)
+            throw new DomainRuleException(
+                SupplierCoverageAreas.TooManyRadiusAreasCode, SupplierCoverageAreas.TooManyRadiusAreasMessageKey, SupplierCoverageAreas.MaxRadiusAreas);
+
+        if (areas.Any(area => !SupplierCoverageAreas.IsValidRadius(area.RadiusKm)))
+            throw new DomainRuleException(
+                SupplierCoverageAreas.RadiusInvalidCode, SupplierCoverageAreas.RadiusInvalidMessageKey,
+                SupplierCoverageAreas.MinRadiusKm, SupplierCoverageAreas.MaxRadiusKm);
+
+        if (areas.FirstOrDefault(area => !ComuneRules.IsIstatCode(area.ComuneIstatCode?.Trim())) is { } malformed)
+            throw new DomainRuleException(ComuneErrorCodes.IstatUnknown, ComuneErrorCodes.IstatUnknownMessageKey, malformed.ComuneIstatCode ?? string.Empty);
+
+        await RequireListedComuniAsync(areas.Select(area => area.ComuneIstatCode), cancellationToken);
+
+        // One radius per comune: the widest wins, so sending the same centre twice never narrows what the supplier covers.
+        return areas
+            .GroupBy(area => area.ComuneIstatCode.Trim(), StringComparer.Ordinal)
+            .Select(group => new SupplierRadiusArea(group.Key, group.Max(area => area.RadiusKm)))
+            .ToList();
     }
 
     /// <summary>

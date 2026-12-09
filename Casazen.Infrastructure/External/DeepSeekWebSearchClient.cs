@@ -1,4 +1,3 @@
-using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Casazen.Core.Exceptions;
@@ -8,41 +7,38 @@ using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.External;
 
-/// <summary>
-/// Web search through the DeepSeek Anthropic-compatible endpoint (AI supplier discovery, behind
-/// <c>Features:AiSupplierDiscovery</c>). Every call goes through the platform AI budget: reserved before the request
-/// (<see cref="AiBudgetExceededException"/> when it does not fit), settled with the reported <c>usage</c>.
-/// </summary>
+public sealed record WebSearchTarget(string BaseUrl, string ApiKey, string Model);
+
 public class DeepSeekWebSearchClient(
     IHttpClientFactory httpClientFactory,
     IAiRuntimeSettings settings,
     IAiBudgetGuard budget,
     ILogger<DeepSeekWebSearchClient> logger) : IWebSearchClient
 {
+    public const string DeepSeekBaseUrl = "https://api.deepseek.com/anthropic";
+    public const string AnthropicBaseUrl = "https://api.anthropic.com";
+    public const string DefaultDeepSeekModel = "deepseek-v4-flash";
+    private const int MaxSearches = 5;
+
     public async Task<string?> SearchAsync(string query, CancellationToken cancellationToken = default)
     {
         var config = await settings.GetEffectiveAsync(cancellationToken);
-        // The web search speaks DeepSeek's Anthropic-compatible endpoint only. Another chat provider does not receive it.
-        if (!string.Equals(config.Provider, AiOptions.DeepSeekProvider, StringComparison.OrdinalIgnoreCase)
-            || string.IsNullOrWhiteSpace(config.ApiKey))
+        if (Resolve(config) is not { } target)
         {
-            logger.LogDebug("Ai:ApiKey not configured; skipping web search.");
+            logger.LogInformation("Web search skipped: the AI provider is Stub, or neither Ai:WebSearch nor the AI provider offers a search tool.");
             return null;
         }
 
-        // FD-21 (PO 2026-10-08): scrub PII from every query before sending to DeepSeek web search.
         query = PiiScrubber.Scrub(query);
 
-        var baseUrl = config.AnthropicBaseUrl.TrimEnd('/');
         var payload = new
         {
-            model = config.Model,
+            model = target.Model,
             max_tokens = config.WebSearchMaxTokens,
             messages = new[] { new { role = "user", content = query } },
-            tools = new[] { new { type = "web_search_20250305", name = "web_search" } },
+            tools = new[] { new { type = "web_search_20250305", name = "web_search", max_uses = MaxSearches } },
         };
 
-        // Before the request: a search that does not fit the monthly budget is never sent.
         var reservation = await budget.ReserveAsync(
             AiTokenEstimator.EstimateCall(query, config.WebSearchMaxTokens),
             cancellationToken);
@@ -51,15 +47,15 @@ public class DeepSeekWebSearchClient(
         try
         {
             var client = httpClientFactory.CreateClient("DeepSeek");
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/v1/messages");
-            request.Headers.Add("x-api-key", config.ApiKey);
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{target.BaseUrl}/v1/messages");
+            request.Headers.Add("x-api-key", target.ApiKey);
             request.Headers.Add("anthropic-version", "2023-06-01");
             request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
             using var response = await client.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                logger.LogWarning("DeepSeek web search failed with status {Status}", response.StatusCode);
+                logger.LogWarning("Web search failed with status {Status}", response.StatusCode);
                 return null;
             }
 
@@ -70,10 +66,10 @@ public class DeepSeekWebSearchClient(
             usedTokens = prompt + completion;
             return text;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        // An HttpClient timeout is an OperationCanceledException too: only a cancellation by the caller propagates.
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            // The query is built from the property's city and a fixed category: no personal data in this log.
-            logger.LogWarning(ex, "DeepSeek web search failed for query {Query}", query);
+            logger.LogWarning(ex, "Web search failed for query {Query}", query);
             return null;
         }
         finally
@@ -82,7 +78,40 @@ public class DeepSeekWebSearchClient(
         }
     }
 
-    /// <summary><c>usage.input_tokens</c> / <c>usage.output_tokens</c> of an Anthropic-format response, (0, 0) when absent.</summary>
+    public async Task<bool> IsConfiguredAsync(CancellationToken cancellationToken = default) =>
+        Resolve(await settings.GetEffectiveAsync(cancellationToken)) is not null;
+
+    // Only the Anthropic messages format carries the server-side web_search tool (Anthropic itself and DeepSeek's
+    // compatible endpoint). An OpenAI or OpenAI-compatible chat provider has none, so it needs Ai:WebSearch.
+    // The Stub provider is the platform's switch that turns external AI off: it covers the search provider as well.
+    public static WebSearchTarget? Resolve(AiOptions config)
+    {
+        if (config.IsStub()) return null;
+        var search = config.WebSearch;
+        if (!string.IsNullOrWhiteSpace(search.ApiKey))
+        {
+            var deepSeek = Is(search.Provider, AiOptions.DeepSeekProvider);
+            if (!deepSeek && !Is(search.Provider, AiOptions.AnthropicProvider))
+                return null;
+            var model = string.IsNullOrWhiteSpace(search.Model) ? deepSeek ? DefaultDeepSeekModel : null : search.Model.Trim();
+            var baseUrl = HttpsBase(string.IsNullOrWhiteSpace(search.BaseUrl) ? deepSeek ? DeepSeekBaseUrl : AnthropicBaseUrl : search.BaseUrl);
+            return model is null || baseUrl is null ? null : new WebSearchTarget(baseUrl, search.ApiKey.Trim(), model);
+        }
+
+        if (!(Is(config.Provider, AiOptions.DeepSeekProvider) || config.UsesAnthropicMessages()) || string.IsNullOrWhiteSpace(config.ApiKey))
+            return null;
+        return HttpsBase(config.AnthropicBaseUrl) is { } chatBase && !string.IsNullOrWhiteSpace(config.Model)
+            ? new WebSearchTarget(chatBase, config.ApiKey, config.Model)
+            : null;
+    }
+
+    private static bool Is(string? provider, string expected) => string.Equals(provider?.Trim(), expected, StringComparison.OrdinalIgnoreCase);
+
+    private static string? HttpsBase(string? value) =>
+        Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo)
+            ? uri.GetLeftPart(UriPartial.Authority) + uri.AbsolutePath.TrimEnd('/')
+            : null;
+
     public static (int InputTokens, int OutputTokens) ExtractUsage(string json)
     {
         using var doc = JsonDocument.Parse(json);
@@ -110,18 +139,17 @@ public class DeepSeekWebSearchClient(
         if (!doc.RootElement.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
             return null;
 
-        var parts = new List<string>();
+        // With citations the answer comes in several text blocks split anywhere, even inside a JSON string: the answer
+        // is their plain concatenation.
+        var answer = new StringBuilder();
         foreach (var block in content.EnumerateArray())
         {
             if (block.TryGetProperty("type", out var typeEl) && typeEl.GetString() == "text"
                 && block.TryGetProperty("text", out var textEl))
-            {
-                var text = textEl.GetString();
-                if (!string.IsNullOrWhiteSpace(text))
-                    parts.Add(text);
-            }
+                answer.Append(textEl.GetString());
         }
 
-        return parts.Count == 0 ? null : string.Join("\n", parts);
+        var text = answer.ToString();
+        return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 }

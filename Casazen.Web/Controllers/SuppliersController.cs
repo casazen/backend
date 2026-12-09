@@ -6,7 +6,6 @@ using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
-using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
 using Casazen.Web.DTOs.Supplier;
@@ -15,13 +14,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace Casazen.Web.Controllers;
 
-/// <summary>
-/// Public supplier registration + host-facing supplier discovery endpoints (US-022 / #292).
-/// </summary>
 [ApiController]
 [Route("api/suppliers")]
 public class SuppliersController(
@@ -57,8 +52,6 @@ public class SuppliersController(
         [FromBody] SupplierRegisterRequest request,
         CancellationToken cancellationToken)
     {
-        // The endpoint is anonymous, but a signed-in caller (bearer token sent by the web app) registers for their own
-        // account: the account email is checked against the form and the invite, and the user is linked at once.
         var userId = User.GetUserId();
         string? accountEmail = null;
         if (userId is not null)
@@ -102,7 +95,6 @@ public class SuppliersController(
             AuthRedirectUrl = "/supplier/activation",
             RolesSynced = roleSync?.Succeeded == true,
             RolesSyncError = roleSync is { Succeeded: false } ? roleSync.ErrorCode : null,
-            // Anonymous self-serve: the web app keeps it through the Auth0 signup and claims the profile (SU-02).
             ClaimToken = registration.Claim?.Token,
             ClaimExpiresAt = registration.Claim?.ExpiresAt,
         });
@@ -131,11 +123,9 @@ public class SuppliersController(
         if (userId is null)
             return Unauthorized();
 
-        // The verified flag is needed only without a token: it may cost a Management API call.
         var hasToken = !string.IsNullOrWhiteSpace(request.ClaimToken);
         var (accountEmail, emailVerified) = await ResolveAccountEmailAsync(userId, needVerified: !hasToken);
 
-        // The claim page is outside the app shell: /api/users/me may not have run yet.
         if (accountEmail is not null)
             await userService.GetCurrentUserAsync(userId, accountEmail, string.Empty, string.Empty);
 
@@ -162,7 +152,6 @@ public class SuppliersController(
         });
     }
 
-    /// <summary>Activation wizard of the web supplier console, where a newly linked supplier continues.</summary>
     private const string SupplierActivationPath = "/app/supplier/activation";
 
     /// <summary>
@@ -193,9 +182,6 @@ public class SuppliersController(
         });
     }
 
-    /// <summary>
-    /// Whether suppliers can register without an invite, and for which pilot comuni (<c>Suppliers:PilotComuni</c>).
-    /// </summary>
     [HttpGet("registration-options")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.PublicRead)]
@@ -236,20 +222,12 @@ public class SuppliersController(
         return (email, verified == true);
     }
 
-    /// <summary>
-    /// Email of the signed-in account: the Auth0 Action claim (<c>https://casazen.app/email</c>, runbook auth0.md §6),
-    /// else the standard claims.
-    /// </summary>
     private static string? GetAccountEmail(ClaimsPrincipal user) =>
         new[] { AccountEmailClaim, "email", ClaimTypes.Email }
             .Select(user.FindFirstValue)
             .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))
             ?.Trim();
 
-    /// <summary>
-    /// Auth0 <c>email_verified</c> of the access token: the Action claim (<c>https://casazen.app/email_verified</c>), else
-    /// the standard one; null when the token carries neither (or an unreadable value).
-    /// </summary>
     private static bool? GetAccountEmailVerified(ClaimsPrincipal user)
     {
         var value = new[] { AccountEmailVerifiedClaim, "email_verified" }
@@ -262,7 +240,7 @@ public class SuppliersController(
     private const string AccountEmailVerifiedClaim = "https://casazen.app/email_verified";
 
     /// <summary>
-    /// Returns <c>Active</c> suppliers for a comune or property. Hosts only (<c>property.read</c>, TN-3); with
+    /// Returns <c>Active</c> suppliers for a comune, property, or all accessible short-rental municipalities. Hosts only (<c>property.read</c>, TN-3); with
     /// <c>propertyId</c> the property is authorized as a <see cref="HostResource"/>. <c>category</c> is a code of
     /// <c>GET /api/service-categories</c>: only suppliers that declared it are returned, an unknown code is a 422
     /// <c>invalid_service_category</c> (SU-03). Since SR-09a each supplier also carries what a host weighs: up to three published
@@ -286,28 +264,26 @@ public class SuppliersController(
         [FromServices] ISupplierServiceCatalogService catalog,
         [FromServices] ISupplierKpiService kpis,
         [FromServices] ISupplierMatchService matcher,
+        [FromServices] IHostScopeResolver hostScopeResolver,
         CancellationToken cancellationToken)
     {
         if (!SupplierPickerSearch.TryParseSort(query.Sort, out var sort))
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "SupplierSortInvalid");
 
-        var (target, failure) = await ResolveSearchTargetAsync(query.PropertyId, query.Comune, cancellationToken);
+        var (targets, failure) = await ResolveSearchTargetsAsync(
+            query.PropertyId, query.Comune, query.AccountScope, hostScopeResolver, cancellationToken);
         if (failure is not null)
             return failure;
 
-        var suppliers = await supplierService.GetActiveByComuneAsync(target, query.Category, cancellationToken);
+        var (suppliers, hostOriginIds) = await PickerSuppliersAsync(query.IncludeTrusted, query.PropertyId, targets, query.Category, cancellationToken);
 
-        // The comuni chosen from the official list are shown by name (SU-04).
         var listed = await comuneDirectory.GetByIstatCodesAsync(
-            suppliers.SelectMany(SupplierComuniView.IstatCodes), cancellationToken);
+            suppliers.SelectMany(SupplierComuniView.LookupCodes), cancellationToken);
 
-        // SR-09a: the services and the response times of all the suppliers, one read each (never one per supplier).
         var orgIds = suppliers.Select(sp => sp.OrgId).ToList();
         var services = await catalog.ListPickerServicesAsync(orgIds, cancellationToken);
         var medians = await kpis.GetMedianResponseMinutesBatchAsync(orgIds, cancellationToken);
 
-        // SP-REL: the default order is the ranking, the same score that recommends a supplier and picks its backups. Read only for that
-        // order; the number is never sent, only the order and the "recommended" marker of the first one.
         var scores = sort == SupplierPickerSort.Recommended
             ? await matcher.ScoresAsync(suppliers, ServiceRequestUrgency.Normal, cancellationToken)
             : null;
@@ -317,7 +293,7 @@ public class SuppliersController(
                 sp,
                 listed,
                 services.TryGetValue(sp.OrgId, out var published) ? published : [],
-                medians.GetValueOrDefault(sp.OrgId))),
+                medians.GetValueOrDefault(sp.OrgId), hostOrigin: hostOriginIds?.Contains(sp.OrgId))),
             query.Q,
             sort,
             services,
@@ -332,13 +308,6 @@ public class SuppliersController(
         });
     }
 
-    /// <summary>
-    /// One supplier of the area of a property, for its own page in the marketplace (MKT): the same entry as the list of
-    /// <see cref="GetSuppliers"/>, with the same fields and no more, but with <b>every</b> published service (the list carries the
-    /// first three). The target is the one of the list: <c>propertyId</c> (authorized as a <see cref="HostResource"/>) or
-    /// <c>comune</c>. 404 <c>supplier_not_found</c> when the supplier is not one the list would show there: not <c>Active</c>, or not
-    /// working in that comune. A supplier is never reachable by id alone.
-    /// </summary>
     [HttpGet("{orgId:guid}")]
     [Authorize(Policy = CasazenPolicies.PropertyRead)]
     [ProducesResponseType(typeof(SupplierPickerDto), StatusCodes.Status200OK)]
@@ -350,20 +319,22 @@ public class SuppliersController(
         Guid orgId,
         [FromQuery] Guid? propertyId,
         [FromQuery] string? comune,
+        [FromQuery] bool accountScope,
+        [FromServices] IHostScopeResolver hostScopeResolver,
         [FromServices] ISupplierServiceCatalogService catalog,
         [FromServices] ISupplierKpiService kpis,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, [FromQuery] bool includeTrusted = false)
     {
-        var (target, failure) = await ResolveSearchTargetAsync(propertyId, comune, cancellationToken);
+        var (targets, failure) = await ResolveSearchTargetsAsync(propertyId, comune, accountScope, hostScopeResolver, cancellationToken);
         if (failure is not null)
             return failure;
 
-        var supplier = (await supplierService.GetActiveByComuneAsync(target, category: null, cancellationToken))
-            .FirstOrDefault(sp => sp.OrgId == orgId);
+        var choices = await PickerSuppliersAsync(includeTrusted, propertyId, targets, null, cancellationToken);
+        var supplier = choices.Suppliers.FirstOrDefault(sp => sp.OrgId == orgId);
         if (supplier is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ServiceRequestErrorCodes.SupplierNotFound, ServiceRequestErrorCodes.SupplierNotFoundMessageKey);
 
-        var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.IstatCodes(supplier), cancellationToken);
+        var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.LookupCodes(supplier), cancellationToken);
         var services = await catalog.ListPickerServicesAsync([orgId], cancellationToken);
         var medians = await kpis.GetMedianResponseMinutesBatchAsync([orgId], cancellationToken);
 
@@ -372,44 +343,67 @@ public class SuppliersController(
             listed,
             services.TryGetValue(orgId, out var published) ? published : [],
             medians.GetValueOrDefault(orgId),
-            maxServices: int.MaxValue));
+            maxServices: int.MaxValue, hostOrigin: choices.HostOriginIds?.Contains(orgId)));
     }
 
-    /// <summary>
-    /// The comune the suppliers of the picker are looked up for: the one of the property when <paramref name="propertyId"/> is
-    /// given (the caller's own, authorized as a host resource; its chosen ISTAT code, else its written city, SU-04), else the one
-    /// typed (<paramref name="comune"/>). The failure is the answer to return: 401, 404 for a property that is not the caller's,
-    /// 403 for one the caller may not read, 400 when there is nothing to look up.
-    /// </summary>
-    private async Task<(ComuneTarget Target, ActionResult? Failure)> ResolveSearchTargetAsync(
+    private async Task<PropertySupplierChoices> PickerSuppliersAsync(bool includeTrusted, Guid? propertyId,
+        IReadOnlyCollection<ComuneTarget> targets, string? category, CancellationToken ct)
+    {
+        if (includeTrusted && propertyId is { } property && await orgContextResolver.GetOrProvisionOrgIdAsync(ct) is { } org)
+        {
+            Response.Headers.CacheControl = "private, no-store";
+            return await supplierService.GetActiveForPropertyAsync(org, property, targets, category, ct);
+        }
+        return new PropertySupplierChoices(await supplierService.GetActiveByComuniAsync(targets, category, ct), null);
+    }
+
+    private async Task<(IReadOnlyCollection<ComuneTarget> Targets, ActionResult? Failure)> ResolveSearchTargetsAsync(
         Guid? propertyId,
         string? comune,
+        bool accountScope,
+        IHostScopeResolver hostScopeResolver,
         CancellationToken cancellationToken)
     {
-        var target = ComuneTarget.FromInput(comune);
+        if (propertyId is null && string.IsNullOrWhiteSpace(comune) && accountScope)
+        {
+            if (await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken) is not { } orgId
+                || await hostScopeResolver.ResolveHostScopeAsync(User, orgId, cancellationToken) is not { } scope)
+                return ([], Forbid());
 
+            Response.Headers.CacheControl = "private, no-store";
+            var locations = await db.Properties.AsNoTracking()
+                .Where(p => p.OrgId == orgId && p.RentalMode == RentalMode.Short && (p.IsActive ||
+                    db.OctorateListingMappings.Any(m => m.OrgId == p.OrgId && m.PropertyId == p.Id &&
+                        m.Status == OctorateMappingStatus.Confirmed)))
+                .InScope(scope)
+                .Select(p => new { p.ComuneIstatCode, p.City })
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            return (locations.Select(p => new ComuneTarget(p.ComuneIstatCode, p.City)).ToList(), null);
+        }
+
+        var target = ComuneTarget.FromInput(comune);
         if (propertyId is Guid pid)
         {
             var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken);
             if (orgId is null)
-                return (target, Unauthorized());
+                return ([], Unauthorized());
 
             var property = await db.Properties
                 .AsNoTracking()
                 .FirstOrDefaultAsync(p => p.Id == pid && p.OrgId == orgId.Value, cancellationToken);
 
             if (property is null)
-                return (target, this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "PropertyNotFound"));
+                return ([], this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "PropertyNotFound"));
 
             if (!await authorizationService.IsAuthorizedAsync(User, HostResource.ForProperty(property), PropertyOperations.Read))
-                return (target, Forbid());
+                return ([], Forbid());
 
-            // The property's chosen comune (ISTAT code) when it has one, its written city otherwise (SU-04).
             target = ComuneTarget.ForProperty(property);
         }
 
         return target.IsEmpty
-            ? (target, this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "SupplierSearchTargetRequired"))
-            : (target, null);
+            ? ([], this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "SupplierSearchTargetRequired"))
+            : ([target], null);
     }
 }

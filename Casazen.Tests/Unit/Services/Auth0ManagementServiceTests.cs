@@ -12,10 +12,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
 
-/// <summary>
-/// Exercises the real Auth0 SDK client against a fake HTTP handler, so the assertions are on the
-/// requests actually sent to the Management API.
-/// </summary>
 public class Auth0ManagementServiceTests
 {
     private const string Domain = "tenant.eu.auth0.com";
@@ -54,7 +50,6 @@ public class Auth0ManagementServiceTests
         var assign = Assert.Single(_requests, r => r.Method == HttpMethod.Post);
         Assert.EndsWith("/users/auth0%7Chost-and-supplier/roles", assign.Path);
         Assert.Equal(["rol_supplier"], RoleIdsOf(assign));
-        // The destructive pattern (read the user's roles, delete them all) must be gone.
         Assert.DoesNotContain(_requests, r => r.Method == HttpMethod.Delete);
         Assert.DoesNotContain(_requests, r => r.Method == HttpMethod.Get && r.Path.Contains("/users/"));
     }
@@ -192,7 +187,6 @@ public class Auth0ManagementServiceTests
         Assert.EndsWith("/users/auth0%7Chost-and-supplier", patch.Path);
         var body = JsonDocument.Parse(patch.Body!).RootElement;
         Assert.True(body.GetProperty("blocked").GetBoolean());
-        // Nothing else of the profile is overwritten.
         Assert.Equal(["blocked"], body.EnumerateObject().Select(p => p.Name));
     }
 
@@ -264,6 +258,36 @@ public class Auth0ManagementServiceTests
 
         Assert.Equal(Auth0SyncResult.ApiErrorCode, result.Sync.ErrorCode);
         Assert.Empty(result.Roles);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NoContent, null)]
+    [InlineData(HttpStatusCode.NotFound, null)]
+    [InlineData(HttpStatusCode.Forbidden, Auth0SyncResult.DeleteNotAllowedCode)]
+    [InlineData(HttpStatusCode.InternalServerError, Auth0SyncResult.ApiErrorCode)]
+    public async Task DeleteUserAsync_UsesEncodedSubject_AndClassifiesResult(HttpStatusCode status, string? expectedError)
+    {
+        RespondToUserRoles(status);
+
+        var result = await CreateService().DeleteUserAsync(DualRoleUser);
+
+        var request = Assert.Single(_requests);
+        Assert.Equal(HttpMethod.Delete, request.Method);
+        Assert.EndsWith("/users/auth0%7Chost-and-supplier", request.Path);
+        Assert.Equal(expectedError is null, result.Succeeded);
+        Assert.Equal(expectedError, result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task DeleteUserAsync_TokenConfigurationRejected_PreservesStableCodeWithoutCallingDelete()
+    {
+        _tokenProvider.Setup(p => p.GetTokenAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Auth0ManagementTokenException("Auth0 token endpoint returned HTTP 403.", errorCode: Auth0SyncResult.CredentialsRejectedCode));
+
+        var result = await CreateService().DeleteUserAsync(DualRoleUser);
+
+        Assert.Equal(Auth0SyncResult.CredentialsRejectedCode, result.ErrorCode);
+        Assert.Empty(_requests);
     }
 
     private Auth0ManagementService CreateService(IMemoryCache? cache = null)

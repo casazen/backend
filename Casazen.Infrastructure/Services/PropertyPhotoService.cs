@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
@@ -47,7 +48,10 @@ public class PropertyPhotoService(
         foreach (var file in files)
             await ValidateAsync(file, cancellationToken);
 
-        // Cheap early answer before uploading anything; the limit is checked again under the lock.
+        var cleaned = new List<IFormFile>(files.Count);
+        foreach (var file in files)
+            cleaned.Add(await WithoutMetadataAsync(file, cancellationToken));
+
         var current = await db.Properties.AsNoTracking()
             .Where(p => p.Id == propertyId)
             .Select(p => p.PhotoUrls)
@@ -59,12 +63,11 @@ public class PropertyPhotoService(
         var sizes = new Dictionary<string, (int Width, int Height)>(StringComparer.Ordinal);
         try
         {
-            foreach (var file in files)
+            foreach (var file in cleaned)
             {
                 var url = await images.UploadImageAsync(file, propertyId);
                 uploaded.Add(url);
 
-                // The size of the photo in pixels (DB-11a), so the page reserves its room: a hint, never a reason to refuse the upload.
                 await using var content = file.OpenReadStream();
                 if (await ImageSizeReader.ReadAsync(content, cancellationToken) is { } size)
                     sizes[url] = size;
@@ -103,8 +106,8 @@ public class PropertyPhotoService(
                     throw PhotoNotFound(propertyId);
 
                 await DeleteObjectAsync(propertyId, photoUrl, cancellationToken);
-                // The alternative text and the size of a photo leave with it (DB-11a).
                 property.PhotoAltJson = PropertyPhotoMeta.Without(property.PhotoAltJson, photoUrl);
+                await MarkPhotoTaskForRemovalAsync(propertyId, photoUrl, cancellationToken);
                 return [.. property.PhotoUrls.Where(url => !string.Equals(url, photoUrl, StringComparison.Ordinal))];
             },
             cancellationToken);
@@ -148,7 +151,6 @@ public class PropertyPhotoService(
                 if (!property.PhotoUrls.Contains(photoUrl, StringComparer.Ordinal))
                     throw PhotoNotFound(propertyId);
 
-                // The cover first, the others in their current order.
                 return Task.FromResult<IReadOnlyList<string>>(
                     [photoUrl, .. property.PhotoUrls.Where(url => !string.Equals(url, photoUrl, StringComparison.Ordinal))]);
             },
@@ -157,10 +159,6 @@ public class PropertyPhotoService(
         return gallery;
     }
 
-    /// <summary>
-    /// Runs <paramref name="change"/> on the current gallery of the property under the property's photo lock and saves
-    /// the list it returns (only <c>PhotoUrls</c> and <c>UpdatedAt</c> are written). Nothing is saved when it throws.
-    /// </summary>
     private async Task<IReadOnlyList<string>> ChangeGalleryAsync(
         Guid propertyId,
         Func<Property, Task<IReadOnlyList<string>>> change,
@@ -171,8 +169,6 @@ public class PropertyPhotoService(
 
         var property = await db.Properties.FirstOrDefaultAsync(p => p.Id == propertyId, cancellationToken)
             ?? throw PropertyNotFound(propertyId);
-        // The request may already have read (and tracked) this row before the lock was free: the photo list must be the
-        // committed one of the previous holder, not the copy of the first read.
         await db.Entry(property).ReloadAsync(cancellationToken);
 
         var photos = await change(property);
@@ -186,10 +182,6 @@ public class PropertyPhotoService(
         return property.PhotoUrls;
     }
 
-    /// <summary>
-    /// 422 for a file that is empty, too large, not JPEG/PNG/WebP by extension or declared type, or whose content is not
-    /// the image it claims to be.
-    /// </summary>
     private async Task ValidateAsync(IFormFile file, CancellationToken cancellationToken)
     {
         var name = DisplayName(file);
@@ -200,7 +192,6 @@ public class PropertyPhotoService(
         if (!images.ValidateImage(file))
             throw InvalidType(name);
 
-        // The declared type and the extension are the client's word: the content decides.
         await using var content = file.OpenReadStream();
         var detected = await ImageSignature.DetectAsync(content, cancellationToken);
         if (detected is null
@@ -209,6 +200,40 @@ public class PropertyPhotoService(
         {
             throw InvalidType(name);
         }
+    }
+
+    private static async Task<IFormFile> WithoutMetadataAsync(IFormFile file, CancellationToken cancellationToken)
+    {
+        var original = new byte[file.Length];
+        await using (var input = file.OpenReadStream())
+            await input.ReadExactlyAsync(original, cancellationToken);
+
+        var type = ImageSignature.Detect(original.AsSpan(0, Math.Min(original.Length, ImageSignature.HeaderLength)));
+        var clean = type is null ? null : ShowcaseImageSanitizer.Clean(original, type);
+        if (type is null || clean is null)
+            throw InvalidType(DisplayName(file));
+
+        return new FormFile(new MemoryStream(clean, writable: false), 0, clean.Length, file.Name, file.FileName)
+        {
+            Headers = new HeaderDictionary(),
+            ContentType = type,
+        };
+    }
+
+    private async Task MarkPhotoTaskForRemovalAsync(Guid propertyId, string photoUrl, CancellationToken cancellationToken)
+    {
+        var task = await db.PhotoUploadTasks.FirstOrDefaultAsync(t => t.PropertyId == propertyId && t.PhotoUrl == photoUrl, cancellationToken);
+        if (task is null || task.Status is PhotoUploadStatus.RemovePending or PhotoUploadStatus.Removed)
+            return;
+
+        if (task.Status is PhotoUploadStatus.Pending or PhotoUploadStatus.Error)
+        {
+            task.Status = PhotoUploadStatus.Removed;
+            task.CompletedAt = _clock.GetUtcNow().UtcDateTime;
+            return;
+        }
+
+        task.Status = PhotoUploadStatus.RemovePending;
     }
 
     private static bool ExtensionMatches(string extension, string contentType) =>
@@ -255,7 +280,6 @@ public class PropertyPhotoService(
             propertyId);
     }
 
-    /// <summary>Best effort removal of objects whose upload did not end in the gallery; never hides the original error.</summary>
     private async Task RemoveObjectsAsync(Guid propertyId, IReadOnlyList<string> urls)
     {
         foreach (var url in urls)

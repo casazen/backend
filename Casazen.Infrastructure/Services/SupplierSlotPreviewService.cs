@@ -48,7 +48,6 @@ public sealed class SupplierSlotPreviewService(
         var offered = !urgent
             || (service.UrgentEnabled && (await agenda.GetUrgentAsync(supplierOrgId, cancellationToken)).IsOn);
 
-        // A draft without a duration has no slot to compute: no day, not an error (the console says the service is incomplete).
         IReadOnlyList<PublicSlotDay> window = [];
         if (offered
             && service.ToSlotQuery(urgent) is { } query
@@ -79,7 +78,7 @@ public sealed class SupplierSlotPreviewService(
         if (place.IsEmpty)
             return null;
 
-        // The matcher reads only these three columns: nothing else of the profile (the iCal feed URL, a secret, is an encrypted
+        // The matcher reads only these columns: nothing else of the profile (the iCal feed URL, a secret, is an encrypted
         // column) is read, or decrypted, for a preview.
         var profile = await db.SupplierProfiles
             .AsNoTracking()
@@ -89,6 +88,8 @@ public sealed class SupplierSlotPreviewService(
                 OrgId = sp.OrgId,
                 ComuniJson = sp.ComuniJson,
                 ComuneIstatCodesJson = sp.ComuneIstatCodesJson,
+                RegionIstatCodesJson = sp.RegionIstatCodesJson,
+                RadiusAreasJson = sp.RadiusAreasJson,
             })
             .FirstOrDefaultAsync(cancellationToken);
         var inside = profile is not null && await comuneMatcher.CoversAsync(profile, place, cancellationToken);

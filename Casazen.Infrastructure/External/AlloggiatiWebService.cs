@@ -2,7 +2,9 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Services;
+using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
@@ -29,38 +31,23 @@ public class AlloggiatiWebService(
     ILogger<AlloggiatiWebService> logger,
     TimeProvider? timeProvider = null,
     IStayGuestService? stayGuestService = null,
-    IAlloggiatiCodeTableService? codeTableService = null) : IAlloggiatiWebService
+    IAlloggiatiCodeTableService? codeTableService = null,
+    IComplianceSendLog? complianceSendLog = null, IDirectAlloggiatiRoute? directRoute = null,
+    IPropertySwissPlaceResolver? swissPlaces = null) : IAlloggiatiWebService
 {
-    /// <summary>Error code of a sent date before the check-in date.</summary>
     public const string ManualDateBeforeArrivalCode = "alloggiati_manual_date_before_arrival";
 
-    /// <summary>Error code of a sent date after today (Europe/Rome).</summary>
     public const string ManualDateInFutureCode = "alloggiati_manual_date_in_future";
 
-    /// <summary>Error code of a communication already sent or declared sent.</summary>
     public const string AlreadySentCode = "alloggiati_already_sent";
 
-    /// <summary>Error code of a record file requested while the data is incomplete or an official code is to complete (422).</summary>
     public const string RecordFileNotReadyCode = "alloggiati_file_not_ready";
 
-    /// <summary>Error code of a record file for a stay of less than 1 or more than 30 days (422).</summary>
     public const string RecordFileStayDaysCode = "alloggiati_file_stay_days_invalid";
 
-    /// <summary>Error code of a record file with a name that cannot be written with the letters the portal accepts (422).</summary>
     public const string RecordFileNameCode = "alloggiati_file_name_not_representable";
 
-    /// <summary>
-    /// A report still waiting for its job this long after the scheduled time is considered lost (e.g. Hangfire
-    /// storage reset) and can be scheduled again.
-    /// </summary>
     public static readonly TimeSpan LostJobGrace = TimeSpan.FromHours(1);
-
-    private static readonly BookingStatus[] ActiveBookingStatuses =
-    [
-        BookingStatus.Confirmed,
-        BookingStatus.CheckedIn,
-        BookingStatus.CheckedOut,
-    ];
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -70,17 +57,22 @@ public class AlloggiatiWebService(
     private readonly IStayGuestService _stayGuests = stayGuestService
         ?? new StayGuestService(context, codeTableService ?? new AlloggiatiCodeTableService(context, NullLogger<AlloggiatiCodeTableService>.Instance), timeProvider);
 
+    private readonly IComplianceSendLog _sendLog = complianceSendLog ?? new ComplianceSendLog(context, NullLogger<ComplianceSendLog>.Instance);
+
+    private readonly IPropertySwissPlaceResolver _swissPlaces = swissPlaces ?? new PropertySwissPlaceResolver(context);
+
     public async Task<bool> IsStayDataCompleteAsync(Guid bookingId)
     {
-        var booking = await context.Bookings.AsNoTracking().Include(b => b.Guest).FirstOrDefaultAsync(b => b.Id == bookingId);
-        return booking is not null && await IsDataCompleteAsync(booking);
+        var booking = await context.Bookings.AsNoTracking().Include(b => b.Guest).Include(b => b.Property).FirstOrDefaultAsync(b => b.Id == bookingId);
+        return booking is not null && await IsDataCompleteAsync(booking, await NotificationKindOfAsync(booking));
     }
 
     public async Task<AlloggiatiStatusInfo> GetStatusAsync(Guid bookingId)
     {
         var booking = await LoadBookingAsync(bookingId, tracking: false);
         var report = SlotReport(await ReportsOfAsync(bookingId, tracking: false), booking.GuestId);
-        return BuildStatusInfo(booking, report, await IsDataCompleteAsync(booking));
+        var kind = await NotificationKindOfAsync(booking);
+        return BuildStatusInfo(booking, report, await IsDataCompleteAsync(booking, kind)) with { GuestNotification = kind };
     }
 
     public async Task<IReadOnlyList<AlloggiatiSummaryInfo>> GetSummaryAsync(HostScope scope, Guid? propertyId)
@@ -91,7 +83,9 @@ public class AlloggiatiWebService(
             .AsNoTracking()
             .Include(b => b.Guest)
             .Include(b => b.Property)
-            .Where(b => b.OrgId == scope.OrgId && ActiveBookingStatuses.Contains(b.Status))
+            .Where(b => b.OrgId == scope.OrgId && AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status) && b.NoShowAt == null)
+            .Where(AlloggiatiStatusRules.ItalianProperties)
+            .Where(OpenableStayRules.CanShow)
             .InScope(scope);
 
         if (propertyId.HasValue)
@@ -112,6 +106,13 @@ public class AlloggiatiWebService(
         var now = UtcNow();
         var today = _clock.TodayInRome();
         return bookings
+            .Where(booking => OpenableStayRules.CanCompleteStay(
+                booking.Property?.Name,
+                booking.Guest?.FirstName,
+                booking.Guest?.LastName,
+                AlloggiatiRecordRules.IsDataComplete(guests[booking.Id]),
+                booking.CheckOutDate,
+                today))
             .Select(booking =>
             {
                 var report = SlotReport(reports[booking.Id].ToList(), booking.GuestId);
@@ -136,10 +137,9 @@ public class AlloggiatiWebService(
     {
         var booking = await LoadBookingAsync(bookingId, tracking: false);
         var report = SlotReport(await ReportsOfAsync(bookingId, tracking: false), booking.GuestId);
-        var status = AlloggiatiStatusRules.Effective(report?.Status, booking.CheckInDate, _clock.TodayInRome());
+        var status = StatusOf(booking, report);
         var stayDays = AlloggiatiTerms.StayDays(booking.CheckInDate, booking.CheckOutDate);
 
-        // One line per guest of the stay, in record order: a head of family or group before its members (CO-12).
         var guests = await _stayGuests.GetForBookingAsync(booking);
         var codeBook = await _codeTables.LoadCodeBookAsync(guests);
         var compositionIssues = AlloggiatiRecordRules.CompositionErrors(guests.Select(g => g.Type).ToList())
@@ -186,7 +186,6 @@ public class AlloggiatiWebService(
             $"alloggiati-{summary.ArrivalDate:yyyy-MM-dd}-{bookingId.ToString("N")[..8]}.txt");
     }
 
-    /// <summary>The most useful reason first: data and codes, then the length of the stay, then a name.</summary>
     private static DomainRuleException RecordFileException(
         AlloggiatiGuestSummaryInfo summary,
         IReadOnlyList<AlloggiatiRecordFileIssue> issues)
@@ -249,8 +248,8 @@ public class AlloggiatiWebService(
 
     public async Task<AlloggiatiReportReservation?> ReserveReportAsync(Guid bookingId)
     {
-        var booking = await context.Bookings.FirstOrDefaultAsync(b => b.Id == bookingId);
-        if (booking is null || !ActiveBookingStatuses.Contains(booking.Status))
+        var booking = await context.Bookings.Include(b => b.Property).FirstOrDefaultAsync(b => b.Id == bookingId);
+        if (booking is null || !TouristTaxComune.IsItalianCountry(booking.Property.Country) || !AlloggiatiStatusRules.ActiveBookingStatuses.Contains(booking.Status))
         {
             logger.LogInformation("Alloggiati report not scheduled: booking {BookingId} missing or not active", bookingId);
             return null;
@@ -272,7 +271,7 @@ public class AlloggiatiWebService(
             {
                 BookingId = bookingId,
                 GuestId = booking.GuestId,
-                OrgId = booking.OrgId, // the report belongs to its booking's org (TN-2)
+                OrgId = booking.OrgId,
                 Status = AlloggiatiWebStatus.DaInviare,
                 CreatedAt = now,
                 UpdatedAt = now,
@@ -312,7 +311,7 @@ public class AlloggiatiWebService(
 
     public async Task<AlloggiatiProcessOutcome> ProcessScheduledReportAsync(Guid bookingId, Guid guestId)
     {
-        var booking = await context.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == bookingId);
+        var booking = await context.Bookings.AsNoTracking().Include(b => b.Property).FirstOrDefaultAsync(b => b.Id == bookingId);
         if (booking is null)
             return AlloggiatiProcessOutcome.BookingNotFound;
 
@@ -327,7 +326,7 @@ public class AlloggiatiWebService(
         if (report.Status is not (AlloggiatiWebStatus.DaInviare or AlloggiatiWebStatus.Errore))
             return AlloggiatiProcessOutcome.AlreadyHandled;
 
-        if (!ActiveBookingStatuses.Contains(booking.Status))
+        if (!AlloggiatiStatusRules.IsDue(booking) || !TouristTaxComune.IsItalianCountry(booking.Property.Country))
             return AlloggiatiProcessOutcome.BookingInactive;
 
         if (!AlloggiatiTerms.IsArrivalDayReached(booking.CheckInDate, _clock.TodayInRome()))
@@ -346,9 +345,20 @@ public class AlloggiatiWebService(
         return AlloggiatiProcessOutcome.MarkedForManualSubmission;
     }
 
-    public async Task<AlloggiatiStatusInfo> MarkSentManuallyAsync(Guid bookingId, DateTime sentOn)
+    public async Task<AlloggiatiStatusInfo> MarkSentManuallyAsync(Guid bookingId, DateTime sentOn, string? byUserId = null)
     {
         var booking = await LoadBookingAsync(bookingId, tracking: true);
+        if (!TouristTaxComune.IsItalianCountry(booking.Property.Country))
+        {
+            var kind = await NotificationKindOfAsync(booking);
+            return BuildStatusInfo(booking, null, await IsDataCompleteAsync(booking, kind)) with { GuestNotification = kind };
+        }
+
+        await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(context, CancellationToken.None,
+            (PostgresAdvisoryLocks.Scope.InstitutionalSenderCutover, booking.PropertyId.ToString("N")));
+        if (directRoute != null && await directRoute.EffectiveFromAsync(booking.OrgId, booking.PropertyId, CancellationToken.None) is { } cutoff &&
+            DateOnly.FromDateTime(booking.CheckInDate) >= cutoff)
+            throw new DomainConflictException("alloggiati_direct_sender", "AlloggiatiDirectSender");
         var sentDate = sentOn.Date;
         if (sentDate < booking.CheckInDate.Date)
             throw new DomainRuleException(ManualDateBeforeArrivalCode, "AlloggiatiManualDateBeforeArrival");
@@ -358,7 +368,8 @@ public class AlloggiatiWebService(
         var now = UtcNow();
         var reports = await ReportsOfAsync(bookingId, tracking: true);
         var report = SlotReport(reports, booking.GuestId);
-        if (report is not null && AlloggiatiStatusRules.IsSent(report.Status))
+        if (report is not null && (AlloggiatiStatusRules.IsSent(report.Status) || report.Status is AlloggiatiWebStatus.Sending
+            or AlloggiatiWebStatus.ToVerify or AlloggiatiWebStatus.SentReceiptPending or AlloggiatiWebStatus.PartiallyAccepted))
             throw new DomainConflictException(AlreadySentCode, "AlloggiatiAlreadySent");
 
         if (report is null)
@@ -379,14 +390,29 @@ public class AlloggiatiWebService(
         report.ReportedAt = sentDate;
         report.ErrorMessage = null;
         report.UpdatedAt = now;
-        await context.SaveChangesAsync();
+
+        // The declaration and its line in the log of what was sent (NF-47, AC-NF47-2) are one save: the log saves the report with it, so the
+        // stay is never declared sent without the line, nor the line written for a declaration that did not go through. When is the day the host
+        // says it sent the communication, as for the report (a calendar day of Rome, midnight UTC); who is the person who declared it.
+        await _sendLog.RecordAsync(new ComplianceSendLogEntry
+        {
+            OrgId = booking.OrgId,
+            PropertyId = booking.PropertyId,
+            BookingId = bookingId,
+            Kind = ComplianceSendKind.AlloggiatiGuests,
+            Sender = ComplianceSender.Manual,
+            SentAt = DateTime.SpecifyKind(sentDate, DateTimeKind.Utc),
+            ByUserId = string.IsNullOrWhiteSpace(byUserId) ? null : byUserId,
+        });
 
         logger.LogInformation("Alloggiati report of booking {BookingId} declared sent manually by the host", bookingId);
+        if (tx != null) await tx.CommitAsync();
         return BuildStatusInfo(booking, report, await IsDataCompleteAsync(booking));
     }
 
     public bool IsOverdue(Booking booking, AlloggiatiWebStatus? reportStatus) =>
-        IsOverdue(AlloggiatiTerms.DeadlineUtc(booking), reportStatus ?? AlloggiatiWebStatus.DaInviare, UtcNow());
+        booking.NoShowAt is null
+        && IsOverdue(AlloggiatiTerms.DeadlineUtc(booking), reportStatus ?? AlloggiatiWebStatus.DaInviare, UtcNow());
 
     private async Task<AlloggiatiReportReservation?> MoveSlotToGuestAsync(
         AlloggiatiWebReport previous,
@@ -394,7 +420,6 @@ public class AlloggiatiWebService(
         DateTime runAt,
         DateTime now)
     {
-        // Sent (or declared sent) with the data of the earlier guest record: the booking's communication is done.
         if (AlloggiatiStatusRules.IsSent(previous.Status))
             return null;
 
@@ -406,7 +431,6 @@ public class AlloggiatiWebService(
             "Alloggiati report {ReportId} of booking {BookingId} moved to the booking's current guest record",
             previous.Id, booking.Id);
 
-        // A job still to run carries the old guest and would stop as superseded: schedule one for the new guest.
         return previous.Status == AlloggiatiWebStatus.DaInviare
             ? new AlloggiatiReportReservation(previous.Id, booking.Id, booking.GuestId, runAt, previous.ScheduledJobId)
             : null;
@@ -415,16 +439,30 @@ public class AlloggiatiWebService(
     private static bool NeedsScheduling(AlloggiatiWebReport report, DateTime arrivalDayStart, DateTime runAt, DateTime now) =>
         string.IsNullOrEmpty(report.ScheduledJobId)
         || report.ScheduledFor is not { } scheduledFor
-        || scheduledFor > runAt // the check-in date moved earlier
-        || scheduledFor < arrivalDayStart // the check-in date moved later: the job would run too early
-        || scheduledFor < now - LostJobGrace; // the job never ran
+        || scheduledFor > runAt
+        || scheduledFor < arrivalDayStart
+        || scheduledFor < now - LostJobGrace;
 
     private async Task<bool> IsDataCompleteAsync(Booking booking) =>
         AlloggiatiRecordRules.IsDataComplete(await _stayGuests.GetForBookingAsync(booking));
 
+    private async Task<bool> IsDataCompleteAsync(Booking booking, GuestNotificationKind kind)
+    {
+        if (kind == GuestNotificationKind.Alloggiati)
+            return await IsDataCompleteAsync(booking);
+
+        var guests = await _stayGuests.GetForBookingAsync(booking);
+        return StayGuestNotification.IsSwissDataComplete(kind, TicinoStayFacts.From(booking, guests), _clock.TodayInRomeAsDateOnly());
+    }
+
+    private async Task<GuestNotificationKind> NotificationKindOfAsync(Booking booking) =>
+        SwissPlace.IsSwissCountry(booking.Property?.Country)
+            ? StayGuestNotification.KindOf(booking.Property!.Country, await _swissPlaces.ResolveAsync(booking.Property!))
+            : GuestNotificationKind.Alloggiati;
+
     private async Task<Booking> LoadBookingAsync(Guid bookingId, bool tracking)
     {
-        var query = context.Bookings.Include(b => b.Guest).AsQueryable();
+        var query = context.Bookings.Include(b => b.Guest).Include(b => b.Property).AsQueryable();
         if (!tracking)
             query = query.AsNoTracking();
 
@@ -440,14 +478,18 @@ public class AlloggiatiWebService(
         return await query.ToListAsync();
     }
 
-    /// <summary>The report of the booking's guest, or else the latest report of the booking (same guest slot).</summary>
     private static AlloggiatiWebReport? SlotReport(IReadOnlyCollection<AlloggiatiWebReport> reports, Guid guestId) =>
         AlloggiatiStatusRules.SlotReport(reports, guestId);
+
+    private AlloggiatiWebStatus StatusOf(Booking booking, AlloggiatiWebReport? report) =>
+        TouristTaxComune.IsItalianCountry(booking.Property.Country)
+            ? AlloggiatiStatusRules.Effective(report?.Status, booking.CheckInDate, _clock.TodayInRome(), booking.NoShowAt is not null)
+            : AlloggiatiWebStatus.NotDue;
 
     private AlloggiatiStatusInfo BuildStatusInfo(Booking booking, AlloggiatiWebReport? report, bool dataComplete)
     {
         var now = UtcNow();
-        var status = AlloggiatiStatusRules.Effective(report?.Status, booking.CheckInDate, _clock.TodayInRome());
+        var status = StatusOf(booking, report);
         var deadline = AlloggiatiTerms.DeadlineUtc(booking);
         return new AlloggiatiStatusInfo(
             booking.Id,
@@ -463,7 +505,7 @@ public class AlloggiatiWebService(
     }
 
     private static bool IsOverdue(DateTime deadline, AlloggiatiWebStatus status, DateTime now) =>
-        now > deadline && !AlloggiatiStatusRules.IsSent(status);
+        now > deadline && !AlloggiatiStatusRules.IsSent(status) && !AlloggiatiStatusRules.IsNotDue(status);
 
     private static double HoursUntil(DateTime deadline, DateTime now) =>
         Math.Max(0, (deadline - now).TotalHours);

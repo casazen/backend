@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -19,6 +21,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Xunit;
 
 namespace Casazen.Tests.Integration;
@@ -39,6 +42,44 @@ public sealed class CheckInHostFallbackPostgresTests : IClassFixture<CheckInHost
     public CheckInHostFallbackPostgresTests(FallbackFactory factory) => _factory = factory;
 
     [PostgresFact]
+    public async Task RequestPhoto_FailedQueueKeepsTheTodo_SuccessAndRetryIssueOnlyOneEmailedLink()
+    {
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
+        var oldSession = await AddSessionAsync(seed.BookingId, GuestCheckInSessionStatus.InCompilazione, DateTime.UtcNow.AddDays(3));
+        await UpdateAsync<GuestCheckInSession>(oldSession, s => s.BiometricOutcome = BiometricOutcome.Escalate);
+        var hostScope = new HostScope(await OrgOfAsync(seed.BookingId));
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var activities = scope.ServiceProvider.GetRequiredService<IInternalActivityService>();
+        var todoId = await activities.CreateAsync(new CreateTodoRequest
+        {
+            Type = ActivityType.IdentityVerification,
+            Action = ActivityAction.VerifyIdentity,
+            EntityType = InternalActivity.BookingEntityType,
+            EntityId = seed.BookingId,
+            PropertyId = seed.PropertyId,
+            Urgency = ActivityUrgency.High,
+        }, CancellationToken.None);
+        var failing = new VerificationQueueService(db, Mock.Of<IEmailQueue>(), scope.ServiceProvider.GetRequiredService<PublicSiteLinks>(),
+            scope.ServiceProvider.GetRequiredService<IGuestCheckInService>(), NullLogger<VerificationQueueService>.Instance, activities: activities);
+        Assert.False(await failing.RequestNewPhotoAsync(seed.BookingId, hostScope, seed.OwnerId));
+        Assert.Contains(await failing.GetPendingVerificationsAsync(seed.OwnerId, hostScope), v => v.BookingId == seed.BookingId);
+        Assert.Contains(await activities.GetPendingAsync(hostScope, CancellationToken.None), a => a.Id == todoId);
+
+        using var host = _factory.CreateAuthenticatedClient(seed.OwnerId, OwnerRole);
+        var path = $"/api/verification/{seed.BookingId}/request-photo";
+        var concurrent = await Task.WhenAll(host.PostAsync(path, null), host.PostAsync(path, null));
+        Assert.Contains(concurrent, r => r.StatusCode == HttpStatusCode.OK);
+        Assert.All(concurrent, r => Assert.Contains(r.StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }));
+        Assert.Equal(HttpStatusCode.OK, (await host.PostAsync(path, null)).StatusCode);
+        Assert.Equal(3, await db.GuestCheckInSessions.CountAsync(s => s.BookingId == seed.BookingId));
+        var pending = await host.GetFromJsonAsync<JsonElement>("/api/verification/pending");
+        Assert.DoesNotContain(pending.EnumerateArray(), row => row.GetProperty("bookingId").GetGuid() == seed.BookingId);
+        Assert.Equal(seed.OwnerId, await db.InternalActivities.Where(a => a.Id == todoId).Select(a => a.ClosedBy).SingleAsync());
+        Assert.DoesNotContain(await activities.GetPendingAsync(hostScope, CancellationToken.None), a => a.Id == todoId);
+    }
+
+    [PostgresFact]
     public async Task ResendLink_EmailRejectedByProvider_LinkStaysUsableCopyableAndReminderPossible()
     {
         var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
@@ -52,7 +93,6 @@ public sealed class CheckInHostFallbackPostgresTests : IClassFixture<CheckInHost
         Assert.Equal("Queued", emailStatus);
         var token = link[($"{PublicSite}/checkin/".Length)..];
 
-        // The provider refuses the address: the email job records it, the link is not expired.
         _factory.Email.Result = new EmailSendResult(false, "invalid recipient");
         await RunQueuedLinkEmailAsync(token);
 
@@ -69,7 +109,6 @@ public sealed class CheckInHostFallbackPostgresTests : IClassFixture<CheckInHost
         var guest = _factory.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync($"/api/public/checkin/{token}")).StatusCode);
 
-        // The host copies a new link (no email): the previous one stops working, the new one opens the portal.
         var copied = await host.PostAsync($"/api/bookings/{seed.BookingId}/checkin/link", null);
         Assert.Equal(HttpStatusCode.OK, copied.StatusCode);
         var (copyLink, copyStatus, _) = await ReadLinkAsync(copied);
@@ -77,7 +116,6 @@ public sealed class CheckInHostFallbackPostgresTests : IClassFixture<CheckInHost
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/public/checkin/{token}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync(copyLink.Replace(PublicSite, "/api/public", StringComparison.Ordinal))).StatusCode);
 
-        // Reminder by email, once the address is corrected: sent for real this time.
         _factory.Email.Result = EmailSendResult.Sent();
         var reminder = await host.PostAsync($"/api/bookings/{seed.BookingId}/checkin/resend-link", null);
         Assert.Equal(HttpStatusCode.OK, reminder.StatusCode);
@@ -159,7 +197,6 @@ public sealed class CheckInHostFallbackPostgresTests : IClassFixture<CheckInHost
             var rows = root.GetProperty("guests").EnumerateArray().ToList();
             Assert.All(rows, r => Assert.Equal("Host", r.GetProperty("dataSource").GetString()));
             Assert.All(rows, r => Assert.Equal(0, r.GetProperty("missingFields").GetArrayLength()));
-            // Masked like on the guest portal (CO-02): the full number needs an explicit request.
             Assert.Equal("*****567", rows[0].GetProperty("documentNumberMasked").GetString());
             Assert.False(rows[0].TryGetProperty("documentNumber", out _));
         }
@@ -172,12 +209,10 @@ public sealed class CheckInHostFallbackPostgresTests : IClassFixture<CheckInHost
         Assert.Equal(2, stored.Count);
         Assert.All(stored, s => Assert.Equal(StayGuestDataSource.Host, s.DataSource));
         Assert.All(stored, s => Assert.Equal(seed.OwnerId, s.EnteredByUserId));
-        // Like the guest portal: the communication is scheduled for the arrival day.
         var report = await db.AlloggiatiWebReports.SingleAsync(r => r.BookingId == seed.BookingId);
         Assert.Equal(AlloggiatiWebStatus.DaInviare, report.Status);
         Assert.False(string.IsNullOrEmpty(report.ScheduledJobId));
 
-        // No link to the guest any more: the data is complete.
         using (var scope = _factory.Services.CreateScope())
             await scope.ServiceProvider.GetRequiredService<GuestCheckInSendJob>().ExecuteAsync();
         Assert.False(await db.GuestCheckInSessions.AnyAsync(s => s.BookingId == seed.BookingId));
@@ -191,7 +226,7 @@ public sealed class CheckInHostFallbackPostgresTests : IClassFixture<CheckInHost
     [PostgresFact]
     public async Task HostAndGuestPortal_SameInvalidGuests_SameFieldErrorsAndMessages()
     {
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
         var token = await IssueTokenAsync(seed.BookingId);
         using var host = _factory.CreateAuthenticatedClient(seed.OwnerId, OwnerRole);
         var future = TimeProvider.System.TodayInRome().AddYears(1).ToString("yyyy-MM-dd");
@@ -372,7 +407,6 @@ public sealed class CheckInHostFallbackPostgresTests : IClassFixture<CheckInHost
         return await db.Bookings.Where(b => b.Id == bookingId).Select(b => b.OrgId).SingleAsync();
     }
 
-    /// <summary>A context outside any request (no tenant filter, like the background jobs); its scope ends with the test.</summary>
     private AppDbContext NewDb()
     {
         var scope = _factory.Services.CreateScope();
@@ -430,7 +464,6 @@ public sealed class CheckInHostFallbackPostgresTests : IClassFixture<CheckInHost
     private static StringContent Json(object body) =>
         new(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
 
-    /// <summary>An email provider that is configured, with an outcome the test chooses (sent by default).</summary>
     public sealed class FallbackFactory : CasazenWebApplicationFactory
     {
         internal ControllableEmailService Email { get; } = new();

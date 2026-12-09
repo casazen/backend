@@ -1,3 +1,4 @@
+using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.External;
 using Hangfire;
 using Microsoft.Extensions.Logging;
@@ -5,12 +6,29 @@ using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Email;
 
-/// <summary>A rendered email: plain-text subject and complete HTML document.</summary>
-/// <param name="ReplyTo">
-/// Where an answer to the email goes, when it is not the sender: the address of a visitor who wrote to the host through the booking
-/// site (DB-03b). <c>null</c> for every other email, which is queued exactly as before.
-/// </param>
-public sealed record EmailContent(string Subject, string HtmlBody, string? ReplyTo = null);
+public sealed record EmailContent(string Subject, string HtmlBody, string? ReplyTo = null)
+{
+    public AccountInvitationEmail? AccountInvitation { get; init; }
+
+    /// <summary>
+    /// The name the email is sent in, as the sender's display name (E50/F01/US03/T01, NF-155, D3): the name of the host, for the emails to a guest that carry the host's brand
+    /// (<see cref="Templates.EmailHtmlBuilder"/> with a <see cref="GuestEmailBranding"/>). Already cleaned: it holds no quote, no bracket, no control character and at most
+    /// <see cref="GuestEmailBranding.NameMaxLength"/> characters. Only the display name changes, never the address of the sender. <c>null</c> for every other email, which is queued
+    /// exactly as before.
+    /// </summary>
+    public string? FromName { get; init; }
+
+    public CheckInLinkEmail? CheckInLink { get; init; }
+
+    // The List-Unsubscribe pair of a promotional e-mail. Null for every other e-mail, which is queued exactly as before.
+    public IReadOnlyDictionary<string, string>? Headers { get; init; }
+
+    // The provider sends one e-mail per key for 24 hours, so a promotional e-mail queued twice goes out once. It is sent even when the
+    // one-click headers could not be built.
+    public string? IdempotencyKey { get; init; }
+}
+
+public sealed record CheckInLinkEmail(Guid BookingId, Guid SessionId);
 
 /// <summary>
 /// Queues emails for delivery in a Hangfire job (<see cref="EmailDeliveryJob"/>), so the provider is never called
@@ -49,14 +67,34 @@ public sealed class HangfireEmailQueue(
 
         try
         {
-            // An email without a reply-to goes through the job it always went through, so the jobs already waiting in the queue during a
-            // deploy still find their method; the reply-to has a job of its own.
             var replyTo = string.IsNullOrWhiteSpace(content.ReplyTo) ? null : content.ReplyTo.Trim();
-            var jobId = replyTo is null
+            var fromName = GuestEmailBranding.CleanName(content.FromName);
+            var headers = content.Headers is { Count: > 0 } given ? new Dictionary<string, string>(given) : null;
+            // The one-click headers are absent when the API base URL is not https. The key still has to reach the provider, or a second
+            // queue of the same promotion sends it again.
+            if (headers is null && !string.IsNullOrWhiteSpace(content.IdempotencyKey))
+                headers = new Dictionary<string, string>();
+            var jobId = headers is not null
                 ? backgroundJobClient.Enqueue<EmailDeliveryJob>(job =>
-                    job.SendAsync(to.Trim(), content.Subject, content.HtmlBody, template))
-                : backgroundJobClient.Enqueue<EmailDeliveryJob>(job =>
-                    job.SendWithReplyToAsync(to.Trim(), content.Subject, content.HtmlBody, template, replyTo));
+                    job.SendWithHeadersAsync(to.Trim(), content.Subject, content.HtmlBody, template, replyTo, fromName, headers, content.IdempotencyKey))
+                : content.CheckInLink is { } checkInLink
+                ? fromName is null && replyTo is null
+                    ? backgroundJobClient.Enqueue<BookingConfirmationEmailJob>(job =>
+                        job.SendAsync(to.Trim(), content.Subject, content.HtmlBody, template, checkInLink.BookingId, checkInLink.SessionId, 1))
+                    : backgroundJobClient.Enqueue<BookingConfirmationEmailJob>(job =>
+                        job.SendBrandedAsync(
+                            to.Trim(), content.Subject, content.HtmlBody, template, checkInLink.BookingId, checkInLink.SessionId, 1, replyTo, fromName))
+                : content.AccountInvitation is { } invitation
+                    ? backgroundJobClient.Enqueue<EmailDeliveryJob>(job =>
+                        job.SendAccountInvitationAsync(to.Trim(), content.Subject, content.HtmlBody, template, invitation, CancellationToken.None))
+                    : fromName is not null
+                        ? backgroundJobClient.Enqueue<EmailDeliveryJob>(job =>
+                            job.SendBrandedAsync(to.Trim(), content.Subject, content.HtmlBody, template, replyTo, fromName))
+                        : replyTo is null
+                            ? backgroundJobClient.Enqueue<EmailDeliveryJob>(job =>
+                                job.SendAsync(to.Trim(), content.Subject, content.HtmlBody, template))
+                            : backgroundJobClient.Enqueue<EmailDeliveryJob>(job =>
+                                job.SendWithReplyToAsync(to.Trim(), content.Subject, content.HtmlBody, template, replyTo));
             logger.LogInformation("Email {Template} queued (job {JobId})", template, jobId);
             return true;
         }
@@ -68,12 +106,10 @@ public sealed class HangfireEmailQueue(
     }
 }
 
-/// <summary>
-/// Hangfire job that hands one queued email to <see cref="IEmailService"/>. Transient provider errors are retried;
-/// after the last attempt, or on a permanent error, the job is removed so the recipient and body do not stay in the
-/// Hangfire tables (each failure is logged).
-/// </summary>
-public sealed class EmailDeliveryJob(IEmailService emailService, ILogger<EmailDeliveryJob> logger)
+public sealed class EmailDeliveryJob(
+    IEmailService emailService,
+    ILogger<EmailDeliveryJob> logger,
+    Auth0InvitationLinks? invitationLinks = null)
 {
     public const int MaxAttempts = 5;
 
@@ -81,16 +117,58 @@ public sealed class EmailDeliveryJob(IEmailService emailService, ILogger<EmailDe
     public Task SendAsync(string to, string subject, string htmlBody, string template) =>
         DeliverAsync(to, subject, htmlBody, template, replyTo: null);
 
-    /// <summary>The same with an address to answer to (DB-03b): the job of an email that has a reply-to.</summary>
     [AutomaticRetry(Attempts = MaxAttempts, OnAttemptsExceeded = AttemptsExceededAction.Delete)]
     public Task SendWithReplyToAsync(string to, string subject, string htmlBody, string template, string replyTo) =>
         DeliverAsync(to, subject, htmlBody, template, replyTo);
 
-    private async Task DeliverAsync(string to, string subject, string htmlBody, string template, string? replyTo)
+    /// <summary>
+    /// The same in the name of a host (E50/F01/US03/T01, NF-155): the sender's display name is <paramref name="fromName"/> and, when there is one, the answer goes to
+    /// <paramref name="replyTo"/>; the address of the sender is the configured one. The job of an email to a guest with the brand of its host. A <b>new method</b>: the signature of the
+    /// others is the one the jobs already in the queue were created with, and never changes.
+    /// </summary>
+    [AutomaticRetry(Attempts = MaxAttempts, OnAttemptsExceeded = AttemptsExceededAction.Delete)]
+    public Task SendBrandedAsync(string to, string subject, string htmlBody, string template, string? replyTo, string fromName) =>
+        DeliverAsync(to, subject, htmlBody, template, replyTo, fromName);
+
+    // A new method, not a new parameter: the jobs already in the queue were created with the signatures of the others.
+    [AutomaticRetry(Attempts = MaxAttempts, OnAttemptsExceeded = AttemptsExceededAction.Delete)]
+    public Task SendWithHeadersAsync(string to, string subject, string htmlBody, string template, string? replyTo, string? fromName,
+        Dictionary<string, string> headers, string? idempotencyKey) =>
+        DeliverAsync(to, subject, htmlBody, template, replyTo, fromName, headers, idempotencyKey);
+
+    [AutomaticRetry(Attempts = MaxAttempts, OnAttemptsExceeded = AttemptsExceededAction.Delete)]
+    public async Task SendAccountInvitationAsync(
+        string to, string subject, string htmlBody, string template, AccountInvitationEmail invitation, CancellationToken cancellationToken)
     {
-        var result = replyTo is null
-            ? await emailService.SendEmailAsync(to, subject, htmlBody)
-            : await emailService.SendEmailAsync(to, subject, htmlBody, replyTo);
+        if (invitationLinks?.Enabled == true)
+        {
+            var original = EmailHtmlBuilder.Encode(invitation.Url);
+            if (!htmlBody.Contains(original, StringComparison.Ordinal))
+                throw new InvalidOperationException("The invitation link is missing from the email.");
+
+            var link = await invitationLinks.CreateAsync(to, invitation, cancellationToken);
+            if (link is null)
+            {
+                logger.LogInformation("Email {Template} skipped: invitation expired", template);
+                return;
+            }
+
+            htmlBody = htmlBody.Replace(original, EmailHtmlBuilder.Encode(link), StringComparison.Ordinal);
+        }
+
+        await DeliverAsync(to, subject, htmlBody, template, replyTo: null);
+    }
+
+    private async Task DeliverAsync(string to, string subject, string htmlBody, string template, string? replyTo, string? fromName = null,
+        IReadOnlyDictionary<string, string>? headers = null, string? idempotencyKey = null)
+    {
+        var result = headers is not null
+            ? await emailService.SendEmailWithHeadersAsync(to, subject, htmlBody, headers, replyTo, fromName, idempotencyKey)
+            : fromName is not null
+                ? await emailService.SendEmailAsync(to, subject, htmlBody, replyTo, fromName)
+                : replyTo is null
+                    ? await emailService.SendEmailAsync(to, subject, htmlBody)
+                    : await emailService.SendEmailAsync(to, subject, htmlBody, replyTo);
         if (result.Success)
         {
             logger.LogInformation("Email {Template} delivered to the provider", template);

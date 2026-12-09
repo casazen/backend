@@ -2,7 +2,6 @@ using System.Security.Claims;
 using Casazen.Core.Authorization;
 using Casazen.Core.DTOs;
 using Casazen.Core.Entities;
-using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
 using Casazen.Web.Authorization;
@@ -59,6 +58,10 @@ public class PropertySiteProfileController(
     /// Saves the profile: the body is the whole profile, and whatever it leaves out is cleared. Texts are written in Italian and, if the
     /// host wants, in English (nothing is translated for them); a video must be a YouTube or Vimeo address and a tour a Matterport one,
     /// stored in their canonical embed form; the labels and the highlight icons come from fixed lists. Answers with what is stored.
+    /// The profile texts can also carry the same text in the other languages of the channel manager (<c>others</c>), and <c>translations</c> holds
+    /// the texts of the listing in each language (title, description, spaces, access, neighborhood, transport, rules; Italian is only the
+    /// transport): left out, the stored ones are kept. The answer lists who wrote each translated text (<c>origins</c>); a person's save never
+    /// marks a text as machine translated.
     /// </summary>
     /// <response code="200">The profile as stored.</response>
     /// <response code="400"><c>validation_error</c>: a text or a list is absurdly long.</response>
@@ -69,7 +72,7 @@ public class PropertySiteProfileController(
     /// <c>property_site_profile_text_too_long</c>, <c>_italian_required</c>, <c>_too_many_highlights</c>, <c>_highlight_icon_unknown</c>,
     /// <c>_too_many_safety_notes</c>, <c>_tag_unknown</c>, <c>_floor_level_invalid</c>, <c>_renovated_year_invalid</c>,
     /// <c>_energy_class_invalid</c>, <c>_energy_index_invalid</c>, <c>_energy_index_without_class</c>, <c>_check_in_window_invalid</c>,
-    /// <c>_video_url_invalid</c>, <c>_tour_url_invalid</c>, with the <c>field</c> that broke the rule. Nothing is saved.
+    /// <c>_video_url_invalid</c>, <c>_tour_url_invalid</c>, <c>_language_unknown</c>, with the <c>field</c> that broke the rule. Nothing is saved.
     /// </response>
     [HttpPut]
     [Authorize(Policy = CasazenPolicies.PropertyWrite)]
@@ -95,12 +98,6 @@ public class PropertySiteProfileController(
         return Ok(view);
     }
 
-    /// <summary>
-    /// The photos of the gallery in display order, each with its alternative text and size in pixels (<c>null</c> = the host wrote none / not known).
-    /// </summary>
-    /// <response code="200">The photos.</response>
-    /// <response code="403">The caller may not read this property.</response>
-    /// <response code="404">No property with this id in the caller's org.</response>
     [HttpGet("photos")]
     [ProducesResponseType(typeof(IReadOnlyList<PublicPropertyPhotoDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -117,13 +114,17 @@ public class PropertySiteProfileController(
 
     /// <summary>
     /// Saves the alternative text of the photos (Italian always, English if the host wants): the body lists the photos that have one, and the
-    /// gallery photos it does not list lose theirs, so the editor sends them all. The size of a photo is read from the file when it is uploaded
-    /// and is not part of the body. Answers with the gallery as stored.
+    /// gallery photos it does not list lose theirs, so the editor sends them all. Each photo can also name the room it shows (<c>roomId</c>, a room
+    /// of the same property); the gallery answers with it. The size of a photo is read from the file when it is uploaded and is not part of the
+    /// body. Answers with the gallery as stored.
     /// </summary>
     /// <response code="200">The photos as stored.</response>
     /// <response code="400"><c>validation_error</c>: a text is absurdly long.</response>
     /// <response code="403">The caller may not change this property.</response>
-    /// <response code="404">No property in the caller's org, or <c>property_photo_not_found</c>: an address that is not in its gallery.</response>
+    /// <response code="404">
+    /// No property in the caller's org, or <c>property_photo_not_found</c>: an address that is not in its gallery, or <c>property_room_not_found</c>:
+    /// a room that is not one of the property's.
+    /// </response>
     /// <response code="422"><c>property_site_profile_italian_required</c> or <c>_text_too_long</c> with <c>field: photos</c>. Nothing is saved.</response>
     [HttpPut("photos")]
     [Authorize(Policy = CasazenPolicies.PropertyWrite)]
@@ -145,10 +146,6 @@ public class PropertySiteProfileController(
         return photos is null ? NotFound() : Ok(photos);
     }
 
-    /// <summary>The levels of the floor plan, lowest floor first (each with its image address, size and area).</summary>
-    /// <response code="200">The levels.</response>
-    /// <response code="403">The caller may not read this property.</response>
-    /// <response code="404">No property with this id in the caller's org.</response>
     [HttpGet("floor-plans")]
     [ProducesResponseType(typeof(IReadOnlyList<PublicFloorPlanDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -191,11 +188,6 @@ public class PropertySiteProfileController(
         return plan is null ? NotFound() : Ok(plan);
     }
 
-    /// <summary>Changes the name, the floor and the area of a level (the image stays).</summary>
-    /// <response code="200">The level as stored.</response>
-    /// <response code="403">The caller may not change this property.</response>
-    /// <response code="404">No property in the caller's org, or <c>property_floor_plan_not_found</c>.</response>
-    /// <response code="422">The rules of the name, the floor and the area, as for an upload.</response>
     [HttpPut("floor-plans/{planId:guid}")]
     [Authorize(Policy = CasazenPolicies.PropertyWrite)]
     [ProducesResponseType(typeof(PublicFloorPlanDto), StatusCodes.Status200OK)]
@@ -216,10 +208,6 @@ public class PropertySiteProfileController(
         return plan is null ? NotFound() : Ok(plan);
     }
 
-    /// <summary>Removes a level and its image.</summary>
-    /// <response code="204">Removed.</response>
-    /// <response code="403">The caller may not change this property.</response>
-    /// <response code="404">No property in the caller's org, or <c>property_floor_plan_not_found</c>.</response>
     [HttpDelete("floor-plans/{planId:guid}")]
     [Authorize(Policy = CasazenPolicies.PropertyWrite)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -279,10 +267,6 @@ public class PropertySiteProfileController(
         return list is null ? NotFound() : Ok(list);
     }
 
-    /// <summary>
-    /// TN-3 check, like the photo endpoints: the property of the caller's org (the tenant filter hides another org's one, so 404), the
-    /// host permission for the row (403), and the audit of an org-wide role acting on a colleague's property.
-    /// </summary>
     private async Task<(Property? Property, ActionResult? Denied)> AuthorizeAsync(
         Guid id,
         HostOperationRequirement operation,

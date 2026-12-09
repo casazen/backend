@@ -1,3 +1,4 @@
+using Casazen.Core.Authorization;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.Infrastructure;
@@ -6,16 +7,13 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Casazen.Web.Controllers;
 
-/// <summary>
-/// Owner invitation endpoints for agency tier (ADR-011-R4).
-/// Rate limited to 100 invitations per day per org.
-/// </summary>
 [ApiController]
 [Route("api/owners/{propertyOwnerId:guid}/invite")]
 [Authorize(Policy = CasazenPolicies.AgencyOwnerManage)]
 public class OwnerInvitationsController(
     IOwnerInvitationService ownerInvitationService,
     IOrgContextResolver orgContextResolver,
+    IHostScopeResolver hostScopeResolver,
     ILogger<OwnerInvitationsController> logger) : ControllerBase
 {
     /// <summary>
@@ -42,6 +40,10 @@ public class OwnerInvitationsController(
         if (string.IsNullOrEmpty(userId))
             return Unauthorized();
 
+        var scope = await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, HttpContext.RequestAborted);
+        if (scope is null)
+            return Forbid();
+
         logger.LogInformation(
             "Creating owner invitation for PropertyOwner {PropertyOwnerId} in org {OrgId}",
             propertyOwnerId, orgId.Value);
@@ -50,7 +52,8 @@ public class OwnerInvitationsController(
             orgId.Value,
             propertyOwnerId,
             userId,
-            HttpContext.RequestAborted);
+            HttpContext.RequestAborted,
+            scope);
 
         return CreatedAtAction(
             nameof(CreateInvitation),
@@ -59,5 +62,4 @@ public class OwnerInvitationsController(
     }
 }
 
-/// <summary>Response DTO for invitation creation.</summary>
 public record InvitationCreatedDto(Guid InvitationId);

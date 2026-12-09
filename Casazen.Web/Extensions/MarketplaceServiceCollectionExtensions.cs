@@ -1,0 +1,46 @@
+using Casazen.Core.Options;
+using Casazen.Core.Services;
+using Casazen.Infrastructure.Services;
+using Casazen.Web.BackgroundJobs;
+using Casazen.Web.Resources;
+
+namespace Casazen.Web.Extensions;
+
+/// <summary>
+/// The one place where the marketplace of epic E09 is registered (NF-54 to NF-59): its services and jobs. Every backend task of the epic
+/// registers what it adds here, none in <c>ServiceCollectionExtensions</c>; <c>Program.cs</c> calls it once. Nothing here is conditional:
+/// what depends on the Octorate connector sits behind <c>Features:OctorateConnector</c> where it is used (the daily job is scheduled only
+/// while the flag is on, the endpoints that need Octorate answer 404 or say so), not by being left out of the container.
+/// </summary>
+public static class MarketplaceServiceCollectionExtensions
+{
+    public static IServiceCollection AddCasazenMarketplace(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddScoped<IMarketplacePortalCatalogService, MarketplacePortalCatalogService>();
+        services.AddScoped<MarketplacePortalRefreshJob>();
+
+        services.AddSingleton<IMarketplaceTexts, ResxMarketplaceTexts>();
+        services.AddScoped<IMarketplaceCatalogService, MarketplaceCatalogService>();
+
+        services.AddScoped<IMarketplaceEntryDetailService, MarketplaceEntryDetailService>();
+
+        services.AddScoped<IMarketplaceChannelActivationService, MarketplaceChannelActivationService>();
+        services.AddScoped<IPanelStepVerifier, ChannelAccessPanelVerifier>();
+
+        services.AddScoped<IMarketplaceLicensedFunctionService, MarketplaceLicensedFunctionService>();
+
+        services.AddScoped<IMarketplacePartnerActivationService, MarketplacePartnerActivationService>();
+
+        // The health of the active integrations and its sync every 30 minutes (E09/F03/US01/T01). The quota warning is the one setting, Marketplace:Health:QuotaWarnPercent
+        // (80 by default, in code): no entry in appsettings.json. The job is scheduled only while the connector is on (RecurringJobsRegistration), and its class is always registered.
+        services.Configure<MarketplaceHealthOptions>(configuration.GetSection(MarketplaceHealthOptions.SectionName));
+        services.AddScoped<IMarketplaceHealthService, MarketplaceHealthService>();
+        services.AddScoped<MarketplaceConnectionSyncJob>();
+
+        services.AddScoped<IMarketplaceChangeService, MarketplaceChangeService>();
+
+        return services;
+    }
+}

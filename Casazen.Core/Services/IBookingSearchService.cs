@@ -1,4 +1,5 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 
 namespace Casazen.Core.Services;
@@ -26,12 +27,6 @@ public interface IBookingSearchService
         BookingSearchCriteria criteria,
         CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// How many bookings fall in each chip (<see cref="BookingListView"/>) among those that satisfy <paramref name="criteria"/>, whatever
-    /// their <see cref="BookingSearchCriteria.View"/> (SR-03b): the same filters as <see cref="SearchAsync"/> without the chip, the page
-    /// and the order, counted in one aggregate query. A booking is in at most one chip (<see cref="BookingListRules.InView"/>), so the
-    /// chips add up to at most <see cref="BookingCounts.All"/>.
-    /// </summary>
     Task<BookingCounts> CountAsync(
         HostScope scope,
         BookingSearchCriteria criteria,
@@ -63,6 +58,10 @@ public interface IBookingSearchService
 /// Also give the money that came in for each booking (<see cref="BookingRowDetails.PaidAmount"/>). It is payment data: the web layer
 /// sets it only for a caller who may read payments, so the default is to leave it out; the state of the payment is always given.
 /// </param>
+/// <param name="Origins">
+/// Only the bookings that came from one of these origins (E27/F01/US01/T01, NF-123: a portal, the site of the agency, CasaZen's own site, the host,
+/// <see cref="BookingOrigins.Matching"/>); null or empty = every origin. It narrows, like every filter: the caller's scope is applied besides it.
+/// </param>
 public sealed record BookingSearchCriteria(
     DateOnly? From = null,
     DateOnly? To = null,
@@ -78,29 +77,20 @@ public sealed record BookingSearchCriteria(
     IReadOnlyCollection<BookingChannel>? Channels = null,
     IReadOnlyCollection<HostTodayCheckInState>? CheckInStates = null,
     BookingSort? Sort = null,
-    bool IncludePaidAmount = false)
+    bool IncludePaidAmount = false,
+    IReadOnlyCollection<BookingOrigin>? Origins = null)
 {
-    /// <summary>Bookings per page when the caller does not say (as the guest list).</summary>
     public const int DefaultPageSize = 20;
 
-    /// <summary>The most bookings a page may hold.</summary>
     public const int MaxPageSize = 100;
 
-    /// <summary>The highest page number taken: the order is fixed, a number past the end is just an empty page.</summary>
     public const int MaxPage = 100_000;
 
-    /// <summary>The longest text looked for; the rest is ignored.</summary>
     public const int MaxQueryLength = 100;
 }
 
-/// <summary>A page of bookings, as found.</summary>
-/// <param name="Items">The bookings of the page, with their property and guest.</param>
-/// <param name="TotalCount">All the bookings that satisfy the criteria, on every page.</param>
-/// <param name="Page">The page taken (1-based) after bringing the request within the limits.</param>
-/// <param name="PageSize">The size taken after bringing the request within the limits.</param>
 public sealed record BookingSearchPage(IReadOnlyList<Booking> Items, int TotalCount, int Page, int PageSize)
 {
-    /// <summary>What each row adds to its booking (SR-03b), by booking id: every booking of <see cref="Items"/> has one.</summary>
     public IReadOnlyDictionary<Guid, BookingRowDetails> Details { get; init; } = new Dictionary<Guid, BookingRowDetails>();
 }
 
@@ -109,10 +99,8 @@ public sealed record BookingSearchPage(IReadOnlyList<Booking> Items, int TotalCo
 /// <param name="PaidAmount">The money that came in, in euros (<see cref="BookingListRules.PaidAmount"/>); null when the caller may not read payments.</param>
 /// <param name="AlloggiatiStatus">
 /// Where the Alloggiati Web communication of a stay stands, as the host reads it (<see cref="Casazen.Core.Regulatory.AlloggiatiStatusRules.Effective"/>);
-/// null for a booking that has none (pending or cancelled).
+/// null for a booking that has none (pending, cancelled or a no-show).
 /// </param>
 public sealed record BookingRowDetails(BookingPaymentState PaymentState, decimal? PaidAmount, AlloggiatiWebStatus? AlloggiatiStatus);
 
-/// <summary>The bookings in each chip of the list (SR-03b).</summary>
-/// <param name="All">Every booking that satisfies the criteria.</param>
 public sealed record BookingCounts(int All, int ToConfirm, int Upcoming, int InProgress, int Completed, int Cancelled);

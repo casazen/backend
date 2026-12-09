@@ -22,26 +22,25 @@ public class BillingController(
     PublicSiteLinks publicSiteLinks,
     IConfiguration configuration) : ControllerBase
 {
-    /// <summary>503: the public URL of the web app, base of the Stripe return pages, is not configured (PL-11).</summary>
     private const string ReturnUrlNotConfiguredCode = "billing_return_url_not_configured";
     private const string NoStripeCustomerCode = "billing_no_customer";
 
-    /// <summary>
-    /// Plans of the catalogue. <c>purchasable</c> is false for a plan whose Stripe Price id is not configured in this
-    /// environment (<c>Billing__Prices__&lt;Tier&gt;</c>, PL-11): its checkout answers 422 <c>billing_plan_unavailable</c>.
-    /// </summary>
     [HttpGet("plans")]
     [Authorize]
     public ActionResult<IEnumerable<PlanCatalogDto>> GetPlans() =>
         Ok(PlanCatalog.All.Select(e =>
         {
+            var agency = e.Tier == PlanTier.Agency;
             var priceId = BillingPrices.Resolve(configuration, e.Tier);
             return new PlanCatalogDto
             {
                 Tier = e.Tier.ToString(),
                 DisplayName = configuration[$"Billing:Display:{e.Tier}:Name"] ?? e.DisplayName,
+                AgencyTariff = agency ? new AgencyTariffDto(AgencyUsagePricing.PriceId(configuration, AgencyUsagePricing.Base) is not null, AgencyUsagePricing.Minimum, AgencyUsagePricing.QuoteFrom, AgencyUsagePricing.Bands.Select(b => new AgencyBandDto(b.UpTo, b.UnitPrice)).ToArray(), CommercialCatalogs.AgencyMinimumProperties) : null,
                 PriceMonthly = configuration.GetValue<decimal>($"Billing:Display:{e.Tier}:PriceMonthly", 0m),
+                PricesIncludeVat = configuration.GetValue<bool>("Billing:PricesIncludeVat"),
                 Currency = "EUR",
+                BillingUnit = e.Tier == PlanTier.Agency ? "room" : "plan",
                 UnitAllowance = e.MaxProperties == int.MaxValue ? -1 : e.MaxProperties,
                 Features = configuration.GetSection($"Billing:Display:{e.Tier}:Features").Get<string[]>() ?? [e.Description],
                 StripePriceId = priceId ?? string.Empty,
@@ -79,10 +78,12 @@ public class BillingController(
         if (!PlanCatalog.TryParseTier(request.PlanTier, out var planTier))
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "BillingPlanTierUnknown");
 
+        if (request.CommercialSignup is { } selected && selected.PlanTier != request.PlanTier)
+            return BadRequest(new { code = "commercial_selection_invalid" });
+
         if (string.IsNullOrWhiteSpace(request.BillingCountry) || request.BillingCountry.Trim().Length != 2)
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "BillingCountryInvalid");
 
-        // Checked before any change (billing profile, Stripe customer): nothing happens for a request that cannot pay.
         if (!publicSiteLinks.IsConfigured)
         {
             return this.ApiProblem(
@@ -97,7 +98,7 @@ public class BillingController(
         if (!IsAllowedReturnUrl(request.SuccessUrl) || !IsAllowedReturnUrl(request.CancelUrl))
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "BillingReturnUrlNotAllowed");
 
-        if (BillingPrices.Resolve(configuration, planTier) is null)
+        if ((request.CommercialSignup?.Profile == "agency" ? AgencyUsagePricing.PriceId(configuration, AgencyUsagePricing.Base) : BillingPrices.Resolve(configuration, planTier)) is null)
         {
             return this.ApiProblem(
                 StatusCodes.Status422UnprocessableEntity,
@@ -121,6 +122,16 @@ public class BillingController(
         var org = await orgService.GetByIdAsync(orgId.Value, ct);
         if (org is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "OrganizationNotFound");
+
+        // The selection is priced under the offer stored on the org. A legacy signup stays valid there, inclusions included.
+        if (request.CommercialSignup is { } signup && signup.Validate(org.CommercialCatalog) is not null)
+            return BadRequest(new { code = "commercial_selection_invalid" });
+        if (request.CommercialSignup?.Addons.Any(code => !(request.CommercialSignup.Profile == "agency" ? AgencyUsagePricing.Available(configuration, code) : CommercialPricing.IsAvailable(configuration, code, planTier, org.CommercialCatalog))) == true)
+            return UnprocessableEntity(new { code = "commercial_addon_unavailable" });
+
+        var savedSelection = CommercialSignup.Read(org.CommercialSignupJson);
+        if (savedSelection is not null && request.CommercialSignup?.Fingerprint != savedSelection.Fingerprint)
+            return Conflict(new { code = "commercial_selection_changed" });
 
         // Refused before the billing profile changes; BillingCheckoutService checks again under the org lock and on Stripe.
         if (BillingSubscriptionPolicy.BlocksNewCheckout(org))
@@ -150,7 +161,9 @@ public class BillingController(
         var cancelUrl = string.IsNullOrWhiteSpace(request.CancelUrl)
             ? publicSiteLinks.BillingCheckoutCancel(returnPath)
             : request.CancelUrl.Trim();
-        var url = await billingCheckoutService.StartCheckoutAsync(org.Id, planTier, successUrl, cancelUrl, ct);
+        var url = request.CommercialSignup is { } commercialSelection
+            ? await billingCheckoutService.StartCommercialCheckoutAsync(org.Id, planTier, successUrl, cancelUrl, commercialSelection, ct)
+            : await billingCheckoutService.StartCheckoutAsync(org.Id, planTier, successUrl, cancelUrl, ct);
         return Ok(new CheckoutSessionResponse { CheckoutUrl = url });
     }
 
@@ -229,7 +242,6 @@ public class BillingController(
         if (!BillingProfileValidation.IsValidVatId(request.VatId))
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "BillingVatIdInvalid");
 
-        // Per field: omitted (null) = unchanged, empty = cleared (BillingEInvoiceDetails).
         var sdiRecipientCode = request.SdiRecipientCode is null ? null : BillingProfileValidation.NormalizeCode(request.SdiRecipientCode) ?? string.Empty;
         if (!BillingProfileValidation.IsValidSdiRecipientCode(sdiRecipientCode))
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "BillingSdiRecipientCodeInvalid");
@@ -266,14 +278,9 @@ public class BillingController(
         });
     }
 
-    /// <summary>
-    /// A return URL of the client: absent (the default page is used) or a plan/billing page of the public web app
-    /// (PL-11 same site, PL-16 allow-listed path).
-    /// </summary>
     private bool IsAllowedReturnUrl(string? url) =>
         string.IsNullOrWhiteSpace(url) || publicSiteLinks.IsBillingReturnUrl(url);
 
-    /// <summary>A return page of the client: absent (the default page is used) or one of the allow-listed paths (PL-16).</summary>
     private static bool IsAllowedReturnPath(string? path) =>
         string.IsNullOrWhiteSpace(path) || PublicSiteLinks.IsBillingReturnPagePath(path.Trim());
 
@@ -283,6 +290,8 @@ public class BillingController(
     private static SubscriptionDto Map(Casazen.Core.Entities.Org org) => new()
     {
         PlanTier = org.PlanTier.ToString(),
+        RoomQuantity = org.CommercialRoomAllowance,
+        EnabledAddons = CommercialAddon.EnabledModules(System.Text.Json.JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? [], org.CommercialCatalog),
         Status = org.SubscriptionStatus switch
         {
             SubscriptionStatus.Trialing => "trialing",

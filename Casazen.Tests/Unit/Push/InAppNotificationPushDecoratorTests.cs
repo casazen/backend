@@ -16,10 +16,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Push;
 
-/// <summary>
-/// UI-12a: every push also queues an in-app notification, without the callers of <see cref="IPushNotificationService"/>
-/// changing. The real wiring (<c>AddCasazenPush</c>) is proved here too.
-/// </summary>
 public class InAppNotificationPushDecoratorTests
 {
     private static readonly DateTime Now = new(2026, 10, 9, 12, 0, 0, DateTimeKind.Utc);
@@ -62,6 +58,20 @@ public class InAppNotificationPushDecoratorTests
         new(title, body, type, bookingId, PushRoutes.Booking(BookingId), serviceRequestId);
 
     [Fact]
+    public void Enqueue_AUserAudience_ForwardsThePushAndQueuesNoNotification()
+    {
+        var rig = new Rig();
+        var payload = Payload(type: PushTypes.OtaMessage, bookingId: null);
+        var audience = PushAudience.User(Guid.NewGuid(), "auth0|host");
+
+        var answer = rig.Decorator.Enqueue("ota-msg:x:auth0|host", audience, payload);
+
+        Assert.True(answer);
+        rig.Inner.Verify(i => i.Enqueue("ota-msg:x:auth0|host", audience, payload), Times.Once);
+        Assert.Empty(rig.Jobs);
+    }
+
+    [Fact]
     public void Enqueue_ForwardsThePushAndQueuesTheNotificationWithTheSameKeyAndAudience()
     {
         var rig = new Rig();
@@ -89,7 +99,6 @@ public class InAppNotificationPushDecoratorTests
     [InlineData(false)]
     public void Enqueue_TheNotificationDoesNotDependOnThePushBeingQueued(bool pushAnswer)
     {
-        // A push refused for its route, or a queue that failed, leaves the bell alone; and the answer stays the push's.
         var rig = new Rig(pushAnswer);
 
         var answer = rig.Decorator.Enqueue("booking:x:new", PushAudience.BookingHosts(BookingId), Payload(bookingId: BookingId));
@@ -199,7 +208,6 @@ public class InAppNotificationPushDecoratorTests
     [Fact]
     public void Enqueue_EveryTypeOfPushIsAType_NoneIsTooLongForTheColumn()
     {
-        // The types are written as they are: one that did not fit would be silently skipped by the decorator.
         var types = typeof(PushTypes).GetFields()
             .Where(f => f is { IsLiteral: true, FieldType.Name: nameof(String) })
             .Select(f => (string)f.GetRawConstantValue()!)
@@ -208,8 +216,6 @@ public class InAppNotificationPushDecoratorTests
         Assert.NotEmpty(types);
         Assert.All(types, type => Assert.InRange(type.Length, 1, Casazen.Core.Entities.InAppNotification.TypeMaxLength));
     }
-
-    // ─── The wiring of the application ───
 
     private static ServiceProvider Wire(out ConcurrentQueue<Job> jobs)
     {
@@ -240,11 +246,55 @@ public class InAppNotificationPushDecoratorTests
 
         Assert.IsType<InAppNotificationPushDecorator>(push);
         Assert.True(queued);
-        // One job for the phones, one for the bell: the callers asked for one thing and did not change.
         Assert.Equal(
             [typeof(PushDeliveryJob), typeof(InAppNotificationJob)],
             jobs.Select(j => j.Type));
         Assert.Equal("booking:x:new", jobs.Select(j => j.Args[0]).Distinct().Single());
+    }
+
+    [Fact]
+    public void AddCasazenPush_ThePlatformStaff_GetsTheBellAboutTheRequest_AndNoPushOnAPhone()
+    {
+        using var provider = Wire(out var jobs);
+        using var scope = provider.CreateScope();
+        var push = scope.ServiceProvider.GetRequiredService<IPushNotificationService>();
+
+        var queued = push.Enqueue(
+            PushDeliveryKeys.AssistRequested(RequestId),
+            PushAudience.PlatformStaff(RequestId),
+            new PushNotificationPayload(string.Empty, string.Empty, PushTypes.AssistRequested, null, string.Empty));
+
+        Assert.False(queued);
+        var job = Assert.Single(jobs);
+        Assert.Equal(typeof(InAppNotificationJob), job.Type);
+        var notification = Assert.IsType<QueuedInAppNotification>(job.Args[1]);
+        Assert.Equal(
+            (PushAudienceKind.PlatformStaff, RequestId, (Guid?)RequestId, PushTypes.AssistRequested),
+            (notification.AudienceKind, notification.AudienceId, notification.EntityId, notification.Type));
+    }
+
+    [Theory]
+    [InlineData(PushTypes.DomainVerified)]
+    [InlineData(PushTypes.OwnerLoginReady)]
+    [InlineData(PushTypes.OwnerLoginFailed)]
+    public void AddCasazenPush_TheAdministratorsOfAnOrg_GetTheBellAboutTheOrg_AndNoPushOnAPhone(string type)
+    {
+        using var provider = Wire(out var jobs);
+        using var scope = provider.CreateScope();
+        var push = scope.ServiceProvider.GetRequiredService<IPushNotificationService>();
+
+        var queued = push.Enqueue(
+            PushDeliveryKeys.DomainVerified(RequestId, Now),
+            PushAudience.OrgAdmins(RequestId),
+            new PushNotificationPayload("Dominio verificato", "Il tuo dominio è attivo.", type, null, "/app/short-rent/settings/domain"));
+
+        Assert.False(queued);
+        var job = Assert.Single(jobs);
+        Assert.Equal(typeof(InAppNotificationJob), job.Type);
+        var notification = Assert.IsType<QueuedInAppNotification>(job.Args[1]);
+        Assert.Equal(
+            (PushAudienceKind.OrgAdmins, RequestId, (Guid?)RequestId, type),
+            (notification.AudienceKind, notification.AudienceId, notification.EntityId, notification.Type));
     }
 
     [Fact]
@@ -259,7 +309,6 @@ public class InAppNotificationPushDecoratorTests
         var notifications = Assert.Single(services, d => d.ServiceType == typeof(IInAppNotificationService));
         Assert.Equal(typeof(InAppNotificationService), notifications.ImplementationType);
         Assert.Equal(ServiceLifetime.Scoped, notifications.Lifetime);
-        // The one registration of IPushNotificationService is the decorated queue, never the bare queue.
         var push = Assert.Single(services, d => d.ServiceType == typeof(IPushNotificationService));
         Assert.Null(push.ImplementationType);
         Assert.NotNull(push.ImplementationFactory);

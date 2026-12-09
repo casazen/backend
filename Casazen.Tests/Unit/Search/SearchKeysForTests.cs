@@ -25,7 +25,8 @@ internal static class SearchKeysForTests
 
     public static string SupplierProfileText(SupplierProfile s) => s.LegalName;
 
-    /// <summary>Writes the key of every searchable row of the database, then saves: what the generated columns do on PostgreSQL.</summary>
+    public static string FiscalDocumentText(FiscalDocument d) => d.Number ?? string.Empty;
+
     public static async Task ComputeAsync(AppDbContext db)
     {
         db.ChangeTracker.Clear();
@@ -40,6 +41,8 @@ internal static class SearchKeysForTests
             Set(db, row, ServiceRequestText(row));
         foreach (var row in await db.SupplierProfiles.IgnoreQueryFilters().ToListAsync())
             Set(db, row, SupplierProfileText(row));
+        foreach (var row in await db.FiscalDocuments.IgnoreQueryFilters().ToListAsync())
+            Set(db, row, FiscalDocumentText(row));
 
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();

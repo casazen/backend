@@ -8,17 +8,12 @@ namespace Casazen.Core.Services;
 /// <see cref="CheckoutHolds.OccupiesDates"/> (an expired checkout hold does not, a "pay at the property" request does) and the
 /// nights they and the calendar blocks take are <see cref="PropertyOccupancy"/>, the same as the calendar, the iCal export, the public
 /// availability and the final check that refuses a booking on taken dates. Read only: nothing is cancelled or written.
+/// For a property mirrored on the channel manager it also says what Octorate answers (<see cref="IChannelManagerAvailability"/>, E08/F01/US02/T01):
+/// "not available" there makes the stay <see cref="HostAvailabilityState.Occupied"/> with a <see cref="HostAvailabilityConflictType.ChannelManager"/>
+/// conflict, and an Octorate that cannot be asked is only said (<see cref="HostStayAvailability.ChannelManagerChecked"/>), it never blocks the host.
 /// </summary>
 public interface IHostAvailabilityService
 {
-    /// <summary>
-    /// The state of the stay <paramref name="from"/> (arrival day) to <paramref name="to"/> (departure day, not a night) of
-    /// <paramref name="property"/>, which the caller has already been authorized to book. <paramref name="channel"/> narrows the block
-    /// that <see cref="HostAvailabilityState.LinkableBlock"/> offers to the calendar of that portal.
-    /// </summary>
-    /// <exception cref="Exceptions.DomainRuleException">
-    /// <see cref="PropertyRentalModeErrorCodes.NotBookableInLongMode"/>: the property is in long-term mode (PM-01).
-    /// </exception>
     Task<HostStayAvailability> CheckAsync(
         Property property,
         DateOnly from,
@@ -29,13 +24,10 @@ public interface IHostAvailabilityService
 
 public enum HostAvailabilityState
 {
-    /// <summary>The nights are free and the stay is not shorter than the minimum.</summary>
     Ok,
 
-    /// <summary>The nights are free but the stay is shorter than the minimum stay of the property: the host may go on, it is their booking.</summary>
     BelowMinimum,
 
-    /// <summary>At least one night is taken: see the conflicts and the nearest free window.</summary>
     Occupied,
 
     /// <summary>
@@ -44,37 +36,35 @@ public enum HostAvailabilityState
     /// </summary>
     LinkableBlock,
 
-    /// <summary>The dates cannot be a stay: see the reason.</summary>
     Invalid,
 }
 
 public enum HostAvailabilityInvalidReason
 {
-    /// <summary>The departure is not after the arrival.</summary>
     CheckOutNotAfterCheckIn,
 
-    /// <summary>The arrival is before today (Europe/Rome): the host enters stays from today on.</summary>
     CheckInInPast,
 
-    /// <summary>The stay is longer than <see cref="TouristTax.TouristTaxCalculator.MaxNights"/> nights.</summary>
     StayTooLong,
 }
 
 public enum HostAvailabilityConflictType
 {
-    /// <summary>A stay of CasaZen (the booking site, entered by the host, or a portal's reservation the host turned into a stay).</summary>
     Booking,
 
-    /// <summary>A reservation of a portal as it arrives, a block of its iCal calendar.</summary>
     Ical,
 
-    /// <summary>The host's own block.</summary>
     Block,
+
+    ChannelManager,
 }
 
 /// <summary>Something that takes at least one night of the dates asked for.</summary>
-/// <param name="Title">The guest's name for a booking (the host sees it), the name of the calendar for a portal, the host's note for a block.</param>
-/// <param name="Channel">Where a booking came from, or the portal of a block of its calendar; null for the host's own block.</param>
+/// <param name="Title">
+/// The guest's name for a booking (the host sees it), the name of the calendar for a portal, the host's note for a block, the channel Octorate
+/// names for <see cref="HostAvailabilityConflictType.ChannelManager"/> (null when it names none).
+/// </param>
+/// <param name="Channel">Where a booking came from, or the portal of a block of its calendar; null for the host's own block and for the channel manager.</param>
 /// <param name="From">Arrival day.</param>
 /// <param name="To">Departure day, the first day it no longer takes a night.</param>
 public sealed record HostAvailabilityConflict(
@@ -85,7 +75,6 @@ public sealed record HostAvailabilityConflict(
     DateOnly From,
     DateOnly To);
 
-/// <summary>A free stay of the same number of nights as the one asked for.</summary>
 public sealed record HostAvailabilityWindow(DateOnly From, DateOnly To);
 
 /// <summary>The state of a stay and what the host needs to act on it.</summary>
@@ -94,6 +83,12 @@ public sealed record HostAvailabilityWindow(DateOnly From, DateOnly To);
 /// <param name="Conflicts">What takes the nights, by arrival day; empty unless <see cref="HostAvailabilityState.Occupied"/> or <see cref="HostAvailabilityState.LinkableBlock"/> (then, the block).</param>
 /// <param name="NearestFreeWindow">With <see cref="HostAvailabilityState.Occupied"/>: the free stay of the same length nearest to the arrival asked, never before today; null when there is none close by.</param>
 /// <param name="LinkableBlockId">With <see cref="HostAvailabilityState.LinkableBlock"/>: the block to complete.</param>
+/// <param name="ChannelManagerChecked">
+/// <c>null</c> when the channel manager was not asked: the property is not mirrored, the connector is off, the dates cannot be a stay, or the
+/// reservation of a portal that the host is about to complete sits on exactly these dates (that reservation is what Octorate would answer
+/// with). <c>true</c> when Octorate answered. <c>false</c> when it could not be asked (timeout, 429, 5xx, a room not chosen): advice only,
+/// the host goes on.
+/// </param>
 public sealed record HostStayAvailability(
     HostAvailabilityState State,
     HostAvailabilityInvalidReason? InvalidReason,
@@ -101,12 +96,11 @@ public sealed record HostStayAvailability(
     int? MinNights,
     IReadOnlyList<HostAvailabilityConflict> Conflicts,
     HostAvailabilityWindow? NearestFreeWindow,
-    Guid? LinkableBlockId);
+    Guid? LinkableBlockId,
+    bool? ChannelManagerChecked = null);
 
-/// <summary>The part of the availability that needs no database (SR-06a).</summary>
 public static class HostAvailabilityRules
 {
-    /// <summary>How many days before and after the arrival asked the nearest free window is looked for.</summary>
     public const int NearestWindowDays = 40;
 
     /// <summary>

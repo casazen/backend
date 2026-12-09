@@ -6,10 +6,8 @@ public static partial class EmailTemplates
 {
     public static partial class Names
     {
-        /// <summary>«The guest wrote», to the host, when the guest sends a message from the guest area (DB-14a).</summary>
         public const string GuestMessageToHost = "guest-message-to-host";
 
-        /// <summary>«The host answered», to the guest, when the host sends a message from the booking (DB-14a).</summary>
         public const string HostReplyToGuest = "host-reply-to-guest";
     }
 
@@ -52,9 +50,10 @@ public static partial class EmailTemplates
         string guestName,
         string hostName,
         string propertyName,
-        string? guestAreaUrl)
+        string? guestAreaUrl,
+        GuestEmailBranding? branding = null)
     {
-        var builder = new EmailHtmlBuilder(culture);
+        var builder = new EmailHtmlBuilder(culture, branding);
         builder.Paragraph("HostReplyToGuest_Greeting", guestName);
         builder.Paragraph("HostReplyToGuest_Body", hostName, propertyName);
         builder.Paragraph("HostReplyToGuest_How");

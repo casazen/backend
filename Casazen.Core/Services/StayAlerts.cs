@@ -5,23 +5,25 @@ using Casazen.Core.Utilities;
 
 namespace Casazen.Core.Services;
 
-/// <summary>What a stay alert tells the host (one email plus one push each).</summary>
 public enum StayAlertKind
 {
     /// <summary>Guest data for the Alloggiati communication still missing, the day before arrival.</summary>
     GuestDataMissing,
 
-    /// <summary>Alloggiati communication to send: the deadline is approaching.</summary>
     AlloggiatiDeadlineApproaching,
 
     /// <summary>Alloggiati deadline passed without the communication (first alert, then the daily reminders).</summary>
     AlloggiatiOverdue,
 
-    /// <summary>Alloggiati communication rejected by the portal or failed.</summary>
     AlloggiatiFailed,
 
-    /// <summary>Check-out day: complete the check-out.</summary>
     CheckoutReminder,
+
+    ReceiptMissing,
+
+    ShortStayAtRisk,
+
+    OverThirtyNights,
 }
 
 /// <summary>One alert to deliver for a booking.</summary>
@@ -39,18 +41,15 @@ public sealed record StayAlert(
     int ReminderNumber = 0,
     int MaxReminders = 0);
 
-/// <summary>Stages of <see cref="StayAlertType.AlloggiatiDeadline"/>: each one is sent at most once per check-in date.</summary>
 public static class AlloggiatiAlertStage
 {
     public const int GuestDataMissing = 1;
     public const int DeadlineApproaching = 2;
     public const int Overdue = 3;
 
-    /// <summary>Stage of the <paramref name="number"/>-th daily reminder after <see cref="Overdue"/> (1-based).</summary>
     public static int OverdueReminder(int number) => Overdue + number;
 }
 
-/// <summary>Stage due now for a stay, with the alert to send when the stage is claimed.</summary>
 public sealed record StayAlertStep(StayAlertType Type, DateTime ReferenceDate, int Stage, StayAlert Alert);
 
 /// <summary>
@@ -77,11 +76,18 @@ public sealed record StayAlertStep(StayAlertType Type, DateTime ReferenceDate, i
 /// </remarks>
 public static class StayAlertSchedule
 {
-    /// <summary>A check-out reminder not sent within this time of its hour (job down) is dropped.</summary>
     public static readonly TimeSpan CheckoutReminderLateWindow = TimeSpan.FromHours(12);
 
     /// <summary>How long the last stage of the Alloggiati sequence stays due after its time.</summary>
     public static readonly TimeSpan LastStageValidity = TimeSpan.FromHours(24);
+
+    public const int SingleStage = 1;
+
+    /// <summary>
+    /// How long the single stage of the receipt and of the over-30-nights alerts stays due after its time: a stage that is due only because the
+    /// job was down is dropped after it, never sent late as a backlog.
+    /// </summary>
+    public static readonly TimeSpan SingleStageValidity = TimeSpan.FromHours(24);
 
     /// <summary>
     /// Highest Alloggiati deadline stage due at <paramref name="nowUtc"/> for a stay whose communication is not sent,
@@ -104,8 +110,6 @@ public static class StayAlertSchedule
             stage,
             new StayAlert(booking.Id, kind, legalDeadline, shortStay, reminder, options.MaxOverdueReminders));
 
-        // The last stage of the sequence is dropped a day after its time: a stay that enters the job's window late
-        // (outage, first deploy) gets no stale message.
         var reminders = Math.Max(0, options.MaxOverdueReminders);
         for (var reminder = reminders; reminder >= 1; reminder--)
         {
@@ -135,6 +139,91 @@ public static class StayAlertSchedule
     }
 
     /// <summary>
+    /// The «receipt missing» stage (E03/F02/US02/T01, CHK-12): the communication was sent, entrusted to the channel manager or declared sent at
+    /// <paramref name="communicatedAtUtc"/> and no receipt is archived (the caller says so: the compliance status engine decides it, never a
+    /// copy of its rule). Due the day after the communication (Europe/Rome) at <see cref="StayAlertOptions.ReceiptMissingHourLocal"/>, and
+    /// dropped <see cref="SingleStageValidity"/> later: a job that was down never sends it as a backlog. For an entrusted stay the caller passes
+    /// the legal deadline as the instant of the communication, so the stage is due the day after the deadline.
+    /// </summary>
+    public static StayAlertStep? DueReceiptMissingStep(
+        Booking booking,
+        DateTime communicatedAtUtc,
+        StayAlertOptions options,
+        DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var communicatedOn = RomeCalendar.TodayAt(new DateTimeOffset(AsUtc(communicatedAtUtc)));
+        var dueAt = RomeAt(communicatedOn.AddDays(1), options.ReceiptMissingHourLocal);
+        return IsDueOnce(nowUtc, dueAt)
+            ? SingleStageStep(booking, StayAlertType.ReceiptMissing, StayAlertKind.ReceiptMissing, deadlineUtc: null, shortStay: false)
+            : null;
+    }
+
+    /// <summary>
+    /// The «short stay at risk» stage (E03/F02/US02/T01, CHK-12): a stay of at most one night has the 6-hour term, and the daily run of the
+    /// channel manager does not cover it unless its guests were entrusted before the arrival. When the stay is not
+    /// <paramref name="entrusted"/> it is due from <see cref="StayAlertOptions.ShortStayRiskHours"/> before the arrival (the registered one, or
+    /// the start of the arrival day) until the legal deadline, which the overdue stage takes over: after it, nothing.
+    /// </summary>
+    public static StayAlertStep? DueShortStayRiskStep(
+        Booking booking,
+        bool entrusted,
+        StayAlertOptions options,
+        DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (entrusted || !AlloggiatiTerms.IsShortStay(booking.CheckInDate, booking.CheckOutDate))
+            return null;
+
+        var riskFrom = AlloggiatiTerms.ArrivalInstantUtc(booking.ArrivedAt, booking.CheckInDate)
+            .AddHours(-Math.Max(0, options.ShortStayRiskHours));
+        var deadline = AlloggiatiTerms.DeadlineUtc(booking);
+        return nowUtc >= riskFrom && nowUtc < deadline
+            ? SingleStageStep(
+                booking,
+                StayAlertType.ShortStayAtRisk,
+                StayAlertKind.ShortStayAtRisk,
+                booking.ArrivedAt is null ? null : deadline,
+                shortStay: true)
+            : null;
+    }
+
+    public static StayAlertStep? DueOverThirtyNightsStep(Booking booking, StayAlertOptions options, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (AlloggiatiTerms.StayDays(booking.CheckInDate, booking.CheckOutDate) <= AlloggiatiTerms.MaxStayDaysPerSchedina)
+            return null;
+
+        var dueAt = RomeAt(booking.CheckInDate.Date.AddDays(-1), options.OverThirtyNightsHourLocal);
+        return IsDueOnce(nowUtc, dueAt)
+            ? SingleStageStep(
+                booking,
+                StayAlertType.OverThirtyNights,
+                StayAlertKind.OverThirtyNights,
+                booking.ArrivedAt is null ? null : AlloggiatiTerms.DeadlineUtc(booking),
+                shortStay: false)
+            : null;
+    }
+
+    private static StayAlertStep SingleStageStep(Booking booking, StayAlertType type, StayAlertKind kind, DateTime? deadlineUtc, bool shortStay) =>
+        new(type, booking.CheckInDate.Date, SingleStage, new StayAlert(booking.Id, kind, deadlineUtc, shortStay));
+
+    private static bool IsDueOnce(DateTime nowUtc, DateTime dueAt) => nowUtc >= dueAt && nowUtc < dueAt + SingleStageValidity;
+
+    private static DateTime AsUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Local => value.ToUniversalTime(),
+        DateTimeKind.Unspecified => DateTime.SpecifyKind(value, DateTimeKind.Utc),
+        _ => value,
+    };
+
+    /// <summary>
     /// The deadline the alerts use: the legal one when the arrival is registered, otherwise the end of the arrival day
     /// in Europe/Rome (see the remarks of <see cref="StayAlertSchedule"/>).
     /// </summary>
@@ -143,11 +232,9 @@ public static class StayAlertSchedule
             ? RomeCalendar.StartOfDayUtc(booking.CheckInDate.Date.AddDays(1))
             : AlloggiatiTerms.DeadlineUtc(booking);
 
-    /// <summary>The day before the check-in date at <paramref name="hourLocal"/>, Europe/Rome, as UTC.</summary>
     public static DateTime GuestDataReminderAtUtc(DateTime checkInDate, int hourLocal) =>
         RomeAt(checkInDate.Date.AddDays(-1), hourLocal);
 
-    /// <summary><paramref name="warningHours"/> before the alert deadline, never before the arrival day starts (Europe/Rome).</summary>
     public static DateTime DeadlineWarningAtUtc(DateTime checkInDate, DateTime alertDeadlineUtc, int warningHours)
     {
         var warning = alertDeadlineUtc.AddHours(-Math.Max(0, warningHours));
@@ -155,20 +242,12 @@ public static class StayAlertSchedule
         return warning < arrivalDayStart ? arrivalDayStart : warning;
     }
 
-    /// <summary>
-    /// The <paramref name="number"/>-th daily reminder: <paramref name="hourLocal"/> (Europe/Rome) of the
-    /// <paramref name="number"/>-th day after the day of the alert deadline.
-    /// </summary>
     public static DateTime OverdueReminderAtUtc(DateTime alertDeadlineUtc, int number, int hourLocal)
     {
         var deadlineDay = RomeCalendar.TodayAt(new DateTimeOffset(DateTime.SpecifyKind(alertDeadlineUtc, DateTimeKind.Utc)));
         return RomeAt(deadlineDay.AddDays(number), hourLocal);
     }
 
-    /// <summary>
-    /// The check-out day at <paramref name="hourLocal"/> in the property's time zone (Europe/Rome when it has none or
-    /// an unknown one), as UTC.
-    /// </summary>
     public static DateTime CheckoutReminderAtUtc(DateTime checkOutDate, string? propertyTimeZone, int hourLocal) =>
         LocalToUtc(checkOutDate, hourLocal, ResolveZone(propertyTimeZone));
 
@@ -199,7 +278,6 @@ public static class StayAlertSchedule
     {
         var local = new DateTime(
             calendarDate.Year, calendarDate.Month, calendarDate.Day, Math.Clamp(hourLocal, 0, 23), 0, 0, DateTimeKind.Unspecified);
-        // A wall-clock time skipped by the daylight saving change: one hour later.
         if (zone.IsInvalidTime(local))
             local = local.AddHours(1);
         return TimeZoneInfo.ConvertTimeToUtc(local, zone);

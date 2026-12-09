@@ -46,13 +46,14 @@ public sealed partial class RentBillingService(
     PublicSiteLinks links,
     IConfiguration configuration,
     ILogger<RentBillingService> logger,
-    TimeProvider? timeProvider = null) : IRentBillingService
+    TimeProvider? timeProvider = null,
+    IWhatsAppSender? whatsAppSender = null,
+    Microsoft.Extensions.Options.IOptions<Casazen.Core.Options.WhatsAppOptions>? whatsAppOptions = null) : IRentBillingService
 {
     private const decimal MaxInstallmentAmount = 1_000_000m;
     private const int MaxNoteLength = 500;
     private const string PaymentIntentUnexpectedStateCode = "payment_intent_unexpected_state";
 
-    /// <summary>PaymentIntent statuses the tenant can still pay: nothing was collected.</summary>
     private static readonly HashSet<string> PayableStatuses = new(StringComparer.Ordinal)
     {
         "requires_payment_method",
@@ -67,17 +68,19 @@ public sealed partial class RentBillingService(
 
     private DateOnly Today => _clock.TodayInRomeAsDateOnly();
 
-    // ---------------------------------------------------------------- landlord
-
     public async Task<RentLedgerView> GetLedgerAsync(Guid leaseId, CancellationToken cancellationToken = default)
     {
         var lease = await LoadLeaseAsync(leaseId, cancellationToken);
         var entries = await db.RentLedgerEntries
             .AsNoTracking()
+            .Include(e => e.Components)
             .Where(e => e.LeaseContractId == leaseId)
             .OrderBy(e => e.PeriodStart)
             .ToListAsync(cancellationToken);
-        return BuildView(lease, entries);
+        var terms = await db.LeaseCondominiumTerms
+            .AsNoTracking()
+            .SingleOrDefaultAsync(t => t.LeaseContractId == leaseId, cancellationToken);
+        return BuildView(lease, entries, terms);
     }
 
     public async Task<RentLedgerView> ConfigureScheduleAsync(
@@ -90,7 +93,6 @@ public sealed partial class RentBillingService(
         if (!Enum.IsDefined(request.Cadence))
             throw new ArgumentOutOfRangeException(nameof(request), request.Cadence, "Unknown rent cadence");
 
-        // The plan runs to the end of the period the lease is in now: a lease that renewed by itself or was ended early (LR-14).
         var leaseStart = RomeCalendar.DateInRome(lease.StartDate);
         var leaseEnd = RomeCalendar.DateInRome(lease.CurrentTermEndDate);
         if (leaseEnd < leaseStart)
@@ -106,25 +108,28 @@ public sealed partial class RentBillingService(
                 RentInstallmentPlan.MaxBillingDay);
         }
 
-        var amount = request.Amount ?? RentInstallmentPlan.DefaultAmount(lease.MonthlyRent, request.Cadence);
-        if (amount <= 0 || amount > MaxInstallmentAmount || decimal.Round(amount, 2) != amount)
+        if (request.Amount is { } requestedAmount
+            && (requestedAmount <= 0 || requestedAmount > MaxInstallmentAmount || decimal.Round(requestedAmount, 2) != requestedAmount))
             throw new DomainRuleException(RentBillingErrorCodes.AmountInvalid, "RentAmountInvalid");
 
-        // A day after the end of the lease would leave a plan with nothing to track (LR-04a).
         if (request.TrackFrom is { } requestedTrackFrom && requestedTrackFrom > leaseEnd)
             throw new DomainRuleException(RentBillingErrorCodes.TrackFromInvalid, "RentTrackFromInvalid");
 
         await using var transaction = await LockLeaseAsync(leaseId, cancellationToken);
         var schedule = await db.RentSchedules.SingleOrDefaultAsync(s => s.LeaseContractId == leaseId, cancellationToken);
         var entries = await db.RentLedgerEntries
+            .Include(e => e.Components)
             .Where(e => e.LeaseContractId == leaseId)
             .ToListAsync(cancellationToken);
+        var terms = await db.LeaseCondominiumTerms
+            .SingleOrDefaultAsync(t => t.LeaseContractId == leaseId, cancellationToken);
+        var amount = request.Amount ?? DefaultInstallmentAmount(lease.MonthlyRent, request.Cadence, terms);
+        if (amount <= 0 || amount > MaxInstallmentAmount || decimal.Round(amount, 2) != amount)
+            throw new DomainRuleException(RentBillingErrorCodes.AmountInvalid, "RentAmountInvalid");
 
         if (schedule is not null && schedule.Cadence != request.Cadence && entries.Any(e => !IsRegenerable(e)))
             throw new DomainRuleException(RentBillingErrorCodes.CadenceLocked, "RentCadenceLocked");
 
-        // The day the rents are tracked from: the one asked for, else the one the plan already has. A day on or before the
-        // start of the lease is «from the start»; it is stored as null.
         var trackFrom = request.TrackFrom ?? schedule?.TrackFrom;
         if (trackFrom <= leaseStart)
             trackFrom = null;
@@ -149,13 +154,13 @@ public sealed partial class RentBillingService(
         schedule.IsActive = true;
         schedule.NextRunDate = plan.Installments.Count > 0 ? plan.Installments[0].DueDate : trackFrom ?? leaseStart;
         schedule.TrackFrom = trackFrom;
-        // Asking the tenants online is the landlord's choice: a new plan starts with it off, an existing one keeps its own.
         schedule.OnlineRequestsEnabled = request.OnlineRequests ?? schedule.OnlineRequestsEnabled;
         schedule.UpdatedAt = now;
 
-        Regenerate(lease, schedule, entries, plan, trackFrom, now);
+        Regenerate(lease, schedule, entries, plan, trackFrom, now, terms);
 
         await db.SaveChangesAsync(cancellationToken);
+        await BudgetRentAdvanceUpdater.RefreshAsync(db, leaseId, cancellationToken);
         if (transaction is not null)
             await transaction.CommitAsync(cancellationToken);
 
@@ -184,8 +189,7 @@ public sealed partial class RentBillingService(
         var notices = new List<RentPaymentNotice>();
         foreach (var entry in open)
         {
-            // A PaymentIntent the tenant could still pay is canceled first; one paid meanwhile wins.
-            if (entry.StripePaymentIntentId is not null && entry.ConnectedAccountId is not null)
+            if (entry.StripePaymentIntentId is not null && (entry.ConnectedAccountId is not null || entry.TransactionFee > 0))
             {
                 var current = await CancelIfPayableAsync(entry, cancellationToken);
                 if (current.Status != "canceled")
@@ -248,7 +252,7 @@ public sealed partial class RentBillingService(
                     throw NotPayable();
             }
 
-            if (entry.StripePaymentIntentId is not null && entry.ConnectedAccountId is not null)
+            if (entry.StripePaymentIntentId is not null && (entry.ConnectedAccountId is not null || entry.TransactionFee > 0))
             {
                 // The tenant must not be able to pay online an installment declared paid: cancel the PaymentIntent
                 // first. Paid or in flight on Stripe meanwhile: that state is recorded and the declaration refused.
@@ -321,8 +325,6 @@ public sealed partial class RentBillingService(
         return view;
     }
 
-    // ---------------------------------------------------------------- tenant (anonymous)
-
     public async Task<PublicRentPayment> GetPublicPaymentAsync(
         Guid installmentId, string token, CancellationToken cancellationToken = default)
     {
@@ -336,132 +338,16 @@ public sealed partial class RentBillingService(
             entry.DueDate,
             entry.AmountDue,
             RentCharges.Currency.ToUpperInvariant(),
-            PublicStateOf(entry),
-            entry.Status == RentLedgerStatus.Failed);
+            entry.Status is RentLedgerStatus.Paid or RentLedgerStatus.Processing || TenantSepaAuthorization.CanDebit(entry.LeaseContract, Today)
+                ? PublicStateOf(entry) : PublicRentPaymentState.Unavailable,
+            entry.Status == RentLedgerStatus.Failed)
+        { Components = ToView(entry, Today).Components, TransactionFee = entry.Status is RentLedgerStatus.Paid or RentLedgerStatus.Processing ? entry.TransactionFee : TenantSepaAuthorization.TransactionFee };
     }
-
-    public async Task<PublicRentPaymentSession> CreatePaymentSessionAsync(
-        Guid installmentId, string token, CancellationToken cancellationToken = default)
-    {
-        var found = await LoadByTokenAsync(installmentId, token, cancellationToken);
-        var leaseId = found.LeaseContractId;
-
-        PublicRentPaymentSession? session = null;
-        RentPaymentNotice? notice = null;
-        DomainException? refusal = null;
-        await using (var transaction = await LockLeaseAsync(leaseId, cancellationToken))
-        {
-            // Read again under the lock: the webhook, the job or the landlord may have changed it meanwhile.
-            var entry = await db.RentLedgerEntries
-                .Include(e => e.Org)
-                .Include(e => e.RentSchedule)
-                .SingleAsync(e => e.Id == installmentId, cancellationToken);
-            await db.Entry(entry).ReloadAsync(cancellationToken);
-            if (!CheckoutOutcomes.TokenMatches(entry.PaymentTokenHash, token))
-                throw LinkInvalid();
-
-            switch (PublicStateOf(entry))
-            {
-                case PublicRentPaymentState.Paid:
-                    throw AlreadyPaid();
-                case PublicRentPaymentState.Processing:
-                    throw InFlight();
-                case PublicRentPaymentState.Unavailable:
-                    throw NotPayable();
-            }
-
-            var account = entry.Org.StripeConnectedAccountId!;
-            var amountCents = RentCharges.ToCents(entry.AmountDue);
-            PaymentIntent? paymentIntent = null;
-            if (entry.StripePaymentIntentId is not null)
-            {
-                var current = await stripeService.GetPaymentIntentAsync(
-                    entry.StripePaymentIntentId, entry.ConnectedAccountId ?? account, cancellationToken);
-                if (current.Status is not null && PayableStatuses.Contains(current.Status))
-                {
-                    if (current.Amount == amountCents && string.Equals(entry.ConnectedAccountId ?? account, account, StringComparison.Ordinal))
-                    {
-                        paymentIntent = current;
-                    }
-                    else
-                    {
-                        // The amount (or the landlord's account) changed since: that PaymentIntent is canceled.
-                        current = await CancelIfPayableAsync(entry, cancellationToken);
-                    }
-                }
-
-                if (paymentIntent is null && current.Status != "canceled")
-                {
-                    notice = ApplyStripeStatus(entry, current);
-                    refusal = entry.Status == RentLedgerStatus.Paid ? AlreadyPaid() : InFlight();
-                }
-            }
-
-            if (refusal is null && paymentIntent is null)
-            {
-                entry.PaymentIntentCount++;
-                paymentIntent = await stripeService.CreateConnectedAccountPaymentIntentAsync(
-                    account,
-                    amountCents,
-                    RentCharges.Currency,
-                    new Dictionary<string, string>
-                    {
-                        ["kind"] = RentCharges.Kind,
-                        [RentCharges.InstallmentMetadataKey] = entry.Id.ToString(),
-                        ["leaseId"] = entry.LeaseContractId.ToString(),
-                        ["orgId"] = entry.OrgId.ToString(),
-                    },
-                    RentCharges.CreationIdempotencyKey(entry.Id, entry.PaymentIntentCount),
-                    $"Rent {entry.PeriodStart:yyyy-MM-dd} - {entry.PeriodEnd:yyyy-MM-dd}",
-                    cancellationToken);
-                entry.StripePaymentIntentId = paymentIntent.Id;
-                entry.ConnectedAccountId = account;
-                entry.ChargedAt ??= UtcNow;
-                entry.UpdatedAt = UtcNow;
-                logger.LogInformation(
-                    "Rent installment {InstallmentId}: payment intent {PaymentIntentId} created on {AccountId}",
-                    entry.Id,
-                    paymentIntent.Id,
-                    account);
-            }
-
-            await db.SaveChangesAsync(cancellationToken);
-            if (transaction is not null)
-                await transaction.CommitAsync(cancellationToken);
-
-            if (refusal is null)
-            {
-                session = new PublicRentPaymentSession(
-                    entry.Id,
-                    paymentIntent!.ClientSecret,
-                    configuration["Stripe:PublishableKey"] ?? string.Empty,
-                    entry.ConnectedAccountId ?? account);
-            }
-        }
-
-        if (notice is not null)
-            await CompleteAsync(notice, cancellationToken);
-        if (refusal is not null)
-            throw refusal;
-        return session!;
-    }
-
-    // ---------------------------------------------------------------- webhooks
 
     public async Task<RentPaymentNotice?> ApplyPaymentIntentEventAsync(
         RentPaymentIntentEvent paymentEvent, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(paymentEvent);
-        if (string.IsNullOrWhiteSpace(paymentEvent.AccountId))
-        {
-            // Rent PaymentIntents are always created on the landlord's connected account.
-            logger.LogWarning(
-                "Rent event {EventType} for {PaymentIntentId} from the platform account: ignored",
-                paymentEvent.EventType,
-                paymentEvent.PaymentIntentId);
-            return null;
-        }
-
         var installmentId = paymentEvent.InstallmentId ?? await db.RentLedgerEntries
             .Where(e => e.StripePaymentIntentId == paymentEvent.PaymentIntentId)
             .Select(e => (Guid?)e.Id)
@@ -484,6 +370,12 @@ public sealed partial class RentBillingService(
 
         var entry = await db.RentLedgerEntries.SingleAsync(e => e.Id == installmentId, cancellationToken);
         await db.Entry(entry).ReloadAsync(cancellationToken);
+        if (entry.TransactionFee > 0 && (!string.IsNullOrWhiteSpace(paymentEvent.AccountId)
+            || entry.StripePaymentIntentId != paymentEvent.PaymentIntentId
+            || paymentEvent.AmountCents != RentCharges.ToCents(entry.AmountDue + entry.TransactionFee))) return null;
+        if (string.IsNullOrWhiteSpace(paymentEvent.AccountId)
+            && (entry.ConnectedAccountId is not null || entry.TransactionFee != TenantSepaAuthorization.TransactionFee
+                || entry.StripePaymentIntentId != paymentEvent.PaymentIntentId)) return null;
         if (entry.ConnectedAccountId is { } expected &&
             !string.Equals(expected, paymentEvent.AccountId, StringComparison.Ordinal))
         {
@@ -503,6 +395,47 @@ public sealed partial class RentBillingService(
             entry.Id,
             paymentEvent.EventType,
             entry.Status);
+        return notice;
+    }
+
+    public async Task<RentPaymentNotice?> ApplyLinkedBankPaymentAsync(
+        RentPaymentIntentEvent paymentEvent, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(paymentEvent);
+        if (paymentEvent.InstallmentId is not Guid installmentId)
+            return null;
+
+        var leaseId = await db.RentLedgerEntries
+            .Where(e => e.Id == installmentId)
+            .Select(e => (Guid?)e.LeaseContractId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (leaseId is null)
+        {
+            logger.LogWarning("No rent installment {InstallmentId} for bank-link payment {PaymentIntentId}", installmentId, paymentEvent.PaymentIntentId);
+            return null;
+        }
+
+        var ownTransaction = await LockLeaseAsync(leaseId.Value, cancellationToken);
+        if (ownTransaction is not null)
+        {
+            await ownTransaction.DisposeAsync();
+            throw new InvalidOperationException("Rent payment events must be applied inside the webhook event transaction.");
+        }
+
+        var entry = await db.RentLedgerEntries.SingleAsync(e => e.Id == installmentId, cancellationToken);
+        await db.Entry(entry).ReloadAsync(cancellationToken);
+        if (!string.Equals(entry.StripePaymentIntentId, paymentEvent.PaymentIntentId, StringComparison.Ordinal))
+        {
+            logger.LogWarning(
+                "Bank-link payment intent {PaymentIntentId} is not the current intent of installment {InstallmentId}: the due is unchanged",
+                paymentEvent.PaymentIntentId,
+                installmentId);
+            return null;
+        }
+
+        var notice = ApplyEvent(entry, paymentEvent);
+        await AlignBankLinkAsync(entry, paymentEvent.PaymentIntentId, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
         return notice;
     }
 
@@ -565,20 +498,17 @@ public sealed partial class RentBillingService(
         }
     }
 
-    // ---------------------------------------------------------------- job
-
     public async Task<RentCollectionRun> RunCollectionAsync(CancellationToken cancellationToken = default)
     {
         var today = Today;
         var requestUntil = today.AddDays(RentCharges.GetRequestDaysBeforeDue(configuration));
 
-        // Installments coming due, not requested yet, of an active schedule whose org accepts online payments. Only the
-        // ones that were not already due when generated: older ones are the landlord's call (mark paid, or send the link).
-        // Only a schedule the landlord switched online requests on for (LR-04a, LR-D19): tracking the rents writes to no one.
         var due = await db.RentLedgerEntries
             .AsNoTracking()
             .Where(e => e.Status == RentLedgerStatus.Scheduled &&
                         e.PaymentRequestedAt == null &&
+                        e.AmountDue > 0 &&
+                        (e.Components.Count == 0 || e.Components.Any(c => c.Kind != RentLedgerComponentKind.CondominiumSettlement)) &&
                         e.DueDate <= requestUntil &&
                         e.RentSchedule.IsActive &&
                         e.RentSchedule.OnlineRequestsEnabled &&
@@ -608,7 +538,9 @@ public sealed partial class RentBillingService(
 
         var inFlight = await db.RentLedgerEntries
             .AsNoTracking()
-            .Where(e => e.Status == RentLedgerStatus.Processing && e.StripePaymentIntentId != null && e.ConnectedAccountId != null)
+            .Where(e => e.Status == RentLedgerStatus.Processing && e.StripePaymentIntentId != null &&
+                        (e.ConnectedAccountId != null || e.TransactionFee > 0 ||
+                         db.BankLinkPayments.Any(p => p.StripePaymentIntentId == e.StripePaymentIntentId)))
             .Select(e => new { e.Id, e.LeaseContractId })
             .ToListAsync(cancellationToken);
         foreach (var candidate in inFlight)
@@ -667,12 +599,10 @@ public sealed partial class RentBillingService(
         if (QueuePaymentRequest(lease, view, token))
             return true;
 
-        // Not queued (email provider not configured, queue down): tried again at the next run.
         await ResetRequestAsync(installmentId, cancellationToken);
         return false;
     }
 
-    /// <summary>A payment Stripe reported in flight, read again in case its webhook was lost.</summary>
     private async Task<bool> SynchronizeAsync(Guid leaseId, Guid installmentId, CancellationToken cancellationToken)
     {
         db.ChangeTracker.Clear();
@@ -680,14 +610,19 @@ public sealed partial class RentBillingService(
         await using (var transaction = await LockLeaseAsync(leaseId, cancellationToken))
         {
             var entry = await db.RentLedgerEntries.SingleAsync(e => e.Id == installmentId, cancellationToken);
-            if (entry.Status != RentLedgerStatus.Processing || entry.StripePaymentIntentId is null || entry.ConnectedAccountId is null)
+            if (entry.Status != RentLedgerStatus.Processing || entry.StripePaymentIntentId is null)
+                return false;
+            if (entry.ConnectedAccountId is null && entry.TransactionFee == 0 &&
+                !await db.BankLinkPayments.AnyAsync(p => p.StripePaymentIntentId == entry.StripePaymentIntentId, cancellationToken))
                 return false;
 
             var current = await stripeService.GetPaymentIntentAsync(entry.StripePaymentIntentId, entry.ConnectedAccountId, cancellationToken);
             if (current.Status == "processing")
                 return false;
 
+            var intentId = entry.StripePaymentIntentId;
             notice = ApplyStripeStatus(entry, current);
+            await AlignBankLinkAsync(entry, intentId, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             if (transaction is not null)
                 await transaction.CommitAsync(cancellationToken);
@@ -698,15 +633,12 @@ public sealed partial class RentBillingService(
         return true;
     }
 
-    // ---------------------------------------------------------------- helpers
-
     private static bool CanConfigure(LeaseStatus status) =>
         !RliRegistrationDeadline.IsBeforeFullSignature(status) && status != LeaseStatus.Rejected;
 
     private static bool OnlinePaymentsAvailable(Org org) =>
         !string.IsNullOrWhiteSpace(org.StripeConnectedAccountId) && org.ConnectChargesEnabled;
 
-    /// <summary>An installment the schedule may rewrite: not paid, not in flight, no PaymentIntent of the tenant.</summary>
     private static bool IsRegenerable(RentLedgerEntry entry) =>
         (entry.Status is RentLedgerStatus.Scheduled or RentLedgerStatus.Cancelled) && entry.StripePaymentIntentId is null;
 
@@ -717,11 +649,20 @@ public sealed partial class RentBillingService(
     /// <paramref name="trackFrom"/> (LR-04a): tracking from a later day never deletes what the plan already has.
     /// </summary>
     private void Regenerate(
-        LeaseContract lease, RentSchedule schedule, List<RentLedgerEntry> entries, RentPlan plan, DateOnly? trackFrom, DateTime now)
+        LeaseContract lease,
+        RentSchedule schedule,
+        List<RentLedgerEntry> entries,
+        RentPlan plan,
+        DateOnly? trackFrom,
+        DateTime now,
+        LeaseCondominiumTerms? terms)
     {
         var planned = plan.Installments.ToDictionary(i => i.PeriodStart);
         foreach (var entry in entries.Where(IsRegenerable))
         {
+            if (IsSettlementOnly(entry))
+                continue;
+
             if (!planned.TryGetValue(entry.PeriodStart, out var installment))
             {
                 if (entry.PeriodEnd < trackFrom)
@@ -734,9 +675,9 @@ public sealed partial class RentBillingService(
             entry.PeriodEnd = installment.PeriodEnd;
             entry.DueDate = installment.DueDate;
             entry.AmountDue = installment.Amount;
+            ApplyBreakdown(entry, lease.MonthlyRent, schedule.Cadence, terms);
             if (entry.Status == RentLedgerStatus.Cancelled)
             {
-                // Re-enabled: a new payment request will be sent.
                 entry.Status = RentLedgerStatus.Scheduled;
                 entry.PaymentRequestedAt = null;
                 entry.PaymentTokenHash = null;
@@ -748,7 +689,7 @@ public sealed partial class RentBillingService(
         var existing = entries.Select(e => e.PeriodStart).ToHashSet();
         foreach (var installment in plan.Installments.Where(i => !existing.Contains(i.PeriodStart)))
         {
-            db.RentLedgerEntries.Add(new RentLedgerEntry
+            var created = new RentLedgerEntry
             {
                 OrgId = lease.OrgId,
                 LeaseContractId = lease.Id,
@@ -760,7 +701,9 @@ public sealed partial class RentBillingService(
                 Status = RentLedgerStatus.Scheduled,
                 CreatedAt = now,
                 UpdatedAt = now,
-            });
+            };
+            ApplyBreakdown(created, lease.MonthlyRent, schedule.Cadence, terms);
+            db.RentLedgerEntries.Add(created);
         }
     }
 
@@ -815,7 +758,30 @@ public sealed partial class RentBillingService(
         }
     }
 
-    /// <summary>Records the state Stripe reports for the installment's current PaymentIntent (read, not from an event).</summary>
+    private async Task AlignBankLinkAsync(RentLedgerEntry entry, string? paymentIntentId, CancellationToken cancellationToken)
+    {
+        if (paymentIntentId is null)
+            return;
+
+        var row = await db.BankLinkPayments
+            .SingleOrDefaultAsync(p => p.StripePaymentIntentId == paymentIntentId, cancellationToken);
+        if (row is null || row.Status == BankLinkPaymentStatus.Succeeded)
+            return;
+        if (row.Status is BankLinkPaymentStatus.Failed or BankLinkPaymentStatus.Canceled
+            && entry.Status == RentLedgerStatus.Processing)
+            return;
+
+        row.Status = entry.Status switch
+        {
+            RentLedgerStatus.Paid => BankLinkPaymentStatus.Succeeded,
+            RentLedgerStatus.Failed => BankLinkPaymentStatus.Failed,
+            RentLedgerStatus.Scheduled => BankLinkPaymentStatus.Canceled,
+            RentLedgerStatus.Processing when row.Status is BankLinkPaymentStatus.Failed or BankLinkPaymentStatus.Canceled => row.Status,
+            _ => BankLinkPaymentStatus.Processing,
+        };
+        row.UpdatedAt = UtcNow;
+    }
+
     private RentPaymentNotice? ApplyStripeStatus(RentLedgerEntry entry, PaymentIntent paymentIntent)
     {
         var eventType = paymentIntent.Status switch
@@ -846,7 +812,6 @@ public sealed partial class RentBillingService(
         return token;
     }
 
-    /// <summary>Queues the payment request to every tenant; true when at least one email was queued.</summary>
     private bool QueuePaymentRequest(LeaseContract lease, RentInstallmentView installment, string token)
     {
         var payUrl = links.RentPayment(installment.Id, token);
@@ -881,7 +846,6 @@ public sealed partial class RentBillingService(
 
     private static List<Party> Tenants(LeaseContract lease) => Recipients(lease, PartyRole.Tenant);
 
-    /// <summary>Parties of <paramref name="role"/> with an address, not anonymized (LT-12), one per address.</summary>
     private static List<Party> Recipients(LeaseContract lease, PartyRole role) =>
         lease.Parties
             .Where(p => p.Role == role && p.AnonymizedAt == null && !string.IsNullOrWhiteSpace(p.ContactEmail))
@@ -891,7 +855,6 @@ public sealed partial class RentBillingService(
 
     private static string FullName(Party party) => $"{party.FirstName} {party.LastName}".Trim();
 
-    /// <summary>The lease with org, property, parties and schedule, read-only (the tenant filter scopes it).</summary>
     private async Task<LeaseContract> LoadLeaseAsync(Guid leaseId, CancellationToken cancellationToken)
     {
         var lease = await db.LeaseContracts
@@ -908,18 +871,17 @@ public sealed partial class RentBillingService(
     private async Task<RentLedgerEntry> FindEntryAsync(Guid leaseId, Guid installmentId, CancellationToken cancellationToken)
     {
         var entry = await db.RentLedgerEntries
+            .Include(e => e.Components)
             .SingleOrDefaultAsync(e => e.Id == installmentId && e.LeaseContractId == leaseId, cancellationToken)
             ?? throw new NotFoundException("Rent installment not found")
             {
                 Code = RentBillingErrorCodes.InstallmentNotFound,
                 MessageKey = "RentInstallmentNotFound",
             };
-        // Read again under the lock (the entity may have been tracked before it).
         await db.Entry(entry).ReloadAsync(cancellationToken);
         return entry;
     }
 
-    /// <summary>Anonymous: the token is the only access check; a wrong id or token get the same 404.</summary>
     private async Task<RentLedgerEntry> LoadByTokenAsync(Guid installmentId, string token, CancellationToken cancellationToken)
     {
         var entry = await db.RentLedgerEntries
@@ -937,7 +899,7 @@ public sealed partial class RentBillingService(
         PostgresAdvisoryLocks.BeginLockedTransactionAsync(
             db, cancellationToken, (PostgresAdvisoryLocks.Scope.RentLease, leaseId.ToString("N")));
 
-    private RentLedgerView BuildView(LeaseContract lease, IReadOnlyList<RentLedgerEntry> entries)
+    private RentLedgerView BuildView(LeaseContract lease, IReadOnlyList<RentLedgerEntry> entries, LeaseCondominiumTerms? terms)
     {
         var schedule = lease.RentSchedule;
         RentPeriod? partial = null;
@@ -967,7 +929,8 @@ public sealed partial class RentBillingService(
                     schedule.TrackFrom,
                     schedule.OnlineRequestsEnabled),
             entries.Select(e => ToView(e, today)).ToList(),
-            partial);
+            partial,
+            ToTermsView(terms));
     }
 
     private static RentInstallmentView ToView(RentLedgerEntry entry, DateOnly today) => new(
@@ -984,7 +947,22 @@ public sealed partial class RentBillingService(
         entry.OfflinePaymentNote,
         entry.PaymentRequestedAt,
         entry.FailureCode,
-        entry.LastFailedAt);
+        entry.LastFailedAt,
+        RentInstallmentRules.AmountPaid(entry.Status, entry.AmountDue),
+        RentInstallmentRules.AmountOutstanding(entry.Status, entry.AmountDue),
+        entry.Components
+            .OrderBy(c => c.Kind)
+            .ThenBy(c => c.Id)
+            .Select(c => new RentLedgerComponentView(
+                c.Id,
+                c.Kind,
+                c.Amount,
+                c.CompetenceStart,
+                c.CompetenceEnd,
+                c.TenantSettlementId,
+                c.SourceId,
+                c.Description))
+            .ToList());
 
     private static string? Truncate(string? value, int max) =>
         value is null || value.Length <= max ? value : value[..max];

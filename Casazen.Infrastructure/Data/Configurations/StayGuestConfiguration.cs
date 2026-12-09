@@ -1,7 +1,5 @@
 using Casazen.Core.Entities;
-using Casazen.Core.Entities.Enums;
-using Casazen.Core.Options;
-using Casazen.Core.Suppliers;
+using Casazen.Core.Regulatory;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -23,5 +21,14 @@ internal sealed class StayGuestConfiguration : IEntityTypeConfiguration<StayGues
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasIndex(s => s.OrgId);
         entity.HasIndex(s => s.GuestId);
+
+        entity.Property(s => s.ResidenceComuneCode).HasMaxLength(9);
+        entity.Property(s => s.ResidenceComuneName).HasMaxLength(100);
+        entity.Property(s => s.ResidenceProvince).HasMaxLength(2);
+        entity.Property(s => s.ResidenceCountryCode).HasMaxLength(9);
+        entity.Property(s => s.ResidenceCountryName).HasMaxLength(100);
+        entity.Property(s => s.TourismType).HasMaxLength(IstatGuestFieldLists.MaxCodeLength);
+        entity.Property(s => s.TravelWay).HasMaxLength(IstatGuestFieldLists.MaxCodeLength);
+        entity.Property(s => s.EducationLevel).HasMaxLength(IstatGuestFieldLists.MaxCodeLength);
     }
 }

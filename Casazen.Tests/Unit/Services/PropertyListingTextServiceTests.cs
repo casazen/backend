@@ -74,7 +74,6 @@ public class PropertyListingTextServiceTests
         Assert.DoesNotContain("Altro comune", prompt);
         Assert.DoesNotContain("Org disattivata", prompt);
         Assert.DoesNotContain("Bilocale luminoso", prompt);
-        // The same kind of place first, then the closest number of guests.
         Assert.True(prompt.IndexOf("«Bilocale di un'altra org»", StringComparison.Ordinal)
             < prompt.IndexOf("«Trilocale della stessa org»", StringComparison.Ordinal));
     }
@@ -159,6 +158,24 @@ public class PropertyListingTextServiceTests
         Assert.Equal(AiSuggestionFallbackReasons.AiInvalidAnswer, suggestion.Reason);
     }
 
+    [Fact]
+    public async Task SuggestFieldsAsync_CachesEachLanguageSeparately_AndReturnsAllFieldsWithoutSaving()
+    {
+        await using var db = Database(nameof(SuggestFieldsAsync_CachesEachLanguageSeparately_AndReturnsAllFieldsWithoutSaving));
+        var property = await SeedAsync(db);
+        property.HouseRules = "Non fumare";
+        _provider.Setup(p => p.GenerateAsync(It.IsAny<AiRequest>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiGenerationResult("{\"title\":\"Maison\",\"description\":\"Un logement.\",\"spaces\":\"Deux chambres\",\"access\":\"\",\"neighborhood\":\"Como\",\"transport\":\"\",\"rules\":\"Non fumeur\"}", 100, 100, AiModelTier.Standard, false));
+        var service = Service(db);
+        var suggestion = await service.SuggestFieldsAsync(property, [], "fr", false);
+        await service.SuggestFieldsAsync(property, [], "fr", false);
+        await service.SuggestFieldsAsync(property, [], "de", false);
+        Assert.True(suggestion.AiUsed);
+        Assert.Equal(7, suggestion.Fields!.Count);
+        Assert.Equal("Non fumare", property.HouseRules);
+        _provider.Verify(p => p.GenerateAsync(It.IsAny<AiRequest>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
     private PropertyListingTextService Service(AppDbContext db)
     {
         var comuni = new Mock<IComuneDirectory>();
@@ -173,7 +190,6 @@ public class PropertyListingTextServiceTests
             NullLogger<PropertyListingTextService>.Instance);
     }
 
-    /// <summary>The caller's org scope, as in a request: the listings of the other orgs must still be read.</summary>
     private static AppDbContext Database(string name) =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(name).Options, new TenantScope(HostOrg));
 

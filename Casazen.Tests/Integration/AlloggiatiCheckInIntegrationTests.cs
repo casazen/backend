@@ -7,7 +7,6 @@ using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.BackgroundJobs;
-using Hangfire;
 using Hangfire.Common;
 using Hangfire.States;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,7 +34,6 @@ public class AlloggiatiCheckInIntegrationTests : IClassFixture<CasazenWebApplica
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = doc.RootElement;
         Assert.Equal(seed.BookingId, root.GetProperty("bookingId").GetGuid());
-        // The seeded check-in is today: CasaZen has transmitted nothing, so the host must send it (A5-01, A9-05).
         Assert.Equal("DaInviareManualmente", root.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, root.GetProperty("reportedAt").ValueKind);
         Assert.Equal(JsonValueKind.Null, root.GetProperty("confirmationNumber").ValueKind);
@@ -127,17 +125,17 @@ public class AlloggiatiCheckInIntegrationTests : IClassFixture<CasazenWebApplica
     }
 
     [Fact]
-    public async Task AC5_PortalSubmitThenOwnerCheckIn_SchedulesTheAlloggiatiJobOnce()
+    public async Task AC5_CompleteGroupPortalSubmitThenOwnerCheckIn_SchedulesTheAlloggiatiJobOnce()
     {
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(completeGuestData: true);
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
         var token = await CreatePortalSessionAsync(seed.BookingId);
         var guestClient = _factory.CreateClient();
         var owner = _factory.CreateAuthenticatedClient(seed.OwnerId, roles: "PropertyOwner");
 
         var submit = await guestClient.PostAsync($"/api/public/checkin/{token}", BuildPortalPayload());
+        Assert.Equal(HttpStatusCode.OK, submit.StatusCode);
         var checkIn = await owner.PostAsync($"/api/bookings/{seed.BookingId}/check-in", null);
 
-        Assert.Equal(HttpStatusCode.OK, submit.StatusCode);
         Assert.Equal(HttpStatusCode.OK, checkIn.StatusCode);
         _factory.BackgroundJobClientMock.Verify(
             c => c.Create(
@@ -150,6 +148,10 @@ public class AlloggiatiCheckInIntegrationTests : IClassFixture<CasazenWebApplica
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var guests = db.StayGuests.Where(g => g.BookingId == seed.BookingId).OrderBy(g => g.Position).ToArray();
+        Assert.Equal([StayGuestType.HeadOfGroup, StayGuestType.GroupMember], guests.Select(g => g.Type));
+        Assert.Equal("AB123456", guests[0].DocumentNumber);
+        Assert.Equal(string.Empty, guests[1].DocumentNumber);
         var report = db.AlloggiatiWebReports.Single(r => r.BookingId == seed.BookingId);
         Assert.Equal(AlloggiatiWebStatus.DaInviare, report.Status);
         Assert.NotNull(report.ScheduledJobId);
@@ -174,7 +176,6 @@ public class AlloggiatiCheckInIntegrationTests : IClassFixture<CasazenWebApplica
         Assert.Equal(3, root.GetProperty("stayDays").GetInt32());
         Assert.Equal(2, root.GetProperty("declaredGuests").GetInt32());
         Assert.True(root.GetProperty("dataComplete").GetBoolean());
-        // No official code table imported in the test database: the codes are still to complete.
         Assert.False(root.GetProperty("exportReady").GetBoolean());
         Assert.Equal(4, root.GetProperty("missingCodeTables").GetArrayLength());
         var guests = root.GetProperty("guests").EnumerateArray().ToList();
@@ -190,7 +191,6 @@ public class AlloggiatiCheckInIntegrationTests : IClassFixture<CasazenWebApplica
         Assert.Equal("Italia", head.GetProperty("citizenship").GetString());
         Assert.True(head.GetProperty("requiresDocument").GetBoolean());
         Assert.Equal("Passport", head.GetProperty("documentType").GetString());
-        // CO-09: masked like on the guest portal, the full number only on an explicit request.
         Assert.Equal("*****456", head.GetProperty("documentNumberMasked").GetString());
         Assert.False(head.TryGetProperty("documentNumber", out _));
         Assert.Equal("Milano", head.GetProperty("documentIssuePlace").GetString());
@@ -219,14 +219,11 @@ public class AlloggiatiCheckInIntegrationTests : IClassFixture<CasazenWebApplica
     [Fact]
     public async Task GetGuestProgress_Owner_ReturnsTheCountsWithoutPersonalData()
     {
-        // Arrange: MO-08, the app booking detail shows "2 ospiti completi su 2".
         var seed = await _factory.SeedConfirmedBookingWithTokenAsync(completeGuestData: true);
         var client = _factory.CreateAuthenticatedClient(seed.OwnerId, roles: "PropertyOwner");
 
-        // Act
         var response = await client.GetAsync($"/api/alloggiati/{seed.BookingId}/guest-progress");
 
-        // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
         using var doc = JsonDocument.Parse(body);
@@ -237,7 +234,6 @@ public class AlloggiatiCheckInIntegrationTests : IClassFixture<CasazenWebApplica
         Assert.Equal(2, root.GetProperty("completeGuests").GetInt32());
         Assert.True(root.GetProperty("dataComplete").GetBoolean());
         Assert.False(root.GetProperty("stayExceedsMaxDays").GetBoolean());
-        // Counts only: no name, birth place or document of the guests.
         Assert.DoesNotContain("Verdi", body);
         Assert.DoesNotContain("Milano", body);
         Assert.DoesNotContain("AB123456", body);
@@ -337,7 +333,7 @@ public class AlloggiatiCheckInIntegrationTests : IClassFixture<CasazenWebApplica
         {
           "guests": [
             {
-              "type": "SingleGuest",
+              "type": "HeadOfGroup",
               "firstName": "Luigi",
               "lastName": "Verdi",
               "gender": "Male",
@@ -349,6 +345,16 @@ public class AlloggiatiCheckInIntegrationTests : IClassFixture<CasazenWebApplica
               "documentType": "Passport",
               "documentNumber": "AB123456",
               "documentIssuePlaceName": "Milano"
+            },
+            {
+              "type": "GroupMember",
+              "firstName": "Anna",
+              "lastName": "Verdi",
+              "gender": "Female",
+              "dateOfBirth": "2017-05-24",
+              "bornInItaly": false,
+              "birthCountryName": "Francia",
+              "citizenshipName": "Italia"
             }
           ],
           "marketingConsent": false
@@ -369,7 +375,8 @@ public static class AlloggiatiTestSeedExtensions
     public static async Task<ConfirmedBookingSeed> SeedConfirmedBookingWithTokenAsync(
         this CasazenWebApplicationFactory factory,
         bool completeGuestData = false,
-        string? ownerId = null)
+        string? ownerId = null,
+        int numberOfGuests = 2)
     {
         ownerId ??= $"auth0|alloggiati-{Guid.NewGuid():N}";
         var property = await factory.SeedPropertyAsync(ownerId);
@@ -412,7 +419,7 @@ public static class AlloggiatiTestSeedExtensions
             GuestId = guestId,
             CheckInDate = TimeProvider.System.TodayInRome(),
             CheckOutDate = TimeProvider.System.TodayInRome().AddDays(3),
-            NumberOfGuests = 2,
+            NumberOfGuests = numberOfGuests,
             Status = BookingStatus.Confirmed,
             Source = BookingSource.Direct,
             BasePrice = 300m,
@@ -425,7 +432,6 @@ public static class AlloggiatiTestSeedExtensions
 
         if (completeGuestData)
         {
-            // CO-12: the two guests of the stay, as registered by the guest portal (head of family and a child).
             db.StayGuests.Add(new StayGuest
             {
                 BookingId = bookingId,

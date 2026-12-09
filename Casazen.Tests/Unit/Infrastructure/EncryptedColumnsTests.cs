@@ -6,7 +6,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Infrastructure;
 
-/// <summary>CO-14 (A5-30): the one list of encrypted columns and its converter.</summary>
 public class EncryptedColumnsTests
 {
     [Fact]
@@ -17,47 +16,146 @@ public class EncryptedColumnsTests
         Assert.Equal(
             new[]
             {
+                "AccountantPackageSettings.AccountantEmail:Casazen.AccountantPackage.Settings",
+                "ApprovalQueueItem.ContentText:Casazen.Message.Content",
+                "ApprovalQueueItem.EditedContentText:Casazen.Message.Content",
+                "AssistantLesson.ProposedText:Casazen.Assistant.Content",
+                "AssistantSituationSetting.ResponseTemplate:Casazen.Assistant.Content",
+                "Booking.VehiclePlate:Casazen.Guest.Document",
+                // NF-81: who an invoice of a booking is made out to (name, fiscal code, VAT number, address, PEC) and, with it, the hash of what was
+                // last written to Octorate (E06/F02/US01/T04).
+                "BookingInvoiceData.AddressCivic:Casazen.BookingInvoiceData",
+                "BookingInvoiceData.AddressStreet:Casazen.BookingInvoiceData",
+                "BookingInvoiceData.City:Casazen.BookingInvoiceData",
+                "BookingInvoiceData.FiscalCode:Casazen.BookingInvoiceData",
+                "BookingInvoiceData.Name:Casazen.BookingInvoiceData",
+                "BookingInvoiceData.OctorateBillingHash:Casazen.BookingInvoiceData",
+                "BookingInvoiceData.Pec:Casazen.BookingInvoiceData",
+                "BookingInvoiceData.PostalCode:Casazen.BookingInvoiceData",
+                "BookingInvoiceData.VatNumber:Casazen.BookingInvoiceData",
+                // E23/F01/US01/T01 (NF-122): the raw token of a check-in link whose delivery waits (only the hash of a link is stored otherwise).
+                "CheckInLinkDelivery.LinkToken:Casazen.CheckInLink.Token",
                 "DocumentImage.BackImageUrl:Casazen.DocumentImage",
                 "DocumentImage.FrontImageUrl:Casazen.DocumentImage",
+                // NF-83: the recipient snapshot of a fiscal document and its FatturaPA XML (E06/F01/US02/T01), and the snapshot of its issuer (E11/F01/US01/T01); FIX/BE-TD17-JOB-EXIT: the free
+                // note of the closing of a replacement draft of a rejected TD17 as «non più dovuta».
+                "FiscalDocument.ClosedNotDueNote:Casazen.FiscalDocument",
+                "FiscalDocument.FatturaPaXml:Casazen.FiscalDocument",
+                "FiscalDocument.IssuerSnapshot:Casazen.FiscalDocument",
+                "FiscalDocument.RecipientAddressCivic:Casazen.FiscalDocument",
+                "FiscalDocument.RecipientAddressStreet:Casazen.FiscalDocument",
+                "FiscalDocument.RecipientCity:Casazen.FiscalDocument",
+                "FiscalDocument.RecipientCountryCode:Casazen.FiscalDocument",
+                "FiscalDocument.RecipientFiscalCode:Casazen.FiscalDocument",
+                "FiscalDocument.RecipientName:Casazen.FiscalDocument",
+                "FiscalDocument.RecipientPec:Casazen.FiscalDocument",
+                "FiscalDocument.RecipientPostalCode:Casazen.FiscalDocument",
+                "FiscalDocument.RecipientProvince:Casazen.FiscalDocument",
+                "FiscalDocument.RecipientSdiCode:Casazen.FiscalDocument",
+                "FiscalDocument.RecipientVatNumber:Casazen.FiscalDocument",
                 "Guest.DocumentIssuingCountry:Casazen.Guest.Document",
                 "Guest.DocumentNumber:Casazen.Guest.Document",
-                // LR-12: the values a landlord typed in the wizard and kept in the draft, and the residence of a party of a lease.
+                "GuestContact.DisplayName:Casazen.GuestContact",
+                "GuestContact.Value:Casazen.GuestContact",
                 "LeaseContract.DraftData:Casazen.LeaseContract.Draft",
-                // TR: the need of a transitory lease and the documentation that proves it.
+                "LeaseContract.OpenapiRegistrationData:Casazen.LeaseContract.OpenapiRegistration",
                 "LeaseContract.TransitoryDocumentation:Casazen.LeaseContract.TransitoryNeed",
                 "LeaseContract.TransitoryNeed:Casazen.LeaseContract.TransitoryNeed",
+                "MarketingSocialConnection.ProfileKey:Casazen.Marketing.SocialProfile",
+                "MarketingSocialLinkSession.UserToken:Casazen.Marketing.SocialLinkToken",
+                "OctorateConnection.EncryptedAccessToken:Casazen.Octorate.OAuth",
+                "OctorateConnection.EncryptedRefreshToken:Casazen.Octorate.OAuth",
+                "OctoratePreparation.EncryptedAccessToken:Casazen.Octorate.Preparation",
+                "OctoratePreparation.EncryptedRefreshToken:Casazen.Octorate.Preparation",
+                // E11/F01/US01/T01: the IBAN and the QR-IBAN of the issuer of an organization; E17/F01/US01/T01: the personal data of an issuer (an owner who
+                // issues is often a private person): legal name, fiscal code, VAT number, street, house number, postal code, city and PEC.
+                "OrgFiscalIssuerProfile.AddressCivic:Casazen.OrgFiscalIssuerProfile",
+                "OrgFiscalIssuerProfile.AddressStreet:Casazen.OrgFiscalIssuerProfile",
+                "OrgFiscalIssuerProfile.City:Casazen.OrgFiscalIssuerProfile",
+                "OrgFiscalIssuerProfile.FiscalCode:Casazen.OrgFiscalIssuerProfile",
+                "OrgFiscalIssuerProfile.Iban:Casazen.OrgFiscalIssuerProfile",
+                "OrgFiscalIssuerProfile.IssuerPec:Casazen.OrgFiscalIssuerProfile",
+                "OrgFiscalIssuerProfile.LegalName:Casazen.OrgFiscalIssuerProfile",
+                "OrgFiscalIssuerProfile.PostalCode:Casazen.OrgFiscalIssuerProfile",
+                "OrgFiscalIssuerProfile.QrIban:Casazen.OrgFiscalIssuerProfile",
+                "OrgFiscalIssuerProfile.VatNumber:Casazen.OrgFiscalIssuerProfile",
                 "OtaIntegration.ApiKey:Casazen.OtaIntegration.Secrets",
                 "OtaIntegration.ApiSecret:Casazen.OtaIntegration.Secrets",
+                "OtaMessage.Text:Casazen.Message.Content",
+                "OtaReview.GuestReviewText:Casazen.Review.Content",
+                "OtaReview.HostReplyText:Casazen.Review.Content",
+                "OtaReview.HostReviewJson:Casazen.Review.Content",
+                "OwnerConversation.Subject:Casazen.OwnerPortal.Message",
+                "OwnerFiscalProfile.BankAccountReference:Casazen.OwnerFiscalProfile",
+                "OwnerFiscalProfile.FiscalCode:Casazen.OwnerFiscalProfile",
+                "OwnerFiscalProfile.ForeignTaxId:Casazen.OwnerFiscalProfile",
+                "OwnerFiscalProfile.LegalAddress:Casazen.OwnerFiscalProfile",
+                "OwnerFiscalProfile.LegalName:Casazen.OwnerFiscalProfile",
+                "OwnerFiscalProfile.VatNumber:Casazen.OwnerFiscalProfile",
+                "OwnerMessage.AttachmentFileName:Casazen.OwnerPortal.Message",
+                "OwnerMessage.Body:Casazen.OwnerPortal.Message",
+                "OwnerPortalContact.Email:Casazen.OwnerPortal.Contact",
+                "OwnerPortalContact.FirstName:Casazen.OwnerPortal.Contact",
+                "OwnerPortalContact.LastName:Casazen.OwnerPortal.Contact",
+                "Party.ContactPhone:Casazen.LeaseParty",
                 "Party.Residence:Casazen.LeaseParty",
                 "PlatformAiSettings.ApiKey:Casazen.PlatformAiSettings",
-                // NF-13: encrypted property access codes (gate, lockbox, smart lock PIN).
                 "PropertyAccessCode.EncryptedCode:Casazen.PropertyAccessCode",
+                "PropertyActivationCredential.Password:Casazen.PropertyActivation.Credential",
+                "PropertyActivationCredential.Username:Casazen.PropertyActivation.Credential",
+                "PropertyActivationCredential.WebServiceKey:Casazen.PropertyActivation.Credential",
+                "PropertyActivationCredentialAssignment.UnitCode:Casazen.PropertyActivation.Assignment",
                 "PropertyICalFeed.ImportUrl:Casazen.PropertyICalFeed.ImportUrl",
-                // ADR-012: property owner financial data (IBAN and fiscal code).
+                // E20/F03/US01/T01: the regional ISTAT credentials the host enters (write-only, opened only through the support vault).
+                "PropertyIstatCredentials.Password:Casazen.PropertyIstatCredentials",
+                "PropertyIstatCredentials.StructureCode:Casazen.PropertyIstatCredentials",
+                "PropertyIstatCredentials.Username:Casazen.PropertyIstatCredentials",
+                "PropertyKnowledgeEntry.Text:Casazen.Assistant.Content",
+                // ADR-012: property owner financial data (IBAN and fiscal code), and the BIC and the VAT number of the owner profile (E10/F02/US02/T01).
+                "PropertyOwner.Bic:Casazen.PropertyOwner.Financial",
+                "PropertyOwner.BillingCity:Casazen.PropertyOwner.Financial",
+                "PropertyOwner.BillingCivic:Casazen.PropertyOwner.Financial",
+                "PropertyOwner.BillingCountry:Casazen.PropertyOwner.Financial",
+                "PropertyOwner.BillingPostalCode:Casazen.PropertyOwner.Financial",
+                "PropertyOwner.BillingProvince:Casazen.PropertyOwner.Financial",
+                "PropertyOwner.BillingStreet:Casazen.PropertyOwner.Financial",
                 "PropertyOwner.FiscalCode:Casazen.PropertyOwner.Financial",
                 "PropertyOwner.Iban:Casazen.PropertyOwner.Financial",
+                "PropertyOwner.VatNumber:Casazen.PropertyOwner.Financial",
                 "PropertyQuesturaCredentials.Password:Casazen.PropertyQuesturaCredentials",
                 "PropertyQuesturaCredentials.Username:Casazen.PropertyQuesturaCredentials",
                 "PropertyQuesturaCredentials.WsKey:Casazen.PropertyQuesturaCredentials",
-                // SP-10: the private customers of the suppliers, the booking that waits for their e-mail check (the same data
-                // before it is a customer: one purpose) and the place of the work of a request from the public showcase.
+                "ScheduledMessage.TextOverride:Casazen.Message.Content",
                 "ServiceCustomer.Email:Casazen.ServiceCustomer",
                 "ServiceCustomer.FullName:Casazen.ServiceCustomer",
                 "ServiceCustomer.Phone:Casazen.ServiceCustomer",
-                // SP-15c-c: the words of a complaint about a job paid through CasaZen (the payer's, the supplier's, the admin's note).
                 "ServicePaymentDispute.AdminNote:Casazen.ServicePaymentDispute",
                 "ServicePaymentDispute.CustomerText:Casazen.ServicePaymentDispute",
                 "ServicePaymentDispute.SupplierReply:Casazen.ServicePaymentDispute",
                 "ServiceRequest.LocationAccessNotes:Casazen.ServiceRequest.Location",
                 "ServiceRequest.LocationAddress:Casazen.ServiceRequest.Location",
                 "ServiceRequest.LocationFloor:Casazen.ServiceRequest.Location",
-                // SP-10b: the words of the thread of a request on measure.
                 "ServiceRequestMessage.Body:Casazen.ServiceRequestMessage",
                 "ShowcaseBookingHold.Payload:Casazen.ServiceCustomer",
-                // SP-10b: the request on measure that waits for the e-mail check (the same data as the hold, plus the words).
                 "ShowcaseInquiry.Payload:Casazen.ServiceCustomer",
                 "StayGuest.DocumentIssuePlaceName:Casazen.Guest.Document",
                 "StayGuest.DocumentNumber:Casazen.Guest.Document",
+                "StayGuest.ResidenceCityName:Casazen.Guest.Document",
+                "StayGuest.ResidencePostalCode:Casazen.Guest.Document",
+                "StayGuest.ResidenceStreet:Casazen.Guest.Document",
+                "StayGuest.TaxExemptionCode:Casazen.Guest.Document",
+                "StayTouristTaxGuest.ExemptionCode:Casazen.Guest.Document",
+                "StorefrontChatMessage.Text:Casazen.StorefrontChat.Text",
+                "StorefrontChatThread.VisitorEmail:Casazen.StorefrontChat.Contact",
+                "SupportVaultSecret.ExtraCode:Casazen.SupportVault",
+                "SupportVaultSecret.Password:Casazen.SupportVault",
+                "SupportVaultSecret.Username:Casazen.SupportVault",
+                "TaxReportingDataset.PayloadJson:Casazen.TaxReportingDataset",
+                "WhatsAppMessage.Text:Casazen.WhatsApp.Text",
+                "WhatsAppThread.Recipient:Casazen.WhatsApp.Contact",
+                "WireBatch.DebitAccount:Casazen.WireBatch.File",
+                "WireBatch.XmlContent:Casazen.WireBatch.File",
+                "WizardDraft.EncryptedFieldsJson:Casazen.WizardDraft.PII",
             },
             columns);
     }
@@ -98,7 +196,6 @@ public class EncryptedColumnsTests
         Assert.NotEqual(converter.ConvertToProvider("CA12345AB"), converter.ConvertToProvider("CA12345AB"));
     }
 
-    // Values written in clear before CO-14 stay readable until the startup step encrypts them.
     [Theory]
     [InlineData("CA12345AB")]
     [InlineData("Italia")]
@@ -116,6 +213,21 @@ public class EncryptedColumnsTests
 
         Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(
             () => NewConverter(provider).ConvertFromProvider(otaPayload));
+    }
+
+    [Fact]
+    public void All_EveryEncryptedEntity_HasTheSingleGuidKeyTheStartupStepFindsItsRowsBy()
+    {
+        using var db = NewContext(new EphemeralDataProtectionProvider());
+
+        Assert.All(
+            EncryptedColumns.All.Select(c => c.EntityType).Distinct(),
+            type =>
+            {
+                var key = db.Model.FindEntityType(type)?.FindPrimaryKey()?.Properties;
+                Assert.NotNull(key);
+                Assert.Equal(typeof(Guid), Assert.Single(key).ClrType);
+            });
     }
 
     private static EncryptedStringConverter NewConverter(IDataProtectionProvider provider) =>

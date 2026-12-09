@@ -11,11 +11,6 @@ using Xunit;
 
 namespace Casazen.Tests.Integration;
 
-/// <summary>
-/// NF-05: the per-channel marketing consent of the public check-in over HTTP. The JSON names the frontend sends reach the
-/// service, the errors come back keyed by property together with the ones of the guests, and the consent is stored for the
-/// ticked channel only, not confirmed.
-/// </summary>
 public class PublicCheckInMarketingConsentIntegrationTests : IClassFixture<MarketingConsentConfiguredFactory>
 {
     private readonly MarketingConsentConfiguredFactory _factory;
@@ -25,7 +20,7 @@ public class PublicCheckInMarketingConsentIntegrationTests : IClassFixture<Marke
     [Fact]
     public async Task Submit_EmailChannelTicked_RejectsAMissingEmailThenStoresOnlyThatChannelNotConfirmed()
     {
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
         var token = await CreateSessionAsync(seed.BookingId);
         using var client = _factory.CreateClient();
 

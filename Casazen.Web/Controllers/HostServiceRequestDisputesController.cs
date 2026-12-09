@@ -1,5 +1,6 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Web.Authorization;
@@ -29,10 +30,8 @@ public abstract class HostServiceRequestDisputesControllerBase(
     IOrgContextResolver orgContextResolver,
     IHostScopeResolver hostScopeResolver) : ControllerBase
 {
-    /// <summary>The rental context whose requests this door reaches.</summary>
     protected abstract ServiceRequestRentalContext Context { get; }
 
-    /// <summary>The permission the host needs on the request's property.</summary>
     protected abstract HostOperationRequirement WriteOperation { get; }
 
     [NonAction]
@@ -46,6 +45,25 @@ public abstract class HostServiceRequestDisputesControllerBase(
         SetNoStore();
         return Ok(ServiceDisputePayerDto.From(dispute));
     }
+
+    [NonAction]
+    protected async Task<ActionResult<ServicePaymentHostDto>> ReadPaymentAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var (scope, failure) = await AuthorizeAsync(id, cancellationToken);
+        if (scope is null)
+            return failure!;
+
+        var payment = await disputes.FindPaymentForHostAsync(id, scope.OrgId, cancellationToken) ?? throw ServicePaymentNotFound();
+        SetNoStore();
+        return Ok(ServicePaymentHostDto.From(payment));
+    }
+
+    private static NotFoundException ServicePaymentNotFound() =>
+        new("The service request has no payment of the host")
+        {
+            Code = ServicePaymentErrors.NotFound,
+            MessageKey = ServicePaymentErrors.NotFoundMessageKey,
+        };
 
     [NonAction]
     protected async Task<ActionResult<ServiceDisputePayerDto>> ReportAsync(
@@ -95,11 +113,9 @@ public abstract class HostServiceRequestDisputesControllerBase(
         return await authorizationService.IsAuthorizedAsync(User, resource, WriteOperation) ? (scope, null) : (null, Forbid());
     }
 
-    /// <summary>The answers carry the words of the host: nothing is cached by the browser or a proxy.</summary>
     private void SetNoStore() => Response.Headers.CacheControl = "private, no-store";
 }
 
-/// <summary>The complaint about a job of a short-rent stay: <c>api/service-requests/{id}/…</c>.</summary>
 [ApiController]
 [Route("api/service-requests")]
 [Authorize(Policy = CasazenPolicies.ServiceRequestWrite)]
@@ -115,11 +131,19 @@ public sealed class ServiceRequestDisputesController(
 
     protected override HostOperationRequirement WriteOperation => ServiceRequestOperations.Write;
 
-    /// <summary>The complaint about the job as the host reads it. 404 <c>service_dispute_not_found</c> when there is none.</summary>
     [HttpGet("{id:guid}/problem")]
     [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public Task<ActionResult<ServiceDisputePayerDto>> Get(Guid id, CancellationToken cancellationToken) => ReadAsync(id, cancellationToken);
+
+    /// <summary>
+    /// The payment of the request as the host sees it: the amount, CasaZen's guarantee in it, when the money goes to the supplier and whether "Tutto a posto"
+    /// and "Segnala un problema" are possible now. 404 <c>service_payment_not_found</c> while the request has no payment of the host.
+    /// </summary>
+    [HttpGet("{id:guid}/payment")]
+    [ProducesResponseType(typeof(ServicePaymentHostDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public Task<ActionResult<ServicePaymentHostDto>> GetPayment(Guid id, CancellationToken cancellationToken) => ReadPaymentAsync(id, cancellationToken);
 
     /// <summary>
     /// "Segnala un problema": the host reports a problem with a completed job paid inside CasaZen and the money CasaZen holds for it stops until a person
@@ -136,7 +160,6 @@ public sealed class ServiceRequestDisputesController(
         [FromBody] ReportServiceProblemRequest request,
         CancellationToken cancellationToken) => ReportAsync(id, request, cancellationToken);
 
-    /// <summary>The host takes its complaint back: the money is no longer stopped and the supplier is paid. Asking again answers the same dispute.</summary>
     [HttpPost("{id:guid}/withdraw-problem")]
     [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -144,7 +167,6 @@ public sealed class ServiceRequestDisputesController(
     public Task<ActionResult<ServiceDisputePayerDto>> Withdraw(Guid id, CancellationToken cancellationToken) => WithdrawAsync(id, cancellationToken);
 }
 
-/// <summary>The complaint about a job of a long-rent property: <c>api/long-rent/service-requests/{id}/…</c>, the same as the short-rent door.</summary>
 [ApiController]
 [Route("api/long-rent/service-requests")]
 [Authorize(Policy = CasazenPolicies.LongRentPropertyWrite)]
@@ -160,13 +182,20 @@ public sealed class LongRentServiceRequestDisputesController(
 
     protected override HostOperationRequirement WriteOperation => LongRentPropertyOperations.Write;
 
-    /// <summary>The complaint about the job as the landlord reads it. 404 <c>service_dispute_not_found</c> when there is none.</summary>
     [HttpGet("{id:guid}/problem")]
     [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public Task<ActionResult<ServiceDisputePayerDto>> Get(Guid id, CancellationToken cancellationToken) => ReadAsync(id, cancellationToken);
 
-    /// <summary>"Segnala un problema" for a long-rent request: the same rules and errors as <c>POST api/service-requests/{id}/report-problem</c>.</summary>
+    /// <summary>
+    /// The payment of the request as the host sees it: the amount, CasaZen's guarantee in it, when the money goes to the supplier and whether "Tutto a posto"
+    /// and "Segnala un problema" are possible now. 404 <c>service_payment_not_found</c> while the request has no payment of the host.
+    /// </summary>
+    [HttpGet("{id:guid}/payment")]
+    [ProducesResponseType(typeof(ServicePaymentHostDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public Task<ActionResult<ServicePaymentHostDto>> GetPayment(Guid id, CancellationToken cancellationToken) => ReadPaymentAsync(id, cancellationToken);
+
     [HttpPost("{id:guid}/report-problem")]
     [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
@@ -177,7 +206,6 @@ public sealed class LongRentServiceRequestDisputesController(
         [FromBody] ReportServiceProblemRequest request,
         CancellationToken cancellationToken) => ReportAsync(id, request, cancellationToken);
 
-    /// <summary>The landlord takes its complaint back: the same as <c>POST api/service-requests/{id}/withdraw-problem</c>.</summary>
     [HttpPost("{id:guid}/withdraw-problem")]
     [ProducesResponseType(typeof(ServiceDisputePayerDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]

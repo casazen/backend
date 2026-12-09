@@ -19,10 +19,6 @@ namespace Casazen.Core.Services;
 /// </summary>
 public static class PaymentCashRules
 {
-    /// <summary>
-    /// A payment collected from <paramref name="firstDay"/> (included) to <paramref name="lastDay"/> (excluded), both Europe/Rome
-    /// calendar dates (midnight UTC, the date-only convention).
-    /// </summary>
     public static Expression<Func<Payment, bool>> CollectedBetween(DateTime firstDay, DateTime lastDay)
     {
         var start = RomeCalendar.StartOfDayUtc(firstDay);
@@ -30,15 +26,18 @@ public static class PaymentCashRules
         return CollectedBetweenInstants(start, end);
     }
 
-    /// <summary>The same rule over UTC instants: from <paramref name="start"/> (included) to <paramref name="end"/> (excluded).</summary>
     public static Expression<Func<Payment, bool>> CollectedBetweenInstants(DateTime start, DateTime end) =>
         p => (p.Status == PaymentStatus.Completed || p.Status == PaymentStatus.PartiallyRefunded)
              && (p.ProcessedAt ?? p.CreatedAt) >= start
              && (p.ProcessedAt ?? p.CreatedAt) < end;
 
-    /// <summary>What a collected payment brings: its amount minus what was refunded, never below zero.</summary>
     public static decimal Collected(decimal amount, decimal refundedAmount) => Math.Max(0m, amount - refundedAmount);
 
-    /// <summary>An amount in euros as whole cents (the amounts are stored with two decimals, so the conversion is exact).</summary>
+    public static Expression<Func<Payment, bool>> IsCollected() =>
+        p => p.Status == PaymentStatus.Completed || p.Status == PaymentStatus.PartiallyRefunded;
+
+    public static Expression<Func<Payment, decimal>> CollectedAmount() =>
+        p => p.Amount > p.RefundedAmount ? p.Amount - p.RefundedAmount : 0m;
+
     public static long ToCents(decimal euros) => (long)Math.Round(euros * 100m, MidpointRounding.AwayFromZero);
 }

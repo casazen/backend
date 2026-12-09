@@ -4,13 +4,15 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using AlloggiatiReceipt = Casazen.Infrastructure.Services.AlloggiatiReceipt;
 
 namespace Casazen.Infrastructure.Jobs;
 
 /// <summary>
 /// Daily job to retrieve Alloggiati Web receipts (ADR-015-R7). Calls Ricevuta(date) per credential,
-/// moves reports to <see cref="AlloggiatiWebStatus.Inviato"/> with ConfirmationNumber,
-/// and triggers document deletion when receipt is received. Alerts if receipt missing beyond next day.
+/// moves reports to <see cref="AlloggiatiWebStatus.Inviato"/> with ConfirmationNumber. Alerts if receipt missing beyond next day.
+/// It deletes no document: the documents of the guests of a stay go once an archived receipt covers the stay, in one place only,
+/// <see cref="Casazen.Core.Services.IGuestDocumentPurgeService"/> (E20/F02/US01/T02, behind <c>Features:PurgeDocumentsAfterReceipt</c>).
 /// </summary>
 public class AlloggiatiReceiptJob(
     AppDbContext db,
@@ -21,13 +23,8 @@ public class AlloggiatiReceiptJob(
     private const int ReceiptLookbackDays = 30;
     private const int ReceiptAlertThresholdDays = 1;
 
-    /// <summary>
-    /// Process receipt retrieval for all credentials with pending reports.
-    /// Called daily by Hangfire.
-    /// </summary>
     public async Task ProcessReceiptsAsync(CancellationToken ct = default)
     {
-        // Find all credentials with reports in SentReceiptPending status
         var propertyIds = await db.AlloggiatiWebReports
             .Include(r => r.Booking)
             .Where(r => r.Status == AlloggiatiWebStatus.SentReceiptPending)
@@ -51,9 +48,6 @@ public class AlloggiatiReceiptJob(
         }
     }
 
-    /// <summary>
-    /// Retrieve receipts for one credential and update matching reports.
-    /// </summary>
     private async Task ProcessCredentialReceiptsAsync(Guid credentialId, CancellationToken ct)
     {
         try
@@ -61,7 +55,6 @@ public class AlloggiatiReceiptJob(
             var toDate = timeProvider.TodayInRome();
             var fromDate = toDate.AddDays(-ReceiptLookbackDays);
 
-            // Retrieve receipts from Alloggiati Web for last 30 days
             var receipts = await client.RicevutaAsync(credentialId, fromDate, toDate, ct);
 
             if (receipts.Count == 0)
@@ -76,7 +69,6 @@ public class AlloggiatiReceiptJob(
                 receipts.Count,
                 credentialId);
 
-            // Match receipts to pending reports and update their status
             foreach (var receipt in receipts)
             {
                 await ProcessReceiptAsync(credentialId, receipt, ct);
@@ -91,15 +83,11 @@ public class AlloggiatiReceiptJob(
         }
     }
 
-    /// <summary>
-    /// Process one receipt: update reports to Inviato and trigger document deletion.
-    /// </summary>
     private async Task ProcessReceiptAsync(
         Guid credentialId,
         AlloggiatiReceipt receipt,
         CancellationToken ct)
     {
-        // Find reports with matching confirmation number and SentReceiptPending status
         var reports = await db.AlloggiatiWebReports
             .Include(r => r.Booking)
             .Where(r => r.Status == AlloggiatiWebStatus.SentReceiptPending
@@ -119,7 +107,6 @@ public class AlloggiatiReceiptJob(
             receipt.ConfirmationNumber,
             reports.Count);
 
-        // Update reports to Inviato status
         foreach (var report in reports)
         {
             report.Status = AlloggiatiWebStatus.Inviato;
@@ -128,51 +115,12 @@ public class AlloggiatiReceiptJob(
         }
 
         await db.SaveChangesAsync(ct);
-
-        // Trigger document deletion for each booking (ADR-015-R7, ADR-013 integration)
-        foreach (var report in reports)
-        {
-            await DeleteDocumentImagesAsync(report.BookingId, ct);
-        }
     }
 
-    /// <summary>
-    /// Delete document images for a booking after receipt received (ADR-013 integration).
-    /// Sets DeletedAt timestamp; images remain in storage but are marked as deleted.
-    /// </summary>
-    private async Task DeleteDocumentImagesAsync(Guid bookingId, CancellationToken ct)
-    {
-        var images = await db.DocumentImages
-            .Where(i => i.BookingId == bookingId && i.DeletedAt == null)
-            .ToListAsync(ct);
-
-        if (images.Count == 0)
-        {
-            logger.LogDebug("No document images to delete for booking {BookingId}", bookingId);
-            return;
-        }
-
-        logger.LogInformation(
-            "Deleting {ImageCount} document images for booking {BookingId} (receipt received)",
-            images.Count,
-            bookingId);
-
-        foreach (var image in images)
-        {
-            image.DeletedAt = DateTime.UtcNow;
-        }
-
-        await db.SaveChangesAsync(ct);
-    }
-
-    /// <summary>
-    /// Check for receipts missing beyond threshold and alert (ADR-015-R7).
-    /// </summary>
     private async Task CheckMissingReceiptsAsync(Guid credentialId, CancellationToken ct)
     {
         var thresholdDate = timeProvider.TodayInRome().AddDays(-ReceiptAlertThresholdDays);
 
-        // Find properties that use this credential
         var propertyIds = await db.PropertyQuesturaCredentials
             .Where(c => c.Id == credentialId)
             .Select(c => c.PropertyId)
@@ -193,7 +141,6 @@ public class AlloggiatiReceiptJob(
                 ReceiptAlertThresholdDays,
                 credentialId);
 
-            // Alert mechanism: log for now, could trigger notification/email in future
             foreach (var report in missingReports)
             {
                 logger.LogWarning(

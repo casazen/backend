@@ -14,10 +14,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.HealthChecks;
 
-/// <summary>
-/// FD-12 (A9-19): settings the API cannot run without stop the startup outside Development/Testing; the commit of
-/// the build is read from the host variables.
-/// </summary>
 public class StartupConfigurationTests
 {
     [Fact]
@@ -95,6 +91,14 @@ public class StartupConfigurationTests
     [InlineData("dev-xxxxxxxx.us.auth0.com", true)]
     [InlineData("[whsec_...]", true)]
     [InlineData("sk_live_...", true)]
+    [InlineData("https://your-api.example", true)]
+    [InlineData("https://your-frontend.vercel.app", true)]
+    [InlineData("your-tenant.auth0.com", true)]
+    [InlineData("https://your-backend-test.up.railway.app/api", true)]
+    [InlineData("news@your-stay.example", false)]
+    [InlineData("https://booking.your-house.it", false)]
+    [InlineData("re_live_xxxxxxxxxxxxxxxx", false)]
+    [InlineData("Host=db.example;Password=abc...def", false)]
     [InlineData("whsec_abc123", false)]
     [InlineData("casazen.eu.auth0.com", false)]
     public void IsMissing_EmptyOrPlaceholder_IsMissing(string? value, bool expected)

@@ -5,17 +5,14 @@ using Microsoft.Extensions.Options;
 namespace Casazen.Web.Configuration;
 
 /// <summary>
-/// Browser origins allowed to call the API, from the <c>Cors</c> section (FD-17, A3-29 / A9-28). No origin is written in
-/// code (decision D3). Runbook: <c>docs/runbooks/cors-security-headers.md</c>.
+/// Browser origins allowed to call the API, from the <c>Cors</c> section (FD-17, A3-29 / A9-28). The public site domain
+/// is never written in code (decision D3). The Vercel project that serves the web app is recognized separately
+/// (<see cref="CorsOriginAllowList"/>): its hosts are not a wildcard. Runbook: <c>docs/runbooks/cors-security-headers.md</c>.
 /// </summary>
 public sealed class CorsOriginOptions
 {
     public const string SectionName = "Cors";
 
-    /// <summary>
-    /// <c>Cors:AllowedOrigins</c>: exact origins (<c>https://host[:port]</c>), comma separated or as an array
-    /// (<c>Cors__AllowedOrigins__0</c>).
-    /// </summary>
     public List<string> AllowedOrigins { get; } = [];
 
     /// <summary>
@@ -25,7 +22,6 @@ public sealed class CorsOriginOptions
     /// </summary>
     public string? VercelPreviewPattern { get; set; }
 
-    /// <summary>Reads the section: the origin list accepts both an array and a comma-separated string.</summary>
     public static void Configure(CorsOriginOptions options, IConfiguration section)
     {
         var origins = section.GetSection(nameof(AllowedOrigins));
@@ -58,20 +54,36 @@ public sealed class CorsOriginOptions
     }
 }
 
-/// <summary>
-/// The configured origins, parsed once. <see cref="IsOriginAllowed"/> is the single decision point for the CORS policy
-/// (<see cref="Infrastructure.CasazenCorsPolicyProvider"/>).
-/// </summary>
 public sealed class CorsOriginAllowList
 {
     private const string VercelSuffix = ".vercel.app";
+
+    /// <summary>
+    /// Vercel project that deploys github.com/casazen/frontend. The public deployment hostnames are
+    /// <c>casazen.vercel.app</c>, <c>casazen-&lt;team&gt;.vercel.app</c>, <c>casazen-&lt;hash&gt;-&lt;team&gt;.vercel.app</c>
+    /// and <c>casazen-git-&lt;branch&gt;-&lt;team&gt;.vercel.app</c>. The team slug is part of those hostnames; it is not a secret.
+    /// </summary>
+    private const string FrontendProject = "casazen";
+
+    private const string FrontendTeam = "lucalamalfa91s-projects";
+
     private static readonly TimeSpan PatternTimeout = TimeSpan.FromMilliseconds(50);
+
+    private static readonly Regex FrontendDeploymentLabel = new(
+        $"^{FrontendProject}-[a-z0-9]{{9}}-{FrontendTeam}$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled,
+        PatternTimeout);
+
+    private static readonly Regex FrontendBranchLabel = new(
+        $"^{FrontendProject}-git-[a-z0-9-]+-{FrontendTeam}$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled,
+        PatternTimeout);
 
     private readonly HashSet<string> _origins;
     private readonly Regex? _vercelPreviewLabel;
 
     public CorsOriginAllowList(IOptions<CorsOriginOptions> options, IHostEnvironment environment)
-        : this(options.Value, environment.IsDevelopment())
+        : this(options.Value, environment.IsDevelopment(), !environment.IsProduction())
     {
     }
 
@@ -79,7 +91,11 @@ public sealed class CorsOriginAllowList
     /// <param name="allowLoopback">
     /// Development only: any <c>http://localhost:port</c> (or loopback IP) origin, for the Vite dev server.
     /// </param>
-    public CorsOriginAllowList(CorsOriginOptions options, bool allowLoopback)
+    /// <param name="allowFrontendPreviews">
+    /// Every environment except Production: the branch and deployment hostnames of the frontend Vercel project.
+    /// Those builds call the test API. Production keeps only the two stable project hosts.
+    /// </param>
+    public CorsOriginAllowList(CorsOriginOptions options, bool allowLoopback, bool allowFrontendPreviews = false)
     {
         var (origins, pattern, errors) = Parse(options);
         if (errors.Count > 0)
@@ -88,14 +104,16 @@ public sealed class CorsOriginAllowList
         _origins = origins;
         _vercelPreviewLabel = pattern;
         AllowsLoopback = allowLoopback;
+        AllowsFrontendPreviews = allowFrontendPreviews;
     }
 
-    /// <summary>The configured origins, normalized (<c>scheme://host[:port]</c>, lower case).</summary>
     public IReadOnlyCollection<string> Origins => _origins;
 
     public bool AllowsVercelPreviews => _vercelPreviewLabel is not null;
 
     public bool AllowsLoopback { get; }
+
+    public bool AllowsFrontendPreviews { get; }
 
     public bool IsOriginAllowed(string? origin)
     {
@@ -111,10 +129,9 @@ public sealed class CorsOriginAllowList
         if (AllowsLoopback && uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)
             return true;
 
-        return IsOwnVercelPreview(uri);
+        return IsOwnVercelPreview(uri) || IsFrontendProject(uri);
     }
 
-    /// <summary>Configuration errors (malformed origin, invalid pattern); empty when the section is valid.</summary>
     public static IReadOnlyList<string> GetErrors(CorsOriginOptions options) => Parse(options).Errors;
 
     private bool IsOwnVercelPreview(Uri uri)
@@ -141,6 +158,41 @@ public sealed class CorsOriginAllowList
         }
     }
 
+    /// <summary>
+    /// Hosts of the Vercel project that serves the web app. Not every <c>*.vercel.app</c> name: the project label and,
+    /// for a deployment, the team slug have to match. Stable hosts are allowed in every environment; branch and
+    /// deployment hosts only outside Production, because those builds call the test API.
+    /// </summary>
+    private bool IsFrontendProject(Uri uri)
+    {
+        if (uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort)
+            return false;
+
+        var host = uri.IdnHost;
+        if (!host.EndsWith(VercelSuffix, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var label = host[..^VercelSuffix.Length];
+        if (label.Length == 0 || label.Contains('.'))
+            return false;
+
+        if (label.Equals(FrontendProject, StringComparison.OrdinalIgnoreCase)
+            || label.Equals($"{FrontendProject}-{FrontendTeam}", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (!AllowsFrontendPreviews)
+            return false;
+
+        try
+        {
+            return FrontendDeploymentLabel.IsMatch(label) || FrontendBranchLabel.IsMatch(label);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
+
     private static bool IsBareOrigin(Uri uri) =>
         (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
         && uri.AbsolutePath == "/"
@@ -155,7 +207,6 @@ public sealed class CorsOriginAllowList
 
         foreach (var value in options.AllowedOrigins)
         {
-            // Placeholders of the example files (https://your-frontend.vercel.app) are not origins.
             if (RequiredConfiguration.IsMissing(value))
                 continue;
 

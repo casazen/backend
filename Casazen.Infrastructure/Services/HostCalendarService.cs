@@ -1,7 +1,7 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
-using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
@@ -11,14 +11,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace Casazen.Infrastructure.Services;
 
-/// <inheritdoc cref="IHostCalendarService"/>
-/// <remarks>
-/// Reads in a fixed number of steps whatever the number of properties: the properties of the scope, then one query each for the
-/// bookings (with their guest), the payments of those bookings (for how much of the total came in), the blocks and the
-/// interventions; the alerts read the properties, the bookings and the blocks only. Which properties are read is the scope's
-/// (<c>InScope</c>, in SQL); everything else is read by those property ids and the org, so nothing of another property or org
-/// can enter.
-/// </remarks>
 public sealed class HostCalendarService(
     AppDbContext db,
     IConfiguration? configuration = null,
@@ -31,9 +23,9 @@ public sealed class HostCalendarService(
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(query);
-        EnsureWindow(query.From, query.To);
+        HostCalendarRequestRules.EnsureWindow(query.From, query.To);
 
-        var requested = RequestedIds(query.PropertyIds);
+        var requested = HostCalendarRequestRules.RequestedIds(query.PropertyIds);
         var (properties, total) = await ReadPropertiesAsync(scope, requested, HostCalendarLimits.MaxProperties, cancellationToken);
         var (nowUtc, todayRome) = Now();
         var today = DateOnly.FromDateTime(todayRome);
@@ -64,9 +56,9 @@ public sealed class HostCalendarService(
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(query);
-        EnsureWindow(query.From, query.To);
+        HostCalendarRequestRules.EnsureWindow(query.From, query.To);
 
-        var requested = RequestedIds(query.PropertyIds);
+        var requested = HostCalendarRequestRules.RequestedIds(query.PropertyIds);
         var (properties, _) = await ReadPropertiesAsync(scope, requested, null, cancellationToken);
         var (nowUtc, todayRome) = Now();
         var today = DateOnly.FromDateTime(todayRome);
@@ -87,38 +79,6 @@ public sealed class HostCalendarService(
         return new HostCalendarAlerts(today, query.From, query.To, alerts);
     }
 
-    // --- The range and the properties -----------------------------------------------------------------------
-
-    private static void EnsureWindow(DateOnly from, DateOnly to)
-    {
-        if (to < from)
-            throw new ArgumentException("The last day of the range is before the first.", nameof(to));
-
-        if (to.DayNumber - from.DayNumber + 1 > HostCalendarLimits.MaxWindowDays)
-        {
-            throw new DomainRuleException(
-                HostCalendarErrorCodes.WindowTooLarge, HostCalendarErrorCodes.WindowTooLargeMessageKey, HostCalendarLimits.MaxWindowDays);
-        }
-    }
-
-    // The properties asked for by id, without repeats; null when none were asked for.
-    private static List<Guid>? RequestedIds(IReadOnlyCollection<Guid>? ids)
-    {
-        if (ids is null || ids.Count == 0)
-            return null;
-
-        var distinct = ids.Distinct().ToList();
-        if (distinct.Count > HostCalendarLimits.MaxProperties)
-        {
-            throw new DomainRuleException(
-                HostCalendarErrorCodes.TooManyProperties, HostCalendarErrorCodes.TooManyPropertiesMessageKey, HostCalendarLimits.MaxProperties);
-        }
-
-        return distinct;
-    }
-
-    // The short-rent properties of the scope, by name. A property that is not the caller's is not read, so asking for it by id
-    // gives nothing, the same as an id that does not exist. With a limit, one row more is read to know whether the list was cut.
     private async Task<(IReadOnlyList<CalendarProperty> Properties, int Total)> ReadPropertiesAsync(
         HostScope scope,
         List<Guid>? requested,
@@ -171,8 +131,6 @@ public sealed class HostCalendarService(
         return (properties, total);
     }
 
-    // --- Bookings ----------------------------------------------------------------------------------------------
-
     private sealed record BookingRow(
         Guid Id,
         Guid PropertyId,
@@ -180,6 +138,7 @@ public sealed class HostCalendarService(
         DateTime CheckOutDate,
         BookingStatus Status,
         BookingSource Source,
+        string? AttributionSource,
         PaymentOption PaymentOption,
         Guid? ICalFeedId,
         string? ChannelLabel,
@@ -191,8 +150,6 @@ public sealed class HostCalendarService(
         string GuestFirstName,
         string GuestLastName);
 
-    // The bookings that take their dates (CheckoutHolds.OccupiesDates: not cancelled, not an expired hold) and have a day in the
-    // range (HostCalendarRange), of the properties given.
     private async Task<List<BookingRow>> ReadBookingRowsAsync(
         HostScope scope,
         List<Guid> propertyIds,
@@ -214,6 +171,7 @@ public sealed class HostCalendarService(
                 b.CheckOutDate,
                 b.Status,
                 b.Source,
+                b.AttributionSource,
                 b.PaymentOption,
                 b.ICalFeedId,
                 b.ChannelLabel,
@@ -226,7 +184,6 @@ public sealed class HostCalendarService(
                 b.Guest.LastName))
             .ToListAsync(cancellationToken);
 
-    // What came in for each booking: one read for all of them, as the list of bookings does.
     private async Task<ILookup<Guid, BookingPaymentFact>> ReadPaymentsAsync(
         HostScope scope,
         IReadOnlyList<BookingRow> bookings,
@@ -246,7 +203,6 @@ public sealed class HostCalendarService(
 
     private static BookingCalendarItem BookingItem(BookingRow row, IReadOnlyCollection<BookingPaymentFact> payments, DateTime nowUtc)
     {
-        // The state of a "pay at the property" request is read from the booking itself (OnSiteRequests): a stand-in with only what it reads.
         var request = OnSiteRequests.StateOf(
             new Booking
             {
@@ -274,11 +230,9 @@ public sealed class HostCalendarService(
             PaymentCashRules.ToCents(row.TotalPrice),
             row.ICalFeedId,
             row.ChannelLabel,
-            // A cancelled stay has nothing left to check (CO-21).
-            row.Status == BookingStatus.Cancelled ? null : row.OtaReviewReason);
+            row.Status == BookingStatus.Cancelled ? null : row.OtaReviewReason,
+            BookingOrigins.Of(row.Source, row.AttributionSource));
     }
-
-    // --- Blocks ------------------------------------------------------------------------------------------------
 
     private sealed record BlockRow(
         Guid Id,
@@ -296,8 +250,6 @@ public sealed class HostCalendarService(
         DateTime? StayCheckIn,
         DateTime? StayCheckOut);
 
-    // The blocks (iCal imports and the host's own) with a day in the range, of the properties given, with the channel and label of
-    // their feed and where the stay made from them stands. A projection: the import URL of the feed is never read.
     private async Task<List<BlockRow>> ReadBlockRowsAsync(
         HostScope scope,
         List<Guid> propertyIds,
@@ -327,7 +279,6 @@ public sealed class HostCalendarService(
                 b.Booking != null ? (DateTime?)b.Booking.CheckOutDate : null))
             .ToListAsync(cancellationToken);
 
-    // The block as the entity the occupancy and conversion rules read: only what they read.
     private static CalendarBlock BlockOf(BlockRow row) => new()
     {
         Id = row.Id,
@@ -344,7 +295,6 @@ public sealed class HostCalendarService(
             ? new Booking { Id = id, Status = status, CheckInDate = checkIn, CheckOutDate = checkOut }
             : null;
 
-    // A block the host turned into an OTA stay that stands for it counts once, as the stay (PropertyOccupancy, CO-21).
     private static bool IsRepresentedByStay(BlockRow row) => PropertyOccupancy.IsRepresentedByStay(BlockOf(row), StayOf(row));
 
     private static CalendarItem BlockItem(BlockRow row, DateTime todayRome)
@@ -376,8 +326,6 @@ public sealed class HostCalendarService(
         _ => BookingChannel.Other,
     };
 
-    // --- Interventions -----------------------------------------------------------------------------------------
-
     private sealed record ServiceRow(
         Guid Id,
         Guid PropertyId,
@@ -391,8 +339,6 @@ public sealed class HostCalendarService(
         DateTime? ScheduledEndUtc,
         DateTime? StayCheckOut);
 
-    // The short-rent interventions of the properties given that nobody refused or cancelled and that have a day in the range: the
-    // day of their time (Europe/Rome) or, for a request with no time, the day its stay leaves (the day such a request has always had).
     private async Task<List<ServiceRow>> ReadServiceRowsAsync(
         HostScope scope,
         List<Guid> propertyIds,
@@ -428,7 +374,6 @@ public sealed class HostCalendarService(
             .ToListAsync(cancellationToken);
     }
 
-    // Null for a request that can be placed on no day (no time and no stay): it has no place on a calendar.
     private static ServiceCalendarItem? ServiceItem(ServiceRow row)
     {
         DateOnly? day = row.ScheduledStartUtc is { } start
@@ -453,30 +398,16 @@ public sealed class HostCalendarService(
             row.ScheduledEndUtc);
     }
 
-    // --- Alerts ------------------------------------------------------------------------------------------------
-
-    // What takes nights, for the alerts: the stays and the blocks (not the ones a stay stands for), as the calendar shows them.
     private static List<CalendarOccupant> OccupantsOf(IReadOnlyList<BookingRow> bookings, IReadOnlyList<BlockRow> blocks)
     {
         var occupants = new List<CalendarOccupant>(bookings.Count + blocks.Count);
-        occupants.AddRange(bookings.Select(b => new CalendarOccupant(
-            b.Id,
-            CalendarItemType.Booking,
-            b.PropertyId,
-            DateOnly.FromDateTime(b.CheckInDate),
-            DateOnly.FromDateTime(b.CheckOutDate))));
-        occupants.AddRange(blocks.Where(b => !IsRepresentedByStay(b)).Select(b => new CalendarOccupant(
-            b.Id,
-            b.Source == CalendarBlockSource.ICalImport ? CalendarItemType.Ical : CalendarItemType.Block,
-            b.PropertyId,
-            DateOnly.FromDateTime(b.StartUtc),
-            DateOnly.FromDateTime(b.EndUtc))));
+        occupants.AddRange(bookings.Select(b => CalendarAlertRules.StayOccupant(b.Id, b.PropertyId, b.CheckInDate, b.CheckOutDate)));
+        occupants.AddRange(blocks
+            .Where(b => !IsRepresentedByStay(b))
+            .Select(b => CalendarAlertRules.BlockOccupant(b.Id, b.PropertyId, b.Source, b.StartUtc, b.EndUtc)));
         return occupants;
     }
 
-    // --- Time --------------------------------------------------------------------------------------------------
-
-    // Now, and today in Europe/Rome as midnight UTC of the date (the storage convention of stay dates).
     private (DateTime NowUtc, DateTime TodayRome) Now()
     {
         var now = _clock.GetUtcNow();

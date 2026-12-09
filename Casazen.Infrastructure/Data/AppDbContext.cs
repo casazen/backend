@@ -1,12 +1,8 @@
+using Casazen.Core.GuestPortal;
 using Casazen.Infrastructure.Data.Configurations;
 using System.Reflection;
-using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
-using Casazen.Core.Entities.Enums;
 using Casazen.Core.Multitenancy;
-using Casazen.Core.Options;
-using Casazen.Core.SiteProfile;
-using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data.Encryption;
 using Casazen.Infrastructure.Search;
 using Microsoft.AspNetCore.DataProtection;
@@ -23,14 +19,8 @@ public class AppDbContext(
     ITenantContext? tenantContext = null,
     IDataProtectionProvider? dataProtectionProvider = null) : DbContext(options), IDataProtectionKeyContext
 {
-    // Resolves the caller's OrgId for the global tenant query filter (AC7). Falls back to a
-    // no-op (filter disabled) for design-time, background jobs, and unit tests.
     private readonly ITenantContext _tenant = tenantContext ?? NullTenantContext.Instance;
 
-    /// <summary>
-    /// Provider of the encrypted columns' converters; part of the model cache key
-    /// (<see cref="DataProtectionModelCacheKeyFactory"/>), so a context never encrypts with another context's provider.
-    /// </summary>
     internal IDataProtectionProvider? EncryptionProvider { get; } = dataProtectionProvider;
 
     /// <summary>
@@ -43,11 +33,22 @@ public class AppDbContext(
     public DbSet<Org> Orgs { get; set; } = null!;
     public DbSet<OrgSlugAlias> OrgSlugAliases { get; set; } = null!;
 
-    // Operator privacy notice and booking terms of the public site, versioned (BK-14, A3-21)
     public DbSet<OrgSiteDocument> OrgSiteDocuments { get; set; } = null!;
 
     /// <summary>Custom domains to remove from the Vercel project (BK-17); not tenant-owned, read by the platform job only.</summary>
     public DbSet<PendingDomainRemoval> PendingDomainRemovals { get; set; } = null!;
+
+    public DbSet<SiteConnectionCode> SiteConnectionCodes { get; set; } = null!;
+
+    public DbSet<SiteConnection> SiteConnections { get; set; } = null!;
+    public DbSet<PropertyActivationCredential> PropertyActivationCredentials => Set<PropertyActivationCredential>();
+
+    public DbSet<PropertyActivationCredentialAssignment> PropertyActivationCredentialAssignments => Set<PropertyActivationCredentialAssignment>();
+
+    public DbSet<OctoratePreparation> OctoratePreparations => Set<OctoratePreparation>();
+
+    public DbSet<PropertyImportReview> PropertyImportReviews => Set<PropertyImportReview>();
+
     public DbSet<Property> Properties { get; set; } = null!;
     public DbSet<PropertyOwner> PropertyOwners { get; set; } = null!;
     public DbSet<PropertyOwnership> PropertyOwnerships { get; set; } = null!;
@@ -58,10 +59,13 @@ public class AppDbContext(
     public DbSet<AgencyInvoice> AgencyInvoices { get; set; } = null!;
     public DbSet<WireBatch> WireBatches { get; set; } = null!;
     public DbSet<WireBatchStatement> WireBatchStatements { get; set; } = null!;
+    public DbSet<WireBatchPayout> WireBatchPayouts { get; set; } = null!;
     public DbSet<WithholdingLog> WithholdingLogs { get; set; } = null!;
     public DbSet<F24Record> F24Records { get; set; } = null!;
     public DbSet<OwnerInvitation> OwnerInvitations { get; set; } = null!;
     public DbSet<Booking> Bookings { get; set; } = null!;
+    public DbSet<GuestHostExtra> GuestHostExtras => Set<GuestHostExtra>();
+    public DbSet<GuestHostExtraOrder> GuestHostExtraOrders => Set<GuestHostExtraOrder>();
     public DbSet<Guest> Guests { get; set; } = null!;
     public DbSet<Payment> Payments { get; set; } = null!;
     public DbSet<PaymentRefund> PaymentRefunds { get; set; } = null!;
@@ -71,24 +75,36 @@ public class AppDbContext(
     public DbSet<OtaSyncLog> OtaSyncLogs { get; set; } = null!;
     public DbSet<AlloggiatiWebReport> AlloggiatiWebReports { get; set; } = null!;
 
-    // Stages of the host alerts already sent per stay (CO-10)
     public DbSet<StayAlertState> StayAlertStates { get; set; } = null!;
 
-    // Check-out of a stay: wizard progress and what the host declared (CO-17)
     public DbSet<StayCheckout> StayCheckouts { get; set; } = null!;
 
-    // Stage of the CIN alert already sent per property (CO-20)
     public DbSet<CinAlertState> CinAlertStates { get; set; } = null!;
 
-    // D.L. 145/2023 safety checklist of a short-stay property (CO-07)
     public DbSet<PropertySafetyChecklist> PropertySafetyChecklists { get; set; } = null!;
     public DbSet<PropertySafetyChecklistItem> PropertySafetyChecklistItems { get; set; } = null!;
 
-    // Guests of a stay and official Alloggiati code tables (CO-12)
     public DbSet<StayGuest> StayGuests { get; set; } = null!;
     public DbSet<AlloggiatiCodeEntry> AlloggiatiCodeEntries { get; set; } = null!;
     public DbSet<AlloggiatiCodeTableImport> AlloggiatiCodeTableImports { get; set; } = null!;
     public DbSet<PropertyQuesturaCredentials> PropertyQuesturaCredentials { get; set; } = null!;
+
+    // Who sends the police and ISTAT communications of each property, the attempts of the Alloggiati transmission and the daily receipts
+    // of a Questura account (ADR-029, ADR-015, AW-R04, AW-R05; E03/F01/US05/T01)
+    public DbSet<PropertyComplianceSender> PropertyComplianceSenders { get; set; } = null!;
+    public DbSet<AlloggiatiSendAttempt> AlloggiatiSendAttempts { get; set; } = null!;
+    public DbSet<AlloggiatiReceipt> AlloggiatiReceipts { get; set; } = null!;
+
+    public DbSet<ComplianceAlertState> ComplianceAlertStates { get; set; } = null!;
+    public DbSet<ComplianceMonthlySummaryLog> ComplianceMonthlySummaryLogs { get; set; } = null!;
+    public DbSet<ComplianceSendLogEntry> ComplianceSendLogEntries { get; set; } = null!;
+    public DbSet<ManualComplianceProof> ManualComplianceProofs { get; set; } = null!;
+
+    // The flats a receipt covers: one row for each flat of the org an Alloggiati receipt is about (E20/F02/US01/T01, decision O3)
+    public DbSet<ManualComplianceProofProperty> ManualComplianceProofProperties { get; set; } = null!;
+
+    public DbSet<SwissNotificationDeclaration> SwissNotificationDeclarations { get; set; } = null!;
+    public DbSet<SwissNotificationFileEvent> SwissNotificationFileEvents { get; set; } = null!;
 
     // Official ISTAT list of the comuni and the log of its imports (SU-04)
     public DbSet<Comune> Comuni { get; set; } = null!;
@@ -97,10 +113,9 @@ public class AppDbContext(
     public DbSet<ComuneOfficialProfile> ComuneOfficialProfiles { get; set; } = null!;
     public DbSet<ComuneOfficialProfileVersion> ComuneOfficialProfileVersions { get; set; } = null!;
 
-    // Swiss municipalities from Ufficio federale di statistica (NF-02)
     public DbSet<SwissMunicipality> SwissMunicipalities { get; set; } = null!;
+    public DbSet<SwissLocality> SwissLocalities { get; set; } = null!;
 
-    // Swiss compliance receipts (Ticino police notifications, OTR tax reports, ADR-016)
     public DbSet<SwissComplianceReceipt> SwissComplianceReceipts { get; set; } = null!;
 
     public DbSet<CancellationPolicy> CancellationPolicies { get; set; } = null!;
@@ -110,38 +125,47 @@ public class AppDbContext(
     public DbSet<PropertyDocument> PropertyDocuments { get; set; } = null!;
     public DbSet<PropertyFloorPlan> PropertyFloorPlans { get; set; } = null!;
     public DbSet<PropertyPoi> PropertyPois { get; set; } = null!;
+
+    public DbSet<ListingChannelState> ListingChannelStates { get; set; } = null!;
+    public DbSet<PhotoUploadTask> PhotoUploadTasks { get; set; } = null!;
+
+    public DbSet<PropertyRoom> PropertyRooms { get; set; } = null!;
+    public DbSet<PropertyStayDiscount> PropertyStayDiscounts { get; set; } = null!;
     public DbSet<TestDataMarker> TestDataMarkers { get; set; } = null!;
     public DbSet<DemoEnvironmentSetting> DemoEnvironmentSettings { get; set; } = null!;
     public DbSet<SeoContentPage> SeoContentPages { get; set; } = null!;
     public DbSet<SeoContentRevision> SeoContentRevisions { get; set; } = null!;
     public DbSet<SeoContentReviewEvent> SeoContentReviewEvents { get; set; } = null!;
     public DbSet<PlatformAiBudget> PlatformAiBudgets { get; set; } = null!;
+    public DbSet<PresetAgentTraining> PresetAgentTraining { get; set; } = null!;
     public DbSet<PlatformAiSettings> PlatformAiSettings { get; set; } = null!;
     public DbSet<PlatformInvoice> PlatformInvoices { get; set; } = null!;
     public DbSet<ProcessedStripeEvent> ProcessedStripeEvents { get; set; } = null!;
 
-    // Supplier console (US-022 / #292)
     public DbSet<SupplierProfile> SupplierProfiles { get; set; } = null!;
     public DbSet<SupplierAvailability> SupplierAvailability { get; set; } = null!;
 
-    /// <summary>
-    /// Price catalog of the suppliers (SP-02). Keyed by the supplier org, <b>not</b> tenant-filtered (see the TN-2
-    /// allow-list): only <c>SupplierServiceCatalogService</c> reads and writes it, always with an explicit
-    /// <c>OrgId</c> predicate.
-    /// </summary>
     public DbSet<SupplierServiceListing> SupplierServiceListings { get; set; } = null!;
 
-    /// <summary>
-    /// Trusted supplier relationships for agency tier orgs (NF-21, ADR-020): an agency's preferred suppliers
-    /// with manual payment mode, 0% commission, and statement integration.
-    /// </summary>
     public DbSet<TrustedSupplier> TrustedSuppliers { get; set; } = null!;
+    public DbSet<GuestSupplierOffer> GuestSupplierOffers => Set<GuestSupplierOffer>();
+    public DbSet<GuestSupplierOrderDocument> GuestSupplierOrderDocuments => Set<GuestSupplierOrderDocument>();
+    public DbSet<GuestSupplierOrder> GuestSupplierOrders => Set<GuestSupplierOrder>();
 
     /// <summary>
-    /// Internal activities performed by staff on properties (NF-22): cleaning, maintenance, check-in assistance.
-    /// Staff sees only activities within their perimeter (PropertyMemberAccess).
+    /// What an organization remembers of the VAT of a cleaning company («Ricorda per questa ditta», FIX/BE-CLEANING-VAT): tenant-owned, one row for each
+    /// organization and company. Only <c>CleaningVatService</c> writes it; the readers of the cleaning VAT read it with the org named.
     /// </summary>
+    public DbSet<SupplierVatDefault> SupplierVatDefaults { get; set; } = null!;
+
     public DbSet<InternalActivity> InternalActivities { get; set; } = null!;
+
+    /// <summary>
+    /// The default cleaner of a property at the check-out of its stays, with the price and the time agreed (E24/F01/US01/T01, NF-120), and the automatic cleaning
+    /// of a stay, the key of the idempotency of the automation (E24/F01/US01/T02). Both are tenant-filtered.
+    /// </summary>
+    public DbSet<PropertyCleaningSetup> PropertyCleaningSetups { get; set; } = null!;
+    public DbSet<StayCleaning> StayCleanings { get; set; } = null!;
 
     /// <summary>
     /// The supplier's agenda (SP-03): weekly working hours, time off, blocks and extra openings, and the settings row. All
@@ -168,11 +192,6 @@ public class AppDbContext(
     /// </summary>
     public DbSet<SupplierShowcaseContent> SupplierShowcaseContents { get; set; } = null!;
 
-    /// <summary>
-    /// The inventory of the images a supplier uploaded for its showcase (SP-13b). Keyed by the supplier org like the content and not tenant-filtered
-    /// for the same reason; only <c>SupplierShowcaseMediaService</c> (and the content service, which reads the keys of the supplier's own rows)
-    /// uses it, always with an explicit <c>OrgId</c> predicate, or as a system job over the rows that have to go (the cleanup).
-    /// </summary>
     public DbSet<SupplierShowcaseMedia> SupplierShowcaseMedia { get; set; } = null!;
     public DbSet<SupplierInviteRecord> SupplierInviteRecords { get; set; } = null!;
     public DbSet<SupplierAdminAuditEntry> SupplierAdminAuditEntries { get; set; } = null!;
@@ -196,13 +215,10 @@ public class AppDbContext(
     public DbSet<ShowcaseInquiry> ShowcaseInquiries { get; set; } = null!;
     public DbSet<ServiceRequestMessage> ServiceRequestMessages { get; set; } = null!;
 
-    // Payment of the service requests inside CasaZen (SP-15a): two parties, not tenant-filtered.
     public DbSet<ServiceRequestPayment> ServiceRequestPayments { get; set; } = null!;
 
-    // The refunds of a service payment (SP-15b): they belong to the payment, so they are not tenant-filtered either.
     public DbSet<ServiceRequestPaymentRefund> ServiceRequestPaymentRefunds { get; set; } = null!;
 
-    // The complaint about a job paid through CasaZen and its dispute (SP-15c-c): it belongs to the payment, so it is not tenant-filtered either.
     public DbSet<ServicePaymentDispute> ServicePaymentDisputes { get; set; } = null!;
 
     /// <summary>
@@ -212,38 +228,43 @@ public class AppDbContext(
     /// </summary>
     public DbSet<ServiceRequestGroup> ServiceRequestGroups { get; set; } = null!;
 
-    // Property iCal OTA sync (US-018 / #294)
     public DbSet<CalendarBlock> CalendarBlocks { get; set; } = null!;
     public DbSet<PropertyICalFeed> PropertyICalFeeds { get; set; } = null!;
     public DbSet<PropertyICalExport> PropertyICalExports { get; set; } = null!;
 
-    // Scheduled changes of the rental mode of a property, and their history (PM-02)
     public DbSet<PropertyModeChange> PropertyModeChanges { get; set; } = null!;
 
-    // Guest self-service check-in portal (US-020 / #296)
     public DbSet<GuestCheckInSession> GuestCheckInSessions { get; set; } = null!;
 
-    // Guest identity document images for OCR (NF-10, ADR-013-R3)
+    public DbSet<CheckInLinkDelivery> CheckInLinkDeliveries { get; set; } = null!;
+
+    public DbSet<ScheduledMessage> ScheduledMessages { get; set; } = null!;
+
     public DbSet<DocumentImage> DocumentImages { get; set; } = null!;
 
-    // Biometric verification settings and audit logs (NF-11, ADR-013)
     public DbSet<BiometricSettings> BiometricSettings { get; set; } = null!;
+
+    public DbSet<BookingFlowSettings> BookingFlowSettings { get; set; } = null!;
     public DbSet<BiometricVerificationLog> BiometricVerificationLogs { get; set; } = null!;
 
-    // Property access codes and release logs (NF-13, E06/F03/US01/T01)
+    public DbSet<IdentitySegmentSetting> IdentitySegmentSettings { get; set; } = null!;
+    public DbSet<IdentityReviewEvidence> IdentityReviewEvidences { get; set; } = null!;
+
     public DbSet<PropertyAccessCode> PropertyAccessCodes { get; set; } = null!;
     public DbSet<AccessCodeReleaseLog> AccessCodeReleaseLogs { get; set; } = null!;
 
-    // Native host app push tokens (US-025 / #299)
     public DbSet<DeviceRegistration> DeviceRegistrations { get; set; } = null!;
 
-    // Push messages per event and device, with their Expo ticket (MO-04)
     public DbSet<PushDelivery> PushDeliveries { get; set; } = null!;
 
-    // The bell of the shell: one row per user and event, written next to the push of the same event (UI-12a)
     public DbSet<InAppNotification> InAppNotifications { get; set; } = null!;
 
-    // Approval queue for items requiring human decision before taking effect (NF-06)
+    public DbSet<PopupAlert> PopupAlerts { get; set; } = null!;
+    public DbSet<UserNotificationPreferences> UserNotificationPreferences { get; set; } = null!;
+
+    public DbSet<UserNotificationChannelSetting> UserNotificationChannelSettings { get; set; } = null!;
+    public DbSet<NotificationEmailSlot> NotificationEmailSlots { get; set; } = null!;
+
     public DbSet<ApprovalQueueItem> ApprovalQueueItems { get; set; } = null!;
 
     public DbSet<TerritorialRentAgreement> TerritorialRentAgreements { get; set; } = null!;
@@ -253,23 +274,42 @@ public class AppDbContext(
     public DbSet<ComuneImuChannel> ComuneImuChannels { get; set; } = null!;
     public DbSet<RegulatoryDataAuditEntry> RegulatoryDataAuditEntries { get; set; } = null!;
 
-    // Long-term lease
     public DbSet<LeaseDocument> LeaseDocuments { get; set; } = null!;
     public DbSet<LeaseContract> LeaseContracts { get; set; } = null!;
     public DbSet<Party> Parties { get; set; } = null!;
     public DbSet<LeaseRegistration> LeaseRegistrations { get; set; } = null!;
     public DbSet<LeaseEvent> LeaseEvents { get; set; } = null!;
+    public DbSet<LeaseMaintenanceRequest> LeaseMaintenanceRequests { get; set; } = null!;
     public DbSet<LeaseRegistrationAuthorization> LeaseRegistrationAuthorizations { get; set; } = null!;
+
+    public DbSet<OpenapiLeaseRegistrationPayment> OpenapiLeaseRegistrationPayments { get; set; } = null!;
     public DbSet<LeaseSigner> LeaseSigners { get; set; } = null!;
     public DbSet<RentSchedule> RentSchedules { get; set; } = null!;
     public DbSet<RentLedgerEntry> RentLedgerEntries { get; set; } = null!;
-    public DbSet<RentBankMovement> RentBankMovements { get; set; } = null!;
+    public DbSet<RentLedgerComponent> RentLedgerComponents { get; set; } = null!;
+    public DbSet<TenantPaymentDeclaration> TenantPaymentDeclarations { get; set; } = null!;
+    public DbSet<LeaseCondominiumTerms> LeaseCondominiumTerms { get; set; } = null!;
+    public DbSet<TenantCondominiumSettlement> TenantCondominiumSettlements { get; set; } = null!;
+    public DbSet<TenantExpenseAllocation> TenantExpenseAllocations { get; set; } = null!;
 
-    // ConcordatoFacile integration (NF-02, NF-03, ADR-004)
+    public DbSet<Condominium> Condominiums { get; set; } = null!;
+    public DbSet<CondominiumUnit> CondominiumUnits { get; set; } = null!;
+    public DbSet<CondominiumPeriod> CondominiumPeriods { get; set; } = null!;
+    public DbSet<CondominiumStatement> CondominiumStatements { get; set; } = null!;
+    public DbSet<CondominiumExpenseLine> CondominiumExpenseLines { get; set; } = null!;
+    public DbSet<CondominiumInstallment> CondominiumInstallments { get; set; } = null!;
+    public DbSet<CondominiumPriorBalance> CondominiumPriorBalances { get; set; } = null!;
+    public DbSet<CondominiumPayment> CondominiumPayments { get; set; } = null!;
+    public DbSet<CondominiumImportBatch> CondominiumImportBatches { get; set; } = null!;
+    public DbSet<CondominiumImportHouse> CondominiumImportHouses { get; set; } = null!;
+    public DbSet<CondominiumImportYear> CondominiumImportYears { get; set; } = null!;
+    public DbSet<CondominiumStatementProposal> CondominiumStatementProposals { get; set; } = null!;
+    public DbSet<RentBankMovement> RentBankMovements { get; set; } = null!;
+    public DbSet<BankLinkPayment> BankLinkPayments { get; set; } = null!;
+
     public DbSet<ConcordatoFacilePurchase> ConcordatoFacilePurchases { get; set; } = null!;
     public DbSet<ConcordatoFacileGift> ConcordatoFacileGifts { get; set; } = null!;
 
-    // Practices of the simulated ConcordatoFacile module: test environments only (CF-SIM)
     public DbSet<CfSimulatedPractice> CfSimulatedPractices { get; set; } = null!;
 
     public DbSet<AppContextEntity> AppContexts { get; set; } = null!;
@@ -278,16 +318,99 @@ public class AppDbContext(
     public DbSet<MarketingConsentRecord> MarketingConsentRecords { get; set; } = null!;
     public DbSet<SuppressionListEntry> SuppressionListEntries { get; set; } = null!;
 
-    // CRM guest profiles for marketing and segmentation (NF-23, ADR-021)
     public DbSet<GuestCrmProfile> GuestCrmProfiles { get; set; } = null!;
 
-    // Marketing campaigns and segments (NF-24, ADR-014)
+    public DbSet<GuestContact> GuestContacts { get; set; } = null!;
+    public DbSet<GuestContactSource> GuestContactSources { get; set; } = null!;
+    public DbSet<GuestMergeCandidate> GuestMergeCandidates { get; set; } = null!;
+    public DbSet<PropertyWelcomeLink> PropertyWelcomeLinks { get; set; } = null!;
+
+    public DbSet<GuestStayChange> GuestStayChanges { get; set; } = null!;
+
+    public DbSet<GuestPortalLink> GuestPortalLinks { get; set; } = null!;
+
     public DbSet<GuestSegment> GuestSegments { get; set; } = null!;
+    public DbSet<MarketingStudioSettings> MarketingStudioSettings => Set<MarketingStudioSettings>();
+    public DbSet<MarketingAiUsage> MarketingAiUsage => Set<MarketingAiUsage>();
+    public DbSet<MarketingAsset> MarketingAssets => Set<MarketingAsset>();
+    public DbSet<MarketingEventSearch> MarketingEventSearches => Set<MarketingEventSearch>();
+    public DbSet<CampaignDelivery> CampaignDeliveries => Set<CampaignDelivery>();
+    public DbSet<MarketingAssetRevision> MarketingAssetRevisions => Set<MarketingAssetRevision>();
+    public DbSet<MarketingSocialConnection> MarketingSocialConnections => Set<MarketingSocialConnection>();
+    public DbSet<MarketingSocialPost> MarketingSocialPosts => Set<MarketingSocialPost>();
+    public DbSet<MarketingSocialLinkSession> MarketingSocialLinkSessions => Set<MarketingSocialLinkSession>();
+    public DbSet<MetaDataDeletionRequest> MetaDataDeletionRequests => Set<MetaDataDeletionRequest>();
+    public DbSet<MarketingTemplate> MarketingTemplates => Set<MarketingTemplate>();
+    public DbSet<MarketingMediaItem> MarketingMediaItems => Set<MarketingMediaItem>();
     public DbSet<Campaign> Campaigns { get; set; } = null!;
 
-    // Automation routines and execution log (NF-26, ADR-022)
     public DbSet<Routine> Routines { get; set; } = null!;
     public DbSet<RoutineExecution> RoutineExecutions { get; set; } = null!;
+
+    public DbSet<OutboxEvent> OutboxEvents { get; set; } = null!;
+
+    // The progress of the wizards, saved on the server so that a person resumes it on any device (ADR-024)
+    public DbSet<WizardDraft> WizardDrafts { get; set; } = null!;
+
+    // The connection of an org to its Octorate account, one per environment, with its OAuth tokens encrypted (ADR-023, E02/F01/US01/T01)
+    public DbSet<OctorateConnection> OctorateConnections { get; set; } = null!;
+
+    public DbSet<OctorateListingMapping> OctorateListingMappings { get; set; } = null!;
+    public DbSet<OctorateOAuthState> OctorateOAuthStates { get; set; } = null!;
+
+    public DbSet<OctorateInventoryIntent> OctorateInventoryIntents { get; set; } = null!;
+    public DbSet<OctorateInventoryImportBatch> OctorateInventoryImportBatches { get; set; } = null!;
+    public DbSet<OctorateInventoryImportChannel> OctorateInventoryImportChannels { get; set; } = null!;
+    public DbSet<OctorateInventoryImportItem> OctorateInventoryImportItems { get; set; } = null!;
+
+    public DbSet<OctorateBookingSync> OctorateBookingSyncs { get; set; } = null!;
+
+    // Who an invoice of a booking is made out to, one row for each booking, personal data encrypted (FIS-01, NF-81, E06/F02/US01/T01)
+    public DbSet<BookingInvoiceData> BookingInvoiceData { get; set; } = null!;
+
+    public DbSet<OrgFiscalIssuerProfile> OrgFiscalIssuerProfiles { get; set; } = null!;
+    public DbSet<BookingDocumentIssuer> BookingDocumentIssuers { get; set; } = null!;
+
+    public DbSet<FiscalDocument> FiscalDocuments { get; set; } = null!;
+    public DbSet<FiscalDocumentLine> FiscalDocumentLines { get; set; } = null!;
+    public DbSet<FiscalNumberSequence> FiscalNumberSequences { get; set; } = null!;
+    public DbSet<SdiSubmissionAttempt> SdiSubmissionAttempts { get; set; } = null!;
+
+    public DbSet<AccountantPackageSettings> AccountantPackageSettings { get; set; } = null!;
+
+    public DbSet<OwnerAccountingPolicy> OwnerAccountingPolicies { get; set; } = null!;
+    public DbSet<OwnerFiscalProfile> OwnerFiscalProfiles { get; set; } = null!;
+
+    public DbSet<OwnerLedgerEntry> OwnerLedgerEntries { get; set; } = null!;
+    public DbSet<OwnerStatementVersion> OwnerStatementVersions { get; set; } = null!;
+    public DbSet<OwnerClosePeriod> OwnerClosePeriods { get; set; } = null!;
+    public DbSet<OwnerCharge> OwnerCharges { get; set; } = null!;
+    public DbSet<OwnerFxRate> OwnerFxRates { get; set; } = null!;
+
+    public DbSet<OrgChannelCommissionRule> OrgChannelCommissionRules { get; set; } = null!;
+
+    public DbSet<PropertyChannelAccountHolder> PropertyChannelAccountHolders { get; set; } = null!;
+
+    public DbSet<OwnerExternalDocumentReference> OwnerExternalDocumentReferences { get; set; } = null!;
+
+    public DbSet<OwnerPayout> OwnerPayouts { get; set; } = null!;
+
+    public DbSet<OwnerStayRule> OwnerStayRules { get; set; } = null!;
+    public DbSet<OwnerStayRequest> OwnerStayRequests { get; set; } = null!;
+    public DbSet<OwnerDocument> OwnerDocuments { get; set; } = null!;
+    public DbSet<OwnerDocumentVersion> OwnerDocumentVersions { get; set; } = null!;
+    public DbSet<OwnerDocumentDownload> OwnerDocumentDownloads { get; set; } = null!;
+    public DbSet<OwnerPortalContact> OwnerPortalContacts { get; set; } = null!;
+    public DbSet<OwnerConversation> OwnerConversations { get; set; } = null!;
+    public DbSet<OwnerMessage> OwnerMessages { get; set; } = null!;
+
+    public DbSet<TaxObligationEvidence> TaxObligationEvidence { get; set; } = null!;
+    public DbSet<TaxReportingDataset> TaxReportingDatasets { get; set; } = null!;
+
+    public DbSet<ShortLetTaxDecision> ShortLetTaxDecisions { get; set; } = null!;
+
+    public DbSet<StayGuestOctorateLink> StayGuestOctorateLinks { get; set; } = null!;
+    public DbSet<OctorateStayStateSync> OctorateStayStateSyncs { get; set; } = null!;
 
     public DbSet<GuestPrivacyAuditEntry> GuestPrivacyAuditEntries { get; set; } = null!;
     public DbSet<SignupAttribution> SignupAttributions { get; set; } = null!;
@@ -298,27 +421,86 @@ public class AppDbContext(
     public DbSet<OrgMember> OrgMembers { get; set; } = null!;
     public DbSet<OrgInvitation> OrgInvitations { get; set; } = null!;
 
-    // The properties a «Solo alcuni» collaborator will reach once it accepts its invitation (AM-02c)
     public DbSet<OrgInvitationProperty> OrgInvitationProperties { get; set; } = null!;
     public DbSet<PropertyMemberAccess> PropertyMemberAccesses { get; set; } = null!;
 
-    // Who did what in an org, as ids and codes (AM-02b)
     public DbSet<OrgActivityEntry> OrgActivityEntries { get; set; } = null!;
 
-    // The verified reviews of the stays, the reports of the hosts about them and the mark that a guest was asked to write one (DB-12a)
     public DbSet<Review> Reviews { get; set; } = null!;
     public DbSet<ReviewReport> ReviewReports { get; set; } = null!;
     public DbSet<ReviewInvite> ReviewInvites { get; set; } = null!;
 
-    // The messages between the guest of a direct booking and the host: one thread per booking (DB-14a)
+    public DbSet<WhatsAppNumberConnection> WhatsAppNumberConnections => Set<WhatsAppNumberConnection>();
+    public DbSet<WhatsAppThreadLink> WhatsAppThreadLinks => Set<WhatsAppThreadLink>();
+    public DbSet<WhatsAppThread> WhatsAppThreads => Set<WhatsAppThread>();
+    public DbSet<WhatsAppMessage> WhatsAppMessages => Set<WhatsAppMessage>();
+    public DbSet<StorefrontChatThread> StorefrontChatThreads { get; set; } = null!;
+    public DbSet<StorefrontChatMessage> StorefrontChatMessages { get; set; } = null!;
+
     public DbSet<GuestThread> GuestThreads { get; set; } = null!;
     public DbSet<GuestMessage> GuestMessages { get; set; } = null!;
+
+    // The copy of the conversations of the guests with the channels (Airbnb, Booking.com, Vrbo, Expedia), read from the channel manager: the threads,
+    // their messages (the words encrypted), the checkpoints of the sync of each listing, and the message templates of the hosts (E05/F01/US01/T01, ADR-032)
+    public DbSet<OtaMessageThread> OtaMessageThreads { get; set; } = null!;
+    public DbSet<OtaMessage> OtaMessages { get; set; } = null!;
+    public DbSet<OtaMessageSyncState> OtaMessageSyncStates { get; set; } = null!;
+    public DbSet<MessageTemplate> MessageTemplates { get; set; } = null!;
+
+    // What the channel manager says about the reviews of a booking of a channel (Airbnb): the guest's review, the host's reply and the host's own review, with the state
+    // of each and of the read; the words are encrypted (E05/F06/US01/T01, ADR-032, NF-69). The reviews of the booking site are the Reviews above.
+    public DbSet<OtaReview> OtaReviews { get; set; } = null!;
+
+    // The assistant that answers the guests' messages (E05/F05/US01/T01, NF-66, NF-67): the knowledge base of a property and of an organization (the free text
+    // encrypted), the rules of the organization and the exceptions of a property, what it does in each situation, the lessons it proposes, the log of what it
+    // decided for each message (ids and codes only) and the changes of trust level it proposes
+    public DbSet<PropertyKnowledgeEntry> PropertyKnowledgeEntries { get; set; } = null!;
+    public DbSet<OrgAssistantRules> OrgAssistantRules { get; set; } = null!;
+    public DbSet<PropertyAssistantSettings> PropertyAssistantSettings { get; set; } = null!;
+    public DbSet<AssistantSituationSetting> AssistantSituationSettings { get; set; } = null!;
+    public DbSet<AssistantLesson> AssistantLessons { get; set; } = null!;
+    public DbSet<AssistantDecisionLog> AssistantDecisionLogs { get; set; } = null!;
+    public DbSet<AssistantTrustProposal> AssistantTrustProposals { get; set; } = null!;
+
+    public DbSet<TouristTaxRemittance> TouristTaxRemittances { get; set; } = null!;
+
+    public DbSet<TouristTaxExemptionReason> TouristTaxExemptionReasons { get; set; } = null!;
+    public DbSet<TouristTaxChannelRule> TouristTaxChannelRules { get; set; } = null!;
+    public DbSet<OrgTouristTaxRate> OrgTouristTaxRates { get; set; } = null!;
+    public DbSet<StayTouristTax> StayTouristTaxes { get; set; } = null!;
+
+    // The ISTAT region table (E21/F01/US01/T01, decision O6): for each region and autonomous province the system of its portal, the deadline, the statistical
+    // fields it requires and whether the channel manager covers it. Platform reference data, edited only by the staff, every seeded row «da verificare»
+    public DbSet<IstatRegionRule> IstatRegionRules { get; set; } = null!;
+
+    // The marketplace (E09/F01, NF-54): the portal catalog cached from Octorate, the partners the platform admin curates with their texts
+    // (platform data, no tenant), and what each org has activated (tenant-owned)
+    public DbSet<MarketplacePortal> MarketplacePortals { get; set; } = null!;
+    public DbSet<MarketplacePartner> MarketplacePartners { get; set; } = null!;
+    public DbSet<MarketplacePartnerText> MarketplacePartnerTexts { get; set; } = null!;
+    public DbSet<MarketplaceActivation> MarketplaceActivations { get; set; } = null!;
+
+    public DbSet<OnboardingPartState> OnboardingPartStates { get; set; } = null!;
+    public DbSet<PropertyFlowActivation> PropertyFlowActivations { get; set; } = null!;
+    public DbSet<OnboardingPanelStep> OnboardingPanelSteps { get; set; } = null!;
+    public DbSet<OnboardingAssistRequest> OnboardingAssistRequests { get; set; } = null!;
+    public DbSet<OnboardingPilotMember> OnboardingPilotMembers { get; set; } = null!;
+    public DbSet<PropertyOnboardingData> PropertyOnboardingData { get; set; } = null!;
+
+    // The support vault of «Do it for me» (E20/F03/US01/T01, decision O5): the credentials support keeps for a host, every opening of them, and the
+    // regional ISTAT credentials the host enters (write-only); the values are encrypted at rest (EncryptedColumns)
+    public DbSet<SupportVaultSecret> SupportVaultSecrets { get; set; } = null!;
+    public DbSet<SupportVaultAccess> SupportVaultAccesses { get; set; } = null!;
+    public DbSet<PropertyIstatCredentials> PropertyIstatCredentials { get; set; } = null!;
+
+    public DbSet<PropertyDayRule> PropertyDayRules { get; set; } = null!;
+    public DbSet<CalendarChangeProcess> CalendarChangeProcesses { get; set; } = null!;
+    public DbSet<CalendarChangeChunk> CalendarChangeChunks { get; set; } = null!;
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         base.ConfigureConventions(configurationBuilder);
 
-        // FD-06: every DateTime is UTC in and out of PostgreSQL timestamptz columns.
         configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeValueConverter>();
         configurationBuilder.Properties<DateTime?>().HaveConversion<UtcDateTimeValueConverter>();
     }
@@ -326,96 +508,69 @@ public class AppDbContext(
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.ReplaceService<IModelCacheKeyFactory, DataProtectionModelCacheKeyFactory>();
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        AppendOnlyGuard.Check(ChangeTracker);
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        AppendOnlyGuard.Check(ChangeTracker);
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.ApplyConfiguration(new GuestSupplierOfferConfiguration());
+        modelBuilder.ApplyConfiguration(new GuestSupplierOrderConfiguration());
+        modelBuilder.ApplyConfiguration(new GuestSupplierOrderDocumentConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyActivationCredentialConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyActivationCredentialAssignmentConfiguration());
+        modelBuilder.ApplyConfiguration(new OctoratePreparationConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyImportReviewConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyConfiguration());
+        modelBuilder.ApplyConfiguration(new BookingConfiguration());
+        modelBuilder.ApplyConfiguration(new GuestConfiguration());
+        modelBuilder.ApplyConfiguration(new MarketingSocialPostConfiguration());
+        modelBuilder.ApplyConfiguration(new MarketingSocialLinkSessionConfiguration());
+        modelBuilder.ApplyConfiguration(new GuestSegmentConfiguration());
+        modelBuilder.ApplyConfiguration(new AlloggiatiWebReportConfiguration());
+        modelBuilder.ApplyConfiguration(new StayAlertStateConfiguration());
 
-        modelBuilder.Entity<Property>()
-            .HasMany(p => p.Bookings)
-            .WithOne(b => b.Property)
-            .HasForeignKey(b => b.PropertyId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<Property>()
-            .HasMany(p => p.OtaIntegrations)
-            .WithOne(o => o.Property)
-            .HasForeignKey(o => o.PropertyId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<Booking>()
-            .HasMany(b => b.Payments)
-            .WithOne(p => p.Booking)
-            .HasForeignKey(p => p.BookingId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<Guest>()
-            .HasMany(g => g.Bookings)
-            .WithOne(b => b.Guest)
-            .HasForeignKey(b => b.GuestId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<AlloggiatiWebReport>()
-            .HasOne(r => r.Booking)
-            .WithMany(b => b.AlloggiatiWebReports)
-            .HasForeignKey(r => r.BookingId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<AlloggiatiWebReport>()
-            .HasOne(r => r.Guest)
-            .WithMany(g => g.AlloggiatiWebReports)
-            .HasForeignKey(r => r.GuestId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        // CO-11: "Inviato" only with a real receipt, never as a simulation.
-        modelBuilder.Entity<AlloggiatiWebReport>()
-            .ToTable(t => t.HasCheckConstraint(
-                "CK_AlloggiatiWebReports_SentRequiresReceipt",
-                $"\"Status\" <> {(int)AlloggiatiWebStatus.Inviato} OR btrim(coalesce(\"ConfirmationNumber\", '')) <> ''"));
-
-        // CO-10: the alert stages of a stay go with it.
-        modelBuilder.Entity<StayAlertState>()
-            .HasOne(s => s.Booking)
-            .WithMany()
-            .HasForeignKey(s => s.BookingId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        // CO-17: the check-out of a stay goes with it; its cleaning request survives it as a plain request.
         modelBuilder.ApplyConfiguration(new StayCheckoutConfiguration());
+        modelBuilder.ApplyConfiguration(new CinAlertStateConfiguration());
 
-        // CO-20: the CIN alert stage of a property goes with it.
-        modelBuilder.Entity<CinAlertState>()
-            .HasOne(s => s.Property)
-            .WithMany()
-            .HasForeignKey(s => s.PropertyId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        // CO-12: the guests of a stay follow their booking; the booker link survives the booker's deletion as null.
         modelBuilder.ApplyConfiguration(new StayGuestConfiguration());
 
-        // CO-15: privacy history of a guest (notice presented, marketing consent), removed with the guest record.
         modelBuilder.ApplyConfiguration(new GuestConsentRecordConfiguration());
 
-        // CO-15: audit of the operations on guest data; no foreign key to the guest, so it outlives a removed guest.
         modelBuilder.ApplyConfiguration(new GuestPrivacyAuditEntryConfiguration());
 
-        // NF-05: marketing suppression list with SHA-256 blind index for one-click unsubscribe (ADR-007-R18, R22).
         modelBuilder.ApplyConfiguration(new SuppressionListEntryConfiguration());
 
-        // CO-07: one safety checklist per property, going with it; its items go with the checklist. An evidence
-        // document deleted by the host leaves the item without proof (SET NULL), never deletes the answer.
+        modelBuilder.ApplyConfiguration(new GuestContactConfiguration());
+        modelBuilder.ApplyConfiguration(new GuestContactSourceConfiguration());
+        modelBuilder.ApplyConfiguration(new GuestMergeCandidateConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyWelcomeLinkConfiguration());
+
+        modelBuilder.ApplyConfiguration(new GuestPortalLinkConfiguration());
+        modelBuilder.ApplyConfiguration(new GuestStayChangeConfiguration());
+
         modelBuilder.ApplyConfiguration(new PropertySafetyChecklistConfiguration());
 
         modelBuilder.ApplyConfiguration(new PropertySafetyChecklistItemConfiguration());
 
-        // DB-11a: the floor plan levels and the points of interest of a property, going with it; each carries the org of its property (TN-2).
         modelBuilder.ApplyConfiguration(new PropertyFloorPlanConfiguration());
         modelBuilder.ApplyConfiguration(new PropertyPoiConfiguration());
 
-        modelBuilder.Entity<AlloggiatiCodeEntry>()
-            .HasOne(e => e.Import)
-            .WithMany()
-            .HasForeignKey(e => e.ImportId)
-            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.ApplyConfiguration(new ListingChannelStateConfiguration());
+        modelBuilder.ApplyConfiguration(new PhotoUploadTaskConfiguration());
+
+        modelBuilder.ApplyConfiguration(new PropertyRoomConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyStayDiscountConfiguration());
+        modelBuilder.ApplyConfiguration(new AlloggiatiCodeEntryConfiguration());
 
         // SU-04: official ISTAT list of the comuni. The ISTAT code is the key; the cadastral code is unique among the active
         // comuni only (a comune that changes province gets a new ISTAT code and keeps its cadastral code, so the old row,
@@ -426,119 +581,34 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new ComuneOfficialProfileConfiguration());
         modelBuilder.ApplyConfiguration(new ComuneOfficialProfileVersionConfiguration(Database.IsNpgsql()));
 
+        modelBuilder.ApplyConfiguration(new SwissLocalityConfiguration());
+
         // CO-14: one set of Alloggiati Web credentials per property, going with it; tenant row (TN-2).
         modelBuilder.ApplyConfiguration(new PropertyQuesturaCredentialsConfiguration());
 
-        // "Le mie prenotazioni" finds a booking by the org of the site and its code (BK-11).
-        modelBuilder.Entity<Booking>()
-            .HasIndex(b => new { b.OrgId, b.BookingCode })
-            .IsUnique();
+        // ADR-029, ADR-015 (E03/F01/US05/T01): the sender of each property (never two), the attempts of the Alloggiati transmission (at
+        // most one open per booking) and the daily receipts of a Questura account (one per org, account, day and mode); tenant rows (TN-2).
+        modelBuilder.ApplyConfiguration(new PropertyComplianceSenderConfiguration());
+        modelBuilder.ApplyConfiguration(new AlloggiatiSendAttemptConfiguration());
+        modelBuilder.ApplyConfiguration(new AlloggiatiReceiptConfiguration());
 
-        // GPS coordinates (PC-06, A2-33): 6 decimals are about 0.1 m, the old 2 decimals placed a house up to a kilometre
-        // away on the map. numeric(9,6) holds -999.999999..999.999999: the API accepts only -90..90 and -180..180.
-        modelBuilder.Entity<Property>()
-            .Property(p => p.Latitude)
-            .HasPrecision(9, PropertyAddress.CoordinateScale);
+        modelBuilder.ApplyConfiguration(new ComplianceAlertStateConfiguration());
+        modelBuilder.ApplyConfiguration(new ComplianceMonthlySummaryLogConfiguration());
+        modelBuilder.ApplyConfiguration(new ComplianceSendLogEntryConfiguration());
+        modelBuilder.ApplyConfiguration(new ManualComplianceProofConfiguration());
 
-        modelBuilder.Entity<Property>()
-            .Property(p => p.Longitude)
-            .HasPrecision(9, PropertyAddress.CoordinateScale);
+        modelBuilder.ApplyConfiguration(new ManualComplianceProofPropertyConfiguration());
 
-        // DB-03: the stay rules the public quote and checkout read (minimum stay, weekend surcharge). The host forms and the
-        // property service validate them; the constraints keep any other writer honest. Both columns are nullable or 0 for
-        // every row that existed before them, so the migration changes no behavior (docs/runbooks/direct-booking.md § 11).
-        modelBuilder.Entity<Property>().ToTable(t =>
-        {
-            t.HasCheckConstraint(
-                "CK_Properties_MinNights",
-                $"\"MinNights\" IS NULL OR \"MinNights\" BETWEEN {PropertyStayRules.MinMinNights} AND {PropertyStayRules.MaxMinNights}");
-            t.HasCheckConstraint(
-                "CK_Properties_WeekendSurchargePercent",
-                $"\"WeekendSurchargePercent\" BETWEEN 0 AND {(int)PropertyStayRules.MaxWeekendSurchargePercent}");
-        });
-
-        // SR-07a: the host's switch «Mostra la casa sul sito» starts true — in the migration, so every row that existed before the
-        // column keeps being on the site — and it is one more condition of PublicListing.IsPublished. The default is for the writers
-        // that do not know the column (the old release during a deploy, a raw INSERT); EF itself always writes the value of the
-        // entity: left to generate it, EF would take an explicit false for «not set» and the insert would write the default (true)
-        // in its place, putting back on the site a property its host hid.
-        // The other fields of the wizard (type, beds, area, headline, times, rules, fee) are nullable: null = never said.
-        modelBuilder.Entity<Property>()
-            .Property(p => p.PublishedOnSite)
-            .HasDefaultValue(true)
-            .ValueGeneratedNever();
-
-        // DB-11a: the site profile (floor, renovation year, energy class and index, kind of place, children, latest arrival, video and tour
-        // addresses, the JSON of the texts and of the photo alt texts). Every column is nullable: null = the host never said, which is
-        // every property that existed before them. The host API validates (SitePropertyProfileRules); the constraints keep any other
-        // writer honest. The ranges repeat the constants of SitePropertyProfileLimits.
-        modelBuilder.Entity<Property>().ToTable(t =>
-        {
-            t.HasCheckConstraint(
-                "CK_Properties_FloorLevel",
-                $"\"FloorLevel\" IS NULL OR \"FloorLevel\" BETWEEN {SitePropertyProfileLimits.MinFloorLevel} AND {SitePropertyProfileLimits.MaxFloorLevel}");
-            t.HasCheckConstraint(
-                "CK_Properties_RenovatedYear",
-                $"\"RenovatedYear\" IS NULL OR \"RenovatedYear\" >= {SitePropertyProfileLimits.MinRenovatedYear}");
-            t.HasCheckConstraint(
-                "CK_Properties_EnergyClass",
-                "\"EnergyClass\" IS NULL OR \"EnergyClass\" IN ('A4', 'A3', 'A2', 'A1', 'A', 'B', 'C', 'D', 'E', 'F', 'G')");
-            t.HasCheckConstraint(
-                "CK_Properties_EnergyIndex",
-                $"\"EnergyIndex\" IS NULL OR (\"EnergyClass\" IS NOT NULL AND \"EnergyIndex\" >= 0 AND \"EnergyIndex\" <= {SitePropertyProfileLimits.MaxEnergyIndex})");
-        });
-
-        // Indexes
-        modelBuilder.Entity<Property>().HasIndex(p => p.OwnerId);
-
-        // SU-04: the comune chosen from the official list; the region follows it.
-        modelBuilder.Entity<Property>().HasIndex(p => p.ComuneIstatCode);
-
-        // PM-01: the lists of the host areas filter the properties of an org by rental mode (GET /api/properties?mode=), and
-        // the jobs and the public site read the short-rent ones; the column is stored as an integer (append only) and the
-        // existing rows keep the default 0 = Short (migration AddPropertyRentalMode, docs/runbooks/property-rental-mode.md).
-        modelBuilder.Entity<Property>().HasIndex(p => new { p.OrgId, p.RentalMode });
-
-        // Unique address PER ORG and per unit (PC-06, A2-19). Before, the index was global: a host with two apartments in
-        // the same building could not create the second, and a host whose address was already used by ANOTHER org got a
-        // 409 that revealed a datum of that tenant. "AddressKey" is a stored generated column (shadow property): street,
-        // city, postal code and unit with case and runs of spaces ignored, so "Via Roma  1" and "via roma 1" are the same
-        // address; it is computed by the database, so every writer of the table is covered and the application never
-        // builds the key (never check-then-insert: the loser of two parallel creates gets 23505 on this index).
-        // A soft-deleted property (PC-05, IsDeleted) frees its address, so it can be re-created there. A paused one
-        // (PC-03, IsPaused) keeps it: pausing is temporary and the property stays the host's.
-        modelBuilder.Entity<Property>()
-            .Property<string>("AddressKey")
-            .HasColumnType("text")
-            .HasComputedColumnSql(
-                "lower(regexp_replace(btrim(\"Address\"), '\\s+', ' ', 'g')) || '|' || "
-                + "lower(regexp_replace(btrim(\"City\"), '\\s+', ' ', 'g')) || '|' || "
-                + "lower(btrim(\"PostalCode\")) || '|' || "
-                + "lower(regexp_replace(btrim(coalesce(\"Unit\", '')), '\\s+', ' ', 'g'))",
-                stored: true);
-
-        modelBuilder.Entity<Property>()
-            .HasIndex("OrgId", "AddressKey")
-            .IsUnique()
-            .HasDatabaseName(PropertyAddress.UniqueIndexName)
-            .HasFilter("\"IsActive\" = true AND \"IsDeleted\" = false");
-
-        modelBuilder.Entity<Property>()
-            .HasIndex(p => new { p.OrgId, p.Slug })
-            .IsUnique()
-            // A soft-deleted property (PC-05) frees its slug: SlugExistsInOrgAsync no longer sees it either.
-            .HasFilter("\"Slug\" IS NOT NULL AND \"IsDeleted\" = false")
-            .HasDatabaseName("UIX_Properties_OrgId_Slug");
-
-        modelBuilder.Entity<Booking>().HasIndex(b => b.PropertyId);
-        modelBuilder.Entity<Booking>().HasIndex(b => b.GuestId);
-        modelBuilder.Entity<Booking>().HasIndex(b => b.CheckInDate);
-        modelBuilder.Entity<Booking>().HasIndex(b => b.Status);
-        modelBuilder.Entity<Payment>().HasIndex(p => p.BookingId);
+        modelBuilder.ApplyConfiguration(new SwissNotificationDeclarationConfiguration());
+        modelBuilder.ApplyConfiguration(new SwissNotificationFileEventConfiguration());
+        modelBuilder.Entity<Booking>(BookingConfiguration.ConfigureLeMiePrenotazioni);
+        modelBuilder.Entity<Property>(PropertyConfiguration.ConfigureGPSCoordinates);
+        modelBuilder.Entity<Booking>(BookingConfiguration.ConfigurePropertyIdIndex);
+        modelBuilder.ApplyConfiguration(new PaymentConfiguration());
 
         // Refunds on Stripe (BK-02): one row per Stripe refund, one Stripe request per row (idempotency key).
         modelBuilder.ApplyConfiguration(new PaymentRefundConfiguration());
-        modelBuilder.Entity<OtaIntegration>().HasIndex(o => o.PropertyId);
+        modelBuilder.ApplyConfiguration(new OtaIntegrationConfiguration());
 
         // Every encrypted column (OTA secrets, iCal import URLs, guest identity documents, Questura credentials) is
         // declared and configured in one place, EncryptedColumns, with the Data Protection value converter
@@ -546,578 +616,113 @@ public class AppDbContext(
         if (EncryptionProvider is not null)
             EncryptedColumns.Configure(modelBuilder, EncryptionProvider);
 
-        modelBuilder.Entity<TouristTaxRate>().HasIndex(t => t.City);
-        modelBuilder.Entity<TouristTaxRate>().HasIndex(t => new { t.City, t.IsActive, t.EffectiveFrom });
-        modelBuilder.Entity<TouristTaxRate>()
-            .Property(t => t.VerificationLevel)
-            .HasConversion<string>()
-            .HasMaxLength(20);
-        modelBuilder.Entity<TouristTaxRate>().HasIndex(t => t.IstatCode);
-        modelBuilder.Entity<TouristTaxRate>()
-            .Property(t => t.CalculationMethod)
-            .HasConversion<string>()
-            .HasMaxLength(30)
-            .HasDefaultValue(TouristTaxCalculationMethod.PerPersonPerNight)
-            .HasSentinel((TouristTaxCalculationMethod)(-1));
+        modelBuilder.ApplyConfiguration(new TouristTaxRateConfiguration());
+        modelBuilder.ApplyConfiguration(new SeoContentPageConfiguration());
+        modelBuilder.ApplyConfiguration(new SeoContentRevisionConfiguration());
+        modelBuilder.Entity<SeoContentPage>(SeoContentPageConfiguration.ConfigurePublishedRevisionIdForeignKey);
+        modelBuilder.Entity<SeoContentRevision>(SeoContentRevisionConfiguration.ConfigureContentStatus);
+        modelBuilder.ApplyConfiguration(new SeoContentReviewEventConfiguration());
+        modelBuilder.Entity<Guest>(GuestConfiguration.ConfigureEmailIndex);
+        modelBuilder.ApplyConfiguration(new PricingAdapterConfigConfiguration());
+        modelBuilder.ApplyConfiguration(new PricingHistoryConfiguration());
 
-        modelBuilder.Entity<SeoContentPage>()
-            .HasIndex(p => new { p.ComuneCode, p.PageType })
-            .IsUnique();
-
-        modelBuilder.Entity<SeoContentPage>()
-            .HasIndex(p => p.LegalReviewStatus);
-
-        modelBuilder.Entity<SeoContentRevision>()
-            .HasOne(r => r.Page)
-            .WithMany(p => p.Revisions)
-            .HasForeignKey(r => r.PageId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        // SE-01: the public sees only the approved revision; deleting it makes the page non-public.
-        modelBuilder.Entity<SeoContentPage>()
-            .HasOne(p => p.PublishedRevision)
-            .WithMany()
-            .HasForeignKey(p => p.PublishedRevisionId)
-            .OnDelete(DeleteBehavior.SetNull);
-
-        modelBuilder.Entity<SeoContentRevision>()
-            .Property(r => r.ContentStatus)
-            .HasConversion<string>()
-            .HasMaxLength(40)
-            .HasDefaultValue(SeoContentStatus.Generated)
-            .HasSentinel((SeoContentStatus)(-1));
-
-        modelBuilder.Entity<SeoContentRevision>()
-            .HasIndex(r => new { r.PageId, r.GeneratedAt });
-
-        modelBuilder.Entity<SeoContentReviewEvent>()
-            .Property(e => e.Action)
-            .HasConversion<string>()
-            .HasMaxLength(20);
-
-        modelBuilder.Entity<SeoContentReviewEvent>()
-            .HasOne<SeoContentPage>()
-            .WithMany()
-            .HasForeignKey(e => e.PageId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<SeoContentReviewEvent>()
-            .HasOne<SeoContentRevision>()
-            .WithMany()
-            .HasForeignKey(e => e.RevisionId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<SeoContentReviewEvent>()
-            .HasIndex(e => new { e.PageId, e.OccurredAt });
-
-        modelBuilder.Entity<Guest>().HasIndex(g => g.Email);
-
-        // PricingAdapterConfig → Property (1-to-1)
-        modelBuilder.Entity<PricingAdapterConfig>()
-            .HasOne(c => c.Property)
-            .WithOne(p => p.PricingAdapterConfig)
-            .HasForeignKey<PricingAdapterConfig>(c => c.PropertyId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<PricingAdapterConfig>()
-            .HasIndex(c => new { c.PropertyId, c.IsEnabled });
-
-        // PricingHistory → Property
-        modelBuilder.Entity<PricingHistory>()
-            .HasOne(h => h.Property)
-            .WithMany()
-            .HasForeignKey(h => h.PropertyId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<PricingHistory>()
-            .HasIndex(h => new { h.PropertyId, h.AdaptationDate });
-
-        // PC-15: one seasonal suggestion per property and stay date, regenerated in place (upsert by date).
         modelBuilder.ApplyConfiguration(new SeasonalPriceSuggestionConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyDocumentConfiguration());
 
-        // PropertyDocument → Property
-        modelBuilder.Entity<PropertyDocument>()
-            .HasOne(d => d.Property)
-            .WithMany(p => p.PropertyDocuments)
-            .HasForeignKey(d => d.PropertyId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<PropertyDocument>()
-            .HasIndex(d => d.PropertyId)
-            .HasDatabaseName("IX_PropertyDocuments_PropertyId");
-
-        modelBuilder.Entity<PropertyDocument>()
-            .Property(d => d.DocumentType)
-            .HasConversion<string>()
-            .HasMaxLength(100);
-
-        // Demo environment: one platform row, and one marker per invented row so a reset never touches host data.
         modelBuilder.ApplyConfiguration(new DemoEnvironmentSettingConfiguration());
         modelBuilder.ApplyConfiguration(new TestDataMarkerConfiguration());
+        modelBuilder.ApplyConfiguration(new LeaseDocumentConfiguration());
+        modelBuilder.ApplyConfiguration(new LeaseContractConfiguration());
+        modelBuilder.ApplyConfiguration(new PartyConfiguration());
+        modelBuilder.ApplyConfiguration(new LeaseRegistrationConfiguration());
+        modelBuilder.ApplyConfiguration(new LeaseEventConfiguration());
+        modelBuilder.ApplyConfiguration(new LeaseSignerConfiguration());
+        modelBuilder.ApplyConfiguration(new LeaseRegistrationAuthorizationConfiguration());
+        modelBuilder.ApplyConfiguration(new OpenapiLeaseRegistrationPaymentConfiguration());
+        modelBuilder.ApplyConfiguration(new RentScheduleConfiguration());
+        modelBuilder.ApplyConfiguration(new RentLedgerEntryConfiguration());
+        modelBuilder.ApplyConfiguration(new BankLinkPaymentConfiguration());
+        modelBuilder.ApplyConfiguration(new LeaseMaintenanceRequestConfiguration());
+        modelBuilder.Entity<BankLinkPayment>(BankLinkPaymentConfiguration.ConfigureLeaseMaintenanceRequestIdForeignKey);
+        modelBuilder.Entity<RentLedgerEntry>(RentLedgerEntryConfiguration.ConfigureOrgIdIndex);
+        modelBuilder.ApplyConfiguration(new RentLedgerComponentConfiguration());
+        modelBuilder.ApplyConfiguration(new TenantPaymentDeclarationConfiguration());
+        modelBuilder.ApplyConfiguration(new LeaseCondominiumTermsConfiguration());
+        modelBuilder.ApplyConfiguration(new CondominiumConfiguration());
+        modelBuilder.ApplyConfiguration(new CondominiumUnitConfiguration());
+        modelBuilder.ApplyConfiguration(new CondominiumPeriodConfiguration());
+        modelBuilder.ApplyConfiguration(new CondominiumStatementConfiguration());
+        modelBuilder.ApplyConfiguration(new CondominiumExpenseLineConfiguration());
+        modelBuilder.ApplyConfiguration(new CondominiumInstallmentConfiguration());
+        modelBuilder.ApplyConfiguration(new CondominiumPriorBalanceConfiguration());
+        modelBuilder.ApplyConfiguration(new CondominiumPaymentConfiguration());
+        modelBuilder.ApplyConfiguration(new TenantCondominiumSettlementConfiguration());
+        modelBuilder.ApplyConfiguration(new TenantExpenseAllocationConfiguration());
+        modelBuilder.ApplyConfiguration(new CondominiumImportBatchConfiguration());
+        modelBuilder.ApplyConfiguration(new CondominiumImportHouseConfiguration());
+        modelBuilder.ApplyConfiguration(new CondominiumImportYearConfiguration());
+        modelBuilder.ApplyConfiguration(new CondominiumStatementProposalConfiguration());
+        modelBuilder.ApplyConfiguration(new RentBankMovementConfiguration());
 
-        modelBuilder.Entity<LeaseDocument>().HasOne(d => d.LeaseContract).WithMany()
-            .HasForeignKey(d => d.LeaseContractId).OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<LeaseDocument>().HasIndex(d => new { d.LeaseContractId, d.UploadedAt });
-        modelBuilder.Entity<LeaseDocument>().HasIndex(d => d.OrgId);
-
-        // LeaseContract → Property (restrict to preserve history)
-        modelBuilder.Entity<LeaseContract>()
-            .HasOne(l => l.Property)
-            .WithMany()
-            .HasForeignKey(l => l.PropertyId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<LeaseContract>()
-            .Property(l => l.MonthlyRent)
-            .HasPrecision(18, 2);
-
-        // Canone concordato characteristics and range of the lease (LT-10): same table, optional.
-        modelBuilder.Entity<LeaseContract>().OwnsOne(l => l.ConcordatoAssessment);
-        modelBuilder.Entity<LeaseContract>().Navigation(l => l.ConcordatoAssessment).IsRequired(false);
-
-        modelBuilder.Entity<LeaseContract>().HasIndex(l => l.PropertyId);
-        modelBuilder.Entity<LeaseContract>().HasIndex(l => l.Status);
-
-        // LR-14: what is asked of the leases of an org is asked of the end of the period they are in now (the lists, the deadlines, the
-        // occupancy of a property, the tacit renewal job), never of the end the contract states.
-        modelBuilder.Entity<LeaseContract>().HasIndex(l => new { l.OrgId, l.CurrentTermEndDate });
-
-        // Party → LeaseContract (cascade)
-        modelBuilder.Entity<Party>()
-            .HasOne(p => p.LeaseContract)
-            .WithMany(l => l.Parties)
-            .HasForeignKey(p => p.LeaseContractId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        // LT-14: several parties per role, in the order entered.
-        modelBuilder.Entity<Party>()
-            .HasIndex(p => new { p.LeaseContractId, p.Role, p.Position })
-            .IsUnique();
-
-        // LeaseRegistration → LeaseContract (1-to-1, cascade)
-        modelBuilder.Entity<LeaseRegistration>()
-            .HasOne(r => r.LeaseContract)
-            .WithOne(l => l.Registration)
-            .HasForeignKey<LeaseRegistration>(r => r.LeaseContractId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<LeaseRegistration>()
-            .HasIndex(r => r.LeaseContractId)
-            .IsUnique();
-
-        // LT-01 (A7-01): "Registered" only with the official receipt stored, never as a simulation.
-        modelBuilder.Entity<LeaseRegistration>()
-            .ToTable(t => t.HasCheckConstraint(
-                "CK_LeaseRegistrations_RegisteredRequiresReceipt",
-                $"\"Status\" <> {(int)RegistrationStatus.Registered} OR btrim(coalesce(\"ReceiptStoragePath\", '')) <> ''"));
-
-        // LeaseEvent → LeaseContract (cascade)
-        modelBuilder.Entity<LeaseEvent>()
-            .HasOne(e => e.LeaseContract)
-            .WithMany(l => l.Events)
-            .HasForeignKey(e => e.LeaseContractId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<LeaseEvent>()
-            .HasIndex(e => new { e.LeaseContractId, e.OccurredAt });
-
-        // LeaseSigner (LT-02, A7-16): one row per party and lease, removed with the lease or the party.
-        modelBuilder.Entity<LeaseSigner>()
-            .HasOne(s => s.LeaseContract)
-            .WithMany(l => l.Signers)
-            .HasForeignKey(s => s.LeaseContractId)
-            .OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<LeaseSigner>()
-            .HasOne(s => s.Party)
-            .WithMany()
-            .HasForeignKey(s => s.PartyId)
-            .OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<LeaseSigner>()
-            .HasOne(s => s.Org)
-            .WithMany()
-            .HasForeignKey(s => s.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<LeaseSigner>()
-            .HasIndex(s => new { s.LeaseContractId, s.PartyId })
-            .IsUnique();
-
-        modelBuilder.Entity<LeaseRegistrationAuthorization>()
-            .HasOne(a => a.LeaseContract)
-            .WithMany()
-            .HasForeignKey(a => a.LeaseContractId)
-            .OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<LeaseRegistrationAuthorization>()
-            .HasOne(a => a.Org)
-            .WithMany()
-            .HasForeignKey(a => a.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<LeaseRegistrationAuthorization>()
-            .HasIndex(a => a.LeaseContractId);
-        modelBuilder.Entity<LeaseRegistrationAuthorization>().HasIndex(a => a.OrgId);
-
-        modelBuilder.Entity<RentSchedule>()
-            .HasOne(s => s.LeaseContract)
-            .WithOne(l => l.RentSchedule)
-            .HasForeignKey<RentSchedule>(s => s.LeaseContractId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<RentSchedule>()
-            .HasOne(s => s.Org)
-            .WithMany()
-            .HasForeignKey(s => s.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<RentSchedule>()
-            .HasIndex(s => s.LeaseContractId)
-            .IsUnique();
-
-        modelBuilder.Entity<RentSchedule>()
-            .Property(s => s.Amount)
-            .HasPrecision(18, 2);
-
-        modelBuilder.Entity<RentSchedule>()
-            .HasIndex(s => s.OrgId);
-
-        modelBuilder.Entity<RentLedgerEntry>()
-            .HasOne(e => e.LeaseContract)
-            .WithMany()
-            .HasForeignKey(e => e.LeaseContractId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<RentLedgerEntry>()
-            .HasOne(e => e.RentSchedule)
-            .WithMany(s => s.LedgerEntries)
-            .HasForeignKey(e => e.RentScheduleId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<RentLedgerEntry>()
-            .HasOne(e => e.Org)
-            .WithMany()
-            .HasForeignKey(e => e.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<RentLedgerEntry>()
-            .HasIndex(e => new { e.LeaseContractId, e.PeriodStart })
-            .IsUnique();
-
-        modelBuilder.Entity<RentLedgerEntry>()
-            .Property(e => e.AmountDue)
-            .HasPrecision(18, 2);
-
-        modelBuilder.Entity<RentLedgerEntry>()
-            .Property(e => e.StampDutyAmount)
-            .HasPrecision(18, 2);
-
-        modelBuilder.Entity<RentLedgerEntry>()
-            .HasIndex(e => e.OrgId);
-
-        // The rent register of the long-term area (LR-01): the installments of an org by month of due date, in due date order.
-        modelBuilder.Entity<RentLedgerEntry>()
-            .HasIndex(e => new { e.OrgId, e.DueDate });
-
-        // The credits of a bank statement confirmed as rent payments (import of the statement of the Canoni page): the fingerprint is
-        // unique per org, so the same movement is imported once; the payer hashes are looked up per org to recognize who paid before.
-        modelBuilder.Entity<RentBankMovement>()
-            .HasOne(m => m.LeaseContract)
-            .WithMany()
-            .HasForeignKey(m => m.LeaseContractId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<RentBankMovement>()
-            .HasOne(m => m.RentLedgerEntry)
-            .WithMany()
-            .HasForeignKey(m => m.RentLedgerEntryId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<RentBankMovement>()
-            .HasOne(m => m.Org)
-            .WithMany()
-            .HasForeignKey(m => m.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<RentBankMovement>()
-            .Property(m => m.Amount)
-            .HasPrecision(18, 2);
-
-        modelBuilder.Entity<RentBankMovement>()
-            .HasIndex(m => new { m.OrgId, m.Fingerprint })
-            .IsUnique();
-
-        modelBuilder.Entity<RentBankMovement>().HasIndex(m => new { m.OrgId, m.PayerIbanHash });
-        modelBuilder.Entity<RentBankMovement>().HasIndex(m => new { m.OrgId, m.PayerNameHash });
-        modelBuilder.Entity<RentBankMovement>().HasIndex(m => m.LeaseContractId);
-        modelBuilder.Entity<RentBankMovement>().HasIndex(m => m.RentLedgerEntryId);
-
-        // ConcordatoFacile integration (NF-02, NF-03, ADR-004)
         modelBuilder.ApplyConfiguration(new ConcordatoFacilePurchaseConfiguration());
         modelBuilder.ApplyConfiguration(new ConcordatoFacileGiftConfiguration());
         modelBuilder.ApplyConfiguration(new CfSimulatedPracticeConfiguration());
-
-        // ─── Multi-tenant Org boundary (US-004) ──────────────────────────────────
-        // Org tenant key with a unique Slug (AC1).
-        modelBuilder.Entity<Org>()
-            .HasIndex(o => o.Slug)
-            .IsUnique();
-
-        modelBuilder.Entity<Org>()
-            .HasIndex(o => o.StripeCustomerId);
-
-        // The language of the account (AM-08b-b): the orgs that exist when the column is added get Italian, the language they have always had.
-        modelBuilder.Entity<Org>()
-            .Property(o => o.DefaultLanguage)
-            .HasDefaultValue(Casazen.Core.OrgTeam.OrgInvitationRules.DefaultLanguage);
-
-        // Previous public slugs of an org (PL-04, A1-23): shared links keep resolving and the value stays reserved.
-        modelBuilder.Entity<OrgSlugAlias>()
-            .HasOne(a => a.Org)
-            .WithMany()
-            .HasForeignKey(a => a.OrgId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<OrgSlugAlias>()
-            .HasIndex(a => a.OrgId);
+        modelBuilder.ApplyConfiguration(new OrgConfiguration());
+        modelBuilder.ApplyConfiguration(new OrgSlugAliasConfiguration());
 
         // Operator documents of the public site (BK-14, A3-21): immutable versions numbered per org and kind. The unique
         // index is the guarantee of the numbering under concurrent publishes (23505, the loser takes the next number).
         modelBuilder.ApplyConfiguration(new OrgSiteDocumentConfiguration());
+        modelBuilder.Entity<Org>(OrgConfiguration.ConfigureCustomDomainIndex);
+        modelBuilder.ApplyConfiguration(new PlatformInvoiceConfiguration());
+        modelBuilder.Entity<Property>(PropertyConfiguration.ConfigureOrgIdIndex);
+        modelBuilder.Entity<Booking>(BookingConfiguration.ConfigureOrgIdIndex);
+        modelBuilder.Entity<LeaseContract>(LeaseContractConfiguration.ConfigureOrgIdIndex);
+        modelBuilder.Entity<Payment>(PaymentConfiguration.ConfigureOrgIdIndex);
+        modelBuilder.ApplyConfiguration(new UserConfiguration());
+        modelBuilder.Entity<Guest>(GuestConfiguration.ConfigureOrgIdIndex);
+        modelBuilder.Entity<PropertyDocument>(PropertyDocumentConfiguration.ConfigureOrgIdIndex);
+        modelBuilder.Entity<OtaIntegration>(OtaIntegrationConfiguration.ConfigureOrgIdIndex);
+        modelBuilder.Entity<PricingAdapterConfig>(PricingAdapterConfigConfiguration.ConfigureOrgIdIndex);
+        modelBuilder.Entity<PricingHistory>(PricingHistoryConfiguration.ConfigureOrgIdIndex);
+        modelBuilder.Entity<AlloggiatiWebReport>(AlloggiatiWebReportConfiguration.ConfigureOrgIdIndex);
+        modelBuilder.Entity<Property>(PropertyConfiguration.ConfigureOrgIdForeignKey);
+        modelBuilder.Entity<Booking>(BookingConfiguration.ConfigureOrgIdForeignKey);
+        modelBuilder.Entity<LeaseContract>(LeaseContractConfiguration.ConfigureOrgIdForeignKey);
+        modelBuilder.Entity<Payment>(PaymentConfiguration.ConfigureOrgIdForeignKey);
+        modelBuilder.ApplyConfiguration(new PropertyFiscalYearConfiguration());
+        modelBuilder.Entity<Payment>(PaymentConfiguration.ConfigureOtaWithholdingTax);
+        modelBuilder.Entity<User>(UserConfiguration.ConfigureOrgIdForeignKey);
+        modelBuilder.Entity<Guest>(GuestConfiguration.ConfigureOrgIdForeignKey);
+        modelBuilder.Entity<PropertyDocument>(PropertyDocumentConfiguration.ConfigureOrgIdForeignKey);
+        modelBuilder.Entity<OtaIntegration>(OtaIntegrationConfiguration.ConfigureOrgIdForeignKey);
+        modelBuilder.Entity<PricingAdapterConfig>(PricingAdapterConfigConfiguration.ConfigureOrgIdForeignKey);
+        modelBuilder.Entity<PricingHistory>(PricingHistoryConfiguration.ConfigureOrgIdForeignKey);
+        modelBuilder.Entity<AlloggiatiWebReport>(AlloggiatiWebReportConfiguration.ConfigureOrgIdForeignKey);
+        modelBuilder.ApplyConfiguration(new GuestCheckInSessionOrgConfiguration());
+        modelBuilder.ApplyConfiguration(new AppContextEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new RoleConfiguration());
+        modelBuilder.ApplyConfiguration(new RolePermissionConfiguration());
+        modelBuilder.ApplyConfiguration(new UserContextMembershipConfiguration());
 
-        modelBuilder.Entity<Org>()
-            .HasIndex(o => o.CustomDomain)
-            .IsUnique()
-            .HasFilter("\"CustomDomain\" IS NOT NULL AND \"DomainVerificationStatus\" = 1");
-
-        modelBuilder.Entity<Org>()
-            .HasIndex(o => o.Subdomain)
-            .IsUnique()
-            .HasFilter("\"Subdomain\" IS NOT NULL");
-
-        modelBuilder.Entity<PlatformInvoice>()
-            .HasOne(i => i.Org)
-            .WithMany()
-            .HasForeignKey(i => i.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<PlatformInvoice>()
-            .HasIndex(i => i.StripeInvoiceId)
-            .IsUnique();
-
-        modelBuilder.Entity<PlatformInvoice>()
-            .HasIndex(i => i.OrgId);
-
-        modelBuilder.Entity<PlatformInvoice>()
-            .HasIndex(i => i.SdiStatus);
-
-        modelBuilder.Entity<PlatformInvoice>()
-            .Property(i => i.AmountExVat)
-            .HasPrecision(18, 2);
-
-        modelBuilder.Entity<PlatformInvoice>()
-            .Property(i => i.VatAmount)
-            .HasPrecision(18, 2);
-
-        modelBuilder.Entity<PlatformInvoice>()
-            .Property(i => i.TotalAmount)
-            .HasPrecision(18, 2);
-
-        // OrgId indexes on the tenant-scoped tables + Users (AC2/AC9).
-        modelBuilder.Entity<Property>().HasIndex(p => p.OrgId);
-        modelBuilder.Entity<Booking>().HasIndex(b => b.OrgId);
-        modelBuilder.Entity<LeaseContract>().HasIndex(l => l.OrgId);
-        modelBuilder.Entity<Payment>().HasIndex(p => p.OrgId);
-        modelBuilder.Entity<User>().HasIndex(u => u.OrgId);
-        modelBuilder.Entity<Guest>().HasIndex(g => g.OrgId);
-        // TN-2: child rows that controllers expose carry their parent's OrgId.
-        modelBuilder.Entity<PropertyDocument>().HasIndex(d => d.OrgId);
-        modelBuilder.Entity<OtaIntegration>().HasIndex(o => o.OrgId);
-        modelBuilder.Entity<PricingAdapterConfig>().HasIndex(c => c.OrgId);
-        modelBuilder.Entity<PricingHistory>().HasIndex(h => h.OrgId);
-        modelBuilder.Entity<AlloggiatiWebReport>().HasIndex(r => r.OrgId);
-
-        // OrgId FK constraints (AC2). Restrict: an Org can never be deleted while it still owns
-        // tenant rows. The four tenant tables are required (Guid); User.OrgId is nullable (AC9).
-        modelBuilder.Entity<Property>()
-            .HasOne(p => p.Org).WithMany().HasForeignKey(p => p.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<Booking>()
-            .HasOne(b => b.Org).WithMany().HasForeignKey(b => b.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<LeaseContract>()
-            .HasOne(l => l.Org).WithMany().HasForeignKey(l => l.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<Payment>()
-            .HasOne(p => p.Org).WithMany().HasForeignKey(p => p.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<PropertyFiscalYear>()
-            .HasOne(y => y.Org).WithMany().HasForeignKey(y => y.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<PropertyFiscalYear>()
-            .HasOne(y => y.Property).WithMany().HasForeignKey(y => y.PropertyId)
-            .OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<PropertyFiscalYear>()
-            .HasIndex(y => new { y.PropertyId, y.TaxYear })
-            .IsUnique();
-        // No unique "one primary per org and year" index any more: the 21% unit is one per taxpayer (CO-18), and one org
-        // can manage several taxpayers. FiscalService checks it under the OrgFiscalRegime advisory lock.
-        modelBuilder.Entity<PropertyFiscalYear>()
-            .HasIndex(y => new { y.OrgId, y.TaxYear });
-        modelBuilder.Entity<PropertyFiscalYear>().HasIndex(y => y.OrgId);
-        modelBuilder.Entity<Payment>()
-            .Property(p => p.OtaWithholdingTax)
-            .HasPrecision(18, 2);
-        modelBuilder.Entity<Payment>()
-            .Property(p => p.NetAmountAfterWithholding)
-            .HasPrecision(18, 2);
-        modelBuilder.Entity<User>()
-            .HasOne(u => u.Org).WithMany().HasForeignKey(u => u.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        // TN-1: a guest belongs to exactly one org. No unique (OrgId, lower(Email)) index: host and
-        // direct bookings store one guest snapshot per booking (#431), so one org legitimately holds
-        // several rows with the same e-mail.
-        modelBuilder.Entity<Guest>()
-            .HasOne(g => g.Org).WithMany().HasForeignKey(g => g.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        // TN-2: child rows copy the OrgId of their parent (property or booking) when they are created.
-        // Restrict like every other OrgId FK; no navigation, the org is never loaded through a child.
-        modelBuilder.Entity<PropertyDocument>()
-            .HasOne<Org>().WithMany().HasForeignKey(d => d.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<OtaIntegration>()
-            .HasOne<Org>().WithMany().HasForeignKey(o => o.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<PricingAdapterConfig>()
-            .HasOne<Org>().WithMany().HasForeignKey(c => c.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<PricingHistory>()
-            .HasOne<Org>().WithMany().HasForeignKey(h => h.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<AlloggiatiWebReport>()
-            .HasOne<Org>().WithMany().HasForeignKey(r => r.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<GuestCheckInSession>()
-            .HasOne<Org>().WithMany().HasForeignKey(s => s.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<GuestCheckInSession>().HasIndex(s => s.OrgId);
-
-        modelBuilder.Entity<AppContextEntity>()
-            .HasKey(c => c.Key);
-
-        modelBuilder.Entity<Role>()
-            .HasIndex(r => new { r.ContextKey, r.RoleKey })
-            .IsUnique();
-
-        modelBuilder.Entity<Role>()
-            .HasOne(r => r.Context)
-            .WithMany(c => c.Roles)
-            .HasForeignKey(r => r.ContextKey)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<RolePermission>()
-            .HasKey(rp => new { rp.RoleId, rp.PermissionKey });
-
-        modelBuilder.Entity<RolePermission>()
-            .HasOne(rp => rp.Role)
-            .WithMany(r => r.Permissions)
-            .HasForeignKey(rp => rp.RoleId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<UserContextMembership>()
-            .HasIndex(m => new { m.UserId, m.ContextKey })
-            .IsUnique();
-
-        modelBuilder.Entity<UserContextMembership>()
-            .HasOne(m => m.User)
-            .WithMany(u => u.ContextMemberships)
-            .HasForeignKey(m => m.UserId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<UserContextMembership>()
-            .HasOne(m => m.Context)
-            .WithMany(c => c.Memberships)
-            .HasForeignKey(m => m.ContextKey)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<UserContextMembership>()
-            .HasOne(m => m.Role)
-            .WithMany(r => r.Memberships)
-            .HasForeignKey(m => m.RoleId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        // ─── Org membership (AM-01) ─────────────────────────────────────────────
         modelBuilder.ApplyConfiguration(new OrgMemberConfiguration());
 
-        // ─── Org invitations (AM-02) ────────────────────────────────────────────
         modelBuilder.ApplyConfiguration(new OrgInvitationConfiguration());
 
-        // ─── The properties an invitation carries (AM-02c) ──────────────────────
         modelBuilder.ApplyConfiguration(new OrgInvitationPropertyConfiguration());
 
-        // ─── Property scope of the org members (AM-03) ──────────────────────────
         modelBuilder.ApplyConfiguration(new PropertyMemberAccessConfiguration());
 
-        // ─── Activity log of the org (AM-02b) ───────────────────────────────────────────────────────────────
         modelBuilder.ApplyConfiguration(new OrgActivityEntryConfiguration());
+        modelBuilder.Entity<Property>(PropertyConfiguration.ConfigureMemberChargeProperty);
+        modelBuilder.ApplyConfiguration(new ConsentRecordConfiguration());
 
-        // The member in charge of a property (AM-03): notified together with the org's administrators. The account can go;
-        // the property keeps its history and is simply left without a named person.
-        modelBuilder.Entity<Property>()
-            .HasOne<User>()
-            .WithMany()
-            .HasForeignKey(p => p.ResponsibleUserId)
-            .OnDelete(DeleteBehavior.SetNull);
-        modelBuilder.Entity<Property>()
-            .HasIndex(p => p.ResponsibleUserId)
-            .HasDatabaseName("IX_Properties_ResponsibleUserId");
-
-        modelBuilder.Entity<ConsentRecord>()
-            .HasIndex(c => new { c.UserId, c.OrgId, c.Type });
-
-        // ─── Signup attribution (SE-03 / A8-03) ─────────────────────────────────
         modelBuilder.ApplyConfiguration(new SignupAttributionConfiguration());
 
-        // SEO funnel events (SE-04): platform data without an org or a person; the report groups by comune over a window,
-        // the nightly retention deletes by date.
         modelBuilder.ApplyConfiguration(new SeoEventConfiguration());
+        modelBuilder.ApplyConfiguration(new SupplierProfileConfiguration());
 
-        // ─── Supplier console (US-022 / #292) ────────────────────────────────────
-        modelBuilder.Entity<SupplierProfile>()
-            .HasOne(sp => sp.Org)
-            .WithOne()
-            .HasForeignKey<SupplierProfile>(sp => sp.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<SupplierProfile>()
-            .HasIndex(sp => sp.Status);
-
-        // SU-04: comuni chosen from the official list. A column added to a table with rows: the profiles that exist start
-        // with none (nothing is inferred from the free-text ComuniJson).
-        modelBuilder.Entity<SupplierProfile>()
-            .Property(sp => sp.ComuneIstatCodesJson)
-            .HasDefaultValueSql("'[]'::jsonb");
-
-        modelBuilder.Entity<SupplierProfile>()
-            .HasIndex(sp => sp.ClaimTokenHash)
-            .IsUnique()
-            .HasDatabaseName("UIX_SupplierProfiles_ClaimTokenHash");
-
-        // SU-13: the slug of the public showcase is unique (profiles without one are not constrained).
-        modelBuilder.Entity<SupplierProfile>()
-            .HasIndex(sp => sp.ShowcaseSlug)
-            .IsUnique()
-            .HasFilter("\"ShowcaseSlug\" IS NOT NULL")
-            .HasDatabaseName("UIX_SupplierProfiles_ShowcaseSlug");
-
-        // One profile per email (SU-14): the unique index on lower(btrim("Email")) is an expression index that EF cannot
-        // model; it is created by the migration SupplierProfileEmailUnique (see SupplierProfileEmailIndex).
-
-        modelBuilder.Entity<SupplierAvailability>()
-            .HasOne(sa => sa.SupplierProfile)
-            .WithMany()
-            .HasForeignKey(sa => sa.OrgId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<SupplierAvailability>()
-            .HasIndex(sa => new { sa.OrgId, sa.Date })
-            .IsUnique();
+        modelBuilder.ApplyConfiguration(new SupplierAvailabilityConfiguration());
 
         // SP-02: the supplier's service catalog. Children of the supplier profile (cascade, like the availability days: the
         // repair moves them to the keeper before it deletes a duplicate profile). The slug is unique among the services
@@ -1125,9 +730,6 @@ public class AppDbContext(
         // SupplierServiceListingRules (looser where the rule is a product bound, e.g. the shortest duration).
         modelBuilder.ApplyConfiguration(new SupplierServiceListingConfiguration());
 
-        // SP-03: the supplier's agenda. Children of the supplier profile in cascade, like the availability days and the
-        // catalog: the repair moves them to the keeper before it deletes a duplicate profile. The checks mirror
-        // SupplierAgendaRules / SupplierAgendaLimits (the rules refuse first; the database is the last guard).
         modelBuilder.ApplyConfiguration(new SupplierWorkingHoursConfiguration());
 
         modelBuilder.ApplyConfiguration(new SupplierTimeOffConfiguration());
@@ -1138,108 +740,22 @@ public class AppDbContext(
 
         modelBuilder.ApplyConfiguration(new SupplierSettingsConfiguration());
 
-        // SP-REL: the events of the reliability of a supplier, a child of its profile like the agenda.
         modelBuilder.ApplyConfiguration(new SupplierReliabilityEventConfiguration());
 
         // SP-13a: the content of the supplier's showcase (draft, published, previous). A child of the supplier profile in cascade, like
         // the settings; xmin is the concurrency token.
         modelBuilder.ApplyConfiguration(new SupplierShowcaseContentConfiguration());
         modelBuilder.ApplyConfiguration(new SupplierShowcaseMediaConfiguration());
+        modelBuilder.ApplyConfiguration(new SupplierInviteRecordConfiguration());
+        modelBuilder.ApplyConfiguration(new SupplierAdminAuditEntryConfiguration());
 
-        modelBuilder.Entity<SupplierInviteRecord>()
-            .HasIndex(i => i.Email);
-
-        modelBuilder.Entity<SupplierInviteRecord>()
-            .HasIndex(i => new { i.Email, i.IsUsed });
-
-        modelBuilder.Entity<SupplierInviteRecord>()
-            .HasIndex(i => i.TokenHash)
-            .IsUnique()
-            .HasDatabaseName("UIX_SupplierInviteRecords_TokenHash");
-
-        // Audit trail of the admin actions on suppliers and invites (SU-12): read per supplier, newest first. No foreign
-        // key: the trail outlives a supplier org deleted by the fix-orphaned repair.
-        modelBuilder.Entity<SupplierAdminAuditEntry>()
-            .HasIndex(e => new { e.SupplierOrgId, e.OccurredAt });
-
-        // ─── Host invites (invitation of new independent hosts) ──────────────────
         modelBuilder.ApplyConfiguration(new HostInviteRecordConfiguration());
 
-        // Audit trail and source of the daily quota: read by host org and time window. No foreign key: it outlives a purged invite.
         modelBuilder.ApplyConfiguration(new HostInviteAuditEntryConfiguration());
+        modelBuilder.ApplyConfiguration(new ServiceRequestConfiguration());
 
-        // ─── Micro-marketplace v0 (US-021 / #293) ────────────────────────────────
-        modelBuilder.Entity<ServiceRequest>()
-            .HasOne(sr => sr.Org)
-            .WithMany()
-            .HasForeignKey(sr => sr.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<ServiceRequest>()
-            .HasOne(sr => sr.Property)
-            .WithMany()
-            .HasForeignKey(sr => sr.PropertyId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<ServiceRequest>()
-            .HasOne(sr => sr.SupplierOrg)
-            .WithMany()
-            .HasForeignKey(sr => sr.SupplierOrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<ServiceRequest>()
-            .HasOne(sr => sr.Booking)
-            .WithMany()
-            .HasForeignKey(sr => sr.BookingId)
-            .OnDelete(DeleteBehavior.SetNull);
-
-        modelBuilder.Entity<ServiceRequest>()
-            .HasIndex(sr => new { sr.OrgId, sr.Status });
-
-        modelBuilder.Entity<ServiceRequest>()
-            .HasIndex(sr => new { sr.SupplierOrgId, sr.Status });
-
-        // A4-19 (SU-10): Npgsql maps a uint row version to the xmin system column, so every state transition is saved
-        // only if the row was not changed since it was read.
-        modelBuilder.Entity<ServiceRequest>()
-            .Property(sr => sr.Version)
-            .IsRowVersion();
-
-        // SP-04: a request has an optional catalog service (set to null if the service is ever removed for good; the catalog
-        // deletes softly and the request keeps its own copy of the name), and the planner and the console read a supplier's
-        // requests by the time of the work.
-        modelBuilder.Entity<ServiceRequest>()
-            .HasOne<SupplierServiceListing>()
-            .WithMany()
-            .HasForeignKey(sr => sr.ServiceListingId)
-            .OnDelete(DeleteBehavior.SetNull);
-
-        modelBuilder.Entity<ServiceRequest>()
-            .HasIndex(sr => new { sr.SupplierOrgId, sr.ScheduledStartUtc });
-
-        // The JSON columns are added to a table that already has rows: the database gives those the empty list (an empty string
-        // is not valid jsonb), the entity gives it to the new ones.
         modelBuilder.ApplyConfiguration(new ServiceRequestPricingConfiguration());
-
-        // The checks mirror ServiceRequestLimits and the rules of the service: a bad row is refused by the database too. A
-        // time has both ends or none, a proposal has its start, end and instant or none, an amount is from 1 cent to the bound.
-        modelBuilder.Entity<ServiceRequest>().ToTable(t =>
-        {
-            t.HasCheckConstraint(
-                "CK_ServiceRequests_ScheduledInterval",
-                "(\"ScheduledStartUtc\" IS NULL AND \"ScheduledEndUtc\" IS NULL) OR "
-                + "(\"ScheduledStartUtc\" IS NOT NULL AND \"ScheduledEndUtc\" IS NOT NULL AND \"ScheduledEndUtc\" > \"ScheduledStartUtc\")");
-            t.HasCheckConstraint(
-                "CK_ServiceRequests_ProposedInterval",
-                "(\"ProposedStartUtc\" IS NULL AND \"ProposedEndUtc\" IS NULL AND \"ProposedAt\" IS NULL) OR "
-                + "(\"ProposedStartUtc\" IS NOT NULL AND \"ProposedEndUtc\" IS NOT NULL AND \"ProposedAt\" IS NOT NULL "
-                + "AND \"ProposedEndUtc\" > \"ProposedStartUtc\")");
-            t.HasCheckConstraint(
-                "CK_ServiceRequests_Amounts",
-                $"(\"EstimatedAmountCents\" IS NULL OR \"EstimatedAmountCents\" BETWEEN 1 AND {ServiceRequestLimits.MaxAmountCents}) AND "
-                + $"(\"QuotedAmountCents\" IS NULL OR \"QuotedAmountCents\" BETWEEN 1 AND {ServiceRequestLimits.MaxAmountCents}) AND "
-                + $"(\"FinalAmountCents\" IS NULL OR \"FinalAmountCents\" BETWEEN 1 AND {ServiceRequestLimits.MaxAmountCents})");
-        });
+        modelBuilder.Entity<ServiceRequest>(ServiceRequestConfiguration.ConfigureChecksMirrorServiceRequestLimits);
 
         // ─── Booking from the public showcase of a supplier (SP-10, decision D34 revised) ─────────────────────────────
         // A showcase request belongs to the supplier (OrgId = the supplier org), has no property and no booking, and carries its
@@ -1249,239 +765,245 @@ public class AppDbContext(
         // requests leave empty. The check holds for every row that exists before this migration.
         modelBuilder.ApplyConfiguration(new ServiceRequestShowcaseConfiguration());
 
-        // ─── Backup suppliers (SP-BKP) ───────────────────────────────────────────────────────────────────────────────
-        // A request and the backups it was sent to with it are tied by a group; the group's windows decide who has the job.
         modelBuilder.ApplyConfiguration(new ServiceRequestGroupConfiguration());
         modelBuilder.ApplyConfiguration(new ServiceRequestGroupMembershipConfiguration());
 
-        // The lease a long-rent request is about (LR-03c): a link, set only when the landlord asks from the sheet of the contract.
         modelBuilder.ApplyConfiguration(new ServiceRequestLeaseConfiguration());
 
-        // Whether an org's requests also go to backup suppliers: on for every org that exists (the rule is general), so the migration gives
-        // the existing rows true. EF itself always writes the value of the entity: left to generate it, EF would take an explicit false for
-        // «not set» and the insert would write the default (true) in its place, turning the rule back on for an org that switched it off.
-        modelBuilder.Entity<Org>()
-            .Property(o => o.SupplierBackupsEnabled)
-            .HasDefaultValue(true)
-            .ValueGeneratedNever();
+        // The VAT of the company of a cleaning recharged to the owner (FIX/BE-CLEANING-VAT): the answer on the request, and what an organization remembers of a company.
+        modelBuilder.ApplyConfiguration(new ServiceRequestSupplierVatConfiguration());
+        modelBuilder.ApplyConfiguration(new SupplierVatDefaultConfiguration());
+        modelBuilder.Entity<Org>(OrgConfiguration.ConfigureSupplierBackupsEnabled);
 
-        // ─── Quote with the customer's approval (SP-04b) ──────────────────────────────────────────────────────────────
-        // The offer a supplier makes on a request still waiting for its answer: its columns, and the checks that keep it true.
         modelBuilder.ApplyConfiguration(new ServiceRequestQuoteConfiguration());
 
         modelBuilder.ApplyConfiguration(new ServiceCustomerConfiguration());
 
         modelBuilder.ApplyConfiguration(new ShowcaseBookingHoldConfiguration());
 
-        // The request on measure (SP-10b): the inquiry that waits for the e-mail check and the messages of its thread.
         modelBuilder.ApplyConfiguration(new ShowcaseInquiryConfiguration());
         modelBuilder.ApplyConfiguration(new ServiceRequestMessageConfiguration());
-
-        // ─── Payment of the service requests inside CasaZen (SP-15a) ─────────────
-        // The commission a supplier is charged instead of the platform's (an admin sets it, SP-15b): a percentage, 0 to 50.
-        modelBuilder.Entity<SupplierProfile>().ToTable(t =>
-            t.HasCheckConstraint(
-                "CK_SupplierProfiles_CommissionPercentOverride",
-                $"\"CommissionPercentOverride\" IS NULL OR \"CommissionPercentOverride\" BETWEEN 0 AND {(int)SupplierPaymentsOptions.MaxCommissionPercent}"));
+        modelBuilder.Entity<SupplierProfile>(SupplierProfileConfiguration.ConfigureTable);
 
         // One payment per request that is not canceled: the live one. A canceled row (replaced by an offline record, or withdrawn)
         // frees the request, so the index ignores it. The creation paths also take the advisory lock ServiceRequestPayment; this
         // index is what makes a second live payment impossible even if one of them did not.
         modelBuilder.ApplyConfiguration(new ServiceRequestPaymentConfiguration());
-
-        // ─── Refunds of the service payments and the commission period (SP-15b) ─────────────
-        // The end of a commission period only makes sense with the percentage it ends.
-        modelBuilder.Entity<SupplierProfile>().ToTable(t =>
-            t.HasCheckConstraint(
-                "CK_SupplierProfiles_CommissionOverrideUntil",
-                "\"CommissionOverrideUntil\" IS NULL OR \"CommissionPercentOverride\" IS NOT NULL"));
+        modelBuilder.Entity<SupplierProfile>(SupplierProfileConfiguration.ConfigureTable2);
 
         // A refund belongs to its payment: restrict, so a payment with refunds is never deleted. The sequence is the n of the
         // idempotency key and is unique within the payment; a Stripe refund and a key belong to one refund each.
         modelBuilder.ApplyConfiguration(new ServiceRequestPaymentRefundConfiguration());
 
-        // ─── The complaint and the dispute about a job paid through CasaZen (SP-15c-c) ─────────────
-        // One open dispute per payment (unique partial index); a payment, a request and a supplier with a dispute are never deleted.
         modelBuilder.ApplyConfiguration(new ServicePaymentDisputeConfiguration());
+        modelBuilder.ApplyConfiguration(new CalendarBlockConfiguration());
+        modelBuilder.Entity<Booking>(BookingConfiguration.ConfigureICalFeedIdIndex);
+        modelBuilder.ApplyConfiguration(new PropertyICalFeedConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyICalExportConfiguration());
 
-        // ─── Property iCal OTA sync (US-018 / #294) ─────────────────────────────
-        modelBuilder.Entity<CalendarBlock>()
-            .HasOne(b => b.Property)
-            .WithMany()
-            .HasForeignKey(b => b.PropertyId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<CalendarBlock>()
-            .HasOne(b => b.Org)
-            .WithMany()
-            .HasForeignKey(b => b.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        // Blocks belong to their import feed (PC-11, A2-11): a UID is unique within its feed, and removing the feed
-        // removes its blocks. Airbnb and Booking.com feeds of the same property never touch each other's blocks.
-        modelBuilder.Entity<CalendarBlock>()
-            .HasOne(b => b.Feed)
-            .WithMany()
-            .HasForeignKey(b => b.FeedId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<CalendarBlock>()
-            .HasIndex(b => new { b.FeedId, b.ExternalUid })
-            .IsUnique();
-
-        // OTA stay created from an imported block (CO-21, D7): one stay per block. Deleting the booking keeps the block,
-        // which takes its nights again on its own.
-        modelBuilder.Entity<CalendarBlock>()
-            .HasOne(b => b.Booking)
-            .WithMany()
-            .HasForeignKey(b => b.BookingId)
-            .OnDelete(DeleteBehavior.SetNull);
-
-        modelBuilder.Entity<CalendarBlock>()
-            .HasIndex(b => b.BookingId)
-            .IsUnique();
-
-        // The stays of a feed, found again by the sync (feed + block UID) when a block comes back.
-        modelBuilder.Entity<Booking>()
-            .HasIndex(b => new { b.ICalFeedId, b.ExternalId });
-
-        modelBuilder.Entity<PropertyICalFeed>()
-            .HasOne(f => f.Property)
-            .WithMany()
-            .HasForeignKey(f => f.PropertyId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<PropertyICalFeed>()
-            .HasOne(f => f.Org)
-            .WithMany()
-            .HasForeignKey(f => f.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<PropertyICalFeed>()
-            .HasIndex(f => f.PropertyId);
-
-        modelBuilder.Entity<PropertyICalExport>()
-            .HasOne(e => e.Property)
-            .WithMany()
-            .HasForeignKey(e => e.PropertyId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<PropertyICalExport>()
-            .HasOne(e => e.Org)
-            .WithMany()
-            .HasForeignKey(e => e.OrgId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<PropertyICalExport>()
-            .HasIndex(e => e.PropertyId)
-            .IsUnique();
-
-        // ─── Scheduled change of rental mode (PM-02) ────────────────────────────
         modelBuilder.ApplyConfiguration(new PropertyModeChangeConfiguration());
+        modelBuilder.Entity<PropertyICalExport>(PropertyICalExportConfiguration.ConfigureExportTokenIndex);
+        modelBuilder.ApplyConfiguration(new ApprovalQueueItemConfiguration());
+        modelBuilder.Entity<AppContextEntity>(AppContextEntityConfiguration.ConfigureSeedData);
+        modelBuilder.Entity<Role>(RoleConfiguration.ConfigureSeedData);
+        modelBuilder.Entity<RolePermission>(RolePermissionConfiguration.ConfigureSeedData);
+        modelBuilder.Entity<AppContextEntity>(AppContextEntityConfiguration.ConfigureSeedData2);
+        modelBuilder.Entity<Role>(RoleConfiguration.ConfigureSeedData2);
+        modelBuilder.Entity<RolePermission>(RolePermissionConfiguration.ConfigureSeedData2);
 
-        modelBuilder.Entity<PropertyICalExport>()
-            .HasIndex(e => e.ExportToken)
-            .IsUnique();
-
-        modelBuilder.Entity<AppContextEntity>().HasData(
-            new AppContextEntity { Key = "short-rent", DisplayName = "Affitti brevi" },
-            new AppContextEntity { Key = "long-rent", DisplayName = "Affitti lungo termine" },
-            new AppContextEntity { Key = "admin", DisplayName = "Amministrazione" });
-
-        modelBuilder.Entity<Role>().HasData(
-            new Role { Id = 1, ContextKey = "short-rent", RoleKey = "property_owner" },
-            new Role { Id = 2, ContextKey = "long-rent", RoleKey = "long_term_landlord" },
-            new Role { Id = 3, ContextKey = "admin", RoleKey = "platform_admin" });
-
-        modelBuilder.Entity<RolePermission>().HasData(
-            new RolePermission { RoleId = 1, PermissionKey = "property.read" },
-            new RolePermission { RoleId = 1, PermissionKey = "property.write" },
-            new RolePermission { RoleId = 1, PermissionKey = "booking.read" },
-            new RolePermission { RoleId = 1, PermissionKey = "booking.write" },
-            new RolePermission { RoleId = 1, PermissionKey = "payment.read" },
-            new RolePermission { RoleId = 1, PermissionKey = "payment.write" },
-            new RolePermission { RoleId = 1, PermissionKey = "ota.read" },
-            new RolePermission { RoleId = 1, PermissionKey = "ota.write" },
-            new RolePermission { RoleId = 1, PermissionKey = "guest.read" },
-            new RolePermission { RoleId = 1, PermissionKey = "guest.write" },
-            // AM-03: carved out of property.write, guest.write and booking.write; the owner keeps doing all of it.
-            new RolePermission { RoleId = 1, PermissionKey = HostPermissions.ServiceRequestWrite },
-            new RolePermission { RoleId = 1, PermissionKey = HostPermissions.GuestManage },
-            new RolePermission { RoleId = 1, PermissionKey = HostPermissions.AlloggiatiSubmit },
-            new RolePermission { RoleId = 2, PermissionKey = "property.read" },
-            new RolePermission { RoleId = 2, PermissionKey = "property.write" },
-            new RolePermission { RoleId = 2, PermissionKey = "lease.read" },
-            new RolePermission { RoleId = 2, PermissionKey = "lease.create" },
-            new RolePermission { RoleId = 2, PermissionKey = "lease.sign" },
-            new RolePermission { RoleId = 2, PermissionKey = "lease.register" },
-            new RolePermission { RoleId = 2, PermissionKey = "rent.read" },
-            new RolePermission { RoleId = 2, PermissionKey = "rent.manage" },
-            new RolePermission { RoleId = 3, PermissionKey = "admin.stats.read" },
-            new RolePermission { RoleId = 3, PermissionKey = "admin.users.read" },
-            new RolePermission { RoleId = 3, PermissionKey = "admin.users.manage" },
-            new RolePermission { RoleId = 3, PermissionKey = "admin.cin.read" },
-            new RolePermission { RoleId = 3, PermissionKey = "admin.jobs.read" },
-            new RolePermission { RoleId = 3, PermissionKey = "admin.tax.manage" },
-            new RolePermission { RoleId = 3, PermissionKey = "admin.seo.read" });
-
-        // AM-01: the account context and the roles of the org team. OrgRoleCatalog is the source (ids 4 to 12); the tests
-        // compare this seed with it and with OrgOwnerRoles.
-        modelBuilder.Entity<AppContextEntity>().HasData(
-            new AppContextEntity { Key = AccountContext.Key, DisplayName = AccountContext.DisplayName });
-
-        modelBuilder.Entity<Role>().HasData(
-            OrgRoleCatalog.SeededRoles.Select(r => new Role { Id = r.Id, ContextKey = r.ContextKey, RoleKey = r.RoleKey }));
-
-        modelBuilder.Entity<RolePermission>().HasData(
-            OrgRoleCatalog.SeededRoles.SelectMany(r =>
-                r.Permissions.Select(p => new RolePermission { RoleId = r.Id, PermissionKey = p })));
-
-        // Guest check-in session (US-020 / #296)
         modelBuilder.ApplyConfiguration(new GuestCheckInSessionConfiguration());
 
+        modelBuilder.ApplyConfiguration(new CheckInLinkDeliveryConfiguration());
+        modelBuilder.ApplyConfiguration(new ScheduledMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new BiometricVerificationLogConfiguration());
+
+        modelBuilder.ApplyConfiguration(new IdentitySegmentSettingConfiguration());
+        modelBuilder.ApplyConfiguration(new IdentityReviewEvidenceConfiguration());
+
         modelBuilder.ApplyConfiguration(new TerritorialRentAgreementConfiguration());
+        modelBuilder.ApplyConfiguration(new HighTensionAreaComuneConfiguration());
+        modelBuilder.ApplyConfiguration(new ComuneImuChannelConfiguration());
+        modelBuilder.ApplyConfiguration(new RegulatoryDataAuditEntryConfiguration());
 
-        modelBuilder.Entity<HighTensionAreaComune>()
-            .HasIndex(c => c.Comune);
-
-        modelBuilder.Entity<ComuneImuChannel>()
-            .HasIndex(c => c.Comune);
-
-        modelBuilder.Entity<RegulatoryDataAuditEntry>()
-            .HasIndex(e => new { e.EntityId, e.OccurredAt });
-
-        // Native host app push tokens (US-025 / #299)
         modelBuilder.ApplyConfiguration(new DeviceRegistrationConfiguration());
 
-        // ─── In-app notifications (UI-12a) ──────────────────────────────────────
         modelBuilder.ApplyConfiguration(new InAppNotificationConfiguration());
 
-        // ─── Verified reviews (DB-12a) ──────────────────────────────────────────
-        // A review goes with its booking and its property (a property is soft-deleted, so in practice it stays for good): the host has no
-        // way to delete one, and no foreign key stops the platform's own cleanups (the reset of the demo deletes bookings in bulk).
+        modelBuilder.ApplyConfiguration(new PopupAlertConfiguration());
+        modelBuilder.ApplyConfiguration(new UserNotificationPreferencesConfiguration());
+
+        modelBuilder.ApplyConfiguration(new UserNotificationChannelSettingConfiguration());
+        modelBuilder.ApplyConfiguration(new NotificationEmailSlotConfiguration());
+
         modelBuilder.ApplyConfiguration(new ReviewConfiguration());
 
         // The report goes with its review. One per review: the second one loses the race on UIX_ReviewReports_ReviewId (23505, 409).
         // Two staff users deciding the same report at once: the state is the concurrency token, the second decision is a 409.
         modelBuilder.ApplyConfiguration(new ReviewReportConfiguration());
 
-        // The mark of the email asked by the host, once per booking: it goes with the booking.
         modelBuilder.ApplyConfiguration(new ReviewInviteConfiguration());
 
-        // ─── Messages between the guest and the host (DB-14a) ───────────────────
-        // A thread goes with its booking (and its property, which is soft-deleted, so in practice it stays): the reset of the demo deletes
-        // bookings in bulk and the erasure of a guest deletes its threads, so no foreign key may stop either. The messages go with the thread.
-        // Two first messages at the same moment: the loser gets 23505 on UIX_GuestThreads_BookingId and reads the thread the winner made.
         modelBuilder.ApplyConfiguration(new GuestThreadConfiguration());
 
         // A retried send with the same key loses the race on UIX_GuestMessages_ThreadId_IdempotencyKey (23505) and reads the first message.
         modelBuilder.ApplyConfiguration(new GuestMessageConfiguration());
+        WhatsAppConfiguration.Configure(modelBuilder);
+        StorefrontChatConfiguration.Configure(modelBuilder);
 
-        // ─── Automation routines (NF-26, ADR-022) ────────────────────────────────
-        // Unique constraint on (RoutineId, EventId) ensures idempotence: a routine executes at most once per event (ADR-022-R7).
-        modelBuilder.Entity<RoutineExecution>()
-            .HasIndex(e => new { e.RoutineId, e.EventId })
-            .IsUnique();
+        // ─── The OTA conversations, copied from the channel manager (E05/F01/US01/T01, ADR-032) ───────────────
+        // One thread per Octorate thread and organization (UIX_OtaMessageThreads_OrgId_OctorateThreadId), one message per Octorate message
+        // (UIX_OtaMessages_OrgId_OctorateMessageId) and per key of the sender's screen in a thread; the words are encrypted (EncryptedColumns).
+        // The checkpoints of the sync are one row per organization and accommodation; the templates are unique per organization, name and language.
+        modelBuilder.ApplyConfiguration(new OtaMessageThreadConfiguration());
+        modelBuilder.ApplyConfiguration(new OtaMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new OtaMessageSyncStateConfiguration());
+        modelBuilder.ApplyConfiguration(new MessageTemplateConfiguration());
+
+        // The reviews of the channels (E05/F06/US01/T01, NF-69): one row per organization, booking and channel (UIX_OtaReviews_OrgId_BookingId_Channel); the words of the
+        // guest, the reply and the review of the host are encrypted (EncryptedColumns); xmin is the concurrency token, so a reply is saved, and sent, once.
+        modelBuilder.ApplyConfiguration(new OtaReviewConfiguration());
+
+        // ─── The AI assistant (E05/F05/US01/T01, NF-66, NF-67, ADR-032) ───────────────
+        // The free text of a host (the entries of the knowledge base, the lessons, the response templates) is encrypted by EncryptedColumns; the decision log holds ids
+        // and codes, never text. One rules row per organization, one exceptions row per property, one situation row per organization (or property) and situation,
+        // and one decision per incoming message (unique indexes). The rows of a property go with it (cascade) but for the decision log, which stays when its property is
+        // removed (SET NULL: it is the audit of what was sent to a guest); every OrgId foreign key restricts.
+        modelBuilder.ApplyConfiguration(new PropertyKnowledgeEntryConfiguration());
+        modelBuilder.ApplyConfiguration(new OrgAssistantRulesConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyAssistantSettingsConfiguration());
+        modelBuilder.ApplyConfiguration(new AssistantSituationSettingConfiguration());
+        modelBuilder.ApplyConfiguration(new AssistantLessonConfiguration());
+        modelBuilder.ApplyConfiguration(new AssistantDecisionLogConfiguration());
+        modelBuilder.ApplyConfiguration(new AssistantTrustProposalConfiguration());
+        modelBuilder.ApplyConfiguration(new RoutineExecutionConfiguration());
+        modelBuilder.ApplyConfiguration(new OutboxEventConfiguration());
+        modelBuilder.ApplyConfiguration(new OctorateConnectionConfiguration());
+        modelBuilder.ApplyConfiguration(new OctorateListingMappingConfiguration());
+
+        modelBuilder.ApplyConfiguration(new OctorateInventoryIntentConfiguration());
+        modelBuilder.ApplyConfiguration(new OctorateInventoryImportBatchConfiguration());
+        modelBuilder.ApplyConfiguration(new OctorateInventoryImportChannelConfiguration());
+        modelBuilder.ApplyConfiguration(new OctorateInventoryImportItemConfiguration());
+        modelBuilder.ApplyConfiguration(new OctorateOAuthStateConfiguration());
+        modelBuilder.ApplyConfiguration(new OctorateBookingSyncConfiguration());
+
+        // ─── Invoice data and issuer of the documents (epic E06, NF-81, NF-82) ───────────────────────────────
+        // The invoice data of a booking: one row for each booking (unique BookingId), gone with the booking (cascade); the personal columns are
+        // encrypted by EncryptedColumns (no length) and xmin is the concurrency token. The tenant query filter is applied below, as to every
+        // ITenantOwned entity.
+        modelBuilder.ApplyConfiguration(new BookingInvoiceDataConfiguration());
+
+        modelBuilder.ApplyConfiguration(new OrgFiscalIssuerProfileConfiguration());
+        modelBuilder.ApplyConfiguration(new BookingDocumentIssuerConfiguration());
+
+        // The fiscal documents (NF-83, NF-84, E06/F01/US02/T01): issued by CasaZen or imported from Octorate, kept ten years (no cascade from the
+        // booking, the guest or another document reaches them), numbered without duplicates per org and series, an Octorate document imported once;
+        // their lines (cascade with the document) and the counter of the numbers (one row per org and series).
+        modelBuilder.ApplyConfiguration(new FiscalDocumentConfiguration());
+        modelBuilder.ApplyConfiguration(new FiscalDocumentLineConfiguration());
+        modelBuilder.ApplyConfiguration(new FiscalNumberSequenceConfiguration());
+        modelBuilder.ApplyConfiguration(new SdiSubmissionAttemptConfiguration());
+
+        modelBuilder.ApplyConfiguration(new AccountantPackageSettingsConfiguration());
+
+        modelBuilder.ApplyConfiguration(new OwnerAccountingPolicyConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerFiscalProfileConfiguration());
+
+        modelBuilder.ApplyConfiguration(new OwnerMandateConfiguration());
+        modelBuilder.ApplyConfiguration(new OrgChannelCommissionRuleConfiguration());
+
+        modelBuilder.ApplyConfiguration(new PropertyChannelAccountHolderConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerLedgerEntryConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerStatementVersionConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerClosePeriodConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerChargeConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerFxRateConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerExternalDocumentReferenceConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerPayoutConfiguration());
+
+        modelBuilder.ApplyConfiguration(new WireBatchPayoutConfiguration());
+
+        modelBuilder.ApplyConfiguration(new OwnerStayRuleConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerStayRequestConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerDocumentConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerDocumentVersionConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerDocumentDownloadConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerPortalContactConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerConversationConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new TaxObligationEvidenceConfiguration());
+        modelBuilder.ApplyConfiguration(new TaxReportingDatasetConfiguration());
+
+        modelBuilder.ApplyConfiguration(new ShortLetTaxDecisionConfiguration());
+        modelBuilder.ApplyConfiguration(new AgencyInvoiceConfiguration());
+        modelBuilder.Entity<Payment>(PaymentConfiguration.ConfigureOrgIdIndex2);
+
+        // ─── Check-in to Octorate (NF-41, NF-45, E03/F01/US01/T03) ───────────────
+        // The guests sent (one per booking and position) and the states of a stay (one per booking and state); the tenant query filter is
+        // applied below, to every ITenantOwned entity.
+        modelBuilder.ApplyConfiguration(new StayGuestOctorateLinkConfiguration());
+        modelBuilder.ApplyConfiguration(new OctorateStayStateSyncConfiguration());
+        modelBuilder.ApplyConfiguration(new InternalActivityConfiguration());
+
+        // ─── The cleaning at check-out (E24/F01/US01, NF-120) ────────────────────────
+        // The default cleaner of a property with the price and the time agreed (one for each property), and the automatic cleaning of a stay (one for each
+        // stay: the key of the idempotency of the automation). The tenant query filter is applied below, to every ITenantOwned entity.
+        modelBuilder.ApplyConfiguration(new PropertyCleaningSetupConfiguration());
+        modelBuilder.ApplyConfiguration(new StayCleaningConfiguration());
+        modelBuilder.ApplyConfiguration(new WizardDraftConfiguration());
+        modelBuilder.ApplyConfiguration(new TouristTaxRemittanceConfiguration());
+
+        // ─── Tourist tax per guest (NF-46, ADR-037) ──────────────────────────────
+        // Reference data (exemption reasons, seeded; channel rules, never seeded), the host-declared rates and the confirmed stay record with
+        // its lines. The tenant query filter is applied below, to every ITenantOwned entity. Since E25/F01/US01/T01 (NF-119) the record also carries the
+        // collection of the tax (what the guest paid online, the intent, the refunds), with its unique intent and its check of the refunds: never a Payment row.
+        modelBuilder.ApplyConfiguration(new TouristTaxExemptionReasonConfiguration());
+        modelBuilder.ApplyConfiguration(new TouristTaxChannelRuleConfiguration());
+        modelBuilder.ApplyConfiguration(new OrgTouristTaxRateConfiguration());
+        modelBuilder.ApplyConfiguration(new StayTouristTaxConfiguration());
+        modelBuilder.ApplyConfiguration(new StayTouristTaxGuestConfiguration());
+
+        // ─── ISTAT region table (E21/F01/US01/T01, decision O6) ──────────────────
+        // Platform reference data, seeded with every row «da verificare» (coverage Unknown) and edited only by the staff, each change in the audit trail. One row
+        // for each region and for each autonomous province (two partial unique indexes), never without its https source: the database holds the checks.
+        modelBuilder.ApplyConfiguration(new IstatRegionRuleConfiguration());
+        modelBuilder.ApplyConfiguration(new MarketplacePortalConfiguration());
+        modelBuilder.ApplyConfiguration(new MarketplacePartnerConfiguration());
+        modelBuilder.ApplyConfiguration(new MarketplacePartnerTextConfiguration());
+        modelBuilder.ApplyConfiguration(new MarketplaceActivationConfiguration());
+
+        // ─── Activation of CasaZen with Octorate (NF-104..NF-107, E10/F01/US01/T01) ─────────────────────────────
+        // The host's intents and the activation facts only: the state of a part or of a flow is derived on read. One state for each org and
+        // part, one activation for each property and flow, one panel step for each org, property, kind and channel (two NULLs are equal),
+        // one open «Do it for me» request for each org, part and property, one pilot membership and one data row for each property. The
+        // property-bound rows go with their property (cascade); every row carries its org (restrict) and the tenant filter applies to all.
+        modelBuilder.ApplyConfiguration(new OnboardingPartStateConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyFlowActivationConfiguration());
+        modelBuilder.ApplyConfiguration(new OnboardingPanelStepConfiguration());
+        modelBuilder.ApplyConfiguration(new OnboardingAssistRequestConfiguration());
+        modelBuilder.ApplyConfiguration(new OnboardingPilotMemberConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyOnboardingDataConfiguration());
+
+        // The support vault (E20/F03/US01/T01): one credential for each org, property and kind (two NULLs are equal), the openings of each request,
+        // one ISTAT form for each property. The rows follow their org and property (cascade): the vault never outlives nor blocks their erasure.
+        modelBuilder.ApplyConfiguration(new SupportVaultSecretConfiguration());
+        modelBuilder.ApplyConfiguration(new SupportVaultAccessConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyIstatCredentialsConfiguration());
+
+        modelBuilder.ApplyConfiguration(new PropertyOwnerConfiguration());
+
+        // ─── Per-date prices and restrictions (NF-36, E08/F05/US01/T01) ─────────────────────────────────────────────
+        // The price and the rules of a night (one row per property and stay date, the values bounded by a check constraint), and the changes of
+        // the calendar sent to the channel manager (the process the host follows and its chunks). Each row carries its org (restrict) and the
+        // tenant query filter applies to all of them, below, as to every ITenantOwned entity; the rows go with their property (cascade).
+        modelBuilder.ApplyConfiguration(new PropertyDayRuleConfiguration());
+        modelBuilder.ApplyConfiguration(new CalendarChangeProcessConfiguration());
+        modelBuilder.ApplyConfiguration(new CalendarChangeChunkConfiguration());
+
+        // The connection of a site to the org (S022, PLG-BE-CONNECT, site integration plan §10): the one-time codes and the credentials of the plugin, hashes
+        // only, with their org (cascade); one active credential for each org and site. The tenant query filter applies to both, below.
+        modelBuilder.ApplyConfiguration(new SiteConnectionCodeConfiguration());
+        modelBuilder.ApplyConfiguration(new SiteConnectionConfiguration());
 
         // PC-05, A2-18: soft-deleted properties never appear in a normal read. A separate named filter (not the
         // tenant one) so it composes independently: IgnoreQueryFilters([TenantQueryFilter]) (entitlement counts,
@@ -1489,14 +1011,18 @@ public class AppDbContext(
         // (fiscal/compliance reporting) still respects tenant isolation.
         modelBuilder.Entity<Property>().HasQueryFilter(SoftDeleteQueryFilter, p => !p.IsDeleted);
 
-        // UI-13a: the stored search keys and their indexes (global search, docs/runbooks/global-search.md).
         SearchKeyModel.Configure(modelBuilder);
 
+        modelBuilder.ApplyConfiguration(new GuestHostExtraOrderConfiguration());
+        modelBuilder.ApplyConfiguration(new GuestHostExtraConfiguration());
+        modelBuilder.Entity<TrustedSupplier>()
+            .HasQueryFilter(TrustedSupplierActiveFilter, supplier => supplier.RemovedAt == null);
+        modelBuilder.ApplyConfiguration(new GuestCrmProfileConfiguration());
         ApplyTenantQueryFilters(modelBuilder);
     }
 
-    /// <summary>Key of the global tenant query filter, for <c>IgnoreQueryFilters([TenantQueryFilter])</c>.</summary>
     public const string TenantQueryFilter = "Tenant";
+    public const string TrustedSupplierActiveFilter = "ActiveTrustedSupplier";
 
     /// <summary>
     /// Key of the global soft-delete filter on <see cref="Property"/> (PC-05), for
@@ -1528,7 +1054,6 @@ public class AppDbContext(
         }
     }
 
-    // The lambda reads _tenant through this context instance, so EF re-evaluates it for every query.
     private void ApplyTenantQueryFilter<TEntity>(ModelBuilder modelBuilder)
         where TEntity : class, ITenantOwned =>
         modelBuilder.Entity<TEntity>()

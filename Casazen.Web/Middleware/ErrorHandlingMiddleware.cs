@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using Casazen.Core.Exceptions;
+using Casazen.Infrastructure.Octorate;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 using Stripe;
@@ -21,6 +22,7 @@ namespace Casazen.Web.Middleware;
 /// <item><see cref="UnauthorizedAccessException"/> → 403 <c>forbidden</c> (the caller is authenticated but may not act
 /// on the resource; 401 is reserved for a missing or invalid token);</item>
 /// <item><see cref="PaymentProcessingException"/>, <see cref="StripeException"/> → 503 <c>payment_provider_error</c>;</item>
+/// <item><see cref="OctorateException"/> (the channel manager) → its own status (404, 409, 429 or 502), code and localized message;</item>
 /// <item>anything else, <see cref="InvalidOperationException"/> included → 500 <c>internal_error</c>.</item>
 /// </list>
 /// The client never receives an exception message: the details go to the log with the trace id, the route template
@@ -59,7 +61,6 @@ public class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorHandling
             return;
         }
 
-        // Empty error responses (auth challenge/forbid, rate limiter, unmatched route...) get the same shape.
         if (IsEmptyErrorResponse(context))
             await WriteProblemAsync(context, ApiProblemDetails.Create(context, context.Response.StatusCode));
     }
@@ -133,6 +134,13 @@ public class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorHandling
                 LogUnhandled(context, exception, "from the payment provider");
                 break;
 
+            case OctorateException octorate:
+                // The channel manager's answer, typed by the client (ADR-023-R6): its own status, code and localized text, never
+                // Octorate's body. The client already logged the operation and Octorate's status.
+                problem = ApiProblemDetails.Create(context, octorate.ResponseStatusCode, octorate.Code, octorate.MessageKey);
+                LogRejected(context, exception, octorate.ResponseStatusCode, octorate.Code);
+                break;
+
             default:
                 problem = ApiProblemDetails.Create(context, StatusCodes.Status500InternalServerError, ProblemCodes.InternalError);
                 LogUnhandled(context, exception, "unhandled");
@@ -142,10 +150,6 @@ public class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorHandling
         return WriteProblemAsync(context, problem);
     }
 
-    /// <summary>
-    /// Only unwraps containers that add no information (reflection, single-task aggregates). Other inner exceptions
-    /// are causes (e.g. a PostgresException inside a DbUpdateException) and must not change the response.
-    /// </summary>
     private static Exception Unwrap(Exception exception)
     {
         while (true)
@@ -166,7 +170,6 @@ public class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorHandling
 
     private void LogRejected(HttpContext context, Exception exception, int statusCode, string code)
     {
-        // 4xx outcome of a business rule: no stack trace, no exception message (it may echo user input).
         logger.LogInformation(
             "Request rejected with {StatusCode} {ErrorCode} ({ExceptionType}) on {Method} {Route}. TraceId={TraceId}",
             statusCode,
@@ -202,7 +205,6 @@ public class ErrorHandlingMiddleware(RequestDelegate next, ILogger<ErrorHandling
     private static Task WriteProblemAsync(HttpContext context, ProblemDetails problem)
     {
         context.Response.StatusCode = problem.Status ?? StatusCodes.Status500InternalServerError;
-        // Serialize with the runtime type: a ValidationProblemDetails must keep its "errors".
         return context.Response.WriteAsJsonAsync(problem, problem.GetType(), JsonOptions, ApiProblemDetails.ContentType);
     }
 }

@@ -1,10 +1,14 @@
+using System.Text.Json;
 using Casazen.Core.Authorization;
+using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Models;
 using Casazen.Core.Options;
 using Casazen.Core.Repositories;
 using Casazen.Core.Services;
+using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -18,17 +22,34 @@ namespace Casazen.Infrastructure.Services;
 /// anonymization (<see cref="GuestDataEraser"/>), marketing consent that only the guest can give. Every operation is
 /// audited in <see cref="GuestPrivacyAuditEntry"/>, and the logs carry ids only, never personal data.
 /// </summary>
+/// <remarks>
+/// <para><c>suppressionService</c> and <c>crmContacts</c> are the last parameters and optional only so that the tests that build the service for
+/// the other operations keep compiling: the container always supplies them, and the withdrawal of a marketing consent refuses to run without
+/// the suppression service (a wiring error that cannot happen in the running application).</para>
+/// <para>The withdrawal of a marketing consent is a legal record and never depends on the key of the suppression index: the consent record,
+/// the audit entry and the flag are saved whatever the state of <c>Crm:ContactIndexKey</c>. With the key the guest's addresses enter the
+/// suppression list in the same unit of work; without it (the application starts without it while <c>Features:CrmMarketing</c> is off)
+/// the suppression is skipped and an error in the log names the withdrawal and the variable.</para>
+/// <para>The withdrawal the host records ends <b>every consent the guest gave</b>, not only the one the flag <see cref="Guest.MarketingConsent"/>
+/// says: the open CRM contacts of the guest (<see cref="GuestContact.GuestId"/>) are suppressed too through <c>crmContacts</c> (E07/F04/US01):
+/// a consent on WhatsApp alone, or on an address typed on the guest page, leaves the flag unset and is a contact of the guest. A guest with no
+/// flag and no open contact has nothing to withdraw.</para>
+/// </remarks>
 public class GdprService(
     AppDbContext db,
     IGuestRepository guestRepository,
     GuestDataEraser eraser,
     IOptions<GdprOptions> gdprOptions,
     TimeProvider timeProvider,
-    ILogger<GdprService> logger) : IGdprService
+    ILogger<GdprService> logger,
+    ISuppressionService? suppressionService = null,
+    ICrmContactService? crmContacts = null) : IGdprService
 {
     public const string HostGrantForbiddenCode = "gdpr_marketing_consent_host_grant_forbidden";
     public const string WithdrawalNoteRequiredCode = "gdpr_marketing_withdrawal_note_required";
     public const int WithdrawalNoteMaxLength = 500;
+
+    private const string SuppressionSourceManual = "manual";
 
     private DateTime UtcNow() => timeProvider.GetUtcNow().UtcDateTime;
 
@@ -57,9 +78,15 @@ public class GdprService(
     public async Task<GuestDataExport> ExportGuestDataAsync(
         Guid orgId,
         Guid guestId,
+        HostScope scope,
+        bool includeMessages,
         string? actorUserId,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(scope);
+        if (scope.OrgId != orgId)
+            throw new ArgumentException("The reach of the caller is not on the org of the guest.", nameof(scope));
+
         var guest = await db.Guests.AsNoTracking().FirstOrDefaultAsync(g => g.Id == guestId && g.OrgId == orgId, cancellationToken)
             ?? throw GuestNotFound(guestId);
 
@@ -85,6 +112,11 @@ public class GdprService(
                 b.TouristTaxAmount,
                 b.SpecialRequests,
                 b.ExpectedArrivalTime,
+                b.AttributionSource,
+                b.AttributionMedium,
+                b.AttributionCampaign,
+                b.AttributionReferrerHost,
+                b.VehiclePlate,
                 b.CreatedAt,
                 Payments = b.Payments
                     .OrderBy(p => p.CreatedAt)
@@ -111,6 +143,20 @@ public class GdprService(
         var history = await ConsentHistoryAsync(guest.Id, cancellationToken);
         var retention = await RetentionScheduleAsync(guest, history, cancellationToken);
 
+        // E07/F06/US02/T01 (NF-95, NF-20, art. 15 and 20): what the marketing module and the messages hold of the guest, in the org of the call.
+        var marketingChannels = await db.MarketingConsentRecords.AsNoTracking()
+            .Where(r => r.GuestId == guest.Id && r.OrgId == orgId)
+            .OrderBy(r => r.ConsentTimestamp).ThenBy(r => r.Id)
+            .Select(r => new GuestExportMarketingChannel(
+                r.BookingId, r.ConsentEmail, r.ConsentWhatsApp, r.MarketingEmail, r.EmailConfirmed, r.ConsentTextVersion, r.ConsentTimestamp, r.IpAddress))
+            .ToListAsync(cancellationToken);
+        var (crmProfile, profileIsGuestsAlone, crmProfileIds) = await ReadCrmProfileAsync(guest, cancellationToken);
+        var contacts = await ReadCrmContactsAsync(guest, profileIsGuestsAlone, crmProfileIds, cancellationToken);
+
+        IReadOnlyList<GuestExportMessage> messages = [];
+        if (includeMessages)
+            messages = await ReadMessagesAsync(orgId, scope, bookingIds, cancellationToken);
+
         var now = UtcNow();
         var export = new GuestDataExport
         {
@@ -129,12 +175,15 @@ public class GdprService(
             Bookings = bookings.Select(b => new GuestExportBooking(
                 b.Id, b.BookingCode, b.PropertyName, DateOnly.FromDateTime(b.CheckInDate), DateOnly.FromDateTime(b.CheckOutDate),
                 b.Status, b.Source, b.NumberOfGuests, b.NumberOfAdults, b.NumberOfChildren, b.TotalPrice, b.TouristTaxAmount,
-                b.SpecialRequests, b.CreatedAt, b.Payments, b.ExpectedArrivalTime)).ToList(),
+                b.SpecialRequests, b.CreatedAt, b.Payments, b.ExpectedArrivalTime,
+                BookingAttribution.SourceForExport(b.AttributionSource), b.AttributionMedium, b.AttributionCampaign, b.AttributionReferrerHost,
+                b.VehiclePlate)).ToList(),
             StayGuests = stayGuests.Select(s => new GuestExportStayGuest(
                 s.BookingId, s.Position, s.GuestId == guest.Id, s.Type, s.FirstName, s.LastName, s.Gender, ToDate(s.DateOfBirth),
                 s.BornInItaly, s.BirthComuneCode, s.BirthComuneName, s.BirthProvince, s.BirthCountryCode, s.BirthCountryName,
                 s.CitizenshipCode, s.CitizenshipName, s.DocumentType, s.DocumentTypeCode, s.DocumentNumber,
-                s.DocumentIssuePlaceCode, s.DocumentIssuePlaceName, s.DataSource, s.AnonymizedAt)).ToList(),
+                s.DocumentIssuePlaceCode, s.DocumentIssuePlaceName, s.DataSource, s.AnonymizedAt,
+                s.ResidenceStreet, s.ResidencePostalCode, s.ResidenceCityName)).ToList(),
             CheckInSessions = sessions,
             AlloggiatiCommunications = communications,
             Consents = new GuestExportConsents(
@@ -151,12 +200,156 @@ public class GdprService(
                 guest.IsDeleted,
                 guest.DeletedAt,
                 retention),
+            MarketingChannels = marketingChannels,
+            CrmProfile = crmProfile,
+            Contacts = contacts,
+            Messages = messages,
         };
 
         AddAudit(guest, GuestPrivacyAuditAction.Exported, actorUserId, now);
         await db.SaveChangesAsync(cancellationToken);
         logger.LogInformation("GDPR export of guest {GuestId} by user {ActorUserId}", guest.Id, actorUserId);
         return export;
+    }
+
+    /// <summary>
+    /// The CRM profile of the guest for the export, whether it is the guest's alone (no other guest of the org is linked to it, or to a profile that
+    /// was merged into it), and the ids of the profiles the erasure would take with the guest's (the survivor of the merges and every tombstone that
+    /// leads to it, E07/F01/US03/T02). A profile that others share adds their stays to its aggregates, so those are left out; its language, country,
+    /// tags and categories (interests, trip type) stay, because the erasure treats them as the guest's too. The profiles merged into it are in the file only when it is the guest's
+    /// alone (<see cref="GuestExportCrmProfile.MergedProfiles"/>): shared, what they hold cannot be told from the others' data. Never the keyed
+    /// hashes, the proposals of merge or the confirmed marketing address (the per-channel consents hold the addresses). <c>null</c> when the guest
+    /// has no profile.
+    /// </summary>
+    private async Task<(GuestExportCrmProfile? Profile, bool Alone, List<Guid> ProfileIds)> ReadCrmProfileAsync(Guest guest, CancellationToken cancellationToken)
+    {
+        if (guest.GuestCrmProfileId is not { } linkedId)
+            return (null, false, []);
+
+        var (survivorId, profileIds) = await CrmProfileFamily.OfAsync(db, guest.OrgId, linkedId, cancellationToken);
+        var profiles = await db.GuestCrmProfiles.AsNoTracking()
+            .Where(p => p.OrgId == guest.OrgId && profileIds.Contains(p.Id))
+            .ToListAsync(cancellationToken);
+        var profile = profiles.FirstOrDefault(p => p.Id == survivorId)
+            ?? profiles.FirstOrDefault(p => p.MergedIntoProfileId == null)
+            ?? profiles.FirstOrDefault(p => p.Id == linkedId);
+        if (profile is null)
+            return (null, false, []);
+
+        var shared = await db.Guests.AsNoTracking()
+            .AnyAsync(
+                g => g.OrgId == guest.OrgId && g.GuestCrmProfileId != null && profileIds.Contains(g.GuestCrmProfileId.Value) && g.Id != guest.Id,
+                cancellationToken);
+        var merged = new List<GuestExportMergedProfile>();
+        if (!shared)
+        {
+            merged.AddRange(profiles
+                .Where(p => p.Id != profile.Id)
+                .OrderBy(p => p.CreatedAt)
+                .ThenBy(p => p.Id)
+                .Select(p => new GuestExportMergedProfile(p.Language, p.Country, TagsOf(p.TagsJson)) { Categories = CategoriesOf(p) }));
+        }
+
+        var export = new GuestExportCrmProfile(
+            profile.Id,
+            profile.Language,
+            profile.Country,
+            TagsOf(profile.TagsJson),
+            shared,
+            shared ? null : profile.TotalStays,
+            shared ? null : profile.TotalSpend,
+            shared ? null : CrmProfileRules.FirstStay(profile),
+            shared ? null : CrmProfileRules.LastStay(profile))
+        {
+            MergedProfiles = merged,
+            Categories = CategoriesOf(profile),
+        };
+        return (export, !shared, profileIds);
+    }
+
+    private static GuestExportCrmCategories? CategoriesOf(GuestCrmProfile profile)
+    {
+        MarketingCategoryChoices choices;
+        try
+        {
+            choices = MarketingGuestCategories.Choices(profile);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        if (choices.Interests.Length == 0 && choices.DismissedInterests.Length == 0 && choices.SuggestedInterests.Length == 0 && choices.TripType is null)
+            return null;
+
+        return new GuestExportCrmCategories(choices.Interests, choices.DismissedInterests, choices.SuggestedInterests, choices.TripType);
+    }
+
+    private async Task<IReadOnlyList<GuestExportContact>> ReadCrmContactsAsync(
+        Guest guest,
+        bool profileIsGuestsAlone,
+        List<Guid> profileIds,
+        CancellationToken cancellationToken)
+    {
+        var orgId = guest.OrgId;
+        List<GuestContact> rows;
+        if (profileIsGuestsAlone)
+        {
+            rows = await db.GuestContacts.AsNoTracking()
+                .Where(c => c.OrgId == orgId && (c.GuestId == guest.Id || (c.GuestCrmProfileId != null && profileIds.Contains(c.GuestCrmProfileId.Value))))
+                .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+                .ToListAsync(cancellationToken);
+        }
+        else
+        {
+            rows = await db.GuestContacts.AsNoTracking()
+                .Where(c => c.OrgId == orgId && c.GuestId == guest.Id)
+                .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+                .ToListAsync(cancellationToken);
+        }
+
+        return rows.Select(c => new GuestExportContact(
+            c.Channel, c.Value, c.DisplayName, c.Language, c.Origin, c.Confirmation, c.ConfirmedAt, c.LegalBasis, c.BasisVersion,
+            c.BasisRecordedAt, c.ConsentSource, c.ConsentIpAddress, c.IsSuppressed, c.SuppressedAt, c.SuppressedSource, c.CreatedAt)).ToList();
+    }
+
+    private async Task<IReadOnlyList<GuestExportMessage>> ReadMessagesAsync(
+        Guid orgId,
+        HostScope scope,
+        List<Guid> bookingIds,
+        CancellationToken cancellationToken)
+    {
+        var threads = await db.GuestThreads.AsNoTracking()
+            .Where(t => t.OrgId == orgId && bookingIds.Contains(t.BookingId))
+            .InScope(scope)
+            .Select(t => new { t.Id, t.BookingId })
+            .ToListAsync(cancellationToken);
+        if (threads.Count == 0)
+            return [];
+
+        var threadIds = threads.Select(t => t.Id).ToList();
+        var bookingOfThread = threads.ToDictionary(t => t.Id, t => t.BookingId);
+        var messages = await db.GuestMessages.AsNoTracking()
+            .Where(m => m.OrgId == orgId && threadIds.Contains(m.ThreadId))
+            .OrderBy(m => m.CreatedAt).ThenBy(m => m.Id)
+            .Select(m => new { m.ThreadId, m.Sender, m.Text, m.CreatedAt })
+            .ToListAsync(cancellationToken);
+        return messages.Select(m => new GuestExportMessage(bookingOfThread[m.ThreadId], m.Sender, m.Text, m.CreatedAt)).ToList();
+    }
+
+    private static List<string> TagsOf(string? tagsJson)
+    {
+        if (string.IsNullOrWhiteSpace(tagsJson))
+            return [];
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<string>>(tagsJson)?.Where(tag => !string.IsNullOrWhiteSpace(tag)).ToList() ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 
     public async Task EraseGuestDataAsync(
@@ -194,8 +387,9 @@ public class GdprService(
         AddAudit(guest, GuestPrivacyAuditAction.Erased, actorUserId, now, outcome);
         await db.SaveChangesAsync(cancellationToken);
         logger.LogInformation(
-            "GDPR erasure of guest {GuestId} by user {ActorUserId}: {StayGuests} stay guests anonymized, {Files} files deleted",
-            guest.Id, actorUserId, outcome.StayGuestsAnonymized, outcome.FilesDeleted);
+            "GDPR erasure of guest {GuestId} by user {ActorUserId}: {StayGuests} stay guests anonymized, {Files} files deleted, " +
+            "{CrmContacts} CRM contacts removed, {CrmOptOuts} opt-outs kept without personal data",
+            guest.Id, actorUserId, outcome.StayGuestsAnonymized, outcome.FilesDeleted, outcome.CrmContactsRemoved, outcome.CrmOptOutsKept);
     }
 
     public async Task AnonymizeGuestDataAsync(Guid orgId, Guid guestId, string? actorUserId, CancellationToken cancellationToken = default)
@@ -214,8 +408,9 @@ public class GdprService(
         AddAudit(guest, GuestPrivacyAuditAction.Anonymized, actorUserId, now, outcome);
         await db.SaveChangesAsync(cancellationToken);
         logger.LogInformation(
-            "GDPR anonymization of guest {GuestId} by user {ActorUserId}: {StayGuests} stay guests anonymized, {Files} files deleted",
-            guest.Id, actorUserId, outcome.StayGuestsAnonymized, outcome.FilesDeleted);
+            "GDPR anonymization of guest {GuestId} by user {ActorUserId}: {StayGuests} stay guests anonymized, {Files} files deleted, " +
+            "{CrmContacts} CRM contacts removed, {CrmOptOuts} opt-outs kept without personal data",
+            guest.Id, actorUserId, outcome.StayGuestsAnonymized, outcome.FilesDeleted, outcome.CrmContactsRemoved, outcome.CrmOptOutsKept);
     }
 
     public async Task EraseStoredFilesBeforeRemovalAsync(
@@ -227,7 +422,14 @@ public class GdprService(
         var guest = await LoadForChangeAsync(orgId, guestId, cancellationToken);
         var now = UtcNow();
         var filesDeleted = await eraser.DeleteDocumentScanAsync(guest, cancellationToken);
-        AddAudit(guest, GuestPrivacyAuditAction.Erased, actorUserId, now, new GuestErasureOutcome(true, 0, filesDeleted));
+
+        var crm = await eraser.EraseCrmDataAsync(guest, now, cancellationToken);
+        AddAudit(
+            guest,
+            GuestPrivacyAuditAction.Erased,
+            actorUserId,
+            now,
+            new GuestErasureOutcome(true, 0, filesDeleted, crm.ContactsRemoved, crm.OptOutsKept, crm.ProfileRemoved));
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -252,31 +454,126 @@ public class GdprService(
         if (string.IsNullOrEmpty(documentedRequest))
             throw new DomainRuleException("gdpr_marketing_withdrawal_note_required", "GdprMarketingWithdrawalNoteRequired");
 
-        if (!guest.MarketingConsent)
+        var openContacts = await OpenContactsOfAsync(guest, cancellationToken);
+
+        var endContacts = openContacts.Count > 0 && crmContacts is not null && suppressionService is { CanIndexAddresses: true };
+        if (openContacts.Count > 0 && !endContacts)
         {
-            logger.LogInformation("Marketing consent of guest {GuestId} is not in force: nothing to withdraw", guest.Id);
+            logger.LogError(
+                "Marketing withdrawal of guest {GuestId} cannot suppress its {ContactCount} CRM contacts: Crm__ContactIndexKey is not configured",
+                guest.Id,
+                openContacts.Count);
+        }
+
+        if (!guest.MarketingConsent && !endContacts)
+        {
+            if (openContacts.Count == 0)
+                logger.LogInformation("Marketing consent of guest {GuestId} is not in force: nothing to withdraw", guest.Id);
+
             return;
         }
 
         var now = UtcNow();
-        db.GuestConsentRecords.Add(new GuestConsentRecord
+        if (guest.MarketingConsent)
         {
-            OrgId = guest.OrgId,
-            GuestId = guest.Id,
-            Purpose = GuestConsentPurpose.Marketing,
-            Action = GuestConsentAction.Withdrawn,
-            Version = await LatestMarketingGrantVersionAsync(guest.Id, cancellationToken),
-            Source = GuestConsentSource.HostOnGuestRequest,
-            Note = Truncate(documentedRequest, WithdrawalNoteMaxLength),
-            RecordedByUserId = actorUserId,
-            RecordedAt = now,
-        });
-        guest.MarketingConsent = false;
-        guest.MarketingConsentDate = now;
-        guest.UpdatedAt = now;
-        AddAudit(guest, GuestPrivacyAuditAction.MarketingConsentWithdrawn, actorUserId, now);
+            var withdrawal = new GuestConsentRecord
+            {
+                OrgId = guest.OrgId,
+                GuestId = guest.Id,
+                Purpose = GuestConsentPurpose.Marketing,
+                Action = GuestConsentAction.Withdrawn,
+                Version = await LatestMarketingGrantVersionAsync(guest.Id, cancellationToken),
+                Source = GuestConsentSource.HostOnGuestRequest,
+                Note = Truncate(documentedRequest, WithdrawalNoteMaxLength),
+                RecordedByUserId = actorUserId,
+                RecordedAt = now,
+            };
+            db.GuestConsentRecords.Add(withdrawal);
+            guest.MarketingConsent = false;
+            guest.MarketingConsentDate = now;
+            guest.UpdatedAt = now;
+            AddAudit(guest, GuestPrivacyAuditAction.MarketingConsentWithdrawn, actorUserId, now);
+
+            await StageSuppressionOfTheGuestAsync(guest, withdrawal.Id, cancellationToken);
+        }
+        else
+        {
+            guest.UpdatedAt = now;
+            AddAudit(guest, GuestPrivacyAuditAction.MarketingConsentWithdrawn, actorUserId, now);
+        }
+
+        if (endContacts)
+            await WithdrawContactsAsync(guest, openContacts, documentedRequest, actorUserId, cancellationToken);
+
         await db.SaveChangesAsync(cancellationToken);
         logger.LogInformation("Marketing consent of guest {GuestId} withdrawn by user {ActorUserId} on the guest's request", guest.Id, actorUserId);
+    }
+
+    private async Task<List<GuestContact>> OpenContactsOfAsync(Guest guest, CancellationToken cancellationToken) =>
+        await db.GuestContacts
+            .AsNoTracking()
+            .Where(c => c.OrgId == guest.OrgId
+                && c.GuestId == guest.Id
+                && !c.IsSuppressed
+                && c.LegalBasis > GuestContactLegalBasis.ServiceOnly)
+            .ToListAsync(cancellationToken);
+
+    private async Task WithdrawContactsAsync(
+        Guest guest,
+        List<GuestContact> contacts,
+        string documentedRequest,
+        string? actorUserId,
+        CancellationToken cancellationToken)
+    {
+        if (crmContacts is null)
+            return;
+
+        foreach (var contact in contacts)
+        {
+            await crmContacts.WithdrawAsync(
+                guest.OrgId,
+                contact.Id,
+                SuppressionSourceManual,
+                GuestConsentSource.HostOnGuestRequest,
+                actorUserId,
+                documentedRequest,
+                cancellationToken);
+        }
+    }
+
+    private async Task StageSuppressionOfTheGuestAsync(Guest guest, Guid withdrawalId, CancellationToken cancellationToken)
+    {
+        var suppression = suppressionService
+            ?? throw new InvalidOperationException("ISuppressionService is not available: a withdrawal recorded by the host must enter the suppression list.");
+
+        if (!suppression.CanIndexAddresses)
+        {
+            logger.LogError(
+                "Marketing withdrawal {ConsentRecordId} of guest {GuestId} recorded WITHOUT its suppression: Crm__ContactIndexKey is not configured, " +
+                "so the addresses of the guest were not added to the suppression list",
+                withdrawalId, guest.Id);
+            return;
+        }
+
+        var addresses = await db.MarketingConsentRecords.AsNoTracking()
+            .Where(r => r.GuestId == guest.Id && r.OrgId == guest.OrgId && r.MarketingEmail != null)
+            .Select(r => r.MarketingEmail!)
+            .ToListAsync(cancellationToken);
+        addresses.Add(guest.Email);
+
+        var placeholder = ShowcaseBookingRules.NormalizeEmail(GuestDataEraser.AnonymizedEmail(guest.Id));
+        var staged = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var address in addresses)
+        {
+            if (string.IsNullOrWhiteSpace(address))
+                continue;
+
+            var normalized = ShowcaseBookingRules.NormalizeEmail(address);
+            if (normalized == placeholder || !staged.Add(normalized))
+                continue;
+
+            await suppression.StageSuppressionAsync(guest.OrgId, address, SuppressionSourceManual, cancellationToken);
+        }
     }
 
     private static NotFoundException GuestNotFound(Guid guestId) =>
@@ -346,10 +643,6 @@ public class GdprService(
             : new GuestPrivacyNoticeState(guest.ConsentVersion, guest.ConsentDate ?? guest.DataProcessingConsentDate);
     }
 
-    /// <summary>
-    /// Retention of each category for this guest, computed like the job does (<see cref="GuestDataRetentionService"/>):
-    /// reference date, due date when configured, and when the job last applied it (audit).
-    /// </summary>
     private async Task<IReadOnlyList<GuestRetentionScheduleItem>> RetentionScheduleAsync(
         Guest guest,
         IReadOnlyList<GuestConsentRecord> history,
@@ -407,7 +700,6 @@ public class GdprService(
         var years = await fiscalYears
             .Select(y => new { y.PropertyId, y.TaxYear, Regime = y.Regime.ToString(), y.IsPrimaryForCedolare })
             .ToListAsync(cancellationToken);
-        // Taxpayers recorded per property (CO-18).
         var propertyTaxpayers = await taxpayers
             .Select(p => new { PropertyId = p.Id, FiscalCode = p.TaxpayerFiscalCode })
             .ToListAsync(cancellationToken);

@@ -219,6 +219,23 @@ public class CinDeadlineAlertsPostgresTests : IClassFixture<CasazenWebApplicatio
     }
 
     [PostgresFact]
+    public async Task RunAsync_ASwissPropertyWithoutCin_IsNeverAlerted_TheItalianOneOfTheSameHostIs()
+    {
+        var host = await SeedHostAsync("swiss");
+        var swiss = await SeedPropertyAsync(host, "Casa Lugano", cinCode: null, country: "CH");
+        var italian = await SeedPropertyAsync(host, "Casa Como", cinCode: null);
+        var alerts = NewHarness(Deadline.AddDays(-10));
+
+        await alerts.RunAsync();
+
+        var email = Assert.Single(alerts.EmailsTo(host.Email));
+        Assert.Contains("<li>Casa Como</li>", email.Content.HtmlBody);
+        Assert.DoesNotContain("Casa Lugano", email.Content.HtmlBody);
+        Assert.False(await HasStateAsync(swiss));
+        Assert.True(await HasStateAsync(italian));
+    }
+
+    [PostgresFact]
     public async Task RunAsync_TwoRunsAtOnce_AlertTheHostOnce()
     {
         var host = await SeedHostAsync("concurrent");
@@ -234,7 +251,6 @@ public class CinDeadlineAlertsPostgresTests : IClassFixture<CasazenWebApplicatio
     private AlertHarness NewHarness(DateOnly romeDay, string? exposureDeadline = "2027-03-01") =>
         new(_factory, new FakeTimeProvider(At(romeDay)), new CinOptions { ExposureDeadline = exposureDeadline });
 
-    /// <summary>08:00 UTC of <paramref name="day"/>: the time of the recurring job, the same calendar day in Rome.</summary>
     private static DateTimeOffset At(DateOnly day) => new(day.ToDateTime(new TimeOnly(8, 0)), TimeSpan.Zero);
 
     private async Task<SeededHost> SeedHostAsync(string label)
@@ -270,7 +286,8 @@ public class CinDeadlineAlertsPostgresTests : IClassFixture<CasazenWebApplicatio
         string? cinCode,
         PropertyComplianceStatus status = PropertyComplianceStatus.Pending,
         List<string>? suspensionReasons = null,
-        DateTime? complianceCheckedAt = null)
+        DateTime? complianceCheckedAt = null,
+        string country = "IT")
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -283,6 +300,7 @@ public class CinDeadlineAlertsPostgresTests : IClassFixture<CasazenWebApplicatio
             Address = $"Via Test {Guid.NewGuid():N}",
             City = "Roma",
             PostalCode = "00100",
+            Country = country,
             Bedrooms = 1,
             Bathrooms = 1,
             MaxGuests = 4,

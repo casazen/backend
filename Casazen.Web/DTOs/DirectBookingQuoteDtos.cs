@@ -7,7 +7,6 @@ using Microsoft.Extensions.Localization;
 
 namespace Casazen.Web.DTOs;
 
-/// <summary>Body of <c>POST /api/public/bookings/quote</c>: the stay to price before booking (BK-03).</summary>
 public class DirectBookingQuoteRequest : IValidatableObject
 {
     [Required]
@@ -25,16 +24,17 @@ public class DirectBookingQuoteRequest : IValidatableObject
     [Range(0, 100)]
     public int NumberOfChildren { get; set; }
 
-    /// <summary>Age of each minor at check-in (0-17), one per child; asked when the tourist tax depends on it.</summary>
     public List<int>? ChildrenAges { get; set; }
+
+    public bool Pets { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
         ChildrenAgesValidation.Validate(validationContext, ChildrenAges, NumberOfChildren);
 }
 
-/// <summary>Price of the stay: the same numbers <c>POST /api/public/bookings</c> records and charges.</summary>
 public class DirectBookingQuoteResponse
 {
+    public IReadOnlyList<DirectCheckoutExtraOffer> ExtraOffers { get; set; } = [];
     public Guid PropertyId { get; set; }
     public DateTime CheckInDate { get; set; }
     public DateTime CheckOutDate { get; set; }
@@ -43,54 +43,71 @@ public class DirectBookingQuoteResponse
 
     /// <summary>
     /// The price of all the nights: the nightly rate x nights, plus the weekend surcharge on the weekend nights when the
-    /// property charges one (DB-03). With no surcharge, the default, it is the nightly rate x nights as it always was.
+    /// property charges one (DB-03), <b>before</b> the length-of-stay discount. With no surcharge, the default, it is the nightly rate
+    /// x nights as it always was.
     /// </summary>
     public decimal LodgingTotal { get; set; }
 
+    public decimal LengthOfStayDiscount { get; set; }
+
+    public decimal? LengthOfStayDiscountPercent { get; set; }
+
+    public int? LengthOfStayDiscountMinNights { get; set; }
+
     public decimal CleaningFee { get; set; }
 
-    /// <summary>Lodging + cleaning.</summary>
+    /// <summary>The supplement of the children (flag <c>StaySupplements</c>), in <see cref="BasePrice"/>; 0 when there is none.</summary>
+    public decimal ChildrenSupplement { get; set; }
+
+    /// <summary>The pet supplement (flag <c>StaySupplements</c>), in <see cref="BasePrice"/>; 0 when there is none.</summary>
+    public decimal PetSupplement { get; set; }
+
+    /// <summary>The supplement of the children depends on their ages: the checkout asks them.</summary>
+    public bool ChildAgesMatter { get; set; }
+
+    /// <summary>It depends on them and not every age was given: the children are not in the price, and a booking is refused with 422 <c>stay_child_ages_required</c>.</summary>
+    public bool ChildAgesRequired { get; set; }
+
     public decimal BasePrice { get; set; }
 
     public TouristTaxQuoteDto TouristTax { get; set; } = new();
 
-    /// <summary>Base price + tourist tax when calculated (the tax is charged with the rest of the total).</summary>
     public decimal TotalPrice { get; set; }
 
-    /// <summary>ISO 4217 code of the property (EUR or CHF, <see cref="StayCurrency"/>): every amount here is in it, and the checkout charges in it.</summary>
     public string Currency { get; set; } = StayCurrency.Default;
 
-    /// <summary>What the checkout may offer and promise for this stay (A3-16).</summary>
     public DirectBookingPaymentOptionsDto PaymentOptions { get; set; } = new();
 
     /// <summary>
     /// The price breakdown in cents (DB-03), in order: <c>Nights</c> (the ordinary nights; every night when there is no
     /// weekend surcharge; one more line for each other price that the host confirmed for dates of the stay, so the list may
     /// hold several), <c>WeekendNights</c> (Friday and Saturday nights at the rate with the surcharge, only when there
-    /// are such nights), <c>CleaningFee</c> (only when not zero), <c>TouristTax</c> (only when its amount is known: see
+    /// are such nights), <c>LengthOfStayDiscount</c> (a negative amount, only when a tier of the property applies),
+    /// <c>CleaningFee</c> (only when not zero), <c>TouristTax</c> (only when its amount is known: see
     /// <see cref="TouristTax"/> otherwise) and <c>Total</c>. The lines before the total add up to it, to the cent. The
     /// numbers above (<see cref="TotalPrice"/> and the others) are unchanged.
     /// </summary>
     public IReadOnlyList<QuoteLineDto> Lines { get; set; } = [];
 
-    /// <summary>
-    /// What cancelling costs for this stay (DB-03b), on the cancellation policy of the stay (the catalog policy with the host's changes for a
-    /// stay under 28 nights): <c>fullRefundUntil</c> and <c>partialRefundUntil</c> are the last whole days (Europe/Rome, <c>yyyy-MM-dd</c>,
-    /// included) with the full and the partial refund, <c>partialRefundPercent</c> the share of the partial one. A window the policy does not
-    /// have, or that is already over, is <c>null</c>. <c>selfServiceAvailable</c>: the guest can cancel from the guest area (DB-08a); a
-    /// page shows the dates only when it is <c>true</c>. The same day as <c>paymentOptions.freeCancellationUntil</c> for the full refund.
-    /// </summary>
     public StayCancellation? Cancellation { get; set; }
 
     public static DirectBookingQuoteResponse From(DirectBookingQuote quote) => new()
     {
         PropertyId = quote.PropertyId,
+        ExtraOffers = quote.ExtraOffers,
         CheckInDate = quote.CheckInDate,
         CheckOutDate = quote.CheckOutDate,
         Nights = quote.Nights,
         NightlyRate = quote.NightlyRate,
         LodgingTotal = quote.Lodging.Total,
+        LengthOfStayDiscount = quote.Lodging.Discount?.Amount ?? 0m,
+        LengthOfStayDiscountPercent = quote.Lodging.Discount?.PercentOff,
+        LengthOfStayDiscountMinNights = quote.Lodging.Discount?.MinNights,
         CleaningFee = quote.CleaningFee,
+        ChildrenSupplement = quote.Supplements.ChildrenTotal,
+        PetSupplement = quote.Supplements.PetsTotal,
+        ChildAgesMatter = quote.Supplements.ChildAgesMatter,
+        ChildAgesRequired = quote.Supplements.ChildAgesRequired,
         BasePrice = quote.BasePrice,
         TouristTax = TouristTaxQuoteDto.From(quote.TouristTax),
         TotalPrice = quote.TotalPrice,
@@ -101,23 +118,20 @@ public class DirectBookingQuoteResponse
     };
 }
 
-/// <summary>
-/// One line of the price breakdown of a quote (DB-03). Amounts are in cents (of the <c>Currency</c> of the quote), whole
-/// numbers, so the frontend adds integers and formats once.
-/// </summary>
 public class QuoteLineDto
 {
-    /// <summary><c>Nights</c>, <c>WeekendNights</c>, <c>CleaningFee</c>, <c>TouristTax</c> or <c>Total</c>.</summary>
     public QuoteLineKind Kind { get; set; }
 
-    /// <summary>Nights of a night line, 1 for the cleaning fee; null for the tourist tax and the total.</summary>
     public int? Quantity { get; set; }
 
-    /// <summary>Price of one night (night lines) or the fee (cleaning); null for the tourist tax and the total.</summary>
     public long? UnitAmountCents { get; set; }
 
-    /// <summary>Amount of the line; for <c>Total</c>, the total to pay.</summary>
     public long AmountCents { get; set; }
+
+    /// <summary>The age band of a <c>ChildrenSupplement</c> line; null on the other lines.</summary>
+    public int? FromAge { get; set; }
+
+    public int? ToAge { get; set; }
 
     public static QuoteLineDto From(QuoteLine line) => new()
     {
@@ -125,16 +139,15 @@ public class QuoteLineDto
         Quantity = line.Quantity,
         UnitAmountCents = line.UnitAmountCents,
         AmountCents = line.AmountCents,
+        FromAge = line.FromAge,
+        ToAge = line.ToAge,
     };
 }
 
-/// <summary>Payment options of a stay (BK-07, A3-16): the checkout shows only what applies.</summary>
 public class DirectBookingPaymentOptionsDto
 {
-    /// <summary>"Paga alla scadenza" can be chosen: the charge day is after today in Europe/Rome.</summary>
     public bool DeferredPaymentAvailable { get; set; }
 
-    /// <summary>Day the saved card is charged (Europe/Rome date); null when the deferred payment is not available.</summary>
     public DateOnly? DeferredChargeDate { get; set; }
 
     /// <summary>
@@ -152,24 +165,20 @@ public class DirectBookingPaymentOptionsDto
     };
 }
 
-/// <summary>Tourist tax part of a quote.</summary>
 public class TouristTaxQuoteDto
 {
-    /// <summary>
-    /// <c>Calculated</c> (amount known), <c>RateUnavailable</c> / <c>CategoryRequired</c> (CasaZen cannot compute it:
-    /// not included in the total), <c>ChildAgesRequired</c> (ask the ages of the minors).
-    /// </summary>
     public TouristTaxQuoteStatus Status { get; set; }
 
-    /// <summary>Tax of the stay in euros, only when <see cref="Status"/> is <c>Calculated</c>.</summary>
     public decimal? Amount { get; set; }
 
     public int TaxableNights { get; set; }
 
-    /// <summary>True when the amount depends on the age of the minors.</summary>
     public bool AgeRulesApply { get; set; }
 
     public IReadOnlyList<string> Categories { get; set; } = [];
+
+    /// <summary>Only for a property in Switzerland: the canton whose tax applies (<c>null</c> while the municipality is not known) and why no amount is given.</summary>
+    public SwissStayTouristTaxView? Switzerland { get; set; }
 
     public static TouristTaxQuoteDto From(TouristTaxQuote quote) => new()
     {
@@ -178,10 +187,10 @@ public class TouristTaxQuoteDto
         TaxableNights = quote.TaxableNights,
         AgeRulesApply = quote.AgeRulesApply,
         Categories = quote.Categories,
+        Switzerland = quote.Switzerland,
     };
 }
 
-/// <summary>Ages of the minors of a stay: one per child, each 0-17 (message key <c>TouristTaxChildAgesInvalid</c>).</summary>
 public static class ChildrenAgesValidation
 {
     public static IEnumerable<ValidationResult> Validate(

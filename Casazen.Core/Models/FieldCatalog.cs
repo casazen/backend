@@ -1,8 +1,5 @@
 namespace Casazen.Core.Models;
 
-/// <summary>
-/// Field type for condition builder (ADR-014-R2).
-/// </summary>
 public enum ConditionFieldType
 {
     Text,
@@ -13,9 +10,6 @@ public enum ConditionFieldType
     Set
 }
 
-/// <summary>
-/// Field definition: ID, type, and available operators.
-/// </summary>
 public record FieldDefinition(
     string FieldId,
     ConditionFieldType Type,
@@ -29,10 +23,8 @@ public record FieldDefinition(
 /// </summary>
 public static class FieldCatalog
 {
-    /// <summary>All available fields for condition builder.</summary>
     public static readonly FieldDefinition[] Fields = new[]
     {
-        // Routine fields - booking/property criteria
         new FieldDefinition(
             "propertyId",
             ConditionFieldType.Set,
@@ -99,7 +91,9 @@ public static class FieldCatalog
             "field.freeNights",
             new[] { "equals", "greaterThan", "lessThan", "between" }),
 
-        // Segment fields - guest history/profile
+        new FieldDefinition("tag", ConditionFieldType.Set, "field.tag", new[] { "in", "notIn" }),
+        new FieldDefinition("stage", ConditionFieldType.Enum, "field.stage", new[] { "in", "notIn" }),
+
         new FieldDefinition(
             "guestOrigin",
             ConditionFieldType.Enum,
@@ -154,6 +148,14 @@ public static class FieldCatalog
             "field.propertyHistory",
             new[] { "in", "notIn" }),
 
+        new FieldDefinition("tripType", ConditionFieldType.Set, "field.tripType", new[] { "in", "notIn" }),
+        new FieldDefinition("bookingChannel", ConditionFieldType.Set, "field.bookingChannel", new[] { "in", "notIn" }),
+        new FieldDefinition("staySeason", ConditionFieldType.Set, "field.staySeason", new[] { "in", "notIn" }),
+        new FieldDefinition("spendBand", ConditionFieldType.Enum, "field.spendBand", new[] { "in", "notIn" }),
+        new FieldDefinition("profileOrigin", ConditionFieldType.Set, "field.profileOrigin", new[] { "in", "notIn" }),
+        new FieldDefinition("contactState", ConditionFieldType.Enum, "field.contactState", new[] { "in", "notIn" }),
+        new FieldDefinition("upcomingStay", ConditionFieldType.Boolean, "field.upcomingStay", new[] { "is" }),
+
         new FieldDefinition(
             "hasMarketingConsent",
             ConditionFieldType.Boolean,
@@ -179,32 +181,16 @@ public static class FieldCatalog
             new[] { "is" })
     };
 
-    /// <summary>
-    /// Get field definition by ID.
-    /// </summary>
-    /// <param name="fieldId">Field identifier.</param>
-    /// <returns>Field definition, or null if not found.</returns>
     public static FieldDefinition? GetField(string fieldId)
     {
         return Fields.FirstOrDefault(f => f.FieldId == fieldId);
     }
 
-    /// <summary>
-    /// Check if a field ID is valid.
-    /// </summary>
-    /// <param name="fieldId">Field identifier.</param>
-    /// <returns>True if field exists in catalog.</returns>
     public static bool IsValidField(string fieldId)
     {
         return Fields.Any(f => f.FieldId == fieldId);
     }
 
-    /// <summary>
-    /// Check if an operator is valid for a field.
-    /// </summary>
-    /// <param name="fieldId">Field identifier.</param>
-    /// <param name="operator">Operator to validate.</param>
-    /// <returns>True if operator is valid for the field.</returns>
     public static bool IsValidOperator(string fieldId, string @operator)
     {
         var field = GetField(fieldId);

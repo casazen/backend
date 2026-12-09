@@ -1,12 +1,16 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
+using Casazen.Core.Marketing;
 using Casazen.Core.Models;
 using Casazen.Core.Services;
+using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Services;
+using Casazen.Tests.Unit.Logging;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -18,19 +22,16 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
 
-/// <summary>
-/// NF-24: Campaign service proof tests for consent and suppression filtering.
-/// These tests prove that privacy rules (consent required, suppression list checked) are enforced.
-/// DEB-01: the unsubscribe link of a campaign is signed and carries no address.
-/// </summary>
 public class CampaignServiceTests
 {
+    // Not a reserved name: the campaigns leave the reserved domains out of every audience. The e-mail sender is a mock, nothing is sent.
+    internal const string GuestDomain = "casazen-ospiti.it";
+
     private const string LinkSecret = "test-signed-link-secret-0123456789abcdef";
     private const string WebApp = "https://app.casazen.test";
     private const string Api = "https://api.casazen.test";
 
-    /// <summary>The signed unsubscribe links as a configured environment builds them; no secret: not configured.</summary>
-    private static MarketingUnsubscribeLinks Links(string? secret = LinkSecret) =>
+    internal static MarketingUnsubscribeLinks Links(string? secret = LinkSecret) =>
         new(
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -38,60 +39,245 @@ public class CampaignServiceTests
                 ["App:ApiBaseUrl"] = Api,
             }).Build(),
             new PublicSiteLinks(Options.Create(new PublicSiteOptions { PublicSiteBaseUrl = WebApp })),
-            TimeProvider.System);
+            TimeProvider.System,
+            CrmTestIndex.Create());
 
-    /// <summary>
-    /// Proof test for DEB-01: the unsubscribe link of a campaign e-mail is the signed link of ADR-007-R18 on the web app (no address in
-    /// it, the old one was unsigned and carried the address in the query), and the e-mail carries the one-click headers of RFC 8058.
-    /// </summary>
+    internal sealed record SentCampaignEmail(string To, string Html, IReadOnlyDictionary<string, string> Headers, string? FromName, string? ReplyTo);
+
+    internal static Mock<IEmailService> RecordingSender(List<SentCampaignEmail> sent)
+    {
+        var email = new Mock<IEmailService>();
+        email.Setup(e => e.SendCampaignEmailAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>(), It.IsAny<string?>(),
+                It.IsAny<Guid>(), It.IsAny<string?>()))
+            .Callback<string, string, string, IReadOnlyDictionary<string, string>, string?, Guid, string?>(
+                (to, _, html, headers, fromName, _, replyTo) => sent.Add(new SentCampaignEmail(to, html, headers, fromName, replyTo)))
+            .ReturnsAsync(EmailSendResult.Sent());
+        return email;
+    }
+
     [Fact]
     public async Task Campaign_UnsubscribeLink_IsSignedWithoutTheAddress_AndTheHeadersOfferTheOneClick()
     {
-        var (options, orgId, campaignId) = await SeedApprovedCampaignAsync("Guest.Person+promo@Example.com");
-        var sent = new List<(string To, string Html, IReadOnlyDictionary<string, string> Headers)>();
-        var email = new Mock<IEmailService>();
-        email.Setup(e => e.SendEmailWithHeadersAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>()))
-            .Callback<string, string, string, IReadOnlyDictionary<string, string>>((to, _, html, headers) => sent.Add((to, html, headers)))
-            .ReturnsAsync(EmailSendResult.Sent());
+        var (options, orgId, campaignId) = await SeedApprovedCampaignAsync("Guest.Person+promo@Casazen-Ospiti.IT", org =>
+        {
+            org.LegalName = "Rossi Ospitalità S.r.l.";
+            org.RegisteredOffice = "Via Roma 1, 00100 Roma";
+            org.ContactEmail = "titolare@rossi-host.it";
+            org.ContactEmailPublic = false;
+        });
+        var sent = new List<SentCampaignEmail>();
+        var email = RecordingSender(sent);
         var links = Links();
 
         await using (var context = new AppDbContext(options))
             await NewService(context, email.Object, links).SendCampaignAsync(campaignId);
 
-        var (to, html, headers) = Assert.Single(sent);
-        Assert.Equal("Guest.Person+promo@Example.com", to);
-        Assert.DoesNotContain("example.com", html, StringComparison.OrdinalIgnoreCase);
+        var (to, html, headers, _, replyTo) = Assert.Single(sent);
+        Assert.Equal("Guest.Person+promo@Casazen-Ospiti.IT", to);
+        Assert.Contains("Comunicazione commerciale di Rossi Ospitalità S.r.l.", html);
+        Assert.Contains("Via Roma 1, 00100 Roma", html);
+        Assert.Contains("Per scriverci rispondi a questa e-mail.", html);
+        Assert.DoesNotContain("titolare@rossi-host.it", html);
+        Assert.Equal("titolare@rossi-host.it", replyTo);
+        Assert.DoesNotContain(GuestDomain, html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("%40", html);
 
-        var emailHash = SuppressionService.ComputeEmailHash(to);
+        // E07/F06/US01/T02: the hash in the link is the keyed one (HMAC of the normalized address), never the plain SHA-256.
+        var emailHash = CrmTestIndex.Create().Hash(ShowcaseBookingRules.NormalizeEmail(to));
+        Assert.NotEqual(SuppressionService.LegacyEmailHash(to), emailHash);
         var page = $"{WebApp}/unsubscribe#orgId={orgId:D}&amp;emailHash={emailHash}&amp;expiresAt=";
         Assert.Contains($"href=\"{page}", html);
 
         var oneClick = headers["List-Unsubscribe"];
         Assert.StartsWith($"<{Api}/api/public/marketing/unsubscribe?orgId={orgId:D}&emailHash={emailHash}&expiresAt=", oneClick);
-        Assert.DoesNotContain("example.com", oneClick, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(GuestDomain, oneClick, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("List-Unsubscribe=One-Click", headers["List-Unsubscribe-Post"]);
 
-        // The values of the header are the ones the unsubscribe endpoint checks: valid as built, refused once tampered with.
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(oneClick.Trim('<', '>')).Query);
         var (expiresAt, signature) = (query["expiresAt"].ToString(), query["signature"].ToString());
         Assert.Equal(emailHash, query["emailHash"].ToString());
-        Assert.Equal(MarketingUnsubscribeCheck.Valid, links.Verify(emailHash, expiresAt, signature));
+        Assert.Equal(MarketingUnsubscribeCheck.Valid, links.Verify(orgId, emailHash, expiresAt, signature));
         Assert.Equal(
             MarketingUnsubscribeCheck.InvalidSignature,
-            links.Verify(SuppressionService.ComputeEmailHash("someone.else@example.com"), expiresAt, signature));
+            links.Verify(orgId, CrmTestIndex.Create().Hash($"someone.else@{GuestDomain}"), expiresAt, signature));
 
         await using var verify = new AppDbContext(options);
         var campaign = await verify.Campaigns.SingleAsync(c => c.Id == campaignId);
         Assert.Equal((CampaignStatus.Sent, 1, 0), (campaign.Status, campaign.SentCount, campaign.ErrorCount));
     }
 
-    /// <summary>DEB-01: without the secret of the signed links a campaign sends nothing (no e-mail without its unsubscribe link).</summary>
+    [Fact]
+    public async Task SendCampaign_SkipsAddressesOnReservedDomains_WithoutCountingThemAsErrors()
+    {
+        var (options, orgId, campaignId) = await SeedApprovedCampaignAsync($"real@{GuestDomain}");
+        await using (var seed = new AppDbContext(options))
+        {
+            AddContact(seed, orgId, "demo.guest@example.com");
+            AddContact(seed, orgId, "qa@stay.test");
+            await seed.SaveChangesAsync();
+        }
+        var sent = new List<SentCampaignEmail>();
+
+        await using (var context = new AppDbContext(options))
+        {
+            var segmentId = await context.Campaigns.Where(c => c.Id == campaignId).Select(c => c.SegmentId).SingleAsync();
+            var service = NewService(context, RecordingSender(sent).Object, Links());
+            Assert.Equal(1, (await service.PreviewReachAsync(segmentId, new HostScope(orgId), null)).Reachable);
+            await service.SendCampaignAsync(campaignId);
+        }
+
+        Assert.Equal($"real@{GuestDomain}", Assert.Single(sent).To);
+        await using var verify = new AppDbContext(options);
+        var campaign = await verify.Campaigns.SingleAsync(c => c.Id == campaignId);
+        Assert.Equal((1, 0), (campaign.SentCount, campaign.ErrorCount));
+        Assert.Single(await verify.CampaignDeliveries.ToListAsync());
+    }
+
+    [Fact]
+    public async Task SendCampaign_WithoutLegalDataOrAValidContactEmail_SignsWithTheAccountName_AndOffersNoReply()
+    {
+        var (options, _, campaignId) = await SeedApprovedCampaignAsync($"guest@{GuestDomain}", org =>
+        {
+            org.Name = "host-42";
+            org.DisplayName = " ";
+            org.ContactEmail = "not an address";
+        });
+        var sent = new List<SentCampaignEmail>();
+
+        await using (var context = new AppDbContext(options))
+            await NewService(context, RecordingSender(sent).Object, Links()).SendCampaignAsync(campaignId);
+
+        var email = Assert.Single(sent);
+        Assert.Equal("host-42", email.FromName);
+        Assert.Null(email.ReplyTo);
+        Assert.Contains("Comunicazione commerciale di host-42", email.Html);
+        Assert.DoesNotContain("Per scriverci", email.Html);
+    }
+
+    [Fact]
+    public void ComposeEmailBody_TracksTheLinksOfTheBodyOnly()
+    {
+        var campaignId = Guid.NewGuid();
+        var sender = new MarketingSender("Rossi S.r.l.", null, null, null, "info@rossi.example.it", null, true, true);
+
+        var html = CampaignService.ComposeEmailBody("<p><a href=\"https://villa.example.it/offerta\">Prenota</a></p>", campaignId,
+            "https://app.casazen.test/unsubscribe#x=1", sender, System.Globalization.CultureInfo.GetCultureInfo("it-IT"));
+
+        Assert.Contains($"https://villa.example.it/offerta?utm_source=campaign&amp;utm_medium=email&amp;utm_campaign={campaignId}", html);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "utm_source"));
+        Assert.Contains("href=\"mailto:info@rossi.example.it\"", html);
+        Assert.Contains("href=\"https://app.casazen.test/unsubscribe#x=1\"", html);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SoftOptInRequiresAConfirmedAddressForCampaigns(bool confirmed)
+    {
+        var (options, orgId, campaignId) = await SeedApprovedCampaignAsync($"existing@{GuestDomain}");
+        await using var db = new AppDbContext(options);
+        var contact = await db.GuestContacts.SingleAsync();
+        contact.LegalBasis = GuestContactLegalBasis.SoftOptIn;
+        contact.Confirmation = confirmed ? GuestContactConfirmation.Confirmed : GuestContactConfirmation.Unconfirmed;
+        await db.SaveChangesAsync();
+        var segmentId = await db.Campaigns.Where(c => c.Id == campaignId).Select(c => c.SegmentId).SingleAsync();
+        var service = NewService(db, Mock.Of<IEmailService>(), Links());
+        Assert.Equal(confirmed ? 1 : 0, (await service.PreviewReachAsync(segmentId, new HostScope(orgId), null)).Reachable);
+    }
+
+    [Fact]
+    public async Task WithdrawalAfterApprovalSkipsTheRecipient()
+    {
+        var (options, _, id) = await SeedApprovedCampaignAsync($"withdrawn@{GuestDomain}");
+        var email = new Mock<IEmailService>(MockBehavior.Strict);
+        await using var db = new AppDbContext(options);
+        var contact = await db.GuestContacts.SingleAsync();
+        contact.IsSuppressed = true;
+        await db.SaveChangesAsync();
+        await NewService(db, email.Object, Links()).SendCampaignAsync(id);
+        Assert.Empty(await db.CampaignDeliveries.ToListAsync());
+        email.VerifyNoOtherCalls();
+    }
+
+    /// <summary>
+    /// The monthly limit and «already received this campaign» count the person, not the profile: what was sent to a profile since merged into the
+    /// one of the address counts for it.
+    /// </summary>
+    [Theory]
+    [InlineData(2, false, false)]
+    [InlineData(1, true, false)]
+    [InlineData(1, false, true)]
+    public async Task SendCampaign_DeliveriesOfAMergedProfile_CountForThePerson_Test(int sentToMerged, bool includesThisCampaign, bool expectSent)
+    {
+        var (options, orgId, campaignId) = await SeedApprovedCampaignAsync($"anna.rossi@{GuestDomain}");
+        var now = TimeProvider.System.GetUtcNow().UtcDateTime;
+        await using (var seed = new AppDbContext(options))
+        {
+            var survivor = await seed.GuestCrmProfiles.SingleAsync();
+            var merged = new GuestCrmProfile { OrgId = orgId, CompositeKeyHash = Guid.NewGuid().ToString("N"), MergedIntoProfileId = survivor.Id };
+            seed.GuestCrmProfiles.Add(merged);
+            for (var slot = 1; slot <= sentToMerged; slot++)
+            {
+                seed.CampaignDeliveries.Add(new CampaignDelivery
+                {
+                    OrgId = orgId,
+                    CampaignId = includesThisCampaign && slot == 1 ? campaignId : Guid.NewGuid(),
+                    ProfileId = merged.Id,
+                    ContactId = Guid.NewGuid(),
+                    Month = now.Year * 100 + now.Month,
+                    Slot = slot,
+                    Status = "Sent",
+                    CreatedAt = now.AddDays(-1),
+                });
+            }
+
+            await seed.SaveChangesAsync();
+        }
+
+        var email = new Mock<IEmailService>();
+        email.Setup(e => e.SendCampaignEmailAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>(), It.IsAny<string?>(), It.IsAny<Guid>(),
+                It.IsAny<string?>()))
+            .ReturnsAsync(EmailSendResult.Sent());
+        await using (var db = new AppDbContext(options))
+            await NewService(db, email.Object, Links()).SendCampaignAsync(campaignId);
+
+        email.Verify(e => e.SendCampaignEmailAsync(
+                $"anna.rossi@{GuestDomain}", It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>(), It.IsAny<string?>(),
+                It.IsAny<Guid>(), It.IsAny<string?>()),
+            expectSent ? Times.Once() : Times.Never());
+        await using var verify = new AppDbContext(options);
+        Assert.Equal(sentToMerged + (expectSent ? 1 : 0), await verify.CampaignDeliveries.CountAsync());
+    }
+
+    [Fact]
+    public void PermanentUnsubscribeIsBoundToTheOrganizationAndDelivery()
+    {
+        var org = Guid.NewGuid();
+        var delivery = Guid.NewGuid();
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [MarketingUnsubscribeLinks.SecretVariable] = LinkSecret,
+            ["App:ApiBaseUrl"] = Api,
+        }).Build();
+        var links = new MarketingUnsubscribeLinks(config, new PublicSiteLinks(Options.Create(
+            new PublicSiteOptions { PublicSiteBaseUrl = WebApp })), clock, CrmTestIndex.Create());
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(links.Create(org, $"guest@{GuestDomain}", delivery).OneClickUrl!).Query);
+        var hash = query["emailHash"].ToString();
+        var token = query["expiresAt"].ToString();
+        var signature = query["signature"].ToString();
+        clock.Advance(TimeSpan.FromDays(3650));
+        Assert.Equal(MarketingUnsubscribeCheck.Valid, links.Verify(org, hash, token, signature));
+        Assert.Equal(MarketingUnsubscribeCheck.InvalidSignature, links.Verify(Guid.NewGuid(), hash, token, signature));
+        Assert.Equal(MarketingUnsubscribeCheck.InvalidSignature, links.Verify(org, hash, $"v2-{Guid.NewGuid():N}", signature));
+    }
+
     [Fact]
     public async Task Campaign_WithoutTheLinkSecret_SendsNothing()
     {
-        var (options, _, campaignId) = await SeedApprovedCampaignAsync("guest@example.com");
+        var (options, _, campaignId) = await SeedApprovedCampaignAsync($"guest@{GuestDomain}");
         var email = new Mock<IEmailService>(MockBehavior.Strict);
 
         await using (var context = new AppDbContext(options))
@@ -101,22 +287,95 @@ public class CampaignServiceTests
         }
 
         await using var verify = new AppDbContext(options);
-        Assert.Equal(CampaignStatus.Approved, (await verify.Campaigns.SingleAsync(c => c.Id == campaignId)).Status);
+        Assert.Equal(CampaignStatus.Scheduled, (await verify.Campaigns.SingleAsync(c => c.Id == campaignId)).Status);
     }
 
-    private static CampaignService NewService(AppDbContext context, IEmailService email, MarketingUnsubscribeLinks links) =>
+    /// <summary>
+    /// Proof test (permission rule, E07/F06/US01/T01): the module is closed behind <c>Features:CrmMarketing</c> and the Hangfire job is the way a
+    /// campaign leaves, so a campaign scheduled before the module was closed must not send a real e-mail while the flag is off. Whatever the state
+    /// of the key and of the link secret (here both missing, so that the old code failed and the job was retried), no e-mail is attempted, the job
+    /// does not fail, one warning in the log names the campaign and the flag, and the campaign goes back to Approved with no schedule: an explicit
+    /// state the host can schedule again once the module is on, not a campaign left Scheduled for a send that will not happen.
+    /// </summary>
+    [Fact]
+    public async Task SendCampaign_WithTheModuleOff_SendsNothingAndPutsTheCampaignBackToApproved_Test()
+    {
+        var (options, orgId, campaignId) = await SeedApprovedCampaignAsync($"guest.person@{GuestDomain}");
+        await using (var seed = new AppDbContext(options))
+        {
+            var scheduled = await seed.Campaigns.SingleAsync(c => c.Id == campaignId);
+            scheduled.Status = CampaignStatus.Scheduled;
+            scheduled.ScheduledAt = DateTime.UtcNow.AddMinutes(-1);
+            await seed.SaveChangesAsync();
+        }
+
+        var email = new Mock<IEmailService>();
+        var log = new CapturingLogger<CampaignService>();
+        await using (var context = new AppDbContext(options))
+        {
+            var withoutTheKey = CrmTestIndex.Create(key: null);
+            var service = new CampaignService(
+                context,
+                new ConditionEvaluator(Mock.Of<ILogger<ConditionEvaluator>>()),
+                new SuppressionService(context, withoutTheKey, Mock.Of<ILogger<SuppressionService>>()),
+                email.Object,
+                Links(secret: null),
+                Mock.Of<IBackgroundJobClient>(),
+                new TestFeatureFlags(),
+                TimeProvider.System,
+                log);
+
+            await service.SendCampaignAsync(campaignId);
+        }
+
+        email.VerifyNoOtherCalls();
+        await using var verify = new AppDbContext(options);
+        var campaign = await verify.Campaigns.SingleAsync(c => c.Id == campaignId);
+        Assert.Equal(CampaignStatus.Approved, campaign.Status);
+        Assert.Null(campaign.ScheduledAt);
+        Assert.Null(campaign.SentAt);
+        Assert.Equal((0, 0), (campaign.SentCount, campaign.ErrorCount));
+
+        var warning = Assert.Single(log.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("Features:CrmMarketing is off", warning.Message);
+        Assert.Equal(campaignId, Assert.IsType<Guid>(warning.Values["CampaignId"]));
+        Assert.Equal(orgId, Assert.IsType<Guid>(warning.Values["OrgId"]));
+        Assert.DoesNotContain(GuestDomain, log.AllOutput, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static CampaignService NewService(AppDbContext context, IEmailService email, MarketingUnsubscribeLinks links) =>
         new(
             context,
             new ConditionEvaluator(Mock.Of<ILogger<ConditionEvaluator>>()),
-            new SuppressionService(context, Mock.Of<ILogger<SuppressionService>>()),
+            new SuppressionService(context, CrmTestIndex.Create(), Mock.Of<ILogger<SuppressionService>>()),
             email,
             links,
             Mock.Of<IBackgroundJobClient>(),
+            ModuleOn(),
             TimeProvider.System,
             Mock.Of<ILogger<CampaignService>>());
 
-    /// <summary>One guest with marketing consent, a segment that takes everybody and an approved campaign to it.</summary>
-    private static async Task<(DbContextOptions<AppDbContext> Options, Guid OrgId, Guid CampaignId)> SeedApprovedCampaignAsync(string guestEmail)
+    private static IFeatureFlags ModuleOn() => new TestFeatureFlags(FeatureFlags.CrmMarketing);
+
+    internal static GuestCrmProfile AddContact(AppDbContext db, Guid orgId, string email, bool confirmed = true)
+    {
+        var profile = new GuestCrmProfile { OrgId = orgId, CompositeKeyHash = Guid.NewGuid().ToString("N") };
+        db.GuestCrmProfiles.Add(profile);
+        db.GuestContacts.Add(new GuestContact
+        {
+            OrgId = orgId,
+            GuestCrmProfileId = profile.Id,
+            Channel = GuestContactChannel.Email,
+            Value = email,
+            ValueHash = CrmTestIndex.Create().Hash(ShowcaseBookingRules.NormalizeEmail(email)),
+            LegalBasis = GuestContactLegalBasis.Consent,
+            Confirmation = confirmed ? GuestContactConfirmation.Confirmed : GuestContactConfirmation.Unconfirmed,
+        });
+        return profile;
+    }
+
+    private static async Task<(DbContextOptions<AppDbContext> Options, Guid OrgId, Guid CampaignId)> SeedApprovedCampaignAsync(string guestEmail,
+        Action<OrgEntity>? configureOrg = null)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
@@ -126,6 +385,10 @@ public class CampaignServiceTests
         var campaignId = Guid.NewGuid();
 
         await using var context = new AppDbContext(options);
+        var org = new OrgEntity { Id = orgId };
+        configureOrg?.Invoke(org);
+        context.Orgs.Add(org);
+        AddContact(context, orgId, guestEmail);
         context.Guests.Add(new Guest
         {
             Id = Guid.NewGuid(),
@@ -151,7 +414,8 @@ public class CampaignServiceTests
             SegmentId = segmentId,
             Subject = "Offerta",
             Body = "<p>Torna a trovarci</p>",
-            Status = CampaignStatus.Approved,
+            Status = CampaignStatus.Scheduled,
+            ScheduledAt = DateTime.UtcNow.AddMinutes(-1),
             CreatedAt = DateTime.UtcNow,
         });
         await context.SaveChangesAsync();
@@ -166,7 +430,6 @@ public class CampaignServiceTests
     [Fact]
     public async Task Campaign_ConsentRequired()
     {
-        // Arrange: Set up in-memory database with guests (one with consent, one without)
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .Options;
@@ -178,10 +441,10 @@ public class CampaignServiceTests
         {
             Id = Guid.NewGuid(),
             OrgId = orgId,
-            Email = "consented@example.com",
+            Email = $"consented@{GuestDomain}",
             FirstName = "Alice",
             LastName = "Consented",
-            MarketingConsent = true, // Explicit consent
+            MarketingConsent = true,
             MarketingConsentDate = DateTime.UtcNow.AddDays(-30),
             IsDeleted = false
         };
@@ -190,14 +453,13 @@ public class CampaignServiceTests
         {
             Id = Guid.NewGuid(),
             OrgId = orgId,
-            Email = "no-consent@example.com",
+            Email = $"no-consent@{GuestDomain}",
             FirstName = "Bob",
             LastName = "NoConsent",
-            MarketingConsent = false, // NO consent
+            MarketingConsent = false,
             IsDeleted = false
         };
 
-        // Create segment with a condition that matches both guests
         var segment = new GuestSegment
         {
             Id = segmentId,
@@ -212,17 +474,18 @@ public class CampaignServiceTests
 
         await using (var context = new AppDbContext(options))
         {
+            AddContact(context, orgId, guestWithConsent.Email);
+            AddContact(context, orgId, guestWithoutConsent.Email, false);
             context.Guests.AddRange(guestWithConsent, guestWithoutConsent);
             context.GuestSegments.Add(segment);
             await context.SaveChangesAsync();
         }
 
-        // Act: Get recipients for the segment
         await using (var context = new AppDbContext(options))
         {
             var logger = Mock.Of<ILogger<CampaignService>>();
             var conditionEvaluator = new ConditionEvaluator(Mock.Of<ILogger<ConditionEvaluator>>());
-            var suppressionService = new SuppressionService(context, Mock.Of<ILogger<SuppressionService>>());
+            var suppressionService = new SuppressionService(context, CrmTestIndex.Create(), Mock.Of<ILogger<SuppressionService>>());
             var backgroundJobClient = Mock.Of<IBackgroundJobClient>();
             var timeProvider = TimeProvider.System;
 
@@ -233,16 +496,16 @@ public class CampaignServiceTests
                 Mock.Of<Casazen.Infrastructure.External.IEmailService>(),
                 Links(),
                 backgroundJobClient,
+                ModuleOn(),
                 timeProvider,
                 logger);
 
             var scope = new HostScope(orgId);
             var recipients = await service.GetRecipientsAsync(segmentId, orgId, scope);
 
-            // Assert: Only the guest with consent is included
             Assert.Single(recipients);
-            Assert.Contains("consented@example.com", recipients);
-            Assert.DoesNotContain("no-consent@example.com", recipients);
+            Assert.Contains($"consented@{GuestDomain}", recipients);
+            Assert.DoesNotContain($"no-consent@{GuestDomain}", recipients);
         }
     }
 
@@ -253,7 +516,6 @@ public class CampaignServiceTests
     [Fact]
     public async Task Campaign_SuppressionListChecked()
     {
-        // Arrange: Set up in-memory database with a guest who has consent but is suppressed
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .Options;
@@ -261,7 +523,7 @@ public class CampaignServiceTests
         var orgId = Guid.NewGuid();
         var segmentId = Guid.NewGuid();
 
-        var suppressedEmail = "unsubscribed@example.com";
+        var suppressedEmail = $"unsubscribed@{GuestDomain}";
 
         var guestSuppressed = new Guest
         {
@@ -270,7 +532,7 @@ public class CampaignServiceTests
             Email = suppressedEmail,
             FirstName = "Charlie",
             LastName = "Unsubscribed",
-            MarketingConsent = true, // Had consent initially
+            MarketingConsent = true,
             MarketingConsentDate = DateTime.UtcNow.AddDays(-30),
             IsDeleted = false
         };
@@ -279,7 +541,7 @@ public class CampaignServiceTests
         {
             Id = Guid.NewGuid(),
             OrgId = orgId,
-            Email = "active@example.com",
+            Email = $"active@{GuestDomain}",
             FirstName = "Diana",
             LastName = "Active",
             MarketingConsent = true,
@@ -287,7 +549,6 @@ public class CampaignServiceTests
             IsDeleted = false
         };
 
-        // Create segment that matches both
         var segment = new GuestSegment
         {
             Id = segmentId,
@@ -302,21 +563,21 @@ public class CampaignServiceTests
 
         await using (var context = new AppDbContext(options))
         {
+            AddContact(context, orgId, guestSuppressed.Email);
+            AddContact(context, orgId, guestNotSuppressed.Email);
             context.Guests.AddRange(guestSuppressed, guestNotSuppressed);
             context.GuestSegments.Add(segment);
             await context.SaveChangesAsync();
 
-            // Add suppressed email to suppression list (one-click unsubscribe)
-            var suppressionService = new SuppressionService(context, Mock.Of<ILogger<SuppressionService>>());
+            var suppressionService = new SuppressionService(context, CrmTestIndex.Create(), Mock.Of<ILogger<SuppressionService>>());
             await suppressionService.AddToSuppressionListAsync(orgId, suppressedEmail, "unsubscribe");
         }
 
-        // Act: Get recipients for the segment
         await using (var context = new AppDbContext(options))
         {
             var logger = Mock.Of<ILogger<CampaignService>>();
             var conditionEvaluator = new ConditionEvaluator(Mock.Of<ILogger<ConditionEvaluator>>());
-            var suppressionService = new SuppressionService(context, Mock.Of<ILogger<SuppressionService>>());
+            var suppressionService = new SuppressionService(context, CrmTestIndex.Create(), Mock.Of<ILogger<SuppressionService>>());
             var backgroundJobClient = Mock.Of<IBackgroundJobClient>();
             var timeProvider = TimeProvider.System;
 
@@ -327,26 +588,22 @@ public class CampaignServiceTests
                 Mock.Of<Casazen.Infrastructure.External.IEmailService>(),
                 Links(),
                 backgroundJobClient,
+                ModuleOn(),
                 timeProvider,
                 logger);
 
             var scope = new HostScope(orgId);
             var recipients = await service.GetRecipientsAsync(segmentId, orgId, scope);
 
-            // Assert: Only the non-suppressed guest is included
             Assert.Single(recipients);
-            Assert.Contains("active@example.com", recipients);
+            Assert.Contains($"active@{GuestDomain}", recipients);
             Assert.DoesNotContain(suppressedEmail, recipients);
         }
     }
 
-    /// <summary>
-    /// Test that campaign status transitions follow the workflow: Draft -> PendingApproval -> Approved -> Scheduled -> Sent.
-    /// </summary>
     [Fact]
     public async Task Campaign_StatusWorkflow()
     {
-        // Arrange
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .Options;
@@ -372,9 +629,26 @@ public class CampaignServiceTests
         {
             var logger = Mock.Of<ILogger<CampaignService>>();
             var conditionEvaluator = new ConditionEvaluator(Mock.Of<ILogger<ConditionEvaluator>>());
-            var suppressionService = new SuppressionService(context, Mock.Of<ILogger<SuppressionService>>());
+            var suppressionService = new SuppressionService(context, CrmTestIndex.Create(), Mock.Of<ILogger<SuppressionService>>());
             var backgroundJobClient = Mock.Of<IBackgroundJobClient>();
             var timeProvider = TimeProvider.System;
+
+            var queue = new Mock<IApprovalQueueService>();
+            queue
+                .Setup(q => q.SubmitForApprovalAsync(
+                    orgId,
+                    ApprovalItemTypes.Campaign,
+                    It.IsAny<Guid>(),
+                    It.IsAny<string>(),
+                    It.IsAny<bool>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<Guid?>(),
+                    ApprovalOriginActions.ApproveCampaign,
+                    It.IsAny<decimal?>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new ApprovalQueueItem { OrgId = orgId, ItemType = ApprovalItemTypes.Campaign });
 
             var service = new CampaignService(
                 context,
@@ -383,10 +657,11 @@ public class CampaignServiceTests
                 Mock.Of<Casazen.Infrastructure.External.IEmailService>(),
                 Links(),
                 backgroundJobClient,
+                ModuleOn(),
                 timeProvider,
-                logger);
+                logger,
+                queue.Object);
 
-            // Act: Create draft
             var campaign = await service.CreateDraftAsync(
                 orgId,
                 segmentId,
@@ -396,18 +671,29 @@ public class CampaignServiceTests
 
             Assert.Equal(CampaignStatus.Draft, campaign.Status);
 
-            // Act: Submit for approval
             await service.SubmitForApprovalAsync(campaign.Id, orgId);
 
             var campaignAfterSubmit = await context.Campaigns.FindAsync(campaign.Id);
             Assert.NotNull(campaignAfterSubmit);
             Assert.Equal(CampaignStatus.PendingApproval, campaignAfterSubmit.Status);
+            queue.Verify(
+                q => q.SubmitForApprovalAsync(
+                    orgId,
+                    ApprovalItemTypes.Campaign,
+                    campaign.Id,
+                    "Test subject\n\n<p>Test body</p>",
+                    false,
+                    It.IsAny<string?>(),
+                    It.IsAny<Guid?>(),
+                    ApprovalOriginActions.ApproveCampaign,
+                    It.IsAny<decimal?>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<string?>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
 
-            // Simulate approval (manually update status for this test)
-            campaignAfterSubmit.Status = CampaignStatus.Approved;
-            await context.SaveChangesAsync();
+            await service.MarkApprovedAsync(campaign.Id, orgId, null, null);
 
-            // Act: Schedule
             var scheduledTime = DateTime.UtcNow.AddDays(1);
             await service.ScheduleAsync(campaign.Id, scheduledTime, orgId);
 

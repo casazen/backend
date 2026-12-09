@@ -42,6 +42,9 @@ public sealed class InAppNotificationPushDecorator(
     {
         try
         {
+            if (audience is { Kind: PushAudienceKind.User })
+                return;
+
             if (string.IsNullOrWhiteSpace(deliveryKey)
                 || deliveryKey.Length > InAppNotification.DeliveryKeyMaxLength
                 || audience is null
@@ -69,7 +72,6 @@ public sealed class InAppNotificationPushDecorator(
         }
         catch (Exception ex)
         {
-            // The push is already queued (or has failed on its own): the notification never fails the caller.
             logger.LogError(ex, "In-app notification {Type} could not be queued (key {DeliveryKey})", payload?.Type, deliveryKey);
         }
     }

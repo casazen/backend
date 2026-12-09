@@ -1,18 +1,17 @@
+using Casazen.Core.Entities.Enums;
+
 namespace Casazen.Core.Services;
 
 public enum CalendarAlertKind
 {
-    /// <summary>Two stays or blocks take the same night of a property. The only alert so far; the gaps and the missing cleanings follow with SR-02d.</summary>
     Conflict,
 }
 
 public enum CalendarAlertSeverity
 {
-    /// <summary>To act on now: a conflict.</summary>
     High,
 }
 
-/// <summary>An item an alert is about, enough to open it.</summary>
 public sealed record CalendarItemRef(CalendarItemType Type, Guid Id);
 
 /// <summary>
@@ -31,19 +30,10 @@ public sealed record CalendarAlert(
     DateOnly To,
     IReadOnlyList<CalendarItemRef> Refs);
 
-/// <summary>What takes nights of a property, as the alerts need it.</summary>
-/// <param name="Type">A stay, a portal's reservation or a block; interventions take no night.</param>
-/// <param name="From">The first night.</param>
-/// <param name="To">The departure day: the first day it no longer takes a night.</param>
 public sealed record CalendarOccupant(Guid Id, CalendarItemType Type, Guid PropertyId, DateOnly From, DateOnly To);
 
 public sealed record CalendarAlertProperty(Guid Id, string Name);
 
-/// <summary>Everything <see cref="CalendarAlertRules.Compute"/> reads: no clock, no database.</summary>
-/// <param name="Today">Today in Europe/Rome.</param>
-/// <param name="From">First day the alerts are asked for.</param>
-/// <param name="To">Last day the alerts are asked for, included.</param>
-/// <param name="Occupants">Everything that takes nights of the properties, read for <paramref name="From"/> to <paramref name="To"/>.</param>
 public sealed record CalendarAlertInput(
     DateOnly Today,
     DateOnly From,
@@ -76,11 +66,42 @@ public static class CalendarAlertRules
         return Sort(alerts);
     }
 
-    /// <summary>The most serious first, then by day, then by id: a total order.</summary>
     public static IReadOnlyList<CalendarAlert> Sort(IEnumerable<CalendarAlert> alerts)
     {
         ArgumentNullException.ThrowIfNull(alerts);
         return alerts.OrderBy(a => a.Severity).ThenBy(a => a.From).ThenBy(a => a.Id, StringComparer.Ordinal).ToList();
+    }
+
+    public static CalendarOccupant StayOccupant(Guid id, Guid propertyId, DateTime checkIn, DateTime checkOut)
+    {
+        return new CalendarOccupant(
+            id, CalendarItemType.Booking, propertyId, DateOnly.FromDateTime(checkIn), DateOnly.FromDateTime(checkOut));
+    }
+
+    public static CalendarOccupant BlockOccupant(Guid id, Guid propertyId, CalendarBlockSource source, DateTime start, DateTime end)
+    {
+        return new CalendarOccupant(
+            id,
+            source == CalendarBlockSource.ICalImport ? CalendarItemType.Ical : CalendarItemType.Block,
+            propertyId,
+            DateOnly.FromDateTime(start),
+            DateOnly.FromDateTime(end));
+    }
+
+    public static IReadOnlyList<CalendarAlert> ConflictsOfStay(
+        DateOnly today,
+        CalendarAlertProperty property,
+        Guid stayId,
+        DateOnly checkIn,
+        DateOnly checkOut,
+        IReadOnlyList<CalendarOccupant> occupants)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        ArgumentNullException.ThrowIfNull(occupants);
+
+        return Compute(new CalendarAlertInput(today, checkIn, checkOut, [property], occupants))
+            .Where(alert => alert.Refs.Any(item => item.Type == CalendarItemType.Booking && item.Id == stayId))
+            .ToList();
     }
 
     private static IEnumerable<CalendarAlert> Conflicts(
@@ -95,11 +116,9 @@ public static class CalendarAlertRules
             {
                 var b = occupants[j];
 
-                // In order of arrival: from here on nothing starts before a leaves.
                 if (b.From >= a.To)
                     break;
 
-                // The nights they share: from the later arrival to the earlier departure.
                 var from = b.From;
                 var to = a.To < b.To ? a.To : b.To;
                 if (to <= from || to <= input.Today || from > input.To || to <= input.From)

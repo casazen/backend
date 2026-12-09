@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Reflection;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Multitenancy;
@@ -5,6 +7,8 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
@@ -31,16 +35,52 @@ public class OrgEmptinessCheckerTests
         return org.Id;
     }
 
-    // ─── The tables ─────────────────────────────────────────────────────────────────────────────────────
-
     [Fact]
     public void OnboardingRows_AreExactlyWhatTheOnboardingLeavesAndAllTenantOwned()
     {
-        // A new entry here is a decision, not a convenience: it makes an org with that table filled still "empty".
+        // A new entry here is a decision, not a convenience: it makes an org with that table filled still "empty". The wizard drafts
+        // are one (ADR-024): a half-filled form is not use of the org, and its rows are anonymized but never deleted. So are the notification
+        // settings of a person (NF-65): the channels of each kind of event, its quiet hours and the slots of the email rule; the alerts
+        // raised for the person (ADR-025) and a part of the activation plan put off with «Do it later» (E10/F01/US04/T02). Every other table
+        // of the plan (the outbox, the routines, the Octorate tables, the CRM, the fiscal tables...) is NOT here: a row there is real use.
         Assert.Equal(
-            [typeof(ConsentRecord), typeof(OrgSlugAlias), typeof(SignupAttribution)],
+            [
+                typeof(ConsentRecord),
+                typeof(NotificationEmailSlot),
+                typeof(OnboardingPartState),
+                typeof(OrgSlugAlias),
+                typeof(PopupAlert),
+                typeof(SignupAttribution),
+                typeof(UserNotificationChannelSetting),
+                typeof(UserNotificationPreferences),
+                typeof(WizardDraft),
+            ],
             OrgEmptinessChecker.OnboardingRows.OrderBy(t => t.Name, StringComparer.Ordinal));
         Assert.All(OrgEmptinessChecker.OnboardingRows, t => Assert.True(typeof(ITenantOwned).IsAssignableFrom(t), t.Name));
+
+        Assert.Equal("WizardResume", OrgEmptinessChecker.WizardResumeActivityType);
+        using var db = NewDb();
+        Assert.Contains(typeof(InternalActivity), OrgEmptinessChecker.CheckedTenantTables(db));
+        Assert.DoesNotContain(typeof(InternalActivity), OrgEmptinessChecker.OnboardingRows);
+    }
+
+    /// <summary>
+    /// Privacy tripwire for the two types this task adds to <see cref="OrgEmptinessChecker.OnboardingRows"/>: they hold a user id, codes, references
+    /// and dates, never a free text or a person's data (a name, an address, a note). A new text column on either must make somebody decide again
+    /// whether the table can stay a row that does not make the org "used".
+    /// </summary>
+    [Fact]
+    public void OnboardingRows_TheTypesOfTheAlertsAndOfThePlan_HoldIdsAndCodesOnly()
+    {
+        static string[] TextColumns(Type type) =>
+            [.. type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(p => p.PropertyType == typeof(string) && !p.IsDefined(typeof(NotMappedAttribute)))
+                .Select(p => p.Name)
+                .Order(StringComparer.Ordinal)];
+
+        Assert.Equal(["EntityType", "UserId"], TextColumns(typeof(PopupAlert)));
+
+        Assert.Equal(["UpdatedByUserId"], TextColumns(typeof(OnboardingPartState)));
     }
 
     [Fact]
@@ -61,7 +101,6 @@ public class OrgEmptinessCheckerTests
         Assert.True(neither.Count == 0, "Tenant tables the empty-org check does not look at: " + string.Join(", ", neither));
         Assert.Empty(checkedTables.Except(tenantOwned));
 
-        // The ones that matter most are in, the new tables of the team included.
         foreach (var table in new[]
                  {
                      typeof(Property), typeof(Booking), typeof(Guest), typeof(Payment), typeof(LeaseContract), typeof(PlatformInvoice),
@@ -69,7 +108,6 @@ public class OrgEmptinessCheckerTests
                  })
             Assert.Contains(table, checkedTables);
 
-        // OrgMember is checked in its own way (the person's own row is expected), the onboarding rows are the exception.
         Assert.DoesNotContain(typeof(OrgMember), checkedTables);
         Assert.All(OrgEmptinessChecker.OnboardingRows, t => Assert.DoesNotContain(t, checkedTables));
         Assert.True(checkedTables.Count >= 30, $"Only {checkedTables.Count} tenant tables are checked.");
@@ -118,7 +156,31 @@ public class OrgEmptinessCheckerTests
         object? row;
         try
         {
-            row = Activator.CreateInstance(table);
+            row = table.Name switch
+            {
+                nameof(PropertyActivationCredential) => new PropertyActivationCredential
+                {
+                    Service = "alloggiati",
+                    Username = "sandbox-user",
+                    Password = "sandbox-password",
+                    ExpiresAt = DateTime.UtcNow.AddDays(1),
+                },
+                nameof(PropertyActivationCredentialAssignment) => new PropertyActivationCredentialAssignment
+                {
+                    Service = "alloggiati",
+                    PropertyId = Guid.NewGuid(),
+                    AccountId = Guid.NewGuid(),
+                },
+                nameof(PropertyImportReview) => new PropertyImportReview
+                {
+                    Id = Guid.NewGuid(),
+                    Provider = "kross",
+                    SourceId = "test-listing",
+                    Snapshot = "{}",
+                    ResolvedFields = "[]",
+                },
+                _ => Activator.CreateInstance(table),
+            };
         }
         catch (MissingMethodException)
         {
@@ -133,7 +195,6 @@ public class OrgEmptinessCheckerTests
             return false;
         orgIdProperty.SetValue(row, orgId);
 
-        // Specific rows for the entities whose defaults are not a valid row of the in-memory provider.
         PrepareRow(row, db);
 
         db.Add(row);
@@ -148,7 +209,6 @@ public class OrgEmptinessCheckerTests
         }
     }
 
-    /// <summary>Gives an entity the few values the in-memory provider insists on (required members without a default).</summary>
     private static void PrepareRow(object row, AppDbContext db)
     {
         switch (row)
@@ -158,8 +218,6 @@ public class OrgEmptinessCheckerTests
                 break;
         }
     }
-
-    // ─── The org itself ─────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task CheckAsync_AnUntouchedOrg_IsEmpty()
@@ -172,6 +230,203 @@ public class OrgEmptinessCheckerTests
         Assert.True(result.IsEmpty);
         Assert.Empty(result.Blockers);
     }
+
+    [Fact]
+    public async Task CheckAsync_WizardDrafts_LiveOrAnonymized_DoNotMakeTheOrgInUse()
+    {
+        await using var db = NewDb();
+        var orgId = await SeedEmptyOrgAsync(db);
+        db.WizardDrafts.Add(new WizardDraft { OrgId = orgId, UserId = OwnerId, WizardType = WizardType.ListingCreate, Version = 1 });
+        db.WizardDrafts.Add(new WizardDraft { OrgId = orgId, UserId = string.Empty, WizardType = WizardType.BookingCreate, Version = 3 });
+        await db.SaveChangesAsync();
+
+        var result = await new OrgEmptinessChecker(db).CheckAsync(orgId, OwnerId);
+
+        Assert.True(result.IsEmpty);
+        Assert.Empty(result.Blockers);
+    }
+
+    [Fact]
+    public async Task CheckAsync_SavedNotificationPreferences_DoNotMakeTheOrgInUse()
+    {
+        // NF-65: a person saves how it wants to be alerted (channels and quiet hours, PUT api/me/notification-preferences) in the org it has,
+        // and may still accept an invitation: the rows are never deleted, so if they counted the acceptance would be refused for good
+        // with 409 invitation_user_has_organization (AM-02). The slot of the email rule is the same kind of row.
+        await using var db = NewDb();
+        var orgId = await SeedEmptyOrgAsync(db);
+        var preferences = new NotificationPreferenceService(
+            db,
+            Mock.Of<IContextAuthorizationService>(),
+            TimeProvider.System,
+            NullLogger<NotificationPreferenceService>.Instance);
+
+        await preferences.SaveAsync(
+            OwnerId,
+            new NotificationPreferencesUpdate(
+                new QuietHoursUpdate(new TimeOnly(23, 0), new TimeOnly(7, 0)),
+                [new NotificationEventUpdate(NotificationEventType.NewGuestMessage, NotificationChannels.Email | NotificationChannels.CounterOnly)]),
+            CancellationToken.None);
+        db.NotificationEmailSlots.Add(new NotificationEmailSlot
+        {
+            OrgId = orgId,
+            UserId = OwnerId,
+            ThreadKey = $"ota:{Guid.NewGuid():D}",
+            LastEmailAt = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync();
+
+        Assert.Equal(1, await db.UserNotificationChannelSettings.CountAsync());
+        Assert.Equal(1, await db.UserNotificationPreferences.CountAsync());
+        var result = await new OrgEmptinessChecker(db).CheckAsync(orgId, OwnerId);
+
+        Assert.True(result.IsEmpty);
+        Assert.Empty(result.Blockers);
+    }
+
+    [Fact]
+    public async Task OrgEmptiness_OnboardingRowsOnly_StillEmpty_Test()
+    {
+        await using var db = NewDb();
+        var orgId = await SeedEmptyOrgAsync(db);
+        var now = DateTime.UtcNow;
+        var openPart = Guid.NewGuid();
+        var closedPart = Guid.NewGuid();
+        db.WizardDrafts.Add(new WizardDraft { OrgId = orgId, UserId = OwnerId, WizardType = WizardType.OnboardingActivation, Version = 1 });
+        db.PopupAlerts.Add(new PopupAlert
+        {
+            OrgId = orgId,
+            UserId = OwnerId,
+            AlertType = AlertType.BookingNeedsReview,
+            EntityType = PopupAlert.BookingEntityType,
+            EntityId = Guid.NewGuid(),
+        });
+        db.UserNotificationPreferences.Add(new UserNotificationPreferences { OrgId = orgId, UserId = OwnerId });
+        db.UserNotificationChannelSettings.Add(new UserNotificationChannelSetting
+        {
+            OrgId = orgId,
+            UserId = OwnerId,
+            EventType = NotificationEventType.NewGuestMessage,
+            Channels = NotificationChannels.Email,
+        });
+        db.OnboardingPartStates.Add(new OnboardingPartState
+        {
+            OrgId = orgId,
+            PartKey = OnboardingPartKey.Listings,
+            Status = OnboardingPartStatus.Deferred,
+            DeferredAt = now,
+            RemindAt = now.AddDays(1),
+            ActivityId = openPart,
+            UpdatedByUserId = OwnerId,
+        });
+        db.InternalActivities.Add(Todo(orgId, nameof(ActivityType.WizardResume), openPart, closed: false));
+        db.InternalActivities.Add(Todo(orgId, nameof(ActivityType.WizardResume), closedPart, closed: true));
+        await db.SaveChangesAsync();
+
+        Assert.Equal(
+            (1, 1, 1, 1, 1, 2),
+            (await db.WizardDrafts.CountAsync(),
+                await db.PopupAlerts.CountAsync(),
+                await db.UserNotificationPreferences.CountAsync(),
+                await db.UserNotificationChannelSettings.CountAsync(),
+                await db.OnboardingPartStates.CountAsync(),
+                await db.InternalActivities.CountAsync()));
+
+        var result = await new OrgEmptinessChecker(db).CheckAsync(orgId, OwnerId);
+
+        Assert.True(result.IsEmpty);
+        Assert.Empty(result.Blockers);
+    }
+
+    /// <summary>
+    /// Proof (permission, data, E10/F01/US04/T02): the check keeps failing closed. A "To do" of any type but <c>WizardResume</c> (the staff work, with
+    /// its plain-text types, and every other kind of "To do", open or closed, even a different spelling of the type) makes the org used, and it does so
+    /// next to the onboarding rows too, which add no blocker of their own: a person with real data is never merged into another organization.
+    /// </summary>
+    [Theory]
+    [InlineData("Cleaning", false, false)]
+    [InlineData("Maintenance", false, true)]
+    [InlineData("CheckIn", false, false)]
+    [InlineData(nameof(ActivityType.MessageToApprove), true, false)]
+    [InlineData(nameof(ActivityType.FiscalDocument), true, true)]
+    [InlineData(nameof(ActivityType.IntegrationError), true, false)]
+    [InlineData(nameof(ActivityType.ReconnectChannelManager), true, false)]
+    [InlineData("wizardresume", true, false)]
+    public async Task OrgEmptiness_AnyOtherTenantRow_StillBlocks_Test(string activityType, bool isTodo, bool closed)
+    {
+        await using var db = NewDb();
+        var orgId = await SeedEmptyOrgAsync(db);
+        db.WizardDrafts.Add(new WizardDraft { OrgId = orgId, UserId = OwnerId, WizardType = WizardType.OnboardingActivation, Version = 1 });
+        db.PopupAlerts.Add(new PopupAlert
+        {
+            OrgId = orgId,
+            UserId = OwnerId,
+            AlertType = AlertType.BookingNeedsReview,
+            EntityType = PopupAlert.BookingEntityType,
+            EntityId = Guid.NewGuid(),
+        });
+        db.InternalActivities.Add(Todo(orgId, nameof(ActivityType.WizardResume), Guid.NewGuid(), closed: false));
+        db.InternalActivities.Add(Todo(orgId, activityType, Guid.NewGuid(), closed, isTodo));
+        await db.SaveChangesAsync();
+
+        var result = await new OrgEmptinessChecker(db).CheckAsync(orgId, OwnerId);
+
+        Assert.False(result.IsEmpty);
+        Assert.Equal([$"data:{nameof(InternalActivity)}"], result.Blockers);
+    }
+
+    [Fact]
+    public async Task OrgEmptiness_TheOtherTablesOfThePlan_StillBlock_Test()
+    {
+        Type[] tablesOfThePlan =
+        [
+            typeof(OutboxEvent),
+            typeof(Routine),
+            typeof(RoutineExecution),
+            typeof(OctorateConnection),
+            typeof(OctorateListingMapping),
+            typeof(FiscalDocument),
+            typeof(OrgFiscalIssuerProfile),
+            typeof(MarketplaceActivation),
+            typeof(OtaMessageThread),
+            typeof(OtaMessageSyncState),
+            typeof(AssistantSituationSetting),
+            typeof(PropertyFlowActivation),
+            typeof(OnboardingAssistRequest),
+        ];
+
+        List<Type> checkedTables;
+        using (var model = NewDb())
+            checkedTables = [.. OrgEmptinessChecker.CheckedTenantTables(model)];
+        Assert.All(tablesOfThePlan, table => Assert.Contains(table, checkedTables));
+        Assert.All(tablesOfThePlan, table => Assert.DoesNotContain(table, OrgEmptinessChecker.OnboardingRows));
+
+        foreach (var table in tablesOfThePlan)
+        {
+            await using var db = NewDb();
+            var orgId = await SeedEmptyOrgAsync(db);
+            Assert.True(await TryAddRowAsync(db, table, orgId), $"{table.Name} cannot be built from its defaults: give it a row in TryAddRowAsync.");
+
+            var result = await new OrgEmptinessChecker(db).CheckAsync(orgId, OwnerId);
+
+            Assert.False(result.IsEmpty, table.Name);
+            Assert.Contains($"data:{table.Name}", result.Blockers);
+        }
+    }
+
+    private static InternalActivity Todo(Guid orgId, string activityType, Guid entityId, bool closed, bool isTodo = true) => new()
+    {
+        OrgId = orgId,
+        ActivityType = activityType,
+        Action = isTodo ? ActivityAction.ResumeWizard : null,
+        EntityType = isTodo ? "OnboardingPart" : null,
+        EntityId = isTodo ? entityId : null,
+        Urgency = isTodo ? ActivityUrgency.Medium : null,
+        Reason = isTodo ? "deferred" : null,
+        Status = closed ? InternalActivity.StatusCompleted : InternalActivity.StatusPending,
+        CompletedAt = closed ? DateTime.UtcNow : null,
+        ClosedBy = closed ? InternalActivity.ClosedBySystem : null,
+        ScheduledAt = DateTime.UtcNow,
+    };
 
     [Fact]
     public async Task CheckAsync_AnOrgThatDoesNotExist_IsNotEmpty()
@@ -249,8 +504,6 @@ public class OrgEmptinessCheckerTests
             await seed.SaveChangesAsync();
         }
 
-        // The request belongs to another org: the tenant filter would hide the rows of this one, and the soft-delete
-        // filter the deleted property.
         await using var db = new AppDbContext(
             new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(database).Options,
             new FixedTenantContext(Guid.NewGuid()));

@@ -19,7 +19,6 @@ public class NotificationService(
     {
         ArgumentNullException.ThrowIfNull(alert);
 
-        // Background job: no tenant filter; the booking id comes from the job's own query.
         var booking = await db.Bookings
             .AsNoTracking()
             .Include(b => b.Org)
@@ -36,7 +35,6 @@ public class NotificationService(
         var culture = EmailTemplates.DefaultCulture;
         var guestName = $"{booking.Guest.FirstName} {booking.Guest.LastName}".Trim();
         var propertyName = booking.Property.Name;
-        // Validated at startup outside Development/Testing (FD-13); without it the email has no button.
         var bookingUrl = links.IsConfigured ? links.HostBooking(booking.Id) : null;
         var (template, email) = alert.Kind switch
         {
@@ -57,6 +55,16 @@ public class NotificationService(
             StayAlertKind.CheckoutReminder => (
                 EmailTemplates.Names.CheckoutReminder,
                 EmailTemplates.CheckoutReminder(culture, guestName, propertyName, booking.CheckOutDate, bookingUrl)),
+
+            StayAlertKind.ReceiptMissing => (
+                EmailTemplates.Names.ReceiptMissing,
+                EmailTemplates.ReceiptMissing(culture, propertyName, booking.CheckInDate, bookingUrl)),
+            StayAlertKind.ShortStayAtRisk => (
+                EmailTemplates.Names.ShortStayAtRisk,
+                EmailTemplates.ShortStayAtRisk(culture, propertyName, booking.CheckInDate, alert.DeadlineUtc, bookingUrl)),
+            StayAlertKind.OverThirtyNights => (
+                EmailTemplates.Names.OverThirtyNights,
+                EmailTemplates.OverThirtyNights(culture, propertyName, booking.CheckInDate, bookingUrl)),
             _ => throw new ArgumentOutOfRangeException(nameof(alert), alert.Kind, "Unknown stay alert"),
         };
 
@@ -71,7 +79,6 @@ public class NotificationService(
                 booking.OrgId);
         }
 
-        // Queued on PushDeliveryJob (MO-04): the key of the stage makes a retried job send it once per device.
         var isCheckoutReminder = alert.Kind == StayAlertKind.CheckoutReminder;
         var push = isCheckoutReminder
             ? EmailTemplates.CheckoutReminderPush(culture, propertyName)
@@ -95,11 +102,88 @@ public class NotificationService(
         }
     }
 
+    public async Task SendComplianceAlertAsync(
+        ComplianceAlert alert,
+        IReadOnlyCollection<string> emails,
+        string deliveryKey,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(alert);
+        ArgumentNullException.ThrowIfNull(emails);
+        ArgumentException.ThrowIfNullOrWhiteSpace(deliveryKey);
+
+        var property = await db.Properties
+            .AsNoTracking()
+            .Where(p => p.Id == alert.PropertyId)
+            .Select(p => new { p.Name, p.OrgId })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (property is null)
+        {
+            logger.LogWarning("Compliance alert {Type} skipped because property {PropertyId} was not found", alert.Type, alert.PropertyId);
+            return;
+        }
+
+        var culture = EmailTemplates.DefaultCulture;
+        var complianceUrl = links.IsConfigured ? links.HostCompliance() : null;
+        var (template, email) = alert.Type switch
+        {
+            Casazen.Core.Entities.ComplianceAlertType.ConnectionInactive => (
+                EmailTemplates.Names.ComplianceConnectionAlert,
+                EmailTemplates.ComplianceConnectionAlert(culture, alert, property.Name, complianceUrl)),
+
+            Casazen.Core.Entities.ComplianceAlertType.TicinoNotification => (
+                EmailTemplates.Names.TicinoNotificationAlert,
+                EmailTemplates.TicinoNotificationAlert(culture, alert, property.Name, complianceUrl)),
+
+            Casazen.Core.Entities.ComplianceAlertType.SwissNotification => (
+                EmailTemplates.Names.SwissNotificationAlert,
+                EmailTemplates.SwissNotificationAlert(culture, alert, property.Name, complianceUrl)),
+            _ => (
+                EmailTemplates.Names.CompliancePeriodAlert,
+                EmailTemplates.CompliancePeriodAlert(culture, alert, property.Name, complianceUrl)),
+        };
+
+        // Delivered by EmailDeliveryJob (retries on transient provider errors); a missing address or provider is logged by the queue.
+        foreach (var address in emails.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!emailQueue.Enqueue(address, email, template))
+            {
+                logger.LogWarning(
+                    "Compliance alert {Type} email of property {PropertyId} not queued (org {OrgId})",
+                    alert.Type,
+                    alert.PropertyId,
+                    property.OrgId);
+            }
+        }
+
+        var push = alert.Type switch
+        {
+            Casazen.Core.Entities.ComplianceAlertType.TicinoNotification => EmailTemplates.TicinoNotificationPush(culture, alert, property.Name),
+            Casazen.Core.Entities.ComplianceAlertType.SwissNotification => EmailTemplates.SwissNotificationPush(culture, alert, property.Name),
+            _ => EmailTemplates.CompliancePush(culture, alert, property.Name),
+        };
+        // The hosts of the property, and for an alert only a person with a permission can act on (the notification of the guests to the police: alloggiati.submit) the ones of them who hold it:
+        // the push, the entry of the bell and the live update of the open pages go to the same people (the jobs that resolve the audience apply the permission, ComplianceAlertAudience).
+        var audience = ComplianceAlertAudience.RequiredPermissionOf(alert.Type) is { } required
+            ? PushAudience.PropertyHosts(alert.PropertyId, required)
+            : PushAudience.PropertyHosts(alert.PropertyId);
+        if (!pushNotifications.Enqueue(
+                deliveryKey,
+                audience,
+                new PushNotificationPayload(push.Title, push.Body, PushTypes.ForComplianceAlert(alert), null, PushRoutes.Properties)))
+        {
+            logger.LogWarning(
+                "Compliance alert {Type} push of property {PropertyId} not queued (org {OrgId})",
+                alert.Type,
+                alert.PropertyId,
+                property.OrgId);
+        }
+    }
+
     public async Task<bool> SendCinDeadlineAlertAsync(CinDeadlineAlert alert, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(alert);
 
-        // Background job: no tenant filter; the org and its property ids come from the job's own query.
         var propertyIds = alert.PropertyIds.ToArray();
         var propertyNames = await db.Properties
             .AsNoTracking()
@@ -118,7 +202,6 @@ public class NotificationService(
             .Where(o => o.Id == alert.OrgId)
             .Select(o => o.ContactEmail)
             .FirstOrDefaultAsync(cancellationToken);
-        // Validated at startup outside Development/Testing (FD-13); without it the email has no button.
         var complianceUrl = links.IsConfigured ? links.HostCinCompliance() : null;
         var email = EmailTemplates.CinDeadlineAlert(EmailTemplates.DefaultCulture, alert.Deadline, propertyNames, complianceUrl);
 
@@ -138,7 +221,6 @@ public class NotificationService(
     {
         ArgumentNullException.ThrowIfNull(alert);
 
-        // Called by the iCal sync job: no tenant filter; the booking id comes from the sync's own query.
         var booking = await db.Bookings
             .AsNoTracking()
             .Include(b => b.Org)
@@ -190,8 +272,6 @@ public class NotificationService(
     {
         ArgumentNullException.ThrowIfNull(notice);
 
-        // Called by the mode change service after its commit (a request, or the hourly job without a tenant context): the
-        // change id is its own. The property's soft delete filter applies: nobody is told about a property that is gone.
         var change = await db.PropertyModeChanges
             .AsNoTracking()
             .Where(c => c.Id == notice.ChangeId)
@@ -218,7 +298,6 @@ public class NotificationService(
             .Select(o => o.ContactEmail)
             .FirstOrDefaultAsync(cancellationToken);
 
-        // Validated at startup outside Development/Testing (FD-13); without it the email has no button.
         var culture = EmailTemplates.DefaultCulture;
         var (template, email) = notice.Kind switch
         {
@@ -269,7 +348,6 @@ public class NotificationService(
     {
         ArgumentNullException.ThrowIfNull(alert);
 
-        // Background job or service call: the booking id is provided by the caller
         var booking = await db.Bookings
             .AsNoTracking()
             .Include(b => b.Org)
@@ -288,7 +366,6 @@ public class NotificationService(
         var propertyName = booking.Property.Name;
         var bookingUrl = links.IsConfigured ? links.HostBooking(booking.Id) : null;
 
-        // Send email to org contact address (AC-NF12-1)
         var email = EmailTemplates.HostVerificationRequired(culture, guestName, propertyName, booking.CheckInDate, bookingUrl);
 
         if (!emailQueue.Enqueue(booking.Org?.ContactEmail, email, EmailTemplates.Names.VerificationRequired))
@@ -299,7 +376,6 @@ public class NotificationService(
                 booking.OrgId);
         }
 
-        // Send push notification to property hosts (AC-NF12-1)
         var push = EmailTemplates.VerificationRequiredPush(culture, guestName, propertyName);
 
         var deliveryKey = PushDeliveryKeys.VerificationRequired(booking.Id);

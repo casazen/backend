@@ -43,11 +43,6 @@ public interface IStayLifecycleService
     /// </summary>
     Task<Booking> CheckOutAsync(Guid bookingId, StayCheckOut checkOut, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Saves the progress of the check-out wizard (CO-17): the step the host is on and the answers given so far. Nothing
-    /// is created or declared here: the check-out does it. 409 <see cref="BookingErrorCodes.CheckoutWizardNotStarted"/>
-    /// before the start, <see cref="BookingErrorCodes.AlreadyCheckedOut"/> once the stay is closed.
-    /// </summary>
     Task<StayCheckout> SaveCheckoutProgressAsync(
         Guid bookingId,
         StayCheckoutProgress progress,
@@ -59,6 +54,27 @@ public interface IStayLifecycleService
     /// <see cref="BookingErrorCodes.CheckoutNotCompleted"/> while the stay is not checked out.
     /// </summary>
     Task<StayCheckout> ConfirmPropertyReadyAsync(Guid bookingId, string? notes, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The booking flow registers the arrival in the host's place (casazen/backend#978, <c>BookingFlowAutomationJob</c>): the same transition as
+    /// <see cref="RegisterArrivalAsync"/>, recorded as CasaZen's, with the hosts told live. A stay the host already moved (arrived, a no-show, cancelled, a day
+    /// out of the rules) is left as it is: <c>null</c>, never an error.
+    /// </summary>
+    Task<StayArrivalResult?> RegisterArrivalAutomaticallyAsync(Guid bookingId, CancellationToken cancellationToken = default);
+
+    Task<Booking?> CheckOutAutomaticallyAsync(Guid bookingId, bool registerArrival, CancellationToken cancellationToken = default);
+
+    Task<StayCheckout?> DeclarePropertyReadyAutomaticallyAsync(Guid bookingId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The guests never came (NF-45, E03/F01/US01/T04): sets <see cref="Booking.NoShowAt"/>; the status stays
+    /// <see cref="BookingStatus.Confirmed"/> and no bus event is recorded. Only a confirmed booking (409
+    /// <see cref="BookingErrorCodes.NotConfirmed"/>), from its check-in day in Europe/Rome (422 <c>no_show_too_early</c>), never once the police
+    /// communication went (an Alloggiati attempt sending or accepted, or a report sent or declared sent: 409 <c>no_show_alloggiati_sent</c>).
+    /// Idempotent: a stay already marked keeps its mark and nothing is queued again. A booking on Octorate gets <c>NO_SHOW</c> after the
+    /// commit (<c>OctorateStayStateJob</c>). A late arrival registered afterwards clears the mark.
+    /// </summary>
+    Task<Booking> MarkNoShowAsync(Guid bookingId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Outcome of the arrival registration.</summary>
@@ -119,5 +135,4 @@ public sealed record StayCheckoutProgress(
     bool? PropertyReady,
     string? PropertyNotes);
 
-/// <summary>Turnover request created with the check-out, on behalf of <paramref name="UserId"/>.</summary>
 public sealed record StayTurnoverRequest(string UserId, Guid SupplierOrgId, string? Category, string? Notes);

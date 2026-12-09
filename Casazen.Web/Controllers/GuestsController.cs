@@ -30,42 +30,35 @@ public class GuestsController(
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 100;
 
-    /// <summary>404: the guest has no document scan, or its file is not in the storage.</summary>
+    public const int SearchMaxBodyBytes = 4096;
+
     public const string DocumentScanMissingCode = "guest_document_scan_missing";
 
-    /// <summary>404: the guest has no document number (<c>GET /api/guests/{id}/document-number</c>).</summary>
     public const string DocumentNumberMissingCode = "guest_document_number_missing";
 
-    /// <summary>Prefix of the private storage keys of guest document scans (<see cref="StorageKeys.GuestDocument"/>).</summary>
     private const string GuestDocumentKeyPrefix = "guest-documents/";
 
+    /// <summary>
+    /// Kept only for the web app deployed before <see cref="Search"/>: the search is matched against the e-mail and the phone too, and a URL
+    /// must not carry them.
+    /// </summary>
     [HttpGet]
-    public async Task<ActionResult<PagedResultDto<GuestSummaryDto>>> GetAll(
+    public Task<ActionResult<PagedResultDto<GuestSummaryDto>>> GetAll(
         [FromQuery] string? search,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = DefaultPageSize)
-    {
-        logger.LogInformation("Retrieving guests with search term: {HasSearch}", !string.IsNullOrWhiteSpace(search));
+        [FromQuery] int pageSize = DefaultPageSize) =>
+        ListAsync(search, page, pageSize);
 
-        // No org yet, or no reach on it: nothing is listed and nothing is widened to the whole org.
-        var scope = await ResolveScopeAsync();
-        if (scope is null)
-            return Forbid();
-
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
-
-        var (guests, total) = await guestService.GetGuestsPageAsync(
-            scope, search, page, pageSize, HttpContext.RequestAborted);
-
-        return Ok(new PagedResultDto<GuestSummaryDto>
-        {
-            Items = guests.Select(GuestDtoMapper.ToSummary).ToList(),
-            TotalCount = total,
-            Page = page,
-            PageSize = pageSize,
-        });
-    }
+    /// <summary>
+    /// The same list as <see cref="GetAll"/>, with the search in the body: it can be an e-mail address or a phone number, and a URL ends up in
+    /// proxy and access logs.
+    /// </summary>
+    [HttpPost("search")]
+    [RequestSizeLimit(SearchMaxBodyBytes)]
+    [ProducesResponseType(typeof(PagedResultDto<GuestSummaryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public Task<ActionResult<PagedResultDto<GuestSummaryDto>>> Search([FromBody] GuestSearchRequest request) =>
+        ListAsync(request.Search, request.Page, request.PageSize);
 
     [HttpGet("{id}")]
     public async Task<ActionResult<GuestDto>> GetById(Guid id)
@@ -132,7 +125,6 @@ public class GuestsController(
         }
 
         var key = guest.DocumentScanUrl;
-        // Only keys of the private bucket: a legacy "/uploads/..." path not migrated yet is never read from disk.
         if (!StorageKeys.IsValid(key) || !key!.StartsWith(GuestDocumentKeyPrefix, StringComparison.Ordinal))
             return this.ApiProblem(StatusCodes.Status404NotFound, DocumentScanMissingCode, "GuestDocumentScanMissing");
 
@@ -147,25 +139,6 @@ public class GuestsController(
         Response.Headers.CacheControl = "private, no-store";
         var extension = Path.GetExtension(key).ToLowerInvariant();
         return File(content, StorageKeys.ContentTypeFor(key), $"documento-ospite{extension}");
-    }
-
-    [HttpGet("email/{email}")]
-    public async Task<ActionResult<GuestDto>> GetByEmail(string email)
-    {
-        logger.LogInformation("Retrieving guest by email lookup");
-
-        var scope = await ResolveScopeAsync();
-        if (scope is null)
-            return GuestNotFound();
-
-        var guest = await guestService.GetGuestByEmailAsync(scope, email, HttpContext.RequestAborted);
-        if (guest is null)
-        {
-            logger.LogWarning("Guest not found for email lookup");
-            return GuestNotFound();
-        }
-
-        return Ok(GuestDtoMapper.ToDto(guest));
     }
 
     [HttpPost]
@@ -196,8 +169,6 @@ public class GuestsController(
             UpdatedAt = DateTime.UtcNow
         };
 
-        // A duplicate e-mail in the same org raises DomainConflictException (409 guest_email_exists);
-        // the same e-mail in another org is a different guest and never surfaces here.
         var created = await guestService.CreateGuestAsync(orgId.Value, guest, HttpContext.RequestAborted);
         logger.LogInformation("Guest created: {GuestId}", created.Id);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, GuestDtoMapper.ToDto(created));
@@ -256,13 +227,32 @@ public class GuestsController(
         return NoContent();
     }
 
+    private async Task<ActionResult<PagedResultDto<GuestSummaryDto>>> ListAsync(string? search, int page, int pageSize)
+    {
+        logger.LogInformation("Retrieving guests with search term: {HasSearch}", !string.IsNullOrWhiteSpace(search));
+
+        var scope = await ResolveScopeAsync();
+        if (scope is null)
+            return Forbid();
+
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+
+        var (guests, total) = await guestService.GetGuestsPageAsync(
+            scope, search, page, pageSize, HttpContext.RequestAborted);
+
+        return Ok(new PagedResultDto<GuestSummaryDto>
+        {
+            Items = guests.Select(GuestDtoMapper.ToSummary).ToList(),
+            TotalCount = total,
+            Page = page,
+            PageSize = pageSize,
+        });
+    }
+
     private Task<Guid?> ResolveOrgIdAsync() =>
         orgContextResolver.GetOrProvisionOrgIdAsync(HttpContext.RequestAborted);
 
-    /// <summary>
-    /// What the caller reaches in its org (AM-03): the whole org, or the properties it was given. <c>null</c> when it has no org yet
-    /// or no reach on it; that is never widened to the whole org, so the guest is then not found.
-    /// </summary>
     private async Task<HostScope?> ResolveScopeAsync()
     {
         var orgId = await ResolveOrgIdAsync();
@@ -271,7 +261,6 @@ public class GuestsController(
             : await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, HttpContext.RequestAborted);
     }
 
-    /// <summary>The guest of the caller's org that the caller reaches (SR-04b); <c>null</c> for any other, answered as 404.</summary>
     private async Task<Guest?> FindGuestAsync(Guid guestId)
     {
         var scope = await ResolveScopeAsync();

@@ -16,7 +16,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
 
-/// <summary>«Calcola con l'AI» of the step «Prezzi» (WIZ-AI-PRICE): what reaches the AI, what is believed of its answer, what the host gets.</summary>
 public class ListingPriceSuggestionServiceTests
 {
     private const string ComoIstat = "013075";
@@ -32,8 +31,6 @@ public class ListingPriceSuggestionServiceTests
 
     private const string GoodAnswer =
         """{"nightlyRate": 135, "rangeMin": 115, "rangeMax": 160, "cleaningFee": 60, "weekendSurchargePercent": 15, "minNights": 2, "rationale": "Zona centrale e terrazza."}""";
-
-    // ─── What the host gets ──────────────────────────────────────────────────────
 
     [Fact]
     public async Task SuggestAsync_TheAiAnswers_ReturnsTheCheckedPriceAndWhatItWasBasedOn()
@@ -59,7 +56,6 @@ public class ListingPriceSuggestionServiceTests
         Assert.Equal("CO", suggestion.BasedOn.Province);
         Assert.Equal("Lombardia", suggestion.BasedOn.Region);
         Assert.Equal(4, suggestion.BasedOn.SimilarListings);
-        // The wifi, the terrace and the hot tub: the smoke detector says nothing about a price.
         Assert.Equal(3, suggestion.BasedOn.Amenities);
         Assert.Equal(
             new[]
@@ -93,7 +89,6 @@ public class ListingPriceSuggestionServiceTests
         Assert.Contains("vasca idromassaggio", prompt);
         Assert.Contains("mediana 130 €", prompt);
         Assert.Contains("in linea con le case simili", prompt);
-        // What a host types in a free field never leaves, and neither does anything else that identifies the home.
         Assert.DoesNotContain("Casa Como", prompt);
         Assert.DoesNotContain("Via Natta", prompt);
         Assert.DoesNotContain("Il segreto della casa", prompt);
@@ -126,7 +121,46 @@ public class ListingPriceSuggestionServiceTests
         Assert.Contains("in inglese", SentPrompt(ai));
     }
 
-    // ─── The similar homes ───────────────────────────────────────────────────────
+    [Fact]
+    public async Task SuggestAsync_UsesBoundedLongCall_AndPreservesSwissPropertyCurrency()
+    {
+        await using var db = CreateDb();
+        var (_, property) = await SeedHomeAsync(db);
+        property.Country = "CH";
+        property.Currency = "CHF";
+        property.City = "Lugano";
+        var ai = ProviderAnswering(GoodAnswer);
+
+        var result = await CreateService(db, ai.Object).SuggestAsync(property, PricePositioning.Market, "it");
+
+        Assert.Equal("CHF", result.Currency);
+        var request = Assert.IsType<AiRequest>(Assert.Single(ai.Invocations).Arguments[0]);
+        Assert.Empty(request.Images);
+        Assert.Equal(1024, request.MaxCompletionTokens);
+        Assert.Contains("Paese: CH", request.Prompt);
+        Assert.Contains("prezzi in CHF", request.Prompt);
+        Assert.DoesNotContain("affitti brevi in Italia", request.Prompt);
+        Assert.DoesNotContain("Lombardia", request.Prompt);
+    }
+
+    [Fact]
+    public async Task SuggestAsync_DoesNotCombineCurrenciesOrCountriesInComparableRates()
+    {
+        await using var db = CreateDb();
+        var (_, property) = await SeedHomeAsync(db);
+        var orgId = await AddOrgAsync(db);
+        await AddHomeAsync(db, orgId, 100m);
+        await AddHomeAsync(db, orgId, 120m);
+        await AddHomeAsync(db, orgId, 130m, home => home.Currency = "CHF");
+        await AddHomeAsync(db, orgId, 140m, home => home.Country = "CH");
+        var ai = ProviderAnswering(GoodAnswer);
+
+        var result = await CreateService(db, ai.Object).SuggestAsync(property, PricePositioning.Market, "it");
+
+        Assert.Equal("EUR", result.Currency);
+        Assert.Equal(0, result.BasedOn.SimilarListings);
+        Assert.DoesNotContain("mediana", SentPrompt(ai));
+    }
 
     [Fact]
     public async Task SuggestAsync_HomesThatTheSiteDoesNotShow_AndTheHostsOwn_AreNotInTheFigures()
@@ -136,7 +170,6 @@ public class ListingPriceSuggestionServiceTests
         var otherOrgId = await AddOrgAsync(db);
         var inactiveOrgId = await AddOrgAsync(db, isActive: false);
 
-        // Two homes that count, and then everything that must not: the figures stay under the minimum.
         await AddHomeAsync(db, otherOrgId, 100m);
         await AddHomeAsync(db, otherOrgId, 120m);
         await AddHomeAsync(db, orgId, 900m);
@@ -193,12 +226,9 @@ public class ListingPriceSuggestionServiceTests
 
         Assert.Equal(5, suggestion.BasedOn.SimilarListings);
         Assert.Contains("di varie dimensioni", SentPrompt(ai));
-        // Homes of every size are no band: a price over all the figures of the small ones is not refused.
         Assert.True(suggestion.AiUsed);
         Assert.Equal(300m, suggestion.NightlyRate);
     }
-
-    // ─── Without the AI ──────────────────────────────────────────────────────────
 
     [Fact]
     public async Task SuggestAsync_NoProviderConfigured_AndNoFigures_SaysWhyAndSuggestsNothing()
@@ -243,7 +273,7 @@ public class ListingPriceSuggestionServiceTests
         await using var db = CreateDb();
         var (_, property) = await SeedHomeAsync(db);
         var ai = new Mock<IAiProvider>();
-        ai.Setup(p => p.GenerateAsync(It.IsAny<string>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        ai.Setup(p => p.GenerateAsync(It.IsAny<AiRequest>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new AiBudgetExceededException());
 
         var suggestion = await CreateService(db, ai.Object).SuggestAsync(property, PricePositioning.Market, "it");
@@ -258,7 +288,7 @@ public class ListingPriceSuggestionServiceTests
         await using var db = CreateDb();
         var (_, property) = await SeedHomeAsync(db);
         var ai = new Mock<IAiProvider>();
-        ai.Setup(p => p.GenerateAsync(It.IsAny<string>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        ai.Setup(p => p.GenerateAsync(It.IsAny<AiRequest>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("502"));
 
         var suggestion = await CreateService(db, ai.Object).SuggestAsync(property, PricePositioning.Market, "it");
@@ -273,7 +303,7 @@ public class ListingPriceSuggestionServiceTests
         await using var db = CreateDb();
         var (_, property) = await SeedHomeAsync(db);
         var ai = new Mock<IAiProvider>();
-        ai.Setup(p => p.GenerateAsync(It.IsAny<string>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        ai.Setup(p => p.GenerateAsync(It.IsAny<AiRequest>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout"));
 
         var suggestion = await CreateService(db, ai.Object).SuggestAsync(property, PricePositioning.Market, "it");
@@ -288,9 +318,8 @@ public class ListingPriceSuggestionServiceTests
         var (_, property) = await SeedHomeAsync(db);
         using var cancellation = new CancellationTokenSource();
         var ai = new Mock<IAiProvider>();
-        // The caller leaves while the provider is answering: the call is cancelled, not turned into «the AI is not available».
-        ai.Setup(p => p.GenerateAsync(It.IsAny<string>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Returns((string _, AiModelTier _, string _, CancellationToken _) =>
+        ai.Setup(p => p.GenerateAsync(It.IsAny<AiRequest>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns((AiRequest _, AiModelTier _, string _, CancellationToken _) =>
             {
                 cancellation.Cancel();
                 throw new OperationCanceledException(cancellation.Token);
@@ -346,8 +375,6 @@ public class ListingPriceSuggestionServiceTests
         Assert.Equal(130m, suggestion.NightlyRate);
         Assert.Null(suggestion.Rationale);
     }
-
-    // ─── The cache ───────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task SuggestAsync_TheSameDataTwice_AsksTheAiOnce()
@@ -423,8 +450,6 @@ public class ListingPriceSuggestionServiceTests
         VerifyCalls(ai, Times.Exactly(2));
     }
 
-    // ─── Is the AI there ─────────────────────────────────────────────────────────
-
     [Theory]
     [InlineData(AiOptions.StubProvider, null, null, false)]
     [InlineData("", "key", null, false)]
@@ -444,8 +469,6 @@ public class ListingPriceSuggestionServiceTests
 
         Assert.Equal(expected, available);
     }
-
-    // ─── Helpers ─────────────────────────────────────────────────────────────────
 
     private static AppDbContext CreateDb() =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -468,22 +491,20 @@ public class ListingPriceSuggestionServiceTests
     private static Mock<IAiProvider> ProviderAnswering(string content, bool providerConfigured = true)
     {
         var ai = new Mock<IAiProvider>();
-        ai.Setup(p => p.GenerateAsync(It.IsAny<string>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        ai.Setup(p => p.GenerateAsync(It.IsAny<AiRequest>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AiGenerationResult(content, 120, 60, AiModelTier.Economy, FromCache: false, ProviderConfigured: providerConfigured));
         return ai;
     }
 
     private static string SentPrompt(Mock<IAiProvider> ai) =>
         Assert.Single(ai.Invocations, invocation => invocation.Method.Name == nameof(IAiProvider.GenerateAsync))
-            .Arguments[0]
-            .ToString()!;
+            .Arguments[0] is AiRequest request ? request.Prompt : throw new InvalidOperationException();
 
     private static void VerifyCalls(Mock<IAiProvider> ai, Times times) =>
         ai.Verify(
-            p => p.GenerateAsync(It.IsAny<string>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            p => p.GenerateAsync(It.IsAny<AiRequest>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             times);
 
-    /// <summary>The host's home: a flat in Como, 3 guests, 1 bedroom, 2 bathrooms, 75 m², with a terrace and a hot tub.</summary>
     private static async Task<(Guid OrgId, Property Property)> SeedHomeAsync(AppDbContext db)
     {
         var orgId = await AddOrgAsync(db);
@@ -532,7 +553,6 @@ public class ListingPriceSuggestionServiceTests
         return id;
     }
 
-    /// <summary>A home the public site shows: short rent, active, activated, 1 bedroom, 3 guests, in Como; <paramref name="change"/> spoils it.</summary>
     private static async Task AddHomeAsync(AppDbContext db, Guid orgId, decimal rate, Action<Property>? change = null)
     {
         var home = new Property

@@ -1,5 +1,4 @@
 using System.Net;
-using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
@@ -15,11 +14,12 @@ using static Casazen.Tests.Unit.Services.ServicePaymentFlows;
 namespace Casazen.Tests.Unit.Services;
 
 /// <summary>
-/// SP-15b, decisions D2 and D3: the admin refunds a payment that was paid online. The refund is created on the supplier's account
-/// with <c>refund_application_fee=true</c> (CasaZen's commission goes back in full for a refund in full, in proportion for a
-/// partial one), under the key <c>service-charge-refund:{payment}:{n}</c>; the amounts being refunded are reserved; the payment
-/// becomes <c>PartiallyRefunded</c> or <c>Refunded</c> only from refunds Stripe says succeeded, however many times and in whatever
-/// order the refund events arrive; the request stays <c>Pagato</c>. The races on PostgreSQL are in <c>ServicePaymentsWebhookPostgresTests</c>.
+/// SP-15b, decisions D2 and D3: the admin refunds a payment that was paid online, a direct charge of the supplier's price plus CasaZen's
+/// commission on top. The refund is created on the supplier's account with <c>refund_application_fee=true</c> (the commission goes back in
+/// full for a refund in full, in proportion to the amount paid for a partial one), under the key <c>service-charge-refund:{payment}:{n}</c>;
+/// the amounts being refunded are reserved; the payment becomes <c>PartiallyRefunded</c> or <c>Refunded</c> only from refunds Stripe says
+/// succeeded, however many times and in whatever order the refund events arrive; the request stays <c>Pagato</c>. The races on PostgreSQL
+/// are in <c>ServicePaymentsWebhookPostgresTests</c>.
 /// </summary>
 public class SupplierPaymentRefundTests
 {
@@ -46,8 +46,6 @@ public class SupplierPaymentRefundTests
         new StripeError { Type = "api_error" },
         "Stripe is down");
 
-    // ─── A refund in full ───
-
     [Fact]
     public async Task Refund_InFull_ReturnsEverything_AndTheCommissionWithIt_AsAskedToStripe()
     {
@@ -57,7 +55,7 @@ public class SupplierPaymentRefundTests
         var refund = await s.Payments.RefundAsync(opened.PaymentId, amountCents: null, "Servizio non svolto", Admin);
 
         Assert.Equal(ServicePaymentRefundStatus.Succeeded, refund.Status);
-        Assert.Equal(6_000, refund.AmountCents);
+        Assert.Equal(6_600, refund.AmountCents);
         Assert.Equal(1, refund.Sequence);
         Assert.Equal(ServicePaymentRefundOrigin.Admin, refund.Origin);
         Assert.Equal($"service-charge-refund:{opened.PaymentId:N}:1", refund.IdempotencyKey);
@@ -67,11 +65,10 @@ public class SupplierPaymentRefundTests
         Assert.Equal(ServiceRequestScenario.Instant.UtcDateTime, refund.CompletedAt);
         Assert.Equal(600, refund.ApplicationFeeRefundedCents);
 
-        // What Stripe was asked: a refund of the PaymentIntent on the supplier's account, the commission refunded, the key above.
         var request = Assert.Single(s.Gateway.RefundRequests);
         Assert.Equal(opened.IntentId, request.PaymentIntentId);
         Assert.Equal(ServiceRequestScenario.SupplierAccountId, request.ConnectedAccountId);
-        Assert.Equal(6_000, request.AmountCents);
+        Assert.Equal(6_600, request.AmountCents);
         Assert.True(request.RefundApplicationFee);
         Assert.Equal(refund.IdempotencyKey, request.IdempotencyKey);
         Assert.Equal(refund.Id.ToString(), request.Metadata[ServiceCharges.RefundMetadataKey]);
@@ -80,8 +77,7 @@ public class SupplierPaymentRefundTests
 
         var payment = await s.ReloadAsync(opened.PaymentId);
         Assert.Equal(ServicePaymentStatus.Refunded, payment.Status);
-        Assert.Equal(6_000, payment.RefundedCents);
-        // The request stays paid: it was paid, and money went back.
+        Assert.Equal(6_600, payment.RefundedCents);
         Assert.Equal(ServiceRequestStatus.Pagato, (await s.ReadAsync(opened.Request.Id)).Status);
     }
 
@@ -94,7 +90,7 @@ public class SupplierPaymentRefundTests
 
         var rest = await s.Payments.RefundAsync(opened.PaymentId, null, null, Admin);
 
-        Assert.Equal(4_000, rest.AmountCents);
+        Assert.Equal(4_600, rest.AmountCents);
         Assert.Equal(ServicePaymentStatus.Refunded, (await s.ReloadAsync(opened.PaymentId)).Status);
     }
 
@@ -111,8 +107,6 @@ public class SupplierPaymentRefundTests
         Assert.DoesNotContain("rossi", request.IdempotencyKey, StringComparison.OrdinalIgnoreCase);
     }
 
-    // ─── A partial refund reduces the commission in proportion ───
-
     [Fact]
     public async Task Refund_Partial_ReturnsTheCommissionInProportion_AndTheOtherPartsAddUpToTheWhole()
     {
@@ -126,16 +120,15 @@ public class SupplierPaymentRefundTests
         s.Clock.Advance(TimeSpan.FromMinutes(1));
         var third = await s.Payments.RefundAsync(opened.PaymentId, null, null, Admin);
 
-        Assert.Equal(150, first.ApplicationFeeRefundedCents); // 25 % of the price, 25 % of the commission
+        Assert.Equal(136, first.ApplicationFeeRefundedCents);
         Assert.Equal(ServicePaymentStatus.PartiallyRefunded, afterFirst.Status);
         Assert.Equal(1_500, afterFirst.RefundedCents);
         var refunds = await s.RefundsOfAsync(opened.PaymentId);
         Assert.Equal([1, 2, 3], refunds.Select(r => r.Sequence).ToArray());
-        Assert.Equal([1_500, 1_234, 3_266], refunds.Select(r => r.AmountCents).ToArray());
-        // 273 (cumulative 2 734 of 6 000 → 273.4) and the rest: the parts add up to the whole commission.
-        Assert.Equal(150, refunds[0].ApplicationFeeRefundedCents);
-        Assert.Equal(123, refunds[1].ApplicationFeeRefundedCents);
-        Assert.Equal(327, refunds[2].ApplicationFeeRefundedCents);
+        Assert.Equal([1_500, 1_234, 3_866], refunds.Select(r => r.AmountCents).ToArray());
+        Assert.Equal(136, refunds[0].ApplicationFeeRefundedCents);
+        Assert.Equal(113, refunds[1].ApplicationFeeRefundedCents);
+        Assert.Equal(351, refunds[2].ApplicationFeeRefundedCents);
         Assert.Equal(600, refunds.Sum(r => r.ApplicationFeeRefundedCents));
         Assert.Equal(ServicePaymentStatus.Refunded, (await s.ReloadAsync(opened.PaymentId)).Status);
         Assert.NotEqual(second.IdempotencyKey, third.IdempotencyKey);
@@ -154,8 +147,6 @@ public class SupplierPaymentRefundTests
         Assert.DoesNotContain(s.EmailsOf(EmailTemplates.Names.ServicePaymentRefundedSupplier), e => e.Content.HtmlBody.Contains("Insieme al rimborso", StringComparison.Ordinal));
     }
 
-    // ─── What can be refunded ───
-
     [Fact]
     public async Task Refund_MoreThanWhatIsLeft_Is422_WithTheMostThatCanBeRefunded()
     {
@@ -163,10 +154,10 @@ public class SupplierPaymentRefundTests
         using var _ = s;
         await s.Payments.RefundAsync(opened.PaymentId, 2_000, null, Admin);
 
-        var ex = await Assert.ThrowsAsync<DomainRuleException>(() => s.Payments.RefundAsync(opened.PaymentId, 4_001, null, Admin));
+        var ex = await Assert.ThrowsAsync<DomainRuleException>(() => s.Payments.RefundAsync(opened.PaymentId, 4_601, null, Admin));
 
         Assert.Equal(ServicePaymentErrors.RefundAmountExceeds, ex.Code);
-        Assert.Equal(40m, Assert.Single(ex.MessageArgs));
+        Assert.Equal(46m, Assert.Single(ex.MessageArgs));
         Assert.Single(await s.RefundsOfAsync(opened.PaymentId));
         Assert.Single(s.Gateway.RefundRequests);
     }
@@ -251,8 +242,6 @@ public class SupplierPaymentRefundTests
         await Assert.ThrowsAsync<ArgumentException>(() => s.Payments.RefundAsync(opened.PaymentId, null, null, " "));
     }
 
-    // ─── Exactly once ───
-
     [Fact]
     public async Task Refund_StripeIsPending_TheAmountIsReserved_AndNothingIsRefundedYet()
     {
@@ -261,20 +250,19 @@ public class SupplierPaymentRefundTests
         s.Gateway.NewRefundStatus = "pending";
 
         var first = await s.Payments.RefundAsync(opened.PaymentId, 4_000, null, Admin);
-        var tooMuch = await Assert.ThrowsAsync<DomainRuleException>(() => s.Payments.RefundAsync(opened.PaymentId, 2_500, null, Admin));
+        var tooMuch = await Assert.ThrowsAsync<DomainRuleException>(() => s.Payments.RefundAsync(opened.PaymentId, 2_601, null, Admin));
         var rest = await s.Payments.RefundAsync(opened.PaymentId, null, null, Admin);
 
         Assert.Equal(ServicePaymentRefundStatus.Pending, first.Status);
         Assert.NotNull(first.StripeRefundId);
         Assert.Null(first.CompletedAt);
         Assert.Null(first.ApplicationFeeRefundedCents);
-        // 4 000 are being refunded: 2 000 are left, not 6 000.
         Assert.Equal(ServicePaymentErrors.RefundAmountExceeds, tooMuch.Code);
-        Assert.Equal(2_000, rest.AmountCents);
+        Assert.Equal(2_600, rest.AmountCents);
         var payment = await s.ReloadAsync(opened.PaymentId);
         Assert.Equal(ServicePaymentStatus.Paid, payment.Status);
         Assert.Equal(0, payment.RefundedCents);
-        Assert.Empty(s.Emails.PaymentEmails()); // nobody is told it was refunded before Stripe says so
+        Assert.Empty(s.Emails.PaymentEmails());
     }
 
     [Fact]
@@ -294,7 +282,7 @@ public class SupplierPaymentRefundTests
         Assert.Equal(ServicePaymentRefundStatus.Succeeded, retried.Status);
         Assert.Equal(2, retried.Sequence);
         Assert.Equal(ServicePaymentStatus.Refunded, (await s.ReloadAsync(opened.PaymentId)).Status);
-        Assert.Equal(6_000, (await s.ReloadAsync(opened.PaymentId)).RefundedCents);
+        Assert.Equal(6_600, (await s.ReloadAsync(opened.PaymentId)).RefundedCents);
     }
 
     [Fact]
@@ -310,7 +298,6 @@ public class SupplierPaymentRefundTests
         Assert.Null(pending.StripeRefundId);
         Assert.Equal(ServicePaymentStatus.Paid, (await s.ReloadAsync(opened.PaymentId)).Status);
 
-        // Younger than two minutes: the request that wrote it may still be running, so the sync leaves it alone.
         var tooSoon = await s.Payments.SynchronizeAsync();
         Assert.Equal(0, tooSoon.RefundsRead);
 
@@ -344,7 +331,7 @@ public class SupplierPaymentRefundTests
         var run = await s.Payments.SynchronizeAsync();
 
         Assert.Equal(1, run.RefundsRead);
-        Assert.Single(s.Gateway.RefundRequests); // no second creation, not even with the same key
+        Assert.Single(s.Gateway.RefundRequests);
         Assert.Single(s.Gateway.Refunds);
         var row = Assert.Single(await s.RefundsOfAsync(opened.PaymentId));
         Assert.Equal(pending.Id, row.Id);
@@ -367,7 +354,6 @@ public class SupplierPaymentRefundTests
 
         Assert.Equal(1, run.Errors);
         Assert.Equal(ServicePaymentRefundStatus.Pending, Assert.Single(await s.RefundsOfAsync(opened.PaymentId)).Status);
-        // The next run goes through.
         Assert.Equal(0, (await s.Payments.SynchronizeAsync()).Errors);
         Assert.Equal(ServicePaymentRefundStatus.Succeeded, Assert.Single(await s.RefundsOfAsync(opened.PaymentId)).Status);
     }
@@ -388,17 +374,14 @@ public class SupplierPaymentRefundTests
         Assert.Equal(1, run.RefundsUpdated);
         var row = Assert.Single(await s.RefundsOfAsync(opened.PaymentId));
         Assert.Equal(ServicePaymentRefundStatus.Succeeded, row.Status);
-        Assert.Equal(100, row.ApplicationFeeRefundedCents);
+        Assert.Equal(91, row.ApplicationFeeRefundedCents);
         var payment = await s.ReloadAsync(opened.PaymentId);
         Assert.Equal(ServicePaymentStatus.PartiallyRefunded, payment.Status);
         Assert.Equal(1_000, payment.RefundedCents);
-        // Told once, when Stripe says so: a second run changes nothing and sends nothing.
         s.ForgetNotifications();
         await s.Payments.SynchronizeAsync();
         Assert.Empty(s.Emails.PaymentEmails());
     }
-
-    // ─── Who is told ───
 
     [Fact]
     public async Task Refund_ThatSucceeded_TellsThePayerAndTheSupplier_OnceEach()
@@ -411,16 +394,14 @@ public class SupplierPaymentRefundTests
         var payer = Assert.Single(s.EmailsOf(EmailTemplates.Names.ServicePaymentRefundedPayer));
         Assert.Equal("host@test.com", payer.To);
         Assert.Contains("15,00 €", payer.Content.HtmlBody);
-        Assert.DoesNotMatch(@"\d\s*%", payer.Content.HtmlBody); // the payer is never told about the commission
+        Assert.DoesNotMatch(@"\d\s*%", payer.Content.HtmlBody);
         Assert.DoesNotContain("commission", payer.Content.HtmlBody, StringComparison.OrdinalIgnoreCase);
         var supplier = Assert.Single(s.EmailsOf(EmailTemplates.Names.ServicePaymentRefundedSupplier));
         Assert.Equal("supplier@test.com", supplier.To);
         Assert.Contains("15,00 €", supplier.Content.HtmlBody);
-        Assert.Contains("1,50 €", supplier.Content.HtmlBody); // the commission that came back with the refund
+        Assert.Contains("1,36 €", supplier.Content.HtmlBody);
         Assert.Contains("saldo del tuo account Stripe", supplier.Content.HtmlBody);
     }
-
-    // ─── What Stripe tells CasaZen: charge.refunded and refund.* ───
 
     [Fact]
     public async Task ChargeRefunded_ARefundMadeOnTheStripeDashboard_IsRecordedAndTheSupplierAndPayerAreTold()
@@ -439,7 +420,7 @@ public class SupplierPaymentRefundTests
         Assert.Null(row.IdempotencyKey);
         Assert.Null(row.RequestedByUserId);
         Assert.Equal(1, row.Sequence);
-        Assert.Equal(200, row.ApplicationFeeRefundedCents);
+        Assert.Equal(182, row.ApplicationFeeRefundedCents);
         var payment = await s.ReloadAsync(opened.PaymentId);
         Assert.Equal(ServicePaymentStatus.PartiallyRefunded, payment.Status);
         Assert.Equal(2_000, payment.RefundedCents);
@@ -530,9 +511,8 @@ public class SupplierPaymentRefundTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var opened = await s.OpenedAsync();
-        // The payment succeeded and was refunded on Stripe, but the success event is still waiting in the queue.
         s.Gateway.SetStatus(opened.IntentId, "succeeded");
-        s.Gateway.AddExternalRefund(opened.IntentId, 6_000);
+        s.Gateway.AddExternalRefund(opened.IntentId, 6_600);
         Assert.Equal(ServicePaymentStatus.Requested, (await s.ReloadAsync(opened.PaymentId)).Status);
 
         var result = await s.Payments.ApplyChargeRefundedAsync(opened.IntentId, ServiceRequestScenario.SupplierAccountId);
@@ -543,7 +523,6 @@ public class SupplierPaymentRefundTests
         Assert.Equal(ServicePaymentChannel.Stripe, payment.PaidVia);
         Assert.NotNull(payment.PaidAt);
         Assert.Equal(ServiceRequestStatus.Pagato, (await s.ReadAsync(opened.Request.Id)).Status);
-        // When the success event finally arrives it finds it all done.
         var late = await s.Payments.ApplyPaymentIntentEventAsync(opened.EventOf(Succeeded));
         Assert.Empty(late);
         Assert.Equal(ServicePaymentStatus.Refunded, (await s.ReloadAsync(opened.PaymentId)).Status);
@@ -570,7 +549,7 @@ public class SupplierPaymentRefundTests
         using var s = await ServiceRequestScenario.CreateAsync();
         var opened = await s.OpenedAsync();
         s.Gateway.UpdateIntent(opened.IntentId, i => i with { Status = "succeeded", ApplicationFeeCents = 5 });
-        s.Gateway.AddExternalRefund(opened.IntentId, 6_000);
+        s.Gateway.AddExternalRefund(opened.IntentId, 6_600);
 
         var result = await s.Payments.ApplyChargeRefundedAsync(opened.IntentId, ServiceRequestScenario.SupplierAccountId);
 
@@ -645,10 +624,9 @@ public class SupplierPaymentRefundTests
         await s.Payments.ApplyChargeRefundedAsync(opened.IntentId, ServiceRequestScenario.SupplierAccountId);
 
         var payment = await s.ReloadAsync(opened.PaymentId);
-        Assert.Equal(6_000, payment.RefundedCents);
+        Assert.Equal(6_600, payment.RefundedCents);
         Assert.Equal(ServicePaymentStatus.Refunded, payment.Status);
         Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("more than the", StringComparison.Ordinal));
-        // The commission is never given back more than once.
         Assert.Equal(600, (await s.RefundsOfAsync(opened.PaymentId)).Sum(r => r.ApplicationFeeRefundedCents));
     }
 
@@ -660,8 +638,8 @@ public class SupplierPaymentRefundTests
         s.Gateway.AddExternalRefund(opened.IntentId, 2_000);
         await s.Payments.ApplyChargeRefundedAsync(opened.IntentId, ServiceRequestScenario.SupplierAccountId);
 
-        var tooMuch = await Assert.ThrowsAsync<DomainRuleException>(() => s.Payments.RefundAsync(opened.PaymentId, 4_001, null, Admin));
-        var mine = await s.Payments.RefundAsync(opened.PaymentId, 4_000, null, Admin);
+        var tooMuch = await Assert.ThrowsAsync<DomainRuleException>(() => s.Payments.RefundAsync(opened.PaymentId, 4_601, null, Admin));
+        var mine = await s.Payments.RefundAsync(opened.PaymentId, 4_600, null, Admin);
 
         Assert.Equal(ServicePaymentErrors.RefundAmountExceeds, tooMuch.Code);
         Assert.Equal(2, mine.Sequence);

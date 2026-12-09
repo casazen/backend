@@ -14,12 +14,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
 
-/// <summary>
-/// LR-01, B1: <see cref="RentBillingService.SendReminderAsync"/> on EF InMemory, without the web host: the interval is
-/// configurable, the time recorded is the one the database keeps, what is logged names no one, the note is checked again at the
-/// service. The cases of the whole request (authorization, JSON, the payment link and its public page) are
-/// <c>LongRentRentReminderIntegrationTests</c>; the two reminders at the same moment are <c>LongRentAggregatesPostgresTests</c>.
-/// </summary>
 public class RentReminderServiceTests
 {
     private const string TenantEmail = "giulia.verdi@tenants.example";
@@ -171,7 +165,6 @@ public class RentReminderServiceTests
         Assert.DoesNotContain("Verdi", logged, StringComparison.Ordinal);
         Assert.DoesNotContain(SecretNote, logged, StringComparison.Ordinal);
         Assert.DoesNotContain("Casa Rossi", logged, StringComparison.Ordinal);
-        // Nor the link, nor the token behind it.
         Assert.DoesNotContain("/rent/pay/", logged, StringComparison.Ordinal);
         Assert.DoesNotContain("token", logged, StringComparison.OrdinalIgnoreCase);
     }
@@ -213,6 +206,21 @@ public class RentReminderServiceTests
 
         Assert.Equal("rent_installment_not_found", ex.Code);
         Assert.Empty(f.Emails.Snapshot());
+    }
+
+    [Fact]
+    public async Task ConfigureSchedule_ASecondTime_ReplacesTheComponentsInsteadOfSeveringThem()
+    {
+        var f = await CreateAsync();
+        var first = new ConfigureRentScheduleRequest(RentCadence.Monthly, 5, 900m);
+
+        await f.Service.ConfigureScheduleAsync(f.LeaseId, first);
+        var again = await f.Service.ConfigureScheduleAsync(f.LeaseId, first with { Amount = 1_000m });
+
+        var october = again.Installments.Single(i => i.PeriodStart == new DateOnly(2026, 10, 1));
+        Assert.Equal(1_000m, october.Amount);
+        Assert.Equal(1_000m, Assert.Single(october.Components).Amount);
+        Assert.Equal(again.Installments.Count, await f.Db.RentLedgerComponents.CountAsync());
     }
 
     [Fact]

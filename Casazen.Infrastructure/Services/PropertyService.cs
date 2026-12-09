@@ -4,6 +4,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Pricing;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Repositories;
@@ -26,17 +27,16 @@ public class PropertyService(
     IPropertyComplianceStatusService complianceStatus,
     CinDeadlineCalendar cinDeadline,
     ILogger<PropertyService> logger,
-    TimeProvider? timeProvider = null) : IPropertyService
+    TimeProvider? timeProvider = null,
+    IPropertyImportReviewService? importReviews = null,
+    IFeatureFlags? featureFlags = null) : IPropertyService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
-    /// <summary>422: the cancellation policy chosen for a property does not exist.</summary>
     public const string CancellationPolicyNotFoundCode = "cancellation_policy_not_found";
 
-    /// <summary>422: a latitude outside -90..90 or a longitude outside -180..180.</summary>
     public const string PropertyCoordinatesInvalidCode = "property_coordinates_invalid";
 
-    /// <summary>The unique index of <c>(OrgId, Slug)</c> (see <c>AppDbContext</c>).</summary>
     private const string SlugUniqueIndexName = "UIX_Properties_OrgId_Slug";
 
     public async Task<Property?> GetPropertyAsync(Guid id)
@@ -75,11 +75,6 @@ public class PropertyService(
         return await repository.GetByScopeAsync(scope, mode);
     }
 
-    public async Task<IEnumerable<Property>> GetAllPropertiesAsync()
-    {
-        return await repository.GetAllAsync();
-    }
-
     public async Task<Property> CreatePropertyAsync(Property property)
     {
         logger.LogInformation("Creating property: {Name}", property.Name);
@@ -88,6 +83,8 @@ public class PropertyService(
         NormalizeStayRules(property);
         PropertyHouseRules.Normalize(property);
         ApplyCountryDefaults(property);
+        if (property.RentalMode == RentalMode.Long)
+            PropertyRentalModeRules.EnsureLongRentAllowed(property);
         property.Slug = await ResolveSlugForCreateAsync(property.OrgId, property.Name, property.Slug);
         await EnsureCancellationPolicyExistsAsync(property);
         try
@@ -109,9 +106,6 @@ public class PropertyService(
         NormalizeLocation(property);
         NormalizeStayRules(property);
         PropertyHouseRules.Normalize(property);
-        // Country/Currency are not yet updateable via UpdatePropertyRequest, so don't apply defaults on update.
-        // This preserves existing timezone values (PATCH semantics, A2-04).
-        // When Country becomes updateable, ApplyCountryDefaults should only run when country is being changed.
         if (!string.IsNullOrWhiteSpace(property.Slug))
         {
             property.Slug = PropertySlugHelper.NormalizeOptional(property.Slug);
@@ -127,20 +121,16 @@ public class PropertyService(
         }
         catch (DbUpdateException ex) when (ToUniqueConflict(ex) is { } conflict)
         {
-            // Another property took the address (or the slug) between the read and this save (A2-19).
             logger.LogWarning("Update of property {Id} refused by a unique index: {Code}", property.Id, conflict.Code);
             throw conflict;
         }
 
         await complianceStatus.ReevaluateAsync(updated.Id);
+        if (importReviews is not null)
+            await importReviews.RefreshAsync(updated.OrgId, updated.Id, CancellationToken.None);
         return updated;
     }
 
-    /// <summary>
-    /// The unit and the coordinates as stored (trimmed unit, coordinates with the precision of the column), and a
-    /// coordinate outside the earth refused before it reaches the database (422): the API validates the same ranges at its
-    /// boundary, this protects every other caller of the service and the <c>numeric(9,6)</c> columns (PC-06, A2-33).
-    /// </summary>
     private static void NormalizeLocation(Property property)
     {
         if (!PropertyAddress.IsValidLatitude(property.Latitude) || !PropertyAddress.IsValidLongitude(property.Longitude))
@@ -151,11 +141,6 @@ public class PropertyService(
         property.Longitude = PropertyAddress.RoundCoordinate(property.Longitude);
     }
 
-    /// <summary>
-    /// The minimum stay and the weekend surcharge as stored (DB-03): a value out of range is refused before it reaches the
-    /// database (422, the same message as the 400 of the forms), and the surcharge keeps the two decimals of its column, so
-    /// the percentage a quote applies is the one the host reads back. Protects every caller of the service, not only the API.
-    /// </summary>
     private static void NormalizeStayRules(Property property)
     {
         if (!PropertyStayRules.IsValidMinNights(property.MinNights))
@@ -167,10 +152,6 @@ public class PropertyService(
         property.WeekendSurchargePercent = PropertyStayRules.NormalizeWeekendSurcharge(property.WeekendSurchargePercent);
     }
 
-    /// <summary>
-    /// Derives currency and timezone from country code (ADR-001-R7): IT -> EUR, Europe/Rome; CH -> CHF, Europe/Zurich.
-    /// Ensures the country is stored in uppercase.
-    /// </summary>
     private static void ApplyCountryDefaults(Property property)
     {
         property.Country = property.Country?.ToUpperInvariant() ?? "IT";
@@ -186,7 +167,6 @@ public class PropertyService(
                 property.Timezone = "Europe/Zurich";
                 break;
             default:
-                // Unknown country defaults to IT
                 property.Currency = "EUR";
                 property.Timezone = "Europe/Rome";
                 break;
@@ -244,13 +224,8 @@ public class PropertyService(
             throw new DomainRuleException(CancellationPolicyNotFoundCode, "PropertyCancellationPolicyNotFound");
     }
 
-    /// <summary>
-    /// 409: the property has a pending, confirmed or checked-in stay whose check-out has not passed (PC-05, A2-18): a
-    /// host cannot make a property with a guest already booked disappear.
-    /// </summary>
     public const string HasUpcomingBookingsCode = "property_has_upcoming_bookings";
 
-    /// <summary>409: the property has a lease in force or in progress that has not ended yet (PC-05, A2-18).</summary>
     public const string HasActiveLeasesCode = "property_has_active_leases";
 
     /// <summary>
@@ -288,29 +263,7 @@ public class PropertyService(
             .OrderBy(p => p.City)
             .ThenBy(p => p.NightlyRate)
             .Take(50)
-            .Select(p => new PublicPropertyRow
-            {
-                Id = p.Id,
-                Slug = p.Slug,
-                OrgSlug = p.Org.Slug,
-                Name = p.Name,
-                Description = p.Description,
-                City = p.City,
-                PostalCode = p.PostalCode,
-                ComuneIstatCode = p.ComuneIstatCode,
-                Latitude = p.Latitude,
-                Longitude = p.Longitude,
-                Bedrooms = p.Bedrooms,
-                Bathrooms = p.Bathrooms,
-                MaxGuests = p.MaxGuests,
-                NightlyRate = p.NightlyRate,
-                CleaningFee = p.CleaningFee,
-                Currency = p.Currency,
-                Amenities = p.Amenities,
-                PhotoUrls = p.PhotoUrls,
-                CinCode = p.CinCode,
-                Timezone = p.Timezone,
-            })
+            .Select(SearchRow)
             .ToListAsync();
 
         return rows.Select(MapPublicProperty).ToList();
@@ -324,29 +277,7 @@ public class PropertyService(
             .OrderBy(p => p.City)
             .ThenBy(p => p.NightlyRate)
             .Take(50)
-            .Select(p => new PublicPropertyRow
-            {
-                Id = p.Id,
-                Slug = p.Slug,
-                OrgSlug = p.Org.Slug,
-                Name = p.Name,
-                Description = p.Description,
-                City = p.City,
-                PostalCode = p.PostalCode,
-                ComuneIstatCode = p.ComuneIstatCode,
-                Latitude = p.Latitude,
-                Longitude = p.Longitude,
-                Bedrooms = p.Bedrooms,
-                Bathrooms = p.Bathrooms,
-                MaxGuests = p.MaxGuests,
-                NightlyRate = p.NightlyRate,
-                CleaningFee = p.CleaningFee,
-                Currency = p.Currency,
-                Amenities = p.Amenities,
-                PhotoUrls = p.PhotoUrls,
-                CinCode = p.CinCode,
-                Timezone = p.Timezone,
-            })
+            .Select(SearchRow)
             .ToListAsync(cancellationToken);
 
         return rows.Select(MapPublicProperty).ToList();
@@ -359,7 +290,7 @@ public class PropertyService(
             .Select(DetailRow)
             .FirstOrDefaultAsync();
 
-        return row is null ? null : await WithSiteMediaAsync(MapPublicPropertyDetail(row));
+        return row is null ? null : await WithSiteMediaAsync(WithExactPosition(MapPublicPropertyDetail(row), row));
     }
 
     public async Task<PublicPropertyDetailDto?> GetPublicPropertyForOrgAsync(string slugOrId, Guid orgId)
@@ -374,10 +305,16 @@ public class PropertyService(
             .Select(DetailRow)
             .FirstOrDefaultAsync();
 
-        return row is null ? null : await WithSiteMediaAsync(MapPublicPropertyDetail(row));
+        return row is null ? null : await WithSiteMediaAsync(WithExactPosition(MapPublicPropertyDetail(row), row));
     }
 
-    /// <summary>The floor plan levels and the points of interest of the page (DB-11a): two small reads of the property named, never of a list.</summary>
+    private PublicPropertyDetailDto WithExactPosition(PublicPropertyDetailDto page, PublicPropertyDetailRow row)
+    {
+        if (featureFlags?.IsEnabled(FeatureFlags.PublicExactPosition) == true)
+            page.ExactPosition = PublicPropertyPosition.Exact(row.Latitude, row.Longitude);
+        return page;
+    }
+
     private async Task<PublicPropertyDetailDto> WithSiteMediaAsync(PublicPropertyDetailDto page)
     {
         var media = await repository.GetSiteMediaAsync(page.Id);
@@ -395,7 +332,6 @@ public class PropertyService(
 
     public async Task<PropertyDetailResponse> GetPropertyDetailAsync(Guid propertyId)
     {
-        // 404 through the error middleware (FD-05); any other failure stays a 500, never a "not found" (A2-36).
         var property = await repository.GetPropertyDetailAsync(propertyId)
             ?? throw new NotFoundException($"Property {propertyId} not found");
 
@@ -409,6 +345,7 @@ public class PropertyService(
             Unit = property.Unit,
             City = property.City,
             PostalCode = property.PostalCode,
+            Country = property.Country,
             Bedrooms = property.Bedrooms,
             Bathrooms = property.Bathrooms,
             MaxGuests = property.MaxGuests,
@@ -490,12 +427,9 @@ public class PropertyService(
         UploadedAt = d.UploadedAt,
         ApeCode = d.DocumentType == DocumentType.Ape ? d.ApeCode : null,
         ApeEnergyClass = d.DocumentType == DocumentType.Ape ? d.ApeEnergyClass : null,
-        // Documents live in the private bucket: the only way to read one is the authenticated
-        // download endpoint (bearer token + tenant/ownership check), never the storage reference.
         DownloadUrl = DocumentDownloadPath(d.PropertyId, d.Id)
     };
 
-    /// <summary>API path (relative to the API base URL) of the authenticated document download.</summary>
     public static string DocumentDownloadPath(Guid propertyId, Guid documentId) =>
         $"/api/properties/{propertyId}/documents/{documentId}/download";
 
@@ -524,7 +458,7 @@ public class PropertyService(
         }
 
         var properties = await repository.GetByScopeForComplianceAsync(scope);
-        var items = properties.Select(p => new OwnerCinComplianceItem(
+        var items = properties.Where(p => CinFormat.IsRequiredForCountry(p.Country)).Select(p => new OwnerCinComplianceItem(
             PropertyId: p.Id,
             PropertyName: p.Name,
             CinCode: p.CinCode,
@@ -634,7 +568,6 @@ public class PropertyService(
         Description = row.Description,
         City = row.City,
         PostalCode = row.PostalCode,
-        // DB-03: the position leaves CasaZen rounded to about 1 km, never as the host typed it; a host who gave none is placed at the centre of the comune.
         Latitude = PublicPropertyPosition.Of(row.Latitude, row.Longitude, row.ComuneIstatCode).Latitude,
         Longitude = PublicPropertyPosition.Of(row.Latitude, row.Longitude, row.ComuneIstatCode).Longitude,
         Bedrooms = row.Bedrooms,
@@ -645,8 +578,8 @@ public class PropertyService(
         Currency = StayCurrency.Normalize(row.Currency),
         Amenities = row.Amenities.Select(a => a.ToString()).ToList(),
         PhotoUrls = row.PhotoUrls,
-        CinCode = row.CinCode,
-        CinStatus = ResolveCinStatus(row.CinCode),
+        CinCode = CinComplianceRules.GuestFacing(row.Country, row.CinCode),
+        CinStatus = ResolveCinStatus(CinComplianceRules.GuestFacing(row.Country, row.CinCode)),
         Timezone = row.Timezone,
     };
 
@@ -659,7 +592,6 @@ public class PropertyService(
         Description = row.Description,
         City = row.City,
         PostalCode = row.PostalCode,
-        // DB-03: the position leaves CasaZen rounded to about 1 km, never as the host typed it; a host who gave none is placed at the centre of the comune.
         Latitude = PublicPropertyPosition.Of(row.Latitude, row.Longitude, row.ComuneIstatCode).Latitude,
         Longitude = PublicPropertyPosition.Of(row.Latitude, row.Longitude, row.ComuneIstatCode).Longitude,
         Bedrooms = row.Bedrooms,
@@ -670,8 +602,8 @@ public class PropertyService(
         Currency = StayCurrency.Normalize(row.Currency),
         Amenities = row.Amenities.Select(a => a.ToString()).ToList(),
         PhotoUrls = row.PhotoUrls,
-        CinCode = row.CinCode,
-        CinStatus = ResolveCinStatus(row.CinCode),
+        CinCode = CinComplianceRules.GuestFacing(row.Country, row.CinCode),
+        CinStatus = ResolveCinStatus(CinComplianceRules.GuestFacing(row.Country, row.CinCode)),
         Timezone = row.Timezone,
         HouseRules = row.HouseRules,
         CancellationPolicySummary = row.CancellationPolicySummary,
@@ -684,20 +616,14 @@ public class PropertyService(
         AcceptsBookings = Org.AcceptsDirectPayments(row.OrgStripeConnectedAccountId, row.OrgConnectChargesEnabled),
         HostName = row.OrgHostName,
         PublicPhone = row.OrgPublicPhone,
-        // DB-11a: what the host said about the house, only what they filled in.
         Profile = PublicPropertyProfileBuilder.Build(new PublicProfileSource(
             row.ListingTitle, row.AccommodationType, row.Beds, row.AreaSqm, row.FloorLevel, row.RenovatedYear, row.EnergyClass,
             row.EnergyIndex, row.AreaKind, row.ChildrenWelcome, row.CheckInFrom, row.CheckInTo, row.CheckOutBy, row.QuietHoursFrom,
             row.QuietHoursTo, row.SmokingPolicy, row.PetsPolicy, row.PartiesPolicy, row.VideoUrl, row.TourUrl, row.SiteProfileJson,
             row.Amenities)),
-        // DB-11a: the photos with the alternative text the host wrote and the size read at the upload (photoUrls stays).
         Photos = PropertyPhotoMeta.Of(row.PhotoUrls, row.PhotoAltJson),
     };
 
-    /// <summary>
-    /// What the public page of a property reads, in one place for both ways to ask for it (by id and by org and slug). The cancellation
-    /// policy is the catalog row with the columns the host changed of it (DB-03b: <see cref="PublicCancellation"/> builds the page's view).
-    /// </summary>
     private static readonly System.Linq.Expressions.Expression<Func<Property, PublicPropertyDetailRow>> DetailRow = p => new PublicPropertyDetailRow
     {
         Id = p.Id,
@@ -719,6 +645,7 @@ public class PropertyService(
         Amenities = p.Amenities,
         PhotoUrls = p.PhotoUrls,
         CinCode = p.CinCode,
+        Country = p.Country,
         Timezone = p.Timezone,
         HouseRules = p.HouseRules,
         CancellationPolicySummary = p.CancellationPolicy != null ? p.CancellationPolicy.Description : string.Empty,
@@ -757,6 +684,31 @@ public class PropertyService(
         PhotoAltJson = p.PhotoAltJson,
     };
 
+    private static readonly System.Linq.Expressions.Expression<Func<Property, PublicPropertyRow>> SearchRow = p => new PublicPropertyRow
+    {
+        Id = p.Id,
+        Slug = p.Slug,
+        OrgSlug = p.Org.Slug,
+        Name = p.Name,
+        Description = p.Description,
+        City = p.City,
+        PostalCode = p.PostalCode,
+        ComuneIstatCode = p.ComuneIstatCode,
+        Latitude = p.Latitude,
+        Longitude = p.Longitude,
+        Bedrooms = p.Bedrooms,
+        Bathrooms = p.Bathrooms,
+        MaxGuests = p.MaxGuests,
+        NightlyRate = p.NightlyRate,
+        CleaningFee = p.CleaningFee,
+        Currency = p.Currency,
+        Amenities = p.Amenities,
+        PhotoUrls = p.PhotoUrls,
+        CinCode = p.CinCode,
+        Country = p.Country,
+        Timezone = p.Timezone,
+    };
+
     private class PublicPropertyRow
     {
         public Guid Id { get; init; }
@@ -767,7 +719,6 @@ public class PropertyService(
         public string City { get; init; } = string.Empty;
         public string PostalCode { get; init; } = string.Empty;
 
-        // The comune the host chose from the official list: where the position of a property whose host gave none is taken from (PublicPropertyPosition).
         public string? ComuneIstatCode { get; init; }
         public decimal Latitude { get; init; }
         public decimal Longitude { get; init; }
@@ -777,11 +728,11 @@ public class PropertyService(
         public decimal NightlyRate { get; init; }
         public decimal CleaningFee { get; init; }
 
-        // The currency of the rate and of the cleaning fee: the one of the property (StayCurrency).
         public string Currency { get; init; } = StayCurrency.Default;
         public List<PropertyAmenity> Amenities { get; init; } = [];
         public List<string> PhotoUrls { get; init; } = [];
         public string? CinCode { get; init; }
+        public string Country { get; init; } = "IT";
         public string Timezone { get; init; } = "Europe/Rome";
     }
 
@@ -792,21 +743,17 @@ public class PropertyService(
         public int? MinNights { get; init; }
         public decimal WeekendSurchargePercent { get; init; }
 
-        // The cancellation policy of the property (DB-03b): the catalog row, null without one, and what the host changed of it.
         public CancellationPolicy? CatalogPolicy { get; init; }
         public int? OverrideFullRefundHours { get; init; }
         public int? OverridePartialRefundHours { get; init; }
         public decimal? OverridePartialRefundPercent { get; init; }
         public HostCancellationRefundType OverrideRefundType { get; init; }
 
-        // The columns of the org the public page reads (DB-03): whether it can take a payment, how the host is named, the
-        // phone the host chose to publish.
         public string? OrgStripeConnectedAccountId { get; init; }
         public bool OrgConnectChargesEnabled { get; init; }
         public string? OrgHostName { get; init; }
         public string? OrgPublicPhone { get; init; }
 
-        // What the host said about the house (SR-07a wizard fields and the DB-11a site profile): built into the profile of the page.
         public string? ListingTitle { get; init; }
         public AccommodationType? AccommodationType { get; init; }
         public int? Beds { get; init; }

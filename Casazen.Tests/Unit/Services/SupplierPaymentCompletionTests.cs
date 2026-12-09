@@ -14,13 +14,40 @@ namespace Casazen.Tests.Unit.Services;
 
 /// <summary>
 /// SP-15a: what happens to the payment when a request paid inside CasaZen is completed, and when the host confirms an amount above
-/// the quote (decision D7). The payment is created <c>Requested</c> in the same save as the completion, with the commission
-/// snapshotted (the supplier's own percentage, else the platform's, rounded to the cent away from zero); the link goes to the host's
-/// address after the save; nothing reaches Stripe (the PaymentIntent is born with the payer's session).
+/// the quote (decision D7). The payment is created <c>Requested</c> in the same save as the completion, with the commission snapshotted
+/// and added on top of the supplier's price (the platform's percentage, whatever the supplier's own, rounded to the cent away from zero;
+/// nothing on top for a supplier the host invited); the link goes to the host's address after the save; nothing reaches Stripe (the
+/// PaymentIntent is born with the payer's session).
 /// </summary>
 public class SupplierPaymentCompletionTests
 {
-    // ─── The payment is born with the completion ───
+    [Theory]
+    [InlineData(true, 6000, 0)]
+    [InlineData(false, 6600, 600)]
+    public async Task NewHostTerms_KeepSupplierPriceAndChargeOnlyForMarketplacePartners(
+        bool privateRelationship, int expectedTotal, int expectedFee)
+    {
+        using var s = await ServiceRequestScenario.CreateAsync(paymentOptions: new SupplierPaymentsOptions { CommissionPercent = 10m });
+        if (privateRelationship)
+        {
+            s.Db.TrustedSuppliers.Add(new TrustedSupplier
+            {
+                OrgId = s.HostOrgId,
+                SupplierOrgId = s.SupplierOrgId,
+                HostOrigin = true,
+                CreatedAt = s.Clock.GetUtcNow().UtcDateTime
+            });
+            await s.Db.SaveChangesAsync();
+        }
+
+        var completed = await s.CompletedOnlineAsync();
+        var payment = Assert.Single(await s.PaymentsOfAsync(completed.Id));
+        Assert.True(payment.CommissionAddedToPrice);
+        Assert.Equal(expectedTotal, payment.AmountCents);
+        Assert.Equal(expectedFee, payment.ApplicationFeeCents);
+        Assert.Equal(6000, payment.NetCents);
+        Assert.Equal(expectedTotal, ServiceRequestJson.ReadPriceLines(payment.LineItemsJson).Sum(l => l.AmountCents));
+    }
 
     [Fact]
     public async Task Complete_OnlineRequest_CreatesTheRequestedPaymentWithTheCommissionSnapshot()
@@ -37,25 +64,28 @@ public class SupplierPaymentCompletionTests
         Assert.Equal(s.SupplierOrgId, payment.SupplierOrgId);
         Assert.Equal(ServicePayerKind.Host, payment.PayerKind);
         Assert.Equal(s.HostOrgId, payment.PayerOrgId);
-        Assert.Equal(ServiceRequestScenario.ServicePriceCents, payment.AmountCents);
+        Assert.Equal(ServiceRequestScenario.ServicePriceCents + 600, payment.AmountCents);
         Assert.Equal("eur", payment.Currency);
-        // 10 % of 60,00 euro: the commission and what is left for the supplier are kept on the row.
         Assert.Equal(10m, payment.CommissionPercent);
         Assert.Equal(600, payment.ApplicationFeeCents);
-        Assert.Equal(5_400, payment.NetCents);
+        Assert.Equal(ServiceRequestScenario.ServicePriceCents, payment.NetCents);
+        Assert.True(payment.CommissionAddedToPrice);
+        Assert.False(payment.Guaranteed);
         Assert.Null(payment.FeeVatMode);
         Assert.Null(payment.FeeVatCents);
         Assert.Equal(0, payment.RefundedCents);
         Assert.Null(payment.PaidAt);
         Assert.Null(payment.PaidVia);
-        // The PaymentIntent is created when the payer opens the session, never before.
         Assert.Null(payment.StripePaymentIntentId);
         Assert.Null(payment.ConnectedAccountId);
         Assert.Equal(0, payment.PaymentIntentCount);
         Assert.Empty(s.Gateway.Created);
         var lines = ServiceRequestJson.ReadPriceLines(payment.LineItemsJson);
-        Assert.Equal(ServiceRequestScenario.ServicePriceCents, lines.Sum(l => l.AmountCents));
-        Assert.Equal(ServiceRequestPriceLineKinds.Base, Assert.Single(lines).Kind);
+        Assert.Equal(payment.AmountCents, lines.Sum(l => l.AmountCents));
+        Assert.Equal(
+            [(ServiceRequestPriceLineKinds.Base, ServiceRequestScenario.ServicePriceCents), (ServiceRequestPriceLineKinds.PlatformFee, 600)],
+            lines.Select(l => (l.Kind, l.AmountCents)));
+        Assert.Equal("Commissione CasaZen", lines[1].Label);
         Assert.Equal(s.Clock.GetUtcNow().UtcDateTime, payment.CreatedAt);
     }
 
@@ -71,7 +101,6 @@ public class SupplierPaymentCompletionTests
         Assert.Equal("host@test.com", email.To);
         var (paymentId, token) = ServicePaymentTestSupport.LinkOf(email.Content);
         Assert.Equal(payment.Id, paymentId);
-        // 256 random bits, URL-safe; the row keeps their SHA-256 and nothing else.
         Assert.Equal(43, token.Length);
         Assert.NotNull(payment.PaymentTokenHash);
         Assert.Equal(64, payment.PaymentTokenHash.Length);
@@ -79,16 +108,13 @@ public class SupplierPaymentCompletionTests
         Assert.True(CheckoutOutcomes.TokenMatches(payment.PaymentTokenHash, token));
         Assert.False(CheckoutOutcomes.TokenMatches(payment.PaymentTokenHash, token + "x"));
         Assert.DoesNotContain(token, payment.LineItemsJson);
-        // The email names the supplier, the service, the property and the amount.
         Assert.Contains("Supplier Org", email.Content.HtmlBody);
         Assert.Contains(ServiceRequestScenario.ServiceName, email.Content.HtmlBody);
         Assert.Contains(ServiceRequestScenario.PropertyName, email.Content.HtmlBody);
-        Assert.Contains("60,00 €", email.Content.HtmlBody);
-        // The link counts from the email: first request, one email, valid 30 days.
+        Assert.Contains("66,00 €", email.Content.HtmlBody);
         Assert.Equal(s.Clock.GetUtcNow().UtcDateTime, payment.RequestedAt);
         Assert.Equal(payment.RequestedAt, payment.LastSentAt);
         Assert.Equal(1, payment.SentCount);
-        // The host still gets the ordinary news that the work is completed.
         Assert.Contains(s.Emails.Snapshot(), e => e.Template == EmailTemplates.Names.ServiceRequestStatusChanged);
     }
 
@@ -104,45 +130,43 @@ public class SupplierPaymentCompletionTests
             s.SupplierOrgId,
             new CompleteServiceRequestCommand(Extras: [new ServiceRequestExtra("Bagno in più", 1_000)]));
 
-        // 60,00 euro agreed + 10,00 euro extra = 70,00 euro, which is 16.7 % above the quote: within the 20 % of decision D7.
         Assert.False(completed.FinalAmountNeedsConfirmation);
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
-        Assert.Equal(7_000, payment.AmountCents);
+        Assert.Equal(7_700, payment.AmountCents);
         Assert.Equal(700, payment.ApplicationFeeCents);
-        Assert.Equal(6_300, payment.NetCents);
+        Assert.Equal(7_000, payment.NetCents);
         var lines = ServiceRequestJson.ReadPriceLines(payment.LineItemsJson);
-        Assert.Equal(2, lines.Count);
-        Assert.Equal(7_000, lines.Sum(l => l.AmountCents));
+        Assert.Equal(3, lines.Count);
+        Assert.Equal(7_700, lines.Sum(l => l.AmountCents));
         Assert.Contains(lines, l => l is { Kind: "extra", Label: "Bagno in più", AmountCents: 1_000 });
+        Assert.Contains(lines, l => l is { Kind: ServiceRequestPriceLineKinds.PlatformFee, AmountCents: 700 });
     }
 
-    // ─── The commission: the supplier's own percentage, rounding, no rewriting ───
-
     [Theory]
-    [InlineData(0, 6_000, 0, 6_000)] // a free period
-    [InlineData(7.5, 6_000, 450, 5_550)]
-    [InlineData(50, 6_000, 3_000, 3_000)]
-    [InlineData(10.5, 6_000, 630, 5_370)]
-    public async Task Complete_TheSupplierOwnPercentage_IsUsedAndSnapshotted(double percent, int amount, int fee, int net)
+    [InlineData(0)]
+    [InlineData(7.5)]
+    [InlineData(50)]
+    [InlineData(10.5)]
+    public async Task Complete_TheSuppliersOwnPercentage_ChangesNothing_ThePayerPaysThePlatformsOnTopOfTheFullPrice(double percent)
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var profile = await s.Db.SupplierProfiles.SingleAsync(p => p.OrgId == s.SupplierOrgId);
         profile.CommissionPercentOverride = (decimal)percent;
         await s.Db.SaveChangesAsync();
 
-        var completed = await s.CompletedOnlineAsync(amount);
+        var completed = await s.CompletedOnlineAsync(6_000);
 
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
-        Assert.Equal((decimal)percent, payment.CommissionPercent);
-        Assert.Equal(fee, payment.ApplicationFeeCents);
-        Assert.Equal(net, payment.NetCents);
+        Assert.Equal(
+            (10m, 600, 6_600, 6_000),
+            (payment.CommissionPercent, payment.ApplicationFeeCents, payment.AmountCents, payment.NetCents));
     }
 
     [Theory]
-    [InlineData(6_050, 605)] // 605.0 cents
-    [InlineData(6_055, 606)] // 605.5 cents: half a cent goes up
-    [InlineData(6_054, 605)] // 605.4 cents
-    [InlineData(6_056, 606)] // 605.6 cents
+    [InlineData(6_050, 605)]
+    [InlineData(6_055, 606)]
+    [InlineData(6_054, 605)]
+    [InlineData(6_056, 606)]
     public async Task Complete_TheCommissionIsRoundedToTheCentAwayFromZero(int amount, int expectedFee)
     {
         using var s = await ServiceRequestScenario.CreateAsync();
@@ -151,7 +175,8 @@ public class SupplierPaymentCompletionTests
 
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
         Assert.Equal(expectedFee, payment.ApplicationFeeCents);
-        Assert.Equal(amount - expectedFee, payment.NetCents);
+        Assert.Equal(amount, payment.NetCents);
+        Assert.Equal(amount + expectedFee, payment.AmountCents);
     }
 
     [Fact]
@@ -160,7 +185,6 @@ public class SupplierPaymentCompletionTests
         using var s = await ServiceRequestScenario.CreateAsync(paymentOptions: new SupplierPaymentsOptions { CommissionPercent = 10m, HeldForHosts = false });
         var first = await s.CompletedOnlineAsync();
 
-        // The product owner decides another percentage: the existing payment keeps the figures it was created with.
         s.Kit.PaymentOptions.CommissionPercent = 20m;
         var second = await s.TakenAsync();
         var completedSecond = await s.Service.CompleteAsync(second.Id, s.SupplierOrgId);
@@ -168,10 +192,12 @@ public class SupplierPaymentCompletionTests
         var oldPayment = await s.OnlyPaymentOfAsync(first.Id);
         Assert.Equal(10m, oldPayment.CommissionPercent);
         Assert.Equal(600, oldPayment.ApplicationFeeCents);
+        Assert.Equal(6_600, oldPayment.AmountCents);
         var newPayment = await s.OnlyPaymentOfAsync(completedSecond.Id);
         Assert.Equal(20m, newPayment.CommissionPercent);
         Assert.Equal(1_200, newPayment.ApplicationFeeCents);
-        Assert.Equal(4_800, newPayment.NetCents);
+        Assert.Equal(6_000, newPayment.NetCents);
+        Assert.Equal(7_200, newPayment.AmountCents);
     }
 
     [Fact]
@@ -191,17 +217,19 @@ public class SupplierPaymentCompletionTests
     public async Task Complete_WithoutAConfiguredCommission_DoesNotInventOne()
     {
         // The options are validated at startup; if one still reaches the service without a percentage, it stops instead of using a default.
-        using var s = await ServiceRequestScenario.CreateAsync(paymentOptions: new SupplierPaymentsOptions { CommissionPercent = null, HeldForHosts = false });
+        using var s = await ServiceRequestScenario.CreateAsync(paymentOptions: new SupplierPaymentsOptions { CommissionPercent = 10m, HeldForHosts = false });
         await s.EnablePaymentsAsync();
         var taken = await s.TakenAsync();
+        await s.ChangeRequestAsync(taken.Id, r => r.HostSurchargePercent = null);
+        s.Kit.PaymentOptions.CommissionPercent = null;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => s.Service.CompleteAsync(taken.Id, s.SupplierOrgId));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => s.RequestAsync(ServiceRequestScenario.SaturdayAt09));
 
         Assert.Equal(ServiceRequestStatus.PresoInCarico, (await s.ReadAsync(taken.Id)).Status);
         Assert.Empty(await s.PaymentsOfAsync(taken.Id));
+        Assert.Single(await s.Db.ServiceRequests.IgnoreQueryFilters().AsNoTracking().ToListAsync());
     }
-
-    // ─── What cannot be charged online falls back to the manual flow ───
 
     [Fact]
     public async Task Complete_AmountBelowTheMinimum_FallsBackToManualWithNoPayment()
@@ -214,7 +242,6 @@ public class SupplierPaymentCompletionTests
         Assert.Equal(ServiceRequestPaymentMode.Manual, (await s.ReadAsync(completed.Id)).PaymentMode);
         Assert.Empty(await s.PaymentsOfAsync(completed.Id));
         Assert.Empty(s.Emails.PaymentEmails());
-        // Nothing is stuck: the host marks it paid by hand, as before.
         Assert.Equal(ServiceRequestStatus.Pagato, (await s.Service.MarkPaidAsync(completed.Id, s.HostOrgId)).Status);
     }
 
@@ -225,10 +252,10 @@ public class SupplierPaymentCompletionTests
 
         var completed = await s.CompletedOnlineAsync(finalAmountCents: 50);
 
-        // Quote 60,00 and a final amount of 0,50: below the quote, never needs a confirmation. 10 % of 50 cents is 5.
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
-        Assert.Equal(50, payment.AmountCents);
+        Assert.Equal(55, payment.AmountCents);
         Assert.Equal(5, payment.ApplicationFeeCents);
+        Assert.Equal(50, payment.NetCents);
     }
 
     [Fact]
@@ -276,8 +303,6 @@ public class SupplierPaymentCompletionTests
         Assert.Empty(s.Emails.PaymentEmails());
     }
 
-    // ─── A payment that cannot be sent yet is pending ───
-
     [Fact]
     public async Task Complete_TheSupplierNotReadyAnymore_LeavesThePaymentPendingWithoutALink()
     {
@@ -297,12 +322,10 @@ public class SupplierPaymentCompletionTests
         Assert.Equal(0, payment.SentCount);
         Assert.Empty(s.Emails.PaymentEmails());
 
-        // The supplier cannot ask for it until it can be paid ...
         var notReady = await Assert.ThrowsAsync<DomainRuleException>(() => s.Service.RequestPaymentAsync(completed.Id, s.SupplierOrgId));
         Assert.Equal(SupplierPaymentsErrors.NotReady, notReady.Code);
         Assert.Empty(s.Emails.PaymentEmails());
 
-        // ... and then the link goes out, as the first request.
         await s.ConnectSupplierAsync(ready: true);
         var sent = await s.Service.RequestPaymentAsync(completed.Id, s.SupplierOrgId);
         Assert.Equal(1, sent.SentCount);
@@ -341,7 +364,6 @@ public class SupplierPaymentCompletionTests
 
         var completed = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
 
-        // The completion stands (the work is done); the payment waits for the supplier to ask again.
         Assert.Equal(ServiceRequestStatus.Completato, completed.Status);
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
         Assert.Equal(ServicePaymentStatus.Requested, payment.Status);
@@ -372,7 +394,6 @@ public class SupplierPaymentCompletionTests
         Assert.Equal(ServiceRequestErrorCodes.StateChanged, ex.Code);
         Assert.Empty(await s.PaymentsOfAsync(taken.Id));
         Assert.Empty(s.Emails.Snapshot());
-        // The context does not keep the payment that was never saved: the next save does not write it by accident.
         Assert.DoesNotContain(s.Db.ChangeTracker.Entries<ServiceRequestPayment>(), e => e.State == EntityState.Added);
     }
 
@@ -403,7 +424,6 @@ public class SupplierPaymentCompletionTests
     [Fact]
     public async Task Complete_AnotherUniqueViolation_IsNotHiddenAsAConflict()
     {
-        // Only the "one live payment per request" index means that someone else got there first: any other database error stays one.
         var interceptor = new FailingSaveInterceptor();
         using var s = await ServiceRequestScenario.CreateAsync(saveInterceptor: interceptor);
         await s.EnablePaymentsAsync();
@@ -429,12 +449,9 @@ public class SupplierPaymentCompletionTests
         using var caller = new CancellationTokenSource();
         interceptor.AfterSave = caller.Cancel;
 
-        // What the host notification does with a token that is already canceled is not what is under test.
         await Record.ExceptionAsync(() => s.Service.CompleteAsync(taken.Id, s.SupplierOrgId, null, caller.Token));
         interceptor.AfterSave = null;
 
-        // The payment was saved with a link, so the link must have been sent: a link that exists and was never sent is the
-        // one thing the payer and the supplier cannot see.
         Assert.True(caller.IsCancellationRequested);
         var payment = await s.OnlyPaymentOfAsync(taken.Id);
         var link = ServicePaymentTestSupport.LinkOf(Assert.Single(s.Emails.RequestEmails()).Content);
@@ -442,21 +459,18 @@ public class SupplierPaymentCompletionTests
         Assert.True(CheckoutOutcomes.TokenMatches(payment.PaymentTokenHash, link.Token));
     }
 
-    // ─── An amount above the quote waits for the host (decision D7) ───
-
     [Fact]
     public async Task Complete_AmountAboveTheQuoteByMoreThanTheTolerance_CreatesNoPaymentUntilTheHostConfirms()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
 
-        var completed = await s.CompletedOnlineAsync(finalAmountCents: 8_000); // 33 % above the 60,00 quote
+        var completed = await s.CompletedOnlineAsync(finalAmountCents: 8_000);
 
         Assert.True(completed.FinalAmountNeedsConfirmation);
         Assert.Equal(ServiceRequestPaymentMode.Online, completed.PaymentMode);
         Assert.Empty(await s.PaymentsOfAsync(completed.Id));
         Assert.Empty(s.Emails.PaymentEmails());
 
-        // The supplier cannot ask for a payment the host has not agreed to.
         var ex = await Assert.ThrowsAsync<DomainRuleException>(() => s.Service.RequestPaymentAsync(completed.Id, s.SupplierOrgId));
         Assert.Equal(ServicePaymentErrors.AmountUnconfirmed, ex.Code);
         Assert.Empty(await s.PaymentsOfAsync(completed.Id));
@@ -472,20 +486,19 @@ public class SupplierPaymentCompletionTests
 
         var confirmed = await s.Service.ConfirmFinalAmountAsync(completed.Id, s.HostOrgId);
 
-        // The confirmation clears the flag every reader looks at, and keeps its trace.
         Assert.False(confirmed.FinalAmountNeedsConfirmation);
         var saved = await s.ReadAsync(completed.Id);
         Assert.False(saved.FinalAmountNeedsConfirmation);
         Assert.Equal(s.Clock.GetUtcNow().UtcDateTime, saved.FinalAmountConfirmedAt);
         Assert.Equal(ServiceRequestPaymentMode.Online, saved.PaymentMode);
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
-        Assert.Equal(8_000, payment.AmountCents);
+        Assert.Equal(8_800, payment.AmountCents);
         Assert.Equal(800, payment.ApplicationFeeCents);
-        Assert.Equal(7_200, payment.NetCents);
+        Assert.Equal(8_000, payment.NetCents);
         var email = Assert.Single(s.Emails.RequestEmails());
         Assert.Equal("host@test.com", email.To);
         Assert.Equal(payment.Id, ServicePaymentTestSupport.LinkOf(email.Content).PaymentId);
-        Assert.Contains("80,00 €", email.Content.HtmlBody);
+        Assert.Contains("88,00 €", email.Content.HtmlBody);
     }
 
     [Fact]
@@ -507,7 +520,7 @@ public class SupplierPaymentCompletionTests
     public async Task ConfirmFinalAmount_NothingToConfirm_Is422()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
-        var completed = await s.CompletedOnlineAsync(); // the agreed price: no confirmation needed
+        var completed = await s.CompletedOnlineAsync();
 
         var ex = await Assert.ThrowsAsync<DomainRuleException>(() => s.Service.ConfirmFinalAmountAsync(completed.Id, s.HostOrgId));
 
@@ -595,7 +608,6 @@ public class SupplierPaymentCompletionTests
     [Fact]
     public async Task ConfirmFinalAmount_AnotherCallCreatedThePaymentFirst_Is409AndNoPaymentIsLeftBehind()
     {
-        // A double click, or two tabs: both read the amount as still to confirm; the loser is a conflict, never a 500.
         var interceptor = new FailingSaveInterceptor();
         using var s = await ServiceRequestScenario.CreateAsync(saveInterceptor: interceptor);
         var completed = await s.CompletedOnlineAsync(finalAmountCents: 8_000);

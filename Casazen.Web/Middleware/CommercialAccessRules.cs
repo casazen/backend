@@ -1,0 +1,38 @@
+using System.Text.Json;
+using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Services;
+
+namespace Casazen.Web.Middleware;
+
+public enum CommercialAccessDecision
+{
+    Allowed,
+
+    OnboardingRequired,
+
+    ModuleRequired,
+}
+
+public static class CommercialAccessRules
+{
+    public const string OnboardingRequiredCode = "onboarding_required";
+
+    public const string OnboardingRequiredMessageKey = "OnboardingConsentsRequired";
+
+    public const string ModuleRequiredCode = "commercial_module_required";
+
+    public static CommercialAccessDecision Evaluate(Org? org, string? module)
+    {
+        if (org?.CommercialSignupJson is null)
+            return CommercialAccessDecision.Allowed;
+
+        if (!org.CommercialPaymentConfirmed || org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing or SubscriptionStatus.PastDue))
+            return CommercialAccessDecision.OnboardingRequired;
+
+        if (module is not null && !CommercialAddon.Grants(JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? [], module, org.CommercialCatalog))
+            return CommercialAccessDecision.ModuleRequired;
+
+        return CommercialAccessDecision.Allowed;
+    }
+}

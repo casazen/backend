@@ -2,16 +2,12 @@ using System.Linq.Expressions;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.TouristTax;
 
 namespace Casazen.Core.Services;
 
-/// <summary>Stable <c>code</c> values of the rental mode errors (FD-05): part of the API contract, never rename one.</summary>
 public static class PropertyRentalModeErrorCodes
 {
-    /// <summary>
-    /// 422: a short-stay operation (booking a stay, publishing the property on the booking site) on a property in
-    /// <see cref="RentalMode.Long"/> mode. The public site answers 404 for such a property instead: it is not published.
-    /// </summary>
     public const string NotBookableInLongMode = "property_not_bookable_in_long_mode";
 
     /// <summary>
@@ -20,6 +16,10 @@ public static class PropertyRentalModeErrorCodes
     /// that the scheduled change of PM-02 makes, under the property lock).
     /// </summary>
     public const string ChangeNotAllowed = "property_rental_mode_change_not_allowed";
+
+    public const string LongRentNotInItaly = "long_rent_property_not_in_italy";
+
+    public const string LongRentNotInItalyMessageKey = "LongRentPropertyNotInItaly";
 }
 
 /// <summary>
@@ -51,20 +51,26 @@ public static class PropertyRentalModeRules
     /// </summary>
     public static Expression<Func<Property, bool>> IsShortRent { get; } = p => p.RentalMode == RentalMode.Short;
 
-    /// <summary>True when <paramref name="property"/> behaves as a short-rent property (<see cref="IsShortRent"/>).</summary>
     public static bool IsShort(Property property)
     {
         ArgumentNullException.ThrowIfNull(property);
         return property.RentalMode == RentalMode.Short;
     }
 
-    /// <summary>
-    /// Refuses a short-stay operation on a property in <see cref="RentalMode.Long"/> mode.
-    /// </summary>
-    /// <exception cref="DomainRuleException">
-    /// <see cref="PropertyRentalModeErrorCodes.NotBookableInLongMode"/> (422), message key
-    /// <c>PropertyNotBookableInLongMode</c>.
-    /// </exception>
+    // Long-term leases follow Italian law (the contract types, the RLI registration, the cedolare secca, the APE): a property outside Italy is never let long
+    // term in CasaZen (decision of 2026-12-08), whatever its owner or its organization.
+    public static bool AllowsLongRent(string? country) => TouristTaxComune.IsItalianCountry(country);
+
+    public static Expression<Func<LeaseContract, bool>> LeaseOfAnItalianProperty { get; } =
+        l => l.Property.Country == null || l.Property.Country.Trim() == "" || l.Property.Country.Trim().ToUpper() == "IT";
+
+    public static void EnsureLongRentAllowed(Property property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        if (!AllowsLongRent(property.Country))
+            throw new DomainRuleException(PropertyRentalModeErrorCodes.LongRentNotInItaly, PropertyRentalModeErrorCodes.LongRentNotInItalyMessageKey);
+    }
+
     public static void EnsureShortRent(Property property)
     {
         if (!IsShort(property))

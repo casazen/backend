@@ -2,54 +2,94 @@ using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Multitenancy;
+using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Core.Entities;
 
 /// <summary>
 /// Queue item requiring human approval before taking effect (NF-06).
-/// Covers campaign drafts, AI-generated texts, routine messages in test mode.
+/// Covers campaign drafts, AI-generated texts, routine messages in test mode and, since E05/F04 (NF-68), the drafts of the assistant for a conversation
+/// of the hub of messages. Approving an item runs the action it was waiting for (<see cref="OriginAction"/>, <see cref="OriginActionStatus"/>); the host
+/// may edit the text first (<see cref="EditedContentText"/>, the original <see cref="ContentText"/> is never overwritten); a rejection keeps its reason.
 /// </summary>
+/// <remarks>
+/// <see cref="ContentText"/> and <see cref="EditedContentText"/> are the words of a message to a guest or of a mailing: they are encrypted at rest with the
+/// purpose of the words of the conversations (<c>EncryptedColumns</c>, ADR-032-R3), never searched and never logged.
+/// </remarks>
 [Table("ApprovalQueueItems")]
 public class ApprovalQueueItem : ITenantOwned
 {
+    public const int RejectionReasonMaxLength = 500;
+
+    public const int OriginActionMaxLength = 50;
+
+    public const int OriginActionErrorMaxLength = 100;
+
+    public const int SituationCodeMaxLength = 64;
+
+    public const int ThreadKeyMaxLength = 80;
+
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    /// <summary>Tenant: the org that owns the item requiring approval.</summary>
     public Guid OrgId { get; set; }
 
-    /// <summary>Type of item: Campaign, Routine, AiText.</summary>
     [Required, MaxLength(50)]
     public string ItemType { get; set; } = string.Empty;
 
-    /// <summary>ID of the item requiring approval.</summary>
     public Guid ItemId { get; set; }
 
-    /// <summary>The exact text content submitted for approval.</summary>
     [Required]
     public string ContentText { get; set; } = string.Empty;
 
-    /// <summary>Version identifier of the content (e.g., content hash or revision number).</summary>
     [MaxLength(100)]
     public string? ContentVersion { get; set; }
 
-    /// <summary>Whether the content was AI-generated.</summary>
     public bool IsAiGenerated { get; set; }
 
-    /// <summary>Current status: Pending, Approved, Rejected, Expired.</summary>
     public ApprovalStatus Status { get; set; }
 
-    /// <summary>User who approved or rejected the item (Auth0 subject).</summary>
     [MaxLength(255)]
     public string? ApprovedByUserId { get; set; }
 
-    /// <summary>UTC instant the item was approved or rejected.</summary>
     public DateTime? ApprovedAt { get; set; }
 
-    /// <summary>UTC instant the item was created.</summary>
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-    /// <summary>UTC instant when the item expires (7 days from creation).</summary>
     public DateTime ExpiresAt { get; set; }
+
+    public Guid? PropertyId { get; set; }
+
+    [MaxLength(RejectionReasonMaxLength)]
+    public string? RejectionReason { get; set; }
+
+    public string? EditedContentText { get; set; }
+
+    [MaxLength(255)]
+    public string? EditedByUserId { get; set; }
+
+    public DateTime? EditedAt { get; set; }
+
+    [MaxLength(OriginActionMaxLength)]
+    public string? OriginAction { get; set; }
+
+    public ApprovalOriginActionStatus OriginActionStatus { get; set; }
+
+    /// <summary>The code of the last failure of the action (<see cref="ApprovalOriginActionStatus.Failed"/>); <c>null</c> otherwise. A code, never a message.</summary>
+    [MaxLength(OriginActionErrorMaxLength)]
+    public string? OriginActionError { get; set; }
+
+    public DateTime? OriginActionExecutedAt { get; set; }
+
+    [Precision(4, 3)]
+    public decimal? ConfidenceScore { get; set; }
+
+    [MaxLength(SituationCodeMaxLength)]
+    public string? SituationCode { get; set; }
+
+    [MaxLength(ThreadKeyMaxLength)]
+    public string? ThreadKey { get; set; }
+
+    public Guid? ActivityId { get; set; }
 }

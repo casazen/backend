@@ -14,17 +14,8 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.Authorization;
 
-/// <summary>
-/// LT-05 (A7-06): a long-term landlord (only the long-rent context) reaches the property core it needs to write leases
-/// (list, record, documents such as the APE) and nothing about short stays. The plan entitlement moved to the org policy
-/// <see cref="CasazenPolicies.OrgBillingAdmin"/> (PL-16).
-/// </summary>
 public class SharedPropertyPolicyTests
 {
-    /// <summary>
-    /// Every action a caller with only the long-rent <c>property.*</c> permissions may pass the policies of: the property core,
-    /// plus the one deliberate exception, the recommendation of CasaZen to a friend (<c>HostInvitationsController</c>).
-    /// </summary>
     private static readonly string[] SharedPropertyActions =
     [
         "PropertiesController.Create",
@@ -34,13 +25,9 @@ public class SharedPropertyPolicyTests
         "PropertiesController.GetById",
         "PropertiesController.GetDocumentSignedUrl",
         "PropertiesController.GetDocuments",
-        // SR-07a: how many properties the org has of how many its plan allows: the property limit counts the properties of both
-        // rental areas, so a landlord reads it too (it says nothing of the plan's name or the billing).
         "PropertiesController.GetPlanUsage",
-        // The code and the class read again from a stored APE (and the register of Lombardy): they belong to the property core.
         "PropertiesController.ReadApeIdentification",
         "PropertiesController.Update",
-        // LT-10: the lease contract needs the cadastral data of the unit and the APE code and class (property core).
         "PropertiesController.UpdateApeIdentification",
         "PropertiesController.UpdateCadastral",
         "PropertiesController.UploadDocument",
@@ -51,8 +38,14 @@ public class SharedPropertyPolicyTests
         "PropertyModeController.GetState",
         "PropertyModeController.Preview",
         "PropertyModeController.Schedule",
-        // AM-03: the member in charge of a property is part of the property core (both kinds of landlord have properties).
         "PropertyResponsibleController.Set",
+        // E29/F01/US01/T01 (NF-124): the official directory of the Swiss localities and municipalities (search by postal code or name, one
+        // municipality by its BFS number). It is reference data, the same for every org, with no tenant and no short-stay data, and it is the
+        // picker of the municipality of a property: a field of the property core that PropertiesController.Update takes under
+        // SharedPropertyWrite, for the properties of both rental areas. A landlord with only the long-term area edits a Swiss property too, so it
+        // reads the directory with the same property.read in either context (SharedPropertyRead), never with a short-rent policy.
+        "SwissPlacesController.GetMunicipality",
+        "SwissPlacesController.SearchLocalities",
         // Recommendation of CasaZen to a friend: open to every member of a host org, whatever the role and the rental context
         // (a loyalty-style action, not an administrative one). It reuses the permission every host role holds in either context
         // instead of a new permission to seed on every role; it touches no property and no short-stay data.
@@ -61,6 +54,17 @@ public class SharedPropertyPolicyTests
         "HostInvitationsController.List",
         "HostInvitationsController.Resend",
         "HostInvitationsController.Revoke",
+        "OnboardingPlanController.GetPath",
+        "OnboardingPlanController.GetPlan",
+        "DocumentArchiveController.Download",
+        "DocumentArchiveController.Export",
+        "DocumentArchiveController.GetTypes",
+        "DocumentArchiveController.List",
+        // FIX/BE-CLEANING-VAT: the question of the VAT a cleaning company applied on a cleaning recharged to the owner. The door is property.read (read)
+        // and property.write (answer) in either rental context; the controller then checks the operation of the request's own context, so a landlord
+        // with only the long-term area reaches the long-rent requests of its properties, within its scope, and never a short-stay one.
+        "ServiceRequestCleaningVatController.Answer",
+        "ServiceRequestCleaningVatController.Get",
     ];
 
     [Fact]
@@ -116,7 +120,6 @@ public class SharedPropertyPolicyTests
     [Fact]
     public void ActionsOpenToLongRentPropertyPermissions_AreExactlyThePropertyCore()
     {
-        // Policies a long-term landlord passes: the shared property ones and its own lease permissions.
         var landlordPolicies = new HashSet<string>(StringComparer.Ordinal)
         {
             CasazenPolicies.SharedPropertyRead,
@@ -168,10 +171,6 @@ public class SharedPropertyPolicyTests
     private static ClaimsPrincipal User() =>
         new(new ClaimsIdentity([new Claim("sub", "auth0|landlord")], "TestAuth"));
 
-    /// <summary>
-    /// Evaluates the policy registered by <c>AddCasazenAuthorization</c> with the production context handler, the
-    /// caller's context permissions coming from <paramref name="hasPermission"/>.
-    /// </summary>
     private static async Task<bool> PassesAsync(string policyName, Func<string, string, bool> hasPermission)
     {
         var registered = new ServiceCollection();

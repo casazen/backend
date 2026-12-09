@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Multitenancy;
 using Microsoft.EntityFrameworkCore;
 
@@ -28,10 +29,8 @@ public class GuestThread : ITenantOwned
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    /// <summary>Tenant of the row, copied from the booking (TN-2). Never client-supplied.</summary>
     public Guid OrgId { get; set; }
 
-    /// <summary>The property of the booking: the host's reach on properties (<c>InScope</c>) applies to it.</summary>
     [ForeignKey(nameof(Property))]
     public Guid PropertyId { get; set; }
     public virtual Property Property { get; set; } = null!;
@@ -42,32 +41,19 @@ public class GuestThread : ITenantOwned
 
     public DateTime CreatedAt { get; set; }
 
-    /// <summary>When the last message of either side was written (UTC).</summary>
     public DateTime LastMessageAt { get; set; }
 
-    /// <summary>When the guest wrote last; <c>null</c> if the guest never wrote.</summary>
     public DateTime? LastGuestMessageAt { get; set; }
 
-    /// <summary>When the host wrote last; <c>null</c> if the host never wrote.</summary>
     public DateTime? LastHostMessageAt { get; set; }
 
-    /// <summary>
-    /// The host has read the messages of the guest written up to this instant (the <see cref="GuestMessage.CreatedAt"/> of the last
-    /// one it read); the ones after it are the unread ones. <c>null</c> until the host reads or answers.
-    /// </summary>
     public DateTime? HostReadAt { get; set; }
 
-    /// <summary>When the last email to the host about a message of the guest was queued: at most one every ten minutes per thread.</summary>
     public DateTime? HostNotifiedAt { get; set; }
 
-    /// <summary>When the last email to the guest about an answer of the host was queued: at most one every ten minutes per thread.</summary>
     public DateTime? GuestNotifiedAt { get; set; }
 }
 
-/// <summary>
-/// A message of a <see cref="GuestThread"/> (DB-14a). Plain text, up to <c>GuestMessageRules.TextMaxLength</c> characters; the text of the
-/// guest is stored with card numbers and IBANs already replaced by «[rimosso]». Messages are never edited or deleted by a user.
-/// </summary>
 [Table("GuestMessages")]
 [Index(nameof(ThreadId), nameof(CreatedAt), Name = "IX_GuestMessages_ThreadId_CreatedAt")]
 [Index(nameof(ThreadId), nameof(IdempotencyKey), IsUnique = true, Name = "UIX_GuestMessages_ThreadId_IdempotencyKey")]
@@ -86,7 +72,6 @@ public class GuestMessage : ITenantOwned
 
     public GuestMessageSender Sender { get; set; }
 
-    /// <summary>What was written, as stored (normalized; redacted for the guest). Never logged.</summary>
     [Required, MaxLength(2000)]
     public string Text { get; set; } = string.Empty;
 
@@ -99,12 +84,17 @@ public class GuestMessage : ITenantOwned
     [MaxLength(64)]
     public string? IdempotencyKey { get; set; }
 
-    /// <summary>The user who wrote it, for a message of the host (<c>User.Id</c>), an opaque id with no foreign key; <c>null</c> for the guest.</summary>
     [MaxLength(255)]
     public string? AuthorUserId { get; set; }
+
+    public const int RuleCodeMaxLength = 64;
+
+    public MessageOrigin Origin { get; set; }
+
+    [MaxLength(RuleCodeMaxLength)]
+    public string? RuleCode { get; set; }
 }
 
-/// <summary>Who wrote a <see cref="GuestMessage"/>. Stored as an integer.</summary>
 public enum GuestMessageSender
 {
     Guest = 0,

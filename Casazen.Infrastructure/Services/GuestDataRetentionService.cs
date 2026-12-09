@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Models;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
@@ -21,7 +22,8 @@ namespace Casazen.Infrastructure.Services;
 /// date without bookings); deletes the scan object and its reference.</item>
 /// <item><see cref="GuestDataCategory.AlloggiatiData"/>: every guest of a stay after that stay's check-out (all kinds, CO-12
 /// rule), then the booker's own birth, citizenship, sex, document and scan after its latest check-out.</item>
-/// <item><see cref="GuestDataCategory.Marketing"/>: the consent ends after the period from the day it was given.</item>
+/// <item><see cref="GuestDataCategory.Marketing"/>: the consent ends after the period from the day it was given, and the guest's CRM contacts
+/// on consent go back to service only (not suppressed: an expiry is not an opt-out).</item>
 /// <item><see cref="GuestDataCategory.FiscalData"/>: after the latest check-out the whole record is anonymized, as by an
 /// erasure but without marking it deleted.</item>
 /// </list>
@@ -37,10 +39,9 @@ public sealed class GuestDataRetentionService(
     ILogger<GuestDataRetentionService> logger) : IGuestDataRetentionService
 {
     private const int ChunkSize = 100;
-    private static readonly BookingStatus[] OpenBookingStatuses =
+    internal static readonly BookingStatus[] OpenBookingStatuses =
         [BookingStatus.Pending, BookingStatus.Confirmed, BookingStatus.CheckedIn];
 
-    /// <summary>Reference date of the stay-based categories: the latest check-out, or the creation date without bookings.</summary>
     public static DateTime StayReferenceDate(DateTime? latestCheckout, DateTime createdAt) => (latestCheckout ?? createdAt).Date;
 
     public async Task<GuestRetentionRunResult> ApplyAsync(CancellationToken cancellationToken = default)
@@ -67,8 +68,6 @@ public sealed class GuestDataRetentionService(
                 GuestDataCategory.DocumentScans => await ApplyDocumentScansAsync(period, today, cancellationToken),
                 GuestDataCategory.AlloggiatiData => await ApplyAlloggiatiDataAsync(period, today, cancellationToken),
                 GuestDataCategory.Marketing => await ApplyMarketingAsync(period, today, cancellationToken),
-                // PO 2026-10-08: guest cards are not anonymized automatically. FiscalData still needs a period in
-                // config for the runbook, but the job never erases names or contacts on its own.
                 GuestDataCategory.FiscalData => SkipAutomaticFiscalAnonymization(period),
                 _ => throw new ArgumentOutOfRangeException(nameof(category), category, null),
             };
@@ -121,7 +120,6 @@ public sealed class GuestDataRetentionService(
         DateTime today,
         CancellationToken cancellationToken)
     {
-        // 1. Every guest of each stay whose check-out is past the period.
         var candidateStartBefore = period.CandidateStartBefore(today);
         var stays = await db.StayGuests
             .Where(s => s.AnonymizedAt == null
@@ -146,7 +144,6 @@ public sealed class GuestDataRetentionService(
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        // 2. The Alloggiati data kept on the booker's own record.
         var dueIds = await DueGuestIdsAsync(db.Guests.Where(g => g.AlloggiatiDataErasedAt == null), period, today, cancellationToken);
         int guests = 0, files = 0;
         foreach (var chunk in dueIds.Chunk(ChunkSize))
@@ -211,6 +208,15 @@ public sealed class GuestDataRetentionService(
                 guests++;
             }
 
+            var consentContacts = await db.GuestContacts
+                .Where(c => c.GuestId != null && chunk.Contains(c.GuestId.Value) && c.LegalBasis == GuestContactLegalBasis.Consent)
+                .ToListAsync(cancellationToken);
+            foreach (var contact in consentContacts)
+            {
+                contact.LegalBasis = GuestContactLegalBasis.ServiceOnly;
+                contact.UpdatedAt = now;
+            }
+
             await db.SaveChangesAsync(cancellationToken);
         }
 
@@ -245,10 +251,6 @@ public sealed class GuestDataRetentionService(
         return new GuestRetentionCategoryResult(GuestDataCategory.FiscalData, true, guests, stayGuests, files);
     }
 
-    /// <summary>
-    /// Ids of the guests of <paramref name="query"/> whose stay reference date (<see cref="StayReferenceDate"/>) plus the
-    /// period ended before today: coarse filter in SQL, exact check in memory.
-    /// </summary>
     private async Task<List<Guid>> DueGuestIdsAsync(
         IQueryable<Guest> query,
         RetentionPeriodOptions period,

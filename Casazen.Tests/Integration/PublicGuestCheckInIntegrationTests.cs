@@ -8,13 +8,11 @@ using Casazen.Tests.Integration.Postgres;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Casazen.Core.Options;
 using Xunit;
 
 namespace Casazen.Tests.Integration;
 
-/// <summary>
-/// Integration tests for the guest check-in portal (AC15 — 6 scenarios).
-/// </summary>
 public class PublicGuestCheckInIntegrationTests : IClassFixture<CasazenWebApplicationFactory>
 {
     private readonly CasazenWebApplicationFactory _factory;
@@ -93,6 +91,8 @@ public class PublicGuestCheckInIntegrationTests : IClassFixture<CasazenWebApplic
         var root = json.RootElement;
         Assert.False(root.GetProperty("completed").GetBoolean());
         Assert.Equal("InCompilazione", root.GetProperty("status").GetString());
+        Assert.Equal(await OrgSlugOfAsync(seed.BookingId), root.GetProperty("orgSlug").GetString());
+        Assert.False(root.TryGetProperty("privacyNoticeOrgSlug", out _));
         Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("propertyName").GetString()));
         Assert.Equal(2, root.GetProperty("declaredGuests").GetInt32());
         Assert.Equal(0, root.GetProperty("availableCodeTables").GetArrayLength());
@@ -112,7 +112,7 @@ public class PublicGuestCheckInIntegrationTests : IClassFixture<CasazenWebApplic
     public async Task GetContext_AfterCompletion_ReturnsOnlyCompletedStatusWithoutPii()
     {
         Assert.True(_factory.UsesPostgreSql);
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(completeGuestData: true);
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
         var token = await CreateSessionAsync(seed.BookingId);
         var client = _factory.CreateClient();
         _ = await client.GetAsync($"/api/public/checkin/{token}");
@@ -123,24 +123,49 @@ public class PublicGuestCheckInIntegrationTests : IClassFixture<CasazenWebApplic
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
-        foreach (var pii in new[] { "YA1234567", "567", "Luigi", "Verdi", "1990", "Roma", "Italia", "example.com" })
-            Assert.DoesNotContain(pii, body);
         using var json = JsonDocument.Parse(body);
         var root = json.RootElement;
+        var guestData = string.Concat(root.EnumerateObject().Where(p => p.Name != "orgSlug").Select(p => p.Value.ToString()));
+        foreach (var pii in new[] { "YA1234567", "567", "Luigi", "Verdi", "1990", "Roma", "Italia", "example.com" })
+            Assert.DoesNotContain(pii, guestData);
         Assert.True(root.GetProperty("completed").GetBoolean());
         // Alloggiati is only scheduled for the arrival day: without a receipt the session stays Completo (CO-11).
         Assert.Equal("Completo", root.GetProperty("status").GetString());
+        Assert.Equal(await OrgSlugOfAsync(seed.BookingId), root.GetProperty("orgSlug").GetString());
         var properties = root.EnumerateObject().Select(p => p.Name).OrderBy(n => n).ToArray();
-        Assert.Equal(new[] { "completed", "status" }, properties);
+        Assert.Equal(new[] { "completed", "orgSlug", "status" }, properties);
+    }
+
+    [Fact]
+    public async Task InvoiceLink_RecordsTheRequestWithoutCompletingCheckIn()
+    {
+        var (token, sessionId, _) = await SeedSessionAsync();
+        var client = _factory.CreateClient();
+        using var request = new StringContent("""{"needInvoice":true}""", Encoding.UTF8, "application/json");
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/public/checkin/{token}/invoice", request)).StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var session = await db.GuestCheckInSessions.SingleAsync(s => s.Id == sessionId);
+        Assert.False(session.IsCompleted);
+        Assert.True(await db.BookingInvoiceData.AnyAsync(i => i.BookingId == session.BookingId && i.InvoiceRequested));
     }
 
     [Fact]
     public async Task Submit_FrontendSamplePayload_Returns200AndCompletesSession()
     {
-        var (token, sessionId, guestId) = await SeedSessionAsync();
+        var (token, sessionId, guestId) = await SeedSessionAsync(numberOfGuests: 2);
         var client = _factory.CreateClient();
         var payload = await File.ReadAllTextAsync(
             Path.Combine(System.AppContext.BaseDirectory, "Fixtures", "public-checkin-submit.frontend.json"));
+
+        using (var fixture = _factory.Services.CreateScope())
+        {
+            var setup = fixture.ServiceProvider.GetRequiredService<AppDbContext>();
+            var booked = (await setup.Guests.FindAsync(guestId))!;
+            booked.FirstName = "Giulia";
+            booked.LastName = "Bianchi";
+            await setup.SaveChangesAsync();
+        }
 
         var response = await client.PostAsync(
             $"/api/public/checkin/{token}",
@@ -234,7 +259,9 @@ public class PublicGuestCheckInIntegrationTests : IClassFixture<CasazenWebApplic
     public async Task Submit_MarketingConsentNotOffered_Returns400OnMarketingConsent()
     {
         var (token, _, _) = await SeedSessionAsync();
-        var client = _factory.CreateClient();
+        await using var noMarketing = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services => services.PostConfigure<GuestCheckInOptions>(options => options.MarketingConsentVersion = null)));
+        var client = noMarketing.CreateClient();
         _ = await client.GetAsync($"/api/public/checkin/{token}");
 
         var response = await client.PostAsync($"/api/public/checkin/{token}", BuildSubmitContent(marketingConsent: true));
@@ -346,14 +373,14 @@ public class PublicGuestCheckInIntegrationTests : IClassFixture<CasazenWebApplic
     }
 
     private async Task<(string Token, Guid SessionId, Guid GuestId)> SeedSessionAsync(
-        BookingStatus bookingStatus = BookingStatus.Confirmed)
+        BookingStatus bookingStatus = BookingStatus.Confirmed,
+        int numberOfGuests = 1)
     {
-        var seed = await _factory.SeedConfirmedBookingWithTokenAsync();
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: numberOfGuests);
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        // Look up the OrgId from the seeded booking
         var booking = await db.Bookings.FindAsync(seed.BookingId);
         var orgId = booking!.OrgId;
         booking.Status = bookingStatus;
@@ -373,6 +400,14 @@ public class PublicGuestCheckInIntegrationTests : IClassFixture<CasazenWebApplic
         var booking = await db.Bookings.FindAsync(bookingId);
         var service = new GuestCheckInService(db, NullLogger<GuestCheckInService>.Instance);
         return await service.CreateSessionAsync(bookingId, booking!.OrgId);
+    }
+
+    private async Task<string> OrgSlugOfAsync(Guid bookingId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var booking = await db.Bookings.FindAsync(bookingId);
+        return (await db.Orgs.SingleAsync(o => o.Id == booking!.OrgId)).Slug;
     }
 
     private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)

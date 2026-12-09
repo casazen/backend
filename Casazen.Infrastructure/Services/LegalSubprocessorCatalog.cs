@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Casazen.Core.Models;
 using Casazen.Core.Options;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.External;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 
@@ -30,8 +31,10 @@ public static partial class LegalSubprocessorCatalog
     public const string Railway = "railway";
     public const string Vercel = "vercel";
     public const string Ai = "ai";
+    public const string AiWebSearch = "aiWebSearch";
+    public const string Meta = "meta";
+    public const string Ayrshare = "ayrshare";
 
-    /// <summary>Variables Railway sets on every deployment: their presence means the API runs on Railway.</summary>
     private static readonly string[] RailwayMarkers = ["RAILWAY_PROJECT_ID", "RAILWAY_ENVIRONMENT_NAME", "RAILWAY_GIT_COMMIT_SHA"];
 
     private const string RailwayRegionVariable = "RAILWAY_REPLICA_REGION";
@@ -39,10 +42,6 @@ public static partial class LegalSubprocessorCatalog
     public static IReadOnlyList<SubprocessorItem> Build(IConfiguration configuration) =>
         Build(configuration, effectiveAi: null);
 
-    /// <param name="effectiveAi">
-    /// The provider in effect (server configuration plus the admin override). Null: read <c>Ai</c> from
-    /// <paramref name="configuration"/> only.
-    /// </param>
     public static IReadOnlyList<SubprocessorItem> Build(IConfiguration configuration, AiOptions? effectiveAi)
     {
         var items = new List<SubprocessorItem>();
@@ -61,7 +60,6 @@ public static partial class LegalSubprocessorCatalog
             || !string.IsNullOrWhiteSpace(configuration[EmailOptions.LegacyResendApiKeyKey]))
             items.Add(Item(configuration, Resend, "Resend", "https://resend.com", "email", detectedRegion: null));
 
-        // The Expo push client is always registered: every device token and notification of the app goes through it.
         items.Add(Item(configuration, Expo, "Expo", "https://expo.dev", "pushNotifications", detectedRegion: null));
 
         if (IsEnabled(configuration, Railway, RailwayMarkers.Any(name => !string.IsNullOrWhiteSpace(configuration[name]))))
@@ -71,9 +69,23 @@ public static partial class LegalSubprocessorCatalog
         if (IsEnabled(configuration, Vercel, IsVercelHost(PublicSiteOptions.ResolveBaseUrl(configuration))))
             items.Add(Item(configuration, Vercel, "Vercel", "https://vercel.com", "frontendHosting", detectedRegion: null));
 
-        var ai = BuildActiveAiProviderItem(effectiveAi ?? configuration.GetSection(AiOptions.SectionName).Get<AiOptions>() ?? new AiOptions());
+        // The host's own Facebook Page and Instagram account receive the posts it publishes. Whether Meta acts as a sub-processor or as an
+        // independent controller here is an open legal question: its details stay empty (pending) until someone checks Meta's declarations.
+        var socialPublishing = bool.TryParse(configuration["Features:MarketingSocialPublishing"], out var social) && social;
+        var meta = configuration.GetSection(MetaSocialOptions.SectionName).Get<MetaSocialOptions>() ?? new MetaSocialOptions();
+        if (socialPublishing && meta.IsConfigured)
+            items.Add(Item(configuration, Meta, "Meta", "https://www.meta.com", "socialPublishing", detectedRegion: null));
+        if (socialPublishing && !string.IsNullOrWhiteSpace(configuration[$"{SocialPublishingOptions.SectionName}:{nameof(SocialPublishingOptions.ApiKey)}"]))
+            items.Add(Item(configuration, Ayrshare, "Ayrshare", "https://www.ayrshare.com", "socialPublishing", detectedRegion: null));
+
+        var aiOptions = effectiveAi ?? configuration.GetSection(AiOptions.SectionName).Get<AiOptions>() ?? new AiOptions();
+        var ai = BuildActiveAiProviderItem(aiOptions);
         if (ai is not null)
             items.Add(ai);
+
+        var webSearch = BuildWebSearchItem(configuration, aiOptions);
+        if (webSearch is not null)
+            items.Add(webSearch);
 
         return items;
     }
@@ -112,7 +124,6 @@ public static partial class LegalSubprocessorCatalog
         }
         catch (ArgumentException)
         {
-            // Malformed connection string: the database is not identified as Supabase.
         }
 
         var database = databaseHost is not null && IsSupabaseHost(databaseHost);
@@ -132,10 +143,6 @@ public static partial class LegalSubprocessorCatalog
         return (purposeKey, region);
     }
 
-    /// <summary>
-    /// The active external AI provider (<see cref="AiOptions"/>, section <c>Ai:Subprocessor</c>): prompts reach it, so it
-    /// is listed (A8-15). Its legal details are never filled in here.
-    /// </summary>
     private static SubprocessorItem? BuildActiveAiProviderItem(AiOptions ai)
     {
         if (!ai.IsExternalProviderActive())
@@ -158,6 +165,21 @@ public static partial class LegalSubprocessorCatalog
             Entity: entity);
     }
 
+    // The event and supplier searches may go to their own provider (Ai:WebSearch), a vendor other than the chat one that
+    // receives places, categories and dates. Its legal details depend on that vendor: configured, never written here.
+    private static SubprocessorItem? BuildWebSearchItem(IConfiguration configuration, AiOptions ai)
+    {
+        if (DeepSeekWebSearchClient.Resolve(ai) is not { } target)
+            return null;
+        if (ai.IsExternalProviderActive() && HostOf(target.BaseUrl) == HostOf(ai.ChatBaseUrl()))
+            return null;
+
+        var vendor = string.IsNullOrWhiteSpace(ai.WebSearch.ApiKey) ? ai.Provider : ai.WebSearch.Provider;
+        return string.Equals(vendor?.Trim(), AiOptions.DeepSeekProvider, StringComparison.OrdinalIgnoreCase)
+            ? Item(configuration, AiWebSearch, AiOptions.DeepSeekProvider, "https://www.deepseek.com", "aiWebSearch", detectedRegion: null)
+            : Item(configuration, AiWebSearch, AiOptions.AnthropicProvider, "https://www.anthropic.com", "aiWebSearch", detectedRegion: null);
+    }
+
     private static SubprocessorItem Item(
         IConfiguration configuration,
         string key,
@@ -167,7 +189,6 @@ public static partial class LegalSubprocessorCatalog
         string? detectedRegion)
     {
         var section = configuration.GetSection($"{ProvidersSection}:{Capitalize(key)}");
-        // A region read from the provider's own configuration wins: it is what the code talks to.
         var region = detectedRegion ?? NullIfBlank(section["Region"]) ?? string.Empty;
         var transferMechanism = NullIfBlank(section["TransferMechanism"]);
         var entity = NullIfBlank(section["Entity"]);
@@ -183,7 +204,6 @@ public static partial class LegalSubprocessorCatalog
             Entity: entity);
     }
 
-    /// <summary>English purpose for API clients that do not localize <see cref="SubprocessorItem.PurposeKey"/>.</summary>
     private static readonly Dictionary<string, string> PurposeFallbacks = new()
     {
         ["database"] = "Database",
@@ -195,6 +215,8 @@ public static partial class LegalSubprocessorCatalog
         ["pushNotifications"] = "Push notifications to the mobile app",
         ["backendHosting"] = "API hosting",
         ["frontendHosting"] = "Web app hosting",
+        ["aiWebSearch"] = "AI web search",
+        ["socialPublishing"] = "Publishing on the host's social accounts",
     };
 
     /// <summary>
@@ -242,7 +264,6 @@ public static partial class LegalSubprocessorCatalog
     [GeneratedRegex(@"^[a-z0-9-]+\.auth0\.com$")]
     private static partial Regex Auth0LegacyDomainRegex();
 
-    // Supavisor pooler host: aws-0-eu-west-1.pooler.supabase.com (the project region).
     [GeneratedRegex(@"^aws-\d+-(?<region>[a-z]{2}-[a-z]+-\d+)\.pooler\.supabase\.com$")]
     private static partial Regex SupabasePoolerHostRegex();
 }

@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
+using Casazen.Core.TouristTax;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,7 +11,7 @@ namespace Casazen.Infrastructure.Services;
 /// <remarks>
 /// Up to five queries whatever the length of the history: the booking, its payments, its refunds, and, for a stay that is confirmed or
 /// later, its check-in links and its Alloggiati reports. Every read is of the booking's org; the entries are built by
-/// <see cref="BookingTimeline"/>. Nothing personal is read: no guest, no property.
+/// <see cref="BookingTimeline"/>. Nothing personal is read: no guest, and of the property only its country.
 /// </remarks>
 public sealed class BookingTimelineService(AppDbContext db, TimeProvider? timeProvider = null) : IBookingTimelineService
 {
@@ -21,9 +22,15 @@ public sealed class BookingTimelineService(AppDbContext db, TimeProvider? timePr
         bool includeAmounts,
         CancellationToken cancellationToken = default)
     {
-        var booking = await db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == bookingId, cancellationToken);
-        if (booking is null)
+        var found = await db.Bookings
+            .AsNoTracking()
+            .Where(b => b.Id == bookingId)
+            .Select(b => new { Booking = b, b.Property.Country })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (found is null)
             return null;
+
+        var booking = found.Booking;
 
         var now = _clock.GetUtcNow();
         var orgId = booking.OrgId;
@@ -45,18 +52,19 @@ public sealed class BookingTimelineService(AppDbContext db, TimeProvider? timePr
             .ToList();
 
         // The link and the Alloggiati communication exist for a stay that is confirmed or later: a request, a hold or a cancelled booking has none.
+        // The Alloggiati communication goes to the Italian Questura: a stay in a property abroad (Switzerland notifies its canton) has no entry for it.
         var checkIn = new BookingTimelineCheckIn(HostTodayCheckInState.NotSent, null, null);
-        var alloggiati = new BookingTimelineAlloggiati(null, null);
+        BookingTimelineAlloggiati? alloggiati = null;
         if (booking.Status is BookingStatus.Confirmed or BookingStatus.CheckedIn or BookingStatus.CheckedOut)
         {
             checkIn = CheckInOf(await LoadSessionsAsync(orgId, bookingId, cancellationToken), now.UtcDateTime);
-            alloggiati = await AlloggiatiOfAsync(booking, cancellationToken);
+            if (TouristTaxComune.IsItalianCountry(found.Country))
+                alloggiati = await AlloggiatiOfAsync(booking, cancellationToken);
         }
 
         return BookingTimeline.Build(booking, new BookingTimelineFacts(payments, refunds, checkIn, alloggiati), now, includeAmounts);
     }
 
-    // Only the columns the state of a link is read from (the hash of its token stays in the database).
     private async Task<List<GuestCheckInSession>> LoadSessionsAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken) =>
         await db.GuestCheckInSessions
             .AsNoTracking()
@@ -73,8 +81,6 @@ public sealed class BookingTimelineService(AppDbContext db, TimeProvider? timePr
             })
             .ToListAsync(cancellationToken);
 
-    // The state is the one the Home reads (one rule: the link the guest submitted wins, else the latest). The link that counts is the
-    // one the guest submitted, else the latest; one whose email failed went nowhere, so nothing was sent.
     private static BookingTimelineCheckIn CheckInOf(IReadOnlyList<GuestCheckInSession> sessions, DateTime nowUtc)
     {
         var state = HostTodayService.StateOf(sessions, nowUtc);

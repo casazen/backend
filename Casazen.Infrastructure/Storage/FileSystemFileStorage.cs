@@ -12,7 +12,6 @@ namespace Casazen.Infrastructure.Storage;
 /// </summary>
 public sealed class FileSystemFileStorage : IFileStorage
 {
-    /// <summary>Request path at which the API serves the public folder (Development/Testing only).</summary>
     public const string PublicRequestPath = "/storage/public";
 
     private readonly StorageOptions _options;
@@ -58,7 +57,11 @@ public sealed class FileSystemFileStorage : IFileStorage
         if (File.Exists(path))
         {
             File.Delete(path);
-            _logger.LogInformation("Deleted object {Key} from local {Bucket} folder", key, bucket);
+
+            if (StorageKeys.IsGuestDocument(key))
+                _logger.LogDebug("Deleted an object of the guests' documents from local {Bucket} folder", bucket);
+            else
+                _logger.LogInformation("Deleted object {Key} from local {Bucket} folder", key, bucket);
         }
 
         return Task.CompletedTask;
@@ -69,7 +72,6 @@ public sealed class FileSystemFileStorage : IFileStorage
 
     public string? TryGetPublicKey(string url) => PublicUrls.TryGetKey(_options.PublicBaseUrl!, url);
 
-    /// <summary>The filesystem provider cannot sign URLs: callers fall back to the authenticated download.</summary>
     public Task<Uri?> GetSignedReadUrlAsync(
         string key, TimeSpan lifetime, string? downloadFileName, CancellationToken cancellationToken = default) =>
         Task.FromResult<Uri?>(null);

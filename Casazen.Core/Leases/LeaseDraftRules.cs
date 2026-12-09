@@ -3,72 +3,42 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Exceptions;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 
 namespace Casazen.Core.Leases;
 
-/// <summary>
-/// How the values typed in the wizard are read (LR-12): which ones are valid, and what a valid one means. Pure functions, no
-/// database: <see cref="LeaseDraftProgress"/> and <see cref="LeaseReview"/> build on them, and the draft service uses the same
-/// reading to write a valid value into its column. The rules are the ones the complete creation of a lease already applies
-/// (<see cref="LeasePartyRules"/>, <see cref="ItalianFiscalCode"/>, <see cref="LeaseContractTerms"/>) and the ones in
-/// <see cref="LongRentRules"/>; nothing here is a new figure of law.
-/// </summary>
 public static partial class LeaseDraftRules
 {
-    /// <summary>
-    /// The longest text accepted for any field of the draft: a limit on the size of the request, not a rule about the value (a
-    /// residence of 300 characters is stored and reported as not valid; one of 600 is refused).
-    /// </summary>
     public const int MaxTextLength = 500;
 
-    /// <summary>The highest rent or deposit accepted, in euros (as on the complete creation of a lease).</summary>
     public const decimal MaxAmount = 1_000_000m;
 
-    /// <summary>The longest documentation of the need of a transitory contract (the need itself has <see cref="MaxTextLength"/>, the limit of the request).</summary>
     public const int TransitoryDocumentationMaxLength = 300;
 
-    /// <summary>Earliest and latest date accepted for the start of a contract and for the verification of a document.</summary>
     public static readonly DateOnly MinDate = new(1970, 1, 1);
 
     public static readonly DateOnly MaxDate = new(2100, 12, 31);
 
-    // ---- text ----------------------------------------------------------------------------------------------------
-
-    /// <summary>The text trimmed, or <c>null</c> when it is empty.</summary>
     public static string? Clean(string? value)
     {
         var trimmed = value?.Trim();
         return string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
 
-    // ---- type, regime, dates, amounts ----------------------------------------------------------------------------
-
-    /// <summary>The contract type named by <paramref name="value"/> (case ignored), or <c>null</c> when it names none of the types.</summary>
     public static LeaseContractType? ParseContractType(string? value) =>
         Enum.TryParse<LeaseContractType>(Clean(value), ignoreCase: true, out var type) && Enum.IsDefined(type) ? type : null;
 
-    /// <summary>The tax regime named by <paramref name="value"/> (case ignored), or <c>null</c>.</summary>
     public static LeaseTaxRegime? ParseTaxRegime(string? value) =>
         Enum.TryParse<LeaseTaxRegime>(Clean(value), ignoreCase: true, out var regime) && Enum.IsDefined(regime) ? regime : null;
 
-    /// <summary>
-    /// The party that has the need of a transitory contract (<c>Landlord</c> or <c>Tenant</c>, case ignored), or <c>null</c> when
-    /// <paramref name="value"/> names neither.
-    /// </summary>
     public static PartyRole? ParseNeedParty(string? value) =>
         Enum.TryParse<PartyRole>(Clean(value), ignoreCase: true, out var party) && Enum.IsDefined(party) ? party : null;
 
-    /// <summary>
-    /// True when the term of a contract of this <paramref name="type"/> is the one its landlord types (its <c>endDate</c>) and not the one
-    /// the type gives: a contract already signed states its own term, whatever the type, and a transitory one made in CasaZen has a term
-    /// of its own from 1 to 18 months. The libero and the concordato made in CasaZen follow their type.
-    /// </summary>
     public static bool StatesItsTerm(LeaseContractType? type, bool typeAvailable, LeaseOrigin origin) =>
         origin == LeaseOrigin.Imported || (typeAvailable && type == LeaseContractType.Transitorio);
 
-    /// <summary>A calendar date written <c>yyyy-MM-dd</c> between <see cref="MinDate"/> and <see cref="MaxDate"/>, or <c>null</c>.</summary>
     public static DateOnly? ParseDate(string? value)
     {
         if (!DateOnly.TryParseExact(Clean(value), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
@@ -77,27 +47,27 @@ public static partial class LeaseDraftRules
         return date >= MinDate && date <= MaxDate ? date : null;
     }
 
-    /// <summary>The date as the lease stores it: midnight UTC of the calendar day (storage convention, FD-06).</summary>
     public static DateTime ToStoredDate(DateOnly date) => date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 
-    /// <summary>A rent: more than 0, at most <see cref="MaxAmount"/>, with cents at most.</summary>
     public static bool IsValidRent(decimal? value) =>
         value is > 0m and <= MaxAmount && HasAtMostCents(value.Value);
 
-    /// <summary>A deposit: 0 or more, at most <see cref="MaxAmount"/>, with cents at most.</summary>
     public static bool IsValidDeposit(decimal? value) =>
         value is >= 0m and <= MaxAmount && HasAtMostCents(value.Value);
 
     private static bool HasAtMostCents(decimal value) => decimal.Round(value, 2) == value;
 
-    // ---- parties -------------------------------------------------------------------------------------------------
-
     private static readonly EmailAddressAttribute EmailRule = new();
+
+    [GeneratedRegex(@"^\+[1-9]\d{7,14}$")]
+    private static partial Regex InternationalPhoneRule();
+
+    [GeneratedRegex(@"^\+[0-9\s().-]+$")]
+    private static partial Regex InternationalPhoneCharactersRule();
 
     [GeneratedRegex("^[A-Za-z]{2}$")]
     private static partial Regex TwoLettersRule();
 
-    /// <summary>True when nothing was typed in the entry (a blank row of the form): it is not kept.</summary>
     public static bool IsBlank(LeaseDraftParty party) =>
         Clean(party.FirstName) is null
         && Clean(party.LastName) is null
@@ -105,6 +75,7 @@ public static partial class LeaseDraftRules
         && Clean(party.Citizenship) is null
         && Clean(party.Residence) is null
         && Clean(party.ContactEmail) is null
+        && Clean(party.ContactPhone) is null
         && Clean(party.DocumentsVerifiedOn) is null;
 
     /// <summary>
@@ -130,7 +101,33 @@ public static partial class LeaseDraftRules
             problems.Add("residence");
         if (Clean(party.ContactEmail) is { } email && (email.Length > 255 || !EmailRule.IsValid(email)))
             problems.Add("contactEmail");
+        if (Clean(party.ContactPhone) is { } phone && !IsInternationalPhone(phone))
+            problems.Add("contactPhone");
         return problems;
+    }
+
+    public static bool IsInternationalPhone(string phone) =>
+        InternationalPhoneCharactersRule().IsMatch(phone) && InternationalPhoneRule().IsMatch(NormalizePhone(phone));
+
+    /// <summary>
+    /// The phone as stored, or <c>null</c> when absent. Separators are dropped. A present number must be one
+    /// <see cref="IsInternationalPhone"/> accepts. Throws <see cref="DomainRuleException"/>
+    /// (<see cref="LeasePartyErrorCodes.PhoneInvalid"/>) otherwise.
+    /// </summary>
+    public static string? NormalizeContactPhone(string? phone)
+    {
+        if (Clean(phone) is not { } text)
+            return null;
+        if (!IsInternationalPhone(text))
+            throw new DomainRuleException(LeasePartyErrorCodes.PhoneInvalid, "LeasePartyPhoneInvalid");
+
+        return NormalizePhone(text);
+    }
+
+    public static string NormalizePhone(string phone)
+    {
+        var clean = phone.Trim();
+        return (clean.StartsWith('+') ? "+" : string.Empty) + string.Concat(clean.Where(char.IsDigit));
     }
 
     public static bool IsPartyComplete(LeaseDraftParty party) => PartyProblems(party).Count == 0;
@@ -142,10 +139,6 @@ public static partial class LeaseDraftRules
     public static bool IsCompany(LeaseDraftParty party) =>
         ItalianFiscalCode.Classify(party.FiscalCode) == ItalianFiscalCodeKind.Numeric;
 
-    /// <summary>
-    /// <c>true</c> when the date of the verification of the documents is there and is not valid: not a date, out of range, or
-    /// after <paramref name="today"/> (a document cannot have been checked tomorrow).
-    /// </summary>
     public static bool HasInvalidDocumentsDate(LeaseDraftParty party, DateOnly today)
     {
         if (Clean(party.DocumentsVerifiedOn) is null)
@@ -154,13 +147,6 @@ public static partial class LeaseDraftRules
         return ParseDate(party.DocumentsVerifiedOn) is not { } date || date > today;
     }
 
-    // ---- canone concordato ---------------------------------------------------------------------------------------
-
-    /// <summary>
-    /// The characteristics are inside the limits of the complete creation of a lease (<c>CanoneConcordatoCharacteristicsDto</c>), so
-    /// the calculator can be asked: 1 to 10,000 m² for the unit, element counts 0 to 100, appurtenances 0 to 10,000 m², green
-    /// 0 to 100,000 m², the zone at most 100 characters and the sheet at most 20.
-    /// </summary>
     public static bool IsConcordatoValid(LeaseDraftConcordato c)
     {
         ArgumentNullException.ThrowIfNull(c);
@@ -202,14 +188,6 @@ public static partial class LeaseDraftRules
         };
     }
 
-    // ---- the values read -----------------------------------------------------------------------------------------
-
-    /// <summary>
-    /// The values of the contract as they are once read: each is <c>null</c> when it was not typed or is not valid (and then the
-    /// column of the lease keeps its starting value, <see cref="LeaseDraftDefaults"/>). An <see cref="LeaseOrigin.Imported"/> contract
-    /// is read with the rules of a contract already signed (LR-13): it can have any type and the term its contract states. A transitory
-    /// contract made in CasaZen has a term of its own too (TR, <see cref="StatesItsTerm"/>).
-    /// </summary>
     public static LeaseDraftReading Read(LeaseDraftValues values, LeaseOrigin origin = LeaseOrigin.Created)
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -223,9 +201,6 @@ public static partial class LeaseDraftRules
         {
             if (StatesItsTerm(type, typeAvailable, origin) && ParseDate(values.EndDate) is { } declared && declared > startDate)
             {
-                // The term of a contract already signed is the one it states: the last day typed, whatever the type (the limits of the
-                // type are a need of the flow, not a reason to lose what was typed). A transitory contract made in CasaZen has a term of
-                // its own as well, free from 1 to 18 months.
                 end = declared;
                 months = typeAvailable ? LeaseTerm.Between(ToStoredDate(startDate), ToStoredDate(declared))?.Months : null;
             }
@@ -251,12 +226,6 @@ public static partial class LeaseDraftRules
     }
 }
 
-/// <summary>
-/// The result of <see cref="LeaseDraftRules.Read"/>. <see cref="Type"/> is the type the landlord named (valid or not available),
-/// <see cref="TypeAvailable"/> says whether it can be created; <see cref="End"/> is the last day of the first period when the
-/// start is valid; <see cref="Months"/> the whole months of that period (null while the type is not an available one, and while the
-/// term of an imported transitory contract is not stated).
-/// </summary>
 public sealed record LeaseDraftReading(
     LeaseContractType? Type,
     bool TypeAvailable,

@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
@@ -12,16 +13,26 @@ namespace Casazen.Infrastructure.Services;
 /// <see cref="IBookingService.PriceHostStayAsync"/> (nightly rates and weekend surcharge, cleaning, tourist tax of the comune), the
 /// price is resolved by <see cref="ManualBookingRules.PriceOf"/> and the booking is written by
 /// <see cref="IBookingService.CreateManualBookingAsync"/>, whose last check on the dates runs under the lock of the property, in the
-/// transaction that inserts it: two bookings entered together on the same dates cannot both succeed. A booking that completes a
-/// portal's block goes through <see cref="IOtaStayService.ConvertBlockAsync"/>, under the lock of the property's feeds, with the same
-/// final check. The minimum stay is a rule of the guests' checkout, not of the host who enters a booking: it is only reported.
-/// No email, no push and no payment is started here.
+/// transaction that inserts it: two bookings entered together on the same dates cannot both succeed. Before it writes anything,
+/// that method also asks the channel manager (E08/F01/US02/T01, <see cref="IChannelManagerAvailability"/>): Octorate answering "not
+/// available" is the same 409 as a night CasaZen has taken, and an Octorate that cannot be asked never refuses. A booking that completes
+/// a portal's block goes through <see cref="IOtaStayService.ConvertBlockAsync"/>, under the lock of the property's feeds, with the same
+/// final check on CasaZen's calendar and without asking the channel manager: the reservation being completed is what Octorate would answer
+/// with. The minimum stay is a rule of the guests' checkout, not of the host who enters a booking: it is only reported.
+/// No email, no push and no payment is started here, except the payment link the host asks for (E08/F01/US01/T05): the arrangement is
+/// stored on the booking, and with <see cref="HostPaymentArrangement.PaymentLink"/> the link is made by <see cref="IBookingPaymentLinkService"/>
+/// once the booking is written (what can stop it, a Stripe account not ready or nothing to pay, is checked before anything is written). The
+/// booking is created and confirmed in one step, and its two events
+/// (<c>BookingCreated</c>, <c>BookingConfirmed</c>, origin Host, E08/F06/US01/T01) are recorded by the two writers above, in the
+/// save that inserts the booking: <see cref="BookingService"/> for a booking by direct contact, <see cref="OtaStayService"/> for the
+/// completion of a block. They cannot be recorded from here, which does not save: an event after the commit could be lost.
 /// </remarks>
 public sealed class ManualBookingService(
     IBookingService bookings,
     IOtaStayService otaStays,
     ILogger<ManualBookingService> logger,
-    TimeProvider? timeProvider = null) : IManualBookingService
+    TimeProvider? timeProvider = null,
+    IBookingPaymentLinkService? paymentLinks = null) : IManualBookingService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -31,7 +42,6 @@ public sealed class ManualBookingService(
         ArgumentNullException.ThrowIfNull(input.Property);
         ArgumentNullException.ThrowIfNull(input.Guest);
 
-        // PM-01: a property in long-term mode takes no stay. Before the guests check, which would answer "0 guests".
         var property = input.Property;
         PropertyRentalModeRules.EnsureShortRent(property);
 
@@ -43,6 +53,14 @@ public sealed class ManualBookingService(
 
         if (guests > property.MaxGuests)
             throw new DomainRuleException(BookingErrorCodes.TooManyGuests, "BookingTooManyGuests", property.MaxGuests);
+
+        if (input.PaymentArrangement == HostPaymentArrangement.PaymentLink)
+        {
+            if (input.BlockId is not null || paymentLinks is null)
+                throw PaymentLinkUnavailable();
+
+            await paymentLinks.EnsureAvailableAsync(property.OrgId, cancellationToken);
+        }
 
         var checkIn = input.CheckInDate.Date;
         var checkOut = input.CheckOutDate.Date;
@@ -63,17 +81,19 @@ public sealed class ManualBookingService(
     {
         var property = input.Property;
 
-        // The price and the tourist tax of the host's quote, like the form that changes a booking: the client never sends them.
         var quote = await bookings.PriceHostStayAsync(
-            property, checkIn, checkOut, input.Adults, input.Children, input.ChildrenAges, cancellationToken);
+            property, checkIn, checkOut, input.Adults, input.Children, input.ChildrenAges, cancellationToken: cancellationToken);
         if (quote.TouristTax.Status == TouristTaxQuoteStatus.ChildAgesRequired)
             throw new DomainRuleException(DirectBookingErrorCodes.ChildAgesRequired, "TouristTaxChildAgesRequired");
+        if (quote.Supplements.ChildAgesRequired)
+            throw new DomainRuleException(DirectBookingErrorCodes.StayChildAgesRequired, "StayChildAgesRequired");
 
         var price = ManualBookingRules.PriceOf(quote, input.TotalPrice, input.PriceNote);
 
+        if (input.PaymentArrangement == HostPaymentArrangement.PaymentLink && price.TotalPrice <= 0m)
+            throw PaymentLinkUnavailable();
+
         var now = _clock.GetUtcNow().UtcDateTime;
-        // One guest snapshot per booking, owned by the property's org (TN-1): never a lookup by email, so a booking can neither
-        // reuse nor reveal a guest of another org. Only the first name and the email are asked; the rest is filled by the guest.
         var guest = new Guest
         {
             OrgId = property.OrgId,
@@ -102,19 +122,42 @@ public sealed class ManualBookingService(
             TotalPrice = price.TotalPrice,
             PriceOverridden = price.Overridden,
             PriceOverrideNote = price.Note,
+            HostPaymentArrangement = input.PaymentArrangement,
             CreatedAt = now,
             UpdatedAt = now,
         };
 
-        // Status (Confirmed), source (Manual), the check-in not in the past (422) and the overlap check (409) are the service's job.
         var created = await bookings.CreateManualBookingAsync(booking, guest);
 
         var belowMinimum = property.MinNights is { } minimum && quote.Nights < minimum;
         logger.LogInformation(
-            "Manual booking {BookingId} created on property {PropertyId} (agreed price: {Overridden}, below the minimum stay: {BelowMinimum})",
-            created.Id, property.Id, price.Overridden, belowMinimum);
-        return new ManualBookingResult(created, belowMinimum, property.MinNights);
+            "Manual booking {BookingId} created on property {PropertyId} (agreed price: {Overridden}, below the minimum stay: {BelowMinimum}, arrangement: {Arrangement})",
+            created.Id, property.Id, price.Overridden, belowMinimum, input.PaymentArrangement);
+
+        if (input.PaymentArrangement != HostPaymentArrangement.PaymentLink || paymentLinks is null)
+            return new ManualBookingResult(created, belowMinimum, property.MinNights);
+
+        try
+        {
+            var link = await paymentLinks.CreateAsync(created.Id, cancellationToken);
+            return new ManualBookingResult(created, belowMinimum, property.MinNights, link.Url);
+        }
+        catch (DomainException ex)
+        {
+            logger.LogWarning("Manual booking {BookingId}: the payment link was not made ({Code})", created.Id, ex.Code);
+            return new ManualBookingResult(created, belowMinimum, property.MinNights, PaymentLinkError: ex.Code);
+        }
+        catch (PaymentProcessingException ex)
+        {
+            logger.LogWarning(ex, "Manual booking {BookingId}: the payment link was not made (payment provider)", created.Id);
+            return new ManualBookingResult(created, belowMinimum, property.MinNights, PaymentLinkError: PaymentProviderErrorCode);
+        }
     }
+
+    internal const string PaymentProviderErrorCode = "payment_provider_error";
+
+    private static DomainRuleException PaymentLinkUnavailable() =>
+        new(BookingPaymentLinkErrorCodes.Unavailable, BookingPaymentLinkErrorCodes.UnavailableMessageKey);
 
     private async Task<ManualBookingResult> CompleteBlockAsync(
         ManualBookingInput input,
@@ -128,7 +171,6 @@ public sealed class ManualBookingService(
     {
         var property = input.Property;
 
-        // A block of another property (or org) is as good as missing, like a block that is not there.
         var block = await otaStays.FindBlockAsync(blockId, cancellationToken);
         if (block is null || block.PropertyId != property.Id)
         {
@@ -139,11 +181,9 @@ public sealed class ManualBookingService(
             };
         }
 
-        // The stay of a block has the dates of the block: dates other than the ones the host saw as linkable are a stale form.
         if (block.StartUtc.Date != checkIn || block.EndUtc.Date != checkOut)
             throw new DomainRuleException(BookingErrorCodes.BlockDatesMismatch, "BookingBlockDatesMismatch");
 
-        // The portal collects: no quote, no tax and no payment here; the amount is the one the host reads on the portal, if given.
         var stay = await otaStays.ConvertBlockAsync(
             new OtaStayConversion(
                 blockId,

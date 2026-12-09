@@ -1,7 +1,10 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Events;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.External;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -28,9 +31,14 @@ public sealed class BookingCancellationService(
     IStripeService stripeService,
     BookingNotifier notifier,
     ILogger<BookingCancellationService> logger,
-    TimeProvider? timeProvider = null) : IBookingCancellationService
+    TimeProvider? timeProvider = null,
+    IDomainEventRecorder? domainEvents = null,
+    OtaChannelActionPolicy? channelPolicy = null) : IBookingCancellationService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+
+    /// <summary>Which channels let the host cancel a reservation from CasaZen: closed for every one unless the configuration opens it (D8).</summary>
+    private readonly OtaChannelActionPolicy _channelPolicy = channelPolicy ?? OtaChannelActionPolicy.Closed;
 
     public async Task<BookingCancellationQuote> GetQuoteAsync(Guid bookingId, CancellationToken cancellationToken = default)
     {
@@ -72,7 +80,13 @@ public sealed class BookingCancellationService(
             if (booking.Status == BookingStatus.Cancelled)
                 throw new DomainConflictException(BookingErrorCodes.AlreadyCancelled, "BookingAlreadyCancelled");
             if (!IsCancellable(booking.Status))
-                throw new DomainRuleException("booking_not_cancellable", "BookingNotCancellable");
+                throw new DomainRuleException(BookingErrorCodes.NotCancellable, "BookingNotCancellable");
+
+            // A booking that came from a channel is cancelled on its channel, through Octorate first (IOtaBookingCancellationService, E08/F02/US02/T02),
+            // never here: a local cancellation would leave it alive on the channel. 422 with the sentence that says how to ask the guest or the channel;
+            // nothing is cancelled, refunded or sent (E08/F02/US02/T01, D8, NF-76).
+            if (OtaChannelActionPolicy.IsChannelBooking(booking))
+                throw _channelPolicy.CancelNotAllowed(booking.Source);
 
             var payments = await db.Payments.Where(p => p.BookingId == booking.Id).ToListAsync(cancellationToken);
             var refunds = await LoadRefundsAsync(payments, cancellationToken);
@@ -87,7 +101,6 @@ public sealed class BookingCancellationService(
             booking.CancellationNote = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
             booking.UpdatedAt = now;
 
-            // The host's timeline tells the guest's own cancellation apart from the host's (DB-08a).
             if (request.Initiator == BookingCancellationInitiator.Guest)
                 booking.CancellationReason = BookingCancellationReason.GuestRequested;
 
@@ -97,6 +110,13 @@ public sealed class BookingCancellationService(
             if (request.Initiator == BookingCancellationInitiator.Guest && booking.GuestCancelTokenExpiresAt > now)
                 booking.GuestCancelTokenExpiresAt = now;
 
+            await BookingEvents.RecordAsync(
+                domainEvents,
+                db,
+                DomainEventType.BookingCancelled,
+                booking,
+                request.Initiator == BookingCancellationInitiator.Guest ? BookingEventOrigin.Guest : BookingEventOrigin.Host,
+                cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
 
             var remaining = request.RefundAmount ?? 0m;
@@ -122,7 +142,6 @@ public sealed class BookingCancellationService(
                 remaining -= part;
             }
 
-            // What stays with the host of what could have been refunded: the host is told when the guest cancels (DB-08a).
             retained = Math.Max(0m, quote.RefundableAmount - reserved.Sum(r => r.Amount));
 
             if (transaction is not null)
@@ -168,7 +187,6 @@ public sealed class BookingCancellationService(
             {
                 if (refund.Status == PaymentRefundStatus.Succeeded)
                 {
-                    // Claimed by a webhook already: the guest also got "refund confirmed", the amount is still refunded.
                     await refundService.ClaimGuestNotificationAsync(refund.Id, cancellationToken);
                     refunded += refund.Amount;
                 }
@@ -189,8 +207,7 @@ public sealed class BookingCancellationService(
             await notifier.BookingCancelledByHostAsync(bookingId, refunded, started, cancellationToken);
     }
 
-    private static bool IsCancellable(BookingStatus status) =>
-        status is BookingStatus.Pending or BookingStatus.Confirmed or BookingStatus.CheckedIn;
+    private static bool IsCancellable(BookingStatus status) => BookingEditRules.IsCancellable(status);
 
     private BookingCancellationQuote BuildQuote(
         Booking booking,
@@ -208,16 +225,11 @@ public sealed class BookingCancellationService(
         var pending = summaries.Sum(s => s.PendingRefundAmount);
         var refundable = summaries.Sum(s => s.RefundableAmount);
 
-        // BK-02, PO 2026-10-08: host cancellation always refunds 100% to the guest, regardless of the policy.
-        // The floor evaluated from the model is kept for reference only (shown as the rule in the response).
         var now = _clock.GetUtcNow();
         var nights = (booking.CheckOutDate.Date - booking.CheckInDate.Date).Days;
         var policy = CancellationRefundPolicy.EffectivePolicy(booking.Property, nights);
         var floor = CancellationRefundPolicy.Evaluate(booking, policy, now);
 
-        // BK-02, BK-07: a guest who cancels themselves gets what the property's policy grants, no more than what is
-        // refundable (DB-08h: asking them for everything refundable, as for the host, refused every cancellation that
-        // the policy does not refund in full).
         var minimum = initiator == BookingCancellationInitiator.Guest
             ? CancellationRefundPolicy.EvaluateGuestRefund(booking, now, refundable).Amount
             : refundable;
@@ -226,11 +238,13 @@ public sealed class BookingCancellationService(
             .Where(p => PaymentRefundService.PaymentIntentIdOf(p) is null && p.Status == PaymentStatus.Completed)
             .Sum(p => p.Amount);
 
+        var cancellable = IsCancellable(booking.Status)
+                          && (!OtaChannelActionPolicy.IsChannelBooking(booking) || _channelPolicy.For(booking.Source).CanCancel);
+
         return new BookingCancellationQuote(
             booking.Id,
             booking.Status,
-            IsCancellable(booking.Status),
-            // The refund is in the currency of the charge, which is the one of the property (CHF-MONEY): Stripe refunds in it.
+            cancellable,
             StayCurrency.ForProperty(booking.Property),
             paid,
             refunded,
@@ -255,8 +269,6 @@ public sealed class BookingCancellationService(
 
         if (refundAmount is not { } amount)
         {
-            // A host always owes the whole refundable amount, so a missing amount is refused; a guest whose policy
-            // refunds nothing owes nothing, and no amount means no refund.
             if (quote.MinimumRefundAmount > 0)
             {
                 throw new DomainRuleException(
@@ -338,8 +350,6 @@ public sealed class BookingCancellationService(
                     case "processing":
                         throw new DomainConflictException("booking_payment_in_progress", "BookingPaymentInProgress");
                     case "succeeded":
-                        // A succeeded SetupIntent cannot be canceled: the saved card is detached instead, so the
-                        // deadline charge can never happen (the job also skips cancelled bookings).
                         await DetachSavedCardAsync(booking, setupIntent.PaymentMethodId, account, cancellationToken);
                         break;
                 }
@@ -370,7 +380,6 @@ public sealed class BookingCancellationService(
         }
         catch (Stripe.StripeException ex)
         {
-            // Not blocking: the booking is cancelled and the deadline job never charges a cancelled booking.
             logger.LogWarning(ex, "Saved card of cancelled booking {BookingId} could not be detached", booking.Id);
         }
     }
@@ -390,7 +399,6 @@ public sealed class BookingCancellationService(
           payment.TransactionId.StartsWith("seti_", StringComparison.Ordinal))) ||
         (payment.Status == PaymentStatus.Failed && PaymentRefundService.PaymentIntentIdOf(payment) is not null);
 
-    /// <summary>Pending payments (with or without Stripe) and failed PaymentIntents that can still be paid.</summary>
     private static bool IsUncollectedIntentOrPending(Payment payment) =>
         payment.Status == PaymentStatus.Pending ||
         (payment.Status == PaymentStatus.Failed && PaymentRefundService.PaymentIntentIdOf(payment) is not null);

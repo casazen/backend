@@ -21,15 +21,15 @@ public sealed class GuestSessionCodeRateLimiter(IConfiguration configuration) : 
 {
     public static RateLimitPolicyDefinition Policy { get; } = new("GuestSessionPerCode", 10, TimeSpan.FromMinutes(15));
 
-    /// <summary>The key is the code as it is stored (no dash, upper case); something that is not a code counts as typed.</summary>
     protected override string NormalizeEmail(string email) =>
         BookingCodes.TryNormalize(email, out var code) ? code : email.Trim().ToUpperInvariant();
 }
 
 /// <summary>
-/// Puts the opening of a guest session under <see cref="GuestSessionCodeRateLimiter"/>, for the code of its
-/// <see cref="GuestBookingLookupRequest"/>: over the limit it answers 429 <c>rate_limited</c> with <c>Retry-After</c> (the contract of the
-/// per-IP policies) and the booking is not read. Runs after the model validation.
+/// Puts the opening of a guest session under <see cref="GuestSessionCodeRateLimiter"/>, for the code of its body, read through
+/// <see cref="IGuestBookingCodeRequest"/> (the session's <see cref="GuestSessionRequest"/>, whichever proof it carries, e-mail or the digits of
+/// the phone): over the limit it answers 429 <c>rate_limited</c> with <c>Retry-After</c> (the contract of the per-IP policies) and the booking is not
+/// read. Runs after the model validation.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class GuestSessionCodeRateLimitAttribute() : TypeFilterAttribute(typeof(GuestSessionCodeRateLimitFilter));
@@ -40,7 +40,7 @@ public sealed class GuestSessionCodeRateLimitFilter(
 {
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        var request = context.ActionArguments.Values.OfType<GuestBookingLookupRequest>().FirstOrDefault();
+        var request = context.ActionArguments.Values.OfType<IGuestBookingCodeRequest>().FirstOrDefault();
         if (request is null
             || string.IsNullOrWhiteSpace(request.BookingCode)
             || limiter.TryAcquire(null, request.BookingCode, out var retryAfter))
@@ -51,7 +51,6 @@ public sealed class GuestSessionCodeRateLimitFilter(
 
         var httpContext = context.HttpContext;
 
-        // No code, address or IP in the log: the policy, the route and the trace id identify the event.
         logger.LogWarning(
             "Rate limit exceeded: policy {Policy} on {Method} {Route}. TraceId={TraceId}",
             limiter.PolicyName,

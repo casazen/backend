@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Casazen.Core.Entities;
 
 namespace Casazen.Core.Services;
@@ -6,12 +7,12 @@ namespace Casazen.Core.Services;
 /// "Le mie prenotazioni" of a booking site (BK-11, A3-10, R-06): the guest finds one booking of that site with its booking
 /// code and the email the booking was made with. A code that does not exist, a code of another site and an email that
 /// does not match get the same <see cref="Exceptions.NotFoundException"/> (<see cref="GuestBookingLookupErrorCodes.NotFound"/>),
-/// so the answer never tells which bookings exist. The endpoints are rate limited per client IP and per email.
+/// so the answer never tells which bookings exist. The endpoints are rate limited per client IP and per email. The last four digits of the
+/// phone (<see cref="GuestBookingPhoneCredentials"/>, NF-143) prove a booking only for the guest session (<see cref="IGuestSessionService"/>),
+/// never for this lookup.
 /// </summary>
 public interface IGuestBookingLookupService
 {
-    /// <summary>The booking of <paramref name="credentials"/>, as its guest sees it.</summary>
-    /// <exception cref="Exceptions.NotFoundException"><see cref="GuestBookingLookupErrorCodes.NotFound"/>.</exception>
     Task<GuestBookingView> FindAsync(GuestBookingCredentials credentials, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -24,8 +25,60 @@ public interface IGuestBookingLookupService
     Task SendCheckInLinkAsync(GuestBookingCredentials credentials, CancellationToken cancellationToken = default);
 }
 
-/// <summary>What the guest types: the site (org slug), the booking code as written in the email, the email address.</summary>
 public sealed record GuestBookingCredentials(string OrgSlug, string BookingCode, string Email);
+
+public sealed record GuestBookingPhoneCredentials(string OrgSlug, string BookingCode, string PhoneLast4)
+{
+    public override string ToString() => nameof(GuestBookingPhoneCredentials);
+}
+
+public static class GuestPhoneDigits
+{
+    public const int Count = 4;
+
+    private const string Placeholder = "0000";
+
+    public static bool IsValidTyped(string? typed) => typed is { Length: Count } && typed.All(char.IsAsciiDigit);
+
+    public static string? LastFourOf(string? phone)
+    {
+        if (string.IsNullOrEmpty(phone))
+            return null;
+
+        Span<char> digits = stackalloc char[Count];
+        var found = 0;
+        for (var i = phone.Length - 1; i >= 0 && found < Count; i--)
+        {
+            if (char.IsAsciiDigit(phone[i]))
+                digits[Count - 1 - found++] = phone[i];
+        }
+
+        return found == Count ? new string(digits) : null;
+    }
+
+    /// <summary>
+    /// True when <paramref name="typed"/> are the last four digits of <paramref name="storedPhone"/>, compared in constant time
+    /// (<see cref="CryptographicOperations.FixedTimeEquals"/> on equal-length bytes). The work is the same whether the booking has a phone or not and
+    /// whether the typed value is valid or not (a placeholder takes the place of what is missing, and never matches), so the time tells nothing.
+    /// </summary>
+    public static bool Matches(string? storedPhone, string? typed)
+    {
+        var stored = LastFourOf(storedPhone);
+        var typedIsValid = IsValidTyped(typed);
+        Span<byte> expected = stackalloc byte[Count];
+        Span<byte> actual = stackalloc byte[Count];
+        CopyAscii(stored ?? Placeholder, expected);
+        CopyAscii(typedIsValid ? typed! : Placeholder, actual);
+
+        return CryptographicOperations.FixedTimeEquals(expected, actual) & stored is not null & typedIsValid;
+    }
+
+    private static void CopyAscii(string fourDigits, Span<byte> target)
+    {
+        for (var i = 0; i < Count; i++)
+            target[i] = (byte)fourDigits[i];
+    }
+}
 
 /// <summary>
 /// One booking as its guest sees it in "Le mie prenotazioni": state, stay, amounts as recorded on the booking, in the currency of its
@@ -64,39 +117,22 @@ public sealed record GuestBookingView(
     GuestBookingHostContact Host,
     GuestCheckInAccess CheckIn);
 
-/// <summary>
-/// The host's contact of the booking site (the name and email of the site footer and of the confirmation email, BK-10).
-/// Either may be empty.
-/// </summary>
 public sealed record GuestBookingHostContact(string? Name, string? Email);
 
-/// <summary>Where the online check-in of the booking stands for its guest.</summary>
-/// <param name="OpensOn">
-/// <see cref="GuestCheckInAccessStatus.NotYetOpen"/>: the day the link is emailed (check-in minus <c>CheckIn:SendWindowDays</c>).
-/// </param>
-/// <param name="LinkSentAt">When the email of the link that still works was handed to the email provider, if any (CO-09).</param>
 public sealed record GuestCheckInAccess(GuestCheckInAccessStatus Status, DateOnly? OpensOn, DateTime? LinkSentAt);
 
-/// <summary>Online check-in of a booking as its guest sees it. Serialized by name.</summary>
 public enum GuestCheckInAccessStatus
 {
-    /// <summary>No online check-in: the booking is not confirmed, or the stay is over.</summary>
     NotApplicable,
 
-    /// <summary>Confirmed, arrival still far: the link is emailed on <see cref="GuestCheckInAccess.OpensOn"/>.</summary>
     NotYetOpen,
 
-    /// <summary>The guest can fill in the online check-in: the link is (or can be sent again) in their mailbox.</summary>
     Open,
 
     /// <summary>The guests' data were sent, or the host already sent the Alloggiati Web communication.</summary>
     Completed,
 }
 
-/// <summary>
-/// State of a booking for its guest (<see cref="GuestBookings.StatusOf"/>): the states of the checkout outcome page
-/// (BK-07), plus the stay in progress and over. Serialized by name.
-/// </summary>
 public enum GuestBookingStatus
 {
     Confirmed,
@@ -110,24 +146,18 @@ public enum GuestBookingStatus
     DatesUnavailable,
     Cancelled,
 
-    /// <summary>The host recorded the arrival.</summary>
     StayInProgress,
 
-    /// <summary>The host recorded the departure.</summary>
     StayCompleted,
 }
 
-/// <summary>Stable error codes of "Le mie prenotazioni" (frontend <c>apiErrors.codes.*</c>).</summary>
 public static class GuestBookingLookupErrorCodes
 {
-    /// <summary>404: no booking of this site matches code and email (the same answer whatever does not match).</summary>
     public const string NotFound = "guest_booking_not_found";
 
-    /// <summary>409: the online check-in link cannot be sent now (not open yet, completed, booking not confirmed).</summary>
     public const string CheckInLinkUnavailable = "guest_check_in_link_unavailable";
 }
 
-/// <summary>The state of a booking for its guest, from the same rules as the checkout outcome page.</summary>
 public static class GuestBookings
 {
     /// <summary>
@@ -144,7 +174,6 @@ public static class GuestBookings
         return (collected.Sum(p => p.Amount), collected.Sum(p => p.RefundedAmount));
     }
 
-    /// <summary>Where <paramref name="booking"/> stands at <paramref name="cutoff"/>. Needs its payments.</summary>
     public static GuestBookingStatus StatusOf(Booking booking, HoldExpiryCutoff cutoff)
     {
         ArgumentNullException.ThrowIfNull(booking);
