@@ -151,6 +151,8 @@ public class PropertyRecordPostgresTests : IClassFixture<CasazenWebApplicationFa
         Assert.Equal("Niente feste dopo le 23", record.GetProperty("houseRules").GetString());
         Assert.Equal("Europe/Vienna", record.GetProperty("timezone").GetString());
         Assert.Equal(policyId, record.GetProperty("cancellationPolicyId").GetGuid());
+        Assert.Equal("IT", record.GetProperty("country").GetString());
+        Assert.Equal("EUR", record.GetProperty("currency").GetString());
     }
 
     [PostgresFact]

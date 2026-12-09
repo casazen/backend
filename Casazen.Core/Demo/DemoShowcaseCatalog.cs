@@ -1813,7 +1813,7 @@ public static class DemoShowcaseCatalog
     public static IReadOnlyList<DemoSupplierTemplate> Suppliers { get; } =
     [
         new("pulizie-express", "Pulizie Express DEMO", "Servizio pulizie di fiducia (DEMO)", "info@pulizieexpress.example.com",
-            "+39 342 9988776", true, Scenario.TrustedSupplier),
+            "+39 342 9988776", true, Scenario.TrustedSupplier, AutoAcceptRegulars: true),
         new("pulizie-toscana", "TEST Pulizie Toscana", "Pulizie in tutta la Toscana (DEMO)", "toscana@example.com",
             "+39 342 1112233", false, Scenario.SupplierCoverageAreas, CoverageRegions: ["09"]),
         new("manutenzioni-milano", "TEST Manutenzioni Milano", "Manutenzioni entro 20 km da Milano (DEMO)", "milano20@example.com",
@@ -2981,7 +2981,8 @@ public sealed record DemoSupplierTemplate(
     bool IsTrusted,
     string Scenario,
     IReadOnlyList<string>? CoverageRegions = null,
-    SupplierRadiusArea? CoverageRadius = null);
+    SupplierRadiusArea? CoverageRadius = null,
+    bool AutoAcceptRegulars = false);
 
 public sealed record DemoCheckInTemplate(
     string Key,
