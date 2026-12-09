@@ -30,9 +30,18 @@ public static class TicinoCheckInFields
     public static IReadOnlyList<string> Required { get; } =
         [DocumentType, DocumentNumber, ResidenceStreet, ResidencePostalCode, ResidenceCityName, ResidenceCountryName];
 
-    public static IReadOnlyList<string> AskedOf(IReadOnlyList<string> statisticalFields, bool inTicino)
+    /// <summary>
+    /// The home of the guest as the registration of the other cantons and the guest register read it, all optional. Asking them is also what tells the
+    /// page a stay is in Switzerland: it then never asks the Italian place of birth, the sex or the place of issue of the document.
+    /// </summary>
+    public static IReadOnlyList<string> SwissHome { get; } = [ResidenceStreet, ResidencePostalCode, ResidenceCityName, ResidenceCountryName];
+
+    public static IReadOnlyList<string> AskedOf(IReadOnlyList<string> statisticalFields, bool inTicino, bool inSwitzerland = false)
     {
         ArgumentNullException.ThrowIfNull(statisticalFields);
-        return inTicino ? [.. statisticalFields, .. Required] : statisticalFields;
+        if (inTicino)
+            return [.. statisticalFields, .. Required];
+
+        return inSwitzerland ? [.. statisticalFields, .. SwissHome] : statisticalFields;
     }
 }

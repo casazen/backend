@@ -668,6 +668,49 @@ public class BookingServiceTests
     }
 
     [Fact]
+    public async Task QuoteDirectBookingAsync_SwissHouse_ChargesTheTaxOfItsCantonAndNeverLooksUpAComune()
+    {
+        var swiss = ConnectReadyProperty();
+        swiss.Country = "CH";
+        swiss.Currency = StayCurrency.SwissFranc;
+        swiss.SwissMunicipalityCode = "5091";
+        _mockTouristTax
+            .Setup(x => x.QuoteSwissAsync(
+                It.Is<SwissPlaceLookup>(p => p.PropertyId == swiss.Id && p.SwissMunicipalityCode == "5091"),
+                It.IsAny<TouristTaxStay>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TouristTaxQuote(TouristTaxQuoteStatus.Calculated, 12.00m, 3, 3, false, [], []) { Switzerland = new SwissStayTouristTaxView("TI", SwissTouristTaxGap.None) });
+        var checkIn = TimeProvider.System.TodayInRome().AddDays(30);
+
+        var quote = await _service.QuoteDirectBookingAsync(new DirectBookingQuoteInput(swiss.Id, checkIn, checkIn.AddDays(3), 2, 0));
+
+        Assert.Equal(12.00m, quote.TouristTax.Amount);
+        Assert.Equal(quote.BasePrice + 12.00m, quote.TotalPrice);
+        Assert.Equal(new SwissStayTouristTaxView("TI", SwissTouristTaxGap.None), quote.TouristTax.Switzerland);
+        _mockTouristTax.Verify(
+            x => x.QuoteAsync(It.IsAny<TouristTaxComune>(), It.IsAny<TouristTaxStay>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task QuoteDirectBookingAsync_ItalianHouse_KeepsTheRatesOfItsComune()
+    {
+        var italian = ConnectReadyProperty();
+        _mockTouristTax
+            .Setup(x => x.QuoteAsync(It.IsAny<TouristTaxComune>(), It.IsAny<TouristTaxStay>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TouristTaxQuote(TouristTaxQuoteStatus.Calculated, 6.00m, 3, 3, false, [], []));
+        var checkIn = TimeProvider.System.TodayInRome().AddDays(30);
+
+        var quote = await _service.QuoteDirectBookingAsync(new DirectBookingQuoteInput(italian.Id, checkIn, checkIn.AddDays(3), 2, 0));
+
+        Assert.Equal(6.00m, quote.TouristTax.Amount);
+        Assert.Null(quote.TouristTax.Switzerland);
+        _mockTouristTax.Verify(
+            x => x.QuoteSwissAsync(It.IsAny<SwissPlaceLookup>(), It.IsAny<TouristTaxStay>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task QuoteDirectBookingAsync_CurrencyTheProductDoesNotTake_Throws422BeforeAnyPrice()
     {
         var property = ConnectReadyProperty();
@@ -851,6 +894,9 @@ public class BookingServiceTests
         });
         _mockTouristTax
             .Setup(x => x.QuoteAsync(It.IsAny<TouristTaxComune>(), It.IsAny<TouristTaxStay>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TouristTaxQuote(TouristTaxQuoteStatus.RateUnavailable, null, 10, 0, false, [], []));
+        _mockTouristTax
+            .Setup(x => x.QuoteSwissAsync(It.IsAny<SwissPlaceLookup>(), It.IsAny<TouristTaxStay>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new TouristTaxQuote(TouristTaxQuoteStatus.RateUnavailable, null, 10, 0, false, [], []));
         _mockRepository.Setup(x => x.IsAvailableAsync(
                 It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int?>()))

@@ -44,7 +44,20 @@ public sealed record ActivationBlocker(string Code, string MessageKey, IReadOnly
 public record TouristTaxActivationInfo(string City, TouristTaxRate? Rate, string? PublicPageSlug)
 {
     public bool CategoryRequired { get; init; }
+
+    public SwissActivationTouristTax? Switzerland { get; init; }
 }
+
+/// <param name="Canton">The canton of the property; <c>null</c> while its Swiss municipality is not known.</param>
+/// <param name="MinimumAge">Guests younger than this pay nothing; <c>null</c> when the canton has no age rule in CasaZen.</param>
+public sealed record SwissActivationTouristTax(
+    string? Canton,
+    TouristTax.SwissTouristTaxGap Gap,
+    decimal? RatePerPersonPerNight,
+    string Currency,
+    int? MinimumAge,
+    DateOnly? ValidFrom,
+    string? SourceUrl);
 
 /// <summary>What the host confirms and declares in the steps of the check-out wizard (CO-08, CO-17).</summary>
 /// <param name="ConfirmDeparture">Step 1: the host confirms that the guest left.</param>

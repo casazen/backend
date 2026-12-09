@@ -272,8 +272,10 @@ public class GuestCheckInService(
 
             // Data minimization (ADR-030-R1): the page asks a statistical field only where the region requires it, as the ISTAT region table says
             // (E21/F01/US01/T01): none for a comune that is not in the list, for a region without a row and for a row that is not verified. A property
-            // in canton Ticino asks the fields of the police file too (NF-132): the document of every adult, the home and the plate.
-            RequiredGuestFields = TicinoCheckInFields.AskedOf(await RequiredGuestFieldsAsync(booking.Property.ComuneIstatCode), inTicino),
+            // in canton Ticino asks the fields of the police file too (NF-132): the document of every adult, the home and the plate; any other Swiss
+            // property the home its registration reads, and never the Italian place of birth.
+            RequiredGuestFields = TicinoCheckInFields.AskedOf(
+                await RequiredGuestFieldsAsync(booking.Property.ComuneIstatCode), inTicino, FiscalDocumentRules.IsSwiss(booking.Property.Country)),
             AskVehiclePlate = inTicino,
             Language = session.Language,
         };

@@ -152,6 +152,9 @@ public class TouristTaxQuoteDto
 
     public IReadOnlyList<string> Categories { get; set; } = [];
 
+    /// <summary>Only for a property in Switzerland: the canton whose tax applies (<c>null</c> while the municipality is not known) and why no amount is given.</summary>
+    public SwissStayTouristTaxView? Switzerland { get; set; }
+
     public static TouristTaxQuoteDto From(TouristTaxQuote quote) => new()
     {
         Status = quote.Status,
@@ -159,6 +162,7 @@ public class TouristTaxQuoteDto
         TaxableNights = quote.TaxableNights,
         AgeRulesApply = quote.AgeRulesApply,
         Categories = quote.Categories,
+        Switzerland = quote.Switzerland,
     };
 }
 

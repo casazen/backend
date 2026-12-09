@@ -66,6 +66,8 @@ public sealed record TouristTaxQuote(
 {
     /// <summary>Amount added to the price of the stay: the tax when calculated, otherwise 0 (not included).</summary>
     public decimal AmountOrZero => Status == TouristTaxQuoteStatus.Calculated ? Amount ?? 0m : 0m;
+
+    public Services.SwissStayTouristTaxView? Switzerland { get; init; }
 }
 
 /// <summary>

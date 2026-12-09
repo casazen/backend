@@ -5,6 +5,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
+using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Services;
@@ -14,6 +15,7 @@ using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -30,7 +32,8 @@ public class ComplianceWizardService(
     IFeatureFlags? featureFlags = null,
     IBookingFlowSettingsService? flowSettings = null,
     ITicinoNotificationService? ticinoNotifications = null,
-    ISwissNotificationService? swissNotifications = null) : IComplianceWizardService
+    ISwissNotificationService? swissNotifications = null,
+    IOptions<SwissTouristTaxOptions>? swissTouristTax = null) : IComplianceWizardService
 {
     internal const int StatusSectionMaxItems = 50;
 
@@ -714,6 +717,16 @@ public class ComplianceWizardService(
             TouristTax = touristTax,
         };
 
+        if (touristTax.Switzerland is { } swiss)
+        {
+            return swiss.Gap switch
+            {
+                SwissTouristTaxGap.None => step with { Status = "complete" },
+                SwissTouristTaxGap.MunicipalityUnknown => step with { MessageKey = "ActivationTouristTaxSwissMunicipalityUnknown" },
+                _ => step with { MessageKey = "ActivationTouristTaxSwissNoRule", MessageArgs = [swiss.Canton ?? string.Empty] },
+            };
+        }
+
         if (touristTax.Rate is not null)
             return step;
 
@@ -730,6 +743,9 @@ public class ComplianceWizardService(
         CancellationToken cancellationToken)
     {
         var city = property.City?.Trim() ?? string.Empty;
+        if (FiscalDocumentRules.IsSwiss(property.Country))
+            return new TouristTaxActivationInfo(city, null, null) { Switzerland = await SwissTouristTaxAsync(property, cancellationToken) };
+
         if (city.Length == 0)
             return new TouristTaxActivationInfo(city, null, null);
 
@@ -767,6 +783,26 @@ public class ComplianceWizardService(
         }
 
         return new TouristTaxActivationInfo(city, rate, publicPageSlug) { CategoryRequired = categoryRequired };
+    }
+
+    private async Task<SwissActivationTouristTax> SwissTouristTaxAsync(Property property, CancellationToken cancellationToken)
+    {
+        var place = await new PropertySwissPlaceResolver(db).ResolveAsync(property, cancellationToken);
+        if (place is not { IsKnown: true, CantonCode: { } found })
+            return new SwissActivationTouristTax(null, SwissTouristTaxGap.MunicipalityUnknown, null, StayCurrency.SwissFranc, null, null, null);
+
+        var canton = found.Trim().ToUpperInvariant();
+        var rule = swissTouristTax?.Value.RuleOn(canton, _clock.TodayInRomeAsDateOnly());
+        return rule is null
+            ? new SwissActivationTouristTax(canton, SwissTouristTaxGap.CantonRateUnknown, null, StayCurrency.SwissFranc, null, null, null)
+            : new SwissActivationTouristTax(
+                canton,
+                SwissTouristTaxGap.None,
+                rule.RatePerPersonPerNight,
+                StayCurrency.SwissFranc,
+                SwissStayTouristTax.AgeRulesApply(canton) ? SwissStayTouristTax.TicinoMinimumAge : null,
+                rule.ValidFrom,
+                rule.SourceUrl);
     }
 
     /// <summary>ISTAT code of the only active comune with this name; <c>null</c> when none or more than one has it.</summary>

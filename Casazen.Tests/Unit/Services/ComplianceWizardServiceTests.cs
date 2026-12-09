@@ -84,8 +84,14 @@ public class ComplianceWizardServiceTests
             Mock.Of<ILogger<ComplianceWizardService>>(),
             timeProvider,
             status.Object,
-            featureFlags: flags.Object);
+            featureFlags: flags.Object,
+            swissTouristTax: Options.Create(SwissRules));
     }
+
+    private static readonly SwissTouristTaxOptions SwissRules = new()
+    {
+        Rules = [new SwissTouristTaxRuleOptions { Canton = "TI", RatePerPersonPerNight = 2.00m, ValidFrom = new DateOnly(2025, 1, 1), SourceUrl = "https://example.test/ti" }],
+    };
 
     private static PropertyComplianceStatusService CreateStatusService(
         AppDbContext db,
@@ -120,6 +126,60 @@ public class ComplianceWizardServiceTests
         Assert.NotNull(tax.TouristTax);
         Assert.Null(tax.TouristTax!.Rate);
         Assert.Null(tax.TouristTax.PublicPageSlug);
+    }
+
+    [Fact]
+    public async Task Activation_SwissPropertyInTicino_ShowsTheRuleOfTheCantonInFrancsAndNeverAComune()
+    {
+        await using var db = CreateDb(nameof(Activation_SwissPropertyInTicino_ShowsTheRuleOfTheCantonInFrancsAndNeverAComune));
+        var property = await SeedSwissPropertyAsync(db, "5091", "TI");
+        AddRate(db, "Ascona", 9.50m, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        await db.SaveChangesAsync();
+
+        var (_, steps) = await CreateService(db, RomeJustAfterMidnight).GetActivationWizardAsync(property.Id);
+
+        var tax = steps.Single(s => s.Id == "tourist-tax");
+        Assert.Equal("complete", tax.Status);
+        Assert.False(tax.Blocker);
+        Assert.Null(tax.MessageKey);
+        Assert.Null(tax.TouristTax!.Rate);
+        Assert.Equal(
+            new SwissActivationTouristTax("TI", Core.TouristTax.SwissTouristTaxGap.None, 2.00m, "CHF", 14, new DateOnly(2025, 1, 1), "https://example.test/ti"),
+            tax.TouristTax.Switzerland);
+    }
+
+    [Fact]
+    public async Task Activation_SwissCantonWithoutRule_WarnsWithTheCantonWithoutBlocking()
+    {
+        await using var db = CreateDb(nameof(Activation_SwissCantonWithoutRule_WarnsWithTheCantonWithoutBlocking));
+        var property = await SeedSwissPropertyAsync(db, "3901", "GR");
+
+        var (_, steps) = await CreateService(db, RomeJustAfterMidnight).GetActivationWizardAsync(property.Id);
+
+        var tax = steps.Single(s => s.Id == "tourist-tax");
+        Assert.Equal("warning", tax.Status);
+        Assert.False(tax.Blocker);
+        Assert.Equal("ActivationTouristTaxSwissNoRule", tax.MessageKey);
+        Assert.Equal(new object[] { "GR" }, tax.MessageArgs!);
+        Assert.Equal(new SwissActivationTouristTax("GR", Core.TouristTax.SwissTouristTaxGap.CantonRateUnknown, null, "CHF", null, null, null), tax.TouristTax!.Switzerland);
+    }
+
+    [Fact]
+    public async Task Activation_SwissMunicipalityUnknown_SaysSoInsteadOfLookingUpAComuneWithItsName()
+    {
+        await using var db = CreateDb(nameof(Activation_SwissMunicipalityUnknown_SaysSoInsteadOfLookingUpAComuneWithItsName));
+        var property = await SeedSwissPropertyAsync(db, null, null);
+        AddRate(db, "Ascona", 9.50m, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        await db.SaveChangesAsync();
+
+        var (_, steps) = await CreateService(db, RomeJustAfterMidnight).GetActivationWizardAsync(property.Id);
+
+        var tax = steps.Single(s => s.Id == "tourist-tax");
+        Assert.Equal("warning", tax.Status);
+        Assert.Equal("ActivationTouristTaxSwissMunicipalityUnknown", tax.MessageKey);
+        Assert.Null(tax.TouristTax!.Rate);
+        Assert.Null(tax.TouristTax.PublicPageSlug);
+        Assert.Equal(Core.TouristTax.SwissTouristTaxGap.MunicipalityUnknown, tax.TouristTax.Switzerland!.Gap);
     }
 
     [Fact]
@@ -1312,6 +1372,19 @@ public class ComplianceWizardServiceTests
         };
 
         db.Properties.Add(property);
+        await db.SaveChangesAsync();
+        return property;
+    }
+
+    private static async Task<Property> SeedSwissPropertyAsync(AppDbContext db, string? municipality, string? canton)
+    {
+        if (municipality is not null && canton is not null)
+            db.SwissMunicipalities.Add(new SwissMunicipality { MunicipalityCode = municipality, CantonCode = canton, OfficialName = "Comune svizzero" });
+        var property = await SeedPropertyAsync(db, cinCode: null, city: "Ascona");
+        property.Country = "CH";
+        property.Currency = "CHF";
+        property.PostalCode = "6612";
+        property.SwissMunicipalityCode = municipality;
         await db.SaveChangesAsync();
         return property;
     }

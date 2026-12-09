@@ -512,11 +512,11 @@ public class PublicCheckInInvoiceDto
 }
 
 /// <summary>
-/// One guest. Always required: kind, names, sex, date of birth, born in Italy or not, citizenship. Born in Italy: comune
-/// and province; abroad: state. Document (kind or table code, number, place of issue) only for <c>SingleGuest</c>,
-/// <c>HeadOfFamily</c> and <c>HeadOfGroup</c>; for a property in canton Ticino (NF-132) the kind and number of the document also of every other
+/// One guest. Always required: kind, names, date of birth, citizenship; for a property in Italy also sex and born in Italy or not (born in Italy: comune
+/// and province; abroad: state), which a property in Switzerland never requires. Document (kind or table code, number, place of issue) only for <c>SingleGuest</c>,
+/// <c>HeadOfFamily</c> and <c>HeadOfGroup</c>, the place of issue only in Italy; for a property in canton Ticino (NF-132) the kind and number of the document also of every other
 /// guest the police file notifies on their own row (every adult, or every minor of a stay without adults), their place of issue optional. Codes
-/// are optional (official tables, when imported).
+/// are optional (official tables, when imported). The requirements that depend on the country are checked by the service, not by the attributes.
 /// </summary>
 public class StayGuestSubmitDto
 {
@@ -532,13 +532,11 @@ public class StayGuestSubmitDto
     [MaxLength(AlloggiatiRecordRules.MaxLastNameLength, ErrorMessage = CheckInValidationKeys.FieldMaxLength)]
     public string LastName { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = CheckInValidationKeys.FieldRequired)]
     public Gender? Gender { get; set; }
 
     [Required(ErrorMessage = CheckInValidationKeys.FieldRequired)]
     public DateTime? DateOfBirth { get; set; }
 
-    [Required(ErrorMessage = CheckInValidationKeys.FieldRequired)]
     public bool? BornInItaly { get; set; }
 
     [MaxLength(9, ErrorMessage = CheckInValidationKeys.FieldMaxLength)]
