@@ -2324,6 +2324,12 @@ public class DemoEnvironmentService(
             property.TicinoStructureId = TicinoStructureId.Normalize(swiss.TicinoStructureId);
         }
 
+        if (template.Position is { } hostPosition)
+        {
+            property.Latitude = hostPosition.Latitude;
+            property.Longitude = hostPosition.Longitude;
+        }
+
         if (template.Cadastral is { } cadastral)
         {
             property.CadastralSheet = cadastral.Sheet;
@@ -2348,6 +2354,9 @@ public class DemoEnvironmentService(
             property.QuietHoursFrom = profile.QuietHoursFrom;
             property.QuietHoursTo = profile.QuietHoursTo;
             property.ExtraGuestFeePerNight = profile.ExtraGuestFeePerNight;
+            property.ChildRateBandsJson = ChildRateBands.Serialize(ChildRateBands.Normalize(profile.ChildRateBands));
+            property.PetFee = profile.PetFee;
+            property.PetFeeUnit = profile.PetFeeUnit;
             PropertyHouseRules.SyncAmenities(property);
         }
 

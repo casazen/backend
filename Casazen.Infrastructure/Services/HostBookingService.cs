@@ -306,9 +306,11 @@ public sealed class HostBookingService(
                 throw new DomainRuleException(BookingErrorCodes.CheckInInPast, "BookingCheckInInPast");
 
             price = await bookingService.PriceHostStayAsync(
-                booking.Property, checkIn, checkOut, adults, update.NumberOfChildren, update.ChildrenAges, cancellationToken);
+                booking.Property, checkIn, checkOut, adults, update.NumberOfChildren, update.ChildrenAges, booking.TravelsWithPets, cancellationToken);
             if (price.TouristTax.Status == TouristTaxQuoteStatus.ChildAgesRequired)
                 throw new DomainRuleException(DirectBookingErrorCodes.ChildAgesRequired, "TouristTaxChildAgesRequired");
+            if (price.Supplements.ChildAgesRequired)
+                throw new DomainRuleException(DirectBookingErrorCodes.StayChildAgesRequired, "StayChildAgesRequired");
 
             if (booking.Source == BookingSource.Direct
                 && booking.TouristTax > 0m

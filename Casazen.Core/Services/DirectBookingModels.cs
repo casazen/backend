@@ -59,7 +59,8 @@ public record DirectBookingCreateInput(
     bool MarketingConsentWhatsApp = false,
     string? SoftOptInNoticeVersion = null,
     BookingAttributionInput? Attribution = null,
-    IReadOnlyList<DirectCheckoutExtra>? Extras = null);
+    IReadOnlyList<DirectCheckoutExtra>? Extras = null,
+    bool Pets = false);
 
 public record DirectBookingQuoteInput(
     Guid PropertyId,
@@ -67,7 +68,8 @@ public record DirectBookingQuoteInput(
     DateTime CheckOutDate,
     int NumberOfAdults,
     int NumberOfChildren,
-    IReadOnlyList<int>? ChildrenAges = null);
+    IReadOnlyList<int>? ChildrenAges = null,
+    bool Pets = false);
 
 /// <summary>
 /// Price of a direct booking: <c>TotalPrice = BasePrice + tourist tax</c> when the tax is calculated, otherwise
@@ -107,6 +109,9 @@ public record DirectBookingQuote(
     StayCancellation? Cancellation = null)
 {
     public IReadOnlyList<DirectCheckoutExtraOffer> ExtraOffers { get; init; } = [];
+
+    /// <summary>The supplements of the children and of the pets (flag <c>StaySupplements</c>), already in <see cref="BasePrice"/>.</summary>
+    public StaySupplementsQuote Supplements { get; init; } = StaySupplementsQuote.None;
 }
 
 /// <summary>
@@ -159,6 +164,12 @@ public enum QuoteLineKind
     /// </summary>
     LengthOfStayDiscount = 5,
 
+    /// <summary>The children of one age band: <c>Quantity</c> children for every night at <c>UnitAmountCents</c> per child per night.</summary>
+    ChildrenSupplement = 6,
+
+    /// <summary>The pets: <c>Quantity</c> is the nights for a supplement per night, 1 for one per stay.</summary>
+    PetSupplement = 7,
+
     CleaningFee = 2,
 
     TouristTax = 3,
@@ -173,7 +184,12 @@ public enum QuoteLineKind
 /// <param name="Quantity">Number of nights for the night lines, 1 for the cleaning fee, <c>null</c> for the discount, the tax and the total.</param>
 /// <param name="UnitAmountCents">Price of one night for the night lines, the fee for the cleaning fee; <c>null</c> otherwise.</param>
 /// <param name="AmountCents">Amount of the line (quantity x unit for the night lines, negative for the length-of-stay discount); the total for <see cref="QuoteLineKind.Total"/>.</param>
-public sealed record QuoteLine(QuoteLineKind Kind, int? Quantity, long? UnitAmountCents, long AmountCents);
+public sealed record QuoteLine(QuoteLineKind Kind, int? Quantity, long? UnitAmountCents, long AmountCents)
+{
+    public int? FromAge { get; init; }
+
+    public int? ToAge { get; init; }
+}
 
 /// <summary>Payment options of a stay, decided by the backend so the checkout never offers or promises what does not apply.</summary>
 /// <param name="DeferredPaymentAvailable">
@@ -230,6 +246,9 @@ public static class DirectBookingErrorCodes
     public const string DeferredPaymentUnavailable = "direct_booking_deferred_payment_unavailable";
 
     public const string ChildAgesRequired = "tourist_tax_child_ages_required";
+
+    /// <summary>422: the supplement of the children of the property depends on their ages, and not every age was given.</summary>
+    public const string StayChildAgesRequired = "stay_child_ages_required";
 
     public const string MinNightsNotMet = "direct_booking_min_nights_not_met";
 

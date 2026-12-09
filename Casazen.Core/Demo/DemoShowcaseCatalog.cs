@@ -1,6 +1,7 @@
 using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
 using Casazen.Core.Suppliers;
 
@@ -105,6 +106,12 @@ public static class DemoShowcaseCatalog
         public const string ReportYearOverYear = "report-year-over-year";
         public const string ListingChannelStates = "listing-channel-states";
         public const string PropertyRoomsAndDiscounts = "property-rooms-and-discounts";
+
+        /// <summary>
+        /// The supplements of the children and of the pets (flag <c>StaySupplements</c>): the lake villa charges nothing up to 2 years, 15 euros a
+        /// night from 3 to 12 and 25 from 13 to 17, and 30 euros a stay for the pets. With the flag on, its quote on the booking site shows them.
+        /// </summary>
+        public const string StaySupplements = "stay-supplements";
         public const string PopupAlerts = "popup-alerts";
         public const string WizardDrafts = "wizard-drafts";
         public const string TouristTaxPaid = "tourist-tax-paid";
@@ -375,7 +382,9 @@ public static class DemoShowcaseCatalog
         /// The notification of the guests to the police in Switzerland (casazen/backend#979, NF-124..NF-133): one short-rent flat in Lugano, canton Ticino, of country <c>CH</c> with the postal
         /// code 6900 and the city and <b>no municipality stored</b> (the one resolver of the place of a Swiss property derives canton TI from them) and a TEST structure number of the Ticino
         /// portal, and one confirmed stay that arrived yesterday with two adults carrying the data of the Swiss file: a head of family with a Swiss home and a Swiss identity card and a family
-        /// member with a foreign passport, the document of each stored and, as for every Swiss property, no image of a document (D6). With <c>Features:GuestRegistrationRegimes</c> and
+        /// member with a foreign passport, the document of each stored and, as for every Swiss property, no image of a document (D6). The page of the stay shows the Ticino notification of
+        /// its arrival day where an Italian stay shows Alloggiati Web, and its history has no Alloggiati entry; the tourist tax step of its guided check-in shows the tax of canton Ticino in
+        /// francs for the two adults (the canton from the same derived place), never a rate of a comune to enter. With <c>Features:GuestRegistrationRegimes</c> and
         /// <c>Features:TicinoNotificationAlerts</c> on, the cockpit lists the day to declare, the file of the day has two rows and the alerts watch its 24 hours; the showcase itself never turns a
         /// flag on. The two flats of Ticino of <see cref="AgencyPropertiesCrossRegion"/> are Italian-model properties with invented ISTAT codes and show none of this.
         /// </summary>
@@ -388,6 +397,12 @@ public static class DemoShowcaseCatalog
         /// quiet hours), the listing title and description and up to three guest extras, saved unpublished only when the host approves.
         /// </summary>
         public const string AskGuideDraft = "ask-guide-draft";
+
+        /// <summary>
+        /// The page of the villa on the booking site shows the pin of the house on a street map, from the position its host entered (a public spot on the
+        /// lakefront of Como, the address itself is invented), with flag <c>PublicExactPosition</c> on. Off, the map shows the area to about a kilometre.
+        /// </summary>
+        public const string PublicExactPosition = "public-exact-position";
     }
 
     public static IReadOnlyList<string> Scenarios { get; } =
@@ -443,6 +458,7 @@ public static class DemoShowcaseCatalog
         Scenario.ReportYearOverYear,
         Scenario.ListingChannelStates,
         Scenario.PropertyRoomsAndDiscounts,
+        Scenario.StaySupplements,
         Scenario.PopupAlerts,
         Scenario.WizardDrafts,
         Scenario.TouristTaxPaid,
@@ -502,6 +518,7 @@ public static class DemoShowcaseCatalog
         Scenario.IstatRegionCoverage,
         Scenario.SwissGuestRegistration,
         Scenario.AskGuideDraft,
+        Scenario.PublicExactPosition,
     ];
 
     public static IReadOnlyList<DemoHostInviteTemplate> HostInvites { get; } =
@@ -811,11 +828,15 @@ public static class DemoShowcaseCatalog
             NightlyRate: 180m,
             CleaningFee: 40m,
             Cadastral: null,
-            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.BookingManualLight, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft],
+            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.BookingManualLight, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.StaySupplements, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft, Scenario.PublicExactPosition],
+            Position: new DemoPosition(45.813700m, 9.082200m),
             Profile: new DemoPropertyProfile(
                 AccommodationType.HouseOrVilla, 5, 140, "Villa sul lago con giardino (demo)",
                 new TimeOnly(15, 0), new TimeOnly(10, 0), SmokingPolicy.No, PetsPolicy.OnRequest, PartiesPolicy.No,
-                new TimeOnly(22, 0), new TimeOnly(8, 0), 20m, ChildrenPolicy.Yes),
+                new TimeOnly(22, 0), new TimeOnly(8, 0), 20m, ChildrenPolicy.Yes,
+                ChildRateBands: [new ChildRateBand(0, 2, 0m), new ChildRateBand(3, 12, 15m), new ChildRateBand(13, 17, 25m)],
+                PetFee: 30m,
+                PetFeeUnit: PetFeeUnit.PerStay),
             SiteProfile: new SitePropertyProfileInput(
                 FloorLevel: 0,
                 RenovatedYear: 2022,
@@ -2754,7 +2775,10 @@ public sealed record DemoPropertyTemplate(
     DemoDeclaredTouristTaxRate? DeclaredTouristTaxRate = null,
     DemoComplianceSenderTemplate? ComplianceSender = null,
     IReadOnlyList<DemoDayRule>? DayRules = null,
-    DemoSwissProperty? Swiss = null);
+    DemoSwissProperty? Swiss = null,
+    DemoPosition? Position = null);
+
+public sealed record DemoPosition(decimal Latitude, decimal Longitude);
 
 public sealed record DemoRoom(PropertyRoomType Type, IReadOnlyList<RoomBed> Beds);
 
@@ -2801,7 +2825,10 @@ public sealed record DemoPropertyProfile(
     TimeOnly? QuietHoursFrom,
     TimeOnly? QuietHoursTo,
     decimal? ExtraGuestFeePerNight,
-    ChildrenPolicy? Children = null);
+    ChildrenPolicy? Children = null,
+    IReadOnlyList<ChildRateBand>? ChildRateBands = null,
+    decimal? PetFee = null,
+    PetFeeUnit? PetFeeUnit = null);
 
 public enum DemoHostInviteState
 {

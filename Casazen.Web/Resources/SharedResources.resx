@@ -9261,4 +9261,13 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="MessageCampaignNeedsConsent" xml:space="preserve"><value>Questo ospite non riceve messaggi promozionali: non ha dato il consenso o ha annullato l’iscrizione.</value></data>
   <data name="MessageCampaignOptOutUnavailable" xml:space="preserve"><value>Il link per annullare l’iscrizione non è configurato in questo ambiente: il messaggio promozionale non è stato inviato.</value></data>
   <data name="MessageCampaignEmailOff" xml:space="preserve"><value>Nelle impostazioni del marketing il limite di e-mail promozionali è «Nessuna»: il messaggio promozionale non è stato inviato.</value></data>
+  <data name="PropertyPetFeeRange" xml:space="preserve">
+    <value>Il supplemento per gli animali deve essere tra {1} e {2} euro.</value>
+  </data>
+  <data name="PropertyChildRateBandsInvalid" xml:space="preserve">
+    <value>Le fasce d'età dei bambini non sono valide: al massimo 3 fasce, età da 0 a 17 anni senza sovrapposizioni, importo da 0 a 1.000 euro a notte.</value>
+  </data>
+  <data name="StayChildAgesRequired" xml:space="preserve">
+    <value>Il prezzo di questa casa dipende dall'età dei minori: indica l'età di ogni minore al check-in.</value>
+  </data>
 </root>

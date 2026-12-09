@@ -1,5 +1,6 @@
 using Casazen.Core.GuestPortal;
 using Casazen.Infrastructure.GuestPortal;
+using Casazen.Infrastructure.Identity;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
@@ -420,7 +421,9 @@ public partial class PublicGuestCheckInController(
 
         var state = await verificationFlow.GetStateAsync(session, HttpContext.RequestAborted);
         var language = GuestLanguages.Normalize(lang) ?? GuestLanguages.Resolve(session.Language, Request.Headers.AcceptLanguage.ToString());
-        return Ok(CheckInLegalTextsResponse.From(language, legalTexts.GetForStay(state.DocumentNotArchived, language)));
+        // The consent tells the guest that the pictures can stay for the operator only where they really do.
+        var reviewPhotos = IdentityReviewEvidenceStore.IsOn(featureFlags);
+        return Ok(CheckInLegalTextsResponse.From(language, legalTexts.GetForStay(state.DocumentNotArchived, language, reviewPhotos)));
     }
 
     /// <summary>

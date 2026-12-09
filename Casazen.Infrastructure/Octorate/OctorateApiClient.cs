@@ -54,6 +54,8 @@ public sealed partial class OctorateApiClient(
     /// <summary>The <c>type</c> of Octorate's 403 for an access token that is not valid (any more): refresh and retry once.</summary>
     private const string ApiLoginInvalidType = "ApiLoginInvalid";
 
+    private const string ApiSecurityType = "ApiSecurityException";
+
     private const string ContentOperationPrefix = "content-";
 
     /// <summary>A number at or above this is a count of milliseconds since 1970 (as seconds it would be the year 5138).</summary>
@@ -1192,7 +1194,7 @@ public sealed partial class OctorateApiClient(
                 if (translateError?.Invoke(status, body) is { } translated)
                     throw translated;
 
-                throw mapError?.Invoke(status, errorType, body) ?? ErrorOf(status, errorType, body);
+                throw mapError?.Invoke(status, errorType, body) ?? CallErrorOf(status, errorType, body);
             }
         }
     }
@@ -1267,6 +1269,17 @@ public sealed partial class OctorateApiClient(
     }
 
     private Uri Address(string pathAndQuery) => OctorateHttp.Address(OctorateHttp.ApiBaseUrl(configuration), pathAndQuery);
+
+    // A token Octorate does not take is answered ApiLoginInvalid, and was refreshed above. ApiSecurityException answers a token it takes on a
+    // resource the account may not touch, like an accommodation it no longer manages: that refusal is the resource's own. The token service
+    // keeps ErrorOf, because there the same type refuses the refresh itself.
+    internal static OctorateException CallErrorOf(int status, string? errorType, string body)
+    {
+        var error = ErrorOf(status, errorType, body);
+        return error is OctorateAuthException && status == 403 && string.Equals(errorType, ApiSecurityType, StringComparison.OrdinalIgnoreCase)
+            ? OctorateAuthException.ResourceRefused(status)
+            : error;
+    }
 
     internal static OctorateException ErrorOf(int status, string? errorType, string body) => status switch
     {

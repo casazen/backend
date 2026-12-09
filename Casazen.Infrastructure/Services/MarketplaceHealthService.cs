@@ -308,7 +308,7 @@ public sealed class MarketplaceHealthService(
 
             return true;
         }
-        catch (OctorateException ex) when (ex is OctorateAuthException or OctorateWrongEnvironmentException)
+        catch (OctorateException ex) when (ex is OctorateWrongEnvironmentException or OctorateAuthException { IsResourceRefused: false })
         {
             run.Failed++;
             logger.LogWarning(

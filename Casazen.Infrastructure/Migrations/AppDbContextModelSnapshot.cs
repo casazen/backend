@@ -1338,6 +1338,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<bool>("TravelsWithPets")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -12795,6 +12798,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<TimeOnly?>("CheckOutBy")
                         .HasColumnType("time without time zone");
 
+                    b.Property<string>("ChildRateBandsJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<int?>("ChildrenPolicy")
                         .HasColumnType("integer");
 
@@ -12943,6 +12949,13 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<DateTime?>("PausedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("PetFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int?>("PetFeeUnit")
+                        .HasColumnType("integer");
 
                     b.Property<int?>("PetsPolicy")
                         .HasColumnType("integer");

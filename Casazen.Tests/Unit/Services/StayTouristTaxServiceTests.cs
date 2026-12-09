@@ -1,7 +1,9 @@
 using System.Globalization;
+using Casazen.Core.Documents;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Multitenancy;
+using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
 using Casazen.Infrastructure.Data;
@@ -204,6 +206,12 @@ public class StayTouristTaxServiceTests
             db,
             new StayGuestService(db, new AlloggiatiCodeTableService(db, NullLogger<AlloggiatiCodeTableService>.Instance)),
             new TouristTaxQuoteService(new TouristTaxRateRepository(db), NullLogger<TouristTaxQuoteService>.Instance, db),
+            new GuestDocumentLineBuilder(
+                db,
+                Mock.Of<IDocumentTexts>(),
+                Microsoft.Extensions.Options.Options.Create(new FiscalDocumentRulesOptions()),
+                Microsoft.Extensions.Options.Options.Create(new SwissTouristTaxOptions())),
+            Microsoft.Extensions.Options.Options.Create(new SwissTouristTaxOptions()),
             NullLogger<StayTouristTaxService>.Instance,
             Clock);
 

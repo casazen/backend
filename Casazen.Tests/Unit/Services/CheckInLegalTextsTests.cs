@@ -55,7 +55,7 @@ public sealed class CheckInLegalTextsTests : IDisposable
         var shippedProduction = new CheckInLegalTexts(Config(shipped), Env("Production"), NullLogger<CheckInLegalTexts>.Instance);
         Assert.All(shippedProduction.GetForStay(documentNotArchived: true, "it"), text => Assert.False(text.IsDraft));
         Assert.True(shippedProduction.GetActiveVersion(CheckInLegalTextKinds.BiometricConsent) is null or { IsDraft: false });
-        Assert.True(shippedProduction.FindServedVersion(CheckInLegalTextKinds.BiometricConsent, "checkin-biometric-2026-12-temporary-document") is null or { IsDraft: false });
+        Assert.True(shippedProduction.FindServedVersion(CheckInLegalTextKinds.BiometricConsent, "checkin-biometric-2026-12-review-photos") is null or { IsDraft: false });
 
         var shippedStaging = new CheckInLegalTexts(Config(shipped), Env("Staging"), NullLogger<CheckInLegalTexts>.Instance);
         var staged = shippedStaging.GetForStay(documentNotArchived: true, "it");
@@ -209,6 +209,48 @@ public sealed class CheckInLegalTextsTests : IDisposable
         Assert.Equal("en", notice.Language);
         Assert.Contains("<strong>BOZZA - da approvare dal legale</strong>", notice.ContentHtml, StringComparison.Ordinal);
         Assert.Equal("it", registry.GetForStay(documentNotArchived: false, null).Single().Language);
+    }
+
+    [Fact]
+    public void LegalTexts_TheConsentTellsOfThePicturesForTheOperatorOnlyWhereTheyAreKept()
+    {
+        var registry = new CheckInLegalTexts(
+            Config(new Dictionary<string, string?> { ["Legal:ContentPath"] = LegalTextFixtures.ShippedRoot() }),
+            Env("Staging"),
+            NullLogger<CheckInLegalTexts>.Instance);
+        const string section = "Se il confronto automatico non riesce";
+
+        var withPhotos = Assert.Single(registry.GetForStay(documentNotArchived: false, "it", reviewPhotos: true)).ContentHtml;
+        var withoutPhotos = Assert.Single(registry.GetForStay(documentNotArchived: false, "it", reviewPhotos: false)).ContentHtml;
+        var ticino = registry.GetForStay(documentNotArchived: true, "it", reviewPhotos: true).First(t => t.Kind == CheckInLegalTextKinds.BiometricConsent).ContentHtml;
+
+        Assert.Contains(section, withPhotos, StringComparison.Ordinal);
+        Assert.Contains("La scelta", withPhotos, StringComparison.Ordinal);
+        Assert.Contains("scade. Le due regole hanno un", withPhotos, StringComparison.Ordinal);
+        Assert.DoesNotContain(section, withoutPhotos, StringComparison.Ordinal);
+        Assert.DoesNotContain("eccezione", withoutPhotos, StringComparison.Ordinal);
+        Assert.DoesNotContain(section, ticino, StringComparison.Ordinal);
+        Assert.DoesNotContain("<!--", withPhotos, StringComparison.Ordinal);
+        foreach (var language in new[] { "en", "de", "fr", "es" })
+        {
+            var text = Assert.Single(registry.GetForStay(documentNotArchived: false, language, reviewPhotos: true));
+            Assert.Equal(language, text.Language);
+            Assert.Contains("48", text.ContentHtml, StringComparison.Ordinal);
+            Assert.DoesNotContain("48", Assert.Single(registry.GetForStay(documentNotArchived: false, language)).ContentHtml, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void LegalTexts_TheRetentionTheConsentPromisesIsTheOneShipped()
+    {
+        var shipped = new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(Casazen.Tests.Unit.Identity.IdentityPolicyTestFiles.RepositoryRoot(), "Casazen.Web", "appsettings.json"), optional: false)
+            .Build();
+
+        // The consent promises the guest «entro 48 ore»: a longer retention needs a new version of the text first.
+        Assert.Equal(48, shipped.GetValue<int>("IdentityVerification:Evidence:RetentionHours"));
+        Assert.Equal(48, new Casazen.Core.Options.IdentityVerificationOptions().Evidence.RetentionHours);
+        Assert.Equal(3, shipped.GetValue<int>("IdentityVerification:Evidence:MaxFrames"));
     }
 
     [Fact]

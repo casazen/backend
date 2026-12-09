@@ -82,9 +82,11 @@ public sealed class ManualBookingService(
         var property = input.Property;
 
         var quote = await bookings.PriceHostStayAsync(
-            property, checkIn, checkOut, input.Adults, input.Children, input.ChildrenAges, cancellationToken);
+            property, checkIn, checkOut, input.Adults, input.Children, input.ChildrenAges, cancellationToken: cancellationToken);
         if (quote.TouristTax.Status == TouristTaxQuoteStatus.ChildAgesRequired)
             throw new DomainRuleException(DirectBookingErrorCodes.ChildAgesRequired, "TouristTaxChildAgesRequired");
+        if (quote.Supplements.ChildAgesRequired)
+            throw new DomainRuleException(DirectBookingErrorCodes.StayChildAgesRequired, "StayChildAgesRequired");
 
         var price = ManualBookingRules.PriceOf(quote, input.TotalPrice, input.PriceNote);
 

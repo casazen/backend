@@ -52,6 +52,8 @@ public enum TouristTaxRateSource
     Official = 1,
 
     HostDeclared = 2,
+
+    Canton = 3,
 }
 
 /// <summary>The tax of a stay as the wizard shows it. No name, no document: positions only.</summary>
@@ -89,7 +91,17 @@ public sealed record StayTouristTaxView(
     IReadOnlyList<StayTouristTaxGuestView> Guests,
     IReadOnlyList<TouristTaxExemptionReasonView> Reasons,
     DateTime? ConfirmedAt,
-    bool Stale);
+    bool Stale)
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    /// <summary>The cantonal tax of a stay in Switzerland; <c>null</c> for any other stay.</summary>
+    public SwissStayTouristTaxView? Switzerland { get; init; }
+}
+
+/// <param name="Canton">The canton of the property (<c>TI</c>); <c>null</c> while its Swiss municipality is not known.</param>
+/// <param name="Gap">Why no amount is shown, when none is.</param>
+public sealed record SwissStayTouristTaxView(string? Canton, SwissTouristTaxGap Gap);
 
 /// <summary>The tax of one guest of the stay.</summary>
 /// <param name="Position">The position of the guest in the stay.</param>

@@ -66,6 +66,8 @@ public sealed class OctorateAuthException : OctorateException
 
     public bool IsNotConnected => Code == NotConnectedCode;
 
+    public bool IsResourceRefused { get; private init; }
+
     public bool IsReviewNotAvailable => Code == ReviewNotAvailableCode;
 
     /// <summary>
@@ -91,6 +93,19 @@ public sealed class OctorateAuthException : OctorateException
 
     public static OctorateAuthException Refused(int? octorateStatusCode) =>
         new(RefusedCode, "OctorateAuthFailed", StatusCodes.Status502BadGateway, octorateStatusCode);
+
+    // Octorate took the token and refused it this one resource (an accommodation the account no longer manages): the same answer to the
+    // caller as any refusal, but the other accommodations of the org can still be read with that token.
+    public static OctorateAuthException ResourceRefused(int? octorateStatusCode) =>
+        new(RefusedCode, "OctorateAuthFailed", StatusCodes.Status502BadGateway, octorateStatusCode) { IsResourceRefused = true };
+}
+
+internal static class OctorateOrgFailure
+{
+    // A refused connection, the wrong environment or a spent rate limit would fail every other property of the org alike, so a run stops the
+    // org there; a refusal of one accommodation does not.
+    internal static bool StopsTheOrg(Exception ex) =>
+        ex is OctorateWrongEnvironmentException or OctorateRateLimitException or OctorateAuthException { IsResourceRefused: false };
 }
 
 /// <summary>

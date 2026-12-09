@@ -222,6 +222,23 @@ public class BiometricVerificationImagesNeverPersistedTests
     }
 
     [Fact]
+    public async Task BiometricVerificationImagesNeverPersisted_ReviewEvidenceOn_TheDocumentScannedInTheCheckIn_GivesTheCropToo()
+    {
+        await using var run = await EvidenceRun.CreateAsync(evidenceOn: true, fromSavedScan: true);
+        // With the document of the check-in a weak match is asked again; a face far below the review floor is the one that goes to a person.
+        run.World.Collector.Default = PresenceClosureKit.Perfect(similarity: 0.10) with { Selection = new SelectedFrames([0, 2, 3], [0, 1, 2, 3]) };
+
+        var answer = await run.SubmitAsync();
+
+        Assert.Equal(IdentityVerificationGuestResults.Operator, answer.Result);
+        var rows = await run.EvidenceRowsAsync();
+        Assert.Equal(4, rows.Count);
+        var crop = Assert.Single(rows, row => row.Kind == IdentityEvidenceKind.DocumentPortrait);
+        var plain = run.World.DataProtection.CreateProtector(IdentityReviewEvidenceStore.ContentPurpose, crop.Id.ToString("N")).Unprotect(run.Storage.Inner.Objects[crop.StorageKey]);
+        Assert.True(plain.Take(4).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47 }), "the crop is not a PNG");
+    }
+
+    [Fact]
     public async Task BiometricVerificationImagesNeverPersisted_ReviewEvidenceOn_NothingForATicinoProperty_NorForAnApproval()
     {
         await using (var ticino = await EvidenceRun.CreateAsync(evidenceOn: true, keepsNoDocument: true))
@@ -285,7 +302,7 @@ public class BiometricVerificationImagesNeverPersistedTests
 
         public List<byte[]> SubmittedFrames { get; } = [];
 
-        public static async Task<EvidenceRun> CreateAsync(bool evidenceOn, bool keepsNoDocument = false, bool allowApproval = false)
+        public static async Task<EvidenceRun> CreateAsync(bool evidenceOn, bool keepsNoDocument = false, bool allowApproval = false, bool fromSavedScan = false)
         {
             var world = await PresenceClosureWorld.CreateAsync();
             world.Flags.Set(Casazen.Core.Features.FeatureFlags.CheckInIdentityReviewEvidence, evidenceOn);
@@ -293,6 +310,8 @@ public class BiometricVerificationImagesNeverPersistedTests
                 world.Segment = EvidenceBundles.Allowed;
 
             var session = await world.ReadyStayAsync(keepsNoDocument);
+            if (fromSavedScan)
+                await ScannedInTheCheckInAsync(world, session);
 
             var documentKey = world.Storage.Objects.Keys.SingleOrDefault() ?? string.Empty;
             if (documentKey.Length > 0)
@@ -304,6 +323,19 @@ public class BiometricVerificationImagesNeverPersistedTests
 
             world.Collector.Default = PresenceClosureKit.Perfect() with { Selection = new SelectedFrames([0, 2, 3], [0, 1, 2, 3]) };
             return new EvidenceRun(world, session, documentKey);
+        }
+
+        private static async Task ScannedInTheCheckInAsync(PresenceClosureWorld world, GuestCheckInSession session)
+        {
+            var front = TestImages.Png(200, 120, seed: 7);
+            var check = PresenceClosureKit.ReadCheck(session);
+            session.DocumentCheckJson = System.Text.Json.JsonSerializer.Serialize(
+                check with { FromSavedScan = true, PhotoSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(front)) },
+                System.Text.Json.JsonSerializerOptions.Web);
+            var protector = world.DataProtection.CreateProtector("checkin.captured-document.v1", session.OrgId.ToString("N"), session.Id.ToString("N"));
+            session.EncryptedCheckInDocumentFront = protector.CreateProtector(DocumentSides.Front).Protect(front);
+            session.EncryptedCheckInDocumentBack = protector.CreateProtector(DocumentSides.Back).Protect(PresenceClosureKit.BackPicture);
+            await world.Db.SaveChangesAsync();
         }
 
         public async Task<PresenceStepResult> SubmitAsync()

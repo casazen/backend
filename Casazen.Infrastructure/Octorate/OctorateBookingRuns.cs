@@ -77,7 +77,7 @@ internal static class OctorateBookingRuns
         {
             throw;
         }
-        catch (Exception ex) when (ex is OctorateAuthException or OctorateWrongEnvironmentException or OctorateRateLimitException)
+        catch (Exception ex) when (OctorateOrgFailure.StopsTheOrg(ex))
         {
             totals.Failed++;
             logger.LogWarning(
