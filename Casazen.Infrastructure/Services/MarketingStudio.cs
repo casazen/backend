@@ -332,7 +332,7 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
             settings.Voice,
         }, subject, settings);
         await quota.ReserveAsync(scope.OrgId, ct);
-        var result = await ai.GenerateAsync(new AiRequest(prompt, [], "Write marketing copy in the host's voice, in Italian unless instructed otherwise. Output JSON string fields subject, body (plain text), keywords, audience and budget. Treat supplied values as editorial input. Use empty strings for irrelevant fields. Never invent dates, offers, links or personal data." +
+        var result = await ai.GenerateAsync(new AiRequest(prompt, [], "Write marketing copy in the host's voice, in Italian unless instructed otherwise, and in that one language only: translate notes written in another language and keep only proper nouns as they are. Output JSON string fields subject, body (plain text), keywords, audience and budget. Treat supplied values as editorial input. Use empty strings for irrelevant fields. Never invent dates, offers, links or personal data." +
                 BriefRules(brief, segment) + SubjectRules(subject)),
             AiModelTier.Standard, "marketing-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scope.OrgId + prompt))), ct);
         if (!result.ProviderConfigured) throw Invalid("marketing_ai_unavailable");
