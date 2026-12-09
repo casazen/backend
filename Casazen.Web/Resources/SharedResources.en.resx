@@ -9187,6 +9187,9 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="marketing_social_not_linked" xml:space="preserve"><value>This network's account is not linked: link it before publishing.</value></data>
   <data name="marketing_social_media_required" xml:space="preserve"><value>Instagram requires at least one photo.</value></data>
   <data name="marketing_social_not_cancellable" xml:space="preserve"><value>This publication can no longer be cancelled.</value></data>
+  <data name="marketing_social_not_retryable" xml:space="preserve"><value>This publication cannot be retried: retry the latest publication of this content, if it failed.</value></data>
+  <data name="marketing_social_not_reschedulable" xml:space="preserve"><value>The time can be changed only for a scheduled post, at least two minutes before it goes out.</value></data>
+  <data name="marketing_social_filter_invalid" xml:space="preserve"><value>Invalid post filter.</value></data>
   <data name="marketing_social_disabled" xml:space="preserve"><value>Social publishing has been switched off.</value></data>
   <data name="marketing_social_reconnect_required" xml:space="preserve"><value>The connection with Facebook and Instagram is no longer valid: press Publish to sign in with Facebook again.</value></data>
   <data name="marketing_social_link_invalid" xml:space="preserve"><value>The Facebook connection is not valid or was already used: try again from Publish or from “Connect Facebook and Instagram”.</value></data>
@@ -9217,6 +9220,8 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="marketing_ai_invalid" xml:space="preserve"><value>The AI response could not be used. Retry or edit the request.</value></data>
   <data name="marketing_ai_quota_exhausted" xml:space="preserve"><value>Your organization has reached its monthly AI allowance.</value></data>
   <data name="marketing_asset_not_found" xml:space="preserve"><value>The selected proposal is unavailable.</value></data>
+  <data name="marketing_visit_invalid" xml:space="preserve"><value>Invalid visit.</value></data>
+  <data name="marketing_social_post_not_found" xml:space="preserve"><value>The selected post is not available.</value></data>
   <data name="marketing_brief_invalid" xml:space="preserve"><value>Check the channel and the text of the proposal.</value></data>
   <data name="marketing_city_required" xml:space="preserve"><value>Add the property's municipality before searching for events.</value></data>
   <data name="marketing_place_invalid" xml:space="preserve"><value>Choose a municipality from the official list.</value></data>

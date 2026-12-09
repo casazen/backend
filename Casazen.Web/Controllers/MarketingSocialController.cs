@@ -72,6 +72,24 @@ public sealed class MarketingSocialController(MarketingSocialService social, Mar
     public Task<IActionResult> Posts([FromQuery] Guid? assetId, CancellationToken ct) =>
         WithinScope(async scope => Ok(await social.PostsAsync(scope, studio, assetId, ct)));
 
+    [HttpGet("posts/list")]
+    [FeatureGate(FeatureFlags.MarketingSocialHub)]
+    public Task<IActionResult> List([FromQuery] string[]? status, [FromQuery] string? platform, [FromQuery] DateTime? from,
+        [FromQuery] DateTime? to, [FromQuery] string? before, [FromQuery] int? take, CancellationToken ct) =>
+        WithinScope(async scope => Ok(await social.ListPostsAsync(scope, studio, new SocialPostQuery(status, platform, from, to, before, take), ct)));
+
+    [HttpPost("posts/{id:guid}/retry")]
+    [FeatureGate(FeatureFlags.MarketingSocialHub)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> Retry(Guid id, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] RetrySocialRequest? request,
+        CancellationToken ct) =>
+        WithinScope(async scope => Ok(await social.RetryAsync(scope, studio, id, request ?? new RetrySocialRequest(), User.GetUserId(), ct)));
+
+    [HttpPatch("posts/{id:guid}")]
+    [FeatureGate(FeatureFlags.MarketingSocialHub)]
+    public Task<IActionResult> Reschedule(Guid id, RescheduleSocialRequest request, CancellationToken ct) =>
+        WithinScope(async scope => Ok(await social.RescheduleAsync(scope, studio, id, request, ct)));
+
     [HttpPost("posts/{id:guid}/cancel")]
     public Task<IActionResult> Cancel(Guid id, CancellationToken ct) => WithinScope(async scope =>
     {

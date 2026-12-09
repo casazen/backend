@@ -400,6 +400,8 @@ public static class PushTypes
 
     public const string CampaignFailed = "campaign-failed";
 
+    public const string SocialPostFailed = "social-post-failed";
+
     public const string GuestCheckInCompleted = "guest-checkin-completed";
 
     public const string BookingFlowStep = "booking-flow-step";

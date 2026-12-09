@@ -3092,6 +3092,9 @@
   <data name="Push_ScheduledMessageIssueProperty_Body" xml:space="preserve"><value>{0}: a scheduled message for a guest did not go out or needs your attention. Open the booking to see what happened.</value></data>
   <data name="Push_CampaignFailed_Title" xml:space="preserve"><value>Campaign not sent</value></data>
   <data name="Push_CampaignFailed_Body" xml:space="preserve"><value>“{0}” did not go out. Open approvals in CasaZen to see why and try again.</value></data>
+  <data name="Push_SocialPostFailed_Title" xml:space="preserve"><value>Post not published</value></data>
+  <data name="Push_SocialPostPartly_Title" xml:space="preserve"><value>Post only partly published</value></data>
+  <data name="Push_SocialPostFailed_Body" xml:space="preserve"><value>“{0}” did not go out on every network. Open the Social page in CasaZen to see why and try again.</value></data>
   <data name="HostScheduledMessageIssue_Subject" xml:space="preserve"><value>A scheduled message needs your attention</value></data>
   <data name="HostScheduledMessageIssue_Body" xml:space="preserve"><value>A scheduled message for a guest did not go out, or went out at an unusual hour.</value></data>
   <data name="HostScheduledMessageIssue_BodyProperty" xml:space="preserve"><value>A scheduled message for a guest of &lt;strong&gt;{0}&lt;/strong&gt; did not go out, or went out at an unusual hour.</value></data>

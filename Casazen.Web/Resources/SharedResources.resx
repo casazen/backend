@@ -9187,6 +9187,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="marketing_social_not_linked" xml:space="preserve"><value>L’account di questo social non è collegato: collegalo prima di pubblicare.</value></data>
   <data name="marketing_social_media_required" xml:space="preserve"><value>Instagram richiede almeno una foto.</value></data>
   <data name="marketing_social_not_cancellable" xml:space="preserve"><value>Questa pubblicazione non si può più annullare.</value></data>
+  <data name="marketing_social_not_retryable" xml:space="preserve"><value>Questa pubblicazione non si può riprovare: riprova dall’ultima pubblicazione di questo contenuto, se è non riuscita.</value></data>
+  <data name="marketing_social_not_reschedulable" xml:space="preserve"><value>L’orario si cambia solo per un post programmato, almeno due minuti prima dell’uscita.</value></data>
+  <data name="marketing_social_filter_invalid" xml:space="preserve"><value>Filtro dei post non valido.</value></data>
   <data name="marketing_social_disabled" xml:space="preserve"><value>La pubblicazione sui social è stata disattivata.</value></data>
   <data name="marketing_social_reconnect_required" xml:space="preserve"><value>Il collegamento con Facebook e Instagram non è più valido: premi Pubblica per accedere di nuovo con Facebook.</value></data>
   <data name="marketing_social_link_invalid" xml:space="preserve"><value>Il collegamento con Facebook non è valido o è già stato usato: riprova da Pubblica o da «Collega Facebook e Instagram».</value></data>
@@ -9217,6 +9220,8 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="marketing_ai_invalid" xml:space="preserve"><value>La risposta AI non è utilizzabile. Riprova o modifica la richiesta.</value></data>
   <data name="marketing_ai_quota_exhausted" xml:space="preserve"><value>La quota AI mensile dell’organizzazione è esaurita.</value></data>
   <data name="marketing_asset_not_found" xml:space="preserve"><value>La proposta selezionata non è disponibile.</value></data>
+  <data name="marketing_visit_invalid" xml:space="preserve"><value>Visita non valida.</value></data>
+  <data name="marketing_social_post_not_found" xml:space="preserve"><value>Il post selezionato non è disponibile.</value></data>
   <data name="marketing_brief_invalid" xml:space="preserve"><value>Controlla il canale e il testo della proposta.</value></data>
   <data name="marketing_city_required" xml:space="preserve"><value>Aggiungi il comune della struttura prima di cercare eventi.</value></data>
   <data name="marketing_place_invalid" xml:space="preserve"><value>Scegli un comune dell’elenco ufficiale.</value></data>
