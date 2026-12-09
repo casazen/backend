@@ -222,13 +222,17 @@ public class MarketingContentStudioHttpTests(MarketingContentStudioFactory facto
         var approved = await db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == campaignId);
         Assert.Equal((CampaignStatus.Approved, "Autunno sul lago, ancora", rendered), (approved.Status, approved.Subject, approved.Body));
 
-        var late = await client.PutAsJsonAsync($"/api/campaigns/studio/assets/{asset.Id}/content",
-            new { subject = "Troppo tardi", content = new { body = "Non parte." } });
-        Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
-        Assert.Equal("marketing_asset_locked", (await late.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
-        var unchanged = await db.MarketingAssets.AsNoTracking().SingleAsync(a => a.Id == asset.Id);
-        Assert.Equal((2, "Autunno sul lago, ancora"), (unchanged.Revision, unchanged.Subject));
-        Assert.Equal(rendered, (await db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == campaignId)).Body);
+        (await client.PutAsJsonAsync($"/api/campaigns/studio/assets/{asset.Id}/content",
+            new
+            {
+                subject = "Dopo l'approvazione",
+                content = new { headline = "Il camino ci aspetta", body = "Parte la versione nuova.", callToAction = "Scopri le date" },
+            })).EnsureSuccessStatusCode();
+        var saved = await db.MarketingAssets.AsNoTracking().SingleAsync(a => a.Id == asset.Id);
+        Assert.Equal((3, "Dopo l'approvazione"), (saved.Revision, saved.Subject));
+        var followed = await db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == campaignId);
+        Assert.Equal((CampaignStatus.Approved, "Dopo l'approvazione"), (followed.Status, followed.Subject));
+        Assert.Contains("Parte la versione nuova.", followed.Body);
     }
 
     private static async Task StudioSaveAsync(HttpClient client, Guid assetId) =>

@@ -360,7 +360,7 @@ public sealed partial class MarketingStudio
         return new TemplateApplied(asset.Id, asset.Subject, asset.Body, asset.Revision, asset.CampaignId);
     }
 
-    // The same locks as any edit (approved, scheduled, waiting for approval) and a new version, so the previous words stay one click away.
+    // The same rules as any edit (waiting for approval, sent campaigns keep their copy) and a new version, so the previous words stay one click away.
     private async Task<TemplateApplied> ReplaceWithTemplateAsync(HostScope scope, Guid assetId, ResolvedTemplate template, TemplateApply apply,
         string? userId, CancellationToken ct)
     {

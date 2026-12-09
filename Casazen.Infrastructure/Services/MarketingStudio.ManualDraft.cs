@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Marketing;
@@ -148,6 +149,7 @@ public sealed partial class MarketingStudio
         var original = await Assets(scope).AsNoTracking().Where(a => a.CampaignId == source.Id)
             .OrderByDescending(a => a.ContentJson != null).ThenBy(a => a.CreatedAt).FirstOrDefaultAsync(ct);
         await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        var subject = source.Subject;
         var body = source.Body;
         MarketingAsset? copy = null;
         if (original is not null)
@@ -166,10 +168,18 @@ public sealed partial class MarketingStudio
                 ExternalDestination = original.ExternalDestination,
                 TemplateKey = original.TemplateKey,
             };
-            body = body.Replace($"/api/marketing/visit/{original.Id:D}", $"/api/marketing/visit/{copy.Id:D}", StringComparison.OrdinalIgnoreCase);
+            if (EditedAfterApproval(source, original))
+            {
+                subject = original.Subject;
+                body = await EmailBodyAsync(copy, CreativeOf(original), (await SubjectOfAsync(original, ct)).Name, await OrgCultureAsync(scope.OrgId, ct), ct);
+            }
+            else
+            {
+                body = body.Replace($"/api/marketing/visit/{original.Id:D}", $"/api/marketing/visit/{copy.Id:D}", StringComparison.OrdinalIgnoreCase);
+            }
         }
 
-        var campaign = await campaigns.CreateDraftAsync(scope.OrgId, source.SegmentId, source.Subject, body, source.IsAiGenerated, ct, source.PropertyId);
+        var campaign = await campaigns.CreateDraftAsync(scope.OrgId, source.SegmentId, subject, body, source.IsAiGenerated, ct, source.PropertyId);
         if (copy is not null)
         {
             copy.CampaignId = campaign.Id;
@@ -181,6 +191,12 @@ public sealed partial class MarketingStudio
         if (transaction != null) await transaction.CommitAsync(ct);
         return campaign.Id;
     }
+
+    // A campaign that is sending or was sent keeps the words it went out with, while its content may be edited later: the copy takes the newer words.
+    private static bool EditedAfterApproval(Campaign source, MarketingAsset original) =>
+        source.Status is CampaignStatus.Sending or CampaignStatus.Sent or CampaignStatus.Failed &&
+        original.ContentJson is not null && MarketingChannels.IsEmail(original.Channel) &&
+        original.UpdatedAt > (source.ApprovedAt ?? source.SubmittedAt ?? source.CreatedAt);
 
     // The label of the link is in the language of the words, which the server cannot otherwise know; a generic campaign points to the
     // homes of the org, not to one property.
