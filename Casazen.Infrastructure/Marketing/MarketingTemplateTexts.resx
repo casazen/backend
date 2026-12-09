@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="autumn_Name" xml:space="preserve"><value>Autunno</value></data>
+  <data name="autumn_Description" xml:space="preserve"><value>Colori caldi, sapori di stagione e ritmi lenti: un invito a tornare quando c'è meno folla.</value></data>
+  <data name="autumn_Subject" xml:space="preserve"><value>L'autunno ti aspetta a {{property_name}}</value></data>
+  <data name="autumn_Preheader" xml:space="preserve"><value>Giornate dorate, sere lente e la casa pronta per te.</value></data>
+  <data name="autumn_Headline" xml:space="preserve"><value>Un autunno da vivere con calma</value></data>
+  <data name="autumn_Body" xml:space="preserve"><value>Le giornate si accorciano e la luce diventa dorata: è la stagione giusta per tornare a {{city}} con calma, lontano dalla folla dell'estate.
+
+Ti aspettano passeggiate tra i colori dell'autunno, i sapori di stagione e sere tranquille in casa, con il tempo di non fare niente.
+
+Se hai voglia di qualche giorno così, guarda le date libere: saremo felici di accoglierti di nuovo.</value></data>
+  <data name="autumn_CallToAction" xml:space="preserve"><value>Guarda le date libere</value></data>
+  <data name="winter_Name" xml:space="preserve"><value>Inverno</value></data>
+  <data name="winter_Description" xml:space="preserve"><value>Un rifugio caldo nei mesi freddi: per chi ama le pause tranquille e le giornate corte.</value></data>
+  <data name="winter_Subject" xml:space="preserve"><value>Una pausa d'inverno a {{property_name}}</value></data>
+  <data name="winter_Preheader" xml:space="preserve"><value>Coperte, silenzio e giornate da prendere con calma.</value></data>
+  <data name="winter_Headline" xml:space="preserve"><value>Il tuo rifugio per l'inverno</value></data>
+  <data name="winter_Body" xml:space="preserve"><value>Fuori fa freddo, dentro c'è una casa che ti aspetta: l'inverno a {{city}} ha un ritmo tutto suo, fatto di giornate corte e serate lunghe.
+
+È il momento ideale per staccare davvero, leggere, cucinare con calma e uscire solo quando ne hai voglia.
+
+Se cerchi qualche giorno di pausa, scegli le tue date: ti prepariamo la casa per un soggiorno caldo e tranquillo.</value></data>
+  <data name="winter_CallToAction" xml:space="preserve"><value>Scegli le tue date</value></data>
+  <data name="christmas_Name" xml:space="preserve"><value>Natale</value></data>
+  <data name="christmas_Description" xml:space="preserve"><value>Gli auguri di Natale dell'host, con un invito a passare le feste insieme.</value></data>
+  <data name="christmas_Subject" xml:space="preserve"><value>Buon Natale da {{host_name}}</value></data>
+  <data name="christmas_Preheader" xml:space="preserve"><value>Un pensiero per te e l'invito a passare le feste da noi.</value></data>
+  <data name="christmas_Headline" xml:space="preserve"><value>Buone feste da tutti noi</value></data>
+  <data name="christmas_Body" xml:space="preserve"><value>Quest'anno ci ha portato ospiti come te, e per questo ti vogliamo dire grazie: è stato un piacere accoglierti a {{property_name}}.
+
+Se stai pensando a dove passare qualche giorno durante le feste, la casa è pronta a farti sentire a casa anche a dicembre.
+
+Ti auguriamo un Natale sereno, ovunque tu sia.</value></data>
+  <data name="christmas_CallToAction" xml:space="preserve"><value>Guarda le date delle feste</value></data>
+  <data name="new-year_Name" xml:space="preserve"><value>Capodanno</value></data>
+  <data name="new-year_Description" xml:space="preserve"><value>Un invito a iniziare l'anno nuovo con qualche giorno di pausa.</value></data>
+  <data name="new-year_Subject" xml:space="preserve"><value>Inizia l'anno nuovo a {{property_name}}</value></data>
+  <data name="new-year_Preheader" xml:space="preserve"><value>Qualche giorno per salutare l'anno vecchio con calma.</value></data>
+  <data name="new-year_Headline" xml:space="preserve"><value>Un anno nuovo, con calma</value></data>
+  <data name="new-year_Body" xml:space="preserve"><value>Che tu voglia festeggiare o semplicemente riposare, iniziare l'anno lontano dalla routine fa sempre bene.
+
+A {{city}} puoi salutare l'anno vecchio come preferisci: una cena speciale, una passeggiata il primo giorno dell'anno, il tempo per i tuoi progetti.
+
+Le date intorno a Capodanno sono le prime a riempirsi: se ci stai pensando, dai un'occhiata alle date libere.</value></data>
+  <data name="new-year_CallToAction" xml:space="preserve"><value>Guarda le date libere</value></data>
+  <data name="easter_Name" xml:space="preserve"><value>Pasqua</value></data>
+  <data name="easter_Description" xml:space="preserve"><value>La primavera e i ponti di Pasqua: un invito pensato per famiglie e brevi fughe.</value></data>
+  <data name="easter_Subject" xml:space="preserve"><value>La primavera arriva a {{property_name}}</value></data>
+  <data name="easter_Preheader" xml:space="preserve"><value>Pasqua e i ponti di primavera, con la casa pronta per te.</value></data>
+  <data name="easter_Headline" xml:space="preserve"><value>Una Pasqua all'aria aperta</value></data>
+  <data name="easter_Body" xml:space="preserve"><value>Le giornate si allungano e la primavera torna a colorare {{city}}: è il momento perfetto per una piccola fuga.
+
+Pasqua e i ponti di primavera sono l'occasione per stare insieme, uscire all'aria aperta e rallentare per qualche giorno.
+
+Se vuoi organizzarti per tempo, guarda le date libere: ti aspettiamo.</value></data>
+  <data name="easter_CallToAction" xml:space="preserve"><value>Guarda le date di primavera</value></data>
+  <data name="summer_Name" xml:space="preserve"><value>Estate</value></data>
+  <data name="summer_Description" xml:space="preserve"><value>Un invito per l'estate, da mandare quando gli ospiti iniziano a programmare le vacanze.</value></data>
+  <data name="summer_Subject" xml:space="preserve"><value>L'estate a {{property_name}} ti aspetta</value></data>
+  <data name="summer_Preheader" xml:space="preserve"><value>Giornate lunghe e la casa pronta per le tue vacanze.</value></data>
+  <data name="summer_Headline" xml:space="preserve"><value>Le tue vacanze d'estate</value></data>
+  <data name="summer_Body" xml:space="preserve"><value>L'estate è il momento di rallentare, e {{city}} è il posto giusto per farlo: giornate lunghe, serate all'aperto e il tempo di goderti ogni momento.
+
+Se stai iniziando a pensare alle vacanze, organizzarti presto ti permette di scegliere le date che preferisci.
+
+Guarda le disponibilità: saremo felici di accoglierti di nuovo.</value></data>
+  <data name="summer_CallToAction" xml:space="preserve"><value>Scegli le date d'estate</value></data>
+  <data name="comeback-discount_Name" xml:space="preserve"><value>Sconto per tornare</value></data>
+  <data name="comeback-discount_Description" xml:space="preserve"><value>Per chi non torna da un po': uno sconto che decidi tu, con il periodo di validità.</value></data>
+  <data name="comeback-discount_Subject" xml:space="preserve"><value>{{discount}} di sconto per tornare a {{property_name}}</value></data>
+  <data name="comeback-discount_Preheader" xml:space="preserve"><value>Ci manchi: uno sconto per il tuo prossimo soggiorno, {{offer_period}}.</value></data>
+  <data name="comeback-discount_Headline" xml:space="preserve"><value>Ci manchi: torna a trovarci</value></data>
+  <data name="comeback-discount_Body" xml:space="preserve"><value>È passato un po' di tempo dal tuo ultimo soggiorno a {{property_name}}, e ci farebbe piacere riaccoglierti.
+
+Per questo abbiamo pensato a te: prenotando {{offer_period}} hai {{discount}} di sconto sul tuo soggiorno.
+
+Scegli le date che preferisci e prenota direttamente: ti aspettiamo a {{city}}.</value></data>
+  <data name="comeback-discount_CallToAction" xml:space="preserve"><value>Usa lo sconto</value></data>
+  <data name="last-minute_Name" xml:space="preserve"><value>Last minute</value></data>
+  <data name="last-minute_Description" xml:space="preserve"><value>Date libere a breve: un'offerta che decidi tu, con soggiorno minimo e periodo.</value></data>
+  <data name="last-minute_Subject" xml:space="preserve"><value>Last minute a {{property_name}}: {{discount}} di sconto</value></data>
+  <data name="last-minute_Preheader" xml:space="preserve"><value>Date libere {{offer_period}}, da almeno {{min_nights}} notti.</value></data>
+  <data name="last-minute_Headline" xml:space="preserve"><value>Hai voglia di partire presto?</value></data>
+  <data name="last-minute_Body" xml:space="preserve"><value>Abbiamo ancora qualche data libera {{offer_period}} e abbiamo pensato di dirlo prima a te.
+
+Se prenoti almeno {{min_nights}} notti in quel periodo hai {{discount}} di sconto sul soggiorno.
+
+Le date libere sono poche: se l'idea ti piace, guarda subito le disponibilità.</value></data>
+  <data name="last-minute_CallToAction" xml:space="preserve"><value>Guarda le date libere</value></data>
+  <data name="thanks-review_Name" xml:space="preserve"><value>Grazie e recensione</value></data>
+  <data name="thanks-review_Description" xml:space="preserve"><value>Un ringraziamento dopo il soggiorno, con l'invito a lasciare un parere.</value></data>
+  <data name="thanks-review_Subject" xml:space="preserve"><value>Grazie per aver scelto {{property_name}}</value></data>
+  <data name="thanks-review_Preheader" xml:space="preserve"><value>Com'è andato il soggiorno? Ci fa piacere saperlo.</value></data>
+  <data name="thanks-review_Headline" xml:space="preserve"><value>Grazie di essere stato nostro ospite</value></data>
+  <data name="thanks-review_Body" xml:space="preserve"><value>Speriamo che il soggiorno a {{property_name}} ti abbia lasciato un bel ricordo: è stato un piacere averti con noi.
+
+Il tuo parere ci aiuta a migliorare e aiuta altri viaggiatori a scegliere: se hai un minuto, raccontaci com'è andata.
+
+E quando avrai voglia di tornare a {{city}}, la casa sarà qui ad aspettarti.</value></data>
+  <data name="thanks-review_CallToAction" xml:space="preserve"><value>Torna a trovarci</value></data>
+  <data name="loyal-thanks_Name" xml:space="preserve"><value>Grazie agli ospiti fedeli</value></data>
+  <data name="loyal-thanks_Description" xml:space="preserve"><value>Per chi torna spesso: un grazie sincero, senza offerte.</value></data>
+  <data name="loyal-thanks_Subject" xml:space="preserve"><value>Grazie di tornare sempre a {{property_name}}</value></data>
+  <data name="loyal-thanks_Preheader" xml:space="preserve"><value>Un pensiero per chi ci sceglie di nuovo.</value></data>
+  <data name="loyal-thanks_Headline" xml:space="preserve"><value>Sei di casa, da noi</value></data>
+  <data name="loyal-thanks_Body" xml:space="preserve"><value>Ci sono ospiti che tornano, e ogni volta è una festa: tu sei uno di loro, e volevamo dirti grazie.
+
+Ogni tuo ritorno a {{property_name}} ci ricorda perché facciamo questo lavoro con passione.
+
+Quando avrai voglia di tornare a {{city}}, scrivici o guarda le date libere: sarai sempre il benvenuto.</value></data>
+  <data name="loyal-thanks_CallToAction" xml:space="preserve"><value>Guarda le date libere</value></data>
+  <data name="welcome-leads_Name" xml:space="preserve"><value>Benvenuto ai nuovi contatti</value></data>
+  <data name="welcome-leads_Description" xml:space="preserve"><value>Per chi ha lasciato il contatto senza aver ancora soggiornato: una presentazione della casa.</value></data>
+  <data name="welcome-leads_Subject" xml:space="preserve"><value>Benvenuto da {{property_name}}</value></data>
+  <data name="welcome-leads_Preheader" xml:space="preserve"><value>Grazie per averci lasciato il tuo contatto: ecco chi siamo.</value></data>
+  <data name="welcome-leads_Headline" xml:space="preserve"><value>Piacere di conoscerti</value></data>
+  <data name="welcome-leads_Body" xml:space="preserve"><value>Grazie per averci lasciato il tuo contatto: ti scriveremo solo quando avremo qualcosa di utile da raccontarti.
+
+{{property_name}} è a {{city}}, ed è pensata per chi vuole sentirsi a casa anche in vacanza.
+
+Quando stai pensando a un soggiorno, guarda le date libere e prenota direttamente.</value></data>
+  <data name="welcome-leads_CallToAction" xml:space="preserve"><value>Scopri la casa</value></data>
+  <data name="local-event_Name" xml:space="preserve"><value>Evento in zona</value></data>
+  <data name="local-event_Description" xml:space="preserve"><value>Un evento vicino alla casa come motivo per venire: nome e data li scrivi tu o li prendi dalla ricerca.</value></data>
+  <data name="local-event_Subject" xml:space="preserve"><value>{{event_name}} a {{city}}: vieni con noi</value></data>
+  <data name="local-event_Preheader" xml:space="preserve"><value>{{event_date}}: un'occasione per tornare a {{property_name}}.</value></data>
+  <data name="local-event_Headline" xml:space="preserve"><value>{{event_name}}</value></data>
+  <data name="local-event_Body" xml:space="preserve"><value>Ti segnaliamo un appuntamento da non perdere: {{event_name}}, {{event_date}}, a due passi da {{property_name}}.
+
+È l'occasione giusta per vivere {{city}} in un momento speciale, e tornare la sera in una casa tranquilla.
+
+Le date intorno agli eventi si riempiono in fretta: se ti interessa, guarda subito le disponibilità.</value></data>
+  <data name="local-event_CallToAction" xml:space="preserve"><value>Guarda le date libere</value></data>
+  <data name="house-newsletter_Name" xml:space="preserve"><value>Notizie dalla casa</value></data>
+  <data name="house-newsletter_Description" xml:space="preserve"><value>Una newsletter con le novità della casa e del posto: completala con le tue notizie.</value></data>
+  <data name="house-newsletter_Subject" xml:space="preserve"><value>Novità da {{property_name}}</value></data>
+  <data name="house-newsletter_Preheader" xml:space="preserve"><value>Cosa succede a {{city}} e qualche novità della casa.</value></data>
+  <data name="house-newsletter_Headline" xml:space="preserve"><value>Le novità da {{property_name}}</value></data>
+  <data name="house-newsletter_Body" xml:space="preserve"><value>Ti scriviamo per raccontarti cosa c'è di nuovo a {{property_name}} e cosa succede a {{city}} in questo periodo.
+
+Scrivi qui le novità della casa o del posto che vuoi condividere con i tuoi ospiti.
+
+Grazie per averci scelto: speriamo di rivederti presto.</value></data>
+  <data name="house-newsletter_CallToAction" xml:space="preserve"><value>Guarda le date libere</value></data>
+  <data name="blank_Name" xml:space="preserve"><value>Modello vuoto</value></data>
+  <data name="blank_Description" xml:space="preserve"><value>Un'e-mail con titolo, testo e pulsante da scrivere tu.</value></data>
+  <data name="blank_Subject" xml:space="preserve"><value>Un messaggio da {{property_name}}</value></data>
+  <data name="blank_Preheader" xml:space="preserve"><value></value></data>
+  <data name="blank_Headline" xml:space="preserve"><value>Un messaggio da {{property_name}}</value></data>
+  <data name="blank_Body" xml:space="preserve"><value>Scrivi qui il tuo messaggio.</value></data>
+  <data name="blank_CallToAction" xml:space="preserve"><value>Guarda le date libere</value></data>
+  <data name="Variable_property_name" xml:space="preserve"><value>nome della casa</value></data>
+  <data name="Variable_host_name" xml:space="preserve"><value>nome dell'host</value></data>
+  <data name="Variable_city" xml:space="preserve"><value>località</value></data>
+  <data name="Variable_discount" xml:space="preserve"><value>sconto</value></data>
+  <data name="Variable_offer_period" xml:space="preserve"><value>periodo dell'offerta</value></data>
+  <data name="Variable_min_nights" xml:space="preserve"><value>notti minime</value></data>
+  <data name="Variable_event_name" xml:space="preserve"><value>nome dell'evento</value></data>
+  <data name="Variable_event_date" xml:space="preserve"><value>data dell'evento</value></data>
+  <data name="Places_And" xml:space="preserve"><value>e</value></data>
+</root>
