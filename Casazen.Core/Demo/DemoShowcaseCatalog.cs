@@ -165,6 +165,13 @@ public static class DemoShowcaseCatalog
         public const string CrmWelcomeLink = "crm-welcome-link";
 
         /// <summary>
+        /// Two guests who booked and did the online check-in under the soft opt-in notice: one left the box unticked and is reachable with no
+        /// confirmation e-mail; one ticked «Non voglio ricevere offerte e novità» and is suppressed with source <c>checkin</c>. Only with
+        /// <c>Features:CheckInSoftOptIn</c>: without it the two stays are plain bookings, as the check-in would have made them.
+        /// </summary>
+        public const string CrmCheckInSoftOptIn = "crm-checkin-soft-opt-in";
+
+        /// <summary>
         /// Guests of an imported list who never confirmed their address: one declared with a consent, one as past guests on soft opt-in. Their
         /// card shows «to confirm» and the button that sends the confirmation e-mail; no campaign reaches them until they confirm.
         /// </summary>
@@ -492,6 +499,7 @@ public static class DemoShowcaseCatalog
         Scenario.InvoiceData,
         Scenario.FiscalIssuerProfile,
         Scenario.CrmWelcomeLink,
+        Scenario.CrmCheckInSoftOptIn,
         Scenario.CrmImportedToConfirm,
         Scenario.CrmWelcomeLead,
         Scenario.BookingOtaAmounts,
@@ -1680,6 +1688,27 @@ public static class DemoShowcaseCatalog
                     PaymentOption: PaymentOption.OnSite,
                     CheckInMarketingConsent: true),
                 new(
+                    "crm-checkin-soft-opt-in",
+                    "Sara",
+                    "Colombo",
+                    "sara.colombo.demo@example.com",
+                    -60,
+                    3,
+                    BookingStatus.CheckedOut,
+                    Scenario.CrmCheckInSoftOptIn,
+                    CheckInSoftOptIn: true),
+                new(
+                    "crm-checkin-opposizione",
+                    "Luca",
+                    "Ferrari",
+                    "luca.ferrari.demo@example.com",
+                    -55,
+                    2,
+                    BookingStatus.CheckedOut,
+                    Scenario.CrmCheckInSoftOptIn,
+                    CheckInSoftOptIn: true,
+                    CheckInObjection: true),
+                new(
                     "semaforo-affidato",
                     "Greta",
                     "Lindqvist",
@@ -1931,7 +1960,7 @@ public static class DemoShowcaseCatalog
     public static IReadOnlyList<DemoCleaningSetupTemplate> CleaningSetups { get; } =
     [
         new("villa-lago-fornitore", "villa-lago", PropertyCleanerKind.Supplier, "pulizie-express", null, 6500, new TimeOnly(11, 0), 120, Scenario.CleaningAtCheckout),
-        new("casa-trastevere-staff", "casa-trastevere", PropertyCleanerKind.Staff, null, "sofia-conte", 3500, null, null, Scenario.CleaningAtCheckout),
+        new("casa-trastevere-fornitore", "casa-trastevere", PropertyCleanerKind.Supplier, "pulizie-express", null, 3500, null, null, Scenario.CleaningAtCheckout),
     ];
 
     /// <summary>
@@ -2344,7 +2373,9 @@ public sealed record DemoBookingTemplate(
     DemoComplianceTemplate? Compliance = null,
     IReadOnlyList<DemoPaymentTemplate>? Payments = null,
     DemoAttributionTemplate? Attribution = null,
-    bool UndeliverableEmail = false);
+    bool UndeliverableEmail = false,
+    bool CheckInSoftOptIn = false,
+    bool CheckInObjection = false);
 
 /// <summary>
 /// Where the guest of a demo stay came from (E27/F01/US01/T01, NF-123): the attribution the checkout or the import would have recorded on the booking, invented like

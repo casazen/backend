@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Options;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +21,9 @@ namespace Casazen.Infrastructure.Services;
 /// <item><b>Validation before writing</b>: the version of the consent text, the address and the number are checked for the whole request before
 /// anything is stored, so a request that fails changes nothing.</item>
 /// <item><b>Idempotent</b>: the same consent again, on the same text, adds nothing to the privacy history and sends no second e-mail unless none
-/// was ever sent; a repeat is the job of <see cref="ResendConfirmationAsync"/>, with its limits.</item>
+/// was ever sent; a repeat is the job of <see cref="ResendConfirmationAsync"/>, with its limits. With the soft opt-in of the stay
+/// (<see cref="Casazen.Core.Features.FeatureFlags.CheckInSoftOptIn"/>) a consent given here sends no confirmation e-mail: the page is the private
+/// link of the booking, so the address reaches the campaigns on it (<see cref="CrmReachability.MarketableEmail"/>).</item>
 /// <item><b>Final opt-out</b>: turning a channel off suppresses every open contact of the guest on it (source <c>unsubscribe</c>, consent source
 /// <see cref="GuestConsentSource.GuestPage"/>); an e-mail address that is no contact yet is made one and suppressed, so a notice or a booking that
 /// comes later cannot make it reachable. Turning it on again stores the consent and lifts nothing.</item>
@@ -35,8 +38,11 @@ public class GuestMarketingPreferencesService(
     IOptions<GdprOptions> gdprOptions,
     IOptions<CrmOptions> crmOptions,
     TimeProvider timeProvider,
-    ILogger<GuestMarketingPreferencesService> logger) : IGuestMarketingPreferencesService, IPortalMarketingPreferences
+    ILogger<GuestMarketingPreferencesService> logger,
+    IFeatureFlags? featureFlags = null) : IGuestMarketingPreferencesService, IPortalMarketingPreferences
 {
+    private CrmReachability Reachability => CrmReachability.For(featureFlags);
+
     private const string WithdrawalSource = "unsubscribe";
 
     public async Task<GuestMarketingPreferences> GetAsync(
@@ -217,7 +223,7 @@ public class GuestMarketingPreferencesService(
         };
     }
 
-    private static string StateOf(GuestContact? contact)
+    private string StateOf(GuestContact? contact)
     {
         if (contact is null)
             return GuestMarketingStates.None;
@@ -231,7 +237,7 @@ public class GuestMarketingPreferencesService(
 
         return contact.LegalBasis switch
         {
-            GuestContactLegalBasis.Consent => contact.Channel == GuestContactChannel.Email && contact.Confirmation != GuestContactConfirmation.Confirmed
+            GuestContactLegalBasis.Consent => ConsentNeedsConfirmation(contact)
                 ? GuestMarketingStates.Pending
                 : GuestMarketingStates.Confirmed,
             GuestContactLegalBasis.SoftOptIn => SoftOptInStateOf(contact),
@@ -240,21 +246,29 @@ public class GuestMarketingPreferencesService(
         };
     }
 
+    private bool ConsentNeedsConfirmation(GuestContact contact) =>
+        Reachability.CheckInSoftOptIn
+            ? Reachability.NeedsConfirmation(contact)
+            : contact.Channel == GuestContactChannel.Email && contact.Confirmation != GuestContactConfirmation.Confirmed;
+
     /// <summary>
-    /// A soft opt-in reaches the campaigns only once the address is confirmed (<see cref="CrmContactRules.MarketableEmail"/>), so the page says
-    /// where the confirmation stands, as it does for a consent: confirmed, asked and waiting for the link, or not asked yet.
+    /// What the page says of a soft opt-in. With the double opt-in for everyone (<see cref="CrmReachability.DoubleOptIn"/>) a soft opt-in reaches
+    /// the campaigns only once the address is confirmed, so the page says where the confirmation stands, as it does for a consent: confirmed,
+    /// asked and waiting for the link, or not asked yet. With the soft opt-in of the stay (<see cref="CrmReachability.StayTied"/>) a soft opt-in
+    /// of a customer receives the offers and may object: only an address that still waits for the double opt-in and was asked for it says it is
+    /// waiting for the link.
     /// </summary>
-    private static string SoftOptInStateOf(GuestContact contact)
+    private string SoftOptInStateOf(GuestContact contact)
     {
         if (contact.Channel != GuestContactChannel.Email)
             return GuestMarketingStates.SoftOptIn;
 
-        return contact.Confirmation switch
-        {
-            GuestContactConfirmation.Confirmed => GuestMarketingStates.Confirmed,
-            GuestContactConfirmation.Pending => GuestMarketingStates.Pending,
-            _ => GuestMarketingStates.SoftOptIn,
-        };
+        if (contact.Confirmation == GuestContactConfirmation.Confirmed)
+            return GuestMarketingStates.Confirmed;
+
+        return contact.Confirmation == GuestContactConfirmation.Pending && (!Reachability.CheckInSoftOptIn || Reachability.NeedsConfirmation(contact))
+            ? GuestMarketingStates.Pending
+            : GuestMarketingStates.SoftOptIn;
     }
 
     private string ResolveAddress(Booking booking, string? typed)
@@ -307,16 +321,16 @@ public class GuestMarketingPreferencesService(
         var hash = contactIndex.Hash(value);
         var existing = (channel == GuestContactChannel.Email ? channels.Email : channels.WhatsApp).FirstOrDefault(c => c.ValueHash == hash);
 
-        GuestContact? contact;
+        var stayTied = Reachability.CheckInSoftOptIn;
+
+        // The same consent on the same text adds nothing. With the soft opt-in of the stay the page is the private link of the booking, so a
+        // consent given again here for an address that still waits for the double opt-in records the source that makes it need none.
         var repeated = existing is { IsSuppressed: false, LegalBasis: GuestContactLegalBasis.Consent }
-            && string.Equals(existing.BasisVersion, version, StringComparison.Ordinal);
-        if (repeated)
-        {
-            contact = existing;
-        }
-        else
-        {
-            contact = await contacts.RecordConsentAsync(
+            && string.Equals(existing.BasisVersion, version, StringComparison.Ordinal)
+            && (!stayTied || !Reachability.NeedsConfirmation(existing));
+        var contact = repeated
+            ? existing
+            : await contacts.RecordConsentAsync(
                 new CrmConsentInput(
                     booking.OrgId,
                     channel,
@@ -330,9 +344,13 @@ public class GuestMarketingPreferencesService(
                     displayName,
                     booking.Guest.GuestCrmProfileId,
                     booking.Guest.Id,
-                    booking.Source),
+                    // The address is the guest's by construction (ResolveAddress): with the soft opt-in of the stay no booking source makes
+                    // it a relay.
+                    stayTied ? null : booking.Source),
                 cancellationToken);
-        }
+
+        if (stayTied)
+            return;
 
         var send = !repeated || (existing!.ConfirmationSentCount == 0 && existing.Confirmation != GuestContactConfirmation.Confirmed);
         if (channel == GuestContactChannel.Email && contact is not null && send)

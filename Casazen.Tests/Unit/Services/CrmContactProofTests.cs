@@ -53,8 +53,8 @@ public class CrmContactProofTests
         var stored = await db.GuestContacts.AsNoTracking().SingleAsync(c => c.Id == viaChannel.Id, Ct);
         Assert.Equal(GuestContactOrigin.OtaForward, stored.Origin);
         Assert.Equal(GuestContactLegalBasis.ServiceOnly, stored.LegalBasis);
-        Assert.False(CrmContactRules.CanReceiveMarketing(stored));
-        Assert.Equal(CrmContactRules.ReasonOtaForward, CrmContactRules.ReachabilityReason(stored));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(stored));
+        Assert.Equal(CrmContactRules.ReasonOtaForward, CrmReachability.StayTied.ReachabilityReason(stored));
         Assert.True(CrmContactRules.CanReceiveService(stored));
         Assert.Single(await db.GuestConsentRecords.AsNoTracking().Where(r => r.Purpose == GuestConsentPurpose.Marketing && r.Action == GuestConsentAction.Granted).ToListAsync(Ct));
 
@@ -64,15 +64,15 @@ public class CrmContactProofTests
         Assert.NotNull(viaPortal);
         Assert.Equal(GuestContactOrigin.OtaForward, viaPortal.Origin);
         Assert.Equal(GuestContactLegalBasis.ServiceOnly, viaPortal.LegalBasis);
-        Assert.False(CrmContactRules.CanReceiveMarketing(viaPortal));
-        Assert.Equal(CrmContactRules.ReasonOtaForward, CrmContactRules.ReachabilityReason(viaPortal));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(viaPortal));
+        Assert.Equal(CrmContactRules.ReasonOtaForward, CrmReachability.StayTied.ReachabilityReason(viaPortal));
 
         var onRelay = await contacts.UpsertContactAsync(
             new CrmContactInput(orgId, GuestContactChannel.Email, "abc123@relay.example.org", GuestContactOrigin.DirectBooking, GuestId: guest.Id, BookedVia: BookingSource.Direct, PurchaseConfirmed: true),
             Ct);
         Assert.NotNull(onRelay);
         Assert.Equal(GuestContactOrigin.OtaForward, onRelay.Origin);
-        Assert.False(CrmContactRules.CanReceiveMarketing(onRelay));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(onRelay));
 
         var forged = new GuestContact
         {
@@ -81,7 +81,7 @@ public class CrmContactProofTests
             LegalBasis = GuestContactLegalBasis.Consent,
             Confirmation = GuestContactConfirmation.Confirmed,
         };
-        Assert.False(CrmContactRules.CanReceiveMarketing(forged));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(forged));
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class CrmContactProofTests
             Ct);
         Assert.NotNull(consent);
         await contacts.MarkConfirmedAsync(orgId, consent.Id, Ct);
-        Assert.True(CrmContactRules.CanReceiveMarketing(consent));
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(consent));
 
         var later = await contacts.UpsertContactAsync(
             new CrmContactInput(orgId, GuestContactChannel.Email, "OSPITE@example.com", GuestContactOrigin.DirectBooking, GuestId: guest.Id, BookedVia: BookingSource.Direct, PurchaseConfirmed: true),
@@ -116,8 +116,8 @@ public class CrmContactProofTests
         Assert.True(withdrawn.IsSuppressed);
         Assert.Equal("unsubscribe", withdrawn.SuppressedSource);
         Assert.Equal(GuestContactLegalBasis.ServiceOnly, withdrawn.LegalBasis);
-        Assert.False(CrmContactRules.CanReceiveMarketing(withdrawn));
-        Assert.Equal(CrmContactRules.ReasonSuppressed, CrmContactRules.ReachabilityReason(withdrawn));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(withdrawn));
+        Assert.Equal(CrmContactRules.ReasonSuppressed, CrmReachability.StayTied.ReachabilityReason(withdrawn));
         Assert.True(CrmContactRules.CanReceiveService(withdrawn));
         Assert.Single(await db.SuppressionListEntries.AsNoTracking().Where(e => e.OrgId == orgId).ToListAsync(Ct));
         var history = await db.GuestConsentRecords.AsNoTracking().Where(r => r.Action == GuestConsentAction.Withdrawn).ToListAsync(Ct);
@@ -135,14 +135,19 @@ public class CrmContactProofTests
         db.ChangeTracker.Clear();
         var stored = await db.GuestContacts.AsNoTracking().SingleAsync(c => c.Id == consent.Id, Ct);
         Assert.True(stored.IsSuppressed);
-        Assert.False(CrmContactRules.CanReceiveMarketing(stored));
-        Assert.Equal(CrmContactRules.ReasonSuppressed, CrmContactRules.ReachabilityReason(stored));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(stored));
+        Assert.Equal(CrmContactRules.ReasonSuppressed, CrmReachability.StayTied.ReachabilityReason(stored));
         Assert.Single(await db.GuestConsentRecords.AsNoTracking().Where(r => r.Action == GuestConsentAction.Withdrawn).ToListAsync(Ct));
         Assert.Single(await db.SuppressionListEntries.AsNoTracking().Where(e => e.OrgId == orgId).ToListAsync(Ct));
     }
 
+    /// <summary>
+    /// The old consents become contacts on the rule of today: the yes/no flag of the guest, with no record of where it was given, waits for the
+    /// confirmation; a consent the check-in recorded per channel was given for the stay and reaches the campaigns with no confirmation; a
+    /// confirmed one stays confirmed. A second sync changes nothing.
+    /// </summary>
     [Fact]
-    public async Task CrmContact_LegacyConsent_NotMarketableUntilConfirmed_Test()
+    public async Task CrmContact_LegacyConsent_OnlyTheFlagWithNoSourceWaitsForTheConfirmation_Test()
     {
         var store = CrmTestWorld.NewStore();
         var orgId = Guid.NewGuid();
@@ -189,19 +194,21 @@ public class CrmContactProofTests
         var oldFlag = await EmailOf("anna.verdi@example.com");
         Assert.Equal(GuestContactLegalBasis.Consent, oldFlag.LegalBasis);
         Assert.Equal(GuestContactConfirmation.Unconfirmed, oldFlag.Confirmation);
-        Assert.False(CrmContactRules.CanReceiveMarketing(oldFlag));
-        Assert.Equal(CrmContactRules.ReasonNotConfirmed, CrmContactRules.ReachabilityReason(oldFlag));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(oldFlag));
+        Assert.Equal(CrmContactRules.ReasonNotConfirmed, CrmReachability.StayTied.ReachabilityReason(oldFlag));
 
         var perChannel = await EmailOf("luca.neri@example.com");
         Assert.Equal(GuestContactLegalBasis.Consent, perChannel.LegalBasis);
         Assert.Equal(GuestContactConfirmation.Unconfirmed, perChannel.Confirmation);
-        Assert.False(CrmContactRules.CanReceiveMarketing(perChannel));
+        Assert.Equal(GuestConsentSource.GuestPortal, perChannel.ConsentSource);
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(perChannel));
+        Assert.False(CrmReachability.StayTied.CanRequestConfirmation(perChannel));
 
         var doubleOptIn = await EmailOf("carla.bruni@example.com");
         Assert.Equal(GuestContactLegalBasis.Consent, doubleOptIn.LegalBasis);
         Assert.Equal(GuestContactConfirmation.Confirmed, doubleOptIn.Confirmation);
-        Assert.True(CrmContactRules.CanReceiveMarketing(doubleOptIn));
-        Assert.Null(CrmContactRules.ReachabilityReason(doubleOptIn));
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(doubleOptIn));
+        Assert.Null(CrmReachability.StayTied.ReachabilityReason(doubleOptIn));
 
         var before = await db.GuestContacts.AsNoTracking().OrderBy(c => c.Id).Select(c => new { c.Id, c.LegalBasis, c.Confirmation, c.ConfirmedAt, c.BasisVersion, c.BasisRecordedAt, c.UpdatedAt }).ToListAsync(Ct);
         clock.Advance(TimeSpan.FromDays(1));
@@ -270,7 +277,7 @@ public class CrmContactProofTests
             ("consent-v1", GuestConsentSource.GuestPortal, "203.0.113.5", GuestContactConfirmation.Confirmed),
             (kept.BasisVersion, kept.ConsentSource, kept.ConsentIpAddress, kept.Confirmation));
         Assert.Equal(recordedAt, kept.BasisRecordedAt);
-        Assert.True(CrmContactRules.CanReceiveMarketing(kept));
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(kept));
 
         var replaced = await db.GuestContacts.AsNoTracking().SingleAsync(c => c.Id == waiting.Id, Ct);
         Assert.Equal(
@@ -373,14 +380,14 @@ public class CrmContactProofTests
         Assert.Equal(
             (GuestContactLegalBasis.Consent, "consent-v1", GuestConsentSource.GuestPortal, "203.0.113.5", GuestContactConfirmation.Confirmed),
             (confirmed.LegalBasis, confirmed.BasisVersion, confirmed.ConsentSource, confirmed.ConsentIpAddress, confirmed.Confirmation));
-        Assert.True(CrmContactRules.CanReceiveMarketing(confirmed));
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(confirmed));
         foreach (var upgraded in new[] { all.Single(c => c.Id == serviceOnly!.Id), all.Single(c => c.Value == "nuovo@example.com") })
         {
             Assert.Equal(
                 (GuestContactLegalBasis.Consent, "welcome-v9", GuestConsentSource.WelcomePage, GuestContactConfirmation.Unconfirmed),
                 (upgraded.LegalBasis, upgraded.BasisVersion, upgraded.ConsentSource, upgraded.Confirmation));
-            Assert.False(CrmContactRules.CanReceiveMarketing(upgraded));
-            Assert.True(CrmContactRules.CanRequestConfirmation(upgraded));
+            Assert.False(CrmReachability.StayTied.CanReceiveMarketing(upgraded));
+            Assert.True(CrmReachability.StayTied.CanRequestConfirmation(upgraded));
         }
 
         var atHouse = await db.GuestContactSources.AsNoTracking().Where(source => source.PropertyId == houseId).Select(source => source.GuestContactId).ToListAsync(Ct);

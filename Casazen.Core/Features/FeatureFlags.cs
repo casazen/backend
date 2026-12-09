@@ -564,10 +564,22 @@ public static class FeatureFlags
     /// <summary>
     /// The settlement of the owners as an agency set it in its previous PMS, <b>off by default</b>: the rows of each property («Percentuale Property Manager», «Ricavi
     /// per prenotazione», «Addebiti mensili automatici in percentuale», the portal commission of the property), the further companies of the organization, the
-    /// numbered payment slip («Distinta di pagamento») and the boxed layout of the owner invoice. Off, <c>api/owner-settlement</c> and
-    /// <c>api/owner-payouts/{id}/slip</c> answer 404 and the posting of the owner ledger ignores the rows. The frontend reads the key <c>ownerSettlementRules</c>.
+    /// numbered payment slip («Distinta di pagamento») and the boxed layout of the owner invoice. Off, the routes of
+    /// <c>api/owner-accounting</c> for the settlement, the companies and the slip answer 404 and the posting of the owner ledger ignores the rows. The frontend reads the key <c>ownerSettlementRules</c>.
     /// </summary>
     public const string OwnerSettlementRules = "OwnerSettlementRules";
+
+    /// <summary>
+    /// The soft opt-in at the check-in and the reachability of the guests who stayed (product owner, 2026-12-09), <b>off by default</b>. On: the
+    /// check-in shows the guest who booked a purchase the soft opt-in notice (<c>Gdpr:SoftOptInNoticeVersion</c>) with an unticked box to object, and
+    /// an e-mail address given while buying or staying (checkout, check-in, guest page, booking engine) receives the promotions on its recorded basis
+    /// with no confirmation e-mail; only an address from an anonymous source (an imported list, the welcome page) or a consent with no recorded
+    /// source needs the double opt-in. Off: every address needs the double opt-in, the check-in gives no soft opt-in, and the checkout, the check-in
+    /// and the guest page send the confirmation e-mail as before. The only reader is <see cref="Casazen.Core.Services.CrmReachability.For(IFeatureFlags?)"/>.
+    /// The check-in page follows the context the backend gives (<c>softOptInNoticeVersion</c>); the frontend reads the key <c>checkInSoftOptIn</c>
+    /// for the texts of the CRM.
+    /// </summary>
+    public const string CheckInSoftOptIn = "CheckInSoftOptIn";
 
     public static IReadOnlyList<string> All { get; } =
     [
@@ -636,5 +648,6 @@ public static class FeatureFlags
         PublicExactPosition,
         StaySupplements,
         OwnerSettlementRules,
+        CheckInSoftOptIn,
     ];
 }

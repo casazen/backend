@@ -43,7 +43,7 @@ public static partial class EmailTemplates
         string inboxUrl,
         DateTime primaryDueAtUtc,
         DateTime? scheduledStartUtc = null,
-        int? amountCents = null)
+        int? amountCents = null, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture)
             .Paragraph("ServiceRequestCreated_Greeting", supplierName);
@@ -51,7 +51,7 @@ public static partial class EmailTemplates
         if (scheduledStartUtc is { } scheduledStart)
             builder.Paragraph("ServiceRequestCreated_When", builder.FormatInstant(scheduledStart));
         if (amountCents is { } amount)
-            builder.Paragraph("ServiceRequestCreated_Price", FormatEuro(amount, culture));
+            builder.Paragraph("ServiceRequestCreated_Price", FormatMoney(amount, currency, culture));
 
         return builder
             .Muted("ServiceRequestBackupInvited_Hint")
@@ -82,7 +82,7 @@ public static partial class EmailTemplates
         string comune,
         string inboxUrl,
         DateTime? scheduledStartUtc = null,
-        int? amountCents = null)
+        int? amountCents = null, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture)
             .Paragraph("ServiceRequestCreated_Greeting", supplierName)
@@ -90,7 +90,7 @@ public static partial class EmailTemplates
         if (scheduledStartUtc is { } scheduledStart)
             builder.Paragraph("ServiceRequestCreated_When", builder.FormatInstant(scheduledStart));
         if (amountCents is { } amount)
-            builder.Paragraph("ServiceRequestCreated_Price", FormatEuro(amount, culture));
+            builder.Paragraph("ServiceRequestCreated_Price", FormatMoney(amount, currency, culture));
 
         return builder
             .Muted("ServiceRequestBackupWon_Hint")

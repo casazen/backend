@@ -53,7 +53,7 @@ public sealed partial class ServiceRequestNotifier(
             comune,
             publicSiteLinks.SupplierInbox(),
             request.ScheduledStartUtc,
-            request.EstimatedAmountCents);
+            request.EstimatedAmountCents, currency: request.Currency);
 
     /// <summary>
     /// Queues the email rendered by <see cref="RenderCreatedEmail"/> and the push of the new request, unless the supplier turned off
@@ -110,7 +110,7 @@ public sealed partial class ServiceRequestNotifier(
                     comune,
                     publicSiteLinks.SupplierInbox(),
                     request.ScheduledStartUtc,
-                    request.EstimatedAmountCents);
+                    request.EstimatedAmountCents, currency: request.Currency);
                 emailQueue.Enqueue(supplier.Email, email, EmailTemplates.Names.ServiceRequestAutoAccepted);
             }
 
@@ -158,7 +158,7 @@ public sealed partial class ServiceRequestNotifier(
                 request.Status == ServiceRequestStatus.Rifiutato ? request.RejectionReason : request.CancellationReason,
                 request.CancelledBy,
                 completion,
-                request.ScheduledStartUtc);
+                request.ScheduledStartUtc, currency: request.Currency);
             if (email is null)
                 return;
 
@@ -266,7 +266,7 @@ public sealed partial class ServiceRequestNotifier(
                 quote.TotalCents,
                 quote.Note,
                 answerByUtc: null,
-                request.BookingId is { } bookingId ? publicSiteLinks.HostBooking(bookingId) : null);
+                request.BookingId is { } bookingId ? publicSiteLinks.HostBooking(bookingId) : null, currency: request.Currency);
             emailQueue.Enqueue(hostEmail, email, EmailTemplates.Names.ServiceRequestQuoteReceived);
 
             var push = EmailTemplates.ServiceRequestQuoteSentPush(italian, request.Category, PropertyNameOf(request));
@@ -300,7 +300,7 @@ public sealed partial class ServiceRequestNotifier(
                     accepted,
                     quote.TotalCents,
                     accepted ? request.ScheduledStartUtc : null,
-                    publicSiteLinks.SupplierInbox());
+                    publicSiteLinks.SupplierInbox(), currency: request.Currency);
                 emailQueue.Enqueue(supplier.Email, email, EmailTemplates.Names.ServiceRequestQuoteAnswered);
             }
 

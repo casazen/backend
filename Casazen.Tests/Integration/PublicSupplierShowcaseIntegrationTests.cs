@@ -176,7 +176,7 @@ public class PublicSupplierShowcaseIntegrationTests(PublicShowcaseFactory factor
         Assert.Equal(
             new[]
             {
-                "category", "description", "durationMinutes", "excluded", "included", "name", "photoUrls", "priceFromCents", "priceUnit",
+                "category", "currency", "description", "durationMinutes", "excluded", "included", "name", "photoUrls", "priceFromCents", "priceUnit",
                 "pricesIncludeVat", "requiresQuote", "slug", "summary", "supplements", "urgent",
             },
             names);

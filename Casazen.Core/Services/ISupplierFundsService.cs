@@ -9,7 +9,8 @@ namespace Casazen.Core.Services;
 /// <param name="SupplierOrgId">The supplier org that will be paid.</param>
 /// <param name="AmountCents">The total the customer saw: what is blocked.</param>
 /// <param name="Description">Plain text shown by Stripe next to the payment; no personal data.</param>
-public sealed record HoldAuthorizationRequest(Guid HoldId, Guid SupplierOrgId, int AmountCents, string? Description);
+/// <param name="Currency">The currency of the supplier (EUR or CHF): the one the customer sees and the card is blocked in.</param>
+public sealed record HoldAuthorizationRequest(Guid HoldId, Guid SupplierOrgId, int AmountCents, string? Description, string Currency = StayCurrency.Euro);
 
 /// <summary>What the payer's browser needs to block the card with the Payment Element.</summary>
 /// <param name="PaymentIntentId">The PaymentIntent (<c>pi_…</c>): the hold keeps it, the webhook finds the hold by it.</param>

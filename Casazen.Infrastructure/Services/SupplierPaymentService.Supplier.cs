@@ -213,7 +213,7 @@ public sealed partial class SupplierPaymentService
                 PayerKind = payerKind,
                 PayerOrgId = payerOrgId,
                 AmountCents = amount,
-                Currency = ServiceCharges.Currency,
+                Currency = StayCurrency.ForStripe(request.Currency),
 
                 CommissionPercent = 0m,
                 ApplicationFeeCents = 0,
@@ -272,7 +272,7 @@ public sealed partial class SupplierPaymentService
             emailQueue.Enqueue(
                 recipient,
                 EmailTemplates.ServicePaymentOfflineRecorded(
-                    EmailTemplates.DefaultCulture, context.SupplierName, context.ServiceName, context.PropertyName, payment.AmountCents, reason),
+                    EmailTemplates.DefaultCulture, context.SupplierName, context.ServiceName, context.PropertyName, payment.AmountCents, reason, currency: payment.Currency),
                 EmailTemplates.Names.ServicePaymentOfflineRecorded);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

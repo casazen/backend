@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Options;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -32,7 +33,8 @@ public sealed class ImportedContactConfirmationService(
     IBackgroundJobClient jobs,
     IOptions<CrmOptions> options,
     TimeProvider timeProvider,
-    ILogger<ImportedContactConfirmationService> logger)
+    ILogger<ImportedContactConfirmationService> logger,
+    IFeatureFlags? featureFlags = null)
 {
     public async Task<ImportedConfirmationRequest> RequestAsync(HostScope scope, Guid? propertyId, CancellationToken cancellationToken)
     {
@@ -93,7 +95,7 @@ public sealed class ImportedContactConfirmationService(
         var orgId = scope.OrgId;
         var reached = profiles.ProfilesInScope(scope);
         var query = profiles.ContactsInScope(scope)
-            .Where(CrmContactRules.AwaitingConfirmation)
+            .Where(CrmReachability.For(featureFlags).AwaitingConfirmation)
             .Where(contact => contact.Origin == GuestContactOrigin.Imported
                 && !contact.IsSuppressed
                 && contact.ConfirmationSentCount == 0

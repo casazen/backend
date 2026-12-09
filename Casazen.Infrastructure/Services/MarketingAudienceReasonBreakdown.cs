@@ -1,4 +1,5 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Features;
 using Casazen.Core.Models;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
@@ -11,7 +12,8 @@ public sealed class MarketingAudienceReasonBreakdown(
     AppDbContext db,
     TimeProvider timeProvider,
     IConditionEvaluator conditionEvaluator,
-    IOptions<GdprOptions> gdprOptions) : IMarketingAudienceBreakdown
+    IOptions<GdprOptions> gdprOptions,
+    IFeatureFlags? featureFlags = null) : IMarketingAudienceBreakdown
 {
     public async Task<AudienceBreakdown> BreakdownAsync(
         Condition condition, HostScope scope, Guid? propertyId, CancellationToken cancellationToken = default)
@@ -23,7 +25,7 @@ public sealed class MarketingAudienceReasonBreakdown(
         if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator))
             return AudienceBreakdown.Empty with { ConsentCollectionActive = active };
 
-        var reasons = await new MarketingAudienceQuery(db, timeProvider).ReasonsAsync(condition, scope, propertyId, null, cancellationToken);
+        var reasons = await new MarketingAudienceQuery(db, timeProvider, CrmReachability.For(featureFlags)).ReasonsAsync(condition, scope, propertyId, null, cancellationToken);
         var counts = CrmContactRules.AudienceReasons.ToDictionary(reason => reason, reason => reasons.Values.Count(value => value == reason));
         var reachable = counts[CrmContactRules.ReasonReachable];
         return new AudienceBreakdown(counts, reachable, reachable + counts[CrmContactRules.ReasonCapped], reasons.Count, active);

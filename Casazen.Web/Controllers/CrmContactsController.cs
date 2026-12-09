@@ -26,7 +26,8 @@ public class CrmContactsController(
     ICrmProfileReadService profiles,
     IOrgContextResolver orgContextResolver,
     IHostScopeResolver hostScopeResolver,
-    ILogger<CrmContactsController> logger) : ControllerBase
+    ILogger<CrmContactsController> logger,
+    IFeatureFlags featureFlags) : ControllerBase
 {
     [HttpPost("{id:guid}/send-confirmation")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
@@ -57,7 +58,9 @@ public class CrmContactsController(
             case MarketingConfirmationSendOutcome.ContactNotFound:
                 throw ContactNotFound();
             case MarketingConfirmationSendOutcome.NotRequired:
-                throw new DomainRuleException("crm_confirmation_not_required", "CrmConfirmationNotRequired");
+                throw new DomainRuleException(
+                    "crm_confirmation_not_required",
+                    CrmReachability.For(featureFlags).CheckInSoftOptIn ? "CrmConfirmationNotRequiredStay" : "CrmConfirmationNotRequired");
             case MarketingConfirmationSendOutcome.LimitReached:
                 throw new DomainConflictException("crm_confirmation_limit_reached", "CrmConfirmationLimitReached");
             case MarketingConfirmationSendOutcome.Suppressed:

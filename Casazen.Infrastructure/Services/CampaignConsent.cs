@@ -8,16 +8,17 @@ namespace Casazen.Infrastructure.Services;
 
 /// <summary>
 /// The one reading of «this guest agreed to marketing» that a message of a routine marked as a campaign needs (<c>isCampaign</c>, the guardrail
-/// that keeps marketing out of the service messages): the guest consent flag, a confirmed CRM e-mail contact for the address that will receive the
-/// promotion, and no erasure or suppression. The engine reads it when the routine fires and the scheduled messages read it where a message is
-/// planned and again where it is sent, so the two can never disagree on who has the consent.
+/// that keeps marketing out of the service messages): the guest consent flag, a CRM e-mail contact that may receive promotions
+/// (<see cref="CrmReachability.MarketableEmail"/>) for the address that will receive the promotion, and no erasure or suppression. The engine
+/// reads it when the routine fires and the scheduled messages read it where a message is planned and again where it is sent, so the two can
+/// never disagree on who has the consent.
 /// </summary>
 internal static class CampaignConsent
 {
     // An opt-out from a campaign (the unsubscribe link, a bounce, a GDPR request) goes to the suppression list and never clears the consent
     // flag of the guest: art. 21 GDPR and art. 130 Codice privacy make it binding on every commercial message, so it is read here too.
-    internal static async Task<bool> IsGrantedAsync(AppDbContext db, Guid orgId, Guid guestId, CancellationToken cancellationToken,
-        ICrmContactIndex? contactIndex = null)
+    internal static async Task<bool> IsGrantedAsync(AppDbContext db, Guid orgId, Guid guestId, CrmReachability reachability,
+        CancellationToken cancellationToken, ICrmContactIndex? contactIndex = null)
     {
         var guest = await db.Guests
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
@@ -54,7 +55,7 @@ internal static class CampaignConsent
             .Where(c => c.OrgId == orgId
                         && c.ValueHash == addressHash
                         && (c.GuestId == guestId || (guest.GuestCrmProfileId != null && c.GuestCrmProfileId == guest.GuestCrmProfileId)))
-            .Where(CrmContactRules.MarketableEmail)
+            .Where(reachability.MarketableEmail)
             .AnyAsync(cancellationToken);
         if (!confirmedAddress)
             return false;

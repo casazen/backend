@@ -485,8 +485,12 @@ public partial class SupplierService(
         CancellationToken cancellationToken = default,
         IEnumerable<string>? comuneIstatCodes = null,
         IEnumerable<string>? coverageRegions = null,
-        IReadOnlyCollection<SupplierRadiusArea>? coverageRadiusAreas = null)
+        IReadOnlyCollection<SupplierRadiusArea>? coverageRadiusAreas = null,
+        string? currency = null)
     {
+        if (currency is not null && !StayCurrency.IsSupported(currency))
+            throw new DomainRuleException(SupplierCurrency.InvalidCode, SupplierCurrency.InvalidMessageKey);
+
         var categoryCodes = categories is null ? null : ServiceCategories.RequireAll(categories);
 
         var istatCodes = comuneIstatCodes is null ? null : await RequireListedComuniAsync(comuneIstatCodes, cancellationToken);
@@ -501,6 +505,14 @@ public partial class SupplierService(
             return null;
 
         var missingBefore = SupplierActivationRules.ProfileBlockers(profile).Select(b => b.Code).ToHashSet();
+
+        if (currency is not null && StayCurrency.Normalize(currency) != SupplierCurrency.Of(profile))
+        {
+            if (await HasWorkInProgressAsync(orgId, cancellationToken))
+                throw new DomainRuleException(SupplierCurrency.LockedCode, SupplierCurrency.LockedMessageKey);
+
+            profile.Currency = StayCurrency.Normalize(currency);
+        }
 
         if (legalName is not null) profile.LegalName = legalName;
         if (vatNumber is not null) profile.VatNumber = vatNumber.Length == 0 ? null : vatNumber;
@@ -529,6 +541,17 @@ public partial class SupplierService(
 
         await db.SaveChangesAsync(cancellationToken);
         return profile;
+    }
+
+    // The currency is the one of every amount of a request, a payment and an order: it changes only when none of them is still going.
+    private async Task<bool> HasWorkInProgressAsync(Guid orgId, CancellationToken cancellationToken)
+    {
+        ServiceRequestStatus[] over = [ServiceRequestStatus.Pagato, ServiceRequestStatus.Rifiutato, ServiceRequestStatus.Annullato];
+        if (await db.ServiceRequests.AnyAsync(r => r.SupplierOrgId == orgId && !over.Contains(r.Status), cancellationToken))
+            return true;
+
+        GuestSupplierOrderState[] settled = [GuestSupplierOrderState.Declined, GuestSupplierOrderState.Released, GuestSupplierOrderState.Resolved];
+        return await db.GuestSupplierOrders.AnyAsync(o => o.SupplierOrgId == orgId && !settled.Contains(o.State), cancellationToken);
     }
 
     public async Task<SupplierActivationState?> GetActivationAsync(Guid orgId, CancellationToken cancellationToken = default)
@@ -765,7 +788,12 @@ public partial class SupplierService(
     public async Task<PropertySupplierChoices> GetActiveForPropertyAsync(Guid hostOrgId, Guid propertyId,
         IReadOnlyCollection<ComuneTarget> targets, string? category, CancellationToken cancellationToken = default)
     {
-        var visible = await ActiveCoveringAsync(SupplierServiceCatalogService.SuppliersForProperty(db, hostOrgId, propertyId),
+        // Nothing is converted: a property is offered only the suppliers that work in its currency.
+        var propertyCurrency = db.Properties.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(p => p.Id == propertyId && p.OrgId == hostOrgId)
+            .Select(p => p.Currency);
+        var visible = await ActiveCoveringAsync(
+            SupplierServiceCatalogService.SuppliersForProperty(db, hostOrgId, propertyId).Where(sp => propertyCurrency.Contains(sp.Currency)),
             targets, category, cancellationToken);
         var ids = visible.Select(s => s.OrgId).ToArray();
         var hostOrigin = await SupplierServiceCatalogService.HostOriginSupplierIds(db, hostOrgId)

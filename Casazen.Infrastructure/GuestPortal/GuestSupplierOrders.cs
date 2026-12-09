@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.GuestPortal;
+using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
@@ -31,8 +32,15 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
             .Where(x => x.OrgId == orgId && (x.AssignedPropertyIds.Count == 0 || x.AssignedPropertyIds.Contains(propertyId)))
             .Select(x => x.SupplierOrgId);
 
-    public IQueryable<SupplierServiceListing> Listings(Guid orgId, Guid propertyId, bool allowsRegionalSuppliers) =>
-        SupplierServiceCatalogService.GuestPortalListings(db, TrustedSupplierIds(orgId, propertyId), allowsRegionalSuppliers);
+    // Nothing is converted: the guest sees only the services of the suppliers that work in the currency of the property.
+    public IQueryable<SupplierServiceListing> Listings(Guid orgId, Guid propertyId, bool allowsRegionalSuppliers)
+    {
+        var propertyCurrency = db.Properties.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(x => x.Id == propertyId && x.OrgId == orgId)
+            .Select(x => x.Currency);
+        return SupplierServiceCatalogService.GuestPortalListings(db, TrustedSupplierIds(orgId, propertyId), allowsRegionalSuppliers)
+            .Where(listing => propertyCurrency.Contains(listing.SupplierProfile.Currency));
+    }
 
     public IQueryable<ManagementListing> ManagementListings(Guid hostOrgId, Guid propertyId, bool allowsRegional)
     {
@@ -106,7 +114,7 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
               && (listing.RequiresQuote || listing.PriceFromCents > 0)
         orderby listing.SortOrder, listing.Name
         select new CatalogEntry(offer.Id, listing.Name, supplier.LegalName, listing.Category,
-            listing.Summary, listing.RequiresQuote || listing.PriceUnit != SupplierServicePriceUnit.PerJob || !listing.PricesIncludeVat ? null : listing.PriceFromCents, offer.CommissionBasisPoints, offer.HostOrigin);
+            listing.Summary, listing.RequiresQuote || listing.PriceUnit != SupplierServicePriceUnit.PerJob || !listing.PricesIncludeVat ? null : listing.PriceFromCents, offer.CommissionBasisPoints, offer.HostOrigin, supplier.Currency);
     }
 
     public static int RefundCap(GuestSupplierOrder order) =>
@@ -140,6 +148,7 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
             includeInternal ? order.SupplierReply : null, order.Decision, order.StripeSandbox, order.RefundStatus == "retrying" ? "processing" : order.RefundStatus, order.RefundRequestedCents,
             includeInternal ? order.BankDisputeStatus : null, order.StripeDeferred)
         {
+            Currency = StayCurrency.Normalize(order.Currency),
             Guaranteed = order.Guaranteed,
             MaxRefundCents = RefundCap(order),
             DocumentPlan = includeInternal && total > 0
@@ -155,7 +164,7 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
     }
 
     public sealed record CatalogEntry(Guid Id, string ServiceName, string SupplierName, string Category,
-        string? Summary, int? PriceCents, int CommissionBasisPoints, bool HostOrigin);
+        string? Summary, int? PriceCents, int CommissionBasisPoints, bool HostOrigin, string Currency = "EUR");
 
     public sealed record GuestSupplierOrderView(Guid Id, string ServiceName, string SupplierName, string State,
         DateTime RequestedFor, DateTime? CompletedAt, int SupplierPriceCents, int CommissionCents,
@@ -164,6 +173,7 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
     {
         public ServiceDocumentPlan? DocumentPlan { get; init; }
         public GuestSupplierPayoutView? Payout { get; init; }
+        public string Currency { get; init; } = "EUR";
         public bool Guaranteed { get; init; }
         public int MaxRefundCents { get; init; }
     }

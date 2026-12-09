@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -87,10 +88,11 @@ public sealed class GuestSupplierPayouts(AppDbContext db, IConfiguration configu
         var intent = await new PaymentIntentService(Client).GetAsync(order.StripePaymentIntentId!,
             new PaymentIntentGetOptions { Expand = ["latest_charge.balance_transaction"] }, cancellationToken: ct);
         if (!GuestSupplierCheckout.Matches(order, intent) || intent.Status != "succeeded" || intent.AmountReceived != intent.Amount ||
-            intent.LatestCharge is not { Livemode: false, Captured: true, Paid: true, Currency: "eur" } charge ||
+            intent.LatestCharge is not { Livemode: false, Captured: true, Paid: true, Currency: var chargeCurrency } charge ||
             charge.PaymentIntentId != intent.Id || charge.AmountCaptured != intent.Amount)
             return "charge_unverified";
-        if (charge.BalanceTransaction is not { Currency: "eur" } balance || balance.Amount != charge.AmountCaptured ||
+        var currency = StayCurrency.ForStripe(order.Currency);
+        if (charge.BalanceTransaction is not { } balance || chargeCurrency != currency || balance.Currency != currency || balance.Amount != charge.AmountCaptured ||
             balance.Fee < 0 || balance.Fee > int.MaxValue ||
             balance.Fee == 0 && balance.FeeDetails is not { Count: > 0 }) return "fee_unavailable";
         if (charge.Disputed || order.BankLossCents > 0)
@@ -171,7 +173,7 @@ public sealed class GuestSupplierPayouts(AppDbContext db, IConfiguration configu
         var transfer = await new TransferService(Client).CreateAsync(new TransferCreateOptions
         {
             Amount = supplier ? order.StripeSupplierTransferCents : order.StripeHostTransferCents,
-            Currency = "eur",
+            Currency = StayCurrency.ForStripe(order.Currency),
             SourceTransaction = order.StripePayoutChargeId,
             TransferGroup = Group(order),
             Destination = supplier ? order.StripeSupplierDestination : order.StripeHostDestination,
@@ -184,7 +186,7 @@ public sealed class GuestSupplierPayouts(AppDbContext db, IConfiguration configu
     {
         var supplier = role == "supplier";
         var known = supplier ? order.StripeSupplierTransferId : order.StripeHostTransferId;
-        if (transfer.Livemode || string.IsNullOrEmpty(transfer.Id) || transfer.Currency != "eur" ||
+        if (transfer.Livemode || string.IsNullOrEmpty(transfer.Id) || transfer.Currency != StayCurrency.ForStripe(order.Currency) ||
             transfer.SourceTransactionId != order.StripePayoutChargeId || transfer.TransferGroup != Group(order) ||
             transfer.Metadata?.GetValueOrDefault("orderId") != order.Id.ToString("D") ||
             transfer.Metadata.GetValueOrDefault("kind") != GuestSupplierCheckout.Kind || transfer.Metadata.GetValueOrDefault("role") != role ||

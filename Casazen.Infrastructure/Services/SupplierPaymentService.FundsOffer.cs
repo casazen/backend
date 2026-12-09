@@ -120,7 +120,7 @@ public sealed partial class SupplierPaymentService
             AmountCents = total,
             CommissionAddedToPrice = true,
             Guaranteed = true,
-            Currency = ServiceCharges.Currency,
+            Currency = StayCurrency.ForStripe(request.Currency),
             CommissionPercent = options.Value.RequireCommissionPercent(),
             ApplicationFeeCents = guarantee,
             NetCents = offer.TotalCents,

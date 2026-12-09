@@ -16,7 +16,9 @@ public record MarketingMediaView(Guid Id, Guid? PropertyId, string Kind, string 
 // The brand colour is the one the e-mails use (the org's colour when white text reads on it), so a graphic matches the campaign it goes in.
 public record MarketingLibraryView(List<MarketingMediaView> Items, string BrandColor);
 
-public record PlacePhotoView(string Title, string ThumbnailUrl, int Width, int Height, string Credit, string License, string SourceUrl);
+// Width and height are those of the original on Commons; ImageUrl is the original, ThumbnailUrl a preview for the grid only.
+public record PlacePhotoView(string Title, string ThumbnailUrl, string ImageUrl, int Width, int Height, string Quality, string Credit, string License,
+    string SourceUrl);
 
 public static class MarketingMediaKinds
 {
@@ -74,7 +76,8 @@ public sealed class MarketingMediaLibrary(AppDbContext db, IFileStorage storage,
         var text = query?.Trim() ?? string.Empty;
         if (text.Length is < 2 or > MarketingMediaLimits.MaxQuery) throw Invalid("marketing_place_query_invalid");
         var photos = await commons.SearchAsync(text, ct);
-        return photos.Select(p => new PlacePhotoView(p.Title, p.ThumbnailUrl, p.Width, p.Height, CreditOf(p), p.License, p.SourceUrl)).ToList();
+        return photos.Select(p => new PlacePhotoView(p.Title, p.ThumbnailUrl, p.OriginalUrl, p.Width, p.Height, p.Assessment.ToString().ToLowerInvariant(),
+            CreditOf(p), p.License, p.SourceUrl)).ToList();
     }
 
     // The photo is copied to our storage: a mass e-mail or a post never points at an image of another origin, and a file renamed or
@@ -85,14 +88,26 @@ public sealed class MarketingMediaLibrary(AppDbContext db, IFileStorage storage,
         var existing = await Visible(scope).AsNoTracking()
             .FirstOrDefaultAsync(m => m.Kind == MarketingMediaKinds.Place && m.Title == title && m.PropertyId == propertyId, ct);
         if (existing is not null) return View(existing);
-        var photo = await commons.FindAsync(title, ct) ?? throw Invalid("marketing_place_photo_unavailable");
-        var bytes = await commons.DownloadAsync(photo, MarketingMediaLimits.MaxBytes, ct) ?? throw Invalid("marketing_place_photo_unavailable");
+        var (photo, bytes) = await DownloadPlaceAsync(title, ct);
         var item = await StoreAsync(scope, MarketingMediaKinds.Place, bytes, propertyId, photo.Title, ct);
         item.Credit = Truncate(CreditOf(photo), 300);
         item.License = Truncate(photo.License, 80);
         item.SourceUrl = photo.SourceUrl;
         item.CreatedBy = userId;
         return await SaveAsync(item, ct);
+    }
+
+    // The 4K rendition first; a 4K JPEG of Commons can pass the size limit, and then the Full HD one is taken.
+    private async Task<(CommonsPhoto Photo, byte[] Bytes)> DownloadPlaceAsync(string title, CancellationToken ct)
+    {
+        foreach (var width in WikimediaCommonsClient.ImportWidths)
+        {
+            var photo = await commons.FindAsync(title, width, ct);
+            if (photo is null || !CommonsPlacePhotos.IsWanted(photo)) break;
+            if (!CommonsPlacePhotos.IsFullHd(CommonsPlacePhotos.RenditionAt(photo, width))) continue;
+            if (await commons.DownloadAsync(photo, MarketingMediaLimits.MaxBytes, ct) is { } bytes) return (photo, bytes);
+        }
+        throw Invalid("marketing_place_photo_unavailable");
     }
 
     // Removed from the library only: the file stays, because the e-mails already sent and the posts already published show it.

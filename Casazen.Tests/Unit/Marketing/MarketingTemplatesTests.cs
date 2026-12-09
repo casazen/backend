@@ -262,7 +262,7 @@ public class MarketingTemplatesTests
     }
 
     [Fact]
-    public async Task Apply_OnAnApprovedCampaign_IsRefused()
+    public async Task ApplyTemplateAsync_ApprovedCampaign_TheCampaignTakesTheNewVersion()
     {
         var seed = await MarketingContentStudioTests.SeedAsync();
         await using var _ = seed.Db;
@@ -274,10 +274,11 @@ public class MarketingTemplatesTests
         (await seed.Db.MarketingAssets.SingleAsync(a => a.Id == first.AssetId)).CampaignId = campaign.Id;
         await seed.Db.SaveChangesAsync();
 
-        var locked = await Assert.ThrowsAsync<DomainConflictException>(() => studio.ApplyTemplateAsync(scope,
-            new TemplateApply("winter", "it", AssetId: first.AssetId), "host", default));
+        var applied = await studio.ApplyTemplateAsync(scope, new TemplateApply("winter", "it", AssetId: first.AssetId), "host", default);
 
-        Assert.Equal("marketing_asset_locked", locked.Code);
+        Assert.Equal(campaign.Id, applied.CampaignId);
+        Assert.Equal((CampaignStatus.Approved, applied.Subject), (campaign.Status, campaign.Subject));
+        Assert.NotEqual("b", campaign.Body);
     }
 
     [Fact]

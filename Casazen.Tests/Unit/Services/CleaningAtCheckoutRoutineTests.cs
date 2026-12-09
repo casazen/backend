@@ -276,7 +276,7 @@ public class CleaningAtCheckoutRoutineTests
         { CleaningAutomationOutcome.AlreadyPlanned, null, false, RoutineCodes.CleaningAlreadyPlanned },
         { CleaningAutomationOutcome.NotConfigured, null, true, RoutineCodes.CleaningNotConfigured },
         { CleaningAutomationOutcome.StayNotActive, null, true, RoutineCodes.BookingNotActive },
-        { CleaningAutomationOutcome.Failed, CleaningAutomationCodes.SupplierCurrencyUnsupported, true, CleaningAutomationCodes.SupplierCurrencyUnsupported },
+        { CleaningAutomationOutcome.Failed, CleaningAutomationCodes.SupplierCurrencyMismatch, true, CleaningAutomationCodes.SupplierCurrencyMismatch },
         { CleaningAutomationOutcome.Failed, ServiceRequestErrorCodes.SupplierInactive, true, ServiceRequestErrorCodes.SupplierInactive },
     };
 

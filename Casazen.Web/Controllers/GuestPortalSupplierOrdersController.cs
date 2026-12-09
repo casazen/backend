@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Casazen.Core.Entities;
+using Casazen.Core.Services;
 using Casazen.Core.Features;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Utilities;
@@ -59,6 +60,10 @@ public sealed partial class GuestPortalSupplierOrdersController(
             price + GuestSupplierOrders.Commission(price, entry.CommissionBasisPoints) < GuestSupplierCheckout.MinTotalCents))
             return BadRequest();
 
+        var supplierCurrency = await db.SupplierProfiles.AsNoTracking()
+            .Where(sp => sp.OrgId == offer.SupplierOrgId)
+            .Select(sp => sp.Currency)
+            .FirstAsync(ct);
         var responseMinutes = StripeSandbox
             ? await orders.ConfiguredResponseMinutesAsync(offer.SupplierOrgId, ct)
             : null;
@@ -69,6 +74,7 @@ public sealed partial class GuestPortalSupplierOrdersController(
             PropertyId = Portal.PropertyId,
             BookingId = Portal.BookingId,
             SupplierOrgId = offer.SupplierOrgId,
+            Currency = StayCurrency.Normalize(supplierCurrency),
             HostOrigin = entry.HostOrigin,
             OfferId = offer.Id,
             RequestId = request.RequestId,

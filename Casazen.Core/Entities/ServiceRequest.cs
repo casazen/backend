@@ -88,6 +88,11 @@ public class ServiceRequest
     [Column(TypeName = "jsonb")]
     public string OptionsJson { get; set; } = "[]";
 
+    // Every amount of the request is in this currency: the property's for a host's request, the supplier's for a customer of its showcase (they are the same,
+    // nothing is converted). Fixed when the request is created.
+    [Required, MaxLength(3)]
+    public string Currency { get; set; } = "EUR";
+
     public int? EstimatedAmountCents { get; set; }
 
     public int? QuotedAmountCents { get; set; }

@@ -1011,6 +1011,9 @@
   <data name="CheckInMarketingEmailInvalid" xml:space="preserve">
     <value>Invalid email address.</value>
   </data>
+  <data name="CheckInMarketingObjectionConflict" xml:space="preserve">
+    <value>You chose not to receive offers and news: untick the consent of the guest who booked or the objection.</value>
+  </data>
   <data name="GdprMarketingConsentHostGrantForbidden" xml:space="preserve">
     <value>Only the guest can give the marketing consent, on the check-in portal. The host can only withdraw it on the guest's documented request.</value>
   </data>
@@ -2142,6 +2145,9 @@
   </data>
   <data name="ServiceRequestSupplierOutsideComune" xml:space="preserve">
     <value>The supplier does not work in the property's comune.</value>
+  </data>
+  <data name="ServiceRequestSupplierCurrencyMismatch" xml:space="preserve">
+    <value>The supplier works in {0} and the property in {1}: nothing is converted, so this supplier cannot receive requests for the property.</value>
   </data>
   <data name="ServiceRequestChargeToGuestNotAllowed" xml:space="preserve">
     <value>Charging the guest is not available for supplier requests.</value>
@@ -3521,10 +3527,10 @@
     <value>Only a new request that is still waiting for the supplier's answer, with no other time or quote pending, can be moved.</value>
   </data>
   <data name="CleaningSetupCleanerRequired" xml:space="preserve">
-    <value>Choose who does the cleaning: a supplier or a member of the staff.</value>
+    <value>Choose the supplier who does the cleaning.</value>
   </data>
   <data name="CleaningSetupCleanerMismatch" xml:space="preserve">
-    <value>The supplier or the staff member does not match the kind of cleaner chosen: give only the one that is needed.</value>
+    <value>Give only the supplier who cleans.</value>
   </data>
   <data name="CleaningSetupPriceInvalid" xml:space="preserve">
     <value>The agreed price must be at least 1 cent and within the allowed maximum; it is required for a supplier.</value>
@@ -3550,8 +3556,8 @@
   <data name="CleaningSetupSupplierOutsideComune" xml:space="preserve">
     <value>The chosen supplier does not operate in the comune of the property.</value>
   </data>
-  <data name="CleaningSetupStaffInvalid" xml:space="preserve">
-    <value>The chosen person is not an active member of your organization with access to this property.</value>
+  <data name="CleaningSetupStaffNotSupported" xml:space="preserve">
+    <value>Cleanings are always done by a supplier: even a collaborator of the agency registers as a supplier (trusted or private). Choose a supplier.</value>
   </data>
   <data name="CleaningSetupBulkEmpty" xml:space="preserve">
     <value>Choose at least one property: an empty list does not mean «all of them».</value>
@@ -3562,14 +3568,20 @@
   <data name="CleaningAutomationSetupInvalid" xml:space="preserve">
     <value>The cleaning setup of this property is not complete: the supplier or staff member and the price do not match the kind chosen.</value>
   </data>
-  <data name="CleaningAutomationStaffUnavailable" xml:space="preserve">
-    <value>The staff member chosen for the cleaning is no longer active or no longer has access to the property.</value>
+  <data name="CleaningAutomationStaffNotSupported" xml:space="preserve">
+    <value>Cleanings are always done by a supplier: this setup uses a staff member and is no longer run. Choose a supplier (a collaborator too, registered as a supplier).</value>
   </data>
-  <data name="CleaningSetupSupplierCurrencyUnsupported" xml:space="preserve">
-    <value>The marketplace suppliers work in euro and nothing is converted: a property in {0} can only have its cleaning done by a member of the staff.</value>
+  <data name="CleaningSetupSupplierCurrencyMismatch" xml:space="preserve">
+    <value>This supplier works in {0} and the property in {1}: nothing is converted. Choose a supplier that works in {1}.</value>
   </data>
-  <data name="CleaningAutomationSupplierCurrencyUnsupported" xml:space="preserve">
-    <value>The property is in {0} and the marketplace suppliers work in euro: the cleaning cannot be requested from the supplier.</value>
+  <data name="SupplierCurrencyInvalid" xml:space="preserve">
+    <value>You can work only in euro (EUR) or Swiss francs (CHF).</value>
+  </data>
+  <data name="SupplierCurrencyLocked" xml:space="preserve">
+    <value>You cannot change currency while you have requests or orders that are not over: nothing is converted, so the currency changes only between jobs.</value>
+  </data>
+  <data name="CleaningAutomationSupplierCurrencyMismatch" xml:space="preserve">
+    <value>The chosen supplier works in {0} and the property in {1}: nothing is converted, so the cleaning cannot be requested from it. Choose a supplier that works in {1}.</value>
   </data>
   <data name="InternalActivityCancelled" xml:space="preserve">
     <value>The activity was cancelled: its status can no longer change.</value>
@@ -5664,6 +5676,9 @@ Once active, the function works on the data the channel manager already holds.</
   </data>
   <data name="CrmConfirmationNotRequired" xml:space="preserve">
     <value>This contact does not need a confirmation: it is not an email address with a consent, or it is already confirmed.</value>
+  </data>
+  <data name="CrmConfirmationNotRequiredStay" xml:space="preserve">
+    <value>This contact does not need a confirmation: it is not an email address with a consent, it is already confirmed, or the guest gave it with a booking or a check-in.</value>
   </data>
   <data name="CrmConfirmationLimitReached" xml:space="preserve">
     <value>The confirmation message has already been sent to this contact the maximum number of times.</value>

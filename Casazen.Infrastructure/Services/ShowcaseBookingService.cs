@@ -181,7 +181,7 @@ public sealed class ShowcaseBookingService(
                 if (existing.ExpiresAt > now || existing.ConsumedAt is not null)
                 {
                     logger.LogInformation("Showcase hold {HoldId} of supplier {OrgId}: replay of the same client request", existing.Id, orgId);
-                    return new ShowcaseBookingHoldResult(existing.Id, existing.ExpiresAt, PaymentOf(existing, replayedBlock));
+                    return new ShowcaseBookingHoldResult(existing.Id, existing.ExpiresAt, PaymentOf(existing, replayedBlock, SupplierCurrency.Of(supplier)));
                 }
 
                 db.ShowcaseBookingHolds.Remove(existing);
@@ -239,7 +239,7 @@ public sealed class ShowcaseBookingService(
         // SP-15c-a: the customer's card is blocked for the total, after the hold is saved and outside the lock. If Stripe cannot do it the hold
         // goes (a StripeException, 503 for the caller) and the e-mail is never sent: nobody is asked to check a booking that cannot be paid.
         if (paidInside && blockCents is { } amountToBlock)
-            result = result with { Payment = await BlockCardAsync(created, service.Name, amountToBlock, cancellationToken) };
+            result = result with { Payment = await BlockCardAsync(created, service.Name, amountToBlock, SupplierCurrency.Of(supplier), cancellationToken) };
 
         if (!notifier.QueueVerification(content.Email, verification))
         {
@@ -291,13 +291,14 @@ public sealed class ShowcaseBookingService(
         ShowcaseBookingHold hold,
         string serviceName,
         int amountCents,
+        string currency,
         CancellationToken cancellationToken)
     {
         HoldAuthorization block;
         try
         {
             block = await funds!.AuthorizeHoldAsync(
-                new HoldAuthorizationRequest(hold.Id, hold.OrgId, amountCents, serviceName), cancellationToken);
+                new HoldAuthorizationRequest(hold.Id, hold.OrgId, amountCents, serviceName, currency), cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -326,12 +327,12 @@ public sealed class ShowcaseBookingService(
     /// The block of a hold as the answer of a retry shows it: the amount and whether the card is blocked already, with the secret read from
     /// Stripe before the lock (<c>null</c> when the card can no longer be asked for it). <c>null</c> for a hold that is not paid inside CasaZen.
     /// </summary>
-    private static ShowcaseBookingPayment? PaymentOf(ShowcaseBookingHold hold, HoldAuthorization? block) =>
+    private static ShowcaseBookingPayment? PaymentOf(ShowcaseBookingHold hold, HoldAuthorization? block, string currency) =>
         hold.StripePaymentIntentId is null || hold.PaymentAmountCents is not { } amount
             ? null
             : new ShowcaseBookingPayment(
                 amount,
-                ServiceCharges.Currency.ToUpperInvariant(),
+                currency,
                 block?.ClientSecret,
                 block?.PublishableKey,
                 Authorized: hold.PaymentAuthorizedAt is not null);
@@ -444,8 +445,13 @@ public sealed class ShowcaseBookingService(
 
             // What Stripe says must be what the hold asked for: the platform's own PaymentIntent, the whole total blocked, nothing charged, no
             // fee. Otherwise no request is created from it and the block goes with the hold when it lapses.
+            var holdCurrency = await db.SupplierProfiles
+                .AsNoTracking()
+                .Where(sp => sp.OrgId == orgId)
+                .Select(sp => sp.Currency)
+                .FirstOrDefaultAsync(cancellationToken);
             var mismatches = HeldChargeVerification.AuthorizationMismatches(
-                new HeldChargeExpectation(hold.StripePaymentIntentId, hold.PaymentAmountCents ?? 0, ServiceCharges.Currency),
+                new HeldChargeExpectation(hold.StripePaymentIntentId, hold.PaymentAmountCents ?? 0, StayCurrency.ForStripe(holdCurrency)),
                 authorization.Observed);
             if (mismatches.Count > 0)
             {
@@ -572,10 +578,17 @@ public sealed class ShowcaseBookingService(
                 responseDueAt = latest;
         }
 
+        var currency = StayCurrency.Normalize(await db.SupplierProfiles
+            .AsNoTracking()
+            .Where(sp => sp.OrgId == orgId)
+            .Select(sp => sp.Currency)
+            .FirstOrDefaultAsync(cancellationToken));
+
         var request = new ServiceRequest
         {
             OrgId = orgId,
             SupplierOrgId = orgId,
+            Currency = currency,
             RentalContext = ServiceRequestRentalContext.Showcase,
             Source = ServiceRequestSource.Showcase,
             PropertyId = null,

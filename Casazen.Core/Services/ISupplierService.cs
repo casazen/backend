@@ -68,7 +68,8 @@ public interface ISupplierService
     /// Code <c>invalid_service_category</c>: one of <paramref name="categories"/> is not a
     /// <see cref="Casazen.Core.Suppliers.ServiceCategories"/> code. Codes <c>comuni_dataset_unavailable</c> (the official list is
     /// not imported), <c>comune_istat_unknown</c> (a code that is not an active comune of it), <c>comuni_too_many</c>:
-    /// <paramref name="comuneIstatCodes"/>. With <c>Features:SupplierCoverageAreas</c> off, a non-empty
+    /// <paramref name="comuneIstatCodes"/>. <paramref name="currency"/> (EUR or CHF; omitted keeps it) is <c>supplier_currency_invalid</c> when it is neither, and
+    /// <c>supplier_currency_locked</c> when the supplier has requests or orders that are not over: nothing is converted, so the currency changes only between jobs. With <c>Features:SupplierCoverageAreas</c> off, a non-empty
     /// <paramref name="coverageRegions"/> or <paramref name="coverageRadiusAreas"/> is <c>coverage_areas_disabled</c>; on, an unknown region
     /// is <c>coverage_region_unknown</c>, a radius outside 1-200 km <c>coverage_radius_invalid</c>, more than ten radii
     /// <c>coverage_radius_too_many</c>, and the centre of a radius must be an active comune of the list.
@@ -85,7 +86,8 @@ public interface ISupplierService
         CancellationToken cancellationToken = default,
         IEnumerable<string>? comuneIstatCodes = null,
         IEnumerable<string>? coverageRegions = null,
-        IReadOnlyCollection<SupplierRadiusArea>? coverageRadiusAreas = null);
+        IReadOnlyCollection<SupplierRadiusArea>? coverageRadiusAreas = null,
+        string? currency = null);
 
     Task<SupplierActivationState?> GetActivationAsync(Guid orgId, CancellationToken cancellationToken = default);
 

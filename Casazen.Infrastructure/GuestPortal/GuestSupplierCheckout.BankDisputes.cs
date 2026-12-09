@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Casazen.Core.Entities;
+using Casazen.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Stripe;
 
@@ -30,7 +31,7 @@ public sealed partial class GuestSupplierCheckout
             await LockAsync(order, ct);
             var dispute = await new DisputeService(AdjustmentClient).GetAsync(disputeId, cancellationToken: ct);
             var intent = await Intents.GetAsync(order.StripePaymentIntentId, cancellationToken: ct);
-            if (dispute.Livemode || dispute.Id != disputeId || dispute.Currency != "eur" || dispute.Amount <= 0 ||
+            if (dispute.Livemode || dispute.Id != disputeId || dispute.Currency != StayCurrency.ForStripe(order.Currency) || dispute.Amount <= 0 ||
                 dispute.Amount > intent.Amount || !Matches(order, intent) || dispute.PaymentIntentId != intent.Id ||
                 string.IsNullOrEmpty(intent.LatestChargeId) || dispute.ChargeId != intent.LatestChargeId) return false;
 

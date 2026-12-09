@@ -270,7 +270,7 @@ public sealed class ScheduledMessageDispatcher(
             if (await CommercialEmailRoute.RefusalAsync(db, row.OrgId, row.BookingId, crmOptions?.Value.OtaForwardDomains, ct) is { } refusal)
                 return await SkipBySystemAsync(row, CampaignSkipReasonOf(refusal), now, ct, alert: false, counted: false);
 
-            if (!await CampaignConsent.IsGrantedAsync(db, row.OrgId, facts.GuestId, ct, contactIndex))
+            if (!await CampaignConsent.IsGrantedAsync(db, row.OrgId, facts.GuestId, CrmReachability.For(featureFlags), ct, contactIndex))
                 return await SkipBySystemAsync(row, ScheduledMessageReasons.CampaignNeedsConsent, now, ct, alert: false, counted: false);
 
             channel = new MessageContactOptions(MessageContactChannel.Email, null, null, true, false);

@@ -289,18 +289,36 @@ public sealed partial class MarketingStudio
         if (baseRevision is { } expected && expected != asset.Revision)
             throw new DomainConflictException("marketing_asset_changed", "marketing_asset_changed");
         if (asset.CampaignId is Guid campaignId &&
-            await db.Campaigns.Where(c => c.Id == campaignId && c.OrgId == scope.OrgId).Select(c => (CampaignStatus?)c.Status).SingleOrDefaultAsync(ct) is { } status &&
-            status != CampaignStatus.Draft)
-        {
-            if (status != CampaignStatus.PendingApproval)
-                throw new DomainConflictException("marketing_asset_locked", "marketing_asset_locked");
-            if (await PendingApprovalOfAsync(scope, campaignId, ct) is null)
-                throw new DomainConflictException("marketing_campaign_in_approval", "marketing_campaign_in_approval");
-        }
+            await db.Campaigns.Where(c => c.Id == campaignId && c.OrgId == scope.OrgId).Select(c => (CampaignStatus?)c.Status).SingleOrDefaultAsync(ct) is
+                CampaignStatus.PendingApproval &&
+            await PendingApprovalOfAsync(scope, campaignId, ct) is null)
+            throw new DomainConflictException("marketing_campaign_in_approval", "marketing_campaign_in_approval");
         if (await db.MarketingSocialPosts.AnyAsync(p => p.OrgId == scope.OrgId && p.AssetId == id &&
                 (p.Status == SocialPostStatus.Scheduled || p.Status == SocialPostStatus.Publishing), ct))
             throw new DomainConflictException("marketing_asset_scheduled", "marketing_asset_scheduled");
         return asset;
+    }
+
+    // A send due within this margin may already be running: its campaign keeps the words it has.
+    private static readonly TimeSpan SendingMargin = TimeSpan.FromMinutes(1);
+
+    // Who edits the studio may also approve a campaign once the org has the CRM add-on, so an approved or scheduled campaign takes the new words
+    // without a second approval; without the add-on, or once the send may have started, the campaign keeps the words it was approved with.
+    private async Task<bool> FollowsContentAsync(Campaign campaign, CancellationToken ct)
+    {
+        switch (campaign.Status)
+        {
+            case CampaignStatus.Draft or CampaignStatus.PendingApproval:
+                return true;
+            case CampaignStatus.Approved or CampaignStatus.Scheduled:
+                if (campaign.Status == CampaignStatus.Scheduled &&
+                    (campaign.ScheduledAt is not { } at || at <= clock.GetUtcNow().UtcDateTime + SendingMargin))
+                    return false;
+                var org = await db.Orgs.AsNoTracking().SingleOrDefaultAsync(o => o.Id == campaign.OrgId, ct);
+                return org is not null && CommercialSignup.HasCrmMarketing(org);
+            default:
+                return false;
+        }
     }
 
     // The item of a campaign waiting for approval holds the text that is approved and sent, and only the people who see campaigns in the queue
@@ -337,12 +355,13 @@ public sealed partial class MarketingStudio
         asset.ApprovedAt = null;
         AddRevision(asset, source, instruction, userId);
 
-        // The campaign always matches its content, so a rejection or an expiry of the approval brings back the last version, never an older one.
+        // The campaign always matches its content until it starts sending, so a rejection or an expiry of the approval brings back the last version,
+        // never an older one, and a scheduled send carries the last words. What is sending or was sent keeps its own copy: the content changes only for later copies.
         Guid? pendingItem = null;
         string? itemText = null;
         if (asset.CampaignId is Guid campaignId &&
-            await db.Campaigns.SingleOrDefaultAsync(c => c.Id == campaignId && c.OrgId == asset.OrgId &&
-                (c.Status == CampaignStatus.Draft || c.Status == CampaignStatus.PendingApproval), ct) is { } campaign)
+            await db.Campaigns.SingleOrDefaultAsync(c => c.Id == campaignId && c.OrgId == asset.OrgId, ct) is { } campaign &&
+            await FollowsContentAsync(campaign, ct))
         {
             if (campaign.Status == CampaignStatus.PendingApproval)
             {
@@ -354,6 +373,9 @@ public sealed partial class MarketingStudio
             campaign.Subject = subject;
             campaign.Body = await EmailBodyAsync(asset, creative, name, await OrgCultureAsync(asset.OrgId, ct), ct);
             itemText = ApprovalQueueRules.CampaignTextOf(campaign.Subject, campaign.Body);
+            if (campaign.Status is CampaignStatus.Approved or CampaignStatus.Scheduled)
+                logger?.LogInformation("Campaign {CampaignId} of org {OrgId} in status {Status} follows revision {Revision} of its content {AssetId}",
+                    campaign.Id, campaign.OrgId, campaign.Status, asset.Revision, asset.Id);
         }
 
         await using var transaction = pendingItem is not null && db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;

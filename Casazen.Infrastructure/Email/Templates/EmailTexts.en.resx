@@ -924,9 +924,6 @@
   <data name="CleaningAutomation_RequestNote" xml:space="preserve">
     <value>Automatic check-out cleaning. Agreed price.</value>
   </data>
-  <data name="CleaningAutomation_StaffNote" xml:space="preserve">
-    <value>Automatic check-out cleaning.</value>
-  </data>
   <data name="CleaningAutomation_CancelReason" xml:space="preserve">
     <value>Booking cancelled</value>
   </data>

@@ -64,8 +64,8 @@ public class MarketingDeliveryEventJobPostgresTests
         var contact = await db.GuestContacts.AsNoTracking().SingleAsync(c => c.Id == world.ContactId);
         Assert.True(contact.IsSuppressed);
         Assert.Equal(CrmContactRules.SuppressionSourceComplaint, contact.SuppressedSource);
-        Assert.Equal(CrmContactRules.ReasonUndeliverable, CrmContactRules.ReachabilityReason(contact));
-        Assert.False(CrmContactRules.CanReceiveMarketing(contact));
+        Assert.Equal(CrmContactRules.ReasonUndeliverable, CrmReachability.DoubleOptIn.ReachabilityReason(contact));
+        Assert.False(CrmReachability.DoubleOptIn.CanReceiveMarketing(contact));
         Assert.True(await Suppression(db).IsSuppressedAsync(world.OrgId, Address));
         var entry = await db.SuppressionListEntries.AsNoTracking().SingleAsync(e => e.OrgId == world.OrgId);
         Assert.Equal(CrmContactRules.SuppressionSourceComplaint, entry.Source);

@@ -42,10 +42,10 @@ public static partial class EmailTemplates
         bool noShow,
         int netCents,
         DateTime replyDueUtc,
-        string consoleUrl)
+        string consoleUrl, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
-        var amount = FormatEuro(netCents, culture);
+        var amount = FormatMoney(netCents, currency, culture);
         if (noShow)
             builder.Paragraph("ServiceDisputeOpenedSupplier_NoShowBody", serviceName, amount);
         else
@@ -92,13 +92,13 @@ public static partial class EmailTemplates
         string supplierName,
         string serviceName,
         bool forCustomer,
-        int refundCents)
+        int refundCents, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
         if (!forCustomer)
             builder.Paragraph("ServiceDisputeResolvedPayer_ForSupplier", serviceName, supplierName);
         else if (refundCents > 0)
-            builder.Paragraph("ServiceDisputeResolvedPayer_ForCustomer", serviceName, supplierName, FormatEuro(refundCents, culture)).Muted("ServiceDisputeResolvedPayer_Hint");
+            builder.Paragraph("ServiceDisputeResolvedPayer_ForCustomer", serviceName, supplierName, FormatMoney(refundCents, currency, culture)).Muted("ServiceDisputeResolvedPayer_Hint");
         else
             builder.Paragraph("ServiceDisputeResolvedPayer_ForCustomerNoRefund", serviceName, supplierName);
 
@@ -112,19 +112,19 @@ public static partial class EmailTemplates
         int netCents,
         int refundCents,
         int remainingCents,
-        string consoleUrl)
+        string consoleUrl, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture);
         if (!forCustomer)
         {
-            builder.Paragraph("ServiceDisputeResolvedSupplier_ForSupplier", serviceName, FormatEuro(netCents, culture));
+            builder.Paragraph("ServiceDisputeResolvedSupplier_ForSupplier", serviceName, FormatMoney(netCents, currency, culture));
         }
         else
         {
-            builder.Paragraph("ServiceDisputeResolvedSupplier_ForCustomer", serviceName, FormatEuro(refundCents, culture));
+            builder.Paragraph("ServiceDisputeResolvedSupplier_ForCustomer", serviceName, FormatMoney(refundCents, currency, culture));
             builder.Paragraph(
                 remainingCents > 0 ? "ServiceDisputeResolvedSupplier_Remaining" : "ServiceDisputeResolvedSupplier_NothingLeft",
-                FormatEuro(remainingCents, culture));
+                FormatMoney(remainingCents, currency, culture));
         }
 
         return builder
@@ -132,9 +132,9 @@ public static partial class EmailTemplates
             .Build("ServiceDisputeResolvedSupplier_Subject", serviceName);
     }
 
-    public static EmailContent ServiceDisputeWithdrawnToSupplier(CultureInfo culture, string serviceName, int netCents) =>
+    public static EmailContent ServiceDisputeWithdrawnToSupplier(CultureInfo culture, string serviceName, int netCents, string? currency = null) =>
         new EmailHtmlBuilder(culture)
-            .Paragraph("ServiceDisputeWithdrawnSupplier_Body", serviceName, FormatEuro(netCents, culture))
+            .Paragraph("ServiceDisputeWithdrawnSupplier_Body", serviceName, FormatMoney(netCents, currency, culture))
             .Build("ServiceDisputeWithdrawnSupplier_Subject", serviceName);
 
     public static EmailContent ServiceDisputeAdminAlert(
@@ -144,12 +144,12 @@ public static partial class EmailTemplates
         Guid requestId,
         string supplierName,
         int amountCents,
-        string? detail)
+        string? detail, string? currency = null)
     {
         var lines = new List<(string Key, object?[] Args)>
         {
             ("ServicePaymentAlert_Supplier", [supplierName]),
-            ("ServicePaymentAlert_Amount", [FormatEuro(amountCents, culture)]),
+            ("ServicePaymentAlert_Amount", [FormatMoney(amountCents, currency, culture)]),
             ("ServiceDisputeAlert_Dispute", [disputeId.ToString("D")]),
             ("ServicePaymentAlert_Payment", [paymentId.ToString("D")]),
             ("ServicePaymentAlert_Request", [requestId.ToString("D")]),

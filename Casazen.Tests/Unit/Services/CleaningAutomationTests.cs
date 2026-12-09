@@ -92,6 +92,34 @@ public class CleaningAutomationTests
             return setup;
         }
 
+        /// <summary>A cleaning of the staff made before the option was removed: an activity of the member and its key, which the automation still follows when the stay moves or is cancelled.</summary>
+        public async Task LegacyStaffCleaningAsync()
+        {
+            var start = CheckOutStart;
+            var activity = await Activities.CreateActivityAsync(
+                Scenario.PropertyId,
+                ServiceRequestScenario.HostUserId,
+                InternalActivity.CleaningActivityType,
+                start,
+                internalRate: 40m,
+                rechargeToOwner: true,
+                BookingId,
+                "Pulizia automatica al check-out.");
+            Scenario.Db.StayCleanings.Add(new StayCleaning
+            {
+                OrgId = OrgId,
+                BookingId = BookingId,
+                PropertyId = Scenario.PropertyId,
+                CleanerKind = PropertyCleanerKind.Staff,
+                InternalActivityId = activity.Id,
+                ScheduledStartUtc = start,
+                CreatedAt = Scenario.Clock.GetUtcNow().UtcDateTime,
+                UpdatedAt = Scenario.Clock.GetUtcNow().UtcDateTime,
+            });
+            await Scenario.Db.SaveChangesAsync();
+            Scenario.Db.ChangeTracker.Clear();
+        }
+
         public async Task TrustSupplierAsync(List<Guid>? propertyIds = null)
         {
             Scenario.Db.TrustedSuppliers.Add(new TrustedSupplier
@@ -253,8 +281,7 @@ public class CleaningAutomationTests
     public async Task CleaningAutomation_CancelledBookingCancelsAStaffActivityNotStarted_Test(string status, bool cancelled)
     {
         using var rig = await Rig.CreateAsync();
-        await rig.StaffSetupAsync();
-        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+        await rig.LegacyStaffCleaningAsync();
         var activity = Assert.Single(await rig.StaffWorkAsync());
         await rig.Activities.UpdateStatusAsync(activity.Id, status);
         await rig.ChangeStayAsync(b => b.Status = BookingStatus.Cancelled);
@@ -305,8 +332,7 @@ public class CleaningAutomationTests
     public async Task CleaningAutomation_ACancelledStaffActivityCanNeverBeCompleted_Test(string status)
     {
         using var rig = await Rig.CreateAsync();
-        await rig.StaffSetupAsync();
-        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+        await rig.LegacyStaffCleaningAsync();
         await rig.ChangeStayAsync(b => b.Status = BookingStatus.Cancelled);
         await rig.Automation.FollowStayCancellationAsync(rig.OrgId, rig.BookingId);
         var activity = Assert.Single(await rig.StaffWorkAsync());
@@ -327,8 +353,7 @@ public class CleaningAutomationTests
     public async Task ALateCancellationEvent_CancelsTheStaffActivityOnlyOfAStayThatDoesNotHappen(BookingStatus status, bool noShow, bool cancelled)
     {
         using var rig = await Rig.CreateAsync();
-        await rig.StaffSetupAsync();
-        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+        await rig.LegacyStaffCleaningAsync();
         await rig.ChangeStayAsync(b =>
         {
             b.Status = status;
@@ -551,37 +576,6 @@ public class CleaningAutomationTests
     }
 
     [Fact]
-    public async Task AnUnexpectedErrorWhileTheStaffActivityIsMade_FailsTheCleaningToo()
-    {
-        using var rig = await Rig.CreateAsync();
-        await rig.StaffSetupAsync();
-        var staffWork = new Mock<IInternalActivityService>(MockBehavior.Strict);
-        staffWork
-            .Setup(a => a.CreateActivityAsync(
-                It.IsAny<Guid>(),
-                It.IsAny<string>(),
-                It.IsAny<string>(),
-                It.IsAny<DateTime>(),
-                It.IsAny<decimal?>(),
-                It.IsAny<bool>(),
-                It.IsAny<Guid?>(),
-                It.IsAny<string?>(),
-                It.IsAny<string?>()))
-            .ThrowsAsync(new TimeoutException("the database does not answer"));
-        staffWork
-            .Setup(a => a.CreateAsync(It.IsAny<CreateTodoRequest>(), It.IsAny<CancellationToken>()))
-            .Returns<CreateTodoRequest, CancellationToken>((request, token) => rig.Activities.CreateAsync(request, token));
-
-        var result = await rig.AutomationWith(rig.Scenario.Service, staffWork.Object).CreateForStayAsync(rig.OrgId, rig.BookingId);
-
-        Assert.Equal((CleaningAutomationOutcome.Failed, CleaningAutomationCodes.CreationFailed), (result.Outcome, result.Code));
-        Assert.Empty(await rig.StaffWorkAsync());
-        Assert.Empty(rig.Scenario.Db.StayCleanings);
-        Assert.Single(await rig.TodosAsync(nameof(ActivityType.CleaningDue)));
-        rig.VerifyAlerts(Times.Once());
-    }
-
-    [Fact]
     public async Task ACancelledCall_IsNotAFailureOfTheCleaning()
     {
         using var rig = await Rig.CreateAsync();
@@ -597,6 +591,41 @@ public class CleaningAutomationTests
         rig.VerifyAlerts(Times.Never());
     }
 
+    /// <summary>The staff option is gone: a setup saved before it was removed stays stopped, the host is asked (to-do and alert) to choose a supplier, and nothing is created.</summary>
+    [Fact]
+    public async Task AStaffSetupSavedBefore_IsNotRun_AndAsksTheHostToChooseASupplier()
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.StaffSetupAsync();
+
+        var result = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+
+        Assert.Equal((CleaningAutomationOutcome.Failed, CleaningAutomationCodes.StaffNotSupported), (result.Outcome, result.Code));
+        Assert.Empty(await rig.StaffWorkAsync());
+        Assert.Empty(await rig.RequestsAsync());
+        Assert.Empty(rig.Scenario.Db.StayCleanings);
+        Assert.Single(await rig.TodosAsync(nameof(ActivityType.CleaningDue)));
+        rig.VerifyAlerts(Times.Once());
+    }
+
+    /// <summary>Nothing is converted: a supplier that works in francs cleans a property in francs, and the request carries that currency.</summary>
+    [Fact]
+    public async Task ASupplierThatWorksInTheCurrencyOfTheProperty_GetsTheRequestInThatCurrency()
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.SupplierSetupAsync();
+        await rig.ChangePropertyAsync(p => p.Currency = "CHF");
+        var supplier = await rig.Scenario.Db.SupplierProfiles.SingleAsync(sp => sp.OrgId == rig.Scenario.SupplierOrgId);
+        supplier.Currency = "CHF";
+        await rig.Scenario.Db.SaveChangesAsync();
+
+        var result = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+
+        Assert.Equal(CleaningAutomationOutcome.Created, result.Outcome);
+        var request = Assert.Single(await rig.RequestsAsync());
+        Assert.Equal("CHF", request.Currency);
+    }
+
     [Fact]
     public async Task CleaningAutomation_SupplierForAPropertyInAnotherCurrencyGetsNoRequest_Test()
     {
@@ -606,76 +635,8 @@ public class CleaningAutomationTests
 
         var result = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
 
-        Assert.Equal((CleaningAutomationOutcome.Failed, CleaningAutomationCodes.SupplierCurrencyUnsupported), (result.Outcome, result.Code));
+        Assert.Equal((CleaningAutomationOutcome.Failed, CleaningAutomationCodes.SupplierCurrencyMismatch), (result.Outcome, result.Code));
         Assert.Empty(await rig.RequestsAsync());
-        Assert.Empty(rig.Scenario.Db.StayCleanings);
-        Assert.Single(await rig.TodosAsync(nameof(ActivityType.CleaningDue)));
-    }
-
-    [Fact]
-    public async Task TheStaffMember_OfAPropertyInAnotherCurrency_GetsItsActivity()
-    {
-        using var rig = await Rig.CreateAsync();
-        await rig.StaffSetupAsync();
-        await rig.ChangePropertyAsync(p => p.Currency = "CHF");
-
-        var result = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
-
-        Assert.Equal(CleaningAutomationOutcome.Created, result.Outcome);
-        Assert.Single(await rig.StaffWorkAsync());
-    }
-
-    /// <summary>The staff path: an activity of type Cleaning for the member, at the same time, with its cost as the rate and the recharge to the owner, and the key.</summary>
-    [Fact]
-    public async Task TheStaffMember_GetsAnActivityWithItsCostAndTheRecharge()
-    {
-        using var rig = await Rig.CreateAsync();
-        await rig.StaffSetupAsync(price: 4050);
-
-        var first = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
-        var again = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
-
-        Assert.Equal(CleaningAutomationOutcome.Created, first.Outcome);
-        Assert.Equal((CleaningAutomationOutcome.AlreadyCreated, first.InternalActivityId), (again.Outcome, again.InternalActivityId));
-        var activity = Assert.Single(await rig.StaffWorkAsync());
-        Assert.Equal((InternalActivity.CleaningActivityType, ServiceRequestScenario.HostUserId, InternalActivity.StatusPending), (activity.ActivityType, activity.StaffUserId, activity.Status));
-        Assert.Equal((rig.OrgId, rig.Scenario.PropertyId, CheckOutStart), (activity.OrgId, activity.PropertyId, activity.ScheduledAt));
-        Assert.Equal((40.50m, true), (activity.InternalRate, activity.RechargeToOwner));
-        Assert.Equal("Pulizia automatica al check-out.", activity.Notes);
-        Assert.Null(activity.CreatedByUserId);
-        var key = await rig.KeyAsync();
-        Assert.Equal((PropertyCleanerKind.Staff, activity.Id, CheckOutStart), (key.CleanerKind, key.InternalActivityId, key.ScheduledStartUtc));
-        Assert.Null(key.ServiceRequestId);
-        Assert.Empty(await rig.RequestsAsync());
-    }
-
-    [Fact]
-    public async Task TheStaffMember_WithNoPrice_GetsNoRateAndStillTheRecharge()
-    {
-        using var rig = await Rig.CreateAsync();
-        await rig.StaffSetupAsync(price: null);
-
-        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
-
-        var activity = Assert.Single(await rig.StaffWorkAsync());
-        Assert.Null(activity.InternalRate);
-        Assert.True(activity.RechargeToOwner);
-    }
-
-    /// <summary>A member deactivated since the setup was saved gets no work: the automation fails, the host is told, and nothing is created.</summary>
-    [Fact]
-    public async Task AStaffMemberWhoIsNotActiveAnyMore_GetsNoWork()
-    {
-        using var rig = await Rig.CreateAsync();
-        await rig.StaffSetupAsync();
-        rig.Scenario.Db.ChangeTracker.Clear();
-        (await rig.Scenario.Db.OrgMembers.SingleAsync()).Status = OrgMemberStatus.Deactivated;
-        await rig.Scenario.Db.SaveChangesAsync();
-
-        var result = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
-
-        Assert.Equal((CleaningAutomationOutcome.Failed, CleaningAutomationCodes.StaffUnavailable), (result.Outcome, result.Code));
-        Assert.Empty(await rig.StaffWorkAsync());
         Assert.Empty(rig.Scenario.Db.StayCleanings);
         Assert.Single(await rig.TodosAsync(nameof(ActivityType.CleaningDue)));
     }
@@ -853,8 +814,7 @@ public class CleaningAutomationTests
     public async Task AStaffActivity_MovesWithTheStayUnlessItStarted(string status, bool moves)
     {
         using var rig = await Rig.CreateAsync();
-        await rig.StaffSetupAsync();
-        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+        await rig.LegacyStaffCleaningAsync();
         var activity = Assert.Single(await rig.StaffWorkAsync());
         await rig.Activities.UpdateStatusAsync(activity.Id, status);
         await rig.ChangeStayAsync(b => b.CheckOutDate = new DateTime(2026, 10, 14, 0, 0, 0, DateTimeKind.Utc));
@@ -1043,22 +1003,6 @@ public class CleaningAutomationTests
     }
 
     [Fact]
-    public async Task Preview_OfStaff_NamesTheMember_AndNeedsNoAcceptance()
-    {
-        using var rig = await Rig.CreateAsync();
-        rig.Scenario.Db.Users.Add(new User { Id = "auth0|cleaner", Email = "cleaner@example.com", FirstName = "Anna", LastName = "Pulizie", OrgId = rig.OrgId, IsActive = true });
-        rig.Scenario.Db.OrgMembers.Add(new OrgMember { OrgId = rig.OrgId, UserId = "auth0|cleaner", Role = OrgRole.Owner });
-        await rig.Scenario.Db.SaveChangesAsync();
-        await rig.StaffSetupAsync("auth0|cleaner", price: 4000, memberOfTheOrg: false);
-
-        var preview = await rig.Automation.PreviewForStayAsync(rig.OrgId, rig.BookingId);
-
-        Assert.Equal(CleaningAutomationOutcome.Created, preview.Outcome);
-        Assert.Equal((PropertyCleanerKind.Staff, "Anna Pulizie", false), (preview.Target!.Kind, preview.Target.Name, preview.Target.SupplierMustAccept));
-        Assert.Empty(await rig.StaffWorkAsync());
-    }
-
-    [Fact]
     public async Task Preview_SaysWhatTheRunWouldRefuse()
     {
         using var rig = await Rig.CreateAsync();
@@ -1067,7 +1011,7 @@ public class CleaningAutomationTests
         await rig.SupplierSetupAsync();
         await rig.ChangePropertyAsync(p => p.Currency = "CHF");
         Assert.Equal(
-            (CleaningAutomationOutcome.Failed, CleaningAutomationCodes.SupplierCurrencyUnsupported),
+            (CleaningAutomationOutcome.Failed, CleaningAutomationCodes.SupplierCurrencyMismatch),
             Pair(await rig.Automation.PreviewForStayAsync(rig.OrgId, rig.BookingId)));
 
         await rig.ChangePropertyAsync(p => p.Currency = "EUR");
@@ -1093,13 +1037,13 @@ public class CleaningAutomationTests
     }
 
     [Fact]
-    public async Task Preview_OfAMemberWhoLeft_IsRefused_AndWithTheModuleOffNothingIsRead()
+    public async Task Preview_OfAStaffSetup_IsRefused_AndWithTheModuleOffNothingIsRead()
     {
         using var rig = await Rig.CreateAsync();
-        await rig.StaffSetupAsync("auth0|gone", memberOfTheOrg: false);
+        await rig.StaffSetupAsync();
 
         Assert.Equal(
-            (CleaningAutomationOutcome.Failed, CleaningAutomationCodes.StaffUnavailable),
+            (CleaningAutomationOutcome.Failed, CleaningAutomationCodes.StaffNotSupported),
             Pair(await rig.Automation.PreviewForStayAsync(rig.OrgId, rig.BookingId)));
 
         rig.Scenario.Flags.Set(FeatureFlags.Routines, false);

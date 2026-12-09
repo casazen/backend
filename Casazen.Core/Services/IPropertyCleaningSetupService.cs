@@ -21,7 +21,7 @@ public static class PropertyCleaningSetupRules
 
     public const string DurationInvalid = "cleaning_setup_duration_invalid";
 
-    public const string SupplierCurrencyUnsupported = "cleaning_setup_supplier_currency_unsupported";
+    public const string SupplierCurrencyMismatch = "cleaning_setup_supplier_currency_mismatch";
 
     public const string SupplierNotFound = "cleaning_setup_supplier_not_found";
 
@@ -29,7 +29,7 @@ public static class PropertyCleaningSetupRules
 
     public const string SupplierOutsideComune = "cleaning_setup_supplier_outside_comune";
 
-    public const string StaffInvalid = "cleaning_setup_staff_invalid";
+    public const string StaffNotSupported = "cleaning_setup_staff_not_supported";
 
     public const string BulkEmpty = "cleaning_setup_bulk_empty";
 
@@ -42,13 +42,13 @@ public static class PropertyCleaningSetupRules
         "CleaningSetupPriceInvalid",
         "CleaningSetupCurrencyRequired",
         "CleaningSetupCurrencyMismatch",
-        "CleaningSetupSupplierCurrencyUnsupported",
+        "CleaningSetupSupplierCurrencyMismatch",
         "CleaningSetupStartTimeInvalid",
         "CleaningSetupDurationInvalid",
         "CleaningSetupSupplierNotFound",
         "CleaningSetupSupplierInactive",
         "CleaningSetupSupplierOutsideComune",
-        "CleaningSetupStaffInvalid",
+        "CleaningSetupStaffNotSupported",
         "CleaningSetupBulkEmpty",
         "CleaningSetupBulkTooMany",
     ];
