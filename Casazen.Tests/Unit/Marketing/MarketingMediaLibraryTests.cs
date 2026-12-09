@@ -257,6 +257,7 @@ public sealed class MarketingMediaLibraryTests : IDisposable
         var photos = await library.SearchPlacesAsync("Alberobello", default);
 
         Assert.Equal(10, photos.Count);
+        Assert.Contains(searches, q => q.Contains("gsrsearch=deepcategory:\"Views of Alberobello\" filetype:bitmap"));
         Assert.Contains(searches, q => q.Contains("gsrsearch=deepcategory:\"Alberobello\" incategory:Featured_pictures_on_Wikimedia_Commons"));
         Assert.Contains(searches, q => q.Contains("gsrsearch=\"Alberobello\" nearcoord:5km,40.7833,17.2333"));
         Assert.DoesNotContain(searches, q => q.Contains("gsrsearch=Alberobello"));

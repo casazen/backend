@@ -22,11 +22,12 @@ public sealed class CommonsPlacePhotosTests
             Page(10, "File:Tropea notte.jpg", 1440, 2560),
             Page(11, "File:Tropea Isola Bella.jpg", 3000, 2000, categories: "Blue Flag beaches in Italy"),
             Page(12, "File:Tropea verticale.png", 1080, 1920, mime: "image/png"),
-            Page(13, "File:Tropea striscia.jpg", 16000, 3000));
+            Page(13, "File:Tropea striscia.jpg", 16000, 3000),
+            Page(14, "File:Tropea vicolo.jpg", 2400, 3200));
 
         var ranked = CommonsPlacePhotos.Rank(photos.Select((p, i) => new PlacePhotoHit(p, PlacePhotoOrigin.Category, i)));
 
-        Assert.Equal(["File:Tropea panorama.jpg", "File:Tropea Isola Bella.jpg", "File:Tropea notte.jpg"], ranked.Select(p => p.Title));
+        Assert.Equal(["File:Tropea panorama.jpg", "File:Tropea Isola Bella.jpg", "File:Tropea vicolo.jpg"], ranked.Select(p => p.Title));
     }
 
     [Fact]
@@ -48,14 +49,86 @@ public sealed class CommonsPlacePhotosTests
         Assert.Equal("https://upload.wikimedia.org/wikipedia/commons/a/ab/D_featured_4k.jpg", ranked[0].OriginalUrl);
     }
 
+    [Theory]
+    [InlineData("File:Crocifisso Giovanni Teutonico o Paolo Moerich Duomo di Salò.jpg", "")]
+    [InlineData("File:Chiesa di Santa Maria Assunta volta virtù del presbiterio Manerba del Garda.jpg", "")]
+    [InlineData("File:Chiesetta di Santa Lucia interno Balbiana.jpg", "")]
+    [InlineData("File:Duomo di Salò.jpg", "Interior of Duomo di Salò")]
+    [InlineData("File:Chiesa di San Bartholomeo - Vesio - Organ.jpg", "")]
+    [InlineData("File:Basilica di Santa Croce.jpg", "Frescoes in Santa Croce (Florence)|Altars in Florence")]
+    [InlineData("File:Mausoleo e tomba di Gabriele d'Annunzio.jpg", "")]
+    [InlineData("File:Malcesine - memorial tablet.jpg", "")]
+    [InlineData("File:David.jpg", "Statues in Piazza della Signoria")]
+    [InlineData("File:Frecce tricolori Air show Valtenesi del Garda Manerba .jpg", "")]
+    [InlineData("File:Garda 2019.jpg", "Airshows in Italy|Aircraft at Lake Garda")]
+    [InlineData("File:Centomiglia.jpg", "Regattas on Lake Garda")]
+    [InlineData("File:IMG8529-3 Hotel Astor Private Pier, Limone Sul Garda, Italy, 2017-04.jpg", "")]
+    [InlineData("File:Via Tornabuoni.jpg", "Shops in Florence|Restaurants in Florence")]
+    [InlineData("File:Arena di Verona.jpg", "Concerts in the Arena di Verona")]
+    public void IsJunk_DropsInteriorsObjectsEventsAndBusinesses(string title, string categories) =>
+        Assert.True(CommonsPlacePhotos.IsJunk(title, categories.Split('|', StringSplitOptions.RemoveEmptyEntries)));
+
+    [Theory]
+    [InlineData("File:Boats on Lake Garda.jpg", "Boats on Lake Garda|Malcesine")]
+    [InlineData("File:Barche sul lago di Garda.jpg", "Ships of Lake Garda")]
+    [InlineData("File:Lake Garda - View from Monte Baldo.jpg", "Views of Lake Garda")]
+    [InlineData("File:Firenze - Ponte Vecchio.jpg", "Ponte Vecchio|Arno River in Florence")]
+    public void IsJunk_KeepsPlacesAndPlainBoats(string title, string categories) =>
+        Assert.False(CommonsPlacePhotos.IsJunk(title, categories.Split('|', StringSplitOptions.RemoveEmptyEntries)));
+
+    [Theory]
+    [InlineData("File:Tropea panorama.jpg", "", true)]
+    [InlineData("File:Desenzano.jpg", "Lungolago of Desenzano del Garda", true)]
+    [InlineData("File:Firenze.jpg", "Views of Florence from Piazzale Michelangelo", true)]
+    [InlineData("File:Salò at dusk.jpg", "Sunsets over Lake Garda", true)]
+    [InlineData("File:Spiaggia di Tropea.jpg", "", true)]
+    [InlineData("File:Alberobello.jpg", "Centro storico of Alberobello|Aerial photographs of Apulia", true)]
+    [InlineData("File:Palazzo comunale Salò.jpg", "Town halls in Lombardy", false)]
+    [InlineData("File:Michelangelo's David - right view 2.jpg", "David (Michelangelo)", false)]
+    public void IsView_RecognisesViewsLandscapesAndWaterfronts(string title, string categories, bool expected) =>
+        Assert.Equal(expected, CommonsPlacePhotos.IsView(title, categories.Split('|', StringSplitOptions.RemoveEmptyEntries)));
+
+    [Theory]
+    [InlineData(6000, 4000, true)]
+    [InlineData(4000, 6000, true)]
+    [InlineData(4912, 7360, true)]
+    [InlineData(4800, 7800, false)]
+    [InlineData(7785, 12776, false)]
+    [InlineData(3000, 3000, true)]
+    [InlineData(12000, 12000, false)]
+    [InlineData(9000, 8000, false)]
+    [InlineData(15850, 9933, true)]
+    public void HasPlaceFrame_DropsTallFramesAndHugeSquareDetails(int width, int height, bool expected) =>
+        Assert.Equal(expected, CommonsPlacePhotos.HasPlaceFrame(width, height));
+
+    [Fact]
+    public void Rank_PutsTheViewsCategoryAndViewsAboveTheGeneralCategory()
+    {
+        var photos = Parse(
+            Page(1, "File:Palazzo comunale Salò.jpg", 7905, 6200, assessments: "featured", categories: "Town halls in Lombardy"),
+            Page(2, "File:Lake Garda - View from Monte Baldo.jpg", 6000, 3000, categories: "Monte Baldo"),
+            Page(3, "File:Garda dal Rocca.jpg", 6000, 4000, categories: "Garda"));
+        var hits = new[]
+        {
+            new PlacePhotoHit(photos[0], PlacePhotoOrigin.Category, 0),
+            new PlacePhotoHit(photos[1], PlacePhotoOrigin.Category, 1),
+            new PlacePhotoHit(photos[2], PlacePhotoOrigin.Views, 0),
+        };
+
+        var ranked = CommonsPlacePhotos.Rank(hits);
+
+        Assert.Equal(["File:Garda dal Rocca.jpg", "File:Lake Garda - View from Monte Baldo.jpg", "File:Palazzo comunale Salò.jpg"],
+            ranked.Select(p => p.Title));
+    }
+
     [Fact]
     public void Rank_PrefersALandscapeFrameAtTheSameQuality()
     {
-        var photos = Parse(Page(1, "File:Organo.jpg", 4000, 6000, assessments: "quality"), Page(2, "File:Lago.jpg", 6000, 4000, assessments: "quality"));
+        var photos = Parse(Page(1, "File:Campanile.jpg", 4000, 6000, assessments: "quality"), Page(2, "File:Lago.jpg", 6000, 4000, assessments: "quality"));
 
         var ranked = CommonsPlacePhotos.Rank(photos.Select((p, i) => new PlacePhotoHit(p, PlacePhotoOrigin.Category, i)));
 
-        Assert.Equal(["File:Lago.jpg", "File:Organo.jpg"], ranked.Select(p => p.Title));
+        Assert.Equal(["File:Lago.jpg", "File:Campanile.jpg"], ranked.Select(p => p.Title));
     }
 
     [Fact]
@@ -114,10 +187,11 @@ public sealed class CommonsPlacePhotosTests
 
         var queries = CommonsPlacePhotos.PlaceQueries(place);
 
-        Assert.Equal([PlacePhotoOrigin.Category, PlacePhotoOrigin.Category, PlacePhotoOrigin.Nearby], queries.Select(q => q.Origin));
-        Assert.StartsWith($"deepcategory:\"Lake Garda\" {CommonsPlacePhotos.Assessed} filetype:bitmap filew:>1919", queries[0].Search);
-        Assert.StartsWith("deepcategory:\"Lake Garda\" filetype:bitmap filew:>1919 -intitle:map -intitle:mappa -intitle:stemma", queries[1].Search);
-        Assert.StartsWith("\"Lago di Garda\" nearcoord:5km,45.6333,10.6667 filetype:bitmap filew:>1919", queries[2].Search);
+        Assert.Equal([PlacePhotoOrigin.Views, PlacePhotoOrigin.Category, PlacePhotoOrigin.Category, PlacePhotoOrigin.Nearby], queries.Select(q => q.Origin));
+        Assert.StartsWith("deepcategory:\"Views of Lake Garda\" filetype:bitmap filew:>1919 -intitle:map", queries[0].Search);
+        Assert.StartsWith($"deepcategory:\"Lake Garda\" {CommonsPlacePhotos.Assessed} filetype:bitmap filew:>1919", queries[1].Search);
+        Assert.StartsWith("deepcategory:\"Lake Garda\" filetype:bitmap filew:>1919 -intitle:map -intitle:mappa -intitle:stemma", queries[2].Search);
+        Assert.StartsWith("\"Lago di Garda\" nearcoord:5km,45.6333,10.6667 filetype:bitmap filew:>1919", queries[3].Search);
         Assert.All(queries, q => Assert.True(q.Search.Length <= CommonsPlacePhotos.MaxSearchLength));
     }
 

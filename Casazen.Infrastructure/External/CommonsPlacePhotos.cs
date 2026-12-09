@@ -17,7 +17,8 @@ public enum PlacePhotoOrigin
     Text = 0,
     Nearby = 1,
     Category = 2,
-    PlaceImage = 3,
+    Views = 3,
+    PlaceImage = 4,
 }
 
 public sealed record WikidataPlace(string Id, string Label, string? CommonsCategory, string? Image, double? Latitude, double? Longitude);
@@ -33,6 +34,9 @@ public static partial class CommonsPlacePhotos
     public const int UltraHdLong = 3840;
     public const int MaxResults = 24;
     public const int EnoughPlaceResults = 8;
+    public const double MaxPortraitRatio = 1.6;
+    public const int DetailCropSide = 8000;
+    public const double NearSquareRatio = 1.2;
 
     // CirrusSearch refuses a search string longer than 300 characters.
     internal const int MaxSearchLength = 300;
@@ -42,7 +46,7 @@ public static partial class CommonsPlacePhotos
     private const string NearbyRadius = "5km";
 
     private static readonly string[] ExcludedTitleWords =
-        ["map", "mappa", "stemma", "logo", "flag", "bandiera", "calcio", "football", "portrait", "ritratto", "diagram", "locator"];
+        ["map", "mappa", "stemma", "logo", "flag", "bandiera", "calcio", "football", "portrait", "ritratto", "diagram", "locator", "interior", "interno"];
 
     // People, clubs and teams carry a Commons category too, and a sports club named after its town is often the first match on Wikidata.
     private static readonly HashSet<string> NotAPlace = ["Q5", "Q476028", "Q847017", "Q12973014"];
@@ -50,6 +54,8 @@ public static partial class CommonsPlacePhotos
     public static IReadOnlyList<PlacePhotoQuery> PlaceQueries(WikidataPlace place)
     {
         var queries = new List<PlacePhotoQuery>();
+        if (CategoryTerm(place.CommonsCategory, "Views of ") is { } views)
+            queries.Add(new PlacePhotoQuery(Fit($"{views} {Bitmap}"), PlacePhotoOrigin.Views));
         if (CategoryTerm(place.CommonsCategory) is { } category)
         {
             queries.Add(new PlacePhotoQuery(Fit($"{category} {Assessed} {Bitmap}"), PlacePhotoOrigin.Category));
@@ -92,12 +98,14 @@ public static partial class CommonsPlacePhotos
 
     private static string? Phrase(string text) => Words(text) is { Length: > 0 } words ? $"\"{words}\"" : null;
 
-    private static string? CategoryTerm(string? category)
+    // Commons groups the landscapes of a place under «Views of <category>» where someone has sorted them; a missing category just
+    // returns nothing.
+    private static string? CategoryTerm(string? category, string prefix = "")
     {
         if (string.IsNullOrWhiteSpace(category)) return null;
         var name = category.Replace('"', ' ').Trim();
         if (name.StartsWith("Category:", StringComparison.OrdinalIgnoreCase)) name = name["Category:".Length..].Trim();
-        return name.Length == 0 ? null : $"deepcategory:\"{name}\"";
+        return name.Length == 0 ? null : $"deepcategory:\"{prefix}{name}\"";
     }
 
     // Wanted only if what the import stores (the 4K rendition, or the original when smaller) is still Full HD: a narrow panorama
@@ -110,7 +118,17 @@ public static partial class CommonsPlacePhotos
             "image/png" => photo.Width >= FullHdLong && IsFullHd(RenditionAt(photo, UltraHdLong)),
             _ => false,
         };
-        return size && !IsJunk(photo.Title, photo.Categories);
+        return size && HasPlaceFrame(photo.Width, photo.Height) && !IsJunk(photo.Title, photo.Categories);
+    }
+
+    // A very tall frame is a tower, a column or a nave, not the place; a huge square-ish file is almost always a stitched detail
+    // (a vault, a ceiling, a floor), not a view.
+    public static bool HasPlaceFrame(int width, int height)
+    {
+        if (width <= 0 || height <= 0) return false;
+        if (height > MaxPortraitRatio * width) return false;
+        var longSide = Math.Max(width, height);
+        return longSide <= DetailCropSide || (double)longSide / Math.Min(width, height) > NearSquareRatio;
     }
 
     // Commons scales a file down to the requested width and never up.
@@ -122,22 +140,29 @@ public static partial class CommonsPlacePhotos
     public static bool IsFullHd((int Width, int Height) size) =>
         Math.Max(size.Width, size.Height) >= FullHdLong && Math.Min(size.Width, size.Height) >= FullHdShort;
 
-    public static bool IsJunk(string title, IEnumerable<string> categories)
+    public static bool IsJunk(string title, IEnumerable<string> categories) =>
+        Junk().IsMatch(Allowed().Replace(FileName(title), " ")) || categories.Any(c => Junk().IsMatch(Allowed().Replace(c, " ")));
+
+    public static bool IsView(string title, IEnumerable<string> categories) =>
+        View().IsMatch(FileName(title)) || categories.Any(c => View().IsMatch(c));
+
+    private static string FileName(string title)
     {
         var name = title.StartsWith("File:", StringComparison.Ordinal) ? title["File:".Length..] : title;
-        name = Path.GetFileNameWithoutExtension(name).Replace('_', ' ');
-        return Junk().IsMatch(Allowed().Replace(name, " ")) || categories.Any(c => Junk().IsMatch(Allowed().Replace(c, " ")));
+        return Path.GetFileNameWithoutExtension(name).Replace('_', ' ');
     }
 
     public static int Score(PlacePhotoHit hit, IReadOnlyCollection<string>? placeNames = null)
     {
         var longSide = Math.Max(hit.Photo.Width, hit.Photo.Height);
         var resolution = longSide >= UltraHdLong ? 2 : longSide >= 2560 ? 1 : 0;
-        // The deep category of a large place reaches the churches of every town around it: a landscape frame is more often a view of the place
-        // than a portrait one (an organ, a pulpit, a crucifix), and it fits a post or a cover without losing half of the picture.
+        // The deep category of a large place reaches the buildings of every town around it: a landscape frame is more often a view of the
+        // place than a portrait one, and it fits a post or a cover without losing half of the picture.
         var landscape = hit.Photo.Width > hit.Photo.Height ? 1 : 0;
         var named = placeNames is not null && placeNames.Any(name => NamesPlace(hit.Photo.Title, name)) ? 1 : 0;
-        return (int)hit.Origin + (int)hit.Photo.Assessment + resolution + landscape + named;
+        // A view outweighs any rating: a featured town hall is still not what a post about the place needs.
+        var view = hit.Origin == PlacePhotoOrigin.Views || IsView(hit.Photo.Title, hit.Photo.Categories) ? 4 : 0;
+        return (int)hit.Origin + (int)hit.Photo.Assessment + resolution + landscape + named + view;
     }
 
     public static List<CommonsPhoto> Rank(IEnumerable<PlacePhotoHit> hits, IReadOnlyCollection<string>? placeNames = null, int take = MaxResults) =>
@@ -236,8 +261,24 @@ public static partial class CommonsPlacePhotos
         @"people|persone|portraits?|ritratto|ritratti|selfies?|men|women|footballers?|calciatori|calciatore|football|soccer|calcio|" +
         @"futsal|matches|match|partita|teams?|squadra|squadre|players?|giocatori|giocatore|sportspeople|athletes?|atleti|" +
         @"politicians?|politici|mayors?|sindaco|actors?|actresses|attori|attrici|musicians?|singers?|cantanti|" +
-        @"basketball|pallacanestro|volleyball|pallavolo|rugby|cyclists?|ciclismo" +
+        @"basketball|pallacanestro|volleyball|pallavolo|rugby|cyclists?|ciclismo|" +
+        @"interiors?|interno|interni|altars?|altare|altari|crucifix(es)?|crocifiss[oi]|vaults?|volta|frescos?|frescoes|affresco|affreschi|" +
+        @"organs?|organo|organi|naves|navata|navate|church nave|apses?|abside|absidi|ceilings?|soffitto|soffitti|pulpits?|pulpito|" +
+        @"museum exhibits?|exhibits|reperto|reperti|sculptures?|scultura|sculture|statues?|statua|details?|dettaglio|dettagli|" +
+        @"tombs?|tomba|tombe|coins?|moneta|monete|inscriptions?|iscrizione|iscrizioni|lapide|lapidi|plaques?|memorial tablets?|" +
+        @"air ?shows?|frecce tricolori|aircraft|airplanes?|aeroplanes?|aereo|aerei|car races?|auto races?|motor racing|rally|" +
+        @"boat races?|regatt?as?|regate|concerts?|concerto|concerti|hotels?|albergo|alberghi|restaurants?|ristorante|ristoranti|" +
+        @"trattoria|pizzeria|shops?|negozio|negozi|stores?" +
         @")(?!\p{L})",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Junk();
+
+    [GeneratedRegex(
+        @"(?<!\p{L})(" +
+        @"views? (of|from|over|on)|veduta|vedute|vista|panoramas?|panoramic|panoramica|panoramiche|landscapes?|paesaggio|paesaggi|aerial|aerea|aeree|" +
+        @"skylines?|sunsets?|tramonto|tramonti|beach(es)?|spiaggia|spiagge|lungolago|lakefront|waterfront|harbou?rs?|porto|" +
+        @"old town|centro storico" +
+        @")(?!\p{L})",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex View();
 }
