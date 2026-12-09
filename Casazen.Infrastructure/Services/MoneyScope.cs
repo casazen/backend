@@ -7,16 +7,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Infrastructure.Services;
 
-public sealed partial class HostDashboardService
+internal sealed record MoneyScope(string Currency, IReadOnlyList<string> Currencies, IReadOnlySet<Guid> OtherCurrencyProperties)
 {
-    private sealed record MoneyScope(string Currency, IReadOnlyList<string> Currencies, IReadOnlySet<Guid> OtherCurrencyProperties)
-    {
-        public bool Covers(Guid propertyId) => !OtherCurrencyProperties.Contains(propertyId);
-    }
+    public bool Covers(Guid propertyId) => !OtherCurrencyProperties.Contains(propertyId);
 
     // The currency is chosen among the short-rent properties of the scope, the ones the Home and the reports are about; a deleted
     // property still has its stays, so it is left out by its own currency too and its money is never added to another currency's.
-    private async Task<MoneyScope> MoneyScopeAsync(
+    public static async Task<MoneyScope> ReadAsync(
+        AppDbContext db,
         HostScope scope,
         Guid? propertyId,
         IReadOnlyCollection<Guid>? onlyThese,
@@ -48,8 +46,11 @@ public sealed partial class HostDashboardService
             .ToHashSet();
         return new MoneyScope(choice.Currency, choice.Currencies, others);
     }
+}
 
-    private static IQueryable<Booking> InCurrency(IQueryable<Booking> bookings, MoneyScope money)
+internal static class MoneyScopeQueries
+{
+    public static IQueryable<Booking> InCurrency(this IQueryable<Booking> bookings, MoneyScope money)
     {
         if (money.OtherCurrencyProperties.Count == 0)
             return bookings;
@@ -58,7 +59,7 @@ public sealed partial class HostDashboardService
         return bookings.Where(b => !others.Contains(b.PropertyId));
     }
 
-    private static IQueryable<Payment> InCurrency(IQueryable<Payment> payments, MoneyScope money)
+    public static IQueryable<Payment> InCurrency(this IQueryable<Payment> payments, MoneyScope money)
     {
         if (money.OtherCurrencyProperties.Count == 0)
             return payments;

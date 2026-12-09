@@ -43,6 +43,7 @@ public class OwnerPortalController(
             PropertyId = p.PropertyId,
             PropertyName = p.PropertyName,
             Address = p.Address,
+            Currency = p.Currency,
             TotalBookings = p.TotalBookings,
             TotalRevenue = p.TotalRevenue,
             OccupancyRate = p.OccupancyRate,
@@ -375,6 +376,7 @@ public class OwnerPortalController(
         [FromQuery] Guid? propertyId,
         [FromQuery] string? groupBy,
         [FromQuery] string? compare,
+        [FromQuery] string? currency,
         CancellationToken cancellationToken)
     {
         var ownerUserId = User.GetOwnerUserId(_customClaimNamespace);
@@ -386,10 +388,12 @@ public class OwnerPortalController(
 
         if (this.CheckPerformanceRequest(fromDay, toDay, groupBy, compare, null, null, false, out var request) is { } problem)
             return problem;
+        if (this.CheckCurrency(currency, out var asked) is { } currencyProblem)
+            return currencyProblem;
 
         var overview = await ownerPortalService.GetOwnerOverviewAsync(
             ownerUserId.Value,
-            new OwnerOverviewQuery(request.From, request.To, request.GroupBy, request.CompareYear) { PropertyId = propertyId },
+            new OwnerOverviewQuery(request.From, request.To, request.GroupBy, request.CompareYear) { PropertyId = propertyId, Currency = asked },
             cancellationToken);
         return Ok(OwnerPortalOverviewDto.From(overview, request.GroupBy, HostReportDocuments.PerformanceTitle(request.GroupBy)));
     }
@@ -406,6 +410,7 @@ public class OwnerPortalController(
         [FromQuery] Guid? propertyId,
         [FromQuery] string? groupBy,
         [FromQuery] string? compare,
+        [FromQuery] string? currency,
         CancellationToken cancellationToken)
     {
         var ownerUserId = User.GetOwnerUserId(_customClaimNamespace);
@@ -417,10 +422,12 @@ public class OwnerPortalController(
 
         if (this.CheckPerformanceRequest(fromDay, toDay, groupBy, compare, null, null, false, out var request) is { } problem)
             return problem;
+        if (this.CheckCurrency(currency, out var asked) is { } currencyProblem)
+            return currencyProblem;
 
         var trend = await ownerPortalService.GetOwnerTrendAsync(
             ownerUserId.Value,
-            new OwnerOverviewQuery(request.From, request.To, request.GroupBy, request.CompareYear) { PropertyId = propertyId },
+            new OwnerOverviewQuery(request.From, request.To, request.GroupBy, request.CompareYear) { PropertyId = propertyId, Currency = asked },
             cancellationToken);
         return Ok(OwnerPortalTrendDto.From(trend, request.GroupBy, HostReportDocuments.TrendTitle(request.GroupBy)));
     }

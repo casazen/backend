@@ -289,7 +289,10 @@ public sealed record AgencyPortalCostRow(
     decimal Gross,
     decimal? Cost,
     decimal? Net,
-    decimal? CostRate);
+    decimal? CostRate)
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+}
 
 public sealed record AgencyPayoutRow(string Currency, int Payouts, decimal Gross, decimal Withholding, decimal Net);
 
@@ -306,11 +309,22 @@ public sealed record AgencyMarginRow(string Currency, decimal Commissions, decim
 /// <summary>The portal commissions of the listings whose account the agency holds (V2), by channel and currency, from the owner ledger (statement months of the period): for information, never added to the VAT due.</summary>
 public sealed record AgencyPortalCommissionBorneRow(BookingSource Source, string Currency, decimal Amount);
 
-public sealed record AgencyStaysFigures(int OccupiedNights, int AvailableNights, decimal? OccupancyRate, decimal Revenue, int Stays, int RevenueNights, decimal? Adr, decimal? RevPar);
+public sealed record AgencyStaysFigures(int OccupiedNights, int AvailableNights, decimal? OccupancyRate, decimal Revenue, int Stays, int RevenueNights, decimal? Adr, decimal? RevPar)
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+}
 
-public sealed record AgencyCollectionsFigures(decimal Collected, int Payments, IReadOnlyList<HostBalanceTotal> ToCollect);
+public sealed record AgencyCollectionsFigures(decimal Collected, int Payments, IReadOnlyList<HostBalanceTotal> ToCollect)
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+}
 
-public sealed record AgencyOwnerRevenueRow(Guid? OwnerId, string? OwnerName, bool Anonymized, int Properties, OwnerPerformanceFigures Figures);
+public sealed record AgencyCollectedRow(string Currency, decimal Collected, int Payments);
+
+public sealed record AgencyOwnerRevenueRow(Guid? OwnerId, string? OwnerName, bool Anonymized, int Properties, OwnerPerformanceFigures Figures)
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+}
 
 /// <summary>
 /// The agency summary of a period (E15/F01/US01/T01, acceptance step C7 and D3 of the pilot): the one set of figures the ZIP and the screen show, so they never
@@ -321,10 +335,10 @@ public sealed record AgencyOwnerRevenueRow(Guid? OwnerId, string? OwnerName, boo
 /// <param name="Period">The month or the year.</param>
 /// <param name="GeneratedOn">The day it was read (Europe/Rome).</param>
 /// <param name="OwnerAccountingIncluded">False when the caller may not read the owner accounting: the owner figures are empty and the screen says why.</param>
-/// <param name="Stays">Occupancy and revenue.</param>
-/// <param name="Collections">What was collected and what is still to collect.</param>
+/// <param name="Stays">Occupancy and revenue, in the currency most properties are in.</param>
+/// <param name="Collections">What was collected, in that currency, and what is still to collect, for each currency.</param>
 /// <param name="GuestDocuments">The documents issued to the guests, for each issuer, kind and currency.</param>
-/// <param name="PortalCosts">The costs of the channels (the rows of the report and its total last).</param>
+/// <param name="PortalCosts">The costs of the channels, for each currency (the rows of the report and its total last).</param>
 /// <param name="TouristTax">The tourist tax collected and to remit.</param>
 /// <param name="Commissions">The commission earned from each owner (owner accounting).</param>
 /// <param name="OwnerInvoices">The invoices issued to the owners (owner accounting).</param>
@@ -332,7 +346,7 @@ public sealed record AgencyOwnerRevenueRow(Guid? OwnerId, string? OwnerName, boo
 /// <param name="Wires">The wire batches (owner accounting).</param>
 /// <param name="PortalCommissionsBorne">The portal commissions of the accounts the agency holds, by channel (owner accounting).</param>
 /// <param name="Margin">The margin for each currency (owner accounting).</param>
-/// <param name="Owners">The report by owner (owner accounting).</param>
+/// <param name="Owners">The report by owner, for each currency (owner accounting).</param>
 public sealed record AgencySummary(
     AccountantPackagePeriod Period,
     DateOnly GeneratedOn,
@@ -348,4 +362,17 @@ public sealed record AgencySummary(
     IReadOnlyList<AgencyWireRow> Wires,
     IReadOnlyList<AgencyPortalCommissionBorneRow> PortalCommissionsBorne,
     IReadOnlyList<AgencyMarginRow> Margin,
-    IReadOnlyList<AgencyOwnerRevenueRow> Owners);
+    IReadOnlyList<AgencyOwnerRevenueRow> Owners)
+{
+    // Stays and Collections are of one currency, the one most properties are in; an org with properties in francs and in euros has a row
+    // for each currency here, never one sum of the two.
+    public IReadOnlyList<AgencyStaysFigures> StaysByCurrency { get; init; } = [];
+
+    public IReadOnlyList<AgencyCollectedRow> CollectedByCurrency { get; init; } = [];
+
+    public IReadOnlyList<AgencyStaysFigures> StaysInEveryCurrency => StaysByCurrency.Count > 0 ? StaysByCurrency : [Stays];
+
+    public IReadOnlyList<AgencyCollectedRow> CollectedInEveryCurrency => CollectedByCurrency.Count > 0
+        ? CollectedByCurrency
+        : [new AgencyCollectedRow(Collections.Currency, Collections.Collected, Collections.Payments)];
+}

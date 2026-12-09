@@ -27,6 +27,10 @@ public sealed class AgencySummaryDto
 
     public AgencyCollectionsDto Collections { get; init; } = new();
 
+    public IReadOnlyList<AgencyStaysDto> StaysByCurrency { get; init; } = [];
+
+    public IReadOnlyList<AgencyCollectedDto> CollectedByCurrency { get; init; } = [];
+
     public IReadOnlyList<AgencyGuestDocumentsDto> GuestDocuments { get; init; } = [];
 
     public IReadOnlyList<AgencyPortalCostDto> PortalCosts { get; init; } = [];
@@ -61,6 +65,8 @@ public sealed class AgencySummaryDto
             OwnerAccountingIncluded = summary.OwnerAccountingIncluded,
             Stays = AgencyStaysDto.From(summary.Stays),
             Collections = AgencyCollectionsDto.From(summary.Collections),
+            StaysByCurrency = [.. summary.StaysInEveryCurrency.Select(AgencyStaysDto.From)],
+            CollectedByCurrency = [.. summary.CollectedInEveryCurrency.Select(AgencyCollectedDto.From)],
             GuestDocuments = [.. summary.GuestDocuments.Select(AgencyGuestDocumentsDto.From)],
             PortalCosts = [.. summary.PortalCosts.Select(AgencyPortalCostDto.From)],
             TouristTax = AgencyTouristTaxDto.From(summary.TouristTax),
@@ -109,8 +115,11 @@ public sealed class AgencyStaysDto
 
     public decimal? RevPar { get; init; }
 
+    public string Currency { get; init; } = StayCurrency.Default;
+
     public static AgencyStaysDto From(AgencyStaysFigures figures) => new()
     {
+        Currency = figures.Currency,
         OccupiedNights = figures.OccupiedNights,
         AvailableNights = figures.AvailableNights,
         OccupancyRate = figures.OccupancyRate,
@@ -128,13 +137,32 @@ public sealed class AgencyCollectionsDto
 
     public int Payments { get; init; }
 
+    public string Currency { get; init; } = StayCurrency.Default;
+
     public IReadOnlyList<AgencyBalanceDto> ToCollect { get; init; } = [];
 
     public static AgencyCollectionsDto From(AgencyCollectionsFigures figures) => new()
     {
         Collected = figures.Collected,
+        Currency = figures.Currency,
         Payments = figures.Payments,
         ToCollect = [.. figures.ToCollect.Select(b => new AgencyBalanceDto { Currency = b.Currency, Amount = b.Amount, Stays = b.StayCount })],
+    };
+}
+
+public sealed class AgencyCollectedDto
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public decimal Collected { get; init; }
+
+    public int Payments { get; init; }
+
+    public static AgencyCollectedDto From(AgencyCollectedRow row) => new()
+    {
+        Currency = row.Currency,
+        Collected = row.Collected,
+        Payments = row.Payments,
     };
 }
 
@@ -197,8 +225,11 @@ public sealed class AgencyPortalCostDto
 
     public decimal? CostRate { get; init; }
 
+    public string Currency { get; init; } = StayCurrency.Default;
+
     public static AgencyPortalCostDto From(AgencyPortalCostRow row) => new()
     {
+        Currency = row.Currency,
         Source = row.Source is { } source ? AgencySummaryDto.Key(source) : null,
         Kind = row.Kind is { } kind ? AgencySummaryDto.Key(kind) : null,
         Stays = row.Stays,
@@ -425,8 +456,11 @@ public sealed class AgencyOwnerRevenueDto
 
     public decimal Stays { get; init; }
 
+    public string Currency { get; init; } = StayCurrency.Default;
+
     public static AgencyOwnerRevenueDto From(AgencyOwnerRevenueRow row) => new()
     {
+        Currency = row.Currency,
         OwnerId = row.OwnerId,
         OwnerName = row.OwnerName,
         Anonymized = row.Anonymized,

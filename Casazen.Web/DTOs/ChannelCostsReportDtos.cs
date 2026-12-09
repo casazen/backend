@@ -6,7 +6,8 @@ namespace Casazen.Web.DTOs;
 /// The channel costs report of the host (NF-98, <c>GET /api/reports/channel-costs</c>): what each channel costs, by accrual like the revenue of the Home. The
 /// gross is the Home's revenue of the confirmed stays with a night in the period; the commission and the net are what the channel manager stored on the imported
 /// bookings, pro rata per night; for the direct stays the cost is the fees of their card payments. <b>A cost nobody reported is null, never zero</b>: the page says
-/// "not available", and the stays without one are counted apart in <c>staysWithoutCommission</c>. Amounts are in euros to the cent and also in cents (exact).
+/// "not available", and the stays without one are counted apart in <c>staysWithoutCommission</c>. Amounts are in <c>currency</c> to the cent and also in cents (exact):
+/// the stays of the properties of one currency, never two added up (<c>currencies</c> lists the ones of the scope).
 /// Definitions in <see cref="IChannelCostsReportService"/> and <c>docs/TECHNICAL.md</c> ("Money reports").
 /// </summary>
 public sealed class ChannelCostsReportDto
@@ -21,12 +22,18 @@ public sealed class ChannelCostsReportDto
 
     public ChannelCostRowDto Total { get; init; } = new();
 
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
+
     public static ChannelCostsReportDto From(ChannelCostsReport report, string title) => new()
     {
         Title = title,
         Period = ReportPeriodDto.Of(report.Period),
         Rows = report.Rows.Select(ChannelCostRowDto.From).ToList(),
         Total = ChannelCostRowDto.From(report.Total),
+        Currency = report.Currency,
+        Currencies = report.Currencies,
     };
 }
 

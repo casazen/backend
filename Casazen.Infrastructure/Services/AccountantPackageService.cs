@@ -480,9 +480,16 @@ public sealed class AccountantPackageService(
         var folder = AccountantPackageStructure.CollectionsFolder;
 
         var collected = await collections.GetCollectionsAsync(scope, period.ReportQuery, cancellationToken);
-        var collectedTables = HostCollectionsReportDocuments.Tables(collected);
-        plan.AddGenerated($"{folder}/incassato.csv", $"{collectedTables[0].Title} (CSV)", HostCollectionsReportDocuments.Csv(collected), RowsOf(collectedTables));
-        plan.AddGenerated($"{folder}/incassato.xlsx", $"{collectedTables[0].Title} (Excel)", HostCollectionsReportDocuments.Xlsx(collected), RowsOf(collectedTables));
+        foreach (var currency in FileCurrencies(collected.Currency, collected.Currencies))
+        {
+            var report = currency == collected.Currency
+                ? collected
+                : await collections.GetCollectionsAsync(scope, period.ReportQuery with { Currency = currency }, cancellationToken);
+            var name = InCurrency("incassato", currency, collected.Currencies);
+            var collectedTables = HostCollectionsReportDocuments.Tables(report);
+            plan.AddGenerated($"{folder}/{name}.csv", $"{collectedTables[0].Title} (CSV)", HostCollectionsReportDocuments.Csv(report), RowsOf(collectedTables));
+            plan.AddGenerated($"{folder}/{name}.xlsx", $"{collectedTables[0].Title} (Excel)", HostCollectionsReportDocuments.Xlsx(report), RowsOf(collectedTables));
+        }
 
         var balances = await collections.GetBalancesToCollectAsync(scope, new HostBalancesQuery(), cancellationToken);
         var balancesTable = HostCollectionsReportDocuments.Table(balances);
@@ -490,10 +497,25 @@ public sealed class AccountantPackageService(
         plan.AddGenerated($"{folder}/saldi-da-incassare.xlsx", $"{balancesTable.Title} (Excel)", HostCollectionsReportDocuments.Xlsx(balances), RowsOf([balancesTable]));
 
         var costs = await channelCosts.GetChannelCostsAsync(scope, period.ReportQuery, cancellationToken);
-        var costsTable = ChannelCostsReportDocuments.Table(costs);
-        plan.AddGenerated($"{folder}/costi-dei-canali.csv", $"{costsTable.Title} (CSV)", ChannelCostsReportDocuments.Csv(costs), RowsOf([costsTable]));
-        plan.AddGenerated($"{folder}/costi-dei-canali.xlsx", $"{costsTable.Title} (Excel)", ChannelCostsReportDocuments.Xlsx(costs), RowsOf([costsTable]));
+        foreach (var currency in FileCurrencies(costs.Currency, costs.Currencies))
+        {
+            var report = currency == costs.Currency
+                ? costs
+                : await channelCosts.GetChannelCostsAsync(scope, period.ReportQuery with { Currency = currency }, cancellationToken);
+            var name = InCurrency("costi-dei-canali", currency, costs.Currencies);
+            var costsTable = ChannelCostsReportDocuments.Table(report);
+            plan.AddGenerated($"{folder}/{name}.csv", $"{costsTable.Title} (CSV)", ChannelCostsReportDocuments.Csv(report), RowsOf([costsTable]));
+            plan.AddGenerated($"{folder}/{name}.xlsx", $"{costsTable.Title} (Excel)", ChannelCostsReportDocuments.Xlsx(report), RowsOf([costsTable]));
+        }
     }
+
+    // The collections and the costs of the channels are in one currency each; an org with properties in francs and in euros gets a file
+    // for each currency (incassato-chf.csv, incassato-eur.csv), an org of one currency the same single file as before.
+    private static IEnumerable<string> FileCurrencies(string currency, IReadOnlyList<string> currencies) =>
+        currencies.Count > 1 ? currencies : [currency];
+
+    private static string InCurrency(string name, string currency, IReadOnlyList<string> currencies) =>
+        currencies.Count > 1 ? $"{name}-{currency.ToLowerInvariant()}" : name;
 
     internal static async Task<(int Files, long Bytes)> WriteAsync(
         Plan plan, AccountantPackagePeriod period, IReadOnlyList<string> omitted, IReadOnlyList<string> notSelected, PackageTexts t, Stream destination, CancellationToken cancellationToken)

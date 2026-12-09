@@ -40,7 +40,7 @@ public sealed partial class HostDashboardService
         var propertyIds = await ActivePropertiesInScope(scope, query.PropertyId)
             .Select(p => p.Id)
             .ToListAsync(cancellationToken);
-        var money = await MoneyScopeAsync(scope, query.PropertyId, null, query.Currency, cancellationToken);
+        var money = await MoneyScope.ReadAsync(db, scope, query.PropertyId, null, query.Currency, cancellationToken);
 
         var (current, stays) = await GetFiguresWithStaysAsync(scope, periodQuery, propertyIds, money, period, now.UtcDateTime, cancellationToken);
         var (before, previousStays) = await GetFiguresWithStaysAsync(

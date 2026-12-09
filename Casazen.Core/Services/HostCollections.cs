@@ -16,7 +16,7 @@ public enum HostCollectionsBucketUnit
 /// <param name="Label">A stable key, never text to show: the day (<c>2026-10-09</c>) or the month (<c>2026-10</c>).</param>
 /// <param name="From">First day of the bucket, a Europe/Rome calendar date.</param>
 /// <param name="To">Last day of the bucket, included (the day itself for a day bucket).</param>
-/// <param name="Amount">Euros, rounded to the cent, net of what was refunded (a day without payments is a real zero).</param>
+/// <param name="Amount">In the currency of the report (<see cref="ReportCurrencyRules"/>), rounded to the cent, net of what was refunded (a day without payments is a real zero).</param>
 /// <param name="PaymentCount">The payments collected in it.</param>
 public sealed record HostCollectionsBucket(
     HostCollectionsBucketUnit Unit,
@@ -103,14 +103,19 @@ public sealed record HostCredits(HostStripeCredits Stripe, HostChannelCredits Ch
 /// <param name="ByDate">One bucket for each day (up to <see cref="HostCollectionsRules.MaxDailyDays"/> days) or month of the period, all of them.</param>
 /// <param name="ByMethod">The payment methods that collected something, the largest first.</param>
 /// <param name="ByChannel">The channels whose stays collected something, the largest first.</param>
-/// <param name="Credits">What the card provider and the channels credited in the period.</param>
+/// <param name="Credits">What the card provider and the channels credited in the period, each row in its own currency.</param>
 public sealed record HostCollectionsReport(
     HostDashboardPeriod Period,
     HostDashboardCollected Total,
     IReadOnlyList<HostCollectionsBucket> ByDate,
     IReadOnlyList<HostCollectionsMethodRow> ByMethod,
     IReadOnlyList<HostCollectionsChannelRow> ByChannel,
-    HostCredits Credits);
+    HostCredits Credits)
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
+}
 
 public sealed record HostBalancesQuery(Guid? PropertyId = null);
 

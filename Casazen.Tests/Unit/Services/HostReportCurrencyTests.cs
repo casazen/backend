@@ -227,6 +227,47 @@ public class HostReportCurrencyTests
         Assert.DoesNotContain(HostReportDocuments.Table(francs, HostPerformanceGroupBy.None).Header, h => h.Contains('€'));
     }
 
+    [Fact]
+    public async Task MixedOrg_CollectionsAndChannelCosts_AreOfOneCurrency_AndTheirFilesSayWhich()
+    {
+        var world = await WorldAsync(
+            ("Trullo", false, [300m], 100m),
+            ("Casa Bianca", false, [200m], 0m),
+            ("Chalet Lugano", true, [1000m], 900m));
+        var collections = new HostCollectionsReportService(world.Db, new ConfigurationBuilder().Build(), Clock);
+        var channelCosts = new ChannelCostsReportService(world.Db, new NoModes());
+        var report = new HostReportQuery(October, OctoberEnd);
+
+        var collectedInEuros = await collections.GetCollectionsAsync(world.Scope, report);
+        var collectedInFrancs = await collections.GetCollectionsAsync(world.Scope, report with { Currency = "CHF" });
+        var costsInEuros = await channelCosts.GetChannelCostsAsync(world.Scope, report);
+        var costsInFrancs = await channelCosts.GetChannelCostsAsync(world.Scope, report with { Currency = "CHF" });
+
+        Assert.Equal(("EUR", 100m, 1), (collectedInEuros.Currency, collectedInEuros.Total.Amount, collectedInEuros.Total.PaymentCount));
+        Assert.Equal(("CHF", 900m, 1), (collectedInFrancs.Currency, collectedInFrancs.Total.Amount, collectedInFrancs.Total.PaymentCount));
+        Assert.Equal(100m, collectedInEuros.ByChannel.Sum(b => b.Amount));
+        Assert.Equal(900m, collectedInFrancs.ByDate.Sum(b => b.Amount));
+        Assert.Equal(new[] { "CHF", "EUR" }, collectedInEuros.Currencies);
+        Assert.Equal(("EUR", 500m, 2), (costsInEuros.Currency, costsInEuros.Total.Gross, costsInEuros.Total.StayCount));
+        Assert.Equal(("CHF", 1000m, 1), (costsInFrancs.Currency, costsInFrancs.Total.Gross, costsInFrancs.Total.StayCount));
+        Assert.Equal(new[] { "CHF", "EUR" }, costsInFrancs.Currencies);
+
+        var collectedHeaders = HostCollectionsReportDocuments.Tables(collectedInFrancs).SelectMany(t => t.Header).ToList();
+        Assert.Contains("Incassato (CHF)", collectedHeaders);
+        Assert.DoesNotContain(collectedHeaders, h => h.Contains('€'));
+        Assert.Contains("Incassato (€)", HostCollectionsReportDocuments.Tables(collectedInEuros).SelectMany(t => t.Header));
+        Assert.Contains("Lordo per competenza (€)", ChannelCostsReportDocuments.Table(costsInEuros).Header);
+        Assert.Contains("Costo (CHF)", ChannelCostsReportDocuments.Table(costsInFrancs).Header);
+        Assert.DoesNotContain(ChannelCostsReportDocuments.Table(costsInFrancs).Header, h => h.Contains('€'));
+    }
+
+    private sealed class NoModes : IChannelCommissionSettingsProvider
+    {
+        public Task<IReadOnlyDictionary<BookingSource, ChannelCommissionMode>> GetModesAsync(
+            Guid orgId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<BookingSource, ChannelCommissionMode>>(new Dictionary<BookingSource, ChannelCommissionMode>());
+    }
+
     [Theory]
     [InlineData(new[] { "CHF" }, null, "CHF")]
     [InlineData(new[] { "CHF", "CHF", "EUR" }, null, "CHF")]

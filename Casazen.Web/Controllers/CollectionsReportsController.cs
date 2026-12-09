@@ -17,8 +17,9 @@ namespace Casazen.Web.Controllers;
 /// <para>
 /// <c>collections</c> takes <c>from</c> and <c>to</c> (<c>yyyy-MM-dd</c>, Europe/Rome days, both included, at most 24 months: 422 <c>report_period_too_long</c>
 /// beyond, 400 <c>report_invalid_period</c> when missing, out of order or out of the supported years), an optional <c>propertyId</c> (one property of the
-/// caller's reach, 404 for any other) and <c>format</c> (<c>json</c>, the default, <c>csv</c> or <c>xlsx</c>; 400 <c>report_invalid_format</c> for anything else).
-/// <c>balances-to-collect</c> is read as of today and takes <c>propertyId</c> and <c>format</c> only.
+/// caller's reach, 404 for any other), <c>format</c> (<c>json</c>, the default, <c>csv</c> or <c>xlsx</c>; 400 <c>report_invalid_format</c> for anything else)
+/// and <c>currency</c>, with the currency rule of <see cref="ReportsController"/> (400 <c>report_invalid_currency</c>): the money collected is of one currency, the
+/// credits keep a currency on each row. <c>balances-to-collect</c> is read as of today, takes <c>propertyId</c> and <c>format</c> only and gives a total for each currency.
 /// </para>
 /// </summary>
 [ApiController]
@@ -40,16 +41,19 @@ public class CollectionsReportsController(
         [FromQuery(Name = "to")] DateOnly? toDay,
         [FromQuery] Guid? propertyId,
         [FromQuery] string? format,
+        [FromQuery] string? currency,
         CancellationToken cancellationToken)
     {
         if (this.CheckFormat(format, out var fileFormat) is { } formatProblem)
             return formatProblem;
         if (this.CheckPeriod(fromDay, toDay, out var first, out var last) is { } periodProblem)
             return periodProblem;
+        if (this.CheckCurrency(currency, out var asked) is { } currencyProblem)
+            return currencyProblem;
         if (await GetScopeAsync(cancellationToken) is not { } scope)
             return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
 
-        var report = await reports.GetCollectionsAsync(scope, new HostReportQuery(first, last, propertyId), cancellationToken);
+        var report = await reports.GetCollectionsAsync(scope, new HostReportQuery(first, last, propertyId, asked), cancellationToken);
         return fileFormat == ReportFormat.Json
             ? Ok(CollectionsReportDto.From(report, HostCollectionsReportDocuments.CollectionsTitle))
             : this.ReportFile(
