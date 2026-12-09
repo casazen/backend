@@ -34,6 +34,7 @@ public enum OctorateTestAction
     HostDayRules = 11,
     PhotoRemove = 12,
     RawReads = 13,
+    AmenityCatalog = 14,
 }
 
 public sealed record OctorateTestScenario
@@ -165,6 +166,9 @@ public class OctorateTestScenarioJob(
                 break;
             case OctorateTestAction.RawReads:
                 await LogRawReadsAsync(scenario, target, ct);
+                break;
+            case OctorateTestAction.AmenityCatalog:
+                await CompareAmenityCatalogAsync(scenario.Action, ct);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(scenario), scenario.Action, "Unknown test action.");
@@ -367,6 +371,31 @@ public class OctorateTestScenarioJob(
             if (preparationId is not null)
                 await LogRawReadAsync(scenario.Action, path, preparationId, ct);
         }
+    }
+
+    internal const string AmenityCatalogPath = "/rest/v1/meta/octorateAmenities";
+
+    private async Task CompareAmenityCatalogAsync(OctorateTestAction action, CancellationToken ct)
+    {
+        var answer = await client.GetRawAsync(AmenityCatalogPath, null, ct);
+        var comparison = answer.StatusCode == 200 ? AmenityCatalogCheck.Compare(answer.Body) : null;
+        if (comparison is null)
+        {
+            logger.LogWarning(
+                "Octorate test scenario {Action}: GET {Url} -> HTTP {Status}, request-id {RequestId}, no catalog read, body {Body}",
+                action, answer.Url, answer.StatusCode, answer.RequestId ?? "none", Redacted(answer.Body));
+            return;
+        }
+
+        logger.LogInformation(
+            "Octorate test scenario {Action}: catalog of {Count} amenities with fields {Fields}; of the {Sent} ids CasaZen sends {Matched} match, "
+            + "{MissingCount} are missing ({Missing}), {RenamedCount} carry another name ({Renamed})",
+            action, comparison.CatalogCount, string.Join(",", comparison.ItemFields), comparison.Sent, comparison.Matched,
+            comparison.Missing.Count, Describe(comparison.Missing), comparison.Renamed.Count, Describe(comparison.Renamed));
+
+        static string Describe(IReadOnlyList<AmenityCatalogDifference> differences) => differences.Count == 0
+            ? "none"
+            : string.Join("; ", differences.Select(d => $"{d.Amenity} {d.OctorateId} expected '{d.Expected}' found '{d.Found}'"));
     }
 
     private async Task LogRawReadAsync(OctorateTestAction action, string path, Guid? preparationId, CancellationToken ct)

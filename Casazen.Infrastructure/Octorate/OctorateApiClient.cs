@@ -1084,15 +1084,14 @@ public sealed partial class OctorateApiClient(
         Func<HttpRequestMessage> createRequest,
         string operation,
         CancellationToken ct,
-        Func<int, string, OctorateException?>? translateError = null)
-    {
-        var caller = new Caller(
-            OctorateRateLimiter.PlatformKey,
-            tokenService.GetPartnerAccessTokenAsync,
-            tokenService.RefreshRejectedPartnerTokenAsync,
-            rateLimiter.TryAcquirePlatformAsync);
-        return SendAsync(createRequest, operation, caller, ct, translateError: translateError);
-    }
+        Func<int, string, OctorateException?>? translateError = null) =>
+        SendAsync(createRequest, operation, PlatformCaller(), ct, translateError: translateError);
+
+    private Caller PlatformCaller() => new(
+        OctorateRateLimiter.PlatformKey,
+        tokenService.GetPartnerAccessTokenAsync,
+        tokenService.RefreshRejectedPartnerTokenAsync,
+        rateLimiter.TryAcquirePlatformAsync);
 
     private async Task<OctorateAnswer> SendAsync(
         Func<HttpRequestMessage> createRequest,
