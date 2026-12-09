@@ -141,8 +141,13 @@ public class CrmContactProofTests
         Assert.Single(await db.SuppressionListEntries.AsNoTracking().Where(e => e.OrgId == orgId).ToListAsync(Ct));
     }
 
+    /// <summary>
+    /// The old consents become contacts on the rule of today: the yes/no flag of the guest, with no record of where it was given, waits for the
+    /// confirmation; a consent the check-in recorded per channel was given for the stay and reaches the campaigns with no confirmation; a
+    /// confirmed one stays confirmed. A second sync changes nothing.
+    /// </summary>
     [Fact]
-    public async Task CrmContact_LegacyConsent_NotMarketableUntilConfirmed_Test()
+    public async Task CrmContact_LegacyConsent_OnlyTheFlagWithNoSourceWaitsForTheConfirmation_Test()
     {
         var store = CrmTestWorld.NewStore();
         var orgId = Guid.NewGuid();
@@ -195,7 +200,9 @@ public class CrmContactProofTests
         var perChannel = await EmailOf("luca.neri@example.com");
         Assert.Equal(GuestContactLegalBasis.Consent, perChannel.LegalBasis);
         Assert.Equal(GuestContactConfirmation.Unconfirmed, perChannel.Confirmation);
-        Assert.False(CrmContactRules.CanReceiveMarketing(perChannel));
+        Assert.Equal(GuestConsentSource.GuestPortal, perChannel.ConsentSource);
+        Assert.True(CrmContactRules.CanReceiveMarketing(perChannel));
+        Assert.False(CrmContactRules.CanRequestConfirmation(perChannel));
 
         var doubleOptIn = await EmailOf("carla.bruni@example.com");
         Assert.Equal(GuestContactLegalBasis.Consent, doubleOptIn.LegalBasis);

@@ -119,6 +119,9 @@ public static class CrmContactRules
 
     public const string SuppressionSourceProvider = "provider";
 
+    /// <summary>The guest who booked ticked «I don't want to receive offers and news» at the check-in: an objection to the soft opt-in.</summary>
+    public const string SuppressionSourceCheckIn = "checkin";
+
     public static bool IsDeliveryFailure(string? suppressedSource) =>
         suppressedSource is SuppressionSourceBounce or SuppressionSourceComplaint or SuppressionSourceProvider;
 
@@ -130,8 +133,10 @@ public static class CrmContactRules
     /// (<paramref name="noticeShown"/>) and the booking is a purchase (<paramref name="purchaseConfirmed"/>), else service only.</item>
     /// <item><see cref="GuestContactOrigin.OctorateContactInfo"/>: service only, and soft opt-in in the same case as a direct booking (the customer of
     /// the booking engine of the agency, only while <c>Crm:BookingEngineSoftOptIn</c> is on, which the contact service checks).</item>
-    /// <item><see cref="GuestContactOrigin.CheckIn"/> and <see cref="GuestContactOrigin.GuestPage"/>: service only; they are a consent only
-    /// through <c>RecordConsentAsync</c>.</item>
+    /// <item><see cref="GuestContactOrigin.CheckIn"/>: soft opt-in for the guest who booked, when the check-in recorded the soft opt-in notice
+    /// (<paramref name="noticeShown"/>) and the booking is a purchase (<paramref name="purchaseConfirmed"/>); the caller does not report the
+    /// notice of a guest who objected. Otherwise service only, and a consent only through <c>RecordConsentAsync</c>.</item>
+    /// <item><see cref="GuestContactOrigin.GuestPage"/>: service only; a consent only through <c>RecordConsentAsync</c>.</item>
     /// <item><see cref="GuestContactOrigin.WelcomePage"/>: none, a person who left an address with no consent has given no basis; a consent only
     /// through <c>RecordConsentAsync</c>.</item>
     /// </list>
@@ -147,9 +152,9 @@ public static class CrmContactRules
         {
             GuestContactOrigin.OtaForward => GuestContactLegalBasis.ServiceOnly,
             GuestContactOrigin.Manual => GuestContactLegalBasis.ServiceOnly,
-            GuestContactOrigin.OctorateContactInfo or GuestContactOrigin.DirectBooking =>
+            GuestContactOrigin.OctorateContactInfo or GuestContactOrigin.DirectBooking or GuestContactOrigin.CheckIn =>
                 noticeShown && purchaseConfirmed ? GuestContactLegalBasis.SoftOptIn : GuestContactLegalBasis.ServiceOnly,
-            GuestContactOrigin.CheckIn or GuestContactOrigin.GuestPage => GuestContactLegalBasis.ServiceOnly,
+            GuestContactOrigin.GuestPage => GuestContactLegalBasis.ServiceOnly,
             _ => GuestContactLegalBasis.None,
         };
 
@@ -179,26 +184,50 @@ public static class CrmContactRules
     }
 
     /// <summary>
-    /// An e-mail address that may receive promotions. Every one needs the double opt-in (<see cref="GuestContactConfirmation.Confirmed"/>), a
-    /// soft opt-in too: art. 130 c. 4 Codice privacy lets the host write about its own similar services without a consent, but nothing checks
-    /// that the text of a campaign stays within them, so a campaign goes only to people who confirmed they want it.
+    /// An e-mail address that may receive promotions: a soft opt-in or a consent, not suppressed, not an OTA relay. An address the guest gave
+    /// while buying or staying needs nothing more: its basis was recorded by the checkout, the check-in or the guest page (the private link of
+    /// the booking), or it is the soft opt-in of a contact one of them or the booking engine made, which rests on the notice of the purchase.
+    /// An address from an anonymous source (an imported list, the welcome page) needs the double opt-in
+    /// (<see cref="GuestContactConfirmation.Confirmed"/>): nothing else proves that its owner asked. So does a consent with no recorded source
+    /// (the old yes/no flag of the guest), because nothing shows where it was given.
     /// </summary>
     public static readonly Expression<Func<GuestContact, bool>> MarketableEmail = contact =>
         contact.Channel == GuestContactChannel.Email
         && !contact.IsSuppressed
         && contact.Origin != GuestContactOrigin.OtaForward
         && (contact.LegalBasis == GuestContactLegalBasis.SoftOptIn || contact.LegalBasis == GuestContactLegalBasis.Consent)
-        && contact.Confirmation == GuestContactConfirmation.Confirmed;
+        && (contact.Confirmation == GuestContactConfirmation.Confirmed
+            || contact.ConsentSource == GuestConsentSource.BookingCheckout
+            || contact.ConsentSource == GuestConsentSource.GuestPortal
+            || contact.ConsentSource == GuestConsentSource.GuestPage
+            || (contact.LegalBasis == GuestContactLegalBasis.SoftOptIn
+                && (contact.Origin == GuestContactOrigin.DirectBooking
+                    || contact.Origin == GuestContactOrigin.CheckIn
+                    || contact.Origin == GuestContactOrigin.GuestPage
+                    || contact.Origin == GuestContactOrigin.OctorateContactInfo)
+                && contact.ConsentSource != GuestConsentSource.WelcomePage
+                && contact.ConsentSource != GuestConsentSource.HistoricalImport));
 
     /// <summary>
-    /// An e-mail address whose basis allows promotions once the person confirms it: the double opt-in may be asked for it. A suppression is
-    /// checked apart (<see cref="CanRequestConfirmation"/>), so that the refusal says why.
+    /// An e-mail address whose basis allows promotions once the person confirms it: the double opt-in may be asked for it, and only for it (an
+    /// address given while buying or staying never needs it, see <see cref="MarketableEmail"/>). A suppression is checked apart
+    /// (<see cref="CanRequestConfirmation"/>), so that the refusal says why.
     /// </summary>
     public static readonly Expression<Func<GuestContact, bool>> AwaitingConfirmation = contact =>
         contact.Channel == GuestContactChannel.Email
         && contact.Origin != GuestContactOrigin.OtaForward
         && (contact.LegalBasis == GuestContactLegalBasis.SoftOptIn || contact.LegalBasis == GuestContactLegalBasis.Consent)
-        && contact.Confirmation != GuestContactConfirmation.Confirmed;
+        && contact.Confirmation != GuestContactConfirmation.Confirmed
+        && contact.ConsentSource != GuestConsentSource.BookingCheckout
+        && contact.ConsentSource != GuestConsentSource.GuestPortal
+        && contact.ConsentSource != GuestConsentSource.GuestPage
+        && (contact.LegalBasis != GuestContactLegalBasis.SoftOptIn
+            || (contact.Origin != GuestContactOrigin.DirectBooking
+                && contact.Origin != GuestContactOrigin.CheckIn
+                && contact.Origin != GuestContactOrigin.GuestPage
+                && contact.Origin != GuestContactOrigin.OctorateContactInfo)
+            || contact.ConsentSource == GuestConsentSource.WelcomePage
+            || contact.ConsentSource == GuestConsentSource.HistoricalImport);
 
     /// <summary>
     /// A contact that came from a list the host imported. The origin never changes after the import; the consent source is kept too, for the

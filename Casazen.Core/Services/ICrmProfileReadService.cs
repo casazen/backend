@@ -95,7 +95,7 @@ public enum CrmProfileSort
 /// <param name="Channel">The channel the guest booked on: the name of a booking source (<c>Direct</c>, <c>Airbnb</c>, <c>BookingCom</c>...), with a booking not cancelled at a property the caller reaches.</param>
 /// <param name="Tag">A tag of the profile, in any case.</param>
 /// <param name="MinStays">At least this many stays (over the bookings the caller reaches).</param>
-/// <param name="ReachableByEmail"><c>true</c>: the profile has an e-mail contact that may receive the campaigns (<see cref="CrmContactRules.MarketableEmail"/>: a basis and a confirmed address); <c>false</c>: it has none. Only the contacts the caller sees count (<see cref="ICrmProfileReadService.ContactsInScope"/>), so the filter says what <c>EmailReachable</c> of the item says.</param>
+/// <param name="ReachableByEmail"><c>true</c>: the profile has an e-mail contact that may receive the campaigns (<see cref="CrmContactRules.MarketableEmail"/>: a basis, and a confirmed address when it came from an anonymous source); <c>false</c>: it has none. Only the contacts the caller sees count (<see cref="ICrmProfileReadService.ContactsInScope"/>), so the filter says what <c>EmailReachable</c> of the item says.</param>
 /// <param name="Sort">The order.</param>
 /// <param name="SegmentId">The members of a group the caller sees (the rules chosen now, as a send would choose them); none when the caller does not see the group.</param>
 /// <param name="AudienceReason">With <paramref name="SegmentId"/>: only the members counted under this reason (<see cref="CrmContactRules.AudienceReasons"/>).</param>

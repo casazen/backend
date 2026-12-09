@@ -21,7 +21,8 @@ public class MarketingAudienceInsightsTests
     [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, false, true, false, "test_address")]
     [InlineData(GuestContactOrigin.OtaForward, GuestContactLegalBasis.ServiceOnly, GuestContactConfirmation.Unconfirmed, false, true, false, "test_address")]
     [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, false, false, true, "suppressed")]
-    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Pending, false, false, false, "not_confirmed")]
+    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, false, false, false, "reachable")]
+    [InlineData(GuestContactOrigin.WelcomePage, GuestContactLegalBasis.Consent, GuestContactConfirmation.Pending, false, false, false, "not_confirmed")]
     [InlineData(GuestContactOrigin.Imported, GuestContactLegalBasis.Consent, GuestContactConfirmation.Unconfirmed, false, false, false, "not_confirmed")]
     [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.ServiceOnly, GuestContactConfirmation.Unconfirmed, false, false, false, "no_basis")]
     [InlineData(GuestContactOrigin.OtaForward, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, false, false, false, "ota_forward")]
@@ -110,7 +111,8 @@ public class MarketingAudienceInsightsTests
             new() { Channel = GuestContactChannel.Email, Origin = origin, LegalBasis = basis, Confirmation = confirmation, IsSuppressed = suppressed };
 
         var ota = Email(GuestContactOrigin.OtaForward, GuestContactLegalBasis.ServiceOnly, GuestContactConfirmation.Unconfirmed);
-        var waiting = Email(GuestContactOrigin.CheckIn, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Pending);
+        var waiting = Email(GuestContactOrigin.Imported, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Pending);
+        var customer = Email(GuestContactOrigin.CheckIn, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed);
         var service = Email(GuestContactOrigin.CheckIn, GuestContactLegalBasis.ServiceOnly, GuestContactConfirmation.Unconfirmed);
         var confirmed = Email(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed);
         var optedOut = Email(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, suppressed: true);
@@ -120,6 +122,7 @@ public class MarketingAudienceInsightsTests
         Assert.Equal("noConsent", MarketingSegmentRules.ContactStateOf([ota, service]));
         Assert.Equal("awaitingConfirmation", MarketingSegmentRules.ContactStateOf([service, waiting, ota]));
         Assert.Equal("reachable", MarketingSegmentRules.ContactStateOf([waiting, confirmed]));
+        Assert.Equal("reachable", MarketingSegmentRules.ContactStateOf([waiting, customer]));
         Assert.Equal("optedOut", MarketingSegmentRules.ContactStateOf([optedOut]));
     }
 

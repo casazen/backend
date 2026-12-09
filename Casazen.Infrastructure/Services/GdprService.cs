@@ -537,7 +537,7 @@ public class GdprService(
                 GuestConsentSource.HostOnGuestRequest,
                 actorUserId,
                 documentedRequest,
-                cancellationToken);
+                cancellationToken: cancellationToken);
         }
     }
 

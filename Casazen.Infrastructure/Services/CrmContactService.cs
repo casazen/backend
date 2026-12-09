@@ -121,6 +121,7 @@ public class CrmContactService(
         GuestConsentSource consentSource,
         string? recordedByUserId = null,
         string? note = null,
+        bool recordHistory = true,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
@@ -148,7 +149,7 @@ public class CrmContactService(
 
         contact.UpdatedAt = now;
 
-        if (contact.GuestId is { } guestId && !alreadySuppressed)
+        if (recordHistory && contact.GuestId is { } guestId && !alreadySuppressed)
         {
             db.GuestConsentRecords.Add(new GuestConsentRecord
             {
@@ -210,7 +211,6 @@ public class CrmContactService(
             .OrderByDescending(r => r.RecordedAt)
             .Select(r => new { r.Version, r.RecordedAt, r.Source, r.IpAddress })
             .FirstOrDefaultAsync(cancellationToken);
-        var notice = noticeRow is null ? null : new CrmBasisEvidence(noticeRow.Version, noticeRow.RecordedAt, noticeRow.Source, noticeRow.IpAddress);
 
         CrmBasisEvidence? legacyConsent = null;
         if (guest.MarketingConsent)
@@ -244,6 +244,11 @@ public class CrmContactService(
                 && r.Purpose == GuestConsentPurpose.Marketing
                 && (r.Action == GuestConsentAction.Expired || r.Action == GuestConsentAction.Withdrawn))
             .MaxAsync(r => (DateTime?)r.RecordedAt, cancellationToken);
+
+        // A withdrawal or an objection at the time of the notice, or after it, ends the soft opt-in the notice would give.
+        var notice = noticeRow is null || noticeRow.RecordedAt <= consentEndedAt
+            ? null
+            : new CrmBasisEvidence(noticeRow.Version, noticeRow.RecordedAt, noticeRow.Source, noticeRow.IpAddress);
 
         return await StageAndSaveAsync(
             async () =>

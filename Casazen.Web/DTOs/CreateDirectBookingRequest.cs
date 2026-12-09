@@ -117,7 +117,7 @@ public class CreateDirectBookingRequest : IValidatableObject
     /// <summary>
     /// The guest ticked the optional box for offers by e-mail (E07/F04/US01/T02, NF-90). Optional, <c>false</c> when left out or <c>null</c>,
     /// never required, never preselected. The legacy <see cref="MarketingConsent"/> still works and counts as this channel. Recorded in the
-    /// register of the guest's consents and as a consent contact of the CRM; the double opt-in e-mail follows. Like every consent it needs the
+    /// register of the guest's consents and as a consent contact of the CRM, reachable with no confirmation e-mail. Like every consent it needs the
     /// <c>marketingConsentVersion</c> of the public org (422 <c>direct_booking_marketing_consent_unavailable</c> without one).
     /// </summary>
     public bool? MarketingConsentEmail { get; set; }

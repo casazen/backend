@@ -58,8 +58,8 @@ public static class GuestMarketingStates
     public const string Confirmed = "confirmed";
 
     /// <summary>
-    /// The address is on soft opt-in (art. 130 c. 4): the guest was told, not asked, and can object. No offer goes to it until the guest confirms
-    /// the address; a soft opt-in asked to confirm is <see cref="Pending"/>, a confirmed one <see cref="Confirmed"/>.
+    /// The address is on soft opt-in (art. 130 c. 4): the guest was told, not asked, receives offers about stays and similar services and can
+    /// object. A confirmed one is <see cref="Confirmed"/>.
     /// </summary>
     public const string SoftOptIn = "soft_opt_in";
 

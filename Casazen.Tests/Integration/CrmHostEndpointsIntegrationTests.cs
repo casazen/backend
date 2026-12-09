@@ -169,6 +169,10 @@ public class CrmHostEndpointsIntegrationTests(CrmHostConsentFactory factory) : I
         Assert.DoesNotContain(factory.SentEmails(), mail => mail.To == erased.Contact.Address);
     }
 
+    /// <summary>
+    /// Each answer of the confirmation has its own status and code. An address the guest gave for the stay (here on the guest page of the
+    /// booking) reaches the campaigns with no confirmation, so the host may not ask one: 422, like a channel with no double opt-in.
+    /// </summary>
     [PostgresFact]
     public async Task SendConfirmation_EachOutcome_AnswersItsOwnStatusAndCode_Test()
     {
@@ -176,6 +180,7 @@ public class CrmHostEndpointsIntegrationTests(CrmHostConsentFactory factory) : I
         using var owner = factory.CreateAuthenticatedClient(world.OwnerId, roles: "PropertyOwner");
         var waiting = await SeedEmailContactAsync(world.OrgId);
         var whatsApp = await SeedWhatsAppContactAsync(world.OrgId);
+        var givenForTheStay = await SeedEmailContactAsync(world.OrgId, givenForAStay: true);
         var atTheMaximum = await SeedEmailContactAsync(world.OrgId, sentCount: 3);
         var optedOut = await SeedEmailContactAsync(world.OrgId, optedOut: true);
         var refused = await SeedEmailContactAsync(world.OrgId);
@@ -191,6 +196,9 @@ public class CrmHostEndpointsIntegrationTests(CrmHostConsentFactory factory) : I
 
         await OrgTeamHttp.AssertProblemAsync(
             await owner.PostAsync(SendConfirmation(whatsApp.Id), null), HttpStatusCode.UnprocessableEntity, "crm_confirmation_not_required");
+        await OrgTeamHttp.AssertProblemAsync(
+            await owner.PostAsync(SendConfirmation(givenForTheStay.Id), null), HttpStatusCode.UnprocessableEntity, "crm_confirmation_not_required");
+        Assert.DoesNotContain(factory.SentEmails(), mail => mail.To == givenForTheStay.Address);
         await OrgTeamHttp.AssertProblemAsync(
             await owner.PostAsync(SendConfirmation(atTheMaximum.Id), null), HttpStatusCode.Conflict, "crm_confirmation_limit_reached");
         await OrgTeamHttp.AssertProblemAsync(
@@ -435,9 +443,9 @@ public class CrmHostEndpointsIntegrationTests(CrmHostConsentFactory factory) : I
             orgId,
             GuestContactChannel.Email,
             address,
-            GuestContactOrigin.GuestPage,
+            GuestContactOrigin.WelcomePage,
             ConsentCollectionFactory.MarketingVersion,
-            GuestConsentSource.GuestPage,
+            GuestConsentSource.WelcomePage,
             GuestCrmProfileId: profileId,
             GuestId: guest.Id));
         Assert.NotNull(contact);
@@ -532,28 +540,29 @@ public class CrmHostEndpointsIntegrationTests(CrmHostConsentFactory factory) : I
         LastStayAt = DateTime.UtcNow,
     };
 
-    private static async Task<Contact> ConsentAsync(ICrmContactService contacts, Guid orgId, Guid? profileId, Guid? propertyId = null)
+    private static async Task<Contact> ConsentAsync(
+        ICrmContactService contacts, Guid orgId, Guid? profileId, Guid? propertyId = null, bool givenForAStay = false)
     {
         var address = $"ospite.{Guid.NewGuid():N}@example.com";
         var contact = await contacts.RecordConsentAsync(new CrmConsentInput(
             orgId,
             GuestContactChannel.Email,
             address,
-            GuestContactOrigin.GuestPage,
+            givenForAStay ? GuestContactOrigin.GuestPage : GuestContactOrigin.WelcomePage,
             ConsentCollectionFactory.MarketingVersion,
-            GuestConsentSource.GuestPage,
+            givenForAStay ? GuestConsentSource.GuestPage : GuestConsentSource.WelcomePage,
             GuestCrmProfileId: profileId,
             PropertyId: propertyId));
         Assert.NotNull(contact);
         return new Contact(contact.Id, address);
     }
 
-    private async Task<Contact> SeedEmailContactAsync(Guid orgId, int sentCount = 0, bool optedOut = false)
+    private async Task<Contact> SeedEmailContactAsync(Guid orgId, int sentCount = 0, bool optedOut = false, bool givenForAStay = false)
     {
         using var scope = factory.Services.CreateScope();
         var contacts = scope.ServiceProvider.GetRequiredService<ICrmContactService>();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var contact = await ConsentAsync(contacts, orgId, null);
+        var contact = await ConsentAsync(contacts, orgId, null, givenForAStay: givenForAStay);
 
         if (sentCount > 0)
         {

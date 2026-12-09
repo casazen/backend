@@ -37,7 +37,6 @@ public class GuestCheckInService(
     IOptions<GdprOptions>? gdprOptions = null,
     IPushNotificationService? pushNotifications = null,
     ICrmContactService? crmContacts = null,
-    IMarketingConfirmationService? marketingConfirmation = null,
     ICrmContactIndex? contactIndex = null,
     IOptions<CrmOptions>? crmOptions = null,
     IInvoiceDataService? invoiceDataService = null,
@@ -56,6 +55,9 @@ public class GuestCheckInService(
 
     private string? PrivacyVersion => GdprOptions.Normalize(_gdpr.PrivacyNoticeVersion) ?? GdprOptions.Normalize(_options.PrivacyNoticeVersion);
     private string? MarketingVersion => GdprOptions.Normalize(_gdpr.MarketingConsentVersion) ?? GdprOptions.Normalize(_options.MarketingConsentVersion);
+    private string? SoftOptInNoticeVersion => GdprOptions.Normalize(_gdpr.SoftOptInNoticeVersion);
+
+    private string? SoftOptInNoticeOf(Booking booking) => CrmContactRules.IsPurchase(booking.Status) ? SoftOptInNoticeVersion : null;
 
     private readonly IAlloggiatiCodeTableService _codeTables =
         codeTableService ?? new AlloggiatiCodeTableService(db, NullLogger<AlloggiatiCodeTableService>.Instance);
@@ -269,6 +271,7 @@ public class GuestCheckInService(
             PrivacyNoticeVersion = PrivacyVersion,
             PrivacyNoticeOrgSlug = privacyNoticeOrgSlug,
             MarketingConsentVersion = MarketingVersion,
+            SoftOptInNoticeVersion = SoftOptInNoticeOf(booking),
 
             // Data minimization (ADR-030-R1): the page asks a statistical field only where the region requires it, as the ISTAT region table says
             // (E21/F01/US01/T01): none for a comune that is not in the list, for a region without a row and for a row that is not verified. A property
@@ -446,6 +449,16 @@ public class GuestCheckInService(
         // consent (NF-05) is checked here too, and its errors come with the ones of the guests: one answer, every error.
         var marketingVersion = MarketingVersion;
         var (consentErrors, marketingEmail) = ValidateMarketingConsent(request, marketingVersion);
+        if (request.MarketingObjection && ObjectionContradictsConsent(request, marketingEmail, session.Booking.Guest.Email))
+            consentErrors.Add(new StayGuestFieldError(null, nameof(request.MarketingObjection), CheckInValidationKeys.MarketingObjectionConflict));
+        var softOptInNotice = SoftOptInNoticeOf(session.Booking);
+        string? softOptInEmail = null;
+        if (softOptInNotice is not null && !request.MarketingObjection && !string.IsNullOrWhiteSpace(request.SoftOptInEmail))
+        {
+            softOptInEmail = NormalizeMarketingEmail(request.SoftOptInEmail);
+            if (softOptInEmail is null)
+                consentErrors.Add(new StayGuestFieldError(null, nameof(request.SoftOptInEmail), CheckInValidationKeys.MarketingEmailInvalid));
+        }
 
         // Every guest: kinds and order, document only for single guests and heads, shape of the codes.
         var guestErrors = (await _stayGuests.ValidateAsync(session.Booking, request.Guests)).ToList();
@@ -506,7 +519,7 @@ public class GuestCheckInService(
 
         CopyToBooker(saved.Guests[0], guest);
 
-        RecordPrivacyChoices(guest, session.Booking, request, marketingVersion, marketingEmail, now);
+        RecordPrivacyChoices(guest, session.Booking, request, marketingVersion, marketingEmail, softOptInNotice, now);
         guest.DataProcessingPurpose = "Alloggiati Web guest registration (TULPS Art. 109)";
         guest.UpdatedAt = now;
 
@@ -530,7 +543,7 @@ public class GuestCheckInService(
             "Guest check-in submitted for session {SessionId}, booking {BookingId}: {GuestCount} guests",
             session.Id, session.BookingId, saved.Guests.Count);
 
-        await RecordCrmConsentsAsync(session.Booking, guest, request, marketingVersion, marketingEmail, now);
+        await RecordCrmConsentsAsync(session.Booking, guest, request, marketingVersion, marketingEmail, softOptInNotice, softOptInEmail, now);
 
         PushToHosts(session);
 
@@ -777,13 +790,25 @@ public class GuestCheckInService(
     }
 
     /// <summary>
+    /// The objection and the consents of the guest who booked are one person's answers: the legacy box, WhatsApp (the phone of the booking) and
+    /// an e-mail consent for the address of the booking cannot stand with an objection. A consent typed for another address is another guest's.
+    /// </summary>
+    private static bool ObjectionContradictsConsent(GuestCheckInSubmitRequest request, string? marketingEmail, string? bookingEmail) =>
+        request.MarketingConsent
+        || request.MarketingConsentWhatsApp
+        || (request.MarketingConsentEmail
+            && CrmNormalizer.TryNormalizeEmail(marketingEmail, out var typed)
+            && CrmNormalizer.TryNormalizeEmail(bookingEmail, out var booked)
+            && string.Equals(typed, booked, StringComparison.Ordinal));
+
+    /// <summary>
     /// CO-15 (A5-15): the Alloggiati registration is a legal obligation (art. 109 TULPS, art. 6.1.c GDPR), not a consent:
     /// only the version of the privacy notice presented is recorded. The marketing consent is optional and recorded only
     /// when the guest ticks it, with its version; an unticked box leaves an earlier consent as it is (it is not a
     /// withdrawal). Both rows carry the guest's IP and time as proof (art. 7.1 GDPR). The per-channel consent (NF-05) is one
-    /// <see cref="MarketingConsentRecord"/> with the channels ticked and no other, the marketing e-mail (not confirmed: no
-    /// send before the double opt-in), the booking, the time, the version of the text and the IP; it does not set
-    /// <see cref="Guest.MarketingConsent"/>, which the campaigns read, so nothing is sent before the e-mail is confirmed.
+    /// <see cref="MarketingConsentRecord"/> with the channels ticked and no other, the marketing e-mail, the booking, the time, the version of
+    /// the text and the IP. The soft opt-in notice shown to the guest who booked (art. 130 c. 4 Codice privacy) is one row of its own, and
+    /// the objection under it a withdrawal: both are written with the check-in, so they hold even when the CRM is closed.
     /// </summary>
     private void RecordPrivacyChoices(
         Guest guest,
@@ -791,10 +816,10 @@ public class GuestCheckInService(
         GuestCheckInSubmitRequest request,
         string? marketingVersion,
         string? marketingEmail,
+        string? softOptInNotice,
         DateTime now)
     {
-        var ip = request.ConsentIpAddress.Length > 50 ? request.ConsentIpAddress[..50] : request.ConsentIpAddress;
-        var ipAddress = string.IsNullOrWhiteSpace(ip) ? null : ip;
+        var ipAddress = ConsentIpOf(request);
 
         if (PrivacyVersion is { } noticeVersion)
         {
@@ -815,6 +840,40 @@ public class GuestCheckInService(
             logger.LogWarning(
                 "No check-in privacy notice version is configured: the privacy notice shown for guest {GuestId} is not recorded",
                 guest.Id);
+        }
+
+        if (softOptInNotice is not null)
+        {
+            db.GuestConsentRecords.Add(new GuestConsentRecord
+            {
+                OrgId = guest.OrgId,
+                GuestId = guest.Id,
+                Purpose = GuestConsentPurpose.SoftOptInNotice,
+                Action = GuestConsentAction.NoticePresented,
+                Version = softOptInNotice,
+                Source = GuestConsentSource.GuestPortal,
+                IpAddress = ipAddress,
+                RecordedAt = now,
+            });
+        }
+
+        if (request.MarketingObjection)
+        {
+            // Recorded after the notice it answers, at the same instant: the CRM sync reads a notice that a withdrawal does not follow.
+            db.GuestConsentRecords.Add(new GuestConsentRecord
+            {
+                OrgId = guest.OrgId,
+                GuestId = guest.Id,
+                Purpose = GuestConsentPurpose.Marketing,
+                Action = GuestConsentAction.Withdrawn,
+                Version = softOptInNotice ?? string.Empty,
+                Source = GuestConsentSource.GuestPortal,
+                IpAddress = ipAddress,
+                Note = GuestConsentChannelNote.Email,
+                RecordedAt = now,
+            });
+            guest.MarketingConsent = false;
+            guest.MarketingConsentDate = null;
         }
 
         if (request.MarketingConsent && marketingVersion is not null)
@@ -848,20 +907,34 @@ public class GuestCheckInService(
                 EmailConfirmed = false,
                 ConsentTimestamp = now,
                 ConsentTextVersion = marketingVersion,
-                IpAddress = ip,
+                IpAddress = ipAddress ?? string.Empty,
             });
         }
     }
 
+    private static string? ConsentIpOf(GuestCheckInSubmitRequest request)
+    {
+        var ip = request.ConsentIpAddress.Length > 50 ? request.ConsentIpAddress[..50] : request.ConsentIpAddress;
+        return string.IsNullOrWhiteSpace(ip) ? null : ip;
+    }
+
     /// <summary>
-    /// Makes the contacts of the per-channel marketing consent of the check-in and sends the double opt-in e-mail (E07/F04/US01/T02, NF-90,
-    /// CRM-03). A ticked e-mail channel makes the consent contact of the marketing address the guest typed (origin
-    /// <see cref="GuestContactOrigin.CheckIn"/>, source <see cref="GuestConsentSource.GuestPortal"/>, the version, the IP, the time and the
-    /// default language of the org) and queues its confirmation; a ticked WhatsApp channel makes a contact only when the phone number of the
-    /// booker is known: otherwise the consent stays in the <see cref="MarketingConsentRecord"/> and the CRM sync picks it up when a phone
-    /// exists. A box left unticked does nothing, not even to an earlier consent. Minors never get here: a submission whose booker is a minor
-    /// is refused before. <b>Best effort and never fatal</b>: the check-in is saved, and without the key of the contact index (the CRM is closed in
-    /// this environment) nothing is made; a failure is logged by id and error type, never by address, and the sync of the CRM makes the contact.
+    /// Makes the CRM contacts of the marketing choices of the check-in (E07/F04/US01/T02, NF-90, CRM-03). None of them asks the guest to confirm
+    /// the address by e-mail: an address given at the check-in reaches the campaigns on its basis (<see cref="CrmContactRules.MarketableEmail"/>).
+    /// <list type="bullet">
+    /// <item>The guest who booked, with the soft opt-in notice shown and no objection: the address of the booking, when it is the guest's (never
+    /// an OTA relay), and the address typed under the notice become soft opt-in (origin <see cref="GuestContactOrigin.CheckIn"/> for a new
+    /// contact; a suppressed one stays suppressed, a consent stays a consent).</item>
+    /// <item>The objection: the address of the booking is suppressed with source <c>checkin</c> and goes on the suppression list, so no later
+    /// booking or notice makes it reachable again. The privacy history already has the row (<see cref="RecordPrivacyChoices"/>).</item>
+    /// <item>A ticked e-mail channel: a consent on the address typed (another guest of the stay, or the guest who booked on another address),
+    /// with source <see cref="GuestConsentSource.GuestPortal"/>, the version, the IP, the time and the default language of the org.</item>
+    /// <item>A ticked WhatsApp channel: a consent on the phone of the booking, when it is known; otherwise the consent stays in the
+    /// <see cref="MarketingConsentRecord"/> and the CRM sync picks it up when a phone exists.</item>
+    /// </list>
+    /// A box left unticked does nothing, not even to an earlier consent. Minors never get here: a submission whose booker is a minor is refused
+    /// before. <b>Best effort and never fatal</b>: the check-in is saved, and without the key of the contact index (the CRM is closed in this
+    /// environment) nothing is made; a failure is logged by id and error type, never by address, and the sync of the CRM makes the contact.
     /// </summary>
     private async Task RecordCrmConsentsAsync(
         Booking booking,
@@ -869,31 +942,76 @@ public class GuestCheckInService(
         GuestCheckInSubmitRequest request,
         string? marketingVersion,
         string? marketingEmail,
+        string? softOptInNotice,
+        string? softOptInEmail,
         DateTime now)
     {
-        var email = request.MarketingConsentEmail && marketingEmail is not null;
-        var whatsApp = request.MarketingConsentWhatsApp;
-        if ((!email && !whatsApp) || marketingVersion is null || crmContacts is null || contactIndex is not { IsConfigured: true })
+        var email = request.MarketingConsentEmail && marketingEmail is not null && marketingVersion is not null;
+        var whatsApp = request.MarketingConsentWhatsApp && marketingVersion is not null;
+        var bookingAddress = OwnAddressOf(booking);
+        var softOptInAddresses = softOptInNotice is null || request.MarketingObjection
+            ? []
+            : new[] { bookingAddress, softOptInEmail }.OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        var objectedAddress = request.MarketingObjection ? bookingAddress : null;
+        if ((!email && !whatsApp && softOptInAddresses.Count == 0 && objectedAddress is null) || crmContacts is null || contactIndex is not { IsConfigured: true })
             return;
 
         try
         {
-            var ip = request.ConsentIpAddress.Length > 50 ? request.ConsentIpAddress[..50] : request.ConsentIpAddress;
-            var ipAddress = string.IsNullOrWhiteSpace(ip) ? null : ip;
+            var ipAddress = ConsentIpOf(request);
             var language = await db.Orgs.AsNoTracking()
                 .Where(o => o.Id == booking.OrgId)
                 .Select(o => o.DefaultLanguage)
                 .FirstOrDefaultAsync();
             var displayName = $"{guest.FirstName} {guest.LastName}".Trim();
 
+            foreach (var address in softOptInAddresses)
+            {
+                await crmContacts.UpsertContactAsync(new CrmContactInput(
+                    booking.OrgId,
+                    GuestContactChannel.Email,
+                    address,
+                    GuestContactOrigin.CheckIn,
+                    guest.GuestCrmProfileId,
+                    guest.Id,
+                    displayName,
+                    language,
+                    address == bookingAddress ? booking.Source : null,
+                    new CrmBasisEvidence(softOptInNotice!, now, GuestConsentSource.GuestPortal, ipAddress),
+                    CrmContactRules.IsPurchase(booking.Status)));
+            }
+
+            if (objectedAddress is not null)
+            {
+                var contact = await crmContacts.UpsertContactAsync(new CrmContactInput(
+                    booking.OrgId,
+                    GuestContactChannel.Email,
+                    objectedAddress,
+                    GuestContactOrigin.CheckIn,
+                    guest.GuestCrmProfileId,
+                    guest.Id,
+                    displayName,
+                    language,
+                    booking.Source));
+                if (contact is not null)
+                {
+                    await crmContacts.WithdrawAsync(
+                        booking.OrgId,
+                        contact.Id,
+                        CrmContactRules.SuppressionSourceCheckIn,
+                        GuestConsentSource.GuestPortal,
+                        recordHistory: false);
+                }
+            }
+
             if (email)
             {
-                var contact = await crmContacts.RecordConsentAsync(new CrmConsentInput(
+                await crmContacts.RecordConsentAsync(new CrmConsentInput(
                     booking.OrgId,
                     GuestContactChannel.Email,
                     marketingEmail,
                     GuestContactOrigin.CheckIn,
-                    marketingVersion,
+                    marketingVersion!,
                     GuestConsentSource.GuestPortal,
                     ipAddress,
                     now,
@@ -901,9 +1019,6 @@ public class GuestCheckInService(
                     displayName,
                     guest.GuestCrmProfileId,
                     guest.Id));
-
-                if (contact is not null && marketingConfirmation is not null)
-                    await marketingConfirmation.SendConfirmationAsync(booking.OrgId, contact.Id);
             }
 
             if (whatsApp && CrmNormalizer.NormalizePhone(guest.PhoneNumber, crmOptions?.Value.DefaultCallingCode) is { } phone)
@@ -913,7 +1028,7 @@ public class GuestCheckInService(
                     GuestContactChannel.WhatsApp,
                     phone,
                     GuestContactOrigin.CheckIn,
-                    marketingVersion,
+                    marketingVersion!,
                     GuestConsentSource.GuestPortal,
                     ipAddress,
                     now,
@@ -926,11 +1041,18 @@ public class GuestCheckInService(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(
-                "The CRM contact of the marketing consent of the check-in of booking {BookingId} could not be made ({Error}); the check-in holds the consent and the CRM sync makes the contact",
+                "The CRM contacts of the marketing choices of the check-in of booking {BookingId} could not be made ({Error}); the check-in holds the choices and the CRM sync makes the contacts",
                 booking.Id,
                 CrmDatabaseErrors.Describe(ex));
         }
     }
+
+    /// <summary>The e-mail address of the booking when it is the guest's own: an OTA relay reaches the guest only through the OTA.</summary>
+    private string? OwnAddressOf(Booking booking) =>
+        CrmNormalizer.TryNormalizeEmail(booking.Guest.Email, out var address)
+        && !OtaForwardAddress.IsForward(address, booking.Source, crmOptions?.Value.OtaForwardDomains ?? new CrmOptions().OtaForwardDomains)
+            ? address
+            : null;
 
     /// <summary>
     /// The positions of the guests whose document the check-in asks: a single guest or a head (the Alloggiati record) and, in canton Ticino, every guest

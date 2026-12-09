@@ -19,8 +19,10 @@ namespace Casazen.Infrastructure.Services;
 /// guest acted on counts first: an active consent, then an active soft opt-in, then an opt-out, then service only.</item>
 /// <item><b>Validation before writing</b>: the version of the consent text, the address and the number are checked for the whole request before
 /// anything is stored, so a request that fails changes nothing.</item>
-/// <item><b>Idempotent</b>: the same consent again, on the same text, adds nothing to the privacy history and sends no second e-mail unless none
-/// was ever sent; a repeat is the job of <see cref="ResendConfirmationAsync"/>, with its limits.</item>
+/// <item><b>Idempotent</b>: the same consent again, on the same text, adds nothing to the privacy history. A consent given here sends no
+/// confirmation e-mail: the page is the private link of the booking, so the address reaches the campaigns on it
+/// (<see cref="CrmContactRules.MarketableEmail"/>). Only an address that still waits for the double opt-in for another reason (it came from an
+/// anonymous source first) can have it sent again, with <see cref="ResendConfirmationAsync"/> and its limits.</item>
 /// <item><b>Final opt-out</b>: turning a channel off suppresses every open contact of the guest on it (source <c>unsubscribe</c>, consent source
 /// <see cref="GuestConsentSource.GuestPage"/>); an e-mail address that is no contact yet is made one and suppressed, so a notice or a booking that
 /// comes later cannot make it reachable. Turning it on again stores the consent and lifts nothing.</item>
@@ -231,7 +233,7 @@ public class GuestMarketingPreferencesService(
 
         return contact.LegalBasis switch
         {
-            GuestContactLegalBasis.Consent => contact.Channel == GuestContactChannel.Email && contact.Confirmation != GuestContactConfirmation.Confirmed
+            GuestContactLegalBasis.Consent => CrmContactRules.NeedsConfirmation(contact)
                 ? GuestMarketingStates.Pending
                 : GuestMarketingStates.Confirmed,
             GuestContactLegalBasis.SoftOptIn => SoftOptInStateOf(contact),
@@ -241,20 +243,20 @@ public class GuestMarketingPreferencesService(
     }
 
     /// <summary>
-    /// A soft opt-in reaches the campaigns only once the address is confirmed (<see cref="CrmContactRules.MarketableEmail"/>), so the page says
-    /// where the confirmation stands, as it does for a consent: confirmed, asked and waiting for the link, or not asked yet.
+    /// A soft opt-in of a customer receives the offers and may object: the page says so. Only an address that still waits for the double
+    /// opt-in (<see cref="CrmContactRules.NeedsConfirmation"/>) and was asked for it says it is waiting for the link.
     /// </summary>
     private static string SoftOptInStateOf(GuestContact contact)
     {
         if (contact.Channel != GuestContactChannel.Email)
             return GuestMarketingStates.SoftOptIn;
 
-        return contact.Confirmation switch
-        {
-            GuestContactConfirmation.Confirmed => GuestMarketingStates.Confirmed,
-            GuestContactConfirmation.Pending => GuestMarketingStates.Pending,
-            _ => GuestMarketingStates.SoftOptIn,
-        };
+        if (contact.Confirmation == GuestContactConfirmation.Confirmed)
+            return GuestMarketingStates.Confirmed;
+
+        return contact.Confirmation == GuestContactConfirmation.Pending && CrmContactRules.NeedsConfirmation(contact)
+            ? GuestMarketingStates.Pending
+            : GuestMarketingStates.SoftOptIn;
     }
 
     private string ResolveAddress(Booking booking, string? typed)
@@ -307,16 +309,15 @@ public class GuestMarketingPreferencesService(
         var hash = contactIndex.Hash(value);
         var existing = (channel == GuestContactChannel.Email ? channels.Email : channels.WhatsApp).FirstOrDefault(c => c.ValueHash == hash);
 
-        GuestContact? contact;
+        // The same consent on the same text adds nothing, unless the address still waits for the double opt-in: given again here, the private
+        // link of the booking, it needs none.
         var repeated = existing is { IsSuppressed: false, LegalBasis: GuestContactLegalBasis.Consent }
-            && string.Equals(existing.BasisVersion, version, StringComparison.Ordinal);
-        if (repeated)
+            && string.Equals(existing.BasisVersion, version, StringComparison.Ordinal)
+            && !CrmContactRules.NeedsConfirmation(existing);
+        if (!repeated)
         {
-            contact = existing;
-        }
-        else
-        {
-            contact = await contacts.RecordConsentAsync(
+            // The address is the guest's by construction (ResolveAddress): no booking source makes it a relay.
+            await contacts.RecordConsentAsync(
                 new CrmConsentInput(
                     booking.OrgId,
                     channel,
@@ -329,14 +330,9 @@ public class GuestMarketingPreferencesService(
                     language,
                     displayName,
                     booking.Guest.GuestCrmProfileId,
-                    booking.Guest.Id,
-                    booking.Source),
+                    booking.Guest.Id),
                 cancellationToken);
         }
-
-        var send = !repeated || (existing!.ConfirmationSentCount == 0 && existing.Confirmation != GuestContactConfirmation.Confirmed);
-        if (channel == GuestContactChannel.Email && contact is not null && send)
-            await confirmation.SendConfirmationAsync(booking.OrgId, contact.Id, cancellationToken);
     }
 
     /// <summary>

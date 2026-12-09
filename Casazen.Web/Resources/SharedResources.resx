@@ -1011,6 +1011,9 @@
   <data name="CheckInMarketingEmailInvalid" xml:space="preserve">
     <value>Indirizzo email non valido.</value>
   </data>
+  <data name="CheckInMarketingObjectionConflict" xml:space="preserve">
+    <value>Hai scelto di non ricevere offerte e novità: togli la spunta al consenso di chi ha prenotato oppure all'opposizione.</value>
+  </data>
   <data name="GdprMarketingConsentHostGrantForbidden" xml:space="preserve">
     <value>Il consenso marketing può darlo solo l'ospite, dal portale del check-in. L'host può solo revocarlo su richiesta documentata dell'ospite.</value>
   </data>
@@ -5663,7 +5666,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Contatto non trovato.</value>
   </data>
   <data name="CrmConfirmationNotRequired" xml:space="preserve">
-    <value>Questo contatto non ha bisogno di una conferma: non è un indirizzo email con un consenso oppure è già confermato.</value>
+    <value>Questo contatto non ha bisogno di una conferma: non è un indirizzo email con un consenso, è già confermato oppure l'ospite l'ha dato con una prenotazione o un check-in.</value>
   </data>
   <data name="CrmConfirmationLimitReached" xml:space="preserve">
     <value>Il messaggio di conferma è già stato inviato a questo contatto il numero massimo di volte.</value>

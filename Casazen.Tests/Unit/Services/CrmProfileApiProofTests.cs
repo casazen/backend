@@ -431,8 +431,8 @@ public class CrmProfileApiProofTests
 
     /// <summary>
     /// The list and the card say why an address cannot receive offers, so that the screen does not guess it from the basis alone: an imported
-    /// line and a past guest of a direct booking wait for the confirmation (the host may ask it), a withdrawn address is withdrawn (nobody may ask
-    /// it), a confirmed consent has no reason. The words travel to the screen unchanged.
+    /// line waits for the confirmation (the host may ask it), a past guest of a direct booking on soft opt-in is reachable with none (nobody asks
+    /// it), a withdrawn address is withdrawn (nobody may ask it), a confirmed consent has no reason. The words travel to the screen unchanged.
     /// </summary>
     [Fact]
     public async Task CrmProfiles_ListAndCard_SayWhyAnAddressIsNotReachable_Test()
@@ -466,7 +466,7 @@ public class CrmProfileApiProofTests
         var expected = new[]
         {
             ("importato", (string?)CrmContactRules.ReasonNotConfirmed, false, true),
-            ("diretto", CrmContactRules.ReasonNotConfirmed, false, true),
+            ("diretto", null, true, false),
             ("ritirato", CrmContactRules.ReasonSuppressed, false, false),
             ("confermato", null, true, false),
         };

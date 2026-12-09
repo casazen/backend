@@ -155,7 +155,7 @@ public class MarketingConfirmationProofTests
         await world.Db.SaveChangesAsync(Ct);
         var contact = (await world.Contacts.RecordConsentAsync(
             new CrmConsentInput(
-                orgId, GuestContactChannel.Email, "Mario.Offerte@Example.com", GuestContactOrigin.CheckIn, "consent-v1", GuestConsentSource.GuestPortal, GuestId: guest.Id),
+                orgId, GuestContactChannel.Email, "Mario.Offerte@Example.com", GuestContactOrigin.WelcomePage, "consent-v1", GuestConsentSource.WelcomePage, GuestId: guest.Id),
             Ct))!;
         world.Db.MarketingConsentRecords.Add(new MarketingConsentRecord
         {
@@ -263,8 +263,8 @@ public class MarketingConfirmationProofTests
 
     /// <summary>
     /// Transparency rule: the request says «you asked to receive our news», which is false for a person the host put in its list (a line of an
-    /// imported file, a past guest of a direct booking). When the host asks for such a person the message says so instead, in the person's
-    /// language; when the person asked (the welcome page, the guest page) the message is the request, even for an imported address.
+    /// imported file). When the host asks for such a person the message says so instead, in the person's language; when the person asked (the
+    /// welcome page) the message is the request, even for an imported address.
     /// </summary>
     [Fact]
     public async Task MarketingConfirmation_HostAskingForAPersonWhoNeverAsked_SendsTheInvitation_Test()
@@ -367,9 +367,9 @@ public class MarketingConfirmationProofTests
                     orgId,
                     GuestContactChannel.Email,
                     address,
-                    GuestContactOrigin.GuestPage,
+                    GuestContactOrigin.WelcomePage,
                     "consent-v1",
-                    GuestConsentSource.GuestPage,
+                    GuestConsentSource.WelcomePage,
                     IpAddress: "203.0.113.5",
                     Language: language),
                 Ct))!;

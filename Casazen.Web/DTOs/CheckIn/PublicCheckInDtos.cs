@@ -59,6 +59,13 @@ public class PublicCheckInContextResponse
     public string? MarketingConsentVersion { get; set; }
 
     /// <summary>
+    /// Version of the soft opt-in notice (art. 130 c. 4 Codice privacy) the page shows to the guest who booked, with the unticked box to object
+    /// (<c>marketingObjection</c>); absent when none is configured or the booking is not a purchase.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SoftOptInNoticeVersion { get; set; }
+
+    /// <summary>
     /// The answer to «Ti serve la fattura?» is already <c>yes</c> (E06/F02/US01/T03, FIS-01): the form starts with the question answered. Absent once
     /// the check-in is completed. The invoice data itself is write-only from this page: the link is anonymous, so the stored fiscal code, VAT number,
     /// address and PEC are never returned, only this flag and <see cref="HasInvoiceData"/>.
@@ -350,11 +357,14 @@ public class PublicCheckInGuestPrefill
 /// <b>Marketing consent contract (NF-05, Q1-05).</b> Optional and never a condition of the check-in: a guest who skips the
 /// consent screen sends none of <see cref="MarketingConsentEmail"/>, <see cref="MarketingConsentWhatsApp"/>,
 /// <see cref="MarketingEmail"/> (or sends them false/null) and the check-in completes. The screen comes after the mandatory
-/// steps, the boxes start unticked, and it is offered only when the context carries a <c>marketingConsentVersion</c>.
+/// steps, the boxes start unticked (a consent is never pre-ticked), and it is offered only when the context carries a
+/// <c>marketingConsentVersion</c>. The guest who booked is told about the soft opt-in instead (<c>softOptInNoticeVersion</c>) and may
+/// object (<see cref="MarketingObjection"/>); the e-mail consent is for another guest, or for another address.
 /// </para>
 /// <list type="bullet">
 /// <item><description>
-/// <b>Who consents.</b> The booker: the first element of <see cref="Guests"/>. If that guest is a minor on the day of the
+/// <b>Who answers.</b> The objection and WhatsApp are the booker's (the first element of <see cref="Guests"/>); the e-mail
+/// channel is whoever owns the address typed, recorded on the booker's profile. If the booker is a minor on the day of the
 /// submission, a ticked channel is rejected (<see cref="CheckInValidationKeys.MarketingConsentMinor"/>); the screen should
 /// not be shown to a minor at all (AC-NF05-3).
 /// </description></item>
@@ -363,9 +373,9 @@ public class PublicCheckInGuestPrefill
 /// on its own, and a channel is never implied by another one.
 /// </description></item>
 /// <item><description>
-/// <b>Marketing e-mail.</b> <see cref="MarketingEmail"/> is required as soon as one channel is ticked (the double opt-in
-/// confirmation is by e-mail, for every channel, and nothing is sent on any channel before the guest confirms it). When no
-/// channel is ticked it is ignored: not validated and not stored.
+/// <b>Marketing e-mail.</b> <see cref="MarketingEmail"/> is required when the e-mail channel is ticked. No confirmation e-mail is
+/// sent: an address given at the check-in reaches the campaigns on its consent. When the e-mail channel is not ticked it is ignored: not
+/// validated and not stored.
 /// </description></item>
 /// <item><description>
 /// <b>Text version.</b> The version recorded is the <c>marketingConsentVersion</c> the server holds at submission time (the
@@ -375,11 +385,12 @@ public class PublicCheckInGuestPrefill
 /// <item><description>
 /// <b>What is stored.</b> One <c>MarketingConsentRecord</c> per submission with a ticked channel: the channels ticked, the
 /// normalized marketing e-mail, the time of the submission (UTC), the text version, the client IP and the booking, with the
-/// e-mail not confirmed yet. It never touches the legacy flag of the guest (<c>Guest.MarketingConsent</c>).
+/// e-mail not confirmed (no double opt-in is asked). It never touches the legacy flag of the guest (<c>Guest.MarketingConsent</c>).
 /// </description></item>
 /// <item><description>
 /// <b>Errors.</b> 400 <c>validation_error</c> with the errors keyed by property name, as for the guests
-/// (<c>MarketingEmail</c>, <c>MarketingConsentEmail</c>, <c>MarketingConsentWhatsApp</c>, <c>MarketingConsent</c>); the
+/// (<c>MarketingEmail</c>, <c>MarketingConsentEmail</c>, <c>MarketingConsentWhatsApp</c>, <c>MarketingConsent</c>,
+/// <c>MarketingObjection</c>, <c>SoftOptInEmail</c>); the
 /// messages are localized (Italian, English).
 /// </description></item>
 /// <item><description>
@@ -414,12 +425,29 @@ public class PublicCheckInSubmitRequest
     /// <summary>
     /// The real address for marketing, typed in a field of its own (NF-05): never the booking contact (for Booking.com and
     /// Airbnb that is a forwarding alias), so the form must not prefill it from there. Required when
-    /// <see cref="MarketingConsentEmail"/> or <see cref="MarketingConsentWhatsApp"/> is <c>true</c>
-    /// (<see cref="CheckInValidationKeys.MarketingEmailRequired"/>): a plain address, at most 255 characters
+    /// <see cref="MarketingConsentEmail"/> is <c>true</c> (<see cref="CheckInValidationKeys.MarketingEmailRequired"/>): a plain address, at most 255 characters
     /// (<see cref="CheckInValidationKeys.MarketingEmailInvalid"/>). Ignored when no channel is ticked. Stored trimmed and in
     /// lowercase.
     /// </summary>
     public string? MarketingEmail { get; set; }
+
+    /// <summary>
+    /// The guest who booked objects to the offers of the soft opt-in (the unticked box «Non voglio ricevere offerte e novità» under the notice
+    /// of <c>softOptInNoticeVersion</c>). Default <c>false</c>: no objection, and the address of the booking may receive offers about stays and
+    /// similar services, each with its unsubscribe link. <c>true</c> is recorded like an unsubscribe (source <c>checkin</c>) even when no notice
+    /// is configured. It contradicts a consent of the same person in the same submission (the legacy box, WhatsApp, or the e-mail channel for
+    /// the address of the booking): 400 <see cref="CheckInValidationKeys.MarketingObjectionConflict"/> on <c>MarketingObjection</c>.
+    /// </summary>
+    public bool MarketingObjection { get; set; }
+
+    /// <summary>
+    /// The address the guest who booked types under the soft opt-in notice, optional: where the offers go when the booking has no address of
+    /// the guest's own (the relay of an OTA) or the guest prefers another. A plain address of at most 255 characters
+    /// (<c>SoftOptInEmail</c>: <see cref="CheckInValidationKeys.MarketingEmailInvalid"/>), stored trimmed and in lowercase as a soft opt-in
+    /// contact when the notice is configured. Ignored, neither validated nor stored, with <see cref="MarketingObjection"/> or without a notice.
+    /// </summary>
+    [MaxLength(320, ErrorMessage = CheckInValidationKeys.FieldMaxLength)]
+    public string? SoftOptInEmail { get; set; }
 
     /// <summary>
     /// The optional answer to «Ti serve la fattura?» (E06/F02/US01/T03, FIS-01): a request without this block, or with <c>needInvoice</c> false,

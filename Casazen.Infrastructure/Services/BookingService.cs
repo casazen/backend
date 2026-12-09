@@ -40,7 +40,6 @@ public class BookingService(
     IStayDiscountService? stayDiscountService = null,
     IDomainEventRecorder? domainEvents = null,
     ICrmContactService? crmContacts = null,
-    IMarketingConfirmationService? marketingConfirmation = null,
     ICrmContactIndex? contactIndex = null,
     GuestHostExtraService? hostExtras = null,
     IFeatureFlags? featureFlags = null) : IBookingService
@@ -871,13 +870,12 @@ public class BookingService(
         configuration[$"{CrmOptions.SectionName}:{nameof(CrmOptions.DefaultCallingCode)}"];
 
     /// <summary>
-    /// Makes the consents the guest ticked contacts of the CRM and sends the double opt-in e-mail of the address (E07/F04/US01/T02, NF-90,
-    /// CRM-03): origin <see cref="GuestContactOrigin.DirectBooking"/>, source <see cref="GuestConsentSource.BookingCheckout"/>, with the
+    /// Makes the consents the guest ticked contacts of the CRM (E07/F04/US01/T02, NF-90, CRM-03), with no confirmation e-mail: an address given
+    /// at the checkout reaches the campaigns on its consent (<see cref="CrmContactRules.MarketableEmail"/>). Origin <see cref="GuestContactOrigin.DirectBooking"/>, source <see cref="GuestConsentSource.BookingCheckout"/>, with the
     /// version, the IP, the time and the default language of the org. The privacy history is already saved with the booking, so the row is
     /// not written twice (<see cref="CrmConsentInput.RecordHistory"/>). <b>Best effort and never fatal</b>: the checkout does not depend
     /// on the CRM. Without the key of the contact index (the CRM is closed in this environment) nothing is made and the sync of the CRM makes
-    /// the contacts once it is open; a contact or an e-mail that fails is logged by id and error type, never by address, and the host can
-    /// send the confirmation again.
+    /// the contacts once it is open; a contact that fails is logged by id and error type, never by address.
     /// </summary>
     private async Task RecordCrmConsentsAsync(
         Guest guest,
@@ -899,7 +897,7 @@ public class BookingService(
             var displayName = $"{guest.FirstName} {guest.LastName}".Trim();
             if (email)
             {
-                var contact = await crmContacts.RecordConsentAsync(new CrmConsentInput(
+                await crmContacts.RecordConsentAsync(new CrmConsentInput(
                     orgId,
                     GuestContactChannel.Email,
                     guest.Email,
@@ -913,9 +911,6 @@ public class BookingService(
                     GuestId: guest.Id,
                     BookedVia: BookingSource.Direct,
                     RecordHistory: false));
-
-                if (contact is not null && marketingConfirmation is not null)
-                    await marketingConfirmation.SendConfirmationAsync(orgId, contact.Id);
             }
 
             if (whatsApp)

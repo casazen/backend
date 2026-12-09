@@ -1,10 +1,11 @@
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// The double opt-in of the marketing consent: a consent given on an e-mail address is not
-/// marketable until the person follows the link of an e-mail sent to that address (<c>CrmContactRules.CanReceiveMarketing</c>). This service
-/// sends that e-mail and records the click. Every collection point of the epic (checkout, check-in, welcome page, guest page, the host) calls
-/// <see cref="SendConfirmationAsync"/> after it recorded a consent; the page of the link calls <see cref="ConfirmAsync"/>.
+/// The double opt-in of the marketing consent: an e-mail address from an anonymous source (an imported list, the welcome page) is not
+/// marketable until the person follows the link of an e-mail sent to that address (<c>CrmContactRules.CanReceiveMarketing</c>); an address
+/// given with a booking, a check-in or on the guest page needs none (<c>CrmContactRules.NeedsConfirmation</c> is false, the send answers
+/// <see cref="MarketingConfirmationSendOutcome.NotRequired"/>). This service sends that e-mail and records the click: the welcome page, the
+/// import and the host call <see cref="SendConfirmationAsync"/>; the page of the link calls <see cref="ConfirmAsync"/>.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
@@ -54,8 +55,8 @@ public interface IMarketingConfirmationService
 }
 
 /// <summary>
-/// Who asks for a double opt-in e-mail. The person who just consented (at the checkout, the check-in, on the guest page) is told that a
-/// request was made with the address; when the host asks (one contact or a whole imported list) and the person never asked, the message says
+/// Who asks for a double opt-in e-mail. The person who just consented on an anonymous page (the welcome page) is told that a request was
+/// made with the address; when the host asks (one contact or a whole imported list) and the person never asked, the message says
 /// the host put them in its list and asks whether they want its offers.
 /// </summary>
 public enum MarketingConfirmationTrigger

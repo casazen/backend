@@ -1011,6 +1011,9 @@
   <data name="CheckInMarketingEmailInvalid" xml:space="preserve">
     <value>Invalid email address.</value>
   </data>
+  <data name="CheckInMarketingObjectionConflict" xml:space="preserve">
+    <value>You chose not to receive offers and news: untick the consent of the guest who booked or the objection.</value>
+  </data>
   <data name="GdprMarketingConsentHostGrantForbidden" xml:space="preserve">
     <value>Only the guest can give the marketing consent, on the check-in portal. The host can only withdraw it on the guest's documented request.</value>
   </data>
@@ -5663,7 +5666,7 @@ Once active, the function works on the data the channel manager already holds.</
     <value>Contact not found.</value>
   </data>
   <data name="CrmConfirmationNotRequired" xml:space="preserve">
-    <value>This contact does not need a confirmation: it is not an email address with a consent, or it is already confirmed.</value>
+    <value>This contact does not need a confirmation: it is not an email address with a consent, it is already confirmed, or the guest gave it with a booking or a check-in.</value>
   </data>
   <data name="CrmConfirmationLimitReached" xml:space="preserve">
     <value>The confirmation message has already been sent to this contact the maximum number of times.</value>

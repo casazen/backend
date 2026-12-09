@@ -45,8 +45,9 @@ public class GuestMarketingPreferencesController(IGuestMarketingPreferencesServi
 
     /// <summary>
     /// Changes the choices: <c>{ email: { enabled, address }, whatsapp: { enabled, phone }, consentVersion, language }</c>; a channel left out stays
-    /// as it is. Turning a channel on records a consent contact (origin and source <c>GuestPage</c>, the version, the IP, the time) and, for e-mail,
-    /// queues the double opt-in message; the address is the one of the booking when it is a real address, and must be typed when the booking
+    /// as it is. Turning a channel on records a consent contact (origin and source <c>GuestPage</c>, the version, the IP, the time) that holds at
+    /// once, with no confirmation e-mail (the page is the private link of the booking); the address is the one of the booking when it is a real
+    /// address, and must be typed when the booking
     /// has an OTA forward or none. Turning a channel off withdraws it: the contact is suppressed and the guest is never written to again, and
     /// turning it on afterwards lifts nothing. A channel that is named must say <c>enabled</c>: without it the body is a 400 <c>validation_error</c>
     /// and nothing changes (a forgotten member must never be taken for an opt-out, which is final). The answer is the choices as they are

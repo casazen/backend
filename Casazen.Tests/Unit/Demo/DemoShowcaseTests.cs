@@ -1184,6 +1184,24 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void CrmCheckInSoftOptIn_TheDemoHasAGuestOnSoftOptInAndOneWhoObjectedAtTheCheckIn_BothPurchasesWithTheirOwnInventedAddress()
+    {
+        var stays = DemoShowcaseCatalog.Properties
+            .SelectMany(p => p.Bookings.Where(b => b.Scenario == DemoShowcaseCatalog.Scenario.CrmCheckInSoftOptIn))
+            .ToList();
+
+        Assert.Contains(DemoShowcaseCatalog.Scenario.CrmCheckInSoftOptIn, DemoShowcaseCatalog.Scenarios);
+        Assert.Equal(2, stays.Count);
+        Assert.All(stays, b => Assert.True(b.CheckInSoftOptIn && CrmContactRules.IsPurchase(b.Status) && !OtaForwardAddress.IsOtaSource(b.Source)));
+        Assert.All(stays, b => Assert.EndsWith("@example.com", b.Email, StringComparison.Ordinal));
+        Assert.Single(stays, b => b.CheckInObjection);
+        Assert.DoesNotContain(
+            DemoShowcaseCatalog.Properties.SelectMany(p => p.Bookings),
+            b => (b.CheckInSoftOptIn || b.CheckInObjection) && b.Scenario != DemoShowcaseCatalog.Scenario.CrmCheckInSoftOptIn);
+        Assert.Equal(stays.Count, stays.Select(b => b.Email).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
     public void CrmProfiles_TheDemoHasAReturningGuestAnOtaGuestADirectCustomerACheckInConsentAnUndeliverableAddressAndTwoGuestsSharingAPhone_AllInvented()
     {
         var stays = DemoShowcaseCatalog.Properties

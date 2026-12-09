@@ -6,42 +6,99 @@ using Xunit;
 namespace Casazen.Tests.Unit.Services;
 
 /// <summary>
-/// The answers of the consent rules for every kind of e-mail address the CRM keeps. A campaign reaches only an address the person confirmed,
-/// whatever the basis (a consent, a soft opt-in of a direct booking, a line of an imported list); the host may ask the confirmation for every
-/// such address not confirmed yet and not withdrawn; a consent typed on an anonymous page never replaces a basis already worth more than service
-/// messages. The expressions that run in SQL and the functions that run in memory must agree.
+/// The answers of the consent rules for every kind of e-mail address the CRM keeps. An address the guest gave while buying or staying (the
+/// checkout, the check-in, the guest page, the booking engine) reaches the campaigns on its basis, with no confirmation; an address from an
+/// anonymous source (an imported list, the welcome page) only once the person confirmed it, and only for such an address may the host ask the
+/// confirmation. So does a consent with no recorded source (the old yes/no flag of a guest): nothing shows where it was given. A suppression
+/// always wins; a consent typed on an anonymous page never replaces a basis already worth more than service messages.
+/// The expressions that run in SQL and the functions that run in memory must agree.
 /// </summary>
 public class CrmContactRulesTests
 {
     [Theory]
-    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, false, true, false, null)]
-    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Unconfirmed, false, false, true, CrmContactRules.ReasonNotConfirmed)]
-    [InlineData(GuestContactOrigin.WelcomePage, GuestContactLegalBasis.Consent, GuestContactConfirmation.Pending, false, false, true, CrmContactRules.ReasonNotConfirmed)]
-    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, false, false, true, CrmContactRules.ReasonNotConfirmed)]
-    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Confirmed, false, true, false, null)]
-    [InlineData(GuestContactOrigin.Imported, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, false, false, true, CrmContactRules.ReasonNotConfirmed)]
-    [InlineData(GuestContactOrigin.Imported, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, false, true, false, null)]
-    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.ServiceOnly, GuestContactConfirmation.Unconfirmed, false, false, false, CrmContactRules.ReasonNoBasis)]
-    [InlineData(GuestContactOrigin.WelcomePage, GuestContactLegalBasis.None, GuestContactConfirmation.Unconfirmed, false, false, false, CrmContactRules.ReasonNoBasis)]
-    [InlineData(GuestContactOrigin.OtaForward, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, false, false, false, CrmContactRules.ReasonOtaForward)]
-    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, true, false, false, CrmContactRules.ReasonSuppressed)]
-    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, true, false, false, CrmContactRules.ReasonSuppressed)]
-    public void CrmContactRules_EmailAddress_IsMarketableOnlyOnceConfirmed_Test(
+    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, GuestConsentSource.GuestPortal, false, true, false, null)]
+    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Unconfirmed, GuestConsentSource.GuestPortal, false, true, false, null)]
+    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, GuestConsentSource.GuestPortal, false, true, false, null)]
+    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, GuestConsentSource.BookingCheckout, false, true, false, null)]
+    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Pending, null, false, true, false, null)]
+    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Confirmed, GuestConsentSource.BookingCheckout, false, true, false, null)]
+    [InlineData(GuestContactOrigin.OctorateContactInfo, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, GuestConsentSource.BookingCheckout, false, true, false, null)]
+    [InlineData(GuestContactOrigin.GuestPage, GuestContactLegalBasis.Consent, GuestContactConfirmation.Unconfirmed, GuestConsentSource.GuestPage, false, true, false, null)]
+    [InlineData(GuestContactOrigin.Manual, GuestContactLegalBasis.Consent, GuestContactConfirmation.Unconfirmed, GuestConsentSource.GuestPage, false, true, false, null)]
+    [InlineData(GuestContactOrigin.Manual, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, GuestConsentSource.GuestPortal, false, true, false, null)]
+    [InlineData(GuestContactOrigin.Imported, GuestContactLegalBasis.Consent, GuestContactConfirmation.Unconfirmed, GuestConsentSource.GuestPortal, false, true, false, null)]
+    [InlineData(GuestContactOrigin.Manual, GuestContactLegalBasis.Consent, GuestContactConfirmation.Unconfirmed, null, false, false, true, CrmContactRules.ReasonNotConfirmed)]
+    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.Consent, GuestContactConfirmation.Unconfirmed, null, false, false, true, CrmContactRules.ReasonNotConfirmed)]
+    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Unconfirmed, null, false, false, true, CrmContactRules.ReasonNotConfirmed)]
+    [InlineData(GuestContactOrigin.WelcomePage, GuestContactLegalBasis.Consent, GuestContactConfirmation.Pending, GuestConsentSource.WelcomePage, false, false, true, CrmContactRules.ReasonNotConfirmed)]
+    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.Consent, GuestContactConfirmation.Unconfirmed, GuestConsentSource.WelcomePage, false, false, true, CrmContactRules.ReasonNotConfirmed)]
+    [InlineData(GuestContactOrigin.Imported, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, GuestConsentSource.HistoricalImport, false, false, true, CrmContactRules.ReasonNotConfirmed)]
+    [InlineData(GuestContactOrigin.Imported, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, GuestConsentSource.HistoricalImport, false, true, false, null)]
+    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.ServiceOnly, GuestContactConfirmation.Unconfirmed, null, false, false, false, CrmContactRules.ReasonNoBasis)]
+    [InlineData(GuestContactOrigin.WelcomePage, GuestContactLegalBasis.None, GuestContactConfirmation.Unconfirmed, null, false, false, false, CrmContactRules.ReasonNoBasis)]
+    [InlineData(GuestContactOrigin.OtaForward, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, GuestConsentSource.GuestPortal, false, false, false, CrmContactRules.ReasonOtaForward)]
+    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, GuestConsentSource.GuestPortal, true, false, false, CrmContactRules.ReasonSuppressed)]
+    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, GuestConsentSource.BookingCheckout, true, false, false, CrmContactRules.ReasonSuppressed)]
+    [InlineData(GuestContactOrigin.Imported, GuestContactLegalBasis.Consent, GuestContactConfirmation.Unconfirmed, GuestConsentSource.HistoricalImport, true, false, false, CrmContactRules.ReasonSuppressed)]
+    public void CrmContactRules_EmailAddress_GivenForAStayNeedsNoConfirmation_AnAnonymousOneDoes_Test(
         GuestContactOrigin origin,
         GuestContactLegalBasis basis,
         GuestContactConfirmation confirmation,
+        GuestConsentSource? source,
         bool suppressed,
         bool marketable,
         bool canRequestConfirmation,
         string? reason)
     {
         var contact = Email(origin, basis, confirmation, suppressed);
+        contact.ConsentSource = source;
 
         Assert.Equal(marketable, CrmContactRules.CanReceiveMarketing(contact));
         Assert.Equal(marketable, CrmContactRules.MarketableEmail.Compile()(contact));
         Assert.Equal(canRequestConfirmation, CrmContactRules.CanRequestConfirmation(contact));
         Assert.Equal(reason, CrmContactRules.ReachabilityReason(contact));
         Assert.Equal(CrmContactRules.NeedsConfirmation(contact), CrmContactRules.AwaitingConfirmation.Compile()(contact));
+        Assert.False(CrmContactRules.CanReceiveMarketing(contact) && CrmContactRules.NeedsConfirmation(contact));
+    }
+
+    [Fact]
+    public void CrmContactRules_ObjectionAtTheCheckIn_IsASuppressionTheHostSeesAsAnOptOut_Test()
+    {
+        var objected = Email(GuestContactOrigin.CheckIn, GuestContactLegalBasis.ServiceOnly, suppressed: true);
+        objected.ConsentSource = GuestConsentSource.GuestPortal;
+        objected.SuppressedSource = CrmContactRules.SuppressionSourceCheckIn;
+
+        Assert.False(CrmContactRules.CanReceiveMarketing(objected));
+        Assert.False(CrmContactRules.CanRequestConfirmation(objected));
+        Assert.False(CrmContactRules.IsDeliveryFailure(objected.SuppressedSource));
+        Assert.Equal(CrmContactRules.ReasonSuppressed, CrmContactRules.ReachabilityReason(objected));
+
+        objected.LegalBasis = GuestContactLegalBasis.SoftOptIn;
+        Assert.False(CrmContactRules.MarketableEmail.Compile()(objected));
+    }
+
+    [Theory]
+    [InlineData(GuestContactOrigin.CheckIn, true, true, GuestContactLegalBasis.SoftOptIn)]
+    [InlineData(GuestContactOrigin.CheckIn, false, true, GuestContactLegalBasis.ServiceOnly)]
+    [InlineData(GuestContactOrigin.CheckIn, true, false, GuestContactLegalBasis.ServiceOnly)]
+    [InlineData(GuestContactOrigin.DirectBooking, true, true, GuestContactLegalBasis.SoftOptIn)]
+    [InlineData(GuestContactOrigin.OctorateContactInfo, true, true, GuestContactLegalBasis.SoftOptIn)]
+    [InlineData(GuestContactOrigin.GuestPage, true, true, GuestContactLegalBasis.ServiceOnly)]
+    [InlineData(GuestContactOrigin.Manual, true, true, GuestContactLegalBasis.ServiceOnly)]
+    [InlineData(GuestContactOrigin.OtaForward, true, true, GuestContactLegalBasis.ServiceOnly)]
+    [InlineData(GuestContactOrigin.WelcomePage, true, true, GuestContactLegalBasis.None)]
+    [InlineData(GuestContactOrigin.Imported, true, true, GuestContactLegalBasis.None)]
+    public void CrmContactRules_ResolveBasis_SoftOptInOnlyForThePurchaserWhoSawTheNotice_Test(
+        GuestContactOrigin origin, bool noticeShown, bool purchase, GuestContactLegalBasis expected)
+    {
+        Assert.Equal(expected, CrmContactRules.ResolveBasis(origin, noticeShown, purchase));
+    }
+
+    [Fact]
+    public void CrmContactRules_ResolveBasis_CheckInSoftOptInIsForTheEmailOnly_Test()
+    {
+        Assert.Equal(GuestContactLegalBasis.ServiceOnly, CrmContactRules.ResolveBasis(GuestContactOrigin.CheckIn, true, true, GuestContactChannel.Phone));
+        Assert.Equal(GuestContactLegalBasis.ServiceOnly, CrmContactRules.ResolveBasis(GuestContactOrigin.CheckIn, true, true, GuestContactChannel.WhatsApp));
     }
 
     [Fact]

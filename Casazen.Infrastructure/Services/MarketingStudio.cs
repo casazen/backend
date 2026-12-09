@@ -370,10 +370,13 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
         taken from past years. Never write its day or its full date; if you say when it happens, stay vague (at most the month or the season).
         """;
 
+    // Past customers on soft opt-in (art. 130 c. 4 Codice privacy) may be written to only about services similar to the ones they bought.
     private const string GuestGroupRule = """
 
         guestGroup is the group of past guests the content is meant for, with its rules in words: let it guide the tone and what to highlight,
         without naming the group or quoting its rules.
+        Some of these guests receive e-mails only as past customers, without having asked for them: promote only stays at the host's homes and
+        services similar to a stay, never products or services of third parties.
         """;
 
     private static string BriefRules(StudioBrief brief, GuestSegment? segment) =>

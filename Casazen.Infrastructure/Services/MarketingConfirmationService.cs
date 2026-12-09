@@ -191,7 +191,7 @@ public class MarketingConfirmationService(
 
     /// <summary>
     /// The words of the message. «Someone asked with this address» is true when the person consented somewhere; when the host asks for a
-    /// person who never did (an imported list, a soft opt-in of a past guest) the message says the host put them in its list instead.
+    /// person who never did (a line of an imported list, on a consent or a soft opt-in) the message says the host put them in its list instead.
     /// </summary>
     private static MarketingConfirmationWording WordingOf(GuestContact contact, MarketingConfirmationTrigger trigger) =>
         trigger is MarketingConfirmationTrigger.Host or MarketingConfirmationTrigger.Import

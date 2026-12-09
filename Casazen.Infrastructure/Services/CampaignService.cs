@@ -255,8 +255,7 @@ public class CampaignService(
         (await ResolveAudienceAsync(segmentId, orgId, scope, propertyId, applyMonthlyCap: true, cancellationToken)).Select(r => r.Value).ToList();
 
     private IQueryable<GuestContact> CampaignEmailContacts() =>
-        db.GuestContacts.AsNoTracking().Where(CrmContactRules.MarketableEmail)
-            .Where(c => c.Confirmation == GuestContactConfirmation.Confirmed);
+        db.GuestContacts.AsNoTracking().Where(CrmContactRules.MarketableEmail);
 
     private static void CheckScope(Guid orgId, HostScope scope)
     {

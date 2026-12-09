@@ -64,7 +64,7 @@ public class GuestMarketingPreferencesHttpTests(ConsentCollectionFactory factory
         var turnedOn = await PutAsync(stay.Code, token, new { email = new { enabled = true }, consentVersion = version });
 
         Assert.Equal(HttpStatusCode.OK, turnedOn.StatusCode);
-        Assert.Equal("pending", (await ReadAsync(turnedOn)).GetProperty("email").GetProperty("state").GetString());
+        Assert.Equal("confirmed", (await ReadAsync(turnedOn)).GetProperty("email").GetProperty("state").GetString());
     }
 
     private async Task<HttpResponseMessage> PutAsync(string code, string bearerToken, object body)

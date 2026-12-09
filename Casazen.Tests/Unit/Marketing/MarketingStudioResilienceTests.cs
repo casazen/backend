@@ -434,6 +434,7 @@ public class MarketingStudioResilienceTests
             group.GetProperty("rules").GetString());
         Assert.DoesNotContain(otherHome.ToString(), sent.Prompt);
         Assert.Contains("guestGroup is the group of past guests", sent.SystemPrompt);
+        Assert.Contains("never products or services of third parties", sent.SystemPrompt);
     }
 
     [Theory]
