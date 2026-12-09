@@ -277,6 +277,23 @@ public class PropertiesControllerRentalModeTests
         Assert.Equal(name, json.RootElement.GetProperty("rentalMode").GetString());
     }
 
+    [Theory]
+    [InlineData("CH", "CHF", "CH", "CHF")]
+    [InlineData("ch", "chf", "CH", "CHF")]
+    [InlineData("IT", "EUR", "IT", "EUR")]
+    [InlineData("", "", "IT", "EUR")]
+    public void PropertyResponse_From_CarriesTheCountryAndCurrencyThePagesDecideOn(string stored, string storedCurrency, string country, string currency)
+    {
+        var property = StoredProperty(RentalMode.Short);
+        property.Country = stored;
+        property.Currency = storedCurrency;
+
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(PropertyResponse.From(property), WebJson));
+
+        Assert.Equal(country, json.RootElement.GetProperty("country").GetString());
+        Assert.Equal(currency, json.RootElement.GetProperty("currency").GetString());
+    }
+
     [Fact]
     public void PropertyDetailResponse_Serialized_CarriesTheRentalModeByName()
     {
