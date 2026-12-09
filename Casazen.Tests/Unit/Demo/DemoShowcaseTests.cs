@@ -139,7 +139,10 @@ public class DemoShowcaseTests
         Assert.Contains(DemoShowcaseCatalog.MarketingStudioAssets, a => a.SegmentKey is null);
         Assert.All(DemoShowcaseCatalog.MarketingStudioAssets, asset =>
         {
-            Assert.Contains(DemoShowcaseCatalog.Properties, p => p.Key == asset.PropertyKey);
+            if (asset.PropertyKey is null)
+                Assert.Equal(Casazen.Core.Marketing.MarketingSubjectKinds.Brand, asset.SubjectKind);
+            else
+                Assert.Contains(DemoShowcaseCatalog.Properties, p => p.Key == asset.PropertyKey);
             if (asset.SegmentKey is null)
                 Assert.False(Casazen.Core.Marketing.MarketingChannels.IsEmail(asset.Channel));
             else
@@ -152,6 +155,20 @@ public class DemoShowcaseTests
             Assert.Null(Casazen.Core.Marketing.MarketingChannelRules.Validate(asset.Channel, asset.Subject,
                 Casazen.Core.Marketing.MarketingChannelRules.Normalize(asset.Content), _ => false));
         });
+    }
+
+    [Fact]
+    public void MarketingStudioAssets_IncludeAnEventPostAboutNoHouse()
+    {
+        var brand = Assert.Single(DemoShowcaseCatalog.MarketingStudioAssets, a => a.SubjectKind == Casazen.Core.Marketing.MarketingSubjectKinds.Brand);
+
+        Assert.Null(brand.PropertyKey);
+        Assert.Equal(DemoShowcaseCatalog.Scenario.MarketingStudioBrand, brand.Scenario);
+        Assert.True(Casazen.Core.Marketing.MarketingChannels.IsSocial(brand.Channel));
+        Assert.Null(brand.Post);
+        Assert.False(brand.SubmittedForApproval);
+        Assert.Contains(DemoShowcaseCatalog.Scenario.MarketingStudioBrand, DemoShowcaseCatalog.Scenarios);
+        Assert.DoesNotContain(DemoShowcaseCatalog.Properties, p => brand.Content.Body.Contains(p.Name, StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

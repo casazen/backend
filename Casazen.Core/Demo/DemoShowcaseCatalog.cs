@@ -19,7 +19,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-05.1";
+    public const string Version = "2026-12-09.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -68,6 +68,7 @@ public static class DemoShowcaseCatalog
         public const string CampaignSent = "campaign-sent";
         public const string MarketingStudioEmail = "marketing-studio-email";
         public const string MarketingStudioSocial = "marketing-studio-social";
+        public const string MarketingStudioBrand = "marketing-studio-brand";
         public const string CampaignPendingApproval = "campaign-pending-approval";
         public const string AgencyPropertiesCrossRegion = "agency-properties-cross-region";
         public const string OwnerShares = "owner-shares";
@@ -429,6 +430,7 @@ public static class DemoShowcaseCatalog
         Scenario.CampaignSent,
         Scenario.MarketingStudioEmail,
         Scenario.MarketingStudioSocial,
+        Scenario.MarketingStudioBrand,
         Scenario.CampaignPendingApproval,
         Scenario.AgencyPropertiesCrossRegion,
         Scenario.OwnerShares,
@@ -772,8 +774,9 @@ public static class DemoShowcaseCatalog
             true, CampaignStatus.Sent, -10, -7, -7, 42, 3, Scenario.CampaignSent, PropertyKey: "villa-lago"),
     ];
 
-    // Content of the studio: one e-mail written by the AI and reworked by a prompt and by hand, and one post scheduled on the host's page with no
-    // group, because a public post needs none. No photo, because the demo houses have none that a network could fetch.
+    // Content of the studio: one e-mail written by the AI and reworked by a prompt and by hand, one post scheduled on the host's page with no
+    // group, because a public post needs none, and one post about an event that speaks of no house. No photo, because the demo houses have none
+    // that a network could fetch.
     public static IReadOnlyList<DemoMarketingAssetTemplate> MarketingStudioAssets { get; } =
     [
         new("email-autunno", "villa-lago", "ospiti-fedeli", "email", "Autunno sul lago TEST",
@@ -813,6 +816,14 @@ public static class DemoShowcaseCatalog
                 CallToAction: "Vedi le date"),
             [new("ai", "Invito per le feste a chi è già stato da noi")],
             null, Scenario.CampaignPendingApproval, SubmittedForApproval: true),
+        new("post-evento-borgo", null, null, "facebook", "Festa del borgo TEST",
+            new Marketing.MarketingCreative(
+                Headline: "Sabato si fa festa in piazza",
+                Body: "Musica, banchi del mercato e cena all'aperto nel borgo: ci vediamo in piazza! EVENTO DI TEST, post non pubblicato.",
+                CallToAction: "Scrivici per saperne di più",
+                Hashtags: ["festadelborgo", "casazendemo"]),
+            [new("ai", "Post per la festa del borgo, senza parlare delle case")],
+            null, Scenario.MarketingStudioBrand, SubjectKind: Marketing.MarketingSubjectKinds.Brand),
     ];
 
     public static IReadOnlyList<DemoPropertyTemplate> Properties { get; } =
@@ -2892,10 +2903,10 @@ public sealed record DemoCampaignTemplate(
     string? PropertyKey = null);
 
 // A scheduled post of the demo never leaves: the seed queues no job for it. An e-mail submitted for approval waits in the queue as its campaign,
-// so the host can open it in the studio from there.
+// so the host can open it in the studio from there. Without a house the content is about an event or the brand, as SubjectKind says.
 public sealed record DemoMarketingAssetTemplate(
     string Key,
-    string PropertyKey,
+    string? PropertyKey,
     string? SegmentKey,
     string Channel,
     string Subject,
@@ -2904,7 +2915,8 @@ public sealed record DemoMarketingAssetTemplate(
     SocialPostStatus? Post,
     string Scenario,
     int? PostInDays = null,
-    bool SubmittedForApproval = false);
+    bool SubmittedForApproval = false,
+    string? SubjectKind = null);
 
 // A version without its own subject or content is the final one of the asset.
 public sealed record DemoMarketingRevisionTemplate(string Source, string? Instruction, string? Subject = null, Marketing.MarketingCreative? Content = null);

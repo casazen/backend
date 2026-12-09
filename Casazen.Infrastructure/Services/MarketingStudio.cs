@@ -25,7 +25,8 @@ namespace Casazen.Infrastructure.Services;
 public record NewsletterPlan(Guid? SegmentId = null, Guid? PropertyId = null, int CadenceDays = 30, string Instructions = "", bool Enabled = false);
 public record StudioSettings(string Voice, Dictionary<Guid, string> PropertyNotes, Dictionary<Guid, string> PropertyUrls,
     int MonthlyEmailLimit, int LoyalStays, int LostMonths, NewsletterPlan Newsletter, bool CanEdit = true);
-public record StudioBrief(Guid? PropertyId, Guid? SegmentId, string Channel, string Brief, string? EventName = null, LocalEvent? SourceEvent = null);
+public record StudioBrief(Guid? PropertyId, Guid? SegmentId, string Channel, string Brief, string? EventName = null, LocalEvent? SourceEvent = null,
+    string? SubjectKind = null);
 // IstatCode searches a comune of the official list instead of the home's town: never a free text, so the search is not a general web search.
 public record EventRequest(Guid? PropertyId, DateOnly From, DateOnly To, string? IstatCode = null);
 public record LocalEvent(string Name, DateOnly Date, string Source, string Description, string? Confidence = null);
@@ -316,7 +317,7 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
     {
         if (!Channels.Contains(brief.Channel) || string.IsNullOrWhiteSpace(brief.Brief) || brief.Brief.Length > 4000 || brief.EventName?.Length > 300 || (brief.SourceEvent is { } e && (!IsPublicUrl(e.Source) || e.Name?.Length > 300 || e.Description?.Length > 4000)))
             throw Invalid("marketing_brief_invalid");
-        var subject = await SubjectAsync(scope, brief.PropertyId, ct);
+        var subject = await SubjectAsync(scope, brief.PropertyId, brief.SubjectKind, ct);
         if (brief.SegmentId is null && MarketingChannels.IsEmail(brief.Channel)) throw Invalid("marketing_segment_required");
         GuestSegment? segment = null;
         if (brief.SegmentId is { } segmentId && (segment = await GuestSegmentScope.FindAsync(db, scope, segmentId, ct)) is null) throw Invalid("segment_not_found");
@@ -344,6 +345,7 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
         {
             OrgId = scope.OrgId,
             PropertyId = subject.Property?.Id,
+            SubjectKind = subject.Kind,
             SegmentId = brief.SegmentId,
             Channel = brief.Channel,
             Subject = copy.Subject,

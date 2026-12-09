@@ -77,7 +77,9 @@ public sealed class MetaSocialConnector(AppDbContext db, MetaGraphClient graph, 
         };
         if (!string.IsNullOrWhiteSpace(Settings.ConfigId)) query["config_id"] = Settings.ConfigId.Trim();
         else query["scope"] = Settings.Scopes.Trim();
-        if (reconnect) query["auth_type"] = "rerequest";
+        // A first connection asks Facebook to confirm the person, so a browser already signed in to another account does not link the wrong
+        // Pages; a reconnect keeps the known account and only asks again for the permissions that were declined or revoked.
+        query["auth_type"] = reconnect ? "rerequest" : "reauthenticate";
         return QueryHelpers.AddQueryString($"https://www.facebook.com/{Settings.ApiVersion}/dialog/oauth", query);
     }
 

@@ -18,10 +18,13 @@ public sealed partial class MarketingStudio
 
     public bool MediaLibraryEnabled => ContentStudioEnabled && flags?.IsEnabled(FeatureFlags.MarketingMediaLibrary) == true;
 
-    // What a content speaks about: one home, or the whole collection of the org's homes («Tutte le case»).
-    internal sealed record MarketingSubject(Property? Property, string Name, List<string> Photos, IReadOnlyList<Property> Homes, Org? Org)
+    // What a content speaks about: one home, the whole collection of the org's homes («Tutte le case»), or an event or the host's brand
+    // without any home («Nessuna casa»).
+    internal sealed record MarketingSubject(Property? Property, string Name, List<string> Photos, IReadOnlyList<Property> Homes, Org? Org,
+        string? Kind = null)
     {
-        public bool IsPortfolio => Property is null;
+        public bool IsBrand => Kind == MarketingSubjectKinds.Brand;
+        public bool IsPortfolio => Property is null && !IsBrand;
     }
 
     private const string PortfolioRule = """
@@ -30,9 +33,17 @@ public sealed partial class MarketingStudio
         and name places only from portfolio.places.
         """;
 
-    // A content for all the homes reaches every guest of the org at the send, so only who manages the whole org may write one.
-    private async Task<MarketingSubject> SubjectAsync(HostScope scope, Guid? propertyId, CancellationToken ct)
+    private const string BrandRule = """
+
+        The content is about the event or the brand named in the brief, not about a home: never describe or promote a specific home, its rooms
+        or a stay in one, and never invent offers, prices or dates. The host is brand.name.
+        """;
+
+    // A content for all the homes, or for no home, reaches every guest of the org at the send, so only who manages the whole org may write one.
+    private async Task<MarketingSubject> SubjectAsync(HostScope scope, Guid? propertyId, string? kind, CancellationToken ct)
     {
+        kind = MarketingSubjectKinds.Normalize(kind);
+        if (kind is not null && (kind != MarketingSubjectKinds.Brand || propertyId is not null)) throw Invalid(MarketingSubjectKinds.InvalidCode);
         if (propertyId is { } id)
         {
             var property = await db.Properties.Where(p => p.OrgId == scope.OrgId).InScope(scope).AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct)
@@ -42,7 +53,7 @@ public sealed partial class MarketingStudio
 
         if (!AllHomesEnabled) throw Invalid("property_not_found");
         MarketingScope.RequireOrgWide(scope);
-        return await PortfolioAsync(scope.OrgId, ct);
+        return kind is null ? await PortfolioAsync(scope.OrgId, ct) : await BrandAsync(scope.OrgId, ct);
     }
 
     // A content already written keeps its subject even if the flag was turned off since: only new ones need it.
@@ -50,7 +61,7 @@ public sealed partial class MarketingStudio
     {
         if (asset.PropertyId is { } propertyId)
             return OfProperty(await db.Properties.AsNoTracking().SingleAsync(p => p.Id == propertyId && p.OrgId == asset.OrgId, ct));
-        return await PortfolioAsync(asset.OrgId, ct);
+        return asset.SubjectKind == MarketingSubjectKinds.Brand ? await BrandAsync(asset.OrgId, ct) : await PortfolioAsync(asset.OrgId, ct);
     }
 
     private static MarketingSubject OfProperty(Property property) => new(property, property.Name, PropertyMedia(property), [property], null);
@@ -62,6 +73,13 @@ public sealed partial class MarketingStudio
             .Where(p => p.OrgId == orgId && p.IsActive && p.RentalMode == RentalMode.Short)
             .OrderBy(p => p.CreatedAt).ThenBy(p => p.Name).ToListAsync(ct);
         return new MarketingSubject(null, BrandOf(org), PortfolioPhotos(org, homes), homes, org);
+    }
+
+    // Only the org's own cover image: the host picks the pictures of the event or of the brand from the library.
+    private async Task<MarketingSubject> BrandAsync(Guid orgId, CancellationToken ct)
+    {
+        var org = await db.Orgs.AsNoTracking().SingleAsync(o => o.Id == orgId, ct);
+        return new MarketingSubject(null, BrandOf(org), IsPublicUrl(org.HeroImageUrl) ? [org.HeroImageUrl!] : [], [], org, MarketingSubjectKinds.Brand);
     }
 
     internal static string BrandOf(Org org) =>
@@ -84,7 +102,8 @@ public sealed partial class MarketingStudio
         return photos;
     }
 
-    // The facts the model may use: the home's place and the host's notes, or a summary of the portfolio without any guest data.
+    // The facts the model may use: the home's place and the host's notes, a summary of the portfolio without any guest data, or only the
+    // brand's name and tagline.
     private static string PromptOf(object request, MarketingSubject subject, StudioSettings settings)
     {
         var prompt = JsonSerializer.SerializeToNode(request, Json)!.AsObject();
@@ -93,6 +112,10 @@ public sealed partial class MarketingStudio
             prompt["city"] = property.City;
             prompt["country"] = property.Country;
             prompt["propertyNotes"] = settings.PropertyNotes.GetValueOrDefault(property.Id);
+        }
+        else if (subject.IsBrand)
+        {
+            prompt["brand"] = JsonSerializer.SerializeToNode(new { name = subject.Name, tagline = subject.Org?.Tagline }, Json);
         }
         else
         {
@@ -117,7 +140,7 @@ public sealed partial class MarketingStudio
         return prompt.ToJsonString(Json);
     }
 
-    private static string SubjectRules(MarketingSubject subject) => subject.IsPortfolio ? PortfolioRule : "";
+    private static string SubjectRules(MarketingSubject subject) => subject.IsBrand ? BrandRule : subject.IsPortfolio ? PortfolioRule : "";
 
     // Photos of the subject first, then the org's own images of the library: never an address the server did not store or check.
     private async Task<HashSet<string>> AllowedMediaAsync(HostScope scope, MarketingSubject subject, CancellationToken ct)

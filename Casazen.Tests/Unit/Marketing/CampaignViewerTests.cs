@@ -135,6 +135,21 @@ public class CampaignViewerTests
     }
 
     [Fact]
+    public async Task CreateStudioDraft_ForNoHome_IsShownAsNoHomeInTheViewer_AndLinksTheSite()
+    {
+        await using var rig = await RigAsync([.. ViewerOn, FeatureFlags.MarketingAllHomes]);
+
+        var campaign = await rig.Studio.CreateStudioDraftAsync(rig.Scope, null, rig.Seed.Segment.Id, "Festa del borgo",
+            "Sabato si fa festa in piazza con musica e mercato.", null, false, null, default, MarketingSubjectKinds.Brand);
+
+        var asset = await rig.Db.MarketingAssets.SingleAsync(a => a.CampaignId == campaign.Id);
+        var detail = await rig.Viewer.DetailAsync(rig.Scope, campaign.Id, default);
+        Assert.Equal((null, (Guid?)null, MarketingSubjectKinds.Brand), (detail.PropertyName, detail.PropertyId, detail.SubjectKind));
+        Assert.StartsWith(PublicSite, asset.Destination);
+        Assert.Equal("Visita il nostro sito", MarketingStudio.CreativeOf(asset).CallToAction);
+    }
+
+    [Fact]
     public async Task CampaignBodyFromText_WithTheViewer_KeepsTheLayoutAndChangesOnlyTheWords()
     {
         await using var rig = await RigAsync();

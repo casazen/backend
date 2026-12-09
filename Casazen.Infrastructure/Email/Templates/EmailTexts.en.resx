@@ -3113,6 +3113,7 @@
   <data name="MarketingFooter_Unsubscribe" xml:space="preserve"><value>Unsubscribe</value></data>
   <data name="MarketingEmail_PropertyLink" xml:space="preserve"><value>Discover the property</value></data>
   <data name="MarketingEmail_SiteLink" xml:space="preserve"><value>Discover our homes</value></data>
+  <data name="MarketingEmail_BrandLink" xml:space="preserve"><value>Visit our website</value></data>
   <data name="HostGuestMessage_CommercialWhy" xml:space="preserve"><value>You receive this email because you agreed to receive offers and news from this property: the property wrote the message and CasaZen sent it on its behalf.</value></data>
   <data name="HostGuestCommercial_Subject" xml:space="preserve"><value>News from {0}</value></data>
   <data name="HostGuestCommercial_Body" xml:space="preserve"><value>This is a promotional message that &lt;strong&gt;{0}&lt;/strong&gt; sends you from &lt;strong&gt;{1}&lt;/strong&gt;.</value></data>
