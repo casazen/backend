@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Options;
 using Casazen.Core.Repositories;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
@@ -11,6 +12,7 @@ using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -31,7 +33,8 @@ public sealed class PublicSiteSearchService(
     IConfiguration configuration,
     PublicReadCache cache,
     IPropertyDayRuleService dayRules,
-    TimeProvider? timeProvider = null) : IPublicSiteSearchService
+    TimeProvider? timeProvider = null,
+    IOptions<SwissTouristTaxOptions>? swissTouristTax = null) : IPublicSiteSearchService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
     private readonly PublicOccupancyReader _occupancy = new(db, configuration, timeProvider);
@@ -175,6 +178,7 @@ public sealed class PublicSiteSearchService(
         DateOnly from;
         DateOnly to;
         var taxRatesOfPeriod = new List<TouristTaxRate>();
+        Func<PublicStayHouse, TouristTaxStay, TouristTaxQuote>? swissTax = null;
         var asked = criteria.CheckIn is { } && criteria.CheckOut is { };
         var nightsAsked = asked ? criteria.CheckOut!.Value.DayNumber - criteria.CheckIn!.Value.DayNumber : 0;
         var length = Math.Max(nightsAsked, houses.Count == 0 ? 1 : houses.Max(house => house.MinNights ?? 1));
@@ -188,6 +192,7 @@ public sealed class PublicSiteSearchService(
             {
                 taxRatesOfPeriod.AddRange(await taxRates.GetActiveInPeriodAsync(
                     ToStoredDate(checkIn), ToStoredDate(checkOut.AddDays(-1)), CancellationToken.None));
+                swissTax = await SwissTouristTaxOfAsync(houses, CancellationToken.None);
             }
         }
         else
@@ -214,9 +219,29 @@ public sealed class PublicSiteSearchService(
             taxRatesOfPeriod,
             await LoadRatingsAsync(org?.Id, ids, CancellationToken.None),
             rules,
-            _clock.GetUtcNow().UtcDateTime);
+            _clock.GetUtcNow().UtcDateTime,
+            swissTax);
 
         return PublicStayPlanner.Search(houses, data, criteria, _clock.GetUtcNow().UtcDateTime);
+    }
+
+    private async Task<Func<PublicStayHouse, TouristTaxStay, TouristTaxQuote>?> SwissTouristTaxOfAsync(
+        IReadOnlyList<PublicStayHouse> houses,
+        CancellationToken cancellationToken)
+    {
+        var swissIds = houses.Where(house => !TouristTaxComune.IsItalianCountry(house.Country)).Select(house => house.Id).ToList();
+        if (swissIds.Count == 0)
+            return null;
+
+        var lookups = await db.Properties
+            .AsNoTracking()
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(p => swissIds.Contains(p.Id))
+            .Select(p => new SwissPlaceLookup(p.Id, p.Country, p.SwissMunicipalityCode, p.PostalCode, p.City))
+            .ToListAsync(cancellationToken);
+        var places = await new PropertySwissPlaceResolver(db).ResolveManyAsync(lookups, cancellationToken);
+        var rules = swissTouristTax?.Value ?? new SwissTouristTaxOptions();
+        return (house, stay) => SwissStayTouristTax.QuoteStay(rules, places.GetValueOrDefault(house.Id), stay);
     }
 
     private async Task<PublicSiteCalendar> BuildSiteCalendarAsync(
