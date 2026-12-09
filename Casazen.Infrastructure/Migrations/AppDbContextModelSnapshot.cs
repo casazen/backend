@@ -6828,6 +6828,10 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("SubjectKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("TemplateKey")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");

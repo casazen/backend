@@ -1649,11 +1649,14 @@ public class DemoEnvironmentService(
 
     internal async Task CreateMarketingAssetAsync(Guid orgId, string ownerId, DemoMarketingAssetTemplate template, CancellationToken cancellationToken)
     {
-        var propertyId = await ShowcaseIdAsync(orgId, TestDataEntities.Property, template.PropertyKey, cancellationToken);
+        var propertyId = template.PropertyKey is null
+            ? null
+            : await ShowcaseIdAsync(orgId, TestDataEntities.Property, template.PropertyKey, cancellationToken);
         var segmentId = template.SegmentKey is null
             ? null
             : await ShowcaseIdAsync(orgId, TestDataEntities.GuestSegment, template.SegmentKey, cancellationToken);
-        if (propertyId is null || (template.SegmentKey is not null && segmentId is null))
+        var brand = template.PropertyKey is null && template.SubjectKind == MarketingSubjectKinds.Brand;
+        if ((propertyId is null && !brand) || (template.SegmentKey is not null && segmentId is null))
         {
             logger.LogWarning("Demo marketing content {Key} of org {OrgId} was skipped: the house or the group it names was not created", template.Key, orgId);
             return;
@@ -1676,14 +1679,17 @@ public class DemoEnvironmentService(
         }
 
         var now = UtcNow();
-        var house = await Properties(orgId).AsNoTracking().Where(p => p.Id == propertyId).Select(p => new { p.Id, p.Slug, p.Name }).SingleAsync(cancellationToken);
+        var house = propertyId is null
+            ? null
+            : await Properties(orgId).AsNoTracking().Where(p => p.Id == propertyId).Select(p => new { p.Id, p.Slug, p.Name }).SingleAsync(cancellationToken);
         var asset = new MarketingAsset
         {
             OrgId = orgId,
-            PropertyId = house.Id,
+            PropertyId = house?.Id,
+            SubjectKind = brand ? MarketingSubjectKinds.Brand : null,
             SegmentId = segmentId,
             Channel = template.Channel,
-            Destination = await HousePageAsync(orgId, house.Slug ?? house.Id.ToString(), cancellationToken),
+            Destination = await PublicPageAsync(orgId, house is null ? null : house.Slug ?? house.Id.ToString(), cancellationToken),
             CreatedAt = now.AddHours(-versions.Count),
         };
         var revisions = new List<MarketingAssetRevision>();
@@ -1727,7 +1733,7 @@ public class DemoEnvironmentService(
         // invented data. The body has no tracking link, which the API address of the environment would give; a save in the studio adds it.
         Campaign? campaign = null;
         ApprovalQueueItem? item = null;
-        if (template.SubmittedForApproval && MarketingChannels.IsEmail(template.Channel) && segmentId is { } segment)
+        if (template.SubmittedForApproval && MarketingChannels.IsEmail(template.Channel) && segmentId is { } segment && house is not null)
         {
             var body = MarketingEmailHtml.Render(versions[^1].Creative, house.Name, null);
             campaign = new Campaign
@@ -1776,14 +1782,16 @@ public class DemoEnvironmentService(
         && featureFlags.IsEnabled(FeatureFlags.MarketingContentStudio)
         && featureFlags.IsEnabled(FeatureFlags.MarketingSocialPublishing);
 
-    // The public site of the org is a scoped service the reset does not take; without it the e-mail only loses its button.
-    private async Task<string?> HousePageAsync(Guid orgId, string slugOrId, CancellationToken cancellationToken)
+    // The public site of the org is a scoped service the reset does not take; without it the e-mail only loses its button. A content of no
+    // house leads to the site's landing, as in the studio.
+    private async Task<string?> PublicPageAsync(Guid orgId, string? slugOrId, CancellationToken cancellationToken)
     {
         var org = await db.Orgs.AsNoTracking().SingleAsync(o => o.Id == orgId, cancellationToken);
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            return scope.ServiceProvider.GetService<PublicOrgSiteUrls>()?.TryPropertyUrl(org, slugOrId);
+            var sites = scope.ServiceProvider.GetService<PublicOrgSiteUrls>();
+            return slugOrId is null ? sites?.TryLandingUrl(org) : sites?.TryPropertyUrl(org, slugOrId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -136,8 +136,8 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
 
     [HttpGet("media")]
     [FeatureGate(FeatureFlags.MarketingContentStudio)]
-    public Task<IActionResult> Media([FromQuery] Guid? propertyId, CancellationToken ct) =>
-        WithinScope(async scope => Ok(await studio.MediaAsync(scope, propertyId, ct)));
+    public Task<IActionResult> Media([FromQuery] Guid? propertyId, [FromQuery] string? subjectKind, CancellationToken ct) =>
+        WithinScope(async scope => Ok(await studio.MediaAsync(scope, propertyId, ct, subjectKind)));
 
     [HttpPut("assets/{id:guid}/content")]
     [FeatureGate(FeatureFlags.MarketingContentStudio)]
@@ -172,6 +172,7 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
     {
         a.Id,
         a.PropertyId,
+        a.SubjectKind,
         a.SegmentId,
         a.CampaignId,
         a.Channel,

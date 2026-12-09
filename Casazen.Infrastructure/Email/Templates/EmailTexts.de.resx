@@ -301,4 +301,5 @@
   <data name="MarketingFooter_Unsubscribe" xml:space="preserve"><value>Abmelden</value></data>
   <data name="MarketingEmail_PropertyLink" xml:space="preserve"><value>Unterkunft entdecken</value></data>
   <data name="MarketingEmail_SiteLink" xml:space="preserve"><value>Unsere Unterkünfte entdecken</value></data>
+  <data name="MarketingEmail_BrandLink" xml:space="preserve"><value>Unsere Website besuchen</value></data>
 </root>

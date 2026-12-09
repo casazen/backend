@@ -348,8 +348,16 @@ public class CampaignsController(
         if (studio.CampaignViewerEnabled && (request.PropertyId is not null || studio.AllHomesEnabled))
         {
             var created = await studio.CreateStudioDraftAsync(scope, request.PropertyId, request.SegmentId, request.Subject,
-                asText ? request.Body : null, asText ? null : request.Body, request.IsAiGenerated, User.GetUserId(), HttpContext.RequestAborted);
+                asText ? request.Body : null, asText ? null : request.Body, request.IsAiGenerated, User.GetUserId(), HttpContext.RequestAborted,
+                request.SubjectKind);
             return Ok(MapToCampaignDto(created));
+        }
+
+        // Without the viewer a campaign has no content behind it to keep the subject: one of no home is only written in the studio.
+        if (MarketingSubjectKinds.Normalize(request.SubjectKind) is not null)
+        {
+            var code = studio.AllHomesEnabled ? MarketingSubjectKinds.InvalidCode : "property_not_found";
+            throw new DomainRuleException(code, code);
         }
 
         // The web app sends what the host typed as plain text: as HTML its line breaks would collapse into one paragraph in the mail client.
@@ -410,6 +418,7 @@ public class CampaignsController(
         {
             PropertyName = d.PropertyId is { } p ? names.GetValueOrDefault(p) : null,
             AssetId = assets.TryGetValue(d.Id, out var asset) ? asset.Id : null,
+            SubjectKind = asset?.SubjectKind,
             CoverUrl = asset is null ? null : MarketingStudio.CreativeOf(asset).Media.FirstOrDefault(),
             LastError = errors.GetValueOrDefault(d.Id),
         }).ToList();
@@ -733,6 +742,7 @@ public sealed record GroupConfirmationsResponse(int Queued, int Remaining);
 public record CreateCampaignRequest
 {
     public Guid? PropertyId { get; init; }
+    public string? SubjectKind { get; init; }
     public Guid SegmentId { get; init; }
     public required string Subject { get; init; }
     public required string Body { get; init; }
@@ -758,6 +768,7 @@ public record CampaignDto
     public int UnsubscribeCount { get; init; }
     public DateTime CreatedAt { get; init; }
     public string? PropertyName { get; init; }
+    public string? SubjectKind { get; init; }
     public Guid? AssetId { get; init; }
     public string? CoverUrl { get; init; }
     public string? LastError { get; init; }

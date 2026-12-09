@@ -235,7 +235,7 @@ public class DemoMarketingResetPostgresTests : IAsyncLifetime
 
         await using var db = NewDb();
         var socialAssets = await db.MarketingAssets.IgnoreQueryFilters()
-            .Where(a => a.OrgId == world.OrgId && (a.Channel == "facebook" || a.Channel == "instagram" || a.Channel == "linkedin"))
+            .Where(a => a.OrgId == world.OrgId && a.PropertyId != null && (a.Channel == "facebook" || a.Channel == "instagram" || a.Channel == "linkedin"))
             .Select(a => a.Id)
             .ToListAsync();
         var posts = await db.MarketingSocialPosts.IgnoreQueryFilters().Where(p => p.OrgId == world.OrgId).ToListAsync();

@@ -3113,6 +3113,7 @@
   <data name="MarketingFooter_Unsubscribe" xml:space="preserve"><value>Annulla iscrizione</value></data>
   <data name="MarketingEmail_PropertyLink" xml:space="preserve"><value>Scopri la struttura</value></data>
   <data name="MarketingEmail_SiteLink" xml:space="preserve"><value>Scopri le nostre case</value></data>
+  <data name="MarketingEmail_BrandLink" xml:space="preserve"><value>Visita il nostro sito</value></data>
   <data name="HostGuestMessage_CommercialWhy" xml:space="preserve"><value>Ricevi questa email perché hai accettato di ricevere offerte e novità da questa struttura: il messaggio lo ha scritto la struttura e CasaZen lo ha inviato per suo conto.</value></data>
   <data name="HostGuestCommercial_Subject" xml:space="preserve"><value>Novità da {0}</value></data>
   <data name="HostGuestCommercial_Body" xml:space="preserve"><value>Questo è un messaggio promozionale che &lt;strong&gt;{0}&lt;/strong&gt; ti invia da &lt;strong&gt;{1}&lt;/strong&gt;.</value></data>

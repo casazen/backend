@@ -9211,7 +9211,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="marketing_social_unavailable" xml:space="preserve"><value>La pubblicazione sui social non è configurata.</value></data>
   <data name="marketing_social_provider_error" xml:space="preserve"><value>Il servizio di pubblicazione non ha risposto. Riprova tra poco.</value></data>
   <data name="marketing_social_org_only" xml:space="preserve"><value>Solo chi gestisce tutta l’organizzazione può collegare gli account social.</value></data>
-  <data name="marketing_org_wide_only" xml:space="preserve"><value>Solo chi gestisce tutta l’organizzazione può creare o modificare contenuti per tutte le case.</value></data>
+  <data name="marketing_org_wide_only" xml:space="preserve"><value>Solo chi gestisce tutta l’organizzazione può creare o modificare contenuti per tutte le case o per nessuna casa.</value></data>
   <data name="marketing_social_channel_required" xml:space="preserve"><value>Solo i post social si pubblicano sui social.</value></data>
   <data name="marketing_social_platform_invalid" xml:space="preserve"><value>Scegli uno dei social disponibili per questo collegamento.</value></data>
   <data name="marketing_social_not_linked" xml:space="preserve"><value>L’account di questo social non è collegato: collegalo prima di pubblicare.</value></data>
@@ -9255,6 +9255,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="marketing_brief_invalid" xml:space="preserve"><value>Controlla il canale e il testo della proposta.</value></data>
   <data name="marketing_city_required" xml:space="preserve"><value>Aggiungi il comune della struttura prima di cercare eventi.</value></data>
   <data name="marketing_place_invalid" xml:space="preserve"><value>Scegli un comune dell’elenco ufficiale.</value></data>
+  <data name="marketing_subject_kind_invalid" xml:space="preserve"><value>Scegli una sola casa, «Tutte le case» oppure «Nessuna casa».</value></data>
   <data name="marketing_email_required" xml:space="preserve"><value>Seleziona una proposta email o newsletter.</value></data>
   <data name="marketing_event_period_invalid" xml:space="preserve"><value>Scegli un intervallo valido di massimo 180 giorni.</value></data>
   <data name="marketing_search_unavailable" xml:space="preserve"><value>La ricerca sul web non è disponibile in questo momento: scrivi tu le informazioni che conosci.</value></data>
