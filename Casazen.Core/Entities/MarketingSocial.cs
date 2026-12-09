@@ -88,6 +88,18 @@ public class MarketingSocialLinkSession : ITenantOwned
     public string CandidatesJson { get; set; } = "[]";
     public DateTime ExpiresAt { get; set; }
     public DateTime CreatedAt { get; set; }
+
+    // The «Pubblica» that found no valid connection: it runs once by itself when the Page is chosen, so the host never presses it twice.
+    public Guid? PendingAssetId { get; set; }
+    [MaxLength(200)] public string? PendingPlatforms { get; set; }
+    public DateTime? PendingScheduledAt { get; set; }
+    // An app-relative path checked against an allow-list: never a URL from the client.
+    [MaxLength(500)] public string? ReturnPath { get; set; }
+    // Set by the one run that claims the pending publish; a repeated completion reads the stored outcome instead of publishing again.
+    public DateTime? PendingRunAt { get; set; }
+    [Column(TypeName = "jsonb")]
+    public string? ResultJson { get; set; }
+    public DateTime? CompletedAt { get; set; }
 }
 
 // A data deletion request made by Meta on behalf of a person: in no org, and without the Meta user id, which travels only as the argument of the job.

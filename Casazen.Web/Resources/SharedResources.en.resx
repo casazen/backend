@@ -9168,11 +9168,25 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="marketing_social_org_only" xml:space="preserve"><value>Only people who manage the whole organization can link social accounts.</value></data>
   <data name="marketing_org_wide_only" xml:space="preserve"><value>Only people who manage the whole organization can create or edit content for all homes.</value></data>
   <data name="marketing_social_channel_required" xml:space="preserve"><value>Only social posts can be published on social networks.</value></data>
-  <data name="marketing_social_platform_invalid" xml:space="preserve"><value>Choose Instagram, Facebook or LinkedIn.</value></data>
+  <data name="marketing_social_platform_invalid" xml:space="preserve"><value>Choose one of the social networks available for this connection.</value></data>
   <data name="marketing_social_not_linked" xml:space="preserve"><value>This network's account is not linked: link it before publishing.</value></data>
   <data name="marketing_social_media_required" xml:space="preserve"><value>Instagram requires at least one photo.</value></data>
   <data name="marketing_social_not_cancellable" xml:space="preserve"><value>This publication can no longer be cancelled.</value></data>
   <data name="marketing_social_disabled" xml:space="preserve"><value>Social publishing has been switched off.</value></data>
+  <data name="marketing_social_reconnect_required" xml:space="preserve"><value>The connection with Facebook and Instagram is no longer valid: press Publish to sign in with Facebook again.</value></data>
+  <data name="marketing_social_link_invalid" xml:space="preserve"><value>The Facebook connection is not valid or was already used: try again from Publish or from “Connect Facebook and Instagram”.</value></data>
+  <data name="marketing_social_link_expired" xml:space="preserve"><value>The Facebook connection expired: start again from Publish or from “Connect Facebook and Instagram”.</value></data>
+  <data name="marketing_social_link_failed" xml:space="preserve"><value>Facebook did not confirm the connection. Try again shortly.</value></data>
+  <data name="marketing_social_permissions_missing" xml:space="preserve"><value>Publishing needs every permission asked on Facebook: connect again and keep the Page permissions selected.</value></data>
+  <data name="marketing_social_no_pages" xml:space="preserve"><value>This Facebook account manages no Page you can publish on.</value></data>
+  <data name="marketing_social_page_not_allowed" xml:space="preserve"><value>Choose one of the Pages offered.</value></data>
+  <data name="marketing_social_instagram_media" xml:space="preserve"><value>Instagram does not accept this photo: use a gallery photo (CasaZen turns it into a JPEG) or a JPEG, under 20 MB. Change it in the studio.</value></data>
+  <data name="marketing_social_facebook_media" xml:space="preserve"><value>Facebook does not accept this photo: use a gallery photo (CasaZen turns WebP into JPEG) or a JPEG or PNG, under 20 MB. Change it in the studio.</value></data>
+  <data name="legal_html_privacy" xml:space="preserve"><value>Privacy policy</value></data>
+  <data name="legal_html_tos" xml:space="preserve"><value>Terms of service</value></data>
+  <data name="legal_html_dpa" xml:space="preserve"><value>Data processing agreement</value></data>
+  <data name="legal_html_version" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="legal_html_effective" xml:space="preserve"><value>in force from {0}</value></data>
   <data name="invalid_schedule_time" xml:space="preserve"><value>Choose a future date and time.</value></data>
   <data name="campaign_not_found" xml:space="preserve"><value>The campaign does not exist or you cannot see it.</value></data>
   <data name="campaign_not_deletable" xml:space="preserve"><value>Only drafts and approved or failed campaigns that sent no e-mail can be deleted.</value></data>

@@ -180,8 +180,9 @@ public static class FeatureFlags
     public const string MarketingContentStudio = "MarketingContentStudio";
 
     /// <summary>
-    /// The publication of the studio's posts on the host's own Instagram, Facebook and LinkedIn accounts through the provider configured in
-    /// <c>Social:Ayrshare</c>, <b>off by default</b>: the provider is an external sub-processor and a paid plan. It needs <c>CrmMarketing</c> and
+    /// The publication of the studio's posts on the host's own Facebook Page and Instagram account, <b>off by default</b>. The provider of new
+    /// connections is <c>Social:Provider</c>: Meta Graph directly by default (<c>Social:Meta</c>), Ayrshare (<c>Social:Ayrshare</c>, also LinkedIn) as
+    /// an option; Meta's deauthorize and data deletion callbacks answer whatever this flag says. It needs <c>CrmMarketing</c> and
     /// <c>MarketingContentStudio</c>. Off, the endpoints of the social accounts and of the posts answer 404, and a post scheduled before is not
     /// published: its job marks it failed with <c>marketing_social_disabled</c>.
     /// </summary>

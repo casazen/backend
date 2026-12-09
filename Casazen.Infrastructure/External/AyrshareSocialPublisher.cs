@@ -13,13 +13,17 @@ namespace Casazen.Infrastructure.External;
 // One Ayrshare profile per organization (Business plan), linked by the host on Ayrshare's page, so CasaZen never handles the networks'
 // credentials. Provider errors are reduced to short codes: their messages can quote the post.
 public sealed class AyrshareSocialPublisher(HttpClient http, IOptions<SocialPublishingOptions> options, ILogger<AyrshareSocialPublisher> logger)
-    : ISocialPublisher
+    : ISocialPublisher, IHostedSocialLink
 {
     public const string HttpClientName = "Ayrshare";
 
-    public string Name => "ayrshare";
+    private static readonly string[] Networks = ["instagram", "facebook", "linkedin"];
+
+    public string Name => SocialOptions.Ayrshare;
 
     public bool IsConfigured => options.Value.IsConfigured;
+
+    public IReadOnlyList<string> Platforms => Networks;
 
     private HttpRequestMessage Request(HttpMethod method, string path, string? profileKey, object? body = null)
     {
@@ -103,9 +107,9 @@ public sealed class AyrshareSocialPublisher(HttpClient http, IOptions<SocialPubl
             : throw new DomainRuleException("marketing_social_provider_error", "marketing_social_provider_error");
     }
 
-    public async Task<IReadOnlyList<SocialAccount>> AccountsAsync(string profileKey, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<SocialAccount>> AccountsAsync(SocialCredential credential, CancellationToken cancellationToken = default)
     {
-        using var document = await SendAsync(Request(HttpMethod.Get, "api/user", profileKey), cancellationToken);
+        using var document = await SendAsync(Request(HttpMethod.Get, "api/user", credential.Secret), cancellationToken);
         var root = document.RootElement;
         if (!root.TryGetProperty("activeSocialAccounts", out var active) || active.ValueKind != JsonValueKind.Array) return [];
         var names = root.TryGetProperty("displayNames", out var display) && display.ValueKind == JsonValueKind.Array
@@ -118,7 +122,9 @@ public sealed class AyrshareSocialPublisher(HttpClient http, IOptions<SocialPubl
             .ToList();
     }
 
-    public async Task<SocialPublishResult> PublishAsync(string profileKey, SocialPublishRequest request, CancellationToken cancellationToken = default)
+    // Ayrshare's idempotency key (the post id) makes a repeated call harmless: no checkpoint is needed and the link is not sent.
+    public async Task<SocialPublishResult> PublishAsync(SocialCredential credential, SocialPublishRequest request, ISocialPublishProgress progress,
+        CancellationToken cancellationToken = default)
     {
         var body = new Dictionary<string, object?>
         {
@@ -131,11 +137,11 @@ public sealed class AyrshareSocialPublisher(HttpClient http, IOptions<SocialPubl
         JsonDocument document;
         try
         {
-            document = await SendAsync(Request(HttpMethod.Post, "api/post", profileKey, body), cancellationToken);
+            document = await SendAsync(Request(HttpMethod.Post, "api/post", credential.Secret, body), cancellationToken);
         }
         catch (DomainRuleException ex) when (ex.Code == "marketing_social_provider_error")
         {
-            return new SocialPublishResult(null, [], Transient: true);
+            return SocialPublishResult.AllPending(request.Platforms);
         }
 
         using (document)
@@ -169,7 +175,7 @@ public sealed class AyrshareSocialPublisher(HttpClient http, IOptions<SocialPubl
             foreach (var platform in request.Platforms.Where(p => !outcomes.ContainsKey(p)))
                 outcomes[platform] = new SocialPlatformResult(platform, false, null, "no_answer");
 
-            return new SocialPublishResult(Text(result, "id"), request.Platforms.Select(p => outcomes[p]).ToList());
+            return new SocialPublishResult(Text(result, "id"), request.Platforms.Select(p => outcomes[p]).ToList(), []);
         }
     }
 }

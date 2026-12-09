@@ -9168,11 +9168,25 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="marketing_social_org_only" xml:space="preserve"><value>Solo chi gestisce tutta l’organizzazione può collegare gli account social.</value></data>
   <data name="marketing_org_wide_only" xml:space="preserve"><value>Solo chi gestisce tutta l’organizzazione può creare o modificare contenuti per tutte le case.</value></data>
   <data name="marketing_social_channel_required" xml:space="preserve"><value>Solo i post social si pubblicano sui social.</value></data>
-  <data name="marketing_social_platform_invalid" xml:space="preserve"><value>Scegli Instagram, Facebook o LinkedIn.</value></data>
+  <data name="marketing_social_platform_invalid" xml:space="preserve"><value>Scegli uno dei social disponibili per questo collegamento.</value></data>
   <data name="marketing_social_not_linked" xml:space="preserve"><value>L’account di questo social non è collegato: collegalo prima di pubblicare.</value></data>
   <data name="marketing_social_media_required" xml:space="preserve"><value>Instagram richiede almeno una foto.</value></data>
   <data name="marketing_social_not_cancellable" xml:space="preserve"><value>Questa pubblicazione non si può più annullare.</value></data>
   <data name="marketing_social_disabled" xml:space="preserve"><value>La pubblicazione sui social è stata disattivata.</value></data>
+  <data name="marketing_social_reconnect_required" xml:space="preserve"><value>Il collegamento con Facebook e Instagram non è più valido: premi Pubblica per accedere di nuovo con Facebook.</value></data>
+  <data name="marketing_social_link_invalid" xml:space="preserve"><value>Il collegamento con Facebook non è valido o è già stato usato: riprova da Pubblica o da «Collega Facebook e Instagram».</value></data>
+  <data name="marketing_social_link_expired" xml:space="preserve"><value>Il collegamento con Facebook è scaduto: ricomincia da Pubblica o da «Collega Facebook e Instagram».</value></data>
+  <data name="marketing_social_link_failed" xml:space="preserve"><value>Facebook non ha confermato il collegamento. Riprova tra poco.</value></data>
+  <data name="marketing_social_permissions_missing" xml:space="preserve"><value>Per pubblicare servono tutti i permessi richiesti su Facebook: ricollega e lascia selezionate le autorizzazioni per la pagina.</value></data>
+  <data name="marketing_social_no_pages" xml:space="preserve"><value>Con questo account Facebook non gestisci nessuna pagina su cui puoi pubblicare.</value></data>
+  <data name="marketing_social_page_not_allowed" xml:space="preserve"><value>Scegli una delle pagine proposte.</value></data>
+  <data name="marketing_social_instagram_media" xml:space="preserve"><value>Instagram non accetta questa foto: usa una foto della galleria (CasaZen la converte in JPEG) o un JPEG, sotto i 20 MB. Cambiala nello studio.</value></data>
+  <data name="marketing_social_facebook_media" xml:space="preserve"><value>Facebook non accetta questa foto: usa una foto della galleria (CasaZen converte le WebP in JPEG) o un JPEG o PNG, sotto i 20 MB. Cambiala nello studio.</value></data>
+  <data name="legal_html_privacy" xml:space="preserve"><value>Informativa privacy</value></data>
+  <data name="legal_html_tos" xml:space="preserve"><value>Termini di servizio</value></data>
+  <data name="legal_html_dpa" xml:space="preserve"><value>Accordo sul trattamento dei dati</value></data>
+  <data name="legal_html_version" xml:space="preserve"><value>Versione {0}</value></data>
+  <data name="legal_html_effective" xml:space="preserve"><value>in vigore dal {0}</value></data>
   <data name="invalid_schedule_time" xml:space="preserve"><value>Scegli una data e un’ora future.</value></data>
   <data name="campaign_not_found" xml:space="preserve"><value>La campagna non esiste o non è visibile con i tuoi permessi.</value></data>
   <data name="campaign_not_deletable" xml:space="preserve"><value>Si eliminano solo le bozze e le campagne approvate o non partite, se nessuna e-mail è stata inviata.</value></data>

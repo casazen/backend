@@ -26,13 +26,14 @@ public class MarketingSocialPublishingTests
     private static readonly string[] AllFlags =
         [FeatureFlags.CrmMarketing, FeatureFlags.MarketingContentStudio, FeatureFlags.MarketingSocialPublishing];
 
-    private sealed class FakePublisher : ISocialPublisher
+    private sealed class FakePublisher : ISocialPublisher, IHostedSocialLink
     {
         public List<SocialAccount> Linked { get; } = [new("instagram", "Villa Aurora", "villa.aurora", null), new("facebook", "Villa Aurora", null, null)];
         public Queue<SocialPublishResult> Answers { get; } = new();
         public List<(string ProfileKey, SocialPublishRequest Request)> Sent { get; } = [];
         public string Name => "fake";
         public bool IsConfigured => true;
+        public IReadOnlyList<string> Platforms => ["instagram", "facebook", "linkedin"];
 
         public Task<SocialProfile> CreateProfileAsync(string title, CancellationToken cancellationToken = default) =>
             Task.FromResult(new SocialProfile("profile-" + title, "ref"));
@@ -40,15 +41,19 @@ public class MarketingSocialPublishingTests
         public Task<Uri> LinkUrlAsync(string profileKey, CancellationToken cancellationToken = default) =>
             Task.FromResult(new Uri("https://link.example.org/" + profileKey));
 
-        public Task<IReadOnlyList<SocialAccount>> AccountsAsync(string profileKey, CancellationToken cancellationToken = default) =>
+        public Task<IReadOnlyList<SocialAccount>> AccountsAsync(SocialCredential credential, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<SocialAccount>>(Linked);
 
-        public Task<SocialPublishResult> PublishAsync(string profileKey, SocialPublishRequest request, CancellationToken cancellationToken = default)
+        public Task<SocialPublishResult> PublishAsync(SocialCredential credential, SocialPublishRequest request, ISocialPublishProgress progress,
+            CancellationToken cancellationToken = default)
         {
-            Sent.Add((profileKey, request));
+            Sent.Add((credential.Secret, request));
             return Task.FromResult(Answers.Dequeue());
         }
     }
+
+    internal static SocialPublishers Publishers(params ISocialPublisher[] all) =>
+        new(all, Options.Create(new SocialOptions { Provider = all[0].Name }));
 
     private sealed record Fixture(AppDbContext Db, MarketingStudio Studio, MarketingSocialService Social, FakePublisher Publisher,
         Mock<IBackgroundJobClient> Jobs, HostScope Scope, MarketingAsset Asset);
@@ -63,9 +68,9 @@ public class MarketingSocialPublishingTests
         var publisher = new FakePublisher();
         var jobs = new Mock<IBackgroundJobClient>();
         jobs.Setup(j => j.Create(It.IsAny<Job>(), It.IsAny<IState>())).Returns("job");
-        var social = new MarketingSocialService(seed.Db, publisher, jobs.Object, new MarketingContentStudioTests.Flags(flags.Length == 0 ? AllFlags : flags),
-            TimeProvider.System, NullLogger<MarketingSocialService>.Instance);
-        if (connect) await social.ConnectAsync(scope, default);
+        var social = new MarketingSocialService(seed.Db, Publishers(publisher), jobs.Object,
+            new MarketingContentStudioTests.Flags(flags.Length == 0 ? AllFlags : flags), TimeProvider.System, NullLogger<MarketingSocialService>.Instance);
+        if (connect) await social.ConnectAsync(scope, "host", default);
         return new Fixture(seed.Db, studio, social, publisher, jobs, scope, asset);
     }
 
@@ -74,13 +79,15 @@ public class MarketingSocialPublishingTests
     {
         var f = await ArrangeAsync(connect: false);
         await using var _ = f.Db;
-        var forbidden = await Assert.ThrowsAsync<DomainForbiddenException>(() => f.Social.ConnectAsync(f.Scope with { OwnerId = "host" }, default));
+        var forbidden = await Assert.ThrowsAsync<DomainForbiddenException>(() => f.Social.ConnectAsync(f.Scope with { OwnerId = "host" }, "host", default));
         Assert.Equal("marketing_social_org_only", forbidden.Code);
 
-        var url = await f.Social.ConnectAsync(f.Scope, default);
+        var connect = await f.Social.ConnectAsync(f.Scope, "host", default);
         var connection = await f.Db.MarketingSocialConnections.SingleAsync();
         Assert.Equal($"profile-casazen-{f.Scope.OrgId:N}", connection.ProfileKey);
-        Assert.EndsWith(connection.ProfileKey, url.ToString());
+        Assert.Equal("fake", connection.Provider);
+        Assert.Equal("popup", connect.Mode);
+        Assert.EndsWith(connection.ProfileKey, connect.Url);
         var status = await f.Social.StatusAsync(f.Scope, refresh: true, default);
         Assert.True(status.Connected);
         Assert.Equal(["instagram", "facebook"], status.Accounts.Select(a => a.Platform));
@@ -91,8 +98,11 @@ public class MarketingSocialPublishingTests
     {
         var f = await ArrangeAsync();
         await using var _ = f.Db;
-        var view = await f.Social.PublishAsync(f.Scope, f.Studio, f.Asset.Id, new PublishSocialRequest(["instagram", "facebook"], null), "host", default);
+        var response = await f.Social.PublishAsync(f.Scope, f.Studio, f.Asset.Id, new PublishSocialRequest(["instagram", "facebook"], null), "host", default);
+        var view = response.Post!;
 
+        Assert.Equal("publishing", response.Outcome);
+        Assert.Null(response.AuthorizeUrl);
         Assert.Equal(nameof(SocialPostStatus.Publishing), view.Status);
         Assert.NotNull(f.Asset.ApprovedAt);
         var post = await f.Db.MarketingSocialPosts.SingleAsync();
@@ -137,7 +147,7 @@ public class MarketingSocialPublishingTests
         Assert.Equal("invalid_schedule_time", past.Code);
 
         var at = DateTime.UtcNow.AddDays(2);
-        var view = await f.Social.PublishAsync(f.Scope, f.Studio, f.Asset.Id, new PublishSocialRequest(["facebook"], at), "host", default);
+        var view = (await f.Social.PublishAsync(f.Scope, f.Studio, f.Asset.Id, new PublishSocialRequest(["facebook"], at), "host", default)).Post!;
         Assert.Equal(nameof(SocialPostStatus.Scheduled), view.Status);
         f.Jobs.Verify(j => j.Create(It.IsAny<Job>(), It.IsAny<ScheduledState>()), Times.Once);
     }
@@ -147,14 +157,14 @@ public class MarketingSocialPublishingTests
     {
         var f = await ArrangeAsync();
         await using var _ = f.Db;
-        var view = await f.Social.PublishAsync(f.Scope, f.Studio, f.Asset.Id, new PublishSocialRequest(["instagram", "facebook"], null), "host", default);
-        f.Publisher.Answers.Enqueue(new SocialPublishResult(null, [], Transient: true));
+        var view = (await f.Social.PublishAsync(f.Scope, f.Studio, f.Asset.Id, new PublishSocialRequest(["instagram", "facebook"], null), "host", default)).Post!;
+        f.Publisher.Answers.Enqueue(SocialPublishResult.AllPending(["instagram", "facebook"]));
         f.Publisher.Answers.Enqueue(new SocialPublishResult("ays-1",
-            [new("instagram", true, "https://instagram.com/p/1", null), new("facebook", false, null, "ayrshare_156")]));
+            [new("instagram", true, "https://instagram.com/p/1", null), new("facebook", false, null, "ayrshare_156")], []));
 
-        Assert.True(await f.Social.RunAsync(view.Id, default));
-        Assert.False(await f.Social.RunAsync(view.Id, default));
-        Assert.False(await f.Social.RunAsync(view.Id, default));
+        Assert.True((await f.Social.RunAsync(view.Id, default)).RunAgain);
+        Assert.False((await f.Social.RunAsync(view.Id, default)).RunAgain);
+        Assert.False((await f.Social.RunAsync(view.Id, default)).RunAgain);
 
         Assert.Equal(2, f.Publisher.Sent.Count);
         Assert.All(f.Publisher.Sent, s => Assert.Equal(view.Id.ToString("N"), s.Request.IdempotencyKey));
@@ -171,16 +181,16 @@ public class MarketingSocialPublishingTests
     {
         var f = await ArrangeAsync();
         await using var _ = f.Db;
-        var view = await f.Social.PublishAsync(f.Scope, f.Studio, f.Asset.Id, new PublishSocialRequest(["facebook"], null), "host", default);
+        var view = (await f.Social.PublishAsync(f.Scope, f.Studio, f.Asset.Id, new PublishSocialRequest(["facebook"], null), "host", default)).Post!;
         await f.Social.GiveUpAsync(view.Id, default);
         var post = await f.Db.MarketingSocialPosts.SingleAsync();
         Assert.Equal(SocialPostStatus.Failed, post.Status);
         Assert.Equal("marketing_social_provider_error", post.Error);
 
-        var off = new MarketingSocialService(f.Db, f.Publisher, f.Jobs.Object, new MarketingContentStudioTests.Flags(FeatureFlags.CrmMarketing),
+        var off = new MarketingSocialService(f.Db, Publishers(f.Publisher), f.Jobs.Object, new MarketingContentStudioTests.Flags(FeatureFlags.CrmMarketing),
             TimeProvider.System, NullLogger<MarketingSocialService>.Instance);
-        var second = await f.Social.PublishAsync(f.Scope, f.Studio, f.Asset.Id, new PublishSocialRequest(["facebook"], null), "host", default);
-        Assert.False(await off.RunAsync(second.Id, default));
+        var second = (await f.Social.PublishAsync(f.Scope, f.Studio, f.Asset.Id, new PublishSocialRequest(["facebook"], null), "host", default)).Post!;
+        Assert.False((await off.RunAsync(second.Id, default)).RunAgain);
         Assert.Empty(f.Publisher.Sent);
         Assert.Equal("marketing_social_disabled", (await f.Db.MarketingSocialPosts.SingleAsync(p => p.Id == second.Id)).Error);
     }
@@ -213,8 +223,8 @@ public class MarketingSocialPublishingTests
             {"status":"error","posts":[{"id":"ays-9","postIds":[{"platform":"instagram","status":"success","postUrl":"https://instagram.com/p/9"}],
              "errors":[{"platform":"facebook","code":156,"message":"Il testo del post: dati che non devono finire nei log"}]}]}
             """));
-        var result = await publisher.PublishAsync("org-profile",
-            new SocialPublishRequest("Ciao", ["instagram", "facebook", "linkedin"], ["https://cdn.example.org/1.jpg"], "post-1"));
+        var result = await publisher.PublishAsync(new SocialCredential("org-profile", null, null),
+            new SocialPublishRequest("Ciao", ["instagram", "facebook", "linkedin"], ["https://cdn.example.org/1.jpg"], "post-1"), NoProgress.Instance);
 
         var (request, body) = Assert.Single(handler.Requests);
         Assert.Equal("Bearer platform-key", request.Headers.Authorization!.ToString());
@@ -224,7 +234,7 @@ public class MarketingSocialPublishingTests
         Assert.Equal("post-1", sent.RootElement.GetProperty("idempotencyKey").GetString());
         Assert.Equal("https://cdn.example.org/1.jpg", sent.RootElement.GetProperty("mediaUrls")[0].GetString());
 
-        Assert.False(result.Transient);
+        Assert.Empty(result.Pending);
         Assert.Equal("ays-9", result.ProviderPostId);
         Assert.True(result.Platforms.Single(p => p.Platform == "instagram").Success);
         Assert.Equal("ayrshare_156", result.Platforms.Single(p => p.Platform == "facebook").Error);
@@ -235,10 +245,11 @@ public class MarketingSocialPublishingTests
     public async Task AyrshareUnreachableIsTransientAndOtherCallsFailWithAShortCode()
     {
         var (down, _) = Ayrshare(_ => throw new HttpRequestException("down"));
-        Assert.True((await down.PublishAsync("p", new SocialPublishRequest("Ciao", ["facebook"], [], "k"))).Transient);
+        Assert.Equal(["facebook"], (await down.PublishAsync(new SocialCredential("p", null, null),
+            new SocialPublishRequest("Ciao", ["facebook"], [], "k"), NoProgress.Instance)).Pending);
 
         var (refusing, _) = Ayrshare(_ => Json(HttpStatusCode.Forbidden, """{"status":"error","code":102}"""));
-        var error = await Assert.ThrowsAsync<DomainRuleException>(() => refusing.AccountsAsync("p"));
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() => refusing.AccountsAsync(new SocialCredential("p", null, null)));
         Assert.Equal("marketing_social_provider_error", error.Code);
 
         var (unsafeLink, _) = Ayrshare(_ => Json(HttpStatusCode.OK, """{"status":"success","url":"http://link.example.org"}"""));
@@ -247,8 +258,17 @@ public class MarketingSocialPublishingTests
         var (accounts, _) = Ayrshare(_ => Json(HttpStatusCode.OK, """
             {"activeSocialAccounts":["instagram","linkedin"],"displayNames":[{"platform":"instagram","displayName":"Villa","username":"villa"}]}
             """));
-        var linked = await accounts.AccountsAsync("p");
+        var linked = await accounts.AccountsAsync(new SocialCredential("p", null, null));
         Assert.Equal("villa", linked.Single(a => a.Platform == "instagram").Username);
         Assert.Null(linked.Single(a => a.Platform == "linkedin").DisplayName);
+    }
+
+    internal sealed class NoProgress : ISocialPublishProgress
+    {
+        public static readonly NoProgress Instance = new();
+
+        public string? Get(string platform) => null;
+
+        public Task SaveAsync(string platform, string? stateJson, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }
