@@ -91,7 +91,8 @@ public sealed record CleaningAutomationTarget(
     int? PriceCents,
     string Currency,
     bool SupplierMustAccept,
-    bool BackupSuppliers);
+    bool BackupSuppliers,
+    string? MustAcceptCode = null);
 
 /// <summary>
 /// The cleaning at check-out for the stays of an org (E24/F01/US01/T02, NF-120, decision O11): creates the cleaning the default cleaner of the property owes a

@@ -92,6 +92,22 @@ public class CleaningAutomationTests
             return setup;
         }
 
+        public async Task TrustSupplierAsync(List<Guid>? propertyIds = null)
+        {
+            Scenario.Db.TrustedSuppliers.Add(new TrustedSupplier
+            {
+                OrgId = OrgId,
+                SupplierOrgId = Scenario.SupplierOrgId,
+                AssignedPropertyIds = propertyIds ?? [],
+                CreatedAt = Scenario.Clock.GetUtcNow().UtcDateTime,
+            });
+            await Scenario.Db.SaveChangesAsync();
+            Scenario.Db.ChangeTracker.Clear();
+        }
+
+        public Task SupplierAutoAcceptsAsync() =>
+            Scenario.Agenda.ReplaceSettingsAsync(Scenario.SupplierOrgId, new SupplierSettingsInput(true, true, true, true, SupplierAgendaDefaults.RespondWithinMinutes));
+
         public CleaningAutomationService AutomationWith(IServiceRequestService requests, IInternalActivityService? staffWork = null) =>
             new(Scenario.Db, requests, staffWork ?? Activities, Alerts.Object, Scenario.Flags, Scenario.Clock, NullLogger<CleaningAutomationService>.Instance);
 
@@ -883,7 +899,8 @@ public class CleaningAutomationTests
         Assert.Equal(CleaningAutomationOutcome.Created, preview.Outcome);
         Assert.Null(preview.Code);
         Assert.Equal(
-            new CleaningAutomationTarget(PropertyCleanerKind.Supplier, "Supplier Srl", false, CheckOutStart, "Europe/Rome", 120, 7500, "EUR", SupplierMustAccept: true, BackupSuppliers: true),
+            new CleaningAutomationTarget(PropertyCleanerKind.Supplier, "Supplier Srl", false, CheckOutStart, "Europe/Rome", 120, 7500, "EUR", SupplierMustAccept: true, BackupSuppliers: true,
+                ServiceRequestAutoAcceptCodes.NotTrusted),
             preview.Target);
         Assert.Empty(await rig.RequestsAsync());
         Assert.Empty(rig.Scenario.Db.StayCleanings);
@@ -905,6 +922,124 @@ public class CleaningAutomationTests
         var preview = await rig.Automation.PreviewForStayAsync(rig.OrgId, rig.BookingId);
 
         Assert.True(preview.Target!.TrustedSupplier);
+    }
+
+    [Fact]
+    public async Task TrustedSupplierWithAutoAccept_AndAFreeTime_TakesTheCleaningAtOnce()
+    {
+        using var rig = await Rig.CreateAsync();
+        rig.Scenario.Flags.Set(FeatureFlags.SupplierRequestBackups, true);
+        await rig.TrustSupplierAsync();
+        await rig.SupplierAutoAcceptsAsync();
+        await rig.SupplierSetupAsync(price: 7500);
+
+        var preview = await rig.Automation.PreviewForStayAsync(rig.OrgId, rig.BookingId);
+        var created = await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+
+        Assert.Equal((false, false, (string?)null), (preview.Target!.SupplierMustAccept, preview.Target.BackupSuppliers, preview.Target.MustAcceptCode));
+        Assert.Equal(CleaningAutomationOutcome.Created, created.Outcome);
+        var request = Assert.Single(await rig.RequestsAsync());
+        Assert.Equal((ServiceRequestStatus.PresoInCarico, true), (request.Status, request.AutoAccepted));
+        Assert.Equal((CheckOutStart, CheckOutEnd, 7500), (request.ScheduledStartUtc, request.ScheduledEndUtc, request.EstimatedAmountCents));
+        Assert.Null(request.ResponseDueAt);
+        Assert.Null(request.GroupId);
+    }
+
+    [Fact]
+    public async Task AMarketplaceSupplier_AlwaysHasToAccept_EvenWithAutoAcceptOn()
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.SupplierAutoAcceptsAsync();
+        await rig.SupplierSetupAsync();
+
+        var preview = await rig.Automation.PreviewForStayAsync(rig.OrgId, rig.BookingId);
+        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+
+        Assert.Equal((true, ServiceRequestAutoAcceptCodes.NotTrusted), (preview.Target!.SupplierMustAccept, preview.Target.MustAcceptCode));
+        var request = Assert.Single(await rig.RequestsAsync());
+        Assert.Equal((ServiceRequestStatus.Richiesto, false), (request.Status, request.AutoAccepted));
+        Assert.NotNull(request.ResponseDueAt);
+    }
+
+    [Fact]
+    public async Task ASupplierTrustedForAnotherPropertyOnly_HasToAccept()
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.TrustSupplierAsync([Guid.NewGuid()]);
+        await rig.SupplierAutoAcceptsAsync();
+        await rig.SupplierSetupAsync();
+
+        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+
+        Assert.Equal(ServiceRequestStatus.Richiesto, Assert.Single(await rig.RequestsAsync()).Status);
+        Assert.Equal(
+            ServiceRequestAutoAcceptCodes.NotTrusted,
+            await rig.Scenario.Service.AgreedRequestAutoAcceptBlockerAsync(rig.OrgId, rig.Scenario.PropertyId, rig.Scenario.SupplierOrgId, CheckOutStart, 120));
+    }
+
+    [Fact]
+    public async Task ATrustedSupplierThatDidNotTurnAutoAcceptOn_HasToAccept()
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.TrustSupplierAsync();
+        await rig.SupplierSetupAsync();
+
+        var preview = await rig.Automation.PreviewForStayAsync(rig.OrgId, rig.BookingId);
+        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+
+        Assert.Equal(ServiceRequestAutoAcceptCodes.Off, preview.Target!.MustAcceptCode);
+        Assert.Equal(ServiceRequestStatus.Richiesto, Assert.Single(await rig.RequestsAsync()).Status);
+    }
+
+    [Fact]
+    public async Task ATrustedSupplierBusyAtThatTime_HasToAccept()
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.TrustSupplierAsync();
+        await rig.SupplierAutoAcceptsAsync();
+        await rig.Scenario.SeedAsync(ServiceRequestStatus.PresoInCarico, r =>
+        {
+            r.ScheduledStartUtc = CheckOutStart.AddMinutes(30);
+            r.ScheduledEndUtc = CheckOutStart.AddMinutes(90);
+            r.BookingId = null;
+        });
+        await rig.SupplierSetupAsync();
+
+        var preview = await rig.Automation.PreviewForStayAsync(rig.OrgId, rig.BookingId);
+
+        Assert.Equal((true, ServiceRequestAutoAcceptCodes.SlotBusy), (preview.Target!.SupplierMustAccept, preview.Target.MustAcceptCode));
+    }
+
+    [Fact]
+    public async Task ATrustedSupplierOutsideItsHours_HasToAccept()
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.TrustSupplierAsync();
+        await rig.SupplierAutoAcceptsAsync();
+        await rig.SupplierSetupAsync(start: new TimeOnly(19, 0));
+
+        var preview = await rig.Automation.PreviewForStayAsync(rig.OrgId, rig.BookingId);
+        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+
+        Assert.Equal(ServiceRequestAutoAcceptCodes.SlotBusy, preview.Target!.MustAcceptCode);
+        Assert.Equal(ServiceRequestStatus.Richiesto, Assert.Single(await rig.RequestsAsync()).Status);
+    }
+
+    [Fact]
+    public async Task ACleaningWhoseTimeHasPassed_IsNeverTakenAutomatically()
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.TrustSupplierAsync();
+        await rig.SupplierAutoAcceptsAsync();
+        await rig.SupplierSetupAsync();
+        rig.Scenario.Clock.SetUtcNow(new DateTimeOffset(CheckOutStart.AddMinutes(20)));
+
+        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+
+        Assert.Equal(ServiceRequestStatus.Richiesto, Assert.Single(await rig.RequestsAsync()).Status);
+        Assert.Equal(
+            ServiceRequestAutoAcceptCodes.StartPassed,
+            await rig.Scenario.Service.AgreedRequestAutoAcceptBlockerAsync(rig.OrgId, rig.Scenario.PropertyId, rig.Scenario.SupplierOrgId, CheckOutStart, 120));
     }
 
     [Fact]

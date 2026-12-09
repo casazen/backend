@@ -281,7 +281,9 @@ public sealed class CleaningAutomationService(
             .Select(t => t.AssignedPropertyIds)
             .ToListAsync(cancellationToken);
         var trusted = links.Any(assigned => assigned.Count == 0 || assigned.Contains(stay.PropertyId));
-        var backups = featureFlags.IsEnabled(FeatureFlags.SupplierRequestBackups)
+        var mustAcceptCode = await serviceRequests.AgreedRequestAutoAcceptBlockerAsync(orgId, stay.PropertyId, supplierOrgId, start, duration, cancellationToken);
+        var backups = mustAcceptCode is not null
+                      && featureFlags.IsEnabled(FeatureFlags.SupplierRequestBackups)
                       && await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.SupplierBackupsEnabled).FirstOrDefaultAsync(cancellationToken);
 
         return new CleaningAutomationTarget(
@@ -293,8 +295,9 @@ public sealed class CleaningAutomationService(
             duration,
             setup.PriceCents,
             currency,
-            SupplierMustAccept: !ServiceRequestAutoAccept.IsEligibleRequest(null, duration),
-            backups);
+            SupplierMustAccept: mustAcceptCode is not null,
+            backups,
+            mustAcceptCode);
     }
 
     public async Task<CleaningAutomationResult> FollowStayDatesAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken = default)

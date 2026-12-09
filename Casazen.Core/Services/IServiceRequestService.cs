@@ -40,7 +40,9 @@ namespace Casazen.Core.Services;
 /// <param name="AgreedAmountCents">
 /// E24/F01/US01/T02: the price the host agreed with the supplier beforehand (the cleaning at check-out of a property with a default cleaner), in cents, from 1 cent
 /// to <see cref="Casazen.Core.Suppliers.ServiceRequestLimits.MaxAmountCents"/> (422 <c>service_request_amount_invalid</c> otherwise). It is the estimated amount of the
-/// request, in place of the one of a catalog service; <c>null</c> (the default) leaves the amount to the service, as before.
+/// request, in place of the one of a catalog service; <c>null</c> (the default) leaves the amount to the service, as before. With it the request is accepted
+/// automatically for a trusted supplier of the host on the property that turned the automatic acceptance on, when the time is free in its agenda
+/// (<see cref="Casazen.Core.Suppliers.ServiceRequestAutoAccept.IsAgreedRequest"/>).
 /// </param>
 public record CreateServiceRequestCommand(
     Guid OrgId,
@@ -280,6 +282,19 @@ public interface IServiceRequestService
     /// <exception cref="Casazen.Core.Exceptions.DomainConflictException"><see cref="ServiceRequestErrorCodes.SlotUnavailable"/>: the time is not a free slot.</exception>
     /// <exception cref="Casazen.Core.Exceptions.NotFoundException">The property (of the host's org), the supplier or the service does not exist.</exception>
     Task<ServiceRequest> CreateAsync(CreateServiceRequestCommand command, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Why a request with an agreed price (<see cref="CreateServiceRequestCommand.AgreedAmountCents"/>) at this time would wait for the supplier's answer instead of
+    /// being accepted automatically (<see cref="Casazen.Core.Suppliers.ServiceRequestAutoAcceptCodes"/>), or <c>null</c> when it would be taken at once. Reads, writes
+    /// nothing; the creation asks the same again under the supplier's calendar lock.
+    /// </summary>
+    Task<string?> AgreedRequestAutoAcceptBlockerAsync(
+        Guid hostOrgId,
+        Guid propertyId,
+        Guid supplierOrgId,
+        DateTime scheduledStartUtc,
+        int durationMinutes,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The supplier takes a new request: <c>Richiesto → PresoInCarico</c>. With a <paramref name="command"/> it also sets the
