@@ -441,6 +441,7 @@ public class BookingLifecycleController(
             TouristTax = new CheckoutTouristTaxDto
             {
                 RecordedAmount = state.TouristTax.RecordedAmount,
+                Currency = StayCurrency.ForProperty(booking.Property),
                 CollectedWithOnlinePayment = state.TouristTax.CollectedWithOnlinePayment,
                 Collection = state.TouristTax.Collection,
             },

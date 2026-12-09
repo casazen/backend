@@ -116,11 +116,11 @@ public class ReportExportsControllersTests
         var propertyId = (Guid?)null;
         return endpoint switch
         {
-            "revenue-by-property" => Reports().RevenueByProperty(First, Last, propertyId, format, CancellationToken.None),
+            "revenue-by-property" => Reports().RevenueByProperty(First, Last, propertyId, format, null, CancellationToken.None),
             "occupancy-by-property" => Reports().OccupancyByProperty(First, Last, propertyId, format, CancellationToken.None),
-            "bookings-by-channel" => Reports().BookingsByChannel(First, Last, propertyId, format, CancellationToken.None),
-            "performance" => Reports().Performance(First, Last, propertyId, null, null, format, CancellationToken.None),
-            "trend" => Reports().Trend(First, Last, propertyId, null, null, null, format, CancellationToken.None),
+            "bookings-by-channel" => Reports().BookingsByChannel(First, Last, propertyId, format, null, CancellationToken.None),
+            "performance" => Reports().Performance(First, Last, propertyId, null, null, format, null, CancellationToken.None),
+            "trend" => Reports().Trend(First, Last, propertyId, null, null, null, format, null, CancellationToken.None),
             "collections" => WithContext(new CollectionsReportsController(_collections.Object, _org.Object, _scopes.Object))
                 .Collections(First, Last, propertyId, format, CancellationToken.None),
             "balances-to-collect" => WithContext(new CollectionsReportsController(_collections.Object, _org.Object, _scopes.Object))
@@ -128,7 +128,7 @@ public class ReportExportsControllersTests
             "channel-costs" => WithContext(new ChannelCostsReportsController(_channelCosts.Object, _org.Object, _scopes.Object))
                 .ChannelCosts(First, Last, propertyId, format, CancellationToken.None),
             "by-owner" => WithContext(new OwnerReportsController(_owners.Object, _org.Object, _scopes.Object, _localizer.Object))
-                .Get(First, Last, format, CancellationToken.None),
+                .Get(First, Last, format, null, CancellationToken.None),
             "tourist-tax-summary" => WithContext(new TouristTaxSummaryController(_touristTax.Object, _org.Object, _scopes.Object, _localizer.Object))
                 .GetSummary(First, Last, format, CancellationToken.None),
             _ => throw new ArgumentOutOfRangeException(nameof(endpoint), endpoint, null),
@@ -198,6 +198,42 @@ public class ReportExportsControllersTests
         _channelCosts.VerifyNoOtherCalls();
         _owners.VerifyNoOtherCalls();
         _touristTax.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task MoneyEndpoints_WithACurrencyThatIsNotSupported_AreA400_BeforeAnythingIsRead()
+    {
+        var calls = new Func<Task<IActionResult>>[]
+        {
+            () => Reports().RevenueByProperty(First, Last, null, null, "USD", CancellationToken.None),
+            () => Reports().BookingsByChannel(First, Last, null, null, "USD", CancellationToken.None),
+            () => Reports().Performance(First, Last, null, null, null, null, "USD", CancellationToken.None),
+            () => Reports().Trend(First, Last, null, null, null, null, "csv", "USD", CancellationToken.None),
+            () => WithContext(new OwnerReportsController(_owners.Object, _org.Object, _scopes.Object, _localizer.Object))
+                .Get(First, Last, null, "USD", CancellationToken.None),
+        };
+
+        foreach (var call in calls)
+        {
+            var problem = Assert.IsAssignableFrom<ObjectResult>(await call());
+            Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
+            Assert.Equal(ReportRequestChecks.InvalidCurrencyCode, Assert.IsType<ProblemDetails>(problem.Value).Extensions[ApiProblemDetails.CodeExtension]);
+        }
+
+        _dashboard.VerifyNoOtherCalls();
+        _owners.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task MoneyEndpoints_PassTheAskedCurrencyToTheReport()
+    {
+        await Reports().RevenueByProperty(First, Last, null, "csv", "chf", CancellationToken.None);
+        await Reports().Performance(First, Last, null, null, null, null, "CHF", CancellationToken.None);
+        await Reports().Trend(First, Last, null, null, null, null, null, "chf", CancellationToken.None);
+
+        _dashboard.Verify(r => r.GetRevenueByPropertyAsync(Scope, It.Is<HostReportQuery>(q => q.Currency == "CHF"), It.IsAny<CancellationToken>()));
+        _dashboard.Verify(r => r.GetPerformanceAsync(Scope, It.Is<HostPerformanceQuery>(q => q.Currency == "CHF"), It.IsAny<CancellationToken>()));
+        _dashboard.Verify(r => r.GetTrendAsync(Scope, It.Is<HostTrendQuery>(q => q.Currency == "CHF"), It.IsAny<CancellationToken>()));
     }
 
     [Fact]

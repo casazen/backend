@@ -15,7 +15,9 @@ public sealed class OwnerReportDto
 
     public string Basis { get; init; } = "accrual";
 
-    public string Currency { get; init; } = "EUR";
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
 
     public ReportPeriodDto Period { get; init; } = new();
 
@@ -33,6 +35,8 @@ public sealed class OwnerReportDto
         return new OwnerReportDto
         {
             Title = title,
+            Currency = report.Currency,
+            Currencies = report.Currencies,
             Period = ReportPeriodDto.Of(report.Period),
             Rows = report.Rows.Select(r => OwnerReportRowDto.From(r, anonymizedLabel, totalRevenue)).ToList(),
             Unassigned = OwnerReportRowDto.From(report.Unassigned, anonymizedLabel, totalRevenue),
@@ -113,7 +117,7 @@ public sealed class WeightedFiguresDto
         };
     }
 
-    private static decimal Money(decimal euros) => Math.Round(euros, 2, MidpointRounding.AwayFromZero);
+    private static decimal Money(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);
 
     private static decimal Nights(decimal nights) => Math.Round(nights, 2, MidpointRounding.AwayFromZero);
 }

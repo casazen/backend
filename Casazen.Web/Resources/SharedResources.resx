@@ -2350,6 +2350,9 @@
   <data name="ReportInvalidBucket" xml:space="preserve">
     <value>Intervallo non valido: usa bucket=auto, bucket=week oppure bucket=month.</value>
   </data>
+  <data name="ReportInvalidCurrency" xml:space="preserve">
+    <value>Valuta non valida: usa currency=EUR oppure currency=CHF.</value>
+  </data>
   <data name="OwnerAnonymizedLabel" xml:space="preserve">
     <value>Proprietario anonimizzato</value>
   </data>

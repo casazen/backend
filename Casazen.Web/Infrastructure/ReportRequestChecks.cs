@@ -27,6 +27,8 @@ public static class ReportRequestChecks
 
     public const string InvalidBucketCode = "report_invalid_bucket";
 
+    public const string InvalidCurrencyCode = "report_invalid_currency";
+
     public sealed record PerformanceRequest(
         DateOnly From,
         DateOnly To,
@@ -55,6 +57,15 @@ public static class ReportRequestChecks
         return !string.IsNullOrWhiteSpace(format) && !string.Equals(format, "json", StringComparison.OrdinalIgnoreCase)
             ? controller.ApiProblem(StatusCodes.Status400BadRequest, InvalidFormatCode, "ReportInvalidFormat")
             : null;
+    }
+
+    public static ObjectResult? CheckCurrency(this ControllerBase controller, string? value, out string? currency)
+    {
+        ArgumentNullException.ThrowIfNull(controller);
+
+        return ReportCurrencyRules.TryParse(value, out currency)
+            ? null
+            : controller.ApiProblem(StatusCodes.Status400BadRequest, InvalidCurrencyCode, "ReportInvalidCurrency");
     }
 
     public static string FileExtensionOf(ReportFormat format) => format == ReportFormat.Xlsx ? "xlsx" : "csv";

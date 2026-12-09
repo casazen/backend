@@ -45,7 +45,7 @@ public static class HostReportDocuments
     {
         ArgumentNullException.ThrowIfNull(report);
 
-        var table = Start(RevenueByPropertyTitle, report.Period, "Immobile", "Ricavo per competenza (€)", "Soggiorni", "Notti");
+        var table = Start(RevenueByPropertyTitle, report.Period, "Immobile", InCurrency("Ricavo per competenza", report.Currency), "Soggiorni", "Notti");
         foreach (var r in report.Rows)
             table.Add(r.PropertyName, ReportCell.Money(r.Amount), r.StayCount, r.Nights);
 
@@ -77,7 +77,13 @@ public static class HostReportDocuments
         ArgumentNullException.ThrowIfNull(report);
 
         var table = Start(
-            BookingsByChannelTitle, report.Period, "Canale", "Prenotazioni", "Notti", "Ricavo per competenza (€)", "Quota delle prenotazioni (%)");
+            BookingsByChannelTitle,
+            report.Period,
+            "Canale",
+            "Prenotazioni",
+            "Notti",
+            InCurrency("Ricavo per competenza", report.Currency),
+            "Quota delle prenotazioni (%)");
         foreach (var r in report.Rows)
         {
             table.Add(
@@ -147,14 +153,14 @@ public static class HostReportDocuments
             "Notti disponibili",
             "Notti chiuse dall'host",
             "Occupazione (%)",
-            "Ricavo per competenza (€)",
+            InCurrency("Ricavo per competenza", report.Currency),
             "Soggiorni",
             "Notti dei soggiorni",
-            "ADR (€)",
-            "RevPAR (€)",
+            InCurrency("ADR", report.Currency),
+            InCurrency("RevPAR", report.Currency),
         };
         if (compared)
-            header.AddRange(ComparisonHeader);
+            header.AddRange(ComparisonHeader(report.Currency));
 
         var table = StartCompared(PerformanceTitle(groupBy), report.Period, report.PreviousYearPeriod, [.. header]);
         foreach (var row in report.Rows)
@@ -190,20 +196,20 @@ public static class HostReportDocuments
             "Notti occupate",
             "Notti disponibili",
             "Occupazione (%)",
-            "Ricavo per competenza (€)",
+            InCurrency("Ricavo per competenza", report.Currency),
             "Soggiorni",
             "Notti dei soggiorni",
-            "ADR (€)",
-            "RevPAR (€)",
+            InCurrency("ADR", report.Currency),
+            InCurrency("RevPAR", report.Currency),
         };
         if (compared)
         {
             header.AddRange(
             [
                 "Occupazione anno precedente (%)",
-                "Ricavo anno precedente (€)",
-                "ADR anno precedente (€)",
-                "RevPAR anno precedente (€)",
+                InCurrency("Ricavo anno precedente", report.Currency),
+                InCurrency("ADR anno precedente", report.Currency),
+                InCurrency("RevPAR anno precedente", report.Currency),
             ]);
         }
 
@@ -273,17 +279,19 @@ public static class HostReportDocuments
         return new ReportTable(days, header);
     }
 
-    private static readonly string[] ComparisonHeader =
+    private static string[] ComparisonHeader(string currency) =>
     [
         "Occupazione anno precedente (%)",
-        "Ricavo anno precedente (€)",
-        "ADR anno precedente (€)",
-        "RevPAR anno precedente (€)",
+        InCurrency("Ricavo anno precedente", currency),
+        InCurrency("ADR anno precedente", currency),
+        InCurrency("RevPAR anno precedente", currency),
         "Variazione ricavo (%)",
         "Variazione occupazione (punti)",
         "Variazione ADR (%)",
         "Variazione RevPAR (%)",
     ];
+
+    public static string InCurrency(string label, string currency) => $"{label} ({ReportCurrencyRules.Symbol(currency)})";
 
     private static IReadOnlyList<ReportCell> PerformanceRow(string label, HostPerformanceRow row, bool compared)
     {
