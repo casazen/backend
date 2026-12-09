@@ -20,8 +20,10 @@ namespace Casazen.Infrastructure.Services;
 /// as soon as one of them has no stored fee yet, while a card payment is still on its way (Pending, Processing), while the card saved for a deferred charge was
 /// not charged yet, and when nothing was collected at all (not paid yet, or a failed attempt only): it is nothing (0) only when what was collected came without a
 /// card (cash, bank transfer); a stay the host entered, or a local one, costs nothing. Nothing is derived from another figure.</item>
-/// <item><b>Reach in SQL, fixed number of queries.</b> Both reads narrow with <c>InScope</c>; a property outside the scope is one 404. The stays, the payments of
-/// the direct stays and the cached portal settings (<see cref="IChannelCommissionSettingsProvider"/>): a few statements whatever the number of stays.</item>
+/// <item><b>One currency.</b> The stays are of the properties of one currency (<see cref="ReportCurrencyRules"/>), never two added up.</item>
+/// <item><b>Reach in SQL, fixed number of queries.</b> Every read narrows with <c>InScope</c>; a property outside the scope is one 404. The currencies of the
+/// properties, the stays, the payments of the direct stays and the cached portal settings (<see cref="IChannelCommissionSettingsProvider"/>): a few statements
+/// whatever the number of stays.</item>
 /// </list>
 /// </remarks>
 public sealed class ChannelCostsReportService(
@@ -38,8 +40,9 @@ public sealed class ChannelCostsReportService(
 
         var period = HostReportRules.PeriodOf(query.From, query.To);
         await EnsurePropertyInScopeAsync(scope, query.PropertyId, cancellationToken);
+        var money = await MoneyScope.ReadAsync(db, scope, query.PropertyId, null, query.Currency, cancellationToken);
 
-        var stays = await RevenueStays(scope, query.PropertyId, period)
+        var stays = await RevenueStays(scope, query.PropertyId, period).InCurrency(money)
             .Select(b => new StayRow(
                 b.Id,
                 b.Source,
@@ -54,7 +57,7 @@ public sealed class ChannelCostsReportService(
                 b.StripeSetupIntentId != null))
             .ToListAsync(cancellationToken);
 
-        var payments = await RevenueStays(scope, query.PropertyId, period)
+        var payments = await RevenueStays(scope, query.PropertyId, period).InCurrency(money)
             .Where(b => b.Source == BookingSource.Direct)
             .SelectMany(
                 b => b.Payments.Where(p => p.Status != PaymentStatus.Failed && p.Status != PaymentStatus.Canceled),
@@ -65,7 +68,7 @@ public sealed class ChannelCostsReportService(
 
         var paymentsOf = payments.ToLookup(p => p.BookingId);
         var costStays = stays.Select(s => CostStayOf(s, paymentsOf[s.Id])).ToList();
-        return ChannelCostRules.Report(period, costStays, modes);
+        return ChannelCostRules.Report(period, costStays, modes) with { Currency = money.Currency, Currencies = money.Currencies };
     }
 
     private static ChannelCostStay CostStayOf(StayRow stay, IEnumerable<PaymentRow> payments)

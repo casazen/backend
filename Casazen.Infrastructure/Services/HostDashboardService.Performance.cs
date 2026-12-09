@@ -124,7 +124,7 @@ public sealed partial class HostDashboardService
 
         var ids = onlyThese?.Distinct().ToList();
         var nowUtc = _clock.GetUtcNow().UtcDateTime;
-        var money = await MoneyScopeAsync(scope, propertyId, ids, currency, cancellationToken);
+        var money = await MoneyScope.ReadAsync(db, scope, propertyId, ids, currency, cancellationToken);
         var properties = new List<PerformanceProperty>();
         if (ids is not { Count: 0 })
         {
@@ -181,7 +181,7 @@ public sealed partial class HostDashboardService
         if (onlyThese is { Count: 0 })
             return new PerformancePeriod(period, [], new Dictionary<Guid, PropertyNights>());
 
-        var stays = InCurrency(RevenueStays(scope, propertyId, period), money);
+        var stays = RevenueStays(scope, propertyId, period).InCurrency(money);
         if (onlyThese is not null)
             stays = stays.Where(b => onlyThese.Contains(b.PropertyId));
 

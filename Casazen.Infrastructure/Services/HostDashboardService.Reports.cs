@@ -26,9 +26,9 @@ public sealed partial class HostDashboardService
 
         var period = HostReportRules.PeriodOf(query.From, query.To);
         await EnsurePropertyInScopeAsync(scope, query.PropertyId, cancellationToken);
-        var money = await MoneyScopeAsync(scope, query.PropertyId, null, query.Currency, cancellationToken);
+        var money = await MoneyScope.ReadAsync(db, scope, query.PropertyId, null, query.Currency, cancellationToken);
 
-        var stays = await InCurrency(RevenueStays(scope, query.PropertyId, period), money)
+        var stays = await RevenueStays(scope, query.PropertyId, period).InCurrency(money)
             .Select(b => new { b.PropertyId, b.BasePrice, b.CheckInDate, b.CheckOutDate, b.Source })
             .ToListAsync(cancellationToken);
         var staysOf = stays
@@ -98,7 +98,7 @@ public sealed partial class HostDashboardService
         var period = HostReportRules.PeriodOf(query.From, query.To);
         await EnsurePropertyInScopeAsync(scope, query.PropertyId, cancellationToken);
 
-        var money = await MoneyScopeAsync(scope, query.PropertyId, null, query.Currency, cancellationToken);
+        var money = await MoneyScope.ReadAsync(db, scope, query.PropertyId, null, query.Currency, cancellationToken);
         var stays = await GetRevenueStaysAsync(scope, query.PropertyId, money, period, cancellationToken);
         var counted = StayKpiRules.WithNightsIn(stays, period.From, period.To).ToList();
 

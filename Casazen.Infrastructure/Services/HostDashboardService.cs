@@ -54,7 +54,7 @@ public sealed partial class HostDashboardService(
         var propertyIds = await ActivePropertiesInScope(scope, query.PropertyId)
             .Select(p => p.Id)
             .ToListAsync(cancellationToken);
-        var money = await MoneyScopeAsync(scope, query.PropertyId, null, query.Currency, cancellationToken);
+        var money = await MoneyScope.ReadAsync(db, scope, query.PropertyId, null, query.Currency, cancellationToken);
 
         var current = await GetFiguresAsync(scope, query, propertyIds, money, period, now.UtcDateTime, cancellationToken);
         var previous = query.Compare
@@ -295,7 +295,7 @@ public sealed partial class HostDashboardService(
         MoneyScope money,
         HostDashboardPeriod period,
         CancellationToken cancellationToken) =>
-        await InCurrency(RevenueStays(scope, propertyId, period), money)
+        await RevenueStays(scope, propertyId, period).InCurrency(money)
             .Select(b => new HostRevenueStay(b.BasePrice, b.CheckInDate, b.CheckOutDate, b.Source))
             .ToListAsync(cancellationToken);
 
@@ -311,7 +311,7 @@ public sealed partial class HostDashboardService(
         HostDashboardPeriod period,
         CancellationToken cancellationToken)
     {
-        var payments = InCurrency(db.Payments.AsNoTracking().Where(p => p.OrgId == scope.OrgId).InScope(scope), money);
+        var payments = db.Payments.AsNoTracking().Where(p => p.OrgId == scope.OrgId).InScope(scope).InCurrency(money);
         if (propertyId is { } id)
             payments = payments.Where(p => p.Booking.PropertyId == id);
 

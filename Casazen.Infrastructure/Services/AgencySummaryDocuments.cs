@@ -9,7 +9,7 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>
 /// The CSV, the Excel file and the PDF of the agency summary (E15/F01/US01/T01, acceptance steps C7 and D3): the one set of tables built from an <see cref="AgencySummary"/>, so the
 /// three files and the JSON of the screen carry the same figures. The words come from the resource files (<see cref="PackageTexts"/>); an amount is a number to the cent in the
-/// currency of its own column. The owner tables are always there, only their header when the caller may not read the owner accounting, and a table says why they are empty.
+/// currency of its own row. The owner tables are always there, only their header when the caller may not read the owner accounting, and a table says why they are empty.
 /// </summary>
 internal static class AgencySummaryDocuments
 {
@@ -27,13 +27,14 @@ internal static class AgencySummaryDocuments
 
         var stays = new ReportTable(
             t[PackageLabels.SumStaysTitle],
-            [t[PackageLabels.SumOccupiedNights], t[PackageLabels.SumAvailableNights], t[PackageLabels.SumOccupancy], t[PackageLabels.SumRevenue], t[PackageLabels.SumStays], t[PackageLabels.SumAdr], t[PackageLabels.SumRevPar]]);
-        var s = summary.Stays;
-        stays.Add(s.OccupiedNights, s.AvailableNights, ReportCell.Percent(s.OccupancyRate), ReportCell.Money(s.Revenue), s.Stays, ReportCell.Money(s.Adr), ReportCell.Money(s.RevPar));
+            [currency, t[PackageLabels.SumOccupiedNights], t[PackageLabels.SumAvailableNights], t[PackageLabels.SumOccupancy], t[PackageLabels.SumRevenue], t[PackageLabels.SumStays], t[PackageLabels.SumAdr], t[PackageLabels.SumRevPar]]);
+        foreach (var s in summary.StaysInEveryCurrency)
+            stays.Add(s.Currency, s.OccupiedNights, s.AvailableNights, ReportCell.Percent(s.OccupancyRate), ReportCell.Money(s.Revenue), s.Stays, ReportCell.Money(s.Adr), ReportCell.Money(s.RevPar));
         tables.Add(stays);
 
-        var collected = new ReportTable(t[PackageLabels.SumCollectionsTitle], [t[PackageLabels.SumCollected], t[PackageLabels.SumPayments]]);
-        collected.Add(ReportCell.Money(summary.Collections.Collected), summary.Collections.Payments);
+        var collected = new ReportTable(t[PackageLabels.SumCollectionsTitle], [currency, t[PackageLabels.SumCollected], t[PackageLabels.SumPayments]]);
+        foreach (var c in summary.CollectedInEveryCurrency)
+            collected.Add(c.Currency, ReportCell.Money(c.Collected), c.Payments);
         tables.Add(collected);
 
         var balances = new ReportTable(t[PackageLabels.SumBalancesTitle], [currency, t[PackageLabels.SumToCollect], t[PackageLabels.SumStays]]);
@@ -60,12 +61,13 @@ internal static class AgencySummaryDocuments
 
         var costs = new ReportTable(
             t[PackageLabels.SumPortalCostsTitle],
-            [t[PackageLabels.ColChannel], t[PackageLabels.SumCostKind], t[PackageLabels.SumStays], t[PackageLabels.SumGross], t[PackageLabels.SumCost], t[PackageLabels.SumNet], t[PackageLabels.SumCostRate]]);
+            [t[PackageLabels.ColChannel], t[PackageLabels.SumCostKind], currency, t[PackageLabels.SumStays], t[PackageLabels.SumGross], t[PackageLabels.SumCost], t[PackageLabels.SumNet], t[PackageLabels.SumCostRate]]);
         foreach (var c in summary.PortalCosts)
         {
             costs.Add(
                 c.Source is { } source ? FiscalReportDocuments.ChannelLabel(source.ToString()) : t[PackageLabels.SumTotalRow],
                 ChannelCostsReportDocuments.KindLabel(c.Kind),
+                c.Currency,
                 c.Stays,
                 ReportCell.Money(c.Gross),
                 ReportCell.Money(c.Cost),
@@ -158,11 +160,12 @@ internal static class AgencySummaryDocuments
 
         var owners = new ReportTable(
             t[PackageLabels.SumOwnersTitle],
-            [t[PackageLabels.ColOwner], t[PackageLabels.SumProperties], t[PackageLabels.SumRevenue], t[PackageLabels.SumOccupiedNights], t[PackageLabels.SumAvailableNights], t[PackageLabels.SumOccupancy], t[PackageLabels.SumStays]]);
+            [t[PackageLabels.ColOwner], currency, t[PackageLabels.SumProperties], t[PackageLabels.SumRevenue], t[PackageLabels.SumOccupiedNights], t[PackageLabels.SumAvailableNights], t[PackageLabels.SumOccupancy], t[PackageLabels.SumStays]]);
         foreach (var o in summary.Owners)
         {
             owners.Add(
                 o.OwnerId is null ? t[PackageLabels.SumOwnersUnassigned] : AccountantPackageDocuments.OwnerLabel(o.OwnerName, t),
+                o.Currency,
                 o.Properties,
                 ReportCell.Money(o.Figures.Revenue),
                 ReportCell.Number(o.Figures.OccupiedNights),

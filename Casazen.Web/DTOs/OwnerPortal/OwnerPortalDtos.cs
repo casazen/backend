@@ -9,6 +9,7 @@ public class OwnerPortalPropertyDto
     public Guid PropertyId { get; set; }
     public string PropertyName { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
+    public string Currency { get; set; } = StayCurrency.Default;
     public int TotalBookings { get; set; }
     public decimal TotalRevenue { get; set; }
     public double OccupancyRate { get; set; }
@@ -29,7 +30,7 @@ public class OwnerPortalWithholdingDto
 {
     public int Year { get; set; }
 
-    public string Currency { get; set; } = "EUR";
+    public string Currency { get; set; } = StayCurrency.Euro;
 
     public decimal TotalWithheld { get; set; }
 
@@ -72,7 +73,9 @@ public sealed class OwnerPortalOverviewDto
 
     public string Basis { get; init; } = "accrual";
 
-    public string Currency { get; init; } = "EUR";
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
 
     public string GroupBy { get; init; } = "none";
 
@@ -94,6 +97,8 @@ public sealed class OwnerPortalOverviewDto
         return new OwnerPortalOverviewDto
         {
             Title = title,
+            Currency = overview.Currency,
+            Currencies = overview.Currencies,
             GroupBy = PerformanceKeys.GroupBy(groupBy),
             Period = ReportPeriodDto.Of(overview.Period),
             ComparePeriod = overview.PreviousYearPeriod is { } previous ? ReportPeriodDto.Of(previous) : null,
@@ -152,7 +157,9 @@ public sealed class OwnerPortalTrendDto
 
     public string Basis { get; init; } = "accrual";
 
-    public string Currency { get; init; } = "EUR";
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
 
     public string GroupBy { get; init; } = "none";
 
@@ -173,6 +180,8 @@ public sealed class OwnerPortalTrendDto
         return new OwnerPortalTrendDto
         {
             Title = title,
+            Currency = trend.Currency,
+            Currencies = trend.Currencies,
             GroupBy = PerformanceKeys.GroupBy(groupBy),
             Unit = trend.Unit == HostOverviewSeriesUnit.Month ? "month" : "week",
             Period = ReportPeriodDto.Of(trend.Period),

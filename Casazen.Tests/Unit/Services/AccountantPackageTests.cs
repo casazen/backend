@@ -197,6 +197,45 @@ public class AccountantPackageTests
     }
 
     [Fact]
+    public async Task AgencySummary_AnOrgWithFrancsAndEuros_HasARowForEachCurrency_AndAFileForEach()
+    {
+        await using var rig = await AccountantPackageRig.CreateAsync();
+        rig.InFrancsAndEuros();
+        var period = AccountantPackagePeriod.OfYear(2026);
+
+        var summary = await rig.Summaries.GetAsync(rig.Scope, AccountantPackageAccess.Full, period);
+        var files = Unzip(await rig.BuildAsync(AccountantPackageAccess.Full, period));
+
+        Assert.Equal(("CHF", 5000.00m), (summary.Stays.Currency, summary.Stays.Revenue));
+        Assert.Equal(new[] { ("CHF", 5000.00m), ("EUR", 700.00m) }, summary.StaysInEveryCurrency.Select(s => (s.Currency, s.Revenue)));
+        Assert.Equal(new[] { ("CHF", 1234.50m), ("EUR", 300.00m) }, summary.CollectedInEveryCurrency.Select(c => (c.Currency, c.Collected)));
+        Assert.Equal(new[] { ("CHF", 5000.00m), ("EUR", 700.00m) }, summary.PortalCosts.Select(c => (c.Currency, c.Gross)));
+        Assert.Equal(new[] { "CHF", "EUR" }, summary.Owners.Select(o => o.Currency));
+
+        var texts = new PackageTexts(new ResxDocumentTexts(), PackageTexts.PackageLanguage);
+        var tables = AgencySummaryDocuments.Tables(summary, texts);
+        var stays = tables.Single(t => t.Title == texts[PackageLabels.SumStaysTitle]);
+        Assert.Equal(new[] { "CHF", "EUR" }, stays.Rows.Select(r => r[0].TextValue));
+        Assert.Equal(CsvWriter.Write(tables), files["riepilogo-agenzia/riepilogo-agenzia.csv"]);
+
+        foreach (var name in new[] { "incassato", "costi-dei-canali" })
+        {
+            Assert.DoesNotContain($"incassi/{name}.csv", files.Keys);
+            Assert.Contains($"incassi/{name}-chf.csv", files.Keys);
+            Assert.Contains($"incassi/{name}-eur.xlsx", files.Keys);
+        }
+
+        Assert.Contains("Incassato (CHF)", Encoding.UTF8.GetString(files["incassi/incassato-chf.csv"]), StringComparison.Ordinal);
+        Assert.Contains("Incassato (€)", Encoding.UTF8.GetString(files["incassi/incassato-eur.csv"]), StringComparison.Ordinal);
+        Assert.Contains("Costo (€)", Encoding.UTF8.GetString(files["incassi/costi-dei-canali-eur.csv"]), StringComparison.Ordinal);
+
+        var dto = AgencySummaryDto.Of(summary);
+        Assert.Equal(new[] { "CHF", "EUR" }, dto.StaysByCurrency.Select(s => s.Currency));
+        Assert.Equal(new[] { 1234.50m, 300.00m }, dto.CollectedByCurrency.Select(c => c.Collected));
+        Assert.Equal(("CHF", "CHF"), (dto.Stays.Currency, dto.Collections.Currency));
+    }
+
+    [Fact]
     public async Task AgencySummary_OwnerCreditNote_TakesAwayFromTheCommission_Test()
     {
         await using var rig = await AccountantPackageRig.CreateAsync();
@@ -684,6 +723,57 @@ internal sealed class AccountantPackageRig : IAsyncDisposable
         using var output = new MemoryStream();
         await Package().BuildAsync(scope ?? Scope, access, period, output);
         return output.ToArray();
+    }
+
+    public void InFrancsAndEuros()
+    {
+        var period = HostReportRules.PeriodOf(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31));
+        string[] both = [StayCurrency.SwissFranc, StayCurrency.Euro];
+        HostPerformanceReport Performance(string currency, decimal revenue) =>
+            new(period, null, [], new HostPerformanceRow("total", null, "total", new HostPerformanceFigures(10, 100, 0, revenue, 3, 12), null))
+            {
+                Currency = currency,
+                Currencies = both,
+            };
+        HostCollectionsReport Collected(string currency, decimal amount) =>
+            new(period, new HostDashboardCollected(amount, 1), [], [], [], new HostCredits(new HostStripeCredits(false, [], 0, 0), new HostChannelCredits(false, [], 0)))
+            {
+                Currency = currency,
+                Currencies = both,
+            };
+        ChannelCostsReport Costs(string currency, decimal gross) =>
+            new(period, [], new ChannelCostRow(null, null, 1, gross, null, null, null, null, 1, false)) { Currency = currency, Currencies = both };
+        OwnerPerformanceReport Owners(string currency) =>
+            new(period, [], new OwnerPerformanceRow(null, null, false, 1, OwnerPerformanceFigures.Zero), OwnerPerformanceFigures.Zero)
+            {
+                Currency = currency,
+                Currencies = both,
+            };
+
+        _dashboard
+            .Setup(d => d.GetPerformanceAsync(It.IsAny<HostScope>(), It.Is<HostPerformanceQuery>(q => q.Currency == null), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Performance(StayCurrency.SwissFranc, 5000.00m));
+        _dashboard
+            .Setup(d => d.GetPerformanceAsync(It.IsAny<HostScope>(), It.Is<HostPerformanceQuery>(q => q.Currency == StayCurrency.Euro), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Performance(StayCurrency.Euro, 700.00m));
+        _collections
+            .Setup(c => c.GetCollectionsAsync(It.IsAny<HostScope>(), It.Is<HostReportQuery>(q => q.Currency == null), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Collected(StayCurrency.SwissFranc, 1234.50m));
+        _collections
+            .Setup(c => c.GetCollectionsAsync(It.IsAny<HostScope>(), It.Is<HostReportQuery>(q => q.Currency == StayCurrency.Euro), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Collected(StayCurrency.Euro, 300.00m));
+        _channelCosts
+            .Setup(c => c.GetChannelCostsAsync(It.IsAny<HostScope>(), It.Is<HostReportQuery>(q => q.Currency == null), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Costs(StayCurrency.SwissFranc, 5000.00m));
+        _channelCosts
+            .Setup(c => c.GetChannelCostsAsync(It.IsAny<HostScope>(), It.Is<HostReportQuery>(q => q.Currency == StayCurrency.Euro), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Costs(StayCurrency.Euro, 700.00m));
+        OwnerReports
+            .Setup(r => r.GetByOwnerAsync(It.IsAny<HostScope>(), It.Is<HostPerformanceQuery>(q => q.Currency == null), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Owners(StayCurrency.SwissFranc));
+        OwnerReports
+            .Setup(r => r.GetByOwnerAsync(It.IsAny<HostScope>(), It.Is<HostPerformanceQuery>(q => q.Currency == StayCurrency.Euro), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Owners(StayCurrency.Euro));
     }
 
     public async Task CreditTheOwnerInvoiceAsync()
