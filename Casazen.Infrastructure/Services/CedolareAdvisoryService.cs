@@ -20,6 +20,7 @@ public class CedolareAdvisoryService(
         var lease = await leases.GetByIdWithDetailsAsync(leaseId);
         if (lease?.Property is null)
             return null;
+        PropertyRentalModeRules.EnsureLongRentAllowed(lease.Property);
 
         var ata = HighTensionArea.StatusOf(await ataComuni.GetByComuneAsync(lease.Property.City, cancellationToken));
         var facts = new LeaseTaxFacts(

@@ -36,6 +36,20 @@ public class PropertyModePreviewTests : IDisposable
     }
 
     [Fact]
+    public async Task ToLong_PropertyOutsideItaly_IsRefusedWithItsCode()
+    {
+        var property = await _h.SeedPropertyAsync(country: "CH");
+
+        var preview = await Assert.ThrowsAsync<DomainRuleException>(() => _h.Service.PreviewAsync(property.Id, RentalMode.Long));
+        var schedule = await Assert.ThrowsAsync<DomainRuleException>(() => _h.Service.ScheduleAsync(property.Id, RentalMode.Long, Day(11), UserId));
+
+        Assert.All(new[] { preview, schedule }, refused => Assert.Equal(
+            (PropertyRentalModeErrorCodes.LongRentNotInItaly, PropertyRentalModeErrorCodes.LongRentNotInItalyMessageKey),
+            (refused.Code, refused.MessageKey)));
+        Assert.Empty(_h.Db.PropertyModeChanges);
+    }
+
+    [Fact]
     public async Task ToLong_StaysToCome_TheFirstDayIsTheDayAfterTheLastDeparture()
     {
         var property = await _h.SeedPropertyAsync();

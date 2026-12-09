@@ -2,6 +2,7 @@ using System.Globalization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
@@ -48,6 +49,7 @@ public class RliDeadlineReminderJob(
             .Include(l => l.Events)
             .Where(l => l.Status != LeaseStatus.Registered && l.Status != LeaseStatus.Rejected && l.PartiesAnonymizedAt == null
                 && (l.DraftData == null || l.Status != LeaseStatus.Draft))
+            .Where(PropertyRentalModeRules.LeaseOfAnItalianProperty)
             .ToListAsync();
 
         foreach (var lease in leases)
@@ -81,6 +83,7 @@ public class RliDeadlineReminderJob(
                 && l.CurrentTermEndDate >= today
                 && (l.DraftData == null || l.Status != LeaseStatus.Draft)
                 && l.Parties.Any(p => p.Role == PartyRole.Tenant && p.IsExtraEU))
+            .Where(PropertyRentalModeRules.LeaseOfAnItalianProperty)
             .ToListAsync();
 
         foreach (var lease in leases)

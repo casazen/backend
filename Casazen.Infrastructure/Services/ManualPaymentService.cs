@@ -95,6 +95,9 @@ public sealed class ManualPaymentService(
         if (FiscalCopy.IsOtaBookingSource(booking.Source))
             throw new DomainRuleException("payment_booking_from_portal", "PaymentBookingFromPortal");
 
+        await fiscalRegimeService.EnsureWithholdingAllowedAsync(
+            booking, command.ApplyOtaWithholding, command.ManualWithholdingTax, cancellationToken);
+
         var paid = BookingListRules.PaidAmount(payments.Select(p => new BookingPaymentFact(p.Status, p.Amount, p.RefundedAmount)));
         var balance = Math.Max(0m, booking.TotalPrice - paid);
         if (command.Amount > balance)

@@ -66,6 +66,23 @@ public class LeaseDraftServiceTests
     }
 
     [Fact]
+    public async Task Create_ForAPropertyOutsideItaly_IsRefused_AndNoDraftIsMade()
+    {
+        using var h = await NewAsync();
+        var swiss = await h.SeedPropertyAsync();
+        (await h.Db.Properties.SingleAsync(p => p.Id == swiss.Id)).Country = "CH";
+        await h.Db.SaveChangesAsync();
+        h.Db.ChangeTracker.Clear();
+
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() => h.Service.CreateAsync(swiss.Id, LeaseOrigin.Created));
+
+        Assert.Equal(
+            (PropertyRentalModeErrorCodes.LongRentNotInItaly, PropertyRentalModeErrorCodes.LongRentNotInItalyMessageKey),
+            (error.Code, error.MessageKey));
+        Assert.False(await h.Db.LeaseContracts.AnyAsync(l => l.PropertyId == swiss.Id));
+    }
+
+    [Fact]
     public async Task Create_ForAPropertyThatDoesNotExist_Is404()
     {
         using var h = await NewAsync();

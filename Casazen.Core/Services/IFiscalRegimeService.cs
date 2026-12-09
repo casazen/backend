@@ -43,6 +43,8 @@ public static class FiscalTaxNotes
     public const string RegimeNotAssigned = "regime_not_assigned";
 
     public const string ImpresaNotComputed = "impresa_not_computed";
+
+    public const string PropertyOutsideItaly = "property_outside_italy";
 }
 
 /// <param name="ShortStayInTaxYear">
@@ -159,6 +161,16 @@ public interface IFiscalRegimeService
     /// never computes it; <paramref name="manualWithholdingTax"/> records the amount actually withheld.
     /// </summary>
     Task ApplyWithholdingOnCreateAsync(Payment payment, Booking booking, bool? applyOtaWithholding, decimal? manualWithholdingTax);
+
+    // The withholding is the Italian one: asked for a stay in a property outside Italy, it is refused.
+    Task EnsureWithholdingAllowedAsync(Booking booking, bool? applyOtaWithholding, decimal? manualWithholdingTax, CancellationToken cancellationToken = default);
+}
+
+public static class WithholdingErrors
+{
+    public const string PropertyNotInItaly = "withholding_property_not_in_italy";
+
+    public const string PropertyNotInItalyMessageKey = "WithholdingPropertyNotInItaly";
 }
 
 public interface IFiscalReportingService

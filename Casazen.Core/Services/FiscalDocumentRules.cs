@@ -27,6 +27,17 @@ public static class FiscalDocumentRules
 
     public static bool IsSwiss(string? countryCode) => string.Equals(countryCode?.Trim(), Switzerland, StringComparison.OrdinalIgnoreCase);
 
+    // A country without a code is an old Italian row.
+    public static string? DocumentCountryOf(string? countryCode) =>
+        IsSwiss(countryCode) ? Switzerland
+        : string.IsNullOrWhiteSpace(countryCode) || string.Equals(countryCode.Trim(), Italy, StringComparison.OrdinalIgnoreCase) ? Italy
+        : null;
+
+    // A guest document follows the rules of the country of its issuer, and a stay has to be documented with the rules of the country where the property is:
+    // an issuer of the other country never documents it (decision of 2026-12-08). A property outside Italy and Switzerland keeps the issuer it has.
+    public static bool IssuesForPropertyIn(string? issuerCountryCode, string? propertyCountryCode) =>
+        DocumentCountryOf(propertyCountryCode) is not { } country || DocumentCountryOf(issuerCountryCode) == country;
+
     /// <summary>
     /// The fields the issuer still has to give for CasaZen to issue its documents (<see cref="IssuerFields"/>), in the order of the wizard; empty when the
     /// profile is complete. Always the legal name, the structured address and the regime. In Italy also the province, and for a regime with a VAT number

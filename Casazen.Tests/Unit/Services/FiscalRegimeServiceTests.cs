@@ -530,6 +530,31 @@ public class FiscalRegimeServiceTests
     }
 
     [Fact]
+    public async Task ApplyWithholding_StayOutsideItaly_RefusesTheItalianWithholding_AndRecordsNoneByDefault()
+    {
+        var orgId = Guid.NewGuid();
+        await using var db = CreateDb();
+        SeedOrg(db, orgId);
+        var property = SeedProperty(db, orgId, "Casa Lugano");
+        property.Country = "CH";
+        property.Currency = "CHF";
+        var booking = SeedStay(db, property, new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), nights: 2, source: BookingSource.Airbnb);
+        await db.SaveChangesAsync();
+        var sut = CreateService(db);
+
+        var byDefault = new Payment { Amount = 200m };
+        await sut.ApplyWithholdingOnCreateAsync(byDefault, booking, null, null);
+        Assert.Equal((0m, WithholdingSource.None), (byDefault.OtaWithholdingTax, byDefault.WithholdingSource));
+
+        var forced = await Assert.ThrowsAsync<DomainRuleException>(() => sut.ApplyWithholdingOnCreateAsync(new Payment { Amount = 200m }, booking, true, null));
+        var manual = await Assert.ThrowsAsync<DomainRuleException>(() => sut.EnsureWithholdingAllowedAsync(booking, null, 42m));
+        Assert.All(new[] { forced, manual }, refused => Assert.Equal(
+            (WithholdingErrors.PropertyNotInItaly, WithholdingErrors.PropertyNotInItalyMessageKey),
+            (refused.Code, refused.MessageKey)));
+        await sut.EnsureWithholdingAllowedAsync(booking, false, 0m);
+    }
+
+    [Fact]
     public async Task ApplyWithholding_PropertyManagerOwnersWithOneApartmentEach_Withholds()
     {
         var orgId = Guid.NewGuid();

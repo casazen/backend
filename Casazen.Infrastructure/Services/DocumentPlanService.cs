@@ -17,6 +17,8 @@ namespace Casazen.Infrastructure.Services;
 /// when none has one, the largest share, then the oldest ownership, then the smallest id: always the same one.</item>
 /// <item><b>A profile that can issue</b> is a complete one (<see cref="OwnerIssuerProfileRules.MissingFields"/>, with the regime code of the rule in force on the
 /// day of the stay): a profile that misses a field counts as none, and so does a Swiss profile for the stay of an Italian property.</item>
+/// <item><b>The country of the property.</b> A document whose issuer is of the other country (the organization of an Italian agency for a Swiss stay, of a Swiss one for an
+/// Italian stay) is left out of the plan and the plan says which country its issuer has to be of (<see cref="DocumentPlan.IssuerCountryNeeded"/>).</item>
 /// <item>Reads through the tenant filter of its caller and names the org of the booking in every query; it writes nothing.</item>
 /// </list>
 /// </remarks>
@@ -27,10 +29,32 @@ public sealed class DocumentPlanService(AppDbContext db, IFiscalTaxRuleResolver 
         var booking = await db.Bookings
             .AsNoTracking()
             .Where(b => b.Id == bookingId)
-            .Select(b => new { b.Id, b.OrgId, b.PropertyId, b.BasePrice, b.CleaningFee, b.CheckOutDate, b.Property.Country })
+            .Select(b => new StayFacts(b.Id, b.OrgId, b.PropertyId, b.BasePrice, b.CleaningFee, b.CheckOutDate, b.Property.Country))
             .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException($"Booking {bookingId} was not found") { Code = "booking_not_found", MessageKey = "BookingNotFound" };
 
+        return await OfTheCountryOfThePropertyAsync(await PlanByIssuerAsync(booking, ct), booking.OrgId, booking.Country, ct);
+    }
+
+    private async Task<DocumentPlan> OfTheCountryOfThePropertyAsync(DocumentPlan plan, Guid orgId, string? propertyCountry, CancellationToken ct)
+    {
+        if (plan.Documents.Count == 0 || FiscalDocumentRules.DocumentCountryOf(propertyCountry) is not { } country)
+            return plan;
+
+        var issuers = plan.Documents.Select(d => d.IssuerProfileId).Distinct().ToList();
+        var countries = await db.OrgFiscalIssuerProfiles
+            .AsNoTracking()
+            .Where(p => p.OrgId == orgId && issuers.Contains(p.Id))
+            .Select(p => new { p.Id, p.CountryCode })
+            .ToDictionaryAsync(p => p.Id, p => p.CountryCode, ct);
+        var kept = plan.Documents
+            .Where(d => !countries.TryGetValue(d.IssuerProfileId, out var issuerCountry) || FiscalDocumentRules.IssuesForPropertyIn(issuerCountry, propertyCountry))
+            .ToList();
+        return kept.Count == plan.Documents.Count ? plan : plan with { Documents = kept, IssuerCountryNeeded = country };
+    }
+
+    private async Task<DocumentPlan> PlanByIssuerAsync(StayFacts booking, CancellationToken ct)
+    {
         var organization = await db.OrgFiscalIssuerProfiles
             .AsNoTracking()
             .OfOrganization(booking.OrgId)
@@ -94,6 +118,8 @@ public sealed class DocumentPlanService(AppDbContext db, IFiscalTaxRuleResolver 
             ? new DocumentPlan(booking.Id, [stay, new PlannedDocument(organization.Id, null, true, services, [])], [])
             : new DocumentPlan(booking.Id, [stay], []);
     }
+
+    private sealed record StayFacts(Guid Id, Guid OrgId, Guid PropertyId, decimal BasePrice, decimal CleaningFee, DateTime CheckOutDate, string? Country);
 
     private bool CanIssue(OrgFiscalIssuerProfile profile, DateOnly day)
     {

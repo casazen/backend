@@ -40,8 +40,12 @@ public partial class FiscalService
         var reportProperties = view.Candidates
             .Where(p => p.InScope)
             .ToDictionary(p => p.Id, p => p.Name);
+        var paidProperties = new Dictionary<Guid, Property>();
         foreach (var property in payments.Select(p => p.Booking.Property))
+        {
             reportProperties.TryAdd(property.Id, property.Name);
+            paidProperties.TryAdd(property.Id, property);
+        }
 
         var lines = new List<AnnualIncomeLine>();
         foreach (var (propertyId, name) in reportProperties.OrderBy(p => p.Value, StringComparer.CurrentCulture).ThenBy(p => p.Key))
@@ -49,7 +53,10 @@ public partial class FiscalService
             var propertyPayments = payments.Where(p => p.Booking.PropertyId == propertyId).ToList();
             view.Assignments.TryGetValue(propertyId, out var assignment);
             var taxpayer = view.TaxpayerOfAny(propertyId);
-            lines.Add(BuildIncomeLine(propertyId, name, assignment?.Regime, taxpayer, propertyPayments));
+            paidProperties.TryGetValue(propertyId, out var paid);
+            var line = BuildIncomeLine(
+                propertyId, name, assignment?.Regime, taxpayer, propertyPayments, inItaly: TouristTaxComune.IsItalianCountry(paid?.Country));
+            lines.Add(line with { Currency = StayCurrency.ForProperty(paid) });
         }
 
         var taxpayers = view.Taxpayers
@@ -66,15 +73,15 @@ public partial class FiscalService
                 x.Lines.Sum(l => l.EstimatedTax ?? 0m)))
             .ToList();
 
-        var totals = new AnnualIncomeTotals(
-            lines.Sum(l => l.GrossIncome),
-            lines.Sum(l => l.Withholding),
-            lines.Sum(l => l.Net),
-            lines.Sum(l => l.TouristTax),
-            lines.Sum(l => l.RentalIncome),
-            lines.Sum(l => l.TaxableIncome ?? 0m),
-            lines.Sum(l => l.EstimatedTax ?? 0m),
-            lines.Count(l => l.EstimatedTax is null && l.GrossIncome > 0));
+        var totalsByCurrency = lines
+            .GroupBy(l => l.Currency)
+            .OrderBy(g => g.Key == StayCurrency.Euro ? 0 : 1)
+            .ThenBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => TotalsOf(g.Key, [.. g]))
+            .ToList();
+        var totals = totalsByCurrency.FirstOrDefault(t => t.Currency == StayCurrency.Euro) ?? TotalsOf(StayCurrency.Euro, []);
+        if (totalsByCurrency.Count == 0)
+            totalsByCurrency.Add(totals);
 
         return new AnnualIncomeReport(
             taxYear,
@@ -86,8 +93,20 @@ public partial class FiscalService
             org.Name,
             _clock.TodayInRomeAsDateOnly(),
             taxpayers,
-            ReportRules());
+            ReportRules(),
+            totalsByCurrency);
     }
+
+    private static AnnualIncomeTotals TotalsOf(string currency, IReadOnlyCollection<AnnualIncomeLine> lines) => new(
+        lines.Sum(l => l.GrossIncome),
+        lines.Sum(l => l.Withholding),
+        lines.Sum(l => l.Net),
+        lines.Sum(l => l.TouristTax),
+        lines.Sum(l => l.RentalIncome),
+        lines.Sum(l => l.TaxableIncome ?? 0m),
+        lines.Sum(l => l.EstimatedTax ?? 0m),
+        lines.Count(l => l.EstimatedTax is null && l.GrossIncome > 0),
+        currency);
 
     public async Task<WithholdingReport> GetWithholdingReportAsync(
         HostScope scope,
@@ -100,8 +119,11 @@ public partial class FiscalService
         var range = ValidateYearPeriod(taxYear, period);
         var org = await LoadReportOrgAsync(scope.OrgId, cancellationToken);
 
+        // The withholding is the Italian one: a payment of a stay outside Italy is never in the report, even when an old row carries it.
         var payments = await SettledIn(ScopedPayments(scope), range)
             .Where(p => p.WithholdingTaxApplied)
+            .Where(p => p.Booking.Property.Country == null || p.Booking.Property.Country.Trim() == ""
+                || p.Booking.Property.Country.Trim().ToUpper() == "IT")
             .ToListAsync(cancellationToken);
 
         var lines = payments
@@ -167,6 +189,7 @@ public partial class FiscalService
                 && b.CheckInDate < toExclusive
                 && AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status)
                 && b.NoShowAt == null)
+            .Where(AlloggiatiStatusRules.ItalianProperties) // the report per comune is the Italian one; a Swiss stay has its own declaration
             .Select(b => new
             {
                 b.Id,
@@ -325,7 +348,8 @@ public partial class FiscalService
         string name,
         StrFiscalRegime? regime,
         TaxpayerYear? taxpayer,
-        IReadOnlyCollection<Payment> payments)
+        IReadOnlyCollection<Payment> payments,
+        bool inItaly)
     {
         var gross = payments.Sum(ReportableGross);
         var withholding = payments.Sum(ReportableWithholding);
@@ -334,7 +358,11 @@ public partial class FiscalService
 
         decimal? rate = null;
         string? note = null;
-        if (taxpayer?.ThresholdExceeded == true)
+        if (!inItaly)
+        {
+            note = FiscalTaxNotes.PropertyOutsideItaly;
+        }
+        else if (taxpayer?.ThresholdExceeded == true)
         {
             note = FiscalTaxNotes.ThresholdExceeded;
         }

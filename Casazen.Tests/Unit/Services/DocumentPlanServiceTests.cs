@@ -245,29 +245,71 @@ public class DocumentPlanServiceTests
             Times.AtLeastOnce);
     }
 
-    /// <summary>
-    /// A Swiss property keeps the agency as its issuer (E11/E12), unless the agency chose «emette il proprietario» for an owner with a Swiss profile (⚖ C1); a
-    /// property without owners is the agency's.
-    /// </summary>
+    // A stay is documented by an issuer of the country of the property, never with the rules of the other one: the Swiss stay of an Italian agency gets no
+    // document, one «Da fare» on the booking and the stable code, until the agency chooses «emette il proprietario» for an owner with a Swiss profile.
     [Fact]
-    public async Task DocumentPlan_SwissPropertyIsTheAgencys_UnlessTheOwnerIssues()
+    public async Task DocumentPlan_SwissStayOfAnItalianAgency_NoDocumentUntilASwissIssuer()
     {
         var world = await World.CreateAsync(CleaningFeeTreatment.FollowsStay);
         var owner = await world.OwnerAsync("TEST Hans Muster", 100m, mandate: true, OwnerProfile.Swiss);
         var booking = await world.BookingAsync(country: "CH");
-        Assert.Equal(world.OrganizationProfile, Assert.Single((await world.Plans.PlanAsync(booking)).Documents).IssuerProfileId);
+
+        var plan = await world.Plans.PlanAsync(booking);
+        Assert.Empty(plan.Documents);
+        Assert.Equal(FiscalDocumentRules.Switzerland, plan.IssuerCountryNeeded);
+        var refused = await Assert.ThrowsAsync<DomainRuleException>(() => world.Service.CreateDraftAsync(booking, null));
+        Assert.Equal((FiscalDocumentErrors.NeedsSwissIssuer, "FiscalDocumentNeedsSwissIssuer"), (refused.Code, refused.MessageKey));
+        Assert.False(await world.Db.FiscalDocuments.AnyAsync(d => d.BookingId == booking));
+        world.Activities.Verify(
+            a => a.CreateAsync(
+                It.Is<CreateTodoRequest>(r => r.EntityType == FiscalDocumentTodos.BookingEntityType && r.EntityId == booking
+                    && r.Reason == FiscalDocumentErrors.NeedsSwissIssuer && r.Action == ActivityAction.ReviewFiscalDocument),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
 
         var profile = await world.Db.OrgFiscalIssuerProfiles.SingleAsync(p => p.PropertyOwnerId == owner);
         profile.StayIssuedByOwner = true;
         await world.Db.SaveChangesAsync();
-        Assert.Equal(profile.Id, Assert.Single((await world.Plans.PlanAsync(booking)).Documents).IssuerProfileId);
+        var byTheOwner = await world.Plans.PlanAsync(booking);
+        Assert.Equal(profile.Id, Assert.Single(byTheOwner.Documents).IssuerProfileId);
+        Assert.Null(byTheOwner.IssuerCountryNeeded);
 
         var italian = await world.Plans.PlanAsync(await world.BookingAsync());
         Assert.Empty(italian.Documents);
         Assert.Equal([owner], italian.OwnersWithoutIssuer);
 
-        var withoutOwners = await world.BookingAsync(withOwners: false);
-        Assert.Equal(world.OrganizationProfile, Assert.Single((await world.Plans.PlanAsync(withoutOwners)).Documents).IssuerProfileId);
+        var withoutOwners = await world.Plans.PlanAsync(await world.BookingAsync(country: "CH", withOwners: false));
+        Assert.Empty(withoutOwners.Documents);
+        Assert.Equal(FiscalDocumentRules.Switzerland, withoutOwners.IssuerCountryNeeded);
+    }
+
+    [Fact]
+    public async Task DocumentPlan_SwissAgency_DocumentsItsSwissStays_NeverAnItalianOne()
+    {
+        var world = await World.CreateAsync(CleaningFeeTreatment.FollowsStay, organizationCountry: "CH");
+
+        var swiss = await world.Plans.PlanAsync(await world.BookingAsync(country: "CH", withOwners: false));
+        Assert.Equal(world.OrganizationProfile, Assert.Single(swiss.Documents).IssuerProfileId);
+        Assert.Null(swiss.IssuerCountryNeeded);
+
+        var italian = await world.Plans.PlanAsync(await world.BookingAsync(withOwners: false));
+        Assert.Empty(italian.Documents);
+        Assert.Equal(FiscalDocumentRules.Italy, italian.IssuerCountryNeeded);
+        Assert.Equal(
+            (FiscalDocumentErrors.NeedsItalianIssuer, "FiscalDocumentNeedsItalianIssuer"),
+            (FiscalDocumentErrors.IssuerCountryCodeOf(FiscalDocumentRules.Italy), FiscalDocumentErrors.IssuerCountryMessageKeyOf(FiscalDocumentRules.Italy)));
+    }
+
+    [Fact]
+    public void IssuesForPropertyIn_SameCountryOnly_AnOldRowWithoutCountryIsItalian()
+    {
+        Assert.True(FiscalDocumentRules.IssuesForPropertyIn("IT", "IT"));
+        Assert.True(FiscalDocumentRules.IssuesForPropertyIn("ch", "CH"));
+        Assert.True(FiscalDocumentRules.IssuesForPropertyIn("IT", null));
+        Assert.True(FiscalDocumentRules.IssuesForPropertyIn(null, " it "));
+        Assert.False(FiscalDocumentRules.IssuesForPropertyIn("IT", "CH"));
+        Assert.False(FiscalDocumentRules.IssuesForPropertyIn("CH", "IT"));
+        Assert.False(FiscalDocumentRules.IssuesForPropertyIn("CH", ""));
     }
 
     private static string TextOf(Casazen.Core.Documents.PdfDocumentContent content) =>
@@ -343,7 +385,7 @@ public class DocumentPlanServiceTests
 
         public Mock<IInternalActivityService> Activities { get; } = new();
 
-        public static async Task<World> CreateAsync(CleaningFeeTreatment agencyCleaning)
+        public static async Task<World> CreateAsync(CleaningFeeTreatment agencyCleaning, string organizationCountry = "IT")
         {
             var db = new AppDbContext(
                 new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"DocumentPlan_{Guid.NewGuid()}").Options, new PlanTenant(), TestDataProtection.Shared);
@@ -370,9 +412,16 @@ public class DocumentPlanServiceTests
                 PostalCode = "22100",
                 City = "Como",
                 Province = "CO",
-                CountryCode = "IT",
+                CountryCode = organizationCountry,
                 CleaningFeeTreatment = agencyCleaning,
             };
+            if (organizationCountry == "CH")
+            {
+                organization.DocumentRegime = DocumentRegime.SwissNotRegistered;
+                organization.VatRegistered = false;
+                organization.Province = null;
+            }
+
             db.OrgFiscalIssuerProfiles.Add(organization);
             await db.SaveChangesAsync();
 

@@ -49,6 +49,26 @@ public class PropertyModeApplyTests : IDisposable
     }
 
     [Fact]
+    public async Task ApplyDue_ChangeToLongOfAPropertyOutsideItaly_FailsAndReopensTheCalendar()
+    {
+        var property = await _h.SeedPropertyAsync(country: "CH");
+        var change = await _h.SeedChangeAsync(property, RentalMode.Long, Today);
+
+        var result = await _h.Service.ApplyDueAsync();
+
+        Assert.Equal(1, result.Failed);
+        Assert.Equal(RentalMode.Short, (await _h.ReloadPropertyAsync(property.Id)).RentalMode);
+        var stored = await _h.ReloadChangeAsync(change.Id);
+        Assert.Equal((PropertyModeChangeStatus.Failed, PropertyRentalModeErrorCodes.LongRentNotInItaly), (stored.Status, stored.FailureReason));
+        Assert.Empty(await _h.ModeChangeBlocksAsync(property.Id));
+        _h.Notifications.Verify(
+            n => n.SendPropertyModeChangeAsync(
+                It.Is<PropertyModeNotice>(x => x.ChangeId == change.Id && x.Kind == PropertyModeNoticeKind.Failed),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
     public async Task ApplyDue_ChangeToShort_PutsThePropertyBackReopensTheCalendarAndEvaluatesItsCompliance()
     {
         var property = await _h.SeedPropertyAsync(RentalMode.Long);

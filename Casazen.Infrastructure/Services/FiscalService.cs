@@ -7,6 +7,7 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
+using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -248,8 +249,23 @@ public partial class FiscalService(
         return new FiscalSimulateResult(label, exceeded, FiscalCopy.Disclaimer);
     }
 
+    public async Task EnsureWithholdingAllowedAsync(
+        Booking booking, bool? applyOtaWithholding, decimal? manualWithholdingTax, CancellationToken cancellationToken = default)
+    {
+        if (applyOtaWithholding != true && manualWithholdingTax is not > 0m)
+            return;
+
+        var country = await db.Properties.IgnoreQueryFilters([AppDbContext.SoftDeleteQueryFilter])
+            .Where(p => p.Id == booking.PropertyId && p.OrgId == booking.OrgId)
+            .Select(p => p.Country)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (!TouristTaxComune.IsItalianCountry(country))
+            throw new DomainRuleException(WithholdingErrors.PropertyNotInItaly, WithholdingErrors.PropertyNotInItalyMessageKey);
+    }
+
     public async Task ApplyWithholdingOnCreateAsync(Payment payment, Booking booking, bool? applyOtaWithholding, decimal? manualWithholdingTax)
     {
+        await EnsureWithholdingAllowedAsync(booking, applyOtaWithholding, manualWithholdingTax);
         var isOta = FiscalCopy.IsOtaBookingSource(booking.Source);
         var auto = isOta && applyOtaWithholding switch
         {

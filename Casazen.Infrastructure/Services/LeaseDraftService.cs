@@ -54,6 +54,7 @@ public sealed class LeaseDraftService(
     {
         var property = await db.Properties.AsNoTracking().FirstOrDefaultAsync(p => p.Id == propertyId, cancellationToken)
             ?? throw PropertyNotFound(propertyId);
+        PropertyRentalModeRules.EnsureLongRentAllowed(property);
 
         var now = UtcNow();
         var values = new LeaseDraftValues { PropertyId = property.Id };
@@ -106,6 +107,7 @@ public sealed class LeaseDraftService(
 
         var property = await db.Properties.AsNoTracking().FirstOrDefaultAsync(p => p.Id == propertyId, cancellationToken)
             ?? throw PropertyNotFound(propertyId);
+        PropertyRentalModeRules.EnsureLongRentAllowed(property);
 
         // The type is the one value the draft knows. The dates and the rent are the starting values of the columns (they read as missing,
         // never as values), and the typed state is kept like in any draft that is not complete, so the readers that skip the incomplete
@@ -608,6 +610,7 @@ public sealed class LeaseDraftService(
             HasApeIdentification = hasApeIdentification,
             HasCadastralData = property.HasCadastralData,
             PropertyIsShortMode = property.RentalMode == RentalMode.Short,
+            PropertyIsInItaly = PropertyRentalModeRules.AllowsLongRent(property.Country),
         };
     }
 

@@ -85,6 +85,7 @@ public sealed class PropertyModeService(
         EnsureDefinedTarget(to);
         var property = await LoadPropertyAsync(propertyId, cancellationToken);
         EnsureDifferentMode(property, to);
+        EnsureTargetAllowed(property, to);
 
         return await AssessAsync(property, to, date, cancellationToken);
     }
@@ -123,6 +124,7 @@ public sealed class PropertyModeService(
         {
             var property = await LoadPropertyAsync(propertyId, cancellationToken);
             EnsureDifferentMode(property, to);
+            EnsureTargetAllowed(property, to);
 
             var day = AsDay(effectiveDate);
             var preview = await AssessAsync(property, to, day, cancellationToken);
@@ -319,6 +321,14 @@ public sealed class PropertyModeService(
                 outcome = Outcome.Failed;
                 if (change.ToMode == RentalMode.Long)
                     await ReopenCalendarAsync(change.PropertyId, tell: false, resolved, cancellationToken);
+            }
+            else if (change.ToMode == RentalMode.Long && !PropertyRentalModeRules.AllowsLongRent(property.Country))
+            {
+                // A change programmed before long rents were refused outside Italy: never applied, the calendar it closed is open again.
+                blockChange = await ReopenCalendarAsync(property.Id, tell: true, resolved, cancellationToken);
+                Fail(change, PropertyRentalModeErrorCodes.LongRentNotInItaly, now);
+                notice = new PropertyModeNotice(change.Id, PropertyModeNoticeKind.Failed);
+                outcome = Outcome.Failed;
             }
             else if (property.RentalMode != change.FromMode)
             {
@@ -739,6 +749,12 @@ public sealed class PropertyModeService(
             throw new DomainRuleException(
                 PropertyModeErrorCodes.TargetInvalid, PropertyModeErrorCodes.TargetInvalidMessageKey);
         }
+    }
+
+    private static void EnsureTargetAllowed(Property property, RentalMode to)
+    {
+        if (to == RentalMode.Long)
+            PropertyRentalModeRules.EnsureLongRentAllowed(property);
     }
 
     private static void EnsureDifferentMode(Property property, RentalMode to)

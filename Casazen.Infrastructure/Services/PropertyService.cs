@@ -83,6 +83,8 @@ public class PropertyService(
         NormalizeStayRules(property);
         PropertyHouseRules.Normalize(property);
         ApplyCountryDefaults(property);
+        if (property.RentalMode == RentalMode.Long)
+            PropertyRentalModeRules.EnsureLongRentAllowed(property);
         property.Slug = await ResolveSlugForCreateAsync(property.OrgId, property.Name, property.Slug);
         await EnsureCancellationPolicyExistsAsync(property);
         try

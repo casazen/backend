@@ -1228,6 +1228,9 @@
   <data name="PaymentBookingCancelled" xml:space="preserve">
     <value>La prenotazione è annullata: non si può registrare un incasso.</value>
   </data>
+  <data name="WithholdingPropertyNotInItaly" xml:space="preserve">
+    <value>La ritenuta sugli affitti brevi è una regola italiana e vale solo per i soggiorni negli immobili in Italia. Questo immobile non è in Italia: registra l'incasso senza ritenuta.</value>
+  </data>
   <data name="PaymentBookingFromPortal" xml:space="preserve">
     <value>Questa prenotazione arriva da un portale, che incassa per conto tuo: qui non si registrano incassi.</value>
   </data>
@@ -3483,6 +3486,9 @@
   </data>
   <data name="PropertyModeChangeNotScheduled" xml:space="preserve">
     <value>Il passaggio non è più in programma (è già avvenuto, è stato annullato o non è riuscito): non si può annullare.</value>
+  </data>
+  <data name="LongRentPropertyNotInItaly" xml:space="preserve">
+    <value>L'affitto lungo in CasaZen segue le regole italiane (registrazione del contratto, cedolare secca, APE) e vale solo per gli immobili in Italia. Questo immobile non è in Italia: resta in affitto breve e non puoi creare contratti di locazione su di esso.</value>
   </data>
   <data name="PropertyModeTargetInvalid" xml:space="preserve">
     <value>Modalità di destinazione non valida: usa «short» (affitto breve) o «long» (affitto lungo).</value>
@@ -6576,6 +6582,12 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="FiscalDocumentOwnerIssuerMissing" xml:space="preserve">
     <value>Il proprietario dell'immobile non ha ancora un profilo di emittente completo: nessun documento viene preparato finché non lo completi.</value>
+  </data>
+  <data name="FiscalDocumentNeedsSwissIssuer" xml:space="preserve">
+    <value>L'immobile è in Svizzera: il documento del soggiorno deve emetterlo un emittente svizzero, con le regole svizzere. Chi emette per questa prenotazione è italiano, quindi CasaZen non prepara il documento: imposta un emittente svizzero (il profilo dell'organizzazione o il proprietario che emette).</value>
+  </data>
+  <data name="FiscalDocumentNeedsItalianIssuer" xml:space="preserve">
+    <value>L'immobile è in Italia: il documento del soggiorno deve emetterlo un emittente italiano, con le regole italiane. Chi emette per questa prenotazione è svizzero, quindi CasaZen non prepara il documento: imposta un emittente italiano (il profilo dell'organizzazione o il proprietario che emette).</value>
   </data>
   <data name="FiscalDocumentDraftOutdated" xml:space="preserve">
     <value>Le regole fiscali, i dati dell'emittente o il destinatario sono cambiati da quando è stata preparata la bozza: aggiornala e controlla di nuovo importi e destinatario prima di emettere.</value>

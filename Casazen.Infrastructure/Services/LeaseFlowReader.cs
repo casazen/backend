@@ -3,6 +3,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Leases;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services.LeaseDrafts;
@@ -129,7 +130,7 @@ internal static class LeaseFlowReader
         var properties = (await db.Properties
                 .AsNoTracking()
                 .Where(p => propertyIds.Contains(p.Id))
-                .Select(p => new { p.Id, p.RentalMode, p.CadastralSheet, p.CadastralParcel, p.CadastralCategory, p.CadastralIncome })
+                .Select(p => new { p.Id, p.RentalMode, p.Country, p.CadastralSheet, p.CadastralParcel, p.CadastralCategory, p.CadastralIncome })
                 .ToListAsync(cancellationToken))
             .ToDictionary(p => p.Id);
 
@@ -160,6 +161,7 @@ internal static class LeaseFlowReader
                         CadastralIncome = property.CadastralIncome,
                     }.HasCadastralData,
                     PropertyIsShortMode = property.RentalMode == RentalMode.Short,
+                    PropertyIsInItaly = PropertyRentalModeRules.AllowsLongRent(property.Country),
                 }
                 : new LeaseDraftFacts { PropertyExists = false };
 
