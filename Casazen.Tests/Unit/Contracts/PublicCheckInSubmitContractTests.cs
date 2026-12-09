@@ -83,6 +83,23 @@ public class PublicCheckInSubmitContractTests
             (none!.MarketingConsent, none.MarketingConsentEmail, none.MarketingConsentWhatsApp, none.MarketingEmail));
     }
 
+    /// <summary>
+    /// The answers of the guest who booked to the soft opt-in notice bind from the names the form sends; a body without them (an older page)
+    /// objects to nothing and types no address, so the guest stays on the soft opt-in the notice gave.
+    /// </summary>
+    [Fact]
+    public void SoftOptInFields_Deserialized_BindFromCamelCaseNamesAndDefaultToNoObjection()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+        var objected = JsonSerializer.Deserialize<PublicCheckInSubmitRequest>(
+            """{"guests":[],"marketingObjection":true,"softOptInEmail":"vera@example.it"}""", options);
+        var none = JsonSerializer.Deserialize<PublicCheckInSubmitRequest>("""{"guests":[]}""", options);
+
+        Assert.Equal((true, "vera@example.it"), (objected!.MarketingObjection, objected.SoftOptInEmail));
+        Assert.Equal((false, (string?)null), (none!.MarketingObjection, none.SoftOptInEmail));
+    }
+
     private static string[] RequiredJsonNames(Type type) =>
         type.GetProperties()
             .Where(property => property.GetCustomAttribute<RequiredAttribute>() is not null)

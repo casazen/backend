@@ -24,7 +24,7 @@ namespace Casazen.Tests.Integration;
 
 /// <summary>
 /// The web host with the text of the marketing consent and the soft opt-in notice versioned (the product owner's legal texts), the secret of the
-/// signed links set and the e-mails recorded instead of queued, so a test can read the double opt-in message a guest would receive.
+/// signed links set and the e-mails recorded instead of queued, so a test can read every message a guest would receive (or prove there is none).
 /// </summary>
 public class ConsentCollectionFactory : CasazenWebApplicationFactory
 {
@@ -58,18 +58,30 @@ public class ConsentCollectionFactory : CasazenWebApplicationFactory
     }
 }
 
+/// <summary>The same host with the soft opt-in of the stay turned on (<c>Features:CheckInSoftOptIn</c>).</summary>
+public class CheckInSoftOptInFactory : ConsentCollectionFactory
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:CheckInSoftOptIn"] = "true" }));
+    }
+}
+
 /// <summary>
-/// E07/F04/US01/T02 (NF-90, CRM-03): the consents collected at the checkout of the booking site and at the online check-in feed the CRM. The
-/// checkout keeps the proof of what each guest agreed to, per channel, in the same insert as the booking, and makes the matching contacts; the
-/// soft opt-in notice is recorded as presented only when it is the one in force; a minor never becomes a marketing contact. Over HTTP, on the real
-/// host (PostgreSQL in CI), with the e-mails recorded.
+/// The consents collected at the checkout of the booking site and at the online check-in feed the CRM, with the soft opt-in of the stay on. The checkout keeps the proof of what
+/// each guest agreed to, per channel, in the same insert as the booking, and makes the matching contacts; the soft opt-in notice is recorded as
+/// presented only when it is the one in force; a minor never becomes a marketing contact. An address given for the stay reaches the campaigns
+/// with no confirmation e-mail: the guest who booked on the soft opt-in, unless they object at the check-in; another guest of the stay only with
+/// the consent they ticked. Over HTTP, on the real host (PostgreSQL in CI), with the e-mails recorded.
 /// </summary>
-public class CrmConsentCollectionIntegrationTests : IClassFixture<ConsentCollectionFactory>
+public class CrmConsentCollectionIntegrationTests : IClassFixture<CheckInSoftOptInFactory>
 {
     private const string ConsentVersion = "2026-06-direct-checkout-v1";
     private readonly ConsentCollectionFactory _factory;
 
-    public CrmConsentCollectionIntegrationTests(ConsentCollectionFactory factory)
+    public CrmConsentCollectionIntegrationTests(CheckInSoftOptInFactory factory)
     {
         _factory = factory;
         FakeStripeService.Reset();
@@ -128,10 +140,10 @@ public class CrmConsentCollectionIntegrationTests : IClassFixture<ConsentCollect
             Assert.Equal(booking.GuestId, contact.GuestId);
         }
 
-        Assert.Equal((GuestContactConfirmation.Pending, 1), (email.Confirmation, email.ConfirmationSentCount));
-        var sent = Assert.Single(_factory.SentEmails(), mail => mail.To == guestEmail && mail.Template == EmailTemplates.Names.MarketingConfirmation);
-        Assert.DoesNotContain(guestEmail, sent.Content.HtmlBody, StringComparison.Ordinal);
-        Assert.False(CrmContactRules.CanReceiveMarketing(email));
+        Assert.Equal((GuestContactConfirmation.Unconfirmed, 0), (email.Confirmation, email.ConfirmationSentCount));
+        Assert.DoesNotContain(_factory.SentEmails(), mail => mail.To == guestEmail && mail.Template == EmailTemplates.Names.MarketingConfirmation);
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(email));
+        Assert.False(CrmReachability.StayTied.CanRequestConfirmation(email));
     }
 
     [Fact]
@@ -218,8 +230,12 @@ public class CrmConsentCollectionIntegrationTests : IClassFixture<ConsentCollect
         Assert.DoesNotContain(_factory.SentEmails(), mail => mail.To == "piccolo.offerte@example.it");
     }
 
+    /// <summary>
+    /// Another guest of the stay ticks the consent and types their address: the address is a consent of the check-in and reaches the campaigns
+    /// at once, with no confirmation e-mail. The guest who booked, who saw the notice and did not object, is on the soft opt-in beside it.
+    /// </summary>
     [Fact]
-    public async Task CheckIn_AdultBooker_EmailChannel_MakesTheConsentContactAndQueuesItsConfirmation_Test()
+    public async Task CheckIn_CompanionConsent_IsReachableWithNoConfirmationEmail_Test()
     {
         var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
         var token = await CreateCheckInSessionAsync(seed.BookingId);
@@ -230,23 +246,210 @@ public class CrmConsentCollectionIntegrationTests : IClassFixture<ConsentCollect
             CheckInPayload(new DateTime(1990, 5, 15), "Luigi.Offerte@Example.it"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var orgId = await db.Bookings.IgnoreQueryFilters().Where(b => b.Id == seed.BookingId).Select(b => b.OrgId).SingleAsync();
-
-        var contact = Assert.Single(await db.GuestContacts.IgnoreQueryFilters().AsNoTracking().Where(c => c.OrgId == orgId).ToListAsync());
-        Assert.Equal("luigi.offerte@example.it", contact.Value);
+        var contacts = await ContactsOfAsync(seed.BookingId);
+        Assert.Equal(2, contacts.Count);
+        var contact = Assert.Single(contacts, c => c.Value == "luigi.offerte@example.it");
         Assert.Equal(GuestContactChannel.Email, contact.Channel);
         Assert.Equal(GuestContactOrigin.CheckIn, contact.Origin);
         Assert.Equal(GuestContactLegalBasis.Consent, contact.LegalBasis);
         Assert.Equal(GuestConsentSource.GuestPortal, contact.ConsentSource);
         Assert.Equal(ConsentCollectionFactory.MarketingVersion, contact.BasisVersion);
         Assert.Equal(seed.GuestId, contact.GuestId);
-        Assert.Equal((GuestContactConfirmation.Pending, 1), (contact.Confirmation, contact.ConfirmationSentCount));
-        Assert.Single(
-            _factory.SentEmails(),
-            mail => mail.To == "luigi.offerte@example.it" && mail.Template == EmailTemplates.Names.MarketingConfirmation);
+        Assert.Equal((GuestContactConfirmation.Unconfirmed, 0), (contact.Confirmation, contact.ConfirmationSentCount));
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(contact));
+        Assert.False(CrmReachability.StayTied.CanRequestConfirmation(contact));
+        Assert.Equal(GuestContactLegalBasis.SoftOptIn, Assert.Single(contacts, c => c.Value == BookingAddressOf(seed)).LegalBasis);
+        Assert.DoesNotContain(_factory.SentEmails(), mail => mail.Template == EmailTemplates.Names.MarketingConfirmation
+            && (mail.To == "luigi.offerte@example.it" || mail.To == BookingAddressOf(seed)));
     }
+
+    /// <summary>
+    /// The guest who booked saw the soft opt-in notice (art. 130 c. 4 Codice privacy) and left the objection unticked: the address of the booking
+    /// is a soft opt-in of the check-in, with the version of the notice, and reaches the campaigns with no confirmation e-mail. The notice shown is
+    /// in the privacy history. Nobody else of the stay consented, so nothing else becomes a marketing contact.
+    /// </summary>
+    [Fact]
+    public async Task CheckIn_PurchaserWithoutObjection_IsOnTheSoftOptInAndReachable_Test()
+    {
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
+        var token = await CreateCheckInSessionAsync(seed.BookingId);
+        using var client = _factory.CreateClient();
+
+        var context = JsonDocument.Parse(await client.GetStringAsync($"/api/public/checkin/{token}")).RootElement;
+        var response = await client.PostAsync($"/api/public/checkin/{token}", CheckInPayload(new DateTime(1990, 5, 15), marketingEmail: null));
+
+        Assert.Equal(ConsentCollectionFactory.NoticeVersion, context.GetProperty("softOptInNoticeVersion").GetString());
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var contact = Assert.Single(await ContactsOfAsync(seed.BookingId));
+        Assert.Equal(BookingAddressOf(seed), contact.Value);
+        Assert.Equal(
+            (GuestContactOrigin.CheckIn, GuestContactLegalBasis.SoftOptIn, GuestConsentSource.GuestPortal, ConsentCollectionFactory.NoticeVersion),
+            (contact.Origin, contact.LegalBasis, contact.ConsentSource, contact.BasisVersion));
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(contact));
+        Assert.False(CrmReachability.StayTied.CanRequestConfirmation(contact));
+        Assert.Null(CrmReachability.StayTied.ReachabilityReason(contact));
+        Assert.DoesNotContain(_factory.SentEmails(), mail => mail.To == contact.Value);
+
+        var history = await HistoryOfAsync(seed.GuestId);
+        var notice = Assert.Single(history, r => r.Purpose == GuestConsentPurpose.SoftOptInNotice);
+        Assert.Equal((GuestConsentAction.NoticePresented, ConsentCollectionFactory.NoticeVersion), (notice.Action, notice.Version));
+        Assert.DoesNotContain(history, r => r.Purpose == GuestConsentPurpose.Marketing);
+    }
+
+    /// <summary>
+    /// The guest who booked ticks «I don't want to receive offers and news»: the objection is an unsubscribe. The address of the booking is
+    /// suppressed with source <c>checkin</c>, goes on the suppression list and is never reachable, the history has the withdrawal of the check-in
+    /// after the notice, and no e-mail is sent. Neither the sync of the CRM nor a later notice of another purchase brings it back.
+    /// </summary>
+    [Fact]
+    public async Task CheckIn_PurchaserWithObjection_IsSuppressedAndNeverReachable_Test()
+    {
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
+        var token = await CreateCheckInSessionAsync(seed.BookingId);
+        using var client = _factory.CreateClient();
+
+        var response = await client.PostAsync(
+            $"/api/public/checkin/{token}", CheckInPayload(new DateTime(1990, 5, 15), marketingEmail: null, marketingObjection: true));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var contact = Assert.Single(await ContactsOfAsync(seed.BookingId));
+        Assert.Equal(BookingAddressOf(seed), contact.Value);
+        Assert.True(contact.IsSuppressed);
+        Assert.Equal(CrmContactRules.SuppressionSourceCheckIn, contact.SuppressedSource);
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(contact));
+        Assert.False(CrmReachability.StayTied.CanRequestConfirmation(contact));
+        Assert.Equal(CrmContactRules.ReasonSuppressed, CrmReachability.StayTied.ReachabilityReason(contact));
+        Assert.DoesNotContain(_factory.SentEmails(), mail => mail.To == contact.Value);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.True(await db.SuppressionListEntries.IgnoreQueryFilters().AnyAsync(e => e.OrgId == contact.OrgId && e.Source == CrmContactRules.SuppressionSourceCheckIn));
+            Assert.False((await db.Guests.IgnoreQueryFilters().AsNoTracking().SingleAsync(g => g.Id == seed.GuestId)).MarketingConsent);
+        }
+
+        var history = await HistoryOfAsync(seed.GuestId);
+        var withdrawn = Assert.Single(history, r => r.Purpose == GuestConsentPurpose.Marketing);
+        Assert.Equal(
+            (GuestConsentAction.Withdrawn, GuestConsentSource.GuestPortal, GuestConsentChannelNote.Email, ConsentCollectionFactory.NoticeVersion),
+            (withdrawn.Action, withdrawn.Source, withdrawn.Note, withdrawn.Version));
+        Assert.Single(history, r => r.Purpose == GuestConsentPurpose.SoftOptInNotice);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var crm = scope.ServiceProvider.GetRequiredService<ICrmContactService>();
+            await crm.SyncFromGuestAsync(seed.GuestId);
+            await crm.UpsertContactAsync(new CrmContactInput(
+                contact.OrgId,
+                GuestContactChannel.Email,
+                contact.Value,
+                GuestContactOrigin.CheckIn,
+                contact.GuestCrmProfileId,
+                seed.GuestId,
+                "Luigi Verdi",
+                null,
+                BookingSource.Direct,
+                new CrmBasisEvidence(ConsentCollectionFactory.NoticeVersion, DateTime.UtcNow.AddMinutes(1), GuestConsentSource.GuestPortal),
+                true));
+        }
+
+        var after = Assert.Single(await ContactsOfAsync(seed.BookingId), c => c.Channel == GuestContactChannel.Email);
+        Assert.True(after.IsSuppressed);
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(after));
+    }
+
+    /// <summary>
+    /// The objection and a consent for the same person cannot stand together: an objection with the e-mail consent on the address of the
+    /// booking, or with the WhatsApp consent (the phone of the booking), is a 400 on the objection and stores nothing. An objection with the
+    /// consent of another guest on another address is two people's answers and goes through.
+    /// </summary>
+    [Fact]
+    public async Task CheckIn_ObjectionWithTheConsentOfTheSamePerson_Is400_Test()
+    {
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
+        var token = await CreateCheckInSessionAsync(seed.BookingId);
+        using var client = _factory.CreateClient();
+
+        var sameAddress = await client.PostAsync(
+            $"/api/public/checkin/{token}",
+            CheckInPayload(new DateTime(1990, 5, 15), BookingAddressOf(seed).ToUpperInvariant(), marketingObjection: true));
+        var whatsApp = await client.PostAsync(
+            $"/api/public/checkin/{token}",
+            CheckInPayload(new DateTime(1990, 5, 15), marketingEmail: null, marketingObjection: true, consentWhatsApp: true));
+
+        foreach (var refused in new[] { sameAddress, whatsApp })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            using var json = JsonDocument.Parse(await refused.Content.ReadAsStringAsync());
+            Assert.True(json.RootElement.GetProperty("errors").TryGetProperty("MarketingObjection", out _));
+        }
+
+        await AssertNoMarketingTraceAsync(seed.BookingId, seed.GuestId);
+
+        var anotherGuest = await client.PostAsync(
+            $"/api/public/checkin/{token}",
+            CheckInPayload(new DateTime(1990, 5, 15), "Compagna.Viaggio@Example.it", marketingObjection: true));
+
+        Assert.Equal(HttpStatusCode.OK, anotherGuest.StatusCode);
+        var contacts = await ContactsOfAsync(seed.BookingId);
+        Assert.True(Assert.Single(contacts, c => c.Value == BookingAddressOf(seed)).IsSuppressed);
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(Assert.Single(contacts, c => c.Value == "compagna.viaggio@example.it")));
+    }
+
+    /// <summary>
+    /// The address of an OTA booking is a relay of the OTA, never the guest's: it gets no soft opt-in. The guest who booked may type their own
+    /// address under the notice, and that one is the soft opt-in of the check-in; an address that is not one is a 400 and stores nothing.
+    /// </summary>
+    [Fact]
+    public async Task CheckIn_OtaBooking_TheSoftOptInGoesOnTheAddressTypedUnderTheNotice_Test()
+    {
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var booking = await db.Bookings.IgnoreQueryFilters().SingleAsync(b => b.Id == seed.BookingId);
+            booking.Source = BookingSource.Airbnb;
+            await db.SaveChangesAsync();
+        }
+
+        var token = await CreateCheckInSessionAsync(seed.BookingId);
+        using var client = _factory.CreateClient();
+
+        var invalid = await client.PostAsync(
+            $"/api/public/checkin/{token}", CheckInPayload(new DateTime(1990, 5, 15), marketingEmail: null, softOptInEmail: "non-un-indirizzo"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using (var json = JsonDocument.Parse(await invalid.Content.ReadAsStringAsync()))
+            Assert.True(json.RootElement.GetProperty("errors").TryGetProperty("SoftOptInEmail", out _));
+        Assert.Empty(await ContactsOfAsync(seed.BookingId));
+
+        var typed = await client.PostAsync(
+            $"/api/public/checkin/{token}", CheckInPayload(new DateTime(1990, 5, 15), marketingEmail: null, softOptInEmail: "Vera.Ospite@Example.it"));
+
+        Assert.Equal(HttpStatusCode.OK, typed.StatusCode);
+        var contact = Assert.Single(await ContactsOfAsync(seed.BookingId));
+        Assert.Equal("vera.ospite@example.it", contact.Value);
+        Assert.Equal((GuestContactOrigin.CheckIn, GuestContactLegalBasis.SoftOptIn), (contact.Origin, contact.LegalBasis));
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(contact));
+        Assert.DoesNotContain(_factory.SentEmails(), mail => mail.To == "vera.ospite@example.it");
+    }
+
+    private async Task<List<GuestContact>> ContactsOfAsync(Guid bookingId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var orgId = await db.Bookings.IgnoreQueryFilters().Where(b => b.Id == bookingId).Select(b => b.OrgId).SingleAsync();
+        return await db.GuestContacts.IgnoreQueryFilters().AsNoTracking().Where(c => c.OrgId == orgId).ToListAsync();
+    }
+
+    private async Task<List<GuestConsentRecord>> HistoryOfAsync(Guid guestId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.GuestConsentRecords.IgnoreQueryFilters().AsNoTracking().Where(r => r.GuestId == guestId).ToListAsync();
+    }
+
+    private static string BookingAddressOf(ConfirmedBookingSeed seed) => $"guest-{seed.GuestId:N}@example.com";
 
     private async Task AssertNoMarketingTraceAsync(Guid bookingId, Guid guestId)
     {
@@ -258,16 +461,23 @@ public class CrmConsentCollectionIntegrationTests : IClassFixture<ConsentCollect
         Assert.False(await db.GuestContacts.IgnoreQueryFilters().AnyAsync(c => c.OrgId == orgId));
     }
 
-    private async Task<string> CreateCheckInSessionAsync(Guid bookingId)
+    private Task<string> CreateCheckInSessionAsync(Guid bookingId) => CreateCheckInSessionAsync(_factory, bookingId);
+
+    internal static async Task<string> CreateCheckInSessionAsync(CasazenWebApplicationFactory factory, Guid bookingId)
     {
-        using var scope = _factory.Services.CreateScope();
+        using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var booking = await db.Bookings.FindAsync(bookingId);
         var service = new GuestCheckInService(db, NullLogger<GuestCheckInService>.Instance);
         return await service.CreateSessionAsync(bookingId, booking!.OrgId);
     }
 
-    private static StringContent CheckInPayload(DateTime bookerBirthDate, string marketingEmail)
+    internal static StringContent CheckInPayload(
+        DateTime bookerBirthDate,
+        string? marketingEmail,
+        bool marketingObjection = false,
+        bool consentWhatsApp = false,
+        string? softOptInEmail = null)
     {
         var body = new
         {
@@ -289,9 +499,11 @@ public class CrmConsentCollectionIntegrationTests : IClassFixture<ConsentCollect
                     documentIssuePlaceName = "Roma",
                 },
             },
-            marketingConsentEmail = true,
-            marketingConsentWhatsApp = false,
+            marketingConsentEmail = marketingEmail is not null,
+            marketingConsentWhatsApp = consentWhatsApp,
             marketingEmail,
+            marketingObjection,
+            softOptInEmail,
         };
         return new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
     }
@@ -380,11 +592,22 @@ public class CrmConsentCollectionIntegrationTests : IClassFixture<ConsentCollect
     }
 }
 
-public class CrmConsentCollectionWithoutNoticeIntegrationTests : IClassFixture<CasazenWebApplicationFactory>
+/// <summary>The default host, no soft opt-in notice versioned, with the soft opt-in of the stay turned on.</summary>
+public class SoftOptInWithoutNoticeFactory : CasazenWebApplicationFactory
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:CheckInSoftOptIn"] = "true" }));
+    }
+}
+
+public class CrmConsentCollectionWithoutNoticeIntegrationTests : IClassFixture<SoftOptInWithoutNoticeFactory>
 {
     private readonly CasazenWebApplicationFactory _factory;
 
-    public CrmConsentCollectionWithoutNoticeIntegrationTests(CasazenWebApplicationFactory factory)
+    public CrmConsentCollectionWithoutNoticeIntegrationTests(SoftOptInWithoutNoticeFactory factory)
     {
         _factory = factory;
         FakeStripeService.Reset();
@@ -409,6 +632,31 @@ public class CrmConsentCollectionWithoutNoticeIntegrationTests : IClassFixture<C
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.False(await db.GuestConsentRecords.IgnoreQueryFilters().AnyAsync(r => r.OrgId == property.OrgId));
+    }
+
+    /// <summary>
+    /// Without a versioned soft opt-in notice the check-in offers none: the context names no version, the guest who booked gets no soft opt-in
+    /// and the address of the booking is never a marketing contact.
+    /// </summary>
+    [Fact]
+    public async Task CheckIn_NoNoticeConfigured_GivesNoSoftOptIn_Test()
+    {
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
+        var token = await CrmConsentCollectionIntegrationTests.CreateCheckInSessionAsync(_factory, seed.BookingId);
+        using var client = _factory.CreateClient();
+
+        var context = JsonDocument.Parse(await client.GetStringAsync($"/api/public/checkin/{token}")).RootElement;
+        var response = await client.PostAsync(
+            $"/api/public/checkin/{token}", CrmConsentCollectionIntegrationTests.CheckInPayload(new DateTime(1990, 5, 15), marketingEmail: null));
+
+        Assert.False(context.TryGetProperty("softOptInNoticeVersion", out var version) && version.ValueKind != JsonValueKind.Null);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var contacts = await db.GuestContacts.IgnoreQueryFilters().AsNoTracking().Where(c => c.GuestId == seed.GuestId).ToListAsync();
+        Assert.DoesNotContain(contacts, CrmReachability.StayTied.CanReceiveMarketing);
+        Assert.DoesNotContain(contacts, c => c.LegalBasis >= GuestContactLegalBasis.SoftOptIn);
+        Assert.False(await db.GuestConsentRecords.IgnoreQueryFilters().AnyAsync(r => r.GuestId == seed.GuestId && r.Purpose == GuestConsentPurpose.SoftOptInNotice));
     }
 
     private static Dictionary<string, object?> Payload(Guid propertyId, string? notice)
@@ -488,5 +736,53 @@ public class CrmConsentCollectionWithoutNoticeIntegrationTests : IClassFixture<C
         db.Properties.Add(property);
         await db.SaveChangesAsync();
         return property;
+    }
+}
+
+/// <summary>
+/// With the soft opt-in of the stay turned off (<c>Features:CheckInSoftOptIn</c>, the default) the check-in works as before it: the page shows no
+/// soft opt-in notice, an objection sent anyway is not read, the guest who booked gets no soft opt-in, and the e-mail consent ticked at the
+/// check-in waits for the double opt-in, whose e-mail is queued at once.
+/// </summary>
+public class CrmConsentCollectionFlagOffIntegrationTests : IClassFixture<ConsentCollectionFactory>
+{
+    private readonly ConsentCollectionFactory _factory;
+
+    public CrmConsentCollectionFlagOffIntegrationTests(ConsentCollectionFactory factory) => _factory = factory;
+
+    [Fact]
+    public async Task CheckIn_FlagOff_NoSoftOptIn_AndTheEmailConsentQueuesItsConfirmation_Test()
+    {
+        var seed = await _factory.SeedConfirmedBookingWithTokenAsync(numberOfGuests: 1);
+        var token = await CrmConsentCollectionIntegrationTests.CreateCheckInSessionAsync(_factory, seed.BookingId);
+        using var client = _factory.CreateClient();
+
+        var context = JsonDocument.Parse(await client.GetStringAsync($"/api/public/checkin/{token}")).RootElement;
+        var response = await client.PostAsync(
+            $"/api/public/checkin/{token}",
+            CrmConsentCollectionIntegrationTests.CheckInPayload(new DateTime(1990, 5, 15), "Luigi.Offerte@Example.it", marketingObjection: true));
+
+        Assert.False(context.TryGetProperty("softOptInNoticeVersion", out var version) && version.ValueKind != JsonValueKind.Null);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var orgId = await db.Bookings.IgnoreQueryFilters().Where(b => b.Id == seed.BookingId).Select(b => b.OrgId).SingleAsync();
+
+        var contact = Assert.Single(await db.GuestContacts.IgnoreQueryFilters().AsNoTracking().Where(c => c.OrgId == orgId).ToListAsync());
+        Assert.Equal("luigi.offerte@example.it", contact.Value);
+        Assert.Equal(
+            (GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestConsentSource.GuestPortal, false),
+            (contact.Origin, contact.LegalBasis, contact.ConsentSource, contact.IsSuppressed));
+        Assert.Equal((GuestContactConfirmation.Pending, 1), (contact.Confirmation, contact.ConfirmationSentCount));
+        Assert.Single(
+            _factory.SentEmails(),
+            mail => mail.To == "luigi.offerte@example.it" && mail.Template == EmailTemplates.Names.MarketingConfirmation);
+        Assert.False(CrmReachability.DoubleOptIn.CanReceiveMarketing(contact));
+        Assert.True(CrmReachability.DoubleOptIn.CanRequestConfirmation(contact));
+
+        var history = await db.GuestConsentRecords.IgnoreQueryFilters().AsNoTracking().Where(r => r.GuestId == seed.GuestId).ToListAsync();
+        Assert.DoesNotContain(history, r => r.Purpose == GuestConsentPurpose.SoftOptInNotice);
+        Assert.DoesNotContain(history, r => r.Action == GuestConsentAction.Withdrawn);
+        Assert.False(await db.SuppressionListEntries.IgnoreQueryFilters().AnyAsync(e => e.OrgId == orgId));
     }
 }

@@ -764,8 +764,8 @@ public class GdprCrmProofTests
         Assert.Equal(OptOutAt, row.SuppressedAt);
         Assert.Equal("unsubscribe", row.SuppressedSource);
         Assert.True(row.LegalBasis <= GuestContactLegalBasis.ServiceOnly);
-        Assert.False(CrmContactRules.CanReceiveMarketing(row));
-        Assert.Equal(CrmContactRules.ReasonSuppressed, CrmContactRules.ReachabilityReason(row));
+        Assert.False(CrmReachability.DoubleOptIn.CanReceiveMarketing(row));
+        Assert.Equal(CrmContactRules.ReasonSuppressed, CrmReachability.DoubleOptIn.ReachabilityReason(row));
         Assert.True(await new SuppressionService(verify, Index, NullLogger<SuppressionService>.Instance).IsSuppressedAsync(orgId, "mario.old@example.com", Ct));
     }
 
@@ -822,7 +822,7 @@ public class GdprCrmProofTests
         Assert.False(email.IsSuppressed);
         Assert.Null(email.SuppressedAt);
         Assert.True(CrmContactRules.CanReceiveService(email));
-        Assert.False(CrmContactRules.CanReceiveMarketing(email));
+        Assert.False(CrmReachability.DoubleOptIn.CanReceiveMarketing(email));
 
         var soft = await verify.GuestContacts.AsNoTracking().SingleAsync(c => c.GuestId == dueId && c.Value == "mario.soft@example.com", Ct);
         Assert.Equal(GuestContactLegalBasis.SoftOptIn, soft.LegalBasis);
@@ -865,7 +865,7 @@ public class GdprCrmProofTests
         }
 
         await SyncAsync();
-        Assert.True(CrmContactRules.CanReceiveMarketing(await MarketingAddressAsync()));
+        Assert.True(CrmReachability.DoubleOptIn.CanReceiveMarketing(await MarketingAddressAsync()));
 
         await using (var db = CrmTestWorld.Open(store))
         {
@@ -887,7 +887,7 @@ public class GdprCrmProofTests
         await SyncAsync();
         var afterSync = await MarketingAddressAsync();
         Assert.Equal(GuestContactLegalBasis.ServiceOnly, afterSync.LegalBasis);
-        Assert.False(CrmContactRules.CanReceiveMarketing(afterSync));
+        Assert.False(CrmReachability.DoubleOptIn.CanReceiveMarketing(afterSync));
         Assert.False(afterSync.IsSuppressed);
 
         clock.Advance(TimeSpan.FromDays(1));

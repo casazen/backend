@@ -97,7 +97,7 @@ public class MarketingUnsubscribeIntegrationTests(CasazenWebApplicationFactory f
         async Task<bool> ConsentAsync()
         {
             using var scope = host.Services.CreateScope();
-            return await CampaignConsent.IsGrantedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), org.Id, guest.Id, default,
+            return await CampaignConsent.IsGrantedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), org.Id, guest.Id, CrmReachability.DoubleOptIn, default,
                 scope.ServiceProvider.GetRequiredService<ICrmContactIndex>());
         }
 

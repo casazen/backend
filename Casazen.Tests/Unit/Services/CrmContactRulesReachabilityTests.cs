@@ -29,8 +29,8 @@ public class CrmContactRulesReachabilityTests
             SuppressedSource = source,
         };
 
-        Assert.Equal(expected, CrmContactRules.ReachabilityReason(contact));
-        Assert.False(CrmContactRules.CanReceiveMarketing(contact));
+        Assert.Equal(expected, CrmReachability.DoubleOptIn.ReachabilityReason(contact));
+        Assert.False(CrmReachability.DoubleOptIn.CanReceiveMarketing(contact));
     }
 
     [Theory]

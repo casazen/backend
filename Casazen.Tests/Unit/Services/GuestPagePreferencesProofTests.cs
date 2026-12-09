@@ -50,7 +50,8 @@ public class GuestPagePreferencesProofTests
     }
 
     /// <summary>
-    /// Privacy rule: an opt-out on the guest page is final. Turning e-mail on makes a pending consent and one confirmation e-mail; turning it off
+    /// Privacy rule: an opt-out on the guest page is final. Turning e-mail on makes a consent that holds at once, with no confirmation e-mail,
+    /// because the guest gave it from their own booking; turning it off
     /// suppresses the contact, puts the address on the suppression list and writes the withdrawal in the privacy history; turning it on again
     /// stores the new consent and lifts nothing: the state stays «withdrawn», no second e-mail goes out and the address is never marketable.
     /// The answer holds the address masked, never in clear.
@@ -66,9 +67,9 @@ public class GuestPagePreferencesProofTests
 
         var on = await world.Service.SetAsync(ticket, code, World.Enable(), "203.0.113.9", Ct);
 
-        Assert.Equal(GuestMarketingStates.Pending, on.Email.State);
+        Assert.Equal(GuestMarketingStates.Confirmed, on.Email.State);
         Assert.DoesNotContain("anna", JsonSerializer.Serialize(on), StringComparison.OrdinalIgnoreCase);
-        Assert.Single(world.Queue.Snapshot());
+        Assert.Empty(world.Queue.Snapshot());
         var consent = Assert.Single(await world.Db.GuestContacts.AsNoTracking().ToListAsync(Ct));
         Assert.Equal(GuestContactOrigin.GuestPage, consent.Origin);
         Assert.Equal(GuestContactLegalBasis.Consent, consent.LegalBasis);
@@ -91,8 +92,8 @@ public class GuestPagePreferencesProofTests
         Assert.False(again.Email.CanResend);
         var after = Assert.Single(await world.Db.GuestContacts.AsNoTracking().ToListAsync(Ct));
         Assert.True(after.IsSuppressed);
-        Assert.False(CrmContactRules.CanReceiveMarketing(after));
-        Assert.Single(world.Queue.Snapshot());
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(after));
+        Assert.Empty(world.Queue.Snapshot());
         Assert.Equal(MarketingConfirmationSendOutcome.NotRequired, await world.Service.ResendConfirmationAsync(ticket, code, Ct));
         Assert.Single(await world.Db.SuppressionListEntries.AsNoTracking().ToListAsync(Ct));
     }
@@ -131,11 +132,12 @@ public class GuestPagePreferencesProofTests
 
         var on = await world.Service.SetAsync(ticket, BookingCodes.Format(booking.BookingCode), World.Enable("intruso@example.com"), "203.0.113.9", Ct);
 
-        Assert.Equal(GuestMarketingStates.Pending, on.Email.State);
+        Assert.Equal(GuestMarketingStates.Confirmed, on.Email.State);
         Assert.Equal("a***@e***.com", on.Email.MaskedAddress);
         var contact = Assert.Single(await world.Db.GuestContacts.AsNoTracking().ToListAsync(Ct));
         Assert.Equal("anna@example.com", contact.Value);
-        Assert.Equal("anna@example.com", Assert.Single(world.Queue.Snapshot()).To);
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(contact));
+        Assert.Empty(world.Queue.Snapshot());
     }
 
     [Fact]
@@ -159,15 +161,15 @@ public class GuestPagePreferencesProofTests
 
         var on = await world.Service.SetAsync(ticket, code, World.Enable("vera@example.com"), "203.0.113.9", Ct);
 
-        Assert.Equal(GuestMarketingStates.Pending, on.Email.State);
+        Assert.Equal(GuestMarketingStates.Confirmed, on.Email.State);
         Assert.Equal("vera@example.com", Assert.Single(await world.Db.GuestContacts.AsNoTracking().ToListAsync(Ct)).Value);
-        Assert.Equal("vera@example.com", Assert.Single(world.Queue.Snapshot()).To);
+        Assert.Empty(world.Queue.Snapshot());
     }
 
     /// <summary>
-    /// A direct customer on soft opt-in gets no offer until the address is confirmed, so the page never tells them they receive offers before
-    /// that: not asked yet, the state is the soft opt-in with nothing to resend; once the host asked for the confirmation, it is waiting for
-    /// the link and the guest may have it sent again; once confirmed, it is confirmed.
+    /// A direct customer on soft opt-in receives offers with no confirmation, so the page says soft opt-in with nothing to resend, even for a
+    /// confirmation asked before that rule; an imported line on the same booking is a lead, so once the host asked for the confirmation it is
+    /// waiting for the link and the guest may have it sent again; once confirmed, it is confirmed.
     /// </summary>
     [Fact]
     public async Task GuestPagePreferences_SoftOptIn_SaysWhereTheConfirmationStands_Test()
@@ -190,6 +192,12 @@ public class GuestPagePreferencesProofTests
         contact.ConfirmationSentCount = 1;
         contact.ConfirmationSentAt = world.Clock.GetUtcNow().UtcDateTime.AddDays(-1);
         await world.Db.SaveChangesAsync(Ct);
+        var askedBeforeTheRule = await world.Service.GetAsync(ticket, code, Ct);
+        Assert.Equal((GuestMarketingStates.SoftOptIn, false), (askedBeforeTheRule.Email.State, askedBeforeTheRule.Email.CanResend));
+
+        contact.Origin = GuestContactOrigin.Imported;
+        contact.ConsentSource = GuestConsentSource.HistoricalImport;
+        await world.Db.SaveChangesAsync(Ct);
         var asked = await world.Service.GetAsync(ticket, code, Ct);
         Assert.Equal((GuestMarketingStates.Pending, true), (asked.Email.State, asked.Email.CanResend));
 
@@ -199,6 +207,9 @@ public class GuestPagePreferencesProofTests
         Assert.Equal(GuestMarketingStates.Confirmed, (await world.Service.GetAsync(ticket, code, Ct)).Email.State);
     }
 
+    /// <summary>
+    /// The guest page with the soft opt-in of the stay on; <see cref="Integration.GuestMarketingPreferencesHttpTests"/> proves the page with it off.
+    /// </summary>
     private sealed class World : IDisposable
     {
         public const string Version = "consent-v1";
@@ -222,7 +233,8 @@ public class GuestPagePreferencesProofTests
 
             var crmValues = crmOptions ?? new CrmOptions();
             var crm = Options.Create(crmValues);
-            var contacts = CrmTestWorld.Contacts(Db, Clock, crmValues);
+            var flags = CrmTestWorld.SoftOptInOfTheStayOn();
+            var contacts = CrmTestWorld.Contacts(Db, Clock, crmValues, flags);
             Queue = new RecordingEmailQueue();
             var confirmation = new MarketingConfirmationService(
                 Db,
@@ -232,7 +244,8 @@ public class GuestPagePreferencesProofTests
                 contacts,
                 crm,
                 Clock,
-                NullLogger<MarketingConfirmationService>.Instance);
+                NullLogger<MarketingConfirmationService>.Instance,
+                flags);
             Service = new GuestMarketingPreferencesService(
                 sessions,
                 Db,
@@ -242,7 +255,8 @@ public class GuestPagePreferencesProofTests
                 Options.Create(new GdprOptions { MarketingConsentVersion = Version }),
                 crm,
                 Clock,
-                NullLogger<GuestMarketingPreferencesService>.Instance);
+                NullLogger<GuestMarketingPreferencesService>.Instance,
+                flags);
         }
 
         public AppDbContext Db { get; }

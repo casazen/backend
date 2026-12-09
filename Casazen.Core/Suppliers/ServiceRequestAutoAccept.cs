@@ -1,4 +1,5 @@
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Utilities;
 
 namespace Casazen.Core.Suppliers;
 
@@ -36,4 +37,37 @@ public static class ServiceRequestAutoAccept
         service is { RequiresQuote: false } && typedDurationMinutes is null;
 
     public static bool IsRegular(int jobsTaken, int minJobs) => jobsTaken >= minJobs;
+
+    // A request whose price and time the host agreed with the supplier beforehand (the cleaning at check-out of a property with a default cleaner): its typed
+    // duration skips the planner's grid and notice, so instead of being regular by count it qualifies only for a trusted supplier of the host on that property,
+    // and only when the job fits the supplier's agenda with nothing in its way (AgendaBlocker).
+    public static bool IsAgreedRequest(int? agreedAmountCents, int? typedDurationMinutes) =>
+        agreedAmountCents is > 0 && typedDurationMinutes is > 0;
+
+    // The same questions the supplier's conflict view asks of a job already in the agenda (hours, leave, closed days, blocks and engagements, other jobs with the
+    // pause, the jobs of the day), with what still waits for an answer counted as well: a free time, not one another request may claim. The notice and the grid
+    // of the slots are left out, as for any job already agreed (SP-D28).
+    public static string? AgendaBlocker(SupplierPlanningInput input, DateTime startUtc, DateTime endUtc)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var start = UtcDateTime.Normalize(startUtc);
+        if (start < UtcDateTime.Normalize(input.NowUtc))
+            return ServiceRequestAutoAcceptCodes.StartPassed;
+
+        var job = new SupplierConflictRequest(Guid.NewGuid(), ServiceRequestStatus.Richiesto, start, UtcDateTime.Normalize(endUtc));
+        return SupplierConflictDetector.ConflictsOf(input, job).Count == 0 ? null : ServiceRequestAutoAcceptCodes.SlotBusy;
+    }
+}
+
+public static class ServiceRequestAutoAcceptCodes
+{
+    public const string NotTrusted = "auto_accept_not_trusted";
+
+    public const string Off = "auto_accept_off";
+
+    public const string TosPending = "auto_accept_tos_pending";
+
+    public const string StartPassed = "auto_accept_start_passed";
+
+    public const string SlotBusy = "auto_accept_slot_busy";
 }

@@ -511,6 +511,7 @@ public class DemoShowcaseTests
             {
                 var supplier = Assert.Single(DemoShowcaseCatalog.Suppliers, s => s.Key == setup.SupplierKey);
                 Assert.True(supplier.IsTrusted);
+                Assert.True(supplier.AutoAcceptRegulars, $"{setup.Key}: the demo cleaning should show a trusted supplier that takes it at once");
                 Assert.Null(setup.StaffKey);
             }
             else
@@ -1181,6 +1182,24 @@ public class DemoShowcaseTests
         Assert.True(StorageKeys.IsValid(key), key);
         Assert.StartsWith("compliance-proofs/", key, StringComparison.Ordinal);
         Assert.InRange(key.Length, 1, ManualComplianceProof.FileKeyMaxLength);
+    }
+
+    [Fact]
+    public void CrmCheckInSoftOptIn_TheDemoHasAGuestOnSoftOptInAndOneWhoObjectedAtTheCheckIn_BothPurchasesWithTheirOwnInventedAddress()
+    {
+        var stays = DemoShowcaseCatalog.Properties
+            .SelectMany(p => p.Bookings.Where(b => b.Scenario == DemoShowcaseCatalog.Scenario.CrmCheckInSoftOptIn))
+            .ToList();
+
+        Assert.Contains(DemoShowcaseCatalog.Scenario.CrmCheckInSoftOptIn, DemoShowcaseCatalog.Scenarios);
+        Assert.Equal(2, stays.Count);
+        Assert.All(stays, b => Assert.True(b.CheckInSoftOptIn && CrmContactRules.IsPurchase(b.Status) && !OtaForwardAddress.IsOtaSource(b.Source)));
+        Assert.All(stays, b => Assert.EndsWith("@example.com", b.Email, StringComparison.Ordinal));
+        Assert.Single(stays, b => b.CheckInObjection);
+        Assert.DoesNotContain(
+            DemoShowcaseCatalog.Properties.SelectMany(p => p.Bookings),
+            b => (b.CheckInSoftOptIn || b.CheckInObjection) && b.Scenario != DemoShowcaseCatalog.Scenario.CrmCheckInSoftOptIn);
+        Assert.Equal(stays.Count, stays.Select(b => b.Email).Distinct(StringComparer.Ordinal).Count());
     }
 
     [Fact]

@@ -101,8 +101,18 @@ public class RoutineService(
             .Where(routineFilter)
             .ToList();
 
-        if (routines.Count == 0 || !await HasAgentAccessAsync(orgId, cancellationToken))
+        if (routines.Count == 0)
             return;
+
+        // Without the AI module no routine runs, but each one whose condition is met still gets its execution, failed with the reason: the host reads in
+        // the log why nothing happened instead of an event that left no trace.
+        var agentAccess = await HasAgentAccessAsync(orgId, cancellationToken);
+        if (!agentAccess)
+        {
+            logger.LogWarning(
+                "Org {OrgId} has no AI module: {Count} routine(s) of event {EventType} with ID {EventId} do not run",
+                orgId, routines.Count, eventType, eventId);
+        }
 
         using (AiCreditScope.Enter(orgId))
         {
@@ -112,7 +122,7 @@ public class RoutineService(
 
             foreach (var routine in routines)
             {
-                await ExecuteRoutineAsync(routine, eventId, data, cancellationToken);
+                await ExecuteRoutineAsync(routine, eventId, data, agentAccess, cancellationToken);
             }
         }
     }
@@ -184,7 +194,7 @@ public class RoutineService(
 
         using (AiCreditScope.Enter(execution.OrgId))
         {
-            var run = new Run(db, execution.OrgId, RoutinePayload.FromJson(saved.PayloadJson), contactIndex, crmOptions?.Value.OtaForwardDomains);
+            var run = new Run(db, execution.OrgId, RoutinePayload.FromJson(saved.PayloadJson), contactIndex, crmOptions?.Value.OtaForwardDomains, CrmReachability.For(featureFlags));
             await RunAsync(routine, execution, run, results, saved.NextActionIndex, resumed: true, cancellationToken);
         }
     }
@@ -204,12 +214,14 @@ public class RoutineService(
                           MessageKey = "RoutineNotFound",
                       };
 
-        var run = new Run(db, orgId, RoutinePayload.Normalize(sampleEventPayload), contactIndex, crmOptions?.Value.OtaForwardDomains);
+        var run = new Run(db, orgId, RoutinePayload.Normalize(sampleEventPayload), contactIndex, crmOptions?.Value.OtaForwardDomains, CrmReachability.For(featureFlags));
 
         var verdict = await EvaluateConditionAsync(routine, run, cancellationToken);
         var actionsValid = RoutineAction.TryParseList(routine.ActionsJson, out var actions);
+        var matched = verdict == ConditionVerdict.Met;
+        var agentAccess = await HasAgentAccessAsync(orgId, cancellationToken);
 
-        var plan = actionsValid && verdict == ConditionVerdict.Met
+        var plan = actionsValid && matched && agentAccess
             ? await PlanAsync(routine, run, actions, 0, [], cancellationToken)
             : null;
         var simulated = new List<RoutineSimulatedAction>();
@@ -223,20 +235,55 @@ public class RoutineService(
                 reason = plan.Error ?? (Selected(plan, index, action) ? null : RoutineCodes.AiNotSelected);
             if (reason is null && plan is not null)
                 reason = (await EvaluateAiConditionAsync(orgId, index, action, run, cancellationToken))?.Code;
-            simulated.Add(new RoutineSimulatedAction(index, action.Type, action.ConfigElement, reason is not null, reason));
+
+            var blocks = reason is not null;
+            CleaningAutomationTarget? cleaningTarget = null;
+            if (!blocks && matched && action.Type == RoutineActionType.CreateCleaningRequest)
+                (reason, blocks, cleaningTarget) = await PreviewCleaningAsync(orgId, run.Payload, cancellationToken);
+
+            simulated.Add(new RoutineSimulatedAction(index, action.Type, action.ConfigElement, blocks, reason, cleaningTarget));
         }
 
-        var matched = verdict == ConditionVerdict.Met;
-        var code = verdict == ConditionVerdict.Invalid
-            ? RoutineCodes.ConditionInvalid
-            : actionsValid ? plan?.Error : RoutineCodes.ActionsInvalid;
-        return new RoutineSimulationResult(routine.Id, routine.Name, matched, matched && actionsValid && plan?.Error is null && (plan?.Selected.Count > 0 || actions.Count == 0), simulated, code);
+        var code = verdict == ConditionVerdict.Invalid ? RoutineCodes.ConditionInvalid
+            : !actionsValid ? RoutineCodes.ActionsInvalid
+            : !agentAccess ? RoutineCodes.AiSubscriptionRequired
+            : plan?.Error;
+        var wouldExecute = matched && actionsValid && agentAccess && plan?.Error is null && (plan?.Selected.Count > 0 || actions.Count == 0);
+        return new RoutineSimulationResult(routine.Id, routine.Name, matched, wouldExecute, simulated, code, routine.TestMode, routine.Active);
     }
+
+    private async Task<(string? Code, bool Blocks, CleaningAutomationTarget? Target)> PreviewCleaningAsync(
+        Guid orgId,
+        IReadOnlyDictionary<string, object?> payload,
+        CancellationToken cancellationToken)
+    {
+        if (cleaning is null)
+            return (RoutineCodes.ActionNotAvailable, true, null);
+
+        if (!RoutinePayload.TryGetId(payload, "bookingId", out var bookingId))
+            return (RoutineCodes.CleaningNeedsBooking, true, null);
+
+        var preview = await cleaning.PreviewForStayAsync(orgId, bookingId, cancellationToken);
+        var (outcome, code) = CleaningOutcomeOf(preview.Outcome, preview.Code);
+        return (code, outcome != RoutineActionOutcomes.Done, preview.Target);
+    }
+
+    private static (string Outcome, string? Code) CleaningOutcomeOf(CleaningAutomationOutcome outcome, string? code) => outcome switch
+    {
+        CleaningAutomationOutcome.Created => (RoutineActionOutcomes.Done, null),
+        CleaningAutomationOutcome.AlreadyCreated or CleaningAutomationOutcome.AlreadyPlanned => (RoutineActionOutcomes.Done, RoutineCodes.CleaningAlreadyPlanned),
+        CleaningAutomationOutcome.NotConfigured => (RoutineActionOutcomes.Blocked, RoutineCodes.CleaningNotConfigured),
+        CleaningAutomationOutcome.StayNotActive => (RoutineActionOutcomes.Blocked, RoutineCodes.BookingNotActive),
+        CleaningAutomationOutcome.Failed when code == CleaningAutomationCodes.StayNotFound => (RoutineActionOutcomes.Failed, RoutineCodes.CleaningNeedsBooking),
+        CleaningAutomationOutcome.Failed => (RoutineActionOutcomes.Failed, code ?? RoutineCodes.ActionError),
+        _ => (RoutineActionOutcomes.Failed, RoutineCodes.ActionError),
+    };
 
     private async Task ExecuteRoutineAsync(
         Routine routine,
         string eventId,
         IReadOnlyDictionary<string, object?> payload,
+        bool agentAccess,
         CancellationToken cancellationToken)
     {
         // Check for idempotence: has this routine already executed for this event?
@@ -253,7 +300,7 @@ public class RoutineService(
             return;
         }
 
-        var run = new Run(db, routine.OrgId, payload, contactIndex, crmOptions?.Value.OtaForwardDomains);
+        var run = new Run(db, routine.OrgId, payload, contactIndex, crmOptions?.Value.OtaForwardDomains, CrmReachability.For(featureFlags));
         var verdict = await EvaluateConditionAsync(routine, run, cancellationToken);
         if (verdict == ConditionVerdict.NotMet)
         {
@@ -283,6 +330,16 @@ public class RoutineService(
             logger.LogInformation(
                 "Routine {RoutineId} already executed for event {EventId} by a parallel delivery, skipping (idempotence)",
                 routine.Id, eventId);
+            return;
+        }
+
+        if (!agentAccess)
+        {
+            await EndAsync(
+                execution,
+                RoutineExecutionOutcomes.Failed,
+                new RoutineExecutionResult([], null, 0, RoutineCodes.AiSubscriptionRequired),
+                cancellationToken);
             return;
         }
 
@@ -639,17 +696,8 @@ public class RoutineService(
             return RoutineActionResult.Failed(actionIndex, action.Type, RoutineCodes.CleaningNeedsBooking);
 
         var result = await cleaning.CreateForStayAsync(routine.OrgId, bookingId, cancellationToken);
-        return result.Outcome switch
-        {
-            CleaningAutomationOutcome.Created or CleaningAutomationOutcome.AlreadyCreated or CleaningAutomationOutcome.AlreadyPlanned =>
-                RoutineActionResult.Done(actionIndex, action.Type),
-            CleaningAutomationOutcome.NotConfigured => RoutineActionResult.Blocked(actionIndex, action.Type, RoutineCodes.CleaningNotConfigured),
-            CleaningAutomationOutcome.StayNotActive => RoutineActionResult.Blocked(actionIndex, action.Type, RoutineCodes.BookingNotActive),
-            CleaningAutomationOutcome.Failed when result.Code == CleaningAutomationCodes.StayNotFound =>
-                RoutineActionResult.Failed(actionIndex, action.Type, RoutineCodes.CleaningNeedsBooking),
-            CleaningAutomationOutcome.Failed => RoutineActionResult.Failed(actionIndex, action.Type, result.Code ?? RoutineCodes.ActionError),
-            _ => RoutineActionResult.Failed(actionIndex, action.Type, RoutineCodes.ActionError),
-        };
+        var (outcome, code) = CleaningOutcomeOf(result.Outcome, result.Code);
+        return new RoutineActionResult(actionIndex, action.Type, outcome, code);
     }
 
     /// <summary>
@@ -808,7 +856,12 @@ public class RoutineService(
         DateTime? NoShowAt);
 
     private sealed class Run(
-        AppDbContext db, Guid orgId, IReadOnlyDictionary<string, object?> payload, ICrmContactIndex? contactIndex, IReadOnlyCollection<string>? relayDomains)
+        AppDbContext db,
+        Guid orgId,
+        IReadOnlyDictionary<string, object?> payload,
+        ICrmContactIndex? contactIndex,
+        IReadOnlyCollection<string>? relayDomains,
+        CrmReachability reachability)
     {
         public AppDbContext Db => db;
 
@@ -897,7 +950,7 @@ public class RoutineService(
             if (booking is null)
                 return (_marketingConsent = false).Value;
 
-            var consented = await CampaignConsent.IsGrantedAsync(db, orgId, booking.GuestId, cancellationToken, contactIndex);
+            var consented = await CampaignConsent.IsGrantedAsync(db, orgId, booking.GuestId, reachability, cancellationToken, contactIndex);
             return (_marketingConsent = consented).Value;
         }
     }

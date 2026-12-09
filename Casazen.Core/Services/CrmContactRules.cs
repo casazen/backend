@@ -7,7 +7,8 @@ namespace Casazen.Core.Services;
 /// <summary>
 /// Who may be written to, on which channel and why: the only place of these rules. The contact service
 /// stores the facts and asks these functions what they allow; the segments, the audiences, the campaigns and the CRM screens ask them too, so
-/// there is one answer. Pure: no clock, no database.
+/// there is one answer. Pure: no clock, no database. Who may receive promotions and who must confirm first depends on a feature flag: those
+/// rules are <see cref="CrmReachability"/>.
 /// </summary>
 /// <remarks>
 /// The legal bases are ordered by strength, <see cref="GuestContactLegalBasis.None"/> &lt; <see cref="GuestContactLegalBasis.ServiceOnly"/> &lt;
@@ -61,22 +62,6 @@ public static class CrmContactRules
         ReasonNoEmail,
     ];
 
-    /// <summary>
-    /// The audience reason of one e-mail contact, the same answer as <see cref="ReachabilityReason"/> plus two facts that need the address
-    /// itself: a reserved domain (<paramref name="neverDelivered"/>, which wins, because nothing ever arrives there) and an entry of the
-    /// suppression list of the org (<paramref name="onSuppressionList"/>), which is an opt-out. The monthly limit is the caller's business.
-    /// </summary>
-    public static string AudienceReasonOf(GuestContact contact, bool neverDelivered, bool onSuppressionList)
-    {
-        ArgumentNullException.ThrowIfNull(contact);
-
-        if (neverDelivered)
-            return ReasonTestAddress;
-        if (onSuppressionList && !contact.IsSuppressed)
-            return ReasonSuppressed;
-        return ReachabilityReason(contact) ?? ReasonReachable;
-    }
-
     public static string BestAudienceReason(IEnumerable<string> reasons)
     {
         ArgumentNullException.ThrowIfNull(reasons);
@@ -119,6 +104,9 @@ public static class CrmContactRules
 
     public const string SuppressionSourceProvider = "provider";
 
+    /// <summary>The guest who booked ticked «I don't want to receive offers and news» at the check-in: an objection to the soft opt-in.</summary>
+    public const string SuppressionSourceCheckIn = "checkin";
+
     public static bool IsDeliveryFailure(string? suppressedSource) =>
         suppressedSource is SuppressionSourceBounce or SuppressionSourceComplaint or SuppressionSourceProvider;
 
@@ -130,8 +118,11 @@ public static class CrmContactRules
     /// (<paramref name="noticeShown"/>) and the booking is a purchase (<paramref name="purchaseConfirmed"/>), else service only.</item>
     /// <item><see cref="GuestContactOrigin.OctorateContactInfo"/>: service only, and soft opt-in in the same case as a direct booking (the customer of
     /// the booking engine of the agency, only while <c>Crm:BookingEngineSoftOptIn</c> is on, which the contact service checks).</item>
-    /// <item><see cref="GuestContactOrigin.CheckIn"/> and <see cref="GuestContactOrigin.GuestPage"/>: service only; they are a consent only
-    /// through <c>RecordConsentAsync</c>.</item>
+    /// <item><see cref="GuestContactOrigin.CheckIn"/>: soft opt-in for the guest who booked, when the check-in recorded the soft opt-in notice
+    /// (<paramref name="noticeShown"/>) and the booking is a purchase (<paramref name="purchaseConfirmed"/>); the caller does not report the
+    /// notice of a guest who objected. Otherwise service only, and a consent only through <c>RecordConsentAsync</c>. Only while
+    /// <see cref="Casazen.Core.Features.FeatureFlags.CheckInSoftOptIn"/> is on: the services ask <see cref="CrmReachability.ResolveBasis"/>.</item>
+    /// <item><see cref="GuestContactOrigin.GuestPage"/>: service only; a consent only through <c>RecordConsentAsync</c>.</item>
     /// <item><see cref="GuestContactOrigin.WelcomePage"/>: none, a person who left an address with no consent has given no basis; a consent only
     /// through <c>RecordConsentAsync</c>.</item>
     /// </list>
@@ -147,9 +138,9 @@ public static class CrmContactRules
         {
             GuestContactOrigin.OtaForward => GuestContactLegalBasis.ServiceOnly,
             GuestContactOrigin.Manual => GuestContactLegalBasis.ServiceOnly,
-            GuestContactOrigin.OctorateContactInfo or GuestContactOrigin.DirectBooking =>
+            GuestContactOrigin.OctorateContactInfo or GuestContactOrigin.DirectBooking or GuestContactOrigin.CheckIn =>
                 noticeShown && purchaseConfirmed ? GuestContactLegalBasis.SoftOptIn : GuestContactLegalBasis.ServiceOnly,
-            GuestContactOrigin.CheckIn or GuestContactOrigin.GuestPage => GuestContactLegalBasis.ServiceOnly,
+            GuestContactOrigin.GuestPage => GuestContactLegalBasis.ServiceOnly,
             _ => GuestContactLegalBasis.None,
         };
 
@@ -179,28 +170,6 @@ public static class CrmContactRules
     }
 
     /// <summary>
-    /// An e-mail address that may receive promotions. Every one needs the double opt-in (<see cref="GuestContactConfirmation.Confirmed"/>), a
-    /// soft opt-in too: art. 130 c. 4 Codice privacy lets the host write about its own similar services without a consent, but nothing checks
-    /// that the text of a campaign stays within them, so a campaign goes only to people who confirmed they want it.
-    /// </summary>
-    public static readonly Expression<Func<GuestContact, bool>> MarketableEmail = contact =>
-        contact.Channel == GuestContactChannel.Email
-        && !contact.IsSuppressed
-        && contact.Origin != GuestContactOrigin.OtaForward
-        && (contact.LegalBasis == GuestContactLegalBasis.SoftOptIn || contact.LegalBasis == GuestContactLegalBasis.Consent)
-        && contact.Confirmation == GuestContactConfirmation.Confirmed;
-
-    /// <summary>
-    /// An e-mail address whose basis allows promotions once the person confirms it: the double opt-in may be asked for it. A suppression is
-    /// checked apart (<see cref="CanRequestConfirmation"/>), so that the refusal says why.
-    /// </summary>
-    public static readonly Expression<Func<GuestContact, bool>> AwaitingConfirmation = contact =>
-        contact.Channel == GuestContactChannel.Email
-        && contact.Origin != GuestContactOrigin.OtaForward
-        && (contact.LegalBasis == GuestContactLegalBasis.SoftOptIn || contact.LegalBasis == GuestContactLegalBasis.Consent)
-        && contact.Confirmation != GuestContactConfirmation.Confirmed;
-
-    /// <summary>
     /// A contact that came from a list the host imported. The origin never changes after the import; the consent source is kept too, for the
     /// addresses of a list that were stored as OTA forwards. A later consent replaces the source, never the origin.
     /// </summary>
@@ -219,32 +188,7 @@ public static class CrmContactRules
 
     private static readonly Func<GuestContact, bool> IsLeadContactCheck = IsLeadContact.Compile();
 
-    private static readonly Func<GuestContact, bool> MarketableEmailCheck = MarketableEmail.Compile();
-
-    private static readonly Func<GuestContact, bool> AwaitingConfirmationCheck = AwaitingConfirmation.Compile();
-
     private static readonly Func<GuestContact, bool> IsImportCheck = IsImport.Compile();
-
-    public static bool CanReceiveMarketing(GuestContact contact)
-    {
-        ArgumentNullException.ThrowIfNull(contact);
-
-        if (contact.IsSuppressed)
-            return false;
-
-        return contact.Channel == GuestContactChannel.Email
-            ? MarketableEmailCheck(contact)
-            : contact.LegalBasis == GuestContactLegalBasis.Consent;
-    }
-
-    public static bool NeedsConfirmation(GuestContact contact)
-    {
-        ArgumentNullException.ThrowIfNull(contact);
-
-        return AwaitingConfirmationCheck(contact);
-    }
-
-    public static bool CanRequestConfirmation(GuestContact contact) => NeedsConfirmation(contact) && !contact.IsSuppressed;
 
     public static bool IsLead(GuestContact contact)
     {
@@ -282,20 +226,4 @@ public static class CrmContactRules
     }
 
     public static bool HasProvider(GuestContactChannel channel) => channel == GuestContactChannel.Email;
-
-    public static string? ReachabilityReason(GuestContact contact)
-    {
-        ArgumentNullException.ThrowIfNull(contact);
-
-        if (contact.IsSuppressed)
-            return IsDeliveryFailure(contact.SuppressedSource) ? ReasonUndeliverable : ReasonSuppressed;
-
-        if (contact.Channel == GuestContactChannel.Email && contact.Origin == GuestContactOrigin.OtaForward)
-            return ReasonOtaForward;
-
-        if (!CanReceiveMarketing(contact))
-            return NeedsConfirmation(contact) ? ReasonNotConfirmed : ReasonNoBasis;
-
-        return HasProvider(contact.Channel) ? null : ReasonChannelNotAvailable;
-    }
 }

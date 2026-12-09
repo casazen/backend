@@ -80,6 +80,18 @@ public class GuestCheckInSubmitRequest
     /// </summary>
     public string? MarketingEmail { get; set; }
 
+    /// <summary>
+    /// The guest who booked ticked «Non voglio ricevere offerte e novità» under the soft opt-in notice (art. 130 c. 4 Codice privacy): an
+    /// objection, recorded like an unsubscribe, so the address of the booking never receives promotions.
+    /// </summary>
+    public bool MarketingObjection { get; set; }
+
+    /// <summary>
+    /// The address the guest who booked typed under the soft opt-in notice, optional: the one to write to when the booking has none of the
+    /// guest's own (an OTA relay) or the guest prefers another. Ignored with an objection.
+    /// </summary>
+    public string? SoftOptInEmail { get; set; }
+
     /// <summary>Client IP recorded with the notice presented and the consent given (proof, art. 7.1 GDPR).</summary>
     public string ConsentIpAddress { get; set; } = string.Empty;
 
@@ -115,6 +127,7 @@ public static class CheckInValidationKeys
     public const string MarketingConsentMinor = "CheckInMarketingConsentMinor";
     public const string MarketingEmailRequired = "CheckInMarketingEmailRequired";
     public const string MarketingEmailInvalid = "CheckInMarketingEmailInvalid";
+    public const string MarketingObjectionConflict = "CheckInMarketingObjectionConflict";
     public const string GuestsCount = "CheckInGuestsCount";
     public const string GuestTypeInvalid = "CheckInGuestTypeInvalid";
     public const string MemberWithoutHead = "CheckInMemberWithoutHead";
@@ -178,6 +191,12 @@ public sealed class GuestCheckInPublicView
     public string? PrivacyNoticeOrgSlug { get; init; }
 
     public string? MarketingConsentVersion { get; init; }
+
+    /// <summary>
+    /// Version of the soft opt-in notice (<c>Gdpr:SoftOptInNoticeVersion</c>) the page shows to the guest who booked, with the box to object;
+    /// null when none is configured, the booking is not a purchase or <c>Features:CheckInSoftOptIn</c> is off.
+    /// </summary>
+    public string? SoftOptInNoticeVersion { get; init; }
 
     /// <summary>
     /// The guest (or the host) already said that an invoice is needed (E06/F02/US01/T03). Only this and <see cref="HasInvoiceData"/> reach the public
