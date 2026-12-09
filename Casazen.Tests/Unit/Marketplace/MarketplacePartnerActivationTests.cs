@@ -117,6 +117,25 @@ public class MarketplacePartnerActivationTests
     }
 
     [Fact]
+    public async Task MarketplacePartnerBrief_ASwissProperty_GivesNoCin_EvenAStoredValidOne_Test()
+    {
+        var w = await World.CreateAsync();
+        await w.AddPartnerAsync("partner-uno");
+        await w.SetCinAsync(ValidCin);
+        await using (var seed = w.NewDb())
+        {
+            (await seed.Properties.SingleAsync(p => p.Id == w.PropertyId)).Country = "CH";
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = w.NewDb();
+        var brief = await w.Service(db).GetBriefAsync(OrgA, w.OrgWide, "partner-uno", w.PropertyId);
+
+        Assert.Null(brief.PropertyData!.CinCode);
+        Assert.Equal(ValidCin, (await db.Properties.AsNoTracking().SingleAsync(p => p.Id == w.PropertyId)).CinCode);
+    }
+
+    [Fact]
     public async Task MarketplacePartner_TheOrgMayNotSee_IsA404_OnTheBriefAndOnTheDeclaration_Test()
     {
         var w = await World.CreateAsync();

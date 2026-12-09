@@ -1162,6 +1162,12 @@
   <data name="ActivationTouristTaxCategoryRequired" xml:space="preserve">
     <value>In {0} the tourist tax rate depends on the accommodation category, which CasaZen does not know yet: the automatic calculation is not available. This does not block the activation: check the rate of your category with the municipality.</value>
   </data>
+  <data name="ActivationTouristTaxSwissMunicipalityUnknown" xml:space="preserve">
+    <value>The Swiss municipality of the property is not known yet, so neither is its canton nor its tourist tax. Complete the municipality in the basic details. This does not block the activation.</value>
+  </data>
+  <data name="ActivationTouristTaxSwissNoRule" xml:space="preserve">
+    <value>CasaZen does not have the tourist tax rule of the canton {0} yet. This does not block the activation: check the amount and obligations with the canton or the municipality.</value>
+  </data>
   <data name="TouristTaxChildAgesRequired" xml:space="preserve">
     <value>The age of every minor at check-in is needed to calculate the tourist tax.</value>
   </data>
@@ -1221,6 +1227,9 @@
   </data>
   <data name="PaymentBookingCancelled" xml:space="preserve">
     <value>The booking is cancelled: a receipt cannot be recorded.</value>
+  </data>
+  <data name="WithholdingPropertyNotInItaly" xml:space="preserve">
+    <value>The short-let withholding is an Italian rule and applies only to stays in properties in Italy. This property is not in Italy: record the payment without withholding.</value>
   </data>
   <data name="PaymentBookingFromPortal" xml:space="preserve">
     <value>This booking comes from a portal, which collects the money for you: receipts are not recorded here.</value>
@@ -2341,6 +2350,9 @@
   <data name="ReportInvalidBucket" xml:space="preserve">
     <value>Invalid bucket: use bucket=auto, bucket=week or bucket=month.</value>
   </data>
+  <data name="ReportInvalidCurrency" xml:space="preserve">
+    <value>Invalid currency: use currency=EUR or currency=CHF.</value>
+  </data>
   <data name="OwnerAnonymizedLabel" xml:space="preserve">
     <value>Anonymized owner</value>
   </data>
@@ -2418,6 +2430,15 @@
   </data>
   <data name="CheckoutAlloggiatiFailed" xml:space="preserve">
     <value>The Alloggiati Web report of this stay failed or was rejected: fix it and send it again.</value>
+  </data>
+  <data name="CheckoutStepGuestNotification" xml:space="preserve">
+    <value>Guest notification</value>
+  </data>
+  <data name="CheckoutSwissNotificationNotDone" xml:space="preserve">
+    <value>The notification of the guests to the cantonal police for the arrival day of this stay is not done: make it and mark the day as notified.</value>
+  </data>
+  <data name="CheckoutSwissNotificationToCheck" xml:space="preserve">
+    <value>Check in the property obligations whether and how the canton asks you to notify the guests of this stay.</value>
   </data>
   <data name="CheckoutTouristTaxNotDeclared" xml:space="preserve">
     <value>How the tourist tax was collected has not been stated.</value>
@@ -3468,6 +3489,9 @@
   </data>
   <data name="PropertyModeChangeNotScheduled" xml:space="preserve">
     <value>The switch is no longer scheduled (it has already happened, was cancelled or failed): it cannot be cancelled.</value>
+  </data>
+  <data name="LongRentPropertyNotInItaly" xml:space="preserve">
+    <value>Long-term rentals in CasaZen follow Italian rules (contract registration, cedolare secca, energy certificate) and are available only for properties in Italy. This property is not in Italy: it stays in short-term mode and you cannot create leases on it.</value>
   </data>
   <data name="PropertyModeTargetInvalid" xml:space="preserve">
     <value>Invalid target mode: use "short" (short-term rental) or "long" (long-term rental).</value>
@@ -6561,6 +6585,12 @@ Once active, the function works on the data the channel manager already holds.</
   </data>
   <data name="FiscalDocumentOwnerIssuerMissing" xml:space="preserve">
     <value>The owner of the property has no complete issuer profile yet: no document is prepared until you complete it.</value>
+  </data>
+  <data name="FiscalDocumentNeedsSwissIssuer" xml:space="preserve">
+    <value>The property is in Switzerland: the document of the stay has to be issued by a Swiss issuer, with the Swiss rules. The issuer of this booking is Italian, so CasaZen does not prepare the document: set up a Swiss issuer (the profile of the organization or the owner who issues).</value>
+  </data>
+  <data name="FiscalDocumentNeedsItalianIssuer" xml:space="preserve">
+    <value>The property is in Italy: the document of the stay has to be issued by an Italian issuer, with the Italian rules. The issuer of this booking is Swiss, so CasaZen does not prepare the document: set up an Italian issuer (the profile of the organization or the owner who issues).</value>
   </data>
   <data name="FiscalDocumentDraftOutdated" xml:space="preserve">
     <value>The tax rules, the data of the issuer or the recipient have changed since the draft was prepared: refresh it and check the amounts and the recipient again before issuing.</value>

@@ -14,7 +14,9 @@ public sealed class PerformanceReportDto
 
     public string Basis { get; init; } = "accrual";
 
-    public string Currency { get; init; } = "EUR";
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
 
     public string GroupBy { get; init; } = "none";
 
@@ -35,6 +37,8 @@ public sealed class PerformanceReportDto
         return new PerformanceReportDto
         {
             Title = title,
+            Currency = report.Currency,
+            Currencies = report.Currencies,
             GroupBy = PerformanceKeys.GroupBy(groupBy),
             Period = ReportPeriodDto.Of(report.Period),
             ComparePeriod = report.PreviousYearPeriod is { } previous ? ReportPeriodDto.Of(previous) : null,
@@ -143,7 +147,9 @@ public sealed class TrendReportDto
 
     public string Basis { get; init; } = "accrual";
 
-    public string Currency { get; init; } = "EUR";
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
 
     public string GroupBy { get; init; } = "none";
 
@@ -165,6 +171,8 @@ public sealed class TrendReportDto
         return new TrendReportDto
         {
             Title = title,
+            Currency = report.Currency,
+            Currencies = report.Currencies,
             GroupBy = PerformanceKeys.GroupBy(groupBy),
             Unit = report.Unit == HostOverviewSeriesUnit.Month ? "month" : "week",
             Period = ReportPeriodDto.Of(report.Period),

@@ -3,10 +3,12 @@ using System.IO.Compression;
 using Casazen.Core.Authorization;
 using Casazen.Core.Documents;
 using Casazen.Core.Entities;
+using Casazen.Core.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
@@ -29,6 +31,11 @@ namespace Casazen.Infrastructure.Services;
 /// <para><b>The report is the traffic light's.</b> The obligations and the proof of each are the ones <see cref="IComplianceStatusService"/> decides
 /// with <see cref="ComplianceLightRules"/>, over a window of days instead of the lookback of the cockpit; this service only reads them, names them
 /// and adds the stays that owe nothing (a no-show). It decides no state of its own.</para>
+/// <para><b>Swiss stays.</b> The traffic light is Italian: its rows and the no-shows are the Italian properties' only. A stay at a Swiss property owes the
+/// notification of its guests to the canton where CasaZen tracks it, under the same rules as the Ticino and the other cantons' notification services: a
+/// property in Ticino always (the place resolver says where it is), one of another canton only with <c>Features:GuestRegistrationRegimes</c> on, a regime the
+/// assisted notification covers and a duty that is <c>Required</c>. The proof is the <c>Police</c> receipt of the portal archived for the property and the
+/// arrival day; a day declared notified without it is still missing, as a declaration never proves anything.</para>
 /// <para><b>Files.</b> A proof is a file of the private bucket under a key made by the server (<see cref="StorageKeys.ManualComplianceProof"/>); it
 /// is handed out by a short-lived signed address or, where the storage cannot sign, through the authenticated endpoint. An export is built in
 /// memory, bounded, and never stored.</para>
@@ -42,13 +49,19 @@ public sealed class ComplianceArchiveService(
     IOptions<ComplianceOptions> options,
     ILogger<ComplianceArchiveService> logger,
     TimeProvider? timeProvider = null,
-    IBackgroundJobClient? jobs = null) : IComplianceArchiveService
+    IBackgroundJobClient? jobs = null,
+    IPropertySwissPlaceResolver? swissPlaces = null,
+    IGuestRegistrationRegimeResolver? guestRegistration = null) : IComplianceArchiveService
 {
+    private const string PoliceReceiptType = nameof(SwissComplianceFileType.Police);
+
     private const int ReadChunkBytes = 81920;
 
     private const int MaxPage = 100_000;
 
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+
+    private readonly IPropertySwissPlaceResolver _swissPlaces = swissPlaces ?? new PropertySwissPlaceResolver(db);
 
     private ComplianceArchiveOptions Archive => options.Value.Archive;
 
@@ -266,6 +279,7 @@ public sealed class ComplianceArchiveService(
 
         var noShows = await noShowQuery
             .InScope(scope)
+            .Where(AlloggiatiStatusRules.ItalianProperties)
             .Where(b => AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status) && b.NoShowAt != null)
             .Where(b => b.CheckInDate >= from && b.CheckInDate <= to)
             .Select(b => new StayRow(b.Id, b.PropertyId, b.Property.Name, b.BookingCode, b.CheckInDate))
@@ -318,6 +332,8 @@ public sealed class ComplianceArchiveService(
             ComplianceReportReasons.NoShow,
             null)));
 
+        rows.AddRange(await SwissRowsAsync(scope, query, ct));
+
         var ordered = rows
             .OrderBy(r => r.Day is null ? 1 : 0)
             .ThenBy(r => r.Day)
@@ -337,6 +353,127 @@ public sealed class ComplianceArchiveService(
         return new ComplianceCoverageReport(
             query.From, query.To, query.PropertyId, _clock.GetUtcNow().UtcDateTime, complete, counts, ordered);
     }
+
+    // One row per stay, but the receipt and the declaration are per property and arrival day, as the notification services read them; the day is the stored
+    // check-in date there too (Switzerland and Italy share the time zone rules). An arrival after today owes nothing yet.
+    private async Task<List<ComplianceReportRow>> SwissRowsAsync(HostScope scope, ComplianceReportQuery query, CancellationToken ct)
+    {
+        var lastDay = query.To < _clock.TodayInRomeAsDateOnly() ? query.To : _clock.TodayInRomeAsDateOnly();
+        if (query.From > lastDay)
+            return [];
+
+        var orgId = scope.OrgId;
+        var propertyQuery = db.Properties
+            .AsNoTracking()
+            .IgnoreQueryFilters([AppDbContext.SoftDeleteQueryFilter])
+            .Where(p => p.OrgId == orgId && p.Country.Trim().ToUpper() == SwissPlace.CountryCode)
+            .Where(PropertyRentalModeRules.IsShortRent);
+        if (query.PropertyId is { } onlyProperty)
+            propertyQuery = propertyQuery.Where(p => p.Id == onlyProperty);
+
+        var swiss = await propertyQuery.InScope(scope).ToListAsync(ct);
+        if (swiss.Count == 0)
+            return [];
+
+        var duties = await SwissDutiesAsync(swiss, ct);
+        if (duties.Count == 0)
+            return [];
+
+        var ids = duties.Keys.ToList();
+        var from = StoredDay(query.From);
+        var to = StoredDay(lastDay.AddDays(1));
+        var stays = await db.Bookings
+            .AsNoTracking()
+            .IgnoreQueryFilters([AppDbContext.SoftDeleteQueryFilter])
+            .Where(b => b.OrgId == orgId && ids.Contains(b.PropertyId))
+            .InScope(scope)
+            .Where(b => AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status))
+            .Where(b => b.CheckInDate >= from && b.CheckInDate < to)
+            .Select(b => new SwissStayRow(b.Id, b.PropertyId, b.BookingCode, b.CheckInDate, b.ArrivedAt, b.NoShowAt != null))
+            .ToListAsync(ct);
+        if (stays.Count == 0)
+            return [];
+
+        var ticinoIds = duties.Values.Where(d => d.InTicino).Select(d => d.Property.Id).ToList();
+        var receipts = ticinoIds.Count == 0
+            ? new Dictionary<(Guid, DateOnly), DateTime>()
+            : (await db.SwissComplianceReceipts
+                    .AsNoTracking()
+                    .Where(r => r.OrgId == orgId && ticinoIds.Contains(r.PropertyId) && r.Type == PoliceReceiptType)
+                    .Where(r => r.ReportDate >= from && r.ReportDate < to)
+                    .Select(r => new { r.PropertyId, r.ReportDate, r.UploadedAt })
+                    .ToListAsync(ct))
+                .GroupBy(r => (r.PropertyId, DateOnly.FromDateTime(r.ReportDate)))
+                .ToDictionary(g => g.Key, g => g.Min(r => r.UploadedAt));
+
+        var declared = (await db.SwissNotificationDeclarations
+                .AsNoTracking()
+                .Where(d => d.OrgId == orgId && ids.Contains(d.PropertyId) && d.ArrivalDay >= query.From && d.ArrivalDay <= lastDay)
+                .Select(d => new { d.PropertyId, d.RegimeCode, d.ArrivalDay })
+                .ToListAsync(ct))
+            .Select(d => (d.PropertyId, d.RegimeCode, d.ArrivalDay))
+            .ToHashSet();
+
+        var nowUtc = _clock.GetUtcNow().UtcDateTime;
+        var rows = new List<ComplianceReportRow>(stays.Count);
+        foreach (var day in stays.GroupBy(s => (s.PropertyId, Day: DateOnly.FromDateTime(s.CheckInDate))))
+        {
+            var duty = duties[day.Key.PropertyId];
+            var due = day.Where(s => !s.NoShow).ToList();
+            var proven = receipts.TryGetValue((duty.Property.Id, day.Key.Day), out var receiptAt);
+            var dueAt = due.Count == 0 ? null : duty.DueAtUtc(day.Key.Day, due.Select(s => s.ArrivedAt));
+            var reason = declared.Contains((duty.Property.Id, duty.RegimeCode, day.Key.Day))
+                ? ComplianceReasonCodes.ReceiptMissing
+                : dueAt is { } deadline && nowUtc > deadline ? ComplianceReasonCodes.DeadlineOverdue : ComplianceReportReasons.GuestNotificationPending;
+
+            foreach (var stay in day)
+            {
+                var code = BookingCodes.Format(stay.BookingCode);
+                rows.Add(stay.NoShow
+                    ? new ComplianceReportRow(
+                        ComplianceItemKind.SwissGuestNotification, duty.Property.Id, duty.Property.Name, stay.Id, code, day.Key.Day, null,
+                        ComplianceEvidenceClass.NotApplicable, null, null, null, null, ComplianceReportReasons.NoShow, null)
+                    : proven
+                        ? new ComplianceReportRow(
+                            ComplianceItemKind.SwissGuestNotification, duty.Property.Id, duty.Property.Name, stay.Id, code, day.Key.Day, null,
+                            ComplianceEvidenceClass.OfficialProof, ComplianceEvidenceSources.ManualUpload, receiptAt, dueAt, null,
+                            ComplianceReasonCodes.ReceiptArchived, null)
+                        : new ComplianceReportRow(
+                            ComplianceItemKind.SwissGuestNotification, duty.Property.Id, duty.Property.Name, stay.Id, code, day.Key.Day, null,
+                            ComplianceEvidenceClass.Missing, null, null, dueAt, duty.Action, reason, null));
+            }
+        }
+
+        return rows;
+    }
+
+    // The same properties the Ticino and the Swiss notification services raise days for, so the report never asks what the cockpit does not.
+    private async Task<Dictionary<Guid, SwissDuty>> SwissDutiesAsync(List<Property> swiss, CancellationToken ct)
+    {
+        var places = await _swissPlaces.ResolveManyAsync([.. swiss.Select(SwissPlaceLookup.From)], ct);
+        var duties = swiss
+            .Where(p => places.TryGetValue(p.Id, out var place) && place.IsInTicino)
+            .ToDictionary(p => p.Id, p => new SwissDuty(p, null, null));
+
+        var others = swiss.Where(p => !duties.ContainsKey(p.Id)).ToList();
+        if (others.Count == 0 || guestRegistration is null || !featureFlags.IsEnabled(FeatureFlags.GuestRegistrationRegimes))
+            return duties;
+
+        var resolutions = await guestRegistration.ResolveManyAsync(others, ct);
+        foreach (var property in others)
+        {
+            if (resolutions.TryGetValue(property.Id, out var resolution)
+                && SwissAssistedNotification.Covers(resolution.Regime)
+                && resolution.EffectiveDuty == GuestRegistrationEffectiveDuty.Required)
+            {
+                duties[property.Id] = new SwissDuty(property, resolution.Regime!.Code, resolution.Regime);
+            }
+        }
+
+        return duties;
+    }
+
+    private static DateTime StoredDay(DateOnly day) => DateTime.SpecifyKind(day.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
 
     public async Task<ComplianceReportFile> ExportReportAsync(
         HostScope scope,
@@ -826,4 +963,23 @@ public sealed class ComplianceArchiveService(
     private sealed record SendLogRow(Guid Id, ComplianceSendKind Kind, ComplianceSender Sender, DateTime SentAt, string? Reference, string? ByUserId);
 
     private sealed record StayRow(Guid Id, Guid PropertyId, string PropertyName, string BookingCode, DateTime CheckInDate);
+
+    private sealed record SwissStayRow(Guid Id, Guid PropertyId, string BookingCode, DateTime CheckInDate, DateTime? ArrivedAt, bool NoShow);
+
+    // RegimeCode is what a declaration of the day carries: null is the notification to the Ticino police (SwissNotificationDeclaration).
+    private sealed record SwissDuty(Property Property, string? RegimeCode, GuestRegistrationRegime? Regime)
+    {
+        public bool InTicino => Regime is null;
+
+        public ComplianceCockpitAction Action => InTicino ? ComplianceCockpitAction.NotifyTicinoPolice : ComplianceCockpitAction.NotifyGuestsAuthority;
+
+        public DateTime? DueAtUtc(DateOnly day, IEnumerable<DateTime?> arrivedAt)
+        {
+            if (Regime is null)
+                return TicinoNotificationService.DueAt(day, arrivedAt);
+
+            var recorded = arrivedAt.Where(a => a.HasValue).Select(a => a!.Value).ToList();
+            return SwissAssistedNotification.DueAtUtc(Regime, day, RomeCalendar.ZoneOf(Property.Timezone), recorded.Count == 0 ? null : recorded.Min());
+        }
+    }
 }

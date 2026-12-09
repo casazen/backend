@@ -97,7 +97,7 @@ public class CollectionsReportsControllerTests
             .Setup(r => r.GetCollectionsAsync(Scope, new HostReportQuery(First, Last, propertyId), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EmptyReport());
 
-        var result = await Controller().Collections(First, Last, propertyId, null, CancellationToken.None);
+        var result = await Controller().Collections(First, Last, propertyId, null, null, CancellationToken.None);
 
         var ok = Assert.IsType<OkObjectResult>(result);
         var dto = Assert.IsType<CollectionsReportDto>(ok.Value);
@@ -119,6 +119,7 @@ public class CollectionsReportsControllerTests
             to is null ? null : DateOnly.Parse(to, System.Globalization.CultureInfo.InvariantCulture),
             null,
             format,
+            null,
             CancellationToken.None);
 
         Assert.Equal((status, code), Problem(result));
@@ -132,7 +133,7 @@ public class CollectionsReportsControllerTests
             .Setup(r => r.GetCollectionsAsync(Scope, new HostReportQuery(First, Last, null), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EmptyReport());
 
-        var result = await Controller().Collections(First, Last, null, "CSV", CancellationToken.None);
+        var result = await Controller().Collections(First, Last, null, "CSV", null, CancellationToken.None);
 
         var file = Assert.IsType<FileContentResult>(result);
         Assert.Equal("text/csv", file.ContentType);
@@ -144,10 +145,10 @@ public class CollectionsReportsControllerTests
     public async Task Collections_ACallerWithoutAnOrgOrAScope_Is403_AndNothingIsRead()
     {
         _org.Setup(o => o.GetOrProvisionOrgIdAsync(It.IsAny<CancellationToken>())).ReturnsAsync((Guid?)null);
-        Assert.Equal(StatusCodes.Status403Forbidden, Problem(await Controller().Collections(First, Last, null, null, CancellationToken.None)).Status);
+        Assert.Equal(StatusCodes.Status403Forbidden, Problem(await Controller().Collections(First, Last, null, null, null, CancellationToken.None)).Status);
 
         _org.Setup(o => o.GetOrProvisionOrgIdAsync(It.IsAny<CancellationToken>())).ReturnsAsync(OrgId);
-        Assert.Equal(StatusCodes.Status403Forbidden, Problem(await Controller("auth0|sconosciuto").Collections(First, Last, null, null, CancellationToken.None)).Status);
+        Assert.Equal(StatusCodes.Status403Forbidden, Problem(await Controller("auth0|sconosciuto").Collections(First, Last, null, null, null, CancellationToken.None)).Status);
         Assert.Equal(StatusCodes.Status403Forbidden, Problem(await Controller(null).BalancesToCollect(null, null, CancellationToken.None)).Status);
 
         _reports.VerifyNoOtherCalls();
@@ -161,7 +162,7 @@ public class CollectionsReportsControllerTests
             .Setup(r => r.GetCollectionsAsync(Scope, new HostReportQuery(First, Last, elsewhere), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new NotFoundException("Property not found") { MessageKey = "PropertyNotFound" });
 
-        await Assert.ThrowsAsync<NotFoundException>(() => Controller().Collections(First, Last, elsewhere, null, CancellationToken.None));
+        await Assert.ThrowsAsync<NotFoundException>(() => Controller().Collections(First, Last, elsewhere, null, null, CancellationToken.None));
     }
 
     private static HostBalancesToCollect NoBalances() => new(new DateOnly(2026, 10, 9), [], []);

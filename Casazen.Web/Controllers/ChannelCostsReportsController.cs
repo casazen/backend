@@ -18,7 +18,8 @@ namespace Casazen.Web.Controllers;
 /// <para>
 /// It takes <c>from</c> and <c>to</c> (<c>yyyy-MM-dd</c>, Europe/Rome days, both included, at most 24 months: 422 <c>report_period_too_long</c> beyond, 400
 /// <c>report_invalid_period</c> when missing, out of order or out of the supported years), an optional <c>propertyId</c> (one property of the caller's reach, 404 for
-/// any other) and <c>format</c> (<c>json</c>, the default, <c>csv</c> or <c>xlsx</c>; 400 <c>report_invalid_format</c> for anything else).
+/// any other), <c>format</c> (<c>json</c>, the default, <c>csv</c> or <c>xlsx</c>; 400 <c>report_invalid_format</c> for anything else) and <c>currency</c>,
+/// with the currency rule of <see cref="ReportsController"/> (400 <c>report_invalid_currency</c>).
 /// </para>
 /// </summary>
 [ApiController]
@@ -40,18 +41,21 @@ public class ChannelCostsReportsController(
         [FromQuery(Name = "to")] DateOnly? toDay,
         [FromQuery] Guid? propertyId,
         [FromQuery] string? format,
+        [FromQuery] string? currency,
         CancellationToken cancellationToken)
     {
         if (this.CheckFormat(format, out var fileFormat) is { } formatProblem)
             return formatProblem;
         if (this.CheckPeriod(fromDay, toDay, out var first, out var last) is { } periodProblem)
             return periodProblem;
+        if (this.CheckCurrency(currency, out var asked) is { } currencyProblem)
+            return currencyProblem;
 
         var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken);
         if (orgId is null || await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, cancellationToken) is not { } scope)
             return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
 
-        var report = await reports.GetChannelCostsAsync(scope, new HostReportQuery(first, last, propertyId), cancellationToken);
+        var report = await reports.GetChannelCostsAsync(scope, new HostReportQuery(first, last, propertyId, asked), cancellationToken);
         return fileFormat == ReportFormat.Json
             ? Ok(ChannelCostsReportDto.From(report, ChannelCostsReportDocuments.Title))
             : this.ReportFile(

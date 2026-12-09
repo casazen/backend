@@ -132,7 +132,7 @@ public class DashboardControllerOverviewTests
     [Fact]
     public async Task Overview_AnInvalidPeriod_Is400WithTheCodeOfEveryPeriod_AndAsksTheServiceNothing()
     {
-        var result = await CreateController().GetOverview("Custom", null, new DateOnly(2026, 10, 31), new DateOnly(2026, 10, 1), null, CancellationToken.None);
+        var result = await CreateController().GetOverview("Custom", null, new DateOnly(2026, 10, 31), new DateOnly(2026, 10, 1), null, null, CancellationToken.None);
 
         var problem = Assert.IsType<ObjectResult>(result.Result);
         Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
@@ -141,9 +141,34 @@ public class DashboardControllerOverviewTests
     }
 
     [Fact]
+    public async Task Overview_ACurrencyThatIsNotSupported_Is400_AndAsksTheServiceNothing()
+    {
+        var result = await CreateController().GetOverview(null, null, null, null, null, "USD", CancellationToken.None);
+
+        var problem = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
+        Assert.Equal(DashboardController.InvalidCurrencyCode, Assert.IsAssignableFrom<ProblemDetails>(problem.Value).Extensions["code"]);
+        _dashboard.Verify(d => d.GetOverviewAsync(It.IsAny<HostScope>(), It.IsAny<HostOverviewQuery>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Overview_TheAskedCurrency_GoesToTheService()
+    {
+        _dashboard
+            .Setup(d => d.GetOverviewAsync(It.IsAny<HostScope>(), It.IsAny<HostOverviewQuery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Overview(true));
+
+        await CreateController().GetOverview(null, null, null, null, null, "chf", CancellationToken.None);
+
+        _dashboard.Verify(
+            d => d.GetOverviewAsync(Scope, It.Is<HostOverviewQuery>(q => q.Currency == "CHF"), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
     public async Task Overview_ACallerWithNoOrg_IsForbidden_NotShownAnotherOrgsNumbers()
     {
-        var result = await CreateController(hasOrg: false).GetOverview(null, null, null, null, null, CancellationToken.None);
+        var result = await CreateController(hasOrg: false).GetOverview(null, null, null, null, null, null, CancellationToken.None);
 
         Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(result.Result).StatusCode);
         _dashboard.Verify(d => d.GetOverviewAsync(It.IsAny<HostScope>(), It.IsAny<HostOverviewQuery>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -160,7 +185,7 @@ public class DashboardControllerOverviewTests
             .ReturnsAsync(Overview(canReadPayments));
 
         await CreateController(canReadPayments).GetOverview(
-            "Custom", null, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31), propertyId, CancellationToken.None);
+            "Custom", null, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31), propertyId, null, CancellationToken.None);
 
         _dashboard.Verify(
             d => d.GetOverviewAsync(
@@ -177,7 +202,7 @@ public class DashboardControllerOverviewTests
             .Setup(d => d.GetOverviewAsync(It.IsAny<HostScope>(), It.IsAny<HostOverviewQuery>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Overview(withMoney: true));
 
-        var result = await CreateController().GetOverview(null, "2026-10", null, null, null, CancellationToken.None);
+        var result = await CreateController().GetOverview(null, "2026-10", null, null, null, null, CancellationToken.None);
 
         var dto = Assert.IsType<HostOverviewDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(dto, Web));
@@ -211,7 +236,7 @@ public class DashboardControllerOverviewTests
             .Setup(d => d.GetOverviewAsync(It.IsAny<HostScope>(), It.IsAny<HostOverviewQuery>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Overview(withMoney: false));
 
-        var result = await CreateController(canReadPayments: false).GetOverview(null, null, null, null, null, CancellationToken.None);
+        var result = await CreateController(canReadPayments: false).GetOverview(null, null, null, null, null, null, CancellationToken.None);
 
         var dto = Assert.IsType<HostOverviewDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
         var text = JsonSerializer.Serialize(dto, Web);

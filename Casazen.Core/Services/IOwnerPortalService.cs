@@ -100,7 +100,9 @@ public interface IOwnerPortalService
     /// each org the owner has properties in and <b>weighted by the share the owner holds</b> (<c>SharePercent</c>), so the owners of a
     /// co-owned property together are the Home's figure for it. Only the owner's own ownerships count: the ones in force today
     /// (<c>OwnershipStart</c> up to now, <c>OwnershipEnd</c> null or not before now) that started by the last day of the report and
-    /// had not ended before its first. Guest data is never read.
+    /// had not ended before its first. The figures are of the owner's properties of one currency across every org, never two added up
+    /// (<see cref="ReportCurrencyRules"/> over the owner's properties, <see cref="OwnerOverviewQuery.Currency"/> when they have it). Guest
+    /// data is never read.
     /// </summary>
     /// <exception cref="Exceptions.NotFoundException">
     /// <see cref="OwnerOverviewQuery.PropertyId"/> is not one of the owner's properties in those days (another owner's, an ended
@@ -133,6 +135,8 @@ public sealed record OwnerOverviewQuery(
     bool CompareYear = false)
 {
     public Guid? PropertyId { get; init; }
+
+    public string? Currency { get; init; }
 }
 
 /// <summary>One property of the owner's overview, or its total: the Home's figures weighted by the owner's share.</summary>
@@ -152,12 +156,17 @@ public sealed record OwnerPortalRow(
 /// <param name="Period">The days of the overview.</param>
 /// <param name="PreviousYearPeriod">The same calendar days one year earlier; null unless the overview compared.</param>
 /// <param name="Rows">A row for each property of the owner that is active or had revenue, by name; none unless cut by property.</param>
-/// <param name="Total">All the owner's properties together, weighted by the owner's shares.</param>
+/// <param name="Total">All the owner's properties in <see cref="Currency"/> together, weighted by the owner's shares.</param>
 public sealed record OwnerPortalOverview(
     HostDashboardPeriod Period,
     HostDashboardPeriod? PreviousYearPeriod,
     IReadOnlyList<OwnerPortalRow> Rows,
-    OwnerPortalRow Total);
+    OwnerPortalRow Total)
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
+}
 
 /// <summary>One line of the owner's trend: all the properties together, or one of them (or <c>other</c>, the sum of the rest).</summary>
 /// <param name="Key">A stable key: the property id, <c>total</c> or <c>other</c>.</param>
@@ -177,13 +186,19 @@ public sealed record OwnerPortalTrend(
     HostDashboardPeriod? PreviousYearPeriod,
     HostOverviewSeriesUnit Unit,
     IReadOnlyList<HostTrendBucket> Buckets,
-    IReadOnlyList<OwnerPortalSeries> Series);
+    IReadOnlyList<OwnerPortalSeries> Series)
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
+}
 
 public class OwnerPortalPropertyInfo
 {
     public Guid PropertyId { get; set; }
     public string PropertyName { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
+    public string Currency { get; set; } = StayCurrency.Default;
     public int TotalBookings { get; set; }
     public decimal TotalRevenue { get; set; }
     public double OccupancyRate { get; set; }
@@ -289,7 +304,8 @@ public class OwnerPortalWithholdingInfo
 {
     public int Year { get; set; }
 
-    public string Currency { get; set; } = "EUR";
+    // Only the Italian withholding is read (OwnerPayoutService.IsItalianRule), and it is always in euro.
+    public string Currency { get; set; } = StayCurrency.Euro;
 
     public decimal TotalWithheld { get; set; }
 

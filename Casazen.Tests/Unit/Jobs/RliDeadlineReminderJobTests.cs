@@ -286,6 +286,18 @@ public class RliDeadlineReminderJobTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task ExecuteAsync_LeaseOfAPropertyOutsideItaly_NoRliNorQuesturaReminder()
+    {
+        var lease = await SeedLeaseAsync(LeaseStatus.Signed, StartOctober, SignedAt, extraEu: true, country: "CH");
+
+        await RunAsync("2026-08-25T08:00:00Z");
+        await RunAsync("2026-10-01T08:00:00Z");
+
+        Assert.Empty(await PayloadsAsync(lease));
+        Assert.Empty(_sent);
+    }
+
+    [PostgresFact]
     public async Task ExecuteAsync_DeclaredDeliveryDate_ThresholdsCountFromIt()
     {
         var lease = await SeedLeaseAsync(
@@ -427,6 +439,7 @@ public class RliDeadlineReminderJobTests : IAsyncLifetime
         DateTime? questuraCommunicationDate = null,
         DateTime? endDate = null,
         string? draftData = null,
+        string country = "IT",
         params string[] coLandlordEmails)
     {
         var org = new OrgEntity { Name = "Org LT-04", Slug = $"lt04-{Guid.NewGuid():N}", DisplayName = "Org LT-04", IsActive = true };
@@ -438,6 +451,7 @@ public class RliDeadlineReminderJobTests : IAsyncLifetime
             Address = "Via Roma 1",
             City = "Seveso",
             PostalCode = "20822",
+            Country = country,
             MaxGuests = 2,
             NightlyRate = 100m,
             IsActive = true,

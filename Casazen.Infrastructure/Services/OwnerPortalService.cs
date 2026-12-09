@@ -64,6 +64,7 @@ public sealed class OwnerPortalService(
                 PropertyId = p.Id,
                 PropertyName = p.Name,
                 Address = p.Address,
+                Currency = p.Currency,
                 TotalBookings = bookings
                     .Count(b => b.OrgId == p.OrgId && b.PropertyId == p.Id && b.Status != BookingStatus.Cancelled),
                 TotalRevenue = bookings
@@ -85,6 +86,9 @@ public sealed class OwnerPortalService(
                     .ToList()
             })
             .ToListAsync(cancellationToken);
+
+        foreach (var property in properties)
+            property.Currency = StayCurrency.Normalize(property.Currency);
 
         if (dashboard is not null)
         {
@@ -550,7 +554,7 @@ public sealed class OwnerPortalService(
         ArgumentNullException.ThrowIfNull(query);
 
         var host = HostDashboard();
-        var owned = await OwnedPropertiesAsync(ownerUserId, query, cancellationToken);
+        var (owned, money) = await InOneCurrencyAsync(await OwnedPropertiesAsync(ownerUserId, query, cancellationToken), query.Currency, cancellationToken);
         var period = HostReportRules.PeriodOf(query.From, query.To);
         var previousPeriod = query.CompareYear ? HostReportRules.PreviousYearPeriodOf(query.From, query.To) : null;
 
@@ -561,7 +565,7 @@ public sealed class OwnerPortalService(
             var report = await host.GetPerformanceAsync(
                 new HostScope(org.Key),
                 new HostPerformanceQuery(
-                    query.From, query.To, null, HostPerformanceGroupBy.Property, query.CompareYear, weights.Keys.ToList()),
+                    query.From, query.To, null, HostPerformanceGroupBy.Property, query.CompareYear, weights.Keys.ToList(), money.Currency),
                 cancellationToken);
 
             foreach (var row in report.Rows)
@@ -594,7 +598,11 @@ public sealed class OwnerPortalService(
             period,
             previousPeriod,
             query.GroupBy == HostPerformanceGroupBy.Property ? rows : [],
-            total);
+            total)
+        {
+            Currency = money.Currency,
+            Currencies = money.Currencies,
+        };
     }
 
     public async Task<OwnerPortalTrend> GetOwnerTrendAsync(
@@ -605,7 +613,7 @@ public sealed class OwnerPortalService(
         ArgumentNullException.ThrowIfNull(query);
 
         var host = HostDashboard();
-        var owned = await OwnedPropertiesAsync(ownerUserId, query, cancellationToken);
+        var (owned, money) = await InOneCurrencyAsync(await OwnedPropertiesAsync(ownerUserId, query, cancellationToken), query.Currency, cancellationToken);
         var period = HostReportRules.PeriodOf(query.From, query.To);
         var previousPeriod = query.CompareYear ? HostReportRules.PreviousYearPeriodOf(query.From, query.To) : null;
         var (unit, buckets) = HostReportRules.TrendBucketsOf(period, HostTrendBucketUnit.Auto, query.CompareYear);
@@ -624,7 +632,8 @@ public sealed class OwnerPortalService(
                     query.CompareYear,
                     weights.Keys.ToList(),
                     HostTrendBucketUnit.Auto,
-                    int.MaxValue),
+                    int.MaxValue,
+                    money.Currency),
                 cancellationToken);
 
             foreach (var line in trend.Series)
@@ -644,7 +653,31 @@ public sealed class OwnerPortalService(
         var series = query.GroupBy == HostPerformanceGroupBy.Property
             ? FoldLines(lines)
             : [Together(HostPerformanceRules.TotalKey, lines, buckets.Count, query.CompareYear)];
-        return new OwnerPortalTrend(period, previousPeriod, unit, buckets, series);
+        return new OwnerPortalTrend(period, previousPeriod, unit, buckets, series) { Currency = money.Currency, Currencies = money.Currencies };
+    }
+
+    // The owner's properties can be in several orgs and in two currencies: the figures are of one currency, never francs and euros added up,
+    // chosen over all of them by the rule of the reports (the asked one when the owner has it, otherwise the one of most properties).
+    private async Task<(List<OwnedProperty> Owned, ReportCurrencyChoice Money)> InOneCurrencyAsync(
+        List<OwnedProperty> owned,
+        string? requested,
+        CancellationToken cancellationToken)
+    {
+        var ids = owned.Select(o => o.PropertyId).Distinct().ToList();
+        var properties = await db.Set<Property>()
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter, AppDbContext.SoftDeleteQueryFilter])
+            .AsNoTracking()
+            .Where(p => ids.Contains(p.Id))
+            .Select(p => new { p.Id, p.Currency, p.IsDeleted, p.RentalMode })
+            .ToListAsync(cancellationToken);
+        var money = ReportCurrencyRules.Choose(
+            properties.Where(p => !p.IsDeleted && p.RentalMode == RentalMode.Short).Select(p => p.Currency),
+            requested);
+        var inCurrency = properties
+            .Where(p => StayCurrency.Normalize(p.Currency) == money.Currency)
+            .Select(p => p.Id)
+            .ToHashSet();
+        return (owned.Where(o => inCurrency.Contains(o.PropertyId)).ToList(), money);
     }
 
     private async Task<List<OwnedProperty>> OwnedPropertiesAsync(

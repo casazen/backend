@@ -162,6 +162,8 @@ public sealed class AssistChecklistPropertyDto
 {
     public string? Country { get; set; }
 
+    public string? SwissCantonCode { get; set; }
+
     public Guid? PropertyId { get; set; }
 
     public string? PropertyName { get; set; }

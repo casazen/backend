@@ -22,7 +22,8 @@ namespace Casazen.Core.Services;
 /// those closed nights.</item>
 /// <item><b>Revenue</b> of the period: confirmed stays (<see cref="StayKpiRules.IsConfirmedStay"/>) pro rata per night
 /// (<see cref="StayKpiRules.RevenueInPeriod"/>) on <see cref="Booking.BasePrice"/> (lodging plus cleaning, tourist tax
-/// excluded), in euros.</item>
+/// excluded), in the currency of the properties (<see cref="ReportCurrencyRules"/>): the revenue, the money collected and the reports
+/// cover the properties of one currency and never add two up; occupancy, stays and direct share cover the whole scope.</item>
 /// <item><b>Arrivals / departures today</b>: confirmed stays whose check-in / check-out date is today in Europe/Rome
 /// (<see cref="StayKpiRules.ArrivesOn"/>, <see cref="StayKpiRules.DepartsOn"/>).</item>
 /// <item><b>Upcoming check-ins</b>: <see cref="StayKpiRules.UpcomingCheckIn"/> (confirmed, from today, never a
@@ -127,7 +128,8 @@ public sealed record HostDashboardQuery(
     bool Compare = false,
     bool IncludeCollected = false,
     DateOnly? From = null,
-    DateOnly? To = null);
+    DateOnly? To = null,
+    string? Currency = null);
 
 public sealed record HostDashboardPeriod(HostDashboardPeriodKind Kind, DateTime From, DateTime To)
 {
@@ -201,6 +203,8 @@ public sealed record HostDashboardStay(
     public int NumberOfGuests { get; init; }
 
     public DateTime? ArrivedAt { get; init; }
+
+    public string Currency { get; init; } = StayCurrency.Default;
 }
 
 public sealed record HostDashboardStayList(int Count, IReadOnlyList<HostDashboardStay> Items);
@@ -246,6 +250,10 @@ public sealed record HostDashboardKpis(
 
     /// <summary>The figures of the period before this one; null unless the query asked to compare (SR-03).</summary>
     public HostDashboardFigures? Previous { get; init; }
+
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
 }
 
 /// <summary>State of one iCal import feed (PC-11) for the dashboard widget; never its URL.</summary>

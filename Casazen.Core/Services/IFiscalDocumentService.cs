@@ -224,6 +224,8 @@ public static class FiscalDocumentTodos
     public const string OwnerEntityType = "PropertyOwner";
 
     public const string OwnerIssuerMissingReason = Casazen.Core.Models.BillingSetupItemKeys.OwnerIssuerMissing;
+
+    public const string BookingEntityType = "Booking";
 }
 
 public sealed record FiscalDocumentCriteria(
@@ -297,7 +299,16 @@ public static class FiscalDocumentErrors
 
     public const string OwnerIssuerMissing = Casazen.Core.Models.BillingSetupItemKeys.OwnerIssuerMissing;
 
+    public const string NeedsSwissIssuer = "document_needs_swiss_issuer";
+
+    public const string NeedsItalianIssuer = "document_needs_italian_issuer";
+
     public const int CreditReasonMaxLength = 200;
+
+    public static string IssuerCountryCodeOf(string country) => FiscalDocumentRules.IsSwiss(country) ? NeedsSwissIssuer : NeedsItalianIssuer;
+
+    public static string IssuerCountryMessageKeyOf(string country) =>
+        FiscalDocumentRules.IsSwiss(country) ? "FiscalDocumentNeedsSwissIssuer" : "FiscalDocumentNeedsItalianIssuer";
 }
 
 public sealed record FiscalDocumentIssuedPayload(Guid DocumentId, Guid? BookingId, string Kind, Guid? CreditedDocumentId);

@@ -265,7 +265,7 @@ public class FiscalDocumentRecipientProofTests
             City = "Lugano",
             CountryCode = "CH",
         });
-        return await SeedBookingAsync(db, orgId, "CHF", shapeGuest);
+        return await SeedBookingAsync(db, orgId, "CH", "CHF", shapeGuest);
     }
 
     private static async Task<Guid> SeedItalianAsync(AppDbContext db, DocumentRegime regime)
@@ -286,12 +286,12 @@ public class FiscalDocumentRecipientProofTests
             Province = "RM",
             CountryCode = "IT",
         });
-        return await SeedBookingAsync(db, orgId, "EUR", shapeGuest: null);
+        return await SeedBookingAsync(db, orgId, "IT", "EUR", shapeGuest: null);
     }
 
-    private static async Task<Guid> SeedBookingAsync(AppDbContext db, Guid orgId, string currency, Action<Guest>? shapeGuest)
+    private static async Task<Guid> SeedBookingAsync(AppDbContext db, Guid orgId, string country, string currency, Action<Guest>? shapeGuest)
     {
-        var property = new Property { OrgId = orgId, OwnerId = "auth0|host", Name = "TEST Casa", Address = "Via 1", City = "Lugano", Currency = currency };
+        var property = new Property { OrgId = orgId, OwnerId = "auth0|host", Name = "TEST Casa", Address = "Via 1", City = "Lugano", Country = country, Currency = currency };
         var guest = new Guest
         {
             OrgId = orgId,

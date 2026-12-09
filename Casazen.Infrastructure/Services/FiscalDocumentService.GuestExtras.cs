@@ -27,7 +27,10 @@ public sealed partial class FiscalDocumentService
         if (orders.Count > 0)
         {
             var plan = await RequirePlanAsync(await BookingOfAsync(bookingId, ct), ct);
-            var issuer = plan.Documents.Single(p => p.Bills(FiscalLineType.ExtraService));
+            var issuer = plan.Documents.SingleOrDefault(p => p.Bills(FiscalLineType.ExtraService))
+                ?? throw (plan.IssuerCountryNeeded is { } country
+                    ? IssuerCountryNeeded(country)
+                    : new InvalidOperationException($"The plan of booking {bookingId} has no document of the extras."));
             foreach (var orderId in orders)
             {
                 var draft = new FiscalDocument

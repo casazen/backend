@@ -199,13 +199,17 @@ public class StayGuestService(
     /// What the property of a stay asks of its guests beyond the Alloggiati record: in canton Ticino (NF-132) the document of every guest the police
     /// file notifies on their own row, by their age at <see cref="Arrival"/>.
     /// </summary>
-    private sealed record GuestRules(bool InTicino, DateOnly Arrival)
+    private sealed record GuestRules(bool InTicino, DateOnly Arrival, bool InSwitzerland = false)
     {
         public static readonly GuestRules Alloggiati = new(false, default);
     }
 
     private async Task<GuestRules> RulesOfAsync(Booking booking) =>
-        new(await _ticino.IsPropertyInTicinoAsync(booking.PropertyId), DateOnly.FromDateTime(booking.CheckInDate));
+        new(await _ticino.IsPropertyInTicinoAsync(booking.PropertyId), DateOnly.FromDateTime(booking.CheckInDate), await IsInSwitzerlandAsync(booking));
+
+    private async Task<bool> IsInSwitzerlandAsync(Booking booking) =>
+        FiscalDocumentRules.IsSwiss(booking.Property?.Country
+            ?? await db.Properties.AsNoTracking().Where(p => p.Id == booking.PropertyId).Select(p => p.Country).FirstOrDefaultAsync());
 
     private async Task SetVehiclePlateAsync(Booking booking, string? plate, DateTime now, CancellationToken cancellationToken)
     {
@@ -285,7 +289,7 @@ public class StayGuestService(
         var codeBook = await codeTables.LoadCodeBookAsync(candidates, cancellationToken);
         var today = _clock.TodayInRome();
         for (var i = 0; i < guests.Count; i++)
-            ValidateGuest(i, guests[i], candidates[i], codeBook, today, errors, documentRequired: notified.Contains(i));
+            ValidateGuest(i, guests[i], candidates[i], codeBook, today, errors, documentRequired: notified.Contains(i), rules.InSwitzerland);
 
         if (readTaxExemption)
             await ValidateTaxExemptionsAsync(candidates, errors, cancellationToken);
@@ -408,15 +412,22 @@ public class StayGuestService(
         AlloggiatiCodeBook codeBook,
         DateTime today,
         List<StayGuestFieldError> errors,
-        bool documentRequired)
+        bool documentRequired,
+        bool inSwitzerland)
     {
         RequireText(index, nameof(StayGuestInput.FirstName), row.FirstName, AlloggiatiRecordRules.MaxFirstNameLength, errors);
         RequireText(index, nameof(StayGuestInput.LastName), row.LastName, AlloggiatiRecordRules.MaxLastNameLength, errors);
 
+        // The sex and the place of birth are fields of the Italian Alloggiati record: the registration of guests in Switzerland does not read them.
         if (input.Gender is null)
-            errors.Add(Error(index, nameof(StayGuestInput.Gender), CheckInValidationKeys.FieldRequired));
+        {
+            if (!inSwitzerland)
+                errors.Add(Error(index, nameof(StayGuestInput.Gender), CheckInValidationKeys.FieldRequired));
+        }
         else if (input.Gender is not (Gender.Male or Gender.Female))
+        {
             errors.Add(Error(index, nameof(StayGuestInput.Gender), CheckInValidationKeys.GenderInvalid));
+        }
 
         if (row.DateOfBirth is not { } birth)
             errors.Add(Error(index, nameof(StayGuestInput.DateOfBirth), CheckInValidationKeys.FieldRequired));
@@ -426,7 +437,8 @@ public class StayGuestService(
         switch (row.BornInItaly)
         {
             case null:
-                errors.Add(Error(index, nameof(StayGuestInput.BornInItaly), CheckInValidationKeys.FieldRequired));
+                if (!inSwitzerland)
+                    errors.Add(Error(index, nameof(StayGuestInput.BornInItaly), CheckInValidationKeys.FieldRequired));
                 break;
             case true:
                 ValidatePlace(index, nameof(StayGuestInput.BirthComuneName), nameof(StayGuestInput.BirthComuneCode),
@@ -476,7 +488,7 @@ public class StayGuestService(
 
         ValidatePlace(index, nameof(StayGuestInput.DocumentIssuePlaceName), nameof(StayGuestInput.DocumentIssuePlaceCode),
             row.DocumentIssuePlaceName, row.DocumentIssuePlaceCode, [AlloggiatiCodeTable.Comuni, AlloggiatiCodeTable.Stati],
-            codeBook, errors, entry => row.DocumentIssuePlaceName = entry.Description, required: head);
+            codeBook, errors, entry => row.DocumentIssuePlaceName = entry.Description, required: head && !inSwitzerland);
 
         ValidateDocumentDates(index, row, DateOnly.FromDateTime(today), errors);
     }

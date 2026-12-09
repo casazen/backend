@@ -40,10 +40,11 @@ public sealed partial class HostDashboardService
         var propertyIds = await ActivePropertiesInScope(scope, query.PropertyId)
             .Select(p => p.Id)
             .ToListAsync(cancellationToken);
+        var money = await MoneyScope.ReadAsync(db, scope, query.PropertyId, null, query.Currency, cancellationToken);
 
-        var (current, stays) = await GetFiguresWithStaysAsync(scope, periodQuery, propertyIds, period, now.UtcDateTime, cancellationToken);
+        var (current, stays) = await GetFiguresWithStaysAsync(scope, periodQuery, propertyIds, money, period, now.UtcDateTime, cancellationToken);
         var (before, previousStays) = await GetFiguresWithStaysAsync(
-            scope, periodQuery, propertyIds, previousPeriod, now.UtcDateTime, cancellationToken);
+            scope, periodQuery, propertyIds, money, previousPeriod, now.UtcDateTime, cancellationToken);
         var upcoming = await GetUpcomingAsync(scope, query.PropertyId, period, previousPeriod, now.UtcDateTime, cancellationToken);
         var nextArrivals = await GetNextArrivalsAsync(scope, query.PropertyId, today, now.UtcDateTime, cancellationToken);
 
@@ -74,7 +75,11 @@ public sealed partial class HostDashboardService
                 previousRevenue,
                 before.Collected,
                 before.DirectShare),
-            series);
+            series)
+        {
+            Currency = money.Currency,
+            Currencies = money.Currencies,
+        };
     }
 
     private async Task<HostOverviewUpcoming> GetUpcomingAsync(

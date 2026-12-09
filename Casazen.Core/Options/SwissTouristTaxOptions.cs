@@ -43,20 +43,29 @@ public sealed class SwissTouristTaxOptions
         if (string.IsNullOrWhiteSpace(canton) || nights <= 0 || guests <= 0)
             return null;
 
-        var code = canton.Trim().ToUpperInvariant();
         decimal? total = null;
         for (var night = 0; night < Math.Min(nights, MaxNights); night++)
         {
-            var date = checkIn.AddDays(night);
-            var rule = Rules.FirstOrDefault(r => string.Equals(r.Canton?.Trim(), code, StringComparison.OrdinalIgnoreCase)
-                                                  && r.ValidFrom <= date
-                                                  && (r.ValidTo is null || date <= r.ValidTo));
-            if (rule is not null)
+            if (RuleOn(canton, checkIn.AddDays(night)) is { } rule)
                 total = (total ?? 0m) + rule.RatePerPersonPerNight * guests;
         }
 
         return total is { } amount ? decimal.Round(amount, 2, MidpointRounding.AwayFromZero) : null;
     }
+
+    public SwissTouristTaxRuleOptions? RuleOn(string? canton, DateOnly date)
+    {
+        if (string.IsNullOrWhiteSpace(canton))
+            return null;
+
+        var code = canton.Trim();
+        return Rules.FirstOrDefault(r => string.Equals(r.Canton?.Trim(), code, StringComparison.OrdinalIgnoreCase)
+                                         && r.ValidFrom <= date
+                                         && (r.ValidTo is null || date <= r.ValidTo));
+    }
+
+    public int TaxedNights(string? canton, DateOnly checkIn, int nights) =>
+        Enumerable.Range(0, Math.Max(0, Math.Min(nights, MaxNights))).Count(night => RuleOn(canton, checkIn.AddDays(night)) is not null);
 }
 
 public sealed class SwissTouristTaxRuleOptions

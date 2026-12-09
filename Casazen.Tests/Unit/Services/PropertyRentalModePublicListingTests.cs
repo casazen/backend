@@ -145,6 +145,26 @@ public class PropertyRentalModePublicListingTests : IDisposable
     }
 
     [Fact]
+    public async Task LoadPropertyFactsAsync_SwissProperty_OwesNoCin()
+    {
+        AddProperty("Casa Breve", RentalMode.Short, cinCode: "IT058091C27G5FFZDZ");
+        AddProperty("Casa Lugano", RentalMode.Short, city: "Lugano", cinCode: null).Country = "CH";
+        await _db.SaveChangesAsync();
+        var service = new OnboardingService(
+            _db,
+            Mock.Of<ILegalDocumentService>(),
+            Mock.Of<IUserAuthorizationCache>(),
+            Mock.Of<IHostOnboardingGate>(),
+            EmailTestHelpers.Links());
+
+        var facts = await service.LoadPropertyFactsAsync(_org.Id, CancellationToken.None);
+
+        Assert.Equal(2, facts.Total);
+        Assert.Equal(1, facts.OwingCin);
+        Assert.Equal(1, facts.WithValidCin);
+    }
+
+    [Fact]
     public async Task LoadPropertyFactsAsync_OrgOnlyWithLongProperties_HasNoShortRentProperty()
     {
         AddProperty("Bilocale Lungo", RentalMode.Long);

@@ -9,7 +9,7 @@ namespace Casazen.Core.Services;
 /// <param name="From">First day of the period, included.</param>
 /// <param name="To">Last day of the period, included.</param>
 /// <param name="PropertyId">Only this property; null = every property of the scope.</param>
-public sealed record HostReportQuery(DateOnly From, DateOnly To, Guid? PropertyId = null);
+public sealed record HostReportQuery(DateOnly From, DateOnly To, Guid? PropertyId = null, string? Currency = null);
 
 public enum HostReportPeriodCheck
 {
@@ -105,7 +105,12 @@ public sealed record HostRevenueByProperty(
     IReadOnlyList<HostRevenueByPropertyRow> Rows,
     decimal Amount,
     int StayCount,
-    int Nights);
+    int Nights)
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
+}
 
 public sealed record HostOccupancyByPropertyRow(Guid PropertyId, string PropertyName, HostDashboardOccupancy Occupancy);
 
@@ -121,4 +126,9 @@ public sealed record HostBookingsByChannel(
     IReadOnlyList<HostBookingsByChannelRow> Rows,
     int BookingCount,
     int Nights,
-    decimal Revenue);
+    decimal Revenue)
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
+}

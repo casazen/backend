@@ -32,20 +32,26 @@ public sealed class HostDashboardKpisDto
     /// </summary>
     public HostDashboardPreviousDto? Previous { get; init; }
 
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
+
     public static HostDashboardKpisDto From(HostDashboardKpis kpis) => new()
     {
         Period = HostDashboardPeriodDto.Of(kpis.Period),
         Today = DateOnly.FromDateTime(kpis.TodayInRome),
         PropertyCount = kpis.PropertyCount,
         Occupancy = HostDashboardOccupancyDto.From(kpis.Occupancy),
-        Revenue = HostDashboardRevenueDto.From(kpis.Revenue, kpis.RevenueStayCount),
+        Revenue = HostDashboardRevenueDto.From(kpis.Revenue, kpis.RevenueStayCount, kpis.Currency),
         ArrivalsToday = HostDashboardStayListDto.From(kpis.ArrivalsToday),
         DeparturesToday = HostDashboardStayListDto.From(kpis.DeparturesToday),
         UpcomingCheckIns = HostDashboardStayListDto.From(kpis.UpcomingCheckIns),
         RecentBookings = kpis.RecentBookings.Select(HostDashboardStayDto.From).ToList(),
-        Collected = kpis.Collected is null ? null : HostDashboardCollectedDto.From(kpis.Collected),
+        Collected = kpis.Collected is null ? null : HostDashboardCollectedDto.From(kpis.Collected, kpis.Currency),
         DirectShare = HostDashboardDirectShareDto.From(kpis.DirectShare),
-        Previous = kpis.Previous is null ? null : HostDashboardPreviousDto.From(kpis.Previous),
+        Previous = kpis.Previous is null ? null : HostDashboardPreviousDto.From(kpis.Previous, kpis.Currency),
+        Currency = kpis.Currency,
+        Currencies = kpis.Currencies,
     };
 }
 
@@ -93,14 +99,15 @@ public sealed class HostDashboardRevenueDto
 
     public long AmountCents { get; init; }
 
-    public string Currency { get; init; } = "EUR";
+    public string Currency { get; init; } = StayCurrency.Default;
 
     public int StayCount { get; init; }
 
-    public static HostDashboardRevenueDto From(decimal amount, int stayCount) => new()
+    public static HostDashboardRevenueDto From(decimal amount, int stayCount, string currency) => new()
     {
         Amount = amount,
         AmountCents = PaymentCashRules.ToCents(amount),
+        Currency = currency,
         StayCount = stayCount,
     };
 }
@@ -111,14 +118,15 @@ public sealed class HostDashboardCollectedDto
 
     public long AmountCents { get; init; }
 
-    public string Currency { get; init; } = "EUR";
+    public string Currency { get; init; } = StayCurrency.Default;
 
     public int PaymentCount { get; init; }
 
-    public static HostDashboardCollectedDto From(HostDashboardCollected collected) => new()
+    public static HostDashboardCollectedDto From(HostDashboardCollected collected, string currency) => new()
     {
         Amount = collected.Amount,
         AmountCents = PaymentCashRules.ToCents(collected.Amount),
+        Currency = currency,
         PaymentCount = collected.PaymentCount,
     };
 }
@@ -151,12 +159,12 @@ public sealed class HostDashboardPreviousDto
 
     public HostDashboardDirectShareDto DirectShare { get; init; } = new();
 
-    public static HostDashboardPreviousDto From(HostDashboardFigures figures) => new()
+    public static HostDashboardPreviousDto From(HostDashboardFigures figures, string currency) => new()
     {
         Period = HostDashboardPeriodDto.Of(figures.Period),
         Occupancy = HostDashboardOccupancyDto.From(figures.Occupancy),
-        Revenue = HostDashboardRevenueDto.From(figures.Revenue, figures.RevenueStayCount),
-        Collected = figures.Collected is null ? null : HostDashboardCollectedDto.From(figures.Collected),
+        Revenue = HostDashboardRevenueDto.From(figures.Revenue, figures.RevenueStayCount, currency),
+        Collected = figures.Collected is null ? null : HostDashboardCollectedDto.From(figures.Collected, currency),
         DirectShare = HostDashboardDirectShareDto.From(figures.DirectShare),
     };
 }
@@ -192,6 +200,8 @@ public sealed class HostDashboardStayDto
 
     public decimal TotalPrice { get; init; }
 
+    public string Currency { get; init; } = StayCurrency.Default;
+
     public DateTime CreatedAt { get; init; }
 
     public static HostDashboardStayDto From(HostDashboardStay stay) => new()
@@ -204,6 +214,7 @@ public sealed class HostDashboardStayDto
         CheckOutDate = DateOnly.FromDateTime(stay.CheckOutDate),
         Status = stay.Status.ToString(),
         TotalPrice = stay.TotalPrice,
+        Currency = stay.Currency,
         CreatedAt = stay.CreatedAt,
     };
 }

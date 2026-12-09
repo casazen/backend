@@ -200,7 +200,8 @@ public sealed class PublicSeoService(
         var orgUrl = urls.TryLandingUrl(org);
         var orgName = SeoHtml.Collapse(org.DisplayName);
         var images = row.PhotoUrls.Select(SeoHtml.TryHttpsUrl).OfType<string>().Take(MaxImages).ToList();
-        var cin = CinFormat.GetStatus(row.CinCode) == CinStatus.Valid ? CinFormat.Normalize(row.CinCode) : null;
+        var guestCin = CinComplianceRules.GuestFacing(row.Country, row.CinCode);
+        var cin = CinFormat.GetStatus(guestCin) == CinStatus.Valid ? CinFormat.Normalize(guestCin) : null;
         var amenityNames = row.Amenities.Distinct().Select(AmenityLabel).ToList();
         var petsAllowed = row.Amenities.Contains(PropertyAmenity.PetFriendly);
 
@@ -833,6 +834,7 @@ public sealed class PublicSeoService(
         Amenities = p.Amenities,
         PhotoUrls = p.PhotoUrls,
         CinCode = p.CinCode,
+        Country = p.Country,
         HouseRules = p.HouseRules,
         CancellationPolicySummary = p.CancellationPolicy != null ? p.CancellationPolicy.Description : string.Empty,
         AreaSqm = p.AreaSqm,
@@ -977,6 +979,7 @@ public sealed class PublicSeoService(
         public List<PropertyAmenity> Amenities { get; init; } = [];
         public List<string> PhotoUrls { get; init; } = [];
         public string? CinCode { get; init; }
+        public string Country { get; init; } = "IT";
         public string HouseRules { get; init; } = string.Empty;
         public string CancellationPolicySummary { get; init; } = string.Empty;
 

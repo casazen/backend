@@ -303,6 +303,46 @@ public class OwnerPortalOverviewTests
     }
 
     [Fact]
+    public async Task OwnerPortalOverview_AnOwnerWithSwissAndItalianHomes_GetsOneCurrencyAtATime()
+    {
+        Guid chalet = default;
+        var world = await SeedAsync((db, w) =>
+        {
+            var house = NewHouse(w.OtherOrgId, "Chalet");
+            house.Currency = StayCurrency.SwissFranc;
+            chalet = house.Id;
+            var guest = db.Guests.Local.First(g => g.OrgId == w.OtherOrgId);
+            var registry = db.PropertyOwners.Local.First(o => o.OrgId == w.OtherOrgId);
+            db.Properties.Add(house);
+            db.Bookings.Add(Stay(house, guest.Id, Day(2026, 10, 12), Day(2026, 10, 15), 900m));
+            db.PropertyOwnerships.Add(Owns(w.Alice, registry, house, 50m, Day(2024, 1, 1)));
+        });
+
+        var euro = await world.Service.GetOwnerOverviewAsync(world.Alice.Id, Query());
+        var franc = await world.Service.GetOwnerOverviewAsync(world.Alice.Id, Query() with { Currency = StayCurrency.SwissFranc });
+        var francTrend = await world.Service.GetOwnerTrendAsync(
+            world.Alice.Id, Query(HostPerformanceGroupBy.None) with { Currency = StayCurrency.SwissFranc });
+        var properties = await world.Service.GetOwnerPropertiesAsync(world.Alice.Id);
+
+        Assert.Equal(StayCurrency.Euro, euro.Currency);
+        Assert.Equal(new[] { StayCurrency.SwissFranc, StayCurrency.Euro }, euro.Currencies.ToArray());
+        Assert.DoesNotContain(euro.Rows, r => r.PropertyId == chalet);
+        Assert.Equal(750m, euro.Total.Figures.Revenue);
+
+        Assert.Equal(StayCurrency.SwissFranc, franc.Currency);
+        Assert.Equal(chalet, Assert.Single(franc.Rows).PropertyId);
+        Assert.Equal(450m, franc.Total.Figures.Revenue);
+        Assert.Equal(StayCurrency.SwissFranc, francTrend.Currency);
+        Assert.Equal(450m, Math.Round(Assert.Single(francTrend.Series).Points.Sum(p => p.Revenue), 2));
+
+        Assert.Equal(StayCurrency.SwissFranc, properties.Single(p => p.PropertyId == chalet).Currency);
+        Assert.Equal(StayCurrency.Euro, properties.Single(p => p.PropertyId == world.Villa.Id).Currency);
+        var dto = OwnerPortalOverviewDto.From(franc, HostPerformanceGroupBy.Property, "Prestazioni");
+        Assert.Equal(StayCurrency.SwissFranc, dto.Currency);
+        Assert.Equal(new[] { StayCurrency.SwissFranc, StayCurrency.Euro }, dto.Currencies.ToArray());
+    }
+
+    [Fact]
     public async Task OwnerPortalProperties_TheOccupancyIsTheHomes_NotThePlaceholderOfZero()
     {
         var world = await SeedAsync();

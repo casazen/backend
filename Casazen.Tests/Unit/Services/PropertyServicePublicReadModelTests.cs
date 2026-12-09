@@ -206,6 +206,42 @@ public class PropertyServicePublicReadModelTests
     }
 
     [Fact]
+    public async Task SearchAndDetail_ASwissProperty_ShowNoCin_AndKeepTheStoredOne()
+    {
+        await using var context = CreateContext();
+        var org = await SeedOrgAsync(context);
+        var property = new Property
+        {
+            OwnerId = "auth0|owner",
+            OrgId = org.Id,
+            Name = "Casa Lugano",
+            Address = "Via Nassa 1",
+            City = "Lugano",
+            Country = "CH",
+            CinCode = "IT058091C27G5FFZDZ",
+            IsActive = true,
+            ComplianceStatus = PropertyComplianceStatus.Active,
+            NightlyRate = 70m,
+            Bedrooms = 1,
+            Bathrooms = 1,
+            MaxGuests = 2,
+        };
+        context.Properties.Add(property);
+        await context.SaveChangesAsync();
+        var service = CreateService(context);
+
+        var found = (await service.SearchAsync(new PublicPropertySearchCriteria { City = "Lugano" })).Single();
+        var detail = await service.GetPublicPropertyAsync(property.Id);
+
+        Assert.Null(found.CinCode);
+        Assert.Equal(CinStatus.Missing, found.CinStatus);
+        Assert.NotNull(detail);
+        Assert.Null(detail.CinCode);
+        Assert.Equal(CinStatus.Missing, detail.CinStatus);
+        Assert.Equal("IT058091C27G5FFZDZ", (await context.Properties.AsNoTracking().SingleAsync(p => p.Id == property.Id)).CinCode);
+    }
+
+    [Fact]
     public async Task SearchByOrgAsync_ReturnsOnlyPropertiesForGivenOrg()
     {
         await using var context = CreateContext();

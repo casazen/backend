@@ -111,22 +111,26 @@ public static class StatementDocuments
         }
         else
         {
-            blocks.Add(new PdfTable(
-                [
-                    new PdfTableColumn(texts.Get("StatementDocColPayout", language), 1.4),
-                    new PdfTableColumn(texts.Get("StatementDocColRule", language), 1.5),
-                    new PdfTableColumn(texts.Get("StatementDocColDecision", language), 1.1),
-                    Amount(texts.Get("StatementDocColBase", language, currency)),
-                    Amount(texts.Get("StatementDocColWithholding", language, currency)),
-                ],
-                data.Withholdings
-                    .Select(w => Row(
-                        w.PayoutReference,
-                        $"{w.RuleCode} v{w.RuleVersion}",
-                        DecisionLabel(w.Decision, texts, language),
-                        DocumentLanguages.Money(w.GrossBase, language),
-                        DocumentLanguages.Money(w.Amount, language)))
-                    .ToList()));
+            // The withholding is computed and paid in euro (F24) also for a statement in francs: one table per currency, headed by its own.
+            foreach (var group in data.Withholdings.GroupBy(w => w.Currency))
+            {
+                blocks.Add(new PdfTable(
+                    [
+                        new PdfTableColumn(texts.Get("StatementDocColPayout", language), 1.4),
+                        new PdfTableColumn(texts.Get("StatementDocColRule", language), 1.5),
+                        new PdfTableColumn(texts.Get("StatementDocColDecision", language), 1.1),
+                        Amount(texts.Get("StatementDocColBase", language, group.Key)),
+                        Amount(texts.Get("StatementDocColWithholding", language, group.Key)),
+                    ],
+                    group
+                        .Select(w => Row(
+                            w.PayoutReference,
+                            $"{w.RuleCode} v{w.RuleVersion}",
+                            DecisionLabel(w.Decision, texts, language),
+                            DocumentLanguages.Money(w.GrossBase, language),
+                            DocumentLanguages.Money(w.Amount, language)))
+                        .ToList()));
+            }
         }
 
         blocks.Add(new PdfParagraph(texts.Get("StatementDocFootnote", language)));
@@ -192,17 +196,30 @@ public static class StatementDocuments
                 payout.Amount));
         }
 
-        foreach (var withholding in data.Withholdings)
+        foreach (var group in data.Withholdings.GroupBy(w => w.Currency))
         {
+            // The rows below sit under the gross and withholding columns of the statement currency: a sub-header names their own.
             rows.Add(Cells(
                 texts.Get("StatementDocWithholdingHeading", language),
-                withholding.PayoutReference,
-                $"{withholding.RuleCode} v{withholding.RuleVersion}",
-                DecisionLabel(withholding.Decision, texts, language),
-                withholding.GrossBase,
                 null,
                 null,
-                withholding.Amount));
+                null,
+                texts.Get("StatementDocColBase", language, group.Key),
+                null,
+                null,
+                texts.Get("StatementDocColWithholding", language, group.Key)));
+            foreach (var withholding in group)
+            {
+                rows.Add(Cells(
+                    texts.Get("StatementDocWithholdingHeading", language),
+                    withholding.PayoutReference,
+                    $"{withholding.RuleCode} v{withholding.RuleVersion}",
+                    DecisionLabel(withholding.Decision, texts, language),
+                    withholding.GrossBase,
+                    null,
+                    null,
+                    withholding.Amount));
+            }
         }
 
         return CsvWriter.Write(rows, CsvWriter.NoLimit);

@@ -219,6 +219,23 @@ public class CinDeadlineAlertsPostgresTests : IClassFixture<CasazenWebApplicatio
     }
 
     [PostgresFact]
+    public async Task RunAsync_ASwissPropertyWithoutCin_IsNeverAlerted_TheItalianOneOfTheSameHostIs()
+    {
+        var host = await SeedHostAsync("swiss");
+        var swiss = await SeedPropertyAsync(host, "Casa Lugano", cinCode: null, country: "CH");
+        var italian = await SeedPropertyAsync(host, "Casa Como", cinCode: null);
+        var alerts = NewHarness(Deadline.AddDays(-10));
+
+        await alerts.RunAsync();
+
+        var email = Assert.Single(alerts.EmailsTo(host.Email));
+        Assert.Contains("<li>Casa Como</li>", email.Content.HtmlBody);
+        Assert.DoesNotContain("Casa Lugano", email.Content.HtmlBody);
+        Assert.False(await HasStateAsync(swiss));
+        Assert.True(await HasStateAsync(italian));
+    }
+
+    [PostgresFact]
     public async Task RunAsync_TwoRunsAtOnce_AlertTheHostOnce()
     {
         var host = await SeedHostAsync("concurrent");
@@ -269,7 +286,8 @@ public class CinDeadlineAlertsPostgresTests : IClassFixture<CasazenWebApplicatio
         string? cinCode,
         PropertyComplianceStatus status = PropertyComplianceStatus.Pending,
         List<string>? suspensionReasons = null,
-        DateTime? complianceCheckedAt = null)
+        DateTime? complianceCheckedAt = null,
+        string country = "IT")
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -282,6 +300,7 @@ public class CinDeadlineAlertsPostgresTests : IClassFixture<CasazenWebApplicatio
             Address = $"Via Test {Guid.NewGuid():N}",
             City = "Roma",
             PostalCode = "00100",
+            Country = country,
             Bedrooms = 1,
             Bathrooms = 1,
             MaxGuests = 4,

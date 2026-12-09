@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Services;
 
 namespace Casazen.Web.DTOs.Compliance;
@@ -52,6 +53,9 @@ public class ActivationTouristTaxDto
     public string? PublicPageSlug { get; set; }
 
     public bool CategoryRequired { get; set; }
+
+    /// <summary>Only for a property in Switzerland: the rule of its canton (amount in francs, age rule, source) or why none is shown; the comune fields stay empty.</summary>
+    public SwissActivationTouristTax? Switzerland { get; set; }
 }
 
 public class ActivationTouristTaxRateDto
@@ -233,6 +237,20 @@ public class CheckoutWizardDto
     public CheckoutCleaningDto Cleaning { get; set; } = new();
     public CheckoutTouristTaxDto TouristTax { get; set; } = new();
     public CheckoutPropertyReadyDto PropertyReady { get; set; } = new();
+
+    // Step 2 keeps its id «alloggiati» for the clients that resume a saved wizard; for a Swiss stay it is this notification, and Alloggiati stays «not due».
+    public CheckoutGuestNotificationDto GuestNotification { get; set; } = new();
+}
+
+public class CheckoutGuestNotificationDto
+{
+    public GuestNotificationKind Kind { get; set; }
+
+    public SwissStayNotificationState? SwissState { get; set; }
+
+    public DateOnly ArrivalDay { get; set; }
+
+    public DateTime? DueAt { get; set; }
 }
 
 public class CheckoutStayDto

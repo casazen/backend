@@ -1,5 +1,6 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
+using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
@@ -440,6 +441,7 @@ public class BookingLifecycleController(
             TouristTax = new CheckoutTouristTaxDto
             {
                 RecordedAmount = state.TouristTax.RecordedAmount,
+                Currency = StayCurrency.ForProperty(booking.Property),
                 CollectedWithOnlinePayment = state.TouristTax.CollectedWithOnlinePayment,
                 Collection = state.TouristTax.Collection,
             },
@@ -448,6 +450,13 @@ public class BookingLifecycleController(
                 Ready = checkedOut ? state.PropertyReady : checkout?.PropertyReady,
                 ReadyAt = checkout?.PropertyReadyAt,
                 Notes = checkout?.PropertyNotes,
+            },
+            GuestNotification = new CheckoutGuestNotificationDto
+            {
+                Kind = state.GuestNotification?.Kind ?? GuestNotificationKind.Alloggiati,
+                SwissState = state.GuestNotification?.SwissState,
+                ArrivalDay = state.GuestNotification?.ArrivalDay ?? DateOnly.FromDateTime(booking.CheckInDate),
+                DueAt = state.GuestNotification?.DueAtUtc,
             },
         };
     }

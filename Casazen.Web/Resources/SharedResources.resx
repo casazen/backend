@@ -1162,6 +1162,12 @@
   <data name="ActivationTouristTaxCategoryRequired" xml:space="preserve">
     <value>A {0} la tariffa dell'imposta di soggiorno dipende dalla categoria della struttura, che CasaZen non conosce ancora: il calcolo automatico non è disponibile. Non blocca l'attivazione: verifica la tariffa della tua categoria con il comune.</value>
   </data>
+  <data name="ActivationTouristTaxSwissMunicipalityUnknown" xml:space="preserve">
+    <value>Il comune svizzero della proprietà non è ancora noto, quindi nemmeno il cantone e la sua tassa di soggiorno. Completa il comune nei dati base. Non blocca l'attivazione.</value>
+  </data>
+  <data name="ActivationTouristTaxSwissNoRule" xml:space="preserve">
+    <value>CasaZen non ha ancora la regola della tassa di soggiorno del cantone {0}. Non blocca l'attivazione: verifica importo e obblighi con il cantone o il comune.</value>
+  </data>
   <data name="TouristTaxChildAgesRequired" xml:space="preserve">
     <value>Per calcolare la tassa di soggiorno serve l'età di ogni minore al check-in.</value>
   </data>
@@ -1221,6 +1227,9 @@
   </data>
   <data name="PaymentBookingCancelled" xml:space="preserve">
     <value>La prenotazione è annullata: non si può registrare un incasso.</value>
+  </data>
+  <data name="WithholdingPropertyNotInItaly" xml:space="preserve">
+    <value>La ritenuta sugli affitti brevi è una regola italiana e vale solo per i soggiorni negli immobili in Italia. Questo immobile non è in Italia: registra l'incasso senza ritenuta.</value>
   </data>
   <data name="PaymentBookingFromPortal" xml:space="preserve">
     <value>Questa prenotazione arriva da un portale, che incassa per conto tuo: qui non si registrano incassi.</value>
@@ -2341,6 +2350,9 @@
   <data name="ReportInvalidBucket" xml:space="preserve">
     <value>Intervallo non valido: usa bucket=auto, bucket=week oppure bucket=month.</value>
   </data>
+  <data name="ReportInvalidCurrency" xml:space="preserve">
+    <value>Valuta non valida: usa currency=EUR oppure currency=CHF.</value>
+  </data>
   <data name="OwnerAnonymizedLabel" xml:space="preserve">
     <value>Proprietario anonimizzato</value>
   </data>
@@ -2418,6 +2430,15 @@
   </data>
   <data name="CheckoutAlloggiatiFailed" xml:space="preserve">
     <value>La comunicazione Alloggiati Web di questo soggiorno è in errore o respinta: correggila e inviala di nuovo.</value>
+  </data>
+  <data name="CheckoutStepGuestNotification" xml:space="preserve">
+    <value>Notifica degli ospiti</value>
+  </data>
+  <data name="CheckoutSwissNotificationNotDone" xml:space="preserve">
+    <value>La notifica degli ospiti alla polizia del cantone per il giorno di arrivo di questo soggiorno non risulta fatta: falla e segnala il giorno come notificato.</value>
+  </data>
+  <data name="CheckoutSwissNotificationToCheck" xml:space="preserve">
+    <value>Controlla negli adempimenti dell'immobile se e come il cantone chiede di notificare gli ospiti di questo soggiorno.</value>
   </data>
   <data name="CheckoutTouristTaxNotDeclared" xml:space="preserve">
     <value>Non è stato indicato come è stata riscossa l'imposta di soggiorno.</value>
@@ -3468,6 +3489,9 @@
   </data>
   <data name="PropertyModeChangeNotScheduled" xml:space="preserve">
     <value>Il passaggio non è più in programma (è già avvenuto, è stato annullato o non è riuscito): non si può annullare.</value>
+  </data>
+  <data name="LongRentPropertyNotInItaly" xml:space="preserve">
+    <value>L'affitto lungo in CasaZen segue le regole italiane (registrazione del contratto, cedolare secca, APE) e vale solo per gli immobili in Italia. Questo immobile non è in Italia: resta in affitto breve e non puoi creare contratti di locazione su di esso.</value>
   </data>
   <data name="PropertyModeTargetInvalid" xml:space="preserve">
     <value>Modalità di destinazione non valida: usa «short» (affitto breve) o «long» (affitto lungo).</value>
@@ -6561,6 +6585,12 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="FiscalDocumentOwnerIssuerMissing" xml:space="preserve">
     <value>Il proprietario dell'immobile non ha ancora un profilo di emittente completo: nessun documento viene preparato finché non lo completi.</value>
+  </data>
+  <data name="FiscalDocumentNeedsSwissIssuer" xml:space="preserve">
+    <value>L'immobile è in Svizzera: il documento del soggiorno deve emetterlo un emittente svizzero, con le regole svizzere. Chi emette per questa prenotazione è italiano, quindi CasaZen non prepara il documento: imposta un emittente svizzero (il profilo dell'organizzazione o il proprietario che emette).</value>
+  </data>
+  <data name="FiscalDocumentNeedsItalianIssuer" xml:space="preserve">
+    <value>L'immobile è in Italia: il documento del soggiorno deve emetterlo un emittente italiano, con le regole italiane. Chi emette per questa prenotazione è svizzero, quindi CasaZen non prepara il documento: imposta un emittente italiano (il profilo dell'organizzazione o il proprietario che emette).</value>
   </data>
   <data name="FiscalDocumentDraftOutdated" xml:space="preserve">
     <value>Le regole fiscali, i dati dell'emittente o il destinatario sono cambiati da quando è stata preparata la bozza: aggiornala e controlla di nuovo importi e destinatario prima di emettere.</value>

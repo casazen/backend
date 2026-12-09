@@ -20,11 +20,9 @@ public class PublicCheckInSubmitContractTests
 
     private static readonly string[] FrontendRequiredGuestFields =
     [
-        "bornInItaly",
         "citizenshipName",
         "dateOfBirth",
         "firstName",
-        "gender",
         "lastName",
         "type",
     ];

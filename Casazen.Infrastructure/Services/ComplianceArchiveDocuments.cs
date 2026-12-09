@@ -136,6 +136,14 @@ public static class ComplianceArchiveDocuments
         blocks.Add(new PdfParagraph(
             "«Prova archiviata»: una ricevuta o un documento conservato da CasaZen per cinque anni. Un avvio del passaggio a Octorate, un ritorno dal "
             + "passaggio o una dichiarazione non sono prove."));
+        if (report.Rows.Any(row => row.Kind == ComplianceItemKind.SwissGuestNotification))
+        {
+            blocks.Add(new PdfParagraph(
+                "«Notifica degli ospiti all'autorità del cantone (Svizzera)»: un immobile in Svizzera non ha gli obblighi italiani. La prova è la ricevuta "
+                + "della notifica caricata in CasaZen per l'immobile e il giorno di arrivo; aver dichiarato l'invio non è una prova. Queste ricevute non "
+                + "sono incluse nell'esportazione delle prove."));
+        }
+
         blocks.Add(new PdfParagraph(NotIssuedByAnAuthority));
         return new PdfDocumentContent("Rapporto di copertura degli adempimenti", blocks);
     }
@@ -151,6 +159,7 @@ public static class ComplianceArchiveDocuments
         ComplianceItemKind.Alloggiati => "Comunicazione Alloggiati Web",
         ComplianceItemKind.Istat => "Comunicazione ISTAT",
         ComplianceItemKind.TouristTax => "Imposta di soggiorno (dichiarazione e pagamento)",
+        ComplianceItemKind.SwissGuestNotification => "Notifica degli ospiti all'autorità del cantone (Svizzera)",
         _ => kind.ToString(),
     };
 
@@ -203,6 +212,8 @@ public static class ComplianceArchiveDocuments
         ComplianceCockpitAction.UploadAlloggiatiReceipt => "Caricare la ricevuta",
         ComplianceCockpitAction.UploadIstatProof => "Caricare la prova della comunicazione",
         ComplianceCockpitAction.DeclareTouristTax => "Dichiarare e versare l'imposta di soggiorno",
+        ComplianceCockpitAction.NotifyTicinoPolice => "Notificare gli ospiti alla Polizia cantonale e caricare la ricevuta",
+        ComplianceCockpitAction.NotifyGuestsAuthority => "Notificare gli ospiti all'autorità del cantone",
         _ => string.Empty,
     };
 

@@ -35,11 +35,11 @@ public static class OwnerReportDocuments
                 "Notti disponibili",
                 "Notti chiuse dall'host",
                 "Occupazione (%)",
-                "Ricavo per competenza (€)",
+                HostReportDocuments.InCurrency("Ricavo per competenza", report.Currency),
                 "Soggiorni",
                 "Notti dei soggiorni",
-                "ADR (€)",
-                "RevPAR (€)",
+                HostReportDocuments.InCurrency("ADR", report.Currency),
+                HostReportDocuments.InCurrency("RevPAR", report.Currency),
             ]);
         foreach (var r in report.Rows)
             table.Add(OwnerRow(r.IsAnonymized ? AnonymizedOwnerLabel : r.DisplayName ?? string.Empty, r.PropertyCount, r.Figures));

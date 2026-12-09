@@ -10,9 +10,42 @@ namespace Casazen.Infrastructure.Services;
 
 internal static class SwissStayTouristTax
 {
-    private const int TicinoMinimumAge = 14;
+    internal const int TicinoMinimumAge = 14;
 
     private const string Ticino = "TI";
+
+    internal static TouristTaxQuote QuoteStay(SwissTouristTaxOptions rules, SwissPlace? place, TouristTaxStay stay)
+    {
+        if (place is not { IsKnown: true, CantonCode: { } found })
+            return NotQuoted(TouristTaxQuoteStatus.RateUnavailable, stay, null, SwissTouristTaxGap.MunicipalityUnknown);
+
+        var canton = found.Trim().ToUpperInvariant();
+        if (rules.TaxOf(canton, stay.CheckIn, stay.Nights, 1) is null)
+            return NotQuoted(TouristTaxQuoteStatus.RateUnavailable, stay, canton, SwissTouristTaxGap.CantonRateUnknown);
+
+        var ageRules = AgeRulesApply(canton) && stay.Children > 0;
+        var taxable = stay.Guests;
+        if (AgeRulesApply(canton))
+        {
+            // Ticino LTur arts. 21–22: stays of at least three months use a flat charge, not this per-night estimate.
+            if (stay.CheckOut >= stay.CheckIn.AddMonths(3))
+                return NotQuoted(TouristTaxQuoteStatus.RateUnavailable, stay, canton, SwissTouristTaxGap.TicinoLongStay);
+            if (stay.Children > 0 && (stay.ChildrenAges is not { } ages || ages.Count != stay.Children))
+                return NotQuoted(TouristTaxQuoteStatus.ChildAgesRequired, stay, canton, SwissTouristTaxGap.None) with { AgeRulesApply = true };
+
+            taxable = stay.Adults + (stay.ChildrenAges ?? []).Count(age => age >= TicinoMinimumAge);
+        }
+
+        var amount = taxable == 0 ? 0m : rules.TaxOf(canton, stay.CheckIn, stay.Nights, taxable) ?? 0m;
+        return new TouristTaxQuote(
+            TouristTaxQuoteStatus.Calculated, amount, stay.Nights, rules.TaxedNights(canton, stay.CheckIn, stay.Nights), ageRules, [], [])
+        {
+            Switzerland = new SwissStayTouristTaxView(canton, SwissTouristTaxGap.None),
+        };
+    }
+
+    private static TouristTaxQuote NotQuoted(TouristTaxQuoteStatus status, TouristTaxStay stay, string? canton, SwissTouristTaxGap gap) =>
+        new(status, null, stay.Nights, 0, false, [], []) { Switzerland = new SwissStayTouristTaxView(canton, gap) };
 
     internal static async Task<Quote> QuoteAsync(
         AppDbContext db, SwissTouristTaxOptions rules, Guid orgId, Guid bookingId, SwissPlaceLookup property,

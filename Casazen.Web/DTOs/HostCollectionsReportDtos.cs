@@ -20,9 +20,15 @@ public sealed class CollectionsReportDto
 
     public CollectionsCreditsDto Credits { get; init; } = new();
 
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
+
     public static CollectionsReportDto From(HostCollectionsReport report, string title) => new()
     {
         Title = title,
+        Currency = report.Currency,
+        Currencies = report.Currencies,
         Period = ReportPeriodDto.Of(report.Period),
         Total = new CollectionsTotalDto
         {

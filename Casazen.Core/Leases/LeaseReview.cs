@@ -91,6 +91,8 @@ public static class LeaseReview
                 Add(LeaseNeedCodes.CadastralOk, LeaseReviewSeverity.Ok, 1);
             if (input.Facts.PropertyIsShortMode)
                 Add(LeaseNeedCodes.PropertyShortMode, LeaseReviewSeverity.Warn, 1);
+            if (!input.Facts.PropertyIsInItaly)
+                Add(LeaseNeedCodes.PropertyNotInItaly, LeaseReviewSeverity.Block, 1);
         }
 
         if (values.Landlords.Count > 0 && values.Landlords.All(LeaseDraftRules.IsPartyComplete))

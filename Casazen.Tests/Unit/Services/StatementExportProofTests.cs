@@ -96,6 +96,28 @@ public class StatementExportProofTests
     }
 
     [Fact]
+    public void StatementFiles_WithholdingOfAStatementInFrancs_IsHeadedByItsOwnCurrency()
+    {
+        var statement = new OwnerStatement { OrgId = OrgId, Month = 9, Year = 2026, Currency = "CHF", Status = StatementStatus.Published };
+        var data = new StatementExportData(
+            statement,
+            null,
+            [],
+            [new StatementWithholdingEvidence("PO-1", "it-short-let", "1", OwnerWithholdingRules.Applicable, 1000m, 210m, "EUR")]);
+        var texts = new ResxDocumentTexts();
+
+        var csv = Encoding.UTF8.GetString(StatementDocuments.Csv(data, texts, "it")).Split("\r\n");
+        var table = StatementDocuments.Pdf(data, texts, "it").Blocks.OfType<Casazen.Core.Documents.PdfTable>().Last();
+
+        Assert.Contains(csv, line => line.Contains("Lordo (CHF)", StringComparison.Ordinal));
+        var withholdingRows = csv.Where(line => line.StartsWith("Ritenute d'acconto registrate", StringComparison.Ordinal)).ToList();
+        Assert.Contains("Imponibile (EUR)", withholdingRows[0], StringComparison.Ordinal);
+        Assert.Contains("Ritenuta (EUR)", withholdingRows[0], StringComparison.Ordinal);
+        Assert.Contains("PO-1", withholdingRows[1], StringComparison.Ordinal);
+        Assert.Equal(["Imponibile (EUR)", "Ritenuta (EUR)"], table.Columns.Skip(3).Select(c => c.Header));
+    }
+
+    [Fact]
     public async Task StatementExport_PrintsTheLedgerTotalsOfTheCurrentVersion_Test()
     {
         await using var db = NewDb();

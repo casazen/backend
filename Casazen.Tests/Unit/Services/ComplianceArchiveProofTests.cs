@@ -10,6 +10,7 @@ using Casazen.Core.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Options;
+using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Documents;
@@ -740,6 +741,128 @@ public sealed class ComplianceArchiveProofTests
 
     private static IEnumerable<string?> PoliciesOf(MemberInfo member) =>
         member.GetCustomAttributes<AuthorizeAttribute>(inherit: true).Select(a => a.Policy);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ComplianceReport_ASwissStay_OwesTheNotificationToTheCanton_NotAlloggiati_AndOnlyItsReceiptProvesIt(bool regimesOn)
+    {
+        var world = await World.SeedAsync();
+        var ticino = world.Granted;
+        ticino.Country = "CH";
+        ticino.City = "Lugano";
+        ticino.PostalCode = "6900";
+        await world.SaveAsync(ticino);
+        var schaffhausen = HostScopeScenario.NewProperty(world.Org.Id, world.Owner.Id, "Casa Sciaffusa");
+        schaffhausen.Country = "CH";
+        await using (var seed = world.Db())
+        {
+            seed.Properties.Add(schaffhausen);
+            await seed.SaveChangesAsync();
+        }
+
+        var (proven, _) = await world.AddStayAsync(ticino, checkInOffset: -3);
+        var (overdue, _) = await world.AddStayAsync(ticino, checkInOffset: -2);
+        var (noShow, _) = await world.AddStayAsync(ticino, checkInOffset: -4, noShow: true);
+        var (today, _) = await world.AddStayAsync(ticino, checkInOffset: 0);
+        var (future, _) = await world.AddStayAsync(ticino, checkInOffset: 2);
+        var (declared, _) = await world.AddStayAsync(schaffhausen, checkInOffset: -1);
+        var (italian, _) = await world.AddStayAsync(world.Hidden, checkInOffset: -1);
+        await using var db = world.Db();
+        db.SwissComplianceReceipts.Add(new SwissComplianceReceipt
+        {
+            OrgId = world.Org.Id,
+            PropertyId = ticino.Id,
+            Type = nameof(SwissComplianceFileType.Police),
+            ReportDate = proven.CheckInDate,
+            Reference = "TEST-1",
+            UploadedFileHash = "hash",
+            UploadedAt = world.Clock.GetUtcNow().UtcDateTime,
+        });
+        db.SwissNotificationDeclarations.Add(new SwissNotificationDeclaration
+        {
+            OrgId = world.Org.Id,
+            PropertyId = schaffhausen.Id,
+            ArrivalDay = DayOf(-1),
+            DeclaredByUserId = world.Owner.Id,
+            RegimeCode = GuestRegistrationRegimeCatalog.ForCanton("SH").Code,
+        });
+        await db.SaveChangesAsync();
+
+        var places = new Mock<IPropertySwissPlaceResolver>();
+        places
+            .Setup(p => p.ResolveManyAsync(It.IsAny<IReadOnlyCollection<SwissPlaceLookup>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, SwissPlace>
+            {
+                [ticino.Id] = new("5192", "Lugano", "TI", SwissPlaceSource.Stored, false),
+                [schaffhausen.Id] = new("2939", "Schaffhausen", "SH", SwissPlaceSource.Stored, false),
+            });
+        var regimes = new Mock<IGuestRegistrationRegimeResolver>();
+        regimes
+            .Setup(r => r.ResolveManyAsync(It.IsAny<IReadOnlyCollection<Property>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyCollection<Property> properties, CancellationToken _) => properties.ToDictionary(
+                p => p.Id,
+                p => new GuestRegistrationResolution(
+                    p.Id, GuestRegistrationRegimeCatalog.ForCanton("SH"), null, null, GuestRegistrationEffectiveDuty.Required, [])));
+        var flags = new Mock<IFeatureFlags>();
+        flags.Setup(f => f.IsEnabled(FeatureFlags.ComplianceTrafficLight)).Returns(true);
+        flags.Setup(f => f.IsEnabled(FeatureFlags.GuestRegistrationRegimes)).Returns(regimesOn);
+        var service = new ComplianceArchiveService(
+            db,
+            new MemoryStorage(),
+            world.StatusService(db),
+            new MigraDocPdfDocumentRenderer(),
+            flags.Object,
+            Options.Create(world.Options),
+            NullLogger<ComplianceArchiveService>.Instance,
+            world.Clock,
+            swissPlaces: places.Object,
+            guestRegistration: regimes.Object);
+
+        var query = new ComplianceReportQuery(DayOf(-10), DayOf(5));
+        var report = await service.GetCoverageReportAsync(world.OrgWide, query, CancellationToken.None);
+
+        ComplianceReportRow RowOf(Booking stay) => Assert.Single(report.Rows, r => r.BookingId == stay.Id);
+        Assert.Equal(ComplianceItemKind.Alloggiati, RowOf(italian).Kind);
+        Assert.All(report.Rows.Where(r => r.PropertyId != world.Hidden.Id), r => Assert.Equal(ComplianceItemKind.SwissGuestNotification, r.Kind));
+        Assert.Equal(
+            (ComplianceEvidenceClass.OfficialProof, ComplianceEvidenceSources.ManualUpload, ComplianceReasonCodes.ReceiptArchived),
+            (RowOf(proven).EvidenceClass, RowOf(proven).EvidenceSource, RowOf(proven).Reason));
+        Assert.Equal(
+            (ComplianceEvidenceClass.Missing, (ComplianceCockpitAction?)ComplianceCockpitAction.NotifyTicinoPolice, ComplianceReasonCodes.DeadlineOverdue),
+            (RowOf(overdue).EvidenceClass, RowOf(overdue).Action, RowOf(overdue).Reason));
+        Assert.Equal((ComplianceEvidenceClass.Missing, ComplianceReportReasons.GuestNotificationPending), (RowOf(today).EvidenceClass, RowOf(today).Reason));
+        Assert.Equal((ComplianceEvidenceClass.NotApplicable, ComplianceReportReasons.NoShow), (RowOf(noShow).EvidenceClass, RowOf(noShow).Reason));
+        Assert.DoesNotContain(report.Rows, r => r.BookingId == future.Id);
+        if (regimesOn)
+        {
+            Assert.Equal(
+                (ComplianceEvidenceClass.Missing, (ComplianceCockpitAction?)ComplianceCockpitAction.NotifyGuestsAuthority, ComplianceReasonCodes.ReceiptMissing),
+                (RowOf(declared).EvidenceClass, RowOf(declared).Action, RowOf(declared).Reason));
+        }
+        else
+        {
+            Assert.DoesNotContain(report.Rows, r => r.BookingId == declared.Id);
+        }
+
+        Assert.False(report.Complete);
+
+        var provenDay = new ComplianceReportQuery(DayOf(-3), DayOf(-3), ticino.Id);
+        var onlyTheProvenDay = await service.GetCoverageReportAsync(world.OrgWide, provenDay, CancellationToken.None);
+        Assert.True(onlyTheProvenDay.Complete);
+        Assert.Equal(new ComplianceCoverageCounts(1, 0, 0, 0), onlyTheProvenDay.Counts);
+
+        var csv = Encoding.UTF8.GetString(ComplianceArchiveDocuments.Csv(report));
+        Assert.Contains("Notifica degli ospiti all'autorità del cantone (Svizzera)", csv, StringComparison.Ordinal);
+        Assert.Contains("Notificare gli ospiti alla Polizia cantonale e caricare la ricevuta", csv, StringComparison.Ordinal);
+        var pdf = ComplianceArchiveDocuments.Pdf(report, "tutti");
+        Assert.Contains(
+            pdf.Blocks.OfType<Casazen.Core.Documents.PdfParagraph>(),
+            p => p.Text.Contains("un immobile in Svizzera non ha gli obblighi italiani", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            ComplianceArchiveDocuments.Pdf(onlyTheProvenDay with { Rows = [] }, "tutti").Blocks.OfType<Casazen.Core.Documents.PdfParagraph>(),
+            p => p.Text.Contains("Svizzera", StringComparison.Ordinal));
+    }
 
     private static ComplianceArchiveService NewService(
         World world,

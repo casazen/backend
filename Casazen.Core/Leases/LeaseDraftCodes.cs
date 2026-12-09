@@ -78,6 +78,7 @@ public static class LeaseNeedCodes
     public const string DepositOk = "deposit_ok";
     public const string StartOk = "start_ok";
     public const string PropertyShortMode = "property_short_mode";
+    public const string PropertyNotInItaly = "property_not_in_italy";
     public const string StartInPast = "start_in_past";
     public const string LeaseOverlap = "lease_overlap";
     public const string RentOutsideIndicativeBand = "rent_outside_indicative_band";

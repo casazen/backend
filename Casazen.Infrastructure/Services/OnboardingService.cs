@@ -149,15 +149,17 @@ public class OnboardingService(
 
         var published = await ofOrg.Where(PublicListing.IsPublished).CountAsync(cancellationToken);
         var rows = await ofOrg
-            .Select(p => new { p.IsActive, p.IsPaused, p.ComplianceStatus, p.CinCode })
+            .Select(p => new { p.IsActive, p.IsPaused, p.ComplianceStatus, p.CinCode, p.Country })
             .ToListAsync(cancellationToken);
+        var owingCin = rows.Where(r => CinFormat.IsRequiredForCountry(r.Country)).ToList();
 
         return new ActivationPropertyFacts(
             rows.Count,
-            rows.Count(r => CinFormat.IsValid(r.CinCode)),
+            owingCin.Count(r => CinFormat.IsValid(r.CinCode)),
             published,
             rows.Count(r => r.IsActive && r.IsPaused && r.ComplianceStatus == PropertyComplianceStatus.Active),
-            rows.Count(r => r.IsActive && r.ComplianceStatus != PropertyComplianceStatus.Active));
+            rows.Count(r => r.IsActive && r.ComplianceStatus != PropertyComplianceStatus.Active),
+            owingCin.Count);
     }
 
     private string[] ValidateVersions(OnboardingConsentsInput consents)

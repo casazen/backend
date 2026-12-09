@@ -306,6 +306,20 @@ public class PublicSeoIntegrationTests : IClassFixture<CasazenWebApplicationFact
     }
 
     [Fact]
+    public async Task GetProperty_OfASwissProperty_NeverShowsOrPublishesACin_EvenAStoredValidOne()
+    {
+        var org = await SeedOrgAsync();
+        var property = await SeedPropertyAsync(org, "Casa Lugano", city: "Lugano", currency: "CHF", country: "CH");
+
+        var html = await GetHtmlAsync($"/api/public/seo/orgs/{org.Slug}/properties/{property.Slug}");
+
+        Assert.DoesNotContain(Cin, html);
+        Assert.DoesNotContain("Codice CIN", html);
+        var rental = JsonLdBlocks(html).Single(b => b.GetProperty("@type").GetString() == "VacationRental");
+        Assert.Equal(property.Id.ToString(), rental.GetProperty("identifier").GetString());
+    }
+
+    [Fact]
     public async Task GetProperty_WithoutDescription_UsesAFactualDescription()
     {
         var org = await SeedOrgAsync();
@@ -875,7 +889,8 @@ public class PublicSeoIntegrationTests : IClassFixture<CasazenWebApplicationFact
         bool active = true,
         PropertyComplianceStatus compliance = PropertyComplianceStatus.Active,
         List<PropertyAmenity>? amenities = null,
-        string currency = "EUR")
+        string currency = "EUR",
+        string country = "IT")
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -890,6 +905,7 @@ public class PublicSeoIntegrationTests : IClassFixture<CasazenWebApplicationFact
             Address = $"Via Segreta {Guid.NewGuid():N}",
             City = city,
             PostalCode = "22100",
+            Country = country,
             Latitude = 45.81m,
             Longitude = 9.08m,
             Bedrooms = 2,

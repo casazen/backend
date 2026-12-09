@@ -99,6 +99,12 @@ public enum ComplianceItemKind
     MunicipalityRate = 7,
 
     Cin = 8,
+
+    /// <summary>
+    /// The notification of the guests of a stay at a Swiss property to the cantonal authority (the Ticino police, or the authority of another canton the assisted
+    /// notification covers): a row of the coverage report only, never an item of the traffic light. Serialized by name: rename it only with the clients.
+    /// </summary>
+    SwissGuestNotification = 9,
 }
 
 public enum ComplianceEvidenceClass

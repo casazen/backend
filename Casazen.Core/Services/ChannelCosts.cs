@@ -32,7 +32,7 @@ public enum ChannelCostKind
 /// <param name="Source">The channel; null for the total row.</param>
 /// <param name="Kind">What the cost is (<see cref="ChannelCostKind"/>); null for the total row, which adds up costs of different kinds.</param>
 /// <param name="StayCount">The confirmed stays with a night in the period.</param>
-/// <param name="Gross">The Home's revenue of those stays (lodging plus cleaning, tourist tax excluded), euros to the cent.</param>
+/// <param name="Gross">The Home's revenue of those stays (lodging plus cleaning, tourist tax excluded), in the currency of the report, to the cent.</param>
 /// <param name="Commission">
 /// The cost of the stays that report one, pro rata, to the cent; null when none of them does. For a direct stay it is the card provider's fees.
 /// </param>
@@ -56,7 +56,12 @@ public sealed record ChannelCostRow(
     int StaysWithoutCommission,
     bool MostExpensive);
 
-public sealed record ChannelCostsReport(HostDashboardPeriod Period, IReadOnlyList<ChannelCostRow> Rows, ChannelCostRow Total);
+public sealed record ChannelCostsReport(HostDashboardPeriod Period, IReadOnlyList<ChannelCostRow> Rows, ChannelCostRow Total)
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
+}
 
 /// <summary>A confirmed stay of the period, reduced to what the costs need of it.</summary>
 /// <param name="BasePrice">Lodging plus cleaning, tourist tax excluded (<see cref="Booking.BasePrice"/>).</param>

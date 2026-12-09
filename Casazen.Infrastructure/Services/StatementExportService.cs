@@ -167,7 +167,8 @@ public sealed class StatementExportService(
                 e.RuleVersion,
                 e.Decision == TaxDecision.Applicable ? OwnerWithholdingRules.Applicable : "not_applicable",
                 e.GrossBase ?? 0m,
-                e.Amount ?? 0m))
+                e.Amount ?? 0m,
+                PayoutFactRules.FromJson(e.FactsJson)?.WithholdingCurrency ?? StayCurrency.Euro))
             .ToList();
 
         return new StatementExportData(statement, version?.VersionNumber, payouts, withholdings, ledger);

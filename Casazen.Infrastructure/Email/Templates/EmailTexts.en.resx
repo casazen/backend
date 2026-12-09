@@ -427,7 +427,7 @@
     <value>Missing: {0}.</value>
   </data>
   <data name="ComplianceSummary_Subject_NoStays" xml:space="preserve">
-    <value>Compliance for {0}: no stays</value>
+    <value>Compliance for {0}: no stays to report</value>
   </data>
   <data name="ComplianceSummary_Subject_AllCompliant" xml:space="preserve">
     <value>Compliance for {0}: stays {1}, all compliant</value>
@@ -436,7 +436,7 @@
     <value>Compliance for {0}: stays {1}, to fix {2}</value>
   </data>
   <data name="ComplianceSummary_Body_NoStays" xml:space="preserve">
-    <value>{0}: no stays this month, nothing to report.</value>
+    <value>{0}: no stay of the month has an obligation CasaZen tracks.</value>
   </data>
   <data name="ComplianceSummary_Body_AllCompliant" xml:space="preserve">
     <value>{0}: stays of the month &lt;strong&gt;{1}&lt;/strong&gt;. All compliant: every obligation has its proof archived in CasaZen.</value>
@@ -461,6 +461,9 @@
   </data>
   <data name="ComplianceSummary_Item_DeclareTouristTax" xml:space="preserve">
     <value>Tourist tax to declare and pay: {0}</value>
+  </data>
+  <data name="ComplianceSummary_Item_NotifySwissGuests" xml:space="preserve">
+    <value>Guest notifications to the cantonal authority (Switzerland) without a receipt: {0}</value>
   </data>
   <data name="ComplianceSummary_Item_Other" xml:space="preserve">
     <value>Other obligations to fix: {0}</value>

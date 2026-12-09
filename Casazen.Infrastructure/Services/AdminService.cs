@@ -51,9 +51,9 @@ public class AdminService(
         // CIN compliance: valid/missing counted directly in SQL — Npgsql translates Regex.IsMatch to Postgres' native
         // ~ operator, reusing CinFormat's own pattern constants (single source of truth, A1-27). Invalid is the
         // remainder, so this needs only two full-table scans instead of loading every row into memory. The CIN is an
-        // obligation of the short stays (D.L. 145/2023): only the short-rent properties are counted (PM-01), so
-        // CinTotal can be lower than TotalProperties when some are in long-term mode.
-        var cinQuery = propertiesQuery.Where(PropertyRentalModeRules.IsShortRent);
+        // obligation of the short stays in Italy (D.L. 145/2023): only the short-rent properties are counted (PM-01), and
+        // not the Swiss ones, so CinTotal can be lower than TotalProperties.
+        var cinQuery = propertiesQuery.Where(PropertyRentalModeRules.IsShortRent).Where(CinComplianceRules.IsRequiredFor);
         var cinTotal = await cinQuery.CountAsync();
         var cinValid = await cinQuery.CountAsync(p =>
             p.CinCode != null && p.CinCode != "" &&
@@ -138,10 +138,12 @@ public class AdminService(
         LogPrivilegedCrossOrgRead(nameof(GetCinComplianceAsync));
 
         // Tenant filter only: a soft-deleted property (PC-05) has no CIN obligation left, it stays out of the report. So
-        // does a property in long-term mode (PM-01): the CIN is an obligation of the short stays.
+        // does a property in long-term mode (PM-01): the CIN is an obligation of the short stays. So does a Swiss one: the
+        // CIN is Italian and a Swiss property is never "without a CIN".
         var query = dbContext.Properties
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .Where(PropertyRentalModeRules.IsShortRent)
+            .Where(CinComplianceRules.IsRequiredFor)
             .AsQueryable();
 
         // Filtered and paginated in SQL (A1-27): this used to load every property into memory. The regex reuses

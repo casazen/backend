@@ -24,7 +24,9 @@ public sealed class RevenueByPropertyReportDto
 
     public string Basis { get; init; } = "accrual";
 
-    public string Currency { get; init; } = "EUR";
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
 
     public ReportPeriodDto Period { get; init; } = new();
 
@@ -35,6 +37,8 @@ public sealed class RevenueByPropertyReportDto
     public static RevenueByPropertyReportDto From(HostRevenueByProperty report, string title) => new()
     {
         Title = title,
+        Currency = report.Currency,
+        Currencies = report.Currencies,
         Period = ReportPeriodDto.Of(report.Period),
         Rows = report.Rows.Select(RevenueByPropertyRowDto.From).ToList(),
         Total = new ReportRevenueTotalDto
@@ -126,7 +130,9 @@ public sealed class BookingsByChannelReportDto
 
     public string Basis { get; init; } = "accrual";
 
-    public string Currency { get; init; } = "EUR";
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
 
     public ReportPeriodDto Period { get; init; } = new();
 
@@ -137,6 +143,8 @@ public sealed class BookingsByChannelReportDto
     public static BookingsByChannelReportDto From(HostBookingsByChannel report, string title) => new()
     {
         Title = title,
+        Currency = report.Currency,
+        Currencies = report.Currencies,
         Period = ReportPeriodDto.Of(report.Period),
         Rows = report.Rows.Select(r => BookingsByChannelRowDto.From(r, report.BookingCount)).ToList(),
         Total = new BookingsByChannelTotalDto

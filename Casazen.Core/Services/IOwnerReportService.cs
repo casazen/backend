@@ -26,7 +26,7 @@ public interface IOwnerReportService
 /// nights and the stays can be fractions. ADR, RevPAR and the occupancy are worked out from the weighted values, never by averaging the
 /// ratios of the properties. The values are not rounded: the web layer rounds what it shows.
 /// </summary>
-/// <param name="Revenue">Euros.</param>
+/// <param name="Revenue">In the currency of the report (<see cref="ReportCurrencyRules"/>).</param>
 /// <param name="OccupiedNights">Property-nights taken, as the Home counts them.</param>
 /// <param name="AvailableNights">Property-nights available.</param>
 /// <param name="ClosedNights">Property-nights closed only by the host's manual blocks.</param>
@@ -103,4 +103,9 @@ public sealed record OwnerPerformanceReport(
     HostDashboardPeriod Period,
     IReadOnlyList<OwnerPerformanceRow> Rows,
     OwnerPerformanceRow Unassigned,
-    OwnerPerformanceFigures Total);
+    OwnerPerformanceFigures Total)
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
+}

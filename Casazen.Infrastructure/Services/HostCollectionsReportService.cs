@@ -17,8 +17,10 @@ namespace Casazen.Infrastructure.Services;
 /// (<see cref="PaymentCashRules.Collected"/>) rounded once, so the report and the Home give one number for the same days.</item>
 /// <item><b>Reach in SQL.</b> Every query of the org narrows with <c>InScope</c> (the property of the booking of the payment); a property outside the scope is
 /// one 404, like the other reports.</item>
-/// <item><b>Fixed number of queries.</b> The collected payments, the credits of the card provider, the credits of the channels: three for the collections; the
-/// stays of CasaZen's money and the stays of the channel manager's: two for the balances. Never one for each payment or booking.</item>
+/// <item><b>One currency.</b> The money collected (total, by date, by method, by channel) is of the properties of one currency (<see cref="ReportCurrencyRules"/>),
+/// never two added up; the credits and the balances keep a currency on each row and cover the whole scope.</item>
+/// <item><b>Fixed number of queries.</b> The currencies of the properties, the collected payments, the credits of the card provider, the credits of the channels:
+/// four for the collections; the stays of CasaZen's money and the stays of the channel manager's: two for the balances. Never one for each payment or booking.</item>
 /// <item><b>Nothing invented.</b> The credits are what the capture of the provider figures (<c>Payment.Provider*</c>) and the import of the reservations
 /// (<c>Booking.Ota*</c>) stored: what is not stored is "not available", never zero. Nothing is captured, read from Octorate or sent here.</item>
 /// <item><b>No guest.</b> The balances are read without the guest: no query joins it, so no name or contact can reach a row.</item>
@@ -41,6 +43,7 @@ public sealed class HostCollectionsReportService(
 
         var period = HostReportRules.PeriodOf(query.From, query.To);
         await EnsurePropertyInScopeAsync(scope, query.PropertyId, cancellationToken);
+        var money = await MoneyScope.ReadAsync(db, scope, query.PropertyId, null, query.Currency, cancellationToken);
 
         var sums = new HostCollectionsSums(period);
         var cardPayments = 0;
@@ -53,12 +56,16 @@ public sealed class HostCollectionsReportService(
                                p.RefundedAmount,
                                p.Method,
                                p.Booking.Source,
+                               p.Booking.PropertyId,
                                p.StripePaymentIntentId != null,
                                p.ProviderNetAmount != null && p.ProviderAvailableOn != null))
                            .AsAsyncEnumerable()
                            .WithCancellation(cancellationToken))
         {
-            sums.Add(new HostCollectedPayment(row.CollectedAt, row.Amount, row.RefundedAmount, row.Method, row.Source));
+            if (money.Covers(row.PropertyId))
+                sums.Add(new HostCollectedPayment(row.CollectedAt, row.Amount, row.RefundedAmount, row.Method, row.Source));
+
+            // The card counts go with the credits, which keep every currency.
             if (!row.IsCard)
                 continue;
 
@@ -71,7 +78,11 @@ public sealed class HostCollectionsReportService(
         var credits = new HostCredits(
             await GetStripeCreditsAsync(scope, query, cardPayments, cardPaymentsWithoutFigures, cancellationToken),
             await GetChannelCreditsAsync(scope, query, period, cancellationToken));
-        return new HostCollectionsReport(period, figures.Total, figures.ByDate, figures.ByMethod, figures.ByChannel, credits);
+        return new HostCollectionsReport(period, figures.Total, figures.ByDate, figures.ByMethod, figures.ByChannel, credits)
+        {
+            Currency = money.Currency,
+            Currencies = money.Currencies,
+        };
     }
 
     public async Task<HostBalancesToCollect> GetBalancesToCollectAsync(
@@ -251,6 +262,7 @@ public sealed class HostCollectionsReportService(
         decimal RefundedAmount,
         PaymentMethod Method,
         BookingSource Source,
+        Guid PropertyId,
         bool IsCard,
         bool HasFigures);
 

@@ -163,9 +163,13 @@ public sealed class CheckInWizardService(
         var statisticalFields = IstatRegionResolver.RequiredFields(region?.Rule);
 
         var inTicino = ticinoNotifications is not null && await ticinoNotifications.IsPropertyInTicinoAsync(booking.PropertyId);
-        var requiredGuestFields = TicinoCheckInFields.AskedOf(statisticalFields, inTicino);
+        var inSwitzerland = FiscalDocumentRules.IsSwiss(booking.Property.Country);
+        var requiredGuestFields = TicinoCheckInFields.AskedOf(statisticalFields, inTicino, inSwitzerland);
         var issues = CheckInReadinessRules.Evaluate(new CheckInReadinessInput(
-            saved, codes, checkIn, booking.NumberOfGuests, octorateReceivesGuests, statisticalFields, inTicino));
+            saved, codes, checkIn, booking.NumberOfGuests, octorateReceivesGuests, statisticalFields, inTicino)
+        {
+            InSwitzerland = inSwitzerland,
+        });
 
         StayTouristTaxView? tax = null;
         try

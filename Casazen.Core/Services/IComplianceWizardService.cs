@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Enums;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Utilities;
 
 namespace Casazen.Core.Services;
@@ -43,7 +44,20 @@ public sealed record ActivationBlocker(string Code, string MessageKey, IReadOnly
 public record TouristTaxActivationInfo(string City, TouristTaxRate? Rate, string? PublicPageSlug)
 {
     public bool CategoryRequired { get; init; }
+
+    public SwissActivationTouristTax? Switzerland { get; init; }
 }
+
+/// <param name="Canton">The canton of the property; <c>null</c> while its Swiss municipality is not known.</param>
+/// <param name="MinimumAge">Guests younger than this pay nothing; <c>null</c> when the canton has no age rule in CasaZen.</param>
+public sealed record SwissActivationTouristTax(
+    string? Canton,
+    TouristTax.SwissTouristTaxGap Gap,
+    decimal? RatePerPersonPerNight,
+    string Currency,
+    int? MinimumAge,
+    DateOnly? ValidFrom,
+    string? SourceUrl);
 
 /// <summary>What the host confirms and declares in the steps of the check-out wizard (CO-08, CO-17).</summary>
 /// <param name="ConfirmDeparture">Step 1: the host confirms that the guest left.</param>
@@ -115,7 +129,8 @@ public sealed record CheckoutWizardState(
     StayCheckout? Checkout,
     IReadOnlyList<ComplianceActivationStep> Steps,
     CheckoutAlloggiatiSummary Alloggiati,
-    CheckoutTouristTaxSummary TouristTax)
+    CheckoutTouristTaxSummary TouristTax,
+    CheckoutGuestNotification? GuestNotification = null)
 {
     public CheckoutWizardStep CurrentStep =>
         Booking.Status == BookingStatus.CheckedOut
@@ -137,6 +152,14 @@ public sealed record CheckoutAlloggiatiSummary(
     DateTime DeadlineAt,
     bool IsOverdue,
     bool DataComplete);
+
+// SwissState is null for an Italian stay, and Unknown where CasaZen cannot tell (a canton it does not assist, the regimes off, a duty the host has not
+// answered): a notification still open is shown, never a reason to hold the check-out.
+public sealed record CheckoutGuestNotification(
+    GuestNotificationKind Kind,
+    SwissStayNotificationState? SwissState,
+    DateOnly ArrivalDay,
+    DateTime? DueAtUtc);
 
 /// <summary>Step 4: the tourist tax of the stay (BK-03) and how it was collected.</summary>
 /// <param name="RecordedAmount">

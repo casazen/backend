@@ -94,7 +94,7 @@ public class ChannelCostsReportsControllerTests
             .Setup(r => r.GetChannelCostsAsync(Scope, new HostReportQuery(First, Last, propertyId), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Report());
 
-        var result = await Controller().ChannelCosts(First, Last, propertyId, null, CancellationToken.None);
+        var result = await Controller().ChannelCosts(First, Last, propertyId, null, null, CancellationToken.None);
 
         var dto = Assert.IsType<ChannelCostsReportDto>(Assert.IsType<OkObjectResult>(result).Value);
         Assert.Equal(ChannelCostsReportDocuments.Title, dto.Title);
@@ -130,6 +130,7 @@ public class ChannelCostsReportsControllerTests
             to is null ? null : DateOnly.Parse(to, CultureInfo.InvariantCulture),
             null,
             format,
+            null,
             CancellationToken.None);
 
         Assert.Equal((status, code), Problem(result));
@@ -143,7 +144,7 @@ public class ChannelCostsReportsControllerTests
             .Setup(r => r.GetChannelCostsAsync(Scope, new HostReportQuery(First, Last, null), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Report());
 
-        var result = await Controller().ChannelCosts(First, Last, null, "csv", CancellationToken.None);
+        var result = await Controller().ChannelCosts(First, Last, null, "csv", null, CancellationToken.None);
 
         var file = Assert.IsType<FileContentResult>(result);
         Assert.Equal(("text/csv", "casazen-costi-dei-canali-competenza-20261001-20261031.csv"), (file.ContentType, file.FileDownloadName));
@@ -154,11 +155,11 @@ public class ChannelCostsReportsControllerTests
     public async Task ChannelCosts_ACallerWithoutAnOrgOrAScope_Is403_AndNothingIsRead()
     {
         _org.Setup(o => o.GetOrProvisionOrgIdAsync(It.IsAny<CancellationToken>())).ReturnsAsync((Guid?)null);
-        Assert.Equal(StatusCodes.Status403Forbidden, Problem(await Controller().ChannelCosts(First, Last, null, null, CancellationToken.None)).Status);
+        Assert.Equal(StatusCodes.Status403Forbidden, Problem(await Controller().ChannelCosts(First, Last, null, null, null, CancellationToken.None)).Status);
 
         _org.Setup(o => o.GetOrProvisionOrgIdAsync(It.IsAny<CancellationToken>())).ReturnsAsync(OrgId);
-        Assert.Equal(StatusCodes.Status403Forbidden, Problem(await Controller("auth0|sconosciuto").ChannelCosts(First, Last, null, null, CancellationToken.None)).Status);
-        Assert.Equal(StatusCodes.Status403Forbidden, Problem(await Controller(null).ChannelCosts(First, Last, null, null, CancellationToken.None)).Status);
+        Assert.Equal(StatusCodes.Status403Forbidden, Problem(await Controller("auth0|sconosciuto").ChannelCosts(First, Last, null, null, null, CancellationToken.None)).Status);
+        Assert.Equal(StatusCodes.Status403Forbidden, Problem(await Controller(null).ChannelCosts(First, Last, null, null, null, CancellationToken.None)).Status);
 
         _reports.VerifyNoOtherCalls();
     }
@@ -171,6 +172,6 @@ public class ChannelCostsReportsControllerTests
             .Setup(r => r.GetChannelCostsAsync(Scope, new HostReportQuery(First, Last, elsewhere), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new NotFoundException("Property not found") { MessageKey = "PropertyNotFound" });
 
-        await Assert.ThrowsAsync<NotFoundException>(() => Controller().ChannelCosts(First, Last, elsewhere, null, CancellationToken.None));
+        await Assert.ThrowsAsync<NotFoundException>(() => Controller().ChannelCosts(First, Last, elsewhere, null, null, CancellationToken.None));
     }
 }

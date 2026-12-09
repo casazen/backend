@@ -4,6 +4,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Models;
 using Casazen.Core.Services;
+using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -35,7 +36,7 @@ public sealed class OnboardingPlanService(
     {
         EnsureScopeOf(orgId, scope);
 
-        var propertyIds = await db.Properties
+        var properties = await db.Properties
             .AsNoTracking()
             .Where(p => p.OrgId == orgId)
             .InScope(scope)
@@ -43,9 +44,11 @@ public sealed class OnboardingPlanService(
             .Where(p => p.IsActive)
             .OrderBy(p => p.Name)
             .ThenBy(p => p.Id)
-            .Select(p => p.Id)
+            .Select(p => new { p.Id, p.Country })
             .ToListAsync(ct);
+        var propertyIds = properties.Select(p => p.Id).ToList();
         var context = new OnboardingPartContext(scope, propertyIds);
+        var needs = NeedsOf(properties.Select(p => p.Country).ToList());
 
         var stored = await db.OnboardingPartStates
             .AsNoTracking()
@@ -73,7 +76,7 @@ public sealed class OnboardingPlanService(
                 facts.Provided ? facts.Total : 0,
                 [.. definition.Requires.Select(key => OnboardingPartCatalog.Of(key).Code)],
                 OnboardingPartCatalog.IsDeferrable(definition.Key),
-                definition.Needs,
+                [.. definition.Needs.Where(needs.Contains)],
                 intent?.ActivityId is not null ? intent.RemindAt : null,
                 assist,
                 definition.LaunchTarget)
@@ -84,10 +87,17 @@ public sealed class OnboardingPlanService(
 
         return new OnboardingPlan(
             parts,
-            OnboardingNeedCodes.All,
+            needs,
             PathOf(states),
             states[OnboardingPartKey.Activation] == OnboardingPartStates.Done);
     }
+
+    // Alloggiati Web and ISTAT are Italian: an org whose properties are all outside Italy (Swiss) has no such credentials to gather. An org with no property yet
+    // keeps them, as most start with an Italian one.
+    private static IReadOnlyList<string> NeedsOf(IReadOnlyCollection<string> countries) =>
+        countries.Count == 0 || countries.Any(TouristTaxComune.IsItalianCountry)
+            ? OnboardingNeedCodes.All
+            : [.. OnboardingNeedCodes.All.Except([OnboardingNeedCodes.AlloggiatiCredentials, OnboardingNeedCodes.IstatCredentials])];
 
     public async Task<OnboardingPath> GetPathAsync(Guid orgId, HostScope scope, CancellationToken ct) =>
         (await GetPlanAsync(orgId, scope, ct)).Path;

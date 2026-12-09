@@ -91,7 +91,11 @@ public sealed class OwnerReportService(AppDbContext db, IHostDashboardService da
             period,
             rows,
             new OwnerPerformanceRow(null, null, false, unassignedCount, unassigned),
-            OwnerPerformanceFigures.Of(performance.Total.Figures));
+            OwnerPerformanceFigures.Of(performance.Total.Figures))
+        {
+            Currency = performance.Currency,
+            Currencies = performance.Currencies,
+        };
     }
 
     private async Task<List<Part>> PartsAsync(

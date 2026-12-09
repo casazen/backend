@@ -5,7 +5,9 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
+using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.TouristTax;
@@ -13,6 +15,7 @@ using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -29,7 +32,8 @@ public class ComplianceWizardService(
     IFeatureFlags? featureFlags = null,
     IBookingFlowSettingsService? flowSettings = null,
     ITicinoNotificationService? ticinoNotifications = null,
-    ISwissNotificationService? swissNotifications = null) : IComplianceWizardService
+    ISwissNotificationService? swissNotifications = null,
+    IOptions<SwissTouristTaxOptions>? swissTouristTax = null) : IComplianceWizardService
 {
     internal const int StatusSectionMaxItems = 50;
 
@@ -578,13 +582,73 @@ public class ComplianceWizardService(
             RecordedTouristTax(booking),
             await IsTouristTaxCollectedOnlineAsync(booking, cancellationToken),
             checkout?.TouristTaxCollection);
+        var guestNotification = await CheckoutGuestNotificationAsync(booking, alloggiatiStatus.GuestNotification, cancellationToken);
 
         return new CheckoutWizardState(
             booking,
             checkout,
-            BuildCheckoutSteps(booking, checkout, alloggiati),
+            BuildCheckoutSteps(booking, checkout, alloggiati, guestNotification),
             alloggiati,
-            touristTax);
+            touristTax,
+            guestNotification);
+    }
+
+    private async Task<CheckoutGuestNotification> CheckoutGuestNotificationAsync(
+        Booking booking,
+        GuestNotificationKind kind,
+        CancellationToken cancellationToken)
+    {
+        var day = DateOnly.FromDateTime(booking.CheckInDate);
+        if (kind == GuestNotificationKind.Alloggiati)
+            return new CheckoutGuestNotification(kind, null, day, null);
+
+        if (!AlloggiatiStatusRules.ActiveBookingStatuses.Contains(booking.Status) || booking.NoShowAt is not null)
+            return new CheckoutGuestNotification(kind, SwissStayNotificationState.NotOwed, day, null);
+
+        try
+        {
+            var (state, dueAt) = kind == GuestNotificationKind.Ticino
+                ? await TicinoDayStateAsync(booking.PropertyId, day, cancellationToken)
+                : await CantonDayStateAsync(booking.PropertyId, day, cancellationToken);
+            return new CheckoutGuestNotification(kind, state, day, dueAt);
+        }
+        catch (Exception ex) when (ex is DomainException or NotFoundException)
+        {
+            logger.LogInformation(
+                "Swiss notification of the arrival day of booking {BookingId} not readable in the checkout wizard: {Error}", booking.Id, ex.GetType().Name);
+            return new CheckoutGuestNotification(kind, SwissStayNotificationState.Unknown, day, null);
+        }
+    }
+
+    private async Task<(SwissStayNotificationState State, DateTime? DueAt)> TicinoDayStateAsync(
+        Guid propertyId,
+        DateOnly day,
+        CancellationToken cancellationToken)
+    {
+        if (ticinoNotifications is null)
+            return (SwissStayNotificationState.Unknown, null);
+
+        var ticinoDay = await ticinoNotifications.GetDayAsync(propertyId, day, cancellationToken);
+        return (ticinoDay.AlreadyDeclared ? SwissStayNotificationState.Notified : SwissStayNotificationState.ToNotify, ticinoDay.DueAtUtc);
+    }
+
+    private async Task<(SwissStayNotificationState State, DateTime? DueAt)> CantonDayStateAsync(
+        Guid propertyId,
+        DateOnly day,
+        CancellationToken cancellationToken)
+    {
+        // The duty of the other cantons is read only behind the module of the regimes: while it is off nobody may read the host's answer.
+        if (swissNotifications is null || featureFlags?.IsEnabled(FeatureFlags.GuestRegistrationRegimes) != true)
+            return (SwissStayNotificationState.Unknown, null);
+
+        var cantonDay = await swissNotifications.GetDayAsync(propertyId, day, cancellationToken);
+        return cantonDay.EffectiveDuty switch
+        {
+            GuestRegistrationEffectiveDuty.NotRequired => (SwissStayNotificationState.NotRequired, null),
+            GuestRegistrationEffectiveDuty.Required => (
+                cantonDay.AlreadyDeclared ? SwissStayNotificationState.Notified : SwissStayNotificationState.ToNotify, cantonDay.DueAtUtc),
+            _ => (SwissStayNotificationState.Unknown, cantonDay.DueAtUtc),
+        };
     }
 
     private static decimal? RecordedTouristTax(Booking booking) =>
@@ -653,6 +717,16 @@ public class ComplianceWizardService(
             TouristTax = touristTax,
         };
 
+        if (touristTax.Switzerland is { } swiss)
+        {
+            return swiss.Gap switch
+            {
+                SwissTouristTaxGap.None => step with { Status = "complete" },
+                SwissTouristTaxGap.MunicipalityUnknown => step with { MessageKey = "ActivationTouristTaxSwissMunicipalityUnknown" },
+                _ => step with { MessageKey = "ActivationTouristTaxSwissNoRule", MessageArgs = [swiss.Canton ?? string.Empty] },
+            };
+        }
+
         if (touristTax.Rate is not null)
             return step;
 
@@ -669,6 +743,9 @@ public class ComplianceWizardService(
         CancellationToken cancellationToken)
     {
         var city = property.City?.Trim() ?? string.Empty;
+        if (FiscalDocumentRules.IsSwiss(property.Country))
+            return new TouristTaxActivationInfo(city, null, null) { Switzerland = await SwissTouristTaxAsync(property, cancellationToken) };
+
         if (city.Length == 0)
             return new TouristTaxActivationInfo(city, null, null);
 
@@ -708,6 +785,26 @@ public class ComplianceWizardService(
         return new TouristTaxActivationInfo(city, rate, publicPageSlug) { CategoryRequired = categoryRequired };
     }
 
+    private async Task<SwissActivationTouristTax> SwissTouristTaxAsync(Property property, CancellationToken cancellationToken)
+    {
+        var place = await new PropertySwissPlaceResolver(db).ResolveAsync(property, cancellationToken);
+        if (place is not { IsKnown: true, CantonCode: { } found })
+            return new SwissActivationTouristTax(null, SwissTouristTaxGap.MunicipalityUnknown, null, StayCurrency.SwissFranc, null, null, null);
+
+        var canton = found.Trim().ToUpperInvariant();
+        var rule = swissTouristTax?.Value.RuleOn(canton, _clock.TodayInRomeAsDateOnly());
+        return rule is null
+            ? new SwissActivationTouristTax(canton, SwissTouristTaxGap.CantonRateUnknown, null, StayCurrency.SwissFranc, null, null, null)
+            : new SwissActivationTouristTax(
+                canton,
+                SwissTouristTaxGap.None,
+                rule.RatePerPersonPerNight,
+                StayCurrency.SwissFranc,
+                SwissStayTouristTax.AgeRulesApply(canton) ? SwissStayTouristTax.TicinoMinimumAge : null,
+                rule.ValidFrom,
+                rule.SourceUrl);
+    }
+
     /// <summary>ISTAT code of the only active comune with this name; <c>null</c> when none or more than one has it.</summary>
     private async Task<string?> FindComuneCodeByUniqueNameAsync(string city, CancellationToken cancellationToken)
     {
@@ -732,7 +829,8 @@ public class ComplianceWizardService(
     private static IReadOnlyList<ComplianceActivationStep> BuildCheckoutSteps(
         Booking booking,
         StayCheckout? checkout,
-        CheckoutAlloggiatiSummary alloggiati)
+        CheckoutAlloggiatiSummary alloggiati,
+        CheckoutGuestNotification guestNotification)
     {
         var checkedOut = booking.Status == BookingStatus.CheckedOut;
 
@@ -743,20 +841,9 @@ public class ComplianceWizardService(
             true)
         { LabelKey = "CheckoutStepStaySummary" };
 
-        var policeComplete = alloggiati.Sent || AlloggiatiStatusRules.IsNotDue(alloggiati.Status);
-        var alloggiatiStep = new ComplianceActivationStep(
-            CheckoutWizardSteps.Alloggiati,
-            "Alloggiati Web",
-            policeComplete ? "complete" : "warning",
-            false)
-        {
-            LabelKey = "CheckoutStepAlloggiati",
-            MessageKey = policeComplete
-                ? null
-                : AlloggiatiStatusRules.IsFailure(alloggiati.Status)
-                    ? "CheckoutAlloggiatiFailed"
-                    : "CheckoutAlloggiatiNotSent",
-        };
+        var policeStep = guestNotification.SwissState is { } swissState
+            ? SwissNotificationStep(swissState)
+            : AlloggiatiStep(alloggiati);
 
         var cleaningChosen = checkout?.CleaningChoice is not null || checkout?.CleaningRequestId is not null;
         var cleaning = new ComplianceActivationStep(
@@ -788,7 +875,43 @@ public class ComplianceWizardService(
             MessageKey = !ready && checkedOut ? "CheckoutPropertyNotReady" : null,
         };
 
-        return [departure, alloggiatiStep, cleaning, touristTax, propertyReady];
+        return [departure, policeStep, cleaning, touristTax, propertyReady];
+    }
+
+    private static ComplianceActivationStep AlloggiatiStep(CheckoutAlloggiatiSummary alloggiati)
+    {
+        var policeComplete = alloggiati.Sent || AlloggiatiStatusRules.IsNotDue(alloggiati.Status);
+        return new ComplianceActivationStep(
+            CheckoutWizardSteps.Alloggiati,
+            "Alloggiati Web",
+            policeComplete ? "complete" : "warning",
+            false)
+        {
+            LabelKey = "CheckoutStepAlloggiati",
+            MessageKey = policeComplete
+                ? null
+                : AlloggiatiStatusRules.IsFailure(alloggiati.Status)
+                    ? "CheckoutAlloggiatiFailed"
+                    : "CheckoutAlloggiatiNotSent",
+        };
+    }
+
+    private static ComplianceActivationStep SwissNotificationStep(SwissStayNotificationState state)
+    {
+        var done = StayGuestNotification.IsDone(state);
+        return new ComplianceActivationStep(
+            CheckoutWizardSteps.Alloggiati,
+            "Notifica degli ospiti",
+            done ? "complete" : "warning",
+            false)
+        {
+            LabelKey = "CheckoutStepGuestNotification",
+            MessageKey = done
+                ? null
+                : state == SwissStayNotificationState.ToNotify
+                    ? "CheckoutSwissNotificationNotDone"
+                    : "CheckoutSwissNotificationToCheck",
+        };
     }
 
 }

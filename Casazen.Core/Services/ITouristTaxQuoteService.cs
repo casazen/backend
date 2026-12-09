@@ -10,6 +10,15 @@ public interface ITouristTaxQuoteService
         TouristTaxStay stay,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The cantonal tax of a stay in a Swiss property: the rule of <c>SwissTouristTax:Rules</c> for the canton of the place the one resolver gives,
+    /// never the rates of an Italian comune. Unknown municipality, no rule for the canton or a Ticino stay of three months or more give no amount.
+    /// </summary>
+    Task<TouristTaxQuote> QuoteSwissAsync(
+        SwissPlaceLookup property,
+        TouristTaxStay stay,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<TouristTaxRate>> GetRatesInForceAsync(
         TouristTaxComune comune,
         DateOnly date,

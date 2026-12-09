@@ -53,8 +53,8 @@ public class OwnerPortalControllerOverviewTests
     {
         var controller = CreateController(withOwnerClaim: false);
 
-        Assert.IsType<UnauthorizedResult>(await controller.GetOverview(October, OctoberEnd, null, null, null, CancellationToken.None));
-        Assert.IsType<UnauthorizedResult>(await controller.GetTrend(October, OctoberEnd, null, null, null, CancellationToken.None));
+        Assert.IsType<UnauthorizedResult>(await controller.GetOverview(October, OctoberEnd, null, null, null, null, CancellationToken.None));
+        Assert.IsType<UnauthorizedResult>(await controller.GetTrend(October, OctoberEnd, null, null, null, null, CancellationToken.None));
 
         _portal.Verify(
             p => p.GetOwnerOverviewAsync(It.IsAny<Guid>(), It.IsAny<OwnerOverviewQuery>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -76,9 +76,9 @@ public class OwnerPortalControllerOverviewTests
         DateOnly? last = to is null ? null : DateOnly.Parse(to);
 
         var overview = Assert.IsType<ObjectResult>(
-            await CreateController().GetOverview(first, last, null, groupBy, compare, CancellationToken.None));
+            await CreateController().GetOverview(first, last, null, groupBy, compare, null, CancellationToken.None));
         var trend = Assert.IsType<ObjectResult>(
-            await CreateController().GetTrend(first, last, null, groupBy, compare, CancellationToken.None));
+            await CreateController().GetTrend(first, last, null, groupBy, compare, null, CancellationToken.None));
 
         foreach (var problem in new[] { overview, trend })
         {
@@ -101,7 +101,7 @@ public class OwnerPortalControllerOverviewTests
             .Setup(p => p.GetOwnerOverviewAsync(It.IsAny<Guid>(), It.IsAny<OwnerOverviewQuery>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new OwnerPortalOverview(period, HostReportRules.PreviousYearPeriodOf(October, OctoberEnd), [], Total()));
 
-        var result = await CreateController().GetOverview(October, OctoberEnd, propertyId, "Property", "PreviousYear", CancellationToken.None);
+        var result = await CreateController().GetOverview(October, OctoberEnd, propertyId, "Property", "PreviousYear", null, CancellationToken.None);
 
         var dto = Assert.IsType<OwnerPortalOverviewDto>(Assert.IsType<OkObjectResult>(result).Value);
         Assert.Equal("property", dto.GroupBy);
@@ -120,7 +120,7 @@ public class OwnerPortalControllerOverviewTests
             .Setup(p => p.GetOwnerTrendAsync(It.IsAny<Guid>(), It.IsAny<OwnerOverviewQuery>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new OwnerPortalTrend(period, null, unit, buckets, []));
 
-        var result = await CreateController().GetTrend(October, OctoberEnd, null, null, null, CancellationToken.None);
+        var result = await CreateController().GetTrend(October, OctoberEnd, null, null, null, null, CancellationToken.None);
 
         var dto = Assert.IsType<OwnerPortalTrendDto>(Assert.IsType<OkObjectResult>(result).Value);
         Assert.Equal("week", dto.Unit);
@@ -129,5 +129,37 @@ public class OwnerPortalControllerOverviewTests
         Assert.Null(dto.ComparePeriod);
         var expected = new OwnerOverviewQuery(October, OctoberEnd);
         _portal.Verify(p => p.GetOwnerTrendAsync(OwnerId, expected, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task OverviewAndTrend_ACurrencyThatIsNotSupported_Is400_AndAsksTheServiceNothing()
+    {
+        var overview = Assert.IsType<ObjectResult>(await CreateController().GetOverview(October, OctoberEnd, null, null, null, "USD", CancellationToken.None));
+        var trend = Assert.IsType<ObjectResult>(await CreateController().GetTrend(October, OctoberEnd, null, null, null, "USD", CancellationToken.None));
+
+        foreach (var problem in new[] { overview, trend })
+        {
+            Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
+            Assert.Equal(ReportRequestChecks.InvalidCurrencyCode, Assert.IsAssignableFrom<ProblemDetails>(problem.Value).Extensions["code"]);
+        }
+
+        _portal.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Overview_TheAskedCurrency_GoesToTheService_AndTheAnswerSaysItsCurrencies()
+    {
+        var period = HostReportRules.PeriodOf(October, OctoberEnd);
+        _portal
+            .Setup(p => p.GetOwnerOverviewAsync(It.IsAny<Guid>(), It.IsAny<OwnerOverviewQuery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new OwnerPortalOverview(period, null, [], Total()) { Currency = "CHF", Currencies = ["CHF", "EUR"] });
+
+        var result = await CreateController().GetOverview(October, OctoberEnd, null, null, null, "chf", CancellationToken.None);
+
+        var dto = Assert.IsType<OwnerPortalOverviewDto>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Equal("CHF", dto.Currency);
+        Assert.Equal(new[] { "CHF", "EUR" }, dto.Currencies);
+        _portal.Verify(
+            p => p.GetOwnerOverviewAsync(OwnerId, It.Is<OwnerOverviewQuery>(q => q.Currency == "CHF"), It.IsAny<CancellationToken>()), Times.Once);
     }
 }

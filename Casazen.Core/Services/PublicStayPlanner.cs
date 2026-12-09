@@ -88,7 +88,8 @@ public sealed record PublicStayData(
     IReadOnlyList<TouristTaxRate> TaxRates,
     IReadOnlyDictionary<Guid, PublicRatingSummary> Ratings,
     IReadOnlyDictionary<Guid, IReadOnlyDictionary<DateOnly, DayRuleValues>>? DayRules = null,
-    DateTime? NowUtc = null);
+    DateTime? NowUtc = null,
+    Func<PublicStayHouse, TouristTaxStay, TouristTaxQuote>? SwissTouristTax = null);
 
 public static class PublicStayPlanner
 {
@@ -399,6 +400,21 @@ public static class PublicStayPlanner
         PublicStaysCriteria criteria,
         StayLodging lodging)
     {
+        IReadOnlyList<int>? ages = criteria.Children > 0 ? Enumerable.Repeat(EstimatedChildAge, criteria.Children).ToList() : null;
+        var stay = new TouristTaxStay(
+            checkIn,
+            checkOut,
+            criteria.Adults,
+            criteria.Children,
+            ages,
+            AccommodationCategory: null,
+            NightlyPrice: house.NightlyRate,
+            NightlyPrices: StayPricing.NightPrices(checkIn, lodging));
+
+        // A Swiss house owes the tax of its canton, never the rates of an Italian comune that happens to share its name.
+        if (!TouristTaxComune.IsItalianCountry(house.Country))
+            return data.SwissTouristTax?.Invoke(house, stay) ?? TouristTaxCalculator.Calculate([], stay);
+
         var comune = new TouristTaxComune(house.ComuneIstatCode, house.City);
         if (comune.IsEmpty)
             return TouristTaxCalculator.Calculate([], new TouristTaxStay(checkIn, checkOut, criteria.Adults, criteria.Children));
@@ -407,18 +423,7 @@ public static class PublicStayPlanner
         if (!rateCache.TryGetValue(key, out var rates))
             rateCache[key] = rates = data.TaxRates.Where(comune.Matches).ToList();
 
-        IReadOnlyList<int>? ages = criteria.Children > 0 ? Enumerable.Repeat(EstimatedChildAge, criteria.Children).ToList() : null;
-        return TouristTaxCalculator.Calculate(
-            rates,
-            new TouristTaxStay(
-                checkIn,
-                checkOut,
-                criteria.Adults,
-                criteria.Children,
-                ages,
-                AccommodationCategory: null,
-                NightlyPrice: house.NightlyRate,
-                NightlyPrices: StayPricing.NightPrices(checkIn, lodging)));
+        return TouristTaxCalculator.Calculate(rates, stay);
     }
 
     /// <summary>

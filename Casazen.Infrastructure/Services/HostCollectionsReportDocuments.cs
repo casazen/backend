@@ -18,18 +18,18 @@ public static class HostCollectionsReportDocuments
         ArgumentNullException.ThrowIfNull(report);
 
         var total = report.Total;
-        var byDate = new ReportTable(Title("Incassato per data", report.Period), ["Dal", "Al", "Incassato (€)", "Pagamenti"]);
+        var byDate = new ReportTable(Title("Incassato per data", report.Period), ["Dal", "Al", Incassato(report), "Pagamenti"]);
         foreach (var b in report.ByDate)
             byDate.Add(ReportCell.Date(b.From), ReportCell.Date(b.To), ReportCell.Money(b.Amount), b.PaymentCount);
         byDate.Add(Total, ReportCell.Empty, ReportCell.Money(total.Amount), total.PaymentCount);
 
         var byMethod = new ReportTable(
-            Title("Incassato per metodo di pagamento", report.Period), ["Metodo di pagamento", "Incassato (€)", "Pagamenti", "Quota (%)"]);
+            Title("Incassato per metodo di pagamento", report.Period), ["Metodo di pagamento", Incassato(report), "Pagamenti", "Quota (%)"]);
         foreach (var m in report.ByMethod)
             byMethod.Add(MethodLabel(m.Method), ReportCell.Money(m.Amount), m.PaymentCount, ReportCell.Percent(m.Share));
         byMethod.Add(Total, ReportCell.Money(total.Amount), total.PaymentCount, ReportCell.Percent(total.Amount > 0m ? 1m : null));
 
-        var byChannel = new ReportTable(Title("Incassato per canale", report.Period), ["Canale", "Incassato (€)", "Pagamenti", "Quota (%)"]);
+        var byChannel = new ReportTable(Title("Incassato per canale", report.Period), ["Canale", Incassato(report), "Pagamenti", "Quota (%)"]);
         foreach (var c in report.ByChannel)
         {
             byChannel.Add(
@@ -128,6 +128,8 @@ public static class HostCollectionsReportDocuments
         PaymentMethod.CashOnArrival => "Contanti all'arrivo",
         _ => method.ToString(),
     };
+
+    private static string Incassato(HostCollectionsReport report) => HostReportDocuments.InCurrency("Incassato", report.Currency);
 
     private static string Title(string title, HostDashboardPeriod period) =>
         $"{title}, per cassa, dal {Date(DateOnly.FromDateTime(period.From))} al {Date(DateOnly.FromDateTime(period.To.AddDays(-1)))}";

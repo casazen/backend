@@ -31,7 +31,7 @@ public sealed record ComplianceMonthlySummaryRunResult(bool Skipped, int Organiz
 /// and no code of a booking: it is what the clients need to open the item, nothing the email shows.
 /// </summary>
 /// <param name="Action">The cockpit action that fixes it; <c>null</c> when the report names none.</param>
-/// <param name="TargetId">The stay (Alloggiati) or the property (ISTAT, tourist tax) the item is about.</param>
+/// <param name="TargetId">The stay (Alloggiati, Swiss notification) or the property (ISTAT, tourist tax) the item is about.</param>
 /// <param name="Reason">A code of <see cref="ComplianceReasonCodes"/>.</param>
 /// <param name="EvidenceClass"><see cref="ComplianceEvidenceClass.Missing"/> or <see cref="ComplianceEvidenceClass.ExternalVerificationRequired"/>.</param>
 public sealed record ComplianceMonthItem(ComplianceCockpitAction? Action, Guid TargetId, string Reason, ComplianceEvidenceClass EvidenceClass);
@@ -56,7 +56,8 @@ public sealed record ComplianceMonthSummary(
     public int NotSettled => Counts.Missing + Counts.ExternalVerificationRequired;
 
     /// <summary>
-    /// The month of <paramref name="report"/> as the email tells it. The stays are the Alloggiati rows that owe a communication; the open items are the rows that
+    /// The month of <paramref name="report"/> as the email tells it. The stays are the rows of a stay that owe a communication (Alloggiati Web, or the notification of
+    /// the guests at a Swiss property); the open items are the rows that
     /// are not an archived proof and not «nothing owed». Nothing is inferred: a row held only by the channel manager stays open, and <see cref="Complete"/> is the
     /// report's own (<see cref="ComplianceCoverageReport.Complete"/>).
     /// </summary>
@@ -65,11 +66,14 @@ public sealed record ComplianceMonthSummary(
         ArgumentException.ThrowIfNullOrWhiteSpace(yearMonth);
         ArgumentNullException.ThrowIfNull(report);
 
-        var stays = report.Rows.Count(r => r.Kind == ComplianceItemKind.Alloggiati && r.EvidenceClass != ComplianceEvidenceClass.NotApplicable);
+        var stays = report.Rows.Count(r => IsAStay(r.Kind) && r.EvidenceClass != ComplianceEvidenceClass.NotApplicable);
         var open = report.Rows
             .Where(r => r.EvidenceClass is ComplianceEvidenceClass.Missing or ComplianceEvidenceClass.ExternalVerificationRequired)
             .Select(r => new ComplianceMonthItem(r.Action, r.BookingId ?? r.PropertyId, r.Reason, r.EvidenceClass))
             .ToList();
         return new ComplianceMonthSummary(yearMonth, stays, report.Counts, report.Complete, open);
     }
+
+    // A stay owes one communication: Alloggiati Web at an Italian property, the notification to the canton at a Swiss one.
+    private static bool IsAStay(ComplianceItemKind kind) => kind is ComplianceItemKind.Alloggiati or ComplianceItemKind.SwissGuestNotification;
 }

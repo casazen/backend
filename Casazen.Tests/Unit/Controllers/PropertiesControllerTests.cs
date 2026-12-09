@@ -2092,6 +2092,63 @@ public class PropertiesControllerTests
     }
 
     [Fact]
+    public async Task Create_ASwissProperty_StoresTheCountryAndTheMunicipality_AndNoItalianComuneNorCin()
+    {
+        await using var db = SwissDirectory();
+        SetupSwissCaller("auth0|owner_user_123", db);
+        Property? created = null;
+        _mockService.Setup(x => x.CreatePropertyAsync(It.IsAny<Property>()))
+            .Callback<Property>(p => created = p)
+            .ReturnsAsync((Property p) => p);
+
+        var result = await _controller.Create(new CreatePropertyRequest
+        {
+            Name = "TEST",
+            Address = "Via Test 1",
+            City = "Lugano",
+            PostalCode = "6900",
+            Country = "CH",
+            Bathrooms = 1,
+            MaxGuests = 2,
+            NightlyRate = 120m,
+            SwissMunicipalityCode = "5192",
+            ComuneIstatCode = "013075",
+            CinCode = "IT058091C27G5FFZDZ",
+        });
+
+        Assert.IsType<CreatedAtActionResult>(result.Result);
+        Assert.NotNull(created);
+        Assert.Equal(("CH", "5192"), (created.Country, created.SwissMunicipalityCode));
+        Assert.Null(created.ComuneIstatCode);
+        Assert.Null(created.CinCode);
+    }
+
+    [Fact]
+    public async Task Create_WithoutACountry_IsStillAnItalianPropertyWithItsCin()
+    {
+        SetupUserClaims("auth0|owner_user_123");
+        Property? created = null;
+        _mockService.Setup(x => x.CreatePropertyAsync(It.IsAny<Property>()))
+            .Callback<Property>(p => created = p)
+            .ReturnsAsync((Property p) => p);
+
+        var result = await _controller.Create(new CreatePropertyRequest
+        {
+            Name = "TEST",
+            Address = "Via Test 1",
+            City = "Como",
+            PostalCode = "22100",
+            Bathrooms = 1,
+            MaxGuests = 2,
+            NightlyRate = 120m,
+            CinCode = "IT058091C27G5FFZDZ",
+        });
+
+        Assert.IsType<CreatedAtActionResult>(result.Result);
+        Assert.Equal(("IT", "IT058091C27G5FFZDZ"), (created!.Country, created.CinCode));
+    }
+
+    [Fact]
     public async Task GetById_CarriesTheStoredMunicipality_AndWhereTheOneResolverPlacesTheProperty()
     {
         await using var db = SwissDirectory();

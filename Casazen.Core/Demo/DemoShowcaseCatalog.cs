@@ -382,9 +382,11 @@ public static class DemoShowcaseCatalog
         /// The notification of the guests to the police in Switzerland (casazen/backend#979, NF-124..NF-133): one short-rent flat in Lugano, canton Ticino, of country <c>CH</c> with the postal
         /// code 6900 and the city and <b>no municipality stored</b> (the one resolver of the place of a Swiss property derives canton TI from them) and a TEST structure number of the Ticino
         /// portal, and one confirmed stay that arrived yesterday with two adults carrying the data of the Swiss file: a head of family with a Swiss home and a Swiss identity card and a family
-        /// member with a foreign passport, the document of each stored and, as for every Swiss property, no image of a document (D6). The page of the stay shows the Ticino notification of
-        /// its arrival day where an Italian stay shows Alloggiati Web, and its history has no Alloggiati entry; the tourist tax step of its guided check-in shows the tax of canton Ticino in
-        /// francs for the two adults (the canton from the same derived place), never a rate of a comune to enter. With <c>Features:GuestRegistrationRegimes</c> and
+        /// member with a foreign passport, the document of each stored and, as for every Swiss property, no image of a document (D6). The page of the stay, its next step and its guided check-in
+        /// and check-out show the Ticino notification of its arrival day where an Italian stay shows Alloggiati Web, with its guest data judged on the Ticino file, and its history has no Alloggiati entry; the tourist tax step of its guided check-in shows the tax of canton Ticino in
+        /// francs for the two adults (the canton from the same derived place), never a rate of a comune to enter, and so does the tourist tax step of its activation and the price of a
+        /// new booking; its online check-in asks neither the sex nor the place of birth of the Italian record. Being Swiss, the flat owes no CIN: no CIN email, public CIN or
+        /// CIN/APE document, and the proof archive lists the notification to the canton of its stay instead of an Alloggiati row. With <c>Features:GuestRegistrationRegimes</c> and
         /// <c>Features:TicinoNotificationAlerts</c> on, the cockpit lists the day to declare, the file of the day has two rows and the alerts watch its 24 hours; the showcase itself never turns a
         /// flag on. The two flats of Ticino of <see cref="AgencyPropertiesCrossRegion"/> are Italian-model properties with invented ISTAT codes and show none of this.
         /// </summary>

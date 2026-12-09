@@ -1,3 +1,4 @@
+using Casazen.Core.Entities;
 using Casazen.Core.Services;
 using Xunit;
 
@@ -27,5 +28,27 @@ public class CinComplianceRulesTests
     public void IsCompliant_OfficialFormat_ReturnsExpected(string? cinCode, bool expected)
     {
         Assert.Equal(expected, CinComplianceRules.IsCompliant(cinCode));
+    }
+
+    [Theory]
+    [InlineData("IT", true)]
+    [InlineData(null, true)]
+    [InlineData("CH", false)]
+    [InlineData(" ch ", false)]
+    public void IsRequiredFor_TheCinIsItalian_ASwissPropertyOwesNone(string? country, bool expected)
+    {
+        var property = new Property { Country = country! };
+
+        Assert.Equal(expected, CinComplianceRules.IsRequiredFor.Compile()(property));
+    }
+
+    [Theory]
+    [InlineData("IT", "IT058091C27G5FFZDZ", "IT058091C27G5FFZDZ")]
+    [InlineData("IT", "IT-12345-0123456789", "IT-12345-0123456789")]
+    [InlineData("CH", "IT058091C27G5FFZDZ", null)]
+    [InlineData(" ch", "IT058091C27G5FFZDZ", null)]
+    public void GuestFacing_ASwissPropertyShowsNoCin_TheItalianOneKeepsItsOwn(string country, string cinCode, string? expected)
+    {
+        Assert.Equal(expected, CinComplianceRules.GuestFacing(country, cinCode));
     }
 }

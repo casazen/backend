@@ -1204,6 +1204,50 @@ public class GuestCheckInServiceTests
     }
 
     [Fact]
+    public async Task GetPublicView_SwissPropertyOutsideTicino_AsksTheHomeOfTheGuestsAndNoPlate()
+    {
+        await using var seed = await SeedSwissAsync(capacity: 2);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+
+        var view = await svc.GetPublicViewAsync(await svc.CreateSessionAsync(seed.BookingId, seed.OrgId));
+
+        Assert.NotNull(view);
+        Assert.False(view.AskVehiclePlate);
+        Assert.Equal(TicinoCheckInFields.SwissHome, view.RequiredGuestFields);
+    }
+
+    [Fact]
+    public async Task Submit_SwissStay_NeedsNeitherSexNorPlaceOfBirthNorPlaceOfIssue()
+    {
+        await using var seed = await SeedSwissAsync(capacity: 1);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
+
+        var result = await svc.SubmitAsync(token, new GuestCheckInSubmitRequest { Guests = [SwissGuest()] });
+
+        Assert.True(result.Success, string.Join(", ", result.ValidationErrors.Select(e => $"{e.Index}.{e.Field}")));
+        var row = await seed.Db.StayGuests.AsNoTracking().SingleAsync();
+        Assert.Null(row.Gender);
+        Assert.Null(row.BornInItaly);
+        Assert.Equal((GuestDocumentType.IdentityCard, "CA1234567"), (row.DocumentType!.Value, row.DocumentNumber));
+    }
+
+    [Fact]
+    public async Task Submit_ItalianStay_StillNeedsSexPlaceOfBirthAndPlaceOfIssue()
+    {
+        await using var seed = await SeedAsync();
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
+
+        var result = await svc.SubmitAsync(token, new GuestCheckInSubmitRequest { Guests = [SwissGuest()] });
+
+        Assert.False(result.Success);
+        Assert.Equal(
+            ["0.Gender", "0.BornInItaly", "0.DocumentIssuePlaceName"],
+            result.ValidationErrors.Select(e => $"{e.Index}.{e.Field}"));
+    }
+
+    [Fact]
     public async Task Submit_AnInvalidPlate_IsAFieldErrorAndNothingIsSaved()
     {
         await using var seed = await SeedTicinoAsync(capacity: 1);
@@ -1313,6 +1357,31 @@ public class GuestCheckInServiceTests
         await seed.Db.SaveChangesAsync();
         return seed;
     }
+
+    private static async Task<Seed> SeedSwissAsync(int capacity)
+    {
+        var seed = await SeedAsync(capacity);
+        var property = await seed.Db.Properties.SingleAsync();
+        property.Country = "CH";
+        property.City = "Zürich";
+        property.PostalCode = "8001";
+        property.SwissMunicipalityCode = "261";
+        if (!await seed.Db.SwissMunicipalities.AnyAsync(m => m.MunicipalityCode == "261"))
+            seed.Db.SwissMunicipalities.Add(new SwissMunicipality { MunicipalityCode = "261", CantonCode = "ZH", OfficialName = "Zürich (TEST)" });
+        await seed.Db.SaveChangesAsync();
+        return seed;
+    }
+
+    private static StayGuestInput SwissGuest() => new()
+    {
+        Type = "SingleGuest",
+        FirstName = "Mario",
+        LastName = "Rossi",
+        DateOfBirth = new DateTime(1990, 5, 15, 0, 0, 0, DateTimeKind.Utc),
+        CitizenshipName = "Italia",
+        DocumentType = "IdentityCard",
+        DocumentNumber = "CA1234567",
+    };
 
     private static StayGuestInput TicinoHead(string? street) => new()
     {

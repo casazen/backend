@@ -16,7 +16,8 @@ namespace Casazen.Infrastructure.Services;
 /// never <c>taxable × rate</c>), the payouts and the wire batches, and the owner ledger for the portal commissions of the accounts the agency holds.</item>
 /// <item><b>Which day, which month.</b> The documents count on the day they were issued (Europe/Rome), the owner ledger by the statement month, the payouts on the day they were paid and
 /// the wire batches on the day they were made; the reports their own way, said in their titles. A credit note takes away what it credits.</item>
-/// <item><b>Amounts of different currencies are never added.</b> Every figure of the documents, the payouts and the wires is for a currency.</item>
+/// <item><b>Amounts of different currencies are never added.</b> Every figure of the documents, the payouts and the wires is for a currency; the stays, the collections,
+/// the costs of the channels and the report by owner are asked for once for each currency of the org.</item>
 /// <item><b>The owner accounting is whole-org and permission-bound.</b> Without <c>agency.statement.view</c> (the web layer) or with a scope that does not reach the whole org, the
 /// commissions, the invoices to the owners, the payouts, the wires, the margin and the report by owner are empty and the summary says so; nothing of the owner accounting is read.</item>
 /// <item><b>Margin.</b> The commissions and the recharges invoiced to the owners (taxable) less the commissions of the portals the agency holds the account of: the one cost
@@ -48,24 +49,29 @@ public sealed class AgencySummaryService(
         var query = period.ReportQuery;
 
         var performance = await dashboard.GetPerformanceAsync(scope, new HostPerformanceQuery(period.From, period.To), cancellationToken);
+        var performances = await EveryCurrencyAsync(
+            performance, performance.Currency, performance.Currencies, other => dashboard.GetPerformanceAsync(scope, new HostPerformanceQuery(period.From, period.To, Currency: other), cancellationToken));
         var collected = await collections.GetCollectionsAsync(scope, query, cancellationToken);
+        var collectedReports = await EveryCurrencyAsync(
+            collected, collected.Currency, collected.Currencies, other => collections.GetCollectionsAsync(scope, query with { Currency = other }, cancellationToken));
         var balances = await collections.GetBalancesToCollectAsync(scope, new HostBalancesQuery(), cancellationToken);
         var costs = await channelCosts.GetChannelCostsAsync(scope, query, cancellationToken);
+        var costReports = await EveryCurrencyAsync(
+            costs, costs.Currency, costs.Currencies, other => channelCosts.GetChannelCostsAsync(scope, query with { Currency = other }, cancellationToken));
         var tax = await touristTax.GetSummaryAsync(scope, period.FiscalPeriod, cancellationToken);
 
         var fallback = await AccountantPackageFacts.CurrentIssuerAsync(db, scope.OrgId, cancellationToken);
         var guestDocuments = await AccountantPackageFacts.ReadAsync(db, scope, period, FiscalDocumentPurpose.GuestStay, cancellationToken);
         var swissTax = await AccountantPackageFacts.SwissTouristTaxAsync(db, scope.OrgId, guestDocuments, cancellationToken);
 
-        var figures = performance.Total.Figures;
         var summary = new AgencySummary(
             period,
             timeProvider.TodayInRomeAsDateOnly(),
             ownerAccounting,
-            new AgencyStaysFigures(figures.OccupiedNights, figures.AvailableNights, figures.OccupancyRate, figures.Revenue, figures.StayCount, figures.RevenueNights, figures.Adr, figures.RevPar),
-            new AgencyCollectionsFigures(collected.Total.Amount, collected.Total.PaymentCount, balances.Totals),
+            StaysOf(performance),
+            new AgencyCollectionsFigures(collected.Total.Amount, collected.Total.PaymentCount, balances.Totals) { Currency = collected.Currency },
             GuestDocumentRows(guestDocuments, fallback),
-            [.. costs.Rows.Select(PortalCostOf), PortalCostOf(costs.Total)],
+            [.. costReports.SelectMany(PortalCostsOf)],
             new AgencyTouristTax(new AgencyItalianTouristTax(tax.Total.Owed, tax.Total.Paid, tax.Total.Balance, tax.Total.StaysWithoutAmount), swissTax),
             [],
             new AgencyOwnerInvoices([], []),
@@ -73,8 +79,23 @@ public sealed class AgencySummaryService(
             [],
             [],
             [],
-            []);
+            [])
+        {
+            StaysByCurrency = [.. performances.Select(StaysOf)],
+            CollectedByCurrency = [.. collectedReports.Select(r => new AgencyCollectedRow(r.Currency, r.Total.Amount, r.Total.PaymentCount))],
+        };
         return ownerAccounting ? await WithOwnerAccountingAsync(summary, scope, period, cancellationToken) : summary;
+    }
+
+    // A report answers in one currency and names the others the scope has: each of them is asked for apart, so an org with properties in
+    // francs and in euros gets a row for each currency and never a sum of the two.
+    private static async Task<IReadOnlyList<T>> EveryCurrencyAsync<T>(
+        T first, string currency, IReadOnlyList<string> currencies, Func<string, Task<T>> inCurrency)
+    {
+        var reports = new List<(string Currency, T Report)> { (currency, first) };
+        foreach (var other in currencies.Where(c => c != currency))
+            reports.Add((other, await inCurrency(other)));
+        return [.. reports.OrderBy(r => r.Currency, StringComparer.Ordinal).Select(r => r.Report)];
     }
 
     private async Task<AgencySummary> WithOwnerAccountingAsync(AgencySummary summary, HostScope scope, AccountantPackagePeriod period, CancellationToken cancellationToken)
@@ -86,6 +107,11 @@ public sealed class AgencySummaryService(
         var commissions = CommissionRows(invoices, names);
         var borne = await AccountantPackageFacts.PortalCommissionsBorneAsync(db, holders, orgId, period, cancellationToken);
         var report = await ownerReports.GetByOwnerAsync(scope, new HostPerformanceQuery(period.From, period.To), cancellationToken);
+        var reports = await EveryCurrencyAsync(
+            report,
+            report.Currency,
+            report.Currencies,
+            other => ownerReports.GetByOwnerAsync(scope, new HostPerformanceQuery(period.From, period.To, Currency: other), cancellationToken));
 
         return summary with
         {
@@ -95,7 +121,7 @@ public sealed class AgencySummaryService(
             Wires = await WiresAsync(orgId, period, cancellationToken),
             PortalCommissionsBorne = borne,
             Margin = MarginOf(commissions, borne),
-            Owners = [.. report.Rows.Select(OwnerRevenueOf), OwnerRevenueOf(report.Unassigned)],
+            Owners = [.. reports.SelectMany(OwnerRevenuesOf)],
         };
     }
 
@@ -214,9 +240,25 @@ public sealed class AgencySummaryService(
             })
             .ToList();
 
-    private static AgencyPortalCostRow PortalCostOf(ChannelCostRow row) =>
-        new(row.Source, row.Kind, row.StayCount, row.Gross, row.Commission, row.Net, row.CostRate);
+    private static AgencyStaysFigures StaysOf(HostPerformanceReport report)
+    {
+        var figures = report.Total.Figures;
+        return new AgencyStaysFigures(
+            figures.OccupiedNights, figures.AvailableNights, figures.OccupancyRate, figures.Revenue, figures.StayCount, figures.RevenueNights, figures.Adr, figures.RevPar)
+        {
+            Currency = report.Currency,
+        };
+    }
 
-    private static AgencyOwnerRevenueRow OwnerRevenueOf(OwnerPerformanceRow row) =>
-        new(row.OwnerId, row.DisplayName, row.IsAnonymized, row.PropertyCount, row.Figures);
+    private static IEnumerable<AgencyPortalCostRow> PortalCostsOf(ChannelCostsReport report) =>
+        report.Rows.Append(report.Total).Select(row => new AgencyPortalCostRow(row.Source, row.Kind, row.StayCount, row.Gross, row.Commission, row.Net, row.CostRate)
+        {
+            Currency = report.Currency,
+        });
+
+    private static IEnumerable<AgencyOwnerRevenueRow> OwnerRevenuesOf(OwnerPerformanceReport report) =>
+        report.Rows.Append(report.Unassigned).Select(row => new AgencyOwnerRevenueRow(row.OwnerId, row.DisplayName, row.IsAnonymized, row.PropertyCount, row.Figures)
+        {
+            Currency = report.Currency,
+        });
 }
