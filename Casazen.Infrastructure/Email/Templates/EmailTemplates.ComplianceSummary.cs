@@ -12,7 +12,7 @@ public static partial class EmailTemplates
     }
 
     /// <summary>
-    /// The summary of one month, to the host. Three texts: no stay and nothing owed; every applicable obligation with its proof («all compliant», said only when the
+    /// The summary of one month, to the host. Three texts: no stay with an obligation CasaZen tracks; every applicable obligation with its proof («all compliant», said only when the
     /// report says so); otherwise what is not settled, grouped by the action that fixes it, the count of the obligations by state, and a word on the ones held only by
     /// the channel manager (CasaZen does not see their outcome and never gives them for done). The button leads to the compliance page of the console when its
     /// link is known.
@@ -80,6 +80,7 @@ public static partial class EmailTemplates
         ComplianceCockpitAction.SendAlloggiatiManually => "ComplianceSummary_Item_SendAlloggiatiManually",
         ComplianceCockpitAction.UploadIstatProof => "ComplianceSummary_Item_UploadIstatProof",
         ComplianceCockpitAction.DeclareTouristTax => "ComplianceSummary_Item_DeclareTouristTax",
+        ComplianceCockpitAction.NotifyTicinoPolice or ComplianceCockpitAction.NotifyGuestsAuthority => "ComplianceSummary_Item_NotifySwissGuests",
         _ => "ComplianceSummary_Item_Other",
     };
 }

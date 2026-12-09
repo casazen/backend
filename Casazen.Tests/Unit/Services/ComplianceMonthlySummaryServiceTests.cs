@@ -271,8 +271,8 @@ public class ComplianceMonthlySummaryServiceTests : IDisposable
         await Service().RunAsync(FirstOfNovember, CancellationToken.None);
 
         var email = Assert.Single(_emails.Queued);
-        Assert.Equal("Adempimenti di ottobre 2026: nessun soggiorno", email.Content.Subject);
-        Assert.Contains("nessun soggiorno nel mese", email.Content.HtmlBody, StringComparison.Ordinal);
+        Assert.Equal("Adempimenti di ottobre 2026: nessun soggiorno da comunicare", email.Content.Subject);
+        Assert.Contains("nessun soggiorno del mese ha adempimenti seguiti da CasaZen", email.Content.HtmlBody, StringComparison.Ordinal);
         Assert.Equal(ComplianceMonthlySummaryLog.AllCompliant, (await _db.ComplianceMonthlySummaryLogs.SingleAsync()).Outcome);
     }
 

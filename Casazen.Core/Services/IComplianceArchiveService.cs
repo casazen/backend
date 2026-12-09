@@ -59,6 +59,8 @@ public interface IComplianceArchiveService
     /// proof CasaZen holds for each: <see cref="ComplianceEvidenceClass.OfficialProof"/>, <see cref="ComplianceEvidenceClass.ExternalVerificationRequired"/>
     /// (the outcome is held only by Octorate: the row carries the handoff topic and nothing is inferred), <see cref="ComplianceEvidenceClass.Missing"/>
     /// or <see cref="ComplianceEvidenceClass.NotApplicable"/> (nothing is owed: a no-show). Complete only when every applicable obligation has its proof.
+    /// The Italian obligations are for the Italian properties only; a stay at a Swiss property owes the notification of its guests to the canton
+    /// (<see cref="ComplianceItemKind.SwissGuestNotification"/>) where CasaZen tracks it, proven only by the receipt of the portal archived for its arrival day.
     /// </summary>
     Task<ComplianceCoverageReport> GetCoverageReportAsync(HostScope scope, ComplianceReportQuery query, CancellationToken ct);
 
@@ -241,17 +243,21 @@ public sealed record ComplianceReportQuery(DateOnly From, DateOnly To, Guid? Pro
 public static class ComplianceReportReasons
 {
     public const string NoShow = "no_show";
+
+    /// <summary>A Swiss arrival day not notified yet and not declared, its deadline not passed (or unknown).</summary>
+    public const string GuestNotificationPending = "guest_notification_pending";
 }
 
 /// <summary>
 /// One obligation of the coverage report. A row about a stay names it by its code and its arrival day, never by its guest.
 /// </summary>
-/// <param name="Kind"><see cref="ComplianceItemKind.Alloggiati"/> (a stay), <see cref="ComplianceItemKind.Istat"/> or <see cref="ComplianceItemKind.TouristTax"/> (a month of a property).</param>
+/// <param name="Kind"><see cref="ComplianceItemKind.Alloggiati"/> (a stay at an Italian property), <see cref="ComplianceItemKind.SwissGuestNotification"/> (a stay at a
+/// Swiss property), <see cref="ComplianceItemKind.Istat"/> or <see cref="ComplianceItemKind.TouristTax"/> (a month of a property).</param>
 /// <param name="PropertyId">The property.</param>
 /// <param name="PropertyName">Its name.</param>
-/// <param name="BookingId">The stay, for an Alloggiati row.</param>
+/// <param name="BookingId">The stay, for a row about a stay.</param>
 /// <param name="BookingCode">The reference of that stay the host knows (<c>XXXXX-XXXXX</c>).</param>
-/// <param name="Day">The arrival day of the stay (Alloggiati); <c>null</c> for a month.</param>
+/// <param name="Day">The arrival day of the stay; <c>null</c> for a month.</param>
 /// <param name="Period">The month (<c>yyyy-MM</c>) for ISTAT and tourist tax; <c>null</c> for a stay.</param>
 /// <param name="EvidenceClass">The state of the obligation: proof, outcome held only by Octorate, missing, or nothing owed.</param>
 /// <param name="EvidenceSource">Where the proof comes from (<see cref="ComplianceEvidenceSources"/>), or <c>octorate</c> for a row held only there; <c>null</c> otherwise.</param>

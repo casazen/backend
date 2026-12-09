@@ -289,7 +289,11 @@ public class ComplianceArchiveNpgsqlTranslationTests
         await NpgsqlTranslationProbe.AssertTranslatesAsync(() => service.GetCoverageReportAsync(
             Restricted, new ComplianceReportQuery(new DateOnly(2026, 8, 1), new DateOnly(2026, 11, 6), PropertyId), CancellationToken.None));
 
-        Assert.Equal(4, statements.Count);
+        Assert.Equal(5, statements.Count);
+        var swiss = Assert.Single(statements, sql => sql.Contains("'CH'", StringComparison.Ordinal));
+        Assert.Contains("FROM \"Properties\"", swiss, StringComparison.Ordinal);
+        Assert.Contains("PropertyMemberAccesses", swiss, StringComparison.Ordinal);
+        Assert.Matches("\"Id\" = @", swiss);
         var noShows = Assert.Single(statements, sql => sql.Contains("\"NoShowAt\" IS NOT NULL", StringComparison.Ordinal));
         Assert.Matches("\"OrgId\" = @", noShows);
         Assert.Contains("PropertyMemberAccesses", noShows, StringComparison.Ordinal);
@@ -298,7 +302,7 @@ public class ComplianceArchiveNpgsqlTranslationTests
         {
             Assert.Matches("\"OrgId\" = @", sql);
             Assert.DoesNotContain("\"Guests\"", sql, StringComparison.Ordinal);
-            Assert.DoesNotContain("IsDeleted", sql, StringComparison.Ordinal);
+            Assert.DoesNotContain("IsDeleted", sql[sql.IndexOf("FROM", StringComparison.Ordinal)..], StringComparison.Ordinal);
         });
     }
 
