@@ -23,6 +23,13 @@ public static class MarketingServiceCollectionExtensions
         });
         services.AddScoped<MarketingAiQuota>();
         services.AddScoped<MarketingStudio>();
+        services.AddHttpClient(Casazen.Infrastructure.External.WikimediaCommonsClient.HttpClientName, client =>
+        {
+            client.Timeout = Casazen.Infrastructure.External.WikimediaCommonsClient.Timeout;
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(Casazen.Infrastructure.External.WikimediaCommonsClient.UserAgent);
+        });
+        services.AddScoped<Casazen.Infrastructure.External.WikimediaCommonsClient>();
+        services.AddScoped<MarketingMediaLibrary>();
         services.AddScoped<ICampaignService, CampaignService>();
         services.AddScoped<CampaignViewerService>();
         services.AddOptions<Casazen.Core.Options.SocialPublishingOptions>()

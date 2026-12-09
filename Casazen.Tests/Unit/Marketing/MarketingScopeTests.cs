@@ -59,11 +59,11 @@ public class MarketingScopeTests
     }
 
     [Fact]
-    public async Task UpdateContent_ContentForAllHomes_IsRefusedAsAMissingHomeUntilTheStudioHandlesIt()
+    public async Task UpdateContent_ContentForAllHomes_IsSavedForTheWholeOrgAndHiddenFromAHostOfOwnHomesOnly()
     {
         var seed = await MarketingContentStudioTests.SeedAsync();
         await using var _ = seed.Db;
-        var studio = MarketingContentStudioTests.Studio(seed.Db, Mock.Of<IAiProvider>(), FeatureFlags.MarketingContentStudio);
+        var studio = MarketingContentStudioTests.Studio(seed.Db, Mock.Of<IAiProvider>(), FeatureFlags.MarketingContentStudio, FeatureFlags.MarketingAllHomes);
         var creative = new MarketingCreative(Body: "Le nostre case");
         var asset = new MarketingAsset
         {
@@ -78,9 +78,10 @@ public class MarketingScopeTests
         seed.Db.Add(asset);
         await seed.Db.SaveChangesAsync();
 
-        var refused = await Assert.ThrowsAsync<DomainRuleException>(() => studio.UpdateContentAsync(new HostScope(seed.OrgId), asset.Id,
-            new ContentEdit("Tutte le case", creative with { Body = "Nuovo testo" }), "host", default));
+        await studio.UpdateContentAsync(new HostScope(seed.OrgId), asset.Id,
+            new ContentEdit("Tutte le case", creative with { Body = "Nuovo testo" }), "host", default);
 
-        Assert.Equal("property_not_found", refused.Code);
+        Assert.Equal("Nuovo testo", (await seed.Db.MarketingAssets.AsNoTracking().SingleAsync(a => a.Id == asset.Id)).Body);
+        Assert.False(await studio.Assets(new HostScope(seed.OrgId, OwnerId: "collaboratore")).AnyAsync(a => a.Id == asset.Id));
     }
 }

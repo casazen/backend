@@ -8,11 +8,16 @@ public sealed record MarketingCreative(
     IReadOnlyList<string>? Hashtags = null,
     string CallToAction = "",
     IReadOnlyList<string>? MediaUrls = null,
-    string? Html = null)
+    string? Html = null,
+    IReadOnlyList<string>? Credits = null)
 {
     public IReadOnlyList<string> Tags => Hashtags ?? [];
 
     public IReadOnlyList<string> Media => MediaUrls ?? [];
+
+    // The author and licence of the free photos the content uses, written by the server from the media library, never by the host or the AI:
+    // their licences ask for the credit wherever the photo appears.
+    public IReadOnlyList<string> CreditLines => Credits ?? [];
 }
 
 public static class MarketingChannels
@@ -75,6 +80,7 @@ public static class MarketingChannelRules
         if (!string.IsNullOrWhiteSpace(creative.Body)) parts.Add(creative.Body.Trim());
         if (!string.IsNullOrWhiteSpace(creative.CallToAction)) parts.Add(creative.CallToAction.Trim());
         if (creative.Tags.Count > 0) parts.Add(string.Join(' ', creative.Tags.Select(t => "#" + t)));
+        if (creative.CreditLines.Count > 0) parts.Add(string.Join('\n', creative.CreditLines));
         return string.Join("\n\n", parts);
     }
 
@@ -94,6 +100,7 @@ public static class MarketingChannelRules
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
         MediaUrls = creative.Media.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()).Distinct().ToList(),
         Html = string.IsNullOrWhiteSpace(creative.Html) ? null : creative.Html,
+        Credits = creative.CreditLines.Count == 0 ? null : creative.CreditLines,
     };
 
     public static string? Validate(string channel, string subject, MarketingCreative creative, Func<string, bool> isPublicMedia)

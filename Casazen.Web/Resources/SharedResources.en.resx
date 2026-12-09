@@ -9150,7 +9150,14 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="marketing_subject_invalid" xml:space="preserve"><value>The subject or internal title is required, on one line and up to 200 characters.</value></data>
   <data name="marketing_headline_invalid" xml:space="preserve"><value>The headline must be one line of up to 160 characters.</value></data>
   <data name="marketing_cta_invalid" xml:space="preserve"><value>The button text must be one line of up to 60 characters.</value></data>
-  <data name="marketing_media_invalid" xml:space="preserve"><value>Photos must be the property's public photos, and no more than the channel accepts.</value></data>
+  <data name="marketing_media_invalid" xml:space="preserve"><value>Photos must be the homes' public photos or images of your library, and no more than the channel accepts.</value></data>
+  <data name="marketing_media_file_invalid" xml:space="preserve"><value>Upload a valid JPEG or PNG image.</value></data>
+  <data name="marketing_media_too_large" xml:space="preserve"><value>The image is too large: at most 10 MB and 8000 pixels per side.</value></data>
+  <data name="marketing_media_limit" xml:space="preserve"><value>The library already has 500 images: delete some before adding more.</value></data>
+  <data name="marketing_media_kind_invalid" xml:space="preserve"><value>Invalid image type.</value></data>
+  <data name="marketing_media_not_found" xml:space="preserve"><value>Image not found in the library.</value></data>
+  <data name="marketing_place_query_invalid" xml:space="preserve"><value>Type 2 to 100 characters to search for photos of the place.</value></data>
+  <data name="marketing_place_photo_unavailable" xml:space="preserve"><value>This photo is not available or its licence does not allow its use: choose another one.</value></data>
   <data name="marketing_preheader_invalid" xml:space="preserve"><value>The preview text must be one line of up to 150 characters.</value></data>
   <data name="marketing_hashtags_invalid" xml:space="preserve"><value>Too many hashtags for this channel, or invalid hashtags.</value></data>
   <data name="marketing_body_too_long" xml:space="preserve"><value>The text is longer than the channel accepts.</value></data>
@@ -9190,6 +9197,7 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="marketing_asset_not_found" xml:space="preserve"><value>The selected proposal is unavailable.</value></data>
   <data name="marketing_brief_invalid" xml:space="preserve"><value>Check the channel and the text of the proposal.</value></data>
   <data name="marketing_city_required" xml:space="preserve"><value>Add the property's municipality before searching for events.</value></data>
+  <data name="marketing_place_invalid" xml:space="preserve"><value>Choose a municipality from the official list.</value></data>
   <data name="marketing_email_required" xml:space="preserve"><value>Select an email or newsletter proposal.</value></data>
   <data name="marketing_event_period_invalid" xml:space="preserve"><value>Choose a valid date range of up to 180 days.</value></data>
   <data name="marketing_search_unavailable" xml:space="preserve"><value>Web search is not available right now: write in the details you know.</value></data>

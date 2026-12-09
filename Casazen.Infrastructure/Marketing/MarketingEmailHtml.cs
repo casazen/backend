@@ -87,6 +87,12 @@ public static class MarketingEmailHtml
                 .Append(Encode(creative.CallToAction)).Append("</a></td></tr></table></td></tr>");
         }
 
+        if (creative.CreditLines.Count > 0)
+        {
+            html.Append($"<tr><td style=\"padding:24px 36px 0 36px;font-size:12px;line-height:1.5;color:{Muted};\">")
+                .Append(string.Join("<br>", creative.CreditLines.Select(Encode))).Append("</td></tr>");
+        }
+
         html.Append("<tr><td style=\"padding:28px 36px 32px 36px;\">&nbsp;</td></tr>")
             .Append("</table></td></tr></table>");
         if (layout.FooterHtml is { Length: > 0 } footer) html.Append(footer);

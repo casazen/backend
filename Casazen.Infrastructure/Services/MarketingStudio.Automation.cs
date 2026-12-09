@@ -65,7 +65,9 @@ public sealed partial class MarketingStudio
     public async Task NewsletterAsync(MarketingStudioSettings settings, CancellationToken ct)
     {
         var plan = JsonSerializer.Deserialize<NewsletterPlan>(settings.NewsletterJson, Json);
-        if (plan is not { Enabled: true, SegmentId: Guid segment, PropertyId: Guid property } || settings.NextNewsletterAt is not DateTime due) return;
+        if (plan is not { Enabled: true, SegmentId: Guid segment } || settings.NextNewsletterAt is not DateTime due) return;
+        if (plan.PropertyId is null && !AllHomesEnabled) return;
+        var property = plan.PropertyId;
         var scope = new HostScope(settings.OrgId);
         var key = $"newsletter:{due:O}";
         var asset = await db.MarketingAssets.SingleOrDefaultAsync(a => a.OrgId == scope.OrgId && a.Occurrence == key, ct) ??
