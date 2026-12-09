@@ -34,7 +34,8 @@ public class CampaignService(
     IApprovalQueueService? approvalQueue = null,
     IConfiguration? configuration = null,
     IMarketingAudienceBreakdown? audienceBreakdown = null,
-    IPushNotificationService? push = null) : ICampaignService
+    IPushNotificationService? push = null,
+    INotificationPreferenceService? notificationPreferences = null) : ICampaignService
 {
     public async Task<Campaign> CreateDraftAsync(
         Guid orgId,
@@ -524,20 +525,28 @@ public class CampaignService(
         campaign.AudienceSnapshotJson = snapshotJson ?? campaign.AudienceSnapshotJson;
         await db.SaveChangesAsync(ct);
         logger.LogWarning("Campaign {CampaignId} of org {OrgId} failed: {Code}", campaign.Id, campaign.OrgId, code);
-        NotifyFailed(campaign);
+        await NotifyFailedAsync(campaign, ct);
     }
 
     // The person who approved the campaign is the one who expects it to leave: told on the phone, best effort (the campaign page says it too).
-    private void NotifyFailed(Campaign campaign)
+    // The campaign came through the approval queue, so the approver's choice for that queue (and the quiet hours) decides whether the push goes.
+    private async Task NotifyFailedAsync(Campaign campaign, CancellationToken ct)
     {
-        if (push is null || campaign.ApprovedBy is not { Length: > 0 } userId) return;
+        if (push is null || notificationPreferences is null || campaign.ApprovedBy is not { Length: > 0 } userId) return;
         try
         {
+            var recipients = await notificationPreferences.ResolveAsync(new NotificationEventContext(
+                campaign.OrgId,
+                NotificationEventType.AiDraftToApprove,
+                campaign.PropertyId,
+                RequiredPermission: new NotificationPermission(OrgRoleCatalog.ShortRent, HostPermissions.Marketing),
+                OnlyUserId: userId), ct);
+            if (!recipients.Any(r => r.UserId == userId && r.NowChannels.HasFlag(NotificationChannels.MobilePush))) return;
             var text = EmailTemplates.CampaignFailedPush(EmailTemplates.DefaultCulture, campaign.Subject);
             push.Enqueue($"campaign-failed:{campaign.Id:N}:{campaign.ScheduleVersion}", PushAudience.User(campaign.OrgId, userId),
                 new PushNotificationPayload(text.Title, text.Body, PushTypes.CampaignFailed, null, PushRoutes.Approvals()));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "The push about the failed campaign {CampaignId} could not be queued", campaign.Id);
         }

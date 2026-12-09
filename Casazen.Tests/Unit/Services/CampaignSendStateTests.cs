@@ -59,7 +59,7 @@ public class CampaignSendStateTests
     }
 
     private static CampaignService Service(AppDbContext db, IEmailService email, IPushNotificationService? push = null,
-        IBackgroundJobClient? jobs = null) =>
+        IBackgroundJobClient? jobs = null, INotificationPreferenceService? preferences = null) =>
         new(
             db,
             new ConditionEvaluator(Mock.Of<ILogger<ConditionEvaluator>>()),
@@ -70,7 +70,17 @@ public class CampaignSendStateTests
             new TestFeatureFlags(FeatureFlags.CrmMarketing),
             TimeProvider.System,
             NullLogger<CampaignService>.Instance,
-            push: push);
+            push: push,
+            notificationPreferences: preferences ?? ApproverChose(NotificationChannels.MobilePush).Object);
+
+    private static Mock<INotificationPreferenceService> ApproverChose(NotificationChannels now)
+    {
+        var preferences = new Mock<INotificationPreferenceService>();
+        preferences.Setup(p => p.ResolveAsync(It.IsAny<NotificationEventContext>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((NotificationEventContext context, CancellationToken _) =>
+                context.OnlyUserId == Approver ? [new NotificationRecipient(Approver, "approver@example.com", now, NotificationChannels.None, null)] : []);
+        return preferences;
+    }
 
     private static Mock<IEmailService> Sender()
     {
@@ -151,6 +161,24 @@ public class CampaignSendStateTests
             It.Is<PushAudience>(a => a.Kind == PushAudienceKind.User && a.Id == world.OrgId && a.UserId == Approver),
             It.Is<PushNotificationPayload>(n => n.Type == PushTypes.CampaignFailed && n.Route == PushRoutes.Approvals() && n.Body.Contains("Offerta d'autunno"))),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task SendCampaign_WithNobodyToReach_TellsTheApprover_OnlyThroughTheChannelTheyChose()
+    {
+        var world = await SeedAsync(CampaignStatus.Scheduled, DateTime.UtcNow.AddMinutes(-1), contacts: 0);
+        var push = new Mock<IPushNotificationService>();
+        var preferences = ApproverChose(NotificationChannels.CounterOnly);
+
+        await using (var db = new AppDbContext(world.Options))
+            await Service(db, Sender().Object, push.Object, preferences: preferences.Object).SendCampaignAsync(world.CampaignId, 1, CancellationToken.None);
+
+        Assert.Equal(CampaignStatus.Failed, (await ReadAsync(world)).Status);
+        preferences.Verify(p => p.ResolveAsync(
+            It.Is<NotificationEventContext>(c => c.OrgId == world.OrgId && c.EventType == NotificationEventType.AiDraftToApprove && c.OnlyUserId == Approver
+                && c.RequiredPermission!.PermissionKey == Casazen.Core.Authorization.HostPermissions.Marketing),
+            It.IsAny<CancellationToken>()), Times.Once);
+        push.VerifyNoOtherCalls();
     }
 
     [Fact]
