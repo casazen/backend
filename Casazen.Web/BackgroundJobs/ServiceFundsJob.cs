@@ -48,11 +48,12 @@ public class ServiceFundsJob(ISupplierFundsJobService funds, IServiceDisputeJobS
             return;
 
         logger.LogInformation(
-            "Service disputes: {Reached} sent to the admins, {Overdue} overdue, {RefundAlerts} refund alert(s), {NoShows} no-show complaint(s) opened, {Errors} error(s)",
+            "Service disputes: {Reached} sent to the admins, {Overdue} overdue, {RefundAlerts} refund alert(s), {NoShows} no-show complaint(s) opened, {Closed} closed for the customer at the end of the day, {Errors} error(s)",
             disputeRun.ReachedAdmins,
             disputeRun.Overdue,
             disputeRun.RefundAlerts,
             disputeRun.NoShowsOpened,
+            disputeRun.ClosedForCustomer,
             disputeRun.Errors);
     }
 }

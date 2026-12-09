@@ -29,6 +29,11 @@ public sealed class PropertyResponse
     public string? Unit { get; init; }
     public string City { get; init; } = string.Empty;
     public string PostalCode { get; init; } = string.Empty;
+
+    // The pages decide on it which rules apply (the Swiss guest notification instead of Alloggiati Web, no CIN) and the forms edit it: never left out.
+    public string Country { get; init; } = FiscalDocumentRules.Italy;
+
+    public string Currency { get; init; } = StayCurrency.Default;
     public decimal Latitude { get; init; }
     public decimal Longitude { get; init; }
     public int Bedrooms { get; init; }
@@ -184,6 +189,8 @@ public sealed class PropertyResponse
             Unit = property.Unit,
             City = property.City,
             PostalCode = property.PostalCode,
+            Country = FiscalDocumentRules.IsSwiss(property.Country) ? FiscalDocumentRules.Switzerland : FiscalDocumentRules.Italy,
+            Currency = StayCurrency.ForProperty(property),
             Latitude = property.Latitude,
             Longitude = property.Longitude,
             Bedrooms = property.Bedrooms,

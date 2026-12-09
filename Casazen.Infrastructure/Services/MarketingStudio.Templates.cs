@@ -30,7 +30,8 @@ public sealed record TemplateProposal(string Language, string Theme, string Name
 
 // Without AssetId a new e-mail content starts from the template; with it the template replaces the words of that content, as a new version.
 public sealed record TemplateApply(string? Template, string? Language, Guid? PropertyId = null, Guid? SegmentId = null,
-    Dictionary<string, string>? Variables = null, LocalEvent? SourceEvent = null, Guid? AssetId = null, int? BaseRevision = null);
+    Dictionary<string, string>? Variables = null, LocalEvent? SourceEvent = null, Guid? AssetId = null, int? BaseRevision = null,
+    string? SubjectKind = null);
 
 public sealed record TemplateApplied(Guid AssetId, string Subject, string Body, int Revision, Guid? CampaignId);
 
@@ -330,7 +331,7 @@ public sealed partial class MarketingStudio
         if (apply.AssetId is { } assetId) return await ReplaceWithTemplateAsync(scope, assetId, template, apply, userId, ct);
 
         if (apply.SegmentId is not { } segmentId) throw Invalid("marketing_segment_required");
-        var about = await SubjectAsync(scope, apply.PropertyId, ct);
+        var about = await SubjectAsync(scope, apply.PropertyId, apply.SubjectKind, ct);
         if (await GuestSegmentScope.FindAsync(db, scope, segmentId, ct) is null) throw Invalid("segment_not_found");
         var filled = await FillTemplateAsync(scope.OrgId, about, template, apply, false, ct);
         var creative = await WithCreditsAsync(scope.OrgId, CreativeOfTemplate(filled, template.Cover ? about.Photos.Take(1).ToList() : []), ct);
@@ -342,6 +343,7 @@ public sealed partial class MarketingStudio
         {
             OrgId = scope.OrgId,
             PropertyId = about.Property?.Id,
+            SubjectKind = about.Kind,
             SegmentId = segmentId,
             Channel = MarketingChannels.Email,
             Subject = subject,
@@ -389,7 +391,7 @@ public sealed partial class MarketingStudio
         }
         else
         {
-            about = await SubjectAsync(scope, apply.PropertyId, ct);
+            about = await SubjectAsync(scope, apply.PropertyId, apply.SubjectKind, ct);
         }
         var filled = await FillTemplateAsync(scope.OrgId, about, template, apply, true, ct);
         var media = current.Count > 0 ? current.Take(1).ToList() : template.Cover ? about.Photos.Take(1).ToList() : [];

@@ -42,8 +42,13 @@ public sealed partial class MarketingStudio
     // The body is written once for every recipient, in the host's language, so the label follows the account language, not the reader's.
     private string WithPropertyLink(MarketingAsset asset, string html, CultureInfo culture) =>
         TrackingUrl(asset) is { } url
-            ? html + $"<p><a href=\"{WebUtility.HtmlEncode(url)}\">{EmailTexts.Get(asset.PropertyId is null ? "MarketingEmail_SiteLink" : "MarketingEmail_PropertyLink", culture)}</a></p>"
+            ? html + $"<p><a href=\"{WebUtility.HtmlEncode(url)}\">{EmailTexts.Get(LinkKey(asset), culture)}</a></p>"
             : html;
+
+    // A content of no home leads to the org's site like one of all the homes, but its label does not promise homes.
+    private static string LinkKey(MarketingAsset asset) =>
+        asset.SubjectKind == MarketingSubjectKinds.Brand ? "MarketingEmail_BrandLink"
+        : asset.PropertyId is null ? "MarketingEmail_SiteLink" : "MarketingEmail_PropertyLink";
 
     private async Task<CultureInfo> OrgCultureAsync(Guid orgId, CancellationToken ct) =>
         GuestLanguages.CultureOf(await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.DefaultLanguage).SingleOrDefaultAsync(ct));
@@ -51,9 +56,9 @@ public sealed partial class MarketingStudio
     // With the viewer on, every new e-mail is a studio content drawn in the layout when it is written: the body stored is the body approved
     // and the body sent, never restyled at the send.
     public async Task<Campaign> CreateStudioDraftAsync(HostScope scope, Guid? propertyId, Guid segmentId, string subject, string? text,
-        string? html, bool aiGenerated, string? userId, CancellationToken ct)
+        string? html, bool aiGenerated, string? userId, CancellationToken ct, string? subjectKind = null)
     {
-        var about = await SubjectAsync(scope, propertyId, ct);
+        var about = await SubjectAsync(scope, propertyId, subjectKind, ct);
         var property = about.Property;
 
         if (await GuestSegmentScope.FindAsync(db, scope, segmentId, ct) is null) throw Invalid("segment_not_found");
@@ -68,6 +73,7 @@ public sealed partial class MarketingStudio
         {
             OrgId = scope.OrgId,
             PropertyId = propertyId,
+            SubjectKind = about.Kind,
             SegmentId = segmentId,
             Channel = MarketingChannels.Email,
             Subject = subject,
@@ -150,6 +156,7 @@ public sealed partial class MarketingStudio
             {
                 OrgId = scope.OrgId,
                 PropertyId = original.PropertyId,
+                SubjectKind = original.SubjectKind,
                 SegmentId = source.SegmentId,
                 Channel = original.Channel,
                 Subject = original.Subject,
@@ -178,7 +185,7 @@ public sealed partial class MarketingStudio
     // The label of the link is in the language of the words, which the server cannot otherwise know; a generic campaign points to the
     // homes of the org, not to one property.
     private static string LinkLabel(MarketingAsset asset, MarketingCreative creative, CultureInfo fallback) =>
-        EmailTexts.Get(asset.PropertyId is null ? "MarketingEmail_SiteLink" : "MarketingEmail_PropertyLink",
+        EmailTexts.Get(LinkKey(asset),
             GuestLanguages.CultureOf(MarketingContentLanguage.Detect($"{creative.Headline} {creative.Body} {creative.Html}", fallback.TwoLetterISOLanguageName)));
 
     private async Task<string> EmailBodyAsync(MarketingAsset asset, MarketingCreative creative, string propertyName, CultureInfo culture, CancellationToken ct)
@@ -238,19 +245,24 @@ public sealed partial class MarketingStudio
     {
         var propertyId = await db.Campaigns.AsNoTracking().Where(c => c.Id == campaignId && c.OrgId == scope.OrgId)
             .Select(c => c.PropertyId).SingleOrDefaultAsync(ct);
-        return await SanitizeNewCampaignBodyAsync(scope, propertyId, html, ct);
+        var kind = await Assets(scope).AsNoTracking().Where(a => a.CampaignId == campaignId).OrderBy(a => a.CreatedAt)
+            .Select(a => a.SubjectKind).FirstOrDefaultAsync(ct);
+        return await SanitizeNewCampaignBodyAsync(scope, propertyId, html, ct, kind);
     }
 
     // HTML written by a person or sent straight to the API is cleaned like the studio's: only the photos of the homes and the org's own
     // images, so a mass e-mail never carries an image that tells a third party who opened it, and only https or mailto links. A campaign of
-    // the whole organization keeps the photos of every home.
-    public async Task<string> SanitizeNewCampaignBodyAsync(HostScope scope, Guid? propertyId, string html, CancellationToken ct)
+    // the whole organization keeps the photos of every home; one of no home only the org's own images.
+    public async Task<string> SanitizeNewCampaignBodyAsync(HostScope scope, Guid? propertyId, string html, CancellationToken ct, string? subjectKind = null)
     {
         var property = propertyId is { } id
             ? await db.Properties.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id && p.OrgId == scope.OrgId, ct)
             : null;
+        var orgWide = propertyId is null && scope.IsOrgWide && AllHomesEnabled;
         MarketingSubject? subject = property is not null ? OfProperty(property)
-            : propertyId is null && scope.IsOrgWide && AllHomesEnabled ? await PortfolioAsync(scope.OrgId, ct) : null;
+            : !orgWide ? null
+            : MarketingSubjectKinds.Normalize(subjectKind) == MarketingSubjectKinds.Brand ? await BrandAsync(scope.OrgId, ct)
+            : await PortfolioAsync(scope.OrgId, ct);
         HashSet<string> photos = subject is null ? [] : await AllowedMediaAsync(scope, subject, ct);
         return MarketingEmailHtml.Sanitize(html, photos.Contains);
     }

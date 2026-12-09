@@ -154,11 +154,12 @@ public sealed record AdminServiceDisputeDetail(
 /// <param name="RefundAlerts">Decisions whose refund did not go through: the admins were told.</param>
 /// <param name="NoShowsOpened">Complaints CasaZen opened for a job nobody marked completed.</param>
 /// <param name="Errors">Disputes the run could not handle (logged; the next run retries them).</param>
-public sealed record ServiceDisputesRun(int ReachedAdmins, int Overdue, int RefundAlerts, int NoShowsOpened, int Errors)
+/// <param name="ClosedForCustomer">Disputes nobody decided within <c>SupplierPayments:DisputeCloseHours</c>: decided for the customer.</param>
+public sealed record ServiceDisputesRun(int ReachedAdmins, int Overdue, int RefundAlerts, int NoShowsOpened, int Errors, int ClosedForCustomer = 0)
 {
     public static ServiceDisputesRun Empty { get; } = new(0, 0, 0, 0, 0);
 
-    public bool HadWork => ReachedAdmins + Overdue + RefundAlerts + NoShowsOpened + Errors > 0;
+    public bool HadWork => ReachedAdmins + Overdue + RefundAlerts + NoShowsOpened + Errors + ClosedForCustomer > 0;
 }
 
 /// <summary>

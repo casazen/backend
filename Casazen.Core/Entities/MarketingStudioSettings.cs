@@ -31,6 +31,8 @@ public class MarketingAsset : ITenantOwned
     public Guid OrgId { get; set; }
     // No property: a content about all the homes of the org, which only who reaches the whole org sees and edits.
     public Guid? PropertyId { get; set; }
+    // Null: the home of PropertyId, or all the homes without it. MarketingSubjectKinds.Brand: an event or the host's brand, never a home.
+    [MaxLength(Casazen.Core.Marketing.MarketingSubjectKinds.MaxLength)] public string? SubjectKind { get; set; }
     // A social post or an ad is public: it has a group only when the host picked one to shape the message.
     public Guid? SegmentId { get; set; }
     public string? Occurrence { get; set; }

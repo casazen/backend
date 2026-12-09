@@ -54,7 +54,8 @@ public sealed record CampaignDetail(
     AudienceReach? ReachNow,
     CampaignAudienceSnapshot? AudienceSnapshot,
     IReadOnlyList<string> AllowedActions,
-    IReadOnlyList<CampaignTimelineEntry> Timeline);
+    IReadOnlyList<CampaignTimelineEntry> Timeline,
+    string? SubjectKind = null);
 
 public sealed record CampaignPreview(string Subject, string Preheader, string Html, string FromName);
 
@@ -134,7 +135,8 @@ public sealed class CampaignViewerService(
             await ReachNowAsync(scope, campaign, ct),
             snapshot,
             CampaignActions.For(campaign.Status, hasDeliveries, pending is not null, CommercialSignup.HasCrmMarketing(org)),
-            Timeline(campaign, decision, snapshot));
+            Timeline(campaign, decision, snapshot),
+            asset?.SubjectKind);
     }
 
     public async Task<CampaignPreview> PreviewAsync(HostScope scope, Guid id, CancellationToken ct)
