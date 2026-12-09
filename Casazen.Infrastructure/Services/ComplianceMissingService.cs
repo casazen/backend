@@ -88,6 +88,7 @@ public sealed class ComplianceMissingService(
         var bookings = await db.Bookings
             .AsNoTracking()
             .Include(b => b.Guest)
+            .Include(b => b.Property)
             .Where(b => ids.Contains(b.Id))
             .ToListAsync(cancellationToken);
         var guestsOfBooking = await stayGuests.GetForBookingsAsync(bookings, cancellationToken);
@@ -101,7 +102,7 @@ public sealed class ComplianceMissingService(
                 missing.Add(new ComplianceMissing(ComplianceMissingCodes.GuestCompositionInvalid, "guests"));
 
             missing.AddRange(guests
-                .SelectMany(guest => AlloggiatiRecordRules.MissingFields(guest))
+                .SelectMany(guest => SwissGuestRecordRules.MissingFieldsOf(guest, FiscalDocumentRules.IsSwiss(booking.Property.Country)))
                 .GroupBy(field => field)
                 .Select(field => new ComplianceMissing(ComplianceMissingCodes.GuestFieldMissing, field.Key, field.Count())));
 

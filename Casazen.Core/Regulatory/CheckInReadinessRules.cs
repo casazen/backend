@@ -83,7 +83,11 @@ public sealed record CheckInReadinessInput(
     int DeclaredGuests,
     bool OctorateReceivesGuests,
     IReadOnlyCollection<string> RequiredGuestFields,
-    bool InTicino = false);
+    bool InTicino = false)
+{
+    /// <summary>The property is in Switzerland: the guests are complete by <see cref="SwissGuestRecordRules"/>, never by the Italian Alloggiati record.</summary>
+    public bool InSwitzerland { get; init; }
+}
 
 /// <summary>
 /// The checks of the check-in wizard (E03/F01/US01/T04, NF-40, NF-45), pure: no database, no call. The completeness of the Alloggiati record is
@@ -146,7 +150,7 @@ public static class CheckInReadinessRules
         for (var index = 0; index < guests.Count; index++)
         {
             var guest = guests[index];
-            var missing = AlloggiatiRecordRules.MissingFields(guest);
+            var missing = SwissGuestRecordRules.MissingFieldsOf(guest, input.InSwitzerland);
             issues.AddRange(missing.Select(field => new CheckInIssue(guest.Position, CheckInIssueCodes.GuestFieldMissing, field, true)));
 
             if (notified is not null && notified.Contains(guest.Position))

@@ -43,7 +43,7 @@ internal static class ListedStays
             if (guests.Count == 0)
                 guests.Add(StayGuest.FromBooker(booking, booking.Guest));
 
-            var complete = AlloggiatiRecordRules.IsDataComplete(guests);
+            var complete = SwissGuestRecordRules.IsDataComplete(guests, FiscalDocumentRules.IsSwiss(booking.Property.Country));
             decisions[booking.Id] = new Decision(
                 complete,
                 OpenableStayRules.CanCompleteStay(

@@ -120,6 +120,7 @@ public sealed class HostTodayService(
         var bookings = await db.Bookings
             .AsNoTracking()
             .Include(b => b.Guest)
+            .Include(b => b.Property)
             .Where(b => ids.Contains(b.Id))
             .ToListAsync(cancellationToken);
         var guests = await stayGuests.GetForBookingsAsync(bookings, cancellationToken);
@@ -139,7 +140,7 @@ public sealed class HostTodayService(
             booking => new ArrivingStayDetails(
                 new HostTodayCheckIn(
                     StateOf(sessions[booking.Id], nowUtc),
-                    AlloggiatiRecordRules.IsDataComplete(guests[booking.Id])),
+                    SwissGuestRecordRules.IsDataComplete(guests[booking.Id], FiscalDocumentRules.IsSwiss(booking.Property.Country))),
                 AlloggiatiOf(booking, reports[booking.Id].ToList(), todayInRome)));
     }
 
