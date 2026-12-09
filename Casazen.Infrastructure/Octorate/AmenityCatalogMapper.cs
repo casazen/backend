@@ -28,11 +28,11 @@ public sealed record AmenityMapping(PropertyAmenity Amenity, long? OctorateId, s
 /// </summary>
 /// <remarks>
 /// <para><b>Where the codes come from.</b> From the example response of <c>GET /rest/v1/meta/octorateAmenities</c> in the Postman collection of the
-/// channel manager (downloaded on 2026-10-31: 307 amenities, each with the value it has for every portal that takes it). The real catalog
-/// answered 424 amenities on the sandbox (2026-11-02), but that run kept the shape of the answer and not its values. So the codes below are the
-/// published ones and have <b>not</b> been read again on the sandbox: <see cref="ConfirmedOnSandbox"/> stays <c>false</c> until
-/// <c>GET meta/octorateAmenities</c> and <c>GET meta/content?portal=airbnb_xml|booking_xml&amp;category=ROOM_AMENITY</c> have been compared with this
-/// table, and the push of the amenities must not run before that.</para>
+/// channel manager (downloaded on 2026-10-31: 307 amenities, each with the value it has for every portal that takes it). On 2026-12-09 the test
+/// scenario <c>AmenityCatalog</c> compared the table with the real catalog of the sandbox (424 amenities): every id the push sends is there and
+/// names the same amenity, so <see cref="ConfirmedOnSandbox"/> is <c>true</c> and <c>ListingChannels:SendAmenities</c> may be turned on. The push
+/// sends only those ids (<c>PATCH /rest/v3/roomrates/{acc}/{room}</c>, field <c>amenities</c>, as Octorate's support confirmed the same day): the
+/// Airbnb and Booking.com codes on the rows are still the published ones and are not sent.</para>
 /// <para><b>How an amenity was chosen.</b> The amenity of the channel manager that says what the CasaZen one says and that carries a value for the
 /// portals; where the closest one says a little more or less than CasaZen does, the choice is noted on the row. A code that is
 /// <c>null</c> is a portal the channel manager has no value for on that amenity (not a guess). Three amenities have no counterpart in the
@@ -44,7 +44,7 @@ public static class AmenityCatalogMapper
 
     public const string BookingPortal = "booking_xml";
 
-    public const bool ConfirmedOnSandbox = false;
+    public const bool ConfirmedOnSandbox = true;
 
     public static IReadOnlyList<AmenityMapping> Entries { get; } =
     [
@@ -58,7 +58,7 @@ public static class AmenityCatalogMapper
         Map(PropertyAmenity.Fireplace, 125, "FIREPLACE", "fireplace", "5071"),
 
         Map(PropertyAmenity.Kitchen, 837, "Kitchen", "kitchen", "59"),
-        Map(PropertyAmenity.Refrigerator, 70, "FRIDGE / FREEZER", null, "5022"),
+        Map(PropertyAmenity.Refrigerator, 70, "FRIDGE-FREEZER", null, "5022"),
         Map(PropertyAmenity.Microwave, 66, "MICROWAVE", "microwave", "5032"),
         Map(PropertyAmenity.Dishwasher, 854, "DISH_WASHER", "dishwasher", "32"),
         Map(PropertyAmenity.CoffeeMaker, 73, "COFFEE MAKER", "coffee_maker", "5120"),
