@@ -214,7 +214,7 @@ public class MetaSocialPublishingHttpTests(MetaSocialFactory factory) : IClassFi
         Assert.Equal("https://www.facebook.com/v27.0/dialog/oauth", url.GetLeftPart(UriPartial.Path));
         Assert.Equal("778899", query["config_id"].ToString());
         Assert.False(query.ContainsKey("scope"));
-        Assert.False(query.ContainsKey("auth_type"));
+        Assert.Equal("reauthenticate", query["auth_type"].ToString());
         Assert.Equal(FakeGraph.AppId, query["client_id"].ToString());
         Assert.Equal(MetaSocialFactory.RedirectUri, query["redirect_uri"].ToString());
         Assert.Equal("code", query["response_type"].ToString());
