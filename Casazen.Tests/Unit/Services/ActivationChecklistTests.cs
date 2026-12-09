@@ -161,6 +161,30 @@ public class ActivationChecklistTests
     }
 
     [Fact]
+    public void Build_OnlySwissProperties_CinIsDoneAsNotRequired()
+    {
+        var properties = new ActivationPropertyFacts(Total: 2, WithValidCin: 0, Published: 0, PausedByHost: 0, ComplianceNotActive: 2, OwingCin: 0);
+
+        var step = Step(ActivationChecklist.Build(Facts(ConfiguredOrg(), properties)), "cin");
+
+        Assert.Equal(ActivationStepStates.Done, step.State);
+        Assert.Equal(ActivationStepReasons.CinNotRequired, step.Reason);
+    }
+
+    [Fact]
+    public void Build_ItalianAndSwissProperties_CountsOnlyTheItalianOnesForTheCin()
+    {
+        var properties = new ActivationPropertyFacts(Total: 3, WithValidCin: 1, Published: 0, PausedByHost: 0, ComplianceNotActive: 3, OwingCin: 1);
+
+        var step = Step(ActivationChecklist.Build(Facts(ConfiguredOrg(), properties)), "cin");
+
+        Assert.Equal(ActivationStepStates.Done, step.State);
+        Assert.Null(step.Reason);
+        Assert.Equal(1, step.Done);
+        Assert.Equal(1, step.Total);
+    }
+
+    [Fact]
     public void Build_NoConnectedAccount_PaymentsIsTodo()
     {
         var org = ConfiguredOrg(connectedAccountId: null, chargesEnabled: false, detailsSubmitted: false);

@@ -35,6 +35,8 @@ public static class ActivationStepReasons
 
     public const string CinMissingOrInvalid = "cin_missing_or_invalid";
 
+    public const string CinNotRequired = "cin_not_required";
+
     public const string ConnectNotStarted = "connect_not_started";
 
     public const string ConnectRequirementsDue = "connect_requirements_due";
@@ -62,14 +64,16 @@ public static class ActivationStepReasons
 /// <param name="Published">Properties a guest can open and book (<see cref="PublicListing.IsPublished"/>).</param>
 /// <param name="PausedByHost">Active, compliant properties hidden only because the host paused them.</param>
 /// <param name="ComplianceNotActive">Active properties whose compliance is pending or suspended.</param>
+/// <param name="OwingCin">Properties that owe a CIN (the Italian ones); <c>null</c> means all of them.</param>
 public sealed record ActivationPropertyFacts(
     int Total,
     int WithValidCin,
     int Published,
     int PausedByHost,
-    int ComplianceNotActive)
+    int ComplianceNotActive,
+    int? OwingCin = null)
 {
-    public static ActivationPropertyFacts None { get; } = new(0, 0, 0, 0, 0);
+    public static ActivationPropertyFacts None { get; } = new(0, 0, 0, 0, 0, OwingCin: 0);
 }
 
 public sealed record ActivationFacts(
@@ -180,10 +184,15 @@ public static class ActivationChecklist
         if (properties.Total == 0)
             return Blocked(ActivationStepKeys.Cin, ActivationStepReasons.NoProperty);
 
-        if (properties.WithValidCin >= properties.Total)
+        // The CIN is an Italian obligation: a property abroad neither owes one nor holds the step back.
+        var owing = properties.OwingCin ?? properties.Total;
+        if (owing == 0)
+            return new ActivationChecklistStep(ActivationStepKeys.Cin, ActivationStepStates.Done, ActivationStepReasons.CinNotRequired, 0, 0);
+
+        if (properties.WithValidCin >= owing)
         {
             return new ActivationChecklistStep(
-                ActivationStepKeys.Cin, ActivationStepStates.Done, null, properties.WithValidCin, properties.Total);
+                ActivationStepKeys.Cin, ActivationStepStates.Done, null, properties.WithValidCin, owing);
         }
 
         return new ActivationChecklistStep(
@@ -191,7 +200,7 @@ public static class ActivationChecklist
             properties.WithValidCin == 0 ? ActivationStepStates.Todo : ActivationStepStates.InProgress,
             ActivationStepReasons.CinMissingOrInvalid,
             properties.WithValidCin,
-            properties.Total);
+            owing);
     }
 
     private static ActivationChecklistStep PaymentsStep(Org? org)
