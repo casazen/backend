@@ -5,6 +5,7 @@ using Casazen.Core.Features;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Events;
 using Microsoft.EntityFrameworkCore;
@@ -44,7 +45,8 @@ public sealed class CleaningAutomationService(
     IAlertRouter alertRouter,
     IFeatureFlags featureFlags,
     TimeProvider timeProvider,
-    ILogger<CleaningAutomationService> logger) : ICleaningAutomationService
+    ILogger<CleaningAutomationService> logger,
+    ISupplierComuneMatcher? comuneMatcher = null) : ICleaningAutomationService
 {
     internal const string RequestNoteKey = "CleaningAutomation_RequestNote";
 
@@ -84,33 +86,18 @@ public sealed class CleaningAutomationService(
 
         await using (var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, cancellationToken, StayLock(bookingId)))
         {
-            var readStay = await ReadStayAsync(orgId, bookingId, cancellationToken);
-            if (readStay is null)
-                return new CleaningAutomationResult(CleaningAutomationOutcome.Failed, CleaningAutomationCodes.StayNotFound);
+            var plan = await ReadPlanAsync(orgId, bookingId, cancellationToken);
+            if (plan.Settled is { } settled)
+                return settled;
 
-            if (!IsDue(readStay))
-                return new CleaningAutomationResult(CleaningAutomationOutcome.StayNotActive);
-
-            var readSetup = await db.PropertyCleaningSetups
-                .AsNoTracking()
-                .FirstOrDefaultAsync(s => s.OrgId == orgId && s.PropertyId == readStay.PropertyId && s.Active, cancellationToken);
-            if (readSetup is null)
-                return new CleaningAutomationResult(CleaningAutomationOutcome.NotConfigured);
-
-            stay = readStay;
-            setup = readSetup;
-
-            var existing = await db.StayCleanings
-                .AsNoTracking()
-                .FirstOrDefaultAsync(c => c.OrgId == orgId && c.BookingId == bookingId, cancellationToken);
-            if (existing is not null)
-                return new CleaningAutomationResult(CleaningAutomationOutcome.AlreadyCreated, null, existing.ServiceRequestId, existing.InternalActivityId);
-
-            if (await IsAlreadyPlannedAsync(orgId, bookingId, cancellationToken))
-                return new CleaningAutomationResult(CleaningAutomationOutcome.AlreadyPlanned);
+            stay = plan.Stay!;
+            setup = plan.Setup!;
 
             try
             {
+                if (await CleanerRefusalAsync(orgId, stay, setup, cancellationToken) is { } refusal)
+                    throw refusal;
+
                 done = setup.CleanerKind == PropertyCleanerKind.Supplier
                     ? await CreateRequestAsync(orgId, stay, setup, cancellationToken)
                     : await CreateActivityAsync(orgId, stay, setup, cancellationToken);
@@ -161,6 +148,153 @@ public sealed class CleaningAutomationService(
             "Automatic cleaning of stay {BookingId} of org {OrgId} created for the {Kind} of property {PropertyId}",
             bookingId, orgId, setup.CleanerKind, stay.PropertyId);
         return done!;
+    }
+
+    public async Task<CleaningAutomationPreview> PreviewForStayAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken = default)
+    {
+        if (!featureFlags.IsEnabled(FeatureFlags.Routines))
+            return new CleaningAutomationPreview(CleaningAutomationOutcome.ModuleOff);
+
+        var plan = await ReadPlanAsync(orgId, bookingId, cancellationToken);
+        if (plan.Settled is { } settled)
+            return new CleaningAutomationPreview(settled.Outcome, settled.Code);
+
+        var stay = plan.Stay!;
+        var setup = plan.Setup!;
+        if (await CleanerRefusalAsync(orgId, stay, setup, cancellationToken) is { } refusal)
+            return new CleaningAutomationPreview(CleaningAutomationOutcome.Failed, refusal.Code);
+
+        if (setup.CleanerKind == PropertyCleanerKind.Supplier
+            && await SupplierRefusalAsync(orgId, stay, setup.SupplierOrgId!.Value, cancellationToken) is { } supplierRefusal)
+        {
+            return new CleaningAutomationPreview(CleaningAutomationOutcome.Failed, supplierRefusal);
+        }
+
+        return new CleaningAutomationPreview(CleaningAutomationOutcome.Created, null, await TargetAsync(orgId, stay, setup, cancellationToken));
+    }
+
+    private sealed record StayPlan(CleaningAutomationResult? Settled, StayFacts? Stay, PropertyCleaningSetup? Setup);
+
+    private async Task<StayPlan> ReadPlanAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken)
+    {
+        var stay = await ReadStayAsync(orgId, bookingId, cancellationToken);
+        if (stay is null)
+            return new StayPlan(new CleaningAutomationResult(CleaningAutomationOutcome.Failed, CleaningAutomationCodes.StayNotFound), null, null);
+
+        if (!IsDue(stay))
+            return new StayPlan(new CleaningAutomationResult(CleaningAutomationOutcome.StayNotActive), stay, null);
+
+        var setup = await db.PropertyCleaningSetups
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.OrgId == orgId && s.PropertyId == stay.PropertyId && s.Active, cancellationToken);
+        if (setup is null)
+            return new StayPlan(new CleaningAutomationResult(CleaningAutomationOutcome.NotConfigured), stay, null);
+
+        var existing = await db.StayCleanings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.OrgId == orgId && c.BookingId == bookingId, cancellationToken);
+        if (existing is not null)
+        {
+            return new StayPlan(
+                new CleaningAutomationResult(CleaningAutomationOutcome.AlreadyCreated, null, existing.ServiceRequestId, existing.InternalActivityId), stay, setup);
+        }
+
+        if (await IsAlreadyPlannedAsync(orgId, bookingId, cancellationToken))
+            return new StayPlan(new CleaningAutomationResult(CleaningAutomationOutcome.AlreadyPlanned), stay, setup);
+
+        return new StayPlan(null, stay, setup);
+    }
+
+    private async Task<DomainRuleException?> CleanerRefusalAsync(Guid orgId, StayFacts stay, PropertyCleaningSetup setup, CancellationToken cancellationToken)
+    {
+        if (setup.CleanerKind == PropertyCleanerKind.Supplier)
+        {
+            if (setup is not { SupplierOrgId: not null, PriceCents: not null })
+                return new DomainRuleException(CleaningAutomationCodes.SetupInvalid, "CleaningAutomationSetupInvalid");
+
+            // The requests to the suppliers, their prices and their payments are in euro and nothing is converted: the price of the setup is in the currency of the property, so a property in
+            // another currency (it changed since the setup was saved, or the row was written by hand) gets no request.
+            var currency = StayCurrency.Normalize(stay.Currency);
+            return string.Equals(currency, StayCurrency.Euro, StringComparison.Ordinal)
+                ? null
+                : new DomainRuleException(CleaningAutomationCodes.SupplierCurrencyUnsupported, "CleaningAutomationSupplierCurrencyUnsupported", currency);
+        }
+
+        if (string.IsNullOrWhiteSpace(setup.StaffUserId))
+            return new DomainRuleException(CleaningAutomationCodes.SetupInvalid, "CleaningAutomationSetupInvalid");
+
+        // A member deactivated since the setup was saved, or who lost the property, gets no work.
+        return await PropertyStaffReach.CanBeGivenWorkAsync(db, orgId, stay.PropertyId, stay.RentalMode, setup.StaffUserId, cancellationToken)
+            ? null
+            : new DomainRuleException(CleaningAutomationCodes.StaffUnavailable, "CleaningAutomationStaffUnavailable");
+    }
+
+    // The creation leaves these checks to the request itself (same codes); the preview runs them so that a test never promises a request the supplier rules would refuse.
+    private async Task<string?> SupplierRefusalAsync(Guid orgId, StayFacts stay, Guid supplierOrgId, CancellationToken cancellationToken)
+    {
+        var supplier = await SupplierServiceCatalogService.SuppliersForProperty(db, orgId, stay.PropertyId)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(sp => sp.OrgId == supplierOrgId, cancellationToken);
+        if (supplier is null)
+            return ServiceRequestErrorCodes.SupplierNotFound;
+
+        if (supplier.Status != SupplierStatus.Active)
+            return ServiceRequestErrorCodes.SupplierInactive;
+
+        if (comuneMatcher is null)
+            return null;
+
+        var property = await db.Properties.AsNoTracking().FirstAsync(p => p.Id == stay.PropertyId && p.OrgId == orgId, cancellationToken);
+        return await comuneMatcher.CoversAsync(supplier, ComuneTarget.ForProperty(property), cancellationToken)
+            ? null
+            : ServiceRequestErrorCodes.SupplierOutsideComune;
+    }
+
+    private async Task<CleaningAutomationTarget> TargetAsync(Guid orgId, StayFacts stay, PropertyCleaningSetup setup, CancellationToken cancellationToken)
+    {
+        var start = CleaningSchedule.StartUtc(stay.CheckOutDate, setup.StartTime, stay.CheckOutBy, stay.Timezone);
+        var duration = CleaningSchedule.DurationOf(setup.DurationMinutes);
+        var currency = StayCurrency.Normalize(stay.Currency);
+        var timeZone = RomeCalendar.ZoneOf(stay.Timezone).Id;
+
+        if (setup.CleanerKind == PropertyCleanerKind.Staff)
+        {
+            var member = await db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == setup.StaffUserId)
+                .Select(u => new { u.FirstName, u.LastName })
+                .FirstOrDefaultAsync(cancellationToken);
+            var name = member is null ? null : $"{member.FirstName} {member.LastName}".Trim();
+            return new CleaningAutomationTarget(
+                PropertyCleanerKind.Staff, string.IsNullOrEmpty(name) ? null : name, false, start, timeZone, duration, setup.PriceCents, currency, false, false);
+        }
+
+        var supplierOrgId = setup.SupplierOrgId!.Value;
+        var supplierName = await db.SupplierProfiles
+            .AsNoTracking()
+            .Where(sp => sp.OrgId == supplierOrgId)
+            .Select(sp => sp.LegalName)
+            .FirstOrDefaultAsync(cancellationToken);
+        var links = await db.TrustedSuppliers
+            .AsNoTracking()
+            .Where(t => t.OrgId == orgId && t.SupplierOrgId == supplierOrgId)
+            .Select(t => t.AssignedPropertyIds)
+            .ToListAsync(cancellationToken);
+        var trusted = links.Any(assigned => assigned.Count == 0 || assigned.Contains(stay.PropertyId));
+        var backups = featureFlags.IsEnabled(FeatureFlags.SupplierRequestBackups)
+                      && await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.SupplierBackupsEnabled).FirstOrDefaultAsync(cancellationToken);
+
+        return new CleaningAutomationTarget(
+            PropertyCleanerKind.Supplier,
+            supplierName,
+            trusted,
+            start,
+            timeZone,
+            duration,
+            setup.PriceCents,
+            currency,
+            SupplierMustAccept: !ServiceRequestAutoAccept.IsEligibleRequest(null, duration),
+            backups);
     }
 
     public async Task<CleaningAutomationResult> FollowStayDatesAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken = default)
@@ -222,15 +356,8 @@ public sealed class CleaningAutomationService(
 
     private async Task<CleaningAutomationResult> CreateRequestAsync(Guid orgId, StayFacts stay, PropertyCleaningSetup setup, CancellationToken cancellationToken)
     {
-        if (setup is not { SupplierOrgId: { } supplierOrgId, PriceCents: { } price })
-            throw new DomainRuleException(CleaningAutomationCodes.SetupInvalid, "CleaningAutomationSetupInvalid");
-
-        // The requests to the suppliers, their prices and their payments are in euro and nothing is converted: the price of the setup is in the currency of the property, so a property in
-        // another currency (it changed since the setup was saved, or the row was written by hand) gets no request.
-        var currency = StayCurrency.Normalize(stay.Currency);
-        if (!string.Equals(currency, StayCurrency.Euro, StringComparison.Ordinal))
-            throw new DomainRuleException(CleaningAutomationCodes.SupplierCurrencyUnsupported, "CleaningAutomationSupplierCurrencyUnsupported", currency);
-
+        var supplierOrgId = setup.SupplierOrgId!.Value;
+        var price = setup.PriceCents!.Value;
         var start = CleaningSchedule.StartUtc(stay.CheckOutDate, setup.StartTime, stay.CheckOutBy, stay.Timezone);
         var request = await serviceRequests.CreateAsync(
             new CreateServiceRequestCommand(
@@ -258,17 +385,10 @@ public sealed class CleaningAutomationService(
 
     private async Task<CleaningAutomationResult> CreateActivityAsync(Guid orgId, StayFacts stay, PropertyCleaningSetup setup, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(setup.StaffUserId))
-            throw new DomainRuleException(CleaningAutomationCodes.SetupInvalid, "CleaningAutomationSetupInvalid");
-
-        // A member deactivated since the setup was saved, or who lost the property, gets no work.
-        if (!await PropertyStaffReach.CanBeGivenWorkAsync(db, orgId, stay.PropertyId, stay.RentalMode, setup.StaffUserId, cancellationToken))
-            throw new DomainRuleException(CleaningAutomationCodes.StaffUnavailable, "CleaningAutomationStaffUnavailable");
-
         var start = CleaningSchedule.StartUtc(stay.CheckOutDate, setup.StartTime, stay.CheckOutBy, stay.Timezone);
         var activity = await activities.CreateActivityAsync(
             stay.PropertyId,
-            setup.StaffUserId,
+            setup.StaffUserId!,
             InternalActivity.CleaningActivityType,
             start,
             internalRate: setup.PriceCents is { } cents ? cents / 100m : null,

@@ -47,7 +47,7 @@ public class RoutineAgentTests
     }
 
     [Fact]
-    public async Task ModuleRemovalStopsAWaitingAgentAndNewEvents()
+    public async Task ModuleRemovalStopsAWaitingAgent_AndANewEventIsRecordedAsFailed()
     {
         var rig = new RoutineRig();
         var stay = await rig.SeedBookingAsync(OrgId);
@@ -66,7 +66,14 @@ public class RoutineAgentTests
         await db.SaveChangesAsync();
         await rig.TriggerAsync(OrgId, Trigger, RoutineRig.PayloadOf(stay));
         await rig.ResumeAsync(execution.Id, new FixedTimeProvider(RoutineRig.Now.AddHours(1)));
-        Assert.Equal(RoutineCodes.AiSubscriptionRequired, RoutineRig.ResultOf(await rig.SingleExecutionAsync()).Code);
+        var executions = await rig.ExecutionsAsync();
+        Assert.Equal(2, executions.Count);
+        Assert.All(executions, e =>
+        {
+            Assert.Equal(RoutineExecutionOutcomes.Failed, e.Outcome);
+            Assert.Equal(RoutineCodes.AiSubscriptionRequired, RoutineRig.ResultOf(e).Code);
+        });
+        Assert.Empty(RoutineRig.ResultOf(executions.Single(e => e.Id != execution.Id)).Actions);
         Assert.Empty(db.InternalActivities);
     }
 }
