@@ -78,15 +78,29 @@ public sealed partial class OctorateApiClient
             await PostContentAsync(accommodationId, productId, "rooms", OctorateContentRequests.RoomBody(room), "content-rooms", ct);
     }
 
+    // Octorate support (2026-12-09): the subrooms are read from the room of Rooms & Rates; the read of the content part answers 404 by design.
     public async Task<IReadOnlyList<OctorateContentRoom>> GetContentRoomsAsync(string accommodationId, string productId, CancellationToken ct)
     {
-        var answer = await GetContentAsync(accommodationId, productId, "rooms", "content-rooms-read", ct);
-        if (answer is null)
+        var accommodation = CheckedAccommodationId(accommodationId);
+        var product = CheckedId(productId, nameof(productId));
+        OctorateAnswer answer;
+        try
+        {
+            answer = await SendAsync(
+                () => new HttpRequestMessage(
+                    HttpMethod.Get,
+                    Address($"/rest/v3/roomrates/{Uri.EscapeDataString(accommodation)}?ids%5B%5D={Uri.EscapeDataString(product)}&fields=id,subRooms")),
+                "content-rooms-read",
+                ct);
+        }
+        catch (OctorateNotFoundException)
+        {
             return [];
+        }
 
         try
         {
-            return OctorateContentRequests.ReadContentRooms(answer.Body);
+            return OctorateContentRequests.ReadSubRooms(answer.Body, product);
         }
         catch (System.Text.Json.JsonException ex)
         {
@@ -94,13 +108,22 @@ public sealed partial class OctorateApiClient
         }
     }
 
-    public Task UpdateAmenitiesAsync(string accommodationId, string productId, IReadOnlyCollection<long> amenityIds, CancellationToken ct)
+    // Octorate support (2026-12-09): the amenities of a room are written on the room of Rooms & Rates, with the ids of the meta catalog.
+    public async Task UpdateAmenitiesAsync(string accommodationId, string productId, IReadOnlyCollection<long> amenityIds, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(amenityIds);
         if (amenityIds.Count == 0)
             throw new ArgumentException("A write of the amenities names at least one.", nameof(amenityIds));
 
-        return PostContentAsync(accommodationId, productId, "amenities", OctorateContentRequests.AmenitiesBody(amenityIds), "content-amenities", ct);
+        var accommodation = CheckedAccommodationId(accommodationId);
+        var product = CheckedId(productId, nameof(productId));
+        await SendAsync(
+            () => new HttpRequestMessage(
+                HttpMethod.Patch,
+                Address($"/rest/v3/roomrates/{Uri.EscapeDataString(accommodation)}/{Uri.EscapeDataString(product)}"))
+            { Content = JsonContent(OctorateContentRequests.AmenitiesBody(amenityIds)) },
+            "content-amenities",
+            ct);
     }
 
     public Task UpdateReservationRulesAsync(string accommodationId, string productId, OctorateReservationRules rules, CancellationToken ct)
