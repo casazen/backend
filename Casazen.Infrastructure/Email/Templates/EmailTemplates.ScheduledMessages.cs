@@ -46,4 +46,8 @@ public static partial class EmailTemplates
 
     public static PushText CampaignFailedPush(CultureInfo culture, string subject) =>
         new(EmailTexts.Get("Push_CampaignFailed_Title", culture), string.Format(culture, EmailTexts.Get("Push_CampaignFailed_Body", culture), subject));
+
+    public static PushText SocialPostFailedPush(CultureInfo culture, string subject, bool partly) =>
+        new(EmailTexts.Get(partly ? "Push_SocialPostPartly_Title" : "Push_SocialPostFailed_Title", culture),
+            string.Format(culture, EmailTexts.Get("Push_SocialPostFailed_Body", culture), subject));
 }

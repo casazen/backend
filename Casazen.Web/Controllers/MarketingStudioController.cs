@@ -2,6 +2,8 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
+using Casazen.Core.Marketing;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
@@ -76,10 +78,13 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
         WithinScope(async scope => Ok(await studio.SuggestSegmentAsync(scope, request.Brief, ct, request.Current)));
 
     [HttpGet("assets")]
-    public Task<IActionResult> Assets(CancellationToken ct) => WithinScope(async scope =>
+    public Task<IActionResult> Assets([FromServices] IFeatureFlags flags, CancellationToken ct) => WithinScope(async scope =>
     {
         var rows = await studio.Assets(scope).AsNoTracking().OrderByDescending(a => a.CreatedAt).Take(200).ToListAsync(ct);
-        return Ok(rows.Select(ViewAsset));
+        var latest = flags.IsEnabled(FeatureFlags.MarketingSocialHub)
+            ? await MarketingSocialService.LatestPostsAsync(db, scope.OrgId, rows.Where(a => MarketingChannels.IsSocial(a.Channel)).Select(a => a.Id).ToList(), ct)
+            : null;
+        return Ok(rows.Select(a => ViewAsset(a, latest?.GetValueOrDefault(a.Id))));
     });
 
     // A content older than the newest 200 of the list is still opened by its own link, in the same reach as the list.
@@ -161,7 +166,9 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
         [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] PreviewRequest? request, CancellationToken ct) =>
         WithinScope(async scope => Ok(await studio.EmailPreviewAsync(scope, id, request, ct)));
 
-    private object ViewAsset(MarketingAsset a) => new
+    private object ViewAsset(MarketingAsset a) => ViewAsset(a, null);
+
+    private object ViewAsset(MarketingAsset a, LatestSocialPost? latestPost) => new
     {
         a.Id,
         a.PropertyId,
@@ -179,7 +186,10 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
         a.Revision,
         content = a.ContentJson == null ? null : MarketingStudio.CreativeOf(a),
         sourceEvent = a.SourceEventJson == null ? null : System.Text.Json.JsonSerializer.Deserialize<LocalEvent>(a.SourceEventJson, System.Text.Json.JsonSerializerOptions.Web),
-        trackingUrl = studio.TrackingUrl(a)
+        trackingUrl = studio.TrackingUrl(a),
+        // What a guest may see: the public page with its utm tags, never the address of the API that counts the click.
+        publicUrl = MarketingStudio.IsPublicUrl(a.Destination) ? MarketingStudio.TaggedDestination(a) : null,
+        latestPost,
     };
 }
 
@@ -193,15 +203,11 @@ public sealed class MarketingVisitController(AppDbContext db, MarketingVisitCoun
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Visit(Guid id, CancellationToken ct)
     {
-        var query = db.MarketingAssets.IgnoreQueryFilters().Where(a => a.Id == id && a.Destination != null &&
-            (a.ApprovedAt != null || db.Campaigns.IgnoreQueryFilters().Any(c => c.Id == a.CampaignId && c.OrgId == a.OrgId &&
-                (c.Status == CampaignStatus.Scheduled || c.Status == CampaignStatus.Sending || c.Status == CampaignStatus.Sent ||
-                 c.Status == CampaignStatus.Failed || c.Status == CampaignStatus.Approved))));
+        var query = MarketingVisits.Countable(db, id);
         var asset = await query.AsNoTracking().SingleOrDefaultAsync(ct);
         if (asset == null || !MarketingStudio.IsPublicUrl(asset.Destination)) return NotFound();
         // A preview, a scanner or a repeat from the same client still gets the link: only the counter skips it.
-        if (!AutomatedVisit.IsAutomated(Request) && counter.Counts(asset.Id, ClientIp.GetRateLimitKey(HttpContext)))
-            await query.ExecuteUpdateAsync(setters => setters.SetProperty(a => a.Clicks, a => a.Clicks + 1), ct);
+        await MarketingVisits.CountAsync(db, counter, HttpContext, query, asset.Id, ct);
         return Redirect(MarketingStudio.TaggedDestination(asset));
     }
 }

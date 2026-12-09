@@ -45,7 +45,9 @@ public sealed partial class MarketingSocialService(
     TimeProvider clock,
     ILogger<MarketingSocialService> logger,
     MetaSocialConnector? connector = null,
-    SocialMediaPreparer? media = null)
+    SocialMediaPreparer? media = null,
+    IPushNotificationService? push = null,
+    INotificationPreferenceService? notificationPreferences = null)
 {
     public const string ConnectRequired = "connect_required";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -345,6 +347,7 @@ public sealed partial class MarketingSocialService(
         {
             Fail(post, "marketing_social_disabled");
             await db.SaveChangesAsync(ct);
+            await NotifyIfFailedAsync(post, ct);
             return SocialRunOutcome.Done;
         }
 
@@ -355,6 +358,7 @@ public sealed partial class MarketingSocialService(
         {
             Fail(post, connection?.ReconnectRequiredAt is not null ? "marketing_social_reconnect_required" : "marketing_social_unavailable");
             await db.SaveChangesAsync(ct);
+            await NotifyIfFailedAsync(post, ct);
             return SocialRunOutcome.Done;
         }
 
@@ -394,6 +398,7 @@ public sealed partial class MarketingSocialService(
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Social post {PostId} of org {OrgId}: {Status} ({Published}/{Total})", post.Id, post.OrgId, post.Status,
             merged.Count(p => p.Success), merged.Count);
+        await NotifyIfFailedAsync(post, ct);
         return SocialRunOutcome.Done;
     }
 
@@ -417,6 +422,7 @@ public sealed partial class MarketingSocialService(
         post.ResultsJson = JsonSerializer.Serialize(merged, Json);
         Finish(post, merged);
         await db.SaveChangesAsync(ct);
+        await NotifyIfFailedAsync(post, ct);
     }
 
     private void Finish(MarketingSocialPost post, IReadOnlyList<SocialPlatformResult> results)
