@@ -1,3 +1,4 @@
+using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
@@ -9,11 +10,13 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>
 /// The dispute step of the funds job (SP-15c-c, <see cref="IServiceDisputeJobService"/>, run by <c>service-funds</c> every five minutes): it sends to the
 /// admins the disputes whose supplier did not reply in time, tells them when their target passed or when the refund of a decision did not go through,
-/// and opens the complaint for a job nobody marked completed once the time agreed for it ended (the no-show, VT-D16).
+/// opens the complaint for a job nobody marked completed once the time agreed for it ended (the no-show, VT-D16), and decides for the customer
+/// every dispute still open <c>DisputeCloseHours</c> after it was opened (decision of the product owner, 2026-12-09: a dispute closes within the day).
 /// </summary>
 /// <remarks>
-/// <para>It decides nothing about the money: the only thing it moves is the state of a dispute (<c>AwaitingSupplier</c> → <c>AwaitingDecision</c>) and, for a
-/// no-show, the status of a payment from <c>Held</c> to <c>Disputed</c> — which only <i>stops</i> money. It never calls Stripe. Each dispute is handled by
+/// <para>The only money it moves is the refund of a dispute nobody decided within the day, decided for the customer exactly as an admin would decide
+/// it with no amount (everything that can be given back, the commission kept) and sent to Stripe after the commit. Otherwise it moves the state of a
+/// dispute (<c>AwaitingSupplier</c> → <c>AwaitingDecision</c>) and, for a no-show, the status of a payment from <c>Held</c> to <c>Disputed</c>. Each dispute is handled by
 /// the same methods as the request that would have handled it, under the payment lock of its request and read again after it, with the change tracker
 /// cleared before it, so a run that overlaps another run, a reply or an admin's decision finds the dispute already changed and skips it. An error on one is
 /// logged and counted, and the others go on. Always scheduled, whatever the state of the flag <c>SupplierOnlinePayments</c>.</para>
@@ -22,8 +25,33 @@ public sealed partial class SupplierPaymentService
 {
     public async Task<ServiceDisputesRun> RunDisputesAsync(CancellationToken cancellationToken = default)
     {
-        int reached = 0, overdue = 0, refundAlerts = 0, noShows = 0, errors = 0;
+        int reached = 0, overdue = 0, refundAlerts = 0, noShows = 0, errors = 0, closed = 0;
         var now = Now();
+
+        var closeBefore = now - options.Value.DisputeClose;
+        var expired = await db.ServicePaymentDisputes
+            .AsNoTracking()
+            .Where(d => d.Status == ServiceDisputeStatus.AwaitingSupplier || d.Status == ServiceDisputeStatus.AwaitingDecision)
+            .Where(d => d.OpenedAt <= closeBefore)
+            .OrderBy(d => d.OpenedAt)
+            .Take(ServicePaymentLimits.SyncBatchSize)
+            .Select(d => new DisputeRef(d.Id, d.ServiceRequestId))
+            .ToListAsync(cancellationToken);
+        foreach (var candidate in expired)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                if (await CloseForCustomerAsync(candidate, cancellationToken))
+                    closed++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                errors++;
+                db.ChangeTracker.Clear();
+                logger.LogError(ex, "Dispute {DisputeId} could not be closed for the customer at the end of its day; the next run tries again", candidate.Id);
+            }
+        }
 
         var waiting = await db.ServicePaymentDisputes
             .AsNoTracking()
@@ -142,7 +170,43 @@ public sealed partial class SupplierPaymentService
             }
         }
 
-        return new ServiceDisputesRun(reached, overdue, refundAlerts, noShows, errors);
+        return new ServiceDisputesRun(reached, overdue, refundAlerts, noShows, errors, closed);
+    }
+
+    internal const string DisputeCloseActor = "system:dispute-close";
+
+    private async Task<bool> CloseForCustomerAsync(DisputeRef candidate, CancellationToken cancellationToken)
+    {
+        db.ChangeTracker.Clear();
+        ServiceRequestPaymentRefund? reserved;
+        ServicePaymentDispute? dispute;
+        var now = Now();
+        await using (var transaction = await LockAsync(candidate.ServiceRequestId, cancellationToken))
+        {
+            dispute = await db.ServicePaymentDisputes.Where(d => d.Id == candidate.Id).FirstOrDefaultAsync(cancellationToken);
+            if (dispute is null || !ServiceDisputeRules.CloseTermPassed(dispute.Status, dispute.OpenedAt, options.Value.DisputeClose, now))
+                return false;
+
+            var payment = await LoadPaymentAsync(dispute.ServiceRequestPaymentId, cancellationToken);
+            if (payment is null || payment.FundsModel != ServiceFundsModel.PlatformHeld)
+            {
+                logger.LogError("Dispute {DisputeId} passed its day but its payment cannot be decided by the system: an admin has to look at it", candidate.Id);
+                return false;
+            }
+
+            reserved = await DecideForCustomerAsync(payment, dispute, requestedCents: null, DisputeCloseActor, now, cancellationToken);
+            RecordResolution(dispute, ServiceDisputeStatus.ResolvedForCustomer, DisputeCloseActor, note: null, now);
+
+            await SaveAsync(cancellationToken);
+            await CommitAsync(transaction, cancellationToken);
+        }
+
+        logger.LogWarning(
+            "Dispute {DisputeId} of request {RequestId} was not decided within {Hours} hours: closed for the customer, {RefundCents} cents to the payer",
+            dispute.Id, dispute.ServiceRequestId, options.Value.DisputeCloseHours, dispute.DecidedRefundCents ?? 0);
+
+        await AfterResolutionAsync(dispute, ServiceDisputeStatus.ResolvedForCustomer, reserved, now, cancellationToken);
+        return true;
     }
 
     private async Task<bool> ReachAdminsAsync(DisputeRef candidate, CancellationToken cancellationToken)

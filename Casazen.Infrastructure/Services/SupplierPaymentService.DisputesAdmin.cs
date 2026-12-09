@@ -268,22 +268,7 @@ public sealed partial class SupplierPaymentService
                 reserved = await DecideForCustomerAsync(payment, dispute, request.RefundCents, actorUserId, now, cancellationToken);
             }
 
-            dispute.Status = outcome;
-            dispute.ResolvedAt = now;
-            dispute.ResolvedByUserId = Truncate(actorUserId, 255);
-            dispute.AdminNote = note;
-            dispute.UpdatedAt = now;
-
-            db.SupplierAdminAuditEntries.Add(new SupplierAdminAuditEntry
-            {
-                Action = SupplierAdminAuditAction.ServiceDisputeResolved,
-                SupplierOrgId = dispute.SupplierOrgId,
-                ActorUserId = Truncate(actorUserId, 200)!,
-                OccurredAt = now,
-                Reason = Truncate(
-                    $"dispute {dispute.Id:D} {(outcome == ServiceDisputeStatus.ResolvedForSupplier ? "for_supplier" : "for_customer")} refund {dispute.DecidedRefundCents ?? 0} cents",
-                    500),
-            });
+            RecordResolution(dispute, outcome, actorUserId, note, now);
 
             await SaveAsync(cancellationToken);
             await CommitAsync(transaction, cancellationToken);
@@ -293,6 +278,39 @@ public sealed partial class SupplierPaymentService
             "Dispute {DisputeId} of request {RequestId} decided by admin {ActorUserId}: {Outcome}, {RefundCents} cents to the payer",
             dispute.Id, dispute.ServiceRequestId, actorUserId, outcome, dispute.DecidedRefundCents ?? 0);
 
+        await AfterResolutionAsync(dispute, outcome, reserved, now, cancellationToken);
+
+        db.ChangeTracker.Clear();
+        return await AdminDetailAsync(dispute.Id, cancellationToken);
+    }
+
+    private void RecordResolution(ServicePaymentDispute dispute, ServiceDisputeStatus outcome, string actorUserId, string? note, DateTime now)
+    {
+        dispute.Status = outcome;
+        dispute.ResolvedAt = now;
+        dispute.ResolvedByUserId = Truncate(actorUserId, 255);
+        dispute.AdminNote = note;
+        dispute.UpdatedAt = now;
+
+        db.SupplierAdminAuditEntries.Add(new SupplierAdminAuditEntry
+        {
+            Action = SupplierAdminAuditAction.ServiceDisputeResolved,
+            SupplierOrgId = dispute.SupplierOrgId,
+            ActorUserId = Truncate(actorUserId, 200)!,
+            OccurredAt = now,
+            Reason = Truncate(
+                $"dispute {dispute.Id:D} {(outcome == ServiceDisputeStatus.ResolvedForSupplier ? "for_supplier" : "for_customer")} refund {dispute.DecidedRefundCents ?? 0} cents",
+                500),
+        });
+    }
+
+    private async Task AfterResolutionAsync(
+        ServicePaymentDispute dispute,
+        ServiceDisputeStatus outcome,
+        ServiceRequestPaymentRefund? reserved,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
         if (reserved is not null)
         {
             try
@@ -311,9 +329,6 @@ public sealed partial class SupplierPaymentService
             [new ServicePaymentNotice(ServicePaymentNoticeKind.DisputeResolved, dispute.ServiceRequestPaymentId, DisputeId: dispute.Id)],
             CancellationToken.None);
         await RecordPenaltyAsync(dispute, outcome, now);
-
-        db.ChangeTracker.Clear();
-        return await AdminDetailAsync(dispute.Id, cancellationToken);
     }
 
     private static bool SameDecision(ServicePaymentDispute dispute, ResolveServiceDisputeRequest request) =>

@@ -140,7 +140,7 @@ public class ServiceDisputeTests
         Assert.Equal(ServiceDisputeOpener.Host, view.OpenedBy);
         Assert.False(view.NoShow);
         Assert.Equal(CustomerWords, view.Text);
-        Assert.Equal(w.Now.AddHours(48), view.SupplierReplyDueAt);
+        Assert.Equal(w.Now.AddHours(6), view.SupplierReplyDueAt);
         Assert.False(view.SupplierReplied);
 
         var payment = await w.PaymentAsync();
@@ -150,7 +150,7 @@ public class ServiceDisputeTests
         Assert.Equal(w.S.SupplierOrgId, dispute.SupplierOrgId);
         Assert.Equal("auth0|host-member", dispute.OpenedByUserId);
 
-        w.S.Clock.Advance(TimeSpan.FromHours(10));
+        w.S.Clock.Advance(TimeSpan.FromHours(5));
         var run = await w.Service.RunFundsAsync();
         Assert.Equal(0, run.Released);
         Assert.Empty(w.Stripe.TransferRequests);
@@ -336,7 +336,7 @@ public class ServiceDisputeTests
         var dispute = await w.DisputeAsync();
         Assert.Equal(ServiceDisputeStatus.AwaitingDecision, dispute.Status);
         Assert.Equal(SupplierWords, dispute.SupplierReply);
-        Assert.Equal(w.Now.AddHours(72), dispute.DecisionDueAt);
+        Assert.Equal(w.Now.AddHours(12), dispute.DecisionDueAt);
         Assert.Equal(ServicePaymentStatus.Disputed, (await w.PaymentAsync()).Status);
 
         Assert.Single(w.S.EmailsOf(EmailTemplates.Names.ServiceDisputeRepliedPayer, "host@test.com"));
@@ -411,7 +411,7 @@ public class ServiceDisputeTests
         using var w = await HeldAsync();
         await w.OpenAsync();
 
-        w.S.Clock.Advance(TimeSpan.FromHours(47));
+        w.S.Clock.Advance(TimeSpan.FromHours(5));
         Assert.Equal(0, (await w.Service.RunDisputesAsync()).ReachedAdmins);
 
         w.S.Clock.Advance(TimeSpan.FromHours(1));
@@ -423,7 +423,7 @@ public class ServiceDisputeTests
         var dispute = await w.DisputeAsync();
         Assert.Equal(ServiceDisputeStatus.AwaitingDecision, dispute.Status);
         Assert.Null(dispute.SupplierReply);
-        Assert.Equal(w.Now.AddHours(72), dispute.DecisionDueAt);
+        Assert.Equal(w.Now.AddHours(12), dispute.DecisionDueAt);
         var alert = Assert.Single(w.S.EmailsOf(EmailTemplates.Names.ServiceDisputeAdminAlert, "admin@test.com"));
         Assert.Contains(DisputeAlertCodes.NoReply, alert.Content.HtmlBody, StringComparison.Ordinal);
     }
@@ -433,7 +433,7 @@ public class ServiceDisputeTests
     {
         using var w = await HeldAsync();
         await w.OpenAsync();
-        w.S.Clock.Advance(TimeSpan.FromHours(49));
+        w.S.Clock.Advance(TimeSpan.FromHours(7));
         await w.Service.RunDisputesAsync();
 
         var view = await w.ReplyAsync();
@@ -450,7 +450,7 @@ public class ServiceDisputeTests
         using var w = await HeldAsync();
         await w.ReadyForTheAdminAsync();
 
-        w.S.Clock.Advance(TimeSpan.FromHours(71));
+        w.S.Clock.Advance(TimeSpan.FromHours(11));
         Assert.Equal(0, (await w.Service.RunDisputesAsync()).Overdue);
 
         w.S.Clock.Advance(TimeSpan.FromHours(1));
@@ -463,6 +463,61 @@ public class ServiceDisputeTests
         Assert.Equal(ServiceDisputeStatus.AwaitingDecision, (await w.DisputeAsync()).Status);
         Assert.Equal(ServicePaymentStatus.Disputed, (await w.PaymentAsync()).Status);
         Assert.Empty(w.Stripe.TransferRequests);
+        Assert.Empty(w.Stripe.RefundRequests);
+    }
+
+    [Fact]
+    public async Task Job_WhenNobodyDecidesWithinTheDay_TheDisputeIsClosedForTheCustomer_AndTheRefundIsSentOnce()
+    {
+        using var w = await HeldAsync();
+        await w.ReadyForTheAdminAsync();
+
+        w.S.Clock.Advance(TimeSpan.FromHours(23));
+        Assert.Equal(0, (await w.Service.RunDisputesAsync()).ClosedForCustomer);
+        Assert.Equal(ServiceDisputeStatus.AwaitingDecision, (await w.DisputeAsync()).Status);
+
+        w.S.Clock.Advance(TimeSpan.FromHours(1));
+        var run = await w.Service.RunDisputesAsync();
+        var again = await w.Service.RunDisputesAsync();
+
+        Assert.Equal(1, run.ClosedForCustomer);
+        Assert.Equal(0, again.ClosedForCustomer);
+        var dispute = await w.DisputeAsync();
+        Assert.Equal(ServiceDisputeStatus.ResolvedForCustomer, dispute.Status);
+        Assert.Equal(SupplierPaymentService.DisputeCloseActor, dispute.ResolvedByUserId);
+        Assert.Equal(Net, dispute.DecidedRefundCents);
+        var refund = Assert.Single(w.Stripe.RefundRequests);
+        Assert.Equal(Net, refund.AmountCents);
+        Assert.Empty(w.Stripe.TransferRequests);
+    }
+
+    [Fact]
+    public async Task Job_WhenTheSupplierNeverReplies_TheDisputeIsStillClosedForTheCustomerWithinTheDay()
+    {
+        using var w = await HeldAsync();
+        await w.OpenAsync();
+
+        w.S.Clock.Advance(TimeSpan.FromHours(24));
+        var run = await w.Service.RunDisputesAsync();
+
+        Assert.Equal(1, run.ClosedForCustomer);
+        Assert.Equal(ServiceDisputeStatus.ResolvedForCustomer, (await w.DisputeAsync()).Status);
+        Assert.Single(w.Stripe.RefundRequests);
+        Assert.Empty(w.Stripe.TransferRequests);
+    }
+
+    [Fact]
+    public async Task Job_ADisputeDecidedInTime_IsNotTouchedAtTheEndOfTheDay()
+    {
+        using var w = await HeldAsync();
+        await w.ReadyForTheAdminAsync();
+        await w.ResolveAsync("for_supplier");
+
+        w.S.Clock.Advance(TimeSpan.FromHours(25));
+        var run = await w.Service.RunDisputesAsync();
+
+        Assert.Equal(0, run.ClosedForCustomer);
+        Assert.Equal(ServiceDisputeStatus.ResolvedForSupplier, (await w.DisputeAsync()).Status);
         Assert.Empty(w.Stripe.RefundRequests);
     }
 
@@ -982,7 +1037,7 @@ public class ServiceDisputeTests
     }
 
     [Fact]
-    public async Task NoShow_TheCustomerCanReportAfterTheTimeEnded_AndCasaZenOpensItItselfAfter48Hours_Once()
+    public async Task NoShow_TheCustomerCanReportAfterTheTimeEnded_AndCasaZenOpensItItselfAfter12Hours_Once()
     {
         var (s, request, credentials) = await BookedAndTakenAsync();
         using var scope = s;
@@ -996,10 +1051,10 @@ public class ServiceDisputeTests
         s.Clock.SetUtcNow(new DateTimeOffset(end.AddMinutes(1), TimeSpan.Zero));
         Assert.True((await s.Kit.Manager.LookupAsync(credentials)).Actions.CanReportProblem);
         Assert.Equal(0, (await s.Payments.RunDisputesAsync()).NoShowsOpened);
-        s.Clock.SetUtcNow(new DateTimeOffset(end.AddHours(47), TimeSpan.Zero));
+        s.Clock.SetUtcNow(new DateTimeOffset(end.AddHours(11), TimeSpan.Zero));
         Assert.Equal(0, (await s.Payments.RunDisputesAsync()).NoShowsOpened);
 
-        s.Clock.SetUtcNow(new DateTimeOffset(end.AddHours(48), TimeSpan.Zero));
+        s.Clock.SetUtcNow(new DateTimeOffset(end.AddHours(12), TimeSpan.Zero));
         var run = await s.Payments.RunDisputesAsync();
         var again = await s.Payments.RunDisputesAsync();
 

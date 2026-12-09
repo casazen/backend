@@ -69,15 +69,16 @@ public sealed class SupplierPaymentsOptions
     public int ReleaseAfterMinutes { get; set; } = 60;
 
     /// <summary>
-    /// The longest CasaZen means to hold a payer's money before releasing it, in days (60). <b>A decision of the product owner</b>, to be
-    /// confirmed with Stripe (VT-D22, question 2: a table of its documentation says 90 days for platforms outside the US, and it is
-    /// not clear whether that is a limit on the platform's balance); this is a setting, never a constant. It does not move any money:
+    /// The longest CasaZen means to hold a payer's money before releasing it, in days (2). <b>A decision of the product owner</b>
+    /// (2026-12-09): the money is held on the day of the job and released, to the supplier or back to the payer, by the next day; the
+    /// customer has one day to complain and a dispute is closed within the day (<see cref="DisputeCloseHours"/>). Two days leave room for
+    /// a dispute opened at the end of the window. This is a setting, never a constant. It does not move any money:
     /// it makes the admins warned <see cref="HoldWarningDays"/> days before a held payment reaches it. Env var
     /// <c>SupplierPayments__MaxHoldDays</c>, 1 to 365.
     /// </summary>
-    public int MaxHoldDays { get; set; } = 60;
+    public int MaxHoldDays { get; set; } = 2;
 
-    public int HoldWarningDays { get; set; } = 7;
+    public int HoldWarningDays { get; set; } = 1;
 
     /// <summary>
     /// Minutes before the first new try of a transfer Stripe refused, or that could not be made because the supplier's account is not
@@ -109,11 +110,15 @@ public sealed class SupplierPaymentsOptions
 
     public const int MaxDisputeHours = 30 * 24;
 
-    public int DisputeSupplierReplyHours { get; set; } = 48;
+    // A dispute is closed within the day it is opened (decision of the product owner, 2026-12-09): the supplier replies within hours,
+    // the admins aim to decide within half a day, and what is still undecided after DisputeCloseHours is decided for the customer.
+    public int DisputeSupplierReplyHours { get; set; } = 6;
 
-    public int DisputeDecisionTargetHours { get; set; } = 72;
+    public int DisputeDecisionTargetHours { get; set; } = 12;
 
-    public int DisputeNoShowHours { get; set; } = 48;
+    public int DisputeCloseHours { get; set; } = 24;
+
+    public int DisputeNoShowHours { get; set; } = 12;
 
     public int DisputeRefundAlertMinutes { get; set; } = 30;
 
@@ -122,6 +127,8 @@ public sealed class SupplierPaymentsOptions
     public TimeSpan DisputeDecisionTarget => TimeSpan.FromHours(DisputeDecisionTargetHours);
 
     public TimeSpan DisputeNoShow => TimeSpan.FromHours(DisputeNoShowHours);
+
+    public TimeSpan DisputeClose => TimeSpan.FromHours(DisputeCloseHours);
 
     public TimeSpan AuthorizationValidity => TimeSpan.FromHours(AuthorizationValidityHours);
 
@@ -187,6 +194,8 @@ public sealed class SupplierPaymentsOptions
             failures.Add($"{SectionName}__DisputeDecisionTargetHours must be between 1 and {MaxDisputeHours} hours.");
         if (DisputeNoShowHours is < 1 or > MaxDisputeHours)
             failures.Add($"{SectionName}__DisputeNoShowHours must be between 1 and {MaxDisputeHours} hours.");
+        if (DisputeCloseHours is < 1 or > MaxDisputeHours)
+            failures.Add($"{SectionName}__DisputeCloseHours must be between 1 and {MaxDisputeHours} hours.");
         if (GuaranteeWindowHours is < 1 or > MaxDisputeHours)
             failures.Add($"{SectionName}__GuaranteeWindowHours must be between 1 and {MaxDisputeHours} hours.");
         if (DisputeRefundAlertMinutes is < 1 or > 1440)

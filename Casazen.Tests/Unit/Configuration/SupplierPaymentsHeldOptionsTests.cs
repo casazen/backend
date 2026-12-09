@@ -21,8 +21,8 @@ public class SupplierPaymentsHeldOptionsTests
         Assert.Empty(options.Validate());
         Assert.Equal(48, options.AuthorizationValidityHours);
         Assert.Equal(60, options.ReleaseAfterMinutes);
-        Assert.Equal(60, options.MaxHoldDays);
-        Assert.Equal(7, options.HoldWarningDays);
+        Assert.Equal(2, options.MaxHoldDays);
+        Assert.Equal(1, options.HoldWarningDays);
         Assert.Equal(15, options.TransferRetryBaseMinutes);
         Assert.Equal(720, options.TransferRetryMaxMinutes);
         Assert.Equal(5, options.TransferAlertAfterAttempts);
