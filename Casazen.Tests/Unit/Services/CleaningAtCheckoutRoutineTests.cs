@@ -1,8 +1,10 @@
+using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
 using Casazen.Core.Models;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Events;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
@@ -17,8 +19,8 @@ public class CleaningAtCheckoutRoutineTests
     public static TheoryData<CleaningAutomationOutcome, string?, string, string?> Answers => new()
     {
         { CleaningAutomationOutcome.Created, null, RoutineActionOutcomes.Done, null },
-        { CleaningAutomationOutcome.AlreadyCreated, null, RoutineActionOutcomes.Done, null },
-        { CleaningAutomationOutcome.AlreadyPlanned, null, RoutineActionOutcomes.Done, null },
+        { CleaningAutomationOutcome.AlreadyCreated, null, RoutineActionOutcomes.Done, RoutineCodes.CleaningAlreadyPlanned },
+        { CleaningAutomationOutcome.AlreadyPlanned, null, RoutineActionOutcomes.Done, RoutineCodes.CleaningAlreadyPlanned },
         { CleaningAutomationOutcome.NotConfigured, null, RoutineActionOutcomes.Blocked, RoutineCodes.CleaningNotConfigured },
         { CleaningAutomationOutcome.StayNotActive, null, RoutineActionOutcomes.Blocked, RoutineCodes.BookingNotActive },
         { CleaningAutomationOutcome.Failed, ServiceRequestErrorCodes.SupplierInactive, RoutineActionOutcomes.Failed, ServiceRequestErrorCodes.SupplierInactive },
@@ -263,5 +265,122 @@ public class CleaningAtCheckoutRoutineTests
         Assert.Equal(90, CleaningSchedule.DurationOf(90));
         Assert.Equal(120, CleaningSchedule.DurationOf(null));
         Assert.Equal(120, CleaningSchedule.DefaultDurationMinutes);
+    }
+
+    private static readonly CleaningAutomationTarget Supplier = new(
+        PropertyCleanerKind.Supplier, "Pulizie Srl", true, new DateTime(2026, 11, 23, 9, 0, 0, DateTimeKind.Utc), "Europe/Rome", 120, 7500, "EUR", SupplierMustAccept: true, BackupSuppliers: false);
+
+    public static TheoryData<CleaningAutomationOutcome, string?, bool, string?> Previews => new()
+    {
+        { CleaningAutomationOutcome.Created, null, false, null },
+        { CleaningAutomationOutcome.AlreadyPlanned, null, false, RoutineCodes.CleaningAlreadyPlanned },
+        { CleaningAutomationOutcome.NotConfigured, null, true, RoutineCodes.CleaningNotConfigured },
+        { CleaningAutomationOutcome.StayNotActive, null, true, RoutineCodes.BookingNotActive },
+        { CleaningAutomationOutcome.Failed, CleaningAutomationCodes.SupplierCurrencyUnsupported, true, CleaningAutomationCodes.SupplierCurrencyUnsupported },
+        { CleaningAutomationOutcome.Failed, ServiceRequestErrorCodes.SupplierInactive, true, ServiceRequestErrorCodes.SupplierInactive },
+    };
+
+    [Theory]
+    [MemberData(nameof(Previews))]
+    public async Task Simulate_AsksTheAutomationWhatTheRunWouldDo(CleaningAutomationOutcome outcome, string? code, bool blocks, string? expectedCode)
+    {
+        var rig = new RoutineRig();
+        var booking = await rig.SeedBookingAsync(OrgA);
+        var target = outcome == CleaningAutomationOutcome.Created ? Supplier : null;
+        var cleaning = new Mock<ICleaningAutomationService>(MockBehavior.Strict);
+        cleaning
+            .Setup(c => c.PreviewForStayAsync(OrgA, booking.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CleaningAutomationPreview(outcome, code, target));
+        rig.Cleaning = cleaning.Object;
+        var routine = await rig.SeedRoutineAsync(OrgA, RoutineEventType.CheckoutOccurred, CleaningAction);
+
+        await using var db = rig.NewDb();
+        var result = await rig.Service(db).SimulateAsync(OrgA, routine.Id, new { bookingId = booking.Id });
+
+        Assert.True(result.WouldExecute);
+        var action = Assert.Single(result.Actions);
+        Assert.Equal((blocks, expectedCode, target), (action.WouldBlock, action.Code, action.Cleaning));
+        cleaning.Verify(c => c.PreviewForStayAsync(OrgA, booking.Id, It.IsAny<CancellationToken>()), Times.Once);
+        cleaning.VerifyNoOtherCalls();
+        Assert.Empty(await rig.ExecutionsAsync());
+    }
+
+    [Fact]
+    public async Task Simulate_OfARoutineInTestModeOrSwitchedOff_SaysSo()
+    {
+        var rig = new RoutineRig();
+        var booking = await rig.SeedBookingAsync(OrgA);
+        var cleaning = new Mock<ICleaningAutomationService>();
+        cleaning
+            .Setup(c => c.PreviewForStayAsync(OrgA, booking.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CleaningAutomationPreview(CleaningAutomationOutcome.Created, null, Supplier));
+        rig.Cleaning = cleaning.Object;
+        var testing = await rig.SeedRoutineAsync(OrgA, RoutineEventType.CheckoutOccurred, CleaningAction, testMode: true);
+        var off = await rig.SeedRoutineAsync(OrgA, RoutineEventType.CheckoutOccurred, CleaningAction, active: false);
+
+        await using var db = rig.NewDb();
+        var inTest = await rig.Service(db).SimulateAsync(OrgA, testing.Id, new { bookingId = booking.Id });
+        var inactive = await rig.Service(db).SimulateAsync(OrgA, off.Id, new { bookingId = booking.Id });
+
+        Assert.Equal((true, true), (inTest.TestMode, inTest.Active));
+        Assert.Equal((false, false), (inactive.TestMode, inactive.Active));
+    }
+
+    [Fact]
+    public async Task WithoutTheAiModule_TheSimulationSaysTheRoutineWouldNotRun_AndAnEventRecordsWhy()
+    {
+        var rig = new RoutineRig();
+        var booking = await rig.SeedBookingAsync(OrgA);
+        var cleaning = new Mock<ICleaningAutomationService>(MockBehavior.Strict);
+        cleaning
+            .Setup(c => c.PreviewForStayAsync(OrgA, booking.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CleaningAutomationPreview(CleaningAutomationOutcome.Created, null, Supplier));
+        rig.Cleaning = cleaning.Object;
+        var routine = await rig.SeedRoutineAsync(OrgA, RoutineEventType.CheckoutOccurred, CleaningAction);
+        await RemoveTheAiModuleAsync(rig, OrgA);
+
+        await using (var db = rig.NewDb())
+        {
+            var result = await rig.Service(db).SimulateAsync(OrgA, routine.Id, new { bookingId = booking.Id });
+            Assert.Equal((true, false, RoutineCodes.AiSubscriptionRequired), (result.ConditionsMatched, result.WouldExecute, result.Code));
+        }
+
+        await rig.TriggerAsync(OrgA, RoutineEventType.CheckoutOccurred, RoutineRig.PayloadOf(booking), "checkout");
+        await rig.TriggerAsync(OrgA, RoutineEventType.CheckoutOccurred, RoutineRig.PayloadOf(booking), "checkout");
+
+        var execution = await rig.SingleExecutionAsync();
+        Assert.Equal(RoutineExecutionOutcomes.Failed, execution.Outcome);
+        Assert.Equal(RoutineCodes.AiSubscriptionRequired, RoutineRig.ResultOf(execution).Code);
+        Assert.Empty(RoutineRig.ResultOf(execution).Actions);
+        cleaning.Verify(c => c.CreateForStayAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task WithoutTheAiModule_ARoutineWhoseConditionIsNotMet_RecordsNothing()
+    {
+        var rig = new RoutineRig();
+        var booking = await rig.SeedBookingAsync(OrgA, BookingSource.Direct);
+        rig.Cleaning = new Mock<ICleaningAutomationService>(MockBehavior.Strict).Object;
+        await rig.SeedRoutineAsync(
+            OrgA,
+            RoutineEventType.CheckoutOccurred,
+            CleaningAction,
+            """{"version":"1.0","groups":[{"operator":"AND","rules":[{"fieldId":"channel","operator":"equals","value":"Airbnb"}]}]}""");
+        await RemoveTheAiModuleAsync(rig, OrgA);
+
+        await rig.TriggerAsync(OrgA, RoutineEventType.CheckoutOccurred, RoutineRig.PayloadOf(booking));
+
+        Assert.Empty(await rig.ExecutionsAsync());
+    }
+
+    private static async Task RemoveTheAiModuleAsync(RoutineRig rig, Guid orgId)
+    {
+        await using var db = rig.NewDb();
+        var org = await db.Orgs.SingleAsync(o => o.Id == orgId);
+        org.CommercialSignupJson = new CommercialSignup { PlanTier = "Pro", Addons = [] }.Serialize();
+        org.SubscriptionStatus = SubscriptionStatus.Active;
+        org.CommercialPaymentConfirmed = true;
+        org.CommercialPaidAddonsJson = "[]";
+        await db.SaveChangesAsync();
     }
 }

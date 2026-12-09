@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Services;
 using Casazen.Core.Validation;
 
 namespace Casazen.Core.Models;
@@ -37,6 +38,7 @@ public static class RoutineCodes
     public const string CleaningNeedsBooking = "routine_cleaning_needs_booking";
 
     public const string CleaningNotConfigured = "routine_cleaning_not_configured";
+    public const string CleaningAlreadyPlanned = "routine_cleaning_already_planned";
 
     public const string ReviewNeedsBooking = "routine_review_needs_booking";
 
@@ -274,13 +276,24 @@ public sealed class RoutineAction
 /// <param name="ConditionsMatched">Whether its condition is met by the booking the sample payload names (always true for no condition).</param>
 /// <param name="WouldExecute">Whether it would run: the condition is valid and met.</param>
 /// <param name="Actions">Each action with whether it would be stopped (a guardrail, or no implementation).</param>
-/// <param name="Code">Why the routine would not run at all: <see cref="RoutineCodes.ConditionInvalid"/> or <see cref="RoutineCodes.ActionsInvalid"/>; <c>null</c> otherwise.</param>
+/// <param name="Code">Why the routine would not run at all: <see cref="RoutineCodes.ConditionInvalid"/>, <see cref="RoutineCodes.ActionsInvalid"/> or
+/// <see cref="RoutineCodes.AiSubscriptionRequired"/>; <c>null</c> otherwise.</param>
+/// <param name="TestMode">The routine is in test mode: a real event would record every action as simulated and do nothing.</param>
+/// <param name="Active">The routine is switched on: an inactive one starts on no event.</param>
 public sealed record RoutineSimulationResult(
     Guid RoutineId,
     string RoutineName,
     bool ConditionsMatched,
     bool WouldExecute,
     IReadOnlyList<RoutineSimulatedAction> Actions,
-    string? Code = null);
+    string? Code = null,
+    bool TestMode = false,
+    bool Active = true);
 
-public sealed record RoutineSimulatedAction(int Index, RoutineActionType Type, JsonElement Config, bool WouldBlock, string? Code);
+public sealed record RoutineSimulatedAction(
+    int Index,
+    RoutineActionType Type,
+    JsonElement Config,
+    bool WouldBlock,
+    string? Code,
+    CleaningAutomationTarget? Cleaning = null);
