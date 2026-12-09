@@ -28,6 +28,7 @@ public class LeaseWorkflowService(
     {
         var property = await propertyRepository.GetByIdAsync(propertyId)
             ?? throw new InvalidOperationException($"Property {propertyId} not found.");
+        PropertyRentalModeRules.EnsureLongRentAllowed(property);
 
         await apeCompliance.EnsurePropertyHasValidApeAsync(propertyId);
 

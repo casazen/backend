@@ -167,6 +167,24 @@ public class LeaseReviewTests
     }
 
     [Fact]
+    public void APropertyOutsideItaly_IsABlock()
+    {
+        var facts = new LeaseDraftFacts
+        {
+            PropertyExists = true,
+            HasApe = true,
+            HasApeIdentification = true,
+            HasCadastralData = true,
+            PropertyIsInItaly = false,
+        };
+        var checks = Review(Input(facts: facts));
+
+        var block = Check(checks, LeaseNeedCodes.PropertyNotInItaly);
+        Assert.Equal((LeaseReviewSeverity.Block, 1), (block.Severity, block.Step));
+        Assert.True(LeaseReview.HasBlock(checks));
+    }
+
+    [Fact]
     public void ARentOutsideAnIndicativeBand_IsAWarning_InsideTheBand_IsFine()
     {
         var values = Complete() with { ContractType = "Concordato", Concordato = new LeaseDraftConcordato { Sqm = 70 } };

@@ -219,19 +219,20 @@ public class OwnerStatementDocumentsTests
         var world = await World.CreateAsync(swiss: swiss);
         var documents = new GuestDocumentLineBuilder(world.Db, new ResxDocumentTexts(), Options.Create(new Casazen.Core.Options.FiscalDocumentRulesOptions()), Options.Create(swiss));
         async Task<decimal> BoxAsync() => (await world.Documents.GetContentAsync(world.OrgId, world.VersionId)).TouristTax.Sum(t => t.Amount);
-
-        Assert.Equal(20m, await BoxAsync());
-
-        var issuer = new OrgFiscalIssuerProfile { OrgId = world.OrgId, CountryCode = "CH" };
-        world.Db.OrgFiscalIssuerProfiles.Add(issuer);
+        var property = await world.Db.Properties.SingleAsync();
+        property.Country = "CH";
         await world.Db.SaveChangesAsync();
-        Assert.Equal([BookingSource.BookingCom], documents.PlatformCollectedChannelsOf(issuer));
-        Assert.Equal(8m, await BoxAsync());
 
-        issuer.PlatformCollectedTouristTaxChannelsJson = "[]";
+        var issuer = new OrgFiscalIssuerProfile { OrgId = world.OrgId, CountryCode = "CH", PlatformCollectedTouristTaxChannelsJson = "[]" };
+        world.Db.OrgFiscalIssuerProfiles.Add(issuer);
         await world.Db.SaveChangesAsync();
         Assert.Empty(documents.PlatformCollectedChannelsOf(issuer));
         Assert.Equal(20m, await BoxAsync());
+
+        issuer.PlatformCollectedTouristTaxChannelsJson = null;
+        await world.Db.SaveChangesAsync();
+        Assert.Equal([BookingSource.BookingCom], documents.PlatformCollectedChannelsOf(issuer));
+        Assert.Equal(8m, await BoxAsync());
 
         issuer.PlatformCollectedTouristTaxChannelsJson = "[\"BookingCom\"]";
         await world.Db.SaveChangesAsync();
@@ -246,7 +247,24 @@ public class OwnerStatementDocumentsTests
         issuer.PlatformCollectedTouristTaxChannelsJson = null;
         await world.Db.SaveChangesAsync();
         Assert.Empty(documents.PlatformCollectedChannelsOf(issuer));
+        Assert.Equal(8m, await BoxAsync());
+
+        property.Country = "IT";
+        await world.Db.SaveChangesAsync();
         Assert.Equal(20m, await BoxAsync());
+    }
+
+    // The box follows the country of the property, not the one of the issuer: an Italian stay of a Swiss agency that confirmed nothing is under the Italian rule (no
+    // portal collects by default), never under the Swiss default list.
+    [Fact]
+    public async Task StatementTouristTaxBox_ItalianStayOfASwissIssuer_FollowsTheItalianRule_Test()
+    {
+        var swiss = new Casazen.Core.Options.SwissTouristTaxOptions { PlatformCollected = [BookingSource.BookingCom] };
+        var world = await World.CreateAsync(swiss: swiss);
+        world.Db.OrgFiscalIssuerProfiles.Add(new OrgFiscalIssuerProfile { OrgId = world.OrgId, CountryCode = "CH" });
+        await world.Db.SaveChangesAsync();
+
+        Assert.Equal(20m, (await world.Documents.GetContentAsync(world.OrgId, world.VersionId)).TouristTax.Sum(t => t.Amount));
     }
 
     [Fact]

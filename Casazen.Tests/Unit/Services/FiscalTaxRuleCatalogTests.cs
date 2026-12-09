@@ -428,7 +428,7 @@ public class FiscalTaxRuleCatalogTests
             City = "Lugano",
             CountryCode = "CH",
         });
-        var booking = await SeedBookingAsync(db, orgId, "CHF", basePrice, cleaningFee: 0m, checkIn, checkOut);
+        var booking = await SeedBookingAsync(db, orgId, "CH", "CHF", basePrice, cleaningFee: 0m, checkIn, checkOut);
         Recipients[booking] = NameOnly(booking, "TEST Ospite Svizzero", "CH");
         return booking;
     }
@@ -458,7 +458,7 @@ public class FiscalTaxRuleCatalogTests
             Province = "RM",
             CountryCode = "IT",
         });
-        var booking = await SeedBookingAsync(db, orgId, "EUR", basePrice, cleaningFee);
+        var booking = await SeedBookingAsync(db, orgId, "IT", "EUR", basePrice, cleaningFee);
         Recipients[booking] = withFullRecipient ? Company(booking) : NameOnly(booking, "TEST Ospite", "IT");
         return booking;
     }
@@ -466,13 +466,14 @@ public class FiscalTaxRuleCatalogTests
     private static async Task<Guid> SeedBookingAsync(
         AppDbContext db,
         Guid orgId,
+        string country,
         string currency,
         decimal basePrice,
         decimal cleaningFee,
         DateTime? checkIn = null,
         DateTime? checkOut = null)
     {
-        var property = new Property { OrgId = orgId, OwnerId = "auth0|host", Name = "TEST Casa", Address = "Via 1", City = "Lugano", Currency = currency };
+        var property = new Property { OrgId = orgId, OwnerId = "auth0|host", Name = "TEST Casa", Address = "Via 1", City = "Lugano", Country = country, Currency = currency };
         var guest = new Guest { OrgId = orgId, FirstName = "Test", LastName = "Guest", Email = $"{Guid.NewGuid():N}@example.com" };
         var booking = new Booking
         {

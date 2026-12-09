@@ -81,7 +81,8 @@ internal sealed class PropertyModeHarness : IDisposable
         RentalMode mode = RentalMode.Short,
         Guid? orgId = null,
         string name = "Casa del Mare",
-        string contactEmail = "host@casadelmare.test")
+        string contactEmail = "host@casadelmare.test",
+        string country = "IT")
     {
         var org = orgId is { } existing ? await Db.Orgs.FindAsync(existing) : null;
         if (org is null)
@@ -110,6 +111,7 @@ internal sealed class PropertyModeHarness : IDisposable
             NightlyRate = 100m,
             IsActive = true,
             RentalMode = mode,
+            Country = country,
         };
         Db.Properties.Add(property);
         await Db.SaveChangesAsync();

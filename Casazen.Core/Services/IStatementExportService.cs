@@ -85,13 +85,15 @@ public sealed record StatementPayoutEvidence(string Reference, DateOnly? PaidOn,
 /// <param name="Decision">The stable code of the decision (<c>applicable</c>, <c>not_applicable</c>).</param>
 /// <param name="GrossBase">The gross base it was computed on.</param>
 /// <param name="Amount">The withholding stored (zero only for a decision that is not applicable).</param>
+/// <param name="Currency">The currency of the base and of the withholding: the euro of the F24, also on a statement in francs.</param>
 public sealed record StatementWithholdingEvidence(
     string PayoutReference,
     string RuleCode,
     string RuleVersion,
     string Decision,
     decimal GrossBase,
-    decimal Amount);
+    decimal Amount,
+    string Currency = StayCurrency.Euro);
 
 public static class StatementExportErrors
 {

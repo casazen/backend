@@ -156,7 +156,17 @@ public sealed partial class FiscalDocumentService(
     {
         var plan = await _plans.PlanAsync(booking.Id, ct);
         if (plan.OwnersWithoutIssuer.Count == 0)
-            return plan;
+        {
+            if (plan.IssuerCountryNeeded is not { } country)
+                return plan;
+
+            await TellIssuerCountryNeededAsync(booking, country, ct);
+            if (plan.Documents.Count > 0)
+                return plan;
+
+            logger.LogInformation("Booking {BookingId}: no document, its issuer is not of the country of the property ({Country})", booking.Id, country);
+            throw IssuerCountryNeeded(country);
+        }
 
         foreach (var ownerId in plan.OwnersWithoutIssuer)
             await TellOwnerIssuerMissingAsync(booking, ownerId, ct);
@@ -166,6 +176,40 @@ public sealed partial class FiscalDocumentService(
         {
             Extensions = new Dictionary<string, object?> { ["ownerId"] = plan.OwnersWithoutIssuer[0] },
         };
+    }
+
+    private static DomainRuleException IssuerCountryNeeded(string country) =>
+        new(FiscalDocumentErrors.IssuerCountryCodeOf(country), FiscalDocumentErrors.IssuerCountryMessageKeyOf(country));
+
+    // Told once for each booking, whatever became of the item since: the daily run and the check-out event meet the same refusal every time, and the issuer
+    // of the other country does not change by itself.
+    private async Task TellIssuerCountryNeededAsync(BookingFacts booking, string country, CancellationToken ct)
+    {
+        var reason = FiscalDocumentErrors.IssuerCountryCodeOf(country);
+        if (activities is null || await db.InternalActivities.AsNoTracking().AnyAsync(
+                a => a.EntityType == FiscalDocumentTodos.BookingEntityType && a.EntityId == booking.Id && a.Reason == reason, ct))
+            return;
+
+        try
+        {
+            await activities.CreateAsync(
+                new CreateTodoRequest
+                {
+                    Type = ActivityType.FiscalDocument,
+                    Action = ActivityAction.ReviewFiscalDocument,
+                    EntityType = FiscalDocumentTodos.BookingEntityType,
+                    EntityId = booking.Id,
+                    Urgency = ActivityUrgency.Medium,
+                    PropertyId = booking.PropertyId,
+                    OrgId = booking.OrgId,
+                    Reason = reason,
+                },
+                ct);
+        }
+        catch (NotFoundException)
+        {
+            logger.LogInformation("Booking {BookingId}: property not found, no «To do» raised", booking.Id);
+        }
     }
 
     private async Task TellOwnerIssuerMissingAsync(BookingFacts booking, Guid ownerId, CancellationToken ct)
@@ -259,7 +303,11 @@ public sealed partial class FiscalDocumentService(
         // The draft is still the document the plan wants (E17/F01/US01/T02): a draft made before the owner, the ownership or the mandate of today (or one of before
         // the owners issued, moved to the organization by the migration) is never issued in the name of an issuer that no longer bills it. An owner whose profile
         // cannot issue gets its «Da fare» (422 owner_issuer_missing); any other change is 409 document_draft_outdated, and the draft made again follows the plan.
-        var planned = (await RequirePlanAsync(booking, ct)).Of(document.ForAgencyServices);
+        var plan = await RequirePlanAsync(booking, ct);
+        var planned = plan.Of(document.ForAgencyServices);
+        if (planned is null && plan.IssuerCountryNeeded is { } country)
+            throw IssuerCountryNeeded(country);
+
         RequireDraftOfThePlan(document, planned, organization);
         if (document.SupplementForExtraOrderId is { } extraId)
             await SupplementOrderAsync(booking.OrgId, booking.Id, extraId, planned!.IssuerProfileId, ct);

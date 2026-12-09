@@ -18,6 +18,8 @@ namespace Casazen.Core.Services;
 /// <item><b>Swiss property</b> (⚖ C1): the organization issues, as E11/E12 do, unless the owner has a Swiss issuer profile on which the agency chose «emette il
 /// proprietario».</item>
 /// <item><b>Any other booking</b> (a property without owners, a property abroad): the organization issues one document with everything.</item>
+/// <item><b>Never with the rules of the other country</b> (decision of 2026-12-08): a document whose issuer is not of the country of an Italian or Swiss property is not
+/// planned at all, and the plan names the country its issuer has to be of (<see cref="DocumentPlan.IssuerCountryNeeded"/>).</item>
 /// </list>
 /// The day of the stay is its check-out, the day that also chooses the tax rule and the owner of the revenue in the owner ledger. Reading only: nothing is written.
 /// </remarks>
@@ -26,7 +28,11 @@ public interface IDocumentPlanService
     Task<DocumentPlan> PlanAsync(Guid bookingId, CancellationToken ct = default);
 }
 
-public sealed record DocumentPlan(Guid BookingId, IReadOnlyList<PlannedDocument> Documents, IReadOnlyList<Guid> OwnersWithoutIssuer)
+public sealed record DocumentPlan(
+    Guid BookingId,
+    IReadOnlyList<PlannedDocument> Documents,
+    IReadOnlyList<Guid> OwnersWithoutIssuer,
+    string? IssuerCountryNeeded = null)
 {
     public PlannedDocument? Of(bool agencyServices) => Documents.FirstOrDefault(document => document.ForAgencyServices == agencyServices);
 }

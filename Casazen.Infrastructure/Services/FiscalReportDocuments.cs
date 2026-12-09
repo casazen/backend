@@ -24,7 +24,7 @@ public static class FiscalReportDocuments
     {
         ArgumentNullException.ThrowIfNull(report);
         var blocks = new List<PdfBlock>();
-        AddHeader(blocks, report.PackLabel, report.OrgName, report.Period, report.GeneratedOn, report.TaxYear);
+        AddHeader(blocks, report.PackLabel, report.OrgName, report.Period, report.GeneratedOn, report.TaxYear, amountsInEuro: false);
 
         blocks.Add(new PdfHeading("Incassi per immobile"));
         if (report.Properties.Count == 0)
@@ -34,17 +34,19 @@ public static class FiscalReportDocuments
         else
         {
             var incomeRows = report.Properties
-                .Select(l => Row(l.Name, RegimeLabel(l.Regime, report.Rules), Money(l.GrossIncome), Money(l.TouristTax), Money(l.RentalIncome), Money(l.Withholding)))
-                .Append(Row("Totale", string.Empty, Money(report.Totals.GrossIncome), Money(report.Totals.TouristTax), Money(report.Totals.RentalIncome), Money(report.Totals.Withholding)))
+                .Select(l => Row(l.Name, RegimeLabel(l.Regime, report.Rules), l.Currency, Money(l.GrossIncome), Money(l.TouristTax), Money(l.RentalIncome), Money(l.Withholding)))
+                .Concat(report.TotalsByCurrency.Select(t =>
+                    Row("Totale", string.Empty, t.Currency, Money(t.GrossIncome), Money(t.TouristTax), Money(t.RentalIncome), Money(t.Withholding))))
                 .ToList();
             blocks.Add(new PdfTable(
                 [
-                    new PdfTableColumn("Immobile", 1.6),
-                    new PdfTableColumn("Regime", 1.6),
-                    Amount("Incassato lordo (€)"),
-                    Amount("Tassa di soggiorno (€)"),
-                    Amount("Canone lordo (€)"),
-                    Amount("Ritenute (€)"),
+                    new PdfTableColumn("Immobile", 1.4),
+                    new PdfTableColumn("Regime", 1.4),
+                    new PdfTableColumn("Valuta", 0.8),
+                    Amount("Incassato lordo"),
+                    Amount("Tassa di soggiorno"),
+                    Amount("Canone lordo"),
+                    Amount("Ritenute"),
                 ],
                 incomeRows));
 
@@ -53,19 +55,22 @@ public static class FiscalReportDocuments
                 .Select(l => Row(
                     l.Name,
                     RegimeLabel(l.Regime, report.Rules),
+                    l.Currency,
                     l.TaxableIncome is decimal taxable ? Money(taxable) : "—",
                     l.TaxRate is decimal rate ? Percent(rate) : "—",
                     l.EstimatedTax is decimal tax ? Money(tax) : "—",
                     l.TaxNote is null ? string.Empty : TaxNoteText(l.TaxNote)))
-                .Append(Row("Totale", string.Empty, Money(report.Totals.TaxableIncome), string.Empty, Money(report.Totals.EstimatedTax), string.Empty))
+                .Concat(report.TotalsByCurrency.Select(t =>
+                    Row("Totale", string.Empty, t.Currency, Money(t.TaxableIncome), string.Empty, Money(t.EstimatedTax), string.Empty)))
                 .ToList();
             blocks.Add(new PdfTable(
                 [
-                    new PdfTableColumn("Immobile", 1.5),
-                    new PdfTableColumn("Regime", 1.4),
-                    Amount("Imponibile (€)", 1.1),
+                    new PdfTableColumn("Immobile", 1.3),
+                    new PdfTableColumn("Regime", 1.2),
+                    new PdfTableColumn("Valuta", 0.8),
+                    Amount("Imponibile", 1.1),
                     new PdfTableColumn("Aliquota", 0.9, PdfCellAlignment.Right),
-                    Amount("Imposta stimata (€)"),
+                    Amount("Imposta stimata"),
                     new PdfTableColumn("Nota", 1.5),
                 ],
                 taxRows));
@@ -97,6 +102,10 @@ public static class FiscalReportDocuments
         blocks.Add(new PdfParagraph(
             "Incassato lordo: pagamenti completati nel periodo (data di incasso nel fuso orario Europe/Rome), al netto dei "
             + "rimborsi. Comprende la tassa di soggiorno che l'ospite ha pagato insieme al soggiorno."));
+        blocks.Add(new PdfParagraph(
+            "Valuta: ogni immobile è nella valuta in cui incassa (euro in Italia, franchi in Svizzera) e i totali sono per "
+            + "valuta, senza conversioni. I titolari, le ritenute e l'imposta stimata sono quelli italiani: un immobile fuori "
+            + "dall'Italia non ha stima."));
         blocks.Add(new PdfParagraph(
             "Tassa di soggiorno: importo registrato sulla prenotazione dal calcolo di CasaZen, ripartito tra i pagamenti "
             + "della prenotazione in proporzione all'importo. È un'imposta del comune a carico dell'ospite, riscossa per "
@@ -131,6 +140,7 @@ public static class FiscalReportDocuments
                 "Immobile",
                 "Regime",
                 "Titolare",
+                "Valuta",
                 "Incassato lordo",
                 "Tassa di soggiorno",
                 "Canone lordo",
@@ -148,6 +158,7 @@ public static class FiscalReportDocuments
                 l.Name,
                 RegimeLabel(l.Regime, report.Rules),
                 l.TaxpayerIndex is int index && taxpayers.TryGetValue(index, out var taxpayer) ? TaxpayerLabel(taxpayer) : string.Empty,
+                l.Currency,
                 CsvAmount(l.GrossIncome),
                 CsvAmount(l.TouristTax),
                 CsvAmount(l.RentalIncome),
@@ -160,11 +171,11 @@ public static class FiscalReportDocuments
                 l.TaxNote is null ? string.Empty : TaxNoteText(l.TaxNote)));
         }
 
-        var totals = report.Totals;
-        rows.Add(Row(
+        rows.AddRange(report.TotalsByCurrency.Select(totals => Row(
             "Totale",
             string.Empty,
             string.Empty,
+            totals.Currency,
             CsvAmount(totals.GrossIncome),
             CsvAmount(totals.TouristTax),
             CsvAmount(totals.RentalIncome),
@@ -174,7 +185,7 @@ public static class FiscalReportDocuments
             CsvAmount(totals.TaxableIncome),
             string.Empty,
             CsvAmount(totals.EstimatedTax),
-            string.Empty));
+            string.Empty)));
         return WriteCsv(rows);
     }
 
@@ -384,15 +395,19 @@ public static class FiscalReportDocuments
         FiscalTaxNotes.ImpresaNotComputed => "Non calcolata: regime d'impresa, a cura del commercialista",
         FiscalTaxNotes.RegimeNotAssigned => "Non calcolata: regime non assegnato",
         FiscalTaxNotes.ThresholdExceeded => "Non calcolata: titolare oltre la soglia, attività d'impresa presunta",
+        FiscalTaxNotes.PropertyOutsideItaly => "Non calcolata: immobile fuori dall'Italia, regole fiscali del suo paese",
         _ => note,
     };
 
-    private static void AddHeader(List<PdfBlock> blocks, string packLabel, string orgName, FiscalReportPeriod period, DateOnly generatedOn, int taxYear)
+    private static void AddHeader(
+        List<PdfBlock> blocks, string packLabel, string orgName, FiscalReportPeriod period, DateOnly generatedOn, int taxYear, bool amountsInEuro = true)
     {
         blocks.Add(new PdfParagraph(packLabel, Bold: true));
         blocks.Add(new PdfParagraph($"Organizzazione: {orgName}"));
         blocks.Add(new PdfParagraph($"Periodo: dal {Date(period.From)} al {Date(period.To)} (periodo d'imposta {taxYear})"));
-        blocks.Add(new PdfParagraph($"Generato il {Date(generatedOn)}. Importi in euro."));
+        blocks.Add(new PdfParagraph(amountsInEuro
+            ? $"Generato il {Date(generatedOn)}. Importi in euro."
+            : $"Generato il {Date(generatedOn)}. Importi nella valuta di ciascun immobile."));
     }
 
     private static string WithholdingNote(FiscalReportRules rules) =>

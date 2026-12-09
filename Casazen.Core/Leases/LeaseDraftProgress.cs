@@ -52,6 +52,8 @@ public sealed record LeaseDraftFacts
 
     /// <summary>The property is let for short stays (decision LR-D15: a warning in the review, not a block).</summary>
     public bool PropertyIsShortMode { get; init; }
+
+    public bool PropertyIsInItaly { get; init; } = true;
 }
 
 public sealed record LeaseDraftConcordatoOutcome

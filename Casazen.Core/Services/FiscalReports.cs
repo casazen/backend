@@ -59,7 +59,8 @@ public record AnnualIncomeLine(
     decimal? TaxRate,
     decimal? EstimatedTax,
     string? TaxNote,
-    int? TaxpayerIndex);
+    int? TaxpayerIndex,
+    string Currency = StayCurrency.Default);
 
 public record AnnualIncomeTotals(
     decimal GrossIncome,
@@ -69,7 +70,8 @@ public record AnnualIncomeTotals(
     decimal RentalIncome,
     decimal TaxableIncome,
     decimal EstimatedTax,
-    int LinesWithoutEstimate);
+    int LinesWithoutEstimate,
+    string Currency = StayCurrency.Default);
 
 public record AnnualTaxpayerTotals(
     int Index,
@@ -81,6 +83,7 @@ public record AnnualTaxpayerTotals(
     decimal Withholding,
     decimal EstimatedTax);
 
+// Francs and euros are never added together: Totals keeps the euro ones (the Italian return), TotalsByCurrency has one per currency, euro first.
 public record AnnualIncomeReport(
     int TaxYear,
     string PackLabel,
@@ -91,7 +94,8 @@ public record AnnualIncomeReport(
     string OrgName,
     DateOnly GeneratedOn,
     IReadOnlyList<AnnualTaxpayerTotals> Taxpayers,
-    FiscalReportRules Rules);
+    FiscalReportRules Rules,
+    IReadOnlyList<AnnualIncomeTotals> TotalsByCurrency);
 
 public record WithholdingOtaBucket(string Source, decimal Gross, decimal Withholding, decimal Net, int PayoutCount);
 

@@ -109,6 +109,63 @@ public class FiscalReportsTests
     }
 
     [Fact]
+    public async Task GetAnnualReport_SwissProperty_ItsFrancsAreNeverAddedToTheEuros()
+    {
+        var orgId = Guid.NewGuid();
+        await using var db = CreateDb();
+        SeedOrg(db, orgId);
+        var italian = SeedProperty(db, orgId, "A Como", taxpayer: TaxpayerX);
+        SeedRegime(db, italian, StrFiscalRegime.CedolareSecca26);
+        SeedPayment(db, SeedStay(db, italian, Day(2026, 3, 1), nights: 3), 1000m, Instant(2026, 3, 1, 10));
+        var swiss = SeedProperty(db, orgId, "B Lugano", country: "CH");
+        SeedPayment(db, SeedStay(db, swiss, Day(2026, 4, 1), nights: 3, touristTax: 15m, totalPrice: 615m), 615m, Instant(2026, 4, 1, 10));
+        await db.SaveChangesAsync();
+        var sut = CreateService(db);
+
+        var report = await sut.GetAnnualReportAsync(new HostScope(orgId, null), TaxYear);
+
+        var lineCh = Assert.Single(report.Properties, l => l.PropertyId == swiss.Id);
+        Assert.Equal(("CHF", 615m, 15m), (lineCh.Currency, lineCh.GrossIncome, lineCh.TouristTax));
+        Assert.Null(lineCh.EstimatedTax);
+        Assert.Equal(FiscalTaxNotes.PropertyOutsideItaly, lineCh.TaxNote);
+        Assert.Equal("EUR", Assert.Single(report.Properties, l => l.PropertyId == italian.Id).Currency);
+        Assert.Equal(("EUR", 1000m, 260m), (report.Totals.Currency, report.Totals.GrossIncome, report.Totals.EstimatedTax));
+        Assert.Equal(
+            [("EUR", 1000m), ("CHF", 615m)],
+            report.TotalsByCurrency.Select(t => (t.Currency, t.GrossIncome)));
+        Assert.Equal(1000m, Assert.Single(report.Taxpayers).RentalIncome);
+
+        var csv = Encoding.UTF8.GetString(sut.ToCsv(report)[3..]).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains("Totale;;;EUR;1000,00;0,00;1000,00;n.d.;0,00;1000,00;1000,00;;260,00;", csv);
+        Assert.Contains("Totale;;;CHF;615,00;15,00;600,00;n.d.;0,00;615,00;0,00;;0,00;", csv);
+        var text = PdfTestReader.Text(sut.ToPdf(report));
+        Assert.Contains("Importi nella valuta di ciascun immobile", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Incassato lordo (€)", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WithholdingAndTouristTaxReports_StaysOutsideItaly_AreNotIn()
+    {
+        var orgId = Guid.NewGuid();
+        await using var db = CreateDb();
+        SeedOrg(db, orgId);
+        var italian = SeedProperty(db, orgId, "Como", city: "Como");
+        var swiss = SeedProperty(db, orgId, "Lugano", city: "Lugano", country: "CH");
+        SeedPayment(db, SeedStay(db, italian, Day(2026, 7, 1), nights: 3, touristTax: 9m, source: BookingSource.BookingCom), 600m, Instant(2026, 7, 2, 10), withholding: 126m);
+        SeedPayment(db, SeedStay(db, swiss, Day(2026, 7, 1), nights: 3, touristTax: 15m, source: BookingSource.BookingCom), 600m, Instant(2026, 7, 2, 10), withholding: 126m);
+        await db.SaveChangesAsync();
+        var sut = CreateService(db);
+
+        var withholding = await sut.GetWithholdingReportAsync(new HostScope(orgId, null), TaxYear);
+        var touristTax = await sut.GetTouristTaxReportAsync(new HostScope(orgId, null), FiscalReportPeriod.WholeYear(TaxYear));
+
+        Assert.Equal(italian.Id, Assert.Single(withholding.Lines).PropertyId);
+        Assert.Equal(126m, withholding.Totals.Withholding);
+        Assert.Equal(9m, touristTax.Totals.Amount);
+        Assert.Equal(1, touristTax.Totals.Stays);
+    }
+
+    [Fact]
     public async Task GetAnnualReport_TaxpayerOverThreshold_NoEstimateEvenWithCedolare()
     {
         var orgId = Guid.NewGuid();
@@ -299,17 +356,19 @@ public class FiscalReportsTests
                 Guid.NewGuid(), $"Immobile{i:D3}", StrFiscalRegime.CedolareSecca26, 12345.67m, 2592.59m, 9753.08m, 0m, 12345.67m,
                 null, 12345.67m, 0.26m, 3209.87m, null, 0))
             .ToList();
+        var totals = new AnnualIncomeTotals(864196.90m, 181481.30m, 682715.60m, 0m, 864196.90m, 864196.90m, 224690.90m, 0);
         var report = new AnnualIncomeReport(
             TaxYear,
             FiscalCopy.PackLabel,
             FiscalCopy.Disclaimer,
             lines,
-            new AnnualIncomeTotals(864196.90m, 181481.30m, 682715.60m, 0m, 864196.90m, 864196.90m, 224690.90m, 0),
+            totals,
             FiscalReportPeriod.WholeYear(TaxYear),
             "Host Srl",
             new DateOnly(2026, 9, 25),
             [new AnnualTaxpayerTotals(0, null, true, false, 70, 864196.90m, 181481.30m, 224690.90m)],
-            Rules());
+            Rules(),
+            [totals]);
 
         var pdf = new MigraDocPdfDocumentRenderer().Render(FiscalReportDocuments.Pdf(report));
 
@@ -337,7 +396,7 @@ public class FiscalReportsTests
         Assert.DoesNotContain("Gross", text, StringComparison.Ordinal);
         Assert.DoesNotContain("withholding", text, StringComparison.OrdinalIgnoreCase);
         Assert.True(
-            pages.Count(p => p.Text.Contains("Immobile Regime Incassato", StringComparison.Ordinal)) > 1,
+            pages.Count(p => p.Text.Contains("Immobile Regime Valuta Incassato", StringComparison.Ordinal)) > 1,
             string.Join("\n---\n", pages.Select(p => p.Text[..Math.Min(300, p.Text.Length)])));
     }
 
@@ -426,12 +485,12 @@ public class FiscalReportsTests
         Assert.Equal(Encoding.UTF8.GetPreamble(), csv[..3]);
         var lines = Encoding.UTF8.GetString(csv[3..]).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(
-            "Immobile;Regime;Titolare;Incassato lordo;Tassa di soggiorno;Canone lordo;Commissioni;Ritenute;Netto incassato;Imponibile;Aliquota;Imposta stimata;Nota",
+            "Immobile;Regime;Titolare;Valuta;Incassato lordo;Tassa di soggiorno;Canone lordo;Commissioni;Ritenute;Netto incassato;Imponibile;Aliquota;Imposta stimata;Nota",
             lines[0]);
         Assert.Equal(
-            "\"'=HYPERLINK(\"\"x\"\")\";Cedolare secca 21% (unità designata);Profilo fiscale dell'organizzazione;1100,00;100,00;1000,00;n.d.;0,00;1100,00;1000,00;21%;210,00;",
+            "\"'=HYPERLINK(\"\"x\"\")\";Cedolare secca 21% (unità designata);Profilo fiscale dell'organizzazione;EUR;1100,00;100,00;1000,00;n.d.;0,00;1100,00;1000,00;21%;210,00;",
             lines[1]);
-        Assert.Equal("Totale;;;1100,00;100,00;1000,00;n.d.;0,00;1100,00;1000,00;;210,00;", lines[2]);
+        Assert.Equal("Totale;;;EUR;1100,00;100,00;1000,00;n.d.;0,00;1100,00;1000,00;;210,00;", lines[2]);
     }
 
     [Fact]
@@ -656,7 +715,8 @@ public class FiscalReportsTests
         string name,
         string? taxpayer = null,
         string city = "Roma",
-        string ownerId = "auth0|host")
+        string ownerId = "auth0|host",
+        string country = "IT")
     {
         var property = new Property
         {
@@ -672,6 +732,8 @@ public class FiscalReportsTests
             NightlyRate = 100m,
             IsActive = true,
             TaxpayerFiscalCode = taxpayer,
+            Country = country,
+            Currency = country == "CH" ? "CHF" : "EUR",
         };
         db.Properties.Add(property);
         return property;

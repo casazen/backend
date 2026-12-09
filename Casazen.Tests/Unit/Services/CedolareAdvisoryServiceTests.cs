@@ -1,5 +1,6 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Exceptions;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Repositories;
@@ -43,6 +44,17 @@ public class CedolareAdvisoryServiceTests
         Assert.Contains(LeaseTaxAdvisoryNoteCodes.AtaUnverified, result.Notes);
         Assert.Contains(LeaseTaxAdvisoryNoteCodes.EmergencyComuniNotChecked, result.Notes);
         Assert.Contains(LeaseTaxAdvisoryNoteCodes.ConcordatoAttestationRequired, result.Notes);
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_LeaseOfAPropertyOutsideItaly_IsRefusedWithoutAnItalianEstimate()
+    {
+        var lease = Lease(LeaseContractType.Libero, LeaseTaxRegime.CedolareSecca, 800m, "Lugano");
+        lease.Property.Country = "CH";
+
+        var refused = await Assert.ThrowsAsync<DomainRuleException>(() => Sut(lease).EvaluateAsync(lease.Id));
+
+        Assert.Equal(PropertyRentalModeErrorCodes.LongRentNotInItaly, refused.Code);
     }
 
     [Fact]

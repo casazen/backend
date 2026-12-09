@@ -47,6 +47,7 @@ public sealed class LongRentFiscalReportService(
             .AsNoTracking()
             .WithinScope(scope)
             .Where(l => inForce.Contains(l.Status) && l.StartDate < yearEndExclusive && l.CurrentTermEndDate >= yearStart)
+            .Where(PropertyRentalModeRules.LeaseOfAnItalianProperty)
             .Select(l => new
             {
                 l.Id,

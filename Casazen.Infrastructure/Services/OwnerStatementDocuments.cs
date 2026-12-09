@@ -358,7 +358,7 @@ public sealed class OwnerStatementDocuments(
                 .Where(p => p.OrgId == orgId && propertyIds.Contains(p.Id))
                 .Select(p => new { p.Id, p.Name, p.Currency, p.Country, p.ComuneIstatCode })
                 .ToListAsync(ct))
-            .ToDictionary(p => p.Id, p => new PropertyFacts(p.Name, p.Currency, TouristTaxComune.IsItalianCountry(p.Country) ? p.ComuneIstatCode : null));
+            .ToDictionary(p => p.Id, p => new PropertyFacts(p.Name, p.Currency, TouristTaxComune.IsItalianCountry(p.Country) ? p.ComuneIstatCode : null, FiscalDocumentRules.IsSwiss(p.Country)));
 
         var portalAccounts = holders is null ? PortalAccountHolders.Defaults : await holders.ForOrgAsync(orgId, ct);
         var lines = entries
@@ -525,6 +525,8 @@ public sealed class OwnerStatementDocuments(
             .FirstOrDefaultAsync(ct);
         var platformCollected = PlatformCollectedChannelsOf(orgId, issuer);
         var swissIssuer = FiscalDocumentRules.IsSwiss(issuer?.CountryCode);
+        var otherCountry = PlatformCollectedChannelsOf(
+            orgId, new OrgFiscalIssuerProfile { OrgId = orgId, CountryCode = swissIssuer ? FiscalDocumentRules.Italy : FiscalDocumentRules.Switzerland });
         var confirmedComuni = issuer?.PortalTouristTaxComuni ?? [];
 
         bool ChannelCollects(BookingFacts stay)
@@ -533,13 +535,17 @@ public sealed class OwnerStatementDocuments(
             var rule = comune is null ? null : rules.FirstOrDefault(r => r.Channel == stay.Source && r.IstatCode == comune);
             records.TryGetValue(stay.Id, out var record);
 
-            // Italy: the one rule of the guest document of the stay (FIX/BE-IT-TOURISTTAX-DEFAULTS): the rule of the comune, the record of the stay (the declaration of the host, the collector of the
-            // calculation it confirmed), then the answer of the organization (its list for every comune, or the portal it confirmed for the comune of the property), and last the host at the property.
-            // The statement and the document never say two things of one stay.
-            if (!swissIssuer)
-                return ItalianPortalTouristTax.Decide(stay.Source, rule, record?.DeclaredCollector, record?.Collector, platformCollected, confirmedComuni, comune).Collector == TouristTaxCollector.Channel;
+            // The tax of a stay is the one of the country of its property, whatever the country of the issuer of the organization: a Swiss stay is never decided with the
+            // Italian rule. Italy: the one rule of the guest document of the stay: the rule of the comune, the record of the stay (the
+            // declaration of the host, the collector of the calculation it confirmed), then the answer of the organization (its list for every comune, or the portal it
+            // confirmed for the comune of the property), and last the host at the property. The statement and the document never say two things of one stay.
+            var swissStay = properties.TryGetValue(stay.PropertyId, out var property) && property.Swiss;
+            var ownCountry = swissStay == swissIssuer;
+            var channels = ownCountry ? platformCollected : otherCountry;
+            if (!swissStay)
+                return ItalianPortalTouristTax.Decide(stay.Source, rule, record?.DeclaredCollector, record?.Collector, channels, ownCountry ? confirmedComuni : [], comune).Collector == TouristTaxCollector.Channel;
 
-            if (platformCollected.Contains(stay.Source))
+            if (channels.Contains(stay.Source))
                 return true;
 
             var collector = TouristTaxCollectorRules.Decide(stay.Source, rule, record?.DeclaredCollector).Collector ?? record?.Collector;
@@ -649,7 +655,7 @@ public sealed class OwnerStatementDocuments(
         DateTime? NoShowAt);
 
     /// <summary>What a statement needs of a property: its name, its currency and, for an Italian one, the ISTAT code of its comune.</summary>
-    private sealed record PropertyFacts(string Name, string Currency, string? ComuneIstatCode);
+    private sealed record PropertyFacts(string Name, string Currency, string? ComuneIstatCode, bool Swiss);
 
     private sealed record StayTaxFacts(Guid BookingId, TouristTaxCollector? Collector, TouristTaxCollector? DeclaredCollector);
 
