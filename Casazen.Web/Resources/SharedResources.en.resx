@@ -2419,6 +2419,15 @@
   <data name="CheckoutAlloggiatiFailed" xml:space="preserve">
     <value>The Alloggiati Web report of this stay failed or was rejected: fix it and send it again.</value>
   </data>
+  <data name="CheckoutStepGuestNotification" xml:space="preserve">
+    <value>Guest notification</value>
+  </data>
+  <data name="CheckoutSwissNotificationNotDone" xml:space="preserve">
+    <value>The notification of the guests to the cantonal police for the arrival day of this stay is not done: make it and mark the day as notified.</value>
+  </data>
+  <data name="CheckoutSwissNotificationToCheck" xml:space="preserve">
+    <value>Check in the property obligations whether and how the canton asks you to notify the guests of this stay.</value>
+  </data>
   <data name="CheckoutTouristTaxNotDeclared" xml:space="preserve">
     <value>How the tourist tax was collected has not been stated.</value>
   </data>

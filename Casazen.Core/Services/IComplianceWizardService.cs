@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Enums;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Utilities;
 
 namespace Casazen.Core.Services;
@@ -115,7 +116,8 @@ public sealed record CheckoutWizardState(
     StayCheckout? Checkout,
     IReadOnlyList<ComplianceActivationStep> Steps,
     CheckoutAlloggiatiSummary Alloggiati,
-    CheckoutTouristTaxSummary TouristTax)
+    CheckoutTouristTaxSummary TouristTax,
+    CheckoutGuestNotification? GuestNotification = null)
 {
     public CheckoutWizardStep CurrentStep =>
         Booking.Status == BookingStatus.CheckedOut
@@ -137,6 +139,14 @@ public sealed record CheckoutAlloggiatiSummary(
     DateTime DeadlineAt,
     bool IsOverdue,
     bool DataComplete);
+
+// SwissState is null for an Italian stay, and Unknown where CasaZen cannot tell (a canton it does not assist, the regimes off, a duty the host has not
+// answered): a notification still open is shown, never a reason to hold the check-out.
+public sealed record CheckoutGuestNotification(
+    GuestNotificationKind Kind,
+    SwissStayNotificationState? SwissState,
+    DateOnly ArrivalDay,
+    DateTime? DueAtUtc);
 
 /// <summary>Step 4: the tourist tax of the stay (BK-03) and how it was collected.</summary>
 /// <param name="RecordedAmount">

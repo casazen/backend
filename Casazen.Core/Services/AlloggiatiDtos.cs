@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Regulatory.GuestRegistration;
 
 namespace Casazen.Core.Services;
 
@@ -12,7 +13,11 @@ public record AlloggiatiStatusInfo(
     bool IsShortStay,
     double HoursUntilDeadline,
     bool IsOverdue,
-    bool DataComplete);
+    bool DataComplete)
+{
+    // A Swiss stay owes the notification of its canton instead of Alloggiati Web, and DataComplete is then judged on what that notification asks.
+    public GuestNotificationKind GuestNotification { get; init; } = GuestNotificationKind.Alloggiati;
+}
 
 public record AlloggiatiSummaryInfo(
     Guid BookingId,
