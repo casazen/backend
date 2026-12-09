@@ -37,7 +37,7 @@ public static class MetaErrorMap
             (36004, _) or (_, 2207010) => new("meta_caption_too_long", MetaErrorAction.Failed),
             (1609005, _) => new("meta_link_unreadable", MetaErrorAction.Failed),
             (4, _) or (17, _) or (32, _) or (341, _) or (613, _) or (80001, _) or (80002, _) => new("meta_rate_limited", MetaErrorAction.RateLimited),
-            (10, _) or (>= 200 and <= 299, _) => new("meta_permission", MetaErrorAction.Reconnect),
+            (10, _) or ( >= 200 and <= 299, _) => new("meta_permission", MetaErrorAction.Reconnect),
             (1, _) or (2, _) or (-1, _) or (_, 2207001) or (_, 2207032) => Unknown,
             (506, _) => new("meta_duplicate", MetaErrorAction.Duplicate),
             _ => new("meta_rejected", MetaErrorAction.Failed),
