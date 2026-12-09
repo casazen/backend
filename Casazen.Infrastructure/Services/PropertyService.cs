@@ -567,8 +567,8 @@ public class PropertyService(
         Currency = StayCurrency.Normalize(row.Currency),
         Amenities = row.Amenities.Select(a => a.ToString()).ToList(),
         PhotoUrls = row.PhotoUrls,
-        CinCode = row.CinCode,
-        CinStatus = ResolveCinStatus(row.CinCode),
+        CinCode = CinComplianceRules.GuestFacing(row.Country, row.CinCode),
+        CinStatus = ResolveCinStatus(CinComplianceRules.GuestFacing(row.Country, row.CinCode)),
         Timezone = row.Timezone,
     };
 
@@ -591,8 +591,8 @@ public class PropertyService(
         Currency = StayCurrency.Normalize(row.Currency),
         Amenities = row.Amenities.Select(a => a.ToString()).ToList(),
         PhotoUrls = row.PhotoUrls,
-        CinCode = row.CinCode,
-        CinStatus = ResolveCinStatus(row.CinCode),
+        CinCode = CinComplianceRules.GuestFacing(row.Country, row.CinCode),
+        CinStatus = ResolveCinStatus(CinComplianceRules.GuestFacing(row.Country, row.CinCode)),
         Timezone = row.Timezone,
         HouseRules = row.HouseRules,
         CancellationPolicySummary = row.CancellationPolicySummary,
@@ -634,6 +634,7 @@ public class PropertyService(
         Amenities = p.Amenities,
         PhotoUrls = p.PhotoUrls,
         CinCode = p.CinCode,
+        Country = p.Country,
         Timezone = p.Timezone,
         HouseRules = p.HouseRules,
         CancellationPolicySummary = p.CancellationPolicy != null ? p.CancellationPolicy.Description : string.Empty,
@@ -693,6 +694,7 @@ public class PropertyService(
         Amenities = p.Amenities,
         PhotoUrls = p.PhotoUrls,
         CinCode = p.CinCode,
+        Country = p.Country,
         Timezone = p.Timezone,
     };
 
@@ -719,6 +721,7 @@ public class PropertyService(
         public List<PropertyAmenity> Amenities { get; init; } = [];
         public List<string> PhotoUrls { get; init; } = [];
         public string? CinCode { get; init; }
+        public string Country { get; init; } = "IT";
         public string Timezone { get; init; } = "Europe/Rome";
     }
 
