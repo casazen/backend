@@ -11,16 +11,19 @@ namespace Casazen.Infrastructure.Services;
 /// <para>
 /// <b>Conditions.</b> A block between <c>&lt;!-- if:document-archived --&gt;</c> and <c>&lt;!-- /if --&gt;</c> is for a property that keeps the photo of the document (it is
 /// left out for one that does not: Ticino, or Switzerland with a canton CasaZen does not know); <c>&lt;!-- if:document-not-archived --&gt;</c> is the opposite. The marker
-/// lines are never shown, and the hash of a text is the one of the whole file, whatever the condition picks.
+/// lines are never shown, and the hash of a text is the one of the whole file, whatever the condition picks. <c>&lt;!-- if:review-photos --&gt;</c> is for a stay whose verification
+/// keeps the pictures for the operator when the automatic check does not succeed: the review evidence is on and the property keeps the document (the evidence is never kept for
+/// one that does not).
 /// </para>
 /// </summary>
 internal static partial class CheckInLegalMarkdown
 {
     private const string IfArchived = "<!-- if:document-archived -->";
     private const string IfNotArchived = "<!-- if:document-not-archived -->";
+    private const string IfReviewPhotos = "<!-- if:review-photos -->";
     private const string EndIf = "<!-- /if -->";
 
-    public static string ToHtml(string markdown, bool documentNotArchived)
+    public static string ToHtml(string markdown, bool documentNotArchived, bool reviewPhotos = false)
     {
         ArgumentNullException.ThrowIfNull(markdown);
 
@@ -50,7 +53,7 @@ internal static partial class CheckInLegalMarkdown
             items.Clear();
         }
 
-        foreach (var line in Lines(markdown, documentNotArchived))
+        foreach (var line in Lines(markdown, documentNotArchived, reviewPhotos && !documentNotArchived))
         {
             if (line.Length == 0)
             {
@@ -86,7 +89,7 @@ internal static partial class CheckInLegalMarkdown
         return html.ToString();
     }
 
-    private static IEnumerable<string> Lines(string markdown, bool documentNotArchived)
+    private static IEnumerable<string> Lines(string markdown, bool documentNotArchived, bool reviewPhotos)
     {
         var skipping = false;
         foreach (var raw in markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
@@ -101,6 +104,12 @@ internal static partial class CheckInLegalMarkdown
             if (line == IfNotArchived)
             {
                 skipping = !documentNotArchived;
+                continue;
+            }
+
+            if (line == IfReviewPhotos)
+            {
+                skipping = !reviewPhotos;
                 continue;
             }
 

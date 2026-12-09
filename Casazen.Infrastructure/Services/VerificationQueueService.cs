@@ -216,6 +216,9 @@ public class VerificationQueueService(
                 await transaction.CommitAsync(CancellationToken.None);
         }
 
+        // Asking for a new photo is the reviewer's answer to these pictures: they go now, as with an approval or a rejection, and the next attempt brings its own.
+        await DeleteEvidenceOfTheDecisionAsync(session.OrgId, bookingId);
+
         logger.LogInformation(
             "Requested new photo for booking {BookingId}, new session {SessionId} issued, email queued",
             bookingId, newLink.SessionId);

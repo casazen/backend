@@ -26,6 +26,13 @@ public class PublicPropertyDetailDto : PublicPropertyDto
 
     public bool AcceptsBookings { get; set; }
 
+    /// <summary>
+    /// The latitude and longitude the host entered, as stored, for the pin of the house on the street map of its page; <c>null</c> when the host
+    /// entered none or while <c>Features:PublicExactPosition</c> is off. <see cref="PublicPropertyDto.Latitude"/> and
+    /// <see cref="PublicPropertyDto.Longitude"/> stay rounded to about a kilometre either way.
+    /// </summary>
+    public PublicExactPosition? ExactPosition { get; set; }
+
     public string? HostName { get; set; }
 
     public string? PublicPhone { get; set; }
@@ -55,3 +62,5 @@ public class PublicRatingSummaryDto
     public int Count { get; set; }
     public decimal Average { get; set; }
 }
+
+public sealed record PublicExactPosition(decimal Latitude, decimal Longitude);

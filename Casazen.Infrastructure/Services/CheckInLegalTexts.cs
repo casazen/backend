@@ -47,7 +47,7 @@ public sealed partial class CheckInLegalTexts(
 
     private static readonly string[] FallbackLanguages = ["en", GuestLanguages.Default];
 
-    private readonly ConcurrentDictionary<(string Kind, string Version, string Language, bool NotArchived), string> _rendered = new();
+    private readonly ConcurrentDictionary<(string Kind, string Version, string Language, bool NotArchived, bool ReviewPhotos), string> _rendered = new();
     private readonly object _loadLock = new();
     private volatile Registry? _loaded;
     private TimeProvider _clock = TimeProvider.System;
@@ -65,7 +65,7 @@ public sealed partial class CheckInLegalTexts(
         _files = files;
     }
 
-    public IReadOnlyList<CheckInLegalText> GetForStay(bool documentNotArchived, string? language)
+    public IReadOnlyList<CheckInLegalText> GetForStay(bool documentNotArchived, string? language, bool reviewPhotos = false)
     {
         var requested = GuestLanguages.Normalize(language) ?? GuestLanguages.Default;
         var texts = new List<CheckInLegalText>();
@@ -74,7 +74,7 @@ public sealed partial class CheckInLegalTexts(
             if (kind == CheckInLegalTextKinds.TicinoNotice && !documentNotArchived)
                 continue;
 
-            if (Active(kind) is { } version && Serve(version, requested, documentNotArchived) is { } text)
+            if (Active(kind) is { } version && Serve(version, requested, documentNotArchived, reviewPhotos) is { } text)
                 texts.Add(text);
         }
 
@@ -103,7 +103,7 @@ public sealed partial class CheckInLegalTexts(
         return Current().Versions.LastOrDefault(v => v.Kind == kind && (!production || !v.IsDraft));
     }
 
-    private CheckInLegalText? Serve(TextVersion version, string requested, bool documentNotArchived)
+    private CheckInLegalText? Serve(TextVersion version, string requested, bool documentNotArchived, bool reviewPhotos)
     {
         foreach (var language in new[] { requested }.Concat(FallbackLanguages).Distinct(StringComparer.Ordinal))
         {
@@ -111,8 +111,8 @@ public sealed partial class CheckInLegalTexts(
                 continue;
 
             var html = _rendered.GetOrAdd(
-                (version.Kind, version.Version, language, documentNotArchived),
-                _ => SeoHtmlSanitizer.Sanitize(CheckInLegalMarkdown.ToHtml(markdown, documentNotArchived)));
+                (version.Kind, version.Version, language, documentNotArchived, reviewPhotos),
+                _ => SeoHtmlSanitizer.Sanitize(CheckInLegalMarkdown.ToHtml(markdown, documentNotArchived, reviewPhotos)));
             return html.Length == 0 ? null : new CheckInLegalText(version.Kind, version.Version, language, version.IsDraft, html);
         }
 

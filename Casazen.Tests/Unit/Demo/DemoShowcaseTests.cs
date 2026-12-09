@@ -880,6 +880,22 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void PublicExactPosition_TheDemoHouseIsPublishedWithAPositionOfItsHost_InsideItsComune()
+    {
+        var house = Assert.Single(
+            DemoShowcaseCatalog.Properties,
+            p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.PublicExactPosition));
+
+        Assert.Contains(DemoShowcaseCatalog.Scenario.PublicExactPosition, DemoShowcaseCatalog.Scenarios);
+        Assert.True(house.Publish);
+        var position = Assert.IsType<DemoPosition>(house.Position);
+        Assert.NotNull(PublicPropertyPosition.Exact(position.Latitude, position.Longitude));
+        Assert.True(ComuneCentroids.TryGet(house.Place.IstatCode, out var centre));
+        Assert.InRange(position.Latitude - centre.Latitude, -0.05m, 0.05m);
+        Assert.InRange(position.Longitude - centre.Longitude, -0.05m, 0.05m);
+    }
+
+    [Fact]
     public void PropertyRoomsAndDiscounts_TheDemoHouseHasValidRoomsMatchingItsCounters_AndAWeekAndAMonthDiscount()
     {
         var house = Assert.Single(
