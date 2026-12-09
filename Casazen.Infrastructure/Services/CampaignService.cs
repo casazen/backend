@@ -5,6 +5,7 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Marketing;
 using Casazen.Core.Models;
+using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
@@ -14,6 +15,7 @@ using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using System.Globalization;
 using System.Text.Json;
 
@@ -31,7 +33,7 @@ public class CampaignService(
     ILogger<CampaignService> logger,
     IApprovalQueueService? approvalQueue = null,
     IConfiguration? configuration = null,
-    IAudienceBreakdown? audienceBreakdown = null,
+    IMarketingAudienceBreakdown? audienceBreakdown = null,
     IPushNotificationService? push = null) : ICampaignService
 {
     public async Task<Campaign> CreateDraftAsync(
@@ -541,24 +543,29 @@ public class CampaignService(
         }
     }
 
-    private async Task<AudienceBreakdownCounts> BreakdownAsync(Campaign campaign, HostScope scope, CancellationToken ct)
+    private async Task<AudienceBreakdown> BreakdownAsync(Campaign campaign, HostScope scope, CancellationToken ct)
     {
         try
         {
             var condition = await SegmentConditionAsync(campaign.SegmentId, campaign.OrgId, scope, ct);
-            if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return new AudienceBreakdownCounts(0, 0, 0, new Dictionary<string, int>());
-            var breakdown = audienceBreakdown ?? new MarketingAudienceBreakdown(db, timeProvider);
+            if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return AudienceBreakdown.Empty;
+            var breakdown = audienceBreakdown ??
+                new MarketingAudienceReasonBreakdown(db, timeProvider, conditionEvaluator, Options.Create(new GdprOptions()));
             return await breakdown.BreakdownAsync(condition, scope, campaign.PropertyId, ct);
         }
         catch (DomainRuleException)
         {
-            return new AudienceBreakdownCounts(0, 0, 0, new Dictionary<string, int>());
+            return AudienceBreakdown.Empty;
         }
     }
 
-    private string SnapshotJson(AudienceBreakdownCounts audience, int sent, int failed, int suppressed, int skipped) =>
-        JsonSerializer.Serialize(new CampaignAudienceSnapshot(timeProvider.GetUtcNow().UtcDateTime, audience.Matching, audience.Eligible, audience.Reachable,
-            audience.Reasons, sent, failed, suppressed, skipped), SnapshotJsonOptions);
+    private string SnapshotJson(AudienceBreakdown audience, int sent, int failed, int suppressed, int skipped)
+    {
+        var leftOut = audience.Reasons.Where(r => r.Key != CrmContactRules.ReasonReachable && r.Value > 0).ToDictionary(r => r.Key, r => r.Value);
+        return JsonSerializer.Serialize(new CampaignAudienceSnapshot(timeProvider.GetUtcNow().UtcDateTime,
+            Math.Max(audience.Matching, audience.Eligible), audience.Eligible, audience.Reachable, leftOut, sent, failed, suppressed, skipped),
+            SnapshotJsonOptions);
+    }
 
     internal static readonly JsonSerializerOptions SnapshotJsonOptions = new(JsonSerializerDefaults.Web);
 

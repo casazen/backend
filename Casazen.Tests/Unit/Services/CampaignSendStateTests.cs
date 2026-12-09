@@ -27,7 +27,7 @@ public class CampaignSendStateTests
     private sealed record World(DbContextOptions<AppDbContext> Options, Guid OrgId, Guid CampaignId);
 
     private static async Task<World> SeedAsync(CampaignStatus status, DateTime? scheduledAt, int version = 1, int contacts = 1,
-        Action<OrgEntity>? configureOrg = null)
+        Action<OrgEntity>? configureOrg = null, string domain = CampaignServiceTests.GuestDomain)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         await using var db = new AppDbContext(options);
@@ -53,7 +53,7 @@ public class CampaignSendStateTests
         };
         db.AddRange(org, segment, campaign);
         for (var i = 0; i < contacts; i++)
-            CampaignServiceTests.AddContact(db, org.Id, $"ospite{i}@{CampaignServiceTests.GuestDomain}");
+            CampaignServiceTests.AddContact(db, org.Id, $"ospite{i}@{domain}");
         await db.SaveChangesAsync();
         return new World(options, org.Id, campaign.Id);
     }
@@ -151,6 +151,23 @@ public class CampaignSendStateTests
             It.Is<PushAudience>(a => a.Kind == PushAudienceKind.User && a.Id == world.OrgId && a.UserId == Approver),
             It.Is<PushNotificationPayload>(n => n.Type == PushTypes.CampaignFailed && n.Route == PushRoutes.Approvals() && n.Body.Contains("Offerta d'autunno"))),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task SendCampaign_ToTestAddressesOnly_EndsFailed_WithTheReasonsOfTheBreakdown()
+    {
+        var world = await SeedAsync(CampaignStatus.Scheduled, DateTime.UtcNow.AddMinutes(-1), contacts: 3, domain: "example.com");
+        var email = Sender();
+
+        await using (var db = new AppDbContext(world.Options))
+            await Service(db, email.Object).SendCampaignAsync(world.CampaignId, 1, CancellationToken.None);
+
+        email.VerifyNoOtherCalls();
+        var campaign = await ReadAsync(world);
+        Assert.Equal((CampaignStatus.Failed, CampaignSendErrors.NoRecipients), (campaign.Status, campaign.LastError));
+        var snapshot = CampaignViewerService.SnapshotOf(campaign)!;
+        Assert.Equal((3, 0), (snapshot.Matching, snapshot.Reachable));
+        Assert.Equal(new Dictionary<string, int> { [CrmContactRules.ReasonTestAddress] = 3 }, snapshot.Reasons);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Marketing;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Casazen.Tests.Integration.Postgres;
@@ -52,7 +53,7 @@ public class CampaignViewerPostgresTests(CampaignViewerFactory factory, Marketin
         Assert.Equal(650m, revenue.GetProperty("revenue").GetDecimal());
         var snapshot = report.GetProperty("audienceSnapshot");
         Assert.Equal(12, snapshot.GetProperty("matching").GetInt32());
-        Assert.Equal(7, snapshot.GetProperty("reasons").GetProperty("no_consent").GetInt32());
+        Assert.Equal(7, snapshot.GetProperty("reasons").GetProperty(CrmContactRules.ReasonNoBasis).GetInt32());
         Assert.Equal(0, snapshot.GetProperty("sent").GetInt32());
     }
 
@@ -110,7 +111,7 @@ public class CampaignViewerPostgresTests(CampaignViewerFactory factory, Marketin
             Destination = "https://example.com/offerta",
             ApprovedAt = DateTime.UtcNow,
         };
-        var snapshot = new CampaignAudienceSnapshot(DateTime.UtcNow, 12, 5, 0, new Dictionary<string, int> { ["no_consent"] = 7 }, 0, 0, 0, 0);
+        var snapshot = new CampaignAudienceSnapshot(DateTime.UtcNow, 12, 5, 0, new Dictionary<string, int> { [CrmContactRules.ReasonNoBasis] = 7 }, 0, 0, 0, 0);
         var campaign = new Campaign
         {
             OrgId = org,
