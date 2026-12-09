@@ -196,7 +196,7 @@ public class BookingStateMapperTests
     [InlineData("EUR", "CHF")]
     [InlineData(null, "EUR")]
     [InlineData(null, "CHF")]
-    public void ToOtaAmountsAndToStayPrices_AReservationInAnotherCurrencyThanThePropertyOrInNone_GivesNoFigureAtAll(string? reservationCurrency, string propertyCurrency)
+    public void ToOtaAmountsAndToStayPrices_AReservationInAnotherCurrencyThanThePropertyOrInAnUnknownOne_GivesNoFigureAtAll(string? reservationCurrency, string propertyCurrency)
     {
         var reservation = Reservation() with
         {
@@ -213,6 +213,28 @@ public class BookingStateMapperTests
         Assert.False(Mapper.InCurrencyOf(reservation, propertyCurrency));
         Assert.True(Mapper.InCurrencyOf(reservation with { Currency = propertyCurrency }, propertyCurrency));
         Assert.True(Mapper.InCurrencyOf(reservation with { Currency = propertyCurrency.ToLowerInvariant() }, propertyCurrency));
+    }
+
+    [Theory]
+    [InlineData("EUR")]
+    [InlineData("CHF")]
+    public void ToOtaAmountsAndToStayPrices_AReservationWithNoCurrencyAtAll_IsInTheCurrencyOfTheProperty(string propertyCurrency)
+    {
+        var reservation = Reservation() with
+        {
+            Currency = null,
+            StatesNoCurrency = true,
+            RoomGross = 140m,
+            TotalGross = 154m,
+            TouristTax = 2m,
+            TotalPaid = 50m,
+            PriceBreakdown = [new OctoratePriceComponent("COMMISSION", 12m)],
+        };
+
+        Assert.True(Mapper.InCurrencyOf(reservation, propertyCurrency));
+        Assert.Equal(new StayPrices(140m, 154m, 2m), Mapper.ToStayPrices(reservation, propertyCurrency));
+        Assert.Equal(12m, Mapper.ToOtaAmounts(reservation, propertyCurrency).Commission);
+        Assert.Equal(50m, Mapper.ToOtaAmounts(reservation, propertyCurrency).Paid);
     }
 
     [Fact]
