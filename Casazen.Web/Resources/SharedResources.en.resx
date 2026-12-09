@@ -1162,6 +1162,12 @@
   <data name="ActivationTouristTaxCategoryRequired" xml:space="preserve">
     <value>In {0} the tourist tax rate depends on the accommodation category, which CasaZen does not know yet: the automatic calculation is not available. This does not block the activation: check the rate of your category with the municipality.</value>
   </data>
+  <data name="ActivationTouristTaxSwissMunicipalityUnknown" xml:space="preserve">
+    <value>The Swiss municipality of the property is not known yet, so neither is its canton nor its tourist tax. Complete the municipality in the basic details. This does not block the activation.</value>
+  </data>
+  <data name="ActivationTouristTaxSwissNoRule" xml:space="preserve">
+    <value>CasaZen does not have the tourist tax rule of the canton {0} yet. This does not block the activation: check the amount and obligations with the canton or the municipality.</value>
+  </data>
   <data name="TouristTaxChildAgesRequired" xml:space="preserve">
     <value>The age of every minor at check-in is needed to calculate the tourist tax.</value>
   </data>

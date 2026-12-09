@@ -52,6 +52,9 @@ public class ActivationTouristTaxDto
     public string? PublicPageSlug { get; set; }
 
     public bool CategoryRequired { get; set; }
+
+    /// <summary>Only for a property in Switzerland: the rule of its canton (amount in francs, age rule, source) or why none is shown; the comune fields stay empty.</summary>
+    public SwissActivationTouristTax? Switzerland { get; set; }
 }
 
 public class ActivationTouristTaxRateDto

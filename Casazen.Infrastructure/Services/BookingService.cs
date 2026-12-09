@@ -503,18 +503,20 @@ public class BookingService(
 
         var lodging = StayPricing.Lodging(checkInDate, nights, property.NightlyRate, property.WeekendSurchargePercent, hostPrices, discountTiers);
         var basePrice = lodging.NetTotal + property.CleaningFee;
-        var touristTax = await touristTaxQuoteService.QuoteAsync(
-            TouristTaxComune.ForProperty(property),
-            new TouristTaxStay(
-                checkInDate,
-                RomeCalendar.DateInRome(checkOut),
-                adults,
-                children,
-                childrenAges,
-                AccommodationCategory: null,
-                NightlyPrice: property.NightlyRate,
-                NightlyPrices: StayPricing.NightPrices(checkInDate, lodging)),
-            cancellationToken);
+        var stay = new TouristTaxStay(
+            checkInDate,
+            RomeCalendar.DateInRome(checkOut),
+            adults,
+            children,
+            childrenAges,
+            AccommodationCategory: null,
+            NightlyPrice: property.NightlyRate,
+            NightlyPrices: StayPricing.NightPrices(checkInDate, lodging));
+
+        // A Swiss stay owes the tax of its canton, the one its guest documents state, never the rates of an Italian comune.
+        var touristTax = FiscalDocumentRules.IsSwiss(property.Country)
+            ? await touristTaxQuoteService.QuoteSwissAsync(SwissPlaceLookup.From(property), stay, cancellationToken)
+            : await touristTaxQuoteService.QuoteAsync(TouristTaxComune.ForProperty(property), stay, cancellationToken);
 
         var effectivePolicy = CancellationRefundPolicy.EffectivePolicy(property, nights);
         var freeRefundDeadline = DirectBookingPaymentRules.FreeRefundDeadline(checkIn, effectivePolicy);

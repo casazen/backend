@@ -1586,6 +1586,7 @@ public class PropertiesController(
                     City = tax.City,
                     PublicPageSlug = tax.PublicPageSlug,
                     CategoryRequired = tax.CategoryRequired,
+                    Switzerland = tax.Switzerland,
                     Rate = tax.Rate is not { } rate
                         ? null
                         : new ActivationTouristTaxRateDto

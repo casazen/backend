@@ -1162,6 +1162,12 @@
   <data name="ActivationTouristTaxCategoryRequired" xml:space="preserve">
     <value>A {0} la tariffa dell'imposta di soggiorno dipende dalla categoria della struttura, che CasaZen non conosce ancora: il calcolo automatico non è disponibile. Non blocca l'attivazione: verifica la tariffa della tua categoria con il comune.</value>
   </data>
+  <data name="ActivationTouristTaxSwissMunicipalityUnknown" xml:space="preserve">
+    <value>Il comune svizzero della proprietà non è ancora noto, quindi nemmeno il cantone e la sua tassa di soggiorno. Completa il comune nei dati base. Non blocca l'attivazione.</value>
+  </data>
+  <data name="ActivationTouristTaxSwissNoRule" xml:space="preserve">
+    <value>CasaZen non ha ancora la regola della tassa di soggiorno del cantone {0}. Non blocca l'attivazione: verifica importo e obblighi con il cantone o il comune.</value>
+  </data>
   <data name="TouristTaxChildAgesRequired" xml:space="preserve">
     <value>Per calcolare la tassa di soggiorno serve l'età di ogni minore al check-in.</value>
   </data>

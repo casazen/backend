@@ -1,17 +1,20 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Options;
 using Casazen.Core.Repositories;
 using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.Services;
 
 public class TouristTaxQuoteService(
     ITouristTaxRateRepository repository,
     ILogger<TouristTaxQuoteService> logger,
-    AppDbContext? db = null) : ITouristTaxQuoteService
+    AppDbContext? db = null,
+    IOptions<SwissTouristTaxOptions>? swissTouristTax = null) : ITouristTaxQuoteService
 {
     public async Task<TouristTaxQuote> QuoteAsync(
         TouristTaxComune comune,
@@ -31,6 +34,28 @@ public class TouristTaxQuoteService(
             logger.LogInformation(
                 "Tourist tax not calculated for comune {Comune} ({IstatCode}) {CheckIn:yyyy-MM-dd}..{CheckOut:yyyy-MM-dd}: {Status}",
                 comune.Name, comune.IstatCode, stay.CheckIn, stay.CheckOut, quote.Status);
+        }
+
+        return quote;
+    }
+
+    public async Task<TouristTaxQuote> QuoteSwissAsync(
+        SwissPlaceLookup property,
+        TouristTaxStay stay,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        ArgumentNullException.ThrowIfNull(stay);
+
+        var place = db is null
+            ? null
+            : (await new PropertySwissPlaceResolver(db).ResolveManyAsync([property], cancellationToken)).GetValueOrDefault(property.PropertyId);
+        var quote = SwissStayTouristTax.QuoteStay(swissTouristTax?.Value ?? new SwissTouristTaxOptions(), place, stay);
+        if (quote.Status != TouristTaxQuoteStatus.Calculated)
+        {
+            logger.LogInformation(
+                "Swiss tourist tax not calculated for property {PropertyId} {CheckIn:yyyy-MM-dd}..{CheckOut:yyyy-MM-dd}: {Status} {Gap}",
+                property.PropertyId, stay.CheckIn, stay.CheckOut, quote.Status, quote.Switzerland?.Gap);
         }
 
         return quote;
