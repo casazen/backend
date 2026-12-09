@@ -73,6 +73,22 @@ public class ComplianceSummaryEmailTemplateTests
             "The lines are in a fixed order.");
     }
 
+    [Theory]
+    [InlineData(ComplianceCockpitAction.NotifyTicinoPolice)]
+    [InlineData(ComplianceCockpitAction.NotifyGuestsAuthority)]
+    public void ComplianceSummary_ASwissDayWithoutItsReceipt_IsListedAsANotificationToTheCanton(ComplianceCockpitAction action)
+    {
+        var summary = Summary(2, Counts(proof: 1, missing: 1), complete: false, Item(action, ComplianceEvidenceClass.Missing));
+
+        var italian = EmailTemplates.ComplianceSummary(EmailTemplates.DefaultCulture, summary);
+        var english = EmailTemplates.ComplianceSummary(CultureInfo.GetCultureInfo("en"), summary);
+
+        Assert.Equal("Adempimenti di ottobre 2026: soggiorni 2, da sistemare 1", italian.Subject);
+        Assert.Contains("Notifiche degli ospiti all'autorità del cantone (Svizzera) senza ricevuta: 1", italian.HtmlBody);
+        Assert.DoesNotContain("Altri adempimenti", italian.HtmlBody);
+        Assert.Contains("Guest notifications to the cantonal authority (Switzerland) without a receipt: 1", english.HtmlBody);
+    }
+
     [Fact]
     public void ComplianceSummary_AnActionNoLineKnows_IsCountedAsAnotherObligation_NeverDropped()
     {
@@ -102,7 +118,7 @@ public class ComplianceSummaryEmailTemplateTests
     {
         var content = EmailTemplates.ComplianceSummary(EmailTemplates.DefaultCulture, Summary(0, Counts(notApplicable: 3), complete: true));
 
-        Assert.Equal("Adempimenti di ottobre 2026: nessun soggiorno", content.Subject);
+        Assert.Equal("Adempimenti di ottobre 2026: nessun soggiorno da comunicare", content.Subject);
         Assert.Contains("Non dovuti (gli ospiti non sono mai arrivati): 3", content.HtmlBody);
     }
 

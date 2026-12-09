@@ -232,8 +232,8 @@ public class PropertiesController(
         var property = request.ToProperty(userId);
         property.OrgId = orgId.Value;
 
-        // The comune chosen from the official ISTAT list (SU-04): validated against it, the region follows it.
-        if (!string.IsNullOrWhiteSpace(request.ComuneIstatCode))
+        // The comune chosen from the official ISTAT list (SU-04): validated against it, the region follows it. An Italian place only.
+        if (!request.IsSwiss && !string.IsNullOrWhiteSpace(request.ComuneIstatCode))
         {
             var comune = await comuneResolver.ResolveAsync(request.ComuneIstatCode, HttpContext.RequestAborted);
             property.ComuneIstatCode = comune.IstatCode;

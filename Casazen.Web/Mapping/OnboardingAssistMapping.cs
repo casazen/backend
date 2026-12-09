@@ -66,6 +66,7 @@ public static class OnboardingAssistMapping
     public static AssistChecklistPropertyDto ToDto(this AssistChecklistProperty block) => new()
     {
         Country = block.Country,
+        SwissCantonCode = block.SwissCantonCode,
         PropertyId = block.PropertyId,
         PropertyName = block.PropertyName,
         Comune = block.Comune,

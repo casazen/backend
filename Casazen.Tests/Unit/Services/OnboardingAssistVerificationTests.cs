@@ -333,6 +333,36 @@ public class OnboardingAssistVerificationTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData("5192", "TI")]
+    [InlineData("261", "ZH")]
+    public async Task SwissProperty_ChecklistNamesItsCanton_SoOnlyATicinoOneIsPointedToTheTicinoPortal(string municipality, string canton)
+    {
+        var request = await RequestAsync(OnboardingAssistContexts.PanelIstat, _world.Granted.Id);
+        var property = await _db.Properties.SingleAsync(p => p.Id == _world.Granted.Id);
+        property.Country = "CH";
+        property.SwissMunicipalityCode = municipality;
+        _db.SwissMunicipalities.AddRange(
+            new SwissMunicipality { MunicipalityCode = "5192", CantonCode = "TI", OfficialName = "Lugano" },
+            new SwissMunicipality { MunicipalityCode = "261", CantonCode = "ZH", OfficialName = "Zürich" });
+        await _db.SaveChangesAsync();
+
+        var block = Assert.Single((await StaffService().GetAsync(request.Id, Ct)).Checklist);
+
+        Assert.Equal(canton, block.SwissCantonCode);
+        Assert.Equal(canton, block.ToDto().SwissCantonCode);
+    }
+
+    [Fact]
+    public async Task ItalianProperty_ChecklistHasNoCanton()
+    {
+        var request = await RequestAsync(OnboardingAssistContexts.PanelIstat, _world.Granted.Id);
+
+        var block = Assert.Single((await StaffService().GetAsync(request.Id, Ct)).Checklist);
+
+        Assert.Null(block.SwissCantonCode);
+    }
+
+    [Theory]
     [InlineData(OnboardingAssistContexts.PanelPolice)]
     [InlineData(OnboardingAssistContexts.PanelIstat)]
     public async Task ForeignProperty_DoesNotCreateItalianConnectionRequestOrReminder(string context)

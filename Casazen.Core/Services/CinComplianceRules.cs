@@ -1,3 +1,5 @@
+using System.Linq.Expressions;
+using Casazen.Core.Entities;
 using Casazen.Core.Enums;
 using Casazen.Core.Regulatory;
 
@@ -23,4 +25,14 @@ public static class CinComplianceRules
     };
 
     public static bool IsCompliant(string? cinCode) => CinFormat.IsValid(cinCode);
+
+    // The CIN is an Italian obligation (D.L. 145/2023): a Swiss property has none, so it is never alerted, listed or counted as without a CIN.
+    // The query form of CinFormat.IsRequiredForCountry; the stored country is upper case, trimmed here as the other country predicates do.
+    public static Expression<Func<Property, bool>> IsRequiredFor { get; } =
+        p => p.Country == null || p.Country.Trim().ToUpper() != "CH";
+
+    // Guests are shown a CIN only where it is an obligation: a Swiss property has none to show. The stored value is never changed (a CIN left on
+    // a property that moved to Switzerland is kept for the host); whether an Italian CIN is valid enough to show stays the caller's rule.
+    public static string? GuestFacing(string? country, string? cinCode) =>
+        CinFormat.IsRequiredForCountry(country?.Trim()) ? cinCode : null;
 }

@@ -227,19 +227,20 @@ public sealed class MarketplacePartnerActivationService(
 
     /// <summary>
     /// The fixed list of fields of a property of the org inside the caller's scope (privacy rule): the query reads these columns and no other, and the CIN
-    /// only when <see cref="CinFormat"/> says it is valid. The 404 of a property that does not exist otherwise.
+    /// only when <see cref="CinFormat"/> says it is valid and the property is in a country where the CIN applies. The 404 of a property that does not exist otherwise.
     /// </summary>
     private async Task<MarketplacePartnerPropertyData> PropertyDataAsync(Guid orgId, HostScope scope, Guid propertyId, CancellationToken ct)
     {
         var found = await db.Properties.AsNoTracking()
             .Where(p => p.OrgId == orgId && p.Id == propertyId)
             .InScope(scope)
-            .Select(p => new { p.Name, p.Address, p.City, p.PostalCode, p.Bedrooms, p.Bathrooms, p.MaxGuests, p.CinCode })
+            .Select(p => new { p.Name, p.Address, p.City, p.PostalCode, p.Bedrooms, p.Bathrooms, p.MaxGuests, p.CinCode, p.Country })
             .FirstOrDefaultAsync(ct);
         if (found is null)
             throw MarketplaceReads.PropertyNotFound();
 
-        var cin = CinFormat.GetStatus(found.CinCode) == CinStatus.Valid ? CinFormat.Normalize(found.CinCode) : null;
+        var guestCin = CinComplianceRules.GuestFacing(found.Country, found.CinCode);
+        var cin = CinFormat.GetStatus(guestCin) == CinStatus.Valid ? CinFormat.Normalize(guestCin) : null;
         return new MarketplacePartnerPropertyData(
             found.Name, found.Address, found.City, found.PostalCode, found.Bedrooms, found.Bathrooms, found.MaxGuests, cin);
     }

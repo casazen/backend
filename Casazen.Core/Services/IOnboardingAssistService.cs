@@ -137,7 +137,8 @@ public sealed record AssistChecklistProperty(
     AssistIstatPresence? IstatCredentials,
     AssistSenderLine? Sender,
     IReadOnlyList<AssistChecklistStep> Steps,
-    string? Country = null);
+    string? Country = null,
+    string? SwissCantonCode = null);
 
 /// <summary>Whether a credential is there and since when.</summary>
 public sealed record AssistCredentialPresence(bool Present, DateTime? UpdatedAt);

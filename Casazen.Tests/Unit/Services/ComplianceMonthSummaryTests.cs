@@ -16,7 +16,7 @@ public class ComplianceMonthSummaryTests
             kind,
             Guid.NewGuid(),
             "Casa",
-            kind == ComplianceItemKind.Alloggiati ? Guid.NewGuid() : null,
+            kind is ComplianceItemKind.Alloggiati or ComplianceItemKind.SwissGuestNotification ? Guid.NewGuid() : null,
             null,
             null,
             null,
@@ -110,6 +110,30 @@ public class ComplianceMonthSummaryTests
         Assert.False(missing.Complete);
         Assert.Equal(ComplianceMonthlySummaryLog.ItemsMissing, held.Outcome);
         Assert.Equal(ComplianceMonthlySummaryLog.ItemsMissing, missing.Outcome);
+    }
+
+    [Fact]
+    public void From_TheStaysAtASwissProperty_AreCounted_AndADayNotNotifiedKeepsTheMonthOpen()
+    {
+        var pending = Row(
+            ComplianceItemKind.SwissGuestNotification,
+            ComplianceEvidenceClass.Missing,
+            ComplianceCockpitAction.NotifyTicinoPolice,
+            ComplianceReportReasons.GuestNotificationPending);
+        var summary = ComplianceMonthSummary.From(
+            "2026-10",
+            Report(
+                Row(ComplianceItemKind.SwissGuestNotification, ComplianceEvidenceClass.OfficialProof),
+                pending,
+                Row(ComplianceItemKind.SwissGuestNotification, ComplianceEvidenceClass.NotApplicable),
+                Row(ComplianceItemKind.Alloggiati, ComplianceEvidenceClass.OfficialProof)));
+
+        Assert.Equal(3, summary.Stays);
+        Assert.False(summary.Complete);
+        var open = Assert.Single(summary.OpenItems);
+        Assert.Equal(ComplianceCockpitAction.NotifyTicinoPolice, open.Action);
+        Assert.Equal(pending.BookingId, open.TargetId);
+        Assert.Equal(ComplianceReportReasons.GuestNotificationPending, open.Reason);
     }
 
     [Fact]

@@ -427,7 +427,7 @@
     <value>Mancano: {0}.</value>
   </data>
   <data name="ComplianceSummary_Subject_NoStays" xml:space="preserve">
-    <value>Adempimenti di {0}: nessun soggiorno</value>
+    <value>Adempimenti di {0}: nessun soggiorno da comunicare</value>
   </data>
   <data name="ComplianceSummary_Subject_AllCompliant" xml:space="preserve">
     <value>Adempimenti di {0}: soggiorni {1}, tutto in regola</value>
@@ -436,7 +436,7 @@
     <value>Adempimenti di {0}: soggiorni {1}, da sistemare {2}</value>
   </data>
   <data name="ComplianceSummary_Body_NoStays" xml:space="preserve">
-    <value>{0}: nessun soggiorno nel mese, niente da comunicare.</value>
+    <value>{0}: nessun soggiorno del mese ha adempimenti seguiti da CasaZen.</value>
   </data>
   <data name="ComplianceSummary_Body_AllCompliant" xml:space="preserve">
     <value>{0}: soggiorni del mese &lt;strong&gt;{1}&lt;/strong&gt;. Tutto in regola: ogni adempimento ha la sua prova archiviata in CasaZen.</value>
@@ -461,6 +461,9 @@
   </data>
   <data name="ComplianceSummary_Item_DeclareTouristTax" xml:space="preserve">
     <value>Imposta di soggiorno da dichiarare e pagare: {0}</value>
+  </data>
+  <data name="ComplianceSummary_Item_NotifySwissGuests" xml:space="preserve">
+    <value>Notifiche degli ospiti all'autorità del cantone (Svizzera) senza ricevuta: {0}</value>
   </data>
   <data name="ComplianceSummary_Item_Other" xml:space="preserve">
     <value>Altri adempimenti da sistemare: {0}</value>

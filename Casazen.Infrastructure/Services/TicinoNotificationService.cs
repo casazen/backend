@@ -506,7 +506,7 @@ public class TicinoNotificationService(
 
     private static DateTime StoredDay(DateOnly day) => DateTime.SpecifyKind(day.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
 
-    private static DateTime DueAt(DateOnly day, IEnumerable<DateTime?> arrivedAt)
+    internal static DateTime DueAt(DateOnly day, IEnumerable<DateTime?> arrivedAt)
     {
         var first = arrivedAt.Where(a => a.HasValue).Select(a => a!.Value).DefaultIfEmpty(DateTime.MaxValue).Min();
         return first == DateTime.MaxValue ? RomeCalendar.StartOfDayUtc(day.AddDays(1)) : first.AddHours(24);
