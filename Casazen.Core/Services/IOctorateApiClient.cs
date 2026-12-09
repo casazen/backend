@@ -304,6 +304,12 @@ public interface IOctorateApiClient
     /// </summary>
     Task<OctoratePortal[]> GetPortalsAsync(CancellationToken ct);
 
+    // The subscriptions belong to the application, not to a structure: the call needs the token of one structure of the org, opened with
+    // IOctorateOrgScope.UseAccommodation (Octorate support, 2026-12-09). The address carries the secret of the webhook: it is never logged.
+    Task<OctorateWebhookSubscription[]> GetWebhookSubscriptionsAsync(CancellationToken ct);
+
+    Task<OctorateWebhookSubscription> SubscribeWebhookAsync(string eventName, string endpoint, CancellationToken ct);
+
     /// <summary>
     /// The billing data of the booker of a reservation, read from the customer record (the address book of the guests) the reservation names with its
     /// <c>invoiceHolderId</c> (<see cref="GetReservationAsync"/>, then <c>GET /rest/v1/guests/{acc}/{guestId}</c>, the <c>GuestDTO</c> of the OpenAPI,

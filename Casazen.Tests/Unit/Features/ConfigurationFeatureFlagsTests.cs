@@ -123,6 +123,7 @@ public class ConfigurationFeatureFlagsTests
                 "CheckInAiDocumentReview",
                 "AskActions",
                 "OctorateTestScenarios",
+                "OctorateWebhookSubscriptions",
                 "AiTokenCredit",
                 "SdiSendMetering",
                 "PublicExactPosition",

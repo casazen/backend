@@ -529,6 +529,13 @@ public static class FeatureFlags
     public const string OctorateTestScenarios = "OctorateTestScenarios";
 
     /// <summary>
+    /// The daily check that the webhook subscriptions of the Octorate application point at this environment (<c>OctorateWebhookSubscriptionJob</c>): it adds the
+    /// missing ones and never removes one. Off by default, because the subscriptions hold for the whole application and the test and production environments may
+    /// share it. It also needs <see cref="OctorateConnector"/>, an https <c>App:ApiBaseUrl</c> and <c>Octorate:WebhookSecret</c>.
+    /// </summary>
+    public const string OctorateWebhookSubscriptions = "OctorateWebhookSubscriptions";
+
+    /// <summary>
     /// The monthly token credit of the AI add-on (DEC-GEN-90), <b>off by default</b>: on, the calls of the agents and of the message assistant of an org that signed up through the
     /// commercial offer use its credit of the month (<c>Billing:AiCredit:MonthlyTokens</c>, 2,000,000 by default, not carried over) and the top-ups it bought, and stop when it is
     /// used up (<c>ai_credit_exhausted</c>); a top-up is a one-off Stripe payment of <c>Billing:AiCredit:TopUpPriceId</c> that adds <c>Billing:AiCredit:TopUpTokens</c>. Off, the
@@ -635,6 +642,7 @@ public static class FeatureFlags
         CheckInAiDocumentReview,
         AskActions,
         OctorateTestScenarios,
+        OctorateWebhookSubscriptions,
         AiTokenCredit,
         SdiSendMetering,
         PublicExactPosition,

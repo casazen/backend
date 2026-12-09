@@ -128,6 +128,9 @@ public sealed class OctorateMasterBoundary(
         if (IsAddressedRoute(segments, rest, method))
             return addressed;
         var route = segments[(rest + 1)..];
+        // A subscription names no structure: it is made with the token of the one the job addressed, which must be the org's.
+        if (route is ["v1", "subscription", ..])
+            return addressed;
         if (route is ["v1", "accommodation", "recentMessages"] && method == HttpMethod.Get)
         {
             var query = QueryHelpers.ParseQuery(target.Query);
