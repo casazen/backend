@@ -1,43 +1,108 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.External;
 
-public sealed record CommonsPhoto(string Title, string ThumbnailUrl, string ImageUrl, int Width, int Height, string Mime, string Author,
-    string License, string SourceUrl);
+public sealed record CommonsPhoto(string Title, string ThumbnailUrl, string ImageUrl, string OriginalUrl, int Width, int Height, string Mime,
+    string Author, string License, string SourceUrl, IReadOnlyList<string> Categories, CommonsAssessment Assessment);
 
 // Wikimedia asks automated clients for a User-Agent that names the tool and a way to reach its owner, and blocks generic ones.
-public sealed partial class WikimediaCommonsClient(IHttpClientFactory httpClientFactory, ILogger<WikimediaCommonsClient> logger)
+public sealed partial class WikimediaCommonsClient(IHttpClientFactory httpClientFactory, ILogger<WikimediaCommonsClient> logger,
+    IMemoryCache? cache = null)
 {
     public const string HttpClientName = "WikimediaCommons";
-    public const string UserAgent = "CasaZen/1.0 (+https://www.casazen.space)";
+    public const string UserAgent = "CasaZen/1.1 (+https://www.casazen.space; place photo search) dotnet-httpclient";
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     public const string ImageHost = "upload.wikimedia.org";
 
     private const string Api = "https://commons.wikimedia.org/w/api.php";
-    private const int PreviewWidth = 640;
-    private const int ImportWidth = 1600;
+    private const string WikidataApi = "https://www.wikidata.org/w/api.php";
+    private static readonly TimeSpan WikidataBudget = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan SearchCache = TimeSpan.FromHours(6);
+    private const int SearchLimit = 50;
+    private const int WikidataCandidates = 3;
+
+    // Wikimedia renders and caches thumbnails only at standard widths (500, 1920, 3840, ...): other widths are throttled.
+    private const int PreviewWidth = 500;
+    public static readonly int[] ImportWidths = [CommonsPlacePhotos.UltraHdLong, CommonsPlacePhotos.FullHdLong];
     private const int MaxAuthor = 200;
+    private const string Metadata = "LicenseShortName|Artist|Categories|Assessments";
 
     public async Task<IReadOnlyList<CommonsPhoto>> SearchAsync(string query, CancellationToken ct)
     {
-        var url = $"{Api}?action=query&format=json&formatversion=2&generator=search&gsrnamespace=6&gsrlimit=30" +
-                  $"&gsrsearch={Uri.EscapeDataString(query + " filetype:bitmap")}&prop=imageinfo&iiprop=url|size|mime|extmetadata" +
-                  $"&iiurlwidth={PreviewWidth}&iiextmetadatafilter=LicenseShortName|Artist&iiextmetadatalanguage=it";
-        using var doc = await GetAsync(url, ct);
-        return doc is null ? [] : Photos(doc.RootElement).Take(24).ToList();
+        var text = CommonsPlacePhotos.Words(query);
+        if (text.Length == 0) return [];
+        var key = $"commons-place-photos:{text.ToLowerInvariant()}";
+        if (cache?.TryGetValue(key, out IReadOnlyList<CommonsPhoto>? cached) == true && cached is not null) return cached;
+
+        var place = await FindPlaceAsync(text, ct);
+        var hits = new List<PlacePhotoHit>();
+        var answered = false;
+        if (place is not null)
+        {
+            var image = place.Image is { } file ? PhotosAsync(TitleUrl($"File:{file}", PreviewWidth), ct) : Task.FromResult<List<CommonsPhoto>?>(null);
+            var searches = CommonsPlacePhotos.PlaceQueries(place).Select(q => (q.Origin, Task: PhotosAsync(SearchUrl(q.Search), ct))).ToList();
+            await Task.WhenAll(searches.Select(s => s.Task).Append(image));
+            answered = image.Result is not null || searches.Any(s => s.Task.Result is not null);
+            hits.AddRange((image.Result ?? []).Select((p, i) => new PlacePhotoHit(p, PlacePhotoOrigin.PlaceImage, i)));
+            foreach (var (origin, task) in searches)
+                hits.AddRange((task.Result ?? []).Select((p, i) => new PlacePhotoHit(p, origin, i)));
+        }
+        // Free text is the fallback only: it is where the footballers, the maps and the namesakes of a town come from.
+        var names = CommonsPlacePhotos.NamesOf(place);
+        if (CommonsPlacePhotos.Rank(hits, names).Count < CommonsPlacePhotos.EnoughPlaceResults)
+        {
+            var searches = CommonsPlacePhotos.TextQueries(text).Select(q => PhotosAsync(SearchUrl(q.Search), ct)).ToList();
+            await Task.WhenAll(searches);
+            answered |= searches.Any(s => s.Result is not null);
+            foreach (var task in searches)
+                hits.AddRange((task.Result ?? []).Select((p, i) => new PlacePhotoHit(p, PlacePhotoOrigin.Text, i)));
+        }
+
+        var ranked = CommonsPlacePhotos.Rank(hits, names);
+        if (answered) cache?.Set(key, (IReadOnlyList<CommonsPhoto>)ranked, SearchCache);
+        return ranked;
     }
 
     // The licence and the author are read again from Commons at the import: what the browser sent back is never trusted.
-    public async Task<CommonsPhoto?> FindAsync(string title, CancellationToken ct)
+    public async Task<CommonsPhoto?> FindAsync(string title, int width, CancellationToken ct)
     {
         if (!title.StartsWith("File:", StringComparison.Ordinal)) return null;
-        var url = $"{Api}?action=query&format=json&formatversion=2&titles={Uri.EscapeDataString(title)}&prop=imageinfo" +
-                  $"&iiprop=url|size|mime|extmetadata&iiurlwidth={ImportWidth}&iiextmetadatafilter=LicenseShortName|Artist&iiextmetadatalanguage=it";
+        var photos = await PhotosAsync(TitleUrl(title, width), ct);
+        return photos?.FirstOrDefault(p => p.Title == title);
+    }
+
+    private async Task<WikidataPlace?> FindPlaceAsync(string text, CancellationToken ct)
+    {
+        var search = $"{WikidataApi}?action=wbsearchentities&format=json&language=it&uselang=it&type=item&limit=5&search={Uri.EscapeDataString(text)}";
+        List<string> ids;
+        using (var found = await GetAsync(search, ct, WikidataBudget))
+        {
+            if (found is null) return null;
+            ids = CommonsPlacePhotos.SearchIds(found.RootElement).Take(WikidataCandidates).ToList();
+        }
+        if (ids.Count == 0) return null;
+        var entities = $"{WikidataApi}?action=wbgetentities&format=json&props=claims|labels&languages=it|en&ids={string.Join('|', ids)}";
+        using var doc = await GetAsync(entities, ct, WikidataBudget);
+        return doc is null ? null : CommonsPlacePhotos.PlaceOf(doc.RootElement, ids);
+    }
+
+    private static string SearchUrl(string search) =>
+        $"{Api}?action=query&format=json&formatversion=2&generator=search&gsrnamespace=6&gsrlimit={SearchLimit}" +
+        $"&gsrsearch={Uri.EscapeDataString(search)}&prop=imageinfo&iiprop=url|size|mime|extmetadata" +
+        $"&iiurlwidth={PreviewWidth}&iiextmetadatafilter={Metadata}&iiextmetadatalanguage=it";
+
+    private static string TitleUrl(string title, int width) =>
+        $"{Api}?action=query&format=json&formatversion=2&titles={Uri.EscapeDataString(title)}&prop=imageinfo" +
+        $"&iiprop=url|size|mime|extmetadata&iiurlwidth={width}&iiextmetadatafilter={Metadata}&iiextmetadatalanguage=it";
+
+    private async Task<List<CommonsPhoto>?> PhotosAsync(string url, CancellationToken ct)
+    {
         using var doc = await GetAsync(url, ct);
-        return doc is null ? null : Photos(doc.RootElement).FirstOrDefault(p => p.Title == title);
+        return doc is null ? null : Photos(doc.RootElement).ToList();
     }
 
     public async Task<byte[]?> DownloadAsync(CommonsPhoto photo, long maxBytes, CancellationToken ct)
@@ -77,7 +142,7 @@ public sealed partial class WikimediaCommonsClient(IHttpClientFactory httpClient
                text.StartsWith("PD", StringComparison.Ordinal) || Attribution().IsMatch(text);
     }
 
-    private static IEnumerable<CommonsPhoto> Photos(JsonElement root)
+    internal static IEnumerable<CommonsPhoto> Photos(JsonElement root)
     {
         if (!root.TryGetProperty("query", out var query) || !query.TryGetProperty("pages", out var pages) || pages.ValueKind != JsonValueKind.Array)
             yield break;
@@ -98,12 +163,16 @@ public sealed partial class WikimediaCommonsClient(IHttpClientFactory httpClient
                                license.StartsWith("CC0", StringComparison.OrdinalIgnoreCase);
             if (author.Length == 0 && !publicDomain) continue;
             var thumb = Text(info, "thumburl") ?? Text(info, "url");
+            var original = Text(info, "url");
             var source = Text(info, "descriptionurl");
-            if (thumb is null || source is null || !IsCommonsImage(thumb) || !source.StartsWith("https://commons.wikimedia.org/", StringComparison.Ordinal))
+            if (thumb is null || original is null || source is null || !IsCommonsImage(thumb) || !IsCommonsImage(original) ||
+                !source.StartsWith("https://commons.wikimedia.org/", StringComparison.Ordinal))
                 continue;
-            yield return new CommonsPhoto(title, thumb, thumb, Number(info, "thumbwidth") ?? Number(info, "width") ?? 0,
-                Number(info, "thumbheight") ?? Number(info, "height") ?? 0, mime, author.Length > MaxAuthor ? author[..MaxAuthor].TrimEnd() : author,
-                license.Trim(), source);
+            var categories = (MetaValue(meta, "Categories") ?? string.Empty)
+                .Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            yield return new CommonsPhoto(title, thumb, thumb, original, Number(info, "width") ?? 0, Number(info, "height") ?? 0, mime,
+                author.Length > MaxAuthor ? author[..MaxAuthor].TrimEnd() : author, license.Trim(), source, categories,
+                CommonsPlacePhotos.AssessmentOf(MetaValue(meta, "Assessments")));
         }
     }
 
@@ -129,22 +198,24 @@ public sealed partial class WikimediaCommonsClient(IHttpClientFactory httpClient
 
     private HttpClient Client() => httpClientFactory.CreateClient(HttpClientName);
 
-    private async Task<JsonDocument?> GetAsync(string url, CancellationToken ct)
+    private async Task<JsonDocument?> GetAsync(string url, CancellationToken ct, TimeSpan? budget = null)
     {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (budget is { } time) limit.CancelAfter(time);
         try
         {
-            using var response = await Client().GetAsync(url, ct);
+            using var response = await Client().GetAsync(url, limit.Token);
             if (!response.IsSuccessStatusCode)
             {
-                logger.LogWarning("Wikimedia Commons answered {Status}", (int)response.StatusCode);
+                logger.LogWarning("Wikimedia answered {Status} to {Host}", (int)response.StatusCode, response.RequestMessage?.RequestUri?.Host);
                 return null;
             }
-            await using var stream = await response.Content.ReadAsStreamAsync(ct);
-            return await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+            await using var stream = await response.Content.ReadAsStreamAsync(limit.Token);
+            return await JsonDocument.ParseAsync(stream, cancellationToken: limit.Token);
         }
         catch (Exception e) when (e is HttpRequestException or JsonException || e is OperationCanceledException && !ct.IsCancellationRequested)
         {
-            logger.LogWarning("Wikimedia Commons is unavailable ({ErrorType})", e.GetType().Name);
+            logger.LogWarning("Wikimedia is unavailable ({ErrorType})", e.GetType().Name);
             return null;
         }
     }
