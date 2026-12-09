@@ -10,8 +10,9 @@ namespace Casazen.Core.Entities;
 /// <see cref="ServicePaymentStatus.Disputed"/>) until a person decides. <b>Text only</b>: no photos (VT-D12).
 /// </summary>
 /// <remarks>
-/// <para><b>Life.</b> <see cref="ServiceDisputeStatus.AwaitingSupplier"/> (the supplier has <c>DisputeSupplierReplyHours</c>, 48 by default, to reply)
-/// → <see cref="ServiceDisputeStatus.AwaitingDecision"/> (it replied, or its time passed; an admin decides, target 72 hours) → resolved for the supplier
+/// <para><b>Life.</b> <see cref="ServiceDisputeStatus.AwaitingSupplier"/> (the supplier has <c>DisputeSupplierReplyHours</c>, 6 by default, to reply)
+/// → <see cref="ServiceDisputeStatus.AwaitingDecision"/> (it replied, or its time passed; an admin decides, target 12 hours; a dispute still open
+/// <c>DisputeCloseHours</c>, 24, after its opening is decided for the customer by the system, because a dispute closes within the day) → resolved for the supplier
 /// (it is paid), resolved for the customer (the payer gets back what the admin decided, at most the price minus the commission, which CasaZen keeps and
 /// the supplier loses — and the supplier is penalized in the ranking) or withdrawn by the payer. <b>One open dispute per payment</b> (a unique partial
 /// index): a second complaint on the same payment is the same dispute.</para>

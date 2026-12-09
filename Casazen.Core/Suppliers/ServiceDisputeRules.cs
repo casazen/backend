@@ -139,6 +139,12 @@ public static class ServiceDisputeRules
 
     public static DateTime DecisionDueAt(DateTime reachedAt, TimeSpan target) => reachedAt + target;
 
+    public static DateTime CloseBy(DateTime openedAt, TimeSpan closeTime) => openedAt + closeTime;
+
+    // Past this term an open dispute is decided for the customer by the system: the money is never held longer because nobody decided.
+    public static bool CloseTermPassed(ServiceDisputeStatus status, DateTime openedAt, TimeSpan closeTime, DateTime now) =>
+        IsOpen(status) && now >= CloseBy(openedAt, closeTime);
+
     public static DateTime NoShowOpensAt(DateTime scheduledEndUtc, TimeSpan noShowTime) => scheduledEndUtc + noShowTime;
 
     public static bool ReplyTermPassed(ServiceDisputeStatus status, DateTime supplierReplyDueAt, DateTime now) =>
