@@ -152,11 +152,11 @@ internal static class OctorateContentRequests
 
     internal static string AmenitiesBody(IReadOnlyCollection<long> amenityIds)
     {
-        var ids = new JsonArray();
+        var amenities = new JsonArray();
         foreach (var id in amenityIds.Distinct().Order())
-            ids.Add(id);
+            amenities.Add(new JsonObject { ["id"] = id });
 
-        return new JsonObject { ["amenities"] = ids }.ToJsonString();
+        return new JsonObject { ["amenities"] = amenities }.ToJsonString();
     }
 
     internal static string ReservationRulesBody(OctorateReservationRules rules)
@@ -428,58 +428,51 @@ internal static class OctorateContentRequests
         };
     }
 
-    internal static IReadOnlyList<OctorateContentRoom> ReadContentRooms(string body)
+    internal static IReadOnlyList<OctorateContentRoom> ReadSubRooms(string body, string productId)
     {
         using var document = JsonDocument.Parse(body);
-        var rooms = new List<OctorateContentRoom>();
-        foreach (var item in OctorateApiClient.Items(document.RootElement))
-        {
-            var room = item.ValueKind == JsonValueKind.Object && item.TryGetProperty("room", out var nested) && nested.ValueKind == JsonValueKind.Object
-                ? nested
-                : item;
-            if (room.ValueKind != JsonValueKind.Object)
-                continue;
+        var root = document.RootElement;
+        var room = (root.ValueKind == JsonValueKind.Object && OctorateJson.Find(root, "subRooms") is not null ? [root] : OctorateApiClient.Items(root))
+            .FirstOrDefault(item => item.ValueKind == JsonValueKind.Object && OctorateJson.Text(item, "id") == productId);
+        if (OctorateJson.Find(room, "subRooms") is not { ValueKind: JsonValueKind.Array } subRooms)
+            return [];
 
-            var beds = ReadBeds(room);
+        var rooms = new List<OctorateContentRoom>();
+        foreach (var subRoom in subRooms.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object))
+        {
             rooms.Add(new OctorateContentRoom(
-                OctorateHttp.StringOf(room, "type") ?? string.Empty,
-                OctorateApiClient.IntOf(room, "roomNumber") ?? OctorateApiClient.IntOf(item, "index") ?? 0,
-                OctorateApiClient.IntOf(room, "maxGuests") ?? 0,
-                beds));
+                OctorateJson.Text(subRoom, "type") ?? string.Empty,
+                OctorateJson.Int(subRoom, "roomNumber") ?? 0,
+                OctorateJson.Int(subRoom, "maxGuests") ?? 0,
+                SubRoomBeds(subRoom)));
         }
 
         return [.. rooms.OrderBy(r => r.RoomNumber).ThenBy(r => r.Type, StringComparer.Ordinal)];
     }
 
-    private static IReadOnlyList<OctorateContentBed> ReadBeds(JsonElement room)
+    // The beds of the subroom itself, else those of its default configuration (the one CasaZen writes with defaultSubRoomBeds).
+    private static IReadOnlyList<OctorateContentBed> SubRoomBeds(JsonElement subRoom)
     {
-        JsonElement list = default;
-        if (room.TryGetProperty("defaultSubRoomBeds", out var direct) && direct.ValueKind == JsonValueKind.Array)
-        {
-            list = direct;
-        }
-        else if (room.TryGetProperty("subRoomConfigurations", out var configurations)
-                 && configurations.ValueKind == JsonValueKind.Array
-                 && configurations.GetArrayLength() > 0
-                 && configurations[0].TryGetProperty("beds", out var configured)
-                 && configured.ValueKind == JsonValueKind.Array)
-        {
-            list = configured;
-        }
+        if (OctorateJson.Find(subRoom, "subRoomBeds") is { ValueKind: JsonValueKind.Array } own && own.GetArrayLength() > 0)
+            return Beds(own);
 
-        if (list.ValueKind != JsonValueKind.Array)
+        if (OctorateJson.Find(subRoom, "subRoomConfigurations") is not { ValueKind: JsonValueKind.Array } configurations)
             return [];
 
-        return
-        [
-            .. list.EnumerateArray()
-                .Select(bed => new OctorateContentBed(
-                    OctorateHttp.StringOf(bed, "bedType") ?? string.Empty,
-                    OctorateApiClient.IntOf(bed, "quantity") ?? 0))
-                .Where(bed => bed.Type.Length > 0)
-                .OrderBy(bed => bed.Type, StringComparer.Ordinal),
-        ];
+        var configuration = configurations.EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.Object)
+            .OrderByDescending(item => OctorateJson.Bool(item, "defaultConfiguration") == true)
+            .FirstOrDefault();
+        return OctorateJson.Find(configuration, "subRoomBeds", "beds") is { ValueKind: JsonValueKind.Array } configured ? Beds(configured) : [];
     }
+
+    private static IReadOnlyList<OctorateContentBed> Beds(JsonElement list) =>
+    [
+        .. list.EnumerateArray()
+            .Select(bed => new OctorateContentBed(OctorateJson.Text(bed, "bedType") ?? string.Empty, OctorateJson.Int(bed, "quantity") ?? 0))
+            .Where(bed => bed.Type.Length > 0)
+            .OrderBy(bed => bed.Type, StringComparer.Ordinal),
+    ];
 
     private static JsonElement Member(JsonElement root, string name) =>
         root.ValueKind == JsonValueKind.Object && root.TryGetProperty(name, out var value) ? value : default;

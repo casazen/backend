@@ -204,16 +204,31 @@ public class OctorateContentRequestsTests
     }
 
     [Fact]
-    public void ReadContentRooms_AndTheirForm_DoNotDependOnTheOrderOctorateAnswersIn()
+    public void ReadSubRooms_OfTheRoomOfRoomsAndRates_AndTheirForm_DoNotDependOnTheOrderOctorateAnswersIn()
     {
-        var first = OctorateContentRequests.ReadContentRooms(
-            """[{"index":1,"room":{"type":"BEDROOM","roomNumber":2,"maxGuests":1,"defaultSubRoomBeds":[{"bedType":"SINGLE","quantity":1}]}},{"index":0,"room":{"type":"BEDROOM","roomNumber":1,"maxGuests":2,"subRoomConfigurations":[{"beds":[{"bedType":"DOUBLE","quantity":1}]}]}}]""");
-        var second = OctorateContentRequests.ReadContentRooms(
-            """[{"room":{"type":"BEDROOM","roomNumber":1,"maxGuests":2,"defaultSubRoomBeds":[{"bedType":"DOUBLE","quantity":1}]}},{"room":{"type":"BEDROOM","roomNumber":2,"maxGuests":1,"defaultSubRoomBeds":[{"bedType":"SINGLE","quantity":1}]}}]""");
+        var first = OctorateContentRequests.ReadSubRooms(
+            """[{"id":970341,"subRooms":[{"id":5,"roomId":970341,"type":"BEDROOM","roomNumber":2,"maxGuests":1,"privateSpace":true,"subRoomBeds":[{"id":9,"parentId":5,"bedType":"SINGLE","quantity":1}]},{"id":4,"type":"BEDROOM","roomNumber":1,"maxGuests":2,"subRoomBeds":[],"subRoomConfigurations":[{"defaultConfiguration":false,"subRoomBeds":[{"bedType":"TWIN","quantity":2}]},{"defaultConfiguration":true,"subRoomBeds":[{"bedType":"DOUBLE","quantity":1}]}]}]}]""",
+            "970341");
+        var second = OctorateContentRequests.ReadSubRooms(
+            """[{"id":970168,"subRooms":[{"type":"KITCHEN","roomNumber":1}]},{"id":"970341","subRooms":[{"type":"BEDROOM","roomNumber":1,"maxGuests":2,"subRoomBeds":[{"bedType":"DOUBLE","quantity":1}]},{"type":"BEDROOM","roomNumber":2,"maxGuests":1,"subRoomBeds":[{"bedType":"SINGLE","quantity":1}]}]}]""",
+            "970341");
 
         Assert.Equal([1, 2], first.Select(r => r.RoomNumber));
+        Assert.Equal("DOUBLE", Assert.Single(first[0].Beds).Type);
         Assert.Equal(OctorateContentReader.RoomsForm(first), OctorateContentReader.RoomsForm(second));
     }
+
+    [Fact]
+    public void ReadSubRooms_ARoomNotInTheAnswerOrWithoutSubrooms_HasNone()
+    {
+        Assert.Empty(OctorateContentRequests.ReadSubRooms("""[{"id":970168,"subRooms":[{"type":"BEDROOM","roomNumber":1}]}]""", "970341"));
+        Assert.Empty(OctorateContentRequests.ReadSubRooms("""[{"id":970341}]""", "970341"));
+        Assert.Empty(OctorateContentRequests.ReadSubRooms("[]", "970341"));
+    }
+
+    [Fact]
+    public void AmenitiesBody_NamesEachAmenityOnceByTheIdOfTheCatalog_AsTheRoomOfRoomsAndRatesHoldsThem() =>
+        Assert.Equal("""{"amenities":[{"id":3},{"id":12}]}""", OctorateContentRequests.AmenitiesBody([12, 3, 12]));
 
     [Fact]
     public void MapperRooms_NumberTheRoomsFromOneAndCountTheGuestsOfTheirBeds()
