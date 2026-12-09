@@ -103,6 +103,7 @@ public static class RateLimitingServiceCollectionExtensions
         new(RateLimitPolicies.CampaignTestSend, 5, TimeSpan.FromHours(1), PartitionByUser: true),
 
         new(RateLimitPolicies.PublicMarketingVisit, 120, OneMinute),
+        new(RateLimitPolicies.PublicMetaCallback, 30, OneMinute),
 
         new(RateLimitPolicies.AssistantSimulate, 20, TimeSpan.FromHours(1), PartitionByUser: true),
 

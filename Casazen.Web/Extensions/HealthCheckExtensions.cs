@@ -47,6 +47,7 @@ public static class HealthCheckExtensions
             .AddCheck<VercelDomainsConfigurationHealthCheck>("vercel", tags: [ReadyTag])
             .AddCheck<ApiBaseUrlHealthCheck>("api-url", tags: [ReadyTag])
             .AddCheck<LegalDocumentsHealthCheck>("legal", tags: [ReadyTag])
+            .AddCheck<SocialPublishingConfigurationHealthCheck>("social", failureStatus: HealthStatus.Degraded, tags: [ReadyTag])
             .AddCheck<ComuniDatasetHealthCheck>("comuni", tags: [ReadyTag], timeout: DependencyTimeout);
 
         return services;

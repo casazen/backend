@@ -104,7 +104,7 @@ public class DemoMarketingSeedTests : IAsyncLifetime
     private static MarketingStudio Studio(AppDbContext db) => MarketingContentStudioTests.Studio(db, Mock.Of<IAiProvider>(), FeatureFlags.MarketingContentStudio);
 
     private MarketingSocialService Social(params string[] flags) => new(
-        _db, Mock.Of<ISocialPublisher>(), new Mock<IBackgroundJobClient>(MockBehavior.Strict).Object, new MarketingContentStudioTests.Flags(flags),
+        _db, MarketingSocialPublishingTests.Publishers(Mock.Of<ISocialPublisher>()), new Mock<IBackgroundJobClient>(MockBehavior.Strict).Object, new MarketingContentStudioTests.Flags(flags),
         new FixedTimeProvider(HostScopeScenario.Now), NullLogger<MarketingSocialService>.Instance);
 
     [Fact]

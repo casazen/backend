@@ -147,6 +147,9 @@ public static class RateLimitPolicies
     /// </summary>
     public const string PublicMarketingVisit = "PublicMarketingVisit";
 
+    // Meta's deauthorize and data deletion callbacks: anonymous by nature, checked by their signature, bounded per address.
+    public const string PublicMetaCallback = "PublicMetaCallback";
+
     // The test of a campaign goes to the caller's own address: bound per person, so the button cannot be used to flood a mailbox.
     public const string CampaignTestSend = "CampaignTestSend";
 

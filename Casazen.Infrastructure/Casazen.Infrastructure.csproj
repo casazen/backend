@@ -31,6 +31,9 @@
          ImageSharp has a revenue-threshold licence and SkiaSharp brings native binaries (docs/runbooks/suppliers.md § 33b.3). -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" />
     <PackageReference Include="StbImageSharp" Version="2.30.16" />
+    <!-- The JPEG copy of a gallery photo that Instagram cannot take as it is (PNG, a ratio outside 4:5–1.91:1, wider than 1440 px): public domain,
+         fully managed, the encoder that goes with StbImageSharp. -->
+    <PackageReference Include="StbImageWriteSharp" Version="1.16.7" />
     <!-- PDF rendering (LT-09): MIT, fully managed. Licence and font notes in docs/runbooks/lease-contract-templates.md. -->
     <PackageReference Include="PDFsharp-MigraDoc" Version="6.2.4" />
     <!-- Official tourist-tax PDF text extraction (RS-7): Apache-2.0, same package the tests already use. -->
