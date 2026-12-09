@@ -339,19 +339,20 @@ public class MarketingContentStudioTests
     };
 
     [Theory]
-    [InlineData(CampaignStatus.Approved)]
-    [InlineData(CampaignStatus.Scheduled)]
+    [InlineData(CampaignStatus.Sending)]
     [InlineData(CampaignStatus.Sent)]
-    public async Task ContentOfAnApprovedScheduledOrSentCampaign_StaysLocked(CampaignStatus status)
+    [InlineData(CampaignStatus.Failed)]
+    public async Task UpdateContentAsync_CampaignThatStartedSending_SavesTheContentOnly(CampaignStatus status)
     {
         var seed = await SeedAsync();
         await using var _ = seed.Db;
         var studio = Studio(seed.Db, Ai(EmailCopy).Object, Mock.Of<IApprovalQueueService>(), FeatureFlags.MarketingContentStudio);
-        var asset = (await EmailWithCampaignAsync(seed, studio, status)).Asset;
+        var (asset, campaign) = await EmailWithCampaignAsync(seed, studio, status);
 
-        var locked = await Assert.ThrowsAsync<DomainConflictException>(() =>
-            studio.UpdateContentAsync(new HostScope(seed.OrgId), asset.Id, new ContentEdit("Nuovo", MarketingStudio.CreativeOf(asset)), "host", default));
-        Assert.Equal("marketing_asset_locked", locked.Code);
+        await studio.UpdateContentAsync(new HostScope(seed.OrgId), asset.Id, new ContentEdit("Nuovo", MarketingStudio.CreativeOf(asset)), "host", default);
+
+        Assert.Equal((2, "Nuovo"), (asset.Revision, asset.Subject));
+        Assert.Equal((status, "s", "b"), (campaign.Status, campaign.Subject, campaign.Body));
     }
 
     [Fact]

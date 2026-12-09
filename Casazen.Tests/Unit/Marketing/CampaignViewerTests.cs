@@ -284,6 +284,119 @@ public class CampaignViewerTests
         Assert.DoesNotContain($"/api/marketing/visit/{original.Id:D}", copy.Body);
     }
 
+    private static async Task<MarketingAsset> EditInTheStudioAsync(Rig rig, Campaign campaign)
+    {
+        var asset = await rig.Db.MarketingAssets.SingleAsync(a => a.CampaignId == campaign.Id);
+        return await rig.Studio.UpdateContentAsync(rig.Scope, asset.Id,
+            new ContentEdit("Inverno in villa", MarketingStudio.CreativeOf(asset) with { Body = "La neve sulle colline e la stufa accesa." }, asset.Revision),
+            "auth0|host", default);
+    }
+
+    public static TheoryData<CampaignStatus, int> ApprovedOrScheduled => new() { { CampaignStatus.Approved, 0 }, { CampaignStatus.Scheduled, 3 } };
+
+    [Theory]
+    [MemberData(nameof(ApprovedOrScheduled))]
+    public async Task UpdateContentAsync_ApprovedOrScheduledCampaign_TheCampaignSendsTheNewVersion(CampaignStatus status, int hoursAhead)
+    {
+        await using var rig = await RigAsync();
+        var campaign = await CampaignAsync(rig, status, hoursAhead == 0 ? null : DateTime.UtcNow.AddHours(hoursAhead));
+        var (scheduledAt, version) = (campaign.ScheduledAt, campaign.ScheduleVersion);
+
+        var asset = await EditInTheStudioAsync(rig, campaign);
+
+        var stored = await rig.Db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == campaign.Id);
+        Assert.Equal((status, scheduledAt, version), (stored.Status, stored.ScheduledAt, stored.ScheduleVersion));
+        Assert.Equal("Inverno in villa", stored.Subject);
+        Assert.Contains("La neve sulle colline e la stufa accesa.", stored.Body);
+        Assert.Contains($"/api/marketing/visit/{asset.Id:D}", stored.Body);
+        Assert.Equal(2, asset.Revision);
+    }
+
+    [Theory]
+    [InlineData(CampaignStatus.Sending)]
+    [InlineData(CampaignStatus.Sent)]
+    [InlineData(CampaignStatus.Failed)]
+    public async Task UpdateContentAsync_SendingSentOrFailedCampaign_SavesTheContentAndKeepsWhatWasSent(CampaignStatus status)
+    {
+        await using var rig = await RigAsync();
+        var campaign = await CampaignAsync(rig, status);
+        campaign.SentCount = 3;
+        campaign.SentAt = DateTime.UtcNow.AddDays(-1);
+        rig.Db.CampaignDeliveries.Add(new CampaignDelivery
+        {
+            OrgId = rig.Seed.OrgId,
+            CampaignId = campaign.Id,
+            ProfileId = Guid.NewGuid(),
+            ContactId = Guid.NewGuid(),
+            Status = "Sent",
+            CreatedAt = DateTime.UtcNow.AddDays(-1),
+        });
+        await rig.Db.SaveChangesAsync();
+        var (subject, body) = (campaign.Subject, campaign.Body);
+
+        var asset = await EditInTheStudioAsync(rig, campaign);
+
+        var stored = await rig.Db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == campaign.Id);
+        Assert.Equal((status, subject, body, 3), (stored.Status, stored.Subject, stored.Body, stored.SentCount));
+        Assert.Equal("Sent", (await rig.Db.CampaignDeliveries.AsNoTracking().SingleAsync(d => d.CampaignId == campaign.Id)).Status);
+        Assert.Equal((2, "Inverno in villa"), (asset.Revision, asset.Subject));
+        Assert.Equal("La neve sulle colline e la stufa accesa.", MarketingStudio.CreativeOf(asset).Body);
+    }
+
+    [Fact]
+    public async Task UpdateContentAsync_ScheduledSendDueWithinAMinute_KeepsTheWordsOfTheCampaign()
+    {
+        await using var rig = await RigAsync();
+        var due = await CampaignAsync(rig, CampaignStatus.Scheduled, DateTime.UtcNow.AddSeconds(20));
+        var body = due.Body;
+
+        var asset = await EditInTheStudioAsync(rig, due);
+
+        var stored = await rig.Db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == due.Id);
+        Assert.Equal(("Autunno in villa", body), (stored.Subject, stored.Body));
+        Assert.Equal(2, asset.Revision);
+    }
+
+    [Fact]
+    public async Task UpdateContentAsync_ApprovedCampaignOfAnOrgWithoutTheCrmAddOn_KeepsTheWordsOfTheCampaign()
+    {
+        await using var rig = await RigAsync();
+        var approved = await CampaignAsync(rig, CampaignStatus.Approved);
+        var org = await rig.Db.Orgs.SingleAsync(o => o.Id == rig.Seed.OrgId);
+        org.CommercialSignupJson = "{}";
+        org.CommercialPaymentConfirmed = false;
+        await rig.Db.SaveChangesAsync();
+        var body = approved.Body;
+
+        await EditInTheStudioAsync(rig, approved);
+
+        var stored = await rig.Db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == approved.Id);
+        Assert.Equal(("Autunno in villa", body), (stored.Subject, stored.Body));
+    }
+
+    [Fact]
+    public async Task DuplicateAsync_SentCampaignEditedAfterApproval_CopiesTheNewWordsAndLeavesTheSentOnes()
+    {
+        await using var rig = await RigAsync();
+        var sent = await CampaignAsync(rig, CampaignStatus.Sent);
+        sent.ApprovedAt = DateTime.UtcNow.AddDays(-2);
+        sent.SentAt = DateTime.UtcNow.AddDays(-1);
+        await rig.Db.SaveChangesAsync();
+        var sentBody = sent.Body;
+        await EditInTheStudioAsync(rig, sent);
+
+        var copyId = await rig.Viewer.DuplicateAsync(rig.Scope, sent.Id, "auth0|host", default);
+
+        var copy = await rig.Db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == copyId);
+        var asset = await rig.Db.MarketingAssets.AsNoTracking().SingleAsync(a => a.CampaignId == copyId);
+        Assert.Equal((CampaignStatus.Draft, "Inverno in villa"), (copy.Status, copy.Subject));
+        Assert.Contains("La neve sulle colline e la stufa accesa.", copy.Body);
+        Assert.Contains($"/api/marketing/visit/{asset.Id:D}", copy.Body);
+        var original = await rig.Db.Campaigns.AsNoTracking().SingleAsync(c => c.Id == sent.Id);
+        Assert.Equal(("Autunno in villa", sentBody), (original.Subject, original.Body));
+        Assert.DoesNotContain("La neve sulle colline", original.Body);
+    }
+
     [Fact]
     public async Task Unschedule_BumpsTheVersion_ButNotASendThatIsDue()
     {

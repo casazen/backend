@@ -383,9 +383,14 @@ public class CampaignApprovalFlowTests : IDisposable
         Assert.Equal(CampaignStatus.Approved, approved.Status);
         Assert.Equal(("Oggetto dello studio", rendered), (approved.Subject, approved.Body));
         Assert.Contains("Testo nuovo dello studio.", approved.Body);
-        var locked = await Assert.ThrowsAsync<DomainConflictException>(() => studio.UpdateContentAsync(_rig.OrgWide, asset.Id,
-            new ContentEdit("Troppo tardi", Autumn), ApprovalQueueRig.Owner, default));
-        Assert.Equal("marketing_asset_locked", locked.Code);
+
+        await studio.UpdateContentAsync(_rig.OrgWide, asset.Id, new ContentEdit("Dopo l'approvazione", Autumn with { Body = "Ultima versione." }),
+            ApprovalQueueRig.Owner, default);
+
+        var followed = await _rig.Db.Campaigns.AsNoTracking().SingleAsync();
+        Assert.Equal((CampaignStatus.Approved, "Dopo l'approvazione"), (followed.Status, followed.Subject));
+        Assert.Contains("Ultima versione.", followed.Body);
+        Assert.Equal(ApprovalStatus.Approved, (await _rig.Db.ApprovalQueueItems.AsNoTracking().SingleAsync()).Status);
     }
 
     [Fact]
