@@ -12,7 +12,7 @@ namespace Casazen.Infrastructure.Services;
 /// the period) priced by <see cref="StayKpiRules"/>, the nights are <c>GetNightsByPropertyAsync</c> (the occupancy rule of the Home,
 /// which the Home sums), so the total of a report is the number the Home gives for the same days and never a second copy of a rule.
 /// Money is read by the web layer only for a caller with <c>payment.read</c>. Each report is a fixed number of queries whatever the
-/// number of properties: the stays (or the nights and blocks) and the names of the properties.
+/// number of properties: the currencies of the properties, the stays (or the nights and blocks) and the names of the properties.
 /// </remarks>
 public sealed partial class HostDashboardService
 {
@@ -26,8 +26,9 @@ public sealed partial class HostDashboardService
 
         var period = HostReportRules.PeriodOf(query.From, query.To);
         await EnsurePropertyInScopeAsync(scope, query.PropertyId, cancellationToken);
+        var money = await MoneyScopeAsync(scope, query.PropertyId, null, query.Currency, cancellationToken);
 
-        var stays = await RevenueStays(scope, query.PropertyId, period)
+        var stays = await InCurrency(RevenueStays(scope, query.PropertyId, period), money)
             .Select(b => new { b.PropertyId, b.BasePrice, b.CheckInDate, b.CheckOutDate, b.Source })
             .ToListAsync(cancellationToken);
         var staysOf = stays
@@ -37,7 +38,7 @@ public sealed partial class HostDashboardService
                 g => g.Select(s => new HostRevenueStay(s.BasePrice, s.CheckInDate, s.CheckOutDate, s.Source)).ToList());
 
         var rows = new List<HostRevenueByPropertyRow>();
-        foreach (var property in await ReportPropertiesAsync(scope, query.PropertyId, staysOf.Keys, cancellationToken))
+        foreach (var property in (await ReportPropertiesAsync(scope, query.PropertyId, staysOf.Keys, cancellationToken)).Where(p => money.Covers(p.Id)))
         {
             var counted = staysOf.TryGetValue(property.Id, out var propertyStays)
                 ? StayKpiRules.WithNightsIn(propertyStays, period.From, period.To).ToList()
@@ -54,7 +55,11 @@ public sealed partial class HostDashboardService
             .WithNightsIn(staysOf.Values.SelectMany(s => s), period.From, period.To)
             .ToList();
         return new HostRevenueByProperty(
-            period, rows, StayKpiRules.RevenueOf(all, period.From, period.To), all.Count, NightsIn(all, period));
+            period, rows, StayKpiRules.RevenueOf(all, period.From, period.To), all.Count, NightsIn(all, period))
+        {
+            Currency = money.Currency,
+            Currencies = money.Currencies,
+        };
     }
 
     public async Task<HostOccupancyByProperty> GetOccupancyByPropertyAsync(
@@ -93,7 +98,8 @@ public sealed partial class HostDashboardService
         var period = HostReportRules.PeriodOf(query.From, query.To);
         await EnsurePropertyInScopeAsync(scope, query.PropertyId, cancellationToken);
 
-        var stays = await GetRevenueStaysAsync(scope, query.PropertyId, period, cancellationToken);
+        var money = await MoneyScopeAsync(scope, query.PropertyId, null, query.Currency, cancellationToken);
+        var stays = await GetRevenueStaysAsync(scope, query.PropertyId, money, period, cancellationToken);
         var counted = StayKpiRules.WithNightsIn(stays, period.From, period.To).ToList();
 
         var rows = counted
@@ -104,7 +110,11 @@ public sealed partial class HostDashboardService
             .ThenBy(r => r.Source)
             .ToList();
         return new HostBookingsByChannel(
-            period, rows, counted.Count, NightsIn(counted, period), StayKpiRules.RevenueOf(counted, period.From, period.To));
+            period, rows, counted.Count, NightsIn(counted, period), StayKpiRules.RevenueOf(counted, period.From, period.To))
+        {
+            Currency = money.Currency,
+            Currencies = money.Currencies,
+        };
     }
 
     private async Task EnsurePropertyInScopeAsync(HostScope scope, Guid? propertyId, CancellationToken cancellationToken)

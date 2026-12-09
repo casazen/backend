@@ -30,19 +30,25 @@ public sealed class HostOverviewDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public HostOverviewSeriesDto? Series { get; init; }
 
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
+
     public static HostOverviewDto From(HostOverview overview) => new()
     {
         Period = HostDashboardPeriodDto.Of(overview.Period),
         Today = DateOnly.FromDateTime(overview.TodayInRome),
         PropertyCount = overview.PropertyCount,
         Occupancy = HostOverviewOccupancyDto.From(overview.Occupancy),
-        Revenue = overview.Revenue is null ? null : HostOverviewRevenueDto.From(overview.Revenue),
-        Collected = overview.Collected is null ? null : HostOverviewCollectedDto.From(overview.Collected),
+        Revenue = overview.Revenue is null ? null : HostOverviewRevenueDto.From(overview.Revenue, overview.Currency),
+        Collected = overview.Collected is null ? null : HostOverviewCollectedDto.From(overview.Collected, overview.Currency),
         DirectShare = HostDashboardDirectShareDto.From(overview.DirectShare),
         Upcoming = HostOverviewUpcomingDto.From(overview.Upcoming),
         NextArrivals = overview.NextArrivals.Select(HostOverviewArrivalDto.From).ToList(),
-        Previous = HostOverviewPreviousDto.From(overview.Previous),
+        Previous = HostOverviewPreviousDto.From(overview.Previous, overview.Currency),
         Series = overview.Series is null ? null : HostOverviewSeriesDto.From(overview.Series),
+        Currency = overview.Currency,
+        Currencies = overview.Currencies,
     };
 }
 
@@ -74,7 +80,7 @@ public sealed class HostOverviewRevenueDto
 
     public long AmountCents { get; init; }
 
-    public string Currency { get; init; } = "EUR";
+    public string Currency { get; init; } = StayCurrency.Default;
 
     public int StayCount { get; init; }
 
@@ -82,10 +88,11 @@ public sealed class HostOverviewRevenueDto
 
     public decimal? DeltaPercent { get; init; }
 
-    public static HostOverviewRevenueDto From(HostOverviewRevenue revenue) => new()
+    public static HostOverviewRevenueDto From(HostOverviewRevenue revenue, string currency) => new()
     {
         Amount = revenue.Amount,
         AmountCents = PaymentCashRules.ToCents(revenue.Amount),
+        Currency = currency,
         StayCount = revenue.StayCount,
         DeltaPercent = revenue.DeltaPercent,
     };
@@ -97,16 +104,17 @@ public sealed class HostOverviewCollectedDto
 
     public long AmountCents { get; init; }
 
-    public string Currency { get; init; } = "EUR";
+    public string Currency { get; init; } = StayCurrency.Default;
 
     public int PaymentCount { get; init; }
 
     public string Basis { get; init; } = "cash";
 
-    public static HostOverviewCollectedDto From(HostDashboardCollected collected) => new()
+    public static HostOverviewCollectedDto From(HostDashboardCollected collected, string currency) => new()
     {
         Amount = collected.Amount,
         AmountCents = PaymentCashRules.ToCents(collected.Amount),
+        Currency = currency,
         PaymentCount = collected.PaymentCount,
     };
 }
@@ -181,12 +189,12 @@ public sealed class HostOverviewPreviousDto
 
     public HostDashboardDirectShareDto DirectShare { get; init; } = new();
 
-    public static HostOverviewPreviousDto From(HostOverviewPrevious previous) => new()
+    public static HostOverviewPreviousDto From(HostOverviewPrevious previous, string currency) => new()
     {
         Period = HostDashboardPeriodDto.Of(previous.Period),
         Occupancy = HostOverviewOccupancyDto.From(previous.Occupancy),
-        Revenue = previous.Revenue is null ? null : HostOverviewRevenueDto.From(previous.Revenue),
-        Collected = previous.Collected is null ? null : HostOverviewCollectedDto.From(previous.Collected),
+        Revenue = previous.Revenue is null ? null : HostOverviewRevenueDto.From(previous.Revenue, currency),
+        Collected = previous.Collected is null ? null : HostOverviewCollectedDto.From(previous.Collected, currency),
         DirectShare = HostDashboardDirectShareDto.From(previous.DirectShare),
     };
 }

@@ -258,6 +258,35 @@ public class CheckoutWizardPostgresTests : IClassFixture<CheckoutWizardPostgresT
     }
 
     [PostgresFact]
+    public async Task CheckoutWizard_TheTouristTaxIsInTheCurrencyOfTheStay_FrancsForASwissHouse_EurosForAnItalianOne()
+    {
+        var (hostId, italian) = await SeedHostPropertyAsync();
+        var swiss = await _factory.SeedPropertyAsync(hostId);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var stored = await db.Properties.IgnoreQueryFilters().SingleAsync(p => p.Id == swiss.Id);
+            stored.Country = "CH";
+            stored.Currency = "CHF";
+            stored.City = "Lugano";
+            stored.PostalCode = "6900";
+            stored.CinCode = null;
+            await db.SaveChangesAsync();
+        }
+
+        var swissStay = await SeedStayAsync(swiss, touristTax: 15m);
+        var italianStay = await SeedStayAsync(italian, touristTax: 12m);
+        using var host = _factory.CreateAuthenticatedClient(hostId, HostRole);
+
+        var swissBody = await (await host.PostAsync($"/api/bookings/{swissStay}/checkout-wizard/start", null)).Content.ReadFromJsonAsync<JsonElement>();
+        var italianBody = await (await host.PostAsync($"/api/bookings/{italianStay}/checkout-wizard/start", null)).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal("CHF", swissBody.GetProperty("touristTax").GetProperty("currency").GetString());
+        Assert.Equal(15m, swissBody.GetProperty("touristTax").GetProperty("recordedAmount").GetDecimal());
+        Assert.Equal("EUR", italianBody.GetProperty("touristTax").GetProperty("currency").GetString());
+    }
+
+    [PostgresFact]
     public async Task CheckoutWizard_BookingOfAnotherOrg_Answers404EverywhereAndChangesNothing()
     {
         var (_, property) = await SeedHostPropertyAsync();

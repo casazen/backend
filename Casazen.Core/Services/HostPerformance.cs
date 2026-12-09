@@ -31,7 +31,8 @@ public sealed record HostPerformanceQuery(
     Guid? PropertyId = null,
     HostPerformanceGroupBy GroupBy = HostPerformanceGroupBy.None,
     bool CompareYear = false,
-    IReadOnlyCollection<Guid>? PropertyIds = null);
+    IReadOnlyCollection<Guid>? PropertyIds = null,
+    string? Currency = null);
 
 /// <summary>
 /// The figures of one cut of a period (a property, a channel, the whole scope, a week or a month): the Home's nights and the Home's
@@ -41,7 +42,7 @@ public sealed record HostPerformanceQuery(
 /// <param name="OccupiedNights">Property-nights taken, as the Home counts them (<see cref="PropertyOccupancy"/>).</param>
 /// <param name="AvailableNights">Property-nights of the period minus <paramref name="ClosedNights"/>.</param>
 /// <param name="ClosedNights">Property-nights closed only by the host's manual blocks.</param>
-/// <param name="Revenue">Euros, rounded to the cent (<see cref="StayKpiRules.RevenueOf"/>).</param>
+/// <param name="Revenue">In the currency of the report (<see cref="ReportCurrencyRules"/>), rounded to the cent (<see cref="StayKpiRules.RevenueOf"/>).</param>
 /// <param name="StayCount">Confirmed stays with at least one night in the period.</param>
 /// <param name="RevenueNights">
 /// The nights of those stays that fall in the period: the nights the revenue is pro rata of, and the denominator of <see cref="Adr"/>.
@@ -94,7 +95,12 @@ public sealed record HostPerformanceReport(
     HostDashboardPeriod Period,
     HostDashboardPeriod? PreviousYearPeriod,
     IReadOnlyList<HostPerformanceRow> Rows,
-    HostPerformanceRow Total);
+    HostPerformanceRow Total)
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
+}
 
 public enum HostTrendBucketUnit
 {
@@ -113,7 +119,8 @@ public sealed record HostTrendQuery(
     bool CompareYear = false,
     IReadOnlyCollection<Guid>? PropertyIds = null,
     HostTrendBucketUnit Bucket = HostTrendBucketUnit.Auto,
-    int MaxSeries = HostPerformanceRules.MaxTrendSeries);
+    int MaxSeries = HostPerformanceRules.MaxTrendSeries,
+    string? Currency = null);
 
 /// <summary>A bucket of a trend: a week or a month, cut at the edges of the period, and the days it is compared with.</summary>
 /// <param name="Label">A stable key, never text to show: the ISO week (<c>2026-W42</c>) or the month (<c>2026-10</c>).</param>
@@ -159,6 +166,10 @@ public sealed record HostTrendReport(
     IReadOnlyList<HostTrendSeries> Series)
 {
     public HostOverviewSeriesUnit Unit { get; init; }
+
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
 }
 
 public static class HostPerformanceRules

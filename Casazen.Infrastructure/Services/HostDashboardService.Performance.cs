@@ -27,7 +27,7 @@ public sealed partial class HostDashboardService
         ArgumentNullException.ThrowIfNull(query);
 
         var data = await LoadPerformanceAsync(
-            scope, query.From, query.To, query.PropertyId, query.PropertyIds, query.CompareYear, cancellationToken);
+            scope, query.From, query.To, query.PropertyId, query.PropertyIds, query.CompareYear, query.Currency, cancellationToken);
 
         IReadOnlyList<HostPerformanceRow> rows = query.GroupBy switch
         {
@@ -35,7 +35,11 @@ public sealed partial class HostDashboardService
             HostPerformanceGroupBy.Channel => ChannelRows(data),
             _ => [],
         };
-        return new HostPerformanceReport(data.Current.Period, data.Previous?.Period, rows, TotalRow(data));
+        return new HostPerformanceReport(data.Current.Period, data.Previous?.Period, rows, TotalRow(data))
+        {
+            Currency = data.Money.Currency,
+            Currencies = data.Money.Currencies,
+        };
     }
 
     public async Task<HostTrendReport> GetTrendAsync(
@@ -47,7 +51,7 @@ public sealed partial class HostDashboardService
         ArgumentNullException.ThrowIfNull(query);
 
         var data = await LoadPerformanceAsync(
-            scope, query.From, query.To, query.PropertyId, query.PropertyIds, query.CompareYear, cancellationToken);
+            scope, query.From, query.To, query.PropertyId, query.PropertyIds, query.CompareYear, query.Currency, cancellationToken);
         var period = data.Current.Period;
 
         var (unit, buckets) = HostReportRules.TrendBucketsOf(period, query.Bucket, data.Previous is not null);
@@ -75,7 +79,12 @@ public sealed partial class HostDashboardService
         var series = sources
             .Select(source => BuildSeries(source, data, buckets, windows, previousWindows))
             .ToList();
-        return new HostTrendReport(period, data.Previous?.Period, buckets, series) { Unit = unit };
+        return new HostTrendReport(period, data.Previous?.Period, buckets, series)
+        {
+            Unit = unit,
+            Currency = data.Money.Currency,
+            Currencies = data.Money.Currencies,
+        };
     }
 
     private sealed record PerformanceProperty(Guid Id, string Name, DateTime CreatedAt);
@@ -90,7 +99,8 @@ public sealed partial class HostDashboardService
     private sealed record PerformanceData(
         PerformancePeriod Current,
         PerformancePeriod? Previous,
-        IReadOnlyList<PerformanceProperty> Properties);
+        IReadOnlyList<PerformanceProperty> Properties,
+        MoneyScope Money);
 
     private async Task<PerformanceData> LoadPerformanceAsync(
         HostScope scope,
@@ -99,6 +109,7 @@ public sealed partial class HostDashboardService
         Guid? propertyId,
         IReadOnlyCollection<Guid>? onlyThese,
         bool compareYear,
+        string? currency,
         CancellationToken cancellationToken)
     {
         if (HostReportRules.CheckPeriod(firstDay, lastDay) == HostReportPeriodCheck.Invalid)
@@ -113,22 +124,24 @@ public sealed partial class HostDashboardService
 
         var ids = onlyThese?.Distinct().ToList();
         var nowUtc = _clock.GetUtcNow().UtcDateTime;
+        var money = await MoneyScopeAsync(scope, propertyId, ids, currency, cancellationToken);
         var properties = new List<PerformanceProperty>();
         if (ids is not { Count: 0 })
         {
             var active = ActivePropertiesInScope(scope, propertyId);
             if (ids is not null)
                 active = active.Where(p => ids.Contains(p.Id));
-            properties.AddRange(await active
+            properties.AddRange((await active
                 .Select(p => new PerformanceProperty(p.Id, p.Name, p.CreatedAt))
-                .ToListAsync(cancellationToken));
+                .ToListAsync(cancellationToken))
+                .Where(p => money.Covers(p.Id)));
         }
 
         var activeIds = properties.Select(p => p.Id).ToList();
-        var current = await LoadPeriodAsync(scope, propertyId, ids, activeIds, period, nowUtc, cancellationToken);
+        var current = await LoadPeriodAsync(scope, propertyId, ids, activeIds, money, period, nowUtc, cancellationToken);
         var previous = previousPeriod is null
             ? null
-            : await LoadPeriodAsync(scope, propertyId, ids, activeIds, previousPeriod, nowUtc, cancellationToken);
+            : await LoadPeriodAsync(scope, propertyId, ids, activeIds, money, previousPeriod, nowUtc, cancellationToken);
 
         var known = activeIds.ToHashSet();
         var others = current.Stays
@@ -152,7 +165,7 @@ public sealed partial class HostDashboardService
             .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(p => p.Id)
             .ToList();
-        return new PerformanceData(current, previous, ordered);
+        return new PerformanceData(current, previous, ordered, money);
     }
 
     private async Task<PerformancePeriod> LoadPeriodAsync(
@@ -160,6 +173,7 @@ public sealed partial class HostDashboardService
         Guid? propertyId,
         List<Guid>? onlyThese,
         IReadOnlyCollection<Guid> activeIds,
+        MoneyScope money,
         HostDashboardPeriod period,
         DateTime nowUtc,
         CancellationToken cancellationToken)
@@ -167,7 +181,7 @@ public sealed partial class HostDashboardService
         if (onlyThese is { Count: 0 })
             return new PerformancePeriod(period, [], new Dictionary<Guid, PropertyNights>());
 
-        var stays = RevenueStays(scope, propertyId, period);
+        var stays = InCurrency(RevenueStays(scope, propertyId, period), money);
         if (onlyThese is not null)
             stays = stays.Where(b => onlyThese.Contains(b.PropertyId));
 

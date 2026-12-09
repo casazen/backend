@@ -27,6 +27,11 @@ namespace Casazen.Web.Controllers;
 /// <c>previousYear</c>; 400 <c>report_invalid_compare</c>), and <c>trend</c> a <c>bucket</c> (<c>auto</c>, <c>week</c>, <c>month</c>;
 /// 400 <c>report_invalid_bucket</c>).
 /// </para>
+/// <para>
+/// The ones with money (all but <c>occupancy-by-property</c>) cover the properties of one currency, never adding up two: the optional
+/// <c>currency</c> (<c>EUR</c>, <c>CHF</c>; 400 <c>report_invalid_currency</c> for anything else) when the scope has properties in it,
+/// otherwise the currency of most of them. The answer says its <c>currency</c> and the <c>currencies</c> of the scope; the files the same.
+/// </para>
 /// </summary>
 [ApiController]
 [Route("api/reports")]
@@ -48,6 +53,8 @@ public class ReportsController(
 
     public const string InvalidBucketCode = ReportRequestChecks.InvalidBucketCode;
 
+    public const string InvalidCurrencyCode = ReportRequestChecks.InvalidCurrencyCode;
+
     [HttpGet("revenue-by-property")]
     [ProducesResponseType(typeof(RevenueByPropertyReportDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -59,9 +66,10 @@ public class ReportsController(
         [FromQuery(Name = "to")] DateOnly? toDay,
         [FromQuery] Guid? propertyId,
         [FromQuery] string? format,
+        [FromQuery] string? currency,
         CancellationToken cancellationToken)
     {
-        if (Check(fromDay, toDay, propertyId, format, out var query, out var fileFormat) is { } problem)
+        if (Check(fromDay, toDay, propertyId, format, currency, out var query, out var fileFormat) is { } problem)
             return problem;
         if (await GetScopeAsync(cancellationToken) is not { } scope)
             return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
@@ -88,7 +96,7 @@ public class ReportsController(
         [FromQuery] string? format,
         CancellationToken cancellationToken)
     {
-        if (Check(fromDay, toDay, propertyId, format, out var query, out var fileFormat) is { } problem)
+        if (Check(fromDay, toDay, propertyId, format, null, out var query, out var fileFormat) is { } problem)
             return problem;
         if (await GetScopeAsync(cancellationToken) is not { } scope)
             return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
@@ -113,9 +121,10 @@ public class ReportsController(
         [FromQuery(Name = "to")] DateOnly? toDay,
         [FromQuery] Guid? propertyId,
         [FromQuery] string? format,
+        [FromQuery] string? currency,
         CancellationToken cancellationToken)
     {
-        if (Check(fromDay, toDay, propertyId, format, out var query, out var fileFormat) is { } problem)
+        if (Check(fromDay, toDay, propertyId, format, currency, out var query, out var fileFormat) is { } problem)
             return problem;
         if (await GetScopeAsync(cancellationToken) is not { } scope)
             return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
@@ -148,16 +157,19 @@ public class ReportsController(
         [FromQuery] string? groupBy,
         [FromQuery] string? compare,
         [FromQuery] string? format,
+        [FromQuery] string? currency,
         CancellationToken cancellationToken)
     {
         if (this.CheckPerformanceRequest(fromDay, toDay, groupBy, compare, null, format, true, out var request) is { } problem)
             return problem;
+        if (this.CheckCurrency(currency, out var asked) is { } currencyProblem)
+            return currencyProblem;
         if (await GetScopeAsync(cancellationToken) is not { } scope)
             return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
 
         var report = await reports.GetPerformanceAsync(
             scope,
-            new HostPerformanceQuery(request.From, request.To, propertyId, request.GroupBy, request.CompareYear),
+            new HostPerformanceQuery(request.From, request.To, propertyId, request.GroupBy, request.CompareYear, Currency: asked),
             cancellationToken);
         return request.Format == ReportFormat.Json
             ? Ok(PerformanceReportDto.From(report, request.GroupBy, HostReportDocuments.PerformanceTitle(request.GroupBy)))
@@ -186,16 +198,19 @@ public class ReportsController(
         [FromQuery] string? compare,
         [FromQuery] string? bucket,
         [FromQuery] string? format,
+        [FromQuery] string? currency,
         CancellationToken cancellationToken)
     {
         if (this.CheckPerformanceRequest(fromDay, toDay, groupBy, compare, bucket, format, true, out var request) is { } problem)
             return problem;
+        if (this.CheckCurrency(currency, out var asked) is { } currencyProblem)
+            return currencyProblem;
         if (await GetScopeAsync(cancellationToken) is not { } scope)
             return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
 
         var report = await reports.GetTrendAsync(
             scope,
-            new HostTrendQuery(request.From, request.To, propertyId, request.GroupBy, request.CompareYear, null, request.Bucket),
+            new HostTrendQuery(request.From, request.To, propertyId, request.GroupBy, request.CompareYear, null, request.Bucket, Currency: asked),
             cancellationToken);
         return request.Format == ReportFormat.Json
             ? Ok(TrendReportDto.From(report, request.GroupBy, HostReportDocuments.TrendTitle(request.GroupBy)))
@@ -211,7 +226,13 @@ public class ReportsController(
     }
 
     private ObjectResult? Check(
-        DateOnly? fromDay, DateOnly? toDay, Guid? propertyId, string? format, out HostReportQuery query, out ReportFormat fileFormat)
+        DateOnly? fromDay,
+        DateOnly? toDay,
+        Guid? propertyId,
+        string? format,
+        string? currency,
+        out HostReportQuery query,
+        out ReportFormat fileFormat)
     {
         query = new HostReportQuery(default, default, propertyId);
         if (this.CheckFormat(format, out fileFormat) is { } formatProblem)
@@ -220,7 +241,10 @@ public class ReportsController(
         if (this.CheckPeriod(fromDay, toDay, out var first, out var last) is { } periodProblem)
             return periodProblem;
 
-        query = new HostReportQuery(first, last, propertyId);
+        if (this.CheckCurrency(currency, out var asked) is { } currencyProblem)
+            return currencyProblem;
+
+        query = new HostReportQuery(first, last, propertyId, asked);
         return null;
     }
 

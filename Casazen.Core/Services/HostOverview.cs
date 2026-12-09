@@ -22,7 +22,8 @@ public sealed record HostOverviewQuery(
     DateOnly? From = null,
     DateOnly? To = null,
     Guid? PropertyId = null,
-    bool IncludeMoney = false);
+    bool IncludeMoney = false,
+    string? Currency = null);
 
 public sealed record HostRevenueStay(decimal BasePrice, DateTime CheckIn, DateTime CheckOut, BookingSource Source);
 
@@ -58,7 +59,12 @@ public sealed record HostOverview(
     HostOverviewUpcoming Upcoming,
     IReadOnlyList<HostDashboardStay> NextArrivals,
     HostOverviewPrevious Previous,
-    HostOverviewSeries? Series);
+    HostOverviewSeries? Series)
+{
+    public string Currency { get; init; } = StayCurrency.Default;
+
+    public IReadOnlyList<string> Currencies { get; init; } = [];
+}
 
 public enum HostOverviewSeriesUnit
 {
@@ -71,8 +77,8 @@ public enum HostOverviewSeriesUnit
 /// <param name="Label">A stable key, never text to show: the ISO week (<c>2026-W42</c>) or the month (<c>2026-10</c>).</param>
 /// <param name="From">First night of the bar, midnight UTC of the date.</param>
 /// <param name="To">The day after the last night of the bar, midnight UTC of the date.</param>
-/// <param name="Amount">Revenue of the bar in euros.</param>
-/// <param name="PreviousAmount">Revenue of the same days of the period before, in euros.</param>
+/// <param name="Amount">Revenue of the bar, in the currency of the overview.</param>
+/// <param name="PreviousAmount">Revenue of the same days of the period before, in the currency of the overview.</param>
 /// <param name="IsFuture">The bar starts after today in Europe/Rome: what is there is a forecast of confirmed stays.</param>
 public sealed record HostOverviewBucket(string Label, DateTime From, DateTime To, decimal Amount, decimal PreviousAmount, bool IsFuture);
 
@@ -152,7 +158,7 @@ public static class HostOverviewSeriesRules
     }
 
     /// <summary>
-    /// The revenue of the stays in each window, in euros to the cent, adding up to <paramref name="total"/> exactly. The windows
+    /// The revenue of the stays in each window, to the cent, adding up to <paramref name="total"/> exactly. The windows
     /// must cover the period of <paramref name="total"/>. Each window gets its pro rata share (<see cref="StayKpiRules.RevenueInPeriod"/>);
     /// the rounding is carried from one window to the next (each amount is the rounded running total minus what was handed out) and
     /// the last window takes the total, so what is left over from the cents lands on the last bar and never grows beyond one cent,
