@@ -161,8 +161,8 @@ public sealed class BookingStateMapper
     /// <summary>
     /// The four OTA figures of a booking from the reservation (ADR-033-R2, sandbox and OpenAPI 2026-11-04): the commission is the sum of the
     /// <c>COMMISSION</c> lines of the breakdown, <c>null</c> without one; the paid amount is <c>totalPaid</c>; the net and the balance have no
-    /// documented source and stay <c>null</c>, never derived from <c>roomGross</c>. All <c>null</c> when the reservation does not state the
-    /// currency of the property (<see cref="InCurrencyOf"/>): the figures would be in another unit, or in an unknown one.
+    /// documented source and stay <c>null</c>, never derived from <c>roomGross</c>. All <c>null</c> when the reservation is not in the currency
+    /// of the property (<see cref="InCurrencyOf"/>): the figures would be in another unit, or in an unknown one.
     /// </summary>
     public OtaAmounts ToOtaAmounts(OctorateReservation reservation, string propertyCurrency)
     {
@@ -200,7 +200,7 @@ public sealed class BookingStateMapper
     /// <summary>
     /// The price figures of the stay (lodging, total, tourist tax) from the reservation: the room gross, the total gross and the tourist tax as
     /// Octorate gives them. A figure it does not give is <c>null</c>, never zero (a zero would read as a price), and every figure is <c>null</c>
-    /// when the reservation does not state the currency of the property (<see cref="InCurrencyOf"/>): the caller writes none of them.
+    /// when the reservation is not in the currency of the property (<see cref="InCurrencyOf"/>): the caller writes none of them.
     /// </summary>
     public StayPrices ToStayPrices(OctorateReservation reservation, string propertyCurrency)
     {
@@ -218,8 +218,12 @@ public sealed class BookingStateMapper
     {
         ArgumentNullException.ThrowIfNull(reservation);
 
-        return reservation.Currency is not null
-               && string.Equals(reservation.Currency, StayCurrency.Normalize(propertyCurrency), StringComparison.OrdinalIgnoreCase);
+        // A reservation with no currency is in the currency of its structure (Octorate support, 2026-12-09), which is the property's: CasaZen
+        // creates the structure in that currency and sends it the property's prices.
+        if (reservation.Currency is null)
+            return reservation.StatesNoCurrency;
+
+        return string.Equals(reservation.Currency, StayCurrency.Normalize(propertyCurrency), StringComparison.OrdinalIgnoreCase);
     }
 
     public OctorateStateChange ToOutbound(BookingStatus newStatus) => newStatus switch

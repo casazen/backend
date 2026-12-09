@@ -137,6 +137,23 @@ public class OctorateReservationReaderTests
     }
 
     [Theory]
+    [InlineData("""{ "id": "1" }""", true)]
+    [InlineData("""{ "id": "1", "currency": null }""", true)]
+    [InlineData("""{ "id": "1", "currency": "" }""", true)]
+    [InlineData("""{ "id": "1", "currency": {} }""", true)]
+    [InlineData("""{ "id": "1", "currency": { "currencyCode": null, "displayName": "" } }""", true)]
+    [InlineData("""{ "id": "1", "currency": "CHF" }""", false)]
+    [InlineData("""{ "id": "1", "currency": "euro" }""", false)]
+    [InlineData("""{ "id": "1", "currency": 978 }""", false)]
+    [InlineData("""{ "id": "1", "currency": { "numericCode": 978 } }""", false)]
+    public void Read_AReservationWithNoCurrencyAtAll_IsToldApart_FromOneStatedInAFormNotUnderstood(string json, bool statesNone)
+    {
+        using var document = JsonDocument.Parse(json);
+
+        Assert.Equal(statesNone, OctorateReservationReader.Read(document.RootElement)!.StatesNoCurrency);
+    }
+
+    [Theory]
     [InlineData("""{ "id": "1", "status": "CANCELLED" }""", OctorateBookingStatus.Cancelled)]
     [InlineData("""{ "id": "1", "status": "canceled" }""", OctorateBookingStatus.Cancelled)]
     [InlineData("""{ "id": "1", "status": "confirmed" }""", OctorateBookingStatus.Confirmed)]

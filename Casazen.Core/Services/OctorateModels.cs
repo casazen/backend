@@ -323,6 +323,10 @@ public sealed record OctorateReservation
 
     public string? Currency { get; init; }
 
+    // Octorate support (2026-12-09): a reservation with no currency at all is in the currency of its structure. One whose currency is stated in a
+    // form not understood is not: its unit is unknown.
+    public bool StatesNoCurrency { get; init; }
+
     public decimal? RoomGross { get; init; }
 
     public decimal? TotalGross { get; init; }

@@ -390,8 +390,8 @@ public sealed class BookingImportService(
         var datesChanged = booking.CheckInDate.Date != arrival.Date || booking.CheckOutDate.Date != departure.Date;
         var guestsChanged = booking.NumberOfGuests != guests || booking.NumberOfAdults != adults || booking.NumberOfChildren != children;
 
-        // The amounts of a reservation that does not state the currency of the property are not imported, whatever else it says: the figures held
-        // stay. A price Octorate does not give is not written either, so it is never replaced by a zero (ApplyMoney).
+        // The amounts of a reservation that is not in the currency of the property (another one, or one stated in a form not understood) are not
+        // imported, whatever else it says: the figures held stay. A price Octorate does not give is not written either, so it is never replaced by a zero (ApplyMoney).
         var moneyChanged = !owned
                            && mapper.InCurrencyOf(reservation, target.Currency)
                            && (Differs(booking.BasePrice, prices.Lodging)

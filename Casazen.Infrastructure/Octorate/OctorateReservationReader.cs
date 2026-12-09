@@ -94,6 +94,7 @@ internal static class OctorateReservationReader
             GuestPhone = PhoneOf(OctorateJson.Text(item, "phone", "guestPhone") ?? OctorateJson.Text(firstGuest, "phone")),
             Notes = OctorateJson.Text(item, "guestNotes", "guestNote", "specialRequests", "comments", "comment"),
             Currency = CurrencyOf(item),
+            StatesNoCurrency = StatesNoCurrency(item),
             RoomGross = OctorateJson.Decimal(item, "roomGross"),
             TotalGross = OctorateJson.Decimal(item, "totalGross"),
             TouristTax = OctorateJson.Decimal(item, "touristTax"),
@@ -183,6 +184,17 @@ internal static class OctorateReservationReader
         text is { Length: > 0 and <= MaxEmailLength } && text.Contains('@') && !text.Any(char.IsWhiteSpace) ? text : null;
 
     private static string? PhoneOf(string? text) => text is { Length: > 0 and <= MaxPhoneLength } ? text : null;
+
+    private static bool StatesNoCurrency(JsonElement item) =>
+        OctorateJson.Find(item, "currency", "currencyCode") is not { } value || IsEmpty(value);
+
+    private static bool IsEmpty(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Null or JsonValueKind.Undefined => true,
+        JsonValueKind.String => string.IsNullOrWhiteSpace(value.GetString()),
+        JsonValueKind.Object => value.EnumerateObject().All(member => IsEmpty(member.Value)),
+        _ => false,
+    };
 
     private static string? CurrencyOf(JsonElement item)
     {

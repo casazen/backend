@@ -71,7 +71,7 @@ public class BookingImportProofTests
     }
 
     [Fact]
-    public async Task BookingImport_AReservationInAnotherCurrencyThanThePropertyOrInNone_WritesNoAmount_AndTheFiguresHeldStay()
+    public async Task BookingImport_AReservationInAnotherCurrencyThanThePropertyOrInAnUnknownOne_WritesNoAmount_AndTheFiguresHeldStay()
     {
         var h = new BookingImportHarness();
         await using var db = h.NewDb();
@@ -115,6 +115,29 @@ public class BookingImportProofTests
             Assert.NotEqual(300m, booking.BasePrice);
             Assert.NotEqual(6m, booking.TouristTax);
         }
+    }
+
+    [Fact]
+    public async Task BookingImport_AReservationWithNoCurrencyAtAll_HasItsAmountsImported_InTheCurrencyOfTheProperty()
+    {
+        var h = new BookingImportHarness();
+        await using var db = h.NewDb();
+        var service = h.Service(db);
+
+        h.Serve(Res("7001") with
+        {
+            Currency = null,
+            StatesNoCurrency = true,
+            TotalGross = 154m,
+            RoomGross = 140m,
+            TouristTax = 4m,
+            TotalPaid = 20m,
+            PriceBreakdown = [new OctoratePriceComponent("COMMISSION", 23m)],
+        });
+        await service.ImportAllAsync(h.PropertyId, CancellationToken.None);
+
+        var booking = await h.ReadBookingAsync("7001");
+        Assert.Equal((140m, 154m, 4m, 23m, 20m), (booking.BasePrice, booking.TotalPrice, booking.TouristTax, booking.OtaCommission, booking.OtaPaidAmount));
     }
 
     [Fact]
