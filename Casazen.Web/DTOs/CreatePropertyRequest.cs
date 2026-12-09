@@ -39,6 +39,15 @@ public class CreatePropertyRequest
     public string PostalCode { get; set; } = string.Empty;
 
     /// <summary>
+    /// <c>IT</c> (left out: an Italian property, as before) or <c>CH</c>. The currency and the time zone follow the country. A Swiss property takes no
+    /// ISTAT comune and no CIN, both Italian: they are not stored when sent.
+    /// </summary>
+    [RegularExpression("^(IT|CH)$", ErrorMessage = "ValidationError")]
+    public string? Country { get; set; }
+
+    internal bool IsSwiss => SwissPlace.IsSwissCountry(Country);
+
+    /// <summary>
     /// ISTAT code (6 digits) of the comune, chosen from the official list (<c>GET /api/comuni</c>, SU-04). Optional: without it
     /// the property has no trusted comune (no regional rules, no CIN check, the tourist tax by the written city). Validated
     /// against the list: 422 <c>comune_istat_unknown</c> / <c>comuni_dataset_unavailable</c>. The region follows it.
@@ -48,9 +57,9 @@ public class CreatePropertyRequest
 
     /// <summary>
     /// The Swiss municipality of the property (E29/F01/US01/T02, NF-124): its BFS number from the official directory (<c>GET /api/swiss/localities</c>),
-    /// a text of one to four digits such as <c>"5192"</c> (Lugano); 400 <c>validation_error</c> otherwise. Only for a property in Switzerland: this
-    /// request has no country, so the property it creates is Italian (a Swiss one comes from the import of a channel manager) and a value is refused
-    /// with 422 <c>swiss_municipality_not_applicable</c>. Left out, <c>null</c> or empty = none.
+    /// a text of one to four digits such as <c>"5192"</c> (Lugano); 400 <c>validation_error</c> otherwise. Only for a property in Switzerland
+    /// (<see cref="Country"/> <c>CH</c>): for an Italian one a value is refused with 422 <c>swiss_municipality_not_applicable</c>. Left out,
+    /// <c>null</c> or empty = none.
     /// </summary>
     [RegularExpression(SwissPlaceErrorCodes.CodePattern, ErrorMessage = SwissPlaceErrorCodes.InvalidFormatMessageKey)]
     public string? SwissMunicipalityCode { get; set; }
@@ -184,6 +193,7 @@ public class CreatePropertyRequest
         Unit = PropertyAddress.NormalizeUnit(Unit),
         City = City,
         PostalCode = PostalCode,
+        Country = IsSwiss ? SwissPlace.CountryCode : "IT",
         Latitude = PropertyAddress.RoundCoordinate(Latitude),
         Longitude = PropertyAddress.RoundCoordinate(Longitude),
         Bedrooms = Bedrooms,
@@ -211,7 +221,7 @@ public class CreatePropertyRequest
         QuietHoursFrom = QuietHoursFrom,
         QuietHoursTo = QuietHoursTo,
         ExtraGuestFeePerNight = ExtraGuestFeePerNight,
-        CinCode = CinCode,
+        CinCode = IsSwiss ? null : CinCode,
         TicinoStructureId = Casazen.Core.Regulatory.TicinoStructureId.Normalize(TicinoStructureId),
         Timezone = Timezone,
         CancellationPolicyId = CancellationPolicyId,
