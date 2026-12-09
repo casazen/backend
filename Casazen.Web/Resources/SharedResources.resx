@@ -9170,6 +9170,14 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="marketing_asset_scheduled" xml:space="preserve"><value>Il contenuto ha una pubblicazione programmata: annullala prima di modificarlo.</value></data>
   <data name="marketing_instruction_invalid" xml:space="preserve"><value>Scrivi un’istruzione per l’AI, al massimo di 1000 caratteri.</value></data>
   <data name="marketing_revision_not_found" xml:space="preserve"><value>La versione richiesta non esiste.</value></data>
+  <data name="marketing_template_not_found" xml:space="preserve"><value>Il modello non esiste o è stato eliminato.</value></data>
+  <data name="marketing_template_invalid" xml:space="preserve"><value>Controlla il modello: nome, tema e lingua sono obbligatori, l’oggetto, il titolo e il pulsante stanno su una riga e il testo non è vuoto.</value></data>
+  <data name="marketing_template_limit" xml:space="preserve"><value>Hai già 100 modelli: eliminane qualcuno prima di crearne altri.</value></data>
+  <data name="marketing_template_name_taken" xml:space="preserve"><value>Esiste già un modello con questo nome in questa lingua: scegline un altro.</value></data>
+  <data name="marketing_template_changed" xml:space="preserve"><value>Il modello è stato modificato nel frattempo: ricarica e riprova.</value></data>
+  <data name="marketing_template_variable_unknown" xml:space="preserve"><value>Il modello usa un campo che CasaZen non sa compilare: usa solo i campi proposti tra doppie graffe.</value></data>
+  <data name="marketing_template_variable_missing" xml:space="preserve"><value>Compila tutti i dati richiesti dal modello, per esempio lo sconto o il nome dell’evento.</value></data>
+  <data name="marketing_template_variable_invalid" xml:space="preserve"><value>Un dato del modello non è valido: ognuno sta su una riga, al massimo 80 caratteri, e le notti minime sono un numero da 1 a 60.</value></data>
   <data name="marketing_social_unavailable" xml:space="preserve"><value>La pubblicazione sui social non è configurata.</value></data>
   <data name="marketing_social_provider_error" xml:space="preserve"><value>Il servizio di pubblicazione non ha risposto. Riprova tra poco.</value></data>
   <data name="marketing_social_org_only" xml:space="preserve"><value>Solo chi gestisce tutta l’organizzazione può collegare gli account social.</value></data>

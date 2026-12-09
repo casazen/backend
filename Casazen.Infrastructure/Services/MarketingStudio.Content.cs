@@ -57,6 +57,7 @@ public sealed partial class MarketingStudio
         public const string Refined = "ai-refine";
         public const string Manual = "manual";
         public const string Restored = "restore";
+        public const string Template = "template";
     }
 
     private const string CopywriterRules = """
