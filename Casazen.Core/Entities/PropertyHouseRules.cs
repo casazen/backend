@@ -41,6 +41,9 @@ public static class PropertyHouseRules
 
     public static bool AreQuietHoursComplete(TimeOnly? from, TimeOnly? to) => (from is null) == (to is null);
 
+    public static bool AcceptsPets(Property property) =>
+        property.PetsPolicy is { } rule ? rule != PetsPolicy.No : property.Amenities.Contains(PropertyAmenity.PetFriendly);
+
     public static void Normalize(Property property)
     {
         ArgumentNullException.ThrowIfNull(property);

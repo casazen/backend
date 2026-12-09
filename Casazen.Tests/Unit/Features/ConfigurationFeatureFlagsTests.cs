@@ -120,6 +120,7 @@ public class ConfigurationFeatureFlagsTests
                 "AiTokenCredit",
                 "SdiSendMetering",
                 "PublicExactPosition",
+                "StaySupplements",
             },
             FeatureFlags.All);
     }

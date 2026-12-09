@@ -1,6 +1,7 @@
 using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Repositories;
 using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
@@ -1129,5 +1130,109 @@ public class BookingServiceTests
         };
 
         return (Create(existingStatus), Create(BookingStatus.Confirmed));
+    }
+
+    [Fact]
+    public async Task QuoteDirectBookingAsync_StaySupplementsOn_AddsTheChildrenOfTheirAgeBandAndThePets()
+    {
+        var property = PropertyWithSupplements();
+        var service = NewServiceWithStaySupplements(on: true);
+        var checkIn = TimeProvider.System.TodayInRome().AddDays(30);
+
+        var quote = await service.QuoteDirectBookingAsync(
+            new DirectBookingQuoteInput(property.Id, checkIn, checkIn.AddDays(7), 2, 2, [1, 8], Pets: true));
+
+        Assert.Equal(70m, quote.Supplements.ChildrenTotal);
+        Assert.Equal(30m, quote.Supplements.PetsTotal);
+        Assert.True(quote.Supplements.ChildAgesMatter);
+        Assert.Equal(800m, quote.BasePrice);
+        Assert.Equal(800m, quote.TotalPrice);
+        var lines = StayPricing.Lines(quote);
+        Assert.Equal(
+            [QuoteLineKind.Nights, QuoteLineKind.ChildrenSupplement, QuoteLineKind.PetSupplement, QuoteLineKind.Total],
+            lines.Select(line => line.Kind));
+        Assert.Equal(new QuoteLine(QuoteLineKind.ChildrenSupplement, 1, 1000, 7000) { FromAge = 3, ToAge = 12 }, lines[1]);
+    }
+
+    [Fact]
+    public async Task QuoteDirectBookingAsync_StaySupplementsOff_ChargesOnlyTheNights()
+    {
+        var property = PropertyWithSupplements();
+        var service = NewServiceWithStaySupplements(on: false);
+        var checkIn = TimeProvider.System.TodayInRome().AddDays(30);
+
+        var quote = await service.QuoteDirectBookingAsync(
+            new DirectBookingQuoteInput(property.Id, checkIn, checkIn.AddDays(7), 2, 2, [1, 8], Pets: true));
+
+        Assert.Equal(StaySupplementsQuote.None, quote.Supplements);
+        Assert.Equal(700m, quote.BasePrice);
+    }
+
+    [Fact]
+    public async Task QuoteDirectBookingAsync_HouseRefusesPets_DoesNotChargeThePetFee()
+    {
+        var property = PropertyWithSupplements();
+        property.PetsPolicy = Core.Entities.Enums.PetsPolicy.No;
+        var service = NewServiceWithStaySupplements(on: true);
+        var checkIn = TimeProvider.System.TodayInRome().AddDays(30);
+
+        var quote = await service.QuoteDirectBookingAsync(
+            new DirectBookingQuoteInput(property.Id, checkIn, checkIn.AddDays(7), 2, 0, null, Pets: true));
+
+        Assert.Null(quote.Supplements.Pets);
+        Assert.Equal(700m, quote.BasePrice);
+    }
+
+    [Fact]
+    public async Task CreateDirectBookingAsync_SupplementDependsOnAgesNotGiven_IsRefusedBeforePersisting()
+    {
+        var property = PropertyWithSupplements();
+        var service = NewServiceWithStaySupplements(on: true);
+        var checkIn = TimeProvider.System.TodayInRome().AddDays(30);
+        var input = DirectInput(property.Id, checkIn, checkIn.AddDays(7), PaymentOption.Immediate) with { NumberOfChildren = 1 };
+
+        var ex = await Assert.ThrowsAsync<DomainRuleException>(() => service.CreateDirectBookingAsync(input));
+
+        Assert.Equal(DirectBookingErrorCodes.StayChildAgesRequired, ex.Code);
+        _mockRepository.Verify(x => x.AddAsync(It.IsAny<Booking>()), Times.Never);
+    }
+
+    private Property PropertyWithSupplements()
+    {
+        var property = ConnectReadyProperty();
+        property.ChildRateBandsJson = ChildRateBands.Serialize(
+            [new ChildRateBand(0, 2, 0m), new ChildRateBand(3, 12, 10m), new ChildRateBand(13, 17, 20m)]);
+        property.PetFee = 30m;
+        property.PetFeeUnit = Core.Entities.Enums.PetFeeUnit.PerStay;
+        property.PetsPolicy = Core.Entities.Enums.PetsPolicy.Yes;
+        return property;
+    }
+
+    private BookingService NewServiceWithStaySupplements(bool on)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["DirectBooking:ConsentVersion"] = "2026-06-direct-checkout-v1",
+            ["DirectBooking:PendingTtlMinutes"] = "15",
+            ["Stripe:PublishableKey"] = "pk_test",
+        }).Build();
+        return new BookingService(
+            _mockRepository.Object,
+            _mockPropertyRepository.Object,
+            _mockOrgService.Object,
+            _mockGuestRepository.Object,
+            _mockTouristTax.Object,
+            _mockStripe.Object,
+            new Mock<IPaymentRepository>().Object,
+            CreatePropertyICalSyncService(_db, configuration),
+            configuration,
+            new Mock<ILogger<BookingService>>().Object,
+            _mockHoldExpiry.Object,
+            new OnSiteRequestNotifier(
+                _db, _emails, EmailTestHelpers.Links(), Mock.Of<ILogger<OnSiteRequestNotifier>>()),
+            _mockPricing.Object,
+            NoChannelManager.Instance,
+            NoDayRules.Instance,
+            featureFlags: on ? new TestFeatureFlags(FeatureFlags.StaySupplements) : new TestFeatureFlags());
     }
 }

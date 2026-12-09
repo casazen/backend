@@ -155,8 +155,8 @@ public class HostBookingEditPostgresTests : IClassFixture<CasazenWebApplicationF
         var pricing = new Mock<IBookingService>();
         pricing
             .Setup(p => p.PriceHostStayAsync(
-                It.IsAny<Property>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<IReadOnlyList<int>?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Property property, DateTime checkIn, DateTime checkOut, int _, int _, IReadOnlyList<int>? _, CancellationToken _) =>
+                It.IsAny<Property>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<IReadOnlyList<int>?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Property property, DateTime checkIn, DateTime checkOut, int _, int _, IReadOnlyList<int>? _, bool _, CancellationToken _) =>
             {
                 var nights = (checkOut - checkIn).Days;
                 return new DirectBookingQuote(
