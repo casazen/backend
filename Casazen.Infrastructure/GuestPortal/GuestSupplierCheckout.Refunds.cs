@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Services;
 using Microsoft.EntityFrameworkCore;
 using Stripe;
 
@@ -73,7 +74,7 @@ public sealed partial class GuestSupplierCheckout
         var otherRefund = false;
         await foreach (var refund in Refunds.ListAutoPagingAsync(new RefundListOptions { PaymentIntent = intent.Id, Limit = 100 }, cancellationToken: ct))
         {
-            if (refund.PaymentIntentId != intent.Id || refund.Currency != "eur") continue;
+            if (refund.PaymentIntentId != intent.Id || refund.Currency != StayCurrency.ForStripe(order.Currency)) continue;
             if (refund.Metadata?.GetValueOrDefault("guestRefund") == marker) matching = refund;
             else if (refund.Status is not ("failed" or "canceled")) otherRefund = true;
         }
@@ -87,7 +88,7 @@ public sealed partial class GuestSupplierCheckout
                 Metadata = new() { ["kind"] = Kind, ["orderId"] = order.Id.ToString("D"), ["guestRefund"] = marker }
             }, Key(order, $"refund:{marker}"), ct);
         }
-        if (matching is not null && matching.PaymentIntentId == intent.Id && matching.Currency == "eur" &&
+        if (matching is not null && matching.PaymentIntentId == intent.Id && matching.Currency == StayCurrency.ForStripe(order.Currency) &&
             matching.Amount == order.RefundRequestedCents && matching.Metadata?.GetValueOrDefault("guestRefund") == marker &&
             !string.IsNullOrWhiteSpace(matching.Id))
         {

@@ -29,6 +29,8 @@ public sealed class GuestSupplierOrder
     [MaxLength(250)] public required string ServiceName { get; set; }
     [MaxLength(250)] public required string SupplierName { get; set; }
     public int CommissionBasisPoints { get; set; }
+    // The currency of the supplier and of the property; the card is charged, refunded and paid out in it. Fixed when the order is created.
+    [Required, MaxLength(3)] public string Currency { get; set; } = "EUR";
     public int SupplierPriceCents { get; set; }
     public int CommissionCents { get; set; }
 

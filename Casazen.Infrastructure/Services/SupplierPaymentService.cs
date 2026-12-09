@@ -210,7 +210,7 @@ public sealed partial class SupplierPaymentService(
             AmountCents = total,
             CommissionAddedToPrice = true,
             Guaranteed = guaranteed,
-            Currency = ServiceCharges.Currency,
+            Currency = StayCurrency.ForStripe(request.Currency),
             CommissionPercent = percent,
             ApplicationFeeCents = fee,
             NetCents = SupplierCommission.NetCents(total, fee),
@@ -360,9 +360,9 @@ public sealed partial class SupplierPaymentService(
 
         var content = reminder
             ? EmailTemplates.ServicePaymentReminder(
-                EmailTemplates.DefaultCulture, context.SupplierName, context.ServiceName, context.PropertyName, payment.AmountCents, validUntil, url)
+                EmailTemplates.DefaultCulture, context.SupplierName, context.ServiceName, context.PropertyName, payment.AmountCents, validUntil, url, currency: payment.Currency)
             : EmailTemplates.ServicePaymentRequest(
-                EmailTemplates.DefaultCulture, context.SupplierName, context.ServiceName, context.PropertyName, payment.AmountCents, validUntil, url);
+                EmailTemplates.DefaultCulture, context.SupplierName, context.ServiceName, context.PropertyName, payment.AmountCents, validUntil, url, currency: payment.Currency);
         return emailQueue.Enqueue(
             recipient,
             content,

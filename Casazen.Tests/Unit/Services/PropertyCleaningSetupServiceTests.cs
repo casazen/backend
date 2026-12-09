@@ -120,16 +120,16 @@ public class PropertyCleaningSetupServiceTests
 
         var read = await Assert.ThrowsAsync<NotFoundException>(() => service.GetAsync(otherOrg, scenario.PropertyId));
         var write = await Assert.ThrowsAsync<NotFoundException>(
-            () => service.SaveAsync(otherOrg, scenario.PropertyId, Staff(ServiceRequestScenario.HostUserId), Actor));
+            () => service.SaveAsync(otherOrg, scenario.PropertyId, Supplier(scenario.SupplierOrgId), Actor));
         var bulk = Assert.Single(await service.SaveBulkAsync(
-            otherOrg, new HostScope(otherOrg), [scenario.PropertyId], Staff(ServiceRequestScenario.HostUserId), Actor));
+            otherOrg, new HostScope(otherOrg), [scenario.PropertyId], Supplier(scenario.SupplierOrgId), Actor));
 
         Assert.Equal("property_not_found", read.Code);
         Assert.Equal("property_not_found", write.Code);
         Assert.Equal(("property_not_found", false), (bulk.Code, bulk.Saved));
         Assert.Empty(await scenario.Db.PropertyCleaningSetups.ToListAsync());
         await Assert.ThrowsAsync<ArgumentException>(
-            () => service.SaveBulkAsync(scenario.HostOrgId, new HostScope(otherOrg), [scenario.PropertyId], Staff(ServiceRequestScenario.HostUserId), Actor));
+            () => service.SaveBulkAsync(scenario.HostOrgId, new HostScope(otherOrg), [scenario.PropertyId], Supplier(scenario.SupplierOrgId), Actor));
     }
 
     [Fact]
@@ -223,7 +223,7 @@ public class PropertyCleaningSetupServiceTests
     }
 
     [Fact]
-    public async Task CleaningSetup_SupplierForAPropertyInAnotherCurrencyRefused_Test()
+    public async Task CleaningSetup_SupplierThatWorksInAnotherCurrencyRefused_Test()
     {
         using var scenario = await ServiceRequestScenario.CreateAsync();
         var service = Service(scenario);
@@ -232,20 +232,23 @@ public class PropertyCleaningSetupServiceTests
         var refused = await Assert.ThrowsAsync<DomainRuleException>(
             () => service.SaveAsync(scenario.HostOrgId, scenario.PropertyId, Supplier(scenario.SupplierOrgId, currency: "CHF"), Actor));
 
-        Assert.Equal(PropertyCleaningSetupRules.SupplierCurrencyUnsupported, refused.Code);
-        Assert.Equal("CHF", Assert.Single(refused.MessageArgs));
+        Assert.Equal(PropertyCleaningSetupRules.SupplierCurrencyMismatch, refused.Code);
+        Assert.Equal(["EUR", "CHF"], refused.MessageArgs.Cast<string>());
         Assert.Empty(await scenario.Db.PropertyCleaningSetups.ToListAsync());
 
         var kept = await service.SaveAsync(scenario.HostOrgId, scenario.PropertyId, Supplier(scenario.SupplierOrgId, currency: "CHF", active: false), Actor);
         Assert.False(kept.Active);
 
-        await ChangeAsync<Property>(scenario.Db, scenario.PropertyId, p => p.Currency = "EUR");
-        var saved = await service.SaveAsync(scenario.HostOrgId, scenario.PropertyId, Supplier(scenario.SupplierOrgId), Actor);
+        var supplier = await scenario.Db.SupplierProfiles.SingleAsync(sp => sp.OrgId == scenario.SupplierOrgId);
+        supplier.Currency = "CHF";
+        await scenario.Db.SaveChangesAsync();
+        var saved = await service.SaveAsync(scenario.HostOrgId, scenario.PropertyId, Supplier(scenario.SupplierOrgId, currency: "CHF"), Actor);
         Assert.True(saved.Active);
+        Assert.Equal("CHF", saved.Currency);
     }
 
     [Fact]
-    public async Task Bulk_AHouseInAnotherCurrency_TakesNoSupplier_AndTheOthersAreSaved()
+    public async Task Bulk_AHouseInAnotherCurrency_TakesOnlyASupplierInThatCurrency_AndTheOthersAreSaved()
     {
         await using var db = HostScopeScenario.NewInMemoryDb();
         var world = await HostScopeScenario.SeedAsync(db);
@@ -257,8 +260,8 @@ public class PropertyCleaningSetupServiceTests
         var mixed = await service.SaveBulkAsync(world.OrgId, world.OrgWide, [world.Granted.Id, world.Hidden.Id], Supplier(world.SupplierOrgId), Actor);
 
         var refused = Assert.Single(inFrancs);
-        Assert.Equal((false, PropertyCleaningSetupRules.SupplierCurrencyUnsupported), (refused.Saved, refused.Code));
-        Assert.Equal("CHF", Assert.Single(refused.MessageArgs));
+        Assert.Equal((false, PropertyCleaningSetupRules.SupplierCurrencyMismatch), (refused.Saved, refused.Code));
+        Assert.Equal(["EUR", "CHF"], refused.MessageArgs.Cast<string>());
         Assert.Equal([true, false], mixed.Select(r => r.Saved));
         Assert.Equal([null, PropertyCleaningSetupRules.CurrencyMismatch], mixed.Select(r => r.Code));
         Assert.Equal([world.Granted.Id], await db.PropertyCleaningSetups.AsNoTracking().Select(s => s.PropertyId).ToListAsync());
@@ -293,13 +296,13 @@ public class PropertyCleaningSetupServiceTests
             scenario.HostOrgId, scenario.PropertyId, Supplier(Guid.Empty), Actor));
         var staffWithSupplier = await Assert.ThrowsAsync<DomainRuleException>(() => service.SaveAsync(
             scenario.HostOrgId, scenario.PropertyId, Staff(ServiceRequestScenario.HostUserId) with { SupplierOrgId = scenario.SupplierOrgId }, Actor));
+        Assert.Equal(PropertyCleaningSetupRules.StaffNotSupported, staffWithSupplier.Code);
         var unknownSupplier = await Assert.ThrowsAsync<DomainRuleException>(() => service.SaveAsync(
             scenario.HostOrgId, scenario.PropertyId, Supplier(Guid.NewGuid()), Actor));
 
         Assert.Equal(PropertyCleaningSetupRules.CleanerRequired, none.Code);
         Assert.Equal(PropertyCleaningSetupRules.CleanerMismatch, both.Code);
         Assert.Equal(PropertyCleaningSetupRules.CleanerMismatch, supplierWithoutOrg.Code);
-        Assert.Equal(PropertyCleaningSetupRules.CleanerMismatch, staffWithSupplier.Code);
         Assert.Equal(PropertyCleaningSetupRules.SupplierNotFound, unknownSupplier.Code);
         Assert.Empty(await scenario.Db.PropertyCleaningSetups.ToListAsync());
     }
@@ -323,28 +326,21 @@ public class PropertyCleaningSetupServiceTests
     }
 
     [Fact]
-    public async Task Staff_MustBeAnActiveMemberWhoReachesTheProperty()
+    public async Task Staff_IsNoLongerACleaner_AMemberRegistersAsASupplier()
     {
         await using var db = HostScopeScenario.NewInMemoryDb();
         var world = await HostScopeScenario.SeedAsync(db);
         var service = Service(db);
 
-        var owner = await service.SaveAsync(world.OrgId, world.Hidden.Id, Staff(world.OwnerUserId, 4000, "EUR"), Actor);
-        var given = await service.SaveAsync(world.OrgId, world.Granted.Id, Staff(world.CollaboratorId), Actor);
-        var notGiven = await Assert.ThrowsAsync<DomainRuleException>(
-            () => service.SaveAsync(world.OrgId, world.Hidden.Id, Staff(world.CollaboratorId), Actor));
-        var stranger = await Assert.ThrowsAsync<DomainRuleException>(
-            () => service.SaveAsync(world.OrgId, world.Granted.Id, Staff("auth0|nessuno"), Actor));
-        await ChangeAsync<OrgMember>(
-            db,
-            (await db.OrgMembers.AsNoTracking().SingleAsync(m => m.UserId == world.CollaboratorId)).Id,
-            m => m.Status = OrgMemberStatus.Deactivated);
-        var deactivated = await Assert.ThrowsAsync<DomainRuleException>(
-            () => service.SaveAsync(world.OrgId, world.Granted.Id, Staff(world.CollaboratorId), Actor));
+        var active = await Assert.ThrowsAsync<DomainRuleException>(
+            () => service.SaveAsync(world.OrgId, world.Granted.Id, Staff(world.OwnerUserId, 4000, "EUR"), Actor));
+        var inactive = await Assert.ThrowsAsync<DomainRuleException>(
+            () => service.SaveAsync(world.OrgId, world.Granted.Id, Staff(world.OwnerUserId, active: false), Actor));
+        var bulk = await Assert.ThrowsAsync<DomainRuleException>(
+            () => service.SaveBulkAsync(world.OrgId, world.OrgWide, [world.Granted.Id], Staff(world.OwnerUserId), Actor));
 
-        Assert.Equal((PropertyCleanerKind.Staff, world.OwnerUserId, 4000), (owner.CleanerKind, owner.StaffUserId, owner.PriceCents));
-        Assert.Null(given.PriceCents);
-        Assert.All([notGiven, stranger, deactivated], error => Assert.Equal(PropertyCleaningSetupRules.StaffInvalid, error.Code));
+        Assert.All([active, inactive, bulk], error => Assert.Equal(PropertyCleaningSetupRules.StaffNotSupported, error.Code));
+        Assert.Empty(await db.PropertyCleaningSetups.ToListAsync());
     }
 
     [Fact]
@@ -355,7 +351,7 @@ public class PropertyCleaningSetupServiceTests
         await ChangeAsync<Property>(db, world.Hidden.Id, p => p.RentalMode = RentalMode.Long);
 
         var error = await Assert.ThrowsAsync<DomainRuleException>(
-            () => Service(db).SaveAsync(world.OrgId, world.Hidden.Id, Staff(world.OwnerUserId), Actor));
+            () => Service(db).SaveAsync(world.OrgId, world.Hidden.Id, Supplier(Guid.NewGuid()), Actor));
 
         Assert.Equal("property_not_bookable_in_long_mode", error.Code);
     }
@@ -400,7 +396,6 @@ public class PropertyCleaningSetupServiceTests
             scenario.PropertyId,
             Supplier(scenario.SupplierOrgId) with { StartTime = new TimeOnly(12, 30), DurationMinutes = 90 },
             Actor);
-        var staff = await service.SaveAsync(scenario.HostOrgId, scenario.PropertyId, Staff(ServiceRequestScenario.HostUserId), Actor);
 
         Assert.False(defaults.Configured);
         Assert.Equal((new TimeOnly(11, 0), CleaningSchedule.DefaultDurationMinutes, "EUR"), (defaults.EffectiveStartTime, defaults.EffectiveDurationMinutes, defaults.Currency));
@@ -408,11 +403,9 @@ public class PropertyCleaningSetupServiceTests
         Assert.Null(first.DurationMinutes);
         Assert.Equal((new TimeOnly(11, 0), 120), (first.EffectiveStartTime, first.EffectiveDurationMinutes));
         Assert.Equal((new TimeOnly(12, 30), new TimeOnly(12, 30), 90, 90), (timed.StartTime, timed.EffectiveStartTime, timed.DurationMinutes, timed.EffectiveDurationMinutes));
-        Assert.Equal((PropertyCleanerKind.Staff, ServiceRequestScenario.HostUserId), (staff.CleanerKind, staff.StaffUserId));
-        Assert.Null(staff.SupplierOrgId);
         var row = await scenario.Db.PropertyCleaningSetups.AsNoTracking().SingleAsync();
-        Assert.Null(row.SupplierOrgId);
-        Assert.Null(row.StartTime);
+        Assert.Equal(scenario.SupplierOrgId, row.SupplierOrgId);
+        Assert.Equal(new TimeOnly(12, 30), row.StartTime);
     }
 
     [Fact]
@@ -452,8 +445,8 @@ public class PropertyCleaningSetupServiceTests
             .. PropertyCleaningSetupRules.MessageKeys,
             "ServiceRequestCannotReschedule",
             "CleaningAutomationSetupInvalid",
-            "CleaningAutomationStaffUnavailable",
-            "CleaningAutomationSupplierCurrencyUnsupported",
+            "CleaningAutomationStaffNotSupported",
+            "CleaningAutomationSupplierCurrencyMismatch",
             InternalActivityErrors.CancelledMessageKey,
         ];
 

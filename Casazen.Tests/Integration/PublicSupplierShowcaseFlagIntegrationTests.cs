@@ -73,7 +73,7 @@ public class PublicSupplierShowcaseFlagOffIntegrationTests(CasazenWebApplication
         Assert.Equal("noindex", response.Headers.GetValues("X-Robots-Tag").Single());
         var raw = await response.Content.ReadAsStringAsync();
         var members = JsonDocument.Parse(raw).RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(new[] { "availability", "bio", "categories", "comuni", "legalName", "photoUrls", "slug" }, members);
+        Assert.Equal(new[] { "availability", "bio", "categories", "comuni", "currency", "legalName", "photoUrls", "slug" }, members);
         // The privacy the page always had: never the phone, the e-mail, the VAT number or the status.
         foreach (var secret in supplier.Secrets)
             Assert.DoesNotContain(secret, raw, StringComparison.OrdinalIgnoreCase);

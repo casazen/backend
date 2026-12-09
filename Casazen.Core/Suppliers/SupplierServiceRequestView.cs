@@ -201,7 +201,8 @@ public sealed record SupplierJobPrice(
     int? QuotedAmountCents,
     int? FinalAmountCents,
     bool FinalAmountNeedsConfirmation,
-    IReadOnlyList<ServiceRequestPriceLine> Lines)
+    IReadOnlyList<ServiceRequestPriceLine> Lines,
+    string Currency = "EUR")
 {
     public int? AmountCents => FinalAmountCents ?? QuotedAmountCents ?? EstimatedAmountCents;
 }

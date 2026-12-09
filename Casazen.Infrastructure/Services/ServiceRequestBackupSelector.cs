@@ -12,7 +12,7 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>
 /// Chooses the backup suppliers of a new request (SP-BKP): the active suppliers of the same category that cover the same comune, best
 /// score first (the ranking of <see cref="ISupplierMatchService"/>), without the primary and the host's own org, without the ones that
-/// cannot take work (a new version of the Terms to accept) and without the ones whose time is not free. At most
+/// cannot take work (a new version of the Terms to accept), without the ones that work in another currency than the property's and without the ones whose time is not free. At most
 /// <c>Suppliers:ServiceRequests:MaxBackupSuppliers</c> of them; fewer, or none, when the comune has fewer.
 /// </summary>
 /// <remarks>
@@ -49,6 +49,7 @@ public sealed class ServiceRequestBackupSelector(
             return [];
 
         var tosVersion = legalDocuments.GetTos().Version;
+        var currency = StayCurrency.ForProperty(property);
         var chosen = new List<SupplierProfile>(max);
         var examined = 0;
         foreach (var candidate in ranked)
@@ -56,6 +57,7 @@ public sealed class ServiceRequestBackupSelector(
             var profile = candidate.Profile;
             if (profile.OrgId == primarySupplierOrgId
                 || profile.OrgId == hostOrgId
+                || !SupplierCurrency.Serves(profile.Currency, currency)
                 || SupplierActivationRules.TosState(profile, tosVersion).BlocksActions)
             {
                 continue;

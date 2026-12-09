@@ -460,6 +460,7 @@ public partial class SupplierServiceRequestReader(
                 EstimatedAmountCents = r.EstimatedAmountCents,
                 QuotedAmountCents = r.QuotedAmountCents,
                 FinalAmountCents = r.FinalAmountCents,
+                Currency = r.Currency,
                 FinalAmountNeedsConfirmation = r.FinalAmountNeedsConfirmation,
                 PaymentMode = r.PaymentMode,
                 PaidBy = r.PaidBy,
@@ -662,7 +663,8 @@ public partial class SupplierServiceRequestReader(
                 row.QuotedAmountCents,
                 row.FinalAmountCents,
                 row.FinalAmountNeedsConfirmation,
-                ServiceRequestJson.ReadPriceLines(row.PriceLinesJson)),
+                ServiceRequestJson.ReadPriceLines(row.PriceLinesJson),
+                row.Currency),
             new SupplierJobClient(
                 row.ClientId,
                 ClientName(showcase, row.Status, row.CustomerFullName, row.HostDisplayName, row.HostName)),
@@ -738,6 +740,8 @@ public partial class SupplierServiceRequestReader(
         public int? EstimatedAmountCents { get; init; }
         public int? QuotedAmountCents { get; init; }
         public int? FinalAmountCents { get; init; }
+
+        public string Currency { get; init; } = "EUR";
         public bool FinalAmountNeedsConfirmation { get; init; }
         public ServiceRequestPaymentMode PaymentMode { get; init; }
         public ServiceRequestActorParty? PaidBy { get; init; }

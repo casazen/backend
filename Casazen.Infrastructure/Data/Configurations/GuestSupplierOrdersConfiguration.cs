@@ -26,6 +26,7 @@ internal sealed class GuestSupplierOrderConfiguration : IEntityTypeConfiguration
         builder.HasOne<Org>().WithMany().HasForeignKey(x => x.HostOrgId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Org>().WithMany().HasForeignKey(x => x.SupplierOrgId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Property>().WithMany().HasForeignKey(x => x.PropertyId).OnDelete(DeleteBehavior.Cascade);
+        builder.Property(x => x.Currency).HasDefaultValue("EUR");
         builder.HasIndex(x => x.StripeSetupIntentId).IsUnique();
         builder.HasIndex(x => x.StripePaymentIntentId).IsUnique();
         builder.HasIndex(x => new { x.BookingId, x.RequestId }).IsUnique();

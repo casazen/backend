@@ -188,7 +188,9 @@ public sealed class SupplierPaymentReadModels(
 
     public async Task<SupplierToCollect> ToCollectAsync(Guid supplierOrgId, CancellationToken cancellationToken = default)
     {
+        var currency = await CurrentCurrencyAsync(supplierOrgId, cancellationToken);
         var totals = await EarningsOf(db, supplierOrgId)
+            .Where(x => x.Currency == currency)
             .Where(OwedState)
             .GroupBy(_ => 1)
             .Select(g => new { Jobs = g.Count(), Cents = g.Sum(x => (long?)(x.PaymentNetCents ?? x.FinalAmountCents)) })
@@ -200,14 +202,26 @@ public sealed class SupplierPaymentReadModels(
     public async Task<IReadOnlyList<SupplierPaidPayment>> PaidSinceAsync(
         Guid supplierOrgId,
         DateTime sinceUtc,
-        CancellationToken cancellationToken = default) =>
-        await db.ServiceRequestPayments
+        CancellationToken cancellationToken = default)
+    {
+        // Amounts of two currencies are never added up: the figures above the list are the ones of the currency the supplier works in now.
+        var currency = StayCurrency.ForStripe(await CurrentCurrencyAsync(supplierOrgId, cancellationToken));
+        return await db.ServiceRequestPayments
             .AsNoTracking()
             .Where(p => p.SupplierOrgId == supplierOrgId
                         && (p.Status == ServicePaymentStatus.Paid || p.Status == ServicePaymentStatus.Released)
-                        && p.PaidAt >= sinceUtc)
+                        && p.PaidAt >= sinceUtc
+                        && p.Currency == currency)
             .Select(p => new SupplierPaidPayment(p.PaidAt!.Value, p.ApplicationFeeCents, p.NetCents))
             .ToListAsync(cancellationToken);
+    }
+
+    private async Task<string> CurrentCurrencyAsync(Guid supplierOrgId, CancellationToken cancellationToken) =>
+        StayCurrency.Normalize(await db.SupplierProfiles
+            .AsNoTracking()
+            .Where(sp => sp.OrgId == supplierOrgId)
+            .Select(sp => sp.Currency)
+            .FirstOrDefaultAsync(cancellationToken));
 
     private static readonly Expression<Func<EarningRow, bool>> OwedState = x =>
         (x.PaymentStatus == null && x.RequestStatus == ServiceRequestStatus.Completato)
@@ -293,6 +307,7 @@ public sealed class SupplierPaymentReadModels(
                     RequestPaidAt = r.PaidAt,
                     EventAt = (p == null ? null : p.PaidAt) ?? r.PaidAt ?? r.CompletedAt ?? r.CreatedAt,
                     FinalAmountCents = r.FinalAmountCents,
+                    Currency = r.Currency,
                     ClientId = r.CustomerId ?? r.OrgId,
                     ClientIsPrivate = r.CustomerId != null,
                     CustomerFullName = r.Customer != null ? r.Customer.FullName : null,
@@ -362,7 +377,8 @@ public sealed class SupplierPaymentReadModels(
             x.PaymentPaidAt ?? x.RequestPaidAt,
             x.PaymentStatus is null ? (x.RequestStatus == ServiceRequestStatus.Pagato ? ServicePaymentChannel.Offline : null) : x.PaymentPaidVia,
             x.PaymentRefundedCents ?? 0,
-            state == SupplierEarningStates.Late ? x.LateAt : null);
+            state == SupplierEarningStates.Late ? x.LateAt : null,
+            StayCurrency.Normalize(x.Currency));
     }
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -370,6 +386,7 @@ public sealed class SupplierPaymentReadModels(
     internal sealed class EarningRow
     {
         public Guid RequestId { get; init; }
+        public string Currency { get; init; } = "EUR";
         public ServiceRequestStatus RequestStatus { get; init; }
         public ServiceRequestPaymentMode PaymentMode { get; init; }
         public string Category { get; init; } = string.Empty;

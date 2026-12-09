@@ -51,6 +51,8 @@ public class SupplierEarningDto
 
     public int RefundedCents { get; set; }
 
+    public string Currency { get; set; } = "EUR";
+
     public DateTime? LateSince { get; set; }
 }
 
@@ -127,6 +129,7 @@ public static class SupplierEarningsMapper
         PaidAt = row.PaidAt,
         PaidVia = row.PaidVia?.ToString(),
         RefundedCents = row.RefundedCents,
+        Currency = row.Currency,
         LateSince = row.LateSince,
     };
 }

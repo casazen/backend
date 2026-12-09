@@ -15,12 +15,13 @@ public static class ShowcaseAlternativesLimits
 /// <param name="Category">The category of the request (a <see cref="ServiceCategories"/> code).</param>
 /// <param name="ComuneIstat">ISTAT code of the comune of the work, when the customer chose it from the official list.</param>
 /// <param name="City">The comune as the customer wrote it.</param>
-public sealed record ShowcaseAlternativesQuery(Guid ExcludedSupplierOrgId, string Category, string? ComuneIstat, string? City);
+/// <param name="Currency">The currency of the request: only the suppliers that work in it are offered (nothing is converted).</param>
+public sealed record ShowcaseAlternativesQuery(Guid ExcludedSupplierOrgId, string Category, string? ComuneIstat, string? City, string Currency = "EUR");
 
 /// <summary>The service of an alternative that corresponds to the request: the one in the same category, with its "from" price.</summary>
 /// <param name="Slug">The slug of the service on the supplier's showcase (<c>/fornitori/{supplier}/servizi/{slug}</c>).</param>
 /// <param name="Name">The name the supplier gave it.</param>
-/// <param name="FromPriceCents">The "from" price in euro cents; <c>null</c> is "on quote".</param>
+/// <param name="FromPriceCents">The "from" price in cents of the currency of the supplier; <c>null</c> is "on quote".</param>
 /// <param name="PriceUnit">What the price is for.</param>
 /// <param name="RequiresQuote">The customer waits for the supplier's offer: no estimate is given.</param>
 public sealed record ShowcaseAlternativeService(string Slug, string Name, int? FromPriceCents, SupplierServicePriceUnit PriceUnit, bool RequiresQuote);
@@ -36,6 +37,7 @@ public sealed record ShowcaseAlternativeService(string Slug, string Name, int? F
 /// <param name="Verified">«Verificato» (decision D11), as on its showcase.</param>
 /// <param name="MedianResponseMinutes">The typical time to answer, measured (<see cref="SupplierResponseTimes"/>); <c>null</c> until it is.</param>
 /// <param name="Service">The service that corresponds to the request; <c>null</c> when the supplier has none published in that category.</param>
+/// <param name="Currency">The currency of the "from" price.</param>
 public sealed record ShowcaseAlternative(
     string Name,
     string Slug,
@@ -43,7 +45,8 @@ public sealed record ShowcaseAlternative(
     string? CoverAlt,
     bool Verified,
     int? MedianResponseMinutes,
-    ShowcaseAlternativeService? Service);
+    ShowcaseAlternativeService? Service,
+    string Currency = "EUR");
 
 public static class ShowcaseAlternativeRules
 {

@@ -123,6 +123,16 @@ public partial class ServiceRequestService(
                 ServiceRequestErrorCodes.SupplierInactive, ServiceRequestErrorCodes.SupplierInactiveMessageKey);
         }
 
+        var currency = StayCurrency.ForProperty(property);
+        if (!SupplierCurrency.Serves(supplier.Currency, currency))
+        {
+            throw new DomainRuleException(
+                ServiceRequestErrorCodes.SupplierCurrencyMismatch,
+                ServiceRequestErrorCodes.SupplierCurrencyMismatchMessageKey,
+                SupplierCurrency.Of(supplier),
+                currency);
+        }
+
         // By ISTAT code when the property has a chosen comune (SU-04), by the written city otherwise.
         if (!await comuneMatcher.CoversAsync(supplier, ComuneTarget.ForProperty(property), cancellationToken))
         {
@@ -154,6 +164,7 @@ public partial class ServiceRequestService(
             UpdatedAt = now,
             ServiceListingId = service?.Id,
             ServiceNameSnapshot = service?.Name,
+            Currency = currency,
             EstimatedAmountCents = command.AgreedAmountCents ?? service?.EstimatedAmountCents,
             ScheduledStartUtc = schedule.Start,
             ScheduledEndUtc = schedule.End,

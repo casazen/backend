@@ -408,8 +408,12 @@ public sealed class ShowcaseBookingManager(
         if (basis is null)
             return Array.Empty<ShowcaseAlternative>();
 
+        var currency = await db.SupplierProfiles.AsNoTracking()
+            .Where(sp => sp.OrgId == found.Supplier.OrgId)
+            .Select(sp => sp.Currency)
+            .FirstOrDefaultAsync(cancellationToken);
         return await alternatives.FindAsync(
-            new ShowcaseAlternativesQuery(found.Supplier.OrgId, basis.Category, basis.ComuneIstat, basis.City),
+            new ShowcaseAlternativesQuery(found.Supplier.OrgId, basis.Category, basis.ComuneIstat, basis.City, StayCurrency.Normalize(currency)),
             cancellationToken);
     }
 
@@ -465,7 +469,7 @@ public sealed class ShowcaseBookingManager(
             }
         }
 
-        return new ShowcaseBookingPrice(row.EstimatedAmountCents, row.QuotedAmountCents, row.FinalAmountCents, lines);
+        return new ShowcaseBookingPrice(row.EstimatedAmountCents, row.QuotedAmountCents, row.FinalAmountCents, lines, row.Currency);
     }
 
     private DateTime UtcNow() => _clock.GetUtcNow().UtcDateTime;
@@ -502,6 +506,7 @@ public sealed class ShowcaseBookingManager(
                 EstimatedAmountCents = r.EstimatedAmountCents,
                 QuotedAmountCents = r.QuotedAmountCents,
                 FinalAmountCents = r.FinalAmountCents,
+                Currency = r.Currency,
                 PriceLinesJson = r.PriceLinesJson,
                 OptionsJson = r.OptionsJson,
                 ResponseDueAt = r.ResponseDueAt,
@@ -593,6 +598,8 @@ public sealed class ShowcaseBookingManager(
         public int? QuotedAmountCents { get; init; }
 
         public int? FinalAmountCents { get; init; }
+
+        public string Currency { get; init; } = "EUR";
 
         public string PriceLinesJson { get; init; } = "[]";
 

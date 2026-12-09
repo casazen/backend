@@ -18,6 +18,7 @@ public static class SupplierShowcaseMapper
         {
             Slug = profile.ShowcaseSlug,
             LegalName = profile.LegalName,
+            Currency = Casazen.Core.Services.StayCurrency.Normalize(profile.Currency),
             Categories = JsonSerializer.Deserialize<string[]>(profile.CategoriesJson, JsonOpts) ?? [],
             Comuni = SupplierComuniView.Names(profile, listed),
             Coverage = SupplierComuniView.CoverageOrNull(profile, listed),

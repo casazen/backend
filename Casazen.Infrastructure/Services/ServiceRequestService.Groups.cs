@@ -96,6 +96,7 @@ public partial class ServiceRequestService
                     CreatedAt = now,
                     UpdatedAt = now,
                     ServiceNameSnapshot = primary.ServiceNameSnapshot,
+                    Currency = primary.Currency,
                     EstimatedAmountCents = primary.EstimatedAmountCents,
                     ScheduledStartUtc = primary.ScheduledStartUtc,
                     ScheduledEndUtc = primary.ScheduledEndUtc,

@@ -485,7 +485,7 @@ public class DemoShowcaseTests
     }
 
     [Fact]
-    public void CleaningAtCheckout_TheDemoHasTheReadyRoutine_AndASupplierAndAStaffSetup()
+    public void CleaningAtCheckout_TheDemoHasTheReadyRoutine_AndOnlySupplierSetups()
     {
         var routine = Assert.Single(DemoShowcaseCatalog.Routines, r => r.Scenario == DemoShowcaseCatalog.Scenario.CleaningAtCheckout);
         Assert.Equal((RoutineEventType.AfterCheckout, 0, false), (routine.EventType, routine.DaysBefore, routine.IsTestMode));
@@ -496,7 +496,7 @@ public class DemoShowcaseTests
         Assert.Equal(setups.Count, setups.Select(s => s.Key).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(setups.Count, setups.Select(s => s.PropertyKey).Distinct(StringComparer.Ordinal).Count());
         Assert.Contains(setups, s => s.Kind == PropertyCleanerKind.Supplier);
-        Assert.Contains(setups, s => s.Kind == PropertyCleanerKind.Staff);
+        Assert.DoesNotContain(setups, s => s.Kind == PropertyCleanerKind.Staff);
         Assert.All(setups, setup =>
         {
             var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == setup.PropertyKey);
@@ -507,18 +507,11 @@ public class DemoShowcaseTests
             Assert.True(
                 setup.DurationMinutes is null or >= SupplierServiceCatalogLimits.MinDurationMinutes and <= SupplierServiceCatalogLimits.MaxDurationMinutes,
                 $"{setup.Key}: the duration is out of range");
-            if (setup.Kind == PropertyCleanerKind.Supplier)
-            {
-                var supplier = Assert.Single(DemoShowcaseCatalog.Suppliers, s => s.Key == setup.SupplierKey);
-                Assert.True(supplier.IsTrusted);
-                Assert.True(supplier.AutoAcceptRegulars, $"{setup.Key}: the demo cleaning should show a trusted supplier that takes it at once");
-                Assert.Null(setup.StaffKey);
-            }
-            else
-            {
-                Assert.Single(DemoShowcaseCatalog.StaffMembers, s => s.Key == setup.StaffKey);
-                Assert.Null(setup.SupplierKey);
-            }
+            Assert.Equal(PropertyCleanerKind.Supplier, setup.Kind);
+            var supplier = Assert.Single(DemoShowcaseCatalog.Suppliers, s => s.Key == setup.SupplierKey);
+            Assert.True(supplier.IsTrusted);
+            Assert.True(supplier.AutoAcceptRegulars, $"{setup.Key}: the demo cleaning should show a trusted supplier that takes it at once");
+            Assert.Null(setup.StaffKey);
         });
     }
 

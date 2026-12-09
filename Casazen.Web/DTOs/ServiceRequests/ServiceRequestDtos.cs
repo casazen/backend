@@ -359,6 +359,8 @@ public class ServiceRequestGroupMemberDto
 
 public class ServiceRequestPriceDto
 {
+    public string Currency { get; set; } = "EUR";
+
     public int? EstimatedAmountCents { get; set; }
 
     public int? QuotedAmountCents { get; set; }
@@ -431,7 +433,8 @@ public static class ServiceRequestDtoParts
         int? quotedAmountCents,
         int? finalAmountCents,
         bool needsCustomerConfirmation,
-        IReadOnlyList<ServiceRequestPriceLine> lines)
+        IReadOnlyList<ServiceRequestPriceLine> lines,
+        string? currency = null)
     {
         var (amount, basis) = (finalAmountCents, quotedAmountCents, estimatedAmountCents) switch
         {
@@ -443,6 +446,7 @@ public static class ServiceRequestDtoParts
 
         return new ServiceRequestPriceDto
         {
+            Currency = Casazen.Core.Services.StayCurrency.Normalize(currency),
             EstimatedAmountCents = estimatedAmountCents,
             QuotedAmountCents = quotedAmountCents,
             FinalAmountCents = finalAmountCents,

@@ -15,12 +15,11 @@ namespace Casazen.Infrastructure.Services;
 /// <para><b>Whose.</b> Every statement names the org, and a property that is not one of it (or is deleted, or is outside the scope of a bulk request) is
 /// <c>property_not_found</c>, the answer of a property that does not exist: the service never tells that it exists. The web layer decides who may call (the policy and the
 /// host resource of the property); the scope of a bulk request is applied here, in the query (<c>InScope</c>), never by a list filtered afterwards.</para>
-/// <para><b>The checks of the supplier</b> are the ones a service request makes when it is created (<c>ServiceRequestService.CreateAsync</c>): a supplier profile, active, that
-/// covers the comune of the property (by its ISTAT code, else by the written name). <b>The checks of the staff member</b> are the ones that let a person be put in charge of a
-/// property (<see cref="PropertyStaffReach"/>). Both are made again when the cleaning is created, because the supplier can be suspended and the member deactivated later.</para>
+/// <para><b>The cleaner is always a supplier</b>, even a collaborator of the agency (they register as a supplier, trusted or private of the org): the staff option is gone. The
+/// checks are the ones a service request makes when it is created (<c>ServiceRequestService.CreateAsync</c>): a supplier profile, active, that works in the currency of the property
+/// and covers its comune (by its ISTAT code, else by the written name). They are made again when the cleaning is created, because the supplier can be suspended later.</para>
 /// <para><b>The price</b> is a number of cents and never a currency of its own: it is the price in the currency of the property, and a request that states another currency is
-/// refused. Nothing is converted. For the same reason a property that is not in euro takes no supplier (the requests to the suppliers, their prices and their payments are in euro):
-/// only a member of the staff cleans it.</para>
+/// refused. Nothing is converted, so a supplier takes only the properties in the currency it works in.</para>
 /// </remarks>
 public sealed class PropertyCleaningSetupService(
     AppDbContext db,
@@ -136,19 +135,14 @@ public sealed class PropertyCleaningSetupService(
         if (input.CleanerKind is not { } kind || !Enum.IsDefined(kind))
             throw new DomainRuleException(PropertyCleaningSetupRules.CleanerRequired, "CleaningSetupCleanerRequired");
 
-        var staffUserId = input.StaffUserId?.Trim();
-        if (kind == PropertyCleanerKind.Supplier)
-        {
-            if (input.SupplierOrgId is not { } supplier || supplier == Guid.Empty || !string.IsNullOrEmpty(staffUserId))
-                throw new DomainRuleException(PropertyCleaningSetupRules.CleanerMismatch, "CleaningSetupCleanerMismatch");
+        if (kind != PropertyCleanerKind.Supplier)
+            throw new DomainRuleException(PropertyCleaningSetupRules.StaffNotSupported, "CleaningSetupStaffNotSupported");
 
-            if (input.PriceCents is null)
-                throw new DomainRuleException(PropertyCleaningSetupRules.PriceInvalid, "CleaningSetupPriceInvalid");
-        }
-        else if (string.IsNullOrEmpty(staffUserId) || staffUserId.Length > PropertyCleaningSetup.UserIdMaxLength || input.SupplierOrgId is not null)
-        {
+        if (input.SupplierOrgId is not { } supplier || supplier == Guid.Empty || !string.IsNullOrWhiteSpace(input.StaffUserId))
             throw new DomainRuleException(PropertyCleaningSetupRules.CleanerMismatch, "CleaningSetupCleanerMismatch");
-        }
+
+        if (input.PriceCents is null)
+            throw new DomainRuleException(PropertyCleaningSetupRules.PriceInvalid, "CleaningSetupPriceInvalid");
 
         if (input.PriceCents is { } price)
         {
@@ -182,38 +176,29 @@ public sealed class PropertyCleaningSetupService(
         if (input.PriceCents is not null && !string.Equals(StayCurrency.Normalize(input.Currency), currency, StringComparison.Ordinal))
             throw new DomainRuleException(PropertyCleaningSetupRules.CurrencyMismatch, "CleaningSetupCurrencyMismatch", currency);
 
-        if (input.CleanerKind == PropertyCleanerKind.Supplier && input.Active && !string.Equals(currency, StayCurrency.Euro, StringComparison.Ordinal))
-            throw new DomainRuleException(PropertyCleaningSetupRules.SupplierCurrencyUnsupported, "CleaningSetupSupplierCurrencyUnsupported", currency);
+        var supplierOrgId = input.SupplierOrgId!.Value;
 
-        if (input.CleanerKind == PropertyCleanerKind.Supplier)
-        {
-            var supplierOrgId = input.SupplierOrgId!.Value;
+        var supplier = await SupplierServiceCatalogService.SuppliersForProperty(db, property.OrgId, property.Id)
+                           .AsNoTracking()
+                           .FirstOrDefaultAsync(sp => sp.OrgId == supplierOrgId, cancellationToken)
+                       ?? throw new DomainRuleException(PropertyCleaningSetupRules.SupplierNotFound, "CleaningSetupSupplierNotFound");
 
-            var supplier = await SupplierServiceCatalogService.SuppliersForProperty(db, property.OrgId, property.Id)
-                               .AsNoTracking()
-                               .FirstOrDefaultAsync(sp => sp.OrgId == supplierOrgId, cancellationToken)
-                           ?? throw new DomainRuleException(PropertyCleaningSetupRules.SupplierNotFound, "CleaningSetupSupplierNotFound");
-
-            // An inactive setup is only kept: a supplier suspended since never stops the host from switching the automation off.
-            if (!input.Active)
-                return;
-
-            if (supplier.Status != SupplierStatus.Active)
-                throw new DomainRuleException(PropertyCleaningSetupRules.SupplierInactive, "CleaningSetupSupplierInactive");
-
-            // By ISTAT code when the property has a chosen comune (SU-04), by the written city otherwise: the same check as a service request.
-            if (!await comuneMatcher.CoversAsync(supplier, ComuneTarget.ForProperty(property), cancellationToken))
-                throw new DomainRuleException(PropertyCleaningSetupRules.SupplierOutsideComune, "CleaningSetupSupplierOutsideComune");
-
+        // An inactive setup is only kept: a supplier suspended since never stops the host from switching the automation off.
+        if (!input.Active)
             return;
+
+        if (supplier.Status != SupplierStatus.Active)
+            throw new DomainRuleException(PropertyCleaningSetupRules.SupplierInactive, "CleaningSetupSupplierInactive");
+
+        if (!SupplierCurrency.Serves(supplier.Currency, currency))
+        {
+            throw new DomainRuleException(
+                PropertyCleaningSetupRules.SupplierCurrencyMismatch, "CleaningSetupSupplierCurrencyMismatch", SupplierCurrency.Of(supplier), currency);
         }
 
-        if (input.Active
-            && !await PropertyStaffReach.CanBeGivenWorkAsync(
-                db, property.OrgId, property.Id, property.RentalMode, input.StaffUserId!.Trim(), cancellationToken))
-        {
-            throw new DomainRuleException(PropertyCleaningSetupRules.StaffInvalid, "CleaningSetupStaffInvalid");
-        }
+        // By ISTAT code when the property has a chosen comune (SU-04), by the written city otherwise: the same check as a service request.
+        if (!await comuneMatcher.CoversAsync(supplier, ComuneTarget.ForProperty(property), cancellationToken))
+            throw new DomainRuleException(PropertyCleaningSetupRules.SupplierOutsideComune, "CleaningSetupSupplierOutsideComune");
     }
 
     private async Task<PropertyCleaningSetup> UpsertAsync(
@@ -235,7 +220,7 @@ public sealed class PropertyCleaningSetupService(
             var kind = input.CleanerKind!.Value;
             setup.CleanerKind = kind;
             setup.SupplierOrgId = kind == PropertyCleanerKind.Supplier ? input.SupplierOrgId : null;
-            setup.StaffUserId = kind == PropertyCleanerKind.Staff ? input.StaffUserId!.Trim() : null;
+            setup.StaffUserId = null;
             setup.PriceCents = input.PriceCents;
             setup.StartTime = input.StartTime;
             setup.DurationMinutes = input.DurationMinutes;

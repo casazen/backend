@@ -61,7 +61,7 @@ public static partial class EmailTemplates
         string comune,
         string inboxUrl,
         DateTime? scheduledStartUtc = null,
-        int? amountCents = null)
+        int? amountCents = null, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture)
             .Paragraph("ServiceRequestCreated_Greeting", supplierName)
@@ -69,7 +69,7 @@ public static partial class EmailTemplates
         if (scheduledStartUtc is { } scheduledStart)
             builder.Paragraph("ServiceRequestCreated_When", builder.FormatInstant(scheduledStart));
         if (amountCents is { } amount)
-            builder.Paragraph("ServiceRequestCreated_Price", FormatEuro(amount, culture));
+            builder.Paragraph("ServiceRequestCreated_Price", FormatMoney(amount, currency, culture));
 
         return builder
             .Muted("ServiceRequestCreated_Hint")
@@ -84,7 +84,7 @@ public static partial class EmailTemplates
         string comune,
         string inboxUrl,
         DateTime? scheduledStartUtc = null,
-        int? amountCents = null)
+        int? amountCents = null, string? currency = null)
     {
         var builder = new EmailHtmlBuilder(culture)
             .Paragraph("ServiceRequestCreated_Greeting", supplierName)
@@ -92,7 +92,7 @@ public static partial class EmailTemplates
         if (scheduledStartUtc is { } scheduledStart)
             builder.Paragraph("ServiceRequestCreated_When", builder.FormatInstant(scheduledStart));
         if (amountCents is { } amount)
-            builder.Paragraph("ServiceRequestCreated_Price", FormatEuro(amount, culture));
+            builder.Paragraph("ServiceRequestCreated_Price", FormatMoney(amount, currency, culture));
 
         return builder
             .Muted("ServiceRequestAutoAccepted_Hint")
@@ -120,7 +120,7 @@ public static partial class EmailTemplates
         string? reason = null,
         ServiceRequestActorParty? cancelledBy = null,
         ServiceRequestCompletionEmail? completion = null,
-        DateTime? scheduledStartUtc = null)
+        DateTime? scheduledStartUtc = null, string? currency = null)
     {
         var prefix = status switch
         {
@@ -143,7 +143,7 @@ public static partial class EmailTemplates
                 break;
             case ServiceRequestStatus.Completato when completion is not null:
                 if (completion.FinalAmountCents is { } finalAmount)
-                    builder.Paragraph("ServiceRequestCompleted_Amount", FormatEuro(finalAmount, culture));
+                    builder.Paragraph("ServiceRequestCompleted_Amount", FormatMoney(finalAmount, currency, culture));
                 if (completion.AmountNeedsConfirmation)
                     builder.Muted("ServiceRequestCompleted_OverQuote", completion.TolerancePercent);
                 builder.Quote("ServiceRequestCompleted_NotesLabel", completion.Notes);
@@ -239,6 +239,12 @@ public static partial class EmailTemplates
 
     internal static string FormatEuro(int amountCents, CultureInfo culture) =>
         $"{(amountCents / 100m).ToString("N2", culture)} €";
+
+    // An amount of a supplier's request or payment, in the currency of the request: the euro as the texts have always written it, any other with its code.
+    internal static string FormatMoney(int amountCents, string? currency, CultureInfo culture) =>
+        Casazen.Core.Services.StayCurrency.Normalize(currency) == Casazen.Core.Services.StayCurrency.Euro
+            ? FormatEuro(amountCents, culture)
+            : Money(amountCents / 100m, currency, culture);
 
     private static string FormatInterval(EmailHtmlBuilder builder, DateTime startUtc, DateTime endUtc)
     {

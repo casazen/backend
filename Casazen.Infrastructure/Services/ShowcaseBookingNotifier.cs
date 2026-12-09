@@ -103,7 +103,7 @@ public sealed class ShowcaseBookingNotifier(
                     respondByUtc,
                     request.EstimatedAmountCents,
                     publicSiteLinks.SupplierBookingRequest(slug, request.PublicCode),
-                    cardBlocked: cardBlocked),
+                    cardBlocked: cardBlocked, currency: request.Currency),
                 EmailTemplates.Names.SupplierBookingReceipt);
 
             if (!await SupplierNotificationPreferences.AllowsAsync(db, request.SupplierOrgId, SupplierNotificationKind.NewRequest, cancellationToken))
@@ -123,7 +123,7 @@ public sealed class ShowcaseBookingNotifier(
                     request.EstimatedAmountCents,
                     respondByUtc,
                     publicSiteLinks.SupplierInbox(),
-                    cardBlocked: cardBlocked),
+                    cardBlocked: cardBlocked, currency: request.Currency),
                 EmailTemplates.Names.SupplierBookingNewRequest);
 
             var push = EmailTemplates.ServiceRequestCreatedPush(italian, request.Category, comune);
@@ -269,7 +269,7 @@ public sealed class ShowcaseBookingNotifier(
                             RequestUrlOf(supplier, request),
                             // SP-15c-a: the take charged the card that was blocked (it cannot be taken otherwise).
                             cardCharged: request.PaymentMode == ServiceRequestPaymentMode.Online,
-                            chargedAmountCents: chargedCents),
+                            chargedAmountCents: chargedCents, currency: request.Currency),
                         EmailTemplates.Names.SupplierBookingAccepted);
                     break;
 
@@ -373,7 +373,7 @@ public sealed class ShowcaseBookingNotifier(
                     quote.TotalCents,
                     quote.Note,
                     quote.AnswerBy,
-                    RequestUrlOf(supplier, request)),
+                    RequestUrlOf(supplier, request), currency: request.Currency),
                 EmailTemplates.Names.ServiceRequestQuoteReceived);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -640,7 +640,7 @@ public sealed class ShowcaseBookingNotifier(
                         accepted,
                         quote.TotalCents,
                         accepted ? request.ScheduledStartUtc : null,
-                        publicSiteLinks.SupplierInbox()),
+                        publicSiteLinks.SupplierInbox(), currency: request.Currency),
                     EmailTemplates.Names.ServiceRequestQuoteAnswered);
 
                 var push = EmailTemplates.ServiceRequestQuoteAnsweredPush(italian, request.Category, comune, accepted);
@@ -810,7 +810,7 @@ public sealed class ShowcaseBookingNotifier(
                         ServiceRequestReminderRules.WillBeSent(start, request.TakenAt ?? DateTime.MaxValue),
                         RequestUrlOf(supplier, request),
                         cardCharged: request.PaymentMode == ServiceRequestPaymentMode.Online,
-                        chargedAmountCents: chargedCents),
+                        chargedAmountCents: chargedCents, currency: request.Currency),
                     EmailTemplates.Names.SupplierBookingAccepted);
                 break;
 
@@ -924,7 +924,7 @@ public sealed class ShowcaseBookingNotifier(
         try
         {
             return await alternatives.FindAsync(
-                new ShowcaseAlternativesQuery(request.SupplierOrgId, request.Category, request.LocationComuneIstat, request.LocationCity),
+                new ShowcaseAlternativesQuery(request.SupplierOrgId, request.Category, request.LocationComuneIstat, request.LocationCity, request.Currency),
                 cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

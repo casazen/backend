@@ -125,6 +125,7 @@ public class OperationsChainTests
         Assert.Empty(await world.PaymentsOfAsync(bookingId));
 
         await world.RunTheTimeTriggersAsync(World.InRome(World.CheckOutDay, 10, 5));
+        await world.AddLegacyStaffCleaningAsync(bookingId);
         var cleaning = Assert.Single(await world.CleaningsOfAsync(bookingId));
         Assert.Equal(PropertyCleanerKind.Staff, cleaning.CleanerKind);
         var work = Assert.Single(await world.ActivitiesOfAsync(bookingId), a => a.ActivityType == InternalActivity.CleaningActivityType);
@@ -288,6 +289,7 @@ public class OperationsChainTests
         Assert.Empty(await world.PaymentsOfAsync(bookingId));
 
         await world.RunTheTimeTriggersAsync(World.InRome(World.CheckOutDay, 10, 5));
+        await world.AddLegacyStaffCleaningAsync(bookingId);
         var work = Assert.Single(await world.ActivitiesOfAsync(bookingId), a => a.ActivityType == InternalActivity.CleaningActivityType);
         Assert.Empty(await world.CompletedCleaningsAsync(World.Day(12, 1), World.Day(12, 31)));
         world.At(World.InRome(World.CheckOutDay, 12));

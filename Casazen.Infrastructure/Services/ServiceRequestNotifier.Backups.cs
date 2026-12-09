@@ -37,7 +37,7 @@ public sealed partial class ServiceRequestNotifier
                     publicSiteLinks.SupplierInbox(),
                     primaryDueAtUtc,
                     request.ScheduledStartUtc,
-                    request.EstimatedAmountCents);
+                    request.EstimatedAmountCents, currency: request.Currency);
                 emailQueue.Enqueue(supplier.Email, email, EmailTemplates.Names.ServiceRequestBackupInvited);
 
                 QueueSupplierPush(
@@ -96,7 +96,7 @@ public sealed partial class ServiceRequestNotifier
                     comune,
                     publicSiteLinks.SupplierInbox(),
                     request.ScheduledStartUtc,
-                    request.EstimatedAmountCents);
+                    request.EstimatedAmountCents, currency: request.Currency);
                 emailQueue.Enqueue(supplier.Email, email, EmailTemplates.Names.ServiceRequestBackupWon);
             }
 
@@ -152,7 +152,7 @@ public sealed partial class ServiceRequestNotifier
                 reason: null,
                 ServiceRequestActorParty.System,
                 completion: null,
-                request.ScheduledStartUtc);
+                request.ScheduledStartUtc, currency: request.Currency);
             if (email is not null)
             {
                 var hostEmail = await db.Orgs
