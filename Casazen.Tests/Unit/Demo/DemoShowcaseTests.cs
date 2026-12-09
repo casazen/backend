@@ -10,6 +10,7 @@ using Casazen.Core.Models;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
+using Casazen.Core.Settlement;
 using Casazen.Core.SiteProfile;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
@@ -339,6 +340,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.CleaningRechargeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.CleaningVatExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PayoutFactsExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OwnerSettlementExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.YearEndExportExamples.Select(example => example.Scenario))
             .ToHashSet(StringComparer.Ordinal);
 
@@ -1715,6 +1717,38 @@ public class DemoShowcaseTests
         Assert.Equal(
             [8.1m, 22m],
             examples.Where(e => e.Answer == CleaningSupplierVat.Applied).Select(e => VatRates.Find(e.Country, VatRateKind.Standard, e.CleaningDate)!.Percent).Order());
+    }
+
+    [Fact]
+    public void OwnerSettlement_TheExamplesAreWhatTheRulesAnswer()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.OwnerSettlementRules, DemoShowcaseCatalog.Scenarios);
+        var examples = DemoShowcaseCatalog.OwnerSettlementExamples;
+        Assert.Contains(examples, e => e.WithholdingOnCommissions == SettlementTaxTreatment.Exclude);
+        Assert.Contains(examples, e => e.CommissionsIn == SettlementDocumentTarget.None);
+        foreach (var example in examples)
+        {
+            Assert.StartsWith("TEST", example.Property, StringComparison.Ordinal);
+            var rule = new PropertySettlementRule
+            {
+                Channels = SettlementChannels.Format([example.Channel]),
+                ValidFrom = new DateOnly(2026, 1, 1),
+                ManagerPercent = example.ManagerPercent,
+                DeductChannelCommission = example.CommissionsIn != SettlementDocumentTarget.None,
+                CommissionsBorneBy = example.CommissionsIn == SettlementDocumentTarget.None ? SettlementParty.Owner : SettlementParty.PropertyManager,
+                WithholdingOnCommissions = example.WithholdingOnCommissions,
+                CommissionsIn = example.CommissionsIn,
+                ChannelCommissionVatPercent = example.ChannelCommissionVatPercent,
+            };
+            var stay = new SettlementStay(
+                example.Channel, new DateOnly(2026, 10, 10), new DateOnly(2026, 10, 12), new DateOnly(2026, 9, 1), 2, example.Gross, 0m, example.ChannelCommission);
+
+            var outcome = OwnerSettlementRules.Split(rule, stay, []);
+
+            Assert.Equal(example.ManagerCommission, outcome.ManagerCommission);
+            Assert.Equal(example.OwnerShare, outcome.OwnerShare);
+            Assert.Equal(example.WithholdingBase, outcome.WithholdingBase);
+        }
     }
 
     [Fact]

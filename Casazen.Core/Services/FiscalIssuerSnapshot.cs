@@ -61,6 +61,11 @@ public sealed record FiscalIssuerSnapshot
 
     public string? IbanMasked { get; init; }
 
+    /// <summary>The bank account printed on the owner documents of a company (IBAN and BIC): never an owner's, whose account stays masked.</summary>
+    public string? BankReference { get; init; }
+
+    public string? LogoUrl { get; init; }
+
     /// <summary>
     /// The account the QR-bill of a Swiss owner invoice is paid on (E14/F01/US01/T02): the QR-IBAN of the issuer, else its IBAN of Switzerland or Liechtenstein,
     /// <b>in clear</b>, because the payment part prints it. Kept only in the snapshot of a Swiss owner invoice (<c>null</c> for every other document and for
@@ -97,11 +102,11 @@ public sealed record FiscalIssuerSnapshot
 
         var country = string.IsNullOrWhiteSpace(profile?.CountryCode) ? OrgFiscalIssuerProfile.DefaultCountryCode : profile.CountryCode.Trim().ToUpperInvariant();
         var swiss = string.Equals(country, "CH", StringComparison.Ordinal);
-        var owner = profile?.IsOwnerProfile == true;
+        var owner = profile?.HasOwnTaxIds == true;
         return new FiscalIssuerSnapshot
         {
             LegalName = Text(profile?.LegalName),
-            OrgName = owner ? null : Text(org.Name),
+            OrgName = profile?.IsOwnerProfile == true ? null : Text(org.Name),
             AddressStreet = Text(profile?.AddressStreet),
             AddressCivic = Text(profile?.AddressCivic),
             PostalCode = Text(profile?.PostalCode),
@@ -115,10 +120,27 @@ public sealed record FiscalIssuerSnapshot
             Regime = profile?.DocumentRegime,
             FatturaPaRegimeCode = swiss ? null : Text(profile?.FatturaPaRegimeCode) ?? Text(ruleRegimeCode),
             IbanMasked = IssuerBankAccounts.Mask(profile?.Iban),
+            BankReference = profile is null || profile.IsOwnerProfile ? null : BankReferenceOf(profile.Iban, profile.Bic),
+            LogoUrl = Text(profile?.LogoUrl) ?? (profile?.IsOwnerProfile == true ? null : Text(org.LogoUrl)),
             QrBillAccount = withQrBillAccount && swiss ? SwissQrBill.AccountOf(profile?.QrIban, profile?.Iban) : null,
             StampDutyReference = swiss ? null : Text(profile?.StampDutyReference),
             VirtualStampConfirmed = swiss ? null : profile?.VirtualStampConfirmed ?? false,
         };
+    }
+
+    public static string? BankReferenceOf(string? iban, string? bic)
+    {
+        var account = Text(iban);
+        if (account is null)
+            return null;
+        var grouped = IbanGroups(account);
+        return Text(bic) is { } code ? grouped + " SWIFT-BIC : " + code.ToUpperInvariant() : grouped;
+    }
+
+    private static string IbanGroups(string iban)
+    {
+        var compact = new string(iban.Where(c => !char.IsWhiteSpace(c)).ToArray()).ToUpperInvariant();
+        return string.Join(' ', Enumerable.Range(0, (compact.Length + 3) / 4).Select(i => compact.Substring(i * 4, Math.Min(4, compact.Length - i * 4))));
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);

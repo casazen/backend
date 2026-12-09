@@ -2,6 +2,7 @@ using Casazen.Core.Documents;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -35,7 +36,8 @@ public sealed class OwnerInvoiceService(
     IPortalAccountHolderResolver holders,
     IDocumentTexts texts,
     TimeProvider time,
-    ILogger<OwnerInvoiceService> logger) : IOwnerInvoiceService
+    ILogger<OwnerInvoiceService> logger,
+    IFeatureFlags? featureFlags = null) : IOwnerInvoiceService
 {
     public const int MaxListRows = 1000;
 
@@ -50,7 +52,7 @@ public sealed class OwnerInvoiceService(
         if (version.Status == OwnerStatementVersionStatus.Superseded)
             throw new DomainConflictException(OwnerInvoiceErrors.VersionSuperseded, "OwnerInvoiceVersionSuperseded");
 
-        var profile = await RequireIssuerAsync(orgId, ct);
+        var profile = await IssuerOfOwnerAsync(orgId, version.PropertyOwnerId, await RequireIssuerAsync(orgId, ct), ct);
         var composition = await ComposeAsync(version, profile, ct);
         var (draft, created) = await SaveDraftAsync(version, composition, userId, ct);
         logger.LogInformation(
@@ -79,7 +81,7 @@ public sealed class OwnerInvoiceService(
         if (version is null || version.Status == OwnerStatementVersionStatus.Superseded)
             throw new DomainConflictException(FiscalDocumentErrors.DraftOutdated, "FiscalDocumentDraftOutdated");
 
-        var profile = await RequireIssuerAsync(orgId, ct);
+        var profile = await IssuerOfOwnerAsync(orgId, version.PropertyOwnerId, await RequireIssuerAsync(orgId, ct), ct);
         var fresh = await ComposeAsync(version, profile, ct);
         if (!IsTheSameDraft(draft, fresh))
             throw new DomainConflictException(FiscalDocumentErrors.DraftOutdated, "FiscalDocumentDraftOutdated");
@@ -195,7 +197,7 @@ public sealed class OwnerInvoiceService(
 
             try
             {
-                var composition = await ComposeAsync(version, profile, ct);
+                var composition = await ComposeAsync(version, await IssuerOfOwnerAsync(orgId, version.PropertyOwnerId, profile, ct), ct);
                 var (_, made) = await SaveDraftAsync(version, composition, userId, ct);
                 if (made)
                     created++;
@@ -220,7 +222,7 @@ public sealed class OwnerInvoiceService(
     }
 
     /// <summary>What a draft is made of: the rule and the kind, the amounts with the lines, the recipient and the VAT the issue posts to the ledger.</summary>
-    private sealed record Composition(FiscalTaxRule Rule, DocumentKind Kind, FiscalDocumentAmounts Amounts, Recipient Recipient, decimal VatToPost);
+    private sealed record Composition(FiscalTaxRule Rule, DocumentKind Kind, FiscalDocumentAmounts Amounts, Recipient Recipient, decimal VatToPost, Guid? AdditionalIssuerId);
 
     private sealed record Recipient(
         InvoiceRecipientKind Kind,
@@ -312,7 +314,7 @@ public sealed class OwnerInvoiceService(
         // The VAT the issue posts to the ledger on top of its amounts: the VAT of the lines that did not contain theirs. The VAT of a cleaning whose company applied it is in
         // the gross of its ledger line already, never charged twice.
         var containedVat = amounts.Lines.Where((line, i) => ordered[i].Vat is { Contained: true }).Sum(line => line.VatAmount ?? 0m);
-        return new Composition(rule, kind, amounts, recipient, includesVat ? 0m : amounts.VatAmount - containedVat);
+        return new Composition(rule, kind, amounts, recipient, includesVat ? 0m : amounts.VatAmount - containedVat, profile.IsAdditionalEntity ? profile.Id : null);
     }
 
     /// <summary>
@@ -359,7 +361,12 @@ public sealed class OwnerInvoiceService(
                          && e.SourceType != OwnerLedgerSourceType.CleaningRequest)
                      .GroupBy(e => (e.SourceType, e.SourceId, e.PropertyId)))
         {
-            Add(FiscalLineType.Recharge, 2, Dashed(DescriptionOf(group), PropertyName(group.Key.PropertyId), DayOf(group)), group);
+            // A monthly percent charge or a fixed revenue with its VAT was debited with the VAT inside, at the rate it was configured with.
+            var vat = ContainedVatOf(group);
+            var description = group.Key.SourceType == OwnerLedgerSourceType.PercentCharge
+                ? $"{DescriptionOf(group)} - {PropertyName(group.Key.PropertyId).ToUpperInvariant()}"
+                : Dashed(DescriptionOf(group), PropertyName(group.Key.PropertyId), DayOf(group));
+            Add(FiscalLineType.Recharge, 2, description, group, vat);
         }
 
         // The card fees the mandate passes to the owner: a cost the agency bears in its own name, recharged with the VAT of a recharge, one line per property.
@@ -538,6 +545,7 @@ public sealed class OwnerInvoiceService(
         draft.ServicePeriodFrom = first;
         draft.ServicePeriodTo = first.AddMonths(1).AddDays(-1);
         draft.RuleVersion = composition.Rule.Version;
+        draft.IssuerProfileId = composition.AdditionalIssuerId;
         draft.Kind = composition.Kind;
         draft.Currency = StayCurrency.Normalize(version.Currency);
         draft.PaymentChannel = FiscalPaymentChannel.Unknown;
@@ -573,6 +581,7 @@ public sealed class OwnerInvoiceService(
         var amounts = fresh.Amounts;
         var recipient = fresh.Recipient;
         if (draft.Kind != fresh.Kind
+            || draft.IssuerProfileId != fresh.AdditionalIssuerId
             || !string.Equals(draft.RuleVersion, fresh.Rule.Version, StringComparison.Ordinal)
             || draft.TaxableBase != amounts.TaxableBase || draft.VatAmount != amounts.VatAmount || draft.StampDuty != amounts.StampDuty || draft.Total != amounts.Total
             || draft.RecipientKind != recipient.Kind
@@ -623,6 +632,31 @@ public sealed class OwnerInvoiceService(
         return profile;
     }
 
+    /// <summary>
+    /// The company that invoices this owner: another company of the organization chosen for the owner (a Swiss company invoicing the owners of its properties while the
+    /// Italian one issues the payment slips), or the organization's own profile. It must be complete as the organization's must.
+    /// </summary>
+    private async Task<OrgFiscalIssuerProfile> IssuerOfOwnerAsync(Guid orgId, Guid ownerId, OrgFiscalIssuerProfile organization, CancellationToken ct)
+    {
+        if (featureFlags?.IsEnabled(FeatureFlags.OwnerSettlementRules) != true)
+            return organization;
+
+        var company = await AdditionalIssuers.OfOwnerAsync(db, orgId, ownerId, AdditionalIssuers.Use.OwnerInvoice, ct);
+        if (company is null)
+            return organization;
+
+        var missing = OwnerIssuerProfileRules.MissingFields(company, RuleOf(company, DateOnly.FromDateTime(UtcNow)).FatturaPaRegimeCode);
+        if (missing.Count > 0)
+        {
+            throw new DomainRuleException(FiscalDocumentErrors.ProfileIncomplete, DocumentIssuerErrorCodes.MessageKeyOf(DocumentIssuerErrorCodes.ProfileIncomplete))
+            {
+                Extensions = new Dictionary<string, object?> { ["fields"] = missing },
+            };
+        }
+
+        return company;
+    }
+
     /// <summary>The document is an owner invoice of the org, or its credit note: 404 <c>fiscal_document_not_found</c> otherwise (another org, a guest document), whatever its state.</summary>
     private async Task RequireOwnerInvoiceOfAsync(Guid orgId, Guid documentId, CancellationToken ct)
     {
@@ -633,6 +667,11 @@ public sealed class OwnerInvoiceService(
     }
 
     private string Text(string key, params object[] args) => texts.Get(key, LineLanguage, args);
+
+    private static CleaningRechargeVat? ContainedVatOf(IEnumerable<OwnerLedgerEntry> group) =>
+        group.Select(e => OwnerAccountingService.PercentChargeVatOf(e.RuleVersion)).FirstOrDefault(rate => rate is > 0m) is { } rate
+            ? new CleaningRechargeVat(rate, null, Contained: true)
+            : null;
 
     private static string Dashed(string first, string second, string third) => $"{first} - {second} - {third}";
 

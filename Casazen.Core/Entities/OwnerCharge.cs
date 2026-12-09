@@ -43,6 +43,9 @@ public class OwnerCharge : ITenantOwned
     [MaxLength(CurrencyMaxLength)]
     public string Currency { get; set; } = string.Empty;
 
+    [Column(TypeName = "decimal(5,2)")]
+    public decimal? VatPercent { get; set; }
+
     public DateOnly EffectiveFrom { get; set; }
 
     public DateOnly? EffectiveTo { get; set; }

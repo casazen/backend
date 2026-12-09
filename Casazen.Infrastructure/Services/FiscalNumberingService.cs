@@ -67,10 +67,10 @@ public sealed class FiscalNumberingService(
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
             .Where(p => p.Id == issuerProfileId && p.OrgId == orgId)
-            .Select(p => new { p.PropertyOwnerId })
+            .Select(p => new { p.PropertyOwnerId, p.IsAdditionalEntity })
             .FirstOrDefaultAsync(ct)
             ?? throw new InvalidOperationException($"The issuer profile {issuerProfileId} is not a profile of the org {orgId}.");
-        var ofTheOrganization = profile.PropertyOwnerId is null;
+        var ofTheOrganization = profile.PropertyOwnerId is null && !profile.IsAdditionalEntity;
 
         var documents = await db.FiscalDocuments
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Casazen.Core.Entities.Enums;
 
 namespace Casazen.Core.Services;
 
@@ -36,6 +37,23 @@ public static class FiscalNumberFormat
     public const string DefaultPattern = YearPlaceholder;
 
     public static string Display(string series, int number) => $"{series}/{number.ToString(CultureInfo.InvariantCulture)}";
+
+    public const int MaxNumberDigits = 9;
+
+    /// <summary>
+    /// The number as the company prints it: padded with zeros to <paramref name="digits"/> (<c>000007508</c>), with the series before it, after it
+    /// (<c>000000407/QI</c>) or not shown. The counter stays per series either way.
+    /// </summary>
+    public static string Display(string series, int number, int digits, InvoiceSeriesPlacement placement)
+    {
+        var padded = number.ToString(CultureInfo.InvariantCulture).PadLeft(Math.Clamp(digits, 0, MaxNumberDigits), '0');
+        return placement switch
+        {
+            InvoiceSeriesPlacement.Suffix => $"{padded}/{series}",
+            InvoiceSeriesPlacement.Hidden => padded,
+            _ => $"{series}/{padded}",
+        };
+    }
 
     public static string SeriesFor(string? pattern, DateOnly issueDate)
     {

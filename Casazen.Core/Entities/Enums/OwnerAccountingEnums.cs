@@ -78,6 +78,12 @@ public enum OwnerLedgerSourceType
     /// shows one line for each request and applies its VAT.
     /// </summary>
     CleaningRequest = 9,
+
+    /// <summary>
+    /// A row of the percentage charges of a property applied to a stay: the <see cref="OwnerLedgerEntry.SourceId"/> is the booking, the
+    /// <see cref="OwnerLedgerEntry.SourceReference"/> the charge; the line an <see cref="OwnerLedgerEntryType.OwnerCharge"/> with its VAT inside.
+    /// </summary>
+    PercentCharge = 10,
 }
 
 public enum PortalAccountHolder

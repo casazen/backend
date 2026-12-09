@@ -128,6 +128,7 @@ public class ConfigurationFeatureFlagsTests
                 "SdiSendMetering",
                 "PublicExactPosition",
                 "StaySupplements",
+                "OwnerSettlementRules",
                 "CheckInSoftOptIn",
             },
             FeatureFlags.All);

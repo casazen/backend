@@ -120,7 +120,8 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
         footer.AddText(" di ");
         footer.AddNumPagesField();
 
-        AddHeading(section, content.Title, level: 1, words);
+        if (content.ShowTitle)
+            AddHeading(section, content.Title, level: 1, words);
         foreach (var block in content.Blocks)
         {
             switch (block)
@@ -139,6 +140,18 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
                     break;
                 case PdfTable table:
                     AddTable(section, table, words);
+                    break;
+                case PdfLetterhead letterhead:
+                    BusinessBlocks.AddLetterhead(section, letterhead, BodyWidth);
+                    break;
+                case PdfBoxGrid grid:
+                    BusinessBlocks.AddBoxGrid(section, grid, BodyWidth);
+                    break;
+                case PdfTotals totals:
+                    BusinessBlocks.AddTotals(section, totals, BodyWidth);
+                    break;
+                case PdfInvoiceFooter invoiceFooter:
+                    BusinessBlocks.AddInvoiceFooter(section, invoiceFooter, BodyWidth);
                     break;
                 default:
                     throw new ArgumentException($"Unsupported PDF block {block.GetType().Name}.", nameof(content));
@@ -194,9 +207,19 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
                     $"Every table row needs {source.Columns.Count} cells; one has {values.Count}.", nameof(source));
         }
 
+        var lines = source.Style == PdfTableStyle.Lines;
         var table = section.AddTable();
-        table.Borders.Width = 0.5;
-        table.Borders.Color = TableBorder;
+        if (lines)
+        {
+            table.Borders.Width = 0;
+            table.Borders.Visible = false;
+        }
+        else
+        {
+            table.Borders.Width = 0.5;
+            table.Borders.Color = TableBorder;
+        }
+
         table.LeftPadding = Unit.FromPoint(CellPaddingPt);
         table.RightPadding = Unit.FromPoint(CellPaddingPt);
         table.TopPadding = Unit.FromPoint(2);
@@ -223,15 +246,51 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
         var header = table.AddRow();
         header.HeadingFormat = true;
         header.Format.Font.Bold = true;
-        header.Shading.Color = TableHeaderShading;
+        header.Shading.Color = lines ? BusinessBlocks.LinesHeaderShading : TableHeaderShading;
+        if (lines)
+        {
+            header.Format.Font.Size = TableFontSize - 1;
+            header.TopPadding = Unit.FromPoint(5);
+            header.BottomPadding = Unit.FromPoint(5);
+        }
+
         for (var i = 0; i < source.Columns.Count; i++)
             AddText(header.Cells[i].AddParagraph(), words.Break(CleanText(source.Columns[i].Header), textWidths[i], TableFontSize, bold: true));
 
-        foreach (var values in source.Rows)
+        for (var index = 0; index < source.Rows.Count; index++)
         {
+            var values = source.Rows[index];
             var row = table.AddRow();
+            var sectionHeader = source.HeaderRows?.Contains(index) == true;
+            var spanning = sectionHeader || source.SpanningRows?.Contains(index) == true;
+            if (sectionHeader)
+            {
+                row.Shading.Color = lines ? BusinessBlocks.LinesHeaderShading : TableHeaderShading;
+                row.Format.Font.Bold = true;
+            }
+
+            if (lines)
+            {
+                row.TopPadding = Unit.FromPoint(6);
+                row.BottomPadding = Unit.FromPoint(6);
+                row.Borders.Bottom.Visible = true;
+                row.Borders.Bottom.Width = 0.5;
+                row.Borders.Bottom.Color = TableBorder;
+            }
+
             for (var i = 0; i < values.Count; i++)
-                AddText(row.Cells[i].AddParagraph(), words.Break(CleanText(values[i]), textWidths[i], TableFontSize, bold: false));
+            {
+                if (spanning && i > 0 && i < values.Count - 1)
+                    continue;
+                var width = spanning && i == 0 ? textWidths.Take(values.Count - 1).Sum() : textWidths[i];
+                AddText(row.Cells[i].AddParagraph(), words.Break(CleanText(values[i]), width, TableFontSize, bold: sectionHeader));
+            }
+
+            if (spanning && values.Count > 2)
+            {
+                row.Cells[0].MergeRight = values.Count - 2;
+                row.Cells[0].Format.Alignment = ParagraphAlignment.Left;
+            }
         }
 
         section.AddParagraph().Format.SpaceAfter = Unit.FromPoint(2);

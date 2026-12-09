@@ -109,6 +109,12 @@ public sealed record OwnerAccountingRuleParameters
 
     public string? Rounding { get; init; }
 
+    /// <summary>
+    /// Rounds the withholding of each stay and sums them (21% of 724,51 is 152,15 on its row of the payment slip), instead of rounding the sum once; <c>false</c>
+    /// for every rule set approved before.
+    /// </summary>
+    public bool RoundPerStay { get; init; }
+
     public int? RetentionYears { get; init; }
 
     /// <summary>

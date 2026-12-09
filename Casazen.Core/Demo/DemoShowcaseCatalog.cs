@@ -19,7 +19,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-09.1";
+    public const string Version = "2026-12-09.2";
 
     public const string ResetConfirmation = "RESET";
 
@@ -362,6 +362,14 @@ public static class DemoShowcaseCatalog
         public const string PayoutFacts = "payout-facts";
 
         /// <summary>
+        /// The settlement of the owners as the agencies configured it in their previous software (flag <c>OwnerSettlementRules</c>): a TEST house with a «Percentuale
+        /// Property Manager» row of 30,5% on the stay net of the Booking.com commission with its VAT and the withholding on the owner's share after the commission
+        /// («Imposta su commissioni: Escludi»), and a TEST flat whose portal commissions stay out of the owner account («Commissioni in: Nessuno»). A template of
+        /// what the ledger, the payment slip and the owner invoice show; the showcase writes none of these rows and turns no flag on.
+        /// </summary>
+        public const string OwnerSettlementRules = "owner-settlement-rules";
+
+        /// <summary>
         /// The year-end tax reporting (E18/F01/US02, NF-117, ⚖ I6 and T2): what the files for the accountant and for the comune say of two private TEST owners of an Italian house
         /// they share: the Certificazione Unica record of the signatory with the share of its co-owner, or each co-owner on its own name when the mandate says per share; the 770 line
         /// of the month with the F24 that paid it; two short lets the agency handled without withholding on them (Airbnb withholds itself, Booking.com pays the owner); and the
@@ -525,6 +533,7 @@ public static class DemoShowcaseCatalog
         Scenario.CleaningRecharge,
         Scenario.CleaningVat,
         Scenario.PayoutFacts,
+        Scenario.OwnerSettlementRules,
         Scenario.TaxReportingYearEnd,
         Scenario.BookingFourOrigins,
         Scenario.IstatRegionCoverage,
@@ -707,6 +716,14 @@ public static class DemoShowcaseCatalog
         new("si-iva-italia", "TEST Pulizie Como Srl", "IT", new DateOnly(2026, 10, 20), 100.00m, CleaningSupplierVat.Applied, false, Scenario.CleaningVat),
         new("no-iva", "TEST Pulizie forfettarie", "IT", new DateOnly(2026, 10, 21), 80.00m, CleaningSupplierVat.NotApplied, false, Scenario.CleaningVat),
         new("non-lo-so", "TEST Impresa di pulizie", "CH", new DateOnly(2026, 10, 22), 90.00m, CleaningSupplierVat.Unknown, false, Scenario.CleaningVat),
+    ];
+
+    public static IReadOnlyList<DemoSettlementStayTemplate> OwnerSettlementExamples { get; } =
+    [
+        new("booking-percentuale-pm", "TEST Casa Trastevere", SettlementChannel.BookingCom, 1000.00m, 150.00m, 30.5m, 22m, SettlementTaxTreatment.Exclude,
+            SettlementDocumentTarget.PropertyManager, 249.18m, 567.82m, 567.82m, Scenario.OwnerSettlementRules),
+        new("airbnb-commissioni-fuori-conto", "TEST Appartamento Lugano", SettlementChannel.Airbnb, 432.92m, 70.00m, 0m, 0m, SettlementTaxTreatment.Include,
+            SettlementDocumentTarget.None, 0m, 432.92m, 432.92m, Scenario.OwnerSettlementRules),
     ];
 
     public static IReadOnlyList<DemoPayoutStayTemplate> PayoutFactsExamples { get; } =
@@ -2746,6 +2763,25 @@ public sealed record DemoCleaningVatTemplate(
     decimal Gross,
     CleaningSupplierVat Answer,
     bool RememberForCompany,
+    string Scenario);
+
+/// <summary>
+/// A stay settled by a «Percentuale Property Manager» row: the channel, the gross and the portal commission, the row (its percent, the VAT of the commission, the
+/// withholding on the commissions and where the commissions go) and what <c>OwnerSettlementRules.Split</c> answers for it.
+/// </summary>
+public sealed record DemoSettlementStayTemplate(
+    string Key,
+    string Property,
+    SettlementChannel Channel,
+    decimal Gross,
+    decimal ChannelCommission,
+    decimal ManagerPercent,
+    decimal ChannelCommissionVatPercent,
+    SettlementTaxTreatment WithholdingOnCommissions,
+    SettlementDocumentTarget CommissionsIn,
+    decimal ManagerCommission,
+    decimal OwnerShare,
+    decimal WithholdingBase,
     string Scenario);
 
 public sealed record DemoPayoutStayTemplate(

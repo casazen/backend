@@ -4,7 +4,9 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Core.Settlement;
 using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Infrastructure.Services;
@@ -24,7 +26,11 @@ public sealed partial class OwnerAccountingService
                 p.Id, p.BookingId, p.Booking.PropertyId, p.Amount, p.Amount - p.RefundedAmount, p.ProcessedAt!.Value,
                 p.Booking.CheckInDate, p.Booking.CheckOutDate, p.Booking.Property.Currency,
                 p.Booking.TouristTax, p.Booking.TotalPrice, p.Booking.BasePrice, p.Booking.CleaningFee, p.ProviderFeeAmount, p.ProviderBalanceCurrency,
-                p.Booking.Status, p.Booking.NoShowAt))
+                p.Booking.Status, p.Booking.NoShowAt,
+                new StaySource(
+                    p.BookingId, p.Booking.PropertyId, p.Booking.Source, p.Booking.BasePrice, p.Booking.CleaningFee, p.Booking.OtaCommission, p.Booking.CheckInDate,
+                    p.Booking.CheckOutDate, p.Booking.Property.Currency, true, p.Booking.TotalPrice, p.Booking.TouristTax, p.Booking.PriceOverridden,
+                    p.Booking.ChannelLabel, p.Booking.CreatedAt, p.Booking.NumberOfGuests, p.Booking.Property.City, p.Booking.Property.Country)))
             .ToListAsync(ct);
 
         // The stays that check out in the month (E13/F01/US01/T02): the active bookings only («active» is the one definition of the code, a status that owes the
@@ -35,7 +41,8 @@ public sealed partial class OwnerAccountingService
                 && AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status) && b.NoShowAt == null)
             .Select(b => new StaySource(
                 b.Id, b.PropertyId, b.Source, b.BasePrice, b.CleaningFee, b.OtaCommission, b.CheckInDate, b.CheckOutDate, b.Property.Currency,
-                b.Payments.Any(p => CollectedStatuses.Contains(p.Status) && p.ProcessedAt != null), b.TotalPrice, b.TouristTax, b.PriceOverridden))
+                b.Payments.Any(p => CollectedStatuses.Contains(p.Status) && p.ProcessedAt != null), b.TotalPrice, b.TouristTax, b.PriceOverridden,
+                b.ChannelLabel, b.CreatedAt, b.NumberOfGuests, b.Property.City, b.Property.Country))
             .ToListAsync(ct);
 
         var bookingIds = payments.Select(p => p.BookingId).Distinct().ToList();
@@ -46,7 +53,7 @@ public sealed partial class OwnerAccountingService
                 {
                     Stay = new StaySource(
                         b.Id, b.PropertyId, b.Source, b.BasePrice, b.CleaningFee, b.OtaCommission, b.CheckInDate, b.CheckOutDate, b.Property.Currency, true,
-                        b.TotalPrice, b.TouristTax, b.PriceOverridden),
+                        b.TotalPrice, b.TouristTax, b.PriceOverridden, b.ChannelLabel, b.CreatedAt, b.NumberOfGuests, b.Property.City, b.Property.Country),
                     FirstPaymentId = b.Payments
                         .Where(p => (p.Status == PaymentStatus.Completed || p.Status == PaymentStatus.PartiallyRefunded) && p.ProcessedAt != null)
                         .OrderBy(p => p.ProcessedAt)
@@ -109,8 +116,11 @@ public sealed partial class OwnerAccountingService
 
         var contexts = new Dictionary<Guid, OwnerContext>();
         var builder = new PlanBuilder(orgId, plan, rates, period);
+        var settlement = featureFlags?.IsEnabled(FeatureFlags.OwnerSettlementRules) == true
+            ? await SettlementConfigAsync(orgId, ct)
+            : SettlementConfig.Empty;
         var inputs = new PlanInputs(
-            orgId, period, plan, builder, contexts, ownerships, mandates, channelRules, accountingOptions?.Value ?? new OwnerAccountingOptions(), portalAccounts);
+            orgId, period, plan, builder, contexts, ownerships, mandates, channelRules, accountingOptions?.Value ?? new OwnerAccountingOptions(), portalAccounts, settlement);
 
         foreach (var payment in payments)
         {
@@ -122,6 +132,8 @@ public sealed partial class OwnerAccountingService
 
         foreach (var stay in stays)
             await PlanStayAsync(inputs, stay, ct);
+
+        await PlanPercentChargesAsync(inputs, ct);
 
         await PlanCleaningsAsync(inputs, cleanings, ct);
 
@@ -135,15 +147,21 @@ public sealed partial class OwnerAccountingService
                 continue;
 
             var month = string.Create(CultureInfo.InvariantCulture, $"{period.Year:D4}-{period.Month:D2}");
-            var split = Split(charge.Amount, shares);
+            // A fixed revenue with its VAT («Ricavi fissi») is debited gross, and its rule version carries the rate so the owner invoice takes the VAT out of it.
+            var vatPercent = charge.Kind == OwnerChargeKind.Charge && charge.VatPercent is > 0m ? charge.VatPercent : null;
+            var gross = vatPercent is { } rate ? Round(charge.Amount * (1m + rate / 100m)) : charge.Amount;
+            var split = Split(gross, shares);
             for (var i = 0; i < shares.Count; i++)
             {
                 var context = await ContextAsync(orgId, shares[i].OwnerId, period, plan, contexts, ct);
                 var source = new Source(
                     charge.Kind == OwnerChargeKind.Expense ? OwnerLedgerEntryType.OwnerExpense : OwnerLedgerEntryType.OwnerCharge,
                     OwnerLedgerSourceType.OwnerCharge, charge.Id, month, "charge:" + charge.Id.ToString("N") + ":" + month,
-                    charge.PropertyId, StayCurrency.Normalize(charge.Currency), -charge.Amount, day.Value, day.Value, null, day.Value,
-                    charge.Description, charge.AttachmentReference);
+                    charge.PropertyId, StayCurrency.Normalize(charge.Currency), -gross, day.Value, day.Value, null, day.Value,
+                    charge.Description, charge.AttachmentReference)
+                {
+                    RuleVersion = vatPercent is { } posted ? PercentChargeRuleVersion(posted) : null,
+                };
                 builder.Add(source, shares[i], -split[i], context);
             }
         }
@@ -184,7 +202,11 @@ public sealed partial class OwnerAccountingService
         var reference = payment.BookingId.ToString("N");
         var checkIn = DateOnly.FromDateTime(payment.CheckIn);
         var checkOut = DateOnly.FromDateTime(payment.CheckOut);
-        var revenue = Split(revenueTotal, shares);
+        var settled = SettleOf(inputs, payment.Stay, QuietChannelCommission(inputs, payment.Stay));
+        var fraction = settled is null || payment.Stay.Gross <= 0m ? 1m : Math.Min(1m, revenueTotal / payment.Stay.Gross);
+        var ownerRevenue = settled is null ? revenueTotal : Round(settled.OwnerGross * fraction);
+        var revenue = Split(ownerRevenue, shares);
+        var bases = settled is null ? null : Split(Round(settled.WithholdingBase * fraction), shares);
         var fee = feeBooking is not null && feeBooking.FirstPaymentId == payment.Id ? ChannelFeeOf(inputs, feeBooking.Stay) : null;
         var fees = fee is null ? null : Split(fee.Amount, shares);
         var feeType = feeBooking is null ? OwnerLedgerEntryType.ChannelFee : ChannelFeeTypeOf(inputs, feeBooking.Stay);
@@ -200,17 +222,29 @@ public sealed partial class OwnerAccountingService
 
             var source = new Source(
                 OwnerLedgerEntryType.BookingRevenue, OwnerLedgerSourceType.Payment, payment.Id, reference, "pay:" + payment.Id.ToString("N"),
-                payment.PropertyId, currency, revenueTotal, checkIn, recognized, paidOn, paidOn);
-            inputs.Builder.Add(source, share, revenue[i], context);
+                payment.PropertyId, currency, ownerRevenue, checkIn, recognized, paidOn, paidOn,
+                WithholdingBase: bases is null || bases[i] == revenue[i] ? null : bases[i]);
+            if (revenue[i] > 0m)
+                inputs.Builder.Add(source, share, revenue[i], context);
+
+            if (settled is not null)
+            {
+                var feeSource = fee is null
+                    ? null
+                    : source with { SourceType = OwnerLedgerSourceType.Booking, SourceId = payment.BookingId, WithholdingBase = null };
+                AddSettlementLines(inputs, source, shares, i, settled, fraction, fee, feeSource, context);
+            }
 
             var mandate = OwnerMandateRules.InForce(inputs.Mandates, share.OwnerId, share.OwnershipId, recognized);
             if (mandate is null)
             {
-                plan.MandateMissing(share.OwnerId, payment.PropertyId, payment.BookingId);
+                if (settled is null)
+                    plan.MandateMissing(share.OwnerId, payment.PropertyId, payment.BookingId);
             }
             else
             {
-                AddCommission(inputs, source, shares, i, mandate, revenueTotal, payment.StayGross, payment.StayCleaning, context);
+                if (settled is null)
+                    AddCommission(inputs, source, shares, i, mandate, revenueTotal, payment.StayGross, payment.StayCleaning, context);
 
                 if (mandate.PassthroughPaymentFees && cardFees is not null)
                 {
@@ -221,7 +255,7 @@ public sealed partial class OwnerAccountingService
                 }
             }
 
-            if (fee is not null && fees is not null)
+            if (settled is null && fee is not null && fees is not null)
             {
                 inputs.Builder.Add(
                     source with
@@ -264,7 +298,28 @@ public sealed partial class OwnerAccountingService
         if (SharesOn(plan, inputs.Ownerships, stay.PropertyId, checkOut, stay.Id) is not { } shares)
             return;
 
-        if (!stay.Collected && gross > 0m)
+        var settled = SettleOf(inputs, stay, QuietChannelCommission(inputs, stay));
+        AccumulatePercentCharges(inputs, stay, shares);
+
+        if (!stay.Collected && gross > 0m && settled is not null)
+        {
+            var fee = ChannelFeeOf(inputs, stay);
+            var revenue = Split(settled.OwnerGross, shares);
+            var bases = Split(settled.WithholdingBase, shares);
+            for (var i = 0; i < shares.Count; i++)
+            {
+                var share = shares[i];
+                var context = await ContextAsync(inputs.OrgId, share.OwnerId, inputs.Period, plan, inputs.Contexts, ct);
+                var source = new Source(
+                    OwnerLedgerEntryType.BookingRevenue, OwnerLedgerSourceType.Booking, stay.Id, reference, "stay:" + reference,
+                    stay.PropertyId, currency, settled.OwnerGross, checkIn, checkOut, null, checkOut,
+                    WithholdingBase: bases[i] == revenue[i] ? null : bases[i]);
+                if (revenue[i] > 0m)
+                    inputs.Builder.Add(source, share, revenue[i], context);
+                AddSettlementLines(inputs, source, shares, i, settled, 1m, fee ?? new ChannelFee(0m, ChannelFeeSources.Payload, "fee:" + reference), source, context);
+            }
+        }
+        else if (!stay.Collected && gross > 0m)
         {
             var revenue = Split(gross, shares);
             var fee = ChannelFeeOf(inputs, stay);
@@ -301,7 +356,8 @@ public sealed partial class OwnerAccountingService
             var mandate = OwnerMandateRules.InForce(inputs.Mandates, share.OwnerId, share.OwnershipId, checkOut);
             if (mandate is null)
             {
-                plan.MandateMissing(share.OwnerId, stay.PropertyId, stay.Id);
+                if (settled is null)
+                    plan.MandateMissing(share.OwnerId, stay.PropertyId, stay.Id);
                 continue;
             }
 
@@ -352,10 +408,13 @@ public sealed partial class OwnerAccountingService
         if (stay.OtaCommission is { } payload)
             return payload > 0m ? new ChannelFee(payload, ChannelFeeSources.Payload, "fee:" + reference) : null;
 
+        if (PropertyChannelFeeOf(inputs, stay) is { } own)
+            return own;
+
         if (!FiscalCopy.IsOtaBookingSource(stay.Source))
             return null;
 
-        var terms = ChannelCommissionRules.TermsOn(inputs.ChannelRules, inputs.Defaults, stay.Source, DateOnly.FromDateTime(stay.CheckOut));
+        var terms = CityTerms(inputs, stay, ChannelCommissionRules.TermsOn(inputs.ChannelRules, inputs.Defaults, stay.Source, DateOnly.FromDateTime(stay.CheckOut)));
         if (terms is null)
         {
             inputs.Plan.Issues.Add(new OwnerReadinessIssue(OwnerReadinessCodes.ChannelCommissionMissing, PropertyId: stay.PropertyId, SourceId: stay.Id));
@@ -366,7 +425,10 @@ public sealed partial class OwnerAccountingService
         var basis = OwnerLedgerRules.CommissionBaseOf(terms.Base, gross, gross, stay.CleaningFee);
         var amount = Round(basis * terms.Percent / 100m);
         var group = "fee:" + reference + (terms.RuleId is { } ruleId ? ":rule:" + ruleId.ToString("N") : ":default");
-        return amount > 0m ? new ChannelFee(amount, terms.Source, group) : null;
+        var source = terms.RuleId is null && inputs.Settlement.Enabled && terms.Percent == OwnerSettlementRules.BookingComCityPercent && stay.Source == BookingSource.BookingCom
+            ? BookingComCityDefault
+            : terms.Source;
+        return amount > 0m ? new ChannelFee(amount, source, group) : null;
     }
 
     private static OwnerLedgerEntryType ChannelFeeTypeOf(PlanInputs inputs, StaySource stay) =>
@@ -566,7 +628,7 @@ public sealed partial class OwnerAccountingService
                 AttachmentReference = source.Attachment,
                 IdempotencyKey = string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{source.Group}:{(int)source.Type}:{share.OwnerId:N}:{Cents(original)}:{statementCurrency}:{Cents(amount)}{(context.RuleVersion is null ? NoRuleKeySuffix : string.Empty)}"),
+                    $"{source.Group}:{(int)source.Type}:{share.OwnerId:N}:{Cents(original)}:{statementCurrency}:{Cents(amount)}{(context.RuleVersion is null ? NoRuleKeySuffix : string.Empty)}{(source.WithholdingBase is { } wb ? ":wb" + Cents(wb).ToString(CultureInfo.InvariantCulture) : string.Empty)}"),
                 ServiceDate = source.ServiceDate,
                 RecognitionDate = source.RecognitionDate,
                 PaymentDate = source.PaymentDate,
@@ -584,6 +646,7 @@ public sealed partial class OwnerAccountingService
 
                 RuleVersion = source.RuleVersion ?? context.RuleVersion,
                 Amount = amount,
+                WithholdingBaseOriginalAmount = source.WithholdingBase,
                 Description = Truncate(source.Description, OwnerLedgerEntry.TextMaxLength),
             });
         }
@@ -612,7 +675,8 @@ public sealed partial class OwnerAccountingService
         DateOnly FxDay,
         string? Description = null,
         string? Attachment = null,
-        string? RuleVersion = null);
+        string? RuleVersion = null,
+        decimal? WithholdingBase = null);
 
     private sealed record PaymentSource(
         Guid Id,
@@ -631,7 +695,8 @@ public sealed partial class OwnerAccountingService
         decimal? ProviderFee,
         string? ProviderCurrency,
         BookingStatus Status,
-        DateTime? NoShowAt)
+        DateTime? NoShowAt,
+        StaySource Stay)
     {
         public bool OwesTouristTax => AlloggiatiStatusRules.ActiveBookingStatuses.Contains(Status) && NoShowAt is null;
     }
@@ -649,9 +714,19 @@ public sealed partial class OwnerAccountingService
         bool Collected,
         decimal TotalPrice,
         decimal TouristTax,
-        bool PriceOverridden)
+        bool PriceOverridden,
+        string? ChannelLabel,
+        DateTime BookedAt,
+        int Guests,
+        string? City,
+        string? Country)
     {
         public decimal Gross => OwnerLedgerRules.GrossOfStay(FiscalCopy.IsOtaBookingSource(Source), BasePrice, TotalPrice, TouristTax);
+
+        public SettlementChannel Channel => SettlementChannels.Of(Source, ChannelLabel);
+
+        public SettlementStay ToSettlement(decimal channelCommission) => new(
+            Channel, DateOnly.FromDateTime(CheckIn), DateOnly.FromDateTime(CheckOut), DateOnly.FromDateTime(BookedAt), Guests, Gross, CleaningFee, channelCommission);
     }
 
     private sealed record FeeBooking(StaySource Stay, Guid FirstPaymentId);
@@ -668,7 +743,11 @@ public sealed partial class OwnerAccountingService
         IReadOnlyList<OwnerMandate> Mandates,
         IReadOnlyList<OrgChannelCommissionRule> ChannelRules,
         OwnerAccountingOptions Defaults,
-        PortalAccountHolders PortalAccounts);
+        PortalAccountHolders PortalAccounts,
+        SettlementConfig Settlement)
+    {
+        public Dictionary<(Guid ChargeId, Guid OwnerId, Guid? OwnershipId), PercentChargeAccumulator> PercentCharges { get; } = [];
+    }
 
     private sealed record WireSource(
         Guid Id,

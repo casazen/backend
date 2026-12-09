@@ -1,13 +1,18 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Documents;
 using Casazen.Infrastructure.Services;
+using Casazen.Tests.Unit.Documents;
+using Casazen.Web.Resources;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
@@ -311,9 +316,68 @@ public class OwnerPayoutTaxTests
         Reference = "TEST-BONIFICO",
     };
 
+    [Fact]
+    public async Task ConfirmPayout_WithSettlementRules_NumbersTheSlipPerCompanyFromItsStartingNumber()
+    {
+        var world = await PayoutWorld.CreateAsync(FeatureFlags.OwnerSettlementRules);
+        world.Db.Orgs.Add(new Core.Entities.Org { Id = OrgId, Name = "TEST Agenzia", Slug = "test-" + Guid.NewGuid().ToString("N")[..8] });
+        var organization = new OrgFiscalIssuerProfile { OrgId = OrgId, LegalName = "TEST Agenzia Srl", CountryCode = "IT" };
+        world.Db.OrgFiscalIssuerProfiles.Add(organization);
+        await world.Db.SaveChangesAsync();
+        var settings = new OwnerSettlementSettingsService(
+            world.Db, new Mock<IFileStorage>().Object, TaxRuleCatalogs.Resolver(), world.Clock, NullLogger<OwnerSettlementSettingsService>.Instance);
+        var company = await settings.SaveCompanyAsync(OrgId, null, new SettlementCompanyCommand
+        {
+            LegalName = "TEST Gestioni Sagl",
+            CountryCode = "CH",
+            AddressStreet = "Via Test",
+            AddressCivic = "1",
+            PostalCode = "6900",
+            City = "Lugano",
+            Iban = "CH9300762011623852957",
+            Bic = "TESTCHZZ",
+        }, null);
+        await settings.SetCountersAsync(OrgId, company.Id, new SettlementCountersCommand(2026, SlipNextNumber: 2028, OwnerInvoiceNextNumber: null));
+
+        var swissOwner = await world.OwnerAsync("IT", "EUR", ItalianRule("1", 21m));
+        await settings.SetOwnerCompaniesAsync(OrgId, swissOwner, new OwnerCompanies(company.Id, null));
+        var other = await world.OwnerAsync("IT", "EUR", ItalianRule("1", 21m));
+
+        var first = await world.Payouts.ConfirmPayoutAsync(OrgId, Payout(swissOwner, await world.ApprovedVersionAsync(swissOwner, 1000m), "k-slip-1"), null);
+        var second = await world.Payouts.ConfirmPayoutAsync(OrgId, Payout(other, await world.ApprovedVersionAsync(other, 1000m), "k-slip-2"), null);
+
+        Assert.Equal((2028, company.Id), (first.Payout.SlipNumber, first.Payout.SlipIssuerProfileId));
+        Assert.Equal((1, organization.Id), (second.Payout.SlipNumber, second.Payout.SlipIssuerProfileId));
+        var refused = await Assert.ThrowsAsync<DomainConflictException>(
+            () => settings.SetCountersAsync(OrgId, company.Id, new SettlementCountersCommand(2026, SlipNextNumber: 2000, OwnerInvoiceNextNumber: null)));
+        Assert.Equal(OwnerSettlementErrors.CounterBelowUsed, refused.Code);
+        Assert.Equal(2028, (await settings.GetCountersAsync(OrgId, company.Id, 2026)).SlipLastNumber);
+
+        var slips = new OwnerPayoutSlipService(
+            world.Db, new MigraDocPdfDocumentRenderer(), new ResxDocumentTexts(), new DocumentLogoReader(new Mock<IFileStorage>().Object, NullLogger<DocumentLogoReader>.Instance));
+        var slip = await slips.RenderAsync(OrgId, first.Payout.Id, "it");
+        var text = PdfTestReader.Text(slip.Content);
+        Assert.Equal("distinta-2028-2026-11-05.pdf", slip.FileName);
+        Assert.Contains("Distinta di pagamento n. 2028", text, StringComparison.Ordinal);
+        Assert.Contains("TEST Gestioni Sagl", text, StringComparison.Ordinal);
+        Assert.Contains("Netto a pagare", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ConfirmPayout_WithoutSettlementRules_LeavesTheSlipUnnumbered()
+    {
+        var world = await PayoutWorld.CreateAsync();
+        world.Db.OrgFiscalIssuerProfiles.Add(new OrgFiscalIssuerProfile { OrgId = OrgId, LegalName = "TEST Agenzia Srl", CountryCode = "IT" });
+        var owner = await world.OwnerAsync("IT", "EUR", ItalianRule("1", 21m));
+
+        var result = await world.Payouts.ConfirmPayoutAsync(OrgId, Payout(owner, await world.ApprovedVersionAsync(owner, 1000m), "k-no-slip"), null);
+
+        Assert.Null(result.Payout.SlipNumber);
+    }
+
     private sealed class PayoutWorld
     {
-        private PayoutWorld(AppDbContext db)
+        private PayoutWorld(AppDbContext db, TestFeatureFlags flags)
         {
             Db = db;
             Clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 12, 10, 0, 0, TimeSpan.Zero));
@@ -324,7 +388,8 @@ public class OwnerPayoutTaxTests
                 db, new InternalActivityService(db, NullLogger<InternalActivityService>.Instance, Clock), new TestFeatureFlags(), fiscalRules, Clock, NullLogger<OwnerTaxChecks>.Instance);
             var facts = new OwnerPayoutFacts(
                 db, checks, new PortalAccountHolderResolver(db), fiscalRules, Microsoft.Extensions.Options.Options.Create(new OwnerAccountingOptions()));
-            Payouts = new OwnerPayoutService(db, Fiscal, Clock, NullLogger<OwnerPayoutService>.Instance, facts);
+            Payouts = new OwnerPayoutService(
+                db, Fiscal, Clock, NullLogger<OwnerPayoutService>.Instance, facts, new FiscalNumberingService(db, Clock, NullLogger<FiscalNumberingService>.Instance), flags);
             Withholding = new WithholdingService(db, Clock);
         }
 
@@ -340,10 +405,10 @@ public class OwnerPayoutTaxTests
 
         public WithholdingService Withholding { get; }
 
-        public static Task<PayoutWorld> CreateAsync() => Task.FromResult(new PayoutWorld(new AppDbContext(
+        public static Task<PayoutWorld> CreateAsync(params string[] flags) => Task.FromResult(new PayoutWorld(new AppDbContext(
             new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"Payouts_{Guid.NewGuid()}").Options,
             new PayoutTenant(),
-            TestDataProtection.Shared)));
+            TestDataProtection.Shared), new TestFeatureFlags(flags)));
 
         public async Task<Guid> OwnerAsync(string jurisdiction, string currency, OwnerAccountingRuleParameters parameters, DateOnly? validTo = null)
         {

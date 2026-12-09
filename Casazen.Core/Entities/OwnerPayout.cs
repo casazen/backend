@@ -78,5 +78,9 @@ public class OwnerPayout : ITenantOwned
     [MaxLength(ReasonMaxLength)]
     public string? ReversalReason { get; set; }
 
+    public int? SlipNumber { get; set; }
+
+    public Guid? SlipIssuerProfileId { get; set; }
+
     public uint RowVersion { get; set; }
 }

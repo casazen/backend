@@ -53,7 +53,7 @@ public class FiscalIssuerProofTests
         var profileIndex = Assert.Single(profile.GetIndexes(), i => i.GetDatabaseName() == OrgFiscalIssuerProfile.OrgIndexName);
         Assert.True(profileIndex.IsUnique);
         Assert.Equal([nameof(OrgFiscalIssuerProfile.OrgId)], profileIndex.Properties.Select(p => p.Name));
-        Assert.Equal("\"PropertyOwnerId\" IS NULL", profileIndex.GetFilter());
+        Assert.Equal("\"PropertyOwnerId\" IS NULL AND NOT \"IsAdditionalEntity\"", profileIndex.GetFilter());
         var ownerIndex = Assert.Single(profile.GetIndexes(), i => i.GetDatabaseName() == OrgFiscalIssuerProfile.OwnerIndexName);
         Assert.True(ownerIndex.IsUnique);
         Assert.Equal([nameof(OrgFiscalIssuerProfile.PropertyOwnerId)], ownerIndex.Properties.Select(p => p.Name));

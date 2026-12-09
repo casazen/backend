@@ -4,6 +4,7 @@ using System.Text;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -55,7 +56,8 @@ public sealed partial class OwnerAccountingService(
     ICleaningCostSource? cleaningCosts = null,
     IInternalActivityService? activities = null,
     IPortalAccountHolderResolver? holders = null,
-    IFiscalTaxRuleResolver? taxRules = null) : IOwnerAccountingService
+    IFiscalTaxRuleResolver? taxRules = null,
+    IFeatureFlags? featureFlags = null) : IOwnerAccountingService
 {
     public const int FxMaxAgeDays = 7;
 
@@ -66,7 +68,7 @@ public sealed partial class OwnerAccountingService(
     private static readonly OwnerLedgerSourceType[] PostedSources =
     [
         OwnerLedgerSourceType.Payment, OwnerLedgerSourceType.Booking, OwnerLedgerSourceType.OwnerCharge, OwnerLedgerSourceType.WireBatch,
-        OwnerLedgerSourceType.MandateFlatFee, OwnerLedgerSourceType.CleaningRequest,
+        OwnerLedgerSourceType.MandateFlatFee, OwnerLedgerSourceType.CleaningRequest, OwnerLedgerSourceType.PercentCharge,
     ];
 
     private static readonly PaymentStatus[] CollectedStatuses = [PaymentStatus.Completed, PaymentStatus.PartiallyRefunded, PaymentStatus.Refunded];

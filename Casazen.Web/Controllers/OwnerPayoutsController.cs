@@ -180,10 +180,11 @@ public sealed record OwnerPayoutDto(
     DateTime ConfirmedAt,
     DateTime? ReversedAt,
     string? ReversalReason,
-    IReadOnlyList<TaxObligationEvidenceDto> Evidence)
+    IReadOnlyList<TaxObligationEvidenceDto> Evidence,
+    int? SlipNumber = null)
 {
     public static OwnerPayoutDto From(OwnerPayout p, IReadOnlyList<TaxObligationEvidence> evidence) => new(
         p.Id, p.PropertyOwnerId, p.OwnerStatementVersionId, p.IdempotencyKey, p.Reference, p.PaidOn, p.Currency, p.GrossAmount, p.WithholdingAmount,
         p.NetAmount, p.AgencyCollected, p.QualifyingShortLet, p.Status, p.ConfirmedAt, p.ReversedAt, p.ReversalReason,
-        evidence.Select(TaxObligationEvidenceDto.From).ToList());
+        evidence.Select(TaxObligationEvidenceDto.From).ToList(), p.SlipNumber);
 }

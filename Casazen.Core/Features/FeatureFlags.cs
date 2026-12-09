@@ -569,6 +569,14 @@ public static class FeatureFlags
     public const string StaySupplements = "StaySupplements";
 
     /// <summary>
+    /// The settlement of the owners as an agency set it in its previous PMS, <b>off by default</b>: the rows of each property («Percentuale Property Manager», «Ricavi
+    /// per prenotazione», «Addebiti mensili automatici in percentuale», the portal commission of the property), the further companies of the organization, the
+    /// numbered payment slip («Distinta di pagamento») and the boxed layout of the owner invoice. Off, the routes of
+    /// <c>api/owner-accounting</c> for the settlement, the companies and the slip answer 404 and the posting of the owner ledger ignores the rows. The frontend reads the key <c>ownerSettlementRules</c>.
+    /// </summary>
+    public const string OwnerSettlementRules = "OwnerSettlementRules";
+
+    /// <summary>
     /// The soft opt-in at the check-in and the reachability of the guests who stayed (product owner, 2026-12-09), <b>off by default</b>. On: the
     /// check-in shows the guest who booked a purchase the soft opt-in notice (<c>Gdpr:SoftOptInNoticeVersion</c>) with an unticked box to object, and
     /// an e-mail address given while buying or staying (checkout, check-in, guest page, booking engine) receives the promotions on its recorded basis
@@ -647,6 +655,7 @@ public static class FeatureFlags
         SdiSendMetering,
         PublicExactPosition,
         StaySupplements,
+        OwnerSettlementRules,
         CheckInSoftOptIn,
     ];
 }

@@ -69,6 +69,10 @@ public class PropertyOwner : ITenantOwned
     [MaxLength(500)]
     public string? Bic { get; set; }
 
+    public Guid? SlipIssuerProfileId { get; set; }
+
+    public Guid? InvoiceIssuerProfileId { get; set; }
+
     [MaxLength(3)]
     public string? SettlementCurrency { get; set; }
 

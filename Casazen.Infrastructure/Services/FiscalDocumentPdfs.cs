@@ -216,7 +216,7 @@ public static class FiscalDocumentPdfs
             yield return texts.Get("FiscalDocPdfIssuedOnBehalf", language, agency.Name);
     }
 
-    private static IEnumerable<string> RecipientLines(FiscalDocument document, IDocumentTexts texts, string language)
+    internal static IEnumerable<string> RecipientLines(FiscalDocument document, IDocumentTexts texts, string language)
     {
         if (!string.IsNullOrWhiteSpace(document.RecipientName))
             yield return document.RecipientName;
@@ -335,7 +335,7 @@ public static class FiscalDocumentPdfs
     private static IReadOnlyList<string> Row(params string[] cells) => cells;
 
     /// <summary>The VAT of a line or a summary row: the rate in percent, or the nature code of an operation without VAT.</summary>
-    private static string RateLabel(decimal rate, string? nature, string language) =>
+    internal static string RateLabel(decimal rate, string? nature, string language) =>
         rate == 0m && !string.IsNullOrWhiteSpace(nature)
             ? nature
             : rate.ToString("0.##", DocumentLanguages.CultureOf(language)) + "%";
