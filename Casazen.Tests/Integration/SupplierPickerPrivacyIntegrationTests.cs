@@ -23,7 +23,7 @@ public class SupplierPickerPrivacyIntegrationTests(CasazenWebApplicationFactory 
 
     private static readonly string[] PickerFields =
     [
-        "orgId", "legalName", "phone", "email", "categories", "comuni", "bio", "photoUrls",
+        "orgId", "legalName", "phone", "email", "categories", "comuni", "currency", "bio", "photoUrls",
         "services", "priceFromCents", "priceFromUnit", "medianResponseMinutes", "verified", "showcaseSlug", "recommended",
     ];
 
