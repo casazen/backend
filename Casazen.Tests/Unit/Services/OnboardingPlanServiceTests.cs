@@ -254,6 +254,26 @@ public class OnboardingPlanServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetPlan_TheSwissPropertiesAlone_NeedNoAlloggiatiNorIstatCredentials_AnItalianOneStillDoes()
+    {
+        var granted = await _db.Properties.SingleAsync(p => p.Id == _world.Granted.Id);
+        granted.Country = "CH";
+        await _db.SaveChangesAsync();
+        var service = Service();
+
+        var swissOnly = await service.GetPlanAsync(_world.OrgId, _world.Restricted, Ct);
+        var withAnItalianOne = await service.GetPlanAsync(_world.OrgId, _world.OrgWide, Ct);
+
+        Assert.Equal([OnboardingNeedCodes.FiscalData, OnboardingNeedCodes.OtaAccess, OnboardingNeedCodes.LockCode], swissOnly.Needs);
+        Assert.Empty(swissOnly.Parts.Single(p => p.Key == OnboardingPartKey.Compliance).Needs);
+        Assert.Equal([OnboardingNeedCodes.OtaAccess], swissOnly.Parts.Single(p => p.Key == OnboardingPartKey.Channels).Needs);
+        Assert.Equal(OnboardingNeedCodes.All, withAnItalianOne.Needs);
+        Assert.Equal(
+            [OnboardingNeedCodes.AlloggiatiCredentials, OnboardingNeedCodes.IstatCredentials],
+            withAnItalianOne.Parts.Single(p => p.Key == OnboardingPartKey.Compliance).Needs);
+    }
+
+    [Fact]
     public async Task Defer_APartAnotherPartRequires_Is422AndWritesNothing()
     {
         var service = Service();
