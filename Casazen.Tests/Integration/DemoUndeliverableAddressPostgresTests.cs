@@ -51,7 +51,7 @@ public class DemoUndeliverableAddressPostgresTests
                 .SingleAsync(e => e.OrgId == orgId && e.EmailHash == index.Hash(ShowcaseBookingRules.NormalizeEmail(template.Email)), Ct);
             Assert.Equal(CrmContactRules.SuppressionSourceBounce, bounced.Source);
             var contact = await verify.GuestContacts.AsNoTracking().SingleAsync(c => c.Id == contactId, Ct);
-            Assert.Equal(CrmContactRules.ReasonUndeliverable, CrmContactRules.ReachabilityReason(contact));
+            Assert.Equal(CrmContactRules.ReasonUndeliverable, CrmReachability.DoubleOptIn.ReachabilityReason(contact));
             var marker = await verify.TestDataMarkers.AsNoTracking().SingleAsync(m => m.OrgId == orgId && m.EntityType == TestDataEntities.SuppressionListEntry, Ct);
             Assert.Equal((bounced.Id, TestDataOrigins.Showcase, template.Key), (marker.EntityId, marker.Origin, marker.TemplateKey));
         }

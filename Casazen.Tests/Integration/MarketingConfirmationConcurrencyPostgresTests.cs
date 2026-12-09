@@ -157,7 +157,7 @@ public class MarketingConfirmationConcurrencyPostgresTests : IAsyncLifetime
 
         var address = $"insieme.{Guid.NewGuid():N}@example.com";
         var contact = await CrmTestWorld.Contacts(db, TimeProvider.System).RecordConsentAsync(
-            new CrmConsentInput(org.Id, GuestContactChannel.Email, address, GuestContactOrigin.GuestPage, "consent-v1", GuestConsentSource.GuestPage));
+            new CrmConsentInput(org.Id, GuestContactChannel.Email, address, GuestContactOrigin.WelcomePage, "consent-v1", GuestConsentSource.WelcomePage));
         Assert.NotNull(contact);
 
         if (sentCount > 0)

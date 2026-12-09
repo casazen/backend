@@ -873,11 +873,12 @@ public class BookingService(
     /// <summary>
     /// Makes the consents the guest ticked contacts of the CRM and sends the double opt-in e-mail of the address (E07/F04/US01/T02, NF-90,
     /// CRM-03): origin <see cref="GuestContactOrigin.DirectBooking"/>, source <see cref="GuestConsentSource.BookingCheckout"/>, with the
-    /// version, the IP, the time and the default language of the org. The privacy history is already saved with the booking, so the row is
-    /// not written twice (<see cref="CrmConsentInput.RecordHistory"/>). <b>Best effort and never fatal</b>: the checkout does not depend
-    /// on the CRM. Without the key of the contact index (the CRM is closed in this environment) nothing is made and the sync of the CRM makes
-    /// the contacts once it is open; a contact or an e-mail that fails is logged by id and error type, never by address, and the host can
-    /// send the confirmation again.
+    /// version, the IP, the time and the default language of the org. With the soft opt-in of the stay
+    /// (<see cref="CrmReachability.CheckInSoftOptIn"/>) no e-mail is sent: an address given at the checkout reaches the campaigns on its consent.
+    /// The privacy history is already saved with the booking, so the row is not written twice (<see cref="CrmConsentInput.RecordHistory"/>).
+    /// <b>Best effort and never fatal</b>: the checkout does not depend on the CRM. Without the key of the contact index (the CRM is closed in
+    /// this environment) nothing is made and the sync of the CRM makes the contacts once it is open; a contact or an e-mail that fails is logged
+    /// by id and error type, never by address, and the host can send the confirmation again.
     /// </summary>
     private async Task RecordCrmConsentsAsync(
         Guest guest,
@@ -914,7 +915,7 @@ public class BookingService(
                     BookedVia: BookingSource.Direct,
                     RecordHistory: false));
 
-                if (contact is not null && marketingConfirmation is not null)
+                if (contact is not null && marketingConfirmation is not null && !CrmReachability.For(featureFlags).CheckInSoftOptIn)
                     await marketingConfirmation.SendConfirmationAsync(orgId, contact.Id);
             }
 

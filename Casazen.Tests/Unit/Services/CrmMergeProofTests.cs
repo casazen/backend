@@ -169,10 +169,10 @@ public class CrmMergeProofTests
         foreach (var contact in before)
             Assert.Equal(Fingerprint(contact), Fingerprint(after.Single(row => row.Id == contact.Id)));
 
-        Assert.True(CrmContactRules.CanReceiveMarketing(after.Single(contact => contact.Value == "m.rossi@example.org")));
-        Assert.False(CrmContactRules.CanReceiveMarketing(after.Single(contact => contact.Value == "mario.rossi@example.com")));
+        Assert.True(CrmReachability.DoubleOptIn.CanReceiveMarketing(after.Single(contact => contact.Value == "m.rossi@example.org")));
+        Assert.False(CrmReachability.DoubleOptIn.CanReceiveMarketing(after.Single(contact => contact.Value == "mario.rossi@example.com")));
         Assert.Equal(2, after.Count(contact => contact.IsSuppressed));
-        Assert.All(after.Where(contact => contact.IsSuppressed), contact => Assert.False(CrmContactRules.CanReceiveMarketing(contact)));
+        Assert.All(after.Where(contact => contact.IsSuppressed), contact => Assert.False(CrmReachability.DoubleOptIn.CanReceiveMarketing(contact)));
 
         Assert.Equal(survivorId, (await verify.Guests.AsNoTracking().SingleAsync(guest => guest.Id == goneGuestId, Ct)).GuestCrmProfileId);
         var survivorAfter = await verify.GuestCrmProfiles.AsNoTracking().SingleAsync(profile => profile.Id == survivorId, Ct);

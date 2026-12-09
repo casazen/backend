@@ -122,7 +122,7 @@ public class MarketingConfirmationProofTests
         var stored = await world.Db.GuestContacts.AsNoTracking().SingleAsync(c => c.Id == consented.Id, Ct);
         Assert.True(stored.IsSuppressed);
         Assert.NotEqual(GuestContactConfirmation.Confirmed, stored.Confirmation);
-        Assert.False(CrmContactRules.CanReceiveMarketing(stored));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(stored));
     }
 
     [Theory]
@@ -155,7 +155,7 @@ public class MarketingConfirmationProofTests
         await world.Db.SaveChangesAsync(Ct);
         var contact = (await world.Contacts.RecordConsentAsync(
             new CrmConsentInput(
-                orgId, GuestContactChannel.Email, "Mario.Offerte@Example.com", GuestContactOrigin.CheckIn, "consent-v1", GuestConsentSource.GuestPortal, GuestId: guest.Id),
+                orgId, GuestContactChannel.Email, "Mario.Offerte@Example.com", GuestContactOrigin.WelcomePage, "consent-v1", GuestConsentSource.WelcomePage, GuestId: guest.Id),
             Ct))!;
         world.Db.MarketingConsentRecords.Add(new MarketingConsentRecord
         {
@@ -168,7 +168,7 @@ public class MarketingConfirmationProofTests
             ConsentTextVersion = "consent-v1",
         });
         await world.Db.SaveChangesAsync(Ct);
-        Assert.False(CrmContactRules.CanReceiveMarketing(contact));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(contact));
 
         Assert.Equal(MarketingConfirmationSendOutcome.Queued, await world.Service.SendConfirmationAsync(orgId, contact.Id, Ct));
         var values = QueryHelpers.ParseQuery(world.Links.Create(contact.Id).SignedQuery);
@@ -186,7 +186,7 @@ public class MarketingConfirmationProofTests
         var stored = await world.Db.GuestContacts.AsNoTracking().SingleAsync(c => c.Id == contact.Id, Ct);
         Assert.Equal(GuestContactConfirmation.Confirmed, stored.Confirmation);
         Assert.NotNull(stored.ConfirmedAt);
-        Assert.True(CrmContactRules.CanReceiveMarketing(stored));
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(stored));
         Assert.True((await world.Db.MarketingConsentRecords.AsNoTracking().SingleAsync(Ct)).EmailConfirmed);
 
         var ghost = Guid.NewGuid();
@@ -263,8 +263,8 @@ public class MarketingConfirmationProofTests
 
     /// <summary>
     /// Transparency rule: the request says «you asked to receive our news», which is false for a person the host put in its list (a line of an
-    /// imported file, a past guest of a direct booking). When the host asks for such a person the message says so instead, in the person's
-    /// language; when the person asked (the welcome page, the guest page) the message is the request, even for an imported address.
+    /// imported file). When the host asks for such a person the message says so instead, in the person's language; when the person asked (the
+    /// welcome page) the message is the request, even for an imported address.
     /// </summary>
     [Fact]
     public async Task MarketingConfirmation_HostAskingForAPersonWhoNeverAsked_SendsTheInvitation_Test()
@@ -367,9 +367,9 @@ public class MarketingConfirmationProofTests
                     orgId,
                     GuestContactChannel.Email,
                     address,
-                    GuestContactOrigin.GuestPage,
+                    GuestContactOrigin.WelcomePage,
                     "consent-v1",
-                    GuestConsentSource.GuestPage,
+                    GuestConsentSource.WelcomePage,
                     IpAddress: "203.0.113.5",
                     Language: language),
                 Ct))!;

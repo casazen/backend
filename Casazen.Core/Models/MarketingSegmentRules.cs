@@ -98,7 +98,7 @@ public static class MarketingSegmentRules
                         .Select(booking => Casazen.Core.Services.MarketingGuestCategories.Season(booking.CheckIn.Month)).ToArray(),
                     "spendBand" => facts.SpendBand is { } band ? [band] : [],
                     "profileOrigin" => OriginsOf(facts),
-                    "contactState" => [ContactStateOf(facts.EmailContacts)],
+                    "contactState" => [ContactStateOf(facts.EmailContacts, facts.Reachability)],
                     _ => [],
                 };
                 bool present = values.Intersect(parsed.Values, StringComparer.OrdinalIgnoreCase).Any();
@@ -218,12 +218,14 @@ public static class MarketingSegmentRules
         return [.. origins];
     }
 
-    public static string ContactStateOf(IEnumerable<GuestContact> emailContacts)
+    public static string ContactStateOf(IEnumerable<GuestContact> emailContacts, Casazen.Core.Services.CrmReachability reachability)
     {
+        ArgumentNullException.ThrowIfNull(reachability);
+
         var states = emailContacts.Select(contact => contact.IsSuppressed ? "optedOut"
             : contact.Origin == GuestContactOrigin.OtaForward ? "otaOnly"
-            : Casazen.Core.Services.CrmContactRules.CanReceiveMarketing(contact) ? "reachable"
-            : Casazen.Core.Services.CrmContactRules.NeedsConfirmation(contact) ? "awaitingConfirmation"
+            : reachability.CanReceiveMarketing(contact) ? "reachable"
+            : reachability.NeedsConfirmation(contact) ? "awaitingConfirmation"
             : "noConsent").ToHashSet();
         return ContactStates.FirstOrDefault(states.Contains) ?? "noEmail";
     }
@@ -290,6 +292,9 @@ public sealed record MarketingSegmentFacts(GuestCrmProfile Profile, DateTime Tod
     public IEnumerable<GuestContact> EmailContacts => Contacts.Where(contact => contact.Channel == GuestContactChannel.Email);
 
     public string? SpendBand { get; init; }
+
+    // Who is reachable and who waits for the confirmation; the default is the one of the flag turned off.
+    public Casazen.Core.Services.CrmReachability Reachability { get; init; } = Casazen.Core.Services.CrmReachability.DoubleOptIn;
 }
 
 /// <summary>

@@ -242,7 +242,7 @@ public class GdprMarketingWithdrawalSuppressionTests
         Assert.True(whatsApp.IsSuppressed);
         Assert.Equal("manual", whatsApp.SuppressedSource);
         Assert.Equal(GuestContactLegalBasis.ServiceOnly, whatsApp.LegalBasis);
-        Assert.False(CrmContactRules.CanReceiveMarketing(whatsApp));
+        Assert.False(CrmReachability.DoubleOptIn.CanReceiveMarketing(whatsApp));
 
         var row = await verify.GuestConsentRecords.SingleAsync(r => r.GuestId == guest.Id);
         Assert.Equal(
@@ -254,7 +254,7 @@ public class GdprMarketingWithdrawalSuppressionTests
         Assert.False((await verify.GuestContacts.SingleAsync(c => c.GuestId == guest.Id && c.Channel == GuestContactChannel.Phone)).IsSuppressed);
         var theirs = await verify.GuestContacts.SingleAsync(c => c.GuestId == other.Id);
         Assert.False(theirs.IsSuppressed);
-        Assert.True(CrmContactRules.CanReceiveMarketing(theirs));
+        Assert.True(CrmReachability.DoubleOptIn.CanReceiveMarketing(theirs));
         Assert.False(await verify.GuestConsentRecords.AnyAsync(r => r.GuestId == other.Id));
     }
 

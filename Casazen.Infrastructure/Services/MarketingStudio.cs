@@ -376,8 +376,16 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
         without naming the group or quoting its rules.
         """;
 
-    private static string BriefRules(StudioBrief brief, GuestSegment? segment) =>
-        (brief.SourceEvent?.Confidence == RecurringConfidence ? RecurringEventRule : "") + (segment is null ? "" : GuestGroupRule);
+    // Past customers on soft opt-in (art. 130 c. 4 Codice privacy) may be written to only about services similar to the ones they bought: with the
+    // soft opt-in of the stay they receive the campaigns without having confirmed anything.
+    private const string SoftOptInGroupRule = """
+        Some of these guests receive e-mails only as past customers, without having asked for them: promote only stays at the host's homes and
+        services similar to a stay, never products or services of third parties.
+        """;
+
+    private string BriefRules(StudioBrief brief, GuestSegment? segment) =>
+        (brief.SourceEvent?.Confidence == RecurringConfidence ? RecurringEventRule : "")
+        + (segment is null ? "" : GuestGroupRule + (CrmReachability.For(flags).CheckInSoftOptIn ? SoftOptInGroupRule : ""));
 
     // The group's name is the host's own label, scrubbed like other free text; its rules go in words, without property ids.
     private static object? GuestGroupOf(GuestSegment? segment) => segment is null ? null : new
