@@ -9301,4 +9301,157 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="StayChildAgesRequired" xml:space="preserve">
     <value>Il prezzo di questa casa dipende dall'età dei minori: indica l'età di ogni minore al check-in.</value>
   </data>
+  <data name="OwnerSlipTitle" xml:space="preserve">
+    <value>Distinta di pagamento n. {0} del {1}</value>
+  </data>
+  <data name="OwnerSlipColumnBooking" xml:space="preserve">
+    <value>Prenotazione</value>
+  </data>
+  <data name="OwnerSlipColumnCheckIn" xml:space="preserve">
+    <value>Arrivo</value>
+  </data>
+  <data name="OwnerSlipColumnCheckOut" xml:space="preserve">
+    <value>Partenza</value>
+  </data>
+  <data name="OwnerSlipColumnProperty" xml:space="preserve">
+    <value>Appartamento</value>
+  </data>
+  <data name="OwnerSlipColumnOwnerTotal" xml:space="preserve">
+    <value>Tot. proprietario</value>
+  </data>
+  <data name="OwnerSlipColumnTax" xml:space="preserve">
+    <value>Imposta</value>
+  </data>
+  <data name="OwnerSlipColumnNet" xml:space="preserve">
+    <value>Netto prop.</value>
+  </data>
+  <data name="OwnerSlipColumnCharges" xml:space="preserve">
+    <value>Addebiti al proprietario</value>
+  </data>
+  <data name="OwnerSlipColumnAmount" xml:space="preserve">
+    <value>Importo</value>
+  </data>
+  <data name="OwnerSlipCleaning" xml:space="preserve">
+    <value>Pulizia del {0}</value>
+  </data>
+  <data name="OwnerSlipVat" xml:space="preserve">
+    <value>IVA della fattura del property manager</value>
+  </data>
+  <data name="OwnerSlipOtherCharge" xml:space="preserve">
+    <value>Altro addebito</value>
+  </data>
+  <data name="OwnerSlipTotalShare" xml:space="preserve">
+    <value>Totale quota proprietario</value>
+  </data>
+  <data name="OwnerSlipTotalCharges" xml:space="preserve">
+    <value>Totale addebiti</value>
+  </data>
+  <data name="OwnerSlipOtherAmounts" xml:space="preserve">
+    <value>Altri importi (saldi di periodi precedenti)</value>
+  </data>
+  <data name="OwnerSlipTotalWithheld" xml:space="preserve">
+    <value>Totale imposta trattenuta</value>
+  </data>
+  <data name="OwnerSlipNetToPay" xml:space="preserve">
+    <value>Netto a pagare</value>
+  </data>
+  <data name="OwnerInvoiceBoxType" xml:space="preserve">
+    <value>TIPO DOCUMENTO</value>
+  </data>
+  <data name="OwnerInvoiceBoxNumber" xml:space="preserve">
+    <value>NUMERO DOCUMENTO</value>
+  </data>
+  <data name="OwnerInvoiceBoxDate" xml:space="preserve">
+    <value>DATA DOCUMENTO</value>
+  </data>
+  <data name="OwnerInvoiceBoxPayment" xml:space="preserve">
+    <value>MODALITÀ DI PAGAMENTO</value>
+  </data>
+  <data name="OwnerInvoicePaymentOffset" xml:space="preserve">
+    <value>Compensazione fatture</value>
+  </data>
+  <data name="OwnerInvoicePaymentTransfer" xml:space="preserve">
+    <value>Bonifico bancario</value>
+  </data>
+  <data name="OwnerInvoiceBoxPeriod" xml:space="preserve">
+    <value>PERIODO DI RIFERIMENTO</value>
+  </data>
+  <data name="OwnerInvoiceBoxElectronic" xml:space="preserve">
+    <value>FATTURAZIONE ELETTRONICA</value>
+  </data>
+  <data name="OwnerInvoiceBoxBank" xml:space="preserve">
+    <value>RIFERIMENTI BANCARI</value>
+  </data>
+  <data name="OwnerInvoiceRecipientPrefix" xml:space="preserve">
+    <value>Spett.le:</value>
+  </data>
+  <data name="OwnerInvoiceColDescription" xml:space="preserve">
+    <value>Descrizione</value>
+  </data>
+  <data name="OwnerInvoiceColUnitPrice" xml:space="preserve">
+    <value>Prezzo unit.</value>
+  </data>
+  <data name="OwnerInvoiceColQuantity" xml:space="preserve">
+    <value>Qt</value>
+  </data>
+  <data name="OwnerInvoiceColTaxable" xml:space="preserve">
+    <value>Imponibile</value>
+  </data>
+  <data name="OwnerInvoiceColVat" xml:space="preserve">
+    <value>IVA</value>
+  </data>
+  <data name="OwnerInvoiceColTotal" xml:space="preserve">
+    <value>Prezzo tot.</value>
+  </data>
+  <data name="OwnerInvoiceTotalTaxable" xml:space="preserve">
+    <value>IMPONIBILE</value>
+  </data>
+  <data name="OwnerInvoiceTotalVat" xml:space="preserve">
+    <value>IVA</value>
+  </data>
+  <data name="OwnerInvoiceTotalExempt" xml:space="preserve">
+    <value>IMPORTO ESENTE IVA</value>
+  </data>
+  <data name="OwnerInvoiceTotalDocument" xml:space="preserve">
+    <value>TOTALE DOCUMENTO</value>
+  </data>
+  <data name="OwnerInvoiceTotalPaid" xml:space="preserve">
+    <value>PAGATO</value>
+  </data>
+  <data name="OwnerInvoiceTotalDue" xml:space="preserve">
+    <value>TOTALE DA PAGARE</value>
+  </data>
+  <data name="OwnerInvoiceFooterNotes" xml:space="preserve">
+    <value>NOTE</value>
+  </data>
+  <data name="OwnerInvoiceFooterTax" xml:space="preserve">
+    <value>IMPOSTA</value>
+  </data>
+  <data name="OwnerInvoiceFooterRate" xml:space="preserve">
+    <value>Aliquota</value>
+  </data>
+  <data name="OwnerInvoiceFooterTaxable" xml:space="preserve">
+    <value>Imponibile</value>
+  </data>
+  <data name="OwnerInvoiceFooterTaxAmount" xml:space="preserve">
+    <value>Imposta</value>
+  </data>
+  <data name="OwnerInvoiceFooterPage" xml:space="preserve">
+    <value>PAGINA</value>
+  </data>
+  <data name="OwnerSettlementInvalid" xml:space="preserve">
+    <value>La configurazione della rendicontazione non è valida: controlla il campo indicato.</value>
+  </data>
+  <data name="OwnerSettlementCompanyNotFound" xml:space="preserve">
+    <value>Società non trovata.</value>
+  </data>
+  <data name="OwnerSettlementCompanyInUse" xml:space="preserve">
+    <value>La società ha già emesso fatture o distinte: non si può eliminare.</value>
+  </data>
+  <data name="OwnerSettlementCounterBelowUsed" xml:space="preserve">
+    <value>Il numero è già stato usato: il prossimo numero possibile è {0}.</value>
+  </data>
+  <data name="OwnerSettlementLogoInvalid" xml:space="preserve">
+    <value>Il logo deve essere un'immagine PNG o JPEG di al massimo 1 MB.</value>
+  </data>
 </root>

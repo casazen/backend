@@ -436,7 +436,10 @@ public static class PayoutFactRules
         if (inBase.Count > 0)
         {
             var components = new Dictionary<string, decimal>(StringComparer.Ordinal) { [StayGross] = inBase.Sum(s => s.BaseAmount ?? 0m) };
-            return OwnerWithholdingRules.Decide(rule, agencyCollected: true, qualifyingShortLet: true, components);
+            var decision = OwnerWithholdingRules.Decide(rule, agencyCollected: true, qualifyingShortLet: true, components);
+            return rule.RoundPerStay && decision.Decision == TaxDecision.Applicable && decision.RatePercent is { } rate
+                ? decision with { Amount = inBase.Sum(s => StayWithholding(s.BaseAmount ?? 0m, rate, decision.Rounding)) }
+                : decision;
         }
 
         var collected = open.Where(s => s.CollectedByAgency).ToList();
@@ -446,6 +449,9 @@ public static class PayoutFactRules
             qualifyingShortLet: (rule.RequiresAgencyCollection ? collected : open).Any(s => s.Qualifying),
             new Dictionary<string, decimal>(StringComparer.Ordinal) { [StayGross] = 0m });
     }
+
+    public static decimal StayWithholding(decimal baseAmount, decimal ratePercent, string? rounding) =>
+        Math.Round(baseAmount * ratePercent / 100m, 2, rounding == "half_even" ? MidpointRounding.ToEven : MidpointRounding.AwayFromZero);
 
     public static IReadOnlySet<BookingSource> PortalsOf(IEnumerable<string>? names)
     {

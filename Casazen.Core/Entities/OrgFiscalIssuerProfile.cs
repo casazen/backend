@@ -239,6 +239,27 @@ public class OrgFiscalIssuerProfile : ITenantOwned
 
     public DateTime? ConfirmedAt { get; set; }
 
+    /// <summary>
+    /// A further company of the organization (an Italian Srl beside a Swiss Sagl): it issues the payment slips and the owner invoices of the owners it is chosen for,
+    /// with its own tax ids, bank account, logo and numbering. Never the organization's own profile (<see cref="OrgFiscalIssuerProfileQueries.OfOrganization"/>).
+    /// </summary>
+    public bool IsAdditionalEntity { get; set; }
+
+    public const int LogoUrlMaxLength = 500;
+
+    public const int BicMaxLength = 11;
+
+    [MaxLength(LogoUrlMaxLength)]
+    public string? LogoUrl { get; set; }
+
+    [MaxLength(BicMaxLength)]
+    public string? Bic { get; set; }
+
+    /// <summary>The digits of the number of an owner invoice, zeros in front (<c>000007508</c>); 0 keeps the number as it is.</summary>
+    public int OwnerInvoiceNumberDigits { get; set; }
+
+    public InvoiceSeriesPlacement OwnerInvoiceSeriesPlacement { get; set; } = InvoiceSeriesPlacement.Prefix;
+
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     [MaxLength(UpdatedByUserIdMaxLength)]
@@ -246,6 +267,9 @@ public class OrgFiscalIssuerProfile : ITenantOwned
 
     [NotMapped]
     public bool IsOwnerProfile => PropertyOwnerId is not null;
+
+    [NotMapped]
+    public bool HasOwnTaxIds => PropertyOwnerId is not null || IsAdditionalEntity;
 
     public static IReadOnlyList<BookingSource> ChannelsOf(string? json) => ReadPlatformCollected(json).Channels;
 
@@ -343,12 +367,12 @@ public static class OrgFiscalIssuerProfileQueries
     public static IQueryable<OrgFiscalIssuerProfile> OfOrganization(this IQueryable<OrgFiscalIssuerProfile> profiles, Guid orgId)
     {
         ArgumentNullException.ThrowIfNull(profiles);
-        return profiles.Where(profile => profile.OrgId == orgId && profile.PropertyOwnerId == null);
+        return profiles.Where(profile => profile.OrgId == orgId && profile.PropertyOwnerId == null && !profile.IsAdditionalEntity);
     }
 
     public static IQueryable<OrgFiscalIssuerProfile> OfOrganizations(this IQueryable<OrgFiscalIssuerProfile> profiles)
     {
         ArgumentNullException.ThrowIfNull(profiles);
-        return profiles.Where(profile => profile.PropertyOwnerId == null);
+        return profiles.Where(profile => profile.PropertyOwnerId == null && !profile.IsAdditionalEntity);
     }
 }

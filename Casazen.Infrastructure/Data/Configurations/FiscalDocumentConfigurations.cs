@@ -35,7 +35,7 @@ internal sealed class OrgFiscalIssuerProfileConfiguration : IEntityTypeConfigura
     {
         entity.HasIndex(p => p.OrgId)
             .IsUnique()
-            .HasFilter("\"PropertyOwnerId\" IS NULL")
+            .HasFilter("\"PropertyOwnerId\" IS NULL AND NOT \"IsAdditionalEntity\"")
             .HasDatabaseName(OrgFiscalIssuerProfile.OrgIndexName);
         entity.HasIndex(p => p.PropertyOwnerId)
             .IsUnique()
@@ -44,6 +44,7 @@ internal sealed class OrgFiscalIssuerProfileConfiguration : IEntityTypeConfigura
         entity.HasOne<PropertyOwner>().WithMany().HasForeignKey(p => p.PropertyOwnerId).OnDelete(DeleteBehavior.Cascade);
         entity.Ignore(p => p.PlatformCollectedTouristTaxChannels);
         entity.Ignore(p => p.IsOwnerProfile);
+        entity.Ignore(p => p.HasOwnTaxIds);
 
         // Who holds the accounts of the portals and whether their commissions are recharged (E14/F01/US01/T01, ⚖ I10, I11): the migration gives the profiles that
         // exist the defaults (the owner, the recharge on). EF always writes the value of the entity: left to generate it, EF would take an explicit false for

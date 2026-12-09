@@ -2,6 +2,7 @@ using Casazen.Core.Documents;
 using Casazen.Core.Events;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Documents;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.External.Sdi;
 using Casazen.Infrastructure.Octorate;
@@ -108,6 +109,9 @@ public static class FiscalDocumentExtensions
         services.AddScoped<IOwnerStatementDocuments, OwnerStatementDocuments>();
 
         services.AddScoped<IOwnerPayoutService, OwnerPayoutService>();
+        services.AddScoped<DocumentLogoReader>();
+        services.AddScoped<IOwnerPayoutSlipService, OwnerPayoutSlipService>();
+        services.AddScoped<IOwnerSettlementSettingsService, OwnerSettlementSettingsService>();
         services.AddScoped<OwnerPayoutFacts>();
         services.AddScoped<IOwnerCloseDeadlineAlertService, OwnerCloseDeadlineAlertService>();
         services.AddScoped<OwnerCloseDeadlineAlertsJob>();

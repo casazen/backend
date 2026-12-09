@@ -99,6 +99,13 @@ public class OwnerLedgerEntry : ITenantOwned, IAppendOnlyRecord
     [Precision(18, 2)]
     public decimal Amount { get; set; }
 
+    /// <summary>
+    /// The part of <see cref="OriginalAmount"/> the withholding is decided on, when a settlement rule of the property says it differs (the owner's share net of the
+    /// commissions); <c>null</c>: the whole amount.
+    /// </summary>
+    [Precision(18, 2)]
+    public decimal? WithholdingBaseOriginalAmount { get; set; }
+
     public Guid? ReversesEntryId { get; set; }
 
     [MaxLength(TextMaxLength)]

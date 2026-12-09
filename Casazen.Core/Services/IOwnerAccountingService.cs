@@ -240,6 +240,8 @@ public sealed record OwnerChargeCommand
     public DateOnly? EffectiveTo { get; init; }
 
     public string? AttachmentReference { get; init; }
+
+    public decimal? VatPercent { get; init; }
 }
 
 public sealed record OwnerFxRateCommand

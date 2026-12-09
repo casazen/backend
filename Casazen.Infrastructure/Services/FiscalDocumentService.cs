@@ -11,6 +11,7 @@ using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Documents;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -60,7 +61,8 @@ public sealed partial class FiscalDocumentService(
     IFeatureFlags? featureFlags = null,
     IBillingSetupService? billingSetup = null,
     IOwnerAccountingService? ownerAccounting = null,
-    IDocumentPlanService? documentPlans = null) : IFiscalDocumentService
+    IDocumentPlanService? documentPlans = null,
+    DocumentLogoReader? logos = null) : IFiscalDocumentService
 {
     /// <summary>The description of the lines of a credit note: fixed words of the document, never personal data.</summary>
     private const string CreditKey = "FiscalDocLineCredit";
@@ -393,6 +395,13 @@ public sealed partial class FiscalDocumentService(
             throw new InvalidOperationException("The owner accounting is needed to post the VAT of an owner invoice.");
 
         var (profile, org) = await RequireIssuerAsync(document.OrgId, ct);
+        if (document.IssuerProfileId is { } chosen && chosen != profile.Id)
+        {
+            profile = await db.OrgFiscalIssuerProfiles.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == chosen && p.OrgId == document.OrgId && p.IsAdditionalEntity, ct)
+                ?? throw new DomainRuleException(FiscalDocumentErrors.ProfileIncomplete, DocumentIssuerErrorCodes.MessageKeyOf(DocumentIssuerErrorCodes.ProfileIncomplete));
+        }
+
         var rule = OwnerInvoiceRuleOf(profile, document);
         RequireDraftOfTheRule(document, rule, ownerInvoice: true);
 
@@ -500,6 +509,12 @@ public sealed partial class FiscalDocumentService(
         {
             if (original.PeriodYear is null || original.PeriodMonth is null || original.RecipientOwnerId is null)
                 throw new DomainRuleException(FiscalDocumentErrors.NotCreditable, "FiscalDocumentNotCreditable");
+            if (original.IssuerProfileId is { } company && company != organization.Id)
+            {
+                profile = await db.OrgFiscalIssuerProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.Id == company && p.OrgId == original.OrgId, ct)
+                    ?? throw new DomainRuleException(FiscalDocumentErrors.NotCreditable, "FiscalDocumentNotCreditable");
+            }
+
             rule = OwnerInvoiceRuleOf(profile, original);
         }
         else
@@ -792,7 +807,12 @@ public sealed partial class FiscalDocumentService(
         var settlement = document.Purpose == FiscalDocumentPurpose.OwnerInvoice && document.Status == FiscalDocumentStatus.Issued && document.Kind != DocumentKind.CreditNote
             ? (await OwnerInvoiceSettlementReader.ReadAsync(db, [document], ct)).GetValueOrDefault(document.Id)
             : null;
-        return FiscalDocumentPdfs.Pdf(document, issuer, texts, language, credited, propertyName, settlement);
+        var content = FiscalDocumentPdfs.Pdf(document, issuer, texts, language, credited, propertyName, settlement);
+        if (document.Purpose != FiscalDocumentPurpose.OwnerInvoice || featureFlags?.IsEnabled(FeatureFlags.OwnerSettlementRules) != true)
+            return content;
+
+        var logo = logos is null ? null : await logos.ReadAsync(issuer.LogoUrl, ct);
+        return OwnerInvoiceBoxedPdf.Pdf(document, issuer, texts, language, credited, settlement, logo, content.QrBill, content.Watermark);
     }
 
     /// <summary>
@@ -1031,6 +1051,9 @@ public sealed partial class FiscalDocumentService(
             if (document.Total == remaining)
                 credited.CreditedInFull = true;
         }
+
+        if (document.Purpose == FiscalDocumentPurpose.OwnerInvoice && document.ReplacesDocumentId is null)
+            number = number with { Display = FiscalNumberFormat.Display(number.Series, number.Number, profile.OwnerInvoiceNumberDigits, profile.OwnerInvoiceSeriesPlacement) };
 
         document.Series = number.Series;
         document.SequenceNumber = number.Number;

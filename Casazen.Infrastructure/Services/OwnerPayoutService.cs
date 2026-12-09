@@ -6,6 +6,7 @@ using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -30,8 +31,12 @@ public sealed class OwnerPayoutService(
     IOwnerFiscalProfileService fiscal,
     TimeProvider time,
     ILogger<OwnerPayoutService> logger,
-    OwnerPayoutFacts facts) : IOwnerPayoutService
+    OwnerPayoutFacts facts,
+    IFiscalNumberingService? numbering = null,
+    IFeatureFlags? featureFlags = null) : IOwnerPayoutService
 {
+    public const string SlipSeries = "DP";
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public async Task<OwnerPayoutResult> ConfirmPayoutAsync(Guid orgId, OwnerPayoutCommand command, string? userId, CancellationToken ct = default)
@@ -122,6 +127,7 @@ public sealed class OwnerPayoutService(
             CreatedAt = now,
             CreatedByUserId = userId,
         };
+        await NumberTheSlipAsync(payout, ct);
         db.OwnerPayouts.Add(payout);
         db.TaxObligationEvidence.Add(evidence);
 
@@ -142,6 +148,25 @@ public sealed class OwnerPayoutService(
             "Owner payout {PayoutId} of owner {OwnerId} confirmed by {UserId}: decision {Decision} ({Reason}) on rule {RuleVersion}, {Stays} stays",
             payout.Id, command.OwnerId, userId, decision.Decision, decision.Reason, ruleVersion, payoutFacts.StayIds.Count);
         return new OwnerPayoutResult(payout, [evidence], Replayed: false);
+    }
+
+    /// <summary>
+    /// The payment slip («distinta di pagamento») takes its number with the payout, in its transaction, from the company that issues the owner's slips: the one chosen for
+    /// the owner or the organization. A rollback gives the number back, so the slips stay consecutive per company.
+    /// </summary>
+    private async Task NumberTheSlipAsync(OwnerPayout payout, CancellationToken ct)
+    {
+        if (numbering is null || featureFlags?.IsEnabled(FeatureFlags.OwnerSettlementRules) != true)
+            return;
+
+        var issuer = await AdditionalIssuers.OfOwnerAsync(db, payout.OrgId, payout.PropertyOwnerId, AdditionalIssuers.Use.PaymentSlip, ct)
+            ?? await db.OrgFiscalIssuerProfiles.AsNoTracking().OfOrganization(payout.OrgId).FirstOrDefaultAsync(ct);
+        if (issuer is null)
+            return;
+
+        var number = await numbering.ReserveNextAsync(payout.OrgId, issuer.Id, SlipSeries, ct);
+        payout.SlipNumber = number.Number;
+        payout.SlipIssuerProfileId = issuer.Id;
     }
 
     public async Task<OwnerPayoutPreview> PreviewPayoutAsync(Guid orgId, Guid statementVersionId, DateOnly paidOn, CancellationToken ct = default)

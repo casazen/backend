@@ -385,6 +385,14 @@ public class AppDbContext(
     public DbSet<OwnerStatementVersion> OwnerStatementVersions { get; set; } = null!;
     public DbSet<OwnerClosePeriod> OwnerClosePeriods { get; set; } = null!;
     public DbSet<OwnerCharge> OwnerCharges { get; set; } = null!;
+
+    public DbSet<PropertySettlementRule> PropertySettlementRules { get; set; } = null!;
+
+    public DbSet<PropertyBookingRevenueItem> PropertyBookingRevenueItems { get; set; } = null!;
+
+    public DbSet<OwnerPercentCharge> OwnerPercentCharges { get; set; } = null!;
+
+    public DbSet<PropertyChannelCommission> PropertyChannelCommissions { get; set; } = null!;
     public DbSet<OwnerFxRate> OwnerFxRates { get; set; } = null!;
 
     public DbSet<OrgChannelCommissionRule> OrgChannelCommissionRules { get; set; } = null!;
@@ -917,6 +925,10 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new OwnerStatementVersionConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerClosePeriodConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerChargeConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertySettlementRuleConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyBookingRevenueItemConfiguration());
+        modelBuilder.ApplyConfiguration(new OwnerPercentChargeConfiguration());
+        modelBuilder.ApplyConfiguration(new PropertyChannelCommissionConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerFxRateConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerExternalDocumentReferenceConfiguration());
         modelBuilder.ApplyConfiguration(new OwnerPayoutConfiguration());

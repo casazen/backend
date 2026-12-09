@@ -5,6 +5,7 @@ using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Documents;
 using Casazen.Infrastructure.External.Sdi;
 using Casazen.Infrastructure.Octorate;
 using Casazen.Infrastructure.Services;
@@ -97,6 +98,9 @@ public class FiscalDocumentsRegistrationTests
             (typeof(IOwnerReconciliationService), typeof(OwnerReconciliationService), ServiceLifetime.Scoped),
             (typeof(IOwnerStatementDocuments), typeof(OwnerStatementDocuments), ServiceLifetime.Scoped),
             (typeof(IOwnerPayoutService), typeof(OwnerPayoutService), ServiceLifetime.Scoped),
+            (typeof(DocumentLogoReader), typeof(DocumentLogoReader), ServiceLifetime.Scoped),
+            (typeof(IOwnerPayoutSlipService), typeof(OwnerPayoutSlipService), ServiceLifetime.Scoped),
+            (typeof(IOwnerSettlementSettingsService), typeof(OwnerSettlementSettingsService), ServiceLifetime.Scoped),
 
             (typeof(OwnerPayoutFacts), typeof(OwnerPayoutFacts), ServiceLifetime.Scoped),
             (typeof(IOwnerCloseDeadlineAlertService), typeof(OwnerCloseDeadlineAlertService), ServiceLifetime.Scoped),

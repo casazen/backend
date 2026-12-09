@@ -561,6 +561,14 @@ public static class FeatureFlags
     /// </summary>
     public const string StaySupplements = "StaySupplements";
 
+    /// <summary>
+    /// The settlement of the owners as an agency set it in its previous PMS, <b>off by default</b>: the rows of each property («Percentuale Property Manager», «Ricavi
+    /// per prenotazione», «Addebiti mensili automatici in percentuale», the portal commission of the property), the further companies of the organization, the
+    /// numbered payment slip («Distinta di pagamento») and the boxed layout of the owner invoice. Off, <c>api/owner-settlement</c> and
+    /// <c>api/owner-payouts/{id}/slip</c> answer 404 and the posting of the owner ledger ignores the rows. The frontend reads the key <c>ownerSettlementRules</c>.
+    /// </summary>
+    public const string OwnerSettlementRules = "OwnerSettlementRules";
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -627,5 +635,6 @@ public static class FeatureFlags
         SdiSendMetering,
         PublicExactPosition,
         StaySupplements,
+        OwnerSettlementRules,
     ];
 }

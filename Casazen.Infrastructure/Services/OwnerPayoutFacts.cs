@@ -160,7 +160,7 @@ public sealed class OwnerPayoutFacts(
                 && e.PostedAt <= version.CutoffAt
                 && (e.PeriodYear < version.PeriodYear || (e.PeriodYear == version.PeriodYear && e.PeriodMonth <= version.PeriodMonth)))
             .Select(e => new RevenueLine(
-                e.Id, e.SourceType, e.SourceId, e.SourceReference, e.PropertyId, e.OriginalCurrency, e.OriginalAmount, e.SharePercent, e.PeriodYear, e.PeriodMonth,
+                e.Id, e.SourceType, e.SourceId, e.SourceReference, e.PropertyId, e.OriginalCurrency, e.WithholdingBaseOriginalAmount ?? e.OriginalAmount, e.SharePercent, e.PeriodYear, e.PeriodMonth,
                 e.PostedAt))
             .ToListAsync(ct);
 

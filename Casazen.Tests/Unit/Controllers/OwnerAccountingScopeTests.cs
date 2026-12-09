@@ -3,9 +3,11 @@ using System.Security.Claims;
 using Casazen.Core.Authorization;
 using Casazen.Core.Documents;
 using Casazen.Core.Entities;
+using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Tests.Unit.Services;
 using Casazen.Web.Controllers;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -39,6 +41,9 @@ public class OwnerAccountingScopeTests
             var checkedActions = 0;
             checkedActions += await AssertEveryActionForbiddenAsync(new OwnerAccountingController(accounting.Object, Org(), Scope(restricted), Mock.Of<IAuthorizationService>()));
             checkedActions += await AssertEveryActionForbiddenAsync(new OwnerPayoutsController(payouts.Object, Org(), Scope(restricted)));
+            checkedActions += await AssertEveryActionForbiddenAsync(new OwnerSettlementController(
+                Mock.Of<IOwnerSettlementSettingsService>(MockBehavior.Strict), Mock.Of<IOwnerPayoutSlipService>(MockBehavior.Strict),
+                new TestFeatureFlags(FeatureFlags.OwnerSettlementRules), Org(), Scope(restricted)));
 
             // E18/F01/US01/T02: the withholding of every owner (the F24 data and its export, the annual data, the filing states) needs the whole org too.
             checkedActions += await AssertEveryActionForbiddenAsync(new WithholdingController(
@@ -50,6 +55,20 @@ public class OwnerAccountingScopeTests
             withholding.VerifyNoOtherCalls();
             exports.VerifyNoOtherCalls();
         }
+    }
+
+    [Fact]
+    public async Task OwnerSettlement_FlagOff_AnswersNotFound()
+    {
+        var settings = new Mock<IOwnerSettlementSettingsService>(MockBehavior.Strict);
+        var controller = new OwnerSettlementController(
+            settings.Object, Mock.Of<IOwnerPayoutSlipService>(MockBehavior.Strict), new TestFeatureFlags(), Org(), Scope(new HostScope(OrgId)));
+        controller.ControllerContext = Context();
+
+        Assert.IsType<NotFoundResult>((await controller.Companies()).Result);
+        Assert.IsType<NotFoundResult>((await controller.GetProperty(Guid.NewGuid())).Result);
+        Assert.IsType<NotFoundResult>(await controller.Slip(Guid.NewGuid(), null));
+        settings.VerifyNoOtherCalls();
     }
 
     [Fact]

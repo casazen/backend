@@ -25,6 +25,7 @@ public sealed partial class OwnerAccountingService
         RequireCharge(command.EffectiveFrom != default, "effectiveFrom");
         RequireCharge(command.EffectiveTo is null || command.EffectiveTo >= command.EffectiveFrom, "effectiveTo");
         RequireCharge(command.AttachmentReference is null || command.AttachmentReference.Length <= OwnerCharge.AttachmentMaxLength, "attachmentReference");
+        RequireCharge(command.VatPercent is null || (command.VatPercent is >= 0m and <= 100m && decimal.Round(command.VatPercent.Value, 2) == command.VatPercent && command.Kind == OwnerChargeKind.Charge), "vatPercent");
         await EnsurePropertyAsync(orgId, command.PropertyId, ct);
         if (command.OwnerId is { } owner)
             await EnsureOwnerAsync(orgId, owner, ct);
@@ -51,6 +52,7 @@ public sealed partial class OwnerAccountingService
             EffectiveFrom = command.EffectiveFrom,
             EffectiveTo = effectiveTo,
             AttachmentReference = Truncate(command.AttachmentReference, OwnerCharge.AttachmentMaxLength),
+            VatPercent = command.VatPercent,
             CreatedAt = time.GetUtcNow().UtcDateTime,
             CreatedByUserId = userId,
         };
