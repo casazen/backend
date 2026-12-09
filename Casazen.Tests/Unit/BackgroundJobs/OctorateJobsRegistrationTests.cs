@@ -185,6 +185,29 @@ public class OctorateJobsRegistrationTests
         Assert.Equal(0, run.GetCustomAttribute<AutomaticRetryAttribute>()!.Attempts);
     }
 
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void Configure_TheWebhookSubscriptionCheck_IsScheduledDaily_OnlyWithTheConnectorAndItsOwnFlag(bool connector, bool subscriptions, bool scheduled)
+    {
+        var (manager, jobs) = Manager();
+        var flags = new Mock<IFeatureFlags>();
+        flags.Setup(f => f.IsEnabled(FeatureFlags.OctorateConnector)).Returns(connector);
+        flags.Setup(f => f.IsEnabled(FeatureFlags.OctorateWebhookSubscriptions)).Returns(subscriptions);
+
+        RecurringJobsRegistration.Configure(manager.Object, flags.Object);
+
+        Assert.Equal(scheduled, jobs.ContainsKey(OctorateWebhookSubscriptionJob.RecurringJobId));
+        manager.Verify(m => m.RemoveIfExists(OctorateWebhookSubscriptionJob.RecurringJobId), scheduled ? Times.Never() : Times.Once());
+        if (scheduled)
+        {
+            var check = jobs[OctorateWebhookSubscriptionJob.RecurringJobId];
+            Assert.Equal("40 4 * * *", check.Cron);
+            Assert.Equal(nameof(OctorateWebhookSubscriptionJob.ExecuteAsync), check.Job.Method.Name);
+        }
+    }
+
     [Fact]
     public void TheCalendarPush_IsRegisteredOnTheContainer_WithItsOptions_AndItsHandlerOfTheFirstPublication()
     {
@@ -238,6 +261,7 @@ public class OctorateJobsRegistrationTests
                      typeof(ListingStatusSyncJob),
                      typeof(ListingChannelHealthJob),
                      typeof(ListingOutsideChangeJob),
+                     typeof(OctorateWebhookSubscriptionJob),
                  })
         {
             Assert.Contains(services, d => d.ServiceType == type && d.Lifetime == ServiceLifetime.Scoped);

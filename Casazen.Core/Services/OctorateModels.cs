@@ -526,3 +526,5 @@ public sealed record OctorateCalendarDay(
     /// </summary>
     public bool IsOpened => HasSignal && !(Availability is <= 0 && Price is <= 0 && StopSell != true);
 }
+
+public sealed record OctorateWebhookSubscription(string? Id, string? EventName, string? Endpoint, bool? Enabled);

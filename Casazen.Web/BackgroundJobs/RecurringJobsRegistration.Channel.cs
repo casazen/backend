@@ -17,6 +17,25 @@ public static partial class RecurringJobsRegistration
         ConfigureOctorateDocumentJobs(
             recurringJobManager,
             featureFlags.IsEnabled(FeatureFlags.OctorateConnector) && featureFlags.IsEnabled(FeatureFlags.OctorateDocumentImport));
+
+        ConfigureOctorateWebhookSubscriptionJob(
+            recurringJobManager,
+            featureFlags.IsEnabled(FeatureFlags.OctorateConnector) && featureFlags.IsEnabled(FeatureFlags.OctorateWebhookSubscriptions));
+    }
+
+    private static void ConfigureOctorateWebhookSubscriptionJob(IRecurringJobManager recurringJobManager, bool enabled)
+    {
+        if (!enabled)
+        {
+            recurringJobManager.RemoveIfExists(OctorateWebhookSubscriptionJob.RecurringJobId);
+            return;
+        }
+
+        recurringJobManager.AddOrUpdate<OctorateWebhookSubscriptionJob>(
+            OctorateWebhookSubscriptionJob.RecurringJobId,
+            job => job.ExecuteAsync(CancellationToken.None),
+            OctorateWebhookSubscriptionJob.Cron,
+            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
     }
 
     /// <summary>

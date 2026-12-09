@@ -167,18 +167,27 @@ public class OctorateManagedConsentBoundaryTests
             Assert.Equal(new OctorateRequestGrant(master), await Permit("v2/checkin/city/IT"));
             await Assert.ThrowsAsync<OctorateAuthException>(() => Permit("v2/checkin/city/IT", HttpMethod.Post));
             await Assert.ThrowsAsync<OctorateAuthException>(() => Permit("v1/calendar/bulk", HttpMethod.Post));
+            await Assert.ThrowsAsync<OctorateAuthException>(() => Permit("v1/subscription"));
             using (scope.UseAccommodation("101"))
             {
                 Assert.Equal(new OctorateRequestGrant(org, first.Id), await Permit("v1/calendar/bulk", HttpMethod.Post));
                 Assert.Equal(new OctorateRequestGrant(org, second.Id), await Permit("v1/calendar/202"));
+                Assert.Equal(new OctorateRequestGrant(org, first.Id), await Permit("v1/subscription"));
+                Assert.Equal(new OctorateRequestGrant(org, first.Id), await Permit("v1/subscription/RESERVATION_CREATED", HttpMethod.Post));
             }
             using (scope.UseAccommodation("303"))
+            {
                 await Assert.ThrowsAsync<OctorateAuthException>(() => Permit("v1/calendar/bulk", HttpMethod.Post));
+                await Assert.ThrowsAsync<OctorateAuthException>(() => Permit("v1/subscription"));
+            }
             second.EncryptedRefreshToken = null;
             await db.SaveChangesAsync();
             Assert.Equal(new OctorateRequestGrant(master), await Permit("v1/calendar/202"));
             using (scope.UseAccommodation("202"))
+            {
                 await Assert.ThrowsAsync<OctorateAuthException>(() => Permit("v1/calendar/bulk", HttpMethod.Post));
+                Assert.Equal(new OctorateRequestGrant(master), await Permit("v1/subscription"));
+            }
             second.EncryptedRefreshToken = "example-test-only";
             await db.SaveChangesAsync();
 

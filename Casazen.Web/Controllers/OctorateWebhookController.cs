@@ -75,11 +75,12 @@ public sealed class OctorateWebhookController(
             body = await reader.ReadToEndAsync(cancellationToken);
 
         var notification = OctorateWebhookNotification.Read(body, Request.ContentType, Request.Query["event"].ToString());
-        if (notification.EventName is not { } eventName || notification.AccommodationId is not { } accommodationId)
+        var accommodationId = notification.AccommodationId ?? await AccommodationOfRoomAsync(notification.ProductId, cancellationToken);
+        if (notification.EventName is not { } eventName || accommodationId is null)
         {
             logger.LogInformation(
                 "Octorate webhook acknowledged without effect: the call names no known event or no accommodation (event {EventKnown}, accommodation {AccommodationKnown})",
-                notification.EventName is not null, notification.AccommodationId is not null);
+                notification.EventName is not null, accommodationId is not null);
             return Ok();
         }
 
@@ -118,5 +119,22 @@ public sealed class OctorateWebhookController(
             logger.LogInformation("Octorate webhook recorded: event {EventId}, type {EventType}, processed {Processed}", eventId, eventName, true);
 
         return Ok();
+    }
+
+    private async Task<string?> AccommodationOfRoomAsync(string? productId, CancellationToken ct)
+    {
+        if (productId is null)
+            return null;
+
+        var accommodations = await db.OctorateListingMappings
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .AsNoTracking()
+            .Where(m => m.OctorateProductId == productId && m.Status == OctorateMappingStatus.Confirmed)
+            .Select(m => m.OctorateAccommodationId)
+            .Distinct()
+            .Take(2)
+            .ToListAsync(ct);
+
+        return accommodations.Count == 1 ? accommodations[0] : null;
     }
 }
