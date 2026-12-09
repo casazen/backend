@@ -193,6 +193,21 @@ public class Property : ITenantOwned
         ErrorMessage = "PropertyExtraGuestFeeRange")]
     public decimal? ExtraGuestFeePerNight { get; set; }
 
+    /// <summary>
+    /// The age bands of the children (<see cref="Casazen.Core.Services.ChildRateBand"/>) as JSON; null = none, every child free. Read and
+    /// written only through <see cref="Casazen.Core.Services.ChildRateBands"/>; they price a stay only with the flag <c>StaySupplements</c> on.
+    /// </summary>
+    [JsonIgnore]
+    [Column(TypeName = "jsonb")]
+    public string? ChildRateBandsJson { get; set; }
+
+    [Precision(18, 2)]
+    [Range(typeof(decimal), "0", "1000", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
+        ErrorMessage = "PropertyPetFeeRange")]
+    public decimal? PetFee { get; set; }
+
+    public PetFeeUnit? PetFeeUnit { get; set; }
+
     // The site profile (DB-11a): optional facts and presentation texts the property page of the booking site shows when the host
     // filled them in (api/properties/{id}/site-profile). All optional: null = the host never said, which is every property that
     // existed before them; nothing here is read to decide a booking, a price or a refund, and none can hold an address or an exact

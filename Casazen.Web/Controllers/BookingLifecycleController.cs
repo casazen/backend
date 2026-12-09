@@ -64,7 +64,7 @@ public class BookingLifecycleController(
             request.NumberOfGuests - request.NumberOfChildren,
             request.NumberOfChildren,
             request.ChildrenAges,
-            cancellationToken);
+            cancellationToken: cancellationToken);
         return Ok(DirectBookingQuoteResponse.From(quote));
     }
 

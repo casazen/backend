@@ -4,6 +4,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Repositories;
 using Casazen.Core.Services;
@@ -41,7 +42,8 @@ public class BookingService(
     ICrmContactService? crmContacts = null,
     IMarketingConfirmationService? marketingConfirmation = null,
     ICrmContactIndex? contactIndex = null,
-    GuestHostExtraService? hostExtras = null) : IBookingService
+    GuestHostExtraService? hostExtras = null,
+    IFeatureFlags? featureFlags = null) : IBookingService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -169,10 +171,15 @@ public class BookingService(
         }
 
         var price = await PriceStayAsync(
-            property, checkIn, checkOut, input.NumberOfAdults, input.NumberOfChildren, input.ChildrenAges);
+            property, checkIn, checkOut, input.NumberOfAdults, input.NumberOfChildren, input.ChildrenAges, input.Pets);
         if (price.TouristTax.Status == TouristTaxQuoteStatus.ChildAgesRequired)
         {
             throw new DomainRuleException(DirectBookingErrorCodes.ChildAgesRequired, "TouristTaxChildAgesRequired");
+        }
+
+        if (price.Supplements.ChildAgesRequired)
+        {
+            throw new DomainRuleException(DirectBookingErrorCodes.StayChildAgesRequired, "StayChildAgesRequired");
         }
 
         if (input.PaymentOption == PaymentOption.OnCancellationDeadline && !price.PaymentOptions.DeferredPaymentAvailable)
@@ -211,6 +218,7 @@ public class BookingService(
             NumberOfAdults = input.NumberOfAdults,
             NumberOfChildren = input.NumberOfChildren,
             NumberOfGuests = totalGuests,
+            TravelsWithPets = input.Pets,
             SpecialRequests = input.SpecialRequests ?? string.Empty,
             ExpectedArrivalTime = expectedArrivalTime,
             Status = BookingStatus.Pending,
@@ -365,7 +373,7 @@ public class BookingService(
             property, input.CheckInDate, input.CheckOutDate, input.NumberOfAdults + input.NumberOfChildren, cancellationToken);
 
         var quote = await PriceStayAsync(
-            property, checkIn, checkOut, input.NumberOfAdults, input.NumberOfChildren, input.ChildrenAges, cancellationToken);
+            property, checkIn, checkOut, input.NumberOfAdults, input.NumberOfChildren, input.ChildrenAges, input.Pets, cancellationToken);
         return hostExtras is null ? quote : quote with
         {
             ExtraOffers = await hostExtras.CheckoutOffersAsync(property,
@@ -400,6 +408,7 @@ public class BookingService(
         int numberOfAdults,
         int numberOfChildren,
         IReadOnlyList<int>? childrenAges,
+        bool travelsWithPets = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(property);
@@ -415,7 +424,7 @@ public class BookingService(
             throw new DomainRuleException(BookingErrorCodes.InvalidDates, "BookingInvalidDates");
 
         return await PriceStayAsync(
-            property, checkIn, checkOut, numberOfAdults, numberOfChildren, childrenAges, cancellationToken);
+            property, checkIn, checkOut, numberOfAdults, numberOfChildren, childrenAges, travelsWithPets, cancellationToken);
     }
 
     /// <summary>
@@ -472,7 +481,8 @@ public class BookingService(
     /// comune apply. The night price for percentage rates is the price of that night, cleaning excluded (the nightly rate,
     /// or the rate with the surcharge on a weekend night). The payment options come from the free refund deadline of the
     /// stay (<see cref="DirectBookingPaymentRules"/>, A3-16). The length-of-stay discount of the property (NF-35) is taken off the
-    /// lodging, and the base price is what remains plus the cleaning fee. With no surcharge and no discount, the default, the price
+    /// lodging, and the base price is what remains plus the cleaning fee and, with the flag <c>StaySupplements</c> on, the supplements of
+    /// the children and of the pets (<see cref="StaySupplements"/>). With no surcharge, no discount and no supplement, the default, the price
     /// is what it always was.
     /// </summary>
     private async Task<DirectBookingQuote> PriceStayAsync(
@@ -482,6 +492,7 @@ public class BookingService(
         int adults,
         int children,
         IReadOnlyList<int>? childrenAges,
+        bool pets,
         CancellationToken cancellationToken = default)
     {
         var currency = StayCurrency.ForProperty(property);
@@ -502,7 +513,12 @@ public class BookingService(
             discountTiers = await stayDiscountService.GetForPricingAsync(property.Id, cancellationToken);
 
         var lodging = StayPricing.Lodging(checkInDate, nights, property.NightlyRate, property.WeekendSurchargePercent, hostPrices, discountTiers);
-        var basePrice = lodging.NetTotal + property.CleaningFee;
+        var supplements = featureFlags?.IsEnabled(FeatureFlags.StaySupplements) == true
+            ? StaySupplements.Quote(
+                ChildRateBands.Parse(property.ChildRateBandsJson), property.PetFee, property.PetFeeUnit, nights, children, childrenAges,
+                pets && PropertyHouseRules.AcceptsPets(property))
+            : StaySupplementsQuote.None;
+        var basePrice = lodging.NetTotal + property.CleaningFee + supplements.Total;
         var stay = new TouristTaxStay(
             checkInDate,
             RomeCalendar.DateInRome(checkOut),
@@ -535,7 +551,10 @@ public class BookingService(
             freeRefundDeadline,
             DirectBookingPaymentRules.OptionsFor(freeRefundDeadline, _clock.TodayInRome(), effectivePolicy),
             lodging,
-            PublicCancellation.StayOf(effectivePolicy, checkIn, _clock.TodayInRomeAsDateOnly()));
+            PublicCancellation.StayOf(effectivePolicy, checkIn, _clock.TodayInRomeAsDateOnly()))
+        {
+            Supplements = supplements,
+        };
     }
 
     private async Task<string> HandleImmediatePaymentAsync(

@@ -374,6 +374,31 @@ public class UpdatePropertyRequest
         }
     }
 
+    /// <summary>
+    /// The age bands of the children (up to three, ages 0-17, not overlapping; an amount per night per child, 0 = free). Left out or
+    /// <c>null</c> keeps the stored ones, an empty list removes them; 422 <c>property_child_rate_bands_invalid</c> otherwise.
+    /// They change a price only with the flag <c>StaySupplements</c> on.
+    /// </summary>
+    public List<ChildRateBandDto>? ChildRateBands { get; set; }
+
+    /// <summary>The pet supplement in the currency of the property, 0 to 1,000; sent as <c>null</c> it is removed, left out it is kept.</summary>
+    [Range(typeof(decimal), "0", "1000", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true,
+        ErrorMessage = "PropertyPetFeeRange")]
+    public decimal? PetFee
+    {
+        get;
+        set
+        {
+            field = value;
+            PetFeeSent = true;
+        }
+    }
+
+    public PetFeeUnit? PetFeeUnit { get; set; }
+
+    [JsonIgnore]
+    public bool PetFeeSent { get; private set; }
+
     [JsonIgnore]
     public bool AccommodationTypeSent { get; private set; }
 
@@ -524,6 +549,13 @@ public class UpdatePropertyRequest
             property.QuietHoursTo = QuietHoursTo;
         if (ExtraGuestFeePerNightSent)
             property.ExtraGuestFeePerNight = ExtraGuestFeePerNight;
+        if (ChildRateBands is not null)
+            property.ChildRateBandsJson = Core.Services.ChildRateBands.Serialize(
+                Core.Services.ChildRateBands.Normalize(ChildRateBands.Select(band => band.ToBand())));
+        if (PetFeeSent)
+            property.PetFee = PetFee is { } fee ? Math.Round(fee, 2, MidpointRounding.AwayFromZero) : null;
+        if (PetFeeUnit is { } petFeeUnit)
+            property.PetFeeUnit = petFeeUnit;
 
         property.UpdatedAt = DateTime.UtcNow;
     }

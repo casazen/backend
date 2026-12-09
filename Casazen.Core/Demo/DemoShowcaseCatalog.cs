@@ -1,6 +1,7 @@
 using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
 using Casazen.Core.Suppliers;
 
@@ -105,6 +106,12 @@ public static class DemoShowcaseCatalog
         public const string ReportYearOverYear = "report-year-over-year";
         public const string ListingChannelStates = "listing-channel-states";
         public const string PropertyRoomsAndDiscounts = "property-rooms-and-discounts";
+
+        /// <summary>
+        /// The supplements of the children and of the pets (flag <c>StaySupplements</c>): the lake villa charges nothing up to 2 years, 15 euros a
+        /// night from 3 to 12 and 25 from 13 to 17, and 30 euros a stay for the pets. With the flag on, its quote on the booking site shows them.
+        /// </summary>
+        public const string StaySupplements = "stay-supplements";
         public const string PopupAlerts = "popup-alerts";
         public const string WizardDrafts = "wizard-drafts";
         public const string TouristTaxPaid = "tourist-tax-paid";
@@ -453,6 +460,7 @@ public static class DemoShowcaseCatalog
         Scenario.ReportYearOverYear,
         Scenario.ListingChannelStates,
         Scenario.PropertyRoomsAndDiscounts,
+        Scenario.StaySupplements,
         Scenario.PopupAlerts,
         Scenario.WizardDrafts,
         Scenario.TouristTaxPaid,
@@ -822,12 +830,15 @@ public static class DemoShowcaseCatalog
             NightlyRate: 180m,
             CleaningFee: 40m,
             Cadastral: null,
-            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.BookingManualLight, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft, Scenario.PublicExactPosition],
+            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.BookingManualLight, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.StaySupplements, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft, Scenario.PublicExactPosition],
             Position: new DemoPosition(45.813700m, 9.082200m),
             Profile: new DemoPropertyProfile(
                 AccommodationType.HouseOrVilla, 5, 140, "Villa sul lago con giardino (demo)",
                 new TimeOnly(15, 0), new TimeOnly(10, 0), SmokingPolicy.No, PetsPolicy.OnRequest, PartiesPolicy.No,
-                new TimeOnly(22, 0), new TimeOnly(8, 0), 20m, ChildrenPolicy.Yes),
+                new TimeOnly(22, 0), new TimeOnly(8, 0), 20m, ChildrenPolicy.Yes,
+                ChildRateBands: [new ChildRateBand(0, 2, 0m), new ChildRateBand(3, 12, 15m), new ChildRateBand(13, 17, 25m)],
+                PetFee: 30m,
+                PetFeeUnit: PetFeeUnit.PerStay),
             SiteProfile: new SitePropertyProfileInput(
                 FloorLevel: 0,
                 RenovatedYear: 2022,
@@ -2816,7 +2827,10 @@ public sealed record DemoPropertyProfile(
     TimeOnly? QuietHoursFrom,
     TimeOnly? QuietHoursTo,
     decimal? ExtraGuestFeePerNight,
-    ChildrenPolicy? Children = null);
+    ChildrenPolicy? Children = null,
+    IReadOnlyList<ChildRateBand>? ChildRateBands = null,
+    decimal? PetFee = null,
+    PetFeeUnit? PetFeeUnit = null);
 
 public enum DemoHostInviteState
 {

@@ -62,5 +62,6 @@ public interface IBookingService
         int numberOfAdults,
         int numberOfChildren,
         IReadOnlyList<int>? childrenAges,
+        bool travelsWithPets = false,
         CancellationToken cancellationToken = default);
 }

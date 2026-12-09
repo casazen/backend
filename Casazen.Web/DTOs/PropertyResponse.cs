@@ -73,6 +73,12 @@ public sealed class PropertyResponse
 
     public decimal? ExtraGuestFeePerNight { get; init; }
 
+    public IReadOnlyList<ChildRateBandDto> ChildRateBands { get; init; } = [];
+
+    public decimal? PetFee { get; init; }
+
+    public PetFeeUnit? PetFeeUnit { get; init; }
+
     public string? CinCode { get; init; }
 
     /// <summary>ISTAT code of the comune chosen from the official list (SU-04); null until chosen.</summary>
@@ -205,6 +211,9 @@ public sealed class PropertyResponse
             QuietHoursFrom = property.QuietHoursFrom,
             QuietHoursTo = property.QuietHoursTo,
             ExtraGuestFeePerNight = property.ExtraGuestFeePerNight,
+            ChildRateBands = ChildRateBandDto.From(property.ChildRateBandsJson),
+            PetFee = property.PetFee,
+            PetFeeUnit = property.PetFeeUnit,
             CinCode = property.CinCode,
             ComuneIstatCode = property.ComuneIstatCode,
             RegionCode = property.RegionCode,

@@ -504,6 +504,15 @@ public static class FeatureFlags
     /// </summary>
     public const string PublicExactPosition = "PublicExactPosition";
 
+    /// <summary>
+    /// The supplements of the children and of the pets (product owner, 2026-12-08), <b>off by default</b>: on, the age bands of the children
+    /// (<c>childRateBands</c> of a property: up to three, each with an amount per night per child or free) and the pet supplement
+    /// (<c>petFee</c>, per stay or per night) are added to the price of a stay on every path that prices one: the quote and the checkout of
+    /// the booking site, the host's quote, a manual booking and the change of a booking. Off, the host can still set them, and no price
+    /// changes: the children and the pets pay only the tourist tax, as before. The frontend reads the key <c>staySupplements</c>.
+    /// </summary>
+    public const string StaySupplements = "StaySupplements";
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -563,5 +572,6 @@ public static class FeatureFlags
         AiTokenCredit,
         SdiSendMetering,
         PublicExactPosition,
+        StaySupplements,
     ];
 }

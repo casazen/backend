@@ -9222,4 +9222,13 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="MessageCampaignNeedsConsent" xml:space="preserve"><value>This guest does not receive promotional messages: they did not give consent or they unsubscribed.</value></data>
   <data name="MessageCampaignOptOutUnavailable" xml:space="preserve"><value>The unsubscribe link is not configured in this environment: the promotional message was not sent.</value></data>
   <data name="MessageCampaignEmailOff" xml:space="preserve"><value>The marketing settings set the limit of promotional e-mails to «None»: the promotional message was not sent.</value></data>
+  <data name="PropertyPetFeeRange" xml:space="preserve">
+    <value>The pet supplement must be between {1} and {2} euros.</value>
+  </data>
+  <data name="PropertyChildRateBandsInvalid" xml:space="preserve">
+    <value>The age bands of the children are not valid: at most 3 bands, ages 0 to 17 without overlaps, an amount from 0 to 1,000 euros per night.</value>
+  </data>
+  <data name="StayChildAgesRequired" xml:space="preserve">
+    <value>The price of this home depends on the age of the minors: give the age of every minor at check-in.</value>
+  </data>
 </root>

@@ -26,6 +26,8 @@ public class DirectBookingQuoteRequest : IValidatableObject
 
     public List<int>? ChildrenAges { get; set; }
 
+    public bool Pets { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
         ChildrenAgesValidation.Validate(validationContext, ChildrenAges, NumberOfChildren);
 }
@@ -53,6 +55,18 @@ public class DirectBookingQuoteResponse
     public int? LengthOfStayDiscountMinNights { get; set; }
 
     public decimal CleaningFee { get; set; }
+
+    /// <summary>The supplement of the children (flag <c>StaySupplements</c>), in <see cref="BasePrice"/>; 0 when there is none.</summary>
+    public decimal ChildrenSupplement { get; set; }
+
+    /// <summary>The pet supplement (flag <c>StaySupplements</c>), in <see cref="BasePrice"/>; 0 when there is none.</summary>
+    public decimal PetSupplement { get; set; }
+
+    /// <summary>The supplement of the children depends on their ages: the checkout asks them.</summary>
+    public bool ChildAgesMatter { get; set; }
+
+    /// <summary>It depends on them and not every age was given: the children are not in the price, and a booking is refused with 422 <c>stay_child_ages_required</c>.</summary>
+    public bool ChildAgesRequired { get; set; }
 
     public decimal BasePrice { get; set; }
 
@@ -90,6 +104,10 @@ public class DirectBookingQuoteResponse
         LengthOfStayDiscountPercent = quote.Lodging.Discount?.PercentOff,
         LengthOfStayDiscountMinNights = quote.Lodging.Discount?.MinNights,
         CleaningFee = quote.CleaningFee,
+        ChildrenSupplement = quote.Supplements.ChildrenTotal,
+        PetSupplement = quote.Supplements.PetsTotal,
+        ChildAgesMatter = quote.Supplements.ChildAgesMatter,
+        ChildAgesRequired = quote.Supplements.ChildAgesRequired,
         BasePrice = quote.BasePrice,
         TouristTax = TouristTaxQuoteDto.From(quote.TouristTax),
         TotalPrice = quote.TotalPrice,
@@ -110,12 +128,19 @@ public class QuoteLineDto
 
     public long AmountCents { get; set; }
 
+    /// <summary>The age band of a <c>ChildrenSupplement</c> line; null on the other lines.</summary>
+    public int? FromAge { get; set; }
+
+    public int? ToAge { get; set; }
+
     public static QuoteLineDto From(QuoteLine line) => new()
     {
         Kind = line.Kind,
         Quantity = line.Quantity,
         UnitAmountCents = line.UnitAmountCents,
         AmountCents = line.AmountCents,
+        FromAge = line.FromAge,
+        ToAge = line.ToAge,
     };
 }
 

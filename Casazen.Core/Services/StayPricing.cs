@@ -142,7 +142,7 @@ public static class StayPricing
         ArgumentNullException.ThrowIfNull(quote);
 
         var lodging = quote.Lodging;
-        var lines = new List<QuoteLine>(6);
+        var lines = new List<QuoteLine>(8);
 
         var ordinary = new List<(decimal Price, int Count)>(2);
         if (lodging.WeekdayNights > 0)
@@ -171,6 +171,18 @@ public static class StayPricing
 
         if (lodging.Discount is { } discount)
             lines.Add(new QuoteLine(QuoteLineKind.LengthOfStayDiscount, null, null, -Cents(discount.Amount)));
+
+        foreach (var children in quote.Supplements.Children)
+        {
+            lines.Add(new QuoteLine(QuoteLineKind.ChildrenSupplement, children.Children, Cents(children.AmountPerNight), Cents(children.Total))
+            {
+                FromAge = children.FromAge,
+                ToAge = children.ToAge,
+            });
+        }
+
+        if (quote.Supplements.Pets is { } pets)
+            lines.Add(new QuoteLine(QuoteLineKind.PetSupplement, pets.Quantity, Cents(pets.UnitAmount), Cents(pets.Total)));
 
         if (quote.CleaningFee > 0m)
             lines.Add(new QuoteLine(QuoteLineKind.CleaningFee, 1, Cents(quote.CleaningFee), Cents(quote.CleaningFee)));

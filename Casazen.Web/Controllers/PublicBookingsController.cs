@@ -178,7 +178,8 @@ public class PublicBookingsController(
                 request.CheckOutDate,
                 request.NumberOfAdults,
                 request.NumberOfChildren,
-                request.ChildrenAges),
+                request.ChildrenAges,
+                request.Pets),
             cancellationToken);
         return Ok(DirectBookingQuoteResponse.From(quote));
     }
@@ -248,7 +249,8 @@ public class PublicBookingsController(
             request.MarketingConsentWhatsApp ?? false,
             request.SoftOptInNoticeVersion,
             request.Attribution?.ToInput(),
-            request.Extras));
+            request.Extras,
+            request.Pets));
 
         return Ok(new DirectBookingResponse
         {
