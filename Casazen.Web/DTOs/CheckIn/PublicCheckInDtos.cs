@@ -60,7 +60,7 @@ public class PublicCheckInContextResponse
 
     /// <summary>
     /// Version of the soft opt-in notice (art. 130 c. 4 Codice privacy) the page shows to the guest who booked, with the unticked box to object
-    /// (<c>marketingObjection</c>); absent when none is configured or the booking is not a purchase.
+    /// (<c>marketingObjection</c>); absent when none is configured, the booking is not a purchase or <c>Features:CheckInSoftOptIn</c> is off.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SoftOptInNoticeVersion { get; set; }
@@ -358,8 +358,9 @@ public class PublicCheckInGuestPrefill
 /// consent screen sends none of <see cref="MarketingConsentEmail"/>, <see cref="MarketingConsentWhatsApp"/>,
 /// <see cref="MarketingEmail"/> (or sends them false/null) and the check-in completes. The screen comes after the mandatory
 /// steps, the boxes start unticked (a consent is never pre-ticked), and it is offered only when the context carries a
-/// <c>marketingConsentVersion</c>. The guest who booked is told about the soft opt-in instead (<c>softOptInNoticeVersion</c>) and may
-/// object (<see cref="MarketingObjection"/>); the e-mail consent is for another guest, or for another address.
+/// <c>marketingConsentVersion</c>. With <c>Features:CheckInSoftOptIn</c> the guest who booked is told about the soft opt-in instead
+/// (<c>softOptInNoticeVersion</c>) and may object (<see cref="MarketingObjection"/>); the e-mail consent is for another guest, or for another
+/// address.
 /// </para>
 /// <list type="bullet">
 /// <item><description>
@@ -373,9 +374,9 @@ public class PublicCheckInGuestPrefill
 /// on its own, and a channel is never implied by another one.
 /// </description></item>
 /// <item><description>
-/// <b>Marketing e-mail.</b> <see cref="MarketingEmail"/> is required when the e-mail channel is ticked. No confirmation e-mail is
-/// sent: an address given at the check-in reaches the campaigns on its consent. When the e-mail channel is not ticked it is ignored: not
-/// validated and not stored.
+/// <b>Marketing e-mail.</b> <see cref="MarketingEmail"/> is required when the e-mail channel is ticked, and gets the double opt-in
+/// confirmation; with <c>Features:CheckInSoftOptIn</c> no confirmation e-mail is sent and the address reaches the campaigns on its consent.
+/// When the e-mail channel is not ticked it is ignored: not validated and not stored.
 /// </description></item>
 /// <item><description>
 /// <b>Text version.</b> The version recorded is the <c>marketingConsentVersion</c> the server holds at submission time (the
@@ -385,7 +386,7 @@ public class PublicCheckInGuestPrefill
 /// <item><description>
 /// <b>What is stored.</b> One <c>MarketingConsentRecord</c> per submission with a ticked channel: the channels ticked, the
 /// normalized marketing e-mail, the time of the submission (UTC), the text version, the client IP and the booking, with the
-/// e-mail not confirmed (no double opt-in is asked). It never touches the legacy flag of the guest (<c>Guest.MarketingConsent</c>).
+/// e-mail not confirmed yet. It never touches the legacy flag of the guest (<c>Guest.MarketingConsent</c>).
 /// </description></item>
 /// <item><description>
 /// <b>Errors.</b> 400 <c>validation_error</c> with the errors keyed by property name, as for the guests
@@ -435,7 +436,8 @@ public class PublicCheckInSubmitRequest
     /// The guest who booked objects to the offers of the soft opt-in (the unticked box «Non voglio ricevere offerte e novità» under the notice
     /// of <c>softOptInNoticeVersion</c>). Default <c>false</c>: no objection, and the address of the booking may receive offers about stays and
     /// similar services, each with its unsubscribe link. <c>true</c> is recorded like an unsubscribe (source <c>checkin</c>) even when no notice
-    /// is configured. It contradicts a consent of the same person in the same submission (the legacy box, WhatsApp, or the e-mail channel for
+    /// is configured. Read only with <c>Features:CheckInSoftOptIn</c>: without it the page shows no notice and the value is ignored. It
+    /// contradicts a consent of the same person in the same submission (the legacy box, WhatsApp, or the e-mail channel for
     /// the address of the booking): 400 <see cref="CheckInValidationKeys.MarketingObjectionConflict"/> on <c>MarketingObjection</c>.
     /// </summary>
     public bool MarketingObjection { get; set; }

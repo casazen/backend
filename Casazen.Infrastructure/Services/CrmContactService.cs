@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Data.Configurations;
@@ -30,7 +31,8 @@ public class CrmContactService(
     ISuppressionService suppression,
     IOptions<CrmOptions> options,
     TimeProvider timeProvider,
-    ILogger<CrmContactService> logger) : ICrmContactService
+    ILogger<CrmContactService> logger,
+    IFeatureFlags? featureFlags = null) : ICrmContactService
 {
     private const string ContactIndexName = "UIX_GuestContacts_OrgId_Channel_ValueHash";
 
@@ -453,7 +455,7 @@ public class CrmContactService(
             if (input.Origin == GuestContactOrigin.OctorateContactInfo && !settings.BookingEngineSoftOptIn)
                 noticeShown = false;
 
-            var basis = CrmContactRules.ResolveBasis(input.Origin, noticeShown, input.PurchaseConfirmed, input.Channel);
+            var basis = CrmReachability.For(featureFlags).ResolveBasis(input.Origin, noticeShown, input.PurchaseConfirmed, input.Channel);
             if (contact.IsSuppressed && basis > GuestContactLegalBasis.ServiceOnly)
                 basis = GuestContactLegalBasis.ServiceOnly;
 

@@ -32,7 +32,7 @@ public class MarketingAudienceInsightsTests
     {
         var contact = new GuestContact { Channel = GuestContactChannel.Email, Origin = origin, LegalBasis = basis, Confirmation = confirmation, IsSuppressed = suppressed };
 
-        Assert.Equal(expected, CrmContactRules.AudienceReasonOf(contact, neverDelivered, listed));
+        Assert.Equal(expected, CrmReachability.StayTied.AudienceReasonOf(contact, neverDelivered, listed));
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class MarketingAudienceInsightsTests
             SuppressedSource = CrmContactRules.SuppressionSourceBounce,
         };
 
-        Assert.Equal(CrmContactRules.ReasonUndeliverable, CrmContactRules.AudienceReasonOf(contact, false, true));
+        Assert.Equal(CrmContactRules.ReasonUndeliverable, CrmReachability.StayTied.AudienceReasonOf(contact, false, true));
     }
 
     [Fact]
@@ -117,13 +117,19 @@ public class MarketingAudienceInsightsTests
         var confirmed = Email(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed);
         var optedOut = Email(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, suppressed: true);
 
-        Assert.Equal("noEmail", MarketingSegmentRules.ContactStateOf([]));
-        Assert.Equal("otaOnly", MarketingSegmentRules.ContactStateOf([ota, optedOut]));
-        Assert.Equal("noConsent", MarketingSegmentRules.ContactStateOf([ota, service]));
-        Assert.Equal("awaitingConfirmation", MarketingSegmentRules.ContactStateOf([service, waiting, ota]));
-        Assert.Equal("reachable", MarketingSegmentRules.ContactStateOf([waiting, confirmed]));
-        Assert.Equal("reachable", MarketingSegmentRules.ContactStateOf([waiting, customer]));
-        Assert.Equal("optedOut", MarketingSegmentRules.ContactStateOf([optedOut]));
+        var on = CrmReachability.StayTied;
+        Assert.Equal("noEmail", MarketingSegmentRules.ContactStateOf([], on));
+        Assert.Equal("otaOnly", MarketingSegmentRules.ContactStateOf([ota, optedOut], on));
+        Assert.Equal("noConsent", MarketingSegmentRules.ContactStateOf([ota, service], on));
+        Assert.Equal("awaitingConfirmation", MarketingSegmentRules.ContactStateOf([service, waiting, ota], on));
+        Assert.Equal("reachable", MarketingSegmentRules.ContactStateOf([waiting, confirmed], on));
+        Assert.Equal("reachable", MarketingSegmentRules.ContactStateOf([waiting, customer], on));
+        Assert.Equal("optedOut", MarketingSegmentRules.ContactStateOf([optedOut], on));
+
+        var off = CrmReachability.DoubleOptIn;
+        Assert.Equal("reachable", MarketingSegmentRules.ContactStateOf([waiting, confirmed], off));
+        Assert.Equal("awaitingConfirmation", MarketingSegmentRules.ContactStateOf([waiting, customer], off));
+        Assert.Equal("awaitingConfirmation", MarketingSegmentRules.ContactStateOf([customer], off));
     }
 
     [Fact]

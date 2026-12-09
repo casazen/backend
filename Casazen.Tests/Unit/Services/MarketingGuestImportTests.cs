@@ -43,8 +43,8 @@ public class MarketingGuestImportTests
         Assert.Equal(GuestConsentSource.HistoricalImport, contact.ConsentSource);
         Assert.Equal("archivio 2025", contact.BasisVersion);
         Assert.Equal(GuestContactLegalBasis.SoftOptIn, contact.LegalBasis);
-        Assert.False(CrmContactRules.MarketableEmail.Compile()(contact));
-        Assert.Equal(CrmContactRules.ReasonNotConfirmed, CrmContactRules.ReachabilityReason(contact));
+        Assert.False(CrmReachability.DoubleOptIn.MarketableEmail.Compile()(contact));
+        Assert.Equal(CrmContactRules.ReasonNotConfirmed, CrmReachability.DoubleOptIn.ReachabilityReason(contact));
         var retry = await importer.ImportAsync(scope, property.Id, name, content, Mapping, "consent", "new source", default);
         Assert.Equal(1, retry.Skipped);
         Assert.Equal(1, await db.GuestCrmProfiles.CountAsync());

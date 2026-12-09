@@ -2249,6 +2249,9 @@ public class DemoEnvironmentService(
     // Through the contact service, as the check-in does: the soft opt-in of the address of the booking, or the objection that suppresses it.
     private async Task SeedCheckInMarketingChoicesAsync(Guid orgId, CancellationToken cancellationToken)
     {
+        if (!CrmReachability.For(featureFlags).CheckInSoftOptIn)
+            return;
+
         var templates = DemoShowcaseCatalog.Properties.SelectMany(p => p.Bookings).Where(b => b.CheckInSoftOptIn);
         foreach (var template in templates)
         {
@@ -3036,11 +3039,13 @@ public class DemoEnvironmentService(
     private async Task CreateCrmConsentsAsync(
         Guid orgId, Guid guestId, Guid bookingId, DemoBookingTemplate template, DateTime madeAt, CancellationToken cancellationToken)
     {
-        if (!template.SoftOptInNotice && !template.CheckInMarketingConsent && !template.CheckInSoftOptIn)
+        // Without the soft opt-in of the stay the check-in shows no notice and takes no objection: the stays of the scenario are plain bookings.
+        var checkInChoices = template.CheckInSoftOptIn && CrmReachability.For(featureFlags).CheckInSoftOptIn;
+        if (!template.SoftOptInNotice && !template.CheckInMarketingConsent && !checkInChoices)
             return;
 
         var history = new List<(string EntityType, GuestConsentRecord Row)>();
-        if (template.SoftOptInNotice || template.CheckInSoftOptIn)
+        if (template.SoftOptInNotice || checkInChoices)
         {
             history.Add((TestDataEntities.GuestConsent, new GuestConsentRecord
             {
@@ -3049,12 +3054,12 @@ public class DemoEnvironmentService(
                 Purpose = GuestConsentPurpose.SoftOptInNotice,
                 Action = GuestConsentAction.NoticePresented,
                 Version = DemoShowcaseCatalog.CrmTextVersion,
-                Source = template.CheckInSoftOptIn ? GuestConsentSource.GuestPortal : GuestConsentSource.BookingCheckout,
+                Source = checkInChoices ? GuestConsentSource.GuestPortal : GuestConsentSource.BookingCheckout,
                 RecordedAt = madeAt,
             }));
         }
 
-        if (template.CheckInObjection)
+        if (checkInChoices && template.CheckInObjection)
         {
             history.Add((TestDataEntities.GuestConsent, new GuestConsentRecord
             {

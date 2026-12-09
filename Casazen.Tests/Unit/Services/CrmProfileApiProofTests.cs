@@ -5,6 +5,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Web.DTOs.Crm;
@@ -432,10 +433,13 @@ public class CrmProfileApiProofTests
     /// <summary>
     /// The list and the card say why an address cannot receive offers, so that the screen does not guess it from the basis alone: an imported
     /// line waits for the confirmation (the host may ask it), a past guest of a direct booking on soft opt-in is reachable with none (nobody asks
-    /// it), a withdrawn address is withdrawn (nobody may ask it), a confirmed consent has no reason. The words travel to the screen unchanged.
+    /// it) with the soft opt-in of the stay, and waits for the confirmation like the imported line without it; a withdrawn address is withdrawn
+    /// (nobody may ask it), a confirmed consent has no reason. The words travel to the screen unchanged.
     /// </summary>
-    [Fact]
-    public async Task CrmProfiles_ListAndCard_SayWhyAnAddressIsNotReachable_Test()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CrmProfiles_ListAndCard_SayWhyAnAddressIsNotReachable_Test(bool checkInSoftOptIn)
     {
         var store = CrmTestWorld.NewStore();
         var clock = CrmTestWorld.Clock();
@@ -460,13 +464,13 @@ public class CrmProfileApiProofTests
 
         var scope = new HostScope(orgId);
         await using var db = CrmTestWorld.Open(store);
-        var service = CrmProfileApiWorld.ReadService(db, clock);
+        var service = CrmProfileApiWorld.ReadService(db, clock, checkInSoftOptIn ? new TestFeatureFlags(FeatureFlags.CheckInSoftOptIn) : null);
         var list = (await service.ListAsync(scope, NoFilter, 1, 50, Ct)).Items.Select(CrmProfileListItemDto.From).ToDictionary(item => item.Id);
 
         var expected = new[]
         {
             ("importato", (string?)CrmContactRules.ReasonNotConfirmed, false, true),
-            ("diretto", null, true, false),
+            checkInSoftOptIn ? ("diretto", null, true, false) : ("diretto", CrmContactRules.ReasonNotConfirmed, false, true),
             ("ritirato", CrmContactRules.ReasonSuppressed, false, false),
             ("confermato", null, true, false),
         };
@@ -531,7 +535,7 @@ public class CrmProfileApiProofTests
             }
         }
 
-        var marketable = CrmContactRules.MarketableEmail.Compile();
+        var marketable = CrmReachability.StayTied.MarketableEmail.Compile();
         foreach (var origin in Enum.GetValues<GuestContactOrigin>())
         {
             foreach (var basis in Enum.GetValues<GuestContactLegalBasis>())
@@ -548,7 +552,7 @@ public class CrmProfileApiProofTests
                             Confirmation = confirmation,
                             IsSuppressed = suppressed,
                         };
-                        Assert.Equal(CrmContactRules.CanReceiveMarketing(contact), marketable(contact));
+                        Assert.Equal(CrmReachability.StayTied.CanReceiveMarketing(contact), marketable(contact));
                     }
                 }
             }

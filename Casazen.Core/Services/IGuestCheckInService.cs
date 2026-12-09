@@ -194,7 +194,7 @@ public sealed class GuestCheckInPublicView
 
     /// <summary>
     /// Version of the soft opt-in notice (<c>Gdpr:SoftOptInNoticeVersion</c>) the page shows to the guest who booked, with the box to object;
-    /// null when none is configured or the booking is not a purchase.
+    /// null when none is configured, the booking is not a purchase or <c>Features:CheckInSoftOptIn</c> is off.
     /// </summary>
     public string? SoftOptInNoticeVersion { get; init; }
 

@@ -53,12 +53,12 @@ public class CrmContactRulesTests
         var contact = Email(origin, basis, confirmation, suppressed);
         contact.ConsentSource = source;
 
-        Assert.Equal(marketable, CrmContactRules.CanReceiveMarketing(contact));
-        Assert.Equal(marketable, CrmContactRules.MarketableEmail.Compile()(contact));
-        Assert.Equal(canRequestConfirmation, CrmContactRules.CanRequestConfirmation(contact));
-        Assert.Equal(reason, CrmContactRules.ReachabilityReason(contact));
-        Assert.Equal(CrmContactRules.NeedsConfirmation(contact), CrmContactRules.AwaitingConfirmation.Compile()(contact));
-        Assert.False(CrmContactRules.CanReceiveMarketing(contact) && CrmContactRules.NeedsConfirmation(contact));
+        Assert.Equal(marketable, CrmReachability.StayTied.CanReceiveMarketing(contact));
+        Assert.Equal(marketable, CrmReachability.StayTied.MarketableEmail.Compile()(contact));
+        Assert.Equal(canRequestConfirmation, CrmReachability.StayTied.CanRequestConfirmation(contact));
+        Assert.Equal(reason, CrmReachability.StayTied.ReachabilityReason(contact));
+        Assert.Equal(CrmReachability.StayTied.NeedsConfirmation(contact), CrmReachability.StayTied.AwaitingConfirmation.Compile()(contact));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(contact) && CrmReachability.StayTied.NeedsConfirmation(contact));
     }
 
     [Fact]
@@ -68,13 +68,13 @@ public class CrmContactRulesTests
         objected.ConsentSource = GuestConsentSource.GuestPortal;
         objected.SuppressedSource = CrmContactRules.SuppressionSourceCheckIn;
 
-        Assert.False(CrmContactRules.CanReceiveMarketing(objected));
-        Assert.False(CrmContactRules.CanRequestConfirmation(objected));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(objected));
+        Assert.False(CrmReachability.StayTied.CanRequestConfirmation(objected));
         Assert.False(CrmContactRules.IsDeliveryFailure(objected.SuppressedSource));
-        Assert.Equal(CrmContactRules.ReasonSuppressed, CrmContactRules.ReachabilityReason(objected));
+        Assert.Equal(CrmContactRules.ReasonSuppressed, CrmReachability.StayTied.ReachabilityReason(objected));
 
         objected.LegalBasis = GuestContactLegalBasis.SoftOptIn;
-        Assert.False(CrmContactRules.MarketableEmail.Compile()(objected));
+        Assert.False(CrmReachability.StayTied.MarketableEmail.Compile()(objected));
     }
 
     [Theory]
@@ -99,6 +99,66 @@ public class CrmContactRulesTests
     {
         Assert.Equal(GuestContactLegalBasis.ServiceOnly, CrmContactRules.ResolveBasis(GuestContactOrigin.CheckIn, true, true, GuestContactChannel.Phone));
         Assert.Equal(GuestContactLegalBasis.ServiceOnly, CrmContactRules.ResolveBasis(GuestContactOrigin.CheckIn, true, true, GuestContactChannel.WhatsApp));
+    }
+
+    [Theory]
+    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, GuestConsentSource.GuestPortal, false, true, false, null)]
+    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Unconfirmed, GuestConsentSource.GuestPortal, false, false, true, CrmContactRules.ReasonNotConfirmed)]
+    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, GuestConsentSource.GuestPortal, false, false, true, CrmContactRules.ReasonNotConfirmed)]
+    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, GuestConsentSource.BookingCheckout, false, false, true, CrmContactRules.ReasonNotConfirmed)]
+    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Confirmed, GuestConsentSource.BookingCheckout, false, true, false, null)]
+    [InlineData(GuestContactOrigin.OctorateContactInfo, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, GuestConsentSource.BookingCheckout, false, false, true, CrmContactRules.ReasonNotConfirmed)]
+    [InlineData(GuestContactOrigin.GuestPage, GuestContactLegalBasis.Consent, GuestContactConfirmation.Unconfirmed, GuestConsentSource.GuestPage, false, false, true, CrmContactRules.ReasonNotConfirmed)]
+    [InlineData(GuestContactOrigin.WelcomePage, GuestContactLegalBasis.Consent, GuestContactConfirmation.Pending, GuestConsentSource.WelcomePage, false, false, true, CrmContactRules.ReasonNotConfirmed)]
+    [InlineData(GuestContactOrigin.Imported, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, GuestConsentSource.HistoricalImport, false, false, true, CrmContactRules.ReasonNotConfirmed)]
+    [InlineData(GuestContactOrigin.Imported, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, GuestConsentSource.HistoricalImport, false, true, false, null)]
+    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.ServiceOnly, GuestContactConfirmation.Unconfirmed, null, false, false, false, CrmContactRules.ReasonNoBasis)]
+    [InlineData(GuestContactOrigin.WelcomePage, GuestContactLegalBasis.None, GuestContactConfirmation.Unconfirmed, null, false, false, false, CrmContactRules.ReasonNoBasis)]
+    [InlineData(GuestContactOrigin.OtaForward, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, GuestConsentSource.GuestPortal, false, false, false, CrmContactRules.ReasonOtaForward)]
+    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestContactConfirmation.Confirmed, GuestConsentSource.GuestPortal, true, false, false, CrmContactRules.ReasonSuppressed)]
+    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, GuestContactConfirmation.Unconfirmed, GuestConsentSource.BookingCheckout, true, false, false, CrmContactRules.ReasonSuppressed)]
+    public void CrmReachability_FlagOff_EveryEmailAddressIsMarketableOnlyOnceConfirmed_Test(
+        GuestContactOrigin origin,
+        GuestContactLegalBasis basis,
+        GuestContactConfirmation confirmation,
+        GuestConsentSource? source,
+        bool suppressed,
+        bool marketable,
+        bool canRequestConfirmation,
+        string? reason)
+    {
+        var off = CrmReachability.For(new TestFeatureFlags());
+        var contact = Email(origin, basis, confirmation, suppressed);
+        contact.ConsentSource = source;
+
+        Assert.Same(CrmReachability.DoubleOptIn, off);
+        Assert.Equal(marketable, off.CanReceiveMarketing(contact));
+        Assert.Equal(marketable, off.MarketableEmail.Compile()(contact));
+        Assert.Equal(canRequestConfirmation, off.CanRequestConfirmation(contact));
+        Assert.Equal(reason, off.ReachabilityReason(contact));
+        Assert.Equal(off.NeedsConfirmation(contact), off.AwaitingConfirmation.Compile()(contact));
+    }
+
+    [Theory]
+    [InlineData(GuestContactOrigin.CheckIn, GuestContactLegalBasis.ServiceOnly)]
+    [InlineData(GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn)]
+    [InlineData(GuestContactOrigin.OctorateContactInfo, GuestContactLegalBasis.SoftOptIn)]
+    [InlineData(GuestContactOrigin.GuestPage, GuestContactLegalBasis.ServiceOnly)]
+    [InlineData(GuestContactOrigin.WelcomePage, GuestContactLegalBasis.None)]
+    public void CrmReachability_FlagOff_TheCheckInGivesNoSoftOptIn_Test(GuestContactOrigin origin, GuestContactLegalBasis expected)
+    {
+        Assert.Equal(expected, CrmReachability.For(new TestFeatureFlags()).ResolveBasis(origin, noticeShown: true, purchaseConfirmed: true));
+    }
+
+    [Fact]
+    public void CrmReachability_For_ReadsOnlyTheCheckInSoftOptInFlag_Test()
+    {
+        Assert.Same(CrmReachability.DoubleOptIn, CrmReachability.For((Casazen.Core.Features.IFeatureFlags?)null));
+        Assert.Same(CrmReachability.DoubleOptIn, CrmReachability.For(new TestFeatureFlags(Casazen.Core.Features.FeatureFlags.CrmMarketing)));
+        Assert.Same(CrmReachability.StayTied, CrmReachability.For(new TestFeatureFlags(Casazen.Core.Features.FeatureFlags.CheckInSoftOptIn)));
+        Assert.Equal(
+            GuestContactLegalBasis.SoftOptIn,
+            CrmReachability.StayTied.ResolveBasis(GuestContactOrigin.CheckIn, noticeShown: true, purchaseConfirmed: true));
     }
 
     [Fact]

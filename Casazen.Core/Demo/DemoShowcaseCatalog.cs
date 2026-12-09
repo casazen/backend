@@ -166,7 +166,8 @@ public static class DemoShowcaseCatalog
 
         /// <summary>
         /// Two guests who booked and did the online check-in under the soft opt-in notice: one left the box unticked and is reachable with no
-        /// confirmation e-mail; one ticked «Non voglio ricevere offerte e novità» and is suppressed with source <c>checkin</c>.
+        /// confirmation e-mail; one ticked «Non voglio ricevere offerte e novità» and is suppressed with source <c>checkin</c>. Only with
+        /// <c>Features:CheckInSoftOptIn</c>: without it the two stays are plain bookings, as the check-in would have made them.
         /// </summary>
         public const string CrmCheckInSoftOptIn = "crm-checkin-soft-opt-in";
 

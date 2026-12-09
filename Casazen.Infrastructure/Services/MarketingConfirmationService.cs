@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
@@ -15,7 +16,7 @@ namespace Casazen.Infrastructure.Services;
 /// <remarks>
 /// <list type="bullet">
 /// <item><b>Rules before anything is queued</b>, in this order: the contact exists in the org; it is not suppressed; it is an e-mail address
-/// whose basis allows promotions once confirmed and that is not confirmed yet (<see cref="CrmContactRules.NeedsConfirmation"/>); fewer messages
+/// whose basis allows promotions once confirmed and that is not confirmed yet (<see cref="CrmReachability.NeedsConfirmation"/>); fewer messages
 /// were sent than the trigger allows; the last one was sent ten minutes ago or more. A message that could not be queued is not counted.</item>
 /// <item><b>The send is booked, then queued.</b> The same rules are the <c>WHERE</c> of one conditional <c>UPDATE</c> that also counts the
 /// send, and only the request whose update touched the row queues the message: requests that reach the same contact together (a script on the
@@ -37,7 +38,8 @@ public class MarketingConfirmationService(
     ICrmContactService contacts,
     IOptions<CrmOptions> options,
     TimeProvider timeProvider,
-    ILogger<MarketingConfirmationService> logger) : IMarketingConfirmationService
+    ILogger<MarketingConfirmationService> logger,
+    IFeatureFlags? featureFlags = null) : IMarketingConfirmationService
 {
     public static readonly TimeSpan MinimumInterval = TimeSpan.FromMinutes(10);
 
@@ -191,7 +193,7 @@ public class MarketingConfirmationService(
 
     /// <summary>
     /// The words of the message. «Someone asked with this address» is true when the person consented somewhere; when the host asks for a
-    /// person who never did (a line of an imported list, on a consent or a soft opt-in) the message says the host put them in its list instead.
+    /// person who never did (an imported list, a soft opt-in of a past guest) the message says the host put them in its list instead.
     /// </summary>
     private static MarketingConfirmationWording WordingOf(GuestContact contact, MarketingConfirmationTrigger trigger) =>
         trigger is MarketingConfirmationTrigger.Host or MarketingConfirmationTrigger.Import
@@ -199,12 +201,12 @@ public class MarketingConfirmationService(
             ? MarketingConfirmationWording.Invitation
             : MarketingConfirmationWording.Request;
 
-    private static MarketingConfirmationSendOutcome? RefusalOf(GuestContact contact, DateTime now, int maxSends)
+    private MarketingConfirmationSendOutcome? RefusalOf(GuestContact contact, DateTime now, int maxSends)
     {
         if (contact.IsSuppressed)
             return MarketingConfirmationSendOutcome.Suppressed;
 
-        if (!CrmContactRules.NeedsConfirmation(contact))
+        if (!CrmReachability.For(featureFlags).NeedsConfirmation(contact))
             return MarketingConfirmationSendOutcome.NotRequired;
 
         if (contact.ConfirmationSentCount >= maxSends)

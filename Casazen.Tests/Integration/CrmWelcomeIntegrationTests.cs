@@ -68,7 +68,7 @@ public class CrmWelcomeIntegrationTests : IClassFixture<ConsentCollectionFactory
         var optedOutContact = Assert.Single(contacts, c => c.Value == optedOut);
         Assert.True(optedOutContact.IsSuppressed);
         Assert.Equal(0, optedOutContact.ConfirmationSentCount);
-        Assert.False(CrmContactRules.CanReceiveMarketing(optedOutContact));
+        Assert.False(CrmReachability.DoubleOptIn.CanReceiveMarketing(optedOutContact));
 
         var mails = _factory.SentEmails()
             .Where(mail => mail.Template == EmailTemplates.Names.MarketingConfirmation && mail.To is { } to && to.EndsWith(suffix + "@example.com", StringComparison.Ordinal))
@@ -134,7 +134,7 @@ public class CrmWelcomeIntegrationTests : IClassFixture<ConsentCollectionFactory
             var importedRow = Assert.Single(rows, r => r.Value == imported);
             Assert.Equal((GuestContactConfirmation.Confirmed, 1), (importedRow.Confirmation, importedRow.ConfirmationSentCount));
             Assert.Equal(confirmedAt, importedRow.ConfirmedAt!.Value, TimeSpan.FromMilliseconds(1));
-            Assert.True(CrmContactRules.CanReceiveMarketing(importedRow));
+            Assert.True(CrmReachability.DoubleOptIn.CanReceiveMarketing(importedRow));
         }
 
         Assert.DoesNotContain(_factory.SentEmails(), mail => mail.To == imported);

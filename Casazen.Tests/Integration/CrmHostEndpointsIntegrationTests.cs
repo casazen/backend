@@ -22,7 +22,11 @@ public class CrmHostConsentFactory : ConsentCollectionFactory
     {
         base.ConfigureWebHost(builder);
         builder.ConfigureAppConfiguration((_, config) =>
-            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:CrmMarketing"] = "true" }));
+            config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Features:CrmMarketing"] = "true",
+                ["Features:CheckInSoftOptIn"] = "true",
+            }));
     }
 }
 
@@ -170,8 +174,9 @@ public class CrmHostEndpointsIntegrationTests(CrmHostConsentFactory factory) : I
     }
 
     /// <summary>
-    /// Each answer of the confirmation has its own status and code. An address the guest gave for the stay (here on the guest page of the
-    /// booking) reaches the campaigns with no confirmation, so the host may not ask one: 422, like a channel with no double opt-in.
+    /// Each answer of the confirmation has its own status and code. With the soft opt-in of the stay, an address the guest gave for the stay
+    /// (here on the guest page of the booking) reaches the campaigns with no confirmation, so the host may not ask one: 422, like a channel with
+    /// no double opt-in.
     /// </summary>
     [PostgresFact]
     public async Task SendConfirmation_EachOutcome_AnswersItsOwnStatusAndCode_Test()

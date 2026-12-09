@@ -5666,6 +5666,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Contatto non trovato.</value>
   </data>
   <data name="CrmConfirmationNotRequired" xml:space="preserve">
+    <value>Questo contatto non ha bisogno di una conferma: non è un indirizzo email con un consenso oppure è già confermato.</value>
+  </data>
+  <data name="CrmConfirmationNotRequiredStay" xml:space="preserve">
     <value>Questo contatto non ha bisogno di una conferma: non è un indirizzo email con un consenso, è già confermato oppure l'ospite l'ha dato con una prenotazione o un check-in.</value>
   </data>
   <data name="CrmConfirmationLimitReached" xml:space="preserve">

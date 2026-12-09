@@ -21,8 +21,10 @@ namespace Casazen.Infrastructure.Services;
 /// holds the plain hash of the address (read only when the org has an entry at all).</para>
 /// <para>The monthly limit counts a person once across the merges: the deliveries of a merged profile count for the profile that took its place.</para>
 /// </remarks>
-internal sealed class MarketingAudienceQuery(AppDbContext db, TimeProvider timeProvider)
+internal sealed class MarketingAudienceQuery(AppDbContext db, TimeProvider timeProvider, CrmReachability? reachability = null)
 {
+    private readonly CrmReachability _reachability = reachability ?? CrmReachability.DoubleOptIn;
+
     public sealed record Counts(int Reachable, int Eligible, int Matching);
 
     public async Task<List<GuestContact>> RecipientsAsync(Condition condition, HostScope scope, Guid? propertyId, bool applyMonthlyCap, CancellationToken ct)
@@ -89,7 +91,7 @@ internal sealed class MarketingAudienceQuery(AppDbContext db, TimeProvider timeP
         var legacy = await LegacySuppressionAsync(orgId, ct);
         foreach (var person in rows.GroupBy(row => row.ProfileId))
         {
-            reasons[person.Key] = CrmContactRules.BestAudienceReason(person.Select(row => CrmContactRules.AudienceReasonOf(
+            reasons[person.Key] = CrmContactRules.BestAudienceReason(person.Select(row => _reachability.AudienceReasonOf(
                 row.Contact,
                 ReservedEmailDomains.IsNeverDeliveredAddress(row.Contact.Value),
                 row.Listed || (legacy is not null && legacy.Contains(SuppressionService.LegacyEmailHash(row.Contact.Value))))));
@@ -132,7 +134,10 @@ internal sealed class MarketingAudienceQuery(AppDbContext db, TimeProvider timeP
                 db.GuestContacts.AsNoTracking().Where(c => c.OrgId == orgId && c.GuestCrmProfileId != null && !erased.Any(guest => guest.Id == c.GuestId)),
                 HasTripTypeOverride(orgId),
                 values => TripTypeOverrideIn(orgId, values),
-                UsesField(condition, "spendBand") ? await SpendBandLimitsAsync(orgId, ct) : null),
+                UsesField(condition, "spendBand") ? await SpendBandLimitsAsync(orgId, ct) : null)
+            {
+                Reachability = _reachability,
+            },
         };
 
         var profiles = db.GuestCrmProfiles.AsNoTracking()
@@ -250,7 +255,7 @@ internal sealed class MarketingAudienceQuery(AppDbContext db, TimeProvider timeP
     private IQueryable<GuestContact> Candidates(HostScope scope, Guid? propertyId)
     {
         var orgId = scope.OrgId;
-        return ScopedEmails(scope, propertyId).Where(CrmContactRules.MarketableEmail)
+        return ScopedEmails(scope, propertyId).Where(_reachability.MarketableEmail)
             .Where(c => !db.SuppressionListEntries.Any(e => e.OrgId == orgId && e.EmailHash == c.ValueHash));
     }
 

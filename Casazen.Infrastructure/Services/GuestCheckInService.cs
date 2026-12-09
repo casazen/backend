@@ -8,6 +8,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.SiteDocuments;
 using Casazen.Core.Suppliers;
@@ -37,12 +38,14 @@ public class GuestCheckInService(
     IOptions<GdprOptions>? gdprOptions = null,
     IPushNotificationService? pushNotifications = null,
     ICrmContactService? crmContacts = null,
+    IMarketingConfirmationService? marketingConfirmation = null,
     ICrmContactIndex? contactIndex = null,
     IOptions<CrmOptions>? crmOptions = null,
     IInvoiceDataService? invoiceDataService = null,
     ICheckInLinkDeliveryService? linkDeliveries = null,
     ITicinoNotificationService? ticinoNotifications = null,
-    PortalCheckInSessions? portalSessions = null) : IGuestCheckInService
+    PortalCheckInSessions? portalSessions = null,
+    IFeatureFlags? featureFlags = null) : IGuestCheckInService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -57,7 +60,10 @@ public class GuestCheckInService(
     private string? MarketingVersion => GdprOptions.Normalize(_gdpr.MarketingConsentVersion) ?? GdprOptions.Normalize(_options.MarketingConsentVersion);
     private string? SoftOptInNoticeVersion => GdprOptions.Normalize(_gdpr.SoftOptInNoticeVersion);
 
-    private string? SoftOptInNoticeOf(Booking booking) => CrmContactRules.IsPurchase(booking.Status) ? SoftOptInNoticeVersion : null;
+    private CrmReachability Reachability => CrmReachability.For(featureFlags);
+
+    private string? SoftOptInNoticeOf(Booking booking) =>
+        Reachability.CheckInSoftOptIn && CrmContactRules.IsPurchase(booking.Status) ? SoftOptInNoticeVersion : null;
 
     private readonly IAlloggiatiCodeTableService _codeTables =
         codeTableService ?? new AlloggiatiCodeTableService(db, NullLogger<AlloggiatiCodeTableService>.Instance);
@@ -449,11 +455,13 @@ public class GuestCheckInService(
         // consent (NF-05) is checked here too, and its errors come with the ones of the guests: one answer, every error.
         var marketingVersion = MarketingVersion;
         var (consentErrors, marketingEmail) = ValidateMarketingConsent(request, marketingVersion);
-        if (request.MarketingObjection && ObjectionContradictsConsent(request, marketingEmail, session.Booking.Guest.Email))
+        // Without the soft opt-in of the stay the page offers no objection: a value sent anyway is not read.
+        var objection = request.MarketingObjection && Reachability.CheckInSoftOptIn;
+        if (objection && ObjectionContradictsConsent(request, marketingEmail, session.Booking.Guest.Email))
             consentErrors.Add(new StayGuestFieldError(null, nameof(request.MarketingObjection), CheckInValidationKeys.MarketingObjectionConflict));
         var softOptInNotice = SoftOptInNoticeOf(session.Booking);
         string? softOptInEmail = null;
-        if (softOptInNotice is not null && !request.MarketingObjection && !string.IsNullOrWhiteSpace(request.SoftOptInEmail))
+        if (softOptInNotice is not null && !objection && !string.IsNullOrWhiteSpace(request.SoftOptInEmail))
         {
             softOptInEmail = NormalizeMarketingEmail(request.SoftOptInEmail);
             if (softOptInEmail is null)
@@ -519,7 +527,7 @@ public class GuestCheckInService(
 
         CopyToBooker(saved.Guests[0], guest);
 
-        RecordPrivacyChoices(guest, session.Booking, request, marketingVersion, marketingEmail, softOptInNotice, now);
+        RecordPrivacyChoices(guest, session.Booking, request, marketingVersion, marketingEmail, softOptInNotice, objection, now);
         guest.DataProcessingPurpose = "Alloggiati Web guest registration (TULPS Art. 109)";
         guest.UpdatedAt = now;
 
@@ -543,7 +551,7 @@ public class GuestCheckInService(
             "Guest check-in submitted for session {SessionId}, booking {BookingId}: {GuestCount} guests",
             session.Id, session.BookingId, saved.Guests.Count);
 
-        await RecordCrmConsentsAsync(session.Booking, guest, request, marketingVersion, marketingEmail, softOptInNotice, softOptInEmail, now);
+        await RecordCrmConsentsAsync(session.Booking, guest, request, marketingVersion, marketingEmail, softOptInNotice, softOptInEmail, objection, now);
 
         PushToHosts(session);
 
@@ -807,8 +815,9 @@ public class GuestCheckInService(
     /// when the guest ticks it, with its version; an unticked box leaves an earlier consent as it is (it is not a
     /// withdrawal). Both rows carry the guest's IP and time as proof (art. 7.1 GDPR). The per-channel consent (NF-05) is one
     /// <see cref="MarketingConsentRecord"/> with the channels ticked and no other, the marketing e-mail, the booking, the time, the version of
-    /// the text and the IP. The soft opt-in notice shown to the guest who booked (art. 130 c. 4 Codice privacy) is one row of its own, and
-    /// the objection under it a withdrawal: both are written with the check-in, so they hold even when the CRM is closed.
+    /// the text and the IP. With the soft opt-in of the stay (<see cref="CrmReachability.CheckInSoftOptIn"/>) the soft opt-in notice shown to
+    /// the guest who booked (art. 130 c. 4 Codice privacy) is one row of its own, and the objection under it a withdrawal: both are written with
+    /// the check-in, so they hold even when the CRM is closed.
     /// </summary>
     private void RecordPrivacyChoices(
         Guest guest,
@@ -817,6 +826,7 @@ public class GuestCheckInService(
         string? marketingVersion,
         string? marketingEmail,
         string? softOptInNotice,
+        bool objection,
         DateTime now)
     {
         var ipAddress = ConsentIpOf(request);
@@ -857,7 +867,7 @@ public class GuestCheckInService(
             });
         }
 
-        if (request.MarketingObjection)
+        if (objection)
         {
             // Recorded after the notice it answers, at the same instant: the CRM sync reads a notice that a withdrawal does not follow.
             db.GuestConsentRecords.Add(new GuestConsentRecord
@@ -919,13 +929,15 @@ public class GuestCheckInService(
     }
 
     /// <summary>
-    /// Makes the CRM contacts of the marketing choices of the check-in (E07/F04/US01/T02, NF-90, CRM-03). None of them asks the guest to confirm
-    /// the address by e-mail: an address given at the check-in reaches the campaigns on its basis (<see cref="CrmContactRules.MarketableEmail"/>).
+    /// Makes the CRM contacts of the marketing choices of the check-in (E07/F04/US01/T02, NF-90, CRM-03). With the double opt-in for everyone
+    /// (<see cref="CrmReachability.DoubleOptIn"/>) only the ticked channels make a contact, and the e-mail one gets the double opt-in e-mail. With
+    /// the soft opt-in of the stay (<see cref="CrmReachability.StayTied"/>) none of them asks the guest to confirm the address by e-mail: an
+    /// address given at the check-in reaches the campaigns on its basis.
     /// <list type="bullet">
-    /// <item>The guest who booked, with the soft opt-in notice shown and no objection: the address of the booking, when it is the guest's (never
+    /// <item>Only with the soft opt-in of the stay, the guest who booked, with the soft opt-in notice shown and no objection: the address of the booking, when it is the guest's (never
     /// an OTA relay), and the address typed under the notice become soft opt-in (origin <see cref="GuestContactOrigin.CheckIn"/> for a new
     /// contact; a suppressed one stays suppressed, a consent stays a consent).</item>
-    /// <item>The objection: the address of the booking is suppressed with source <c>checkin</c> and goes on the suppression list, so no later
+    /// <item>Only with the soft opt-in of the stay, the objection: the address of the booking is suppressed with source <c>checkin</c> and goes on the suppression list, so no later
     /// booking or notice makes it reachable again. The privacy history already has the row (<see cref="RecordPrivacyChoices"/>).</item>
     /// <item>A ticked e-mail channel: a consent on the address typed (another guest of the stay, or the guest who booked on another address),
     /// with source <see cref="GuestConsentSource.GuestPortal"/>, the version, the IP, the time and the default language of the org.</item>
@@ -944,15 +956,16 @@ public class GuestCheckInService(
         string? marketingEmail,
         string? softOptInNotice,
         string? softOptInEmail,
+        bool objection,
         DateTime now)
     {
         var email = request.MarketingConsentEmail && marketingEmail is not null && marketingVersion is not null;
         var whatsApp = request.MarketingConsentWhatsApp && marketingVersion is not null;
         var bookingAddress = OwnAddressOf(booking);
-        var softOptInAddresses = softOptInNotice is null || request.MarketingObjection
+        var softOptInAddresses = softOptInNotice is null || objection
             ? []
             : new[] { bookingAddress, softOptInEmail }.OfType<string>().Distinct(StringComparer.Ordinal).ToList();
-        var objectedAddress = request.MarketingObjection ? bookingAddress : null;
+        var objectedAddress = objection ? bookingAddress : null;
         if ((!email && !whatsApp && softOptInAddresses.Count == 0 && objectedAddress is null) || crmContacts is null || contactIndex is not { IsConfigured: true })
             return;
 
@@ -1006,7 +1019,7 @@ public class GuestCheckInService(
 
             if (email)
             {
-                await crmContacts.RecordConsentAsync(new CrmConsentInput(
+                var contact = await crmContacts.RecordConsentAsync(new CrmConsentInput(
                     booking.OrgId,
                     GuestContactChannel.Email,
                     marketingEmail,
@@ -1019,6 +1032,9 @@ public class GuestCheckInService(
                     displayName,
                     guest.GuestCrmProfileId,
                     guest.Id));
+
+                if (contact is not null && marketingConfirmation is not null && !Reachability.CheckInSoftOptIn)
+                    await marketingConfirmation.SendConfirmationAsync(booking.OrgId, contact.Id);
             }
 
             if (whatsApp && CrmNormalizer.NormalizePhone(guest.PhoneNumber, crmOptions?.Value.DefaultCallingCode) is { } phone)

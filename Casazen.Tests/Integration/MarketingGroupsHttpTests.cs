@@ -200,12 +200,14 @@ public sealed class MarketingGroupConfirmationFactory : CasazenWebApplicationFac
             ["Features:CrmMarketing"] = "true",
             ["Features:MarketingAudienceInsights"] = "true",
             ["Features:MarketingImportConfirmation"] = "true",
+            ["Features:CheckInSoftOptIn"] = "true",
         }));
     }
 }
 
 /// <summary>
-/// The confirmation asked at once for a group writes only to the leads that wait for it (an address of the welcome page or of an imported list).
+/// With the soft opt-in of the stay on, the confirmation asked at once for a group writes only to the leads that wait for it (an address of the
+/// welcome page or of an imported list).
 /// An address given for a booking or a stay (the soft opt-in of the guest who booked, a consent of the check-in or of the guest page) reaches
 /// the campaign with no confirmation, so the group never asks it one, even when its row says «pending» from before that rule.
 /// </summary>

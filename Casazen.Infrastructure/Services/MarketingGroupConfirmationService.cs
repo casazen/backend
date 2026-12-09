@@ -1,6 +1,7 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Models;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
@@ -18,7 +19,7 @@ public sealed record GroupConfirmationRequest(int Queued, int Remaining);
 
 /// <summary>
 /// The confirmation e-mail asked at once for the members of a group who wait for it (<see cref="CrmContactRules.ReasonNotConfirmed"/>). Only the
-/// addresses the caller sees whose basis allows promotions once confirmed (<see cref="CrmContactRules.AwaitingConfirmation"/>: never a
+/// addresses the caller sees whose basis allows promotions once confirmed (<see cref="CrmReachability.AwaitingConfirmation"/>: never a
 /// service-only address nor an OTA relay, which is not the guest's), not suppressed and never asked before: a repeated request asks nobody twice.
 /// The org gets at most <c>Crm:ImportConfirmationDailyLimit</c> of these e-mails a day (Italian time), counting every confirmation sent that day,
 /// and the e-mails are queued by <see cref="MarketingGroupConfirmationJob"/>, never inside the request.
@@ -31,8 +32,11 @@ public sealed class MarketingGroupConfirmationService(
     IBackgroundJobClient jobs,
     IOptions<CrmOptions> options,
     TimeProvider timeProvider,
-    ILogger<MarketingGroupConfirmationService> logger)
+    ILogger<MarketingGroupConfirmationService> logger,
+    IFeatureFlags? featureFlags = null)
 {
+    private readonly CrmReachability _reachability = CrmReachability.For(featureFlags);
+
     public async Task<GroupConfirmationRequest> RequestAsync(HostScope scope, Guid segmentId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -42,7 +46,7 @@ public sealed class MarketingGroupConfirmationService(
         if (GuestSegmentScope.ConditionOf(segment) is not { } condition || !MarketingSegmentRules.IsValid(condition, conditionEvaluator))
             return new GroupConfirmationRequest(0, 0);
 
-        var reasons = await new MarketingAudienceQuery(db, timeProvider).ReasonsAsync(condition, scope, null, null, cancellationToken);
+        var reasons = await new MarketingAudienceQuery(db, timeProvider, _reachability).ReasonsAsync(condition, scope, null, null, cancellationToken);
         var waiting = reasons.Where(pair => pair.Value == CrmContactRules.ReasonNotConfirmed).Select(pair => pair.Key).ToList();
         if (waiting.Count == 0)
             return new GroupConfirmationRequest(0, 0);
@@ -94,7 +98,7 @@ public sealed class MarketingGroupConfirmationService(
     {
         var reached = profiles.ProfilesInScope(scope);
         return profiles.ContactsInScope(scope)
-            .Where(CrmContactRules.AwaitingConfirmation)
+            .Where(_reachability.AwaitingConfirmation)
             .Where(contact => !contact.IsSuppressed
                 && contact.ConfirmationSentCount == 0
                 && contact.GuestCrmProfileId != null

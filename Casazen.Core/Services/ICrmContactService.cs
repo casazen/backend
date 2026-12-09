@@ -68,9 +68,9 @@ public interface ICrmContactService
     /// Builds the contacts of a guest from what CasaZen already has, and links them to the guest's profile: the e-mail address and the phone
     /// number of the guest record (origin from the guest's latest booking: an OTA source is a forward, <c>Direct</c> a direct booking, anything
     /// else manual; a direct booking is soft opt-in from the moment the guest has a recorded soft opt-in notice, not withdrawn since, and a
-    /// confirmed booking), the per-channel consents of the check-in (<c>MarketingConsentRecord</c>: the e-mail is a consent; WhatsApp is a
-    /// consent on the phone), and the single yes/no flag of the old check-in and checkout (<c>Guest.MarketingConsent</c>: a consent,
-    /// unconfirmed). Flags the addresses already on the suppression list. Idempotent: running it
+    /// confirmed booking), the per-channel consents of the check-in (<c>MarketingConsentRecord</c>: the e-mail is a consent, confirmed only when
+    /// the guest confirmed it; WhatsApp is a consent on the phone), and the single yes/no flag of the old check-in and checkout
+    /// (<c>Guest.MarketingConsent</c>: a consent, unconfirmed, so not marketable until confirmed). Flags the addresses already on the suppression list. Idempotent: running it
     /// twice changes nothing. Reads the booker only, never <see cref="StayGuest"/>, a document or an Alloggiati field, and nothing of an erased
     /// guest. Returns the contacts of the guest, empty for a guest that is not found or is erased.
     /// </summary>

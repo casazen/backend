@@ -1,5 +1,6 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
@@ -14,8 +15,8 @@ internal static class CrmProfileApiWorld
 
     public const string Collaborator = "auth0|collaboratore";
 
-    public static CrmProfileReadService ReadService(AppDbContext db, TimeProvider clock) =>
-        new(db, CrmTestIndex.Create(), Options.Create(new CrmOptions()), clock, NullLogger<CrmProfileReadService>.Instance);
+    public static CrmProfileReadService ReadService(AppDbContext db, TimeProvider clock, IFeatureFlags? flags = null) =>
+        new(db, CrmTestIndex.Create(), Options.Create(new CrmOptions()), clock, NullLogger<CrmProfileReadService>.Instance, flags);
 
     public static CrmProfileMergeService MergeService(AppDbContext db, TimeProvider clock) =>
         new(db, ReadService(db, clock), CrmTestWorld.Matching(db, clock), clock, NullLogger<CrmProfileMergeService>.Instance);

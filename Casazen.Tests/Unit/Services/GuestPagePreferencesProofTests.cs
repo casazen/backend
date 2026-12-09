@@ -92,7 +92,7 @@ public class GuestPagePreferencesProofTests
         Assert.False(again.Email.CanResend);
         var after = Assert.Single(await world.Db.GuestContacts.AsNoTracking().ToListAsync(Ct));
         Assert.True(after.IsSuppressed);
-        Assert.False(CrmContactRules.CanReceiveMarketing(after));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(after));
         Assert.Empty(world.Queue.Snapshot());
         Assert.Equal(MarketingConfirmationSendOutcome.NotRequired, await world.Service.ResendConfirmationAsync(ticket, code, Ct));
         Assert.Single(await world.Db.SuppressionListEntries.AsNoTracking().ToListAsync(Ct));
@@ -136,7 +136,7 @@ public class GuestPagePreferencesProofTests
         Assert.Equal("a***@e***.com", on.Email.MaskedAddress);
         var contact = Assert.Single(await world.Db.GuestContacts.AsNoTracking().ToListAsync(Ct));
         Assert.Equal("anna@example.com", contact.Value);
-        Assert.True(CrmContactRules.CanReceiveMarketing(contact));
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(contact));
         Assert.Empty(world.Queue.Snapshot());
     }
 
@@ -207,6 +207,9 @@ public class GuestPagePreferencesProofTests
         Assert.Equal(GuestMarketingStates.Confirmed, (await world.Service.GetAsync(ticket, code, Ct)).Email.State);
     }
 
+    /// <summary>
+    /// The guest page with the soft opt-in of the stay on; <see cref="Integration.GuestMarketingPreferencesHttpTests"/> proves the page with it off.
+    /// </summary>
     private sealed class World : IDisposable
     {
         public const string Version = "consent-v1";
@@ -230,7 +233,8 @@ public class GuestPagePreferencesProofTests
 
             var crmValues = crmOptions ?? new CrmOptions();
             var crm = Options.Create(crmValues);
-            var contacts = CrmTestWorld.Contacts(Db, Clock, crmValues);
+            var flags = CrmTestWorld.SoftOptInOfTheStayOn();
+            var contacts = CrmTestWorld.Contacts(Db, Clock, crmValues, flags);
             Queue = new RecordingEmailQueue();
             var confirmation = new MarketingConfirmationService(
                 Db,
@@ -240,7 +244,8 @@ public class GuestPagePreferencesProofTests
                 contacts,
                 crm,
                 Clock,
-                NullLogger<MarketingConfirmationService>.Instance);
+                NullLogger<MarketingConfirmationService>.Instance,
+                flags);
             Service = new GuestMarketingPreferencesService(
                 sessions,
                 Db,
@@ -250,7 +255,8 @@ public class GuestPagePreferencesProofTests
                 Options.Create(new GdprOptions { MarketingConsentVersion = Version }),
                 crm,
                 Clock,
-                NullLogger<GuestMarketingPreferencesService>.Instance);
+                NullLogger<GuestMarketingPreferencesService>.Instance,
+                flags);
         }
 
         public AppDbContext Db { get; }

@@ -184,7 +184,7 @@ public class RoutineService(
 
         using (AiCreditScope.Enter(execution.OrgId))
         {
-            var run = new Run(db, execution.OrgId, RoutinePayload.FromJson(saved.PayloadJson), contactIndex, crmOptions?.Value.OtaForwardDomains);
+            var run = new Run(db, execution.OrgId, RoutinePayload.FromJson(saved.PayloadJson), contactIndex, crmOptions?.Value.OtaForwardDomains, CrmReachability.For(featureFlags));
             await RunAsync(routine, execution, run, results, saved.NextActionIndex, resumed: true, cancellationToken);
         }
     }
@@ -204,7 +204,7 @@ public class RoutineService(
                           MessageKey = "RoutineNotFound",
                       };
 
-        var run = new Run(db, orgId, RoutinePayload.Normalize(sampleEventPayload), contactIndex, crmOptions?.Value.OtaForwardDomains);
+        var run = new Run(db, orgId, RoutinePayload.Normalize(sampleEventPayload), contactIndex, crmOptions?.Value.OtaForwardDomains, CrmReachability.For(featureFlags));
 
         var verdict = await EvaluateConditionAsync(routine, run, cancellationToken);
         var actionsValid = RoutineAction.TryParseList(routine.ActionsJson, out var actions);
@@ -253,7 +253,7 @@ public class RoutineService(
             return;
         }
 
-        var run = new Run(db, routine.OrgId, payload, contactIndex, crmOptions?.Value.OtaForwardDomains);
+        var run = new Run(db, routine.OrgId, payload, contactIndex, crmOptions?.Value.OtaForwardDomains, CrmReachability.For(featureFlags));
         var verdict = await EvaluateConditionAsync(routine, run, cancellationToken);
         if (verdict == ConditionVerdict.NotMet)
         {
@@ -808,7 +808,12 @@ public class RoutineService(
         DateTime? NoShowAt);
 
     private sealed class Run(
-        AppDbContext db, Guid orgId, IReadOnlyDictionary<string, object?> payload, ICrmContactIndex? contactIndex, IReadOnlyCollection<string>? relayDomains)
+        AppDbContext db,
+        Guid orgId,
+        IReadOnlyDictionary<string, object?> payload,
+        ICrmContactIndex? contactIndex,
+        IReadOnlyCollection<string>? relayDomains,
+        CrmReachability reachability)
     {
         public AppDbContext Db => db;
 
@@ -897,7 +902,7 @@ public class RoutineService(
             if (booking is null)
                 return (_marketingConsent = false).Value;
 
-            var consented = await CampaignConsent.IsGrantedAsync(db, orgId, booking.GuestId, cancellationToken, contactIndex);
+            var consented = await CampaignConsent.IsGrantedAsync(db, orgId, booking.GuestId, reachability, cancellationToken, contactIndex);
             return (_marketingConsent = consented).Value;
         }
     }

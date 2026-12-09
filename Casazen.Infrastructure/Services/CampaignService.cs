@@ -254,8 +254,10 @@ public class CampaignService(
     private async Task<List<string>> EligibleEmailsAsync(Guid segmentId, Guid orgId, HostScope scope, Guid? propertyId, CancellationToken cancellationToken) =>
         (await ResolveAudienceAsync(segmentId, orgId, scope, propertyId, applyMonthlyCap: true, cancellationToken)).Select(r => r.Value).ToList();
 
+    private CrmReachability Reachability => CrmReachability.For(featureFlags);
+
     private IQueryable<GuestContact> CampaignEmailContacts() =>
-        db.GuestContacts.AsNoTracking().Where(CrmContactRules.MarketableEmail);
+        db.GuestContacts.AsNoTracking().Where(Reachability.MarketableEmail);
 
     private static void CheckScope(Guid orgId, HostScope scope)
     {
@@ -270,7 +272,7 @@ public class CampaignService(
         CheckScope(orgId, scope);
         var condition = await SegmentConditionAsync(segmentId, orgId, scope, ct);
         if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return [];
-        return await new MarketingAudienceQuery(db, timeProvider).RecipientsAsync(condition, scope, propertyId, applyMonthlyCap, ct);
+        return await new MarketingAudienceQuery(db, timeProvider, Reachability).RecipientsAsync(condition, scope, propertyId, applyMonthlyCap, ct);
     }
 
     private async Task<Condition> SegmentConditionAsync(Guid segmentId, Guid orgId, HostScope scope, CancellationToken ct)
@@ -558,7 +560,7 @@ public class CampaignService(
             var condition = await SegmentConditionAsync(campaign.SegmentId, campaign.OrgId, scope, ct);
             if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return AudienceBreakdown.Empty;
             var breakdown = audienceBreakdown ??
-                new MarketingAudienceReasonBreakdown(db, timeProvider, conditionEvaluator, Options.Create(new GdprOptions()));
+                new MarketingAudienceReasonBreakdown(db, timeProvider, conditionEvaluator, Options.Create(new GdprOptions()), featureFlags);
             return await breakdown.BreakdownAsync(condition, scope, campaign.PropertyId, ct);
         }
         catch (DomainRuleException)
@@ -589,7 +591,7 @@ public class CampaignService(
     private async Task<AudienceReach> ReachAsync(Condition condition, HostScope scope, Guid? propertyId, CancellationToken ct)
     {
         if (!MarketingSegmentRules.IsValid(condition, conditionEvaluator)) return new AudienceReach(0, 0, 0);
-        var counts = await new MarketingAudienceQuery(db, timeProvider).CountAsync(condition, scope, propertyId, ct);
+        var counts = await new MarketingAudienceQuery(db, timeProvider, Reachability).CountAsync(condition, scope, propertyId, ct);
         return new AudienceReach(counts.Reachable, counts.Eligible, Math.Max(counts.Matching, counts.Eligible));
     }
 

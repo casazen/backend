@@ -122,7 +122,7 @@ public class MarketingConfirmationProofTests
         var stored = await world.Db.GuestContacts.AsNoTracking().SingleAsync(c => c.Id == consented.Id, Ct);
         Assert.True(stored.IsSuppressed);
         Assert.NotEqual(GuestContactConfirmation.Confirmed, stored.Confirmation);
-        Assert.False(CrmContactRules.CanReceiveMarketing(stored));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(stored));
     }
 
     [Theory]
@@ -168,7 +168,7 @@ public class MarketingConfirmationProofTests
             ConsentTextVersion = "consent-v1",
         });
         await world.Db.SaveChangesAsync(Ct);
-        Assert.False(CrmContactRules.CanReceiveMarketing(contact));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(contact));
 
         Assert.Equal(MarketingConfirmationSendOutcome.Queued, await world.Service.SendConfirmationAsync(orgId, contact.Id, Ct));
         var values = QueryHelpers.ParseQuery(world.Links.Create(contact.Id).SignedQuery);
@@ -186,7 +186,7 @@ public class MarketingConfirmationProofTests
         var stored = await world.Db.GuestContacts.AsNoTracking().SingleAsync(c => c.Id == contact.Id, Ct);
         Assert.Equal(GuestContactConfirmation.Confirmed, stored.Confirmation);
         Assert.NotNull(stored.ConfirmedAt);
-        Assert.True(CrmContactRules.CanReceiveMarketing(stored));
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(stored));
         Assert.True((await world.Db.MarketingConsentRecords.AsNoTracking().SingleAsync(Ct)).EmailConfirmed);
 
         var ghost = Guid.NewGuid();

@@ -1,11 +1,13 @@
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// The double opt-in of the marketing consent: an e-mail address from an anonymous source (an imported list, the welcome page) is not
-/// marketable until the person follows the link of an e-mail sent to that address (<c>CrmContactRules.CanReceiveMarketing</c>); an address
-/// given with a booking, a check-in or on the guest page needs none (<c>CrmContactRules.NeedsConfirmation</c> is false, the send answers
-/// <see cref="MarketingConfirmationSendOutcome.NotRequired"/>). This service sends that e-mail and records the click: the welcome page, the
-/// import and the host call <see cref="SendConfirmationAsync"/>; the page of the link calls <see cref="ConfirmAsync"/>.
+/// The double opt-in of the marketing consent: a consent given on an e-mail address is not
+/// marketable until the person follows the link of an e-mail sent to that address (<see cref="CrmReachability.CanReceiveMarketing"/>). This
+/// service sends that e-mail and records the click. Every collection point of the epic (checkout, check-in, welcome page, guest page, the host)
+/// calls <see cref="SendConfirmationAsync"/> after it recorded a consent; the page of the link calls <see cref="ConfirmAsync"/>. With the soft
+/// opt-in of the stay (<see cref="CrmReachability.StayTied"/>) only an address from an anonymous source (an imported list, the welcome page) needs
+/// it: an address given with a booking, a check-in or on the guest page is not asked (the send answers
+/// <see cref="MarketingConfirmationSendOutcome.NotRequired"/>), and only the welcome page, the import and the host call the send.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
@@ -25,7 +27,7 @@ public interface IMarketingConfirmationService
     /// <summary>
     /// Queues the double opt-in e-mail of a contact, in the language of the contact (<c>it</c> or <c>en</c>, Italian when empty), through the
     /// e-mail queue; sets the confirmation to <c>Pending</c> and records the time and the count of the sends. Sends only to an e-mail contact
-    /// whose basis allows promotions once confirmed (<c>CrmContactRules.NeedsConfirmation</c>), that is not suppressed and not confirmed yet.
+    /// whose basis allows promotions once confirmed (<see cref="CrmReachability.NeedsConfirmation"/>), that is not suppressed and not confirmed yet.
     /// Never throws for a rule: the outcome says what happened, so the callers that must not fail (the checkout, the check-in) check nothing and
     /// the host's endpoint maps the outcome to its error. Asked by the person (<see cref="MarketingConfirmationTrigger.Person"/>).
     /// </summary>
@@ -55,8 +57,8 @@ public interface IMarketingConfirmationService
 }
 
 /// <summary>
-/// Who asks for a double opt-in e-mail. The person who just consented on an anonymous page (the welcome page) is told that a request was
-/// made with the address; when the host asks (one contact or a whole imported list) and the person never asked, the message says
+/// Who asks for a double opt-in e-mail. The person who just consented (at the checkout, the check-in, on the guest page or the welcome page)
+/// is told that a request was made with the address; when the host asks (one contact or a whole imported list) and the person never asked, the message says
 /// the host put them in its list and asks whether they want its offers.
 /// </summary>
 public enum MarketingConfirmationTrigger

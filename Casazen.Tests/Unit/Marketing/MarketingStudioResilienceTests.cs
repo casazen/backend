@@ -400,9 +400,10 @@ public class MarketingStudioResilienceTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Generate_WithAGroup_GivesTheAiItsNameAndItsRulesInWords(bool contentStudio)
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Generate_WithAGroup_GivesTheAiItsNameAndItsRulesInWords(bool contentStudio, bool checkInSoftOptIn)
     {
         var seed = await MarketingContentStudioTests.SeedAsync();
         var otherHome = Guid.NewGuid();
@@ -421,9 +422,12 @@ public class MarketingStudioResilienceTests
         ai.Setup(s => s.GenerateAsync(It.IsAny<AiRequest>(), It.IsAny<AiModelTier>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Callback<AiRequest, AiModelTier, string, CancellationToken>((request, _, _, _) => sent = request)
             .ReturnsAsync(new AiGenerationResult(EmailCopy, 1, 1, AiModelTier.Standard, false));
-        var studio = contentStudio
-            ? MarketingContentStudioTests.Studio(seed.Db, ai.Object, FeatureFlags.MarketingContentStudio)
-            : MarketingContentStudioTests.Studio(seed.Db, ai.Object);
+        string[] flags =
+        [
+            .. contentStudio ? new[] { FeatureFlags.MarketingContentStudio } : [],
+            .. checkInSoftOptIn ? new[] { FeatureFlags.CheckInSoftOptIn } : [],
+        ];
+        var studio = MarketingContentStudioTests.Studio(seed.Db, ai.Object, flags);
 
         await studio.GenerateAsync(new HostScope(seed.OrgId), new StudioBrief(seed.Property.Id, seed.Segment.Id, "facebook", "Autunno in villa"), CancellationToken.None);
 
@@ -434,7 +438,10 @@ public class MarketingStudioResilienceTests
             group.GetProperty("rules").GetString());
         Assert.DoesNotContain(otherHome.ToString(), sent.Prompt);
         Assert.Contains("guestGroup is the group of past guests", sent.SystemPrompt);
-        Assert.Contains("never products or services of third parties", sent.SystemPrompt);
+        if (checkInSoftOptIn)
+            Assert.Contains("never products or services of third parties", sent.SystemPrompt);
+        else
+            Assert.DoesNotContain("never products or services of third parties", sent.SystemPrompt);
     }
 
     [Theory]
