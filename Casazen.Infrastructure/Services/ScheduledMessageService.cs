@@ -110,7 +110,7 @@ public sealed class ScheduledMessageService(
                         continue;
                     }
 
-                    consent ??= await CampaignConsent.IsGrantedAsync(db, stay.OrgId, stay.GuestId, ct, contactIndex);
+                    consent ??= await CampaignConsent.IsGrantedAsync(db, stay.OrgId, stay.GuestId, CrmReachability.For(featureFlags), ct, contactIndex);
                     if (consent != true)
                     {
                         campaignBlocks[(routine.Id, planned.ActionIndex)] = ScheduledMessageReasons.CampaignNeedsConsent;

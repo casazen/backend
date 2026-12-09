@@ -72,20 +72,20 @@ public class OctorateContactsProofTests
         var forwardedByOta = Assert.Single(contacts, c => c.Channel == GuestContactChannel.Email && c.Value == "reply-9f3a@guest.airbnb.example");
         Assert.Equal(GuestContactOrigin.OtaForward, forwardedByOta.Origin);
         Assert.Equal(GuestContactLegalBasis.ServiceOnly, forwardedByOta.LegalBasis);
-        Assert.False(CrmContactRules.CanReceiveMarketing(forwardedByOta));
-        Assert.Equal(CrmContactRules.ReasonOtaForward, CrmContactRules.ReachabilityReason(forwardedByOta));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(forwardedByOta));
+        Assert.Equal(CrmContactRules.ReasonOtaForward, CrmReachability.StayTied.ReachabilityReason(forwardedByOta));
         Assert.True(CrmContactRules.CanReceiveService(forwardedByOta));
 
         var forwardedByDomain = Assert.Single(contacts, c => c.Value == "customer@relay.example.org");
         Assert.Equal(GuestContactOrigin.OtaForward, forwardedByDomain.Origin);
         Assert.Equal(GuestContactLegalBasis.ServiceOnly, forwardedByDomain.LegalBasis);
-        Assert.False(CrmContactRules.CanReceiveMarketing(forwardedByDomain));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(forwardedByDomain));
 
         var phone = Assert.Single(contacts, c => c.Channel == GuestContactChannel.Phone);
         Assert.Equal(GuestContactOrigin.OctorateContactInfo, phone.Origin);
         Assert.Equal(GuestContactLegalBasis.ServiceOnly, phone.LegalBasis);
         Assert.Equal(CrmNormalizer.NormalizePhone("+39 333 1234567", "+39"), phone.Value);
-        Assert.False(CrmContactRules.CanReceiveMarketing(phone));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(phone));
 
         var guestOfAirbnb = await verify.Bookings.AsNoTracking().Where(b => b.Id == viaAirbnb).Select(b => b.GuestId).SingleAsync(Ct);
         Assert.All(contacts.Where(c => c.Value != "customer@relay.example.org"), c => Assert.Equal(guestOfAirbnb, c.GuestId));
@@ -228,20 +228,20 @@ public class OctorateContactsProofTests
         var withoutDeclaration = Assert.Single(contacts, c => c.Value == "off@customer.example.org");
         Assert.Equal(GuestContactOrigin.OctorateContactInfo, withoutDeclaration.Origin);
         Assert.Equal(GuestContactLegalBasis.ServiceOnly, withoutDeclaration.LegalBasis);
-        Assert.False(CrmContactRules.CanReceiveMarketing(withoutDeclaration));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(withoutDeclaration));
 
         var softOptIn = Assert.Single(contacts, c => c.Value == "confirmed@customer.example.org");
         Assert.Equal(GuestContactOrigin.OctorateContactInfo, softOptIn.Origin);
         Assert.Equal(GuestContactLegalBasis.SoftOptIn, softOptIn.LegalBasis);
         Assert.Equal(OctorateContactsService.BookingEngineNoticeVersion, softOptIn.BasisVersion);
-        Assert.False(CrmContactRules.CanReceiveMarketing(softOptIn));
-        Assert.True(CrmContactRules.CanRequestConfirmation(softOptIn));
+        Assert.True(CrmReachability.StayTied.CanReceiveMarketing(softOptIn));
+        Assert.False(CrmReachability.StayTied.CanRequestConfirmation(softOptIn));
         var phone = Assert.Single(contacts, c => c.Channel == GuestContactChannel.Phone && c.GuestId == softOptIn.GuestId);
         Assert.Equal(GuestContactLegalBasis.ServiceOnly, phone.LegalBasis);
 
         var notYet = Assert.Single(contacts, c => c.Value == "pending@customer.example.org");
         Assert.Equal(GuestContactLegalBasis.ServiceOnly, notYet.LegalBasis);
-        Assert.False(CrmContactRules.CanReceiveMarketing(notYet));
+        Assert.False(CrmReachability.StayTied.CanReceiveMarketing(notYet));
     }
 
     /// <summary>

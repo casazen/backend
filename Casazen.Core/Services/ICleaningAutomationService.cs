@@ -1,3 +1,4 @@
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Utilities;
 
 namespace Casazen.Core.Services;
@@ -75,6 +76,24 @@ public static class CleaningAutomationCodes
     public const string SupplierCurrencyUnsupported = "cleaning_supplier_currency_unsupported";
 }
 
+public sealed record CleaningAutomationPreview(
+    CleaningAutomationOutcome Outcome,
+    string? Code = null,
+    CleaningAutomationTarget? Target = null);
+
+public sealed record CleaningAutomationTarget(
+    PropertyCleanerKind Kind,
+    string? Name,
+    bool TrustedSupplier,
+    DateTime ScheduledStartUtc,
+    string TimeZone,
+    int DurationMinutes,
+    int? PriceCents,
+    string Currency,
+    bool SupplierMustAccept,
+    bool BackupSuppliers,
+    string? MustAcceptCode = null);
+
 /// <summary>
 /// The cleaning at check-out for the stays of an org (E24/F01/US01/T02, NF-120, decision O11): creates the cleaning the default cleaner of the property owes a
 /// stay, and keeps it in step with the stay. Called by the routine action <c>CreateCleaningRequest</c> and by the consumer of the changes of a stay
@@ -99,6 +118,13 @@ public interface ICleaningAutomationService
     /// being delivered again. Only a cancelled call throws.
     /// </summary>
     Task<CleaningAutomationResult> CreateForStayAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// What <see cref="CreateForStayAsync"/> would do for the stay now, without writing anything: the same checks of the stay, the setup and the cleaner, plus the checks of the
+    /// supplier that the request would meet (active, available for the property, covering its comune). <see cref="CleaningAutomationOutcome.Created"/> means a cleaning would be
+    /// created, for <see cref="CleaningAutomationPreview.Target"/>. A test of a routine reads it so that it never promises a cleaning the run would refuse.
+    /// </summary>
+    Task<CleaningAutomationPreview> PreviewForStayAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken = default);
 
     Task<CleaningAutomationResult> FollowStayDatesAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken = default);
 

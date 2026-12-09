@@ -173,7 +173,7 @@ public partial class ServiceRequestService(
             await EnsureNoOverlappingCommitmentAsync(
                 command.SupplierOrgId, request.Id, schedule.Start, schedule.End, cancellationToken);
 
-            await AcceptAutomaticallyIfRegularAsync(request, command, supplier, service, cancellationToken);
+            await AcceptAutomaticallyIfRegularAsync(request, command, supplier, service, schedule, cancellationToken);
 
             if (!request.AutoAccepted && backupSuppliers.Count > 0)
                 backups = AttachBackupGroup(request, backupSuppliers, slotPlanned: command.DurationMinutes is null, now);
@@ -213,54 +213,6 @@ public partial class ServiceRequestService(
         }
 
         return created;
-    }
-
-    /// <summary>
-    /// SP-04d (decision SP-D6): turns the new <paramref name="request"/> into a job already taken when the supplier asked for its
-    /// regular hosts to be accepted automatically and the request qualifies (<see cref="ServiceRequestAutoAccept"/>). Called with the
-    /// supplier's calendar lock held and the slot and the overlap already checked, so the take is saved by the very transaction that
-    /// verified the time: an automatic acceptance never makes two jobs overlap. Does nothing, and the request stays <c>Richiesto</c> as
-    /// ever, unless every condition holds; the cheap ones are tried first, so nothing is read for a request that cannot qualify.
-    /// </summary>
-    private async Task AcceptAutomaticallyIfRegularAsync(
-        ServiceRequest request,
-        CreateServiceRequestCommand command,
-        SupplierProfile supplier,
-        SupplierServiceForRequest? service,
-        CancellationToken cancellationToken)
-    {
-        if (!ServiceRequestAutoAccept.IsEligibleRequest(service, command.DurationMinutes))
-            return;
-
-        if (!(await agenda.GetSettingsAsync(supplier.OrgId, cancellationToken)).AutoAcceptRegulars)
-            return;
-
-        if (SupplierActivationRules.TosState(supplier, legalDocuments.GetTos().Version).BlocksActions)
-            return;
-
-        var jobsTaken = await db.ServiceRequests
-            .IgnoreQueryFilters()
-            .AsNoTracking()
-            .CountAsync(
-                r => r.OrgId == request.OrgId
-                    && r.SupplierOrgId == request.SupplierOrgId
-                    && r.RentalContext != ServiceRequestRentalContext.Showcase
-                    && ServiceRequestAutoAccept.JobStatuses.Contains(r.Status),
-                cancellationToken);
-        if (!ServiceRequestAutoAccept.IsRegular(jobsTaken, options.Value.RegularHostMinJobs))
-            return;
-
-        request.PaymentMode = await ResolvePaymentModeAsync(request, cancellationToken);
-        request.Status = ServiceRequestStatus.PresoInCarico;
-        request.AutoAccepted = true;
-        request.TakenAt = request.CreatedAt;
-        request.TakenByUserId = null;
-
-        request.ResponseDueAt = null;
-
-        logger.LogInformation(
-            "ServiceRequest {Id}: accepted automatically for a regular host of supplier {SupplierOrgId} ({JobsTaken} jobs taken with it)",
-            request.Id, request.SupplierOrgId, jobsTaken);
     }
 
     private async Task EnsureBookingRuleAsync(CreateServiceRequestCommand command, CancellationToken cancellationToken)

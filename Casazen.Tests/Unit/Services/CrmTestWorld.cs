@@ -79,7 +79,7 @@ internal static class CrmTestWorld
     public static GuestMatchingService Matching(AppDbContext db, TimeProvider clock, CrmOptions? options = null) =>
         new(db, CrmTestIndex.Create(), Options.Create(options ?? new CrmOptions()), clock, NullLogger<GuestMatchingService>.Instance);
 
-    public static CrmContactService Contacts(AppDbContext db, TimeProvider clock, CrmOptions? options = null)
+    public static CrmContactService Contacts(AppDbContext db, TimeProvider clock, CrmOptions? options = null, IFeatureFlags? flags = null)
     {
         var index = CrmTestIndex.Create();
         return new CrmContactService(
@@ -88,8 +88,11 @@ internal static class CrmTestWorld
             new SuppressionService(db, index, NullLogger<SuppressionService>.Instance),
             Options.Create(options ?? new CrmOptions()),
             clock,
-            NullLogger<CrmContactService>.Instance);
+            NullLogger<CrmContactService>.Instance,
+            flags);
     }
+
+    public static TestFeatureFlags SoftOptInOfTheStayOn() => new(FeatureFlags.CheckInSoftOptIn);
 
     public static TestFeatureFlags ModuleOn() => new(FeatureFlags.CrmMarketing);
 

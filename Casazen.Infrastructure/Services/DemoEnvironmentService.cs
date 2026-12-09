@@ -2194,6 +2194,7 @@ public class DemoEnvironmentService(
         }
 
         await SeedUndeliverableAddressesAsync(orgId, cancellationToken);
+        await SeedCheckInMarketingChoicesAsync(orgId, cancellationToken);
 
         var made = (await db.GuestCrmProfiles.IgnoreQueryFilters([Tenant])
                 .AsNoTracking()
@@ -2242,6 +2243,58 @@ public class DemoEnvironmentService(
 
             var entryId = await entries.Select(e => e.Id).SingleAsync(cancellationToken);
             await MarkAsync(orgId, TestDataEntities.SuppressionListEntry, entryId, TestDataOrigins.Showcase, template.Key, cancellationToken);
+        }
+    }
+
+    // Through the contact service, as the check-in does: the soft opt-in of the address of the booking, or the objection that suppresses it.
+    private async Task SeedCheckInMarketingChoicesAsync(Guid orgId, CancellationToken cancellationToken)
+    {
+        if (!CrmReachability.For(featureFlags).CheckInSoftOptIn)
+            return;
+
+        var templates = DemoShowcaseCatalog.Properties.SelectMany(p => p.Bookings).Where(b => b.CheckInSoftOptIn);
+        foreach (var template in templates)
+        {
+            var booking = await Markers()
+                .Where(m => m.OrgId == orgId && m.Origin == TestDataOrigins.Showcase && m.EntityType == TestDataEntities.Booking && m.TemplateKey == template.Key)
+                .Join(db.Bookings.IgnoreQueryFilters([Tenant]), m => m.EntityId, b => b.Id, (_, b) => new { b.GuestId, b.Status, b.Source, b.Guest.GuestCrmProfileId })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (booking is null)
+                continue;
+
+            await using var scope = scopeFactory.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(orgId);
+            var contacts = scope.ServiceProvider.GetRequiredService<ICrmContactService>();
+            var notice = template.CheckInObjection
+                ? null
+                : new CrmBasisEvidence(DemoShowcaseCatalog.CrmTextVersion, UtcNow(), GuestConsentSource.GuestPortal);
+            var contact = await contacts.UpsertContactAsync(
+                new CrmContactInput(
+                    orgId,
+                    GuestContactChannel.Email,
+                    template.Email,
+                    GuestContactOrigin.CheckIn,
+                    booking.GuestCrmProfileId,
+                    booking.GuestId,
+                    $"{template.FirstName} {template.LastName}",
+                    "it",
+                    booking.Source,
+                    notice,
+                    CrmContactRules.IsPurchase(booking.Status)),
+                cancellationToken);
+            if (contact is null || !template.CheckInObjection)
+                continue;
+
+            await contacts.WithdrawAsync(
+                orgId, contact.Id, CrmContactRules.SuppressionSourceCheckIn, GuestConsentSource.GuestPortal, recordHistory: false,
+                cancellationToken: cancellationToken);
+            var hash = contactIndex.Hash(ShowcaseBookingRules.NormalizeEmail(template.Email));
+            var entryId = await db.SuppressionListEntries.IgnoreQueryFilters([Tenant])
+                .Where(e => e.OrgId == orgId && e.EmailHash == hash)
+                .Select(e => (Guid?)e.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (entryId is { } id)
+                await MarkAsync(orgId, TestDataEntities.SuppressionListEntry, id, TestDataOrigins.Showcase, template.Key, cancellationToken);
         }
     }
 
@@ -2986,11 +3039,13 @@ public class DemoEnvironmentService(
     private async Task CreateCrmConsentsAsync(
         Guid orgId, Guid guestId, Guid bookingId, DemoBookingTemplate template, DateTime madeAt, CancellationToken cancellationToken)
     {
-        if (!template.SoftOptInNotice && !template.CheckInMarketingConsent)
+        // Without the soft opt-in of the stay the check-in shows no notice and takes no objection: the stays of the scenario are plain bookings.
+        var checkInChoices = template.CheckInSoftOptIn && CrmReachability.For(featureFlags).CheckInSoftOptIn;
+        if (!template.SoftOptInNotice && !template.CheckInMarketingConsent && !checkInChoices)
             return;
 
         var history = new List<(string EntityType, GuestConsentRecord Row)>();
-        if (template.SoftOptInNotice)
+        if (template.SoftOptInNotice || checkInChoices)
         {
             history.Add((TestDataEntities.GuestConsent, new GuestConsentRecord
             {
@@ -2999,7 +3054,22 @@ public class DemoEnvironmentService(
                 Purpose = GuestConsentPurpose.SoftOptInNotice,
                 Action = GuestConsentAction.NoticePresented,
                 Version = DemoShowcaseCatalog.CrmTextVersion,
-                Source = GuestConsentSource.BookingCheckout,
+                Source = checkInChoices ? GuestConsentSource.GuestPortal : GuestConsentSource.BookingCheckout,
+                RecordedAt = madeAt,
+            }));
+        }
+
+        if (checkInChoices && template.CheckInObjection)
+        {
+            history.Add((TestDataEntities.GuestConsent, new GuestConsentRecord
+            {
+                OrgId = orgId,
+                GuestId = guestId,
+                Purpose = GuestConsentPurpose.Marketing,
+                Action = GuestConsentAction.Withdrawn,
+                Version = DemoShowcaseCatalog.CrmTextVersion,
+                Source = GuestConsentSource.GuestPortal,
+                Note = GuestConsentChannelNote.Email,
                 RecordedAt = madeAt,
             }));
         }

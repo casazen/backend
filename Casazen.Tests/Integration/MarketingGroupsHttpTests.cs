@@ -190,6 +190,92 @@ public class MarketingGroupsHttpTests(MarketingInsightsFactory factory) : IClass
         new { version = "1.0", groups = new[] { new { @operator = "AND", rules = new[] { new { fieldId, @operator, value } } } } };
 }
 
+public sealed class MarketingGroupConfirmationFactory : CasazenWebApplicationFactory
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Features:CrmMarketing"] = "true",
+            ["Features:MarketingAudienceInsights"] = "true",
+            ["Features:MarketingImportConfirmation"] = "true",
+            ["Features:CheckInSoftOptIn"] = "true",
+        }));
+    }
+}
+
+/// <summary>
+/// With the soft opt-in of the stay on, the confirmation asked at once for a group writes only to the leads that wait for it (an address of the
+/// welcome page or of an imported list).
+/// An address given for a booking or a stay (the soft opt-in of the guest who booked, a consent of the check-in or of the guest page) reaches
+/// the campaign with no confirmation, so the group never asks it one, even when its row says «pending» from before that rule.
+/// </summary>
+public class MarketingGroupConfirmationHttpTests(MarketingGroupConfirmationFactory factory) : IClassFixture<MarketingGroupConfirmationFactory>
+{
+    private const string Segments = "/api/campaigns/segments";
+
+    [Fact]
+    public async Task RequestConfirmations_SkipsTheAddressesGivenForAStay_AndAsksOnlyTheLead()
+    {
+        var (owner, org) = await OrgTeamHttp.SeedOwnerWithTeamRowsAsync(factory);
+        Guid lead;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            lead = AddMember(db, org, GuestContactOrigin.WelcomePage, GuestContactLegalBasis.Consent, GuestConsentSource.WelcomePage);
+            AddMember(db, org, GuestContactOrigin.CheckIn, GuestContactLegalBasis.SoftOptIn, GuestConsentSource.GuestPortal);
+            AddMember(db, org, GuestContactOrigin.CheckIn, GuestContactLegalBasis.Consent, GuestConsentSource.GuestPortal);
+            AddMember(db, org, GuestContactOrigin.GuestPage, GuestContactLegalBasis.Consent, GuestConsentSource.GuestPage, GuestContactConfirmation.Pending);
+            AddMember(db, org, GuestContactOrigin.DirectBooking, GuestContactLegalBasis.SoftOptIn, GuestConsentSource.BookingCheckout);
+            await db.SaveChangesAsync();
+        }
+
+        using var client = factory.CreateAuthenticatedClient(owner, roles: "PropertyOwner");
+        var created = await client.PostAsJsonAsync(Segments, new { name = "Ospiti", condition = Rule("totalStays", "greaterThan", 0) });
+        created.EnsureSuccessStatusCode();
+        var segmentId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var preview = await (await client.PostAsJsonAsync($"{Segments}/preview", new { condition = Rule("totalStays", "greaterThan", 0) }))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        var asked = await client.PostAsync($"{Segments}/{segmentId}/request-confirmations", null);
+
+        Assert.Equal(4, preview.GetProperty("count").GetInt32());
+        Assert.Equal(HttpStatusCode.Accepted, asked.StatusCode);
+        var answer = await asked.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal((1, 0), (answer.GetProperty("queued").GetInt32(), answer.GetProperty("remaining").GetInt32()));
+        var members = await client.GetFromJsonAsync<JsonElement>($"/api/crm/guests?segmentId={segmentId}&pageSize=50");
+        Assert.Equal(
+            [lead],
+            members.GetProperty("items").EnumerateArray()
+                .Where(item => item.GetProperty("canRequestConfirmation").GetBoolean())
+                .Select(item => item.GetProperty("id").GetGuid())
+                .ToArray());
+    }
+
+    private static Guid AddMember(
+        AppDbContext db,
+        Guid org,
+        GuestContactOrigin origin,
+        GuestContactLegalBasis basis,
+        GuestConsentSource source,
+        GuestContactConfirmation confirmation = GuestContactConfirmation.Unconfirmed)
+    {
+        var profile = CampaignServiceTests.AddContact(db, org, $"{Guid.NewGuid():N}@{CampaignServiceTests.GuestDomain}", confirmed: false);
+        profile.TotalStays = 1;
+        var contact = db.GuestContacts.Local.Single(c => c.GuestCrmProfileId == profile.Id);
+        contact.Origin = origin;
+        contact.LegalBasis = basis;
+        contact.ConsentSource = source;
+        contact.BasisVersion = "testo-2026-12";
+        contact.Confirmation = confirmation;
+        return profile.Id;
+    }
+
+    private static object Rule(string fieldId, string @operator, object value) =>
+        new { version = "1.0", groups = new[] { new { @operator = "AND", rules = new[] { new { fieldId, @operator, value } } } } };
+}
+
 /// <summary>While MarketingAudienceInsights is off nothing of the system groups and of the new fields shows.</summary>
 public class MarketingGroupsFlagOffHttpTests(MarketingWorkflowFactory factory) : IClassFixture<MarketingWorkflowFactory>
 {

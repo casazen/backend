@@ -4,6 +4,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Models;
 using Casazen.Core.Options;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -34,8 +35,11 @@ public sealed class CrmProfileReadService(
     ICrmContactIndex contactIndex,
     IOptions<CrmOptions> options,
     TimeProvider timeProvider,
-    ILogger<CrmProfileReadService> logger) : ICrmProfileReadService
+    ILogger<CrmProfileReadService> logger,
+    IFeatureFlags? featureFlags = null) : ICrmProfileReadService
 {
+    private readonly CrmReachability _reachability = CrmReachability.For(featureFlags);
+
     private const int MaxSearchLength = 100;
 
     private const int MaxSearchWords = 5;
@@ -140,7 +144,7 @@ public sealed class CrmProfileReadService(
     // A group the caller does not see, or whose rules do not read, has no members: the list is empty, as for an unknown id.
     private async Task<SegmentMembers> MembersAsync(HostScope scope, Guid segmentId, string? reason, CancellationToken cancellationToken)
     {
-        var audience = new MarketingAudienceQuery(db, timeProvider);
+        var audience = new MarketingAudienceQuery(db, timeProvider, _reachability);
         var segment = await GuestSegmentScope.FindAsync(db, scope, segmentId, cancellationToken);
         var condition = segment is null ? null : GuestSegmentScope.ConditionOf(segment);
         if (condition is null || !MarketingSegmentRules.IsValid(condition, new ConditionEvaluator(NullLogger<ConditionEvaluator>.Instance)))
@@ -345,7 +349,7 @@ public sealed class CrmProfileReadService(
 
         if (filter.ReachableByEmail is { } reachable)
         {
-            var marketable = CrmProfileContactReader.VisibleTo(db, scope).Where(CrmContactRules.MarketableEmail);
+            var marketable = CrmProfileContactReader.VisibleTo(db, scope).Where(_reachability.MarketableEmail);
             query = reachable
                 ? query.Where(profile => marketable.Any(contact => contact.GuestCrmProfileId == profile.Id))
                 : query.Where(profile => !marketable.Any(contact => contact.GuestCrmProfileId == profile.Id));
@@ -542,9 +546,9 @@ public sealed class CrmProfileReadService(
             var whatsapp = BestContact(contactsOfProfile, GuestContactChannel.WhatsApp);
             // A person who already receives the campaigns is not asked again. The rules leave out the OTA forwards, the suppressed addresses and
             // those with no basis: a consent request without one would itself be a promotion.
-            var confirmable = contactsOfProfile.Any(contact => contact.Channel == GuestContactChannel.Email && CrmContactRules.CanReceiveMarketing(contact))
+            var confirmable = contactsOfProfile.Any(contact => contact.Channel == GuestContactChannel.Email && _reachability.CanReceiveMarketing(contact))
                 ? null
-                : BestContact(contactsOfProfile.Where(CrmContactRules.CanRequestConfirmation), GuestContactChannel.Email);
+                : BestContact(contactsOfProfile.Where(_reachability.CanRequestConfirmation), GuestContactChannel.Email);
 
             int stays;
             decimal spend;
@@ -585,10 +589,10 @@ public sealed class CrmProfileReadService(
                 CrmProfileRules.ParseTags(row.TagsJson),
                 PersonalDataMasking.MaskEmail(email?.Value),
                 email?.LegalBasis ?? GuestContactLegalBasis.None,
-                contactsOfProfile.Any(contact => contact.Channel == GuestContactChannel.Email && CrmContactRules.CanReceiveMarketing(contact)),
+                contactsOfProfile.Any(contact => contact.Channel == GuestContactChannel.Email && _reachability.CanReceiveMarketing(contact)),
                 whatsapp?.LegalBasis ?? GuestContactLegalBasis.None,
                 proposals.GetValueOrDefault(id) > 0,
-                email is null ? null : CrmContactRules.ReachabilityReason(email),
+                email is null ? null : _reachability.ReachabilityReason(email),
                 BestEmailContactId: (confirmable ?? email)?.Id,
                 CanRequestConfirmation: confirmable is not null));
         }
@@ -745,10 +749,10 @@ public sealed class CrmProfileReadService(
             .Select(contact => contact.DisplayName!.Trim())
             .FirstOrDefault() ?? string.Empty;
 
-    private static GuestContact? BestContact(IEnumerable<GuestContact> contacts, GuestContactChannel channel) =>
+    private GuestContact? BestContact(IEnumerable<GuestContact> contacts, GuestContactChannel channel) =>
         contacts
             .Where(contact => contact.Channel == channel)
-            .OrderByDescending(contact => CrmContactRules.CanReceiveMarketing(contact))
+            .OrderByDescending(contact => _reachability.CanReceiveMarketing(contact))
             .ThenBy(contact => contact.IsSuppressed)
             .ThenBy(contact => contact.Origin == GuestContactOrigin.OtaForward)
             .ThenByDescending(contact => contact.LegalBasis)
@@ -756,7 +760,7 @@ public sealed class CrmProfileReadService(
             .ThenBy(contact => contact.Id)
             .FirstOrDefault();
 
-    private static List<CrmContactView> ViewsOf(IEnumerable<GuestContact> contacts) =>
+    private List<CrmContactView> ViewsOf(IEnumerable<GuestContact> contacts) =>
         contacts
             .OrderBy(contact => contact.Channel)
             .ThenBy(contact => contact.CreatedAt)
@@ -772,9 +776,9 @@ public sealed class CrmProfileReadService(
                 contact.IsSuppressed,
                 contact.Origin == GuestContactOrigin.OtaForward,
                 contact.Value,
-                CrmContactRules.CanReceiveMarketing(contact),
-                CrmContactRules.ReachabilityReason(contact),
-                CrmContactRules.CanRequestConfirmation(contact)))
+                _reachability.CanReceiveMarketing(contact),
+                _reachability.ReachabilityReason(contact),
+                _reachability.CanRequestConfirmation(contact)))
             .ToList();
 
     private static CrmProfileTotals TotalsOf(List<StayRow> stays)

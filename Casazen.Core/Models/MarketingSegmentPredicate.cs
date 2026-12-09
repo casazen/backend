@@ -31,7 +31,11 @@ public sealed record MarketingSegmentSources(
     IQueryable<GuestContact> Contacts,
     Expression<Func<GuestCrmProfile, bool>> HasTripTypeOverride,
     Func<string[], Expression<Func<GuestCrmProfile, bool>>> TripTypeOverrideIn,
-    MarketingSpendBandLimits? SpendBands);
+    MarketingSpendBandLimits? SpendBands)
+{
+    // Who is reachable and who waits for the confirmation; the default is the one of the flag turned off.
+    public CrmReachability Reachability { get; init; } = CrmReachability.DoubleOptIn;
+}
 
 /// <summary>
 /// The rules of a group as one predicate the database runs, so that an audience is counted and chosen without reading every profile. It must
@@ -151,8 +155,8 @@ public static class MarketingSegmentPredicate
     private static Expression<Func<GuestCrmProfile, bool>> ContactState(string value, MarketingSegmentSources sources)
     {
         var emails = sources.Contacts.Where(c => c.Channel == GuestContactChannel.Email);
-        var reachable = AnyContact(emails, CrmContactRules.MarketableEmail);
-        var awaiting = AnyContact(emails.Where(c => !c.IsSuppressed), CrmContactRules.AwaitingConfirmation);
+        var reachable = AnyContact(emails, sources.Reachability.MarketableEmail);
+        var awaiting = AnyContact(emails.Where(c => !c.IsSuppressed), sources.Reachability.AwaitingConfirmation);
         var open = AnyContact(emails, c => !c.IsSuppressed);
         var openOwn = AnyContact(emails, c => !c.IsSuppressed && c.Origin != GuestContactOrigin.OtaForward);
         var any = AnyContact(emails, _ => true);
