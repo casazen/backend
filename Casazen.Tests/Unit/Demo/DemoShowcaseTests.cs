@@ -494,6 +494,7 @@ public class DemoShowcaseTests
             {
                 var supplier = Assert.Single(DemoShowcaseCatalog.Suppliers, s => s.Key == setup.SupplierKey);
                 Assert.True(supplier.IsTrusted);
+                Assert.True(supplier.AutoAcceptRegulars, $"{setup.Key}: the demo cleaning should show a trusted supplier that takes it at once");
                 Assert.Null(setup.StaffKey);
             }
             else
