@@ -112,7 +112,8 @@ public class DemoSwissGuestRegistrationSeedTests
     {
         var world = await SeedAsync();
         var today = world.Clock.TodayInRomeAsDateOnly();
-        var stay = await world.Db.Bookings.AsNoTracking().SingleAsync(b => b.PropertyId == world.FlatId);
+        var yesterday = today.AddDays(-1).ToDateTime(TimeOnly.MinValue);
+        var stay = await world.Db.Bookings.AsNoTracking().SingleAsync(b => b.PropertyId == world.FlatId && b.CheckInDate == yesterday);
 
         Assert.Equal((BookingStatus.Confirmed, BookingSource.Direct), (stay.Status, stay.Source));
         Assert.Equal(today.AddDays(-1), DateOnly.FromDateTime(stay.CheckInDate));
@@ -173,15 +174,20 @@ public class DemoSwissGuestRegistrationSeedTests
     public async Task EveryRowTheSeedingWrote_IsMarkedAsShowcaseData_SoTheResetFindsItAndDeletesNothingElse()
     {
         var world = await SeedAsync();
-        var stay = await world.Db.Bookings.AsNoTracking().SingleAsync(b => b.PropertyId == world.FlatId);
-        var stayGuests = await world.Db.StayGuests.AsNoTracking().Where(g => g.BookingId == stay.Id).ToListAsync();
+        var stays = await world.Db.Bookings.AsNoTracking().Where(b => b.PropertyId == world.FlatId).ToListAsync();
+        Assert.Equal(2, stays.Count);
+        var ids = stays.Select(b => b.Id).ToArray();
+        var stayGuests = await world.Db.StayGuests.AsNoTracking().Where(g => ids.Contains(g.BookingId)).ToListAsync();
 
         var markers = await world.Db.TestDataMarkers.AsNoTracking().Where(m => m.OrgId == world.Org.Id).ToListAsync();
 
         Assert.All(markers, m => Assert.Equal(TestDataOrigins.Showcase, m.Origin));
         Assert.Contains(markers, m => m.EntityType == TestDataEntities.Property && m.EntityId == world.FlatId && m.TemplateKey == DemoShowcaseCatalog.SwissFlatKey);
-        Assert.Contains(markers, m => m.EntityType == TestDataEntities.Booking && m.EntityId == stay.Id);
-        Assert.Contains(markers, m => m.EntityType == TestDataEntities.Guest && m.EntityId == stay.GuestId);
+        foreach (var stay in stays)
+        {
+            Assert.Contains(markers, m => m.EntityType == TestDataEntities.Booking && m.EntityId == stay.Id);
+            Assert.Contains(markers, m => m.EntityType == TestDataEntities.Guest && m.EntityId == stay.GuestId);
+        }
         Assert.Equal(
             stayGuests.Select(g => g.Id).Order(),
             markers.Where(m => m.EntityType == TestDataEntities.StayGuest).Select(m => m.EntityId).Order());
