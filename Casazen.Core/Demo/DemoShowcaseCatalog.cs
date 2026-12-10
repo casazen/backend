@@ -1291,7 +1291,15 @@ public static class DemoShowcaseCatalog
             {
                 Content = new GuestGuideContent(
                     [new GuestGuideSection(Guid.Parse("a3658652-cd04-4051-b513-168b304dd6e7"), "Raccolta differenziata",
-                        "I contenitori per carta, vetro e organico sono nel cortile, accanto alla porta della cucina.")], []),
+                        "I contenitori per carta, vetro e organico sono nel cortile, accanto alla porta della cucina.")], [])
+                {
+                    Layout = new()
+                    {
+                        ["a3658652-cd04-4051-b513-168b304dd6e7"] = [new("paragraph", [
+                            new(Size: "I contenitori per ".Length), new(Size: "carta, vetro e organico".Length, Style: 1),
+                            new(Size: " sono nel cortile, accanto alla porta della cucina.".Length)])],
+                    },
+                },
             },
             Scenarios: [Scenario.GuestGuideSections, Scenario.PublishedLazio, Scenario.AlloggiatiRegistered, Scenario.InstitutionalSenderSettings],
             Profile: new DemoPropertyProfile(

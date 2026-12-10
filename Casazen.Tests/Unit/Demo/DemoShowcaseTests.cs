@@ -30,7 +30,11 @@ public class DemoShowcaseTests
     {
         var home = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.GuestGuideSections));
         Assert.True(home.HouseGuide!.Content!.IsValid());
-        Assert.Equal("Raccolta differenziata", Assert.Single(home.HouseGuide.Content.Sections).Title);
+        var section = Assert.Single(home.HouseGuide.Content.Sections);
+        Assert.Equal("Raccolta differenziata", section.Title);
+        var paragraph = Assert.Single(home.HouseGuide.Content.Layout![section.Id.ToString()]);
+        Assert.Equal(section.Text!.Length, paragraph.Runs.Sum(run => run.Size));
+        Assert.Contains(paragraph.Runs, run => run.Style == 1);
         Assert.Contains(DemoShowcaseCatalog.Scenario.GuestGuideSections, DemoShowcaseCatalog.Scenarios);
     }
 
