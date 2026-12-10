@@ -703,6 +703,10 @@ public class CheckInLinkResponse
 
 public class CheckInSessionStatusResponse
 {
+    public DateTime? ManualReleaseAt { get; set; }
+
+    public DateTime? ReminderSentAt { get; set; }
+
     public Guid? SessionId { get; set; }
 
     public string? Status { get; set; }
@@ -728,6 +732,7 @@ public class CheckInSessionStatusResponse
                 SessionId = session.Id,
                 Status = session.EffectiveStatus(nowUtc).ToString(),
                 IssuedAt = session.CreatedAt,
+                ReminderSentAt = session.ReminderSentAt,
                 ExpiresAt = session.ExpiresAt,
                 SentAt = session.SentAt,
                 CompletedAt = session.CompletedAt,

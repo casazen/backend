@@ -123,8 +123,9 @@ public class DemoShowcaseTests
     {
         var suppliers = DemoShowcaseCatalog.Suppliers.Where(s => s.Scenario == DemoShowcaseCatalog.Scenario.SupplierCoverageAreas).ToList();
 
-        var toscana = Assert.Single(suppliers, s => s.CoverageRegions is { Count: > 0 });
-        Assert.Equal("Toscana", ItalianRegions.FindByIstatCode(Assert.Single(toscana.CoverageRegions!))?.Name);
+        var regions = suppliers.SelectMany(s => s.CoverageRegions ?? []).Select(code => ItalianRegions.FindByIstatCode(code)?.Name);
+        Assert.Contains("Toscana", regions);
+        Assert.Contains("Lombardia", regions);
         var milano = Assert.Single(suppliers, s => s.CoverageRadius is not null);
         Assert.Equal(new SupplierRadiusArea("015146", 20), milano.CoverageRadius);
         Assert.All(suppliers, s => Assert.EndsWith("@example.com", s.Email, StringComparison.Ordinal));
@@ -358,7 +359,10 @@ public class DemoShowcaseTests
         Assert.Contains(DemoShowcaseCatalog.Scenario.SwissGuestRegistration, DemoShowcaseCatalog.Scenarios);
         var flat = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Swiss is not null);
         Assert.Equal(DemoShowcaseCatalog.SwissFlatKey, flat.Key);
-        Assert.Equal([DemoShowcaseCatalog.Scenario.SwissGuestRegistration], flat.Scenarios);
+        Assert.Contains(DemoShowcaseCatalog.Scenario.SwissGuestRegistration, flat.Scenarios);
+        var incomplete = Assert.Single(flat.Bookings, b => b.Scenario == DemoShowcaseCatalog.Scenario.CheckInFollowUp);
+        Assert.Equal(2, incomplete.CheckInOffsetDays);
+        Assert.Null(incomplete.Guests);
         Assert.Equal((RentalMode.Short, true), (flat.Mode, flat.Publish));
         Assert.Equal(("Lugano", "6900"), (flat.Place.City, flat.Place.PostalCode));
         Assert.Null(flat.Cadastral);
@@ -369,7 +373,7 @@ public class DemoShowcaseTests
         Assert.Equal(structure, TicinoStructureId.Normalize(structure));
         Assert.Contains("TEST", structure, StringComparison.Ordinal);
 
-        var stay = Assert.Single(flat.Bookings);
+        var stay = Assert.Single(flat.Bookings, b => b.Scenario == DemoShowcaseCatalog.Scenario.SwissGuestRegistration);
         Assert.Equal(DemoShowcaseCatalog.Scenario.SwissGuestRegistration, stay.Scenario);
         Assert.Equal((BookingStatus.Confirmed, -1, BookingSource.Direct, PaymentOption.OnSite), (stay.Status, stay.CheckInOffsetDays, stay.Source, stay.PaymentOption));
         Assert.EndsWith("@example.com", stay.Email, StringComparison.Ordinal);

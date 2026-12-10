@@ -79,6 +79,28 @@ public class SupplierServiceCatalogIntegrationTests(CasazenWebApplicationFactory
     }
 
     [Fact]
+    public async Task SupplierCanApproveGuestPortalExposureWhenCreatingTheServiceAndRevokeItLater()
+    {
+        var (userId, _) = await SupplierCatalogTestData.SeedSupplierAsync(factory);
+        using var client = SupplierClient(userId);
+        var created = await client.PostAsJsonAsync(Url, new { name = "Transfer", category = "cleaning", guestPortalApproved = true });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var dto = await ReadAsync(created);
+        Assert.True(dto.GetProperty("guestPortalApproved").GetBoolean());
+
+        var serviceUrl = $"{Url}/{dto.GetProperty("id").GetGuid()}";
+        var changed = await client.PutAsJsonAsync(serviceUrl, new
+        {
+            name = "Transfer",
+            category = "cleaning",
+            guestPortalApproved = false,
+            version = dto.GetProperty("version").GetUInt32()
+        });
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        Assert.False((await ReadAsync(await client.GetAsync(serviceUrl))).GetProperty("guestPortalApproved").GetBoolean());
+    }
+
+    [Fact]
     public async Task List_ANewSupplier_IsEmptyWithTheLimit()
     {
         var (userId, _) = await SupplierCatalogTestData.SeedSupplierAsync(factory);

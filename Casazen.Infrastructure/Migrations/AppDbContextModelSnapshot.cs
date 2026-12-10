@@ -18924,6 +18924,9 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
+                    b.Property<bool?>("GuestPortalApproved")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("IncludedJson")
                         .IsRequired()
                         .HasColumnType("jsonb");
@@ -20638,6 +20641,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.PrimitiveCollection<List<Guid>>("AssignedPropertyIds")
                         .IsRequired()
                         .HasColumnType("uuid[]");
+
+                    b.Property<bool?>("AutoAcceptEnabled")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");

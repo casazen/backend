@@ -6,7 +6,8 @@ namespace Casazen.Core.Services;
 
 public sealed record HostRequestStay(Guid BookingId, string GuestName, DateOnly CheckIn, DateOnly CheckOut);
 
-public sealed record HostRequestSupplierContact(string? Phone, string? Email);
+// HostOrigin: the host brought this supplier itself. Only then may the host leave CasaZen to reach it (WhatsApp); a marketplace supplier is reached only inside CasaZen.
+public sealed record HostRequestSupplierContact(string? Phone, string? Email, bool HostOrigin);
 
 public sealed record HostServiceRequestExtras(
     string? PropertyCity,

@@ -46,6 +46,10 @@ public partial class ServiceRequestService
             if (!(await agenda.GetSettingsAsync(supplier.OrgId, cancellationToken)).AutoAcceptRegulars || TosBlocks(supplier))
                 return;
 
+            if (await TrustedRelations(request.OrgId, request.SupplierOrgId)
+                .AnyAsync(t => t.AutoAcceptEnabled == false, cancellationToken))
+                return;
+
             var jobsTaken = await JobsTakenAsync(request.OrgId, request.SupplierOrgId, cancellationToken);
             if (!ServiceRequestAutoAccept.IsRegular(jobsTaken, options.Value.RegularHostMinJobs))
                 return;
@@ -91,8 +95,14 @@ public partial class ServiceRequestService
         DateTime endUtc,
         CancellationToken cancellationToken)
     {
-        if (!await IsTrustedForPropertyAsync(hostOrgId, propertyId, supplier.OrgId, cancellationToken))
+        var assignments = await TrustedRelations(hostOrgId, supplier.OrgId)
+            .Select(t => new { t.AssignedPropertyIds, t.AutoAcceptEnabled })
+            .ToListAsync(cancellationToken);
+        if (!assignments.Any(t => t.AssignedPropertyIds.Count == 0 || t.AssignedPropertyIds.Contains(propertyId)))
             return ServiceRequestAutoAcceptCodes.NotTrusted;
+
+        if (assignments.Any(t => t.AutoAcceptEnabled == false))
+            return ServiceRequestAutoAcceptCodes.HostOff;
 
         if (!(await agenda.GetSettingsAsync(supplier.OrgId, cancellationToken)).AutoAcceptRegulars)
             return ServiceRequestAutoAcceptCodes.Off;
@@ -105,18 +115,11 @@ public partial class ServiceRequestService
         return ServiceRequestAutoAccept.AgendaBlocker(input, startUtc, endUtc);
     }
 
-    // A trusted supplier assigned to the property (or to all of them): a supplier the host chose as its own. One the host only found on the marketplace
-    // always has to accept.
-    private async Task<bool> IsTrustedForPropertyAsync(Guid hostOrgId, Guid propertyId, Guid supplierOrgId, CancellationToken cancellationToken)
-    {
-        var assignments = await db.TrustedSuppliers
+    private IQueryable<TrustedSupplier> TrustedRelations(Guid hostOrgId, Guid supplierOrgId) =>
+        db.TrustedSuppliers
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
-            .Where(t => t.OrgId == hostOrgId && t.SupplierOrgId == supplierOrgId)
-            .Select(t => t.AssignedPropertyIds)
-            .ToListAsync(cancellationToken);
-        return assignments.Any(assigned => assigned.Count == 0 || assigned.Contains(propertyId));
-    }
+            .Where(t => t.OrgId == hostOrgId && t.SupplierOrgId == supplierOrgId);
 
     private bool TosBlocks(SupplierProfile supplier) =>
         SupplierActivationRules.TosState(supplier, legalDocuments.GetTos().Version).BlocksActions;

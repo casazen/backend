@@ -197,7 +197,7 @@ public sealed class HostServiceRequestReader(
             return new Dictionary<Guid, HostServiceRequestExtras>();
 
         var stays = await StaysAsync(hostOrgId, requests, cancellationToken);
-        var contacts = await ContactsAsync(requests, cancellationToken);
+        var contacts = await ContactsAsync(hostOrgId, requests, cancellationToken);
         var now = _clock.GetUtcNow().UtcDateTime;
         var remindIntervalHours = options.Value.RemindIntervalHours;
 
@@ -239,6 +239,7 @@ public sealed class HostServiceRequestReader(
     }
 
     private async Task<Dictionary<Guid, HostRequestSupplierContact>> ContactsAsync(
+        Guid hostOrgId,
         IReadOnlyCollection<ServiceRequest> requests,
         CancellationToken cancellationToken)
     {
@@ -251,12 +252,16 @@ public sealed class HostServiceRequestReader(
             .Where(sp => supplierOrgIds.Contains(sp.OrgId))
             .Select(sp => new { sp.OrgId, sp.Phone, sp.Email })
             .ToListAsync(cancellationToken);
+        var hostOrigin = (await SupplierServiceCatalogService.HostOriginSupplierIds(db, hostOrgId)
+            .Where(id => supplierOrgIds.Contains(id))
+            .ToListAsync(cancellationToken)).ToHashSet();
 
         return rows.ToDictionary(
             sp => sp.OrgId,
             sp => new HostRequestSupplierContact(
                 string.IsNullOrWhiteSpace(sp.Phone) ? null : sp.Phone.Trim(),
-                string.IsNullOrWhiteSpace(sp.Email) ? null : sp.Email.Trim()));
+                string.IsNullOrWhiteSpace(sp.Email) ? null : sp.Email.Trim(),
+                hostOrigin.Contains(sp.OrgId)));
     }
 }
 

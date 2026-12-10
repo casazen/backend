@@ -156,7 +156,8 @@ public sealed record CrmProfileListItem(
     string? EmailReachabilityReason = null,
     string? AudienceReason = null,
     Guid? BestEmailContactId = null,
-    bool CanRequestConfirmation = false);
+    bool CanRequestConfirmation = false,
+    IReadOnlyList<string>? DirectOrigins = null);
 
 /// <summary>One booking in the history of a profile.</summary>
 /// <param name="BookingId">The booking.</param>
@@ -185,9 +186,10 @@ public sealed record CrmProfileStay(
     decimal Total,
     int Adults,
     int Children,
-    int? AdvanceDays);
+    int? AdvanceDays,
+    string? Origin = null);
 
-public sealed record CrmChannelTotal(BookingSource Channel, int Stays, decimal Spend);
+public sealed record CrmChannelTotal(BookingSource Channel, int Stays, decimal Spend, IReadOnlyList<string>? DirectOrigins = null);
 
 public sealed record CrmPropertyTotal(Guid PropertyId, string PropertyName, int Stays);
 

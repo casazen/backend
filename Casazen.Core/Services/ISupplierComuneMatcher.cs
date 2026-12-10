@@ -24,5 +24,8 @@ public interface ISupplierComuneMatcher
         IReadOnlyCollection<ComuneTarget> targets,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyDictionary<Guid, double>> MatchingDistancesAsync(
+        IReadOnlyCollection<SupplierProfile> suppliers, IReadOnlyCollection<ComuneTarget> targets, CancellationToken cancellationToken = default);
+
     Task<bool> CoversAsync(SupplierProfile supplier, ComuneTarget target, CancellationToken cancellationToken = default);
 }

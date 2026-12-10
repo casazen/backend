@@ -4854,6 +4854,9 @@
   <data name="OctorateWebhookSecretInvalid" xml:space="preserve">
     <value>L'indirizzo del webhook non è valido.</value>
   </data>
+  <data name="OctorateWebhookSignatureInvalid" xml:space="preserve">
+    <value>La firma della notifica del webhook non è valida.</value>
+  </data>
   <data name="OctorateStateInvalid" xml:space="preserve">
     <value>La richiesta di collegamento non è più valida (scaduta, già usata o avviata da un altro account). Ricomincia il collegamento del channel manager.</value>
   </data>

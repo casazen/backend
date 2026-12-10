@@ -170,7 +170,8 @@ public sealed record MessageHubThreadSummary(
     decimal? Rating = null,
     string? BusinessNumber = null,
     string? SupplierName = null,
-    string? PreviewAttachment = null);
+    string? PreviewAttachment = null,
+    BookingOrigin? BookingOrigin = null);
 
 public sealed record MessageHubPage(IReadOnlyList<MessageHubThreadSummary> Items, int TotalCount, int Page, int PageSize);
 

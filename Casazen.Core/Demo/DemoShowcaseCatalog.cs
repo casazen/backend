@@ -406,6 +406,7 @@ public static class DemoShowcaseCatalog
         /// <c>Features:TicinoNotificationAlerts</c> on, the cockpit lists the day to declare, the file of the day has two rows and the alerts watch its 24 hours; the showcase itself never turns a
         /// flag on. The two flats of Ticino of <see cref="AgencyPropertiesCrossRegion"/> are Italian-model properties with invented ISTAT codes and show none of this.
         /// </summary>
+        public const string CheckInFollowUp = "check-in-follow-up";
         public const string SwissGuestRegistration = "swiss-guest-registration";
 
         /// <summary>
@@ -537,6 +538,7 @@ public static class DemoShowcaseCatalog
         Scenario.TaxReportingYearEnd,
         Scenario.BookingFourOrigins,
         Scenario.IstatRegionCoverage,
+        Scenario.CheckInFollowUp,
         Scenario.SwissGuestRegistration,
         Scenario.AskGuideDraft,
         Scenario.PublicExactPosition,
@@ -1558,7 +1560,7 @@ public static class DemoShowcaseCatalog
             NightlyRate: 180m,
             CleaningFee: 40m,
             Cadastral: null,
-            Scenarios: [Scenario.SwissGuestRegistration],
+            Scenarios: [Scenario.SwissGuestRegistration, Scenario.CheckInFollowUp],
             Bookings:
             [
                 new(
@@ -1599,6 +1601,8 @@ public static class DemoShowcaseCatalog
                                 "Berlino",
                                 new DemoSwissHome("Bahnhofstrasse 12", "8001", "Zürich", "Svizzera"))),
                     ]),
+                new("ticino-checkin-incompleto", "Ada", "Esempio", "checkin.demo@example.com",
+                    2, 2, BookingStatus.Confirmed, Scenario.CheckInFollowUp, BookingSource.Direct),
             ],
             Swiss: new DemoSwissProperty(SwissFlatStructureId)),
         new(
@@ -1835,6 +1839,8 @@ public static class DemoShowcaseCatalog
             "+39 342 1112233", false, Scenario.SupplierCoverageAreas, CoverageRegions: ["09"]),
         new("manutenzioni-milano", "TEST Manutenzioni Milano", "Manutenzioni entro 20 km da Milano (DEMO)", "milano20@example.com",
             "+39 342 4445566", false, Scenario.SupplierCoverageAreas, CoverageRadius: new SupplierRadiusArea("015146", 20)),
+        new("manutenzioni-lombardia", "TEST Manutenzioni Lombardia", "Manutenzioni in tutta la Lombardia (DEMO)", "lombardia@example.com",
+            "+39 342 4445567", false, Scenario.SupplierCoverageAreas, CoverageRegions: ["03"]),
     ];
 
     public static IReadOnlyList<DemoCheckInTemplate> CheckIns { get; } =

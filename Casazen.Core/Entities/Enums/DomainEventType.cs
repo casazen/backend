@@ -118,4 +118,6 @@ public enum DomainEventType
     /// stay written to Octorate (epic E20), so that the tasks of the waves that run in parallel never pick the same one.
     /// </summary>
     StayGuestsChanged = 200,
+
+    ManualCheckInRelease = 210,
 }

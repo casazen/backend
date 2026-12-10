@@ -275,7 +275,7 @@ public class SuppliersController(
         if (failure is not null)
             return failure;
 
-        var (suppliers, hostOriginIds) = await PickerSuppliersAsync(query.IncludeTrusted, query.PropertyId, targets, query.Category, cancellationToken);
+        var (suppliers, hostOriginIds, distances) = await PickerSuppliersAsync(query.IncludeTrusted, query.PropertyId, targets, query.Category, cancellationToken);
 
         var listed = await comuneDirectory.GetByIstatCodesAsync(
             suppliers.SelectMany(SupplierComuniView.LookupCodes), cancellationToken);
@@ -297,7 +297,7 @@ public class SuppliersController(
             query.Q,
             sort,
             services,
-            scores);
+            scores, distances);
 
         return Ok(new PagedResultDto<SupplierPickerDto>
         {
@@ -354,7 +354,7 @@ public class SuppliersController(
             Response.Headers.CacheControl = "private, no-store";
             return await supplierService.GetActiveForPropertyAsync(org, property, targets, category, ct);
         }
-        return new PropertySupplierChoices(await supplierService.GetActiveByComuniAsync(targets, category, ct), null);
+        return await supplierService.GetActiveByComuniAsync(targets, category, ct);
     }
 
     private async Task<(IReadOnlyCollection<ComuneTarget> Targets, ActionResult? Failure)> ResolveSearchTargetsAsync(
@@ -376,10 +376,10 @@ public class SuppliersController(
                     db.OctorateListingMappings.Any(m => m.OrgId == p.OrgId && m.PropertyId == p.Id &&
                         m.Status == OctorateMappingStatus.Confirmed)))
                 .InScope(scope)
-                .Select(p => new { p.ComuneIstatCode, p.City })
+                .Select(p => new { p.ComuneIstatCode, p.City, p.Latitude, p.Longitude, p.RegionCode, p.Country })
                 .Distinct()
                 .ToListAsync(cancellationToken);
-            return (locations.Select(p => new ComuneTarget(p.ComuneIstatCode, p.City)).ToList(), null);
+            return (locations.Select(p => ComuneTarget.ForLocation(p.ComuneIstatCode, p.City, p.Latitude, p.Longitude, p.RegionCode, p.Country)).ToList(), null);
         }
 
         var target = ComuneTarget.FromInput(comune);
