@@ -43,6 +43,7 @@ public sealed class MessageHubThreadDto
     public bool NeedsReply { get; init; }
     public decimal? Rating { get; init; }
     public string? SupplierName { get; init; }
+    public BookingOrigin? BookingOrigin { get; init; }
     public string? PreviewAttachment { get; init; }
 
     public static MessageHubThreadDto From(MessageHubThreadSummary thread) => new()
@@ -68,6 +69,7 @@ public sealed class MessageHubThreadDto
         NeedsReply = thread.NeedsReply,
         Rating = thread.Rating,
         SupplierName = thread.SupplierName,
+        BookingOrigin = thread.BookingOrigin,
         PreviewAttachment = thread.PreviewAttachment,
     };
 }

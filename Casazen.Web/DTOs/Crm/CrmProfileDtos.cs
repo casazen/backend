@@ -24,6 +24,7 @@ public class CrmProfileListItemDto
 
     public DateTime? LastStayAt { get; set; }
 
+    public IReadOnlyList<string>? DirectOrigins { get; set; }
     public List<string> Channels { get; set; } = [];
 
     public List<string> Tags { get; set; } = [];
@@ -56,6 +57,7 @@ public class CrmProfileListItemDto
         TotalSpend = item.TotalSpend,
         FirstStayAt = item.FirstStayAt,
         LastStayAt = item.LastStayAt,
+        DirectOrigins = item.DirectOrigins,
         Channels = item.Channels.ToList(),
         Tags = item.Tags.ToList(),
         EmailMasked = item.EmailMasked,
@@ -87,6 +89,7 @@ public class CrmProfileStayDto
     public string Channel { get; set; } = string.Empty;
 
     /// <summary>The name of the channel for a source with no value of its own (<c>OtherChannel</c>) or a calendar feed; <c>null</c> otherwise.</summary>
+    public string? Origin { get; set; }
     public string? ChannelLabel { get; set; }
 
     public string Status { get; set; } = string.Empty;
@@ -108,6 +111,7 @@ public class CrmProfileStayDto
         CheckOutDate = stay.CheckOutDate,
         Nights = stay.Nights,
         Channel = stay.Channel.ToString(),
+        Origin = stay.Origin,
         ChannelLabel = stay.ChannelLabel,
         Status = stay.Status.ToString(),
         Total = stay.Total,
@@ -119,6 +123,7 @@ public class CrmProfileStayDto
 
 public class CrmChannelTotalDto
 {
+    public IReadOnlyList<string>? DirectOrigins { get; set; }
     public string Channel { get; set; } = string.Empty;
 
     public int Stays { get; set; }
@@ -162,7 +167,7 @@ public class CrmProfileTotalsDto
         AverageSpend = totals.AverageSpend,
         AverageAdvanceDays = totals.AverageAdvanceDays,
         ByChannel = totals.ByChannel
-            .Select(channel => new CrmChannelTotalDto { Channel = channel.Channel.ToString(), Stays = channel.Stays, Spend = channel.Spend })
+            .Select(channel => new CrmChannelTotalDto { Channel = channel.Channel.ToString(), Stays = channel.Stays, Spend = channel.Spend, DirectOrigins = channel.DirectOrigins })
             .ToList(),
         ByProperty = totals.ByProperty
             .Select(property => new CrmPropertyTotalDto { PropertyId = property.PropertyId, PropertyName = property.PropertyName, Stays = property.Stays })

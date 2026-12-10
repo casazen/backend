@@ -270,6 +270,8 @@ public sealed partial class MessageHubService(
                 PropertyId = t.PropertyId,
                 PropertyName = t.Property.Name,
                 BookingId = t.BookingId,
+                BookingSource = t.Booking.Source,
+                AttributionSource = t.Booking.AttributionSource,
                 BookingCode = t.Booking.BookingCode,
                 GuestName = t.Booking.Guest.FirstName + " " + t.Booking.Guest.LastName,
                 CheckInDate = t.Booking.CheckInDate,
@@ -304,6 +306,8 @@ public sealed partial class MessageHubService(
                 PropertyId = x.Thread.PropertyId,
                 PropertyName = x.Thread.Property!.Name,
                 BookingId = x.ShowsBooking ? x.Thread.BookingId : null,
+                BookingSource = null,
+                AttributionSource = null,
                 BookingCode = x.ShowsBooking ? x.Thread.Booking!.BookingCode : null,
                 GuestName = x.Thread.GuestDisplayName ?? (x.ShowsBooking ? x.Thread.Booking!.Guest.FirstName + " " + x.Thread.Booking!.Guest.LastName : null),
                 CheckInDate = x.ShowsBooking ? (DateTime?)x.Thread.Booking!.CheckInDate : null,
@@ -326,6 +330,8 @@ public sealed partial class MessageHubService(
                 PropertyId = t.PropertyId,
                 PropertyName = t.Property.Name,
                 BookingId = null,
+                BookingSource = null,
+                AttributionSource = null,
                 BookingCode = null,
                 GuestName = t.VisitorName,
                 CheckInDate = null,
@@ -348,6 +354,8 @@ public sealed partial class MessageHubService(
                 PropertyId = null,
                 PropertyName = null,
                 BookingId = null,
+                BookingSource = null,
+                AttributionSource = null,
                 BookingCode = null,
                 GuestName = t.DisplayName,
                 CheckInDate = null,
@@ -581,7 +589,8 @@ public sealed partial class MessageHubService(
             rating,
             r.BusinessNumber,
             supplierName,
-            last?.AttachmentKind);
+            last?.AttachmentKind,
+            r.BookingSource == BookingSource.Direct ? BookingOrigins.Of(BookingSource.Direct, r.AttributionSource) : null);
     }
 
     private static MessageHubThreadState StateOf(HubRow row, DateTime now)
@@ -968,6 +977,8 @@ public sealed partial class MessageHubService(
 
         public Guid? BookingId { get; set; }
 
+        public BookingSource? BookingSource { get; set; }
+        public string? AttributionSource { get; set; }
         public string? BookingCode { get; set; }
 
         public string? GuestName { get; set; }

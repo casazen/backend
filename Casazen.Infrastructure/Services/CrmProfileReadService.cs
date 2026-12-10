@@ -1,4 +1,5 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
@@ -214,6 +215,7 @@ public sealed class CrmProfileReadService(
                 booking.CheckInDate,
                 booking.CheckOutDate,
                 booking.Source,
+                booking.AttributionSource,
                 booking.ChannelLabel,
                 booking.Status,
                 booking.NoShowAt,
@@ -246,7 +248,8 @@ public sealed class CrmProfileReadService(
                     row.TotalPrice,
                     party.Adults,
                     party.Children,
-                    CrmProfileRules.AdvanceDays(row.CreatedAt, row.CheckInDate));
+                    CrmProfileRules.AdvanceDays(row.CreatedAt, row.CheckInDate),
+                    BookingOrigins.Of(row.Source, row.AttributionSource).ToString());
             })
             .ToList();
 
@@ -594,7 +597,8 @@ public sealed class CrmProfileReadService(
                 proposals.GetValueOrDefault(id) > 0,
                 email is null ? null : _reachability.ReachabilityReason(email),
                 BestEmailContactId: (confirmable ?? email)?.Id,
-                CanRequestConfirmation: confirmable is not null));
+                CanRequestConfirmation: confirmable is not null,
+                DirectOrigins: DirectOrigins(bookingsOfProfile.Where(b => b.Source == BookingSource.Direct).Select(b => b.AttributionSource))));
         }
 
         return items;
@@ -619,6 +623,7 @@ public sealed class CrmProfileReadService(
             .Select(booking => new BookingRow(
                 booking.Guest.GuestCrmProfileId!.Value,
                 booking.Source,
+                booking.AttributionSource,
                 booking.Status,
                 booking.CheckInDate,
                 booking.CheckOutDate,
@@ -781,6 +786,9 @@ public sealed class CrmProfileReadService(
                 _reachability.CanRequestConfirmation(contact)))
             .ToList();
 
+    private static List<string> DirectOrigins(IEnumerable<string?> attributions) =>
+        attributions.Select(value => BookingOrigins.Of(BookingSource.Direct, value).ToString()).Distinct().Order().ToList();
+
     private static CrmProfileTotals TotalsOf(List<StayRow> stays)
     {
         if (stays.Count == 0)
@@ -800,7 +808,8 @@ public sealed class CrmProfileReadService(
             advances.Count > 0 ? Math.Round(advances.Average(), 1) : null,
             stays
                 .GroupBy(stay => stay.Source)
-                .Select(group => new CrmChannelTotal(group.Key, group.Count(), group.Sum(stay => stay.TotalPrice)))
+                .Select(group => new CrmChannelTotal(group.Key, group.Count(), group.Sum(stay => stay.TotalPrice),
+                    group.Key == BookingSource.Direct ? DirectOrigins(group.Select(stay => stay.AttributionSource)) : null))
                 .OrderByDescending(total => total.Stays)
                 .ThenBy(total => total.Channel.ToString(), StringComparer.Ordinal)
                 .ToList(),
@@ -850,6 +859,7 @@ public sealed class CrmProfileReadService(
     private sealed record BookingRow(
         Guid ProfileId,
         BookingSource Source,
+        string? AttributionSource,
         BookingStatus Status,
         DateTime CheckInDate,
         DateTime CheckOutDate,
@@ -863,6 +873,7 @@ public sealed class CrmProfileReadService(
         DateTime CheckInDate,
         DateTime CheckOutDate,
         BookingSource Source,
+        string? AttributionSource,
         string? ChannelLabel,
         BookingStatus Status,
         DateTime? NoShowAt,
