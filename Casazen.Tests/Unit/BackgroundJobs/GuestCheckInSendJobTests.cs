@@ -372,7 +372,9 @@ public class GuestCheckInSendJobTests
             await run.RunSendJobAsync(followUp: true);
             await run.RunSendJobAsync(followUp: true);
             Assert.Equal(offset < 2 ? 1 : 0, run.QueuedJobs.Count);
-            await run.RunQueuedEmailJobsAsync();
+            if (offset == 0) Assert.Null(booking.FirstCheckInReminderSentAt);
+            await run.RunQueuedEmailJobsAsync(followUp: true);
+            Assert.Equal(day.GetUtcNow().UtcDateTime, (await db.Bookings.SingleAsync()).FirstCheckInReminderSentAt);
         }
         Assert.Equal(existing.Id, (await db.GuestCheckInSessions.SingleAsync()).Id);
     }
@@ -508,8 +510,9 @@ public class GuestCheckInSendJobTests
         public GuestCheckInLinkEmailQueue Queue() =>
             new(_db, _jobs.Object, EmailTestHelpers.ConfiguredEmail(), NullLogger<GuestCheckInLinkEmailQueue>.Instance);
 
-        public GuestCheckInLinkEmailJob EmailJob() =>
-            new(_db, Email.Object, EmailTestHelpers.Links(_publicSiteBaseUrl), _jobs.Object, NullLogger<GuestCheckInLinkEmailJob>.Instance);
+        public GuestCheckInLinkEmailJob EmailJob(bool followUp = false) =>
+            new(_db, Email.Object, EmailTestHelpers.Links(_publicSiteBaseUrl), _jobs.Object, NullLogger<GuestCheckInLinkEmailJob>.Instance, _clock,
+                flags: new Services.TestFeatureFlags(followUp ? [FeatureFlags.CheckInFollowUp] : []));
 
         public Task RunSendJobAsync(bool withFlow = false, bool followUp = false) =>
             new GuestCheckInSendJob(
@@ -526,10 +529,10 @@ public class GuestCheckInSendJobTests
                     : null,
                 flags: new Services.TestFeatureFlags(followUp ? [Casazen.Core.Features.FeatureFlags.CheckInFollowUp] : [])).ExecuteAsync();
 
-        public async Task RunQueuedEmailJobsAsync()
+        public async Task RunQueuedEmailJobsAsync(bool followUp = false)
         {
             foreach (var (sessionId, token, attempt) in QueuedJobs.ToList())
-                await EmailJob().SendAsync(sessionId, token, attempt);
+                await EmailJob(followUp).SendAsync(sessionId, token, attempt);
         }
     }
 

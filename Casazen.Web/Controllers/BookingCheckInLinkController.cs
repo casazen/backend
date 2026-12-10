@@ -1,3 +1,4 @@
+using Casazen.Core.Utilities;
 using Casazen.Core.Entities;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Email;
@@ -58,7 +59,16 @@ public class BookingCheckInLinkController(
         var session = await checkInService.GetSessionForBookingAsync(id);
         var result = CheckInSessionStatusResponse.From(session, IsEligible(booking!.Status), _clock.GetUtcNow().UtcDateTime);
         if (releases is not null && flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true)
+        {
             result.ManualReleaseAt = await releases.ReleasedAtAsync(booking.OrgId, id, HttpContext.RequestAborted);
+            var reminderDay = DateOnly.FromDateTime(booking.CheckInDate).AddDays(-2);
+            var firstReminderSent = booking.FirstCheckInReminderSentAt is { } first && RomeCalendar.DateInRome(first) == reminderDay;
+            var historicalSend = session?.ReminderSentAt is { } scheduled && session.LinkEmailStatus == GuestCheckInLinkEmailStatus.Sent &&
+                session.SentAt is { } sent && sent >= scheduled && RomeCalendar.DateInRome(sent) == reminderDay &&
+                RomeCalendar.DateInRome(scheduled) == reminderDay;
+            result.ShowCheckInFollowUp = booking.Status == BookingStatus.Confirmed && booking.NoShowAt is null &&
+                session is { IsCompleted: false } && result.ManualReleaseAt is null && (firstReminderSent || historicalSend);
+        }
         return Ok(result);
     }
 
