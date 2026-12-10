@@ -492,6 +492,29 @@ public class MarketplaceLicensedFunctionTests
     }
 
     [Fact]
+    public async Task ReconcileIfStaleAsync_ReadsTheLicenseOfAPropertyWithNoRow_ThenLeavesItAloneUntilItIsOldEnough()
+    {
+        var w = await World.CreateAsync();
+        w.Licenses[World.Accommodation] = License(on: ["chat", "octoSite"]);
+        var day = TimeSpan.FromHours(24);
+
+        await using (var db = w.NewDb())
+            Assert.True(await w.Service(db).ReconcileIfStaleAsync(w.OrgA, w.PropertyId, day));
+        Assert.Equal(["chat", "octoSite"], (await w.ActivationsAsync()).Select(row => row.TargetCode).Order());
+        Assert.All(await w.ActivationsAsync(), row => Assert.Equal(MarketplaceActivationStatus.Active, row.Status));
+
+        w.Clock.Set(w.Clock.Now.AddHours(23));
+        await using (var db = w.NewDb())
+            Assert.False(await w.Service(db).ReconcileIfStaleAsync(w.OrgA, w.PropertyId, day));
+        Assert.Single(w.Client.Invocations);
+
+        w.Clock.Set(w.Clock.Now.AddHours(2));
+        await using (var db = w.NewDb())
+            Assert.True(await w.Service(db).ReconcileIfStaleAsync(w.OrgA, w.PropertyId, day));
+        Assert.Equal(2, w.Client.Invocations.Count);
+    }
+
+    [Fact]
     public async Task ReconcileAsync_AModuleTheLicenseDoesNotState_ChangesNothingForIt()
     {
         var w = await World.CreateAsync();

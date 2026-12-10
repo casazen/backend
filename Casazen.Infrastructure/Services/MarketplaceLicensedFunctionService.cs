@@ -143,6 +143,23 @@ public sealed class MarketplaceLicensedFunctionService(
         await ReadAndApplyAsync(orgId, propertyId, link, ct);
     }
 
+    public async Task<bool> ReconcileIfStaleAsync(Guid orgId, Guid propertyId, TimeSpan maxAge, CancellationToken ct = default)
+    {
+        if (orgId == Guid.Empty)
+            throw new ArgumentException("A reconciliation is for an organization.", nameof(orgId));
+
+        var belongs = await db.Properties.AsNoTracking().AnyAsync(p => p.OrgId == orgId && p.Id == propertyId, ct);
+        if (!belongs)
+            throw MarketplaceReads.PropertyNotFound();
+
+        var link = await RequireLinkAsync(orgId, propertyId, ct);
+        if (SnapshotOf(orgId, propertyId, link) is { } last && Now() - last.ReadAt < maxAge)
+            return false;
+
+        await ReadAndApplyAsync(orgId, propertyId, link, ct);
+        return true;
+    }
+
     private sealed record Link(string AccommodationId);
 
     private async Task<string> PropertyNameAsync(Guid orgId, HostScope scope, Guid propertyId, CancellationToken ct)

@@ -84,6 +84,13 @@ public interface IMarketplaceLicensedFunctionService
     /// <exception cref="Casazen.Core.Exceptions.DomainConflictException"><c>marketplace_octorate_not_connected</c>: nothing is read or written.</exception>
     /// <exception cref="Casazen.Core.Exceptions.DomainRuleException"><c>marketplace_property_not_linked</c>: nothing is read or written.</exception>
     Task ReconcileAsync(Guid orgId, Guid propertyId, CancellationToken ct = default);
+
+    /// <summary>
+    /// <see cref="ReconcileAsync"/> unless the license of the property was read less than <paramref name="maxAge"/> ago, so that the sync can look at every linked
+    /// property, also the ones that never asked for a function, without reading each license at every run. A module the host's channel manager already
+    /// turned on gets its Active row this way. <c>true</c> when the license was read.
+    /// </summary>
+    Task<bool> ReconcileIfStaleAsync(Guid orgId, Guid propertyId, TimeSpan maxAge, CancellationToken ct = default);
 }
 
 public static class MarketplaceFunctionErrorCodes
