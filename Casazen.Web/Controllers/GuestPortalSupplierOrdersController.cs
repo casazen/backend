@@ -23,7 +23,7 @@ public sealed partial class GuestPortalSupplierOrdersController(
     {
         var canShow = await CanOrderAsync(ct);
         var publishedServices = canShow
-            ? await orders.PublishedTrustedServices(Portal.OrgId, Portal.PropertyId).ToListAsync(ct) : [];
+            ? await orders.PublishedTrustedServices(Portal.OrgId, Portal.PropertyId, await orders.AllowsRegionalSuppliersAsync(Portal.OrgId, Portal.PropertyId, ct)).ToListAsync(ct) : [];
         if (!Sandbox && publishedServices.Count == 0)
             return NotFound();
 

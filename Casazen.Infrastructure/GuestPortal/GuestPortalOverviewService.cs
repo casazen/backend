@@ -71,7 +71,8 @@ public sealed class GuestPortalOverviewService(
             paidServices,
             paidServices && featureFlags.IsEnabled(FeatureFlags.GuestPortalSupplierServices)
                 && (GuestSupplierCheckout.OrdersEnabled(configuration) ||
-                    await supplierOrders.PublishedTrustedServices(context.OrgId, context.PropertyId).AnyAsync(cancellationToken)),
+                    await supplierOrders.PublishedTrustedServices(context.OrgId, context.PropertyId,
+                        await supplierOrders.AllowsRegionalSuppliersAsync(context.OrgId, context.PropertyId, cancellationToken)).AnyAsync(cancellationToken)),
             featureFlags.IsEnabled(FeatureFlags.GuestPortalAutoReplies),
             await HasSyncedChannelConversationAsync(context, cancellationToken));
 

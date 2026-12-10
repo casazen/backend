@@ -52,7 +52,7 @@ public sealed class HostSupplierCatalogService(
                     s.PriceFromCents,
                     s.PriceUnit,
                     s.RequiresQuote,
-                    SupplierServiceForRequest.EstimateOf(s.RequiresQuote, s.PriceUnit, s.PriceFromCents)))
+                    SupplierServiceForRequest.EstimateOf(s.RequiresQuote, s.PriceUnit, s.PriceFromCents), s.PhotoUrl))
                 .ToList()
             : [];
     }

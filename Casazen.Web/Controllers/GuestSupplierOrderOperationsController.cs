@@ -89,6 +89,11 @@ public sealed partial class HostGuestSupplierOrdersController(AppDbContext db, G
                 item.OrgId,
                 item.Supplier,
                 item.HostOrigin,
+                item.Summary,
+                item.Currency,
+                item.PriceFromCents,
+                item.FixedGuestPrice,
+                PhotoUrl = Casazen.Core.Suppliers.SupplierServiceListingJson.CoverPhoto(item.PhotoUrlsJson),
                 CommissionBasisPoints = item.HostOrigin
                     ? db.GuestSupplierOffers.Where(o => o.PropertyId == propertyId && o.ServiceId == item.Id)
                         .Select(o => o.CommissionBasisPoints).FirstOrDefault()
@@ -210,7 +215,7 @@ public sealed partial class SupplierGuestOrdersController(AppDbContext db, Guest
         if (await orgs.GetLinkedSupplierOrgIdAsync(ct) is not { } id)
             return NotFound();
 
-        var offers = await orders.OfferViews(db.GuestSupplierOffers.Where(x => x.SupplierOrgId == id && x.Enabled && !x.HostOrigin)).ToListAsync(ct);
+        var offers = await orders.OfferViews(orders.LegacyMarketplaceOffers(id).Where(x => x.Enabled)).ToListAsync(ct);
         var history = GuestSupplierCheckout.OrdersEnabled(configuration)
             ? await db.GuestSupplierOrders.AsNoTracking().Where(x => x.SupplierOrgId == id)
                 .OrderByDescending(x => x.CreatedAt).ToListAsync(ct) : [];
@@ -222,8 +227,8 @@ public sealed partial class SupplierGuestOrdersController(AppDbContext db, Guest
     {
         if (await orgs.GetLinkedSupplierOrgIdAsync(ct) is not { } supplier)
             return NotFound();
-        var offer = await db.GuestSupplierOffers.SingleOrDefaultAsync(x => x.Id == id && x.SupplierOrgId == supplier, ct);
-        if (offer is null || offer.HostOrigin)
+        var offer = await orders.LegacyMarketplaceOffers(supplier).SingleOrDefaultAsync(x => x.Id == id, ct);
+        if (offer is null)
             return NotFound();
         if (!offer.Enabled || offer.CommissionBasisPoints != terms.CommissionBasisPoints || offer.Version != terms.Version)
             return Conflict();

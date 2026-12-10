@@ -27,6 +27,7 @@ public class SaveSupplierServiceRequest
     public bool PricesIncludeVat { get; set; }
 
     public bool? GuestPortalApproved { get; set; }
+    public bool? PubliclyListed { get; set; }
 
     public bool RequiresQuote { get; set; }
 
@@ -104,6 +105,7 @@ public class SupplierServiceDto
     public bool PricesIncludeVat { get; set; }
 
     public bool? GuestPortalApproved { get; set; }
+    public bool? PubliclyListed { get; set; }
 
     public bool RequiresQuote { get; set; }
 
@@ -166,6 +168,7 @@ public static class SupplierServiceMapper
             PriceUnit = listing.PriceUnit,
             PricesIncludeVat = listing.PricesIncludeVat,
             GuestPortalApproved = listing.GuestPortalApproved,
+            PubliclyListed = listing.PubliclyListed,
             RequiresQuote = listing.RequiresQuote,
             DurationMinutes = listing.DurationMinutes,
             MinNoticeHours = listing.MinNoticeHours,
@@ -219,5 +222,6 @@ public static class SupplierServiceMapper
             request.SortOrder,
             request.UrgentEnabled,
             request.UrgentSurchargeCents,
-            request.GuestPortalApproved);
+            request.GuestPortalApproved,
+            request.PubliclyListed);
 }

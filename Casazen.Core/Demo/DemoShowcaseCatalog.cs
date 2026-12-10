@@ -76,6 +76,7 @@ public static class DemoShowcaseCatalog
         public const string OwnerOnboarding = "owner-onboarding";
         public const string StaffCollaborator = "staff-collaborator";
         public const string TrustedSupplier = "trusted-supplier";
+        public const string PublicSupplierService = "public-supplier-service";
         public const string SupplierCoverageAreas = "supplier-coverage-areas";
         public const string BookingOtaIcal = "booking-ota-ical";
         public const string CheckInPending = "checkin-pending";
@@ -454,6 +455,7 @@ public static class DemoShowcaseCatalog
         Scenario.OwnerOnboarding,
         Scenario.StaffCollaborator,
         Scenario.TrustedSupplier,
+        Scenario.PublicSupplierService,
         Scenario.SupplierCoverageAreas,
         Scenario.BookingOtaIcal,
         Scenario.CheckInPending,
@@ -1835,6 +1837,8 @@ public static class DemoShowcaseCatalog
     [
         new("pulizie-express", "Pulizie Express DEMO", "Servizio pulizie di fiducia (DEMO)", "info@pulizieexpress.example.com",
             "+39 342 9988776", true, Scenario.TrustedSupplier, AutoAcceptRegulars: true),
+        new("biancheria-lugano", "TEST Lavanderia Lugano", "Noleggio set lenzuola e asciugamani", "biancheria@example.com",
+            "+41 00 000 0000", true, Scenario.PublicSupplierService),
         new("pulizie-toscana", "TEST Pulizie Toscana", "Pulizie in tutta la Toscana (DEMO)", "toscana@example.com",
             "+39 342 1112233", false, Scenario.SupplierCoverageAreas, CoverageRegions: ["09"]),
         new("manutenzioni-milano", "TEST Manutenzioni Milano", "Manutenzioni entro 20 km da Milano (DEMO)", "milano20@example.com",

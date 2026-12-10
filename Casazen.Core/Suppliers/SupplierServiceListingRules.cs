@@ -40,7 +40,8 @@ public sealed record SupplierServiceListingInput(
     int? SortOrder,
     bool UrgentEnabled = false,
     int? UrgentSurchargeCents = null,
-    bool? GuestPortalApproved = null);
+    bool? GuestPortalApproved = null,
+    bool? PubliclyListed = null);
 
 public sealed record SupplierServiceListingContent(
     string Name,
@@ -61,7 +62,8 @@ public sealed record SupplierServiceListingContent(
     int? SortOrder,
     bool UrgentEnabled = false,
     int? UrgentSurchargeCents = null,
-    bool? GuestPortalApproved = null)
+    bool? GuestPortalApproved = null,
+    bool? PubliclyListed = null)
 {
     public void ApplyTo(SupplierServiceListing listing)
     {
@@ -75,6 +77,8 @@ public sealed record SupplierServiceListingContent(
         listing.PricesIncludeVat = PricesIncludeVat;
         if (GuestPortalApproved.HasValue)
             listing.GuestPortalApproved = GuestPortalApproved.Value;
+        if (PubliclyListed.HasValue)
+            listing.PubliclyListed = PubliclyListed.Value;
         listing.RequiresQuote = RequiresQuote;
         listing.DurationMinutes = DurationMinutes;
         listing.MinNoticeHours = MinNoticeHours;
@@ -159,7 +163,8 @@ public static partial class SupplierServiceListingRules
             input.SortOrder,
             input.UrgentEnabled,
             input.UrgentSurchargeCents,
-            input.GuestPortalApproved);
+            input.GuestPortalApproved,
+            input.PubliclyListed);
     }
 
     public static IReadOnlyList<string> MissingForPublication(SupplierServiceListing listing)

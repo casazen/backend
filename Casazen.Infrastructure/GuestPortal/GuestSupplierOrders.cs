@@ -44,10 +44,10 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
 
     private IQueryable<Guid> ApprovedTrustedServiceIds(Guid hostOrgId, Guid propertyId) =>
         from listing in SupplierServiceCatalogService.ListingsForOffers(db, TrustedSupplierIds(hostOrgId, propertyId))
-        where listing.GuestPortalApproved == true ||
+        where listing.PubliclyListed == true || listing.PubliclyListed == null && (listing.GuestPortalApproved == true ||
             (listing.GuestPortalApproved == null && db.GuestSupplierOffers.Any(o =>
                 o.HostOrgId == hostOrgId && o.PropertyId == propertyId && o.ServiceId == listing.Id &&
-                o.SupplierOrgId == listing.OrgId && o.HostOrigin && o.Accepted))
+                o.SupplierOrgId == listing.OrgId && o.HostOrigin && o.Accepted)))
         select listing.Id;
 
     public IQueryable<ManagementListing> ManagementListings(Guid hostOrgId, Guid propertyId, bool allowsRegional)
@@ -57,7 +57,7 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
         var hostOriginIds = SupplierServiceCatalogService.HostOriginSupplierIds(db, hostOrgId);
         return from item in Listings(hostOrgId, propertyId, allowsRegional)
                let hostOrigin = hostOriginIds.Contains(item.OrgId)
-               where hostOrigin ? assignedIds.Contains(item.OrgId) && approved.Contains(item.Id) : allowsRegional && item.SupplierProfile.GuestPortalMarketplaceEnabled
+               where hostOrigin ? assignedIds.Contains(item.OrgId) && approved.Contains(item.Id) : allowsRegional && (item.PubliclyListed == true || item.PubliclyListed == null && item.SupplierProfile.GuestPortalMarketplaceEnabled)
                select new ManagementListing
                {
                    Id = item.Id,
@@ -65,6 +65,11 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
                    Category = item.Category,
                    OrgId = item.OrgId,
                    Supplier = item.SupplierProfile.LegalName,
+                   Summary = item.Summary,
+                   PhotoUrlsJson = item.PhotoUrlsJson,
+                   PriceFromCents = item.RequiresQuote ? null : item.PriceFromCents,
+                   FixedGuestPrice = !item.RequiresQuote && item.PriceUnit == SupplierServicePriceUnit.PerJob && item.PricesIncludeVat,
+                   Currency = item.SupplierProfile.Currency,
                    HostOrigin = hostOrigin
                };
     }
@@ -76,7 +81,19 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
         public required string Category { get; init; }
         public Guid OrgId { get; init; }
         public required string Supplier { get; init; }
+        public string? Summary { get; init; }
+        public required string PhotoUrlsJson { get; init; }
+        public int? PriceFromCents { get; init; }
+        public bool FixedGuestPrice { get; init; }
+        public required string Currency { get; init; }
         public bool HostOrigin { get; init; }
+    }
+
+    public IQueryable<GuestSupplierOffer> LegacyMarketplaceOffers(Guid supplierOrgId)
+    {
+        var services = SupplierServiceCatalogService.ListingsOf(db, supplierOrgId)
+            .Where(s => s.PubliclyListed == null).Select(s => s.Id);
+        return db.GuestSupplierOffers.Where(o => o.SupplierOrgId == supplierOrgId && !o.HostOrigin && services.Contains(o.ServiceId));
     }
 
     public IQueryable<OfferView> OfferViews(IQueryable<GuestSupplierOffer> offers) =>
@@ -107,22 +124,23 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
         return true;
     }
 
-    public IQueryable<PublishedService> PublishedTrustedServices(Guid orgId, Guid propertyId)
+    public IQueryable<PublishedService> PublishedTrustedServices(Guid orgId, Guid propertyId, bool regional = false)
     {
         var approved = ApprovedTrustedServiceIds(orgId, propertyId);
         return
         from offer in db.GuestSupplierOffers.AsNoTracking()
-        join listing in Listings(orgId, propertyId, false)
+        join listing in Listings(orgId, propertyId, regional)
             on new { offer.ServiceId, offer.SupplierOrgId } equals new { ServiceId = listing.Id, SupplierOrgId = listing.OrgId }
-        where offer.HostOrgId == orgId && offer.PropertyId == propertyId && offer.HostOrigin && offer.Enabled && approved.Contains(listing.Id)
+        where offer.HostOrgId == orgId && offer.PropertyId == propertyId && offer.Enabled &&
+            (offer.HostOrigin ? approved.Contains(listing.Id) : regional && listing.PubliclyListed == true)
         orderby listing.SupplierProfile.LegalName, listing.SortOrder, listing.Name
         select new PublishedService(offer.Id, listing.Name, listing.SupplierProfile.LegalName, listing.Summary,
             !listing.RequiresQuote && listing.PriceUnit == SupplierServicePriceUnit.PerJob && listing.PricesIncludeVat && listing.PriceFromCents.HasValue
                 ? listing.PriceFromCents.Value + Commission(listing.PriceFromCents.Value, offer.CommissionBasisPoints)
-                : null, listing.SupplierProfile.Currency);
+                : null, listing.SupplierProfile.Currency, listing.Category, SupplierServiceListingJson.CoverPhoto(listing.PhotoUrlsJson));
     }
 
-    public sealed record PublishedService(Guid Id, string ServiceName, string SupplierName, string? Summary, int? TotalCents, string Currency);
+    public sealed record PublishedService(Guid Id, string ServiceName, string SupplierName, string? Summary, int? TotalCents, string Currency, string Category, string? PhotoUrl);
 
     public IQueryable<CatalogEntry> Catalog(Guid orgId, Guid propertyId, bool allowsRegionalSuppliers, Guid? offerId = null, bool fixedPriceOnly = false, bool includeQuoteRequests = false)
     {
@@ -133,7 +151,7 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
         join listing in Listings(orgId, propertyId, allowsRegionalSuppliers) on offer.ServiceId equals listing.Id
         join supplier in db.SupplierProfiles.IgnoreQueryFilters() on offer.SupplierOrgId equals supplier.OrgId
         where (offerId == null || offer.Id == offerId) && offer.HostOrgId == orgId && offer.PropertyId == propertyId && offer.Enabled
-              && (offer.HostOrigin ? trusted.Contains(offer.SupplierOrgId) && approved.Contains(listing.Id) : offer.Accepted && allowsRegionalSuppliers && supplier.GuestPortalMarketplaceEnabled)
+              && (offer.HostOrigin ? trusted.Contains(offer.SupplierOrgId) && approved.Contains(listing.Id) : allowsRegionalSuppliers && (listing.PubliclyListed == true || listing.PubliclyListed == null && offer.Accepted && supplier.GuestPortalMarketplaceEnabled))
               && (!fixedPriceOnly || includeQuoteRequests && listing.RequiresQuote || !listing.RequiresQuote && listing.PriceUnit == SupplierServicePriceUnit.PerJob &&
                   listing.PricesIncludeVat && listing.PriceFromCents > 0 && listing.PriceFromCents <= MaxPriceCents &&
                   (listing.PriceFromCents * (10_000L + offer.CommissionBasisPoints) + 5_000) / 10_000 >= GuestSupplierCheckout.MinTotalCents)
@@ -141,7 +159,7 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
               && (listing.RequiresQuote || listing.PriceFromCents > 0)
         orderby listing.SortOrder, listing.Name
         select new CatalogEntry(offer.Id, listing.Name, supplier.LegalName, listing.Category,
-            listing.Summary, listing.RequiresQuote || listing.PriceUnit != SupplierServicePriceUnit.PerJob || !listing.PricesIncludeVat ? null : listing.PriceFromCents, offer.CommissionBasisPoints, offer.HostOrigin, supplier.Currency);
+            listing.Summary, listing.RequiresQuote || listing.PriceUnit != SupplierServicePriceUnit.PerJob || !listing.PricesIncludeVat ? null : listing.PriceFromCents, offer.CommissionBasisPoints, offer.HostOrigin, supplier.Currency, SupplierServiceListingJson.CoverPhoto(listing.PhotoUrlsJson));
     }
 
     public static int RefundCap(GuestSupplierOrder order) =>
@@ -191,7 +209,7 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
     }
 
     public sealed record CatalogEntry(Guid Id, string ServiceName, string SupplierName, string Category,
-        string? Summary, int? PriceCents, int CommissionBasisPoints, bool HostOrigin, string Currency = "EUR");
+        string? Summary, int? PriceCents, int CommissionBasisPoints, bool HostOrigin, string Currency = "EUR", string? PhotoUrl = null);
 
     public sealed record GuestSupplierOrderView(Guid Id, string ServiceName, string SupplierName, string State,
         DateTime RequestedFor, DateTime? CompletedAt, int SupplierPriceCents, int CommissionCents,
