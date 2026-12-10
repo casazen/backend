@@ -130,6 +130,83 @@ public sealed class MarketplaceLicensedFunctionService(
         return EntryOf(code, row, propertyName, lang);
     }
 
+    public async Task<MarketplaceFunctionBulkRequest> RequestForAllAsync(
+        Guid orgId,
+        HostScope scope,
+        string moduleCode,
+        string userId,
+        string language = MarketplaceLanguages.Italian,
+        CancellationToken ct = default)
+    {
+        MarketplaceReads.EnsureSameOrg(orgId, scope);
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+
+        var code = moduleCode?.Trim();
+        if (code is null || !MarketplaceLicensedFunctions.IsKnown(code))
+            throw FunctionUnknown();
+
+        var lang = MarketplaceLanguages.Normalize(language);
+        var connectionKey = await MarketplaceReads.ConnectedAccountAsync(db, featureFlags, hostEnvironment, orgId, ct)
+            ?? throw new DomainConflictException(MarketplaceActivationErrorCodes.OctorateNotConnected, "MarketplaceOctorateNotConnected");
+
+        var properties = await db.Properties.AsNoTracking()
+            .Where(p => p.OrgId == orgId)
+            .InScope(scope)
+            .OrderBy(p => p.Name)
+            .ThenBy(p => p.Id)
+            .Select(p => new MarketplacePropertyRef(p.Id, p.Name))
+            .ToListAsync(ct);
+        var propertyIds = properties.Select(p => p.Id).ToList();
+        var linked = (await db.OctorateListingMappings.AsNoTracking()
+                .Where(m => m.OrgId == orgId
+                            && m.ConnectionId == connectionKey
+                            && m.Status == OctorateMappingStatus.Confirmed
+                            && m.PropertyId != null
+                            && propertyIds.Contains(m.PropertyId.Value))
+                .Select(m => m.PropertyId!.Value)
+                .ToListAsync(ct))
+            .ToHashSet();
+
+        var requested = new List<MarketplacePropertyRef>();
+        var alreadyActive = new List<MarketplacePropertyRef>();
+        var notLinked = properties.Where(p => !linked.Contains(p.Id)).ToList();
+        var notDone = new List<MarketplacePropertyRef>();
+        var stopped = false;
+
+        foreach (var property in properties.Where(p => linked.Contains(p.Id)))
+        {
+            if (stopped)
+            {
+                notDone.Add(property);
+                continue;
+            }
+
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var entry = await RequestAsync(orgId, scope, property.Id, code, userId, lang, ct);
+                (entry.Status == MarketplaceFunctionStatus.Active ? alreadyActive : requested).Add(property);
+            }
+            catch (DomainConflictException ex) when (ex.Code == MarketplaceFunctionErrorCodes.AlreadyActive)
+            {
+                alreadyActive.Add(property);
+            }
+            catch (OctorateException ex) when (ex is OctorateRateLimitException or OctorateServerException && requested.Count + alreadyActive.Count > 0)
+            {
+                logger.LogWarning(
+                    "Licensed function {Code} asked for org {OrgId} by {UserId}: the channel manager stopped answering ({Error}), the remaining properties are left to ask again",
+                    code, orgId, userId, ex.Code);
+                stopped = true;
+                notDone.Add(property);
+            }
+        }
+
+        logger.LogInformation(
+            "Licensed function {Code} asked for org {OrgId} by {UserId}: {Requested} requested, {AlreadyActive} already active, {NotLinked} not linked, {NotDone} not done",
+            code, orgId, userId, requested.Count, alreadyActive.Count, notLinked.Count, notDone.Count);
+        return new MarketplaceFunctionBulkRequest(code, texts.Get($"Marketplace.Licensed.{code}.Name", lang), requested, alreadyActive, notLinked, notDone);
+    }
+
     public async Task ReconcileAsync(Guid orgId, Guid propertyId, CancellationToken ct = default)
     {
         if (orgId == Guid.Empty)

@@ -190,7 +190,7 @@ public class OrgAddonServiceTests
         Assert.Equal([$"metadata:sub_test:{w.FingerprintWith(before, "revenue")}", "item:sub_test:price_revenue:1"], w.Calls);
         var org = await w.OrgAsync();
         Assert.Equal(["revenue"], CommercialSignup.Read(org.CommercialSignupJson)!.Addons);
-        Assert.Equal(["revenue"], JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson!));
+        Assert.Equal(["revenue"], JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson!)!);
         Assert.True(CommercialAddon.Grants(org, "revenue"));
     }
 

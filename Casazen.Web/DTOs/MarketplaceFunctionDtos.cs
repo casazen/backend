@@ -60,3 +60,23 @@ public sealed class MarketplaceFunctionPropertyRequest
     [Required(ErrorMessage = "OctorateMappingPropertyRequired")]
     public Guid? PropertyId { get; set; }
 }
+
+public sealed record MarketplacePropertyRefDto(Guid Id, string Name);
+
+public sealed record MarketplaceFunctionBulkRequestDto(
+    string Code,
+    string Name,
+    IReadOnlyList<MarketplacePropertyRefDto> Requested,
+    IReadOnlyList<MarketplacePropertyRefDto> AlreadyActive,
+    IReadOnlyList<MarketplacePropertyRefDto> NotLinked,
+    IReadOnlyList<MarketplacePropertyRefDto> NotDone)
+{
+    public static MarketplaceFunctionBulkRequestDto From(MarketplaceFunctionBulkRequest result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        static IReadOnlyList<MarketplacePropertyRefDto> Map(IReadOnlyList<MarketplacePropertyRef> items) =>
+            [.. items.Select(item => new MarketplacePropertyRefDto(item.Id, item.Name))];
+        return new MarketplaceFunctionBulkRequestDto(
+            result.Code, result.Name, Map(result.Requested), Map(result.AlreadyActive), Map(result.NotLinked), Map(result.NotDone));
+    }
+}

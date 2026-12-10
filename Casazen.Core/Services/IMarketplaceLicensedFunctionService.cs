@@ -83,6 +83,14 @@ public interface IMarketplaceLicensedFunctionService
     /// <exception cref="Casazen.Core.Exceptions.NotFoundException"><c>marketplace_property_not_found</c> (not a property of the org).</exception>
     /// <exception cref="Casazen.Core.Exceptions.DomainConflictException"><c>marketplace_octorate_not_connected</c>: nothing is read or written.</exception>
     /// <exception cref="Casazen.Core.Exceptions.DomainRuleException"><c>marketplace_property_not_linked</c>: nothing is read or written.</exception>
+    Task<MarketplaceFunctionBulkRequest> RequestForAllAsync(
+        Guid orgId,
+        HostScope scope,
+        string moduleCode,
+        string userId,
+        string language = MarketplaceLanguages.Italian,
+        CancellationToken ct = default);
+
     Task ReconcileAsync(Guid orgId, Guid propertyId, CancellationToken ct = default);
 
     /// <summary>
@@ -159,3 +167,13 @@ public sealed record MarketplaceFunctionList(
     bool NoRoomLicense,
     DateTime? LicenseReadAt,
     IReadOnlyList<MarketplaceFunctionEntry> Functions);
+
+public sealed record MarketplacePropertyRef(Guid Id, string Name);
+
+public sealed record MarketplaceFunctionBulkRequest(
+    string Code,
+    string Name,
+    IReadOnlyList<MarketplacePropertyRef> Requested,
+    IReadOnlyList<MarketplacePropertyRef> AlreadyActive,
+    IReadOnlyList<MarketplacePropertyRef> NotLinked,
+    IReadOnlyList<MarketplacePropertyRef> NotDone);
