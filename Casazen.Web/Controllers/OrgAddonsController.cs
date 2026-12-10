@@ -16,10 +16,11 @@ public sealed record OrgAddonDto(
     decimal? PriceMonthly,
     decimal? PricePerPropertyMonthly,
     string Currency,
-    IReadOnlyList<string> Requires)
+    IReadOnlyList<string> Requires,
+    int? IncludedMonthlySends)
 {
     public static OrgAddonDto From(OrgAddonOffer offer) =>
-        new(offer.Code, offer.Context, offer.State, offer.Reason, offer.IncludedInPlan, offer.PriceMonthly, offer.PricePerPropertyMonthly, "EUR", offer.Requires);
+        new(offer.Code, offer.Context, offer.State, offer.Reason, offer.IncludedInPlan, offer.PriceMonthly, offer.PricePerPropertyMonthly, "EUR", offer.Requires, offer.IncludedMonthlySends);
 }
 
 public sealed record OrgAddonPurchaseDto(string Code, string[] EnabledAddons);

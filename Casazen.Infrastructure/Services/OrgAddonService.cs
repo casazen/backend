@@ -142,7 +142,8 @@ public sealed class OrgAddonService(
             included,
             included ? null : section.GetValue<decimal?>("PriceMonthly"),
             included ? null : section.GetValue<decimal?>("PricePerPropertyMonthly"),
-            requires);
+            requires,
+            addon.Code == CommercialAddon.Sdi ? SdiSendUsage.IncludedMonthlySends(configuration) : null);
     }
 
     private static string Blocked(string reason, out string? reasonOut)

@@ -26,7 +26,8 @@ public sealed record OrgAddonOffer(
     bool IncludedInPlan,
     decimal? PriceMonthly,
     decimal? PricePerPropertyMonthly,
-    IReadOnlyList<string> Requires);
+    IReadOnlyList<string> Requires,
+    int? IncludedMonthlySends = null);
 
 public interface IOrgAddonService
 {
