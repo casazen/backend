@@ -26,12 +26,19 @@ public class SupplierComuneMatcher(IComuneDirectory directory, IFeatureFlags fea
         IReadOnlyCollection<ComuneTarget> targets,
         CancellationToken cancellationToken = default)
     {
+        var distances = await MatchingDistancesAsync(suppliers, targets, cancellationToken);
+        return suppliers.Where(supplier => distances.ContainsKey(supplier.OrgId)).ToList();
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, double>> MatchingDistancesAsync(
+        IReadOnlyCollection<SupplierProfile> suppliers, IReadOnlyCollection<ComuneTarget> targets, CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(suppliers);
         ArgumentNullException.ThrowIfNull(targets);
 
         var relevantTargets = targets.Where(target => !target.IsEmpty).ToList();
         if (relevantTargets.Count == 0 || suppliers.Count == 0)
-            return [];
+            return new Dictionary<Guid, double>();
 
         var legacy = suppliers.ToDictionary(s => s.OrgId, s => ReadStrings(s.ComuniJson));
         var areasEnabled = featureFlags.IsEnabled(FeatureFlags.SupplierCoverageAreas);
@@ -50,17 +57,19 @@ public class SupplierComuneMatcher(IComuneDirectory directory, IFeatureFlags fea
             .Where(name => name.Length > 0)
             .ToHashSet(StringComparer.Ordinal);
         var places = areasEnabled
-            ? targetComuni.Select(place => Locate(place.Target, place.Code, resolved)).ToList()
+            ? targetComuni.Where(place => string.Equals(place.Target.Country, "IT", StringComparison.OrdinalIgnoreCase)).Select(place => Locate(place.Target, place.Code, resolved)).ToList()
             : [];
 
-        return suppliers.Where(supplier =>
+        var distances = new Dictionary<Guid, double>();
+        foreach (var supplier in suppliers)
         {
-            var written = legacy[supplier.OrgId];
-            var chosen = ReadStrings(supplier.ComuneIstatCodesJson);
-            return chosen.Any(targetCodes.Contains)
-                   || written.Any(entry => Covers(entry, targetCodes, targetNames, resolved))
-                   || (areasEnabled && CoversByArea(supplier, places));
-        }).ToList();
+            if (ReadStrings(supplier.ComuneIstatCodesJson).Any(targetCodes.Contains)
+                || legacy[supplier.OrgId].Any(entry => Covers(entry, targetCodes, targetNames, resolved)))
+                distances[supplier.OrgId] = 0;
+            else if (places.Count > 0 && MatchArea(supplier, places) is { } distance)
+                distances[supplier.OrgId] = distance;
+        }
+        return distances;
     }
 
     private sealed record Place(string? RegionIstatCode, ComuneCentre? Position);
@@ -73,29 +82,32 @@ public class SupplierComuneMatcher(IComuneDirectory directory, IFeatureFlags fea
         ComuneCentre? position = target is { Latitude: { } latitude, Longitude: { } longitude }
             ? new ComuneCentre(latitude, longitude)
             : ComuneCentroids.TryGet(code ?? comune?.IstatCode, out var centre) ? centre : null;
-        return new Place(comune?.RegionIstatCode, position);
+        return new Place(comune?.RegionIstatCode ?? SupplierCoverageAreas.FindRegion(target.RegionCode)?.IstatCode, position);
     }
 
-    private static bool CoversByArea(SupplierProfile supplier, IReadOnlyList<Place> places)
+    private static double? MatchArea(SupplierProfile supplier, IReadOnlyList<Place> places)
     {
-        if (places.Count == 0)
-            return false;
-
-        var regions = SupplierCoverageAreas.ReadRegions(supplier.RegionIstatCodesJson);
-        if (regions.Count > 0 && places.Any(place => place.RegionIstatCode is { } region && regions.Contains(region, StringComparer.Ordinal)))
-            return true;
-
+        double? nearest = null;
         foreach (var area in SupplierCoverageAreas.ReadRadiusAreas(supplier.RadiusAreasJson))
         {
             if (!ComuneCentroids.TryGet(area.ComuneIstatCode, out var centre))
                 continue;
 
-            if (places.Any(place => place.Position is { } position
-                    && SupplierCoverageAreas.DistanceKm(centre.Latitude, centre.Longitude, position.Latitude, position.Longitude) <= area.RadiusKm))
-                return true;
+            foreach (var place in places)
+            {
+                if (place.Position is not { } position)
+                    continue;
+                var km = SupplierCoverageAreas.DistanceKm(centre.Latitude, centre.Longitude, position.Latitude, position.Longitude);
+                if (km <= area.RadiusKm && (nearest is null || km < nearest))
+                    nearest = km;
+            }
         }
+        if (nearest.HasValue)
+            return nearest;
 
-        return false;
+        // A region declares coverage without a centre. Include it after matches with a known proximity.
+        var regions = SupplierCoverageAreas.ReadRegions(supplier.RegionIstatCodesJson);
+        return places.Any(place => place.RegionIstatCode is { } region && regions.Contains(region)) ? double.PositiveInfinity : null;
     }
 
     private static bool Covers(

@@ -5,7 +5,7 @@ public sealed record InviteSupplierRequest(string Email, List<Guid> PropertyIds,
 public sealed record InviteSupplierResult(Guid InviteId, DateTime ExpiresAt);
 
 public sealed record TrustedSupplierSummary(Guid Id, Guid OrgId, Guid SupplierOrgId, List<Guid> AssignedPropertyIds,
-    int Priority, bool VisibleInMarketplace, DateTime CreatedAt, string? SupplierName, bool HostOrigin);
+    int Priority, bool VisibleInMarketplace, DateTime CreatedAt, string? SupplierName, bool HostOrigin, bool AutoAcceptEnabled);
 
 public interface ITrustedSupplierService
 {
@@ -31,6 +31,8 @@ public interface ITrustedSupplierService
     Task<List<TrustedSupplierSummary>> GetTrustedSuppliersAsync(Guid orgId);
 
     Task UpdateMarketplaceVisibilityAsync(Guid orgId, Guid trustedSupplierId, bool visible, string actorUserId);
+
+    Task UpdateAutoAcceptAsync(Guid orgId, Guid trustedSupplierId, bool enabled, CancellationToken cancellationToken);
 
     Task RemoveTrustedSupplierAsync(Guid orgId, Guid trustedSupplierId, string actorUserId);
 }

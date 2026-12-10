@@ -61,6 +61,7 @@ public class TrustedSuppliersController(
             SupplierOrgId = s.SupplierOrgId,
             SupplierName = s.SupplierName,
             HostOrigin = s.HostOrigin,
+            AutoAcceptEnabled = s.AutoAcceptEnabled,
             AssignedPropertyIds = s.AssignedPropertyIds,
             Priority = s.Priority,
             VisibleInMarketplace = s.VisibleInMarketplace,
@@ -84,6 +85,21 @@ public class TrustedSuppliersController(
 
         await trustedSupplierService.UpdateMarketplaceVisibilityAsync(orgId.Value, id, request.Visible, actorUserId);
 
+        return NoContent();
+    }
+
+    [HttpPut("{id:guid}/auto-accept")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateAutoAccept(Guid id, [FromBody] UpdateAutoAcceptRequest request)
+    {
+        var cancellationToken = HttpContext.RequestAborted;
+        var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(cancellationToken);
+        if (orgId is null)
+            return Unauthorized();
+
+        await trustedSupplierService.UpdateAutoAcceptAsync(orgId.Value, id, request.Enabled, cancellationToken);
         return NoContent();
     }
 
@@ -111,6 +127,7 @@ public sealed record InviteSupplierRequestDto(string Email, List<Guid>? Property
     [System.ComponentModel.DataAnnotations.MaxLength(50)] string? Phone = null);
 public sealed record InviteSupplierResponse(Guid InviteId, DateTime ExpiresAt);
 public sealed record UpdateVisibilityRequest(bool Visible);
+public sealed record UpdateAutoAcceptRequest([property: System.Text.Json.Serialization.JsonRequired] bool Enabled);
 
 public sealed class TrustedSupplierDto
 {
@@ -119,6 +136,7 @@ public sealed class TrustedSupplierDto
     public List<Guid> AssignedPropertyIds { get; set; } = new();
     public string? SupplierName { get; set; }
     public bool HostOrigin { get; set; }
+    public bool AutoAcceptEnabled { get; set; }
     public int Priority { get; set; }
     public bool VisibleInMarketplace { get; set; }
     public DateTime CreatedAt { get; set; }

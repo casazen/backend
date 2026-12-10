@@ -56,7 +56,8 @@ public sealed class TrustedSupplierService(
                     .OrderBy(o => o.Id).Select(o => (bool?)o.HostOrigin).FirstOrDefault()
                 ?? ts.HostOrigin ?? !db.SupplierProfiles.Any(p => p.OrgId == ts.SupplierOrgId &&
                     (p.GuestPortalMarketplaceFirstPublishedAt <= ts.CreatedAt ||
-                     (p.GuestPortalMarketplaceFirstPublishedAt == null && p.GuestPortalMarketplaceEnabled)))))
+                     (p.GuestPortalMarketplaceFirstPublishedAt == null && p.GuestPortalMarketplaceEnabled))),
+                ts.AutoAcceptEnabled ?? true))
             .ToListAsync();
     }
 
@@ -80,6 +81,33 @@ public sealed class TrustedSupplierService(
         logger.LogInformation(
             "Trusted supplier marketplace visibility updated: Id={Id} Visible={Visible} Actor={Actor}",
             trustedSupplierId, visible, actorUserId);
+    }
+
+    public async Task UpdateAutoAcceptAsync(Guid orgId, Guid trustedSupplierId, bool enabled, CancellationToken cancellationToken)
+    {
+        var relations = db.TrustedSuppliers.Where(ts => ts.Id == trustedSupplierId && ts.OrgId == orgId);
+        var supplierOrgId = await relations.Select(ts => (Guid?)ts.SupplierOrgId).FirstOrDefaultAsync(cancellationToken);
+        await using var transaction = supplierOrgId is { } supplierId
+            ? await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, cancellationToken,
+                PostgresAdvisoryLocks.TrustedSupplierRelation(orgId, supplierId))
+            : null;
+        var activeRelations = await db.TrustedSuppliers
+            .Where(ts => ts.OrgId == orgId && ts.SupplierOrgId == supplierOrgId)
+            .ToListAsync(cancellationToken);
+        if (!activeRelations.Any(ts => ts.Id == trustedSupplierId))
+        {
+            throw new NotFoundException($"Trusted supplier {trustedSupplierId} not found for org {orgId}")
+            {
+                Code = "trusted_supplier_not_found",
+                MessageKey = "TrustedSupplierNotFound"
+            };
+        }
+
+        foreach (var relation in activeRelations)
+            relation.AutoAcceptEnabled = enabled;
+        await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task RemoveTrustedSupplierAsync(Guid orgId, Guid trustedSupplierId, string actorUserId)

@@ -952,6 +952,27 @@ public class CleaningAutomationTests
     }
 
     [Fact]
+    public async Task ATrustedSupplierNeedsToConfirmWhenTheHostTurnsAutoAcceptOff()
+    {
+        using var rig = await Rig.CreateAsync();
+        await rig.TrustSupplierAsync();
+        await rig.SupplierAutoAcceptsAsync();
+        await rig.SupplierSetupAsync();
+
+        var relation = await rig.Scenario.Db.TrustedSuppliers.SingleAsync();
+        relation.AutoAcceptEnabled = false;
+        await rig.Scenario.Db.SaveChangesAsync();
+
+        var preview = await rig.Automation.PreviewForStayAsync(rig.OrgId, rig.BookingId);
+        await rig.Automation.CreateForStayAsync(rig.OrgId, rig.BookingId);
+
+        Assert.Equal((true, ServiceRequestAutoAcceptCodes.HostOff), (preview.Target!.SupplierMustAccept, preview.Target.MustAcceptCode));
+        var request = Assert.Single(await rig.RequestsAsync());
+        Assert.Equal((ServiceRequestStatus.Richiesto, false), (request.Status, request.AutoAccepted));
+        Assert.NotNull(request.ResponseDueAt);
+    }
+
+    [Fact]
     public async Task ATrustedSupplierBusyAtThatTime_HasToAccept()
     {
         using var rig = await Rig.CreateAsync();
