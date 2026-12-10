@@ -3,6 +3,10 @@
 > Verificato il 2026-11-27 su `develop@232b21fb`. Letto da tutti gli agenti (Claude Code tramite `CLAUDE.md`, Cursor, Codex).
 > **Questo repository è PUBBLICO** (`casazen/backend`): niente segreti, niente documenti riservati (business plan, listino, pareri legali o fiscali, contratti, dati personali o di clienti).
 
+## Nuove funzionalità
+
+Per ogni nuova funzionalità CasaZen, usa la skill [casazen-mockup](../frontend/.agents/skills/casazen-mockup/SKILL.md) nel checkout frontend accanto a questo repository (separatamente disponibile in `casazen/frontend`, percorso `.agents/skills/casazen-mockup/SKILL.md`). Mostra il mockup sulle schermate reali e attendi l’approvazione prima di iniziare lo sviluppo. Se il flusso è già approvato nella conversazione, procedi con le modifiche concordate.
+
 ## Il progetto in breve
 
 API **.NET 10** + **PostgreSQL 16** per CasaZen: immobili, prenotazioni, ospiti, organizzazioni, affitti lunghi, adempimenti (Alloggiati, ISTAT, Svizzera), fatturazione, fornitori. Webapp e app mobile sono repository separati: `casazen/frontend` (pubblico) e `casazen/mobile` (privato).
