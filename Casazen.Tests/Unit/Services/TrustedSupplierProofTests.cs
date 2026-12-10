@@ -31,6 +31,34 @@ public class TrustedSupplierProofTests
         Assert.Null(otherHost.RemovedAt);
     }
 
+    [Fact]
+    public async Task UpdateAutoAccept_UpdatesLegacyDuplicatesOnlyForTheRequestingHost()
+    {
+        var host = Guid.NewGuid();
+        var supplier = Guid.NewGuid();
+        var otherHost = Guid.NewGuid();
+        await using var db = CreateInMemoryDb(host);
+        var first = new TrustedSupplier { OrgId = host, SupplierOrgId = supplier };
+        var duplicate = new TrustedSupplier { OrgId = host, SupplierOrgId = supplier };
+        var foreign = new TrustedSupplier { OrgId = otherHost, SupplierOrgId = supplier };
+        db.TrustedSuppliers.AddRange(first, duplicate, foreign);
+        await db.SaveChangesAsync();
+        var service = new TrustedSupplierService(db, null!, new ActivityLog(db),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<TrustedSupplierService>.Instance);
+
+        Assert.All(await service.GetTrustedSuppliersAsync(host), relation => Assert.True(relation.AutoAcceptEnabled));
+        await Assert.ThrowsAsync<Casazen.Core.Exceptions.NotFoundException>(() =>
+            service.UpdateAutoAcceptAsync(host, foreign.Id, false, CancellationToken.None));
+
+        await service.UpdateAutoAcceptAsync(host, duplicate.Id, false, CancellationToken.None);
+        db.ChangeTracker.Clear();
+        Assert.All(await service.GetTrustedSuppliersAsync(host), relation => Assert.False(relation.AutoAcceptEnabled));
+        Assert.Null((await db.TrustedSuppliers.IgnoreQueryFilters().SingleAsync(t => t.Id == foreign.Id)).AutoAcceptEnabled);
+
+        await service.UpdateAutoAcceptAsync(host, first.Id, true, CancellationToken.None);
+        Assert.All(await service.GetTrustedSuppliersAsync(host), relation => Assert.True(relation.AutoAcceptEnabled));
+    }
+
     private static AppDbContext CreateInMemoryDb(Guid tenantOrgId)
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()

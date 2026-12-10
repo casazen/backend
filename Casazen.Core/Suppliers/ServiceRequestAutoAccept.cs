@@ -63,6 +63,8 @@ public static class ServiceRequestAutoAcceptCodes
 {
     public const string NotTrusted = "auto_accept_not_trusted";
 
+    public const string HostOff = "auto_accept_host_off";
+
     public const string Off = "auto_accept_off";
 
     public const string TosPending = "auto_accept_tos_pending";
