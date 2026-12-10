@@ -14,6 +14,7 @@ using Casazen.Core.SiteProfile;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.Marketing;
 using Casazen.Infrastructure.Octorate;
 using Microsoft.EntityFrameworkCore;
@@ -2377,6 +2378,13 @@ public class DemoEnvironmentService(
             CreatedAt = now,
             UpdatedAt = now,
         };
+        if (template.HouseGuide is not null && featureFlags.IsEnabled(FeatureFlags.GuestGuideMedia))
+        {
+            using var scope = scopeFactory.CreateScope();
+            var guides = scope.ServiceProvider.GetRequiredService<GuestHouseGuideStorage>();
+            property.GuestHouseGuideJson = guides.Protect(property.Id, template.HouseGuide);
+        }
+
         if (swiss is not null)
         {
             property.Country = SwissPlace.CountryCode;

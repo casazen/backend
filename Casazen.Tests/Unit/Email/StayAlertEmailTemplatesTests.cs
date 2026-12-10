@@ -48,12 +48,13 @@ public class StayAlertEmailTemplatesTests
     }
 
     [Fact]
-    public void GuestCheckInIncomplete_Italian_IsAboutMissingGuestDataForAlloggiati()
+    public void GuestCheckInIncomplete_Italian_ExplainsTheMissingDataAndHowToCompleteCheckIn()
     {
         var content = EmailTemplates.GuestCheckInIncomplete(EmailTemplates.DefaultCulture, "Anna", "Villa Rosa", CheckIn);
 
         Assert.Equal("Dati ospiti mancanti — Villa Rosa (05/10/2026)", content.Subject);
-        Assert.Contains("Alloggiati Web", content.HtmlBody);
+        Assert.Contains("dati degli ospiti richiesti per il check-in", content.HtmlBody);
+        Assert.Contains("inserisci i dati nella prenotazione", content.HtmlBody);
     }
 
     [Fact]

@@ -414,10 +414,12 @@ public class SupplierServiceCatalogService(
             .Select(o => o.SupplierOrgId));
     }
 
-    internal static IQueryable<Guid> PublicSupplierIds(AppDbContext db) =>
-        db.SupplierServiceListings.Where(l => l.PubliclyListed == true && l.DeletedAt == null &&
-            l.Status == SupplierServiceListingStatus.Active && l.SupplierProfile.Status == SupplierStatus.Active)
-            .Select(l => l.OrgId);
+    internal static IQueryable<Guid> PublicSupplierIds(AppDbContext db)
+    {
+        var orgIds = db.SupplierProfiles.Where(p => p.Status == SupplierStatus.Active).Select(p => p.OrgId);
+        return db.SupplierServiceListings.Where(l => orgIds.Contains(l.OrgId) && l.PubliclyListed == true &&
+            l.DeletedAt == null && l.Status == SupplierServiceListingStatus.Active).Select(l => l.OrgId);
+    }
 
     private async Task RecordFirstPublicationAsync(SupplierServiceListing listing, CancellationToken ct)
     {
