@@ -144,11 +144,11 @@ public sealed partial class HostGuestSupplierOrdersController(AppDbContext db, G
             }
         }
         var basisPoints = existing.HostOrigin
-            ? request.CommissionBasisPoints ?? existing.CommissionBasisPoints
+            ? request.CommissionBasisPoints
             : MarketplaceRate;
         if (basisPoints is < 0 or > 5000)
             return BadRequest();
-        if (existing.CommissionBasisPoints != basisPoints)
+        if (!existing.HostOrigin && existing.CommissionBasisPoints != basisPoints)
             existing.Accepted = false;
         existing.CommissionBasisPoints = basisPoints;
         existing.Enabled = request.Enabled;
@@ -192,7 +192,7 @@ public sealed partial class HostGuestSupplierOrdersController(AppDbContext db, G
             ? (orgId.Value, null) : (Guid.Empty, Forbid());
     }
 
-    public sealed record OfferTerms([Range(0, 5000)] int? CommissionBasisPoints, bool Enabled);
+    public sealed record OfferTerms([Range(0, 5000)] int CommissionBasisPoints, bool Enabled);
 }
 
 [ApiController]
@@ -210,7 +210,7 @@ public sealed partial class SupplierGuestOrdersController(AppDbContext db, Guest
         if (await orgs.GetLinkedSupplierOrgIdAsync(ct) is not { } id)
             return NotFound();
 
-        var offers = await orders.OfferViews(db.GuestSupplierOffers.Where(x => x.SupplierOrgId == id && x.Enabled)).ToListAsync(ct);
+        var offers = await orders.OfferViews(db.GuestSupplierOffers.Where(x => x.SupplierOrgId == id && x.Enabled && !x.HostOrigin)).ToListAsync(ct);
         var history = GuestSupplierCheckout.OrdersEnabled(configuration)
             ? await db.GuestSupplierOrders.AsNoTracking().Where(x => x.SupplierOrgId == id)
                 .OrderByDescending(x => x.CreatedAt).ToListAsync(ct) : [];
@@ -223,7 +223,7 @@ public sealed partial class SupplierGuestOrdersController(AppDbContext db, Guest
         if (await orgs.GetLinkedSupplierOrgIdAsync(ct) is not { } supplier)
             return NotFound();
         var offer = await db.GuestSupplierOffers.SingleOrDefaultAsync(x => x.Id == id && x.SupplierOrgId == supplier, ct);
-        if (offer is null)
+        if (offer is null || offer.HostOrigin)
             return NotFound();
         if (!offer.Enabled || offer.CommissionBasisPoints != terms.CommissionBasisPoints || offer.Version != terms.Version)
             return Conflict();

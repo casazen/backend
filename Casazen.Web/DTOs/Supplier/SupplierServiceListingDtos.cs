@@ -26,6 +26,8 @@ public class SaveSupplierServiceRequest
     /// <summary>Whether the prices (base and supplements) include VAT. False when left out: nothing is promised.</summary>
     public bool PricesIncludeVat { get; set; }
 
+    public bool? GuestPortalApproved { get; set; }
+
     public bool RequiresQuote { get; set; }
 
     public int? DurationMinutes { get; set; }
@@ -101,6 +103,8 @@ public class SupplierServiceDto
 
     public bool PricesIncludeVat { get; set; }
 
+    public bool? GuestPortalApproved { get; set; }
+
     public bool RequiresQuote { get; set; }
 
     public int? DurationMinutes { get; set; }
@@ -161,6 +165,7 @@ public static class SupplierServiceMapper
             PriceFromCents = listing.PriceFromCents,
             PriceUnit = listing.PriceUnit,
             PricesIncludeVat = listing.PricesIncludeVat,
+            GuestPortalApproved = listing.GuestPortalApproved,
             RequiresQuote = listing.RequiresQuote,
             DurationMinutes = listing.DurationMinutes,
             MinNoticeHours = listing.MinNoticeHours,
@@ -213,5 +218,6 @@ public static class SupplierServiceMapper
             request.PhotoUrls,
             request.SortOrder,
             request.UrgentEnabled,
-            request.UrgentSurchargeCents);
+            request.UrgentSurchargeCents,
+            request.GuestPortalApproved);
 }

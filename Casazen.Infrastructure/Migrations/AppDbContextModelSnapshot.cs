@@ -18924,6 +18924,9 @@ namespace Casazen.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
+                    b.Property<bool?>("GuestPortalApproved")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("IncludedJson")
                         .IsRequired()
                         .HasColumnType("jsonb");
