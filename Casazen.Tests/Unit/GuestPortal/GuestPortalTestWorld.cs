@@ -89,7 +89,8 @@ internal sealed class GuestPortalTestWorld : IDisposable
             policies ?? [new DefaultGuestPortalPolicy()],
             flags ?? new TestFeatureFlags(FeatureFlags.GuestPortal),
             Logs.CreateLogger<GuestPortalOverviewService>(),
-            Moq.Mock.Of<Microsoft.Extensions.Hosting.IHostEnvironment>(e => e.EnvironmentName == "Test"));
+            Moq.Mock.Of<Microsoft.Extensions.Hosting.IHostEnvironment>(e => e.EnvironmentName == "Test"),
+            new GuestSupplierOrders(Db, Clock));
     }
 
     public async Task<PortalContext> ContextAsync()

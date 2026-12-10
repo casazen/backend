@@ -57,6 +57,9 @@ public class SupplierServiceListing
     /// </summary>
     public bool PricesIncludeVat { get; set; }
 
+    /// <summary>Supplier permission for trusted hosts to offer this service to guests. Null preserves property-specific legacy grants.</summary>
+    public bool? GuestPortalApproved { get; set; }
+
     public bool RequiresQuote { get; set; }
 
     public int? DurationMinutes { get; set; }

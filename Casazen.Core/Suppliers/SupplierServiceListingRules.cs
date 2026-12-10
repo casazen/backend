@@ -20,6 +20,7 @@ namespace Casazen.Core.Suppliers;
 /// The service's own urgent surcharge in cents, 0 to <see cref="SupplierAgendaLimits.MaxUrgentSurchargeCents"/>; <c>null</c> (also a
 /// left out value) is the supplier's default.
 /// </param>
+/// <param name="GuestPortalApproved">Set by the supplier. Omission keeps the existing permission.</param>
 public sealed record SupplierServiceListingInput(
     string? Name,
     string? Category,
@@ -38,7 +39,8 @@ public sealed record SupplierServiceListingInput(
     IReadOnlyList<string?>? PhotoUrls,
     int? SortOrder,
     bool UrgentEnabled = false,
-    int? UrgentSurchargeCents = null);
+    int? UrgentSurchargeCents = null,
+    bool? GuestPortalApproved = null);
 
 public sealed record SupplierServiceListingContent(
     string Name,
@@ -58,7 +60,8 @@ public sealed record SupplierServiceListingContent(
     IReadOnlyList<string>? PhotoUrls,
     int? SortOrder,
     bool UrgentEnabled = false,
-    int? UrgentSurchargeCents = null)
+    int? UrgentSurchargeCents = null,
+    bool? GuestPortalApproved = null)
 {
     public void ApplyTo(SupplierServiceListing listing)
     {
@@ -70,6 +73,8 @@ public sealed record SupplierServiceListingContent(
         listing.PriceFromCents = PriceFromCents;
         listing.PriceUnit = PriceUnit;
         listing.PricesIncludeVat = PricesIncludeVat;
+        if (GuestPortalApproved.HasValue)
+            listing.GuestPortalApproved = GuestPortalApproved.Value;
         listing.RequiresQuote = RequiresQuote;
         listing.DurationMinutes = DurationMinutes;
         listing.MinNoticeHours = MinNoticeHours;
@@ -153,7 +158,8 @@ public static partial class SupplierServiceListingRules
             photoUrls,
             input.SortOrder,
             input.UrgentEnabled,
-            input.UrgentSurchargeCents);
+            input.UrgentSurchargeCents,
+            input.GuestPortalApproved);
     }
 
     public static IReadOnlyList<string> MissingForPublication(SupplierServiceListing listing)
