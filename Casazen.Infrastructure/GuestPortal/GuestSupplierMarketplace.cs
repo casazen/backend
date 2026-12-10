@@ -27,7 +27,8 @@ public sealed class GuestSupplierMarketplace(
         var listings = orders.ManagementListings(hostOrgId, property.Id, allowsRegional).Where(x => !x.HostOrigin);
         var profiles = await db.SupplierProfiles.AsNoTracking()
             .Where(p => listings.Any(x => x.OrgId == p.OrgId)).ToListAsync(ct);
-        var local = await comuneMatcher.FilterAsync(profiles, ComuneTarget.ForProperty(property), ct);
+        var distances = await comuneMatcher.MatchingDistancesAsync(profiles, [ComuneTarget.ForProperty(property)], ct);
+        var local = profiles.Where(p => distances.ContainsKey(p.OrgId)).ToList();
         if (supplierOrgId is { } wanted && local.All(p => p.OrgId != wanted))
             return null;
 
@@ -50,7 +51,8 @@ public sealed class GuestSupplierMarketplace(
 
         var shownSuppliers = suppliers
             .Where(s => supplierOrgId is null ? Matches(s.Name) || Matches(s.Profile.LegalName) : s.Profile.OrgId == supplierOrgId)
-            .OrderByDescending(s => s.Score ?? -1)
+            .OrderBy(s => distances[s.Profile.OrgId])
+            .ThenByDescending(s => s.Score ?? -1)
             .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(s => s.Profile.OrgId)
             .Take(term is null ? SupplierPage : SearchPage)
@@ -71,8 +73,9 @@ public sealed class GuestSupplierMarketplace(
             select new { ServiceId = bought.Key, Count = bought.Count() }).ToDictionaryAsync(x => x.ServiceId, x => x.Count, ct);
 
         var page = candidates
-            .OrderByDescending(x => purchases.GetValueOrDefault(x.Id))
+            .OrderBy(x => distances[x.OrgId])
             .ThenByDescending(x => byOrg[x.OrgId].Score ?? -1)
+            .ThenByDescending(x => purchases.GetValueOrDefault(x.Id))
             .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(x => x.Id)
             .Take(supplierOrgId is not null ? SupplierServicesPage : term is not null ? SearchPage : RecommendedPage)

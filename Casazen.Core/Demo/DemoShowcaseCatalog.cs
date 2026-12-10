@@ -1835,6 +1835,8 @@ public static class DemoShowcaseCatalog
             "+39 342 1112233", false, Scenario.SupplierCoverageAreas, CoverageRegions: ["09"]),
         new("manutenzioni-milano", "TEST Manutenzioni Milano", "Manutenzioni entro 20 km da Milano (DEMO)", "milano20@example.com",
             "+39 342 4445566", false, Scenario.SupplierCoverageAreas, CoverageRadius: new SupplierRadiusArea("015146", 20)),
+        new("manutenzioni-lombardia", "TEST Manutenzioni Lombardia", "Manutenzioni in tutta la Lombardia (DEMO)", "lombardia@example.com",
+            "+39 342 4445567", false, Scenario.SupplierCoverageAreas, CoverageRegions: ["03"]),
     ];
 
     public static IReadOnlyList<DemoCheckInTemplate> CheckIns { get; } =

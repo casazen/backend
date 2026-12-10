@@ -59,8 +59,8 @@ public class SupplierMatchService(
             throw new UnauthorizedAccessException("Proprietà non appartiene all'organizzazione.");
 
         var aiEnabled = featureFlags.IsEnabled(FeatureFlags.AiSupplierDiscovery);
-        var suppliers = await supplierService.GetActiveByComuneAsync(ComuneTarget.ForProperty(property), category, cancellationToken);
-        if (suppliers.Count == 0)
+        var choices = await supplierService.GetActiveByComuniAsync([ComuneTarget.ForProperty(property)], category, cancellationToken);
+        if (choices.Suppliers.Count == 0)
         {
             if (!aiEnabled)
                 return new SupplierMatchResult(null, [], [], false);
@@ -69,7 +69,7 @@ public class SupplierMatchService(
             return new SupplierMatchResult(null, [], external, external.Count > 0);
         }
 
-        var scored = await ScoreAsync(suppliers, urgency, cancellationToken);
+        var scored = await ScoreAsync(choices.Suppliers, urgency, cancellationToken, choices.Distances);
 
         var top = scored[0];
         var (reason, reasonByAi) = aiEnabled && ServiceCategories.IsKnown(category)
@@ -96,11 +96,11 @@ public class SupplierMatchService(
         CancellationToken cancellationToken = default)
     {
         category = ServiceCategories.Require(category);
-        var suppliers = await supplierService.GetActiveByComuneAsync(target, category, cancellationToken);
-        if (suppliers.Count == 0)
+        var choices = await supplierService.GetActiveByComuniAsync([target], category, cancellationToken);
+        if (choices.Suppliers.Count == 0)
             return [];
 
-        var scored = await ScoreAsync(suppliers, urgency, cancellationToken);
+        var scored = await ScoreAsync(choices.Suppliers, urgency, cancellationToken, choices.Distances);
         return [.. scored.Select(x => new RankedSupplier(x.Profile, x.Score, x.Load))];
     }
 
@@ -120,7 +120,7 @@ public class SupplierMatchService(
     private async Task<List<(Casazen.Core.Entities.SupplierProfile Profile, int Score, int Load)>> ScoreAsync(
         IReadOnlyList<Casazen.Core.Entities.SupplierProfile> suppliers,
         ServiceRequestUrgency urgency,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IReadOnlyDictionary<Guid, double>? distances = null)
     {
         var supplierIds = suppliers.Select(s => s.OrgId).ToList();
         var openCounts = await db.ServiceRequests
@@ -147,7 +147,8 @@ public class SupplierMatchService(
                     reliabilityPoints.GetValueOrDefault(sp.OrgId, 0));
                 return (Profile: sp, Score: score, Load: load);
             })
-            .OrderByDescending(x => x.Score)
+            .OrderBy(x => distances?.GetValueOrDefault(x.Profile.OrgId, double.PositiveInfinity) ?? double.PositiveInfinity)
+            .ThenByDescending(x => x.Score)
             .ThenBy(x => x.Load)
             .ThenBy(x => x.Profile.LegalName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(x => x.Profile.OrgId)

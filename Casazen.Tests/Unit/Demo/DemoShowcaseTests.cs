@@ -123,8 +123,9 @@ public class DemoShowcaseTests
     {
         var suppliers = DemoShowcaseCatalog.Suppliers.Where(s => s.Scenario == DemoShowcaseCatalog.Scenario.SupplierCoverageAreas).ToList();
 
-        var toscana = Assert.Single(suppliers, s => s.CoverageRegions is { Count: > 0 });
-        Assert.Equal("Toscana", ItalianRegions.FindByIstatCode(Assert.Single(toscana.CoverageRegions!))?.Name);
+        var regions = suppliers.SelectMany(s => s.CoverageRegions ?? []).Select(code => ItalianRegions.FindByIstatCode(code)?.Name);
+        Assert.Contains("Toscana", regions);
+        Assert.Contains("Lombardia", regions);
         var milano = Assert.Single(suppliers, s => s.CoverageRadius is not null);
         Assert.Equal(new SupplierRadiusArea("015146", 20), milano.CoverageRadius);
         Assert.All(suppliers, s => Assert.EndsWith("@example.com", s.Email, StringComparison.Ordinal));
