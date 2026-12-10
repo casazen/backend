@@ -59,8 +59,14 @@ public sealed class ManualCheckInRelease(AppDbContext db, IStayGuestService gues
             .ThenByDescending(s => s.CreatedAt).FirstOrDefaultAsync(ct);
         if (session is null)
         {
-            session = new GuestCheckInSession { OrgId = scope.OrgId, BookingId = id,
-                TokenHash = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), CreatedAt = now, ExpiresAt = now };
+            session = new GuestCheckInSession
+            {
+                OrgId = scope.OrgId,
+                BookingId = id,
+                TokenHash = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
+                CreatedAt = now,
+                ExpiresAt = now
+            };
             db.GuestCheckInSessions.Add(session);
         }
         if (!session.IsCompleted)
@@ -75,16 +81,25 @@ public sealed class ManualCheckInRelease(AppDbContext db, IStayGuestService gues
         {
             db.BiometricVerificationLogs.Add(new BiometricVerificationLog
             {
-                BookingId = id, OrgId = scope.OrgId, GuestId = booking.GuestId, Outcome = BiometricOutcome.Accept,
-                Method = VerificationMethod.Operator, ModelName = "operator", ModelVersion = "n/a",
-                OperatorUserId = operatorId, CreatedAt = clock.GetUtcNow().UtcDateTime
+                BookingId = id,
+                OrgId = scope.OrgId,
+                GuestId = booking.GuestId,
+                Outcome = BiometricOutcome.Accept,
+                Method = VerificationMethod.Operator,
+                ModelName = "operator",
+                ModelVersion = "n/a",
+                OperatorUserId = operatorId,
+                CreatedAt = clock.GetUtcNow().UtcDateTime
             });
             events.Record(DomainEventType.IdVerificationCompleted, id,
                 new IdVerificationCompletedPayload(id, booking.PropertyId, IdVerificationMethods.Operator), orgId: scope.OrgId);
         }
         db.AccessCodeReleaseLogs.Add(new AccessCodeReleaseLog
         {
-            OrgId = scope.OrgId, BookingId = id, Channel = AccessCodeReleaseChannels.Operator, ReleasedAt = now
+            OrgId = scope.OrgId,
+            BookingId = id,
+            Channel = AccessCodeReleaseChannels.Operator,
+            ReleasedAt = now
         });
         events.Record(DomainEventType.ManualCheckInRelease, id, new { bookingId = id, operatorId }, key, scope.OrgId);
         await db.SaveChangesAsync(ct);
@@ -107,7 +122,8 @@ public sealed class ManualCheckInRelease(AppDbContext db, IStayGuestService gues
         var language = await db.GuestCheckInSessions.Where(s => s.BookingId == booking.Id && s.Language != null)
             .OrderByDescending(s => s.CreatedAt).Select(s => s.Language).FirstOrDefaultAsync(ct);
         var content = EmailTemplates.GuestAccessCode(EmailTemplates.GuestAccessCodeCulture(language),
-            booking.Guest.FirstName, booking.Property.Name, booking.CheckInDate, code) with { IdempotencyKey = $"manual-check-in/{domainEvent.Id:N}" };
+            booking.Guest.FirstName, booking.Property.Name, booking.CheckInDate, code) with
+        { IdempotencyKey = $"manual-check-in/{domainEvent.Id:N}" };
         if (!emails.Enqueue(booking.Guest.Email, content, EmailTemplates.Names.GuestAccessCode))
             throw new InvalidOperationException("Manual check-in email could not be queued.");
         await codes.RecordReleaseAsync(booking.Id, AccessCodeReleaseChannels.Email, ct);
