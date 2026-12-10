@@ -117,6 +117,19 @@ public class PaymentListServiceTests
         (await new PaymentListService(world.Db).ListAsync(scope ?? world.OrgWide, criteria)).Select(p => p.Id).ToList();
 
     [Fact]
+    public async Task CountToCollectAsync_IncludesPendingAndProcessingWithinTheCallersScope()
+    {
+        var world = await SeedAsync();
+        world.Db.Payments.Add(Pay(world.OnCasaBianca, PaymentStatus.Processing, 50m, null, At(10, 15)));
+        await world.Db.SaveChangesAsync();
+        var service = new PaymentListService(world.Db);
+
+        Assert.Equal(2, await service.CountToCollectAsync(world.OrgWide));
+        Assert.Equal(1, await service.CountToCollectAsync(world.Restricted));
+        Assert.Equal(0, await service.CountToCollectAsync(new HostScope(Guid.NewGuid())));
+    }
+
+    [Fact]
     public async Task NoCriteria_EveryPaymentOfTheScope_NewestFirst_WithTheGuestAndThePropertyNamed()
     {
         var world = await SeedAsync();
