@@ -24,6 +24,9 @@ public class TrustedSupplier : ITenantOwned
 
     public bool VisibleInMarketplace { get; set; }
 
+    // Null preserves the existing supplier-side automatic acceptance rules.
+    public bool? AutoAcceptEnabled { get; set; }
+
     public bool? HostOrigin { get; set; }
 
     public DateTime? RemovedAt { get; set; }

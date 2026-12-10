@@ -134,14 +134,14 @@ public class LongRentServiceRequestsController(
         var (property, denied) = await AuthorizePropertyAsync(propertyId, LongRentPropertyOperations.Read, cancellationToken);
         if (denied is not null) return denied;
 
-        var (suppliers, hostOriginIds) = await supplierService.GetActiveForPropertyAsync(property!.OrgId, propertyId, [new ComuneTarget(property.ComuneIstatCode, property.City)], category, cancellationToken);
+        var (suppliers, hostOriginIds, distances) = await supplierService.GetActiveForPropertyAsync(property!.OrgId, propertyId, [property.Target], category, cancellationToken);
 
         var listed = await comuneDirectory.GetByIstatCodesAsync(
             suppliers.SelectMany(SupplierComuniView.LookupCodes), cancellationToken);
 
         var scores = await matcher.ScoresAsync(suppliers, ServiceRequestUrgency.Normal, cancellationToken);
         var items = SupplierPickerSearch.Apply(
-            suppliers.Select(sp => SupplierPickerDto.From(sp, listed, [], null, hostOrigin: hostOriginIds?.Contains(sp.OrgId))), q: null, SupplierPickerSort.Recommended, services: null, scores);
+            suppliers.Select(sp => SupplierPickerDto.From(sp, listed, [], null, hostOrigin: hostOriginIds?.Contains(sp.OrgId))), q: null, SupplierPickerSort.Recommended, services: null, scores, distances);
         return Ok(new PagedResultDto<SupplierPickerDto>
         {
             Items = items,
@@ -420,7 +420,8 @@ public class LongRentServiceRequestsController(
         var property = await db.Properties
             .AsNoTracking()
             .Where(p => p.Id == propertyId)
-            .Select(p => new PropertyRef(p.OrgId, p.OwnerId, p.City, p.ComuneIstatCode))
+            .Select(p => new PropertyRef(p.OrgId, p.OwnerId,
+                ComuneTarget.ForLocation(p.ComuneIstatCode, p.City, p.Latitude, p.Longitude, p.RegionCode, p.Country)))
             .FirstOrDefaultAsync(cancellationToken);
 
         if (property is null)
@@ -432,5 +433,5 @@ public class LongRentServiceRequestsController(
             : (null, Forbid());
     }
 
-    private sealed record PropertyRef(Guid OrgId, string OwnerId, string City, string? ComuneIstatCode);
+    private sealed record PropertyRef(Guid OrgId, string OwnerId, ComuneTarget Target);
 }
