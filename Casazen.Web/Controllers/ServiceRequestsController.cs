@@ -916,7 +916,7 @@ public class ServiceRequestsController(
             };
         dto.SupplierContact = extras.SupplierContact is null
             ? null
-            : new ServiceRequestSupplierContactDto { Phone = extras.SupplierContact.Phone, Email = extras.SupplierContact.Email };
+            : new ServiceRequestSupplierContactDto { Phone = extras.SupplierContact.Phone, Email = extras.SupplierContact.Email, HostOrigin = extras.SupplierContact.HostOrigin };
         dto.HostAction = new ServiceRequestHostActionDto { Kind = extras.Action.Kind, RemindAvailableAt = extras.Action.RemindAvailableAt };
         dto.AvailableActions = extras.Action.Available;
         return dto;

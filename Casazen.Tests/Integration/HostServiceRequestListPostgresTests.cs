@@ -126,6 +126,30 @@ public class HostServiceRequestListPostgresTests : IClassFixture<CasazenWebAppli
     }
 
     [PostgresFact]
+    public async Task SupplierContact_SaysHostOriginOnlyForASupplierTheHostBroughtItself()
+    {
+        var w = await SeedWorldAsync();
+        using var host = _factory.CreateAuthenticatedClient(w.OwnerId, Host);
+        using var supplier = _factory.CreateAuthenticatedClient(w.SupplierUserId, "Supplier");
+        var id = await CreateAsync(host, new { propertyId = w.PropertyB, supplierOrgId = w.SupplierOrgId, category = "plumbing" });
+        await TakeAsync(supplier, id);
+
+        async Task<bool> HostOriginAsync() =>
+            (await ListAsync(host, "view=active")).Items.Single().GetProperty("supplierContact").GetProperty("hostOrigin").GetBoolean();
+
+        Assert.False(await HostOriginAsync());
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.TrustedSuppliers.Add(new TrustedSupplier { OrgId = w.OrgId, SupplierOrgId = w.SupplierOrgId, HostOrigin = true, CreatedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.True(await HostOriginAsync());
+    }
+
+    [PostgresFact]
     public async Task ARequestForTheHouseAlone_GoesThroughItsWholeLife_AndTheSupplierNeverGetsTheGuest()
     {
         var w = await SeedWorldAsync();
