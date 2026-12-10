@@ -58,20 +58,22 @@ public sealed partial class HostGuestSupplierOrdersController(AppDbContext db, G
         if (failure is not null)
             return failure;
         var term = search?.Trim().ToLowerInvariant();
-        if (term is not { Length: >= 2 and <= 100 } || origin is not (null or "host" or "marketplace"))
+        var browseTrusted = origin == "host" && string.IsNullOrEmpty(term);
+        if ((!browseTrusted && term is not { Length: >= 2 and <= 100 }) || origin is not (null or "host" or "marketplace"))
             return BadRequest();
 
         var property = await db.Properties.AsNoTracking().SingleAsync(x => x.Id == propertyId && x.OrgId == orgId, ct);
         var allowRegional = await orders.AllowsRegionalSuppliersAsync(orgId, propertyId, ct);
         var candidates = orders.ManagementListings(orgId, propertyId, allowRegional)
-            .Where(x => (origin == null || x.HostOrigin == (origin == "host")) &&
-                (x.Name.ToLower().Contains(term) || x.Supplier.ToLower().Contains(term)));
+            .Where(x => origin == null || x.HostOrigin == (origin == "host"));
+        if (!browseTrusted)
+            candidates = candidates.Where(x => x.Name.ToLower().Contains(term!) || x.Supplier.ToLower().Contains(term!));
         var profiles = await db.SupplierProfiles.AsNoTracking()
             .Where(p => candidates.Any(x => x.OrgId == p.OrgId)).ToListAsync(ct);
         var localIds = (await comuneMatcher.FilterAsync(profiles, Casazen.Core.Suppliers.ComuneTarget.ForProperty(property), ct))
             .Select(p => p.OrgId).ToArray();
-        var marketplaceRate = MarketplaceRate;
-        var matches = await (
+        var marketplaceRate = origin == "host" ? 0 : MarketplaceRate;
+        var matches =
             from item in candidates
             where localIds.Contains(item.OrgId)
             orderby item.Name, item.Id
@@ -87,9 +89,8 @@ public sealed partial class HostGuestSupplierOrdersController(AppDbContext db, G
                     ? db.GuestSupplierOffers.Where(o => o.PropertyId == propertyId && o.ServiceId == item.Id)
                         .Select(o => o.CommissionBasisPoints).FirstOrDefault()
                     : marketplaceRate
-            }
-        ).Take(30).ToListAsync(ct);
-        return Ok(matches);
+            };
+        return Ok(await (browseTrusted ? matches : matches.Take(30)).ToListAsync(ct));
     }
 
     [HttpGet("marketplace")]
