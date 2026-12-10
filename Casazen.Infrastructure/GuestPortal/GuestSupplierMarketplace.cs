@@ -97,7 +97,7 @@ public sealed class GuestSupplierMarketplace(
                 Truncate(Blank(detail?.Summary) ?? Blank(detail?.Description), DescriptionChars), FirstPhoto(detail?.PhotoUrlsJson),
                 detail is null ? null : SupplierServiceForRequest.EstimateOf(detail.RequiresQuote, detail.PriceUnit, detail.PriceFromCents),
                 detail?.RequiresQuote ?? false, detail?.DurationMinutes, purchases.GetValueOrDefault(x.Id), supplier.Score,
-                commissionBasisPoints, configured.ContainsKey(x.Id), configured.GetValueOrDefault(x.Id));
+                commissionBasisPoints, configured.ContainsKey(x.Id), configured.GetValueOrDefault(x.Id), property.Currency);
         }).ToList();
 
         return new MarketplaceView(shownSuppliers, services);
@@ -135,5 +135,5 @@ public sealed class GuestSupplierMarketplace(
     public sealed record ServiceCard(
         Guid Id, string Name, string Category, Guid SupplierOrgId, string SupplierName, string? SupplierLogoUrl, string? Description,
         string? PhotoUrl, int? PriceFromCents, bool PriceOnQuote, int? DurationMinutes, int PurchaseCount, int? RankingScore,
-        int CommissionBasisPoints, bool Configured, bool Enabled);
+        int CommissionBasisPoints, bool Configured, bool Enabled, string Currency);
 }

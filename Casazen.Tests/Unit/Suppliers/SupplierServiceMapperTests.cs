@@ -27,6 +27,7 @@ public class SupplierServiceMapperTests
             PriceUnit = SupplierServicePriceUnit.PerHour,
             PricesIncludeVat = true,
             GuestPortalApproved = true,
+            PubliclyListed = false,
             RequiresQuote = false,
             DurationMinutes = 120,
             MinNoticeHours = 12,
@@ -57,6 +58,7 @@ public class SupplierServiceMapperTests
         Assert.Equal(SupplierServicePriceUnit.PerHour, dto.PriceUnit);
         Assert.True(dto.PricesIncludeVat);
         Assert.True(dto.GuestPortalApproved);
+        Assert.False(dto.PubliclyListed);
         Assert.False(dto.RequiresQuote);
         Assert.Equal(120, dto.DurationMinutes);
         Assert.Equal(12, dto.MinNoticeHours);
@@ -148,7 +150,7 @@ public class SupplierServiceMapperTests
         Assert.Equal(
             new[]
             {
-                "id", "slug", "name", "category", "summary", "description", "priceFromCents", "priceUnit", "pricesIncludeVat", "guestPortalApproved",
+                "id", "slug", "name", "category", "summary", "description", "priceFromCents", "priceUnit", "pricesIncludeVat", "guestPortalApproved", "publiclyListed",
                 "requiresQuote", "durationMinutes", "minNoticeHours", "weekdays", "supplements", "included", "excluded",
                 "photoUrls", "status", "sortOrder", "publishable", "missingForPublication", "createdAt", "updatedAt", "version",
                 "urgentEnabled", "urgentSurchargeCents",
@@ -178,6 +180,7 @@ public class SupplierServiceMapperTests
             PriceUnit = SupplierServicePriceUnit.PerSquareMeter,
             PricesIncludeVat = true,
             GuestPortalApproved = true,
+            PubliclyListed = false,
             RequiresQuote = true,
             DurationMinutes = 90,
             MinNoticeHours = 0,
@@ -204,6 +207,7 @@ public class SupplierServiceMapperTests
         Assert.Equal(SupplierServicePriceUnit.PerSquareMeter, input.PriceUnit);
         Assert.True(input.PricesIncludeVat);
         Assert.True(input.RequiresQuote);
+        Assert.False(input.PubliclyListed);
         Assert.Equal(90, input.DurationMinutes);
         Assert.Equal(0, input.MinNoticeHours);
         Assert.Equal(new[] { DayOfWeek.Friday }, input.Weekdays);

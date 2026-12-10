@@ -102,7 +102,9 @@ public class SupplierServiceCatalogService(
         if (supplierOrgIds.Count == 0)
             return new Dictionary<Guid, IReadOnlyList<SupplierPickerService>>();
 
+        var publicIds = PublicSupplierIds(db);
         var rows = await PublicListingsOfMany(db, supplierOrgIds.ToList())
+            .Where(l => l.PubliclyListed == true || (l.PubliclyListed == null && (l.SupplierProfile.GuestPortalMarketplaceEnabled || !publicIds.Contains(l.OrgId))))
             .AsNoTracking()
             .OrderBy(l => l.SortOrder)
             .ThenBy(l => l.CreatedAt)
@@ -117,6 +119,8 @@ public class SupplierServiceCatalogService(
                 l.PriceFromCents,
                 l.PriceUnit,
                 l.RequiresQuote,
+                l.PhotoUrlsJson,
+                l.Summary,
             })
             .ToListAsync(cancellationToken);
 
@@ -126,7 +130,8 @@ public class SupplierServiceCatalogService(
                 g => g.Key,
                 g => (IReadOnlyList<SupplierPickerService>)g
                     .Select(r => new SupplierPickerService(
-                        r.Id, r.Name, r.Category, r.DurationMinutes, r.PriceFromCents, r.PriceUnit, r.RequiresQuote))
+                        r.Id, r.Name, r.Category, r.DurationMinutes, r.PriceFromCents, r.PriceUnit, r.RequiresQuote,
+                        SupplierServiceListingJson.CoverPhoto(r.PhotoUrlsJson), r.Summary))
                     .ToList());
     }
 
@@ -231,6 +236,7 @@ public class SupplierServiceCatalogService(
             SupplierServiceListingRules.EnsurePublishable(listing);
 
         listing.UpdatedAt = Now();
+        await RecordFirstPublicationAsync(listing, cancellationToken);
         await SaveAsync(cancellationToken);
         await CommitAsync(transaction, cancellationToken);
 
@@ -266,6 +272,7 @@ public class SupplierServiceCatalogService(
 
         SupplierServiceListingRules.EnsurePublishable(listing);
         listing.Status = SupplierServiceListingStatus.Active;
+        await RecordFirstPublicationAsync(listing, cancellationToken);
         listing.UpdatedAt = Now();
         await SaveAsync(cancellationToken);
         await CommitAsync(transaction, cancellationToken);
@@ -407,12 +414,27 @@ public class SupplierServiceCatalogService(
             .Select(o => o.SupplierOrgId));
     }
 
+    internal static IQueryable<Guid> PublicSupplierIds(AppDbContext db)
+    {
+        var orgIds = db.SupplierProfiles.Where(p => p.Status == SupplierStatus.Active).Select(p => p.OrgId);
+        return db.SupplierServiceListings.Where(l => orgIds.Contains(l.OrgId) && l.PubliclyListed == true &&
+            l.DeletedAt == null && l.Status == SupplierServiceListingStatus.Active).Select(l => l.OrgId);
+    }
+
+    private async Task RecordFirstPublicationAsync(SupplierServiceListing listing, CancellationToken ct)
+    {
+        if (listing.PubliclyListed != true || listing.Status != SupplierServiceListingStatus.Active) return;
+        var profile = await db.SupplierProfiles.SingleAsync(p => p.OrgId == listing.OrgId, ct);
+        profile.GuestPortalMarketplaceFirstPublishedAt ??= Now();
+    }
+
     internal static IQueryable<SupplierProfile> SuppliersForProperty(AppDbContext db, Guid hostOrgId, Guid propertyId)
     {
         var trusted = db.TrustedSuppliers.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .Where(t => t.OrgId == hostOrgId && (t.AssignedPropertyIds.Count == 0 || t.AssignedPropertyIds.Contains(propertyId)))
             .Select(t => t.SupplierOrgId);
-        return db.SupplierProfiles.Where(p => p.GuestPortalMarketplaceEnabled || trusted.Contains(p.OrgId));
+        var publicIds = PublicSupplierIds(db);
+        return db.SupplierProfiles.Where(p => p.GuestPortalMarketplaceEnabled || publicIds.Contains(p.OrgId) || trusted.Contains(p.OrgId));
     }
 
     // Consents and historical offers still identify services the supplier has since archived.
@@ -422,8 +444,9 @@ public class SupplierServiceCatalogService(
     internal static IQueryable<SupplierServiceListing> GuestPortalListings(
         AppDbContext db, IQueryable<Guid> trustedSupplierIds, bool allowsRegionalSuppliers)
     {
+        var publicIds = PublicSupplierIds(db);
         var orgIds = trustedSupplierIds.Union(db.SupplierProfiles
-            .Where(profile => allowsRegionalSuppliers && profile.GuestPortalMarketplaceEnabled)
+            .Where(profile => allowsRegionalSuppliers && (profile.GuestPortalMarketplaceEnabled || publicIds.Contains(profile.OrgId)))
             .Select(profile => profile.OrgId));
 
         return db.SupplierServiceListings
@@ -446,7 +469,7 @@ public class SupplierServiceCatalogService(
     /// </summary>
     internal static IQueryable<SupplierServiceListing> PublicListingsOf(AppDbContext db, Guid orgId) =>
         ListingsOf(db, orgId).Where(l =>
-            l.Status == SupplierServiceListingStatus.Active && l.SupplierProfile.Status == SupplierStatus.Active);
+            l.PubliclyListed != false && l.Status == SupplierServiceListingStatus.Active && l.SupplierProfile.Status == SupplierStatus.Active);
 
     internal static IQueryable<SupplierServiceListing> PublicListingsOfMany(AppDbContext db, IReadOnlyCollection<Guid> orgIds) =>
         db.SupplierServiceListings.Where(l =>

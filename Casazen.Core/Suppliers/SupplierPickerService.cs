@@ -5,7 +5,7 @@ namespace Casazen.Core.Suppliers;
 /// <summary>
 /// One published service of a supplier as the host sees it in the supplier picker of the marketplace (SR-09a): enough to
 /// show "da 60 € a intervento · 2 h" and to tell the services of one supplier apart. It carries the id of the catalog row
-/// (a request keeps it), and nothing the supplier's console keeps to itself: no slug, status, version, supplements or photos.
+/// (a request keeps it), and nothing the supplier's console keeps to itself: no slug, status, version or supplements.
 /// </summary>
 /// <param name="Id">The catalog row.</param>
 /// <param name="Name">The name of the service.</param>
@@ -21,7 +21,9 @@ public sealed record SupplierPickerService(
     int? DurationMinutes,
     int? PriceFromCents,
     SupplierServicePriceUnit PriceUnit,
-    bool RequiresQuote);
+    bool RequiresQuote,
+    string? PhotoUrl = null,
+    string? Summary = null);
 
 public static class SupplierPickerLimits
 {

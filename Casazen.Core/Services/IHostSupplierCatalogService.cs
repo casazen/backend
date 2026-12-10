@@ -23,7 +23,8 @@ public sealed record HostSupplierService(
     int? PriceFromCents,
     SupplierServicePriceUnit PriceUnit,
     bool RequiresQuote,
-    int? EstimatedAmountCents);
+    int? EstimatedAmountCents,
+    string? PhotoUrl = null);
 
 public sealed record HostSupplierSlots(
     Guid ServiceId,

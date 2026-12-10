@@ -29,7 +29,7 @@ public class SupplierPickerPrivacyIntegrationTests(CasazenWebApplicationFactory 
 
     private static readonly string[] ServiceFields =
     [
-        "id", "name", "category", "durationMinutes", "priceFromCents", "priceUnit", "requiresQuote",
+        "id", "name", "category", "durationMinutes", "priceFromCents", "priceUnit", "requiresQuote", "photoUrl", "summary",
     ];
 
     [Fact]

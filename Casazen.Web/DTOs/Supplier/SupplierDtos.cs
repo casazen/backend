@@ -385,6 +385,9 @@ public class SupplierPickerServiceDto
 
     public bool RequiresQuote { get; set; }
 
+    public string? PhotoUrl { get; set; }
+    public string? Summary { get; set; }
+
     public static SupplierPickerServiceDto From(SupplierPickerService service) => new()
     {
         Id = service.Id,
@@ -394,6 +397,8 @@ public class SupplierPickerServiceDto
         PriceFromCents = service.PriceFromCents,
         PriceUnit = service.PriceUnit,
         RequiresQuote = service.RequiresQuote,
+        PhotoUrl = service.PhotoUrl,
+        Summary = service.Summary,
     };
 }
 

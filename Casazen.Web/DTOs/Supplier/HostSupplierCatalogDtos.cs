@@ -5,6 +5,7 @@ namespace Casazen.Web.DTOs.Supplier;
 
 public class HostSupplierServiceDto
 {
+    public string? PhotoUrl { get; set; }
     public Guid Id { get; set; }
 
     public string Name { get; set; } = string.Empty;
@@ -24,6 +25,7 @@ public class HostSupplierServiceDto
     public static HostSupplierServiceDto From(HostSupplierService service) => new()
     {
         Id = service.Id,
+        PhotoUrl = service.PhotoUrl,
         Name = service.Name,
         Category = service.Category,
         DurationMinutes = service.DurationMinutes,

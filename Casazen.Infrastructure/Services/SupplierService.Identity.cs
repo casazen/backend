@@ -46,10 +46,11 @@ public partial class SupplierService
 
     private async Task<List<IdentityMatch>> FindIdentityMatchesAsync(string email, SupplierInviteIdentity supplied, CancellationToken ct)
     {
+        var publicIds = SupplierServiceCatalogService.PublicSupplierIds(db);
         var normalizedEmail = SupplierProfileEmailIndex.Normalize(email);
         if (supplied is { VatNumber: null, FiscalCode: null, Phone: null })
             return await db.SupplierProfiles.AsNoTracking().Where(p => p.Email.Trim().ToLower() == normalizedEmail)
-                .Select(p => new IdentityMatch(p.OrgId, p.GuestPortalMarketplaceEnabled, true, false, false, false,
+                .Select(p => new IdentityMatch(p.OrgId, p.GuestPortalMarketplaceEnabled || publicIds.Contains(p.OrgId), true, false, false, false,
                     false, false, false)).ToListAsync(ct);
 
         var vat = supplied.VatNumber;
@@ -75,7 +76,7 @@ public partial class SupplierService
                       let phoneMatch = phone != null && phoneForms.Contains(telephone)
                       where emailMatch || vatMatch || fiscalMatch || phoneMatch
                       orderby profile.OrgId
-                      select new IdentityMatch(profile.OrgId, profile.GuestPortalMarketplaceEnabled,
+                      select new IdentityMatch(profile.OrgId, profile.GuestPortalMarketplaceEnabled || publicIds.Contains(profile.OrgId),
                           emailMatch, vatMatch, fiscalMatch, phoneMatch, vat1 != "" || vat2 != "" || vat3 != "",
                           fiscal1 != "" || fiscal2 != "", telephone != "");
         return await matches.ToListAsync(ct);

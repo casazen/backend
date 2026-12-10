@@ -104,6 +104,14 @@ public class GuestSupplierOrderSimulationTests
         Assert.Empty(await orders.ManagementListings(otherOrg, stay.PropertyId, true).ToListAsync());
         Assert.Empty(await orders.ManagementListings(stay.OrgId, Guid.NewGuid(), false).ToListAsync());
         Assert.True((await orders.ManagementListings(stay.OrgId, stay.PropertyId, false).SingleAsync()).HostOrigin);
+        listing.PubliclyListed = true;
+        await world.Db.SaveChangesAsync();
+        Assert.False((await orders.ManagementListings(otherOrg, otherProperty.Id, true).SingleAsync()).HostOrigin);
+        Assert.True((await orders.ManagementListings(stay.OrgId, stay.PropertyId, false).SingleAsync()).HostOrigin);
+        listing.PubliclyListed = false;
+        await world.Db.SaveChangesAsync();
+        Assert.Empty(await orders.ManagementListings(otherOrg, otherProperty.Id, true).ToListAsync());
+        listing.PubliclyListed = null;
         partner.GuestPortalMarketplaceEnabled = true;
         partner.GuestPortalMarketplaceFirstPublishedAt = trusted.CreatedAt.AddHours(1);
         await world.Db.SaveChangesAsync();

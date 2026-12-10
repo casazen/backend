@@ -804,8 +804,11 @@ public partial class SupplierService(
     public Task<PropertySupplierChoices> GetActiveByComuniAsync(
         IReadOnlyCollection<ComuneTarget> targets,
         string? category,
-        CancellationToken cancellationToken = default) =>
-        ActiveCoveringAsync(db.SupplierProfiles.Where(sp => sp.GuestPortalMarketplaceEnabled), targets, category, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        var publicIds = SupplierServiceCatalogService.PublicSupplierIds(db);
+        return ActiveCoveringAsync(db.SupplierProfiles.Where(sp => sp.GuestPortalMarketplaceEnabled || publicIds.Contains(sp.OrgId)), targets, category, cancellationToken);
+    }
 
     private async Task<PropertySupplierChoices> ActiveCoveringAsync(IQueryable<SupplierProfile> profiles,
         IReadOnlyCollection<ComuneTarget> targets, string? category, CancellationToken cancellationToken)

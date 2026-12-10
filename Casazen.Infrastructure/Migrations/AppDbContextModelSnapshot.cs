@@ -18958,6 +18958,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<bool>("PricesIncludeVat")
                         .HasColumnType("boolean");
 
+                    b.Property<bool?>("PubliclyListed")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("RequiresQuote")
                         .HasColumnType("boolean");
 
