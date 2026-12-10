@@ -1167,6 +1167,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime>("CheckInDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("FirstCheckInReminderSentAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("CheckOutDate")
                         .HasColumnType("timestamp with time zone");
 

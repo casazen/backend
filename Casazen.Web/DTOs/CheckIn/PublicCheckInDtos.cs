@@ -703,6 +703,8 @@ public class CheckInLinkResponse
 
 public class CheckInSessionStatusResponse
 {
+    public bool ShowCheckInFollowUp { get; set; }
+
     public DateTime? ManualReleaseAt { get; set; }
 
     public DateTime? ReminderSentAt { get; set; }

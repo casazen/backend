@@ -29,6 +29,8 @@ public class Booking : ITenantOwned
     public Guid GuestId { get; set; }
     public virtual Guest Guest { get; set; } = null!;
 
+    public DateTime? FirstCheckInReminderSentAt { get; set; }
+
     [Required]
     public DateTime CheckInDate { get; set; }
 

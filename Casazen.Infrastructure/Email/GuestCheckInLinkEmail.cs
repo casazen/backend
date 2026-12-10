@@ -225,6 +225,10 @@ public sealed class GuestCheckInLinkEmailJob(
         {
             session.LinkEmailStatus = GuestCheckInLinkEmailStatus.Sent;
             session.LinkEmailError = null;
+            if (flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true && session.ReminderSentAt is { } scheduled &&
+                RomeCalendar.DateInRome(scheduled) == DateOnly.FromDateTime(booking.CheckInDate).AddDays(-2) &&
+                RomeCalendar.DateInRome(now) == RomeCalendar.DateInRome(scheduled))
+                booking.FirstCheckInReminderSentAt = now;
             session.SentAt = now;
             session.UpdatedAt = now;
             await db.SaveChangesAsync();
