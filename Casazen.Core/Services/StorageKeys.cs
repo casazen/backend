@@ -36,6 +36,9 @@ public static partial class StorageKeys
     public static string PropertyPhoto(Guid propertyId, string fileName) =>
         $"properties/{propertyId}/photos/{fileName}";
 
+    public static string GuestGuideMedia(Guid propertyId, Guid mediaId) =>
+        $"properties/{propertyId}/guest-guide/{mediaId}";
+
     public static string PropertyFloorPlan(Guid propertyId, string fileName) =>
         $"properties/{propertyId}/floorplans/{fileName}";
 

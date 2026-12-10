@@ -17,7 +17,7 @@ namespace Casazen.Web.Controllers;
 [FeatureGate(FeatureFlags.GuestPortal)]
 [PrivateAnswer]
 public sealed class GuestPortalSetupController(
-    AppDbContext db, IHostResourceLookup resources, IAuthorizationService authorization, GuestHouseGuideStorage guides, GuestPortalSetupSuggestions suggestions)
+    AppDbContext db, IHostResourceLookup resources, IAuthorizationService authorization, GuestHouseGuideStorage guides, GuestPortalSetupSuggestions suggestions, IFeatureFlags flags)
     : ControllerBase
 {
     [HttpGet]
@@ -101,6 +101,8 @@ public sealed class GuestPortalSetupController(
     private bool HasGuide(Guid propertyId, string? value)
     {
         var guide = guides.Read(propertyId, value);
+        if (flags.IsEnabled(FeatureFlags.GuestGuideMedia) && guide.Content is { } content && (content.Sections.Length != 0 || content.Media.Length != 0))
+            return true;
         return new[] { guide.Arrival, guide.House, guide.Departure, guide.Contacts, guide.LocalTips, guide.Access, guide.Wifi }
             .Any(text => !string.IsNullOrWhiteSpace(text));
     }

@@ -1,3 +1,4 @@
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Core.Assistant;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Entities;

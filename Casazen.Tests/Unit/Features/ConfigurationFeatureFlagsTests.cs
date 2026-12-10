@@ -105,6 +105,7 @@ public class ConfigurationFeatureFlagsTests
                 "GuestRegistrationRegimes",
                 "GuestPortal",
                 "GuestPortalSupplierServices",
+                "GuestGuideMedia",
                 "GuestPortalAutoReplies",
                 "SupplierCoverageAreas",
                 "MarketingGuestInterestAi",

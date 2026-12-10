@@ -26,6 +26,15 @@ namespace Casazen.Tests.Unit.Demo;
 public class DemoShowcaseTests
 {
     [Fact]
+    public void GuestGuideSections_DemoHomeHasACompleteRecyclingSection()
+    {
+        var home = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.GuestGuideSections));
+        Assert.True(home.HouseGuide!.Content!.IsValid());
+        Assert.Equal("Raccolta differenziata", Assert.Single(home.HouseGuide.Content.Sections).Title);
+        Assert.Contains(DemoShowcaseCatalog.Scenario.GuestGuideSections, DemoShowcaseCatalog.Scenarios);
+    }
+
+    [Fact]
     public void Cin_MatchesTheOfficialFormat_AndNamesTheComune_AndSaysTest()
     {
         var cin = DemoCin.ForIstat("058091", 7);
