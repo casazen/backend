@@ -33,6 +33,12 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
     public const string AiCreditTopUpMetadataKey = "aiCreditTopUp";
     public const string AiCreditTopUpTokensMetadataKey = "aiCreditTokens";
 
+    public async Task SetSubscriptionMetadataAsync(string subscriptionId, IReadOnlyDictionary<string, string> metadata, CancellationToken ct) =>
+        await new Stripe.SubscriptionService(CreateClient()).UpdateAsync(
+            subscriptionId,
+            new Stripe.SubscriptionUpdateOptions { Metadata = new Dictionary<string, string>(metadata) },
+            cancellationToken: ct);
+
     public async Task SetSubscriptionItemQuantityAsync(string subscriptionId, string priceId, long quantity, CancellationToken ct)
     {
         var items = new Stripe.SubscriptionItemService(CreateClient());
