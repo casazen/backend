@@ -779,11 +779,11 @@ public partial class SupplierService(
         return count;
     }
 
-    public Task<IReadOnlyList<SupplierProfile>> GetActiveByComuneAsync(
+    public async Task<IReadOnlyList<SupplierProfile>> GetActiveByComuneAsync(
         ComuneTarget target,
         string? category,
         CancellationToken cancellationToken = default) =>
-        GetActiveByComuniAsync([target], category, cancellationToken);
+        (await GetActiveByComuniAsync([target], category, cancellationToken)).Suppliers;
 
     public async Task<PropertySupplierChoices> GetActiveForPropertyAsync(Guid hostOrgId, Guid propertyId,
         IReadOnlyCollection<ComuneTarget> targets, string? category, CancellationToken cancellationToken = default)
@@ -795,33 +795,32 @@ public partial class SupplierService(
         var visible = await ActiveCoveringAsync(
             SupplierServiceCatalogService.SuppliersForProperty(db, hostOrgId, propertyId).Where(sp => propertyCurrency.Contains(sp.Currency)),
             targets, category, cancellationToken);
-        var ids = visible.Select(s => s.OrgId).ToArray();
+        var ids = visible.Suppliers.Select(s => s.OrgId).ToArray();
         var hostOrigin = await SupplierServiceCatalogService.HostOriginSupplierIds(db, hostOrgId)
             .Where(id => ids.Contains(id)).ToHashSetAsync(cancellationToken);
-        return new PropertySupplierChoices(visible, hostOrigin);
+        return visible with { HostOriginIds = hostOrigin };
     }
 
-    public Task<IReadOnlyList<SupplierProfile>> GetActiveByComuniAsync(
+    public Task<PropertySupplierChoices> GetActiveByComuniAsync(
         IReadOnlyCollection<ComuneTarget> targets,
         string? category,
         CancellationToken cancellationToken = default) =>
         ActiveCoveringAsync(db.SupplierProfiles.Where(sp => sp.GuestPortalMarketplaceEnabled), targets, category, cancellationToken);
 
-    private async Task<IReadOnlyList<SupplierProfile>> ActiveCoveringAsync(IQueryable<SupplierProfile> profiles,
+    private async Task<PropertySupplierChoices> ActiveCoveringAsync(IQueryable<SupplierProfile> profiles,
         IReadOnlyCollection<ComuneTarget> targets, string? category, CancellationToken cancellationToken)
     {
         var categoryCode = string.IsNullOrWhiteSpace(category) ? null : ServiceCategories.Require(category);
         if (targets.Count == 0)
-            return [];
+            return new PropertySupplierChoices([], null, new Dictionary<Guid, double>());
 
         var active = await profiles.AsNoTracking()
             .Where(sp => sp.Status == SupplierStatus.Active)
             .ToListAsync(cancellationToken);
-        var covering = await comuneMatcher.FilterAnyAsync(active, targets, cancellationToken);
-
-        return categoryCode is null
-            ? covering
-            : covering.Where(sp => DeserializeStrings(sp.CategoriesJson).Contains(categoryCode, StringComparer.Ordinal)).ToList();
+        var candidates = categoryCode is null ? active
+            : active.Where(sp => DeserializeStrings(sp.CategoriesJson).Contains(categoryCode, StringComparer.Ordinal)).ToList();
+        var distances = await comuneMatcher.MatchingDistancesAsync(candidates, targets, cancellationToken);
+        return new PropertySupplierChoices(candidates.Where(sp => distances.ContainsKey(sp.OrgId)).ToList(), null, distances);
     }
 
     public async Task<IReadOnlyList<UnmappedServiceCategory>> GetUnmappedCategoriesAsync(CancellationToken cancellationToken = default)

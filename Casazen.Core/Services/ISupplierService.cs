@@ -4,7 +4,7 @@ using Casazen.Core.Suppliers;
 
 namespace Casazen.Core.Services;
 
-public sealed record PropertySupplierChoices(IReadOnlyList<SupplierProfile> Suppliers, IReadOnlySet<Guid>? HostOriginIds);
+public sealed record PropertySupplierChoices(IReadOnlyList<SupplierProfile> Suppliers, IReadOnlySet<Guid>? HostOriginIds, IReadOnlyDictionary<Guid, double> Distances);
 
 public interface ISupplierService
 {
@@ -148,7 +148,7 @@ public interface ISupplierService
     Task<PropertySupplierChoices> GetActiveForPropertyAsync(Guid hostOrgId, Guid propertyId,
         IReadOnlyCollection<Casazen.Core.Suppliers.ComuneTarget> targets, string? category, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<SupplierProfile>> GetActiveByComuniAsync(
+    Task<PropertySupplierChoices> GetActiveByComuniAsync(
         IReadOnlyCollection<Casazen.Core.Suppliers.ComuneTarget> targets,
         string? category,
         CancellationToken cancellationToken = default);
