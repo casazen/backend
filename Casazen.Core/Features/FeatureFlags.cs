@@ -536,6 +536,13 @@ public static class FeatureFlags
     public const string OctorateWebhookSubscriptions = "OctorateWebhookSubscriptions";
 
     /// <summary>
+    /// The refusal of an Octorate webhook call whose <c>hmac</c> does not match <c>Octorate:WebhookHmacKey</c>: on, a notification that would be recorded and is
+    /// unsigned or wrongly signed is answered 401 (<c>invalid_webhook_signature</c>), and a missing key is a configuration error (500). Off by default: the
+    /// signature is then checked and logged only, until real deliveries have shown it matches. It also needs <see cref="OctorateConnector"/>.
+    /// </summary>
+    public const string OctorateWebhookHmac = "OctorateWebhookHmac";
+
+    /// <summary>
     /// The monthly token credit of the AI add-on (DEC-GEN-90), <b>off by default</b>: on, the calls of the agents and of the message assistant of an org that signed up through the
     /// commercial offer use its credit of the month (<c>Billing:AiCredit:MonthlyTokens</c>, 2,000,000 by default, not carried over) and the top-ups it bought, and stop when it is
     /// used up (<c>ai_credit_exhausted</c>); a top-up is a one-off Stripe payment of <c>Billing:AiCredit:TopUpPriceId</c> that adds <c>Billing:AiCredit:TopUpTokens</c>. Off, the
@@ -651,6 +658,7 @@ public static class FeatureFlags
         AskActions,
         OctorateTestScenarios,
         OctorateWebhookSubscriptions,
+        OctorateWebhookHmac,
         AiTokenCredit,
         SdiSendMetering,
         PublicExactPosition,

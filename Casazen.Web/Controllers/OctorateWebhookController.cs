@@ -14,15 +14,17 @@ using Microsoft.EntityFrameworkCore;
 namespace Casazen.Web.Controllers;
 
 /// <summary>
-/// The Octorate webhook (ADR-023-R7, ADR-022-R19, E02/F01/US01/T03). Octorate signs nothing, so the call is authenticated by the secret
-/// in its address (<see cref="OctorateWebhookVerifier"/>) and its body is a notification only: the routing keys (event name,
+/// The Octorate webhook (ADR-023-R7, ADR-022-R19, E02/F01/US01/T03). The call is authenticated by the secret in its address and by the
+/// <c>hmac</c> of its body (<see cref="OctorateWebhookVerifier"/>), and its body is a notification only: the routing keys (event name,
 /// accommodation, object id) are read, the org is resolved from the accommodation through the confirmed mappings, one
 /// <see cref="DomainEventType.OctorateWebhookReceived"/> event per org is written to the outbox and the call is answered 200 at once.
 /// The handlers of the event bus re-read the object through the API, asynchronously; nothing is processed here.
 /// </summary>
 /// <remarks>
 /// <para>A wrong secret is 401 and a security event in the log (never the secret, never the body). An empty or placeholder
-/// <c>Octorate:WebhookSecret</c> is 500, never an accepted call. A notification whose accommodation has no confirmed mapping (not linked
+/// <c>Octorate:WebhookSecret</c> is 500, never an accepted call. The signature is logged whenever <c>Octorate:WebhookHmacKey</c> is set; it
+/// refuses a notification only behind <c>Features:OctorateWebhookHmac</c>, and only one that would be recorded, so the ping Octorate sends
+/// when a subscription is created is never refused. A notification whose accommodation has no confirmed mapping (not linked
 /// to a CasaZen property yet, or another partner's) is acknowledged with 200 and recorded nowhere, so Octorate does not retry it for two
 /// days; only the outcome is logged, not the code.</para>
 /// <para>The secret is part of the path: the request logs must not print the path of <c>/api/webhooks/octorate/*</c>
@@ -34,6 +36,7 @@ namespace Casazen.Web.Controllers;
 [FeatureGate(FeatureFlags.OctorateConnector)]
 public sealed class OctorateWebhookController(
     OctorateWebhookVerifier verifier,
+    IFeatureFlags featureFlags,
     AppDbContext db,
     IDomainEventRecorder events,
     TimeProvider timeProvider,
@@ -43,10 +46,14 @@ public sealed class OctorateWebhookController(
 
     private static readonly EventId SecretRefusedEvent = new(52_101, "OctorateWebhookSecretRefused");
 
+    private static readonly EventId SignatureRefusedEvent = new(52_102, "OctorateWebhookSignatureRefused");
+
     /// <summary>Receives one notification of Octorate.</summary>
     /// <response code="200">Recorded for every org that has the accommodation confirmed, or acknowledged with nothing to record.</response>
-    /// <response code="401"><c>invalid_webhook_secret</c>: the secret of the address is not the configured one.</response>
-    /// <response code="500"><c>octorate_webhook_not_configured</c>: no usable <c>Octorate:WebhookSecret</c>.</response>
+    /// <response code="401"><c>invalid_webhook_secret</c>: the secret of the address is not the configured one; <c>invalid_webhook_signature</c>: the
+    /// <c>hmac</c> is missing or wrong and <c>Features:OctorateWebhookHmac</c> is on.</response>
+    /// <response code="500"><c>octorate_webhook_not_configured</c>: no usable <c>Octorate:WebhookSecret</c>, or no <c>Octorate:WebhookHmacKey</c> while
+    /// <c>Features:OctorateWebhookHmac</c> is on.</response>
     [HttpPost]
     [RequestSizeLimit(MaxBodyBytes)]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -57,6 +64,14 @@ public sealed class OctorateWebhookController(
         if (RequiredConfiguration.IsMissing(verifier.ConfiguredSecret) || !verifier.HasUsableSecret)
         {
             logger.LogError("Octorate webhook secret not configured (Octorate__WebhookSecret, 32+ characters): the call is refused");
+            return this.ApiProblem(
+                StatusCodes.Status500InternalServerError, "octorate_webhook_not_configured", "OctorateWebhookNotConfigured");
+        }
+
+        var signatureRequired = featureFlags.IsEnabled(FeatureFlags.OctorateWebhookHmac);
+        if (signatureRequired && !verifier.HasHmacKey)
+        {
+            logger.LogError("Octorate webhook HMAC key not configured (Octorate__WebhookHmacKey) while its check is on: the call is refused");
             return this.ApiProblem(
                 StatusCodes.Status500InternalServerError, "octorate_webhook_not_configured", "OctorateWebhookNotConfigured");
         }
@@ -74,6 +89,10 @@ public sealed class OctorateWebhookController(
         using (var reader = new StreamReader(Request.Body))
             body = await reader.ReadToEndAsync(cancellationToken);
 
+        var signature = verifier.CheckSignature(body, Request.ContentType);
+        if (signature.Outcome != OctorateWebhookSignature.NoKey)
+            logger.LogInformation("Octorate webhook signature {Signature} ({SignatureMatch})", signature.Outcome, signature.Match ?? "none");
+
         var notification = OctorateWebhookNotification.Read(body, Request.ContentType, Request.Query["event"].ToString());
         var accommodationId = notification.AccommodationId ?? await AccommodationOfRoomAsync(notification.ProductId, cancellationToken);
         if (notification.EventName is not { } eventName || accommodationId is null)
@@ -82,6 +101,17 @@ public sealed class OctorateWebhookController(
                 "Octorate webhook acknowledged without effect: the call names no known event or no accommodation (event {EventKnown}, accommodation {AccommodationKnown})",
                 notification.EventName is not null, accommodationId is not null);
             return Ok();
+        }
+
+        if (signatureRequired && signature.Outcome != OctorateWebhookSignature.Valid)
+        {
+            logger.LogWarning(
+                SignatureRefusedEvent,
+                "Security: Octorate webhook {EventType} refused, signature {Signature} (remote {RemoteIp})",
+                eventName,
+                signature.Outcome,
+                HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+            return this.ApiProblem(StatusCodes.Status401Unauthorized, "invalid_webhook_signature", "OctorateWebhookSignatureInvalid");
         }
 
         var mappings = await db.OctorateListingMappings
