@@ -56,7 +56,8 @@ public sealed class StayAlertService(
     IFeatureFlags? featureFlags = null,
     IComplianceStatusService? complianceStatus = null,
     IPropertySenderStore? senders = null,
-    IComplianceAlertFollowUp? followUp = null) : IStayAlertService
+    IComplianceAlertFollowUp? followUp = null,
+    IStayGuestService? stayGuests = null) : IStayAlertService
 {
     private const string RunLockKey = "stay-alerts";
 
@@ -78,6 +79,16 @@ public sealed class StayAlertService(
         var today = _clock.TodayInRome();
         var sent = await SendAlloggiatiAlertsAsync(now, today, cancellationToken)
             + await SendCheckoutRemindersAsync(now, today, cancellationToken);
+
+        if (stayGuests is not null && featureFlags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true)
+        {
+            foreach (var booking in await CheckInFollowUps.MissingAsync(db, stayGuests, today, null, cancellationToken))
+            {
+                var step = new StayAlertStep(StayAlertType.AlloggiatiDeadline, booking.CheckInDate.Date,
+                    AlloggiatiAlertStage.GuestDataMissing, new StayAlert(booking.Id, StayAlertKind.GuestDataMissing));
+                sent += await DeliverAsync(booking, step, now, cancellationToken);
+            }
+        }
 
         logger.LogInformation("Stay alerts run completed: {Sent} alerts sent", sent);
         return new StayAlertRunResult(Skipped: false, Sent: sent);

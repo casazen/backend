@@ -1,3 +1,7 @@
+using Casazen.Core.Authorization;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
+using Casazen.Core.Services;
 using System.Globalization;
 using Casazen.Core.Entities;
 using Casazen.Core.Options;
@@ -324,6 +328,56 @@ public class GuestCheckInSendJobTests
     }
 
     [Fact]
+    public async Task ManualRelease_RequiresCompleteRecordsAndScope_ThenCompletesOnce()
+    {
+        await using var db = CreateContext();
+        var booking = await SeedBookingEntityAsync(db, BookingStatus.Confirmed, 2);
+        db.PropertyAccessCodes.Add(new PropertyAccessCode { OrgId = booking.OrgId, PropertyId = booking.PropertyId, EncryptedCode = "example" });
+        await db.SaveChangesAsync();
+        var guest = CompleteSingleGuest(booking.Id, booking.OrgId);
+        var wizard = new Mock<ICheckInWizardService>();
+        CheckInState State(StayGuest[] guests) => new(null!, default, guests, [], [], null, null!, null!, null!, null!, "");
+        wizard.Setup(w => w.GetStateAsync(booking.Id, default)).ReturnsAsync(State([]));
+        var events = new Mock<IDomainEventRecorder>();
+        var service = new ManualCheckInRelease(db, Mock.Of<IStayGuestService>(), Mock.Of<IAccessCodeService>(),
+            wizard.Object, events.Object, new Services.TestFeatureFlags(FeatureFlags.CheckInFollowUp, FeatureFlags.CheckInIdentityVerification),
+            TimeProvider.System, Mock.Of<IEmailQueue>());
+        var scope = new HostScope(booking.OrgId);
+        Assert.Equal("not_found", await service.ConfirmAsync(new HostScope(Guid.NewGuid()), booking.Id, "operator", default));
+        Assert.Equal("guest_data", await service.ConfirmAsync(scope, booking.Id, "operator", default));
+        Assert.Empty(db.BiometricVerificationLogs);
+        wizard.Setup(w => w.GetStateAsync(booking.Id, default)).ReturnsAsync(State([guest]));
+        Assert.Equal("accepted", await service.ConfirmAsync(scope, booking.Id, "operator", default));
+        Assert.Equal("accepted", await service.ConfirmAsync(scope, booking.Id, "operator", default));
+        Assert.True((await db.GuestCheckInSessions.SingleAsync()).IsCompleted);
+        Assert.Equal("operator", (await db.BiometricVerificationLogs.SingleAsync()).OperatorUserId);
+        Assert.Equal(AccessCodeReleaseChannels.Operator, (await db.AccessCodeReleaseLogs.SingleAsync()).Channel);
+        events.Verify(e => e.Record(DomainEventType.ManualCheckInRelease, booking.Id, It.IsAny<object>(),
+            It.IsAny<string>(), booking.OrgId), Times.Once);
+    }
+
+    [Fact]
+    public async Task FollowUp_RemindsOnEachPreArrivalDayAndPreservesTheSession()
+    {
+        var day = ClockAtEightUtc(0);
+        await using var db = CreateContext();
+        var booking = await SeedBookingEntityAsync(db, BookingStatus.Confirmed, 2, day.TodayInRome());
+        var existing = EarlierLink(booking, day, "de");
+        db.GuestCheckInSessions.Add(existing);
+        await db.SaveChangesAsync();
+
+        for (var offset = 0; offset <= 2; offset++)
+        {
+            var run = new Harness(db, EmailResult(EmailSendResult.Sent()), clock: ClockAtEightUtc(offset));
+            await run.RunSendJobAsync(followUp: true);
+            await run.RunSendJobAsync(followUp: true);
+            Assert.Equal(offset < 2 ? 1 : 0, run.QueuedJobs.Count);
+            await run.RunQueuedEmailJobsAsync();
+        }
+        Assert.Equal(existing.Id, (await db.GuestCheckInSessions.SingleAsync()).Id);
+    }
+
+    [Fact]
     public async Task GuestCheckInReminder_OnlyBookerContact_NoMarketing_Test()
     {
         var day = ClockAtEightUtc(daysFromToday: 0);
@@ -457,7 +511,7 @@ public class GuestCheckInSendJobTests
         public GuestCheckInLinkEmailJob EmailJob() =>
             new(_db, Email.Object, EmailTestHelpers.Links(_publicSiteBaseUrl), _jobs.Object, NullLogger<GuestCheckInLinkEmailJob>.Instance);
 
-        public Task RunSendJobAsync(bool withFlow = false) =>
+        public Task RunSendJobAsync(bool withFlow = false, bool followUp = false) =>
             new GuestCheckInSendJob(
                 _db,
                 CheckIn,
@@ -469,7 +523,8 @@ public class GuestCheckInSendJobTests
                 _clock,
                 flowSettings: withFlow
                     ? new BookingFlowSettingsService(_db, _options, _clock, NullLogger<BookingFlowSettingsService>.Instance)
-                    : null).ExecuteAsync();
+                    : null,
+                flags: new Services.TestFeatureFlags(followUp ? [Casazen.Core.Features.FeatureFlags.CheckInFollowUp] : [])).ExecuteAsync();
 
         public async Task RunQueuedEmailJobsAsync()
         {
@@ -485,7 +540,7 @@ public class GuestCheckInSendJobTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
-        return new AppDbContext(options);
+        return new AppDbContext(options, null, TestDataProtection.Shared);
     }
 
     private static async Task<(Guid BookingId, Guid OrgId)> SeedBookingAsync(

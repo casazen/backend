@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Options;
+using Casazen.Core.Features;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
@@ -23,7 +24,7 @@ namespace Casazen.Web.BackgroundJobs;
 /// skipped while it has a usable link (open and not expired, whatever happened to its email: the host sees a failed
 /// email and can resend it or copy the link), a completed check-in, a communication sent or declared sent, or complete
 /// guest data (entered by the host). The email goes through <see cref="IGuestCheckInLinkEmailQueue"/>, which records
-/// its real outcome on the session: a failed email no longer expires the link (A5-26). A second stage sends, once per stay, the
+/// its real outcome on the session: a failed email no longer expires the link (A5-26). A second stage sends, on the two preceding days, the
 /// reminder of the data still missing just before arrival (NF-40, <c>CheckIn:ReminderDaysBefore</c>).
 /// E23/F01/US01/T01, T02 (NF-122): a stay with no e-mail address (one from a portal) is handed to <see cref="ICheckInLinkDeliveryService"/>, which tries the portal chat and the
 /// contact of the guest where their flags are on and always records where the link stands; the first stage then queues no e-mail for a link the service took over, and the
@@ -42,8 +43,11 @@ public class GuestCheckInSendJob(
     ILogger<GuestCheckInSendJob> logger,
     TimeProvider? timeProvider = null,
     ICheckInLinkDeliveryService? deliveries = null,
-    IBookingFlowSettingsService? flowSettings = null)
+    IBookingFlowSettingsService? flowSettings = null,
+    IFeatureFlags? flags = null)
 {
+    private bool FollowUpEnabled => flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true;
+
     private static readonly GuestCheckInSessionStatus[] OpenStatuses =
     [
         GuestCheckInSessionStatus.Inviato,
@@ -75,6 +79,7 @@ public class GuestCheckInSendJob(
 
         var bookings = await db.Bookings
             .AsNoTracking()
+            .Include(b => b.Property)
             .Include(b => b.Guest)
             .Where(b =>
                 (b.Status == BookingStatus.Confirmed &&
@@ -150,7 +155,7 @@ public class GuestCheckInSendJob(
 
         foreach (var booking in candidates)
         {
-            if (AlloggiatiRecordRules.IsDataComplete(guestsByBooking[booking.Id]))
+            if (SwissGuestRecordRules.HasAllGuests(booking, guestsByBooking[booking.Id]))
                 continue;
 
             try
@@ -182,28 +187,21 @@ public class GuestCheckInSendJob(
         }
     }
 
-    /// <summary>
-    /// Second stage (NF-40, AC-NF40-3): the one reminder of a stay whose guest data are still missing just before arrival. A confirmed booking
-    /// arriving within <c>CheckIn:ReminderDaysBefore</c> days (today included; 0 turns the stage off), with incomplete data, no communication
-    /// sent or declared sent, no completed check-in and no session that already carried a reminder, gets a new link (the old one expires: the
-    /// answers of the form are not kept on the server before the submit, so nothing is lost there; the identity verification is another matter,
-    /// its consent, attempts and hand-off sit on the session, so a stay whose verification is with an operator is not reminded at all,
-    /// <see cref="VerificationHandOff"/>) and the reminder email in the language of its latest session.
-    /// A reminder follows a link the guest already received: a stay with no link yet, or whose latest link was issued today (Europe/Rome), by
-    /// the first stage or by the host, is not reminded that day. Transactional: the booker's contact email only, no promotion. One booking's
-    /// failure never stops the others.
-    /// </summary>
     private async Task RemindAsync(DateTime today, DateTime now)
     {
         var days = options.Value.ReminderDaysBefore;
         if (days <= 0)
             return;
 
-        var windowEnd = today.AddDays(days);
+        var firstDay = FollowUpEnabled ? today.AddDays(1) : today;
+        var windowEnd = today.AddDays(FollowUpEnabled ? 2 : days);
+        var startOfToday = RomeCalendar.StartOfDayUtc(today);
         var bookings = await db.Bookings
             .AsNoTracking()
+            .Include(b => b.Property)
             .Include(b => b.Guest)
-            .Where(b => b.Status == BookingStatus.Confirmed && b.CheckInDate >= today && b.CheckInDate <= windowEnd)
+            .Where(b => b.Status == BookingStatus.Confirmed && b.NoShowAt == null && b.CheckInDate >= firstDay &&
+                b.CheckInDate <= windowEnd)
             .ToListAsync();
         var flows = await FlowsOfAsync(bookings);
         bookings = bookings.Where(b => SendsLinks(flows, b.OrgId)).ToList();
@@ -215,7 +213,7 @@ public class GuestCheckInSendJob(
         var notToRemind = await db.GuestCheckInSessions
             .Where(s =>
                 bookingIds.Contains(s.BookingId) &&
-                (s.ReminderSentAt != null || CompletedStatuses.Contains(s.Status)))
+                ((FollowUpEnabled ? s.ReminderSentAt >= startOfToday : s.ReminderSentAt != null) || CompletedStatuses.Contains(s.Status)))
             .Select(s => s.BookingId)
             .Distinct()
             .ToListAsync();
@@ -270,7 +268,7 @@ public class GuestCheckInSendJob(
         var guestsByBooking = await stayGuests.GetForBookingsAsync(candidates);
         foreach (var booking in candidates)
         {
-            if (AlloggiatiRecordRules.IsDataComplete(guestsByBooking[booking.Id]))
+            if (SwissGuestRecordRules.HasAllGuests(booking, guestsByBooking[booking.Id]))
                 continue;
 
             try
@@ -281,7 +279,9 @@ public class GuestCheckInSendJob(
                     .Select(s => s.Language)
                     .FirstOrDefaultAsync();
 
-                var link = await checkInService.IssueLinkAsync(booking.Id, booking.OrgId);
+                var link = FollowUpEnabled
+                    ? await checkInService.ReissueLinkAsync(booking.Id, booking.OrgId)
+                    : await checkInService.IssueLinkAsync(booking.Id, booking.OrgId);
 
                 var session = await db.GuestCheckInSessions.SingleAsync(s => s.Id == link.SessionId);
                 session.Language = language;

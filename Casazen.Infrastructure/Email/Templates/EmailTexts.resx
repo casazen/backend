@@ -121,10 +121,10 @@
     <value>Dati ospiti mancanti — {0} ({1})</value>
   </data>
   <data name="GuestCheckInIncomplete_Body" xml:space="preserve">
-    <value>Per il soggiorno di &lt;strong&gt;{0}&lt;/strong&gt; presso &lt;strong&gt;{1}&lt;/strong&gt;, con arrivo il &lt;strong&gt;{2}&lt;/strong&gt;, mancano ancora dati degli ospiti richiesti per la comunicazione Alloggiati Web.</value>
+    <value>Per il soggiorno di &lt;strong&gt;{0}&lt;/strong&gt; presso &lt;strong&gt;{1}&lt;/strong&gt;, con arrivo il &lt;strong&gt;{2}&lt;/strong&gt;, mancano ancora dati degli ospiti richiesti per il check-in.</value>
   </data>
   <data name="GuestCheckInIncomplete_Action" xml:space="preserve">
-    <value>Chiedi all'ospite di completare il check-in online (puoi inviargli di nuovo il link dalla prenotazione) oppure inserisci i dati nella scheda Alloggiati della prenotazione.</value>
+    <value>Chiedi all'ospite di completare il check-in online (puoi inviargli di nuovo il link dalla prenotazione) oppure inserisci i dati nella prenotazione.</value>
   </data>
   <data name="AlloggiatiDeadline_Subject" xml:space="preserve">
     <value>Alloggiati Web in scadenza - {0} ({1})</value>

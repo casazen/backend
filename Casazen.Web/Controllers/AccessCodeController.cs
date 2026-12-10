@@ -1,5 +1,6 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
 using Casazen.Web.Infrastructure;
@@ -74,6 +75,29 @@ public class AccessCodeController : ControllerBase
 
         return Ok();
     }
+
+    [HttpPost("bookings/{id:guid}/checkin/manual-release")]
+    [Authorize(Policy = CasazenPolicies.BookingWrite)]
+    [Authorize(Policy = CasazenPolicies.VerificationDecision)]
+    public async Task<IActionResult> ConfirmManualCheckIn(Guid id, [FromBody] ConfirmIdentity request,
+        [FromServices] ManualCheckInRelease releases, CancellationToken ct)
+    {
+        if (!request.IdentityChecked) return BadRequest();
+        var operatorId = User.GetUserId();
+        if (string.IsNullOrWhiteSpace(operatorId)) return Unauthorized();
+        var org = await _orgContextResolver.GetOrProvisionOrgIdAsync(ct);
+        var scope = org is null ? null : await _hostScopeResolver.ResolveHostScopeAsync(User, org.Value, ct);
+        if (scope is null) return Forbid();
+        var result = await releases.ConfirmAsync(scope, id, operatorId, ct);
+        return result switch
+        {
+            "not_found" => NotFound(),
+            "accepted" => Accepted(),
+            _ => Conflict(new { code = result })
+        };
+    }
+
+    public sealed record ConfirmIdentity(bool IdentityChecked);
 
     [HttpGet("bookings/{id}/access-code")]
     [Authorize(Policy = CasazenPolicies.BookingRead)]
