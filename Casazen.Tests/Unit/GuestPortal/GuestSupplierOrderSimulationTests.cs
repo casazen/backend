@@ -119,16 +119,28 @@ public class GuestSupplierOrderSimulationTests
         var supplier = new SupplierProfile { OrgId = Guid.NewGuid(), LegalName = "Laundry", Status = SupplierStatus.Active };
         var listing = new SupplierServiceListing
         {
-            OrgId = supplier.OrgId, Name = "Linen", Slug = "linen", Category = "cleaning", Status = SupplierServiceListingStatus.Active
+            OrgId = supplier.OrgId,
+            Name = "Linen",
+            Slug = "linen",
+            Category = "cleaning",
+            Status = SupplierServiceListingStatus.Active
         };
         var offer = new GuestSupplierOffer
         {
-            HostOrgId = stay.OrgId, PropertyId = stay.PropertyId, ServiceId = listing.Id,
-            SupplierOrgId = supplier.OrgId, HostOrigin = true, Enabled = true, Accepted = false, CommissionBasisPoints = 1000
+            HostOrgId = stay.OrgId,
+            PropertyId = stay.PropertyId,
+            ServiceId = listing.Id,
+            SupplierOrgId = supplier.OrgId,
+            HostOrigin = true,
+            Enabled = true,
+            Accepted = false,
+            CommissionBasisPoints = 1000
         };
         world.Db.AddRange(supplier, listing, offer, new TrustedSupplier
         {
-            OrgId = stay.OrgId, SupplierOrgId = supplier.OrgId, AssignedPropertyIds = [stay.PropertyId]
+            OrgId = stay.OrgId,
+            SupplierOrgId = supplier.OrgId,
+            AssignedPropertyIds = [stay.PropertyId]
         });
         await world.Db.SaveChangesAsync();
         var orders = new GuestSupplierOrders(world.Db, world.Clock);
