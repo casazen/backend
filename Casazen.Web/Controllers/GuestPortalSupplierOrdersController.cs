@@ -21,12 +21,21 @@ public sealed partial class GuestPortalSupplierOrdersController(
     [HttpGet("supplier-orders")]
     public async Task<IActionResult> List(CancellationToken ct)
     {
-        if (!Sandbox)
+        var canShow = await CanOrderAsync(ct);
+        var publishedServices = canShow
+            ? await orders.PublishedTrustedServices(Portal.OrgId, Portal.PropertyId).ToListAsync(ct) : [];
+        if (!Sandbox && publishedServices.Count == 0)
             return NotFound();
 
-        var offers = await CanOrderAsync(ct) ? await (await CatalogAsync(ct)).ToListAsync(ct) : [];
-        var history = await StayOrders().AsNoTracking().OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
-        return Ok(new { environment = StripeSandbox ? "stripe-sandbox" : "simulation", offers, orders = history.Select(x => orders.View(x)) });
+        var offers = Sandbox && canShow ? await (await CatalogAsync(ct)).ToListAsync(ct) : [];
+        var history = Sandbox ? await StayOrders().AsNoTracking().OrderByDescending(x => x.CreatedAt).ToListAsync(ct) : [];
+        return Ok(new
+        {
+            environment = StripeSandbox ? "stripe-sandbox" : Sandbox ? "simulation" : "catalog",
+            publishedServices,
+            offers,
+            orders = history.Select(x => orders.View(x))
+        });
     }
 
     [HttpPost("supplier-orders")]

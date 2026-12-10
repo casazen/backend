@@ -140,7 +140,7 @@ public sealed partial class HostGuestSupplierOrdersController(AppDbContext db, G
             }
         }
         var basisPoints = existing.HostOrigin
-            ? request.CommissionBasisPoints
+            ? request.CommissionBasisPoints ?? existing.CommissionBasisPoints
             : MarketplaceRate;
         if (basisPoints is < 0 or > 5000)
             return BadRequest();
@@ -188,7 +188,7 @@ public sealed partial class HostGuestSupplierOrdersController(AppDbContext db, G
             ? (orgId.Value, null) : (Guid.Empty, Forbid());
     }
 
-    public sealed record OfferTerms([Range(0, 5000)] int CommissionBasisPoints, bool Enabled);
+    public sealed record OfferTerms([Range(0, 5000)] int? CommissionBasisPoints, bool Enabled);
 }
 
 [ApiController]

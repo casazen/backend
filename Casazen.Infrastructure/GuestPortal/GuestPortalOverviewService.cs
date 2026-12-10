@@ -34,6 +34,7 @@ public sealed class GuestPortalOverviewService(
     IFeatureFlags featureFlags,
     ILogger<GuestPortalOverviewService> logger,
     IHostEnvironment hostEnvironment,
+    GuestSupplierOrders supplierOrders,
     IConfiguration? configuration = null) : IGuestPortalOverviewService
 {
     public async Task<GuestPortalOverview?> GetAsync(PortalContext context, CancellationToken cancellationToken = default)
@@ -69,7 +70,8 @@ public sealed class GuestPortalOverviewService(
         var features = new GuestPortalFeatures(
             paidServices,
             paidServices && featureFlags.IsEnabled(FeatureFlags.GuestPortalSupplierServices)
-                && GuestSupplierCheckout.OrdersEnabled(configuration),
+                && (GuestSupplierCheckout.OrdersEnabled(configuration) ||
+                    await supplierOrders.PublishedTrustedServices(context.OrgId, context.PropertyId).AnyAsync(cancellationToken)),
             featureFlags.IsEnabled(FeatureFlags.GuestPortalAutoReplies),
             await HasSyncedChannelConversationAsync(context, cancellationToken));
 

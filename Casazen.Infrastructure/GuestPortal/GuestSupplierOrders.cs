@@ -98,6 +98,16 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
         return true;
     }
 
+    public IQueryable<PublishedService> PublishedTrustedServices(Guid orgId, Guid propertyId) =>
+        from offer in db.GuestSupplierOffers.AsNoTracking()
+        join listing in Listings(orgId, propertyId, false)
+            on new { offer.ServiceId, offer.SupplierOrgId } equals new { ServiceId = listing.Id, SupplierOrgId = listing.OrgId }
+        where offer.HostOrgId == orgId && offer.PropertyId == propertyId && offer.HostOrigin && offer.Enabled
+        orderby listing.SupplierProfile.LegalName, listing.SortOrder, listing.Name
+        select new PublishedService(offer.Id, listing.Name, listing.SupplierProfile.LegalName, listing.Summary);
+
+    public sealed record PublishedService(Guid Id, string ServiceName, string SupplierName, string? Summary);
+
     public IQueryable<CatalogEntry> Catalog(Guid orgId, Guid propertyId, bool allowsRegionalSuppliers, Guid? offerId = null, bool fixedPriceOnly = false, bool includeQuoteRequests = false)
     {
         var trusted = TrustedSupplierIds(orgId, propertyId);

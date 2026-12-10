@@ -112,6 +112,48 @@ public class GuestSupplierOrderSimulationTests
     }
 
     [Fact]
+    public async Task PublishedTrustedServiceIsVisibleWithoutCommissionConsentOrCheckout()
+    {
+        using var world = new GuestPortalTestWorld();
+        var stay = await world.ContextAsync();
+        var supplier = new SupplierProfile { OrgId = Guid.NewGuid(), LegalName = "Laundry", Status = SupplierStatus.Active };
+        var listing = new SupplierServiceListing
+        {
+            OrgId = supplier.OrgId, Name = "Linen", Slug = "linen", Category = "cleaning", Status = SupplierServiceListingStatus.Active
+        };
+        var offer = new GuestSupplierOffer
+        {
+            HostOrgId = stay.OrgId, PropertyId = stay.PropertyId, ServiceId = listing.Id,
+            SupplierOrgId = supplier.OrgId, HostOrigin = true, Enabled = true, Accepted = false, CommissionBasisPoints = 1000
+        };
+        world.Db.AddRange(supplier, listing, offer, new TrustedSupplier
+        {
+            OrgId = stay.OrgId, SupplierOrgId = supplier.OrgId, AssignedPropertyIds = [stay.PropertyId]
+        });
+        await world.Db.SaveChangesAsync();
+        var orders = new GuestSupplierOrders(world.Db, world.Clock);
+        var published = orders.PublishedTrustedServices(stay.OrgId, stay.PropertyId);
+        Assert.Equal("Linen", (await published.SingleAsync()).ServiceName);
+        Assert.Empty(await orders.Catalog(stay.OrgId, stay.PropertyId, false).ToListAsync());
+        Assert.Empty(await orders.PublishedTrustedServices(stay.OrgId, Guid.NewGuid()).ToListAsync());
+        Assert.Empty(await orders.PublishedTrustedServices(Guid.NewGuid(), stay.PropertyId).ToListAsync());
+        var guest = new GuestPortalSupplierOrdersController(world.Db, orders, new ConfigurationBuilder().Build(), [new DefaultGuestPortalPolicy()]);
+        using var services = new ServiceCollection().AddSingleton<IGuestPortalContextAccessor>(new TestPortalAccessor(stay)).BuildServiceProvider();
+        guest.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { RequestServices = services } };
+        Assert.IsType<OkObjectResult>(await guest.List(CancellationToken.None));
+        var overview = await world.OverviewService(flags: new TestFeatureFlags(Casazen.Core.Features.FeatureFlags.GuestPortalSupplierServices)).GetAsync(stay);
+        Assert.True(overview!.Features.SupplierServices);
+        offer.Enabled = false;
+        await world.Db.SaveChangesAsync();
+        Assert.Empty(await published.ToListAsync());
+        Assert.IsType<NotFoundResult>(await guest.List(CancellationToken.None));
+        offer.Enabled = true;
+        listing.Status = SupplierServiceListingStatus.Paused;
+        await world.Db.SaveChangesAsync();
+        Assert.Empty(await published.ToListAsync());
+    }
+
+    [Fact]
     public async Task Quote_Authorize_Accept_Complete_Dispute_AndRefundAreScopedToTheParticipants()
     {
         using var world = new GuestPortalTestWorld();
