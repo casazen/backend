@@ -3,14 +3,16 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Casazen.Core.Events;
+using Casazen.Core.Utilities;
 using Microsoft.Extensions.Configuration;
 
 namespace Casazen.Infrastructure.Octorate;
 
 /// <summary>
 /// Authenticates a call to the Octorate webhook (ADR-023-R7, OCT-08, S24): CasaZen puts a secret in the address it registers
-/// (<c>/api/webhooks/octorate/{secret}</c>) and compares it, in constant time, with <c>Octorate:WebhookSecret</c>. The OpenAPI also gives every
-/// delivery an <c>hmac</c> keyed with a webhook key that Octorate support issues; CasaZen has no such key yet, and its check would go here.
+/// (<c>/api/webhooks/octorate/{secret}</c>) and compares it, in constant time, with <c>Octorate:WebhookSecret</c>. Octorate also signs each
+/// delivery: its <c>hmac</c> is the HMAC-SHA1, in hex, of the <c>content</c> text, keyed with the webhook key Octorate support issues to the
+/// application (<c>Octorate:WebhookHmacKey</c>), which <see cref="CheckSignature"/> verifies.
 /// </summary>
 /// <remarks>
 /// The body is never trusted: the handlers re-read the object through the API before any effect. A configured secret that is empty,
@@ -20,6 +22,14 @@ namespace Casazen.Infrastructure.Octorate;
 public sealed class OctorateWebhookVerifier(IConfiguration configuration)
 {
     public const string SecretKey = "Octorate:WebhookSecret";
+
+    public const string HmacKeyKey = "Octorate:WebhookHmacKey";
+
+    public const int MinHmacKeyLength = 16;
+
+    private const string HmacKeyPrefix = "whsec_";
+
+    private const int MaxSignatureLength = 128;
 
     public const int MinSecretLength = 32;
 
@@ -42,7 +52,129 @@ public sealed class OctorateWebhookVerifier(IConfiguration configuration)
             SHA256.HashData(Encoding.UTF8.GetBytes(presented)),
             SHA256.HashData(Encoding.UTF8.GetBytes(configured)));
     }
+
+    public bool HasHmacKey => HmacKeys().Count > 0;
+
+    public OctorateWebhookSignatureCheck CheckSignature(string? body, string? contentType)
+    {
+        var keys = HmacKeys();
+        if (keys.Count == 0)
+            return new OctorateWebhookSignatureCheck(OctorateWebhookSignature.NoKey);
+
+        if (!TryReadSignedContent(body, contentType, out var content, out var signature))
+            return new OctorateWebhookSignatureCheck(OctorateWebhookSignature.Missing);
+
+        if (content is null || signature.Length > MaxSignatureLength || !TryHex(signature, out var presented))
+            return new OctorateWebhookSignatureCheck(OctorateWebhookSignature.Invalid);
+
+        // The OpenAPI names HMAC-SHA1; a 32-byte signature is read as HMAC-SHA256, in case the sandbox and the documentation differ.
+        var (algorithm, sign) = presented.Length switch
+        {
+            20 => ("sha1", (Func<byte[], byte[], byte[]>)HMACSHA1.HashData),
+            32 => ("sha256", HMACSHA256.HashData),
+            _ => (null, null),
+        };
+        if (sign is null)
+            return new OctorateWebhookSignatureCheck(OctorateWebhookSignature.Invalid);
+
+        var signed = Encoding.UTF8.GetBytes(content);
+        foreach (var (form, key) in keys)
+        {
+            if (CryptographicOperations.FixedTimeEquals(sign(key, signed), presented))
+                return new OctorateWebhookSignatureCheck(OctorateWebhookSignature.Valid, $"{algorithm}/{form}");
+        }
+
+        return new OctorateWebhookSignatureCheck(OctorateWebhookSignature.Invalid);
+    }
+
+    // The key Octorate issued starts with "whsec_" and nothing says whether the prefix is part of it, nor whether the rest is text or base64:
+    // each reading is tried, and the one that matched is logged so the others can be dropped once a real delivery has shown it.
+    private List<(string Form, byte[] Key)> HmacKeys()
+    {
+        var keys = new List<(string, byte[])>();
+        var configured = configuration[HmacKeyKey]?.Trim();
+        if (ConfigurationPlaceholder.IsMissing(configured) || configured!.Length < MinHmacKeyLength)
+            return keys;
+
+        keys.Add(("key", Encoding.UTF8.GetBytes(configured)));
+        if (!configured.StartsWith(HmacKeyPrefix, StringComparison.Ordinal))
+            return keys;
+
+        var rest = configured[HmacKeyPrefix.Length..];
+        keys.Add(("key-without-prefix", Encoding.UTF8.GetBytes(rest)));
+
+        var decoded = new byte[rest.Length];
+        if (Convert.TryFromBase64String(rest, decoded, out var written) && written > 0)
+            keys.Add(("key-base64", decoded[..written]));
+
+        return keys;
+    }
+
+    private static bool TryReadSignedContent(string? body, string? contentType, out string? content, out string signature)
+    {
+        content = null;
+        signature = string.Empty;
+        if (string.IsNullOrWhiteSpace(body)
+            || contentType?.StartsWith("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return false;
+
+            string? hmac = null;
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (property.Name.Equals("hmac", StringComparison.OrdinalIgnoreCase) && property.Value.ValueKind == JsonValueKind.String)
+                    hmac ??= property.Value.GetString();
+                else if (property.Name.Equals("content", StringComparison.OrdinalIgnoreCase) && property.Value.ValueKind == JsonValueKind.String)
+                    content ??= property.Value.GetString();
+            }
+
+            if (string.IsNullOrWhiteSpace(hmac))
+                return false;
+
+            signature = hmac.Trim();
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryHex(string text, out byte[] bytes)
+    {
+        bytes = [];
+        if (text.Length == 0 || text.Length % 2 != 0)
+            return false;
+
+        try
+        {
+            bytes = Convert.FromHexString(text);
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
 }
+
+public enum OctorateWebhookSignature
+{
+    NoKey,
+    Missing,
+    Invalid,
+    Valid,
+}
+
+/// <param name="Match">How the signature matched (<c>sha1/key</c>, <c>sha1/key-without-prefix</c>, ...), never the key; <c>null</c> unless valid.</param>
+public sealed record OctorateWebhookSignatureCheck(OctorateWebhookSignature Outcome, string? Match = null);
 
 /// <summary>
 /// The routing keys of an Octorate notification, and nothing else of its body (ADR-022-R21): the event name, the accommodation code and

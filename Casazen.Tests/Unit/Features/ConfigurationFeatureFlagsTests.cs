@@ -124,6 +124,7 @@ public class ConfigurationFeatureFlagsTests
                 "AskActions",
                 "OctorateTestScenarios",
                 "OctorateWebhookSubscriptions",
+                "OctorateWebhookHmac",
                 "AiTokenCredit",
                 "SdiSendMetering",
                 "PublicExactPosition",
