@@ -359,7 +359,10 @@ public class DemoShowcaseTests
         Assert.Contains(DemoShowcaseCatalog.Scenario.SwissGuestRegistration, DemoShowcaseCatalog.Scenarios);
         var flat = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Swiss is not null);
         Assert.Equal(DemoShowcaseCatalog.SwissFlatKey, flat.Key);
-        Assert.Equal([DemoShowcaseCatalog.Scenario.SwissGuestRegistration], flat.Scenarios);
+        Assert.Contains(DemoShowcaseCatalog.Scenario.SwissGuestRegistration, flat.Scenarios);
+        var incomplete = Assert.Single(flat.Bookings, b => b.Scenario == DemoShowcaseCatalog.Scenario.CheckInFollowUp);
+        Assert.Equal(2, incomplete.CheckInOffsetDays);
+        Assert.Null(incomplete.Guests);
         Assert.Equal((RentalMode.Short, true), (flat.Mode, flat.Publish));
         Assert.Equal(("Lugano", "6900"), (flat.Place.City, flat.Place.PostalCode));
         Assert.Null(flat.Cadastral);
@@ -370,7 +373,7 @@ public class DemoShowcaseTests
         Assert.Equal(structure, TicinoStructureId.Normalize(structure));
         Assert.Contains("TEST", structure, StringComparison.Ordinal);
 
-        var stay = Assert.Single(flat.Bookings);
+        var stay = Assert.Single(flat.Bookings, b => b.Scenario == DemoShowcaseCatalog.Scenario.SwissGuestRegistration);
         Assert.Equal(DemoShowcaseCatalog.Scenario.SwissGuestRegistration, stay.Scenario);
         Assert.Equal((BookingStatus.Confirmed, -1, BookingSource.Direct, PaymentOption.OnSite), (stay.Status, stay.CheckInOffsetDays, stay.Source, stay.PaymentOption));
         Assert.EndsWith("@example.com", stay.Email, StringComparison.Ordinal);

@@ -1,4 +1,7 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Features;
+using Casazen.Core.Regulatory;
+using Casazen.Core.Services;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
@@ -104,7 +107,9 @@ public sealed class GuestCheckInLinkEmailJob(
     AgencyDomainLinks? agencyLinks = null,
     IGuestEmailBrandingProvider? emailBranding = null,
     IGuestEmailLanguageProvider? emailLanguage = null,
-    IGuestStayLinkProvider? stayLinks = null)
+    IGuestStayLinkProvider? stayLinks = null,
+    IFeatureFlags? flags = null,
+    IStayGuestService? stayGuests = null)
 {
     public const int MaxAttempts = 4;
 
@@ -128,6 +133,17 @@ public sealed class GuestCheckInLinkEmailJob(
 
         var now = _clock.GetUtcNow().UtcDateTime;
         var booking = session.Booking;
+        if (session.TokenHash != GuestCheckInService.HashToken(token) && session.IsOpen)
+            return;
+        if (session.ReminderSentAt is not null && flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true)
+        {
+            var remainingDays = (booking.CheckInDate.Date - _clock.TodayInRome()).Days;
+            if (remainingDays is < 1 or > 2 || booking.NoShowAt is not null ||
+                session.LinkEmailStatus == GuestCheckInLinkEmailStatus.Sent ||
+                await VerificationHandOff.IsWithOperatorAsync(db, booking.Id, CancellationToken.None) ||
+                (stayGuests is not null && SwissGuestRecordRules.HasAllGuests(booking, await stayGuests.GetForBookingAsync(booking))))
+                return;
+        }
         if (!session.IsOpen
             || session.ExpiresAt < now
             || session.TokenHash != GuestCheckInService.HashToken(token)

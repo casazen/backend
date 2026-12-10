@@ -41,6 +41,8 @@ public static class CheckInIdentityServiceCollectionExtensions
         services.AddScoped<IBiometricSettingsService, BiometricSettingsService>();
         services.AddScoped<IBookingFlowSettingsService, BookingFlowSettingsService>();
         services.AddScoped<IVerificationOperatorAlerts, VerificationOperatorAlerts>();
+        services.AddScoped<ManualCheckInRelease>();
+        services.AddScoped<IEventHandler<Casazen.Core.Events.DomainEvent>, ManualCheckInRelease>();
         services.AddScoped<IAccessCodeService, AccessCodeService>();
 
         return services;

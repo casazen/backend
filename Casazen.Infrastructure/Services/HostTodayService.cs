@@ -1,4 +1,5 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Features;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Regulatory;
@@ -29,7 +30,8 @@ public sealed class HostTodayService(
     IOnSiteBookingRequestService onSiteRequests,
     IStayGuestService stayGuests,
     TimeProvider? timeProvider = null,
-    IHostCalendarService? calendar = null) : IHostTodayService
+    IHostCalendarService? calendar = null,
+    IFeatureFlags? flags = null) : IHostTodayService
 {
     public const int ApprovalListSize = 10;
 
@@ -65,7 +67,9 @@ public sealed class HostTodayService(
         var serviceRequests = await GetServiceRequestsToAnswerAsync(scope, cancellationToken);
         var calendarAlerts = await GetCalendarAlertsAsync(scope, stays.TodayInRome, cancellationToken);
 
-        var todo = await BuildTodoAsync(cockpit, approvals, failedPayments, serviceRequests, calendarAlerts, cancellationToken);
+        var todo = await BuildTodoAsync(cockpit, approvals, failedPayments, serviceRequests, calendarAlerts,
+            flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true
+                ? await CheckInFollowUps.MissingAsync(db, stayGuests, stays.TodayInRome, scope, cancellationToken) : [], cancellationToken);
 
         return new HostToday(
             stays.TodayInRome,
@@ -331,6 +335,7 @@ public sealed class HostTodayService(
         FailedPayments failedPayments,
         ServiceRequestTodos serviceRequests,
         CalendarTodos calendarAlerts,
+        IReadOnlyList<Booking> incompleteArrivals,
         CancellationToken cancellationToken)
     {
         var items = new List<HostTodoItem>();
@@ -375,6 +380,16 @@ public sealed class HostTodayService(
                 item.BookingId,
                 null,
                 item.Missing));
+        }
+
+        var listed = cockpit.GuestCheckInsIncomplete.Items.Select(i => i.BookingId).ToHashSet();
+        var extraArrivals = incompleteArrivals.Where(b => !listed.Contains(b.Id)).ToList();
+        foreach (var booking in extraArrivals)
+        {
+            items.Add(new HostTodoItem(HostTodoAction.CompleteGuestCheckIn,
+                HostTodoPriority.Of(HostTodoAction.CompleteGuestCheckIn), RomeCalendar.StartOfDayUtc(booking.CheckInDate),
+                GuestNameOf(booking), booking.PropertyId, booking.Property.Name, booking.Id, null,
+                [new ComplianceMissing(ComplianceMissingCodes.GuestDataIncomplete, "guests")]));
         }
 
         foreach (var payment in failedPayments.Items)
@@ -424,7 +439,7 @@ public sealed class HostTodayService(
                 [new ComplianceMissing(ComplianceMissingCodes.CalendarConflict, "dates")]));
         }
 
-        var total = approvals.Count + sections.Sum(section => section.Count) + failedPayments.Count + serviceRequests.Count
+        var total = extraArrivals.Count + approvals.Count + sections.Sum(section => section.Count) + failedPayments.Count + serviceRequests.Count
             + calendarAlerts.Count;
 
         var ordered = items

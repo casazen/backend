@@ -1,6 +1,8 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Services;
+using Casazen.Core.Features;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.CheckIn;
 using Casazen.Web.Infrastructure;
@@ -32,7 +34,9 @@ public class BookingCheckInLinkController(
     ILogger<BookingCheckInLinkController> logger,
     TimeProvider? timeProvider = null,
     ICheckInLinkDeliveryService? deliveries = null,
-    AgencyDomainLinks? agencyLinks = null) : ControllerBase
+    AgencyDomainLinks? agencyLinks = null,
+    ManualCheckInRelease? releases = null,
+    IFeatureFlags? flags = null) : ControllerBase
 {
     public const string BookingNotEligibleCode = "checkin_link_booking_not_eligible";
 
@@ -52,7 +56,10 @@ public class BookingCheckInLinkController(
             return denied;
 
         var session = await checkInService.GetSessionForBookingAsync(id);
-        return Ok(CheckInSessionStatusResponse.From(session, IsEligible(booking!.Status), _clock.GetUtcNow().UtcDateTime));
+        var result = CheckInSessionStatusResponse.From(session, IsEligible(booking!.Status), _clock.GetUtcNow().UtcDateTime);
+        if (releases is not null && flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true)
+            result.ManualReleaseAt = await releases.ReleasedAtAsync(booking.OrgId, id, HttpContext.RequestAborted);
+        return Ok(result);
     }
 
     /// <summary>
