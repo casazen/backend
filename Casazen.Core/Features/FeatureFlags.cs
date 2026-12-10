@@ -505,6 +505,7 @@ public static class FeatureFlags
 
     public const string GuestPortalSupplierServices = "GuestPortalSupplierServices";
 
+    public const string GuestGuideMedia = "GuestGuideMedia";
     public const string GuestPortalAutoReplies = "GuestPortalAutoReplies";
 
     /// <summary>
@@ -642,6 +643,7 @@ public static class FeatureFlags
         GuestRegistrationRegimes,
         GuestPortal,
         GuestPortalSupplierServices,
+        GuestGuideMedia,
         GuestPortalAutoReplies,
         SupplierCoverageAreas,
         MarketingGuestInterestAi,

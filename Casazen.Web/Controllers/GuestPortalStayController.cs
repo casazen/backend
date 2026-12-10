@@ -38,19 +38,7 @@ public sealed class GuestPortalStayController(AppDbContext db, PortalCheckInSess
         if (row is null)
             return LinkInvalid();
 
-        var guide = guides.Read(portal.PropertyId, row.GuestHouseGuideJson).ForVisitor(portal.CanSeeReserved);
-        var identityVerification = flags.IsEnabled(FeatureFlags.CheckInIdentityVerification);
-        var accessCodeAvailable = portal.CanSeeReserved && identityVerification
-            && await accessCodes.GetReleasableCodeAsync(portal.BookingId, AccessCodeReleaseChannels.Screen, ct) is not null;
-        if (portal.CanSeeReserved && !string.IsNullOrWhiteSpace(guide.Access))
-        {
-            var accessAllowed = identityVerification
-                ? accessCodeAvailable
-                : await accessCodes.GetHoldReasonAsync(portal.BookingId, ct) is null;
-            if (!accessAllowed)
-                guide = guide with { Access = null };
-        }
-
+        var (guide, accessCodeAvailable) = await VisibleGuideAsync(row.GuestHouseGuideJson, ct);
         guide = guide.ForLanguage(guideLanguage);
 
         var reviewAvailable = !row.HasReview && GuestPortalSetup.Read(row.GuestPortalSetupJson).ReviewsEnabled is not false
@@ -61,6 +49,35 @@ public sealed class GuestPortalStayController(AppDbContext db, PortalCheckInSess
 
         return new StayDetails(row.Address, row.HouseRules, row.ExpectedArrivalTime,
             canEdit && row.NoShowAt is null, available && row.NoShowAt is null, guide, portal.IsOta ? portal.Source.ToString() : null, reviewAvailable, chatOpen, accessCodeAvailable);
+    }
+
+    [HttpGet("guide/media/{id:guid}")]
+    [FeatureGate(FeatureFlags.GuestGuideMedia)]
+    public async Task<IActionResult> GuideMedia(Guid id, [FromServices] GuestGuideFiles files, CancellationToken ct)
+    {
+        var json = await Booking().Select(b => b.Property.GuestHouseGuideJson).SingleOrDefaultAsync(ct);
+        if (json is null)
+            return NotFound();
+        var (guide, _) = await VisibleGuideAsync(json, ct);
+        return await files.ReadAsync(Portal.PropertyId, guide, id, ct);
+    }
+
+    private async Task<(GuestHouseGuide, bool)> VisibleGuideAsync(string? json, CancellationToken ct)
+    {
+        var portal = Portal;
+        var guide = guides.Read(portal.PropertyId, json).ForVisitor(portal.CanSeeReserved);
+        if (!flags.IsEnabled(FeatureFlags.GuestGuideMedia))
+            guide = guide with { Content = null };
+        var identityVerification = flags.IsEnabled(FeatureFlags.CheckInIdentityVerification);
+        var accessCodeAvailable = portal.CanSeeReserved && identityVerification
+            && await accessCodes.GetReleasableCodeAsync(portal.BookingId, AccessCodeReleaseChannels.Screen, ct) is not null;
+        if (portal.CanSeeReserved && (!string.IsNullOrWhiteSpace(guide.Access) || guide.Content?.Media.Any(m => m.Section == "access") == true))
+        {
+            var accessAllowed = identityVerification ? accessCodeAvailable : await accessCodes.GetHoldReasonAsync(portal.BookingId, ct) is null;
+            if (!accessAllowed)
+                guide = guide with { Access = null, Content = guide.Content?.WithoutSections("access") };
+        }
+        return (guide, accessCodeAvailable);
     }
 
     [HttpPost("access-code")]

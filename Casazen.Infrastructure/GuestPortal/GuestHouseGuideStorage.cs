@@ -1,7 +1,7 @@
 using Casazen.Core.GuestPortal;
 using Microsoft.AspNetCore.DataProtection;
 
-namespace Casazen.Web.Infrastructure;
+namespace Casazen.Infrastructure.GuestPortal;
 
 public sealed class GuestHouseGuideStorage(IDataProtectionProvider protection)
 {
