@@ -72,6 +72,7 @@ public class ConfigurationFeatureFlagsTests
                 "ConcordatoFacile",
                 "SupplierRequestBackups",
                 "CheckInIdentityVerification",
+                "CheckInFollowUp",
                 "OctorateConnector",
                 "InstitutionalSenderSettings",
                 "CrmMarketing",
