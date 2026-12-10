@@ -67,6 +67,9 @@ public sealed class MarketplaceHealthService(
 
     private static readonly TimeSpan QuotaLifetime = TimeSpan.FromHours(3);
 
+    /// <summary>How long the license of a linked property that has no request of its own is trusted before it is read again: a module is turned on rarely, and a read costs one call of the channel manager's quota.</summary>
+    public static readonly TimeSpan UntrackedLicenseRecheck = TimeSpan.FromHours(24);
+
     private static readonly MarketplaceActivationKind[] HealthKinds =
     [
         MarketplaceActivationKind.Channel,
@@ -191,14 +194,28 @@ public sealed class MarketplaceHealthService(
             .Select(a => new { a.OrgId, a.LastSyncedAt })
             .ToListAsync(ct);
 
-        return
-        [
-            .. rows
-                .GroupBy(row => row.OrgId)
-                .OrderBy(group => group.Min(row => row.LastSyncedAt ?? DateTime.MinValue))
-                .ThenBy(group => group.Key)
-                .Select(group => group.Key),
-        ];
+        var withRows = rows
+            .GroupBy(row => row.OrgId)
+            .OrderBy(group => group.Min(row => row.LastSyncedAt ?? DateTime.MinValue))
+            .ThenBy(group => group.Key)
+            .Select(group => group.Key)
+            .ToList();
+
+        // A connected org whose properties are linked but that never asked for anything still has a license: what its channel manager turned on is read for it too.
+        var connectionKeys = db.OctorateConnections
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .AsNoTracking()
+            .Where(c => c.Environment == environment && c.Status == OctorateConnectionStatus.Connected)
+            .Select(c => c.Id);
+        var linkedOrgs = await db.OctorateListingMappings
+            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .AsNoTracking()
+            .Where(m => connectionKeys.Contains(m.ConnectionId) && m.Status == OctorateMappingStatus.Confirmed && m.PropertyId != null)
+            .Select(m => m.OrgId)
+            .Distinct()
+            .ToListAsync(ct);
+
+        return [.. withRows, .. linkedOrgs.Except(withRows).Order()];
     }
 
     public async Task<MarketplaceSyncResult> SyncAsync(Guid orgId, CancellationToken ct = default)
@@ -211,8 +228,10 @@ public sealed class MarketplaceHealthService(
 
         var run = new RunCounts();
         await ReadQuotaAsync(orgId, run, ct);
+        var plans = await PlanAsync(orgId, connectionKey, ct);
 
-        foreach (var plan in await PlanAsync(orgId, connectionKey, ct))
+        var goOnAfter = true;
+        foreach (var plan in plans)
         {
             ct.ThrowIfCancellationRequested();
 
@@ -232,8 +251,14 @@ public sealed class MarketplaceHealthService(
 
             await ReconcileTodosAsync(orgId, plan.PropertyId, run, ct);
             if (!goOn)
+            {
+                goOnAfter = false;
                 break;
+            }
         }
+
+        if (goOnAfter)
+            await ReconcileUntrackedLicensesAsync(orgId, connectionKey, plans, run, ct);
 
         var result = run.ToResult();
         logger.LogInformation(
@@ -497,6 +522,56 @@ public sealed class MarketplaceHealthService(
 
         row.LastSyncedAt = now;
         return changed;
+    }
+
+    /// <summary>
+    /// The license of the linked properties that have no function row yet: a module the channel manager already turned on (by the host, or by the support on a request
+    /// made elsewhere) would otherwise never be seen, because only a property with a row was read. Once a day for each property, after what has rows; the first rate
+    /// limit still ends the run, a refused token or a wrong environment ends this org's.
+    /// </summary>
+    private async Task ReconcileUntrackedLicensesAsync(Guid orgId, Guid connectionKey, IReadOnlyCollection<PropertyPlan> plans, RunCounts run, CancellationToken ct)
+    {
+        var tracked = plans.Where(plan => plan.HasFunctions).Select(plan => plan.PropertyId).ToHashSet();
+        var existing = db.Properties.Where(p => p.OrgId == orgId).Select(p => p.Id);
+        var linked = await db.OctorateListingMappings.AsNoTracking()
+            .Where(m => m.OrgId == orgId
+                        && m.ConnectionId == connectionKey
+                        && m.Status == OctorateMappingStatus.Confirmed
+                        && m.PropertyId != null
+                        && existing.Contains(m.PropertyId.Value))
+            .Select(m => m.PropertyId!.Value)
+            .Distinct()
+            .ToListAsync(ct);
+
+        foreach (var propertyId in linked.Where(id => !tracked.Contains(id)).Order())
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                await licensedFunctions.ReconcileIfStaleAsync(orgId, propertyId, UntrackedLicenseRecheck, ct);
+            }
+            catch (Exception ex) when (ex is DomainException or NotFoundException)
+            {
+                run.Skipped++;
+                var code = ex is DomainException domain ? domain.Code : "not_found";
+                logger.LogInformation(
+                    "Marketplace sync of org {OrgId}: the license of property {PropertyId} was not read ({Error}), left for the next run", orgId, propertyId, code);
+            }
+            catch (OctorateException ex) when (ex is OctorateWrongEnvironmentException or OctorateAuthException { IsResourceRefused: false })
+            {
+                run.Failed++;
+                logger.LogWarning(
+                    "Marketplace sync of org {OrgId} stopped reading licenses at property {PropertyId} ({Error}): the others are left for the next run", orgId, propertyId, ex.Code);
+                return;
+            }
+            catch (OctorateException ex) when (ex is not OctorateRateLimitException)
+            {
+                run.Failed++;
+                logger.LogWarning(
+                    "Marketplace sync: the license of property {PropertyId} of org {OrgId} could not be read ({Error}, HTTP {StatusCode}): the next run reads it again",
+                    propertyId, orgId, ex.Code, ex.OctorateStatusCode);
+            }
+        }
     }
 
     private async Task ReconcileLicenseAsync(Guid orgId, Guid propertyId, RunCounts run, CancellationToken ct)

@@ -9472,4 +9472,25 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="OwnerSettlementLogoInvalid" xml:space="preserve">
     <value>Il logo deve essere un'immagine PNG o JPEG di al massimo 1 MB.</value>
   </data>
+  <data name="AddonUnknown" xml:space="preserve">
+    <value>Questo add-on non fa parte dell'offerta della tua organizzazione.</value>
+  </data>
+  <data name="AddonAlreadyActive" xml:space="preserve">
+    <value>Questo add-on è già attivo.</value>
+  </data>
+  <data name="AddonNoSubscription" xml:space="preserve">
+    <value>Per aggiungere un add-on serve un abbonamento attivo: attivalo dalla pagina di fatturazione.</value>
+  </data>
+  <data name="AddonPlanTooLow" xml:space="preserve">
+    <value>Gli add-on richiedono il piano Pro o superiore.</value>
+  </data>
+  <data name="AddonNotSelfService" xml:space="preserve">
+    <value>Gli add-on del piano Agency si gestiscono dal portale di fatturazione o con l'assistenza.</value>
+  </data>
+  <data name="AddonNotOffered" xml:space="preserve">
+    <value>Questo add-on non è ancora acquistabile.</value>
+  </data>
+  <data name="AddonRequiresOther" xml:space="preserve">
+    <value>Per aggiungere questo add-on serve prima: {0}.</value>
+  </data>
 </root>

@@ -17,6 +17,7 @@ public static class BillingServiceCollectionExtensions
         services.AddScoped<IEntitlementService, EntitlementService>();
         services.AddScoped<IStripeBillingService, StripeBillingService>();
         services.AddScoped<IBillingCheckoutService, BillingCheckoutService>();
+        services.AddScoped<IOrgAddonService, OrgAddonService>();
         // PL-13: VAT computed by Stripe Tax (no rate in code); the SaaS e-invoices are issued manually (health check "einvoicing").
         // The port to the SDI, ISdiEInvoiceProvider, is registered with the fiscal documents
         // (AddCasazenFiscalDocuments, E17/F01/US02): the adapter of the provider when Sdi:Provider is configured, else the unconfigured one.

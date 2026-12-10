@@ -21,6 +21,9 @@ public interface IStripeBillingService
     /// <summary>One-off Checkout of an AI credit top-up (DEC-GEN-90): the webhook adds <paramref name="tokens"/> once the payment is made.</summary>
     Task<string> CreateAiCreditTopUpCheckoutAsync(Org org, string priceId, long tokens, string successUrl, string cancelUrl, CancellationToken ct) => throw new NotSupportedException();
 
+    /// <summary>Sets the given keys of the metadata of the subscription; the other keys stay as they are.</summary>
+    Task SetSubscriptionMetadataAsync(string subscriptionId, IReadOnlyDictionary<string, string> metadata, CancellationToken ct) => throw new NotSupportedException();
+
     Task<string> EnsureCustomerAsync(Org org, CancellationToken cancellationToken = default);
 
     Task<StripeCheckoutSession> CreateCheckoutSessionAsync(Org org, PlanTier planTier, string successUrl, string cancelUrl, CancellationToken cancellationToken = default);

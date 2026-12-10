@@ -124,6 +124,31 @@ public sealed class MarketplaceFunctionsController(
         return Ok(MarketplaceFunctionDto.From(entry));
     }
 
+    /// <summary>Records that the host asked the channel manager for the function on every property of the organization linked to it that does not have it on.</summary>
+    /// <param name="moduleCode">The module of the license.</param>
+    /// <param name="lang"><c>it</c> or <c>en</c>; the language of the request when absent.</param>
+    /// <param name="cancellationToken">Cancels the request when the client goes away.</param>
+    /// <response code="200">What was asked, what was on already, what has no listing on the channel manager and what was left for the next time.</response>
+    /// <response code="404"><c>marketplace_function_unknown</c>.</response>
+    /// <response code="409"><c>marketplace_octorate_not_connected</c>.</response>
+    /// <response code="502">The channel manager failed or did not answer before anything was recorded.</response>
+    [HttpPost("{moduleCode}/request-all")]
+    [Authorize(Policy = CasazenPolicies.OtaWrite)]
+    [ProducesResponseType(typeof(MarketplaceFunctionBulkRequestDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<MarketplaceFunctionBulkRequestDto>> RequestFunctionForAll(
+        string moduleCode, [FromQuery] string? lang, CancellationToken cancellationToken)
+    {
+        if (await CallerAsync(cancellationToken) is not { } caller)
+            return NoOrg();
+
+        NoStore();
+        var result = await functions.RequestForAllAsync(caller.OrgId, caller.Scope, moduleCode, caller.UserId, LanguageOf(lang), cancellationToken);
+        return Ok(MarketplaceFunctionBulkRequestDto.From(result));
+    }
+
     private Task<HostCaller?> CallerAsync(CancellationToken cancellationToken) =>
         HostCallerResolver.CallerAsync(User, orgContextResolver, hostScopeResolver, cancellationToken);
 

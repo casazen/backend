@@ -264,6 +264,90 @@ public class MarketplaceLicensedFunctionTests
     }
 
     [Fact]
+    public async Task RequestForAllAsync_AsksTheFunctionForEveryLinkedProperty_AndLeavesTheOnesThatHaveItOn()
+    {
+        var w = await World.CreateAsync();
+        w.Licenses[World.Accommodation] = License(off: ["chat"]);
+        w.Licenses[World.OtherAccommodation] = License(on: ["chat"]);
+
+        MarketplaceFunctionBulkRequest result;
+        await using (var db = w.NewDb())
+            result = await w.Service(db).RequestForAllAsync(w.OrgA, w.OrgWide, " chat ", Host, "it");
+
+        Assert.Equal("chat", result.Code);
+        Assert.Equal([w.PropertyId], result.Requested.Select(p => p.Id));
+        Assert.Equal([w.OtherPropertyId], result.AlreadyActive.Select(p => p.Id));
+        Assert.Empty(result.NotLinked);
+        Assert.Empty(result.NotDone);
+
+        var requested = Assert.Single(await w.ActivationsAsync(), a => a.Status == MarketplaceActivationStatus.Requested);
+        Assert.Equal((w.PropertyId, "chat", true), (requested.PropertyId, requested.TargetCode, requested.IsDeclared));
+    }
+
+    [Fact]
+    public async Task RequestForAllAsync_PropertiesWithoutAListingOnTheChannelManager_AreReportedAndNothingIsAsked()
+    {
+        var w = await World.CreateAsync(linked: false);
+
+        MarketplaceFunctionBulkRequest result;
+        await using (var db = w.NewDb())
+            result = await w.Service(db).RequestForAllAsync(w.OrgA, w.OrgWide, "chat", Host);
+
+        Assert.Equal(["Casa Lago", "Casa Monte"], result.NotLinked.Select(p => p.Name));
+        Assert.Empty(result.Requested);
+        Assert.Empty(await w.ActivationsAsync());
+        Assert.Empty(w.Reads);
+    }
+
+    [Fact]
+    public async Task RequestForAllAsync_WithoutAConnectedAccount_OrWithAnUnknownCode_IsRefused()
+    {
+        var disconnected = await World.CreateAsync(connected: false);
+        await using (var db = disconnected.NewDb())
+        {
+            var refused = await Assert.ThrowsAsync<DomainConflictException>(
+                () => disconnected.Service(db).RequestForAllAsync(disconnected.OrgA, disconnected.OrgWide, "chat", Host));
+            Assert.Equal("marketplace_octorate_not_connected", refused.Code);
+        }
+
+        var w = await World.CreateAsync();
+        await using (var db = w.NewDb())
+        {
+            var unknown = await Assert.ThrowsAsync<NotFoundException>(() => w.Service(db).RequestForAllAsync(w.OrgA, w.OrgWide, "teleport", Host));
+            Assert.Equal("marketplace_function_unknown", unknown.Code);
+        }
+    }
+
+    [Fact]
+    public async Task RequestForAllAsync_WhenTheChannelManagerStopsAnsweringHalfway_KeepsWhatWasAskedAndReportsTheRest()
+    {
+        var w = await World.CreateAsync();
+        w.Licenses[World.Accommodation] = License(off: ["chat"]);
+        w.Client
+            .Setup(c => c.GetAccommodationLicenseAsync(World.OtherAccommodation, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OctorateRateLimitException(429));
+
+        MarketplaceFunctionBulkRequest result;
+        await using (var db = w.NewDb())
+            result = await w.Service(db).RequestForAllAsync(w.OrgA, w.OrgWide, "chat", Host);
+
+        Assert.Equal([w.PropertyId], result.Requested.Select(p => p.Id));
+        Assert.Equal([w.OtherPropertyId], result.NotDone.Select(p => p.Id));
+        Assert.Single(await w.ActivationsAsync());
+    }
+
+    [Fact]
+    public async Task RequestForAllAsync_WhenTheChannelManagerAnswersNothingAtAll_RaisesTheFailure()
+    {
+        var w = await World.CreateAsync();
+        w.ReadFailure = new OctorateRateLimitException(429);
+
+        await using var db = w.NewDb();
+        await Assert.ThrowsAsync<OctorateRateLimitException>(() => w.Service(db).RequestForAllAsync(w.OrgA, w.OrgWide, "chat", Host));
+        Assert.Empty(await w.ActivationsAsync());
+    }
+
+    [Fact]
     public async Task RequestAsync_AModuleThatIsOn_OrAnUnknownCode_IsRefusedWithTheStableCodes()
     {
         var w = await World.CreateAsync();
@@ -489,6 +573,29 @@ public class MarketplaceLicensedFunctionTests
         Assert.Equal(MarketplaceActivationKind.LicensedFunction, created.Kind);
 
         Assert.Single(w.Client.Invocations);
+    }
+
+    [Fact]
+    public async Task ReconcileIfStaleAsync_ReadsTheLicenseOfAPropertyWithNoRow_ThenLeavesItAloneUntilItIsOldEnough()
+    {
+        var w = await World.CreateAsync();
+        w.Licenses[World.Accommodation] = License(on: ["chat", "octoSite"]);
+        var day = TimeSpan.FromHours(24);
+
+        await using (var db = w.NewDb())
+            Assert.True(await w.Service(db).ReconcileIfStaleAsync(w.OrgA, w.PropertyId, day));
+        Assert.Equal(["chat", "octoSite"], (await w.ActivationsAsync()).Select(row => row.TargetCode).Order());
+        Assert.All(await w.ActivationsAsync(), row => Assert.Equal(MarketplaceActivationStatus.Active, row.Status));
+
+        w.Clock.Set(w.Clock.Now.AddHours(23));
+        await using (var db = w.NewDb())
+            Assert.False(await w.Service(db).ReconcileIfStaleAsync(w.OrgA, w.PropertyId, day));
+        Assert.Single(w.Client.Invocations);
+
+        w.Clock.Set(w.Clock.Now.AddHours(2));
+        await using (var db = w.NewDb())
+            Assert.True(await w.Service(db).ReconcileIfStaleAsync(w.OrgA, w.PropertyId, day));
+        Assert.Equal(2, w.Client.Invocations.Count);
     }
 
     [Fact]

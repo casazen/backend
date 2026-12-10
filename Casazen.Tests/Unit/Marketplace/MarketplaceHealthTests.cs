@@ -516,6 +516,48 @@ public class MarketplaceHealthTests
     }
 
     [Fact]
+    public async Task SyncAsync_ReadsTheLicenseOfALinkedPropertyThatNeverAskedForAFunction_AndNeverOfOneThatHasItsRows()
+    {
+        var w = await World.CreateAsync();
+        await w.AddAsync(w.PropertyA1, MarketplaceActivationKind.LicensedFunction, "chat", MarketplaceActivationStatus.Active, verified: true);
+        w.Connections[World.AccA1] = [];
+
+        await w.SyncAsync(w.OrgA);
+
+        Assert.Equal([(w.OrgA, w.PropertyA1)], w.Reconciled);
+        Assert.Equal([(w.OrgA, w.PropertyA2)], w.Untracked);
+        Assert.Equal(1, w.ConfigurationReads);
+    }
+
+    [Fact]
+    public async Task SyncAsync_AnOrgWithLinkedPropertiesAndNoRow_IsSyncedToo_AfterTheOrgsThatHaveRows()
+    {
+        var w = await World.CreateAsync();
+        await w.AddAsync(w.PropertyB, MarketplaceActivationKind.Channel, "142", MarketplaceActivationStatus.Active, "9001", orgId: w.OrgB);
+
+        await using (var db = w.NewDb())
+            Assert.Equal([w.OrgB, w.OrgA], await w.Service(db).ListOrgsToSyncAsync());
+
+        await w.SyncAsync(w.OrgA);
+
+        Assert.Equal([(w.OrgA, w.PropertyA1), (w.OrgA, w.PropertyA2)], w.Untracked.OrderBy(x => x.PropertyId == w.PropertyA1 ? 0 : 1));
+        Assert.Empty(w.Listed);
+    }
+
+    [Fact]
+    public async Task SyncAsync_ARefusedTokenWhileReadingTheLicensesEndsTheRunOfTheOrg_ARateLimitEndsTheWholeRun()
+    {
+        var refused = await World.CreateAsync();
+        refused.UntrackedFailure = OctorateAuthException.Refused(403);
+        var result = await refused.SyncAsync(refused.OrgA);
+        Assert.Equal(1, result.Failed);
+
+        var limited = await World.CreateAsync();
+        limited.UntrackedFailure = new OctorateRateLimitException(429);
+        await Assert.ThrowsAsync<OctorateRateLimitException>(() => limited.SyncAsync(limited.OrgA));
+    }
+
+    [Fact]
     public async Task SyncAsync_AFailureOfOnePropertyIsLoggedByCodeAndLeavesTheOthers_AndARefusedTokenEndsTheRunOfTheOrg()
     {
         var w = await World.CreateAsync();
@@ -638,7 +680,7 @@ public class MarketplaceHealthTests
         Assert.Equal(MarketplaceSyncResult.Empty, await disconnected.SyncAsync(disconnected.OrgA));
         Assert.Empty(disconnected.Client.Invocations);
         await using var db = disconnected.NewDb();
-        Assert.Empty(await disconnected.Service(db).ListOrgsToSyncAsync());
+        Assert.DoesNotContain(disconnected.OrgA, await disconnected.Service(db).ListOrgsToSyncAsync());
 
         await Assert.ThrowsAsync<ArgumentException>(() => disconnected.SyncAsync(Guid.Empty));
     }
@@ -841,6 +883,10 @@ public class MarketplaceHealthTests
 
         public List<(Guid OrgId, Guid PropertyId)> Reconciled { get; } = [];
 
+        public List<(Guid OrgId, Guid PropertyId)> Untracked { get; } = [];
+
+        public Exception? UntrackedFailure { get; set; }
+
         public Func<Guid, Guid, Task>? OnReconcile { get; set; }
 
         public static async Task<World> CreateAsync(bool connected = true, bool linkedA2 = true, bool flag = true)
@@ -867,6 +913,16 @@ public class MarketplaceHealthTests
                     Reconciled.Add((orgId, propertyId));
                     if (OnReconcile is { } run)
                         await run(orgId, propertyId);
+                });
+            licenses
+                .Setup(l => l.ReconcileIfStaleAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+                .Returns(async (Guid orgId, Guid propertyId, TimeSpan _, CancellationToken _) =>
+                {
+                    if (UntrackedFailure is { } failure)
+                        throw failure;
+
+                    Untracked.Add((orgId, propertyId));
+                    return true;
                 });
             return new MarketplaceHealthService(
                 db,
