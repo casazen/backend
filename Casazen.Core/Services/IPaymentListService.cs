@@ -12,6 +12,8 @@ namespace Casazen.Core.Services;
 /// </summary>
 public interface IPaymentListService
 {
+    Task<int> CountToCollectAsync(HostScope scope, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<PaymentListItem>> ListAsync(
         HostScope scope,
         PaymentListCriteria criteria,

@@ -106,6 +106,16 @@ public class PaymentsController(
         });
     }
 
+    [HttpGet("to-collect-count")]
+    public async Task<ActionResult<int>> GetToCollectCount(CancellationToken cancellationToken)
+    {
+        var caller = await HostCallerResolver.CallerAsync(User, orgContextResolver, hostScopeResolver, cancellationToken);
+        if (caller is null)
+            return Unauthorized();
+
+        return Ok(await paymentList.CountToCollectAsync(caller.Scope, cancellationToken));
+    }
+
     [HttpGet("{id}")]
     public async Task<ActionResult<Payment>> GetById(Guid id)
     {

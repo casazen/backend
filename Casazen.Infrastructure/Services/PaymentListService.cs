@@ -10,6 +10,10 @@ namespace Casazen.Infrastructure.Services;
 
 public sealed class PaymentListService(AppDbContext db) : IPaymentListService
 {
+    public Task<int> CountToCollectAsync(HostScope scope, CancellationToken cancellationToken = default) =>
+        Filter(scope, new PaymentListCriteria())
+            .CountAsync(p => p.Status == PaymentStatus.Pending || p.Status == PaymentStatus.Processing, cancellationToken);
+
     public async Task<IReadOnlyList<PaymentListItem>> ListAsync(
         HostScope scope,
         PaymentListCriteria criteria,

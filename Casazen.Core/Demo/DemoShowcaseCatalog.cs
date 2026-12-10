@@ -59,6 +59,7 @@ public static class DemoShowcaseCatalog
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
+        public const string MenuCounters = "menu-counters";
         public const string BookingManualLight = "booking-manual-light";
         public const string HostInvitePending = "host-invite-pending";
         public const string HostInviteUsed = "host-invite-used";
@@ -439,6 +440,7 @@ public static class DemoShowcaseCatalog
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
         Scenario.BookingManualLight,
+        Scenario.MenuCounters,
         Scenario.HostInvitePending,
         Scenario.HostInviteUsed,
         Scenario.HostInviteExpired,
@@ -871,7 +873,7 @@ public static class DemoShowcaseCatalog
             NightlyRate: 180m,
             CleaningFee: 40m,
             Cadastral: null,
-            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.BookingManualLight, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.StaySupplements, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft, Scenario.PublicExactPosition],
+            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.BookingManualLight, Scenario.MenuCounters, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.StaySupplements, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft, Scenario.PublicExactPosition],
             Position: new DemoPosition(45.813700m, 9.082200m),
             Profile: new DemoPropertyProfile(
                 AccommodationType.HouseOrVilla, 5, 140, "Villa sul lago con giardino (demo)",
@@ -975,7 +977,8 @@ public static class DemoShowcaseCatalog
                     Scenario.BookingManualLight,
                     BookingSource.Manual,
                     AgreedTotal: 500m,
-                    PriceNote: "Concordato al telefono (dimostrazione)"),
+                    PriceNote: "Concordato al telefono (dimostrazione)",
+                    Payments: [new(PaymentMethod.BankTransfer, 500m, 0, PaymentStatus.Processing)]),
                 // The demo guest of the mobile app (the account of the store reviewers, GuestAppEmail): three stays of the public checkout
                 // (Source = Direct) so «Le mie prenotazioni» of the app has an upcoming one, a past one and a cancelled one to show. Paid
                 // at the property (no online payment): nothing here reaches Stripe, and cancelling from the app refunds nothing.

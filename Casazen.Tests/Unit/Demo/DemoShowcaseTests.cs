@@ -26,6 +26,13 @@ namespace Casazen.Tests.Unit.Demo;
 public class DemoShowcaseTests
 {
     [Fact]
+    public void MenuCounters_DemoHasAPaymentToCollect()
+    {
+        var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.MenuCounters));
+        Assert.Contains(property.Bookings.SelectMany(b => b.Payments ?? []), p => p.Status is PaymentStatus.Pending or PaymentStatus.Processing);
+    }
+
+    [Fact]
     public void GuestGuideSections_DemoHomeHasACompleteRecyclingSection()
     {
         var home = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.GuestGuideSections));

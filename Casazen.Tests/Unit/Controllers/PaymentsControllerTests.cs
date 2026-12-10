@@ -40,6 +40,17 @@ public class PaymentsControllerTests
     }
 
     [Fact]
+    public async Task GetToCollectCount_ReturnsTheCountForTheCaller()
+    {
+        _paymentList.Setup(p => p.CountToCollectAsync(new HostScope(OrgId, OwnerId), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(3);
+
+        var result = await CreateController().GetToCollectCount(CancellationToken.None);
+
+        Assert.Equal(3, Assert.IsType<OkObjectResult>(result.Result).Value);
+    }
+
+    [Fact]
     public async Task GetAll_WithPropertyIdOfAnotherOwner_ReturnsNotFound()
     {
         _hostResources.Setup(h => h.ForPropertyAsync(PropertyId, It.IsAny<CancellationToken>()))
