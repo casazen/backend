@@ -952,7 +952,7 @@ public static class DemoShowcaseCatalog
             Bookings:
             [
                 new("arrivo", "Giulia", "Bianchi", "ospite.demo.arrivo@example.com", 14, 4, BookingStatus.Confirmed, Scenario.BookingUpcoming),
-                new("verifica-da-riprendere", "Ada", "Esempio", "verifica.demo@example.com", 1, 1, BookingStatus.Confirmed,
+                new("verifica-da-riprendere", "Ada", "Esempio", "verifica.demo@example.com", 2, 1, BookingStatus.Confirmed,
                     Scenario.CheckInGuestReminder, BookingSource.Direct,
                     Guests: [new("Ada", "Esempio", StayGuestType.SingleGuest, 39)]),
                 new(
