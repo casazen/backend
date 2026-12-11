@@ -82,7 +82,11 @@ public class SupplierGeographicDiscoveryTests(SupplierGeographicDiscoveryTests.F
         profile.ComuneIstatCodesJson = JsonSerializer.Serialize(comune is null ? Array.Empty<string>() : [comune]);
         profile.RegionIstatCodesJson = SupplierCoverageAreas.WriteRegions(regions ?? []);
         profile.RadiusAreasJson = SupplierCoverageAreas.WriteRadiusAreas(radius is null ? [] : [radius]);
-        db.SupplierServiceListings.Add(SupplierCatalogTestData.Row(orgId, slug));
+        var fixedPrice = SupplierCatalogTestData.Row(orgId, slug);
+        fixedPrice.PricesIncludeVat = true;
+        var quote = SupplierCatalogTestData.Row(orgId, $"{slug}-quote");
+        quote.RequiresQuote = true;
+        db.SupplierServiceListings.AddRange(fixedPrice, quote);
         await db.SaveChangesAsync();
         return orgId;
     }
