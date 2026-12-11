@@ -20,7 +20,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-10.1";
+    public const string Version = "2026-12-11.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -59,6 +59,7 @@ public static class DemoShowcaseCatalog
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
+        public const string GuidedCheckoutHistory = "guided-checkout-history";
         public const string MenuCounters = "menu-counters";
         public const string BookingManualLight = "booking-manual-light";
         public const string HostInvitePending = "host-invite-pending";
@@ -443,6 +444,7 @@ public static class DemoShowcaseCatalog
         Scenario.BookingUpcoming,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
+        Scenario.GuidedCheckoutHistory,
         Scenario.BookingManualLight,
         Scenario.MenuCounters,
         Scenario.HostInvitePending,
@@ -882,7 +884,7 @@ public static class DemoShowcaseCatalog
             NightlyRate: 180m,
             CleaningFee: 40m,
             Cadastral: null,
-            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.BookingManualLight, Scenario.MenuCounters, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.StaySupplements, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft, Scenario.PublicExactPosition],
+            Scenarios: [Scenario.PublishedLombardia, Scenario.BookingUpcoming, Scenario.BookingPast, Scenario.GuidedCheckoutHistory, Scenario.BookingManualLight, Scenario.MenuCounters, Scenario.PropertyWizardFields, Scenario.PropertySiteProfile, Scenario.ListingChannelStates, Scenario.PropertyRoomsAndDiscounts, Scenario.StaySupplements, Scenario.CalendarDayRules, Scenario.IstatRegionCoverage, Scenario.AskGuideDraft, Scenario.PublicExactPosition],
             Position: new DemoPosition(45.813700m, 9.082200m),
             Profile: new DemoPropertyProfile(
                 AccommodationType.HouseOrVilla, 5, 140, "Villa sul lago con giardino (demo)",
@@ -980,7 +982,8 @@ public static class DemoShowcaseCatalog
                     4,
                     BookingStatus.CheckedOut,
                     Scenario.BookingPast,
-                    Payments: [new(PaymentMethod.CashOnArrival, 760m, 20)]),
+                    Payments: [new(PaymentMethod.CashOnArrival, 760m, 20)],
+                    GuidedCheckoutStarted: true),
                 new(
                     "a-mano",
                     "Elena",
@@ -2420,7 +2423,8 @@ public sealed record DemoBookingTemplate(
     DemoAttributionTemplate? Attribution = null,
     bool UndeliverableEmail = false,
     bool CheckInSoftOptIn = false,
-    bool CheckInObjection = false);
+    bool CheckInObjection = false,
+    bool GuidedCheckoutStarted = false);
 
 /// <summary>
 /// Where the guest of a demo stay came from (E27/F01/US01/T01, NF-123): the attribution the checkout or the import would have recorded on the booking, invented like

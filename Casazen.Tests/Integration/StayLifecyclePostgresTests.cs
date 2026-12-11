@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Events;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Integration.Postgres;
@@ -132,6 +134,34 @@ public class StayLifecyclePostgresTests : IClassFixture<CasazenWebApplicationFac
         Assert.Equal(HttpStatusCode.OK, complete.StatusCode);
         Assert.Equal("CheckedOut", (await complete.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("bookingStatus").GetString());
         Assert.Equal(BookingStatus.CheckedOut, (await LoadAsync(bookingId)).Status);
+    }
+
+    [PostgresFact]
+    public async Task BookingFlow_OverdueStayWithOpenWizard_RecordsOneDepartureAndShowsBothTimes()
+    {
+        var (hostId, property) = await SeedHostPropertyAsync();
+        var bookingId = await SeedBookingAsync(property, BookingStatus.CheckedIn, Today.AddDays(-10), Today.AddDays(-7));
+        using var host = _factory.CreateAuthenticatedClient(hostId, HostRole);
+        var started = await host.PostAsync($"/api/bookings/{bookingId}/checkout-wizard/start", null);
+        started.EnsureSuccessStatusCode();
+
+        using var scope = _factory.Services.CreateScope();
+        var job = ActivatorUtilities.CreateInstance<BookingFlowAutomationJob>(scope.ServiceProvider);
+        await job.ExecuteAsync();
+        await job.ExecuteAsync();
+
+        var stored = await LoadAsync(bookingId);
+        Assert.Equal(BookingStatus.CheckedOut, stored.Status);
+        var timeline = await host.GetFromJsonAsync<JsonElement>($"/api/bookings/{bookingId}/timeline");
+        var events = timeline.GetProperty("events").EnumerateArray().ToList();
+        var startIndex = events.FindIndex(e => e.GetProperty("kind").GetString() == "CheckoutWizardStarted");
+        var departureIndex = events.FindIndex(e => e.GetProperty("kind").GetString() == "CheckedOut");
+        Assert.True(startIndex >= 0 && departureIndex > startIndex);
+        Assert.Equal(stored.CheckoutWizardStartedAt, events[startIndex].GetProperty("at").GetDateTime());
+        Assert.Equal(stored.CheckedOutAt, events[departureIndex].GetProperty("at").GetDateTime());
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var departure = await db.OutboxEvents.SingleAsync(e => e.EntityId == bookingId && e.EventType == DomainEventType.CheckOutCompleted);
+        Assert.Equal(BookingEventOrigin.System, JsonSerializer.Deserialize<BookingEventPayload>(departure.PayloadJson)!.Origin);
     }
 
     [PostgresFact]

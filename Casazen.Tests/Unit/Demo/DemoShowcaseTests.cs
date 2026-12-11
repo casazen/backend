@@ -26,6 +26,15 @@ namespace Casazen.Tests.Unit.Demo;
 public class DemoShowcaseTests
 {
     [Fact]
+    public void GuidedCheckoutHistory_ShowsAStayThatStartedTheWizardBeforeDeparture()
+    {
+        var house = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.GuidedCheckoutHistory));
+        var stay = Assert.Single(house.Bookings, b => b.GuidedCheckoutStarted);
+        Assert.Equal(BookingStatus.CheckedOut, stay.Status);
+        Assert.Contains(DemoShowcaseCatalog.Scenario.GuidedCheckoutHistory, DemoShowcaseCatalog.Scenarios);
+    }
+
+    [Fact]
     public void PaymentRecovery_HasAnOpenBalanceAndAReminderRecipient()
     {
         var stay = Assert.Single(DemoShowcaseCatalog.Properties.SelectMany(p => p.Bookings),

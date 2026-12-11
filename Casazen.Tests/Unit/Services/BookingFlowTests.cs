@@ -246,14 +246,60 @@ public class StayLifecycleBookingFlowTests
         Assert.Equal(BookingStatus.CheckedOut, (await db.Bookings.AsNoTracking().SingleAsync()).Status);
     }
 
-    [Fact]
-    public async Task CheckOutAutomaticallyAsync_WizardOpenedByTheHost_LeavesTheStayToTheHost()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(7)]
+    public async Task ExecuteAsync_UnfinishedWizard_ClosesOnceAndKeepsTheSavedProgress(int daysAfterDeparture)
     {
         await using var db = BookingFlowTestData.CreateDb();
-        var booking = await BookingFlowTestData.SeedStayAsync(db, BookingStatus.CheckedIn, October1, October3, wizardStartedAt: October3);
+        var booking = await BookingFlowTestData.SeedStayAsync(db, BookingStatus.CheckedIn, October1, October3);
+        var start = DepartureNoon.AddDays(-1);
+        await CreateService(db, start).StartCheckOutAsync(booking.Id, registerArrival: false);
+        var now = DepartureNoon.AddDays(daysAfterDeparture);
+        var service = CreateService(db, now);
+        await service.StartCheckOutAsync(booking.Id, registerArrival: false);
+        await service.SaveCheckoutProgressAsync(booking.Id, new StayCheckoutProgress(
+            CheckoutWizardStep.TouristTax, true, CheckoutCleaningChoice.Skip, null, null, null,
+            TouristTaxCollection.CollectedAtProperty, false, "Keys returned"));
+        var clock = new FixedTimeProvider(now);
+        var timeline = new BookingTimelineService(db, clock);
+        var before = await timeline.GetAsync(booking.Id, includeAmounts: false);
+        Assert.Equal(start.UtcDateTime, Assert.Single(before!, e => e.Kind == BookingTimelineKind.CheckoutWizardStarted).At);
+        Assert.DoesNotContain(before!, e => e.Kind == BookingTimelineKind.CheckedOut);
 
-        Assert.Null(await CreateService(db).CheckOutAutomaticallyAsync(booking.Id, registerArrival: false));
-        Assert.Equal(BookingStatus.CheckedIn, (await db.Bookings.AsNoTracking().SingleAsync()).Status);
+        var job = new BookingFlowAutomationJob(db, BookingFlowSettingsServiceTests.Service(db), service, NullLogger<BookingFlowAutomationJob>.Instance, clock);
+        await job.ExecuteAsync();
+        await job.ExecuteAsync();
+
+        Assert.Equal(BookingStatus.CheckedOut, (await db.Bookings.AsNoTracking().SingleAsync()).Status);
+        var record = await db.StayCheckouts.AsNoTracking().SingleAsync();
+        Assert.Equal(now.UtcDateTime, record.CompletedAt);
+        Assert.Equal(TouristTaxCollection.CollectedAtProperty, record.TouristTaxCollection);
+        Assert.Equal("Keys returned", record.PropertyNotes);
+        Assert.Null(record.PropertyReadyAt);
+        Assert.Equal(CheckoutCleaningChoice.Skip, record.CleaningChoice);
+        var events = await timeline.GetAsync(booking.Id, includeAmounts: false);
+        Assert.Collection(events!.Where(e => e.Kind is BookingTimelineKind.CheckoutWizardStarted or BookingTimelineKind.CheckedOut),
+            started => Assert.Equal(start.UtcDateTime, started.At),
+            closed => Assert.Equal(now.UtcDateTime, closed.At));
+        _push.Verify(p => p.Enqueue(It.IsAny<string>(), It.IsAny<PushAudience>(), It.Is<PushNotificationPayload>(n => n.Type == PushTypes.BookingFlowStep)), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ManualDepartureOrNoShowOrOldUntouchedStay_RemainsOpen()
+    {
+        await using var db = BookingFlowTestData.CreateDb();
+        var manual = await BookingFlowTestData.SeedStayAsync(db, BookingStatus.CheckedIn, October1, October3, wizardStartedAt: October1);
+        db.BookingFlowSettings.Add(new BookingFlowSettings { OrgId = manual.OrgId, DepartureMode = BookingFlowMode.Manual });
+        await db.SaveChangesAsync();
+        var noShow = await BookingFlowTestData.SeedStayAsync(db, BookingStatus.Confirmed, October1, October3, noShowAt: October1);
+        await BookingFlowTestData.SeedStayAsync(db, BookingStatus.CheckedIn, October1.AddDays(-7), October3.AddDays(-7));
+        var service = CreateService(db);
+        await new BookingFlowAutomationJob(db, BookingFlowSettingsServiceTests.Service(db), service,
+            NullLogger<BookingFlowAutomationJob>.Instance, new FixedTimeProvider(DepartureNoon)).ExecuteAsync();
+
+        Assert.Null(await service.CheckOutAutomaticallyAsync(noShow.Id, registerArrival: true));
+        Assert.False(await db.Bookings.AnyAsync(b => b.Status == BookingStatus.CheckedOut));
         _push.Verify(p => p.Enqueue(It.IsAny<string>(), It.IsAny<PushAudience>(), It.IsAny<PushNotificationPayload>()), Times.Never);
     }
 

@@ -234,8 +234,8 @@ public sealed class StayLifecycleService(
             if (checkOut.Wizard is not null && booking.CheckoutWizardStartedAt is null)
                 throw new DomainConflictException(BookingErrorCodes.CheckoutWizardNotStarted, "CheckoutWizardNotStarted");
 
-            if (origin == BookingEventOrigin.System && (booking.CheckoutWizardStartedAt is not null || booking.NoShowAt is not null))
-                throw new DomainConflictException(BookingErrorCodes.CheckoutWizardNotStarted, "CheckoutWizardNotStarted");
+            if (origin == BookingEventOrigin.System && booking.NoShowAt is not null)
+                throw new DomainConflictException(BookingErrorCodes.NotCheckedIn, "BookingNotCheckedIn");
 
             arrivalRegistered = booking.Status == BookingStatus.Confirmed;
             if (arrivalRegistered)

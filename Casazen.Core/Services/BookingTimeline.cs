@@ -34,6 +34,8 @@ public enum BookingTimelineKind
     /// </summary>
     Alloggiati,
 
+    CheckoutWizardStarted,
+
     CheckedOut,
 
     Cancelled,
@@ -178,6 +180,9 @@ public static class BookingTimeline
                 booking.ConfirmedAt ?? firstPayment ?? booking.CreatedAt);
         }
 
+        if (booking.CheckoutWizardStartedAt is { } startedAt)
+            Add(BookingTimelineKind.CheckoutWizardStarted, BookingTimelineState.Done, startedAt, startedAt);
+
         if (isStay)
         {
             var arrived = booking.Status != BookingStatus.Confirmed;
@@ -197,11 +202,14 @@ public static class BookingTimeline
 
             if (booking.Status == BookingStatus.CheckedOut)
             {
+                var departure = booking.CheckOutDate;
+                if (booking.CheckoutWizardStartedAt is { } opened && opened > departure)
+                    departure = opened;
                 Add(
                     BookingTimelineKind.CheckedOut,
                     BookingTimelineState.Done,
                     booking.CheckedOutAt,
-                    booking.CheckedOutAt ?? booking.CheckOutDate);
+                    booking.CheckedOutAt ?? departure);
             }
         }
 
