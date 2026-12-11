@@ -1,0 +1,66 @@
+using System.Text.Json;
+using Casazen.Core.Entities;
+using Casazen.Core.Services;
+using Casazen.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Casazen.Infrastructure.Services;
+
+public sealed record PlatformFiscalRow(Guid Id, string Kind, string Party, string? Origin, string? Number,
+    DateOnly? IssueDate, DateTime CreatedAt, string? Currency, decimal Net, decimal Vat, decimal Total, decimal? CommissionAmount, string Status, string? Problem, bool Assigned, bool Automated);
+public sealed record PlatformFiscalPage(List<PlatformFiscalRow> Items, int Total);
+public sealed record PlatformAttemptRow(Guid Id, int Revision, string Status, string? TransmissionId, string? ErrorCode, DateTime CreatedAt, DateTime? SubmittedAt, DateTime? OutcomeAt);
+public sealed record PlatformFiscalDetail(PlatformFiscalRow Invoice, List<PlatformAttemptRow> Attempts, List<CommissionMovement> Movements, bool AssignedToMe);
+public sealed record PlatformXml(string Content, string FileName);
+
+public sealed class PlatformFiscalRegister(AppDbContext db)
+{
+    private IQueryable<PlatformInvoice> Bills(Guid? customer)
+    {
+        var q = db.PlatformInvoices.AsNoTracking();
+        if (customer.HasValue)
+            return q.Where(x => x.OrgId == customer && (x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered || x.SdiStatus == PlatformInvoiceSdiStatuses.ManualIssued));
+        return q.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
+    }
+
+    private static IQueryable<PlatformFiscalRow> Rows(IQueryable<PlatformInvoice> q) =>
+        q.Select(x => new PlatformFiscalRow(x.Id, x.AutomationKind ?? "subscription", x.Org.Name,
+            x.CommissionKey ?? x.StripeInvoiceNumber ?? x.StripeInvoiceId,
+            x.FiscalNumber ?? (x.SdiStatus == PlatformInvoiceSdiStatuses.ManualIssued ? x.SdiTransmissionId : null),
+            x.FiscalDate, x.CreatedAt, x.Currency, x.AmountExVat, x.VatAmount, x.TotalAmount, x.CommissionAmount,
+            x.SdiStatus, x.SdiError ?? x.TaxReviewReason, x.AssignedTo != null, x.AutomationKind != null));
+
+    public async Task<PlatformFiscalPage> ListAsync(Guid? customer, string? kind, string? status, int page, CancellationToken ct)
+    {
+        var q = Bills(customer);
+        if (kind == "subscription") q = q.Where(i => i.AutomationKind == null || i.AutomationKind == "subscription");
+        if (kind == "commission") q = q.Where(i => i.AutomationKind == "commission");
+        if (status is not null) q = q.Where(i => i.SdiStatus == status);
+        var count = await q.CountAsync(ct);
+        var result = await Rows(q.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).Skip((Math.Clamp(page, 1, 1000000) - 1) * 25).Take(25)).ToListAsync(ct);
+        if (customer.HasValue) result = result.Select(x => x with { Problem = null, Assigned = false }).ToList();
+        return new(result, count);
+    }
+
+    public async Task<PlatformFiscalDetail?> DetailAsync(Guid id, string? actor, CancellationToken ct)
+    {
+        var q = Bills(null).Where(x => x.Id == id);
+        if (await Rows(q).SingleOrDefaultAsync(ct) is not { } bill) return null;
+        var meta = await q.Select(x => new { x.AssignedTo, x.SourceSnapshot }).SingleAsync(ct);
+        var history = await db.PlatformInvoiceAttempts.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
+            .Where(a => a.InvoiceId == id).OrderBy(a => a.Revision)
+            .Select(a => new PlatformAttemptRow(a.Id, a.Revision, a.Status, a.TransmissionId, a.ErrorCode, a.CreatedAt, a.SubmittedAt, a.OutcomeAt)).ToListAsync(ct);
+        return new(bill, history, meta.SourceSnapshot == null ? [] : JsonSerializer.Deserialize<List<CommissionMovement>>(meta.SourceSnapshot) ?? [],
+            actor != null && meta.AssignedTo == actor);
+    }
+
+    public async Task<PlatformXml?> XmlAsync(Guid id, Guid? customer, int? revision, CancellationToken ct)
+    {
+        if (!await Bills(customer).AnyAsync(x => x.Id == id, ct)) return null;
+        var q = db.PlatformInvoiceAttempts.AsNoTracking().Where(a => a.InvoiceId == id);
+        q = customer.HasValue ? q.Where(a => a.OrgId == customer && a.Status == PlatformInvoiceSdiStatuses.Delivered) : q.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
+        if (revision.HasValue) q = q.Where(a => a.Revision == revision);
+        var file = await q.OrderByDescending(a => a.Revision).Select(a => new { a.Xml, a.Revision }).FirstOrDefaultAsync(ct);
+        return file == null ? null : new(file.Xml, $"fattura-{id:N}-v{file.Revision}.xml");
+    }
+}

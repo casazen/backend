@@ -1,5 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
+using System.Text.Json;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -45,7 +47,8 @@ public sealed class PlatformInvoiceService(
     AppDbContext dbContext,
     IStripeBillingService stripeBillingService,
     ISdiEInvoiceProvider sdiProvider,
-    ILogger<PlatformInvoiceService> logger) : IPlatformInvoiceService
+    ILogger<PlatformInvoiceService> logger,
+    IFeatureFlags? flags = null) : IPlatformInvoiceService
 {
     public const string SdiAlreadyIssuedCode = "platform_invoice_sdi_already_issued";
     public const string SdiAlreadyIssuedMessageKey = "PlatformInvoiceSdiAlreadyIssued";
@@ -86,6 +89,16 @@ public sealed class PlatformInvoiceService(
             SdiStatusUpdatedAt = now,
             CreatedAt = now,
         };
+        if (flags?.IsEnabled(FeatureFlags.PlatformFiscalAutomation) == true)
+        {
+            platformInvoice.AutomationKind = "subscription";
+            platformInvoice.SdiStatus = PlatformInvoiceSdiStatuses.Queued;
+            var address = invoice.CustomerAddress;
+            platformInvoice.RecipientSnapshot = JsonSerializer.Serialize(new PlatformBuyer(
+                invoice.CustomerName, org.VatId, org.BillingFiscalCode, address?.Line1, null,
+                address?.PostalCode, address?.City, address?.State, address?.Country ?? org.BillingCountry,
+                org.BillingSdiRecipientCode, org.BillingPecEmail));
+        }
         dbContext.PlatformInvoices.Add(platformInvoice);
 
         if (tax.TaxReviewReason is not null)
@@ -98,7 +111,7 @@ public sealed class PlatformInvoiceService(
                 tax.VatTreatment);
         }
 
-        if (!sdiProvider.IsConfigured)
+        if (!sdiProvider.IsConfigured && platformInvoice.AutomationKind is null)
         {
             logger.LogWarning(
                 "No SDI provider configured: e-invoice of platform invoice {StripeInvoiceId} (org {OrgId}) must be issued manually",
@@ -195,7 +208,7 @@ public sealed class PlatformInvoiceService(
                 MessageKey = "PlatformInvoiceNotFound",
             };
 
-        if (invoice.SdiStatus is PlatformInvoiceSdiStatuses.Submitted or PlatformInvoiceSdiStatuses.ManualIssued)
+        if (invoice.AutomationKind is not null || invoice.SdiStatus is PlatformInvoiceSdiStatuses.Submitted or PlatformInvoiceSdiStatuses.ManualIssued)
             throw new DomainConflictException(SdiAlreadyIssuedCode, SdiAlreadyIssuedMessageKey);
 
         invoice.SdiStatus = PlatformInvoiceSdiStatuses.ManualIssued;

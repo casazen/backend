@@ -1,0 +1,60 @@
+using System.Globalization;
+using System.Text.Json;
+using Casazen.Core.Entities;
+using Casazen.Core.Features;
+using Casazen.Core.Services;
+using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.GuestPortal;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+
+namespace Casazen.Infrastructure.Services;
+
+public sealed record CommissionMovement(string Source, Guid Reference, DateOnly Date, long CommissionCents, Guid SupplierOrgId, string Currency);
+
+public sealed class PlatformCommissionClosing(AppDbContext db, ISupplierPaymentAdminService payments, TimeProvider clock, IConfiguration config, IFeatureFlags flags)
+{
+    public async Task<int> CloseAsync(DateOnly month, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var today = RomeCalendar.DateInRome(now);
+        if (!flags.IsEnabled(FeatureFlags.PlatformFiscalAutomation) || month.Day != 1 || month.AddMonths(1) > today)
+            return 0;
+        var period = month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct, (PostgresAdvisoryLocks.Scope.PlatformCommissionMonth, period));
+        var report = await payments.ExportCommissionsAsync(month.Year, month.Month, ct);
+        var rows = report.Rows.Where(r => r.CommissionCents != 0).Select(r => new CommissionMovement(r.Type, r.PaymentId, r.Date,
+            r.CommissionCents, r.SupplierOrgId, r.Currency.ToUpperInvariant())).ToList();
+        var start = RomeCalendar.StartOfDayUtc(month);
+        var end = RomeCalendar.StartOfDayUtc(month.AddMonths(1));
+        var includeSandbox = config.GetValue<bool>("PlatformBilling:IncludeSandboxPayouts");
+        var orders = await db.GuestSupplierOrders.AsNoTracking().Where(x => !x.HostOrigin && x.StripeReleasedAt >= start && x.StripeReleasedAt < end
+            && (includeSandbox || !x.StripeSandbox) && x.StripePaymentIntentId != null).ToListAsync(ct);
+        foreach (var order in orders)
+        {
+            var amount = GuestSupplierPayouts.Split(order, order.StripeCardFeeCents ?? 0, order.BankLossCents).Platform;
+            if (amount != 0)
+                rows.Add(new("guest_payout", order.Id, RomeCalendar.DateInRome(order.StripeReleasedAt!.Value),
+                    amount, order.SupplierOrgId, order.Currency.ToUpperInvariant()));
+        }
+
+        var count = 0;
+        foreach (var group in rows.GroupBy(row => new { row.SupplierOrgId, row.Currency }))
+        {
+            var key = $"{period}/{group.Key.SupplierOrgId:N}/{group.Key.Currency}";
+            var net = group.Sum(row => row.CommissionCents) / 100m;
+            if (net == 0 || await db.PlatformInvoices.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AnyAsync(x => x.CommissionKey == key, ct)) continue;
+            db.PlatformInvoices.Add(new()
+            {
+                AutomationKind = "commission", CommissionKey = key, OrgId = group.Key.SupplierOrgId, Currency = group.Key.Currency,
+                CommissionAmount = net, VatTreatment = "unclassified", CreatedAt = now, SdiStatusUpdatedAt = now,
+                SdiStatus = PlatformInvoiceSdiStatuses.Queued, SourceSnapshot = JsonSerializer.Serialize(group.ToList()),
+            });
+            count++;
+        }
+        await db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
+        return count;
+    }
+}

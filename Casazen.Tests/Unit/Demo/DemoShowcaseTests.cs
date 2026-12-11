@@ -1630,6 +1630,15 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void PlatformFiscalAutomation_ShowsSubscriptionDeliveryAndCommissionRejection()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.PlatformFiscalAutomation, DemoShowcaseCatalog.Scenarios);
+        Assert.Collection(DemoShowcaseCatalog.PlatformInvoices,
+            subscription => Assert.Equal(("subscription", "delivered"), (subscription.Kind, subscription.Status)),
+            commission => Assert.Equal(("commission", "00311"), (commission.Kind, commission.ErrorCode)));
+    }
+
+    [Fact]
     public void SdiChannelChoice_OneTestOrgSendsWithCasazen_AndOneWithItsOwnService_ForWhichNothingIsCounted()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.SdiChannelChoice, DemoShowcaseCatalog.Scenarios);

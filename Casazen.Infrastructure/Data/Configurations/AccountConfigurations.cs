@@ -62,6 +62,16 @@ internal sealed class OrgSlugAliasConfiguration : IEntityTypeConfiguration<OrgSl
     }
 }
 
+internal sealed class PlatformInvoiceAttemptConfiguration : IEntityTypeConfiguration<PlatformInvoiceAttempt>
+{
+    public void Configure(EntityTypeBuilder<PlatformInvoiceAttempt> entity)
+    {
+        entity.HasOne<PlatformInvoice>().WithMany().HasForeignKey(a => a.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        entity.HasIndex(a => new { a.InvoiceId, a.Revision }).IsUnique();
+        entity.HasIndex(a => a.TransmissionId).IsUnique();
+    }
+}
+
 internal sealed class PlatformInvoiceConfiguration : IEntityTypeConfiguration<PlatformInvoice>
 {
     public void Configure(EntityTypeBuilder<PlatformInvoice> entity)
@@ -70,6 +80,10 @@ internal sealed class PlatformInvoiceConfiguration : IEntityTypeConfiguration<Pl
             .WithMany()
             .HasForeignKey(i => i.OrgId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        entity.HasIndex(i => i.CommissionKey).IsUnique();
+        entity.HasIndex(i => i.FiscalNumber).IsUnique();
+        entity.Property(i => i.CommissionAmount).HasPrecision(18, 2);
 
         entity.HasIndex(i => i.StripeInvoiceId)
             .IsUnique();

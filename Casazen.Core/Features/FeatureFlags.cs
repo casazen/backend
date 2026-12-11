@@ -394,6 +394,8 @@ public static class FeatureFlags
     /// </summary>
     public const string SdiSubmission = "SdiSubmission";
 
+    public const string PlatformFiscalAutomation = nameof(PlatformFiscalAutomation);
+
     /// <summary>
     /// The channel of each organization's electronic invoices to the SDI (decision of the product owner, 2026-12-04): CasaZen pays the intermediary for every file it sends, so
     /// it sends only for the organizations that chose its channel (<c>Org.SdiChannel</c>, <c>PUT api/fiscal/sdi/channel</c>); every other organization uploads the XML to its
@@ -633,6 +635,7 @@ public static class FeatureFlags
         PortalChatCheckInLink,
         GuestContactInfo,
         SdiSubmission,
+        PlatformFiscalAutomation,
         SdiChannelChoice,
         TaxReportingExports,
         PurgeDocumentsAfterReceipt,

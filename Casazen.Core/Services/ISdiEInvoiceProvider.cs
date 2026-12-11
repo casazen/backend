@@ -21,9 +21,15 @@ public static class PlatformInvoiceSdiStatuses
 
     public const string ManualIssued = "manual_issued";
 
+    public const string Queued = "queued";
+    public const string Ready = "ready";
+    public const string Review = "review";
+    public const string Rejected = "rejected";
+    public const string Delivered = "delivered";
+
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
-        ManualRequired, Pending, Submitted, Failed, ManualIssued,
+        ManualRequired, Pending, Submitted, Failed, ManualIssued, Queued, Ready, Review, Rejected, Delivered,
     };
 }
 
