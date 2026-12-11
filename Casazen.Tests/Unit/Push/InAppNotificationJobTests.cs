@@ -330,7 +330,7 @@ public class InAppNotificationJobTests : IDisposable
             .ToList();
 
         Assert.Equal(
-            ["CreatedAt", "DeliveryKey", "EntityId", "Id", "OrgId", "ReadAt", "Type", "UserId"],
+            ["ArchivedAt", "CreatedAt", "DeliveryKey", "EntityId", "Id", "OrgId", "ReadAt", "Type", "UserId"],
             columns);
     }
 
