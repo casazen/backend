@@ -27,7 +27,7 @@ public sealed class BookingTimelineEventDto
     /// <summary>
     /// <c>Created</c>, <c>RequestReceived</c>, <c>GuestEmailPending</c>, <c>ApprovalPending</c>, <c>PaymentPending</c>,
     /// <c>HostConfirmationPending</c>, <c>PaymentReceived</c>, <c>Confirmed</c>, <c>CheckInLinkSent</c>, <c>GuestDocumentsReceived</c>,
-    /// <c>Arrived</c>, <c>Alloggiati</c>, <c>CheckedOut</c>, <c>Cancelled</c> or <c>Refund</c>.
+    /// <c>Arrived</c>, <c>Alloggiati</c>, <c>CheckoutWizardStarted</c>, <c>CheckedOut</c>, <c>Cancelled</c> or <c>Refund</c>.
     /// </summary>
     public BookingTimelineKind Kind { get; init; }
 

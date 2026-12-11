@@ -2616,6 +2616,9 @@ public class DemoEnvironmentService(
             arrivedAt = threeHoursAgo < startOfCheckInDay ? startOfCheckInDay : threeHoursAgo;
         }
 
+        DateTime? checkedOutAt = template.Status == BookingStatus.CheckedOut
+            ? DateTime.SpecifyKind(checkIn.AddDays(template.Nights).AddHours(9), DateTimeKind.Utc)
+            : null;
         var registered = template.Guests ?? [];
         var booking = new Booking
         {
@@ -2644,9 +2647,8 @@ public class DemoEnvironmentService(
             CancelledAt = template.Status == BookingStatus.Cancelled ? madeAt : null,
             CancellationReason = template.Status == BookingStatus.Cancelled ? template.CancellationReason : null,
             GuestEmailVerifiedAt = template.PaymentOption == PaymentOption.OnSite && template.Status != BookingStatus.Pending ? madeAt : null,
-            CheckedOutAt = template.Status == BookingStatus.CheckedOut
-                ? DateTime.SpecifyKind(checkIn.AddDays(template.Nights).AddHours(9), DateTimeKind.Utc)
-                : null,
+            CheckoutWizardStartedAt = template.GuidedCheckoutStarted ? checkedOutAt?.AddMinutes(-15) : null,
+            CheckedOutAt = checkedOutAt,
             NoShowAt = template.NoShow && template.Status == BookingStatus.Confirmed
                 ? DateTime.SpecifyKind(checkIn.AddHours(20), DateTimeKind.Utc)
                 : null,

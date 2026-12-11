@@ -148,14 +148,12 @@ public class ComplianceWizardService(
                     b.CheckOutDate,
                     b.ArrivedAt,
                     b.NoShowAt,
-                    b.CheckoutWizardStartedAt,
                     GuestName = (b.Guest.FirstName + " " + b.Guest.LastName).Trim(),
                 })
                 .ToListAsync(cancellationToken))
             .Where(b => !(flow is { RegistersDeparture: true }
                           && b.CheckOutDate.Date == today.Date
                           && b.NoShowAt is null
-                          && b.CheckoutWizardStartedAt is null
                           && (b.Status == BookingStatus.CheckedIn || flow.RegistersArrival)))
             .Select(b => ComplianceSummaryItem.ForBooking(ComplianceCockpitAction.CheckOut, b.Id, b.GuestName) with
             {

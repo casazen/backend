@@ -54,8 +54,7 @@ public sealed record BookingFlowSettingsUpdate(
 public static class BookingFlowRules
 {
     /// <summary>
-    /// How far back the hourly job looks for an arrival or a departure to register: a stay older than this is left to the host, so that switching the automation on (or a
-    /// job that was down) never closes a backlog of old stays at once.
+    /// The ordinary recovery window. An unfinished guided check-out on a checked-in stay also qualifies after this window.
     /// </summary>
     public const int AutomationLookbackDays = 3;
 

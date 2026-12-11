@@ -16,10 +16,8 @@ namespace Casazen.Web.BackgroundJobs;
 /// <item><b>Arrival</b>: a confirmed stay whose arrival day (Europe/Rome) is over and that the host did not mark a no-show. The host has the whole arrival day to
 /// register it or to mark the no-show; the arrival is never assumed before the day ends.</item>
 /// <item><b>Departure</b>: a checked-in stay (or a confirmed one when the arrival is automatic too: both are registered together) once the check-out time of its
-/// property has passed on the departure day (the property's own clock; 10:00 when the property says none). A stay whose check-out wizard the host opened is the
-/// host's to close. The property ready for the next guest then follows the flow (at the check-out, or when the cleaning is done).</item>
-/// <item><b>Only recent stays</b>: arrival and departure days within <see cref="BookingFlowRules.AutomationLookbackDays"/> days. Switching the automation on, or a job
-/// that was down, never closes a backlog of old stays at once: those stay with the host, as before.</item>
+/// property has passed on the departure day (the property's own clock; 10:00 when the property says none).</item>
+/// <item>The lookback also covers brief outages. A checked-in stay with an unfinished guided check-out can still be recovered beyond that window.</item>
 /// <item>Every step goes through <see cref="IStayLifecycleService"/>, the one path of the host's actions (the lock of the booking, the rules, the events, the Alloggiati
 /// scheduling), recorded as CasaZen's and told to the hosts live. Nothing is sent to the police: the Alloggiati Web communication stays the host's.</item>
 /// <item>One stay's failure never stops the others.</item>
@@ -46,10 +44,12 @@ public sealed class BookingFlowAutomationJob(
         var stays = await db.Bookings
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
-            .Where(b => b.NoShowAt == null && b.CheckoutWizardStartedAt == null)
+            .Where(b => b.NoShowAt == null)
             .Where(b =>
-                (b.Status == BookingStatus.Confirmed && b.CheckInDate >= oldest && b.CheckInDate < today) ||
-                ((b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.CheckedIn) && b.CheckOutDate >= oldest && b.CheckOutDate <= today))
+                (b.Status == BookingStatus.Confirmed &&
+                    ((b.CheckInDate >= oldest && b.CheckInDate < today) || (b.CheckOutDate >= oldest && b.CheckOutDate <= today))) ||
+                (b.Status == BookingStatus.CheckedIn && b.CheckOutDate <= today &&
+                    (b.CheckOutDate >= oldest || b.CheckoutWizardStartedAt != null)))
             .Select(b => new Stay(b.Id, b.OrgId, b.Status, b.CheckInDate, b.CheckOutDate, b.Property.CheckOutBy, b.Property.Timezone))
             .ToListAsync();
         if (stays.Count == 0)
