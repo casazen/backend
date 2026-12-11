@@ -736,6 +736,8 @@ public static class DemoShowcaseCatalog
     [
         new("booking-percentuale-pm", "TEST Casa Trastevere", SettlementChannel.BookingCom, 1000.00m, 150.00m, 30.5m, 22m, SettlementTaxTreatment.Exclude,
             SettlementDocumentTarget.PropertyManager, 249.18m, 567.82m, 567.82m, Scenario.OwnerSettlementRules),
+        new("soggiorno-personale-senza-ricavo", "TEST Casa al lago", SettlementChannel.Pms, 0m, 0m, 0m, 0m, SettlementTaxTreatment.Include,
+            SettlementDocumentTarget.None, 0m, 0m, 0m, Scenario.OwnerSettlementRules),
         new("airbnb-commissioni-fuori-conto", "TEST Appartamento Lugano", SettlementChannel.Airbnb, 432.92m, 70.00m, 0m, 0m, SettlementTaxTreatment.Include,
             SettlementDocumentTarget.None, 0m, 432.92m, 432.92m, Scenario.OwnerSettlementRules),
     ];

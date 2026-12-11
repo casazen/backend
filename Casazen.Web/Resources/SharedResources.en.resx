@@ -9319,6 +9319,9 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="StayChildAgesRequired" xml:space="preserve">
     <value>The price of this home depends on the age of the minors: give the age of every minor at check-in.</value>
   </data>
+  <data name="OwnerSlipOwnerStay" xml:space="preserve">
+    <value>Owner</value>
+  </data>
   <data name="OwnerSlipTitle" xml:space="preserve">
     <value>Payment slip no. {0} of {1}</value>
   </data>
@@ -9326,10 +9329,10 @@ Once active, the function works on the data the channel manager already holds.</
     <value>Booking</value>
   </data>
   <data name="OwnerSlipColumnCheckIn" xml:space="preserve">
-    <value>Check-in</value>
+    <value>Arrival</value>
   </data>
   <data name="OwnerSlipColumnCheckOut" xml:space="preserve">
-    <value>Check-out</value>
+    <value>Departure</value>
   </data>
   <data name="OwnerSlipColumnProperty" xml:space="preserve">
     <value>Property</value>
@@ -9362,7 +9365,7 @@ Once active, the function works on the data the channel manager already holds.</
     <value>Owner share total</value>
   </data>
   <data name="OwnerSlipTotalCharges" xml:space="preserve">
-    <value>Charges total</value>
+    <value>Other amounts withheld</value>
   </data>
   <data name="OwnerSlipOtherAmounts" xml:space="preserve">
     <value>Other amounts (balances of earlier periods)</value>
@@ -9390,6 +9393,9 @@ Once active, the function works on the data the channel manager already holds.</
   </data>
   <data name="OwnerInvoicePaymentTransfer" xml:space="preserve">
     <value>Bank transfer</value>
+  </data>
+  <data name="OwnerInvoiceBoxBooking" xml:space="preserve">
+    <value>BOOKING REFERENCE</value>
   </data>
   <data name="OwnerInvoiceBoxPeriod" xml:space="preserve">
     <value>PERIOD</value>
@@ -9446,13 +9452,16 @@ Once active, the function works on the data the channel manager already holds.</
     <value>TAX</value>
   </data>
   <data name="OwnerInvoiceFooterRate" xml:space="preserve">
-    <value>Rate</value>
+    <value>VAT %</value>
   </data>
   <data name="OwnerInvoiceFooterTaxable" xml:space="preserve">
     <value>Taxable</value>
   </data>
   <data name="OwnerInvoiceFooterTaxAmount" xml:space="preserve">
-    <value>Tax</value>
+    <value>VAT</value>
+  </data>
+  <data name="OwnerInvoiceFooterTotal" xml:space="preserve">
+    <value>Total</value>
   </data>
   <data name="OwnerInvoiceFooterPage" xml:space="preserve">
     <value>PAGE</value>
