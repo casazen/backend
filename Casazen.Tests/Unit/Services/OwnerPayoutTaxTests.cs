@@ -360,6 +360,8 @@ public class OwnerPayoutTaxTests
         Assert.Equal("distinta-2028-2026-11-05.pdf", slip.FileName);
         Assert.Contains("Distinta di pagamento n. 2028", text, StringComparison.Ordinal);
         Assert.Contains("TEST Gestioni Sagl", text, StringComparison.Ordinal);
+        Assert.Contains("10/10/2026", text, StringComparison.Ordinal);
+        Assert.Contains("12/10/2026", text, StringComparison.Ordinal);
         Assert.Contains("Netto a pagare", text, StringComparison.Ordinal);
     }
 

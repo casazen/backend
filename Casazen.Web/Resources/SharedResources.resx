@@ -9319,6 +9319,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="StayChildAgesRequired" xml:space="preserve">
     <value>Il prezzo di questa casa dipende dall'età dei minori: indica l'età di ogni minore al check-in.</value>
   </data>
+  <data name="OwnerSlipOwnerStay" xml:space="preserve">
+    <value>Proprietario</value>
+  </data>
   <data name="OwnerSlipTitle" xml:space="preserve">
     <value>Distinta di pagamento n. {0} del {1}</value>
   </data>
@@ -9326,10 +9329,10 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Prenotazione</value>
   </data>
   <data name="OwnerSlipColumnCheckIn" xml:space="preserve">
-    <value>Arrivo</value>
+    <value>Check-in</value>
   </data>
   <data name="OwnerSlipColumnCheckOut" xml:space="preserve">
-    <value>Partenza</value>
+    <value>Check-out</value>
   </data>
   <data name="OwnerSlipColumnProperty" xml:space="preserve">
     <value>Appartamento</value>
@@ -9362,7 +9365,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Totale quota proprietario</value>
   </data>
   <data name="OwnerSlipTotalCharges" xml:space="preserve">
-    <value>Totale addebiti</value>
+    <value>Altri importi trattenuti</value>
   </data>
   <data name="OwnerSlipOtherAmounts" xml:space="preserve">
     <value>Altri importi (saldi di periodi precedenti)</value>
@@ -9390,6 +9393,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="OwnerInvoicePaymentTransfer" xml:space="preserve">
     <value>Bonifico bancario</value>
+  </data>
+  <data name="OwnerInvoiceBoxBooking" xml:space="preserve">
+    <value>RIF. PRENOTAZIONE</value>
   </data>
   <data name="OwnerInvoiceBoxPeriod" xml:space="preserve">
     <value>PERIODO DI RIFERIMENTO</value>
@@ -9446,13 +9452,16 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>IMPOSTA</value>
   </data>
   <data name="OwnerInvoiceFooterRate" xml:space="preserve">
-    <value>Aliquota</value>
+    <value>IVA %</value>
   </data>
   <data name="OwnerInvoiceFooterTaxable" xml:space="preserve">
     <value>Imponibile</value>
   </data>
   <data name="OwnerInvoiceFooterTaxAmount" xml:space="preserve">
-    <value>Imposta</value>
+    <value>IVA</value>
+  </data>
+  <data name="OwnerInvoiceFooterTotal" xml:space="preserve">
+    <value>Totale</value>
   </data>
   <data name="OwnerInvoiceFooterPage" xml:space="preserve">
     <value>PAGINA</value>
@@ -9492,5 +9501,11 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="AddonRequiresOther" xml:space="preserve">
     <value>Per aggiungere questo add-on serve prima: {0}.</value>
+  </data>
+  <data name="PaymentRecoveryChanged" xml:space="preserve">
+    <value>Le condizioni del pagamento sono cambiate. Aggiorna il dettaglio prima di riprovare.</value>
+  </data>
+  <data name="PaymentReminderNotQueued" xml:space="preserve">
+    <value>Il sollecito non è stato messo in coda. Verifica la configurazione email e riprova.</value>
   </data>
 </root>

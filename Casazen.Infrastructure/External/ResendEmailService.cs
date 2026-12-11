@@ -29,6 +29,9 @@ public sealed class ResendEmailService(
     public Task<EmailSendResult> SendEmailAsync(string to, string subject, string htmlContent, string? replyTo, string? fromName) =>
         SendAsync(to, subject, htmlContent, replyTo, headers: null, fromName);
 
+    public Task<EmailSendResult> SendOnceAsync(string to, string subject, string htmlContent, string deliveryKey) =>
+        SendAsync(to, subject, htmlContent, replyTo: null, idempotencyKey: deliveryKey);
+
     public Task<EmailSendResult> SendEmailWithHeadersAsync(
         string to,
         string subject,

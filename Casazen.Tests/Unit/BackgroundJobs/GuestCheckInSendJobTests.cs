@@ -301,6 +301,68 @@ public class GuestCheckInSendJobTests
     }
 
     [Fact]
+    public async Task InvalidSavedDocumentReopensCheckInAndEmailsOnlyTheGuest()
+    {
+        await using var db = CreateContext();
+        var clock = ClockAtEightUtc(0);
+        var booking = await SeedBookingEntityAsync(db, BookingStatus.Confirmed, 1, clock.TodayInRome());
+        var record = CompleteSingleGuest(booking.Id, booking.OrgId);
+        record.DocumentNumber = "INVALID";
+        db.StayGuests.Add(record);
+        var original = EarlierLink(booking, clock, "it");
+        original.Status = GuestCheckInSessionStatus.Completo;
+        original.CompletedAt = original.CreatedAt;
+        db.GuestCheckInSessions.Add(original);
+        await db.SaveChangesAsync();
+        var harness = new Harness(db, EmailResult(EmailSendResult.Sent()), clock: clock);
+
+        await harness.RunSendJobAsync(followUp: true);
+        await harness.RunSendJobAsync(followUp: true);
+        await harness.RunQueuedEmailJobsAsync(followUp: true);
+
+        var link = Assert.Single(harness.QueuedJobs);
+        var email = Assert.Single(harness.SentEmails);
+        Assert.Equal(booking.Guest.Email, email.To);
+        Assert.Contains("correggi il numero del documento", email.Html);
+        Assert.DoesNotContain("INVALID", email.Html);
+        Assert.Equal(original.Id, link.SessionId);
+        Assert.Null(await harness.CheckIn.GetPublicViewAsync("earlier-link-" + booking.Id));
+        var view = Assert.IsType<GuestCheckInPublicView>(await harness.CheckIn.GetPublicViewAsync(link.Token));
+        Assert.False(view.IsCompleted);
+        Assert.True(view.DocumentCorrectionNeeded);
+    }
+
+    [Fact]
+    public async Task IdentityReminderKeepsTheProgressOfTheExistingSession()
+    {
+        await using var db = CreateContext();
+        var clock = ClockAtEightUtc(0);
+        var booking = await SeedBookingEntityAsync(db, BookingStatus.Confirmed, 1, clock.TodayInRome());
+        db.StayGuests.Add(CompleteSingleGuest(booking.Id, booking.OrgId));
+        var original = EarlierLink(booking, clock, "it");
+        original.Status = GuestCheckInSessionStatus.InCompilazione;
+        original.BiometricConsentAt = original.CreatedAt;
+        original.BiometricAttempts = 1;
+        db.GuestCheckInSessions.Add(original);
+        await db.SaveChangesAsync();
+
+        var verification = new Mock<IIdentityVerificationFlowService>();
+        verification.Setup(s => s.GetStateAsync(It.IsAny<GuestCheckInSession>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new IdentityVerificationState(IdentityVerificationSteps.Selfie, null,
+                true, true, false, true, 2, false, false, 0));
+        var harness = new Harness(db, EmailResult(EmailSendResult.Sent()), clock: clock, verification: verification.Object);
+
+        await harness.RunSendJobAsync(followUp: true);
+        await harness.RunQueuedEmailJobsAsync(followUp: true);
+
+        Assert.Contains("completa la verifica", Assert.Single(harness.SentEmails).Html);
+        Assert.Equal(original.Id, Assert.Single(harness.QueuedJobs).SessionId);
+        var kept = await db.GuestCheckInSessions.SingleAsync();
+        Assert.Equal(original.CreatedAt, kept.BiometricConsentAt);
+        Assert.Equal(1, kept.BiometricAttempts);
+    }
+
+    [Fact]
     public async Task GuestCheckInReminder_OneReminderPerStay_Test()
     {
         var day = ClockAtEightUtc(daysFromToday: 0);
@@ -467,15 +529,18 @@ public class GuestCheckInSendJobTests
         private readonly string? _publicSiteBaseUrl;
         private readonly IOptions<GuestCheckInOptions> _options;
         private readonly TimeProvider _clock;
+        private readonly IIdentityVerificationFlowService? _verification;
 
         public Harness(
             AppDbContext db,
             EmailSendResult emailResult,
             string? publicSiteBaseUrl = "https://public.example",
             int sessionLifetimeDays = 7,
-            TimeProvider? clock = null)
+            TimeProvider? clock = null,
+            IIdentityVerificationFlowService? verification = null)
         {
             _db = db;
+            _verification = verification;
             _clock = clock ?? TimeProvider.System;
             _publicSiteBaseUrl = publicSiteBaseUrl;
             _options = Options.Create(new GuestCheckInOptions { SendWindowDays = 3, SessionLifetimeDays = sessionLifetimeDays });
@@ -510,9 +575,16 @@ public class GuestCheckInSendJobTests
         public GuestCheckInLinkEmailQueue Queue() =>
             new(_db, _jobs.Object, EmailTestHelpers.ConfiguredEmail(), NullLogger<GuestCheckInLinkEmailQueue>.Instance);
 
+        private IStayGuestService StayGuests() =>
+            new StayGuestService(_db, new AlloggiatiCodeTableService(_db, NullLogger<AlloggiatiCodeTableService>.Instance));
+
+        private Services.TestFeatureFlags Flags(bool followUp) =>
+            new((followUp ? new[] { FeatureFlags.CheckInFollowUp } : Array.Empty<string>())
+                .Concat(_verification is null ? [] : new[] { FeatureFlags.CheckInIdentityVerification }).ToArray());
+
         public GuestCheckInLinkEmailJob EmailJob(bool followUp = false) =>
             new(_db, Email.Object, EmailTestHelpers.Links(_publicSiteBaseUrl), _jobs.Object, NullLogger<GuestCheckInLinkEmailJob>.Instance, _clock,
-                flags: new Services.TestFeatureFlags(followUp ? [FeatureFlags.CheckInFollowUp] : []));
+                flags: Flags(followUp), stayGuests: StayGuests(), verification: _verification);
 
         public Task RunSendJobAsync(bool withFlow = false, bool followUp = false) =>
             new GuestCheckInSendJob(
@@ -527,7 +599,8 @@ public class GuestCheckInSendJobTests
                 flowSettings: withFlow
                     ? new BookingFlowSettingsService(_db, _options, _clock, NullLogger<BookingFlowSettingsService>.Instance)
                     : null,
-                flags: new Services.TestFeatureFlags(followUp ? [Casazen.Core.Features.FeatureFlags.CheckInFollowUp] : [])).ExecuteAsync();
+                flags: Flags(followUp),
+                verification: _verification).ExecuteAsync();
 
         public async Task RunQueuedEmailJobsAsync(bool followUp = false)
         {

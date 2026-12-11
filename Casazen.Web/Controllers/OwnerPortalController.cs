@@ -138,6 +138,17 @@ public class OwnerPortalController(
             await ownerPortalService.OpenOwnerStatementPdfAsync(ownerUserId.Value, statementId, cancellationToken));
     }
 
+    [HttpGet("statements/{statementId:guid}/payouts/{payoutId:guid}/pdf")]
+    [EnableRateLimiting(RateLimitPolicies.OwnerPortalDownload)]
+    public async Task<IActionResult> GetPayoutSlip(Guid statementId, Guid payoutId, [FromQuery] string? lang, CancellationToken cancellationToken)
+    {
+        var ownerUserId = User.GetOwnerUserId(_customClaimNamespace);
+        if (ownerUserId is null)
+            return Unauthorized();
+
+        return OwnerPortalFiles.Download(this, await ownerPortalService.OpenPayoutSlipAsync(ownerUserId.Value, statementId, payoutId, lang ?? "it", cancellationToken));
+    }
+
     [HttpGet("invoices")]
     [EnableRateLimiting(RateLimitPolicies.OwnerPortalRead)]
     [PrivateAnswer]

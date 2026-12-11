@@ -356,12 +356,17 @@ public static partial class EmailTemplates
         DateTime checkInDate,
         string checkInUrl,
         DateTime expiresAtUtc,
-        GuestEmailBranding? branding = null)
+        GuestEmailBranding? branding = null,
+        bool documentCorrection = false,
+        bool identityPending = false)
     {
         var builder = new EmailHtmlBuilder(culture, branding);
+        var body = documentCorrection ? "GuestCheckInReminder_Document"
+            : identityPending ? "GuestCheckInReminder_Identity"
+            : "GuestCheckInReminder_Body";
         return builder
             .Paragraph("GuestCheckInReminder_Greeting", guestName)
-            .Paragraph("GuestCheckInReminder_Body", propertyName, checkInDate)
+            .Paragraph(body, propertyName, checkInDate)
             .Paragraph("Guest_InvoiceRequest")
             .Button("GuestCheckInReminder_Cta", checkInUrl)
             .Button("Guest_InvoiceCta", InvoiceLink(checkInUrl))

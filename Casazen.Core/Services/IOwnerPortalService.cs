@@ -29,6 +29,8 @@ public interface IOwnerPortalService
         Guid statementId,
         CancellationToken cancellationToken = default);
 
+    Task<OwnerFileContent> OpenPayoutSlipAsync(Guid ownerUserId, Guid statementId, Guid payoutId, string language, CancellationToken ct = default);
+
     Task<IReadOnlyList<OwnerPortalInvoiceInfo>> GetOwnerInvoicesAsync(
         Guid ownerUserId,
         CancellationToken cancellationToken = default);
@@ -243,7 +245,12 @@ public sealed record OwnerPortalStatementInfo(
     bool Superseded,
     Guid? SupersededByStatementId,
     bool HasPdf,
-    OwnerStatementTotals Totals);
+    OwnerStatementTotals Totals)
+{
+    public IReadOnlyList<OwnerPortalPayoutSlip> PayoutSlips { get; init; } = [];
+}
+
+public sealed record OwnerPortalPayoutSlip(Guid PayoutId, int Number, DateOnly PaidOn, string Currency, decimal NetAmount);
 
 public sealed record OwnerPortalStatementDetailInfo(OwnerPortalStatementInfo Statement, OwnerStatementContent Content);
 

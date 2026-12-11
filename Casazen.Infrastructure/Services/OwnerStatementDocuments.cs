@@ -10,6 +10,7 @@ using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Documents;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
 using Microsoft.EntityFrameworkCore;
@@ -65,7 +66,8 @@ public sealed class OwnerStatementDocuments(
     ILogger<OwnerStatementDocuments> logger,
     IPortalAccountHolderResolver? holders = null,
     IGuestDocumentLineBuilder? documentLines = null,
-    AgencyDomainLinks? agencyLinks = null) : IOwnerStatementDocuments
+    AgencyDomainLinks? agencyLinks = null,
+    DocumentLogoReader? logos = null) : IOwnerStatementDocuments
 {
     public const string OwnerStatementVersionEntityType = "OwnerStatementVersion";
 
@@ -327,7 +329,9 @@ public sealed class OwnerStatementDocuments(
         var issuer = FiscalIssuerSnapshot.FromJson(document.IssuerSnapshot);
         if (issuer is null)
         {
-            var profile = await db.OrgFiscalIssuerProfiles.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking().OfOrganization(orgId).FirstOrDefaultAsync(ct);
+            var profiles = db.OrgFiscalIssuerProfiles.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking().Where(p => p.OrgId == orgId);
+            var profile = document.IssuerProfileId is { } issuerId ? await profiles.FirstOrDefaultAsync(p => p.Id == issuerId, ct)
+                : await profiles.OfOrganization(orgId).FirstOrDefaultAsync(ct);
             var org = await db.Orgs.AsNoTracking().FirstAsync(o => o.Id == orgId, ct);
             issuer = FiscalIssuerSnapshot.From(profile, org);
         }
@@ -335,7 +339,8 @@ public sealed class OwnerStatementDocuments(
         var credited = document.CreditedDocumentId is { } creditedId
             ? await db.FiscalDocuments.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking().FirstOrDefaultAsync(d => d.Id == creditedId && d.OrgId == orgId, ct)
             : null;
-        var content = FiscalDocumentPdfs.Pdf(document, issuer, texts, DocumentLanguages.Normalize(language), credited);
+        var content = await OwnerInvoiceBoxedPdf.ContentAsync(db, document, issuer, texts, DocumentLanguages.Normalize(language),
+            credited, null, featureFlags.IsEnabled(FeatureFlags.OwnerSettlementRules), logos, ct);
         var name = OwnerFileRules.SafeFileName("fattura-" + document.Number?.Replace('/', '-'), ".pdf", OwnerDocumentVersion.FileNameMaxLength);
         return new OwnerStatementFile(pdf.Render(content), name, "application/pdf");
     }

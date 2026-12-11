@@ -111,6 +111,12 @@
   <data name="GuestCheckInReminder_Body" xml:space="preserve">
     <value>Il tuo soggiorno presso &lt;strong&gt;{0}&lt;/strong&gt; inizia il &lt;strong&gt;{1}&lt;/strong&gt; e mancano ancora i dati per il check-in. Completali prima dell'arrivo con il link qui sotto: sostituisce quello che ti abbiamo inviato in precedenza, che non è più valido.</value>
   </data>
+  <data name="GuestCheckInReminder_Document" xml:space="preserve">
+    <value>Per il soggiorno a {0} con arrivo il {1:dd/MM/yyyy}, correggi il numero del documento nel portale del check-in usando il link qui sotto.</value>
+  </data>
+  <data name="GuestCheckInReminder_Identity" xml:space="preserve">
+    <value>Per il soggiorno a {0} con arrivo il {1:dd/MM/yyyy}, completa la verifica dell’identità nel portale del check-in usando il link qui sotto.</value>
+  </data>
   <data name="GuestCheckInReminder_Cta" xml:space="preserve">
     <value>Completa il check-in</value>
   </data>
@@ -3114,4 +3120,13 @@
   <data name="HostGuestMessage_CommercialWhy" xml:space="preserve"><value>Ricevi questa email perché hai accettato di ricevere offerte e novità da questa struttura: il messaggio lo ha scritto la struttura e CasaZen lo ha inviato per suo conto.</value></data>
   <data name="HostGuestCommercial_Subject" xml:space="preserve"><value>Novità da {0}</value></data>
   <data name="HostGuestCommercial_Body" xml:space="preserve"><value>Questo è un messaggio promozionale che &lt;strong&gt;{0}&lt;/strong&gt; ti invia da &lt;strong&gt;{1}&lt;/strong&gt;.</value></data>
+  <data name="PaymentReminder_Subject" xml:space="preserve">
+    <value>Promemoria di pagamento · {0}</value>
+  </data>
+  <data name="PaymentReminder_Body" xml:space="preserve">
+    <value>Per il tuo soggiorno presso {1} risulta ancora da pagare un importo di {0}.</value>
+  </data>
+  <data name="PaymentReminder_Offline" xml:space="preserve">
+    <value>Puoi saldare con la modalità concordata con la struttura. Se hai già pagato, contatta la struttura per verificare la registrazione.</value>
+  </data>
 </root>

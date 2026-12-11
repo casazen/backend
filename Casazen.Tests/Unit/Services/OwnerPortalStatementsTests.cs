@@ -22,6 +22,59 @@ namespace Casazen.Tests.Unit.Services;
 public class OwnerPortalStatementsTests
 {
     [Fact]
+    public async Task PublishedVersionListsOnlyItsConfirmedNumberedSlipsAndProtectsTheOwnerCopy()
+    {
+        var world = await World.CreateAsync(settlement: true);
+        var version = world.SecondVersion;
+        var payout = new OwnerPayout
+        {
+            OrgId = version.OrgId,
+            PropertyOwnerId = version.PropertyOwnerId,
+            OwnerStatementVersionId = version.Id,
+            Currency = "CHF",
+            GrossAmount = 90m,
+            NetAmount = 90m,
+            SlipNumber = 31,
+            PaidOn = new DateOnly(2026, 11, 12),
+            IdempotencyKey = "confirmed-slip",
+        };
+        world.Db.OwnerPayouts.Add(payout);
+        await world.Db.SaveChangesAsync();
+
+        var summaries = await world.Portal.GetOwnerStatementsAsync(world.OwnerUserA);
+        var slip = Assert.Single(summaries.Single(v => v.StatementId == version.Id).PayoutSlips);
+        Assert.Equal((payout.Id, 31, 90m), (slip.PayoutId, slip.Number, slip.NetAmount));
+        Assert.Empty((await world.Portal.GetOwnerStatementsAsync(world.OwnerUserB)).SelectMany(v => v.PayoutSlips));
+        await Assert.ThrowsAsync<NotFoundException>(() => world.Portal.OpenPayoutSlipAsync(world.OwnerUserB, version.Id, payout.Id, "it"));
+        await Assert.ThrowsAsync<NotFoundException>(() => world.Portal.OpenPayoutSlipAsync(world.OwnerUserA, world.DraftVersionId, payout.Id, "it"));
+        await Assert.ThrowsAsync<NotFoundException>(() => world.Portal.OpenPayoutSlipAsync(world.OwnerUserA, world.FirstVersionId, payout.Id, "it"));
+
+        await Assert.ThrowsAsync<DomainForbiddenException>(() => world.Portal.OpenPayoutSlipAsync(world.ContactWithoutAccounting, version.Id, payout.Id, "it"));
+
+        var file = await world.Portal.OpenPayoutSlipAsync(world.ContactWithAccounting, version.Id, payout.Id, "it");
+        await using var stream = file.Content;
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer);
+        var text = Documents.PdfTestReader.Text(buffer.ToArray());
+        Assert.Contains("Distinta di pagamento n. 31", text);
+        Assert.Contains("Addebiti al proprietario", text);
+        Assert.DoesNotContain("Riservato", text);
+        Assert.Contains("CHF100,00", text);
+        Assert.Contains("CHF90,00", text);
+
+        var invoice = await world.Portal.OpenOwnerInvoicePdfAsync(world.OwnerUserA, world.InvoiceId);
+        await using var invoiceStream = invoice.Content;
+        using var invoiceBuffer = new MemoryStream();
+        await invoiceStream.CopyToAsync(invoiceBuffer);
+        Assert.Contains("TOTALE DA PAGARE", Documents.PdfTestReader.Text(invoiceBuffer.ToArray()));
+
+        payout.Status = OwnerPayoutStatus.Reversed;
+        await world.Db.SaveChangesAsync();
+        Assert.Empty((await world.Portal.GetOwnerStatementsAsync(world.OwnerUserA)).SelectMany(v => v.PayoutSlips));
+        await Assert.ThrowsAsync<NotFoundException>(() => world.Portal.OpenPayoutSlipAsync(world.OwnerUserA, version.Id, payout.Id, "it"));
+    }
+
+    [Fact]
     public async Task OwnerPortal_StatementsOnlyOfTheClaimOwner_Test()
     {
         var world = await World.CreateAsync();
@@ -224,13 +277,13 @@ public class OwnerPortalStatementsTests
         private readonly Guid _ownerB = Guid.NewGuid();
         private readonly Guid _propertyA = Guid.NewGuid();
 
-        private World(AppDbContext db, bool agencyTier)
+        private World(AppDbContext db, bool agencyTier, bool settlement)
         {
             Db = db;
             var clock = new FakeTimeProvider(new DateTimeOffset(Cutoff.AddDays(2)));
             Storage = new InMemoryFileStorage();
             Queue = new CapturingQueue();
-            var flags = agencyTier ? new TestFeatureFlags(FeatureFlags.AgencyTier) : new TestFeatureFlags();
+            var flags = new TestFeatureFlags([.. (agencyTier ? new[] { FeatureFlags.AgencyTier } : []), .. (settlement ? new[] { FeatureFlags.OwnerSettlementRules } : [])]);
             Documents = new OwnerStatementDocuments(
                 db,
                 new MigraDocPdfDocumentRenderer(),
@@ -249,7 +302,8 @@ public class OwnerPortalStatementsTests
                 null,
                 flags,
                 new OwnerPortalAccessResolver(db, clock),
-                Documents);
+                Documents, payoutSlips: new OwnerPayoutSlipService(db, new MigraDocPdfDocumentRenderer(), new ResxDocumentTexts(),
+                    new DocumentLogoReader(Storage, NullLogger<DocumentLogoReader>.Instance)));
         }
 
         public AppDbContext Db { get; }
@@ -290,14 +344,14 @@ public class OwnerPortalStatementsTests
 
         public OwnerStatementVersion SecondVersion => Db.OwnerStatementVersions.AsNoTracking().Single(v => v.Id == SecondVersionId);
 
-        public static async Task<World> CreateAsync(bool agencyTier = true, string language = "it", bool withOwners = true)
+        public static async Task<World> CreateAsync(bool agencyTier = true, string language = "it", bool withOwners = true, bool settlement = false)
         {
             var world = new World(
                 new AppDbContext(
                     new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"OwnerPortalStatements_{Guid.NewGuid()}").Options,
                     new PortalTenant(),
                     TestDataProtection.Shared),
-                agencyTier);
+                agencyTier, settlement);
             await world.SeedAsync(language, withOwners);
             return world;
         }

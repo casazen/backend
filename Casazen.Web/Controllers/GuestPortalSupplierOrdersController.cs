@@ -64,11 +64,7 @@ public sealed partial class GuestPortalSupplierOrdersController(
         if (entry is null)
             return NotFound();
         var offer = await db.GuestSupplierOffers.SingleAsync(x => x.Id == entry.Id, ct);
-        var price = entry.PriceCents.GetValueOrDefault();
-        if (price > GuestSupplierOrders.MaxPriceCents || StripeSandbox && entry.PriceCents.HasValue && (price <= 0 ||
-            price + GuestSupplierOrders.Commission(price, entry.CommissionBasisPoints) < GuestSupplierCheckout.MinTotalCents))
-            return BadRequest();
-
+        var price = entry.PriceCents;
         var supplierCurrency = await db.SupplierProfiles.AsNoTracking()
             .Where(sp => sp.OrgId == offer.SupplierOrgId)
             .Select(sp => sp.Currency)
@@ -99,7 +95,7 @@ public sealed partial class GuestPortalSupplierOrdersController(
             SupplierPriceCents = price,
             CommissionCents = GuestSupplierOrders.Commission(price, entry.CommissionBasisPoints),
             Guaranteed = !entry.HostOrigin,
-            State = price == 0 ? GuestSupplierOrderState.PendingQuote : GuestSupplierOrderState.Quoted
+            State = GuestSupplierOrderState.Quoted
         };
         db.GuestSupplierOrders.Add(order);
         // The unique order key applies even if two identical submissions concurrently passed the initial read.
@@ -181,7 +177,7 @@ public sealed partial class GuestPortalSupplierOrdersController(
     private async Task<IQueryable<GuestSupplierOrders.CatalogEntry>> CatalogAsync(CancellationToken ct, Guid? offerId = null)
     {
         return orders.Catalog(Portal.OrgId, Portal.PropertyId,
-            await orders.AllowsRegionalSuppliersAsync(Portal.OrgId, Portal.PropertyId, ct), offerId, fixedPriceOnly: StripeSandbox, includeQuoteRequests: StripeSandbox);
+            await orders.AllowsRegionalSuppliersAsync(Portal.OrgId, Portal.PropertyId, ct), offerId, requireCheckoutMinimum: StripeSandbox);
     }
 
     private IQueryable<GuestSupplierOrder> StayOrders() => db.GuestSupplierOrders

@@ -631,6 +631,9 @@ internal sealed class ScriptedDeferredChargeStripe : IStripeService
     public Task<IReadOnlyList<Refund>> ListRefundsAsync(string paymentIntentId, string? connectedAccountId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Refund>>([]);
 
+    public Task<PaymentIntent> SetIntentCustomerAsync(string intentId, string account, string customerId, CancellationToken ct) =>
+        throw new NotSupportedException();
+
     public Task<SetupIntent> GetSetupIntentAsync(string setupIntentId, string connectedAccountId, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 

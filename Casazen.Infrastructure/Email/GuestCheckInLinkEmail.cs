@@ -109,7 +109,8 @@ public sealed class GuestCheckInLinkEmailJob(
     IGuestEmailLanguageProvider? emailLanguage = null,
     IGuestStayLinkProvider? stayLinks = null,
     IFeatureFlags? flags = null,
-    IStayGuestService? stayGuests = null)
+    IStayGuestService? stayGuests = null,
+    IIdentityVerificationFlowService? verification = null)
 {
     public const int MaxAttempts = 4;
 
@@ -135,14 +136,27 @@ public sealed class GuestCheckInLinkEmailJob(
         var booking = session.Booking;
         if (session.TokenHash != GuestCheckInService.HashToken(token) && session.IsOpen)
             return;
-        if (session.ReminderSentAt is not null && flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true)
+        var documentCorrection = false;
+        var identityPending = false;
+        if (session.IsOpen && session.ReminderSentAt is not null)
         {
-            var remainingDays = (booking.CheckInDate.Date - _clock.TodayInRome()).Days;
-            if (remainingDays is < 1 or > 2 || booking.NoShowAt is not null ||
-                session.LinkEmailStatus == GuestCheckInLinkEmailStatus.Sent ||
-                await VerificationHandOff.IsWithOperatorAsync(db, booking.Id, CancellationToken.None) ||
-                (stayGuests is not null && SwissGuestRecordRules.HasAllGuests(booking, await stayGuests.GetForBookingAsync(booking))))
+            if (booking.NoShowAt is not null || session.LinkEmailStatus == GuestCheckInLinkEmailStatus.Sent
+                || await StayLifecycleService.IsAlloggiatiSentAsync(db, booking.Id, CancellationToken.None))
                 return;
+
+            var records = stayGuests is null ? null : await stayGuests.GetForBookingAsync(booking);
+            documentCorrection = records is not null && GuestCheckInReminderActions.NeedsDocument(booking, records);
+            identityPending = !documentCorrection && verification is not null && flags?.IsEnabled(FeatureFlags.CheckInIdentityVerification) == true
+                && await GuestCheckInReminderActions.NeedsIdentityAsync(db, verification, session, CancellationToken.None);
+
+            if (!documentCorrection && !identityPending && flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true)
+            {
+                var remainingDays = (booking.CheckInDate.Date - _clock.TodayInRome()).Days;
+                if (remainingDays is < 1 or > 2
+                    || await VerificationHandOff.IsWithOperatorAsync(db, booking.Id, CancellationToken.None)
+                    || (records is not null && SwissGuestRecordRules.HasAllGuests(booking, records)))
+                    return;
+            }
         }
         if (!session.IsOpen
             || session.ExpiresAt < now
@@ -206,7 +220,9 @@ public sealed class GuestCheckInLinkEmailJob(
                 booking.CheckInDate,
                 link,
                 session.ExpiresAt,
-                branding);
+                branding,
+                documentCorrection,
+                identityPending);
 
         EmailSendResult result;
         try

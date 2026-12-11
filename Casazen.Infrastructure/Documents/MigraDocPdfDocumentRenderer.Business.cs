@@ -20,7 +20,7 @@ public sealed partial class MigraDocPdfDocumentRenderer
         {
             var table = BorderlessTable(section);
             var logoWidth = letterhead.Logo is { Length: > 0 } ? Unit.FromCentimeter(4).Point : 0;
-            var titleWidth = bodyWidth * 0.42;
+            var titleWidth = bodyWidth * (string.IsNullOrWhiteSpace(letterhead.Title) ? 0.42 : 0.55);
             table.AddColumn(Unit.FromPoint(Math.Max(1, logoWidth)));
             table.AddColumn(Unit.FromPoint(bodyWidth - titleWidth - Math.Max(1, logoWidth)));
             table.AddColumn(Unit.FromPoint(titleWidth));

@@ -103,6 +103,7 @@ public sealed class StayAlertService(
         var bookings = await db.Bookings
             .AsNoTracking()
             .Where(AlloggiatiStatusRules.ItalianProperties)
+            .Include(b => b.Property)
             .Where(b => AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status)
                 && b.NoShowAt == null
                 && b.CheckInDate >= firstCheckIn
@@ -144,6 +145,13 @@ public sealed class StayAlertService(
                 var step = StayAlertSchedule.DueAlloggiatiStep(booking, status.DataComplete, settings, now);
                 if (step is null || (failed && step.Alert.Kind == StayAlertKind.GuestDataMissing))
                     continue;
+
+                if (step.Alert.Kind == StayAlertKind.GuestDataMissing && stayGuests is not null)
+                {
+                    var records = await stayGuests.GetForBookingAsync(booking, cancellationToken);
+                    if (GuestCheckInReminderActions.NeedsDocument(booking, records))
+                        continue;
+                }
 
                 sent += await DeliverAsync(booking, step, now, cancellationToken);
             }

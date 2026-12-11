@@ -40,6 +40,11 @@ public static partial class AlloggiatiRecordRules
 
     public const string ItalyNormalizedDescription = "ITALIA";
 
+    public static bool HasInvalidStoredDocumentNumber(StayGuest guest) =>
+        RequiresDocument(guest.Type)
+        && !string.IsNullOrWhiteSpace(guest.DocumentNumber)
+        && !IsValidDocumentNumber(NormalizeDocumentNumber(guest.DocumentNumber), guest.DocumentType, guest.CitizenshipCode);
+
     public static bool RequiresDocument(StayGuestType type) =>
         type is StayGuestType.SingleGuest or StayGuestType.HeadOfFamily or StayGuestType.HeadOfGroup;
 

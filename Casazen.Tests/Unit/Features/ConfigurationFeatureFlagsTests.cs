@@ -133,6 +133,7 @@ public class ConfigurationFeatureFlagsTests
                 "StaySupplements",
                 "OwnerSettlementRules",
                 "CheckInSoftOptIn",
+                "PaymentRecovery",
             },
             FeatureFlags.All);
     }

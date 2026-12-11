@@ -35,6 +35,7 @@ public enum PdfTableStyle
 {
     Grid,
     Lines,
+    InvoiceItems,
 }
 
 /// <summary>

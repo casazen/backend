@@ -34,7 +34,8 @@ public sealed class OwnerPortalService(
     IFeatureFlags? featureFlags = null,
     IOwnerPortalAccessResolver? accessResolver = null,
     IOwnerStatementDocuments? statementDocuments = null,
-    IOwnerIssuedDocumentsExport? issuedDocuments = null) : IOwnerPortalService
+    IOwnerIssuedDocumentsExport? issuedDocuments = null,
+    IOwnerPayoutSlipService? payoutSlips = null) : IOwnerPortalService
 {
     public async Task<IReadOnlyList<OwnerPortalPropertyInfo>> GetOwnerPropertiesAsync(
         Guid ownerUserId,
@@ -146,6 +147,17 @@ public sealed class OwnerPortalService(
                 Code = OwnerStatementFileErrors.PdfNotAvailable,
                 MessageKey = OwnerStatementFileErrors.PdfNotAvailableMessageKey,
             };
+    }
+
+    public async Task<OwnerFileContent> OpenPayoutSlipAsync(Guid ownerUserId, Guid statementId, Guid payoutId, string language, CancellationToken ct = default)
+    {
+        if (!Features().IsEnabled(FeatureFlags.OwnerSettlementRules))
+            throw StatementNotFound(statementId);
+
+        var version = await ReachedStatementAsync(ownerUserId, statementId, ct);
+        var slips = payoutSlips ?? throw new InvalidOperationException("The owner portal needs a payout slip renderer.");
+        var file = await slips.RenderForOwnerAsync(version, payoutId, language, ct);
+        return new OwnerFileContent(new MemoryStream(file.Content, writable: false), file.FileName, "application/pdf");
     }
 
     public async Task<IReadOnlyList<OwnerPortalInvoiceInfo>> GetOwnerInvoicesAsync(
@@ -342,6 +354,15 @@ public sealed class OwnerPortalService(
                 .ToListAsync(cancellationToken))
             .ToHashSet();
 
+        var slips = Features().IsEnabled(FeatureFlags.OwnerSettlementRules)
+            ? await db.OwnerPayouts.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
+                .Where(p => ids.Contains(p.OwnerStatementVersionId) && p.SlipNumber != null && p.Status == OwnerPayoutStatus.Confirmed)
+                .OrderByDescending(p => p.PaidOn).ThenByDescending(p => p.SlipNumber)
+                .Select(p => new { p.OrgId, p.PropertyOwnerId, p.OwnerStatementVersionId, Slip = new OwnerPortalPayoutSlip(p.Id, p.SlipNumber!.Value, p.PaidOn, p.Currency, p.NetAmount) })
+                .ToListAsync(cancellationToken)
+            : [];
+        var byVersion = slips.ToLookup(s => (s.OrgId, s.PropertyOwnerId, s.OwnerStatementVersionId), s => s.Slip);
+
         Guid? ReplacementOf(OwnerStatementVersion version) => version.SupersededByVersionId is { } later && laterPublished.Contains(later) ? later : null;
 
         return versions
@@ -357,7 +378,8 @@ public sealed class OwnerPortalService(
                 ReplacementOf(v) is not null,
                 ReplacementOf(v),
                 withPdf.Contains(v.Id),
-                OwnerStatementTotals.Of(v)))
+                OwnerStatementTotals.Of(v))
+            { PayoutSlips = byVersion[(v.OrgId, v.PropertyOwnerId, v.Id)].ToList() })
             .ToList();
     }
 

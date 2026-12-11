@@ -7,7 +7,7 @@ namespace Casazen.Web.DTOs;
 public sealed class CheckoutTokenRequest
 {
     [Required(ErrorMessage = "CheckoutTokenRequired")]
-    [MaxLength(128, ErrorMessage = "CheckoutTokenRequired")]
+    [MaxLength(512, ErrorMessage = "CheckoutTokenRequired")]
     public string Token { get; set; } = string.Empty;
 }
 

@@ -110,6 +110,22 @@ public class CheckInWizardServiceTests
                 savedGuests: 1, [missing, required], tax: null, octorateReceivesGuests: true, new OctorateCheckInView(true, [], []), StayAttendance.Expected));
     }
 
+    [Theory]
+    [InlineData("ca test 001", null)]
+    [InlineData("", CheckInIssueCodes.GuestFieldMissing)]
+    [InlineData("CA TEST /001", CheckInIssueCodes.DocumentNumberInvalid)]
+    public void ChecksDistinguishMissingInvalidAndValidDocumentNumbers(string number, string? expectedIssue)
+    {
+        var guest = CompleteGuest();
+        guest.DocumentNumber = number;
+
+        var issues = Issues(guest, []).Where(i => i.Field == AlloggiatiRecordRules.FieldDocumentNumber);
+        if (expectedIssue is null)
+            Assert.Empty(issues);
+        else
+            Assert.Equal(expectedIssue, Assert.Single(issues).Code);
+    }
+
     [Fact]
     public async Task CheckInWizard_State_AsksTheFieldsOfTheRegionTable_Test()
     {

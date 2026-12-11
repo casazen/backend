@@ -35,6 +35,17 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void PaymentRecovery_HasAnOpenBalanceAndAReminderRecipient()
+    {
+        var stay = Assert.Single(DemoShowcaseCatalog.Properties.SelectMany(p => p.Bookings),
+            booking => booking.Scenario == DemoShowcaseCatalog.Scenario.PaymentRecovery);
+        var payment = Assert.Single(stay.Payments!);
+        Assert.Equal(PaymentStatus.Pending, payment.Status);
+        Assert.Equal(stay.AgreedTotal, payment.Amount);
+        Assert.EndsWith("@example.com", stay.Email);
+    }
+
+    [Fact]
     public void MenuCounters_DemoHasAPaymentToCollect()
     {
         var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.MenuCounters));
@@ -680,6 +691,20 @@ public class DemoShowcaseTests
         Assert.True(AlloggiatiRecordRules.RequiresDocument(verified.Type));
         Assert.True(verified.AgeAtCheckIn >= 18);
         Assert.All(booking.Guests.Where((_, position) => position != template.VerifiedGuestPosition), g => Assert.False(AlloggiatiRecordRules.RequiresDocument(g.Type)));
+        Assert.EndsWith("@example.com", booking.Email, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GuestReminderDemoHasAStayWaitingOnTheGuest()
+    {
+        var template = Assert.Single(DemoShowcaseCatalog.CheckIns, c => c.Scenario == DemoShowcaseCatalog.Scenario.CheckInGuestReminder);
+        var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == template.PropertyKey);
+        var booking = Assert.Single(property.Bookings, b => b.Key == template.BookingKey);
+
+        Assert.True(template.HasConsent);
+        Assert.False(template.OperatorVerified);
+        Assert.Null(template.BiometricOutcome);
+        Assert.Single(booking.Guests!);
         Assert.EndsWith("@example.com", booking.Email, StringComparison.Ordinal);
     }
 

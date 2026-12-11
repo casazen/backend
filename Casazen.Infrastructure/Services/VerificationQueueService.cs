@@ -480,9 +480,7 @@ public class VerificationQueueService(
     /// sessions of before E03/F04/US02 (no consent, no request recorded) keep their rule: a usable session that escalated or used three attempts.
     /// </summary>
     private IQueryable<GuestCheckInSession> PendingSessions(HostScope scope) =>
-        SessionsInScope(scope)
-            .Where(s => db.Bookings.Any(b => b.Id == s.BookingId && AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status) && b.NoShowAt == null))
-            .Unanswered(db);
+        VerificationHandOff.PendingInScope(db, scope);
 
     private async Task AddReopenAsync(GuestCheckInSession session, string? operatorUserId, CancellationToken cancellationToken)
     {

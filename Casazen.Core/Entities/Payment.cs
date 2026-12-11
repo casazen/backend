@@ -109,6 +109,11 @@ public class Payment : ITenantOwned
 
     public int ProviderFeeFetchAttempts { get; set; }
 
+    [NotMapped]
+    public string? Currency { get; set; }
+
+    public DateTime? LastReminderQueuedAt { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

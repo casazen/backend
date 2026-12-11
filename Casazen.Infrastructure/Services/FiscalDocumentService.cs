@@ -804,15 +804,11 @@ public sealed partial class FiscalDocumentService(
             ? await db.Properties.AsNoTracking().IgnoreQueryFilters([AppDbContext.SoftDeleteQueryFilter]).Where(p => p.Id == propertyId).Select(p => p.Name).FirstOrDefaultAsync(ct)
             : null;
 
-        var settlement = document.Purpose == FiscalDocumentPurpose.OwnerInvoice && document.Status == FiscalDocumentStatus.Issued && document.Kind != DocumentKind.CreditNote
-            ? (await OwnerInvoiceSettlementReader.ReadAsync(db, [document], ct)).GetValueOrDefault(document.Id)
-            : null;
-        var content = FiscalDocumentPdfs.Pdf(document, issuer, texts, language, credited, propertyName, settlement);
-        if (document.Purpose != FiscalDocumentPurpose.OwnerInvoice || featureFlags?.IsEnabled(FeatureFlags.OwnerSettlementRules) != true)
-            return content;
+        if (document.Purpose == FiscalDocumentPurpose.OwnerInvoice)
+            return await OwnerInvoiceBoxedPdf.ContentAsync(db, document, issuer, texts, language, credited, propertyName,
+                featureFlags?.IsEnabled(FeatureFlags.OwnerSettlementRules) == true, logos, ct);
 
-        var logo = logos is null ? null : await logos.ReadAsync(issuer.LogoUrl, ct);
-        return OwnerInvoiceBoxedPdf.Pdf(document, issuer, texts, language, credited, settlement, logo, content.QrBill, content.Watermark);
+        return FiscalDocumentPdfs.Pdf(document, issuer, texts, language, credited, propertyName);
     }
 
     /// <summary>

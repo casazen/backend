@@ -24,6 +24,7 @@ internal static class CheckInFollowUps
         var bookings = await query.Include(b => b.Property).Include(b => b.Guest).ToListAsync(ct);
         if (bookings.Count == 0) return [];
         var records = await guests.GetForBookingsAsync(bookings, ct);
-        return bookings.Where(b => !SwissGuestRecordRules.HasAllGuests(b, records[b.Id])).ToList();
+        return bookings.Where(b => !SwissGuestRecordRules.HasAllGuests(b, records[b.Id])
+            && !GuestCheckInReminderActions.NeedsDocument(b, records[b.Id])).ToList();
     }
 }

@@ -231,6 +231,25 @@ public sealed class DeferredChargeService(
         RomeCalendar.DateInRome(today) >= day &&
         RomeCalendar.DateInRome(today) < RomeCalendar.DateInRome(booking.CheckInDate);
 
+    internal bool CanAttemptRecovery(Booking booking)
+    {
+        var today = _clock.TodayInRome();
+        return IsDue(booking, today) && !IsCancellationDue(booking, today)
+            && booking.DeferredChargeLastAttemptOn != today
+            && booking.DeferredChargeAttempts < DeferredCharges.GetMaxAttempts(configuration);
+    }
+
+    // The caller holds the booking and payment locks, commits the status and delivers the returned notice after commit.
+    internal async Task<DeferredChargeNotice?> AttemptRecoveryAsync(Booking booking, Payment payment, string account, CancellationToken ct)
+    {
+        var (step, notice) = await AttemptAsync(booking, payment, account, _clock.TodayInRome(),
+            DeferredCharges.GetMaxAttempts(configuration), ct);
+        if (step == Step.Error)
+            throw new Casazen.Core.Exceptions.PaymentProcessingException("Deferred charge was not confirmed");
+        return notice;
+    }
+
+    /// <summary>One off-session attempt, recorded with its result in the booking's transaction.</summary>
     private async Task<(Step, DeferredChargeNotice?)> AttemptAsync(
         Booking booking,
         Payment? payment,
@@ -334,6 +353,10 @@ public sealed class DeferredChargeService(
 
         if (existing.Status is not null && PayableStatuses.Contains(existing.Status))
         {
+            // Includes an intent discovered after an earlier request timed out. The amount must still be the agreed charge.
+            if (existing.Amount != ToCents(booking.TotalPrice) || existing.CustomerId != booking.StripeCustomerId
+                || existing.Currency != await StripeCurrencyOfAsync(booking, cancellationToken))
+                throw new InvalidOperationException("The existing deferred charge no longer matches the booking.");
             return await stripeService.ConfirmPaymentIntentOffSessionAsync(
                 existing.Id,
                 account,
