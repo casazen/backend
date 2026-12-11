@@ -139,24 +139,24 @@ public class StayGuestServiceTests
         string? number = "CA12345AB",
         string firstName = "Anna",
         GuestDocumentType documentType = GuestDocumentType.IdentityCard) => new()
-    {
-        Type = nameof(StayGuestType.SingleGuest),
-        FirstName = firstName,
-        LastName = "Bianchi",
-        Gender = Gender.Female,
-        DateOfBirth = new DateTime(1990, 5, 1, 0, 0, 0, DateTimeKind.Utc),
-        BornInItaly = true,
-        BirthComuneName = "Roma",
-        BirthProvince = "RM",
-        CitizenshipName = "Italia",
-        DocumentType = documentType.ToString(),
-        DocumentNumber = number,
-        DocumentIssuePlaceName = "Roma",
-        ResidenceInItaly = true,
-        ResidenceComuneName = "Roma",
-        ResidenceProvince = "RM",
-        TaxExemptionCode = taxExemptionCode,
-    };
+        {
+            Type = nameof(StayGuestType.SingleGuest),
+            FirstName = firstName,
+            LastName = "Bianchi",
+            Gender = Gender.Female,
+            DateOfBirth = new DateTime(1990, 5, 1, 0, 0, 0, DateTimeKind.Utc),
+            BornInItaly = true,
+            BirthComuneName = "Roma",
+            BirthProvince = "RM",
+            CitizenshipName = "Italia",
+            DocumentType = documentType.ToString(),
+            DocumentNumber = number,
+            DocumentIssuePlaceName = "Roma",
+            ResidenceInItaly = true,
+            ResidenceComuneName = "Roma",
+            ResidenceProvince = "RM",
+            TaxExemptionCode = taxExemptionCode,
+        };
 
     private static AppDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);

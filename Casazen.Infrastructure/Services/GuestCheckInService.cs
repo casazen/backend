@@ -144,8 +144,7 @@ public class GuestCheckInService(
             foreach (var other in open.Where(s => s.Id != kept.Id))
             {
                 ClearScannedDocument(other);
-                ClearScannedDocument(other);
-            other.Status = GuestCheckInSessionStatus.Scaduto;
+                other.Status = GuestCheckInSessionStatus.Scaduto;
                 other.UpdatedAt = now;
             }
 
@@ -189,6 +188,7 @@ public class GuestCheckInService(
             session = await db.GuestCheckInSessions.SingleAsync(s => s.Id == link.SessionId, ct);
             session.ReminderSentAt = now;
             await db.SaveChangesAsync(ct);
+            await EndLinkDeliveryAsync(orgId, bookingId, CheckInLinkEndReasons.LinkReplaced);
             return link;
         }
 
@@ -196,6 +196,7 @@ public class GuestCheckInService(
         var replaced = sessions.Where(s => s.Id != session.Id && s.IsOpen).ToList();
         foreach (var other in replaced)
         {
+            ClearScannedDocument(other);
             other.Status = GuestCheckInSessionStatus.Scaduto;
             other.UpdatedAt = now;
         }
@@ -207,6 +208,7 @@ public class GuestCheckInService(
             session.Status = GuestCheckInSessionStatus.Inviato;
         session.ReminderSentAt = now;
         await db.SaveChangesAsync(ct);
+        await EndLinkDeliveryAsync(orgId, bookingId, CheckInLinkEndReasons.LinkReplaced);
         return renewed;
     }
 

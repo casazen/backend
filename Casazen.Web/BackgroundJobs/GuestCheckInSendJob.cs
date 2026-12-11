@@ -45,7 +45,8 @@ public class GuestCheckInSendJob(
     ICheckInLinkDeliveryService? deliveries = null,
     IBookingFlowSettingsService? flowSettings = null,
     IFeatureFlags? flags = null,
-    IIdentityVerificationFlowService? verification = null)
+    IIdentityVerificationFlowService? verification = null,
+    IOptions<EmailOptions>? emailOptions = null)
 {
     private bool FollowUpEnabled => flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true;
 
@@ -97,12 +98,13 @@ public class GuestCheckInSendJob(
                 : SendsLinks(flows, b.OrgId) && b.CheckInDate <= today.AddDays(DaysBefore(flows, b.OrgId)))
             .ToList();
 
-        var actionReminders = options.Value.ReminderDaysBefore > 0
+        var actionReminders = options.Value.ReminderDaysBefore > 0 && emailOptions?.Value.IsConfigured != false
             ? await RemindGuestActionsAsync(bookings, today, now)
             : new HashSet<Guid>();
 
-        if (bookings.Count > 0)
-            await SendLinksAsync(bookings.Where(b => !actionReminders.Contains(b.Id)).ToList(), now);
+        var initialLinks = bookings.Where(b => !actionReminders.Contains(b.Id)).ToList();
+        if (initialLinks.Count > 0)
+            await SendLinksAsync(initialLinks, now);
 
         await RemindAsync(today, now, actionReminders);
     }
