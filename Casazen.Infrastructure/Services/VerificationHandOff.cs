@@ -1,5 +1,7 @@
+using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +25,16 @@ namespace Casazen.Infrastructure.Services;
 /// </summary>
 public static class VerificationHandOff
 {
+    internal static IQueryable<GuestCheckInSession> PendingInScope(AppDbContext db, HostScope scope)
+    {
+        var activeBookings = db.Bookings.InScope(scope)
+            .Where(b => AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status) && b.NoShowAt == null);
+        return db.GuestCheckInSessions
+            .Where(s => s.OrgId == scope.OrgId && activeBookings.Any(b => b.Id == s.BookingId))
+            .Unanswered(db);
+    }
+
+    /// <summary>The sessions that still need a decision, including hand-offs from an older link of the same booking.</summary>
     internal static IQueryable<GuestCheckInSession> Unanswered(this IQueryable<GuestCheckInSession> sessions, AppDbContext db) =>
         sessions.Where(VerificationOperatorRules.NeedsOperator)
             .Where(s => !db.BiometricVerificationLogs.Any(l =>

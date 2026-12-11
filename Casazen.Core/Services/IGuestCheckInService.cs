@@ -27,6 +27,10 @@ public interface IGuestCheckInService
 
     Task<IssuedCheckInLink> ReissueLinkAsync(Guid bookingId, Guid orgId);
 
+
+    Task<IssuedCheckInLink?> ResumeForReminderAsync(Guid bookingId, Guid orgId, bool documentCorrection, CancellationToken ct);
+
+    /// <summary>Marks <see cref="GuestCheckInSessionStatus.Scaduto"/> the open sessions whose expiry has passed (A5-27). Returns how many.</summary>
     Task<int> ExpireStaleSessionsAsync(CancellationToken cancellationToken = default);
 
     Task<bool> RequestInvoiceAsync(string token, GuestCheckInInvoice invoice, CancellationToken ct);
@@ -175,6 +179,7 @@ public sealed class GuestCheckInPublicView
     public string? OrgSlug { get; init; }
 
     public Guid? SessionId { get; init; }
+    public bool DocumentCorrectionNeeded { get; init; }
     public string? PropertyName { get; init; }
     public DateTime? CheckInDate { get; init; }
     public DateTime? CheckOutDate { get; init; }

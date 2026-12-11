@@ -136,21 +136,28 @@ public class StayGuestService(
         ArgumentNullException.ThrowIfNull(author);
 
         var hostAuthor = author.Source == StayGuestDataSource.Host;
-        var (candidates, errors) = await BuildAsync(guests, hostAuthor, await RulesOfAsync(booking), cancellationToken);
-
-        var plate = VehiclePlates.Normalize(vehiclePlate);
-        if (!VehiclePlates.IsValid(plate))
-            errors.Add(new StayGuestFieldError(null, VehiclePlateField, CheckInValidationKeys.VehiclePlateInvalid, VehiclePlates.MaxLength));
-
-        if (errors.Count > 0)
-            return new StayGuestSaveResult([], errors);
-
-        var now = _clock.GetUtcNow().UtcDateTime;
         var existing = await db.StayGuests
             .Where(s => s.BookingId == booking.Id)
             .OrderBy(s => s.Position)
             .ToListAsync(cancellationToken);
 
+        IReadOnlyList<StayGuest>? onFile = null;
+        if (hostAuthor && author.ReuseDocumentNumbers && guests.Any(g => string.IsNullOrWhiteSpace(g.DocumentNumber)))
+        {
+            if (existing.Count > 0)
+                onFile = existing;
+            else if (booking.Guest is { } booker)
+                onFile = [StayGuest.FromBooker(booking, booker)];
+        }
+
+        var (candidates, errors) = await BuildAsync(guests, hostAuthor, await RulesOfAsync(booking), cancellationToken, onFile);
+        var plate = VehiclePlates.Normalize(vehiclePlate);
+        if (!VehiclePlates.IsValid(plate))
+            errors.Add(new StayGuestFieldError(null, VehiclePlateField, CheckInValidationKeys.VehiclePlateInvalid, VehiclePlates.MaxLength));
+        if (errors.Count > 0)
+            return new StayGuestSaveResult([], errors);
+
+        var now = _clock.GetUtcNow().UtcDateTime;
         var saved = new List<StayGuest>(candidates.Count);
         for (var position = 0; position < candidates.Count; position++)
         {
@@ -234,7 +241,8 @@ public class StayGuestService(
         IReadOnlyList<StayGuestInput> guests,
         bool readTaxExemption,
         GuestRules rules,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<StayGuest>? onFile = null)
     {
         var errors = new List<StayGuestFieldError>();
         if (guests.Count is 0 or > AlloggiatiRecordRules.MaxStayGuests)
@@ -268,6 +276,13 @@ public class StayGuestService(
         {
             var input = guests[i];
             var candidate = Normalize(input, kinds[i], keepDocument: AlloggiatiRecordRules.RequiresDocument(kinds[i]) || notified.Contains(i));
+            if (onFile is not null && (AlloggiatiRecordRules.RequiresDocument(kinds[i]) || notified.Contains(i)) && string.IsNullOrEmpty(candidate.DocumentNumber))
+            {
+                var previous = onFile.FirstOrDefault(g => g.Position == i);
+                if (previous is not null && SameDocumentHolder(previous, candidate))
+                    candidate.DocumentNumber = AlloggiatiRecordRules.NormalizeDocumentNumber(previous.DocumentNumber);
+            }
+
             candidate.TaxExemptionCode = readTaxExemption ? NormalizeExemptionCode(input.TaxExemptionCode) : null;
             candidates.Add(candidate);
         }
@@ -297,6 +312,15 @@ public class StayGuestService(
         return (candidates, errors);
     }
 
+    private static bool SameDocumentHolder(StayGuest previous, StayGuest candidate) =>
+        previous.DateOfBirth?.Date == candidate.DateOfBirth
+        && string.Equals(previous.FirstName.Trim(), candidate.FirstName, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(previous.LastName.Trim(), candidate.LastName, StringComparison.OrdinalIgnoreCase)
+        && (previous.DocumentTypeCode is not null && candidate.DocumentTypeCode is not null
+            ? previous.DocumentTypeCode == candidate.DocumentTypeCode
+            : previous.DocumentType is not null && previous.DocumentType == candidate.DocumentType);
+
+    /// <summary>The exemption of a guest is an active reason the host may choose: never the automatic one (the age) nor an unknown code.</summary>
     private async Task ValidateTaxExemptionsAsync(
         List<StayGuest> candidates,
         List<StayGuestFieldError> errors,

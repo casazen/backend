@@ -209,7 +209,8 @@ public sealed class ComplianceActivityFeeder(
         var desired = new Dictionary<TodoKey, Desired>();
         foreach (var item in status.Items)
         {
-            if (!item.Verdict.NeedsAttention || !Fed.TryGetValue(item.Action, out var mapping))
+            if (!item.Verdict.NeedsAttention || !Fed.TryGetValue(item.Action, out var mapping)
+                || (item.Action == ComplianceCockpitAction.VerifyIdentity && item.Verdict.Reason != ComplianceReasonCodes.OperatorDecisionRequired))
                 continue;
 
             string entityType;

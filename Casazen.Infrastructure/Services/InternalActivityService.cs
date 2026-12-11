@@ -2,6 +2,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,8 @@ namespace Casazen.Infrastructure.Services;
 public class InternalActivityService(
     AppDbContext context,
     ILogger<InternalActivityService> logger,
-    TimeProvider? timeProvider = null) : IInternalActivityService
+    TimeProvider? timeProvider = null,
+    IStayGuestService? stayGuests = null) : IInternalActivityService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -151,18 +153,28 @@ public class InternalActivityService(
     {
         ArgumentNullException.ThrowIfNull(scope);
 
-        return await OpenTodos(scope, excludeRoutineTasks, excludeTypes)
-            .OrderByDescending(a => a.Urgency ?? ActivityUrgency.Low)
+        var open = await CurrentTodosAsync(scope, excludeRoutineTasks, excludeTypes, ct);
+        var pendingReviews = VerificationHandOff.PendingInScope(context, scope).Select(s => s.BookingId);
+        var results = await open.OrderByDescending(a => a.Urgency ?? ActivityUrgency.Low)
             .ThenBy(a => a.Deadline == null)
             .ThenBy(a => a.Deadline)
             .ThenBy(a => a.CreatedAt)
             .ThenBy(a => a.Id)
             .Take(TodoLimits.MaxPendingItems)
             .AsNoTracking()
+            .Select(a => new
+            {
+                Activity = a,
+                PendingReview = a.Action == ActivityAction.VerifyIdentity && a.EntityId != null && pendingReviews.Contains(a.EntityId.Value),
+            })
             .ToListAsync(ct);
+        foreach (var result in results.Where(r => r.PendingReview))
+            result.Activity.Reason = ComplianceReasonCodes.OperatorDecisionRequired;
+
+        return results.Select(r => r.Activity).ToList();
     }
 
-    public Task<int> CountUrgentAsync(
+    public async Task<int> CountUrgentAsync(
         HostScope scope,
         CancellationToken ct,
         bool excludeRoutineTasks = false,
@@ -170,7 +182,8 @@ public class InternalActivityService(
     {
         ArgumentNullException.ThrowIfNull(scope);
 
-        return OpenTodos(scope, excludeRoutineTasks, excludeTypes).CountAsync(a => a.Urgency == ActivityUrgency.High, ct);
+        var open = await CurrentTodosAsync(scope, excludeRoutineTasks, excludeTypes, ct);
+        return await open.CountAsync(a => a.Urgency == ActivityUrgency.High, ct);
     }
 
     public async Task<bool> AnyOpenAsync(Guid orgId, IReadOnlyCollection<ActivityType> types, CancellationToken ct = default)
@@ -183,6 +196,36 @@ public class InternalActivityService(
         return await context.InternalActivities
             .AsNoTracking()
             .AnyAsync(a => a.OrgId == orgId && a.Action != null && a.CompletedAt == null && names.Contains(a.ActivityType), ct);
+    }
+
+    private async Task<IQueryable<InternalActivity>> CurrentTodosAsync(HostScope scope, bool excludeRoutineTasks, IReadOnlyCollection<ActivityType>? excludeTypes, CancellationToken ct)
+    {
+        var open = OpenTodos(scope, excludeRoutineTasks, excludeTypes);
+        var pendingReviews = VerificationHandOff.PendingInScope(context, scope).Select(session => session.BookingId);
+        open = open.Where(a => a.Action != ActivityAction.VerifyIdentity
+            || (a.EntityId != null && pendingReviews.Contains(a.EntityId.Value)));
+
+        if (stayGuests is null)
+            return open;
+
+        var checkIns = open.Where(a => a.Action == ActivityAction.StartCheckIn
+            && a.Reason == ComplianceReasonCodes.GuestDataMissing
+            && a.EntityType == InternalActivity.BookingEntityType).Select(a => a.EntityId);
+        var bookings = await context.Bookings.AsNoTracking().Include(b => b.Guest)
+            .Where(b => b.OrgId == scope.OrgId && checkIns.Contains(b.Id))
+            .Include(b => b.Property).ToListAsync(ct);
+        if (bookings.Count == 0)
+            return open;
+
+        var guests = await stayGuests.GetForBookingsAsync(bookings, ct);
+        var guestOwnedOrCompleteIds = bookings
+            .Where(b => SwissGuestRecordRules.HasAllGuests(b, guests[b.Id])
+                || GuestCheckInReminderActions.NeedsDocument(b, guests[b.Id]))
+            .Select(b => b.Id).ToList();
+        return open.Where(a => a.Action != ActivityAction.StartCheckIn
+            || a.Reason != ComplianceReasonCodes.GuestDataMissing
+            || a.EntityType != InternalActivity.BookingEntityType
+            || a.EntityId == null || !guestOwnedOrCompleteIds.Contains(a.EntityId.Value));
     }
 
     public async Task<Guid> CreateAsync(CreateTodoRequest request, CancellationToken ct)

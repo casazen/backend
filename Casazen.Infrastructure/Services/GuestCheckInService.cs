@@ -139,29 +139,87 @@ public class GuestCheckInService(
                 .ThenByDescending(s => s.CreatedAt)
                 .First();
 
-            var rawToken = GenerateToken();
-            kept.TokenHash = ComputeSha256Hex(rawToken);
-            kept.ExpiresAt = now.Add(_options.SessionLifetime);
-
-            kept.LinkEmailStatus = GuestCheckInLinkEmailStatus.NotRequested;
-            kept.LinkEmailError = null;
-            kept.SentAt = null;
-            kept.UpdatedAt = now;
+            link = RenewLink(kept, now);
 
             foreach (var other in open.Where(s => s.Id != kept.Id))
             {
                 ClearScannedDocument(other);
-                other.Status = GuestCheckInSessionStatus.Scaduto;
+                ClearScannedDocument(other);
+            other.Status = GuestCheckInSessionStatus.Scaduto;
                 other.UpdatedAt = now;
             }
 
             await db.SaveChangesAsync();
             logger.LogInformation("Check-in link of booking {BookingId} renewed on session {SessionId}", bookingId, kept.Id);
-            link = new IssuedCheckInLink(kept.Id, rawToken, kept.ExpiresAt);
         }
 
         await EndLinkDeliveryAsync(orgId, bookingId, CheckInLinkEndReasons.LinkReplaced);
         return link;
+    }
+
+    public async Task<IssuedCheckInLink?> ResumeForReminderAsync(
+        Guid bookingId, Guid orgId, bool documentCorrection, CancellationToken ct)
+    {
+        var booking = await db.Bookings.AsNoTracking().Include(b => b.Property)
+            .SingleOrDefaultAsync(b => b.Id == bookingId && b.OrgId == orgId, ct);
+        if (booking is null || booking.NoShowAt is not null || !IsBookingEligibleForPublicCheckIn(booking.Status)
+            || RomeCalendar.DateInRome(booking.CheckOutDate) < _clock.TodayInRomeAsDateOnly()
+            || await StayLifecycleService.IsAlloggiatiSentAsync(db, bookingId, ct))
+            return null;
+
+        var sessions = await db.GuestCheckInSessions.Where(s => s.BookingId == bookingId && s.OrgId == orgId)
+            .OrderByDescending(s => s.CreatedAt).ToListAsync(ct);
+        var now = UtcNow();
+        if (sessions.Any(s => s.Status == GuestCheckInSessionStatus.AlloggiatiInviato
+            || (s.ReminderSentAt is { } reminder && RomeCalendar.DateInRome(reminder) >= _clock.TodayInRomeAsDateOnly())))
+            return null;
+
+        if (documentCorrection && !GuestCheckInReminderActions.NeedsDocument(booking, await _stayGuests.GetForBookingAsync(booking, ct)))
+            return null;
+
+        var completed = sessions.FirstOrDefault(s => s.Status == GuestCheckInSessionStatus.Completo);
+        var session = completed ?? sessions.FirstOrDefault(s => s.IsOpen) ?? sessions.FirstOrDefault();
+        if (session?.Status == GuestCheckInSessionStatus.AlloggiatiInviato
+            || (!documentCorrection && (session is null || completed is not null)))
+            return null;
+
+        if (session is null)
+        {
+            var link = await AddSessionAsync(bookingId, orgId);
+            session = await db.GuestCheckInSessions.SingleAsync(s => s.Id == link.SessionId, ct);
+            session.ReminderSentAt = now;
+            await db.SaveChangesAsync(ct);
+            return link;
+        }
+
+        // Reuse the session so its language, consent, document checks and attempt count survive the reminder.
+        var replaced = sessions.Where(s => s.Id != session.Id && s.IsOpen).ToList();
+        foreach (var other in replaced)
+        {
+            other.Status = GuestCheckInSessionStatus.Scaduto;
+            other.UpdatedAt = now;
+        }
+        if (replaced.Count > 0)
+            await db.SaveChangesAsync(ct);
+
+        var renewed = RenewLink(session, now);
+        if (!session.IsOpen)
+            session.Status = GuestCheckInSessionStatus.Inviato;
+        session.ReminderSentAt = now;
+        await db.SaveChangesAsync(ct);
+        return renewed;
+    }
+
+    private IssuedCheckInLink RenewLink(GuestCheckInSession session, DateTime now)
+    {
+        var token = GenerateToken();
+        session.TokenHash = HashToken(token);
+        session.ExpiresAt = now.Add(_options.SessionLifetime);
+        session.SentAt = null;
+        session.LinkEmailStatus = GuestCheckInLinkEmailStatus.NotRequested;
+        session.LinkEmailError = null;
+        session.UpdatedAt = now;
+        return new IssuedCheckInLink(session.Id, token, session.ExpiresAt);
     }
 
     public async Task<int> ExpireStaleSessionsAsync(CancellationToken cancellationToken = default)
@@ -273,6 +331,7 @@ public class GuestCheckInService(
             CheckOutDate = booking.CheckOutDate,
             DeclaredGuests = Math.Max(1, booking.NumberOfGuests),
             Guests = guests.Select(ToPrefill).ToList(),
+            DocumentCorrectionNeeded = GuestCheckInReminderActions.NeedsDocument(booking, guests),
             AvailableCodeTables = tables.Where(t => t.RowCount > 0).Select(t => t.Table).ToList(),
             PrivacyNoticeVersion = PrivacyVersion,
             PrivacyNoticeOrgSlug = privacyNoticeOrgSlug,
@@ -441,6 +500,10 @@ public class GuestCheckInService(
     {
         var session = await GetUsableSessionByTokenAsync(token);
         if (session is null)
+            return new GuestCheckInSubmitResult { Success = false };
+
+        if (session.ReminderSentAt is not null
+            && await StayLifecycleService.IsAlloggiatiSentAsync(db, session.BookingId, CancellationToken.None))
             return new GuestCheckInSubmitResult { Success = false };
 
         if (IsCompleted(session.Status))

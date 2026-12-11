@@ -111,6 +111,12 @@
   <data name="GuestCheckInReminder_Body" xml:space="preserve">
     <value>Il tuo soggiorno presso &lt;strong&gt;{0}&lt;/strong&gt; inizia il &lt;strong&gt;{1}&lt;/strong&gt; e mancano ancora i dati per il check-in. Completali prima dell'arrivo con il link qui sotto: sostituisce quello che ti abbiamo inviato in precedenza, che non è più valido.</value>
   </data>
+  <data name="GuestCheckInReminder_Document" xml:space="preserve">
+    <value>Per il soggiorno a {0} con arrivo il {1:dd/MM/yyyy}, correggi il numero del documento nel portale del check-in usando il link qui sotto.</value>
+  </data>
+  <data name="GuestCheckInReminder_Identity" xml:space="preserve">
+    <value>Per il soggiorno a {0} con arrivo il {1:dd/MM/yyyy}, completa la verifica dell’identità nel portale del check-in usando il link qui sotto.</value>
+  </data>
   <data name="GuestCheckInReminder_Cta" xml:space="preserve">
     <value>Completa il check-in</value>
   </data>

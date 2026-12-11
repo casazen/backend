@@ -33,6 +33,45 @@ public class ActivityTodoListTests : IAsyncLifetime
     public async Task DisposeAsync() => await _db.DisposeAsync();
 
     [Fact]
+    public async Task CheckInReminderLeavesTheListAsSoonAsGuestDataIsComplete()
+    {
+        var booking = await _db.Bookings.FirstAsync(b => b.PropertyId == _world.Granted.Id && b.Status == BookingStatus.Confirmed, Ct);
+        var stayGuests = new Mock<IStayGuestService>();
+        var service = new InternalActivityService(_db, NullLogger<InternalActivityService>.Instance, _clock, stayGuests.Object);
+        var reminder = await service.CreateAsync(CheckIn(_world.Granted.Id, booking.Id) with
+        {
+            Reason = ComplianceReasonCodes.GuestDataMissing,
+        }, Ct);
+        void SetGuests(IReadOnlyList<StayGuest> guests)
+        {
+            stayGuests.Setup(s => s.GetForBookingsAsync(It.IsAny<IReadOnlyCollection<Booking>>(), Ct))
+                .ReturnsAsync(new Dictionary<Guid, IReadOnlyList<StayGuest>> { [booking.Id] = guests });
+        }
+
+        SetGuests([]);
+        Assert.Equal(reminder, Assert.Single(await service.GetPendingAsync(_world.OrgWide, Ct)).Id);
+        Assert.Equal(1, await service.CountUrgentAsync(_world.OrgWide, Ct));
+
+        SetGuests([new StayGuest
+        {
+            Type = StayGuestType.SingleGuest,
+            FirstName = "Anna",
+            LastName = "Rossi",
+            Gender = Gender.Female,
+            DateOfBirth = new DateTime(1990, 3, 10),
+            BornInItaly = true,
+            BirthComuneName = "Roma",
+            BirthProvince = "RM",
+            CitizenshipName = "Italia",
+            DocumentType = GuestDocumentType.IdentityCard,
+            DocumentNumber = "CA12345AB",
+            DocumentIssuePlaceName = "Roma",
+        }]);
+        Assert.Empty(await service.GetPendingAsync(_world.OrgWide, Ct));
+        Assert.Equal(0, await service.CountUrgentAsync(_world.OrgWide, Ct));
+    }
+
+    [Fact]
     public void TodoDto_KeepsTheScheduledTimeSeparateFromTheDeadline()
     {
         var scheduled = new DateTime(2026, 11, 24, 8, 0, 0, DateTimeKind.Utc);

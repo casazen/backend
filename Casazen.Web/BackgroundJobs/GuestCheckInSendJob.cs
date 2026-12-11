@@ -44,7 +44,8 @@ public class GuestCheckInSendJob(
     TimeProvider? timeProvider = null,
     ICheckInLinkDeliveryService? deliveries = null,
     IBookingFlowSettingsService? flowSettings = null,
-    IFeatureFlags? flags = null)
+    IFeatureFlags? flags = null,
+    IIdentityVerificationFlowService? verification = null)
 {
     private bool FollowUpEnabled => flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true;
 
@@ -96,10 +97,14 @@ public class GuestCheckInSendJob(
                 : SendsLinks(flows, b.OrgId) && b.CheckInDate <= today.AddDays(DaysBefore(flows, b.OrgId)))
             .ToList();
 
-        if (bookings.Count > 0)
-            await SendLinksAsync(bookings, now);
+        var actionReminders = options.Value.ReminderDaysBefore > 0
+            ? await RemindGuestActionsAsync(bookings, today, now)
+            : new HashSet<Guid>();
 
-        await RemindAsync(today, now);
+        if (bookings.Count > 0)
+            await SendLinksAsync(bookings.Where(b => !actionReminders.Contains(b.Id)).ToList(), now);
+
+        await RemindAsync(today, now, actionReminders);
     }
 
     private int MaxLinkDays => Math.Clamp(
@@ -187,7 +192,57 @@ public class GuestCheckInSendJob(
         }
     }
 
-    private async Task RemindAsync(DateTime today, DateTime now)
+    private async Task<HashSet<Guid>> RemindGuestActionsAsync(IReadOnlyList<Booking> bookings, DateTime today, DateTime now)
+    {
+        var limit = today.AddDays(FollowUpEnabled ? 2 : options.Value.ReminderDaysBefore);
+        var candidates = bookings.Where(b => b.NoShowAt is null && b.CheckInDate <= limit
+            && AutopilotContacts.IsUsableEmail(b.Guest?.Email)).ToList();
+        var handled = new HashSet<Guid>();
+        if (candidates.Count == 0)
+            return handled;
+
+        var ids = candidates.Select(b => b.Id).ToList();
+        var startOfToday = RomeCalendar.StartOfDayUtc(today);
+        var guests = await stayGuests.GetForBookingsAsync(candidates);
+        var sessions = (await db.GuestCheckInSessions.AsNoTracking()
+            .Include(s => s.Booking).ThenInclude(b => b.Property)
+            .Include(s => s.Booking).ThenInclude(b => b.Guest)
+            .Where(s => ids.Contains(s.BookingId)).OrderByDescending(s => s.CreatedAt)
+            .ToListAsync()).ToLookup(s => s.BookingId);
+        foreach (var booking in candidates)
+        {
+            try
+            {
+                var history = sessions[booking.Id];
+                var current = history.FirstOrDefault();
+                var document = GuestCheckInReminderActions.NeedsDocument(booking, guests[booking.Id]);
+                var identity = verification is not null && flags?.IsEnabled(FeatureFlags.CheckInIdentityVerification) == true
+                    && current is { IsOpen: true } && current.CreatedAt < startOfToday && current.ExpiresAt >= now
+                    && await GuestCheckInReminderActions.NeedsIdentityAsync(db, verification, current, CancellationToken.None);
+                if (!document && !identity)
+                    continue;
+
+                handled.Add(booking.Id);
+                // The follow-up can send at most once per day; outside it, use the existing one-reminder policy.
+                if (history.Any(s => s.ReminderSentAt is { } reminder && (!FollowUpEnabled || reminder >= startOfToday))
+                    || (document && current is { IsOpen: true } && current.CreatedAt >= startOfToday))
+                    continue;
+
+                var link = await checkInService.ResumeForReminderAsync(booking.Id, booking.OrgId, document, CancellationToken.None);
+                if (link is not null)
+                    await linkEmails.QueueAsync(link.SessionId, link.Token);
+            }
+            catch (Exception ex)
+            {
+                db.ChangeTracker.Clear();
+                logger.LogError(ex, "Guest action reminder could not be queued for booking {BookingId}", booking.Id);
+            }
+        }
+
+        return handled;
+    }
+
+    private async Task RemindAsync(DateTime today, DateTime now, HashSet<Guid> actionReminders)
     {
         var days = options.Value.ReminderDaysBefore;
         if (days <= 0)
@@ -204,7 +259,7 @@ public class GuestCheckInSendJob(
                 b.CheckInDate <= windowEnd)
             .ToListAsync();
         var flows = await FlowsOfAsync(bookings);
-        bookings = bookings.Where(b => SendsLinks(flows, b.OrgId)).ToList();
+        bookings = bookings.Where(b => SendsLinks(flows, b.OrgId) && !actionReminders.Contains(b.Id)).ToList();
         if (bookings.Count == 0)
             return;
 

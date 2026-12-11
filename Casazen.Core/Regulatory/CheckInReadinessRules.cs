@@ -46,6 +46,7 @@ public sealed record CheckInIssue(int? Position, string Code, string? Field, boo
 public static class CheckInIssueCodes
 {
     public const string GuestFieldMissing = "guest_field_missing";
+    public const string DocumentNumberInvalid = "document_number_invalid";
 
     /// <summary>The official code of a field is still to complete: it blocks only the record file (a warning here).</summary>
     public const string GuestCodeMissing = "guest_code_missing";
@@ -151,7 +152,12 @@ public static class CheckInReadinessRules
         {
             var guest = guests[index];
             var missing = SwissGuestRecordRules.MissingFieldsOf(guest, input.InSwitzerland);
-            issues.AddRange(missing.Select(field => new CheckInIssue(guest.Position, CheckInIssueCodes.GuestFieldMissing, field, true)));
+            issues.AddRange(missing.Select(field => new CheckInIssue(
+                guest.Position,
+                !input.InSwitzerland && field == AlloggiatiRecordRules.FieldDocumentNumber && AlloggiatiRecordRules.HasInvalidStoredDocumentNumber(guest)
+                    ? CheckInIssueCodes.DocumentNumberInvalid
+                    : CheckInIssueCodes.GuestFieldMissing,
+                field, true)));
 
             if (notified is not null && notified.Contains(guest.Position))
                 issues.AddRange(TicinoDocumentIssues(guest, missing));

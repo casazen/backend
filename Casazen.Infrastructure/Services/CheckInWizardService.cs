@@ -60,8 +60,8 @@ public sealed class CheckInWizardService(
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
         var booking = await LoadBookingAsync(bookingId, cancellationToken);
 
-        var result = await stayGuests.ReplaceAsync(
-            booking, guests, StayGuestAuthor.Host(userId), vehiclePlate: vehiclePlate, cancellationToken: cancellationToken);
+        var author = StayGuestAuthor.Host(userId) with { ReuseDocumentNumbers = true };
+        var result = await stayGuests.ReplaceAsync(booking, guests, author, vehiclePlate: vehiclePlate, cancellationToken: cancellationToken);
         if (!result.Success)
             return new CheckInSaveResult(result.Errors, null);
 
