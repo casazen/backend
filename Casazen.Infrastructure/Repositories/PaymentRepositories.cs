@@ -10,9 +10,13 @@ public class PaymentRepository(AppDbContext context) : IPaymentRepository
 {
     public async Task<Payment?> GetByIdAsync(Guid id)
     {
-        return await context.Payments
-            .Include(p => p.Booking)
-            .FirstOrDefaultAsync(p => p.Id == id);
+        var row = await context.Payments.Include(p => p.Booking)
+            .Where(p => p.Id == id)
+            .Select(p => new { Payment = p, p.Booking.Property.Currency })
+            .FirstOrDefaultAsync();
+        if (row == null) return null;
+        row.Payment.Currency = Casazen.Core.Services.StayCurrency.Normalize(row.Currency);
+        return row.Payment;
     }
 
     public async Task<Payment?> GetByTransactionIdAsync(string transactionId)

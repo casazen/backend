@@ -3120,4 +3120,13 @@
   <data name="HostGuestMessage_CommercialWhy" xml:space="preserve"><value>You receive this email because you agreed to receive offers and news from this property: the property wrote the message and CasaZen sent it on its behalf.</value></data>
   <data name="HostGuestCommercial_Subject" xml:space="preserve"><value>News from {0}</value></data>
   <data name="HostGuestCommercial_Body" xml:space="preserve"><value>This is a promotional message that &lt;strong&gt;{0}&lt;/strong&gt; sends you from &lt;strong&gt;{1}&lt;/strong&gt;.</value></data>
+  <data name="PaymentReminder_Subject" xml:space="preserve">
+    <value>Payment reminder · {0}</value>
+  </data>
+  <data name="PaymentReminder_Body" xml:space="preserve">
+    <value>There is an outstanding payment of {0} for your stay at {1}.</value>
+  </data>
+  <data name="PaymentReminder_Offline" xml:space="preserve">
+    <value>Please pay using the method agreed with the property. If you have already paid, please contact the property to check the record.</value>
+  </data>
 </root>

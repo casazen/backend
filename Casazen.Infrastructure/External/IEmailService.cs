@@ -24,6 +24,9 @@ public interface IEmailService
 {
     Task<EmailSendResult> SendEmailAsync(string to, string subject, string htmlContent);
 
+    Task<EmailSendResult> SendOnceAsync(string to, string subject, string htmlContent, string deliveryKey) =>
+        SendEmailAsync(to, subject, htmlContent);
+
     /// <summary>
     /// The same email with an address that an answer goes to (<c>Reply-To</c>), for the one email whose sender is a visitor of the
     /// booking site writing to the host (DB-03b). The sender (<c>From</c>) never changes. A sender that cannot set it sends the

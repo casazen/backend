@@ -55,6 +55,8 @@ public interface IStripeService
         string idempotencyKey,
         CancellationToken cancellationToken = default);
 
+    Task<PaymentIntent> SetIntentCustomerAsync(string intentId, string account, string customerId, CancellationToken ct);
+
     Task<SetupIntent> GetSetupIntentAsync(
         string setupIntentId,
         string connectedAccountId,
@@ -332,13 +334,17 @@ public class StripeService(ILogger<StripeService> logger, IStripeClient? stripeC
         return paymentIntent;
     }
 
+    public Task<PaymentIntent> SetIntentCustomerAsync(string intentId, string account, string customerId, CancellationToken ct) =>
+        new PaymentIntentService(Client).UpdateAsync(intentId, new PaymentIntentUpdateOptions { Customer = customerId },
+            RequestOptionsFor(account, $"recovery-customer:{intentId}:{customerId}"), ct);
+
     public Task<SetupIntent> GetSetupIntentAsync(
         string setupIntentId,
         string connectedAccountId,
         CancellationToken cancellationToken = default) =>
         new SetupIntentService(Client).GetAsync(
             setupIntentId,
-            options: null,
+            new SetupIntentGetOptions { Expand = ["payment_method"] },
             RequestOptionsFor(connectedAccountId),
             cancellationToken);
 

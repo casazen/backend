@@ -308,6 +308,8 @@ public static class DemoShowcaseCatalog
         /// </summary>
         public const string PaymentLedger = "payment-ledger";
 
+        public const string PaymentRecovery = "payment-recovery";
+
         /// <summary>
         /// The commission rules of the channels of the agency (E13/F01/US01/T01, ⚖ R2): a rule of its own for Booking.com that replaces the configured
         /// default, and one for a portal that has no default (Agoda) on the gross without the tourist tax and the cleaning. Invented figures; a template of
@@ -534,6 +536,7 @@ public static class DemoShowcaseCatalog
         Scenario.SelfBillingCorrection,
         Scenario.SelfBillingClosedNotDue,
         Scenario.PaymentLedger,
+        Scenario.PaymentRecovery,
         Scenario.OwnerChannelCommission,
         Scenario.ReportCollections,
         Scenario.ReportChannelCosts,
@@ -951,6 +954,9 @@ public static class DemoShowcaseCatalog
             ],
             Bookings:
             [
+                new("saldo-aperto-test", "Ospite", "Demo", "saldo.demo@example.com", 73, 2, BookingStatus.Confirmed,
+                    Scenario.PaymentRecovery, BookingSource.Manual, AgreedTotal: 202m,
+                    Payments: [new(PaymentMethod.BankTransfer, 202m, 0, PaymentStatus.Pending)]),
                 new("arrivo", "Giulia", "Bianchi", "ospite.demo.arrivo@example.com", 14, 4, BookingStatus.Confirmed, Scenario.BookingUpcoming),
                 new("verifica-da-riprendere", "Ada", "Esempio", "verifica.demo@example.com", 2, 1, BookingStatus.Confirmed,
                     Scenario.CheckInGuestReminder, BookingSource.Direct,

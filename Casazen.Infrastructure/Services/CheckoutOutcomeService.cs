@@ -24,7 +24,8 @@ public sealed class CheckoutOutcomeService(
     IStripeService stripeService,
     IConfiguration configuration,
     ILogger<CheckoutOutcomeService> logger,
-    TimeProvider? timeProvider = null) : ICheckoutOutcomeService
+    TimeProvider? timeProvider = null,
+    PaymentReminderTokens? reminderTokens = null) : ICheckoutOutcomeService
 {
     private static readonly HashSet<string> PayableIntentStatuses = new(StringComparer.Ordinal)
     {
@@ -153,7 +154,7 @@ public sealed class CheckoutOutcomeService(
 
         if (booking is null ||
             (booking.Source != BookingSource.Direct && !HostPaymentLinks.IsHostPaymentLink(booking)) ||
-            !CheckoutOutcomes.TokenMatches(booking.CheckoutTokenHash, token))
+            (!CheckoutOutcomes.TokenMatches(booking.CheckoutTokenHash, token) && reminderTokens?.Matches(booking, token) != true))
         {
             throw new NotFoundException("Checkout link does not match a booking")
             {

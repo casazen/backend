@@ -8,6 +8,7 @@ namespace Casazen.Infrastructure.Email;
 
 public sealed record EmailContent(string Subject, string HtmlBody, string? ReplyTo = null)
 {
+    public string? DeliveryKey { get; init; }
     public AccountInvitationEmail? AccountInvitation { get; init; }
 
     /// <summary>
@@ -74,7 +75,9 @@ public sealed class HangfireEmailQueue(
             // queue of the same promotion sends it again.
             if (headers is null && !string.IsNullOrWhiteSpace(content.IdempotencyKey))
                 headers = new Dictionary<string, string>();
-            var jobId = headers is not null
+            var jobId = content.DeliveryKey is { } key
+                ? backgroundJobClient.Enqueue<EmailDeliveryJob>(job => job.SendOnceAsync(to.Trim(), content.Subject, content.HtmlBody, template, key))
+                : headers is not null
                 ? backgroundJobClient.Enqueue<EmailDeliveryJob>(job =>
                     job.SendWithHeadersAsync(to.Trim(), content.Subject, content.HtmlBody, template, replyTo, fromName, headers, content.IdempotencyKey))
                 : content.CheckInLink is { } checkInLink
@@ -159,10 +162,16 @@ public sealed class EmailDeliveryJob(
         await DeliverAsync(to, subject, htmlBody, template, replyTo: null);
     }
 
+    [AutomaticRetry(Attempts = MaxAttempts, OnAttemptsExceeded = AttemptsExceededAction.Delete)]
+    public Task SendOnceAsync(string to, string subject, string htmlBody, string template, string deliveryKey) =>
+        DeliverAsync(to, subject, htmlBody, template, replyTo: null, deliveryKey: deliveryKey);
+
     private async Task DeliverAsync(string to, string subject, string htmlBody, string template, string? replyTo, string? fromName = null,
-        IReadOnlyDictionary<string, string>? headers = null, string? idempotencyKey = null)
+        IReadOnlyDictionary<string, string>? headers = null, string? idempotencyKey = null, string? deliveryKey = null)
     {
-        var result = headers is not null
+        var result = deliveryKey != null
+            ? await emailService.SendOnceAsync(to, subject, htmlBody, deliveryKey)
+            : headers is not null
             ? await emailService.SendEmailWithHeadersAsync(to, subject, htmlBody, headers, replyTo, fromName, idempotencyKey)
             : fromName is not null
                 ? await emailService.SendEmailAsync(to, subject, htmlBody, replyTo, fromName)

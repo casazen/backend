@@ -1130,6 +1130,9 @@ internal sealed class FakeStripeService : IStripeService
         return Task.FromResult(new PaymentIntent { Id = paymentIntentId, Status = "canceled" });
     }
 
+    public Task<PaymentIntent> SetIntentCustomerAsync(string intentId, string account, string customerId, CancellationToken ct) =>
+        throw new NotSupportedException();
+
     public Task<SetupIntent> GetSetupIntentAsync(
         string setupIntentId,
         string connectedAccountId,
