@@ -84,6 +84,8 @@ public class GuestSupplierOrderSimulationTests
             Category = "cleaning",
             Slug = "cleaning",
             Name = "Cleaning",
+            PriceFromCents = 5000,
+            PricesIncludeVat = true,
             GuestPortalApproved = true,
             Status = SupplierServiceListingStatus.Active
         };
@@ -130,7 +132,8 @@ public class GuestSupplierOrderSimulationTests
         {
             OrgId = supplier.OrgId,
             Name = "Linen",
-            RequiresQuote = true,
+            PriceFromCents = 10000,
+            PricesIncludeVat = true,
             Slug = "linen",
             Category = "cleaning",
             Status = SupplierServiceListingStatus.Active
@@ -167,9 +170,22 @@ public class GuestSupplierOrderSimulationTests
         offer.CommissionBasisPoints = 725;
         await world.Db.SaveChangesAsync();
         Assert.Equal(725, (await orderable.SingleAsync()).CommissionBasisPoints);
-        listing.RequiresQuote = false;
+        foreach (var (unit, price, quote, includesVat) in new (SupplierServicePriceUnit, int?, bool, bool)[]
+        {
+            (SupplierServicePriceUnit.PerJob, 10000, true, true),
+            (SupplierServicePriceUnit.PerHour, 10000, false, true),
+            (SupplierServicePriceUnit.PerJob, null, false, true),
+            (SupplierServicePriceUnit.PerJob, 0, false, true),
+            (SupplierServicePriceUnit.PerJob, 10000, false, false)
+        })
+        {
+            (listing.PriceUnit, listing.PriceFromCents, listing.RequiresQuote, listing.PricesIncludeVat) = (unit, price, quote, includesVat);
+            await world.Db.SaveChangesAsync();
+            Assert.Empty(await available.ToListAsync());
+            Assert.Empty(await published.ToListAsync());
+            Assert.Empty(await orderable.ToListAsync());
+        }
         listing.PricesIncludeVat = true;
-        listing.PriceFromCents = 10000;
         await world.Db.SaveChangesAsync();
         Assert.Equal(10725, (await published.SingleAsync()).TotalCents);
         Assert.Empty(await orders.PublishedTrustedServices(stay.OrgId, Guid.NewGuid()).ToListAsync());
@@ -197,7 +213,7 @@ public class GuestSupplierOrderSimulationTests
     }
 
     [Fact]
-    public async Task Quote_Authorize_Accept_Complete_Dispute_AndRefundAreScopedToTheParticipants()
+    public async Task FixedPrice_Authorize_Accept_Complete_Dispute_AndRefundAreScopedToTheParticipants()
     {
         using var world = new GuestPortalTestWorld();
         var context = await world.ContextAsync();
@@ -259,13 +275,16 @@ public class GuestSupplierOrderSimulationTests
         property.GuestPortalSetupJson = new GuestPortalSetup { RegionalSuppliers = true }.Write();
         await world.Db.SaveChangesAsync(ct);
 
+        Assert.IsType<NotFoundResult>(await guest.Create(input, ct));
+        listing.RequiresQuote = false;
+        listing.PricesIncludeVat = true;
+        listing.PriceFromCents = 12345;
+        await world.Db.SaveChangesAsync(ct);
         var order = View(await guest.Create(input, ct));
-        Assert.Equal("PendingQuote", order.State);
+        Assert.Equal("Quoted", order.State);
         Assert.Equal(order.Id, View(await guest.Create(input, ct)).Id);
         var outsider = new SupplierGuestOrdersController(world.Db, service, config, new SupplierOrg(Guid.NewGuid()));
-        var quote = new SupplierGuestOrdersController.SupplierTransition("quote", 12345, null);
-        Assert.IsType<NotFoundResult>(await outsider.Transition(order.Id, quote, ct));
-        order = View(await supplier.Transition(order.Id, quote, ct));
+        Assert.IsType<NotFoundResult>(await outsider.Transition(order.Id, new("accept", null, null), ct));
         Assert.Equal(13580, order.TotalCents);
         Assert.True(order.Guaranteed);
         Assert.Equal(12345, order.MaxRefundCents);
