@@ -56,6 +56,8 @@ public class InAppNotification : ITenantOwned
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? ReadAt { get; set; }
+
+    public DateTime? ArchivedAt { get; set; }
 }
 
 public static class InAppNotificationLimits
