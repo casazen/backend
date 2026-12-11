@@ -22,6 +22,9 @@ public static class BillingServiceCollectionExtensions
         // The port to the SDI, ISdiEInvoiceProvider, is registered with the fiscal documents
         // (AddCasazenFiscalDocuments, E17/F01/US02): the adapter of the provider when Sdi:Provider is configured, else the unconfigured one.
         services.AddScoped<IPlatformInvoiceService, PlatformInvoiceService>();
+        services.AddScoped<PlatformFiscalAutomation>();
+        services.AddScoped<PlatformFiscalRegister>();
+        services.AddScoped<PlatformCommissionClosing>();
         services.AddScoped<IBillingEntryGate, BillingEntryGate>();
         services.AddScoped<IRentBillingService, RentBillingService>();
         services.AddScoped<ITenantRentSepaService, TenantRentSepaService>();

@@ -418,6 +418,9 @@ internal static class PostgresAdvisoryLocks
         /// time, so a double click never submits a document twice and two outcomes never apply at once. Taken <b>before</b> the numbering lock (<see cref="FiscalNumbering"/>) when both are needed.
         /// </summary>
         FiscalDocumentSdi = 1_620,
+        PlatformFiscalInvoice = 2_810,
+        PlatformFiscalNumber = 2_811,
+        PlatformCommissionMonth = 2_812,
 
         /// <summary>
         /// The push of one calendar change to the channel manager (key: process id, <c>processId.ToString("N")</c>, E08/F05/US02/T01, a session lock held for the whole

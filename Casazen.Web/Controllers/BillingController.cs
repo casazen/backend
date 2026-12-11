@@ -25,6 +25,27 @@ public class BillingController(
     private const string ReturnUrlNotConfiguredCode = "billing_return_url_not_configured";
     private const string NoStripeCustomerCode = "billing_no_customer";
 
+    [HttpGet("invoices")]
+    [Authorize(Policy = CasazenPolicies.OrgBillingAdmin)]
+    [FeatureGate(Casazen.Core.Features.FeatureFlags.PlatformFiscalAutomation)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Invoices([FromServices] PlatformFiscalRegister register, [FromQuery] int page = 1, CancellationToken ct = default)
+    {
+        if (await orgContextResolver.GetOrProvisionOrgIdAsync(ct) is not { } orgId) return Forbid();
+        return Ok(await register.ListAsync(orgId, null, null, page, ct));
+    }
+
+    [HttpGet("invoices/{id:guid}/xml")]
+    [Authorize(Policy = CasazenPolicies.OrgBillingAdmin)]
+    [FeatureGate(Casazen.Core.Features.FeatureFlags.PlatformFiscalAutomation)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> InvoiceXml(Guid id, [FromServices] PlatformFiscalRegister register, CancellationToken ct)
+    {
+        if (await orgContextResolver.GetOrProvisionOrgIdAsync(ct) is not { } orgId) return Forbid();
+        return await register.XmlAsync(id, orgId, null, ct) is { } file
+            ? File(System.Text.Encoding.UTF8.GetBytes(file.Content), "application/xml", file.FileName) : NotFound();
+    }
+
     [HttpGet("plans")]
     [Authorize]
     public ActionResult<IEnumerable<PlanCatalogDto>> GetPlans() =>
