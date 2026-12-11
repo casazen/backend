@@ -26,6 +26,17 @@ namespace Casazen.Tests.Unit.Demo;
 public class DemoShowcaseTests
 {
     [Fact]
+    public void PaymentRecovery_HasAnOpenBalanceAndAReminderRecipient()
+    {
+        var stay = Assert.Single(DemoShowcaseCatalog.Properties.SelectMany(p => p.Bookings),
+            booking => booking.Scenario == DemoShowcaseCatalog.Scenario.PaymentRecovery);
+        var payment = Assert.Single(stay.Payments!);
+        Assert.Equal(PaymentStatus.Pending, payment.Status);
+        Assert.Equal(stay.AgreedTotal, payment.Amount);
+        Assert.EndsWith("@example.com", stay.Email);
+    }
+
+    [Fact]
     public void MenuCounters_DemoHasAPaymentToCollect()
     {
         var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.MenuCounters));

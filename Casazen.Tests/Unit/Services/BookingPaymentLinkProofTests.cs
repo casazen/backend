@@ -7,6 +7,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Services;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -267,6 +268,102 @@ public class BookingPaymentLinkProofTests
         Assert.Single(await db.Payments.ToListAsync());
     }
 
+    [Fact]
+    public async Task RecoveryReminder_ReusesCheckoutAndQueuesOnceForTheVersionShown()
+    {
+        var h = new Harness();
+        var id = await h.SeedHostBookingAsync(202m);
+        var original = await h.LinkAsync(id);
+        await using var db = h.NewDb(new HostTenant(OrgA));
+        var payment = await db.Payments.AsNoTracking().SingleAsync();
+        var recovery = h.Recovery(db);
+        var options = await recovery.OptionsAsync(id, payment.Id, default);
+        var request = new PaymentRecoveryRequest(202m, "EUR", null, Guid.NewGuid(), Recipient: options.Recipient);
+        await Assert.ThrowsAsync<DomainConflictException>(() => recovery.ExecuteAsync(id, payment.Id, false,
+            request with { Recipient = "stale@example.test" }, default));
+        Assert.Equal("link", options.Reminder);
+        Assert.Null(options.Card);
+        Assert.Equal("queued", (await recovery.ExecuteAsync(id, payment.Id, false, request, default)).Outcome);
+        await recovery.ExecuteAsync(id, payment.Id, false, request, default);
+        var email = Assert.Single(h.Reminders);
+        var token = System.Text.RegularExpressions.Regex.Match(email.HtmlBody, @"token=(rem\.[a-zA-Z0-9_-]+)").Groups[1].Value;
+        Assert.NotEmpty(token);
+        Assert.Equal(h.ClientSecretOf(20200), (await h.Outcomes().ResumePaymentAsync(id, token)).ClientSecret);
+        Assert.Equal(h.ClientSecretOf(20200), (await h.Outcomes().ResumePaymentAsync(id, TokenOf(original.Url))).ClientSecret);
+        await h.LinkAsync(id);
+        await Assert.ThrowsAsync<NotFoundException>(() => h.Outcomes().ResumePaymentAsync(id, token));
+    }
+
+    [Theory]
+    [InlineData("sepa_debit", "cus_guest", false)]
+    [InlineData("card", "cus_other", false)]
+    [InlineData("card", "cus_guest", true)]
+    public async Task RecoveryCharge_RequiresTheBookingsSavedCardAndConfirmsOnlyTheOpenIntent(
+        string type, string owner, bool eligible)
+    {
+        var h = new Harness();
+        var id = await h.SeedBookingAsync(202m, b =>
+        {
+            b.StripeSetupIntentId = "seti_saved";
+            b.StripeCustomerId = "cus_guest";
+            b.StripePaymentMethodId = "pm_saved";
+        });
+        await h.LinkAsync(id);
+        h.SetupCard(id, type, owner);
+        await using var db = h.NewDb(new HostTenant(OrgA));
+        var payment = await db.Payments.AsNoTracking().SingleAsync();
+        var recovery = h.Recovery(db);
+        var options = await recovery.OptionsAsync(id, payment.Id, default);
+        Assert.Equal(eligible, options.Card != null);
+        var request = new PaymentRecoveryRequest(202m, "EUR", null, Guid.NewGuid(), options.Card?.Reference);
+        if (!eligible)
+        {
+            await Assert.ThrowsAsync<DomainConflictException>(() => recovery.ExecuteAsync(id, payment.Id, true, request, default));
+            Assert.Equal(0, h.Confirmations);
+            return;
+        }
+
+        await Assert.ThrowsAsync<DomainConflictException>(() => recovery.ExecuteAsync(id, payment.Id, true, request with { Amount = 101m }, default));
+        Assert.Equal("processing", (await recovery.ExecuteAsync(id, payment.Id, true, request, default)).Outcome);
+        await Assert.ThrowsAsync<DomainConflictException>(() => recovery.ExecuteAsync(id, payment.Id, true, request, default));
+        Assert.Equal(1, h.Confirmations);
+        var manual = await Assert.ThrowsAsync<DomainConflictException>(() => h.RecordCashAsync(id, 202m, "concurrent-receipt"));
+        Assert.Equal("payment_in_progress", manual.Code);
+        Assert.Equal(PaymentStatus.Processing, (await db.Payments.AsNoTracking().SingleAsync()).Status);
+    }
+
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(1, false)]
+    public async Task RecoveryCharge_UsesScheduledChargeAtOrAfterTheAgreedDeadline(int deadlineOffset, bool due)
+    {
+        var h = new Harness();
+        var row = DeferredRow("seti_saved", PaymentStatus.Pending, null);
+        var id = await h.SeedBookingAsync(300m, b =>
+        {
+            AtItsDeadline(b);
+            b.StripeSetupIntentId = "seti_saved";
+            b.StripeCustomerId = "cus_guest";
+            b.StripePaymentMethodId = "pm_saved";
+            b.FreeRefundDeadline = new DateTime(2026, 11, 6, 0, 0, 0, DateTimeKind.Utc).AddDays(deadlineOffset);
+        }, row);
+        h.SetupCard(id, "card", "cus_guest");
+        await using var db = h.NewDb(new HostTenant(OrgA));
+        var recovery = h.Recovery(db);
+        var options = await recovery.OptionsAsync(id, row.Id, default);
+        Assert.Equal(due, options.Card != null);
+        var request = new PaymentRecoveryRequest(300m, "EUR", null, Guid.NewGuid(), options.Card?.Reference);
+        if (!due)
+        {
+            await Assert.ThrowsAsync<DomainConflictException>(() => recovery.ExecuteAsync(id, row.Id, true, request, default));
+            return;
+        }
+
+        Assert.Equal("collected", (await recovery.ExecuteAsync(id, row.Id, true, request, default)).Outcome);
+        await Assert.ThrowsAsync<DomainConflictException>(() => recovery.ExecuteAsync(id, row.Id, true, request, default));
+        Assert.Equal("pi_deadline", (await db.Payments.AsNoTracking().SingleAsync()).StripePaymentIntentId);
+    }
+
     private sealed class Harness
     {
         private readonly string _database = $"payment-link-{Guid.NewGuid():N}";
@@ -309,13 +406,15 @@ public class BookingPaymentLinkProofTests
                     It.IsAny<string>(),
                     It.IsAny<string?>(),
                     It.IsAny<CancellationToken>()))
-                .ReturnsAsync((string _, long amount, string _, Dictionary<string, string> _, string _, string? _, CancellationToken _) =>
+                .ReturnsAsync((string _, long amount, string currency, Dictionary<string, string> metadata, string _, string? _, CancellationToken _) =>
                 {
                     var intent = new PaymentIntent
                     {
                         Id = $"pi_link_{++_created}",
                         ClientSecret = ClientSecretOf(amount),
                         Amount = amount,
+                        Currency = currency,
+                        Metadata = metadata,
                         Status = "requires_payment_method",
                     };
                     _intents[intent.Id] = intent;
@@ -335,6 +434,44 @@ public class BookingPaymentLinkProofTests
                 });
         }
 
+        private readonly PaymentReminderTokens _tokens = new(new EphemeralDataProtectionProvider());
+        public List<EmailContent> Reminders { get; } = [];
+        public int Confirmations { get; private set; }
+
+        public PaymentRecoveryService Recovery(AppDbContext db)
+        {
+            var emails = new Mock<IEmailQueue>();
+            emails.Setup(x => x.Enqueue(It.IsAny<string>(), It.IsAny<EmailContent>(), "booking-payment-reminder"))
+                .Returns((string _, EmailContent mail, string _) => { Reminders.Add(mail); return true; });
+            var links = new PublicSiteLinks(Microsoft.Extensions.Options.Options.Create(new PublicSiteOptions { PublicSiteBaseUrl = "https://casazen.test" }));
+            var config = new ConfigurationBuilder().Build();
+            var clock = new FixedTimeProvider(new DateTimeOffset(2026, 11, 6, 9, 0, 0, TimeSpan.Zero));
+            var deferred = new DeferredChargeService(db, _stripe.Object, null!, config, NullLogger<DeferredChargeService>.Instance, clock);
+            return new PaymentRecoveryService(db, _stripe.Object, deferred, _tokens, links, emails.Object,
+                config, NullLogger<PaymentRecoveryService>.Instance, clock);
+        }
+
+        public void SetupCard(Guid bookingId, string type, string customer)
+        {
+            _stripe.Setup(x => x.ListCustomerPaymentIntentsAsync("cus_guest", Account, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<PaymentIntent>());
+            _stripe.Setup(x => x.ChargePaymentMethodAsync(Account, "cus_guest", "pm_saved", 30000, "eur",
+                    It.IsAny<Dictionary<string, string>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new PaymentIntent { Id = "pi_deadline", Amount = 30000, Currency = "eur", Status = "succeeded" });
+            _stripe.Setup(x => x.GetSetupIntentAsync("seti_saved", Account, It.IsAny<CancellationToken>())).ReturnsAsync(new SetupIntent
+            {
+                Id = "seti_saved", Status = "succeeded", Usage = "off_session", CustomerId = "cus_guest",
+                Metadata = new() { ["bookingId"] = bookingId.ToString() },
+                PaymentMethod = new Stripe.PaymentMethod { Id = "pm_saved", Type = type, CustomerId = customer,
+                    Card = new PaymentMethodCard { Brand = "visa", Last4 = "4242" } },
+            });
+            _stripe.Setup(x => x.SetIntentCustomerAsync(LastIntentId, Account, "cus_guest", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() => { _intents[LastIntentId].CustomerId = "cus_guest"; return _intents[LastIntentId]; });
+            _stripe.Setup(x => x.ConfirmPaymentIntentOffSessionAsync(LastIntentId, Account, "pm_saved", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() => { Confirmations++; _intents[LastIntentId].Status = "succeeded"; return _intents[LastIntentId]; });
+        }
+
+        /// <summary>The PaymentIntent the last link made.</summary>
         public string LastIntentId { get; private set; } = string.Empty;
 
         public void AddIntent(PaymentIntent intent) => _intents.Add(intent.Id, intent);
@@ -427,7 +564,7 @@ public class BookingPaymentLinkProofTests
                 _stripe.Object,
                 configuration,
                 NullLogger<CheckoutOutcomeService>.Instance,
-                new FixedTimeProvider(new DateTimeOffset(2026, 11, 6, 9, 0, 0, TimeSpan.Zero)));
+                new FixedTimeProvider(new DateTimeOffset(2026, 11, 6, 9, 0, 0, TimeSpan.Zero)), _tokens);
         }
     }
 

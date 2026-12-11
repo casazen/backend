@@ -598,6 +598,8 @@ public static class FeatureFlags
     /// </summary>
     public const string CheckInSoftOptIn = "CheckInSoftOptIn";
 
+    public const string PaymentRecovery = "PaymentRecovery";
+
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
@@ -669,6 +671,7 @@ public static class FeatureFlags
         PublicExactPosition,
         StaySupplements,
         OwnerSettlementRules,
+        PaymentRecovery,
         CheckInSoftOptIn,
     ];
 }

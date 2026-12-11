@@ -9493,4 +9493,10 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="AddonRequiresOther" xml:space="preserve">
     <value>Per aggiungere questo add-on serve prima: {0}.</value>
   </data>
+  <data name="PaymentRecoveryChanged" xml:space="preserve">
+    <value>Le condizioni del pagamento sono cambiate. Aggiorna il dettaglio prima di riprovare.</value>
+  </data>
+  <data name="PaymentReminderNotQueued" xml:space="preserve">
+    <value>Il sollecito non è stato messo in coda. Verifica la configurazione email e riprova.</value>
+  </data>
 </root>

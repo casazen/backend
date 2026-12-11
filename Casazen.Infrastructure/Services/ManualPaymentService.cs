@@ -98,6 +98,9 @@ public sealed class ManualPaymentService(
         await fiscalRegimeService.EnsureWithholdingAllowedAsync(
             booking, command.ApplyOtaWithholding, command.ManualWithholdingTax, cancellationToken);
 
+        if (payments.Any(p => p.Status == PaymentStatus.Processing && p.StripePaymentIntentId != null))
+            throw new DomainConflictException(PaymentInProgressCode, "PaymentInProgress");
+
         var paid = BookingListRules.PaidAmount(payments.Select(p => new BookingPaymentFact(p.Status, p.Amount, p.RefundedAmount)));
         var balance = Math.Max(0m, booking.TotalPrice - paid);
         if (command.Amount > balance)

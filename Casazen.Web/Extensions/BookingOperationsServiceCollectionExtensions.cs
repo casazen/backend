@@ -38,6 +38,8 @@ public static class BookingOperationsServiceCollectionExtensions
         services.AddScoped<IEventHandler<DomainEvent>, OctoratePaymentHandler>();
 
         services.AddScoped<IBookingPaymentLinkService, BookingPaymentLinkService>();
+        services.AddScoped<PaymentReminderTokens>();
+        services.AddScoped<PaymentRecoveryService>();
 
         // E08/F02/US02 (NF-75, NF-76, D8): which channels let the host change or cancel a booking from CasaZen (all closed unless
         // Octorate:ChannelActions opens one), the cancellation of a channel booking asked to Octorate first, and the cancellation of a booking
