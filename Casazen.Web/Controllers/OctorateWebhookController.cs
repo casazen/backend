@@ -90,8 +90,8 @@ public sealed class OctorateWebhookController(
             body = await reader.ReadToEndAsync(cancellationToken);
 
         var signature = verifier.CheckSignature(body, Request.ContentType);
-        if (signature.Outcome != OctorateWebhookSignature.NoKey)
-            logger.LogInformation("Octorate webhook signature {Signature} ({SignatureMatch})", signature.Outcome, signature.Match ?? "none");
+        if (signature != OctorateWebhookSignature.NoKey)
+            logger.LogInformation("Octorate webhook signature {Signature}", signature);
 
         var notification = OctorateWebhookNotification.Read(body, Request.ContentType, Request.Query["event"].ToString());
         var accommodationId = notification.AccommodationId ?? await AccommodationOfRoomAsync(notification.ProductId, cancellationToken);
@@ -103,13 +103,13 @@ public sealed class OctorateWebhookController(
             return Ok();
         }
 
-        if (signatureRequired && signature.Outcome != OctorateWebhookSignature.Valid)
+        if (signatureRequired && signature != OctorateWebhookSignature.Valid)
         {
             logger.LogWarning(
                 SignatureRefusedEvent,
                 "Security: Octorate webhook {EventType} refused, signature {Signature} (remote {RemoteIp})",
                 eventName,
-                signature.Outcome,
+                signature,
                 HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
             return this.ApiProblem(StatusCodes.Status401Unauthorized, "invalid_webhook_signature", "OctorateWebhookSignatureInvalid");
         }
