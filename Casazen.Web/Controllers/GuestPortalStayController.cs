@@ -71,7 +71,8 @@ public sealed class GuestPortalStayController(AppDbContext db, PortalCheckInSess
         var identityVerification = flags.IsEnabled(FeatureFlags.CheckInIdentityVerification);
         var accessCodeAvailable = portal.CanSeeReserved && identityVerification
             && await accessCodes.GetReleasableCodeAsync(portal.BookingId, AccessCodeReleaseChannels.Screen, ct) is not null;
-        if (portal.CanSeeReserved && (!string.IsNullOrWhiteSpace(guide.Access) || guide.Content?.Media.Any(m => m.Section == "access") == true))
+        if (portal.CanSeeReserved && (!string.IsNullOrWhiteSpace(guide.Access) || guide.Content?.Media.Any(m => m.Section == "access") == true
+            || guide.Content?.Layout?.ContainsKey("access") == true))
         {
             var accessAllowed = identityVerification ? accessCodeAvailable : await accessCodes.GetHoldReasonAsync(portal.BookingId, ct) is null;
             if (!accessAllowed)

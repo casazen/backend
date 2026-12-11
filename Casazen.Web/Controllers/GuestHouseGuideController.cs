@@ -85,7 +85,7 @@ public sealed class GuestHouseGuideController(
             return Conflict();
 
         // Legacy text-only editors cannot remove attachments by omitting them.
-        var content = previous.Content;
+        var content = incoming is null ? previous.ContentAfterPlainTextEdit(guide) : previous.Content;
         var uploads = new Dictionary<Guid, IFormFile>();
         if (incoming is not null)
         {

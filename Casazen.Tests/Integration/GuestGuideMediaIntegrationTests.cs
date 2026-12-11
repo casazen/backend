@@ -33,7 +33,19 @@ public class GuestGuideMediaIntegrationTests(GuestPortalEnabledFactory factory) 
         var section = new GuestGuideSection(Guid.NewGuid(), "Piastre elettriche", null);
         var video = new GuestGuideMedia(Guid.NewGuid(), section.Id.ToString(), "Piastre.mp4", "video/mp4");
         var wifi = new GuestGuideMedia(Guid.NewGuid(), "wifi", "Rete.png", "image/png");
-        var submitted = before with { Content = new([section], [video, wifi]) };
+        var submitted = before with
+        {
+            Arrival = "Prima dopo",
+            Content = new([section], [video, wifi])
+            {
+                Layout = new()
+                {
+                    ["arrival"] = [new("paragraph", [new(Size: 6, Style: 1), new(Src: "https://media.example.com/porta.png", Kind: "image"), new(Size: 4)])],
+                    [section.Id.ToString()] = [new("paragraph", [new(File: video.Id)])],
+                    ["wifi"] = [new("paragraph", [new(File: wifi.Id), new(Src: "https://media.example.com/wifi.mp4", Kind: "video")])],
+                },
+            },
+        };
         byte[] mp4 = [0, 0, 0, 20, 102, 116, 121, 112, 105, 115, 111, 109, 0, 0, 0, 0, 109, 112, 52, 49];
         var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9kAAAAASUVORK5CYII=");
 
@@ -49,6 +61,8 @@ public class GuestGuideMediaIntegrationTests(GuestPortalEnabledFactory factory) 
         var savedWifi = saved.Content.Media[1];
         Assert.NotEqual(video.Id, savedVideo.Id);
         Assert.Equal(section, Assert.Single(saved.Content.Sections));
+        Assert.Equal(savedVideo.Id, saved.Content.Layout![section.Id.ToString()][0].Runs[0].File);
+        Assert.Equal(1, saved.Content.Layout["arrival"][0].Runs[0].Style);
 
         using var stale = Form(before with { Content = GuestGuideContent.Empty });
         Assert.Equal(HttpStatusCode.Conflict, (await host.PutAsync(path + "/content", stale)).StatusCode);
@@ -56,6 +70,13 @@ public class GuestGuideMediaIntegrationTests(GuestPortalEnabledFactory factory) 
         var visible = await guest.GetFromJsonAsync<JsonElement>(welcome);
         Assert.Equal("Porta principale", visible.GetProperty("guide").GetProperty("arrival").GetString());
         Assert.Equal(savedVideo.Id, Assert.Single(visible.GetProperty("guide").GetProperty("content").GetProperty("media").EnumerateArray()).GetProperty("id").GetGuid());
+        var layout = visible.GetProperty("guide").GetProperty("content").GetProperty("layout");
+        Assert.False(layout.TryGetProperty("wifi", out _));
+        var arrivalRuns = layout.GetProperty("arrival")[0].GetProperty("runs");
+        Assert.Equal("Porta principale".Length, arrivalRuns[0].GetProperty("size").GetInt32());
+        Assert.False(arrivalRuns[0].TryGetProperty("style", out _));
+        Assert.Equal("https://media.example.com/porta.png", arrivalRuns[1].GetProperty("src").GetString());
+        Assert.Equal(savedVideo.Id, layout.GetProperty(section.Id.ToString())[0].GetProperty("runs")[0].GetProperty("file").GetGuid());
         Assert.Equal(mp4, await guest.GetByteArrayAsync($"{welcome}/media/{savedVideo.Id}"));
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"{welcome}/media/{savedWifi.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/public/welcome/{Guid.NewGuid():N}/guide/media/{savedVideo.Id}")).StatusCode);

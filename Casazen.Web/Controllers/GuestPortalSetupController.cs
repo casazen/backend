@@ -101,9 +101,11 @@ public sealed class GuestPortalSetupController(
     private bool HasGuide(Guid propertyId, string? value)
     {
         var guide = guides.Read(propertyId, value);
-        if (flags.IsEnabled(FeatureFlags.GuestGuideMedia) && guide.Content is { } content && (content.Sections.Length != 0 || content.Media.Length != 0))
+        if (flags.IsEnabled(FeatureFlags.GuestGuideMedia) && guide.Content is { } content &&
+            (content.Sections.Length != 0 || content.Media.Length != 0 || content.Layout?.Values.Any(blocks =>
+                blocks.Any(block => block.Runs.Any(run => run.Src is not null))) == true))
             return true;
-        return new[] { guide.Arrival, guide.House, guide.Departure, guide.Contacts, guide.LocalTips, guide.Access, guide.Wifi }
+        return new[] { guide.Arrival, guide.House, guide.Departure, guide.Contacts, guide.LocalTips, guide.Access, guide.Wifi, guide.Parking, guide.CheckInHours, guide.CheckOutHours }
             .Any(text => !string.IsNullOrWhiteSpace(text));
     }
 

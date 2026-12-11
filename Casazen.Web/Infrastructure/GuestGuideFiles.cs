@@ -20,6 +20,7 @@ public sealed class GuestGuideFiles(IFileStorage storage, ILogger<GuestGuideFile
             return null;
 
         var saved = previous.Media.ToDictionary(m => m.Id);
+        var ids = new Dictionary<Guid, Guid>();
         var media = new List<GuestGuideMedia>();
         foreach (var item in submitted.Media)
         {
@@ -43,9 +44,10 @@ public sealed class GuestGuideFiles(IFileStorage storage, ILogger<GuestGuideFile
             // Never reuse a client ID as an object key: concurrent or retried saves must write separate objects.
             var id = Guid.NewGuid();
             uploads.Add(id, file);
+            ids[item.Id] = id;
             media.Add(item with { Id = id });
         }
-        return uploads.Count == files.Count ? submitted with { Media = media.ToArray() } : null;
+        return uploads.Count == files.Count ? submitted.RemapFiles(ids) with { Media = media.ToArray() } : null;
     }
 
     internal static string? DetectType(ReadOnlySpan<byte> header)
