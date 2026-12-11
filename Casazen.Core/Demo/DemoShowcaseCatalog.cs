@@ -411,6 +411,7 @@ public static class DemoShowcaseCatalog
         /// flag on. The two flats of Ticino of <see cref="AgencyPropertiesCrossRegion"/> are Italian-model properties with invented ISTAT codes and show none of this.
         /// </summary>
         public const string CheckInFollowUp = "check-in-follow-up";
+        public const string CheckInGuestReminder = "check-in-guest-reminder";
         public const string SwissGuestRegistration = "swiss-guest-registration";
 
         /// <summary>
@@ -546,6 +547,7 @@ public static class DemoShowcaseCatalog
         Scenario.BookingFourOrigins,
         Scenario.IstatRegionCoverage,
         Scenario.CheckInFollowUp,
+        Scenario.CheckInGuestReminder,
         Scenario.SwissGuestRegistration,
         Scenario.AskGuideDraft,
         Scenario.PublicExactPosition,
@@ -950,6 +952,9 @@ public static class DemoShowcaseCatalog
             Bookings:
             [
                 new("arrivo", "Giulia", "Bianchi", "ospite.demo.arrivo@example.com", 14, 4, BookingStatus.Confirmed, Scenario.BookingUpcoming),
+                new("verifica-da-riprendere", "Ada", "Esempio", "verifica.demo@example.com", 2, 1, BookingStatus.Confirmed,
+                    Scenario.CheckInGuestReminder, BookingSource.Direct,
+                    Guests: [new("Ada", "Esempio", StayGuestType.SingleGuest, 39)]),
                 new(
                     "arrivo-oggi-test", "Piet", "Jansen", "test.arrivo.oggi@example.com", 0, 2, BookingStatus.Confirmed,
                     Scenario.TodayArrivalNeedsCheckIn, BookingSource.Manual,
@@ -1870,6 +1875,8 @@ public static class DemoShowcaseCatalog
     public static IReadOnlyList<DemoCheckInTemplate> CheckIns { get; } =
     [
         new("pending-verification", "villa-lago", "arrivo", "Pending", null, false, false, Scenario.CheckInPending),
+        new("reminder-identity", "villa-lago", "verifica-da-riprendere", "Pending", null, true, false,
+            Scenario.CheckInGuestReminder, ConsentVersion: "TEST-biometric-consent-v1"),
         new("biometric-passed", "attico-firenze", "airbnb-ical", "Completed", BiometricOutcome.Accept, true, false, Scenario.CheckInBiometricPassed, Method: VerificationMethod.Biometric, VerifiedGuestPosition: 0),
         new("operator-verified", "villa-amalfi", "booking-com-ical", "Completed", BiometricOutcome.Escalate, true, true, Scenario.CheckInOperatorVerified),
         new("rejected", "loft-torino", "rejected-guest", "Rejected", BiometricOutcome.Reject, false, false, Scenario.CheckInRejected),

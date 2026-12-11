@@ -121,6 +121,8 @@ public sealed record StayGuestFieldError(int? Index, string Field, string Messag
 
 public sealed record StayGuestAuthor(StayGuestDataSource Source, string? UserId)
 {
+    public bool ReuseDocumentNumbers { get; init; }
+
     public static readonly StayGuestAuthor GuestPortal = new(StayGuestDataSource.GuestPortal, null);
 
     public static StayGuestAuthor Host(string userId)

@@ -76,6 +76,7 @@ public partial class PublicGuestCheckInController(
             Status = view.Status.ToString(),
             OrgSlug = view.OrgSlug,
             SessionId = view.SessionId,
+            DocumentCorrectionNeeded = view.DocumentCorrectionNeeded,
             PropertyName = view.PropertyName,
             CheckInDate = view.CheckInDate,
             CheckOutDate = view.CheckOutDate,

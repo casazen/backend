@@ -37,7 +37,7 @@ public class ComplianceActivityFeederTests
             Stay(world.Property, stay, ComplianceCockpitAction.SendAlloggiati, Red(ComplianceReasonCodes.DeadlineOverdue), deadline),
             Stay(world.Property, entrusted, ComplianceCockpitAction.UploadAlloggiatiReceipt, Yellow(ComplianceReasonCodes.EntrustedToChannelManager)),
             Stay(world.Property, manual, ComplianceCockpitAction.SendAlloggiatiManually, Red(ComplianceReasonCodes.OverThirtyNightsNotSent)),
-            Stay(world.Property, identity, ComplianceCockpitAction.VerifyIdentity, Red(ComplianceReasonCodes.IdentityMissing), kind: ComplianceItemKind.Identity),
+            Stay(world.Property, identity, ComplianceCockpitAction.VerifyIdentity, Red(ComplianceReasonCodes.OperatorDecisionRequired), kind: ComplianceItemKind.Identity),
             Stay(world.Property, done, ComplianceCockpitAction.UploadAlloggiatiReceipt, Green()),
             Property(world.Property, ComplianceCockpitAction.ActivateOctorateSend, ComplianceItemKind.Connection, Red(ComplianceReasonCodes.ConnectionInactive)),
             Property(world.Property, ComplianceCockpitAction.RenewPoliceCredentials, ComplianceItemKind.Credentials, Red(ComplianceReasonCodes.CredentialsRefused)),
@@ -223,8 +223,8 @@ public class ComplianceActivityFeederTests
             },
             CancellationToken.None);
         await FeedAsync(Stay(world.Property, identity, ComplianceCockpitAction.VerifyIdentity, Yellow(ComplianceReasonCodes.SelfieAwaited), kind: ComplianceItemKind.Identity));
-        var kept = Assert.Single(await OpenOfAsync(db, identity));
-        Assert.Equal((alert, ActivityUrgency.High, alertReason), (kept.Id, kept.Urgency!.Value, kept.Reason));
+        Assert.Empty(await OpenOfAsync(db, identity));
+        Assert.NotNull((await db.InternalActivities.SingleAsync(a => a.Id == alert)).CompletedAt);
     }
 
     [Fact]
@@ -349,7 +349,7 @@ public class ComplianceActivityFeederTests
         var status = Result(
             [
                 Stay(world.Property, raisedByAlert, ComplianceCockpitAction.VerifyIdentity, Red(ComplianceReasonCodes.OperatorDecisionRequired), kind: ComplianceItemKind.Identity),
-                Stay(world.Property, raisedByFeed, ComplianceCockpitAction.VerifyIdentity, Yellow(ComplianceReasonCodes.SelfieAwaited), kind: ComplianceItemKind.Identity),
+                Stay(world.Property, raisedByFeed, ComplianceCockpitAction.VerifyIdentity, Red(ComplianceReasonCodes.OperatorDecisionRequired), kind: ComplianceItemKind.Identity),
             ],
             identity: [raisedByAlert, raisedByFeed]);
         await world.Feeder(db).FeedAsync(world.Scope, status, CancellationToken.None);

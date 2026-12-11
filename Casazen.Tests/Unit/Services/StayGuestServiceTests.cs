@@ -45,6 +45,29 @@ public class StayGuestServiceTests
     }
 
     [Fact]
+    public async Task HostWizardReusesTheSavedNumberOnlyForTheSameGuestAndDocumentType()
+    {
+        await using var db = CreateContext();
+        var booking = await SeedBookingAsync(db);
+        var service = new StayGuestService(db, new AlloggiatiCodeTableService(db, NullLogger<AlloggiatiCodeTableService>.Instance));
+        var author = StayGuestAuthor.Host("auth0|host") with { ReuseDocumentNumbers = true };
+
+        Assert.True((await service.ReplaceAsync(booking, [Guest(null)], author)).Success);
+        var result = await service.ReplaceAsync(booking, [Guest(null, number: null)], author);
+
+        Assert.True(result.Success);
+        Assert.Equal("CA12345AB", Assert.Single(result.Guests).DocumentNumber);
+
+        var differentGuest = await service.ReplaceAsync(booking, [Guest(null, number: null, firstName: "Elena")], author);
+        var differentDocument = await service.ReplaceAsync(booking, [Guest(null, number: null, documentType: GuestDocumentType.Passport)], author);
+        var publicPortal = await service.ReplaceAsync(booking, [Guest(null, number: null)], StayGuestAuthor.GuestPortal);
+
+        foreach (var refused in new[] { differentGuest, differentDocument, publicPortal })
+            Assert.Contains(refused.Errors, error => error.Field == nameof(StayGuestInput.DocumentNumber));
+        Assert.Equal("CA12345AB", (await db.StayGuests.SingleAsync()).DocumentNumber);
+    }
+
+    [Fact]
     public void StayGuest_NewPersonalColumns_ErasedWithGuest_Test()
     {
         var row = new StayGuest
@@ -111,25 +134,29 @@ public class StayGuestServiceTests
         Assert.Equal(TouristTaxExemptionReason.HealthCareCode, converter.ConvertFromProvider(stored));
     }
 
-    private static StayGuestInput Guest(string? taxExemptionCode) => new()
-    {
-        Type = nameof(StayGuestType.SingleGuest),
-        FirstName = "Anna",
-        LastName = "Bianchi",
-        Gender = Gender.Female,
-        DateOfBirth = new DateTime(1990, 5, 1, 0, 0, 0, DateTimeKind.Utc),
-        BornInItaly = true,
-        BirthComuneName = "Roma",
-        BirthProvince = "RM",
-        CitizenshipName = "Italia",
-        DocumentType = nameof(GuestDocumentType.IdentityCard),
-        DocumentNumber = "CA12345AB",
-        DocumentIssuePlaceName = "Roma",
-        ResidenceInItaly = true,
-        ResidenceComuneName = "Roma",
-        ResidenceProvince = "RM",
-        TaxExemptionCode = taxExemptionCode,
-    };
+    private static StayGuestInput Guest(
+        string? taxExemptionCode,
+        string? number = "CA12345AB",
+        string firstName = "Anna",
+        GuestDocumentType documentType = GuestDocumentType.IdentityCard) => new()
+        {
+            Type = nameof(StayGuestType.SingleGuest),
+            FirstName = firstName,
+            LastName = "Bianchi",
+            Gender = Gender.Female,
+            DateOfBirth = new DateTime(1990, 5, 1, 0, 0, 0, DateTimeKind.Utc),
+            BornInItaly = true,
+            BirthComuneName = "Roma",
+            BirthProvince = "RM",
+            CitizenshipName = "Italia",
+            DocumentType = documentType.ToString(),
+            DocumentNumber = number,
+            DocumentIssuePlaceName = "Roma",
+            ResidenceInItaly = true,
+            ResidenceComuneName = "Roma",
+            ResidenceProvince = "RM",
+            TaxExemptionCode = taxExemptionCode,
+        };
 
     private static AppDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);

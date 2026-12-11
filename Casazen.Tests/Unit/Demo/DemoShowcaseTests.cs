@@ -675,6 +675,20 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void GuestReminderDemoHasAStayWaitingOnTheGuest()
+    {
+        var template = Assert.Single(DemoShowcaseCatalog.CheckIns, c => c.Scenario == DemoShowcaseCatalog.Scenario.CheckInGuestReminder);
+        var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == template.PropertyKey);
+        var booking = Assert.Single(property.Bookings, b => b.Key == template.BookingKey);
+
+        Assert.True(template.HasConsent);
+        Assert.False(template.OperatorVerified);
+        Assert.Null(template.BiometricOutcome);
+        Assert.Single(booking.Guests!);
+        Assert.EndsWith("@example.com", booking.Email, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CheckInWizard_TheDemoHasStaysInTheFourStates_AndOneWithDataToComplete()
     {
         var bookings = DemoShowcaseCatalog.Properties.SelectMany(p => p.Bookings).ToList();

@@ -187,7 +187,9 @@ public sealed class CheckInWizardGuestDto
         ResidenceCityName = guest.ResidenceCityName,
         DocumentType = guest.DocumentType,
         DocumentTypeCode = guest.DocumentTypeCode,
-        DocumentNumberMasked = GuestCheckInService.MaskDocumentNumber(guest.DocumentNumber),
+        DocumentNumberMasked = !AlloggiatiRecordRules.HasInvalidStoredDocumentNumber(guest)
+            ? GuestCheckInService.MaskDocumentNumber(guest.DocumentNumber)
+            : null,
         DocumentIssuePlaceCode = guest.DocumentIssuePlaceCode,
         DocumentIssuePlaceName = guest.DocumentIssuePlaceName,
         DocumentIssuedOn = guest.DocumentIssuedOn,

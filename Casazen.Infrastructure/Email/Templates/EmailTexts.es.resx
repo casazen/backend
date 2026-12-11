@@ -45,6 +45,12 @@
   <data name="GuestCheckInReminder_Body" xml:space="preserve">
     <value>Tu estancia en &lt;strong&gt;{0}&lt;/strong&gt; empieza el &lt;strong&gt;{1}&lt;/strong&gt; y todavía faltan los datos del check-in. Complétalos antes de tu llegada con el enlace de abajo: sustituye al que te enviamos antes, que ya no es válido.</value>
   </data>
+  <data name="GuestCheckInReminder_Document" xml:space="preserve">
+    <value>Para tu estancia en {0} con llegada el {1:d}, corrige el número de documento desde el enlace del portal de check-in.</value>
+  </data>
+  <data name="GuestCheckInReminder_Identity" xml:space="preserve">
+    <value>Para tu estancia en {0} con llegada el {1:d}, completa la verificación de identidad desde el enlace del portal de check-in.</value>
+  </data>
   <data name="GuestCheckInReminder_Cta" xml:space="preserve">
     <value>Completar el check-in</value>
   </data>
