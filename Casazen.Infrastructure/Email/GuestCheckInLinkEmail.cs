@@ -146,7 +146,7 @@ public sealed class GuestCheckInLinkEmailJob(
 
             var records = stayGuests is null ? null : await stayGuests.GetForBookingAsync(booking);
             documentCorrection = records is not null && GuestCheckInReminderActions.NeedsDocument(booking, records);
-            identityPending = verification is not null && flags?.IsEnabled(FeatureFlags.CheckInIdentityVerification) == true
+            identityPending = !documentCorrection && verification is not null && flags?.IsEnabled(FeatureFlags.CheckInIdentityVerification) == true
                 && await GuestCheckInReminderActions.NeedsIdentityAsync(db, verification, session, CancellationToken.None);
 
             if (!documentCorrection && !identityPending && flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true)

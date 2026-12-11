@@ -218,7 +218,7 @@ public class GuestCheckInSendJob(
                 var history = sessions[booking.Id];
                 var current = history.FirstOrDefault();
                 var document = GuestCheckInReminderActions.NeedsDocument(booking, guests[booking.Id]);
-                var identity = verification is not null && flags?.IsEnabled(FeatureFlags.CheckInIdentityVerification) == true
+                var identity = !document && verification is not null && flags?.IsEnabled(FeatureFlags.CheckInIdentityVerification) == true
                     && current is { IsOpen: true } && current.CreatedAt < startOfToday && current.ExpiresAt >= now
                     && await GuestCheckInReminderActions.NeedsIdentityAsync(db, verification, current, CancellationToken.None);
                 if (!document && !identity)
