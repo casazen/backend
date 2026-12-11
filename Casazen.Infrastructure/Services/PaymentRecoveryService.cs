@@ -234,7 +234,8 @@ public sealed class PaymentRecoveryService(AppDbContext db, IStripeService strip
             url = links.CheckoutOutcome(booking.Org.Slug!, booking.Id, tokens.Create(booking));
         }
         var content = EmailTemplates.PaymentReminder(booking.Guest.FirstName, booking.Property.Name, payment.Amount, request.Currency, url)
-            with { DeliveryKey = $"payment-reminder/{payment.Id:N}/{payment.LastReminderQueuedAt?.Ticks ?? 0}" };
+            with
+        { DeliveryKey = $"payment-reminder/{payment.Id:N}/{payment.LastReminderQueuedAt?.Ticks ?? 0}" };
         if (!emails.Enqueue(booking.Guest.Email, content, "booking-payment-reminder"))
             throw new DomainRuleException("payment_reminder_not_queued", "PaymentReminderNotQueued");
         payment.LastReminderQueuedAt = _clock.GetUtcNow().UtcDateTime;

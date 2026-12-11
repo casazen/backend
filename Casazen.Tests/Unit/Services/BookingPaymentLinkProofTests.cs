@@ -460,10 +460,18 @@ public class BookingPaymentLinkProofTests
                 .ReturnsAsync(new PaymentIntent { Id = "pi_deadline", Amount = 30000, Currency = "eur", Status = "succeeded" });
             _stripe.Setup(x => x.GetSetupIntentAsync("seti_saved", Account, It.IsAny<CancellationToken>())).ReturnsAsync(new SetupIntent
             {
-                Id = "seti_saved", Status = "succeeded", Usage = "off_session", CustomerId = "cus_guest",
+                Id = "seti_saved",
+                Status = "succeeded",
+                Usage = "off_session",
+                CustomerId = "cus_guest",
                 Metadata = new() { ["bookingId"] = bookingId.ToString() },
-                PaymentMethod = new Stripe.PaymentMethod { Id = "pm_saved", Type = type, CustomerId = customer,
-                    Card = new PaymentMethodCard { Brand = "visa", Last4 = "4242" } },
+                PaymentMethod = new Stripe.PaymentMethod
+                {
+                    Id = "pm_saved",
+                    Type = type,
+                    CustomerId = customer,
+                    Card = new PaymentMethodCard { Brand = "visa", Last4 = "4242" }
+                },
             });
             _stripe.Setup(x => x.SetIntentCustomerAsync(LastIntentId, Account, "cus_guest", It.IsAny<CancellationToken>()))
                 .ReturnsAsync(() => { _intents[LastIntentId].CustomerId = "cus_guest"; return _intents[LastIntentId]; });
