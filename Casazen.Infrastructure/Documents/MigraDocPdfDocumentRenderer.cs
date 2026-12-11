@@ -69,11 +69,24 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
     {
         EmbeddedFontResolver.EnsureRegistered();
 
-        Document document;
-        using (var words = new LongWordBreaker())
-            document = BuildDocument(content, words);
-
+        using var words = new LongWordBreaker();
+        var document = BuildDocument(content, words);
         var renderer = new MigraDocRenderer { Document = document };
+        if (content.Blocks.LastOrDefault() is PdfInvoiceFooter)
+        {
+            // Reserve exactly the remaining space after layout so short invoices keep their totals at the foot of the page.
+            renderer.PrepareRenderPages();
+            var items = renderer.DocumentRenderer.GetRenderInfoFromPage(renderer.PageCount);
+            var formTables = items.Where(i => i.DocumentObject is MigraDoc.DocumentObjectModel.Tables.Table).ToList();
+            if (formTables.Count >= 2 && formTables[^1].LayoutInfo.ContentArea is { } footer)
+            {
+                var setup = document.Sections[0].PageSetup;
+                var free = setup.PageHeight.Point - setup.BottomMargin.Point - footer.Y.Point - footer.Height.Point - 10;
+                if (free > 10)
+                    renderer = new MigraDocRenderer { Document = BuildDocument(content, words, free) };
+            }
+        }
+
         renderer.RenderDocument();
 
         var pdf = renderer.PdfDocument;
@@ -95,7 +108,7 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
         return output.ToArray();
     }
 
-    private static Document BuildDocument(PdfDocumentContent content, LongWordBreaker words)
+    private static Document BuildDocument(PdfDocumentContent content, LongWordBreaker words, double invoiceSpace = 0)
     {
         var document = new Document();
         document.Info.Title = CleanText(content.Title);
@@ -145,7 +158,7 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
                     AddText(p, words.Break(CleanText(paragraph.Text), bodyWidth, BodyFontSize, paragraph.Bold));
                     break;
                 case PdfTable table:
-                    AddTable(section, table, words, bodyWidth);
+                    AddTable(section, table, words, bodyWidth, invoiceSpace);
                     break;
                 case PdfLetterhead letterhead:
                     BusinessBlocks.AddLetterhead(section, letterhead, bodyWidth);
@@ -202,7 +215,7 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
         return paragraph;
     }
 
-    private static void AddTable(Section section, PdfTable source, LongWordBreaker words, double bodyWidth)
+    private static void AddTable(Section section, PdfTable source, LongWordBreaker words, double bodyWidth, double invoiceSpace)
     {
         if (source.Columns.Count == 0)
             throw new ArgumentException("A PDF table needs at least one column.", nameof(source));
@@ -213,7 +226,8 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
                     $"Every table row needs {source.Columns.Count} cells; one has {values.Count}.", nameof(source));
         }
 
-        var lines = source.Style == PdfTableStyle.Lines;
+        var invoice = source.Style == PdfTableStyle.InvoiceItems;
+        var lines = invoice || source.Style == PdfTableStyle.Lines;
         var table = section.AddTable();
         if (lines)
         {
@@ -252,7 +266,8 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
         var header = table.AddRow();
         header.HeadingFormat = true;
         header.Format.Font.Bold = true;
-        header.Shading.Color = lines ? BusinessBlocks.LinesHeaderShading : TableHeaderShading;
+        if (!invoice)
+            header.Shading.Color = lines ? BusinessBlocks.LinesHeaderShading : TableHeaderShading;
         if (lines)
         {
             header.Format.Font.Size = TableFontSize - 1;
@@ -297,6 +312,20 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
                 row.Cells[0].MergeRight = values.Count - 2;
                 row.Cells[0].Format.Alignment = ParagraphAlignment.Left;
             }
+        }
+
+        if (invoice)
+        {
+            if (invoiceSpace > 0)
+            {
+                var filler = table.AddRow();
+                filler.Cells[0].MergeRight = source.Columns.Count - 1;
+                filler.HeightRule = MigraDoc.DocumentObjectModel.Tables.RowHeightRule.Exactly;
+                filler.Height = Unit.FromPoint(invoiceSpace);
+            }
+
+            table.SetEdge(0, 0, table.Columns.Count, table.Rows.Count, MigraDoc.DocumentObjectModel.Tables.Edge.Box,
+                BorderStyle.Single, Unit.FromPoint(0.6), TableBorder);
         }
 
         section.AddParagraph().Format.SpaceAfter = Unit.FromPoint(2);

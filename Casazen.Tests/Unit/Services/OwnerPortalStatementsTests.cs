@@ -28,8 +28,14 @@ public class OwnerPortalStatementsTests
         var version = world.SecondVersion;
         var payout = new OwnerPayout
         {
-            OrgId = version.OrgId, PropertyOwnerId = version.PropertyOwnerId, OwnerStatementVersionId = version.Id,
-            Currency = "CHF", GrossAmount = 90m, NetAmount = 90m, SlipNumber = 31, PaidOn = new DateOnly(2026, 11, 12),
+            OrgId = version.OrgId,
+            PropertyOwnerId = version.PropertyOwnerId,
+            OwnerStatementVersionId = version.Id,
+            Currency = "CHF",
+            GrossAmount = 90m,
+            NetAmount = 90m,
+            SlipNumber = 31,
+            PaidOn = new DateOnly(2026, 11, 12),
             IdempotencyKey = "confirmed-slip",
         };
         world.Db.OwnerPayouts.Add(payout);
@@ -42,6 +48,8 @@ public class OwnerPortalStatementsTests
         await Assert.ThrowsAsync<NotFoundException>(() => world.Portal.OpenPayoutSlipAsync(world.OwnerUserB, version.Id, payout.Id, "it"));
         await Assert.ThrowsAsync<NotFoundException>(() => world.Portal.OpenPayoutSlipAsync(world.OwnerUserA, world.DraftVersionId, payout.Id, "it"));
         await Assert.ThrowsAsync<NotFoundException>(() => world.Portal.OpenPayoutSlipAsync(world.OwnerUserA, world.FirstVersionId, payout.Id, "it"));
+
+        await Assert.ThrowsAsync<DomainForbiddenException>(() => world.Portal.OpenPayoutSlipAsync(world.ContactWithoutAccounting, version.Id, payout.Id, "it"));
 
         var file = await world.Portal.OpenPayoutSlipAsync(world.ContactWithAccounting, version.Id, payout.Id, "it");
         await using var stream = file.Content;

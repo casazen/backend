@@ -61,7 +61,7 @@ public sealed class OwnerPayoutSlipService(
             .Select(e => new { e.RatePercent, e.Rounding, e.FactsJson })
             .FirstOrDefaultAsync(ct);
 
-        var stays = entries.Where(IsStayRevenue)
+        var stays = entries.Where(IsStayShare)
             .GroupBy(e => StayOf(e)!.Value)
             .ToList();
         var stayIds = stays.Select(g => g.Key).ToList();
@@ -109,7 +109,7 @@ public sealed class OwnerPayoutSlipService(
             s.EndDate.ToDateTime(TimeOnly.MinValue), s.Name, 0m, 0m)));
         stayRows = [.. stayRows.OrderBy(r => r.CheckIn).ThenBy(r => r.Guest, StringComparer.Ordinal)];
 
-        var charges = entries.Where(e => !IsStayRevenue(e))
+        var charges = entries.Where(e => !IsStayShare(e))
             .GroupBy(e => (e.EntryType, e.SourceType, e.SourceId, e.SourceReference))
             .Select(g => new ChargeRow(ChargeLabel(g.First(), language, portalVersion is null), -g.Sum(e => e.Amount)))
             .Where(r => r.Amount != 0m)
@@ -237,8 +237,16 @@ public sealed class OwnerPayoutSlipService(
         _ => Text(language, "OwnerSlipOtherCharge"),
     };
 
-    private static bool IsStayRevenue(OwnerLedgerEntry entry) => entry.EntryType == OwnerLedgerEntryType.BookingRevenue
-        && entry.SourceType is OwnerLedgerSourceType.Booking or OwnerLedgerSourceType.Payment && StayOf(entry) != null;
+    private static bool IsStayShare(OwnerLedgerEntry entry)
+    {
+        if (entry.SourceType is not (OwnerLedgerSourceType.Booking or OwnerLedgerSourceType.Payment) || StayOf(entry) is null)
+            return false;
+
+        // A contractual split defines the owner's share of the stay. Independently billed fees belong among the deductions.
+        return entry.EntryType == OwnerLedgerEntryType.BookingRevenue
+            || (entry.EntryType is OwnerLedgerEntryType.ChannelFee or OwnerLedgerEntryType.AgencyCommission
+                && entry.RuleVersion?.StartsWith(OwnerAccountingService.SettlementRuleVersionPrefix, StringComparison.Ordinal) == true);
+    }
 
     private static Guid? StayOf(OwnerLedgerEntry entry) =>
         entry.SourceType == OwnerLedgerSourceType.Booking ? entry.SourceId

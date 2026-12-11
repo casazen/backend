@@ -9394,6 +9394,9 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="OwnerInvoicePaymentTransfer" xml:space="preserve">
     <value>Bank transfer</value>
   </data>
+  <data name="OwnerInvoiceBoxBooking" xml:space="preserve">
+    <value>BOOKING REFERENCE</value>
+  </data>
   <data name="OwnerInvoiceBoxPeriod" xml:space="preserve">
     <value>PERIOD</value>
   </data>
@@ -9449,13 +9452,16 @@ Once active, the function works on the data the channel manager already holds.</
     <value>TAX</value>
   </data>
   <data name="OwnerInvoiceFooterRate" xml:space="preserve">
-    <value>Rate</value>
+    <value>VAT %</value>
   </data>
   <data name="OwnerInvoiceFooterTaxable" xml:space="preserve">
     <value>Taxable</value>
   </data>
   <data name="OwnerInvoiceFooterTaxAmount" xml:space="preserve">
-    <value>Tax</value>
+    <value>VAT</value>
+  </data>
+  <data name="OwnerInvoiceFooterTotal" xml:space="preserve">
+    <value>Total</value>
   </data>
   <data name="OwnerInvoiceFooterPage" xml:space="preserve">
     <value>PAGE</value>

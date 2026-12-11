@@ -9329,10 +9329,10 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Prenotazione</value>
   </data>
   <data name="OwnerSlipColumnCheckIn" xml:space="preserve">
-    <value>Arrivo</value>
+    <value>Check-in</value>
   </data>
   <data name="OwnerSlipColumnCheckOut" xml:space="preserve">
-    <value>Partenza</value>
+    <value>Check-out</value>
   </data>
   <data name="OwnerSlipColumnProperty" xml:space="preserve">
     <value>Appartamento</value>
@@ -9394,6 +9394,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="OwnerInvoicePaymentTransfer" xml:space="preserve">
     <value>Bonifico bancario</value>
   </data>
+  <data name="OwnerInvoiceBoxBooking" xml:space="preserve">
+    <value>RIF. PRENOTAZIONE</value>
+  </data>
   <data name="OwnerInvoiceBoxPeriod" xml:space="preserve">
     <value>PERIODO DI RIFERIMENTO</value>
   </data>
@@ -9449,13 +9452,16 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>IMPOSTA</value>
   </data>
   <data name="OwnerInvoiceFooterRate" xml:space="preserve">
-    <value>Aliquota</value>
+    <value>IVA %</value>
   </data>
   <data name="OwnerInvoiceFooterTaxable" xml:space="preserve">
     <value>Imponibile</value>
   </data>
   <data name="OwnerInvoiceFooterTaxAmount" xml:space="preserve">
-    <value>Imposta</value>
+    <value>IVA</value>
+  </data>
+  <data name="OwnerInvoiceFooterTotal" xml:space="preserve">
+    <value>Totale</value>
   </data>
   <data name="OwnerInvoiceFooterPage" xml:space="preserve">
     <value>PAGINA</value>

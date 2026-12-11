@@ -49,7 +49,8 @@ public sealed record OwnerPortalStatementDto(
             info.Superseded,
             info.SupersededByStatementId,
             info.HasPdf,
-            OwnerPortalStatementTotalsDto.From(info.Totals)) { PayoutSlips = info.PayoutSlips };
+            OwnerPortalStatementTotalsDto.From(info.Totals))
+        { PayoutSlips = info.PayoutSlips };
     }
 }
 

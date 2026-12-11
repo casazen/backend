@@ -58,15 +58,22 @@ public static class OwnerInvoiceBoxedPdf
             [new PdfBox(T("OwnerInvoiceBoxType"), kind.ToUpper(CultureInfo.InvariantCulture), 2), new PdfBox(T("OwnerInvoiceBoxNumber"), document.Number ?? "—", 2),
                 new PdfBox(T("OwnerInvoiceBoxDate"), document.IssueDate is { } day ? day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : "—", 2)],
             [new PdfBox(T("OwnerInvoiceBoxPayment"), offset ? T("OwnerInvoicePaymentOffset") : T("OwnerInvoicePaymentTransfer"), 3), new PdfBox(T("OwnerInvoiceBoxPeriod"), period, 3)],
-            [new PdfBox(T("OwnerInvoiceBoxElectronic"), electronic, 6)],
-            [new PdfBox(T("OwnerInvoiceBoxBank"), issuer.BankReference ?? string.Empty, 6)],
+            [new PdfBox(T("OwnerInvoiceBoxBooking"), "—", 6)],
         ])
         {
             SideLines = [.. FiscalDocumentPdfs.RecipientLines(document, texts, language)],
             SidePrefix = T("OwnerInvoiceRecipientPrefix"),
         };
 
+        var references = new PdfBoxGrid(
+        [
+            [new PdfBox(T("OwnerInvoiceBoxElectronic"), string.IsNullOrEmpty(electronic) ? "—" : electronic, 6)],
+            [new PdfBox(T("OwnerInvoiceBoxBank"), issuer.BankReference ?? string.Empty, 6)],
+        ]);
+
         var lines = document.Lines.OrderBy(l => l.LineNumber).ToList();
+        var summary = FiscalDocumentTotals.SummaryOf(FiscalDocumentService.AmountsOf(document), document.VatAmount);
+        var lineVat = VatByLine(lines, summary);
         var table = new PdfTable(
             [
                 new PdfTableColumn(T("OwnerInvoiceColDescription"), 4.2),
@@ -83,14 +90,13 @@ public static class OwnerInvoiceBoxedPdf
                     l.Quantity.ToString("0.##", DocumentLanguages.CultureOf(language)),
                     Money(l.TotalPrice),
                     l.VatRatePercent.ToString("0.##", DocumentLanguages.CultureOf(language)) + "%",
-                    Money(l.TotalPrice + (l.VatAmount ?? 0m)),
+                    Money(l.TotalPrice + lineVat[l.LineNumber]),
                 ])
                 .ToList())
         {
-            Style = PdfTableStyle.Lines,
+            Style = PdfTableStyle.InvoiceItems,
         };
 
-        var summary = FiscalDocumentTotals.SummaryOf(FiscalDocumentService.AmountsOf(document), document.VatAmount);
         var exempt = lines.Where(l => l.VatRatePercent == 0m).Sum(l => l.TotalPrice);
         var due = settlement?.AmountDue ?? document.Total;
         var totals = new List<PdfTotalLine>
@@ -120,17 +126,31 @@ public static class OwnerInvoiceBoxedPdf
             T("OwnerInvoiceFooterNotes"),
             string.Join('\n', notes),
             T("OwnerInvoiceFooterTax"),
-            [T("OwnerInvoiceFooterRate"), T("OwnerInvoiceFooterTaxable"), T("OwnerInvoiceFooterTaxAmount"), T("FiscalDocPdfTotal")],
+            [T("OwnerInvoiceFooterRate"), T("OwnerInvoiceFooterTaxable"), T("OwnerInvoiceFooterTaxAmount"), T("OwnerInvoiceFooterTotal")],
             summary.Select(s => (IReadOnlyList<string>)[FiscalDocumentPdfs.RateLabel(s.VatRatePercent, s.NatureCode, language), Money(s.TaxableAmount), Money(s.Tax), Money(s.TaxableAmount + s.Tax)]).ToList(),
             totals,
             T("OwnerInvoiceFooterPage"));
 
-        return new PdfDocumentContent(title, [new PdfLetterhead(logo, OwnerPayoutSlipService.IssuerLines(issuer), null, null), boxes, table, footer])
+        return new PdfDocumentContent(title, [new PdfLetterhead(logo, OwnerPayoutSlipService.IssuerLines(issuer), null, null), boxes, references, table, footer])
         {
             ShowTitle = false,
             Language = DocumentLanguages.Normalize(language) == DocumentLanguages.English ? "en-GB" : "it-IT",
             Watermark = watermark,
             QrBill = qrBill,
         };
+    }
+
+    private static Dictionary<int, decimal> VatByLine(IReadOnlyList<FiscalDocumentLine> lines, IReadOnlyList<FiscalDocumentVatSummary> summary)
+    {
+        var result = lines.ToDictionary(l => l.LineNumber, l => l.VatAmount ?? FiscalDocumentTotals.Vat(l.TotalPrice, l.VatRatePercent));
+        // Older issued documents kept the VAT of the rate only. Keep the rounding difference on one legacy line.
+        foreach (var group in lines.Where(l => l.VatRatePercent > 0m).GroupBy(l => l.VatRatePercent))
+        {
+            var legacy = group.Where(l => l.VatAmount is null).OrderByDescending(l => l.TotalPrice).ThenBy(l => l.LineNumber).FirstOrDefault();
+            if (legacy is not null)
+                result[legacy.LineNumber] += summary.Single(s => s.VatRatePercent == group.Key).Tax - group.Sum(l => result[l.LineNumber]);
+        }
+
+        return result;
     }
 }

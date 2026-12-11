@@ -378,7 +378,8 @@ public sealed class OwnerPortalService(
                 ReplacementOf(v) is not null,
                 ReplacementOf(v),
                 withPdf.Contains(v.Id),
-                OwnerStatementTotals.Of(v)) { PayoutSlips = byVersion[(v.OrgId, v.PropertyOwnerId, v.Id)].ToList() })
+                OwnerStatementTotals.Of(v))
+            { PayoutSlips = byVersion[(v.OrgId, v.PropertyOwnerId, v.Id)].ToList() })
             .ToList();
     }
 
