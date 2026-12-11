@@ -107,18 +107,24 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
         setup.PageWidth = Unit.FromMillimeter(PageWidthMm);
         setup.PageHeight = Unit.FromMillimeter(PageHeightMm);
         setup.Orientation = Orientation.Portrait;
-        setup.LeftMargin = Unit.FromCentimeter(SideMarginCm);
-        setup.RightMargin = Unit.FromCentimeter(SideMarginCm);
-        setup.TopMargin = Unit.FromCentimeter(TopMarginCm);
-        setup.BottomMargin = Unit.FromCentimeter(BottomMarginCm);
-        setup.FooterDistance = Unit.FromCentimeter(FooterDistanceCm);
+        var businessForm = content.Blocks.FirstOrDefault() is PdfLetterhead;
+        setup.LeftMargin = setup.RightMargin = Unit.FromCentimeter(businessForm ? 0.8 : SideMarginCm);
+        setup.TopMargin = Unit.FromCentimeter(businessForm ? 0.8 : TopMarginCm);
+        setup.BottomMargin = Unit.FromCentimeter(businessForm ? 1.2 : BottomMarginCm);
+        setup.FooterDistance = Unit.FromCentimeter(businessForm ? 0.5 : FooterDistanceCm);
+        var bodyWidth = setup.PageWidth.Point - setup.LeftMargin.Point - setup.RightMargin.Point;
+        if (businessForm)
+            document.Styles[StyleNames.Normal]!.Font.Size = 8;
 
-        var footer = section.Footers.Primary.AddParagraph();
-        footer.Style = StyleNames.Footer;
-        footer.AddText("Pagina ");
-        footer.AddPageField();
-        footer.AddText(" di ");
-        footer.AddNumPagesField();
+        if (!content.Blocks.Any(block => block is PdfInvoiceFooter))
+        {
+            var footer = section.Footers.Primary.AddParagraph();
+            footer.Style = StyleNames.Footer;
+            footer.AddText("Pagina ");
+            footer.AddPageField();
+            footer.AddText(" di ");
+            footer.AddNumPagesField();
+        }
 
         if (content.ShowTitle)
             AddHeading(section, content.Title, level: 1, words);
@@ -136,22 +142,22 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
                     p.Style = StyleNames.Normal;
                     if (paragraph.Bold)
                         p.Format.Font.Bold = true;
-                    AddText(p, words.Break(CleanText(paragraph.Text), BodyWidth, BodyFontSize, paragraph.Bold));
+                    AddText(p, words.Break(CleanText(paragraph.Text), bodyWidth, BodyFontSize, paragraph.Bold));
                     break;
                 case PdfTable table:
-                    AddTable(section, table, words);
+                    AddTable(section, table, words, bodyWidth);
                     break;
                 case PdfLetterhead letterhead:
-                    BusinessBlocks.AddLetterhead(section, letterhead, BodyWidth);
+                    BusinessBlocks.AddLetterhead(section, letterhead, bodyWidth);
                     break;
                 case PdfBoxGrid grid:
-                    BusinessBlocks.AddBoxGrid(section, grid, BodyWidth);
+                    BusinessBlocks.AddBoxGrid(section, grid, bodyWidth);
                     break;
                 case PdfTotals totals:
-                    BusinessBlocks.AddTotals(section, totals, BodyWidth);
+                    BusinessBlocks.AddTotals(section, totals, bodyWidth);
                     break;
                 case PdfInvoiceFooter invoiceFooter:
-                    BusinessBlocks.AddInvoiceFooter(section, invoiceFooter, BodyWidth);
+                    BusinessBlocks.AddInvoiceFooter(section, invoiceFooter, bodyWidth);
                     break;
                 default:
                     throw new ArgumentException($"Unsupported PDF block {block.GetType().Name}.", nameof(content));
@@ -196,7 +202,7 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
         return paragraph;
     }
 
-    private static void AddTable(Section section, PdfTable source, LongWordBreaker words)
+    private static void AddTable(Section section, PdfTable source, LongWordBreaker words, double bodyWidth)
     {
         if (source.Columns.Count == 0)
             throw new ArgumentException("A PDF table needs at least one column.", nameof(source));
@@ -232,7 +238,7 @@ public sealed partial class MigraDocPdfDocumentRenderer : IPdfDocumentRenderer
         for (var i = 0; i < source.Columns.Count; i++)
         {
             var definition = source.Columns[i];
-            var width = BodyWidth * (definition.RelativeWidth > 0 ? definition.RelativeWidth : 1) / totalWeight;
+            var width = bodyWidth * (definition.RelativeWidth > 0 ? definition.RelativeWidth : 1) / totalWeight;
             textWidths[i] = width - (2 * CellPaddingPt) - 1;
             var column = table.AddColumn(Unit.FromPoint(width));
             column.Format.Alignment = definition.Alignment switch

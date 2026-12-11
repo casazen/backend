@@ -3,6 +3,8 @@ using Casazen.Core.Documents;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Documents;
 using DocumentKind = Casazen.Core.Entities.Enums.FiscalDocumentKind;
 
 namespace Casazen.Infrastructure.Services;
@@ -14,6 +16,19 @@ namespace Casazen.Infrastructure.Services;
 /// </summary>
 public static class OwnerInvoiceBoxedPdf
 {
+    internal static async Task<PdfDocumentContent> ContentAsync(
+        AppDbContext db, FiscalDocument document, FiscalIssuerSnapshot issuer, IDocumentTexts texts, string language,
+        FiscalDocument? credited, string? propertyName, bool boxed, DocumentLogoReader? logos, CancellationToken ct)
+    {
+        var settlement = (await OwnerInvoiceSettlementReader.ReadAsync(db, [document], ct)).GetValueOrDefault(document.Id);
+        var standard = FiscalDocumentPdfs.Pdf(document, issuer, texts, language, credited, propertyName, settlement);
+        if (!boxed)
+            return standard;
+
+        var logo = logos is null ? null : await logos.ReadAsync(issuer.LogoUrl, ct);
+        return Pdf(document, issuer, texts, language, credited, settlement, logo, standard.QrBill, standard.Watermark);
+    }
+
     public static PdfDocumentContent Pdf(
         FiscalDocument document,
         FiscalIssuerSnapshot issuer,
@@ -105,8 +120,8 @@ public static class OwnerInvoiceBoxedPdf
             T("OwnerInvoiceFooterNotes"),
             string.Join('\n', notes),
             T("OwnerInvoiceFooterTax"),
-            [T("OwnerInvoiceFooterRate"), T("OwnerInvoiceFooterTaxable"), T("OwnerInvoiceFooterTaxAmount")],
-            summary.Select(s => (IReadOnlyList<string>)[FiscalDocumentPdfs.RateLabel(s.VatRatePercent, s.NatureCode, language), Money(s.TaxableAmount), Money(s.Tax)]).ToList(),
+            [T("OwnerInvoiceFooterRate"), T("OwnerInvoiceFooterTaxable"), T("OwnerInvoiceFooterTaxAmount"), T("FiscalDocPdfTotal")],
+            summary.Select(s => (IReadOnlyList<string>)[FiscalDocumentPdfs.RateLabel(s.VatRatePercent, s.NatureCode, language), Money(s.TaxableAmount), Money(s.Tax), Money(s.TaxableAmount + s.Tax)]).ToList(),
             totals,
             T("OwnerInvoiceFooterPage"));
 

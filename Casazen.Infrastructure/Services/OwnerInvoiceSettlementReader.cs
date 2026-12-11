@@ -25,14 +25,14 @@ internal static class OwnerInvoiceSettlementReader
         var orgs = invoices.Select(d => d.OrgId).Distinct().ToList();
         var owners = invoices.Select(d => d.RecipientOwnerId!.Value).Distinct().ToList();
 
-        var credited = await db.FiscalDocuments.AsNoTracking()
-            .Where(d => d.CreditedDocumentId != null && ids.Contains(d.CreditedDocumentId.Value) && d.Status == FiscalDocumentStatus.Issued
+        var credited = await db.FiscalDocuments.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
+            .Where(d => orgs.Contains(d.OrgId) && d.CreditedDocumentId != null && ids.Contains(d.CreditedDocumentId.Value) && d.Status == FiscalDocumentStatus.Issued
                 && d.Kind == FiscalDocumentKind.CreditNote)
             .GroupBy(d => d.CreditedDocumentId!.Value)
             .Select(g => new { Id = g.Key, Total = g.Sum(d => d.Total) })
             .ToDictionaryAsync(x => x.Id, x => x.Total, ct);
 
-        var months = await db.OwnerLedgerEntries.AsNoTracking()
+        var months = await db.OwnerLedgerEntries.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
             .CountingInBalance()
             .Where(e => orgs.Contains(e.OrgId) && owners.Contains(e.PropertyOwnerId))
             .GroupBy(e => new { e.OrgId, e.PropertyOwnerId, e.PeriodYear, e.PeriodMonth })
@@ -40,8 +40,8 @@ internal static class OwnerInvoiceSettlementReader
             .ToListAsync(ct);
 
         // The VAT of an invoice goes in a later month when its own month of the owner was closed: it is still the invoice's.
-        var vat = await db.OwnerLedgerEntries.AsNoTracking()
-            .Where(e => e.EntryType == OwnerLedgerEntryType.AgencyVat && e.SourceDocumentId != null && ids.Contains(e.SourceDocumentId.Value))
+        var vat = await db.OwnerLedgerEntries.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
+            .Where(e => orgs.Contains(e.OrgId) && owners.Contains(e.PropertyOwnerId) && e.EntryType == OwnerLedgerEntryType.AgencyVat && e.SourceDocumentId != null && ids.Contains(e.SourceDocumentId.Value))
             .Select(e => new { DocumentId = e.SourceDocumentId!.Value, e.PeriodYear, e.PeriodMonth, e.Amount })
             .ToListAsync(ct);
 

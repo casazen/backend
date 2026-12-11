@@ -32,6 +32,8 @@ public sealed record OwnerPortalStatementDto(
     bool HasPdf,
     OwnerPortalStatementTotalsDto Totals)
 {
+    public IReadOnlyList<OwnerPortalPayoutSlip> PayoutSlips { get; init; } = [];
+
     public static OwnerPortalStatementDto From(OwnerPortalStatementInfo info)
     {
         ArgumentNullException.ThrowIfNull(info);
@@ -47,7 +49,7 @@ public sealed record OwnerPortalStatementDto(
             info.Superseded,
             info.SupersededByStatementId,
             info.HasPdf,
-            OwnerPortalStatementTotalsDto.From(info.Totals));
+            OwnerPortalStatementTotalsDto.From(info.Totals)) { PayoutSlips = info.PayoutSlips };
     }
 }
 
