@@ -57,7 +57,8 @@ public sealed class StayAlertService(
     IComplianceStatusService? complianceStatus = null,
     IPropertySenderStore? senders = null,
     IComplianceAlertFollowUp? followUp = null,
-    IStayGuestService? stayGuests = null) : IStayAlertService
+    IStayGuestService? stayGuests = null,
+    CheckInNoticeCleanup? checkInNoticeCleanup = null) : IStayAlertService
 {
     private const string RunLockKey = "stay-alerts";
 
@@ -89,6 +90,9 @@ public sealed class StayAlertService(
                 sent += await DeliverAsync(booking, step, now, cancellationToken);
             }
         }
+
+        if (checkInNoticeCleanup is not null)
+            await checkInNoticeCleanup.RunAsync(now, cancellationToken);
 
         logger.LogInformation("Stay alerts run completed: {Sent} alerts sent", sent);
         return new StayAlertRunResult(Skipped: false, Sent: sent);

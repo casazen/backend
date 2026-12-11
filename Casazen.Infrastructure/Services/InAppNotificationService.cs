@@ -34,7 +34,7 @@ public sealed class InAppNotificationService(
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, InAppNotificationLimits.MaxPageSize);
 
-        var query = OwnNotifications(userId);
+        var query = OwnNotifications(userId).Where(n => n.ArchivedAt == null);
         if (unreadOnly)
             query = query.Where(n => n.ReadAt == null);
 
@@ -53,7 +53,7 @@ public sealed class InAppNotificationService(
     public async Task<int> CountUnreadAsync(string userId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
-        return await OwnNotifications(userId).CountAsync(n => n.ReadAt == null, cancellationToken);
+        return await OwnNotifications(userId).CountAsync(n => n.ArchivedAt == null && n.ReadAt == null, cancellationToken);
     }
 
     public async Task MarkReadAsync(string userId, Guid notificationId, CancellationToken cancellationToken = default)

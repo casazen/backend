@@ -29,6 +29,7 @@ public static class BookingLifecycleServiceCollectionExtensions
         services.AddScoped<BookingNotifier>();
         services.AddScoped<DeferredChargeService>();
         services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<CheckInNoticeCleanup>();
         services.AddScoped<IStayAlertService, StayAlertService>();
 
         return services;

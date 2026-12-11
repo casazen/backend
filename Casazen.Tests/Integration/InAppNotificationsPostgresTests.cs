@@ -12,6 +12,7 @@ using Casazen.Tests.Unit.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Npgsql;
 using Xunit;
 
@@ -152,6 +153,143 @@ public class InAppNotificationsPostgresTests : IAsyncLifetime
             .Where(n => userId == null || n.UserId == userId)
             .OrderBy(n => n.CreatedAt).ThenBy(n => n.UserId)
             .ToListAsync();
+    }
+
+    [PostgresFact]
+    public async Task CheckInCleanup_PreExistingObsoleteItems_ArchivesAndKeepsActionableItems()
+    {
+        var (orgId, owner) = await SeedHostAsync("auth0|cleanup");
+        var propertyId = await SeedPropertyAsync(orgId, owner);
+        var guest = new Guest { OrgId = orgId, FirstName = "Ospite", LastName = "Test" };
+        Booking Stay() => new()
+        {
+            OrgId = orgId,
+            PropertyId = propertyId,
+            GuestId = guest.Id,
+            CheckInDate = Now.Date,
+            CheckOutDate = Now.Date.AddDays(2),
+            NumberOfGuests = 1,
+            Status = BookingStatus.Confirmed,
+        };
+
+        var complete = Stay();
+        var invalid = Stay();
+        var missing = Stay();
+        var noShow = Stay();
+        noShow.NoShowAt = Now.AddMinutes(-30);
+        var readAt = Now.AddMinutes(-15);
+        InAppNotification Alert(Booking booking, string type, DateTime? alreadyRead = null)
+        {
+            var row = Row(owner, orgId, Now.AddHours(-1), alreadyRead);
+            row.Type = type;
+            row.EntityId = booking.Id;
+            return row;
+        }
+
+        var stale = new[]
+        {
+            Alert(complete, PushTypes.GuestDataMissing, readAt),
+            Alert(invalid, PushTypes.GuestDataMissing),
+            Alert(noShow, PushTypes.GuestDataMissing),
+            Alert(complete, PushTypes.VerificationRequired),
+        };
+        var active = new[]
+        {
+            Alert(missing, PushTypes.GuestDataMissing),
+            Alert(missing, PushTypes.VerificationRequired),
+            Alert(complete, PushTypes.NewBooking),
+        };
+        var newAlert = Alert(complete, PushTypes.GuestDataMissing);
+        newAlert.CreatedAt = Now.AddMinutes(1);
+        var popup = new PopupAlert
+        {
+            OrgId = orgId,
+            UserId = owner,
+            EntityType = PopupAlert.BookingEntityType,
+            EntityId = invalid.Id,
+            AlertType = AlertType.CheckInPending,
+            CreatedAt = Now.AddHours(-1),
+            RemindAt = Now.AddDays(1),
+        };
+        InternalActivity Todo(Booking booking, ActivityAction action) => new()
+        {
+            OrgId = orgId,
+            EntityId = booking.Id,
+            EntityType = InternalActivity.BookingEntityType,
+            ActivityType = action == ActivityAction.StartCheckIn ? nameof(ActivityType.CheckInPending) : nameof(ActivityType.IdentityVerification),
+            Action = action,
+            Reason = action == ActivityAction.StartCheckIn ? ComplianceReasonCodes.GuestDataMissing : null,
+            CreatedAt = Now.AddHours(-1),
+            ScheduledAt = Now,
+        };
+
+        var staleTask = Todo(complete, ActivityAction.StartCheckIn);
+        var pendingTask = Todo(missing, ActivityAction.VerifyIdentity);
+        var fixtureGuests = new Dictionary<Guid, IReadOnlyList<StayGuest>>
+        {
+            [complete.Id] = [Document("AB123456")],
+            [invalid.Id] = [Document("****456")],
+            [missing.Id] = [],
+        };
+        await using (var db = NewDb())
+        {
+            db.Guests.Add(guest);
+            db.Bookings.AddRange(complete, invalid, missing, noShow);
+            db.GuestCheckInSessions.Add(new GuestCheckInSession
+            {
+                OrgId = orgId,
+                BookingId = missing.Id,
+                OperatorRequestedAt = Now.AddHours(-2),
+                ExpiresAt = Now.AddDays(1),
+                TokenHash = new string('a', 64),
+            });
+            db.InAppNotifications.AddRange(stale.Concat(active).Append(newAlert));
+            db.PopupAlerts.Add(popup);
+            db.InternalActivities.AddRange(staleTask, pendingTask);
+            await db.SaveChangesAsync();
+        }
+
+        var stayGuests = new Mock<IStayGuestService>();
+        stayGuests.Setup(s => s.GetForBookingsAsync(It.IsAny<IReadOnlyCollection<Booking>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(fixtureGuests);
+        var publisher = new Mock<IInAppNotificationPublisher>();
+        await using (var db = NewDb())
+        {
+            var cleanup = new CheckInNoticeCleanup(db, stayGuests.Object, publisher.Object, NullLogger<CheckInNoticeCleanup>.Instance);
+            await cleanup.RunAsync(Now, CancellationToken.None);
+            await cleanup.RunAsync(Now, CancellationToken.None);
+
+            Assert.Equal(Now, (await db.PopupAlerts.SingleAsync(a => a.Id == popup.Id)).DismissedAt);
+            var closed = await db.InternalActivities.SingleAsync(a => a.Id == staleTask.Id);
+            Assert.Equal((Now, InternalActivity.StatusCompleted, InternalActivity.ClosedBySystem),
+                (closed.CompletedAt, closed.Status, closed.ClosedBy));
+            Assert.Null((await db.InternalActivities.SingleAsync(a => a.Id == pendingTask.Id)).CompletedAt);
+        }
+
+        var stored = (await RowsAsync(owner)).ToDictionary(n => n.Id);
+        Assert.All(stale, n => Assert.Equal(Now, stored[n.Id].ArchivedAt));
+        Assert.Equal(readAt, stored[stale[0].Id].ReadAt);
+        Assert.Equal(Now, stored[stale[1].Id].ReadAt);
+        var page = await CallAsync(s => s.ListAsync(owner, false, 1, 20));
+        Assert.Equal(active.Append(newAlert).Select(n => n.Id).Order(), page.Items.Select(n => n.Id).Order());
+        Assert.Equal(4, await CallAsync(s => s.CountUnreadAsync(owner)));
+        publisher.Verify(p => p.PublishAsync(owner, null, null, It.IsAny<CancellationToken>()), Times.Once);
+
+        static StayGuest Document(string number) => new()
+        {
+            Type = StayGuestType.SingleGuest,
+            FirstName = "Ospite",
+            LastName = "Test",
+            Gender = Gender.Female,
+            DateOfBirth = Now.AddYears(-30),
+            BornInItaly = true,
+            BirthComuneName = "Roma",
+            BirthProvince = "RM",
+            CitizenshipName = "Italia",
+            DocumentType = GuestDocumentType.Passport,
+            DocumentNumber = number,
+            DocumentIssuePlaceName = "Roma",
+        };
     }
 
     private static QueuedInAppNotification Queued(PushAudienceKind kind, Guid audienceId, string type, Guid? entityId = null) => new()
