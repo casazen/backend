@@ -188,16 +188,16 @@ public sealed class OwnerPayoutSlipService(
     {
         var columns = new List<PdfTableColumn>
         {
-            new(Text(language, "OwnerSlipColumnBooking"), 3),
-            new(Text(language, "OwnerSlipColumnCheckIn"), 1.4),
-            new(Text(language, "OwnerSlipColumnCheckOut"), 1.4),
-            new(Text(language, "OwnerSlipColumnProperty"), 2.4),
-            new(Text(language, "OwnerSlipColumnOwnerTotal"), 1.6, PdfCellAlignment.Right),
+            new(Text(language, "OwnerSlipColumnBooking"), 2.4),
+            new(Text(language, "OwnerSlipColumnCheckIn"), 1.7),
+            new(Text(language, "OwnerSlipColumnCheckOut"), 1.7),
+            new(Text(language, "OwnerSlipColumnProperty"), 2.1),
+            new(Text(language, "OwnerSlipColumnOwnerTotal"), 2.1, PdfCellAlignment.Right),
         };
         if (withholding)
         {
-            columns.Add(new PdfTableColumn(Text(language, "OwnerSlipColumnTax"), 1.4, PdfCellAlignment.Right));
-            columns.Add(new PdfTableColumn(Text(language, "OwnerSlipColumnNet"), 1.6, PdfCellAlignment.Right));
+            columns.Add(new PdfTableColumn(Text(language, "OwnerSlipColumnTax"), 1.25, PdfCellAlignment.Right));
+            columns.Add(new PdfTableColumn(Text(language, "OwnerSlipColumnNet"), 1.55, PdfCellAlignment.Right));
         }
 
         var cells = rows.Select(r =>
