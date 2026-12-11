@@ -36,6 +36,8 @@ public class ActivityTodoListTests : IAsyncLifetime
     public async Task CheckInReminderLeavesTheListAsSoonAsGuestDataIsComplete()
     {
         var booking = await _db.Bookings.FirstAsync(b => b.PropertyId == _world.Granted.Id && b.Status == BookingStatus.Confirmed, Ct);
+        booking.NumberOfGuests = 1;
+        await _db.SaveChangesAsync(Ct);
         var stayGuests = new Mock<IStayGuestService>();
         var service = new InternalActivityService(_db, NullLogger<InternalActivityService>.Instance, _clock, stayGuests.Object);
         var reminder = await service.CreateAsync(CheckIn(_world.Granted.Id, booking.Id) with
@@ -52,7 +54,7 @@ public class ActivityTodoListTests : IAsyncLifetime
         Assert.Equal(reminder, Assert.Single(await service.GetPendingAsync(_world.OrgWide, Ct)).Id);
         Assert.Equal(1, await service.CountUrgentAsync(_world.OrgWide, Ct));
 
-        SetGuests([new StayGuest
+        var guest = new StayGuest
         {
             Type = StayGuestType.SingleGuest,
             FirstName = "Anna",
@@ -66,7 +68,12 @@ public class ActivityTodoListTests : IAsyncLifetime
             DocumentType = GuestDocumentType.IdentityCard,
             DocumentNumber = "CA12345AB",
             DocumentIssuePlaceName = "Roma",
-        }]);
+        };
+        SetGuests([guest]);
+        Assert.Empty(await service.GetPendingAsync(_world.OrgWide, Ct));
+        Assert.Equal(0, await service.CountUrgentAsync(_world.OrgWide, Ct));
+
+        guest.DocumentNumber = "INVALID";
         Assert.Empty(await service.GetPendingAsync(_world.OrgWide, Ct));
         Assert.Equal(0, await service.CountUrgentAsync(_world.OrgWide, Ct));
     }
