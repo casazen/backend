@@ -161,7 +161,7 @@ public class DirectBookingChargeJobTests
         _emails.Queued.Clear();
         _stripe
             .Setup(s => s.GetPaymentIntentAsync("pi_retry_1", Account, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PaymentIntent { Id = "pi_retry_1", Status = "requires_payment_method" });
+            .ReturnsAsync(new PaymentIntent { Id = "pi_retry_1", Status = "requires_payment_method", Amount = 12345, Currency = "eur", CustomerId = booking.StripeCustomerId });
         _stripe
             .Setup(s => s.ConfirmPaymentIntentOffSessionAsync("pi_retry_1", Account, "pm_123", It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PaymentIntent { Id = "pi_retry_1", Status = "succeeded", Amount = 12345 });
@@ -179,6 +179,26 @@ public class DirectBookingChargeJobTests
         Assert.Null(stored.DeferredChargeFailedAt);
         Assert.Equal(2, stored.DeferredChargeAttempts);
         Assert.Empty(_emails.Snapshot());
+    }
+
+    [Theory]
+    [InlineData(12400, "eur", "cus_123")]
+    [InlineData(12345, "chf", "cus_123")]
+    [InlineData(12345, "eur", "cus_other")]
+    public async Task ExecuteAsync_RetryWithDifferentPaymentTerms_DoesNotConfirm(long amount, string currency, string customer)
+    {
+        await using var context = CreateContext();
+        await SeedChargeableBookingAsync(context);
+        SetupCharge("requires_payment_method", "pi_changed");
+        await RunJobAsync(context, Day0);
+        _stripe.Setup(s => s.GetPaymentIntentAsync("pi_changed", Account, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaymentIntent { Id = "pi_changed", Status = "requires_payment_method", Amount = amount, Currency = currency, CustomerId = customer });
+
+        await RunJobAsync(context, Day0.AddDays(1));
+
+        _stripe.Verify(s => s.ConfirmPaymentIntentOffSessionAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Equal(PaymentStatus.Failed, (await context.Payments.SingleAsync()).Status);
     }
 
     [Fact]
@@ -296,7 +316,7 @@ public class DirectBookingChargeJobTests
         await RunJobAsync(context, Day0);
         _stripe
             .Setup(s => s.GetPaymentIntentAsync("pi_missed_1", Account, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PaymentIntent { Id = "pi_missed_1", Status = "requires_payment_method" });
+            .ReturnsAsync(new PaymentIntent { Id = "pi_missed_1", Status = "requires_payment_method", Amount = 12345, Currency = "eur", CustomerId = booking.StripeCustomerId });
         _stripe
             .Setup(s => s.ConfirmPaymentIntentOffSessionAsync("pi_missed_1", Account, "pm_123", It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PaymentIntent { Id = "pi_missed_1", Status = "requires_payment_method" });

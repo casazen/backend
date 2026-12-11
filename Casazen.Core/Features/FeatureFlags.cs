@@ -671,7 +671,7 @@ public static class FeatureFlags
         PublicExactPosition,
         StaySupplements,
         OwnerSettlementRules,
-        PaymentRecovery,
         CheckInSoftOptIn,
+        PaymentRecovery,
     ];
 }
