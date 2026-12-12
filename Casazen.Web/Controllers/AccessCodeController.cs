@@ -101,6 +101,7 @@ public class AccessCodeController : ControllerBase
 
     [HttpGet("bookings/{id}/access-code")]
     [Authorize(Policy = CasazenPolicies.BookingRead)]
+    [PrivateAnswer]
     [ProducesResponseType(typeof(AccessCodeResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
