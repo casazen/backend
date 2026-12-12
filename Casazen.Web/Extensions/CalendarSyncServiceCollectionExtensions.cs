@@ -9,6 +9,7 @@ public static class CalendarSyncServiceCollectionExtensions
     public static IServiceCollection AddCasazenCalendarSyncServices(this IServiceCollection services)
     {
         services.AddScoped<IInternalActivityService, InternalActivityService>();
+        services.AddScoped<ArrivalIdentityTodoReconciler>();
         services.AddScoped<IPropertyImportReviewService, PropertyImportReviewService>();
         services.AddScoped<PropertyActivationServices>();
         services.AddScoped<PropertyActivationAccounts>();

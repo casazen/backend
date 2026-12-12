@@ -69,7 +69,10 @@ public sealed class HostTodayService(
 
         var todo = await BuildTodoAsync(cockpit, approvals, failedPayments, serviceRequests, calendarAlerts,
             flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true
-                ? await CheckInFollowUps.MissingAsync(db, stayGuests, stays.TodayInRome, scope, cancellationToken) : [], cancellationToken);
+                ? await CheckInFollowUps.MissingAsync(db, stayGuests, stays.TodayInRome, scope, cancellationToken) : [],
+            CheckInFollowUps.IdentityEnabled(flags)
+                ? await CheckInFollowUps.DueAtArrivalAsync(db, flags, scope, nowUtc, cancellationToken) : [],
+            cancellationToken);
 
         return new HostToday(
             stays.TodayInRome,
@@ -336,9 +339,11 @@ public sealed class HostTodayService(
         ServiceRequestTodos serviceRequests,
         CalendarTodos calendarAlerts,
         IReadOnlyList<Booking> incompleteArrivals,
+        IReadOnlyList<CheckInFollowUps.Arrival> identityDue,
         CancellationToken cancellationToken)
     {
         var items = new List<HostTodoItem>();
+        var followUpBookings = identityDue.Select(a => a.Booking.Id).ToHashSet();
 
         foreach (var booking in approvals)
         {
@@ -369,6 +374,9 @@ public sealed class HostTodayService(
         foreach (var item in cockpitItems)
         {
             var action = HostTodoPriority.From(item.Action);
+            if (action == HostTodoAction.CompleteGuestCheckIn && item.BookingId is { } id && followUpBookings.Contains(id))
+                continue;
+
             var stay = item.BookingId is { } bookingId ? facts.GetValueOrDefault(bookingId) : null;
             items.Add(new HostTodoItem(
                 action,
@@ -383,13 +391,24 @@ public sealed class HostTodayService(
         }
 
         var listed = cockpit.GuestCheckInsIncomplete.Items.Select(i => i.BookingId).ToHashSet();
-        var extraArrivals = incompleteArrivals.Where(b => !listed.Contains(b.Id)).ToList();
+        var extraArrivals = incompleteArrivals.Where(b => !listed.Contains(b.Id) && !followUpBookings.Contains(b.Id)).ToList();
         foreach (var booking in extraArrivals)
         {
             items.Add(new HostTodoItem(HostTodoAction.CompleteGuestCheckIn,
                 HostTodoPriority.Of(HostTodoAction.CompleteGuestCheckIn), RomeCalendar.StartOfDayUtc(booking.CheckInDate),
                 GuestNameOf(booking), booking.PropertyId, booking.Property.Name, booking.Id, null,
                 [new ComplianceMissing(ComplianceMissingCodes.GuestDataIncomplete, "guests")]));
+        }
+
+        foreach (var arrival in identityDue)
+        {
+            var booking = arrival.Booking;
+            items.Add(new HostTodoItem(HostTodoAction.CompleteGuestCheckIn,
+                HostTodoPriority.Of(HostTodoAction.CompleteGuestCheckIn), arrival.DueAt,
+                GuestNameOf(booking), booking.PropertyId, booking.Property.Name, booking.Id, null,
+                [arrival.IdentityPending
+                    ? new ComplianceMissing(ComplianceMissingCodes.GuestIdentityPendingAtArrival, "identity")
+                    : new ComplianceMissing(ComplianceMissingCodes.CheckInPendingAtArrival, "checkIn")]));
         }
 
         foreach (var payment in failedPayments.Items)

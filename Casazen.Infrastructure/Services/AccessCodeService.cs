@@ -1,6 +1,7 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -14,12 +15,17 @@ public class AccessCodeService : IAccessCodeService
     private readonly AppDbContext _db;
     private readonly ILogger<AccessCodeService> _logger;
     private readonly ITouristTaxCollectionService? _touristTax;
+    private readonly IFeatureFlags? _flags;
+    private readonly TimeProvider _clock;
 
-    public AccessCodeService(AppDbContext db, ILogger<AccessCodeService> logger, ITouristTaxCollectionService? touristTax = null)
+    public AccessCodeService(AppDbContext db, ILogger<AccessCodeService> logger, ITouristTaxCollectionService? touristTax = null,
+        IFeatureFlags? flags = null, TimeProvider? clock = null)
     {
         _db = db;
         _logger = logger;
         _touristTax = touristTax;
+        _flags = flags;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task SetAccessCodeAsync(Guid propertyId, string code, string userId, CancellationToken ct = default)
@@ -130,25 +136,48 @@ public class AccessCodeService : IAccessCodeService
             .Include(b => b.Property)
             .FirstOrDefaultAsync(b => b.Id == bookingId, ct);
 
-        if (booking == null)
+        return booking is null ? null : await ReadGuestCodeAsync(booking, channel, ct);
+    }
+
+    public async Task<string?> GetArrivalCodeAsync(Guid orgId, Guid bookingId, CancellationToken ct = default)
+    {
+        if (_flags?.IsEnabled(FeatureFlags.ScheduledArrivalAccess) != true)
             return null;
 
+        var booking = await _db.Bookings.AsNoTracking().Where(OpenableStayRules.CanOpen)
+            .Include(b => b.Property)
+            .SingleOrDefaultAsync(b => b.Id == bookingId && b.OrgId == orgId && b.Property.OrgId == orgId
+                && b.Guest.OrgId == orgId && b.Guest.DataAnonymizedDate == null, ct);
+        var now = _clock.GetUtcNow().UtcDateTime;
+        if (booking is null || ArrivalAccessRules.StartsAt(booking) > now ||
+            ArrivalAccessRules.LocalDate(booking, now) >= DateOnly.FromDateTime(booking.CheckOutDate))
+            return null;
+
+        var latest = await _db.BiometricVerificationLogs.AsNoTracking()
+            .Where(l => l.OrgId == orgId && l.BookingId == bookingId)
+            .OrderByDescending(l => l.CreatedAt)
+            .Select(l => (BiometricOutcome?)l.Outcome).FirstOrDefaultAsync(ct);
+        return latest == BiometricOutcome.Reject ? null : await ReadGuestCodeAsync(booking, "arrival", ct);
+    }
+
+    private async Task<string?> ReadGuestCodeAsync(Booking booking, string channel, CancellationToken ct)
+    {
         if (!AlloggiatiStatusRules.IsDue(booking) || booking.Status == BookingStatus.CheckedOut)
         {
             _logger.LogWarning(
                 "Access code release denied for booking {BookingId}: the stay is not active ({Status})",
-                bookingId, booking.Status);
+                booking.Id, booking.Status);
             return null;
         }
 
-        if (await GetHoldReasonAsync(bookingId, ct) is { } hold)
+        if (await GetHoldReasonAsync(booking.Id, ct) is { } hold)
         {
-            _logger.LogInformation("Access code release held back for booking {BookingId} via {Channel}: {Reason}", bookingId, channel, hold);
+            _logger.LogInformation("Access code release held back for booking {BookingId} via {Channel}: {Reason}", booking.Id, channel, hold);
             return null;
         }
 
         var accessCode = await _db.Set<PropertyAccessCode>()
-            .FirstOrDefaultAsync(ac => ac.PropertyId == booking.PropertyId, ct);
+            .FirstOrDefaultAsync(ac => ac.PropertyId == booking.PropertyId && ac.OrgId == booking.OrgId, ct);
 
         if (accessCode == null)
             return null;

@@ -73,6 +73,7 @@ public class ConfigurationFeatureFlagsTests
                 "SupplierRequestBackups",
                 "CheckInIdentityVerification",
                 "CheckInFollowUp",
+                "ScheduledArrivalAccess",
                 "OctorateConnector",
                 "InstitutionalSenderSettings",
                 "CrmMarketing",

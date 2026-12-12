@@ -117,6 +117,8 @@ public static class FeatureFlags
 
     public const string CheckInFollowUp = "CheckInFollowUp";
 
+    public const string ScheduledArrivalAccess = "ScheduledArrivalAccess";
+
     /// <summary>
     /// E70-E74 (NF-188..NF-199, product decisions D1-D14 of 2026-11-27): the self-hosted identity verification of the check-in, <b>off by default</b>. On, and
     /// only together with <see cref="CheckInIdentityVerification"/> (alone it does nothing), the identity step follows the self-hosted flow: the verification is
@@ -615,6 +617,7 @@ public static class FeatureFlags
         SupplierRequestBackups,
         CheckInIdentityVerification,
         CheckInFollowUp,
+        ScheduledArrivalAccess,
         OctorateConnector,
         InstitutionalSenderSettings,
         CrmMarketing,

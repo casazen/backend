@@ -2319,6 +2319,12 @@
   <data name="GuestAccessCode_Keep" xml:space="preserve">
     <value>Do not forward this e-mail to anyone: the code opens the property.</value>
   </data>
+  <data name="GuestArrivalAccess_Body" xml:space="preserve">
+    <value>Check-in time has started. Here is the entry code for {0}:</value>
+  </data>
+  <data name="GuestArrivalAccess_Action" xml:space="preserve">
+    <value>If check-in or identity verification is still in progress, finish it in the guest portal or contact the team managing your booking.</value>
+  </data>
   <data name="SupplierInquiryVerification_Subject" xml:space="preserve">
     <value>Confirm your request to {0}</value>
   </data>
