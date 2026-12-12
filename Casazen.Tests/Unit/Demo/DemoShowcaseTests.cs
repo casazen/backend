@@ -401,7 +401,7 @@ public class DemoShowcaseTests
         Assert.Equal(DemoShowcaseCatalog.SwissFlatKey, flat.Key);
         Assert.Contains(DemoShowcaseCatalog.Scenario.SwissGuestRegistration, flat.Scenarios);
         var incomplete = Assert.Single(flat.Bookings, b => b.Scenario == DemoShowcaseCatalog.Scenario.CheckInFollowUp);
-        Assert.Equal(2, incomplete.CheckInOffsetDays);
+        Assert.Equal(1, incomplete.CheckInOffsetDays);
         Assert.Null(incomplete.Guests);
         Assert.Equal((RentalMode.Short, true), (flat.Mode, flat.Publish));
         Assert.Equal(("Lugano", "6900"), (flat.Place.City, flat.Place.PostalCode));

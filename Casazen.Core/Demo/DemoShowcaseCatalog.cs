@@ -1640,7 +1640,7 @@ public static class DemoShowcaseCatalog
                                 new DemoSwissHome("Bahnhofstrasse 12", "8001", "Zürich", "Svizzera"))),
                     ]),
                 new("ticino-checkin-incompleto", "Ada", "Esempio", "checkin.demo@example.com",
-                    2, 2, BookingStatus.Confirmed, Scenario.CheckInFollowUp, BookingSource.Direct),
+                    1, 2, BookingStatus.Confirmed, Scenario.CheckInFollowUp, BookingSource.Direct),
             ],
             Swiss: new DemoSwissProperty(SwissFlatStructureId)),
         new(

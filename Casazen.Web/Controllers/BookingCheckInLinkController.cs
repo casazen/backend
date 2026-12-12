@@ -57,17 +57,16 @@ public class BookingCheckInLinkController(
             return denied;
 
         var session = await checkInService.GetSessionForBookingAsync(id);
-        var result = CheckInSessionStatusResponse.From(session, IsEligible(booking!.Status), _clock.GetUtcNow().UtcDateTime);
+        var now = _clock.GetUtcNow().UtcDateTime;
+        var result = CheckInSessionStatusResponse.From(session, IsEligible(booking!.Status), now);
         if (releases is not null && flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true)
         {
             result.ManualReleaseAt = await releases.ReleasedAtAsync(booking.OrgId, id, HttpContext.RequestAborted);
-            var reminderDay = DateOnly.FromDateTime(booking.CheckInDate).AddDays(-2);
-            var firstReminderSent = booking.FirstCheckInReminderSentAt is { } first && RomeCalendar.DateInRome(first) == reminderDay;
-            var historicalSend = session?.ReminderSentAt is { } scheduled && session.LinkEmailStatus == GuestCheckInLinkEmailStatus.Sent &&
-                session.SentAt is { } sent && sent >= scheduled && RomeCalendar.DateInRome(sent) == reminderDay &&
-                RomeCalendar.DateInRome(scheduled) == reminderDay;
-            result.ShowCheckInFollowUp = booking.Status == BookingStatus.Confirmed && booking.NoShowAt is null &&
-                session is { IsCompleted: false } && result.ManualReleaseAt is null && (firstReminderSent || historicalSend);
+            var today = RomeCalendar.DateInRome(now);
+            var followUpStarts = DateOnly.FromDateTime(booking.CheckInDate).AddDays(-2);
+            result.ShowCheckInFollowUp = IsEligible(booking.Status) && booking.NoShowAt is null &&
+                today >= followUpStarts && today < DateOnly.FromDateTime(booking.CheckOutDate) &&
+                (session?.IsCompleted != true || result.ManualReleaseAt is not null);
         }
         return Ok(result);
     }
