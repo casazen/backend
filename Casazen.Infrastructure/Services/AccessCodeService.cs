@@ -83,6 +83,13 @@ public class AccessCodeService : IAccessCodeService
 
         if (!await IsVerificationPassedAsync(bookingId, ct))
         {
+            var arrivalCode = await GetArrivalCodeAsync(scope.OrgId, bookingId, ct);
+            if (arrivalCode is not null)
+            {
+                _logger.LogInformation("Scheduled arrival code accessed for booking {BookingId} by user {UserId}", bookingId, userId);
+                return arrivalCode;
+            }
+
             _logger.LogWarning(
                 "Access code request denied for booking {BookingId}: verification not passed",
                 bookingId);

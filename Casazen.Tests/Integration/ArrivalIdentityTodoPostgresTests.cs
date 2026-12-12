@@ -127,13 +127,15 @@ public sealed class ArrivalIdentityTodoPostgresTests
         await delivery.RunAsync(ct);
         await delivery.RunAsync(ct);
         Assert.Equal("8426", await codes.GetArrivalCodeAsync(world.OrgId, pending.Id, ct));
+        Assert.Equal("8426", await codes.GetAccessCodeAsync(pending.Id, world.OwnerUserId, scope, ct));
+        Assert.Null(await codes.GetAccessCodeAsync(hidden.Id, world.OwnerUserId, scope, ct));
         Assert.Null(await codes.GetArrivalCodeAsync(world.OtherOrgId, pending.Id, ct));
         Assert.Null(await codes.GetReleasableCodeAsync(pending.Id, AccessCodeReleaseChannels.Screen, ct));
         Assert.Empty(await db.BiometricVerificationLogs.Where(log => log.BookingId == pending.Id).ToListAsync(ct));
         var sent = await db.AccessCodeReleaseLogs.Where(log => log.BookingId == pending.Id).Select(log => log.Channel).ToListAsync(ct);
         Assert.Equal(new[] { AccessCodeReleaseChannels.ArrivalChat, AccessCodeReleaseChannels.ArrivalEmail }, sent.Order(StringComparer.Ordinal));
         chat.Verify(m => m.ReplyAsync(It.IsAny<HostScope>(), thread, It.Is<string>(text => text.Contains("8426")),
-            It.IsAny<string>(), null, MessageOrigin.Automation, null, ct), Times.Once);
+            It.Is<string>(key => GuestMessageRules.NormalizeIdempotencyKey(key) == key), null, MessageOrigin.Automation, null, ct), Times.Once);
         await reconcile.ReconcileAsync(scope, ct);
         await reconcile.ReconcileAsync(scope, ct);
         var task = Assert.Single(await activities.GetPendingAsync(scope, ct), item => item.ActivityType == nameof(ActivityType.CheckInArrivalFollowUp));

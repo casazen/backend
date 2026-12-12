@@ -61,12 +61,20 @@ public class BookingCheckInLinkController(
         var result = CheckInSessionStatusResponse.From(session, IsEligible(booking!.Status), now);
         if (releases is not null && flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true)
         {
-            result.ManualReleaseAt = await releases.ReleasedAtAsync(booking.OrgId, id, HttpContext.RequestAborted);
+            var ct = HttpContext.RequestAborted;
+            result.ManualReleaseAt = await releases.ReleasedAtAsync(booking.OrgId, id, ct);
             var today = RomeCalendar.DateInRome(now);
             var followUpStarts = DateOnly.FromDateTime(booking.CheckInDate).AddDays(-2);
-            result.ShowCheckInFollowUp = IsEligible(booking.Status) && booking.NoShowAt is null &&
-                today >= followUpStarts && today < DateOnly.FromDateTime(booking.CheckOutDate) &&
-                (session?.IsCompleted != true || result.ManualReleaseAt is not null);
+            if (IsEligible(booking.Status) && booking.NoShowAt is null &&
+                today >= followUpStarts && today < DateOnly.FromDateTime(booking.CheckOutDate))
+            {
+                if (session is not null && flags.IsEnabled(FeatureFlags.CheckInIdentityVerification))
+                    result.IdentityAction = await releases.IdentityActionAsync(booking.OrgId, id, ct);
+                if (flags.IsEnabled(FeatureFlags.ScheduledArrivalAccess))
+                    result.ArrivalCodeAvailable = await releases.IsArrivalCodeAvailableAsync(booking.OrgId, id, ct);
+                result.ShowCheckInFollowUp = session?.IsCompleted != true || result.ManualReleaseAt is not null
+                    || result.IdentityAction is not null;
+            }
         }
         return Ok(result);
     }
