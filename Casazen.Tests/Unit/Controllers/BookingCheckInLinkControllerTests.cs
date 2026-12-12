@@ -72,7 +72,10 @@ public class BookingCheckInLinkControllerTests
         {
             db.AccessCodeReleaseLogs.Add(new AccessCodeReleaseLog
             {
-                BookingId = booking.Id, OrgId = OrgId, Channel = AccessCodeReleaseChannels.Operator, ReleasedAt = now,
+                BookingId = booking.Id,
+                OrgId = OrgId,
+                Channel = AccessCodeReleaseChannels.Operator,
+                ReleasedAt = now,
             });
             await db.SaveChangesAsync();
         }
