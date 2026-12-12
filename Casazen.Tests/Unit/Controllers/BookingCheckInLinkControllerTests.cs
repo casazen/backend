@@ -4,6 +4,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Services;
@@ -52,7 +53,7 @@ public class BookingCheckInLinkControllerTests
         var now = new DateTime(2026, 12, 12, 14, 0, 0, DateTimeKind.Utc);
         var clock = new FakeTimeProvider(now);
         var booking = SetupBooking(status);
-        booking.CheckInDate = now.Date.AddDays(daysUntilArrival);
+        booking.CheckInDate = clock.TodayInRome().AddDays(daysUntilArrival);
         booking.CheckOutDate = booking.CheckInDate.AddDays(2);
         booking.NoShowAt = noShow ? now : null;
         if (sessionStatus is { } current)
