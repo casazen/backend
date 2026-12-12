@@ -87,14 +87,14 @@ public sealed class ArrivalAccessDelivery(
 
         var culture = await languages.CultureOrAsync(booking.OrgId, booking.Id, EmailTemplates.DefaultCulture, cancellationToken: ct);
         var emailUsable = AutopilotContacts.IsUsableEmail(booking.Guest.Email);
-        var sendKey = $"arrival-access/{booking.Id:N}";
+        var chatKey = $"arrival-access-{booking.Id:N}";
         if (!emailSent && emailUsable)
         {
             try
             {
                 var content = EmailTemplates.GuestArrivalAccessCode(culture, booking.Guest.FirstName, booking.Property.Name, code)
                     with
-                { IdempotencyKey = sendKey };
+                { IdempotencyKey = $"arrival-access/{booking.Id:N}" };
                 if (emails.Enqueue(booking.Guest.Email, content, EmailTemplates.Names.GuestAccessCode))
                     await accessCodes.RecordReleaseAsync(booking.Id, AccessCodeReleaseChannels.ArrivalEmail, ct);
             }
@@ -115,13 +115,13 @@ public sealed class ArrivalAccessDelivery(
 
         if (!chatSent && thread is { } chatThread)
         {
-            var result = await messages.ReplyAsync(scope, chatThread, text, sendKey, null, MessageOrigin.Automation, null, ct);
+            var result = await messages.ReplyAsync(scope, chatThread, text, chatKey, null, MessageOrigin.Automation, null, ct);
             if (result.State == OtaMessageDeliveryState.Sent)
                 await accessCodes.RecordReleaseAsync(booking.Id, AccessCodeReleaseChannels.ArrivalChat, ct);
         }
         if (!emailSent && !emailUsable && contact.Channel == MessageContactChannel.Email)
         {
-            var result = await messages.StartConversationAsync(scope, booking.Id, text, sendKey, null, MessageOrigin.Automation, ct);
+            var result = await messages.StartConversationAsync(scope, booking.Id, text, chatKey, null, MessageOrigin.Automation, ct);
             if (result.State == OtaMessageDeliveryState.Sent)
                 await accessCodes.RecordReleaseAsync(booking.Id, AccessCodeReleaseChannels.ArrivalEmail, ct);
         }

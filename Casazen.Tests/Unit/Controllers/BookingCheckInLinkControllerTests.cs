@@ -36,19 +36,23 @@ public class BookingCheckInLinkControllerTests
     private readonly Mock<IGuestCheckInLinkEmailQueue> _linkEmails = new();
 
     [Theory]
-    [InlineData(0, BookingStatus.Confirmed, GuestCheckInSessionStatus.InCompilazione, false, false, true)]
-    [InlineData(0, BookingStatus.Confirmed, null, false, false, true)]
-    [InlineData(-1, BookingStatus.CheckedIn, GuestCheckInSessionStatus.InCompilazione, false, false, true)]
-    [InlineData(2, BookingStatus.Confirmed, GuestCheckInSessionStatus.Inviato, false, false, true)]
-    [InlineData(3, BookingStatus.Confirmed, GuestCheckInSessionStatus.Inviato, false, false, false)]
-    [InlineData(-2, BookingStatus.Confirmed, GuestCheckInSessionStatus.Inviato, false, false, false)]
-    [InlineData(0, BookingStatus.Confirmed, GuestCheckInSessionStatus.InCompilazione, true, false, false)]
-    [InlineData(0, BookingStatus.Cancelled, GuestCheckInSessionStatus.InCompilazione, false, false, false)]
-    [InlineData(0, BookingStatus.Confirmed, GuestCheckInSessionStatus.Completo, false, false, false)]
-    [InlineData(0, BookingStatus.Confirmed, GuestCheckInSessionStatus.Completo, false, true, true)]
+    [InlineData(0, BookingStatus.Confirmed, GuestCheckInSessionStatus.InCompilazione, false, false, true, null)]
+    [InlineData(0, BookingStatus.Confirmed, null, false, false, true, null)]
+    [InlineData(-1, BookingStatus.CheckedIn, GuestCheckInSessionStatus.InCompilazione, false, false, true, null)]
+    [InlineData(2, BookingStatus.Confirmed, GuestCheckInSessionStatus.Inviato, false, false, true, null)]
+    [InlineData(3, BookingStatus.Confirmed, GuestCheckInSessionStatus.Inviato, false, false, false, null)]
+    [InlineData(-2, BookingStatus.Confirmed, GuestCheckInSessionStatus.Inviato, false, false, false, null)]
+    [InlineData(0, BookingStatus.Confirmed, GuestCheckInSessionStatus.InCompilazione, true, false, false, null)]
+    [InlineData(0, BookingStatus.Cancelled, GuestCheckInSessionStatus.InCompilazione, false, false, false, null)]
+    [InlineData(0, BookingStatus.Confirmed, GuestCheckInSessionStatus.Completo, false, false, false, null)]
+    [InlineData(0, BookingStatus.Confirmed, GuestCheckInSessionStatus.Completo, false, true, true, null)]
+    [InlineData(2, BookingStatus.Confirmed, GuestCheckInSessionStatus.Completo, false, false, true, "guest")]
+    [InlineData(1, BookingStatus.Confirmed, GuestCheckInSessionStatus.Completo, false, false, true, "guest")]
+    [InlineData(-1, BookingStatus.CheckedIn, GuestCheckInSessionStatus.Completo, false, false, true, "guest")]
+    [InlineData(-1, BookingStatus.CheckedIn, GuestCheckInSessionStatus.Completo, false, false, true, "operator")]
     public async Task GetCheckInSession_AroundArrival_ShowsAgencyFollowUpEvenWithoutDeliveredReminder(
         int daysUntilArrival, BookingStatus status, GuestCheckInSessionStatus? sessionStatus, bool noShow,
-        bool released, bool expected)
+        bool released, bool expected, string? identityAction)
     {
         var now = new DateTime(2026, 12, 12, 14, 0, 0, DateTimeKind.Utc);
         var clock = new FakeTimeProvider(now);
@@ -81,7 +85,21 @@ public class BookingCheckInLinkControllerTests
             await db.SaveChangesAsync();
         }
 
-        var flags = new TestFeatureFlags(FeatureFlags.CheckInFollowUp);
+        if (identityAction == "operator")
+        {
+            db.GuestCheckInSessions.Add(new GuestCheckInSession
+            {
+                BookingId = booking.Id,
+                OrgId = OrgId,
+                Status = GuestCheckInSessionStatus.Completo,
+                OperatorRequestedAt = now.AddHours(-1),
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var flags = identityAction is not null
+            ? new TestFeatureFlags(FeatureFlags.CheckInFollowUp, FeatureFlags.CheckInIdentityVerification)
+            : new TestFeatureFlags(FeatureFlags.CheckInFollowUp);
         var releases = new ManualCheckInRelease(db, Mock.Of<IStayGuestService>(), Mock.Of<IAccessCodeService>(),
             Mock.Of<ICheckInWizardService>(), Mock.Of<IDomainEventRecorder>(), flags, clock, Mock.Of<IEmailQueue>());
         var controller = CreateController(EmailTestHelpers.Links(), clock: clock, releases: releases, flags: flags);
@@ -89,6 +107,7 @@ public class BookingCheckInLinkControllerTests
         var ok = Assert.IsType<OkObjectResult>((await controller.GetCheckInSession(booking.Id)).Result);
         var response = Assert.IsType<CheckInSessionStatusResponse>(ok.Value);
         Assert.Equal(expected, response.ShowCheckInFollowUp);
+        Assert.Equal(identityAction, response.IdentityAction);
         Assert.Equal(released ? now : (DateTime?)null, response.ManualReleaseAt);
     }
 
