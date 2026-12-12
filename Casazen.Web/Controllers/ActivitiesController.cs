@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -34,7 +35,8 @@ public class ActivitiesController(
     IOrgContextResolver orgContextResolver,
     OnboardingTodoReconciler? onboardingTodos = null,
     ImportedListingTodoReconciler? importedListings = null,
-    IAuthorizationService? authorization = null) : ControllerBase
+    IAuthorizationService? authorization = null,
+    ArrivalIdentityTodoReconciler? arrivalIdentity = null) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<TodoActivityDto>), StatusCodes.Status200OK)]
@@ -52,6 +54,8 @@ public class ActivitiesController(
             await onboardingTodos.ReconcileAsync(scope, cancellationToken);
         if (importedListings is not null)
             await importedListings.ReconcileAsync(scope, cancellationToken);
+        if (arrivalIdentity is not null)
+            await arrivalIdentity.ReconcileAsync(scope, cancellationToken);
 
         var items = await activities.GetPendingAsync(scope, cancellationToken, excludeRoutineTasks, await HiddenTypesAsync(scope, cancellationToken));
         return Ok(items.Select(TodoActivityDto.From).ToList());
@@ -73,6 +77,8 @@ public class ActivitiesController(
             await onboardingTodos.ReconcileAsync(scope, cancellationToken);
         if (importedListings is not null)
             await importedListings.ReconcileAsync(scope, cancellationToken);
+        if (arrivalIdentity is not null)
+            await arrivalIdentity.ReconcileAsync(scope, cancellationToken);
 
         return Ok(new TodoCountDto(await activities.CountUrgentAsync(scope, cancellationToken, excludeRoutineTasks, await HiddenTypesAsync(scope, cancellationToken))));
     }

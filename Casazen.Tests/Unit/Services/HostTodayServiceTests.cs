@@ -1,6 +1,7 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -24,8 +25,9 @@ public class HostTodayServiceTests
 
     private static DateTime At(int month, int day, int hour, int minute = 0) => new(2026, month, day, hour, minute, 0, DateTimeKind.Utc);
 
-    internal static HostTodayService NewService(AppDbContext db)
+    internal static HostTodayService NewService(AppDbContext db, TimeProvider? timeProvider = null, IFeatureFlags? flags = null)
     {
+        var clock = timeProvider ?? Clock;
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Compliance:RequiredDocuments:default:0"] = "CinCertificate" })
             .Build();
@@ -38,17 +40,18 @@ public class HostTodayServiceTests
             Options.Create(new ComplianceOptions()),
             new ActivityLog(db),
             NullLogger<PropertyComplianceStatusService>.Instance,
-            Clock);
+            clock);
 
         return new HostTodayService(
             db,
-            new HostDashboardService(db, new ConfigurationBuilder().Build(), Clock),
-            ComplianceWizardServiceTests.CreateService(db, Clock),
+            new HostDashboardService(db, new ConfigurationBuilder().Build(), clock),
+            ComplianceWizardServiceTests.CreateService(db, clock),
             new ComplianceMissingService(db, status, stayGuests),
             new OnSiteBookingRequestService(
-                db, null!, null!, null!, new ConfigurationBuilder().Build(), NullLogger<OnSiteBookingRequestService>.Instance, Clock),
+                db, null!, null!, null!, new ConfigurationBuilder().Build(), NullLogger<OnSiteBookingRequestService>.Instance, clock),
             stayGuests,
-            Clock);
+            clock,
+            flags: flags);
     }
 
     [Fact]

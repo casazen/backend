@@ -88,6 +88,19 @@ public static partial class EmailTemplates
             .Muted("GuestAccessCode_Keep")
             .Build("GuestAccessCode_Subject", propertyName);
 
+    public static EmailContent GuestArrivalAccessCode(
+        CultureInfo culture,
+        string guestName,
+        string propertyName,
+        string lockCode) =>
+        new EmailHtmlBuilder(culture)
+            .Paragraph("GuestAccessCode_Greeting", guestName)
+            .Paragraph("GuestArrivalAccess_Body", propertyName)
+            .Code(lockCode)
+            .Paragraph("GuestArrivalAccess_Action")
+            .Muted("GuestAccessCode_Keep")
+            .Build("GuestAccessCode_Subject", propertyName);
+
     /// <summary>
     /// An operator proposes a video call for the check-in (E22/F01/US01/T03), to the guest: «Videochiamata per il check-in». Why, what to have at hand and the
     /// link of the meeting the operator created, as a button and as plain text for the clients that do not render one. Written in the language the guest

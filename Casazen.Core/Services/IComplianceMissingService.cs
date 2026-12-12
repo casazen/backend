@@ -18,6 +18,10 @@ public sealed record ComplianceMissing(string Code, string? Field = null, int? C
 
 public static class ComplianceMissingCodes
 {
+    public const string GuestIdentityPendingAtArrival = "guest_identity_pending_at_arrival";
+
+    public const string CheckInPendingAtArrival = "guest_check_in_pending_at_arrival";
+
     public const string ActivationIncomplete = "activation_incomplete";
 
     public const string ActivationNotConfirmed = "activation_not_confirmed";
