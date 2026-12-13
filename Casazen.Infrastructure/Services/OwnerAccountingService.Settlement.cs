@@ -60,9 +60,8 @@ public sealed partial class OwnerAccountingService
             return null;
 
         var amount = Round(stay.Gross * own.Percent / 100m);
-        return amount > 0m
-            ? new ChannelFee(amount, PropertyChannelRulePrefix + own.Id.ToString("D"), "fee:" + stay.Id.ToString("N") + ":prop:" + own.Id.ToString("N"))
-            : null;
+        // An explicit zero takes precedence over the agency and city defaults as well.
+        return new ChannelFee(amount, PropertyChannelRulePrefix + own.Id.ToString("D"), "fee:" + stay.Id.ToString("N") + ":prop:" + own.Id.ToString("N"));
     }
 
     /// <summary>
@@ -169,7 +168,7 @@ public sealed partial class OwnerAccountingService
                 }
 
                 accumulator.Base += basis * share.Percent / 100m;
-                accumulator.Stays++;
+                accumulator.Stays += share.Percent / 100m;
                 var day = DateOnly.FromDateTime(stay.CheckOut);
                 if (day > accumulator.LastDay)
                     accumulator.LastDay = day;
@@ -205,7 +204,7 @@ public sealed partial class OwnerAccountingService
 
     /// <summary>The VAT rate inside a percentage charge, kept on its line so the owner invoice takes it out at the row's rate even after the row changes.</summary>
     public static string PercentChargeRuleVersion(decimal vatPercent) =>
-        PercentChargeRulePrefix + vatPercent.ToString("0.##", CultureInfo.InvariantCulture);
+        PercentChargeRulePrefix + vatPercent.ToString("0.####", CultureInfo.InvariantCulture);
 
     public static decimal? PercentChargeVatOf(string? ruleVersion) =>
         ruleVersion is not null && ruleVersion.StartsWith(PercentChargeRulePrefix, StringComparison.Ordinal)
@@ -240,7 +239,7 @@ public sealed partial class OwnerAccountingService
 
         public decimal Base { get; set; }
 
-        public int Stays { get; set; }
+        public decimal Stays { get; set; }
 
         public DateOnly LastDay { get; set; } = DateOnly.MinValue;
     }

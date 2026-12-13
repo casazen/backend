@@ -15,12 +15,13 @@ public sealed partial class OwnerAccountingService
 {
     private static readonly BookingSource[] PortalSources = [.. ChannelCommissionRules.Portals];
 
-    private async Task<Plan> PlanAsync(Guid orgId, Period period, CancellationToken ct)
+    private async Task<Plan> PlanAsync(Guid orgId, Period period, CancellationToken ct, SettlementPreviewInput? preview = null)
     {
         var plan = new Plan();
+        var propertyId = preview?.PropertyId;
 
         var payments = await db.Payments.AsNoTracking()
-            .Where(p => p.OrgId == orgId && CollectedStatuses.Contains(p.Status) && p.ProcessedAt != null && p.ProcessedAt < period.EndUtc
+            .Where(p => p.OrgId == orgId && (propertyId == null || p.Booking.PropertyId == propertyId) && CollectedStatuses.Contains(p.Status) && p.ProcessedAt != null && p.ProcessedAt < period.EndUtc
                 && (p.ProcessedAt >= period.StartUtc || (p.Booking.CheckOutDate >= period.StartUtc && p.Booking.CheckOutDate < period.EndUtc)))
             .Select(p => new PaymentSource(
                 p.Id, p.BookingId, p.Booking.PropertyId, p.Amount, p.Amount - p.RefundedAmount, p.ProcessedAt!.Value,
@@ -37,7 +38,7 @@ public sealed partial class OwnerAccountingService
         // police communication and no no-show: AlloggiatiStatusRules, never a list of its own). A stay without a collected payment (a portal, the agency's own
         // site, a booking entered by hand) is posted from its amounts; every one of them gets the flat fees of the mandate.
         var stays = await db.Bookings.AsNoTracking()
-            .Where(b => b.OrgId == orgId && b.CheckOutDate >= period.StartUtc && b.CheckOutDate < period.EndUtc
+            .Where(b => b.OrgId == orgId && (propertyId == null || b.PropertyId == propertyId) && b.CheckOutDate >= period.StartUtc && b.CheckOutDate < period.EndUtc
                 && AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status) && b.NoShowAt == null)
             .Select(b => new StaySource(
                 b.Id, b.PropertyId, b.Source, b.BasePrice, b.CleaningFee, b.OtaCommission, b.CheckInDate, b.CheckOutDate, b.Property.Currency,
@@ -67,12 +68,12 @@ public sealed partial class OwnerAccountingService
         var recognizedFromBooking = await StaysPostedFromBookingElsewhereAsync(orgId, period, bookingIds, ct);
 
         var charges = await db.OwnerCharges.AsNoTracking()
-            .Where(c => c.OrgId == orgId && c.Status == OwnerChargeStatus.Approved && c.EffectiveFrom <= period.Last
+            .Where(c => c.OrgId == orgId && (propertyId == null || c.PropertyId == propertyId) && c.Status == OwnerChargeStatus.Approved && c.EffectiveFrom <= period.Last
                 && (c.EffectiveTo == null || c.EffectiveTo >= period.First))
             .ToListAsync(ct);
 
         var wireSources = await db.WireBatchStatements.AsNoTracking()
-            .Where(w => w.OrgId == orgId && w.WireBatch.Status == WireBatchStatus.Paid && w.WireBatch.PaidAt >= period.StartUtc
+            .Where(w => propertyId == null && w.OrgId == orgId && w.WireBatch.Status == WireBatchStatus.Paid && w.WireBatch.PaidAt >= period.StartUtc
                 && w.WireBatch.PaidAt < period.EndUtc && w.OwnerStatement.NetPayable > 0m)
             .Select(w => new WireSource(
                 w.Id, w.WireBatchId, w.WireBatch.PaidAt!.Value, w.WireBatch.Currency, w.OwnerStatement.PropertyOwnerId, w.OwnerStatement.PropertyId,
@@ -85,6 +86,8 @@ public sealed partial class OwnerAccountingService
             .Where(m => m.OrgId == orgId)
             .ToListAsync(ct);
         var cleanings = await ReadCleaningsAsync(orgId, period, mandates, ct);
+        if (propertyId is not null)
+            cleanings = cleanings.Where(c => c.PropertyId == propertyId).ToList();
 
         var propertyIds = payments.Select(p => p.PropertyId)
             .Concat(charges.Select(c => c.PropertyId))
@@ -116,9 +119,9 @@ public sealed partial class OwnerAccountingService
 
         var contexts = new Dictionary<Guid, OwnerContext>();
         var builder = new PlanBuilder(orgId, plan, rates, period);
-        var settlement = featureFlags?.IsEnabled(FeatureFlags.OwnerSettlementRules) == true
+        var settlement = preview?.Config ?? (featureFlags?.IsEnabled(FeatureFlags.OwnerSettlementRules) == true
             ? await SettlementConfigAsync(orgId, ct)
-            : SettlementConfig.Empty;
+            : SettlementConfig.Empty);
         var inputs = new PlanInputs(
             orgId, period, plan, builder, contexts, ownerships, mandates, channelRules, accountingOptions?.Value ?? new OwnerAccountingOptions(), portalAccounts, settlement);
 
@@ -176,7 +179,8 @@ public sealed partial class OwnerAccountingService
             builder.Add(source, new Share(wire.OwnerId, null, 100m), -wire.Amount, context);
         }
 
-        await AddLateSourceIssuesAsync(orgId, period, plan, ct);
+        if (preview is null)
+            await AddLateSourceIssuesAsync(orgId, period, plan, ct);
         return plan;
     }
 
@@ -409,7 +413,7 @@ public sealed partial class OwnerAccountingService
             return payload > 0m ? new ChannelFee(payload, ChannelFeeSources.Payload, "fee:" + reference) : null;
 
         if (PropertyChannelFeeOf(inputs, stay) is { } own)
-            return own;
+            return own.Amount > 0m ? own : null;
 
         if (!FiscalCopy.IsOtaBookingSource(stay.Source))
             return null;

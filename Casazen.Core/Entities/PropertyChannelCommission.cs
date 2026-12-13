@@ -21,7 +21,7 @@ public class PropertyChannelCommission : ITenantOwned
 
     public SettlementChannel Channel { get; set; }
 
-    [Column(TypeName = "decimal(5,2)")]
+    [Column(TypeName = "decimal(8,4)")]
     public decimal Percent { get; set; }
 
     public DateOnly ValidFrom { get; set; }

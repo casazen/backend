@@ -24,6 +24,29 @@ public class OwnerLedgerPostingTests
     private static readonly HostScope OrgWide = new(OrgId);
 
     [Fact]
+    public async Task PreviewProperty_DraftOnAnActualBooking_IsScopedAndDoesNotPost()
+    {
+        var world = await World.CreateAsync();
+        var owner = await world.OwnerAsync();
+        var property = await world.PropertyAsync((owner, 100m));
+        var other = await world.PropertyAsync((owner, 100m));
+        await world.StayAsync(property, BookingSource.BookingCom, 1000m, 0m, 0m, Day(10, 4), Day(10, 7));
+        await world.StayAsync(other, BookingSource.BookingCom, 500m, 0m, 0m, Day(10, 4), Day(10, 7));
+        var start = new DateOnly(2026, 1, 1);
+        var rule = new SettlementRuleModel(null, [SettlementChannel.BookingCom], start, null, SettlementDateReference.Departure,
+            19.1037m, ManagerPercentBase.StayOnly, true, false, null, SettlementParty.Owner, SettlementTaxTreatment.Include, false, true,
+            SettlementDocumentTarget.Owner, SettlementDocumentTarget.Owner, SettlementDocumentTarget.Owner, SettlementDocumentTarget.Owner, 0m);
+        var draft = new PropertySettlementSettings([rule], [], [], [new ChannelCommissionModel(null, SettlementChannel.BookingCom, 0m, start, null)]);
+        var preview = await world.Service.PreviewPropertyAsync(OrgId, property, 2026, 10, draft);
+        Assert.Empty(preview.Issues);
+        var group = Assert.Single(preview.Groups);
+        Assert.Equal((owner, "CHF", 808.96m), (group.OwnerId, group.Currency, group.Movement));
+        Assert.False(await world.Db.OwnerLedgerEntries.AnyAsync());
+        Assert.False(await world.Db.PropertySettlementRules.AnyAsync());
+        await Assert.ThrowsAsync<NotFoundException>(() => world.Service.PreviewPropertyAsync(Guid.NewGuid(), property, 2026, 10, draft));
+    }
+
+    [Fact]
     public async Task Ledger_PortalStay_PostsGrossAndChannelFeeAtCheckOut_Test()
     {
         var world = await World.CreateAsync();

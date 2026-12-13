@@ -28,8 +28,10 @@ public class OwnerPercentCharge : ITenantOwned
     [MaxLength(DescriptionMaxLength)]
     public string Description { get; set; } = string.Empty;
 
-    [Column(TypeName = "decimal(7,3)")]
+    [Column(TypeName = "decimal(8,4)")]
     public decimal Percent { get; set; }
+
+    public PercentChargeBasis Basis { get; set; }
 
     public bool OnStay { get; set; } = true;
 
@@ -37,7 +39,7 @@ public class OwnerPercentCharge : ITenantOwned
 
     public bool OnCleaning { get; set; }
 
-    [Column(TypeName = "decimal(5,2)")]
+    [Column(TypeName = "decimal(8,4)")]
     public decimal VatPercent { get; set; }
 
     public bool PercentIncludesVat { get; set; }

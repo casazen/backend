@@ -56,7 +56,13 @@ public sealed record SettlementRuleModel(
     SettlementDocumentTarget ExtrasIn,
     SettlementDocumentTarget TouristTaxIn,
     SettlementDocumentTarget CommissionsIn,
-    decimal ChannelCommissionVatPercent);
+    decimal ChannelCommissionVatPercent,
+    int Priority = 0,
+    int? MinNights = null,
+    int? MaxNights = null,
+    decimal? MinimumFee = null,
+    decimal? MaximumFee = null,
+    bool ApplyDocumentRouting = false);
 
 public sealed record RevenueItemModel(
     Guid? Id,
@@ -87,7 +93,8 @@ public sealed record PercentChargeModel(
     IReadOnlyList<SettlementChannel> Channels,
     SettlementDateReference DateReference,
     DateOnly ValidFrom,
-    DateOnly? ValidTo);
+    DateOnly? ValidTo,
+    PercentChargeBasis Basis = PercentChargeBasis.PreviousTaxable);
 
 public sealed record ChannelCommissionModel(Guid? Id, SettlementChannel Channel, decimal Percent, DateOnly ValidFrom, DateOnly? ValidTo);
 
@@ -160,3 +167,10 @@ public static class OwnerSettlementErrors
     public const string CounterBelowUsed = "owner_settlement_counter_below_used";
     public const string LogoInvalid = "owner_settlement_logo_invalid";
 }
+
+public sealed record PropertySettlementPreview(IReadOnlyList<SettlementPreviewGroup> Groups, IReadOnlyList<string> Issues);
+
+public sealed record SettlementPreviewGroup(
+    Guid OwnerId, string Owner, string Currency, bool Closed, decimal Movement, IReadOnlyList<SettlementPreviewLine> Lines);
+
+public sealed record SettlementPreviewLine(OwnerLedgerEntryType Type, string? Description, decimal Amount, bool Informational);

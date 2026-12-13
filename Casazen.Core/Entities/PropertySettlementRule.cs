@@ -32,8 +32,21 @@ public class PropertySettlementRule : ITenantOwned
 
     public SettlementDateReference DateReference { get; set; } = SettlementDateReference.Departure;
 
-    [Column(TypeName = "decimal(7,3)")]
+    [Column(TypeName = "decimal(8,4)")]
     public decimal ManagerPercent { get; set; }
+
+    public int SortOrder { get; set; }
+    public int Priority { get; set; }
+    public int? MinNights { get; set; }
+    public int? MaxNights { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? MinimumFee { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal? MaximumFee { get; set; }
+
+    public bool ApplyDocumentRouting { get; set; }
 
     public ManagerPercentBase PercentBase { get; set; } = ManagerPercentBase.StayOnly;
 
@@ -41,7 +54,7 @@ public class PropertySettlementRule : ITenantOwned
 
     public bool DeductVat { get; set; }
 
-    [Column(TypeName = "decimal(5,2)")]
+    [Column(TypeName = "decimal(8,4)")]
     public decimal? StayVatPercent { get; set; }
 
     public SettlementParty CommissionsBorneBy { get; set; } = SettlementParty.PropertyManager;
@@ -60,7 +73,7 @@ public class PropertySettlementRule : ITenantOwned
 
     public SettlementDocumentTarget CommissionsIn { get; set; } = SettlementDocumentTarget.PropertyManager;
 
-    [Column(TypeName = "decimal(5,2)")]
+    [Column(TypeName = "decimal(8,4)")]
     public decimal ChannelCommissionVatPercent { get; set; }
 
     public DateTime CreatedAt { get; set; }

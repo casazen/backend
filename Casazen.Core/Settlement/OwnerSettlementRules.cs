@@ -129,8 +129,12 @@ public static class OwnerSettlementRules
         ArgumentNullException.ThrowIfNull(rules);
         return rules
             .Where(r => Covers(SettlementChannels.Parse(r.Channels), r.ValidFrom, r.ValidTo, stay.Channel, stay.DayOf(r.DateReference)))
-            .OrderByDescending(r => r.ValidFrom)
+            .Where(r => (r.MinNights is null || stay.Nights >= r.MinNights) && (r.MaxNights is null || stay.Nights <= r.MaxNights))
+            .OrderByDescending(r => r.Priority)
+            .ThenByDescending(r => r.ValidFrom)
+            .ThenBy(r => r.SortOrder)
             .ThenByDescending(r => r.UpdatedAt)
+            .ThenBy(r => r.Id)
             .FirstOrDefault();
     }
 
@@ -204,6 +208,8 @@ public static class OwnerSettlementRules
             percentBase /= 1m + rule.StayVatPercent.Value / 100m;
         percentBase = Round(Math.Max(0m, percentBase));
         var managerPart = Round(percentBase * rule.ManagerPercent / 100m);
+        if (percentBase > 0m)
+            managerPart = Math.Clamp(managerPart, rule.MinimumFee ?? 0m, rule.MaximumFee ?? decimal.MaxValue);
 
         var ownerGross = accommodation + (cleaningToOwner ? cleaning : 0m) + shares.Where(s => s.IncludeIn == SettlementParty.Owner).Sum(s => s.Amount);
         var outOfBase = shares.Where(s => s.IncludeIn == SettlementParty.Owner && !s.InWithholdingBase).Sum(s => s.Amount);
@@ -227,15 +233,26 @@ public static class OwnerSettlementRules
         var cleaning = Math.Clamp(stay.Cleaning, 0m, gross);
         var commission = Math.Max(0m, stay.ChannelCommission);
         var accommodation = gross - cleaning;
-        var before = 0m;
+        var previousTaxable = 0m;
+        var previousTotal = 0m;
         var result = new List<(OwnerPercentCharge, decimal)>(charges.Count);
         foreach (var charge in charges)
         {
+            // The original method deducts only taxable percentage components, without the per-stay flat charges.
+            var before = charge.Basis switch
+            {
+                PercentChargeBasis.Independent => 0m,
+                PercentChargeBasis.PreviousTotal => previousTotal,
+                _ => previousTaxable,
+            };
             var basis = (charge.OnStay ? Math.Max(0m, accommodation - commission - before) : 0m)
                 + (charge.OnCommissions ? commission : 0m)
                 + (charge.OnCleaning ? cleaning : 0m);
             var amount = basis * charge.Percent / 100m;
-            before += charge.PercentIncludesVat ? amount / (1m + Math.Max(0m, charge.VatPercent) / 100m) : amount;
+            var multiplier = 1m + Math.Max(0m, charge.VatPercent) / 100m;
+            previousTaxable += charge.PercentIncludesVat ? amount / multiplier : amount;
+            var withFixed = amount + (charge.AmountPerBooking ?? 0m);
+            previousTotal += charge.PercentIncludesVat ? withFixed : withFixed * multiplier;
             result.Add((charge, basis));
         }
 
@@ -246,10 +263,10 @@ public static class OwnerSettlementRules
     /// The charge of a month from the sum of its bases and the number of stays: a percentage that contains its VAT gives the total (17.3% = 16% + 8.1%), one without
     /// gives the taxable amount and the VAT goes on top. <c>null</c> when there is nothing to charge.
     /// </summary>
-    public static PercentChargeAmount? PercentChargeOf(OwnerPercentCharge charge, decimal monthBase, int stays)
+    public static PercentChargeAmount? PercentChargeOf(OwnerPercentCharge charge, decimal monthBase, decimal stays)
     {
         ArgumentNullException.ThrowIfNull(charge);
-        var amount = Round(monthBase * charge.Percent / 100m) + (charge.AmountPerBooking ?? 0m) * stays;
+        var amount = Round(monthBase * charge.Percent / 100m) + Round((charge.AmountPerBooking ?? 0m) * stays);
         if (amount <= 0m)
             return null;
 

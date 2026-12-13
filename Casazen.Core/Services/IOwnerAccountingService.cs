@@ -22,6 +22,8 @@ public interface IOwnerAccountingService
     /// </summary>
     Task<OwnerPostingResult> PostPeriodAsync(Guid orgId, int year, int month, string? userId, CancellationToken ct = default);
 
+    Task<PropertySettlementPreview> PreviewPropertyAsync(Guid orgId, Guid propertyId, int year, int month, PropertySettlementSettings settings, CancellationToken ct = default);
+
     Task<OwnerCloseReadiness> GetReadinessAsync(Guid orgId, int year, int month, CancellationToken ct = default);
 
     Task<OwnerStatementVersion> GenerateVersionAsync(Guid orgId, Guid ownerId, int year, int month, string? userId, CancellationToken ct = default);

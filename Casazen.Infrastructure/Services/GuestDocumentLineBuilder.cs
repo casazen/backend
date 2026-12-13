@@ -131,7 +131,9 @@ public sealed class GuestDocumentLineBuilder(
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(organization);
 
-        var services = DocumentPlanRules.AgencyServiceLineTypes(organization.CleaningFeeTreatment);
+        var services = document.RoutedServices is { } route
+            ? DocumentPlanRules.ServiceLines(route)
+            : DocumentPlanRules.AgencyServiceLineTypes(organization.CleaningFeeTreatment);
         if (document.ForAgencyServices)
             return lines.Where(line => services.Contains(line.LineType)).ToList();
 

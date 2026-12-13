@@ -36,6 +36,19 @@ public class OwnerSettlementController(
         return Ok(await settings.GetAsync(orgId, propertyId, HttpContext.RequestAborted));
     }
 
+    [HttpPost("settlement/properties/{propertyId:guid}/preview")]
+    [Authorize(Policy = CasazenPolicies.AgencyOwnerFinancialManage)]
+    public async Task<ActionResult<PropertySettlementPreview>> PreviewProperty(
+        Guid propertyId, [FromQuery] int year, [FromQuery] int month, [FromBody] PropertySettlementSettings body,
+        [FromServices] IOwnerAccountingService accounting)
+    {
+        if (!Enabled)
+            return NotFound();
+        if (await OrgAsync() is not { } orgId)
+            return Forbid();
+        return Ok(await accounting.PreviewPropertyAsync(orgId, propertyId, year, month, body, HttpContext.RequestAborted));
+    }
+
     [HttpPut("settlement/properties/{propertyId:guid}")]
     [Authorize(Policy = CasazenPolicies.AgencyOwnerFinancialManage)]
     [ProducesResponseType(typeof(PropertySettlementSettings), StatusCodes.Status200OK)]

@@ -2,6 +2,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -113,6 +114,52 @@ public class DocumentPlanServiceTests
         var own = await world.BookingAsync(withOwners: false);
         var agencyDocument = await world.Service.IssueAsync((await world.Service.CreateDraftAsync(own, null)).Id, confirm: true);
         Assert.Equal((world.OrganizationProfile, "2026/1"), (agencyDocument.IssuerProfileId!.Value, agencyDocument.Number));
+    }
+
+    [Fact]
+    public async Task DocumentPlan_PropertyRouting_AllocatesEachLineOnceAndKeepsTheIssuedSplit()
+    {
+        var world = await World.CreateAsync(CleaningFeeTreatment.Service);
+        await world.OwnerAsync("TEST Proprietario", 100m, mandate: true, OwnerProfile.Company);
+        var booking = await world.BookingAsync();
+        var property = (await world.Db.Bookings.SingleAsync(b => b.Id == booking)).PropertyId;
+        var rule = new PropertySettlementRule
+        {
+            OrgId = OrgId,
+            PropertyId = property,
+            Channels = "BookingEngine",
+            ValidFrom = new DateOnly(2026, 1, 1),
+            CleaningIn = SettlementDocumentTarget.Owner,
+            ExtrasIn = SettlementDocumentTarget.Owner,
+            TouristTaxIn = SettlementDocumentTarget.PropertyManager,
+            ApplyDocumentRouting = true,
+        };
+        world.Db.PropertySettlementRules.Add(rule);
+        world.Db.GuestHostExtraOrders.Add(new GuestHostExtraOrder
+        {
+            OrgId = OrgId,
+            BookingId = booking,
+            Name = "TEST WiFi",
+            Amount = 20m,
+            Currency = "EUR",
+            Quantity = 1,
+            Status = GuestHostExtraStatus.Paid,
+        });
+        await world.Db.SaveChangesAsync();
+        await world.Service.CreateDraftAsync(booking, null);
+        var drafts = await world.Db.FiscalDocuments.AsNoTracking().Include(d => d.Lines).Where(d => d.BookingId == booking).ToListAsync();
+        var stay = Assert.Single(drafts, d => !d.ForAgencyServices);
+        var services = Assert.Single(drafts, d => d.ForAgencyServices);
+        Assert.Equal(370m, stay.Total);
+        Assert.Contains(stay.Lines, l => l.LineType == FiscalLineType.ExtraService);
+        Assert.Contains(stay.Lines, l => l.LineType == FiscalLineType.Cleaning);
+        Assert.Equal(12m, services.Total);
+        Assert.Equal(FiscalLineType.TouristTax, Assert.Single(services.Lines).LineType);
+        await world.Service.IssueAsync(stay.Id, confirm: true);
+        rule.ApplyDocumentRouting = false;
+        await world.Db.SaveChangesAsync();
+        var second = await world.Service.IssueAsync(services.Id, confirm: true);
+        Assert.Equal(382m, second.Total + stay.Total);
     }
 
     /// <summary>
@@ -353,7 +400,10 @@ public class DocumentPlanServiceTests
                     "00100", "Roma", "RM", "IT", "ABC1234", null, InvoiceDataSource.Host, Now.UtcDateTime));
             Xml.Setup(x => x.Build(It.IsAny<FatturaPaInput>())).Callback<FatturaPaInput>(XmlInputs.Add).Returns("<p:FatturaElettronica/>");
             Activities.Setup(a => a.CreateAsync(It.IsAny<CreateTodoRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(Guid.NewGuid());
-            Plans = new DocumentPlanService(db, rules);
+            flags.Set(FeatureFlags.OwnerSettlementRules, true);
+            Plans = new DocumentPlanService(db, rules, flags, new GuestDocumentLineBuilder(db, new ResxDocumentTexts(),
+                Microsoft.Extensions.Options.Options.Create(new Core.Options.FiscalDocumentRulesOptions()),
+                Microsoft.Extensions.Options.Options.Create(new Core.Options.SwissTouristTaxOptions())));
             Service = new FiscalDocumentService(
                 db,
                 issuers,

@@ -59,6 +59,22 @@ public enum RevenueItemGuestBasis
     PerGuest = 2,
 }
 
+public enum PercentChargeBasis
+{
+    PreviousTaxable = 0,
+    Independent = 1,
+    PreviousTotal = 2,
+}
+
+[Flags]
+public enum AgencyGuestServices
+{
+    None = 0,
+    Cleaning = 1,
+    Extras = 2,
+    TouristTax = 4,
+}
+
 public enum InvoiceSeriesPlacement
 {
     Prefix = 0,
