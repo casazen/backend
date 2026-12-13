@@ -22,6 +22,23 @@ public sealed class ManualCheckInRelease(AppDbContext db, IStayGuestService gues
             r.Channel == AccessCodeReleaseChannels.Operator).OrderByDescending(r => r.ReleasedAt)
             .Select(r => (DateTime?)r.ReleasedAt).FirstOrDefaultAsync(ct);
 
+    public async Task<string?> IdentityActionAsync(Guid orgId, Guid bookingId, CancellationToken ct)
+    {
+        var latest = await db.BiometricVerificationLogs.AsNoTracking()
+            .Where(l => l.OrgId == orgId && l.BookingId == bookingId)
+            .OrderByDescending(l => l.CreatedAt)
+            .Select(l => (BiometricOutcome?)l.Outcome).FirstOrDefaultAsync(ct);
+        if (latest == BiometricOutcome.Accept)
+            return null;
+
+        var operatorReview = await db.GuestCheckInSessions.Where(s => s.OrgId == orgId && s.BookingId == bookingId)
+            .Unanswered(db).AnyAsync(ct);
+        return operatorReview ? "operator" : "guest";
+    }
+
+    public async Task<bool> IsArrivalCodeAvailableAsync(Guid orgId, Guid bookingId, CancellationToken ct) =>
+        await codes.GetArrivalCodeAsync(orgId, bookingId, ct) is not null;
+
     public async Task<string> ConfirmAsync(HostScope scope, Guid id, string operatorId, CancellationToken ct)
     {
         if (!flags.IsEnabled(FeatureFlags.CheckInFollowUp) || !flags.IsEnabled(FeatureFlags.CheckInIdentityVerification))
@@ -38,10 +55,9 @@ public sealed class ManualCheckInRelease(AppDbContext db, IStayGuestService gues
         var readiness = await wizard.GetStateAsync(id, ct);
         if (!SwissGuestRecordRules.HasAllGuests(booking, readiness.Guests) ||
             readiness.Issues.Any(issue => issue.Blocking || issue.Code == CheckInIssueCodes.GuestFieldRequired)) return "guest_data";
-        if (string.IsNullOrWhiteSpace(booking.Guest.Email)) return "email";
         if (await codes.GetHoldReasonAsync(id, ct) is not null) return "hold";
         if (!await db.PropertyAccessCodes.AnyAsync(c => c.OrgId == scope.OrgId && c.PropertyId == booking.PropertyId, ct))
-            return "unavailable";
+            return "no_code";
 
         var latest = await db.BiometricVerificationLogs.Where(v => v.BookingId == id && v.OrgId == scope.OrgId)
             .OrderByDescending(v => v.CreatedAt).FirstOrDefaultAsync(ct);
@@ -113,12 +129,14 @@ public sealed class ManualCheckInRelease(AppDbContext db, IStayGuestService gues
         var booking = await db.Bookings.AsNoTracking().Include(b => b.Property).Include(b => b.Guest)
             .Where(OpenableStayRules.CanOpen).SingleOrDefaultAsync(b => b.Id == domainEvent.EntityId && b.OrgId == domainEvent.OrgId, ct);
         if (booking is null || booking.CheckOutDate <= clock.TodayInRome() || booking.Guest.DataAnonymizedDate != null ||
+            !AutopilotContacts.IsUsableEmail(booking.Guest.Email) ||
             !flags.IsEnabled(FeatureFlags.CheckInIdentityVerification) ||
             !SwissGuestRecordRules.HasAllGuests(booking, await guests.GetForBookingAsync(booking, ct))) return;
         var code = await codes.GetReleasableCodeAsync(booking.Id, AccessCodeReleaseChannels.Email, ct);
         if (code is null) return;
-        if (await db.AccessCodeReleaseLogs.AnyAsync(r => r.OrgId == booking.OrgId && r.BookingId == booking.Id &&
-            r.Channel == AccessCodeReleaseChannels.Email && r.ReleasedAt >= domainEvent.OccurredAt, ct)) return;
+        if (await db.AccessCodeReleaseLogs.AnyAsync(r => r.OrgId == booking.OrgId && r.BookingId == booking.Id
+            && (r.Channel == AccessCodeReleaseChannels.ArrivalEmail ||
+                (r.Channel == AccessCodeReleaseChannels.Email && r.ReleasedAt >= domainEvent.OccurredAt)), ct)) return;
         var language = await db.GuestCheckInSessions.Where(s => s.BookingId == booking.Id && s.Language != null)
             .OrderByDescending(s => s.CreatedAt).Select(s => s.Language).FirstOrDefaultAsync(ct);
         var content = EmailTemplates.GuestAccessCode(EmailTemplates.GuestAccessCodeCulture(language),

@@ -33,6 +33,12 @@ public static partial class RecurringJobsRegistration
             Cron.Hourly,
             new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 
+        recurringJobManager.AddOrUpdate<ArrivalAccessJob>(
+            ArrivalAccessJob.RecurringJobId,
+            job => job.ExecuteAsync(CancellationToken.None),
+            Cron.Minutely,
+            new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+
         recurringJobManager.AddOrUpdate<ComplianceMonthlySummaryJob>(
             ComplianceMonthlySummaryJob.RecurringJobId,
             job => job.ExecuteAsync(),

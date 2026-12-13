@@ -708,6 +708,10 @@ public class CheckInSessionStatusResponse
 {
     public bool ShowCheckInFollowUp { get; set; }
 
+    public string? IdentityAction { get; set; }
+
+    public bool ArrivalCodeAvailable { get; set; }
+
     public DateTime? ManualReleaseAt { get; set; }
 
     public DateTime? ReminderSentAt { get; set; }

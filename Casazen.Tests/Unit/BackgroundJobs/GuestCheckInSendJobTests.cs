@@ -390,10 +390,11 @@ public class GuestCheckInSendJobTests
     }
 
     [Fact]
-    public async Task ManualRelease_RequiresCompleteRecordsAndScope_ThenCompletesOnce()
+    public async Task ManualRelease_RequiresCompleteRecordsAndScope_ThenReleasesOnceWithoutGuestEmail()
     {
         await using var db = CreateContext();
         var booking = await SeedBookingEntityAsync(db, BookingStatus.Confirmed, 2);
+        booking.Guest.Email = string.Empty;
         db.PropertyAccessCodes.Add(new PropertyAccessCode { OrgId = booking.OrgId, PropertyId = booking.PropertyId, EncryptedCode = "example" });
         await db.SaveChangesAsync();
         var guest = CompleteSingleGuest(booking.Id, booking.OrgId);
@@ -401,16 +402,19 @@ public class GuestCheckInSendJobTests
         CheckInState State(StayGuest[] guests) => new(null!, default, guests, [], [], null, null!, null!, null!, null!, "");
         wizard.Setup(w => w.GetStateAsync(booking.Id, default)).ReturnsAsync(State([]));
         var events = new Mock<IDomainEventRecorder>();
-        var service = new ManualCheckInRelease(db, Mock.Of<IStayGuestService>(), Mock.Of<IAccessCodeService>(),
+        var codes = new AccessCodeService(db, NullLogger<AccessCodeService>.Instance);
+        var service = new ManualCheckInRelease(db, Mock.Of<IStayGuestService>(), codes,
             wizard.Object, events.Object, new Services.TestFeatureFlags(FeatureFlags.CheckInFollowUp, FeatureFlags.CheckInIdentityVerification),
             TimeProvider.System, Mock.Of<IEmailQueue>());
         var scope = new HostScope(booking.OrgId);
         Assert.Equal("not_found", await service.ConfirmAsync(new HostScope(Guid.NewGuid()), booking.Id, "operator", default));
         Assert.Equal("guest_data", await service.ConfirmAsync(scope, booking.Id, "operator", default));
         Assert.Empty(db.BiometricVerificationLogs);
+        Assert.Null(await codes.GetAccessCodeAsync(booking.Id, "operator", scope));
         wizard.Setup(w => w.GetStateAsync(booking.Id, default)).ReturnsAsync(State([guest]));
         Assert.Equal("accepted", await service.ConfirmAsync(scope, booking.Id, "operator", default));
         Assert.Equal("accepted", await service.ConfirmAsync(scope, booking.Id, "operator", default));
+        Assert.Equal("example", await codes.GetAccessCodeAsync(booking.Id, "operator", scope));
         Assert.True((await db.GuestCheckInSessions.SingleAsync()).IsCompleted);
         Assert.Equal("operator", (await db.BiometricVerificationLogs.SingleAsync()).OperatorUserId);
         Assert.Equal(AccessCodeReleaseChannels.Operator, (await db.AccessCodeReleaseLogs.SingleAsync()).Channel);

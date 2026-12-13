@@ -7,7 +7,7 @@ namespace Casazen.Core.Entities;
 /// <summary>
 /// Audit log of access code releases to guests (NF-13, E06/F03/US01/T01).
 /// Records when and how a code was released, NEVER the code itself (AC-NF13-9).
-/// Only created after biometric/operator verification passes.
+/// The channel distinguishes a release based on verification from a scheduled arrival release.
 /// </summary>
 [Table("AccessCodeReleaseLogs")]
 public class AccessCodeReleaseLog : ITenantOwned

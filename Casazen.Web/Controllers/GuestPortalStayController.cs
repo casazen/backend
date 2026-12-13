@@ -69,8 +69,9 @@ public sealed class GuestPortalStayController(AppDbContext db, PortalCheckInSess
         if (!flags.IsEnabled(FeatureFlags.GuestGuideMedia))
             guide = guide with { Content = null };
         var identityVerification = flags.IsEnabled(FeatureFlags.CheckInIdentityVerification);
-        var accessCodeAvailable = portal.CanSeeReserved && identityVerification
-            && await accessCodes.GetReleasableCodeAsync(portal.BookingId, AccessCodeReleaseChannels.Screen, ct) is not null;
+        var accessCodeAvailable = (portal.CanSeeReserved && identityVerification
+            && await accessCodes.GetReleasableCodeAsync(portal.BookingId, AccessCodeReleaseChannels.Screen, ct) is not null)
+            || await accessCodes.GetArrivalCodeAsync(portal.OrgId, portal.BookingId, ct) is not null;
         if (portal.CanSeeReserved && (!string.IsNullOrWhiteSpace(guide.Access) || guide.Content?.Media.Any(m => m.Section == "access") == true
             || guide.Content?.Layout?.ContainsKey("access") == true))
         {
@@ -85,11 +86,20 @@ public sealed class GuestPortalStayController(AppDbContext db, PortalCheckInSess
     [EnableRateLimiting(RateLimitPolicies.GuestPortalWrite)]
     public async Task<IActionResult> AccessCode(CancellationToken ct)
     {
-        if (!Portal.CanSeeReserved || !flags.IsEnabled(FeatureFlags.CheckInIdentityVerification))
+        var portal = Portal;
+        if (portal.CanSeeReserved && flags.IsEnabled(FeatureFlags.CheckInIdentityVerification))
+        {
+            var verifiedCode = await accessCodes.ReleaseToGuestAsync(portal.BookingId, AccessCodeReleaseChannels.Screen, ct);
+            if (verifiedCode is not null)
+                return Ok(new { code = verifiedCode });
+        }
+
+        var code = await accessCodes.GetArrivalCodeAsync(portal.OrgId, portal.BookingId, ct);
+        if (code is null)
             return LinkInvalid();
 
-        var code = await accessCodes.ReleaseToGuestAsync(Portal.BookingId, AccessCodeReleaseChannels.Screen, ct);
-        return code is null ? LinkInvalid() : Ok(new { code });
+        await accessCodes.RecordReleaseAsync(portal.BookingId, AccessCodeReleaseChannels.ArrivalPortal, ct);
+        return Ok(new { code });
     }
 
     [HttpPut("arrival")]

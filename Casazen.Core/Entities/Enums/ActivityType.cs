@@ -154,4 +154,5 @@ public enum ActivityType
     GuestDataErasureRequested = 191,
     GuestInvoiceCorrectionRequested = 192,
     ImportedPropertyReview = 180,
+    CheckInArrivalFollowUp = 200,
 }

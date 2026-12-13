@@ -2319,6 +2319,12 @@
   <data name="GuestAccessCode_Keep" xml:space="preserve">
     <value>Non inoltrare questa e-mail a nessuno: il codice apre l'alloggio.</value>
   </data>
+  <data name="GuestArrivalAccess_Body" xml:space="preserve">
+    <value>È iniziato l’orario di arrivo. Ecco il codice di ingresso per {0}:</value>
+  </data>
+  <data name="GuestArrivalAccess_Action" xml:space="preserve">
+    <value>Se il check-in o la verifica dell’identità sono ancora in corso, completali dal portale ospiti o contatta chi gestisce la prenotazione.</value>
+  </data>
   <data name="SupplierInquiryVerification_Subject" xml:space="preserve">
     <value>Conferma la tua richiesta a {0}</value>
   </data>

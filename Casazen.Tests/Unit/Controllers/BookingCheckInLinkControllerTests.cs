@@ -2,16 +2,22 @@ using System.Reflection;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Services;
 using Casazen.Tests.Unit.Authorization;
 using Casazen.Tests.Unit.Email;
+using Casazen.Tests.Unit.Services;
 using Casazen.Web.Controllers;
 using Casazen.Web.DTOs.CheckIn;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -28,6 +34,82 @@ public class BookingCheckInLinkControllerTests
     private readonly Mock<IHostResourceLookup> _resources = new();
     private readonly Mock<IGuestCheckInService> _checkIn = new();
     private readonly Mock<IGuestCheckInLinkEmailQueue> _linkEmails = new();
+
+    [Theory]
+    [InlineData(0, BookingStatus.Confirmed, GuestCheckInSessionStatus.InCompilazione, false, false, true, null)]
+    [InlineData(0, BookingStatus.Confirmed, null, false, false, true, null)]
+    [InlineData(-1, BookingStatus.CheckedIn, GuestCheckInSessionStatus.InCompilazione, false, false, true, null)]
+    [InlineData(2, BookingStatus.Confirmed, GuestCheckInSessionStatus.Inviato, false, false, true, null)]
+    [InlineData(3, BookingStatus.Confirmed, GuestCheckInSessionStatus.Inviato, false, false, false, null)]
+    [InlineData(-2, BookingStatus.Confirmed, GuestCheckInSessionStatus.Inviato, false, false, false, null)]
+    [InlineData(0, BookingStatus.Confirmed, GuestCheckInSessionStatus.InCompilazione, true, false, false, null)]
+    [InlineData(0, BookingStatus.Cancelled, GuestCheckInSessionStatus.InCompilazione, false, false, false, null)]
+    [InlineData(0, BookingStatus.Confirmed, GuestCheckInSessionStatus.Completo, false, false, false, null)]
+    [InlineData(0, BookingStatus.Confirmed, GuestCheckInSessionStatus.Completo, false, true, true, null)]
+    [InlineData(2, BookingStatus.Confirmed, GuestCheckInSessionStatus.Completo, false, false, true, "guest")]
+    [InlineData(1, BookingStatus.Confirmed, GuestCheckInSessionStatus.Completo, false, false, true, "guest")]
+    [InlineData(-1, BookingStatus.CheckedIn, GuestCheckInSessionStatus.Completo, false, false, true, "guest")]
+    [InlineData(-1, BookingStatus.CheckedIn, GuestCheckInSessionStatus.Completo, false, false, true, "operator")]
+    public async Task GetCheckInSession_AroundArrival_ShowsAgencyFollowUpEvenWithoutDeliveredReminder(
+        int daysUntilArrival, BookingStatus status, GuestCheckInSessionStatus? sessionStatus, bool noShow,
+        bool released, bool expected, string? identityAction)
+    {
+        var now = new DateTime(2026, 12, 12, 14, 0, 0, DateTimeKind.Utc);
+        var clock = new FakeTimeProvider(now);
+        var booking = SetupBooking(status);
+        booking.CheckInDate = clock.TodayInRome().AddDays(daysUntilArrival);
+        booking.CheckOutDate = booking.CheckInDate.AddDays(2);
+        booking.NoShowAt = noShow ? now : null;
+        if (sessionStatus is { } current)
+        {
+            _checkIn.Setup(s => s.GetSessionForBookingAsync(booking.Id)).ReturnsAsync(new GuestCheckInSession
+            {
+                Status = current,
+                ExpiresAt = now.AddDays(4),
+                LinkEmailStatus = GuestCheckInLinkEmailStatus.Failed,
+                LinkEmailError = GuestCheckInLinkEmailErrors.Rejected,
+            });
+        }
+
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        if (released)
+        {
+            db.AccessCodeReleaseLogs.Add(new AccessCodeReleaseLog
+            {
+                BookingId = booking.Id,
+                OrgId = OrgId,
+                Channel = AccessCodeReleaseChannels.Operator,
+                ReleasedAt = now,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        if (identityAction == "operator")
+        {
+            db.GuestCheckInSessions.Add(new GuestCheckInSession
+            {
+                BookingId = booking.Id,
+                OrgId = OrgId,
+                Status = GuestCheckInSessionStatus.Completo,
+                OperatorRequestedAt = now.AddHours(-1),
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var flags = identityAction is not null
+            ? new TestFeatureFlags(FeatureFlags.CheckInFollowUp, FeatureFlags.CheckInIdentityVerification)
+            : new TestFeatureFlags(FeatureFlags.CheckInFollowUp);
+        var releases = new ManualCheckInRelease(db, Mock.Of<IStayGuestService>(), Mock.Of<IAccessCodeService>(),
+            Mock.Of<ICheckInWizardService>(), Mock.Of<IDomainEventRecorder>(), flags, clock, Mock.Of<IEmailQueue>());
+        var controller = CreateController(EmailTestHelpers.Links(), clock: clock, releases: releases, flags: flags);
+
+        var ok = Assert.IsType<OkObjectResult>((await controller.GetCheckInSession(booking.Id)).Result);
+        var response = Assert.IsType<CheckInSessionStatusResponse>(ok.Value);
+        Assert.Equal(expected, response.ShowCheckInFollowUp);
+        Assert.Equal(identityAction, response.IdentityAction);
+        Assert.Equal(released ? now : (DateTime?)null, response.ManualReleaseAt);
+    }
 
     [Fact]
     public async Task ResendCheckInLink_PublicSiteBaseUrlMissing_ThrowsConfigurationErrorWithoutIssuingLink()
@@ -178,7 +260,10 @@ public class BookingCheckInLinkControllerTests
     private BookingCheckInLinkController CreateController(
         PublicSiteLinks links,
         IAuthorizationService? authorization = null,
-        ICheckInLinkDeliveryService? deliveries = null) =>
+        ICheckInLinkDeliveryService? deliveries = null,
+        TimeProvider? clock = null,
+        ManualCheckInRelease? releases = null,
+        IFeatureFlags? flags = null) =>
         new(
             _bookings.Object,
             _resources.Object,
@@ -187,8 +272,10 @@ public class BookingCheckInLinkControllerTests
             _linkEmails.Object,
             links,
             NullLogger<BookingCheckInLinkController>.Instance,
-            null,
-            deliveries)
+            clock,
+            deliveries,
+            releases: releases,
+            flags: flags)
         {
             ControllerContext = new ControllerContext
             {

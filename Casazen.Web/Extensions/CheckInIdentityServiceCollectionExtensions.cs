@@ -44,6 +44,7 @@ public static class CheckInIdentityServiceCollectionExtensions
         services.AddScoped<ManualCheckInRelease>();
         services.AddScoped<IEventHandler<Casazen.Core.Events.DomainEvent>, ManualCheckInRelease>();
         services.AddScoped<IAccessCodeService, AccessCodeService>();
+        services.AddScoped<ArrivalAccessDelivery>();
 
         return services;
     }

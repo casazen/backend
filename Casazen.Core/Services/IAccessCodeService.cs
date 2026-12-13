@@ -45,6 +45,8 @@ public interface IAccessCodeService
 
     Task<string?> GetReleasableCodeAsync(Guid bookingId, string channel, CancellationToken ct = default);
 
+    Task<string?> GetArrivalCodeAsync(Guid orgId, Guid bookingId, CancellationToken ct = default);
+
     Task RecordReleaseAsync(Guid bookingId, string channel, CancellationToken ct = default);
 
     /// <summary>
@@ -87,7 +89,14 @@ public static class AccessCodeReleaseChannels
 
     public const string GuestArea = "guest-area";
 
-    public static IReadOnlyList<string> All { get; } = [CheckInScreen, Email, Operator, Screen, PortalChat, GuestArea];
+    public const string ArrivalEmail = "arrival-email";
+
+    public const string ArrivalChat = "arrival-chat";
+
+    public const string ArrivalPortal = "arrival-portal";
+
+    public static IReadOnlyList<string> All { get; } =
+        [CheckInScreen, Email, Operator, Screen, PortalChat, GuestArea, ArrivalEmail, ArrivalChat, ArrivalPortal];
 }
 
 public static class AccessCodeHoldReasons

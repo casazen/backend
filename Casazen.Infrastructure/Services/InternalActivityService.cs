@@ -205,6 +205,12 @@ public class InternalActivityService(
         open = open.Where(a => a.Action != ActivityAction.VerifyIdentity
             || (a.EntityId != null && pendingReviews.Contains(a.EntityId.Value)));
 
+        var arrivalsWithFollowUp = open.Where(a => a.ActivityType == nameof(ActivityType.CheckInArrivalFollowUp)
+            && a.EntityType == InternalActivity.BookingEntityType).Select(a => a.EntityId);
+        open = open.Where(a => a.ActivityType != nameof(ActivityType.CheckInPending)
+            || a.EntityType != InternalActivity.BookingEntityType
+            || a.EntityId == null || !arrivalsWithFollowUp.Contains(a.EntityId));
+
         if (stayGuests is null)
             return open;
 
