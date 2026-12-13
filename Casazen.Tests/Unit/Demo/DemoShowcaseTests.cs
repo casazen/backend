@@ -369,6 +369,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.OwnerIssuerDocumentExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SdiRejectedInvoiceExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SdiChannelExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.PlatformInvoices.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ServiceGuaranteeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingCorrectionExamples.Select(example => example.Scenario))
@@ -1627,6 +1628,15 @@ public class DemoShowcaseTests
         Assert.True(example.Total > 0m);
         Assert.Equal(example.ErrorCode, Casazen.Core.Services.SdiRejectionReasons.Normalize(example.ErrorCode));
         Assert.NotEqual(Casazen.Core.Services.SdiRejectionReasons.GenericKey, Casazen.Core.Services.SdiRejectionReasons.KeyOf(example.ErrorCode));
+    }
+
+    [Fact]
+    public void PlatformFiscalAutomation_ShowsSubscriptionDeliveryAndCommissionRejection()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.PlatformFiscalAutomation, DemoShowcaseCatalog.Scenarios);
+        Assert.Collection(DemoShowcaseCatalog.PlatformInvoices,
+            subscription => Assert.Equal(("subscription", "delivered"), (subscription.Kind, subscription.Status)),
+            commission => Assert.Equal(("commission", "00311"), (commission.Kind, commission.ErrorCode)));
     }
 
     [Fact]

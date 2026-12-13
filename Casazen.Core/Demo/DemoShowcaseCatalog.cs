@@ -273,6 +273,8 @@ public static class DemoShowcaseCatalog
         /// </summary>
         public const string SdiChannelChoice = "sdi-channel-choice";
 
+        public const string PlatformFiscalAutomation = "platform-fiscal-automation";
+
         /// <summary>
         /// CasaZen's guarantee on the services of the marketplace suppliers (decision of 2026-12-04): a TEST host pays a marketplace cleaning with 10% on top and
         /// reports a problem within the day (partly refunded, CasaZen keeps its 10%), a customer of a supplier's public page says "Tutto a posto" and the supplier
@@ -533,6 +535,7 @@ public static class DemoShowcaseCatalog
         Scenario.OwnerIssuerDocuments,
         Scenario.SdiRejectedInvoice,
         Scenario.SdiChannelChoice,
+        Scenario.PlatformFiscalAutomation,
         Scenario.SupplierServiceGuarantee,
         Scenario.SelfBilling,
         Scenario.SelfBillingCorrection,
@@ -660,6 +663,12 @@ public static class DemoShowcaseCatalog
     [
         new("agenzia-canale-casazen", "TEST Agenzia Lago", SdiChannel.CasaZen, 12, 11, Scenario.SdiChannelChoice),
         new("host-servizio-proprio", "TEST Host Privato", SdiChannel.Own, 0, 0, Scenario.SdiChannelChoice),
+    ];
+
+    public static IReadOnlyList<DemoPlatformInvoiceTemplate> PlatformInvoices { get; } =
+    [
+        new("subscription", "TEST Agenzia Lago", "CZ/2026/000001", "delivered", 1, null, Scenario.PlatformFiscalAutomation),
+        new("commission", "TEST Fornitore Lago", "CZ/2026/000002", "rejected", 1, "00311", Scenario.PlatformFiscalAutomation),
     ];
 
     public static IReadOnlyList<DemoServiceGuaranteeTemplate> ServiceGuaranteeExamples { get; } =
@@ -2784,6 +2793,8 @@ public sealed record DemoDeclaredTouristTaxRate(
     int? MaxNights,
     int MinimumAge,
     string SourceNote);
+
+public sealed record DemoPlatformInvoiceTemplate(string Kind, string Customer, string Number, string Status, int Revision, string? ErrorCode, string Scenario);
 
 public sealed record DemoChannelCommissionRuleTemplate(string Key, BookingSource Channel, decimal Percent, CommissionBase Base, DateOnly ValidFrom, string Scenario);
 

@@ -158,6 +158,13 @@ public class OrgEmptinessCheckerTests
         {
             row = table.Name switch
             {
+                nameof(PlatformInvoiceAttempt) => new PlatformInvoiceAttempt
+                {
+                    InvoiceId = Guid.NewGuid(),
+                    InputJson = "{}",
+                    Xml = "<test/>",
+                    Revision = 1,
+                },
                 nameof(PropertyActivationCredential) => new PropertyActivationCredential
                 {
                     Service = "alloggiati",

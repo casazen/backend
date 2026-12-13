@@ -367,6 +367,8 @@ public static class EncryptedColumns
         new EncryptedEntity<WhatsAppMessage>("Casazen.WhatsApp.Text", nameof(WhatsAppMessage.Text)),
         new EncryptedEntity<StorefrontChatThread>("Casazen.StorefrontChat.Contact", nameof(StorefrontChatThread.VisitorEmail)),
         new EncryptedEntity<StorefrontChatMessage>("Casazen.StorefrontChat.Text", nameof(StorefrontChatMessage.Text)),
+        new EncryptedEntity<PlatformInvoice>("Casazen.PlatformInvoice.Source", nameof(PlatformInvoice.RecipientSnapshot), nameof(PlatformInvoice.SourceSnapshot)),
+        new EncryptedEntity<PlatformInvoiceAttempt>("Casazen.PlatformInvoice.File", nameof(PlatformInvoiceAttempt.InputJson), nameof(PlatformInvoiceAttempt.Xml)),
         new EncryptedEntity<FiscalDocument>(
             FiscalDocumentPurpose,
             nameof(FiscalDocument.RecipientName),

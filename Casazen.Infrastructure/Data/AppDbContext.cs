@@ -139,6 +139,8 @@ public class AppDbContext(
     public DbSet<PlatformAiBudget> PlatformAiBudgets { get; set; } = null!;
     public DbSet<PresetAgentTraining> PresetAgentTraining { get; set; } = null!;
     public DbSet<PlatformAiSettings> PlatformAiSettings { get; set; } = null!;
+    public DbSet<PlatformInvoiceAttempt> PlatformInvoiceAttempts => Set<PlatformInvoiceAttempt>();
+
     public DbSet<PlatformInvoice> PlatformInvoices { get; set; } = null!;
     public DbSet<ProcessedStripeEvent> ProcessedStripeEvents { get; set; } = null!;
 
@@ -683,6 +685,7 @@ public class AppDbContext(
         modelBuilder.ApplyConfiguration(new OrgSiteDocumentConfiguration());
         modelBuilder.Entity<Org>(OrgConfiguration.ConfigureCustomDomainIndex);
         modelBuilder.ApplyConfiguration(new PlatformInvoiceConfiguration());
+        modelBuilder.ApplyConfiguration(new PlatformInvoiceAttemptConfiguration());
         modelBuilder.Entity<Property>(PropertyConfiguration.ConfigureOrgIdIndex);
         modelBuilder.Entity<Booking>(BookingConfiguration.ConfigureOrgIdIndex);
         modelBuilder.Entity<LeaseContract>(LeaseContractConfiguration.ConfigureOrgIdIndex);

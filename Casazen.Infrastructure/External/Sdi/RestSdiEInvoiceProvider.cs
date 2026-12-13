@@ -47,7 +47,7 @@ public sealed partial class RestSdiEInvoiceProvider(
 
     public Task<SdiSubmissionResult> SubmitAsync(PlatformInvoice invoice, Org org, CancellationToken cancellationToken = default)
     {
-        // Nothing builds the FatturaPA of a SaaS invoice of the platform (its seller, its lines): the platform keeps issuing them by hand, as the admin queue says.
+        // Legacy Stripe records lack a validated XML. The automated flow submits its immutable revision to SubmitDocumentAsync.
         logger.LogInformation("SDI channel {Provider}: a platform invoice is not submitted through it", Name);
         return Task.FromResult(SdiSubmissionResult.Failure(SdiSubmissionErrors.NotSupported, "platform_invoice"));
     }

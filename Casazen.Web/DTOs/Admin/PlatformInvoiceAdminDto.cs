@@ -11,7 +11,7 @@ public class PlatformInvoiceAdminDto
     public Guid Id { get; set; }
     public Guid OrgId { get; set; }
     public string OrgName { get; set; } = string.Empty;
-    public string StripeInvoiceId { get; set; } = string.Empty;
+    public string? StripeInvoiceId { get; set; }
     public string? StripeInvoiceNumber { get; set; }
     public string? Currency { get; set; }
     public decimal AmountExVat { get; set; }

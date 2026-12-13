@@ -14,10 +14,21 @@ public class PlatformInvoice : ITenantOwned
     [Key]
     public Guid Id { get; set; } = Guid.NewGuid();
 
+    [MaxLength(24)] public string? AutomationKind { get; set; }
+    [MaxLength(160)] public string? CommissionKey { get; set; }
+    public string? SourceSnapshot { get; set; }
+    public string? RecipientSnapshot { get; set; }
+    public decimal? CommissionAmount { get; set; }
+    public int? FiscalSequence { get; set; }
+    [MaxLength(20)] public string? FiscalNumber { get; set; }
+    public DateOnly? FiscalDate { get; set; }
+    [MaxLength(255)] public string? AssignedTo { get; set; }
+    public DateTime? AssignedAt { get; set; }
+
     public Guid OrgId { get; set; }
 
-    [Required, MaxLength(255)]
-    public string StripeInvoiceId { get; set; } = string.Empty;
+    [MaxLength(255)]
+    public string? StripeInvoiceId { get; set; }
 
     [MaxLength(100)]
     public string? StripeInvoiceNumber { get; set; }

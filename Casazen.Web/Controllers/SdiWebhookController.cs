@@ -2,6 +2,7 @@ using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.External.Sdi;
+using Casazen.Infrastructure.Services;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -88,7 +89,12 @@ public sealed class SdiWebhookController(
 
             if (document is null)
             {
-                unknown++;
+                await using var platform = scopeFactory.CreateAsyncScope();
+                if (platform.ServiceProvider.GetService<IFeatureFlags>()?.IsEnabled(FeatureFlags.PlatformFiscalAutomation) == true
+                    && await platform.ServiceProvider.GetRequiredService<PlatformFiscalAutomation>().NotifyAsync(notification, cancellationToken))
+                    recorded++;
+                else
+                    unknown++;
                 continue;
             }
 

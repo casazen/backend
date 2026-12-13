@@ -1,0 +1,22 @@
+using System.ComponentModel.DataAnnotations;
+using Casazen.Core.Multitenancy;
+
+namespace Casazen.Core.Entities;
+
+public sealed class PlatformInvoiceAttempt : ITenantOwned
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid OrgId { get; set; }
+    public Guid InvoiceId { get; set; }
+    public Guid IssuerProfileId { get; set; }
+    public int Revision { get; set; }
+    public required string InputJson { get; set; }
+    public required string Xml { get; set; }
+    [MaxLength(255)] public string? TransmissionId { get; set; }
+    [MaxLength(32)] public string Status { get; set; } = "ready";
+    [MaxLength(64)] public string? ErrorCode { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? SubmittedAt { get; set; }
+    public DateTime? OutcomeAt { get; set; }
+    [MaxLength(255)] public string? CorrectedBy { get; set; }
+}

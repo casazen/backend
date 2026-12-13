@@ -45,6 +45,27 @@ public class PlatformInvoiceServiceTests
     }
 
     [Fact]
+    public async Task RecordPaidInvoiceAsync_AutomationEnabled_QueuesThePaidSubscriptionWithItsBuyerSnapshot()
+    {
+        var org = await SeedOrgAsync();
+        _stripe.WithTaxRate(new StripeTaxRateSummary("txr_it", "IT", 22m, "Italy"));
+        var features = new Mock<Casazen.Core.Features.IFeatureFlags>();
+        features.Setup(f => f.IsEnabled(Casazen.Core.Features.FeatureFlags.PlatformFiscalAutomation)).Returns(true);
+        var provider = ConfiguredProvider(SdiSubmissionResult.Success("unexpected"));
+        var service = new PlatformInvoiceService(_db, _stripe, provider.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<PlatformInvoiceService>.Instance, features.Object);
+        var stripe = TaxedInvoice(org, "txr_it");
+        var bill = await service.RecordPaidInvoiceAsync(stripe, org);
+        await _db.SaveChangesAsync();
+        await service.SubmitToSdiAsync(bill.Id);
+        Assert.Equal("subscription", bill.AutomationKind);
+        Assert.Equal(PlatformInvoiceSdiStatuses.Queued, bill.SdiStatus);
+        Assert.Equal(stripe.Id, bill.StripeInvoiceId);
+        Assert.Equal(96.38m, bill.TotalAmount);
+        Assert.NotNull(bill.RecipientSnapshot);
+        provider.Verify(p => p.SubmitAsync(It.IsAny<PlatformInvoice>(), It.IsAny<OrgEntity>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task RecordPaidInvoiceAsync_ReverseCharge_ReadsVatIdVerificationFromStripe()
     {
         var org = await SeedOrgAsync();
