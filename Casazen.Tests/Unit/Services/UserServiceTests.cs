@@ -920,7 +920,7 @@ public class UserServiceTests
     public async Task GetPagedAsync_DelegatesToRepository()
     {
         var users = new List<User> { new() { Id = "u1" }, new() { Id = "u2" } };
-        _repoMock.Setup(r => r.GetPagedAsync("mario", "PropertyOwner", true, 1, 20))
+        _repoMock.Setup(r => r.GetPagedAsync("mario", "PropertyOwner", true, 1, 20, null))
                  .ReturnsAsync((users, 2));
 
         var (result, count) = await _service.GetPagedAsync("mario", "PropertyOwner", true, 1, 20);

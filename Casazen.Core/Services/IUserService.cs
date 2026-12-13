@@ -62,7 +62,7 @@ public interface IUserService
     Task<User> GetCurrentUserAsync(string sub, string email, string firstName, string lastName);
 
     Task<(IEnumerable<User> Users, int TotalCount)> GetPagedAsync(
-        string? search, string? role, bool? isActive, int page, int pageSize);
+        string? search, string? role, bool? isActive, int page, int pageSize, Guid? orgId = null);
 
     Task EnrichUsersFromAuth0Async(IList<User> users);
 

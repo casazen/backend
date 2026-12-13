@@ -254,6 +254,39 @@ public class ContextAuthorizationServiceOrgMemberTests
         Assert.Contains("admin.users.manage", admin.Permissions);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StaffAccess_WithoutTokenRole_IsDeniedEvenWithStaleDatabaseRole(bool hasMembership)
+    {
+        await using var db = NewDb();
+        var (_, user) = await SeedHostAsync(db, "auth0|former-staff", UserRole.Admin);
+        if (hasMembership)
+            AddMembership(db, user.Id, "admin", "platform_admin");
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db, BuildHttpContext(user.Id, []));
+
+        Assert.DoesNotContain(await service.GetUserContextsAsync(user.Id), c => c.ContextKey == "admin");
+        Assert.False(await service.HasPermissionAsync(user.Id, "admin", "admin.users.manage"));
+    }
+
+    [Fact]
+    public async Task StaffAccess_OrgAdministrator_KeepsAccountButCannotEnterStaffConsole()
+    {
+        await using var db = NewDb();
+        var (org, user) = await SeedHostAsync(db, "auth0|org-admin", UserRole.None);
+        AddMember(db, user.Id, org.Id, OrgRole.Admin);
+        AddMembership(db, user.Id, "account", "org_admin");
+        await db.SaveChangesAsync();
+        var service = CreateService(db, BuildHttpContext(user.Id, ["admin"]));
+
+        var context = Assert.Single(await service.GetUserContextsAsync(user.Id));
+        Assert.Equal("account", context.ContextKey);
+        Assert.True(await service.HasPermissionAsync(user.Id, "account", "org.billing.manage"));
+        Assert.False(await service.HasPermissionAsync(user.Id, "admin", "admin.users.manage"));
+    }
+
     [Fact]
     public async Task GetUserContextsAsync_NoTokenRoleEverGrantsTheAccountContext()
     {
@@ -344,6 +377,8 @@ public class ContextAuthorizationServiceOrgMemberTests
     {
         var claims = new List<Claim> { new("sub", userId) };
         claims.AddRange(roles.Select(r => new Claim("https://casazen.app/roles", r)));
+        // OnTokenValidated maps Auth0 roles to the standard claims used by AdminOnly.
+        claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)));
         return new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth")) };
     }
 }

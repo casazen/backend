@@ -603,6 +603,7 @@ public static class FeatureFlags
     public const string CheckInSoftOptIn = "CheckInSoftOptIn";
 
     public const string PaymentRecovery = "PaymentRecovery";
+    public const string StaffConsole = nameof(StaffConsole);
 
     public static IReadOnlyList<string> All { get; } =
     [
@@ -679,5 +680,6 @@ public static class FeatureFlags
         OwnerSettlementRules,
         CheckInSoftOptIn,
         PaymentRecovery,
+        StaffConsole,
     ];
 }

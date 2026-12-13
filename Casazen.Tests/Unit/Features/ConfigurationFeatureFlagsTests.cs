@@ -136,6 +136,7 @@ public class ConfigurationFeatureFlagsTests
                 "OwnerSettlementRules",
                 "CheckInSoftOptIn",
                 "PaymentRecovery",
+                "StaffConsole",
             },
             FeatureFlags.All);
     }

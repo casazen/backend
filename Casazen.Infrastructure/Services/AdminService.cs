@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Services;
 
-public class AdminService(
+public partial class AdminService(
     AppDbContext dbContext,
     ILogger<AdminService> logger,
     TimeProvider? timeProvider = null) : IAdminService

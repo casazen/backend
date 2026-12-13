@@ -81,10 +81,14 @@ public class UserRepository(AppDbContext context) : IUserRepository
     }
 
     public async Task<(IEnumerable<User> Users, int TotalCount)> GetPagedAsync(
-        string? search, string? role, bool? isActive, int page, int pageSize)
+        string? search, string? role, bool? isActive, int page, int pageSize, Guid? orgId = null)
     {
         page = Math.Max(page, 1);
         var query = context.Users.AsQueryable();
+
+        // A dual-role account may belong to a second workspace as a supplier.
+        if (orgId.HasValue)
+            query = query.Where(u => u.OrgId == orgId.Value || u.SupplierOrgId == orgId.Value);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -108,11 +112,14 @@ public class UserRepository(AppDbContext context) : IUserRepository
         }
 
         var totalCount = await query.CountAsync();
+        var offset = (long)(page - 1) * pageSize;
+        if (offset >= totalCount)
+            return ([], totalCount);
 
         var users = await query
             .OrderByDescending(u => u.CreatedAt)
             .ThenBy(u => u.Id)
-            .Skip((page - 1) * pageSize)
+            .Skip((int)offset)
             .Take(pageSize)
             .ToListAsync();
 

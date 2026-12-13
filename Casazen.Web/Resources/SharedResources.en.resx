@@ -2527,6 +2527,24 @@
   <data name="PlatformInvoiceNotFound" xml:space="preserve">
     <value>Invoice not found.</value>
   </data>
+  <data name="PlatformInvoiceSdiUnavailable" xml:space="preserve">
+    <value>SDI submission is unavailable. Check the provider, its activation and the CasaZen VAT number.</value>
+  </data>
+  <data name="PlatformInvoiceSdiTaxReview" xml:space="preserve">
+    <value>This invoice requires a tax review. Once reviewed you can record its manual issue.</value>
+  </data>
+  <data name="PlatformInvoiceSdiXmlInvalid" xml:space="preserve">
+    <value>Upload one unsigned, valid FPR12 FatturaPA XML file in UTF-8, up to 1 MiB.</value>
+  </data>
+  <data name="PlatformInvoiceSdiXmlMismatch" xml:space="preserve">
+    <value>Verify the TD01 file matches the invoice. Check the CasaZen VAT number, customer tax details and destination, Stripe number, currency, net amount, VAT and total.</value>
+  </data>
+  <data name="PlatformInvoiceSdiNotSubmitted" xml:space="preserve">
+    <value>Check the outcome only for an invoice sent through the SDI channel.</value>
+  </data>
+  <data name="PlatformInvoiceSdiStatusUnavailable" xml:space="preserve">
+    <value>The SDI outcome is temporarily unavailable. Try again later.</value>
+  </data>
   <data name="PlatformInvoiceSdiAlreadyIssued" xml:space="preserve">
     <value>The e-invoice has already been submitted or issued.</value>
   </data>

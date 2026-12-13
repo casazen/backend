@@ -8,7 +8,7 @@ public interface IUserRepository
     Task<User?> GetByEmailAsync(string email);
     Task<User?> GetBySubAsync(string sub);
     Task<IEnumerable<User>> GetAllAsync();
-    Task<(IEnumerable<User> Users, int TotalCount)> GetPagedAsync(string? search, string? role, bool? isActive, int page, int pageSize);
+    Task<(IEnumerable<User> Users, int TotalCount)> GetPagedAsync(string? search, string? role, bool? isActive, int page, int pageSize, Guid? orgId = null);
     Task<User> AddAsync(User user);
 
     /// <summary>

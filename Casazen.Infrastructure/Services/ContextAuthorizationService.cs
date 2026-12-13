@@ -35,7 +35,7 @@ public class ContextAuthorizationService(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Unexpected error in GetUserContextsAsync for user {UserId}", userId);
-            return ContextAccessBootstrap.BuildFallbackAccess(ResolveJwtRoles());
+            return RequirePlatformRole(ContextAccessBootstrap.BuildFallbackAccess(ResolveJwtRoles()));
         }
     }
 
@@ -44,7 +44,7 @@ public class ContextAuthorizationService(
         if (snapshot.IsOrgMemberDeactivated)
             return [];
 
-        var contexts = MergeContexts(snapshot);
+        var contexts = RequirePlatformRole(MergeContexts(snapshot));
         if (snapshot.OrgMember is { } member)
         {
             var marketing = member.Role == Core.Entities.Enums.OrgRole.Owner ||
@@ -59,6 +59,17 @@ public class ContextAuthorizationService(
             return contexts;
 
         return contexts.Where(c => !HostOnboarding.IsHostContext(c.ContextKey)).ToList();
+    }
+
+    // Staff endpoints use AdminOnly (RequireRole("Admin")). Apply the same test to both the regular
+    // bootstrap and the JWT fallback. An old membership can outlive a role change in Auth0.
+    private IReadOnlyList<ContextAccess> RequirePlatformRole(IReadOnlyList<ContextAccess> contexts)
+    {
+        if (!contexts.Any(c => c.ContextKey == PlatformAdministrators.ContextKey)
+            || httpContextAccessor.HttpContext?.User.IsInRole("Admin") == true)
+            return contexts;
+
+        return contexts.Where(c => c.ContextKey != PlatformAdministrators.ContextKey).ToList();
     }
 
     /// <remarks>
@@ -191,7 +202,6 @@ public class ContextAuthorizationService(
     private static IReadOnlyList<string> MapDbUserRoleToJwtRoles(UserRole role) =>
         role switch
         {
-            UserRole.Admin => ["Admin"],
             UserRole.PropertyOwner => ["PropertyOwner"],
             UserRole.LongTermLandlord => ["LongTermLandlord"],
             _ => [],
