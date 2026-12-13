@@ -20,7 +20,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-11.1";
+    public const string Version = "2026-12-13.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -274,6 +274,7 @@ public static class DemoShowcaseCatalog
         public const string SdiChannelChoice = "sdi-channel-choice";
 
         public const string PlatformFiscalAutomation = "platform-fiscal-automation";
+        public const string StaffConsole = "staff-console";
 
         /// <summary>
         /// CasaZen's guarantee on the services of the marketplace suppliers (decision of 2026-12-04): a TEST host pays a marketplace cleaning with 10% on top and
@@ -538,6 +539,7 @@ public static class DemoShowcaseCatalog
         Scenario.SdiRejectedInvoice,
         Scenario.SdiChannelChoice,
         Scenario.PlatformFiscalAutomation,
+        Scenario.StaffConsole,
         Scenario.SupplierServiceGuarantee,
         Scenario.SelfBilling,
         Scenario.SelfBillingCorrection,
@@ -667,6 +669,13 @@ public static class DemoShowcaseCatalog
     [
         new("agenzia-canale-casazen", "TEST Agenzia Lago", SdiChannel.CasaZen, 12, 11, Scenario.SdiChannelChoice),
         new("host-servizio-proprio", "TEST Host Privato", SdiChannel.Own, 0, 0, Scenario.SdiChannelChoice),
+    ];
+
+    // Templates only. A showcase reset must never create a platform administrator or a live subscription.
+    public static IReadOnlyList<DemoStaffWorkspaceTemplate> StaffWorkspaces { get; } =
+    [
+        new("TEST Agenzia Lago", PlanTier.Agency, SubscriptionStatus.Active, Scenario.StaffConsole),
+        new("TEST Fornitore Lago", PlanTier.Starter, SubscriptionStatus.None, Scenario.StaffConsole),
     ];
 
     public static IReadOnlyList<DemoPlatformInvoiceTemplate> PlatformInvoices { get; } =
@@ -2808,6 +2817,8 @@ public sealed record DemoDeclaredTouristTaxRate(
     int? MaxNights,
     int MinimumAge,
     string SourceNote);
+
+public sealed record DemoStaffWorkspaceTemplate(string Name, PlanTier Plan, SubscriptionStatus Subscription, string Scenario);
 
 public sealed record DemoPlatformInvoiceTemplate(string Kind, string Customer, string Number, string Status, int Revision, string? ErrorCode, string Scenario);
 

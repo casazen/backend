@@ -362,6 +362,8 @@ public class ContextAuthorizationServiceTests
     {
         var claims = new List<Claim> { new("sub", userId) };
         claims.AddRange(roles.Select(r => new Claim("https://casazen.app/roles", r)));
+        // OnTokenValidated maps Auth0 roles to the standard claims used by AdminOnly.
+        claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)));
 
         var context = new DefaultHttpContext
         {

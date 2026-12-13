@@ -1,6 +1,9 @@
 using System.ComponentModel.DataAnnotations;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.OrgTeam;
 using Casazen.Core.Services;
+using Casazen.Core.Validation;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
 using Casazen.Web.DTOs.Admin;
@@ -13,13 +16,62 @@ namespace Casazen.Web.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Policy = "AdminOnly")]
+[Authorize(Policy = CasazenPolicies.AdminOnly)]
 public class AdminController(
     IAdminService adminService,
     IOrgService orgService,
     IEntitlementService entitlementService,
     ILogger<AdminController> logger) : ControllerBase
 {
+    [FeatureGate(FeatureFlags.StaffConsole)]
+    [HttpGet("overview")]
+    public async Task<ActionResult<AdminOverview>> GetOverview(CancellationToken cancellationToken) =>
+        Ok(await adminService.GetOverviewAsync(cancellationToken));
+
+    [FeatureGate(FeatureFlags.StaffConsole)]
+    [HttpGet("workspaces")]
+    [ProducesResponseType(typeof(PagedResultDto<AdminWorkspaceDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<PagedResultDto<AdminWorkspaceDto>>> GetWorkspaces(
+        [FromQuery] string? search = null,
+        [FromQuery] string? subscriptionStatus = null,
+        [FromQuery] string? planTier = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+    {
+        search = search?.Trim();
+        if (search?.Length > 255)
+            return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "ValidationError");
+
+        SubscriptionStatus? status = null;
+        if (!string.IsNullOrWhiteSpace(subscriptionStatus))
+        {
+            if (!EnumNames.TryParseDefined<SubscriptionStatus>(subscriptionStatus, out var parsed))
+                return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "ValidationError");
+            status = parsed;
+        }
+
+        PlanTier? tier = null;
+        if (!string.IsNullOrWhiteSpace(planTier))
+        {
+            if (!PlanCatalog.TryParseTier(planTier, out var parsed))
+                return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "BillingPlanTierUnknown");
+            tier = parsed;
+        }
+
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var (items, total) = await adminService.GetWorkspacesAsync(search, status, tier, page, pageSize, cancellationToken);
+        return Ok(new PagedResultDto<AdminWorkspaceDto>
+        {
+            Items = items.Select(item => AdminWorkspaceDto.From(item, entitlementService)).ToList(),
+            TotalCount = total,
+            Page = page,
+            PageSize = pageSize,
+        });
+    }
+
     [HttpGet("stats")]
     public async Task<ActionResult<AdminStatsDto>> GetStats()
     {

@@ -29,7 +29,6 @@ namespace Casazen.Infrastructure.External.Sdi;
 /// gets (the outcome of a public body) leaves the document «submitted».</item>
 /// <item><b>Privacy.</b> The file, the fiscal ids, the names and the key never reach a log: a call is logged by its operation and the status of the answer. A refusal is turned into a short code
 /// (<see cref="SdiSubmissionErrors"/>) and a cleaned note (the provider's own error code); a failure of the transport is the code <c>provider_error</c>, never an exception of a submission.</item>
-/// <item>Without the SaaS invoices: <see cref="SubmitAsync"/> answers <c>not_supported</c> (nothing builds the e-invoice of a platform invoice yet).</item>
 /// </list>
 /// </remarks>
 public sealed partial class RestSdiEInvoiceProvider(
@@ -43,6 +42,8 @@ public sealed partial class RestSdiEInvoiceProvider(
     private const int MaxCodeLength = 60;
 
     public bool IsConfigured => options.Value.IsConfigured;
+
+    public bool RequiresPlatformInvoiceXml => true;
 
     public string Name => options.Value.AdapterName ?? "none";
 

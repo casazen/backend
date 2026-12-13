@@ -284,9 +284,9 @@ public class UserService(
     }
 
     public async Task<(IEnumerable<User> Users, int TotalCount)> GetPagedAsync(
-        string? search, string? role, bool? isActive, int page, int pageSize)
+        string? search, string? role, bool? isActive, int page, int pageSize, Guid? orgId = null)
     {
-        return await repository.GetPagedAsync(search, role, isActive, page, pageSize);
+        return await repository.GetPagedAsync(search, role, isActive, page, pageSize, orgId);
     }
 
     public async Task EnrichUsersFromAuth0Async(IList<User> users)

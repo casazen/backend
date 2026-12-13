@@ -1,10 +1,11 @@
+using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
-using System.Text.Json;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Stripe;
 
@@ -33,8 +34,13 @@ public interface IPlatformInvoiceService
     /// </summary>
     Task SubmitToSdiAsync(Guid platformInvoiceId, CancellationToken cancellationToken = default);
 
-    /// <summary>Platform-wide list for admins, newest first, optionally by SDI status and/or tax review flag.</summary>
-    Task<PlatformInvoicePage> ListAsync(string? sdiStatus, bool? taxReviewOnly, int page, int pageSize, CancellationToken cancellationToken = default);
+    string? SdiProviderName { get; }
+
+    Task<SdiStatusResult?> GetSdiStatusAsync(Guid platformInvoiceId, CancellationToken cancellationToken = default);
+
+    Task<PlatformInvoice> SubmitXmlAsync(Guid platformInvoiceId, string xml, CancellationToken cancellationToken = default);
+
+    Task<PlatformInvoicePage> ListAsync(string? sdiStatus, bool? taxReviewOnly, int page, int pageSize, Guid? orgId, string? search, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// A platform admin declares the e-invoice issued by hand, with its reference (e.g. the SDI file name or the number
@@ -48,10 +54,18 @@ public sealed class PlatformInvoiceService(
     IStripeBillingService stripeBillingService,
     ISdiEInvoiceProvider sdiProvider,
     ILogger<PlatformInvoiceService> logger,
-    IFeatureFlags? flags = null) : IPlatformInvoiceService
+    IFeatureFlags? flags = null,
+    IConfiguration? configuration = null) : IPlatformInvoiceService
 {
     public const string SdiAlreadyIssuedCode = "platform_invoice_sdi_already_issued";
     public const string SdiAlreadyIssuedMessageKey = "PlatformInvoiceSdiAlreadyIssued";
+
+    private string? LegacyIssuerVat => sdiProvider.IsConfigured && sdiProvider.RequiresPlatformInvoiceXml
+        && flags?.IsEnabled(FeatureFlags.SdiSubmission) == true
+        ? PlatformInvoiceXml.IssuerVat(configuration?["Billing:VatNumber"])
+        : null;
+
+    public string? SdiProviderName => LegacyIssuerVat is not null ? sdiProvider.Name : null;
 
     public async Task<PlatformInvoice> RecordPaidInvoiceAsync(Invoice invoice, Org org, CancellationToken cancellationToken = default)
     {
@@ -85,7 +99,9 @@ public sealed class PlatformInvoiceService(
             TaxReviewReason = tax.TaxReviewReason,
             // Every invoice goes through SDI (Italian customers: e-invoice; foreign customers: data transmission,
             // fiscale.md P13). Without a provider it is issued by hand: never "sent" without an answer.
-            SdiStatus = sdiProvider.IsConfigured ? PlatformInvoiceSdiStatuses.Pending : PlatformInvoiceSdiStatuses.ManualRequired,
+            SdiStatus = sdiProvider.IsConfigured && !sdiProvider.RequiresPlatformInvoiceXml && tax.TaxReviewReason is null
+                ? PlatformInvoiceSdiStatuses.Pending
+                : PlatformInvoiceSdiStatuses.ManualRequired,
             SdiStatusUpdatedAt = now,
             CreatedAt = now,
         };
@@ -124,39 +140,96 @@ public sealed class PlatformInvoiceService(
 
     public async Task SubmitToSdiAsync(Guid platformInvoiceId, CancellationToken cancellationToken = default)
     {
-        if (!sdiProvider.IsConfigured)
+        if (!sdiProvider.IsConfigured || sdiProvider.RequiresPlatformInvoiceXml)
             return;
 
-        var invoice = await dbContext.PlatformInvoices
-            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-            .Include(i => i.Org)
-            .FirstOrDefaultAsync(i => i.Id == platformInvoiceId, cancellationToken);
-        if (invoice is null || invoice.SdiStatus != PlatformInvoiceSdiStatuses.Pending)
+        await using var transaction = await LockInvoiceAsync(platformInvoiceId, cancellationToken);
+        var invoice = await FindInvoiceAsync(platformInvoiceId, cancellationToken);
+        if (invoice is not { AutomationKind: null, SdiStatus: PlatformInvoiceSdiStatuses.Pending, TaxReviewReason: null, SdiTransmissionId: null })
             return;
 
+        await SubmitAsync(invoice, null, cancellationToken);
+        if (transaction is not null)
+            await transaction.CommitAsync(CancellationToken.None);
+    }
+
+    public async Task<SdiStatusResult?> GetSdiStatusAsync(Guid platformInvoiceId, CancellationToken cancellationToken = default)
+    {
+        if (SdiProviderName is null)
+            throw new DomainConflictException("platform_invoice_sdi_unavailable", "PlatformInvoiceSdiUnavailable");
+
+        // AdminOnly. Never let the client choose the provider reference, or look up a manual accounting reference.
+        var invoice = await dbContext.PlatformInvoices.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(i => i.Id == platformInvoiceId)
+            .Select(i => new { i.AutomationKind, i.SdiStatus, i.SdiTransmissionId })
+            .SingleOrDefaultAsync(cancellationToken) ?? throw InvoiceNotFound(platformInvoiceId);
+        if (invoice.AutomationKind is not null || invoice.SdiStatus != PlatformInvoiceSdiStatuses.Submitted || string.IsNullOrWhiteSpace(invoice.SdiTransmissionId))
+            throw new DomainConflictException("platform_invoice_sdi_not_submitted", "PlatformInvoiceSdiNotSubmitted");
+
+        try
+        {
+            var result = await sdiProvider.GetStatusAsync(invoice.SdiTransmissionId, cancellationToken);
+            // The provider text can contain fiscal identifiers. Only a five-digit SDI rejection code may leave here.
+            var code = result.Status == SdiOutcomeKind.Rejected && result.ErrorCode is { Length: 5 } value && value.All(char.IsAsciiDigit)
+                ? value
+                : null;
+            return new SdiStatusResult(result.Status, code);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("SDI status unavailable for platform invoice {PlatformInvoiceId} ({Error})", platformInvoiceId, ex.GetType().Name);
+            return null;
+        }
+    }
+
+    public async Task<PlatformInvoice> SubmitXmlAsync(Guid platformInvoiceId, string xml, CancellationToken cancellationToken = default)
+    {
+        if (LegacyIssuerVat is not { } issuerVat)
+            throw new DomainConflictException("platform_invoice_sdi_unavailable", "PlatformInvoiceSdiUnavailable");
+
+        await using var transaction = await LockInvoiceAsync(platformInvoiceId, cancellationToken);
+        var invoice = await GetOpenInvoiceAsync(platformInvoiceId, cancellationToken);
+        if (invoice.TaxReviewReason is not null || invoice.OssApplied || invoice.TotalAmount <= 0
+            || invoice.TotalAmount != invoice.AmountExVat + invoice.VatAmount
+            || (invoice.VatRatePercent is { } rate && Math.Abs(decimal.Round(invoice.AmountExVat * rate / 100, 2, MidpointRounding.AwayFromZero) - invoice.VatAmount) > 0.01m))
+            throw new DomainConflictException("platform_invoice_sdi_tax_review", "PlatformInvoiceSdiTaxReview");
+
+        var document = PlatformInvoiceXml.Validate(invoice, issuerVat, xml);
+        await SubmitAsync(invoice, document, cancellationToken);
+        if (transaction is not null)
+            await transaction.CommitAsync(CancellationToken.None);
+
+        return invoice;
+    }
+
+    private async Task SubmitAsync(PlatformInvoice invoice, SdiDocumentSubmission? document, CancellationToken cancellationToken)
+    {
+        // Once submission starts, let the bounded provider call and its write finish even if the client disconnects.
+        cancellationToken.ThrowIfCancellationRequested();
         SdiSubmissionResult result;
         try
         {
-            result = await sdiProvider.SubmitAsync(invoice, invoice.Org, cancellationToken);
+            result = document is null
+                ? await sdiProvider.SubmitAsync(invoice, invoice.Org, CancellationToken.None)
+                : await sdiProvider.SubmitDocumentAsync(document, CancellationToken.None);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             logger.LogError(
-                ex,
-                "SDI provider {Provider} failed for platform invoice {PlatformInvoiceId} (org {OrgId})",
+                "SDI provider {Provider} failed for platform invoice {PlatformInvoiceId} (org {OrgId}, {Error})",
                 sdiProvider.Name,
                 invoice.Id,
-                invoice.OrgId);
+                invoice.OrgId,
+                ex.GetType().Name);
             result = SdiSubmissionResult.Failure($"provider_error: {ex.GetType().Name}");
         }
 
-        invoice.SdiStatus = result.Accepted && !string.IsNullOrWhiteSpace(result.TransmissionId)
-            ? PlatformInvoiceSdiStatuses.Submitted
-            : PlatformInvoiceSdiStatuses.Failed;
-        invoice.SdiTransmissionId = result.Accepted ? result.TransmissionId : null;
-        invoice.SdiError = result.Accepted ? null : Truncate(result.Error ?? "rejected", 500);
+        var accepted = result.Accepted && !string.IsNullOrWhiteSpace(result.TransmissionId) && result.TransmissionId.Length <= 255;
+        invoice.SdiStatus = accepted ? PlatformInvoiceSdiStatuses.Submitted : PlatformInvoiceSdiStatuses.Failed;
+        invoice.SdiTransmissionId = accepted ? result.TransmissionId : null;
+        invoice.SdiError = accepted ? null : Truncate(result.Error ?? SdiSubmissionErrors.ProviderError, 500);
         invoice.SdiStatusUpdatedAt = DateTime.UtcNow;
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await dbContext.SaveChangesAsync(CancellationToken.None);
 
         logger.LogInformation(
             "Platform invoice {PlatformInvoiceId} (org {OrgId}) SDI status {SdiStatus} via {Provider}",
@@ -171,6 +244,8 @@ public sealed class PlatformInvoiceService(
         bool? taxReviewOnly,
         int page,
         int pageSize,
+        Guid? orgId,
+        string? search,
         CancellationToken cancellationToken = default)
     {
         var query = dbContext.PlatformInvoices
@@ -183,11 +258,27 @@ public sealed class PlatformInvoiceService(
         if (taxReviewOnly == true)
             query = query.Where(i => i.TaxReviewReason != null);
 
+        if (orgId is { } id)
+            query = query.Where(i => i.OrgId == id);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLowerInvariant();
+            query = query.Where(i =>
+                i.Org.Name.ToLower().Contains(term)
+                || (i.StripeInvoiceId != null && i.StripeInvoiceId.ToLower().Contains(term))
+                || (i.FiscalNumber != null && i.FiscalNumber.ToLower().Contains(term))
+                || (i.StripeInvoiceNumber != null && i.StripeInvoiceNumber.ToLower().Contains(term)));
+        }
+
         var total = await query.CountAsync(cancellationToken);
+        var offset = (long)(page - 1) * pageSize;
+        if (offset >= total)
+            return new PlatformInvoicePage([], total);
+
         var items = await query
             .OrderByDescending(i => i.CreatedAt)
             .ThenBy(i => i.Id)
-            .Skip((page - 1) * pageSize)
+            .Skip((int)offset)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
         return new PlatformInvoicePage(items, total);
@@ -198,24 +289,16 @@ public sealed class PlatformInvoiceService(
         string reference,
         CancellationToken cancellationToken = default)
     {
-        var invoice = await dbContext.PlatformInvoices
-            .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-            .Include(i => i.Org)
-            .FirstOrDefaultAsync(i => i.Id == platformInvoiceId, cancellationToken)
-            ?? throw new NotFoundException($"Platform invoice {platformInvoiceId} not found")
-            {
-                Code = "platform_invoice_not_found",
-                MessageKey = "PlatformInvoiceNotFound",
-            };
-
-        if (invoice.AutomationKind is not null || invoice.SdiStatus is PlatformInvoiceSdiStatuses.Submitted or PlatformInvoiceSdiStatuses.ManualIssued)
-            throw new DomainConflictException(SdiAlreadyIssuedCode, SdiAlreadyIssuedMessageKey);
+        await using var transaction = await LockInvoiceAsync(platformInvoiceId, cancellationToken);
+        var invoice = await GetOpenInvoiceAsync(platformInvoiceId, cancellationToken);
 
         invoice.SdiStatus = PlatformInvoiceSdiStatuses.ManualIssued;
         invoice.SdiTransmissionId = reference.Trim();
         invoice.SdiError = null;
         invoice.SdiStatusUpdatedAt = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
 
         logger.LogInformation(
             "Platform invoice {PlatformInvoiceId} (org {OrgId}) e-invoice declared issued manually",
@@ -223,6 +306,39 @@ public sealed class PlatformInvoiceService(
             invoice.OrgId);
         return invoice;
     }
+
+    private Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> LockInvoiceAsync(Guid id, CancellationToken ct) =>
+        PostgresAdvisoryLocks.BeginLockedTransactionAsync(dbContext, ct, (PostgresAdvisoryLocks.Scope.PlatformFiscalInvoice, id.ToString("N")));
+
+    private Task<PlatformInvoice?> FindInvoiceAsync(Guid id, CancellationToken ct)
+    {
+        // The Stripe handler can still track the row it inserted before acquiring the lock. Read the committed state.
+        if (dbContext.PlatformInvoices.Local.FindEntry(id) is { } tracked)
+            tracked.State = EntityState.Detached;
+
+        // Only the AdminOnly queue and the Stripe system job read across tenants here.
+        return dbContext.PlatformInvoices.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Include(i => i.Org)
+            .SingleOrDefaultAsync(i => i.Id == id, ct);
+    }
+
+    private async Task<PlatformInvoice> GetOpenInvoiceAsync(Guid id, CancellationToken ct)
+    {
+        var invoice = await FindInvoiceAsync(id, ct) ?? throw InvoiceNotFound(id);
+
+        // The automation owns its immutable revisions, even after a rejection or when the feature is later disabled.
+        if (invoice.AutomationKind is not null || invoice.SdiTransmissionId is not null
+            || invoice.SdiStatus is not (PlatformInvoiceSdiStatuses.ManualRequired or PlatformInvoiceSdiStatuses.Pending or PlatformInvoiceSdiStatuses.Failed))
+            throw new DomainConflictException(SdiAlreadyIssuedCode, SdiAlreadyIssuedMessageKey);
+
+        return invoice;
+    }
+
+    private static NotFoundException InvoiceNotFound(Guid id) => new($"Platform invoice {id} not found")
+    {
+        Code = "platform_invoice_not_found",
+        MessageKey = "PlatformInvoiceNotFound",
+    };
 
     private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
 }
