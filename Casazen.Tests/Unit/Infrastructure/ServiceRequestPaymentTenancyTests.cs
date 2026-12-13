@@ -21,6 +21,9 @@ public class ServiceRequestPaymentTenancyTests
 {
     private static readonly IReadOnlyDictionary<string, string> AllowedFiles = new Dictionary<string, string>
     {
+        ["Casazen.Web/BackgroundJobs/ServiceInvoiceJob.cs"] = "The background worker selects due captures, then loads each payment and its confirmed refunds by payment ID.",
+        ["Casazen.Web/Controllers/SupplierInvoiceDocumentsController.cs"] = "Access is limited to the supplier of both payment and request, including each associated refund.",
+        ["Casazen.Web/Controllers/SupplierCustomerBillingController.cs"] = "Correct private invoice data only for a matching request, supplier and customer.",
         ["Casazen.Infrastructure/Data/AppDbContext.cs"] = "Declares the DbSet and the model.",
         ["Casazen.Infrastructure/Services/SupplierPaymentService.cs"] = "The payments service: creates the row with the request and revokes a link.",
         ["Casazen.Infrastructure/Services/SupplierPaymentService.Sessions.cs"] = "The payer's session and page: by payment id (and token), or by request and payer org.",
@@ -41,7 +44,7 @@ public class ServiceRequestPaymentTenancyTests
         ["Casazen.Infrastructure/Services/ServiceRequestAutoCancelService.cs"] = "The system job that closes the new showcase requests whose card block is gone (SP-15c-a): it asks, per request id, whether the request still has a payment that is not canceled; a job has no tenant.",
         ["Casazen.Infrastructure/Services/SupplierPaymentAdminService.cs"] = "The platform admin's list, detail and commission export (SP-15b, AdminOnly): read-only projections across the suppliers, on purpose.",
         ["Casazen.Infrastructure/Services/ShowcaseBookingNotifier.cs"] = "The email to the customer whose card was charged (guarantee, 2026-12-04): the amount captured, read by request id.",
-        ["Casazen.Infrastructure/Services/SupplierPaymentReadModels.cs"] = "The supplier console's read models (SP-04e): the payment summary of a job, the counters and the figures of the home. Read-only, and every statement carries the caller's SupplierOrgId.",
+        ["Casazen.Infrastructure/Services/SupplierPaymentReadModels.cs"] = "The supplier console's read models (SP-04e): the payment summary of a job, the counters and the figures of the home. Read-only by supplier, or by paying host and request IDs for host views.",
     };
 
     private static readonly string[] AllowedContinuations =
@@ -56,17 +59,19 @@ public class ServiceRequestPaymentTenancyTests
 
     private static readonly IReadOnlyDictionary<string, string[]> ExtraContinuations = new Dictionary<string, string[]>
     {
+        ["Casazen.Web/Controllers/SupplierInvoiceDocumentsController.cs"] = [".Where(p=>p.SupplierOrgId==orgId&&p.ServiceRequest.SupplierOrgId==orgId"],
+        ["Casazen.Web/BackgroundJobs/ServiceInvoiceJob.cs"] = [".AsNoTracking().Where(p=>p.BillingJson!=null&&p.BillingNextAttemptAt<=now"],
         ["Casazen.Infrastructure/Services/SupplierPaymentService.Jobs.cs"] = [".AsNoTracking().Where(p=>"],
         ["Casazen.Infrastructure/Services/SupplierPaymentService.FundsJobs.cs"] = [".AsNoTracking().Where(p=>"],
         ["Casazen.Infrastructure/Services/SupplierPaymentService.DisputesJobs.cs"] = [".AsNoTracking().Where(p=>"],
         ["Casazen.Infrastructure/Services/SupplierPaymentService.FundsWebhook.cs"] = [".AsNoTracking().Where(p=>p.StripeTransferId=="],
         ["Casazen.Infrastructure/Services/SupplierPaymentAdminService.cs"] = [".AsNoTracking()"],
-        ["Casazen.Infrastructure/Services/SupplierPaymentReadModels.cs"] = [".AsNoTracking().Where(p=>p.SupplierOrgId=="],
+        ["Casazen.Infrastructure/Services/SupplierPaymentReadModels.cs"] = [".AsNoTracking().Where(p=>p.SupplierOrgId==", ".AsNoTracking().Where(p=>p.PayerOrgId==hostOrgId&&ids.Contains("],
     };
 
     private static readonly Regex AnyTableUse = new(@"\.ServiceRequestPayments\b|Set<ServiceRequestPayment>\(", RegexOptions.Compiled);
 
-    private static readonly Regex DbSetUse = new(@"db\.ServiceRequestPayments(?<rest>[\s\S]{0,90})", RegexOptions.Compiled);
+    private static readonly Regex DbSetUse = new(@"db\.ServiceRequestPayments(?<rest>[\s\S]{0,110})", RegexOptions.Compiled);
 
     [Fact]
     public void Entity_IsNotTenantOwned()
@@ -211,6 +216,9 @@ public class ServiceRequestPaymentTenancyTests
     }
 
     [Theory]
+    [InlineData("Casazen.Web/BackgroundJobs/ServiceInvoiceJob.cs")]
+    [InlineData("Casazen.Web/Controllers/SupplierInvoiceDocumentsController.cs")]
+    [InlineData("Casazen.Web/Controllers/SupplierCustomerBillingController.cs")]
     [InlineData("Casazen.Infrastructure/Services/SupplierPaymentService.cs")]
     [InlineData("Casazen.Infrastructure/Services/SupplierPaymentService.Sessions.cs")]
     [InlineData("Casazen.Infrastructure/Services/SupplierPaymentService.Supplier.cs")]

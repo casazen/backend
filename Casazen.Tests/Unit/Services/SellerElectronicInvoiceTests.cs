@@ -31,20 +31,35 @@ public class SellerElectronicInvoiceTests
         foreach (var org in new[] { seller, host })
             s.Db.OrgFiscalIssuerProfiles.Add(new OrgFiscalIssuerProfile
             {
-                OrgId = org.Id, LegalName = org.Name, CountryCode = "IT", AddressStreet = "Via Roma",
-                PostalCode = "00100", Province = "RM", City = "Roma", DocumentRegime = DocumentRegime.VatOrdinary,
+                OrgId = org.Id,
+                LegalName = org.Name,
+                CountryCode = "IT",
+                AddressStreet = "Via Roma",
+                PostalCode = "00100",
+                Province = "RM",
+                City = "Roma",
+                DocumentRegime = DocumentRegime.VatOrdinary,
             });
         await s.Db.SaveChangesAsync();
         var p = new ServiceRequestPayment
         {
-            ServiceRequest = request, ServiceRequestId = request.Id, SupplierOrg = seller, SupplierOrgId = seller.Id,
-            PayerOrg = host, PayerOrgId = host.Id, AmountCents = 22000,
+            ServiceRequest = request,
+            ServiceRequestId = request.Id,
+            SupplierOrg = seller,
+            SupplierOrgId = seller.Id,
+            PayerOrg = host,
+            PayerOrgId = host.Id,
+            AmountCents = 22000,
         };
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["PlatformIssuer:VatNumber"] = "12345678903", ["PlatformIssuer:LegalName"] = "CasaZen",
-            ["PlatformIssuer:RegimeCode"] = "RF01", ["PlatformIssuer:Street"] = "Via Milano",
-            ["PlatformIssuer:PostalCode"] = "20100", ["PlatformIssuer:City"] = "Milano", ["PlatformIssuer:Province"] = "MI",
+            ["PlatformIssuer:VatNumber"] = "12345678903",
+            ["PlatformIssuer:LegalName"] = "CasaZen",
+            ["PlatformIssuer:RegimeCode"] = "RF01",
+            ["PlatformIssuer:Street"] = "Via Milano",
+            ["PlatformIssuer:PostalCode"] = "20100",
+            ["PlatformIssuer:City"] = "Milano",
+            ["PlatformIssuer:Province"] = "MI",
         }).Build();
         var grant = new Mock<IFiscalDelegationService>();
         var auth = new FiscalDelegationState(paid, delegated, now.AddDays(-1), null);
@@ -95,8 +110,15 @@ public class SellerElectronicInvoiceTests
         Assert.Equal("preserved", d.Status);
         Assert.Equal("receipt", d.PreservationReceipt);
         Assert.Null(d.ProtectedSubmission);
-        var credit = new SellerDocument { Id = Guid.NewGuid(), Kind = "credit", Number = "NC-01",
-            IssuedAt = now, AmountCents = 11000, VatCents = 1984 };
+        var credit = new SellerDocument
+        {
+            Id = Guid.NewGuid(),
+            Kind = "credit",
+            Number = "NC-01",
+            IssuedAt = now,
+            AmountCents = 11000,
+            VatCents = 1984
+        };
         await service.EnqueueAsync(p, state, credit, default);
         var note = (await service.BuildAsync(p, state, credit, default)).Xml;
         Assert.Contains("TD04", note);

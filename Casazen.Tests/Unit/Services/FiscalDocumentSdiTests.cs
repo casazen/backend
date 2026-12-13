@@ -1,6 +1,7 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Events;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
@@ -548,8 +549,12 @@ public class FiscalDocumentSdiTests
         await using var db = NewDb();
         db.Orgs.Add(new OrgEntity
         {
-            Id = OrgId, OrgType = OrgType.Supplier, Name = "Tour", DisplayName = "Tour",
-            Slug = "tour", ContactEmail = "tour@example.com",
+            Id = OrgId,
+            OrgType = OrgType.Supplier,
+            Name = "Tour",
+            DisplayName = "Tour",
+            Slug = "tour",
+            ContactEmail = "tour@example.com",
         });
         await db.SaveChangesAsync();
         var input = new SupplierFiscalProfile("Tour", "IT01234567897", null, "Via Roma", "2", "00100",

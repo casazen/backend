@@ -23,6 +23,8 @@ public class ServiceRequestPaymentRefundTenancyTests
 {
     private static readonly IReadOnlyDictionary<string, string> AllowedFiles = new Dictionary<string, string>
     {
+        ["Casazen.Web/BackgroundJobs/ServiceInvoiceJob.cs"] = "The background worker selects due captures, then loads each payment and its confirmed refunds by payment ID.",
+        ["Casazen.Web/Controllers/SupplierInvoiceDocumentsController.cs"] = "Access is limited to the supplier of both payment and request, including each associated refund.",
         ["Casazen.Infrastructure/Data/AppDbContext.cs"] = "Declares the DbSet and the model.",
         ["Casazen.Infrastructure/Services/SupplierPaymentService.Refunds.cs"] = "The refund asked by an admin and the refund events: by refund id or by payment id, under the payment lock.",
         ["Casazen.Infrastructure/Services/SupplierPaymentService.Jobs.cs"] = "The sync job looks for the refunds that wait for Stripe, across every supplier, and handles each by id under the payment lock; a job has no tenant.",
@@ -43,6 +45,7 @@ public class ServiceRequestPaymentRefundTenancyTests
 
     private static readonly IReadOnlyDictionary<string, string[]> ExtraContinuations = new Dictionary<string, string[]>
     {
+        ["Casazen.Web/Controllers/SupplierInvoiceDocumentsController.cs"] = [".Any(r=>r.Id==id&&r.ServiceRequestPaymentId==p.Id)"],
         ["Casazen.Infrastructure/Services/SupplierPaymentService.Jobs.cs"] = [".AsNoTracking().Where(r=>r.Status==", ".AsNoTracking().Where(r=>(r.Status=="],
         ["Casazen.Infrastructure/Services/SupplierPaymentAdminService.cs"] = [".AsNoTracking().Where(r=>r.Status=="],
     };
@@ -181,6 +184,8 @@ public class ServiceRequestPaymentRefundTenancyTests
     }
 
     [Theory]
+    [InlineData("Casazen.Web/BackgroundJobs/ServiceInvoiceJob.cs")]
+    [InlineData("Casazen.Web/Controllers/SupplierInvoiceDocumentsController.cs")]
     [InlineData("Casazen.Infrastructure/Services/SupplierPaymentService.Refunds.cs")]
     [InlineData("Casazen.Infrastructure/Services/SupplierPaymentService.Jobs.cs")]
     [InlineData("Casazen.Infrastructure/Services/SupplierPaymentService.Notices.cs")]

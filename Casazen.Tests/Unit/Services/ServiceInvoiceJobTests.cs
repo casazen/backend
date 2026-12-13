@@ -34,10 +34,18 @@ public class ServiceInvoiceJobTests
         (await s.Db.Orgs.SingleAsync(o => o.Id == s.HostOrgId)).BillingCountry = missingLocation ? null : "IT";
         var payment = new ServiceRequestPayment
         {
-            ServiceRequestId = request.Id, SupplierOrgId = seller.Id, PayerOrgId = s.HostOrgId,
-            AmountCents = 22000, CommissionPercent = 10m, ApplicationFeeCents = 2000, NetCents = 20000,
-            Status = ServicePaymentStatus.Held, FundsModel = ServiceFundsModel.PlatformHeld,
-            CapturedAt = now, BillingJson = "{}", BillingNextAttemptAt = now,
+            ServiceRequestId = request.Id,
+            SupplierOrgId = seller.Id,
+            PayerOrgId = s.HostOrgId,
+            AmountCents = 22000,
+            CommissionPercent = 10m,
+            ApplicationFeeCents = 2000,
+            NetCents = 20000,
+            Status = ServicePaymentStatus.Held,
+            FundsModel = ServiceFundsModel.PlatformHeld,
+            CapturedAt = now,
+            BillingJson = "{}",
+            BillingNextAttemptAt = now,
             ReleasedAt = missingLocation ? now : null,
         };
         if (direct)
@@ -93,10 +101,15 @@ public class ServiceInvoiceJobTests
             var total = lines.GetValueOrDefault(account);
             return new Invoice
             {
-                Id = $"in_{account}", CustomerId = $"cus_{account}", Number = $"number-{account}",
+                Id = $"in_{account}",
+                CustomerId = $"cus_{account}",
+                Number = $"number-{account}",
                 Status = o is InvoicePayOptions ? "paid" : o is InvoiceFinalizeOptions ? "open" : "draft",
-                Total = total, AmountRemaining = total, Currency = "eur",
-                Lines = new() { Data = total == 0 ? [] : [new()] }, AutomaticTax = new() { Status = "complete" },
+                Total = total,
+                AmountRemaining = total,
+                Currency = "eur",
+                Lines = new() { Data = total == 0 ? [] : [new()] },
+                AutomaticTax = new() { Status = "complete" },
             };
         });
         MockRequest<CreditNote>((o, r) =>
@@ -149,8 +162,10 @@ public class ServiceInvoiceJobTests
         if (refunded > 0)
             s.Db.ServiceRequestPaymentRefunds.Add(new ServiceRequestPaymentRefund
             {
-                ServiceRequestPaymentId = settled.Id, Status = ServicePaymentRefundStatus.Succeeded,
-                AmountCents = refunded, ApplicationFeeRefundedCents = SupplierCommission.FeeRefundedCents(
+                ServiceRequestPaymentId = settled.Id,
+                Status = ServicePaymentRefundStatus.Succeeded,
+                AmountCents = refunded,
+                ApplicationFeeRefundedCents = SupplierCommission.FeeRefundedCents(
                     settled.ApplicationFeeCents, settled.AmountCents, refunded),
             });
         if (fee > 0)

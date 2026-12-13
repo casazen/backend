@@ -341,9 +341,15 @@ public class RestSdiEInvoiceProviderTests
             _ => Json(HttpStatusCode.NotFound, "{}"),
             _ => outcome == "invalid-json" ? Json(HttpStatusCode.OK, "{")
                 : outcome == "pending" ? Json(HttpStatusCode.Accepted, "{}") : Json(HttpStatusCode.Created, JsonSerializer.Serialize(new
-            {
-                submission.OrgId, submission.DocumentId, transmissionId = "42", sha256 = hash, status = "preserved", reference = "proof-001", signature,
-            })));
+                {
+                    submission.OrgId,
+                    submission.DocumentId,
+                    transmissionId = "42",
+                    sha256 = hash,
+                    status = "preserved",
+                    reference = "proof-001",
+                    signature,
+                })));
         using var client = new HttpClient(gateway);
         using var sdiClient = new HttpClient(sdi) { BaseAddress = new Uri("https://sdi.test/v1/") };
         var connector = new SdiPreservationClient(client, Options.Create(new SdiPreservationOptions

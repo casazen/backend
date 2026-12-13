@@ -39,7 +39,14 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
         Response.Headers["X-Has-Next"] = rows.Count > 100 ? "true" : "false";
         return Ok(rows.Take(100).SelectMany(p => ServiceBilling.Read(p.BillingJson)!.Documents.Select(d => new
         {
-            d.Id, d.Number, d.Kind, d.AmountCents, d.Status, d.ErrorCode, d.PreservationReceipt, d.IssuedAt,
+            d.Id,
+            d.Number,
+            d.Kind,
+            d.AmountCents,
+            d.Status,
+            d.ErrorCode,
+            d.PreservationReceipt,
+            d.IssuedAt,
             RequestId = p.ServiceRequestId,
             CanCorrectCustomer = p.PayerKind == ServicePayerKind.Private && d.Kind == "invoice" && d.Status is "blocked" or "rejected",
         })));

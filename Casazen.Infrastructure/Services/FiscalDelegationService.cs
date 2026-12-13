@@ -105,9 +105,15 @@ public sealed class FiscalDelegationService(AppDbContext db, IFiscalAddonService
         var failures = new List<InvoiceDataFailure>();
         var data = DocumentIssuerService.Normalize(new SaveIssuerSettingsCommand
         {
-            LegalName = input.LegalName, AddressStreet = input.AddressStreet, AddressCivic = input.AddressCivic,
-            PostalCode = input.PostalCode, City = input.City, Province = input.Province, CountryCode = input.CountryCode,
-            FatturaPaRegimeCode = input.FatturaPaRegimeCode, IssuerSdiRecipientCode = input.IssuerSdiRecipientCode,
+            LegalName = input.LegalName,
+            AddressStreet = input.AddressStreet,
+            AddressCivic = input.AddressCivic,
+            PostalCode = input.PostalCode,
+            City = input.City,
+            Province = input.Province,
+            CountryCode = input.CountryCode,
+            FatturaPaRegimeCode = input.FatturaPaRegimeCode,
+            IssuerSdiRecipientCode = input.IssuerSdiRecipientCode,
             IssuerPec = input.IssuerPec,
         }, failures);
         var vat = OwnerIssuerProfileService.VatNumberOf(input.VatNumber, failures);

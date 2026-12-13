@@ -63,7 +63,7 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
     }
 
     [Fact]
-    public async Task ARequestOfTheSupplierThatIsNew_ShowsManualUntilItIsTaken()
+    public async Task MarketplaceRequest_ShowsOnlineBeforeItIsTaken()
     {
         var world = await ReadyWorldAsync();
         var id = await factory.CreateRequestAsync(world);
@@ -71,7 +71,7 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
 
         var inbox = await supplier.GetFromJsonAsync<JsonElement>($"/api/supplier/inbox/{id}");
 
-        Assert.Equal("Manual", inbox.GetProperty("paymentMode").GetString());
+        Assert.Equal("Online", inbox.GetProperty("paymentMode").GetString());
     }
 
     [Fact]
@@ -322,6 +322,8 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
         });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var id = (await Json(created)).GetProperty("id").GetGuid();
+        // This scenario covers the historic post-completion price confirmation flow.
+        await factory.ChangeRequestAsync(id, r => r.HostSurchargePercent = null);
         using var supplier = factory.Supplier(world);
         await supplier.PostAsync($"/api/service-requests/{id}/take", content: null);
         await factory.FinishIntervalAsync(id);

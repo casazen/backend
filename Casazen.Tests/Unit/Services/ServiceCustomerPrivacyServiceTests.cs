@@ -181,7 +181,7 @@ public class ServiceCustomerPrivacyServiceTests
         Assert.Equal([idle], due);
 
         await s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);
-        await s.StartFundedAsync(request.Id, s.SupplierOrgId);
+        await s.Service.StartAsync(request.Id, s.SupplierOrgId);
         await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
         s.Db.ChangeTracker.Clear();
         var later = await ServiceCustomerPrivacyService.StillDue(s.Db, ids).Select(c => c.Id).ToListAsync();
@@ -350,7 +350,7 @@ public class ServiceCustomerPrivacyServiceTests
     {
         var (request, _) = await s.BookedAsync(await s.InputAsync(start));
         await s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);
-        await s.StartFundedAsync(request.Id, s.SupplierOrgId);
+        await s.Service.StartAsync(request.Id, s.SupplierOrgId);
         await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
         return await s.ReadAsync(request.Id);
     }

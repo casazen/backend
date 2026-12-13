@@ -90,7 +90,10 @@ public sealed class ServiceInvoiceJob(AppDbContext db, TimeProvider clock, ILogg
                 {
                     await electronic.EnqueueAsync(p, state, new SellerDocument
                     {
-                        Id = p.Id, Number = state.Sale.Number, IssuedAt = issuedAt, AmountCents = p.AmountCents,
+                        Id = p.Id,
+                        Number = state.Sale.Number,
+                        IssuedAt = issuedAt,
+                        AmountCents = p.AmountCents,
                         VatCents = state.Sale.VatCents,
                     }, ct);
                     await Save();
@@ -100,16 +103,21 @@ public sealed class ServiceInvoiceJob(AppDbContext db, TimeProvider clock, ILogg
                 {
                     var credit = await new CreditNoteService(Client).CreateAsync(new CreditNoteCreateOptions
                     {
-                        Invoice = state.Sale.Invoice, Amount = refund.AmountCents,
+                        Invoice = state.Sale.Invoice,
+                        Amount = refund.AmountCents,
                         // The actual refund has already succeeded on the platform.
-                        OutOfBandAmount = refund.AmountCents, Metadata = new() { ["serviceRefund"] = refund.Id.ToString() },
+                        OutOfBandAmount = refund.AmountCents,
+                        Metadata = new() { ["serviceRefund"] = refund.Id.ToString() },
                     }, new RequestOptions { StripeAccount = account, IdempotencyKey = $"service-credit-{refund.Id:N}" }, ct);
                     await electronic.EnqueueAsync(p, state, new SellerDocument
-                        {
-                            Id = refund.Id, Kind = "credit", Number = credit.Number, AmountCents = refund.AmountCents,
-                            VatCents = credit.TotalTaxes?.Sum(t => t.Amount) ?? 0,
-                            IssuedAt = credit.Created == default ? now : credit.Created,
-                        }, ct);
+                    {
+                        Id = refund.Id,
+                        Kind = "credit",
+                        Number = credit.Number,
+                        AmountCents = refund.AmountCents,
+                        VatCents = credit.TotalTaxes?.Sum(t => t.Amount) ?? 0,
+                        IssuedAt = credit.Created == default ? now : credit.Created,
+                    }, ct);
                     state.Credits[refund.Id] = credit.Id;
                     await Save();
                 }
@@ -136,7 +144,8 @@ public sealed class ServiceInvoiceJob(AppDbContext db, TimeProvider clock, ILogg
         const string kind = "service";
         RequestOptions Step(string step) => new()
         {
-            StripeAccount = progress.Account, IdempotencyKey = $"cz-{kind}-{p.Id:N}-{step}",
+            StripeAccount = progress.Account,
+            IdempotencyKey = $"cz-{kind}-{p.Id:N}-{step}",
         };
         var metadata = new Dictionary<string, string> { ["kind"] = kind, ["servicePaymentId"] = p.Id.ToString() };
 
@@ -154,12 +163,21 @@ public sealed class ServiceInvoiceJob(AppDbContext db, TimeProvider clock, ILogg
                 throw new InvalidOperationException("Missing recipient.");
             var address = new AddressOptions
             {
-                Country = profile?.CountryCode ?? org?.BillingCountry, City = profile?.City,
-                Line1 = profile?.AddressStreet, Line2 = profile?.AddressCivic, PostalCode = profile?.PostalCode,
+                Country = profile?.CountryCode ?? org?.BillingCountry,
+                City = profile?.City,
+                Line1 = profile?.AddressStreet,
+                Line2 = profile?.AddressCivic,
+                PostalCode = profile?.PostalCode,
             };
             if (billing != null)
-                address = new AddressOptions { Country = billing.CountryCode, City = billing.City, Line1 = billing.Address,
-                    PostalCode = billing.PostalCode, State = billing.Province };
+                address = new AddressOptions
+                {
+                    Country = billing.CountryCode,
+                    City = billing.City,
+                    Line1 = billing.Address,
+                    PostalCode = billing.PostalCode,
+                    State = billing.Province
+                };
             if (string.IsNullOrWhiteSpace(address.Country) && p.StripeChargeId is not null)
             {
                 var charge = await new ChargeService(Client).GetAsync(p.StripeChargeId,
@@ -182,9 +200,14 @@ public sealed class ServiceInvoiceJob(AppDbContext db, TimeProvider clock, ILogg
         {
             var draft = await invoices.CreateAsync(new InvoiceCreateOptions
             {
-                Customer = progress.Customer, Currency = p.Currency.ToLowerInvariant(),
-                CollectionMethod = "send_invoice", DaysUntilDue = 1, AutoAdvance = false,
-                PendingInvoiceItemsBehavior = "exclude", AutomaticTax = new() { Enabled = true }, Metadata = metadata,
+                Customer = progress.Customer,
+                Currency = p.Currency.ToLowerInvariant(),
+                CollectionMethod = "send_invoice",
+                DaysUntilDue = 1,
+                AutoAdvance = false,
+                PendingInvoiceItemsBehavior = "exclude",
+                AutomaticTax = new() { Enabled = true },
+                Metadata = metadata,
             }, Step("draft"), ct);
             progress.Invoice = draft.Id;
             await save();
@@ -195,8 +218,13 @@ public sealed class ServiceInvoiceJob(AppDbContext db, TimeProvider clock, ILogg
         {
             await new InvoiceItemService(Client).CreateAsync(new InvoiceItemCreateOptions
             {
-                Customer = progress.Customer, Invoice = progress.Invoice, Currency = p.Currency.ToLowerInvariant(),
-                Amount = amount, TaxBehavior = "inclusive", Discountable = false, Metadata = metadata,
+                Customer = progress.Customer,
+                Invoice = progress.Invoice,
+                Currency = p.Currency.ToLowerInvariant(),
+                Amount = amount,
+                TaxBehavior = "inclusive",
+                Discountable = false,
+                Metadata = metadata,
                 Description = p.ServiceRequest.ServiceNameSnapshot ?? p.ServiceRequest.Category,
             }, Step("line"), ct);
             invoice = await invoices.GetAsync(progress.Invoice, null, Step("read"), ct);
