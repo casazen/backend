@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
@@ -28,11 +29,17 @@ public sealed class PlatformCommissionClosing(AppDbContext db, ISupplierPaymentA
             r.CommissionCents, r.SupplierOrgId, r.Currency.ToUpperInvariant())).ToList();
         var start = RomeCalendar.StartOfDayUtc(month);
         var end = RomeCalendar.StartOfDayUtc(month.AddMonths(1));
-        var includeSandbox = config.GetValue<bool>("PlatformBilling:IncludeSandboxPayouts");
+        var sandbox = config.GetValue<bool>("PlatformBilling:IncludeSandboxPayouts");
         var orders = await db.GuestSupplierOrders.AsNoTracking().Where(x => !x.HostOrigin && x.StripeReleasedAt >= start && x.StripeReleasedAt < end
-            && (includeSandbox || !x.StripeSandbox) && x.StripePaymentIntentId != null).ToListAsync(ct);
+            && x.StripeSandbox == sandbox && x.StripePaymentIntentId != null && x.CommissionCents > 0).ToListAsync(ct);
+        var pending = new HashSet<(Guid Supplier, string Currency)>();
         foreach (var order in orders)
         {
+            if (GuestSupplierRefunds.BlocksPayout(order) || order.State is not (GuestSupplierOrderState.Released or GuestSupplierOrderState.Resolved or GuestSupplierOrderState.Completed))
+            {
+                pending.Add((order.SupplierOrgId, order.Currency.ToUpperInvariant()));
+                continue;
+            }
             var amount = GuestSupplierPayouts.Split(order, order.StripeCardFeeCents ?? 0, order.BankLossCents).Platform;
             if (amount != 0)
                 rows.Add(new("guest_payout", order.Id, RomeCalendar.DateInRome(order.StripeReleasedAt!.Value),
@@ -42,14 +49,23 @@ public sealed class PlatformCommissionClosing(AppDbContext db, ISupplierPaymentA
         var count = 0;
         foreach (var group in rows.GroupBy(row => new { row.SupplierOrgId, row.Currency }))
         {
+            // Defer the whole supplier/currency bucket so resolving a dispute never leaves part of the month outside its invoice.
+            if (pending.Contains((group.Key.SupplierOrgId, group.Key.Currency))) continue;
             var key = $"{period}/{group.Key.SupplierOrgId:N}/{group.Key.Currency}";
             var net = group.Sum(row => row.CommissionCents) / 100m;
             if (net == 0 || await db.PlatformInvoices.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AnyAsync(x => x.CommissionKey == key, ct)) continue;
             db.PlatformInvoices.Add(new()
             {
-                AutomationKind = "commission", CommissionKey = key, OrgId = group.Key.SupplierOrgId, Currency = group.Key.Currency,
-                CommissionAmount = net, VatTreatment = "unclassified", CreatedAt = now, SdiStatusUpdatedAt = now,
-                SdiStatus = PlatformInvoiceSdiStatuses.Queued, SourceSnapshot = JsonSerializer.Serialize(group.ToList()),
+                AutomationKind = "commission",
+                CommissionKey = key,
+                OrgId = group.Key.SupplierOrgId,
+                Currency = group.Key.Currency,
+                CommissionAmount = net,
+                VatTreatment = "unclassified",
+                CreatedAt = now,
+                SdiStatusUpdatedAt = now,
+                SdiStatus = PlatformInvoiceSdiStatuses.Queued,
+                SourceSnapshot = JsonSerializer.Serialize(group.ToList()),
             });
             count++;
         }

@@ -24,9 +24,16 @@ public class PlatformFiscalAutomationPostgresTests
         var buyer = AddOrg(db, "buyer");
         var bill = new PlatformInvoice
         {
-            OrgId = buyer.Id, AutomationKind = "subscription", StripeInvoiceId = "in_test_demo",
-            AmountExVat = 100m, TotalAmount = 122m, VatAmount = 22m, VatRatePercent = 22m, Currency = "EUR",
-            VatTreatment = PlatformInvoiceVatTreatments.Taxed, SdiStatus = PlatformInvoiceSdiStatuses.Queued,
+            OrgId = buyer.Id,
+            AutomationKind = "subscription",
+            StripeInvoiceId = "in_test_demo",
+            AmountExVat = 100m,
+            TotalAmount = 122m,
+            VatAmount = 22m,
+            VatRatePercent = 22m,
+            Currency = "EUR",
+            VatTreatment = PlatformInvoiceVatTreatments.Taxed,
+            SdiStatus = PlatformInvoiceSdiStatuses.Queued,
         };
         db.PlatformInvoices.Add(bill);
         await db.SaveChangesAsync();
@@ -76,6 +83,14 @@ public class PlatformFiscalAutomationPostgresTests
         await using var database = PostgresTestDatabase.CreateMigrated("czcomm");
         await using var db = new AppDbContext(database.CreateOptions(), tenantContext: null, TestDataProtection.Shared);
         var supplier = AddOrg(db, "supplier");
+        supplier.OrgType = Core.Entities.Enums.OrgType.Supplier;
+        db.SupplierProfiles.Add(new SupplierProfile
+        {
+            OrgId = supplier.Id,
+            Email = "supplier@example.com",
+            LegalName = "TEST Supplier",
+            VatNumber = "01234567897",
+        });
         await db.SaveChangesAsync();
         var month = new DateOnly(2025, 10, 1);
         CommissionExportRow Row(string kind, long fee) => new(kind, month, Guid.NewGuid(), Guid.NewGuid(), supplier.Id, "TEST", null,
@@ -83,7 +98,9 @@ public class PlatformFiscalAutomationPostgresTests
         var payments = new Mock<ISupplierPaymentAdminService>();
         payments.Setup(p => p.ExportCommissionsAsync(2025, 10, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new CommissionExport(2025, 10, null, [Row("payment", 1500), Row("refund", -400)]));
-        var config = Config(supplier.Id);
+        var seller = AddOrg(db, "seller");
+        await db.SaveChangesAsync();
+        var config = Config(seller.Id);
         var close = new PlatformCommissionClosing(db, payments.Object, TimeProvider.System, config, new ConfigurationFeatureFlags(config));
         Assert.Equal(1, await close.CloseAsync(month, default));
         Assert.Equal(0, await close.CloseAsync(month, default));
@@ -110,8 +127,15 @@ public class PlatformFiscalAutomationPostgresTests
         db.Orgs.Add(org);
         db.OrgFiscalIssuerProfiles.Add(new OrgFiscalIssuerProfile
         {
-            OrgId = org.Id, LegalName = org.Name, AddressStreet = "Via Test", AddressCivic = "1", City = "Roma",
-            PostalCode = "00100", Province = "RM", CountryCode = "IT", FatturaPaRegimeCode = "RF01",
+            OrgId = org.Id,
+            LegalName = org.Name,
+            AddressStreet = "Via Test",
+            AddressCivic = "1",
+            City = "Roma",
+            PostalCode = "00100",
+            Province = "RM",
+            CountryCode = "IT",
+            FatturaPaRegimeCode = "RF01",
         });
         return org;
     }

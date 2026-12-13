@@ -15,11 +15,16 @@ public sealed record PlatformXml(string Content, string FileName);
 
 public sealed class PlatformFiscalRegister(AppDbContext db)
 {
-    private IQueryable<PlatformInvoice> Bills(Guid? customer)
+    private IQueryable<PlatformInvoice> Bills(Guid? customer, bool supplier = false)
     {
         var q = db.PlatformInvoices.AsNoTracking();
+        // The supplier link can differ from the host tenant of the same Auth0 account.
+        if (supplier)
+            return q.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+                .Where(x => x.OrgId == customer && x.AutomationKind == "commission" && x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered);
         if (customer.HasValue)
-            return q.Where(x => x.OrgId == customer && (x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered || x.SdiStatus == PlatformInvoiceSdiStatuses.ManualIssued));
+            return q.Where(x => x.OrgId == customer && (x.AutomationKind == null || x.AutomationKind == "subscription")
+                && (x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered || x.SdiStatus == PlatformInvoiceSdiStatuses.ManualIssued));
         return q.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
     }
 
@@ -30,15 +35,21 @@ public sealed class PlatformFiscalRegister(AppDbContext db)
             x.FiscalDate, x.CreatedAt, x.Currency, x.AmountExVat, x.VatAmount, x.TotalAmount, x.CommissionAmount,
             x.SdiStatus, x.SdiError ?? x.TaxReviewReason, x.AssignedTo != null, x.AutomationKind != null));
 
-    public async Task<PlatformFiscalPage> ListAsync(Guid? customer, string? kind, string? status, int page, CancellationToken ct)
+    public async Task<PlatformFiscalPage> ListAsync(Guid? customer, string? kind, string? status, int page, CancellationToken ct, bool supplier = false)
     {
-        var q = Bills(customer);
+        var q = Bills(customer, supplier);
         if (kind == "subscription") q = q.Where(i => i.AutomationKind == null || i.AutomationKind == "subscription");
         if (kind == "commission") q = q.Where(i => i.AutomationKind == "commission");
         if (status is not null) q = q.Where(i => i.SdiStatus == status);
         var count = await q.CountAsync(ct);
         var result = await Rows(q.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).Skip((Math.Clamp(page, 1, 1000000) - 1) * 25).Take(25)).ToListAsync(ct);
-        if (customer.HasValue) result = result.Select(x => x with { Problem = null, Assigned = false }).ToList();
+        if (customer.HasValue)
+            result = result.Select(x => x with
+            {
+                Origin = supplier ? x.Origin?[..7] : null,
+                Problem = null,
+                Assigned = false,
+            }).ToList();
         return new(result, count);
     }
 
@@ -54,11 +65,12 @@ public sealed class PlatformFiscalRegister(AppDbContext db)
             actor != null && meta.AssignedTo == actor);
     }
 
-    public async Task<PlatformXml?> XmlAsync(Guid id, Guid? customer, int? revision, CancellationToken ct)
+    public async Task<PlatformXml?> XmlAsync(Guid id, Guid? customer, int? revision, CancellationToken ct, bool supplier = false)
     {
-        if (!await Bills(customer).AnyAsync(x => x.Id == id, ct)) return null;
+        if (!await Bills(customer, supplier).AnyAsync(x => x.Id == id, ct)) return null;
         var q = db.PlatformInvoiceAttempts.AsNoTracking().Where(a => a.InvoiceId == id);
-        q = customer.HasValue ? q.Where(a => a.OrgId == customer && a.Status == PlatformInvoiceSdiStatuses.Delivered) : q.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
+        if (supplier || !customer.HasValue) q = q.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
+        if (customer.HasValue) q = q.Where(a => a.OrgId == customer && a.Status == PlatformInvoiceSdiStatuses.Delivered);
         if (revision.HasValue) q = q.Where(a => a.Revision == revision);
         var file = await q.OrderByDescending(a => a.Revision).Select(a => new { a.Xml, a.Revision }).FirstOrDefaultAsync(ct);
         return file == null ? null : new(file.Xml, $"fattura-{id:N}-v{file.Revision}.xml");

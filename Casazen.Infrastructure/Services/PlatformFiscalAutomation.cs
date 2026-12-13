@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
@@ -49,7 +50,7 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
             .AsNoTracking().OfOrganizations().SingleOrDefaultAsync(x => x.OrgId == issuerOrgId, ct);
         var issuerOrg = issuerOrgId.HasValue ? await db.Orgs.AsNoTracking().FirstOrDefaultAsync(x => x.Id == issuerOrgId, ct) : null;
         var vat = Vat("IT", seller?.VatNumber ?? issuerOrg?.PartitaIvaNumber ?? issuerOrg?.VatId);
-        if (seller is null || seller.CountryCode != "IT" || vat is null || string.IsNullOrWhiteSpace(seller.FatturaPaRegimeCode)
+        if (issuerOrg?.OrgType != OrgType.Host || seller is null || seller.CountryCode != "IT" || vat is not { CountryCode: "IT" } || string.IsNullOrWhiteSpace(seller.FatturaPaRegimeCode)
             || string.IsNullOrWhiteSpace(seller.LegalName) || string.IsNullOrWhiteSpace(seller.AddressStreet)
             || string.IsNullOrWhiteSpace(seller.PostalCode) || string.IsNullOrWhiteSpace(seller.City))
         {
@@ -69,7 +70,8 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
             buyer?.City ?? profile?.City ?? "", country == "IT" ? buyer?.Province ?? profile?.Province : null, country ?? "");
         var customerVat = Vat(country, buyer?.Vat ?? supplier?.VatNumber ?? profile?.VatNumber ?? bill.Org.VatId ?? bill.Org.PartitaIvaNumber);
         var cf = buyer?.FiscalCode ?? profile?.FiscalCode ?? bill.Org.BillingFiscalCode;
-        if (country is not { Length: 2 } || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(address.Street)
+        if ((bill.AutomationKind == "commission" && (supplier == null || bill.Org.OrgType != OrgType.Supplier))
+            || country is not { Length: 2 } || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(address.Street)
             || string.IsNullOrWhiteSpace(address.City) || string.IsNullOrWhiteSpace(address.PostalCode)
             || (customerVat is null && country == "IT" && string.IsNullOrWhiteSpace(cf)))
         {
@@ -102,7 +104,7 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
         var label = bill.AutomationKind == "commission" ? $"Commissioni CasaZen {bill.CommissionKey?[..7]}" : $"Abbonamento CasaZen {bill.StripeInvoiceNumber ?? bill.StripeInvoiceId}";
         var input = new FatturaPaInput(vat, SdiFileNames.Progressive(attemptId), issuer, party,
             country == "IT" ? buyer?.Code ?? bill.Org.BillingSdiRecipientCode ?? "0000000" : "XXXXXXX",
-            country == "IT" ? buyer?.Pec ?? bill.Org.BillingPecEmail : null, "TD01", number, day, bill.Currency.ToUpperInvariant(),
+            country == "IT" && (buyer?.Code ?? bill.Org.BillingSdiRecipientCode) is null or "0000000" ? buyer?.Pec ?? bill.Org.BillingPecEmail : null, "TD01", number, day, bill.Currency.ToUpperInvariant(),
             [new(1, label, 1, bill.AmountExVat, bill.AmountExVat, rate, nature)],
             [new(rate, nature, bill.AmountExVat, bill.VatAmount)], 0, bill.TotalAmount, null);
         try
@@ -155,8 +157,15 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
         var content = xml.Build(input);
         db.PlatformInvoiceAttempts.Add(new()
         {
-            Id = id, IssuerProfileId = issuerProfileId, OrgId = bill.OrgId, InvoiceId = bill.Id, Revision = revision, Xml = content,
-            InputJson = JsonSerializer.Serialize(input), CorrectedBy = actor, CreatedAt = Now,
+            Id = id,
+            IssuerProfileId = issuerProfileId,
+            OrgId = bill.OrgId,
+            InvoiceId = bill.Id,
+            Revision = revision,
+            Xml = content,
+            InputJson = JsonSerializer.Serialize(input),
+            CorrectedBy = actor,
+            CreatedAt = Now,
         });
         bill.SdiStatus = Ready;
         bill.SdiTransmissionId = null;
@@ -221,7 +230,7 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
 
     private void SetOutcome(PlatformInvoice bill, PlatformInvoiceAttempt attempt, SdiStatusResult outcome)
     {
-        if (outcome.Status == SdiOutcomeKind.Submitted) return;
+        if (outcome.Status is not (SdiOutcomeKind.Rejected or SdiOutcomeKind.Delivered)) return;
         bill.SdiStatus = attempt.Status = outcome.Status == SdiOutcomeKind.Rejected ? Rejected : Delivered;
         bill.SdiError = attempt.ErrorCode = outcome.Status == SdiOutcomeKind.Rejected ? outcome.ErrorCode ?? "sdi_rejected" : null;
         bill.SdiStatusUpdatedAt = attempt.OutcomeAt = Now;
@@ -253,6 +262,7 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
                 FiscalCode = fiscalCode ?? input.Recipient.FiscalCode,
             };
             if (code == input.RecipientCode && recipient == input.Recipient) return false;
+            if (bill.SdiError == "00311" && code == input.RecipientCode) return false;
             var attemptId = Guid.NewGuid();
             AddAttempt(bill, prior.IssuerProfileId, attemptId, input with { Recipient = recipient, RecipientCode = code, RecipientPec = code == "0000000" ? input.RecipientPec : null, ProgressivoInvio = SdiFileNames.Progressive(attemptId) }, prior.Revision + 1, actor);
         }
