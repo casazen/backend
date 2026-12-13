@@ -57,7 +57,7 @@ public class ServiceRequestOfferPaymentTests
         return (await s.ReadAsync(request.Id)).QuoteSentAt!.Value;
     }
 
-    private static ServicePaymentIntentEvent CardBlocked(ServiceRequestScenario s, ServiceRequestPayment payment, long? capturableCents = null)
+    internal static ServicePaymentIntentEvent CardBlocked(ServiceRequestScenario s, ServiceRequestPayment payment, long? capturableCents = null)
     {
         var charge = s.Kit.PlatformGateway.SetStatus(payment.StripePaymentIntentId!, "requires_capture");
         return new ServicePaymentIntentEvent(

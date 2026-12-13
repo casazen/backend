@@ -949,7 +949,7 @@ public class ServiceDisputeTests
 
         var view = await s.Kit.Manager.LookupAsync(credentials);
         Assert.True(view.Actions.CanReportProblem);
-        Assert.True(view.Actions.CanConfirmOk);
+        Assert.False(view.Actions.CanConfirmOk);
         Assert.False(view.Actions.CanWithdrawProblem);
         Assert.Null(view.Payment!.Dispute);
 
@@ -1171,7 +1171,7 @@ public class ServiceDisputeTests
     }
 
     [Fact]
-    public async Task NoShow_DecidedForTheCustomer_GivesBackTheSuppliersPart_AndTheSupplierIsPenalizedAsANoShow()
+    public async Task NoShow_DecidedForTheCustomer_GivesBackTheFullAmount_AndTheSupplierIsPenalizedAsANoShow()
     {
         var (s, request, _) = await BookedAndTakenAsync();
         using var scope = s;
@@ -1183,8 +1183,8 @@ public class ServiceDisputeTests
 
         await s.Payments.ResolveDisputeAsync(disputeId, new ResolveServiceDisputeRequest("for_customer", null, null), Admin);
 
-        Assert.Equal(Net, Assert.Single(s.Kit.PlatformGateway.RefundRequests).AmountCents);
-        Assert.Equal(ServicePaymentStatus.PartiallyRefunded, Assert.Single(await s.PaymentsOfAsync(request.Id)).Status);
+        Assert.Equal(Amount, Assert.Single(s.Kit.PlatformGateway.RefundRequests).AmountCents);
+        Assert.Equal(ServicePaymentStatus.Refunded, Assert.Single(await s.PaymentsOfAsync(request.Id)).Status);
         var penalty = Assert.Single(s.Kit.Penalties.Recorded);
         Assert.Equal(SupplierDisputePenaltyKind.NoShow, penalty.Kind);
         await s.Payments.RunFundsAsync();

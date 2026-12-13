@@ -118,6 +118,7 @@ public sealed partial class SupplierPaymentService
             PayerKind = ServicePayerKind.Private,
             PayerOrgId = null,
             AmountCents = total,
+            PrepaidAtAcceptance = true,
             CommissionAddedToPrice = true,
             Guaranteed = true,
             Currency = StayCurrency.ForStripe(request.Currency),

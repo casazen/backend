@@ -158,6 +158,7 @@ public sealed partial class SupplierPaymentService
             PayerKind = payerKind,
             PayerOrgId = payerOrgId,
             AmountCents = input.AmountCents,
+            PrepaidAtAcceptance = payerKind == ServicePayerKind.Private,
             CommissionAddedToPrice = true,
             Guaranteed = true,
             Currency = StayCurrency.ForStripe(request.Currency),

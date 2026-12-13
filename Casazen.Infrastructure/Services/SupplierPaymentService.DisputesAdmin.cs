@@ -18,7 +18,7 @@ namespace Casazen.Infrastructure.Services;
 /// the customer the refund of the amount decided (1 to the price minus the commission minus what was refunded: <see cref="ServiceDisputeRules.RefundableToPayer"/>)
 /// is <b>reserved in the same transaction</b>, so neither a release nor another refund can take its euros, and the payment stays <c>Disputed</c>; Stripe is asked
 /// <i>after</i> the commit, with the idempotency key of the reserved row, and the payment leaves <c>Disputed</c> only when the refund has succeeded
-/// (<see cref="SettleDecidedDisputeAsync"/>). The commission is never given back by a dispute (rule R4): it is CasaZen's, and it is the supplier who loses.</para>
+/// (<see cref="SettleDecidedDisputeAsync"/>). For prepaid jobs the dispute may return the full amount, including the commission.</para>
 /// <para><b>Idempotent, and a race is a 409.</b> The same decision on a decided dispute answers the same and does nothing (nothing is refunded twice, nothing
 /// is penalized twice); a different decision, or one that lost the race to the payer's withdrawal, is 409 <c>service_dispute_state_changed</c>.</para>
 /// </remarks>
@@ -386,7 +386,7 @@ public sealed partial class SupplierPaymentService
             return null;
 
         var reservation = ReserveHeld(
-            payment, refunds, amount, $"dispute:{dispute.Id:D}", ServicePaymentRefundOrigin.System, actorUserId, now, keepCommission: true);
+            payment, refunds, amount, $"dispute:{dispute.Id:D}", ServicePaymentRefundOrigin.System, actorUserId, now, keepCommission: !payment.PrepaidAtAcceptance);
         db.ServiceRequestPaymentRefunds.Add(reservation);
         return reservation;
     }

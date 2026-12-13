@@ -56,7 +56,7 @@ public sealed class SupplierPaymentReadModels(
         var requestIds = requests.Select(r => r.RequestId).Distinct().ToArray();
 
         var marketplace = await db.ServiceRequests.IgnoreQueryFilters().AsNoTracking()
-            .Where(r => r.SupplierOrgId == supplierOrgId && requestIds.Contains(r.Id) && r.HostSurchargePercent > 0)
+            .Where(r => r.SupplierOrgId == supplierOrgId && requestIds.Contains(r.Id) && (r.HostSurchargePercent > 0 || r.RentalContext == ServiceRequestRentalContext.Showcase))
             .Select(r => r.Id).ToHashSetAsync(cancellationToken);
         var rows = await db.ServiceRequestPayments
             .AsNoTracking()

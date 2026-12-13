@@ -11,10 +11,11 @@ public class HostPrepaymentTests
     [Fact]
     public async Task TakeCreatesOneStripeIntent_WorkWaitsForVerifiedFunds_ReleaseWaitsForCompletion()
     {
-        using var s = await ServiceRequestScenario.CreateAsync();
+        using var s = await ServiceRequestScenario.CreateAsync(snapshotMarketplaceTerms: true);
         await s.EnablePaymentsAsync();
         var request = await s.RequestAsync(durationMinutes: ServiceRequestScenario.ServiceMinutes);
-        await s.ChangeRequestAsync(request.Id, r => r.HostSurchargePercent = 10m);
+        Assert.Equal(10m, request.HostSurchargePercent);
+        Assert.Equal(ServiceRequestPaymentMode.Online, request.PaymentMode);
         request = await s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId,
             new TakeServiceRequestCommand(QuotedAmountCents: 20_000));
         var payment = Assert.Single(await s.PaymentsOfAsync(request.Id));
@@ -58,10 +59,11 @@ public class HostPrepaymentTests
     [Fact]
     public async Task UnavailableStripeCannotBecomeAManualBooking()
     {
-        using var s = await ServiceRequestScenario.CreateAsync();
+        using var s = await ServiceRequestScenario.CreateAsync(snapshotMarketplaceTerms: true);
         await s.EnablePaymentsAsync(ready: false);
         var request = await s.RequestAsync();
-        await s.ChangeRequestAsync(request.Id, r => r.HostSurchargePercent = 10m);
+        Assert.Equal(10m, request.HostSurchargePercent);
+        Assert.Equal(ServiceRequestPaymentMode.Online, request.PaymentMode);
         var ex = await Assert.ThrowsAsync<DomainConflictException>(() =>
             s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId));
         Assert.Equal(ServicePaymentErrors.SupplierNotReady, ex.Code);

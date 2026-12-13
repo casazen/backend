@@ -533,7 +533,7 @@ public sealed partial class SupplierPaymentService
             .Where(r => r.Id == payment.ServiceRequestId)
             .Select(r => new { r.Status, r.PaymentMode, r.FinalAmountNeedsConfirmation })
             .FirstOrDefaultAsync(cancellationToken);
-        if (request is not { Status: ServiceRequestStatus.Completato, PaymentMode: ServiceRequestPaymentMode.Online, FinalAmountNeedsConfirmation: false })
+        if (request is not { Status: ServiceRequestStatus.Completato or ServiceRequestStatus.PresoInCarico, PaymentMode: ServiceRequestPaymentMode.Online, FinalAmountNeedsConfirmation: false })
             return false;
 
         if (!(await ReadSupplierAsync(payment.SupplierOrgId, cancellationToken)).CanReceivePayments)

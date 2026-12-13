@@ -9529,4 +9529,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="FiscalDelegationRequired" xml:space="preserve">
     <value>L’invio tramite CasaZen richiede l’add-on e una delega valida già all’emissione. Puoi inviare il file XML manualmente.</value>
   </data>
+  <data name="FiscalAddonRequired" xml:space="preserve">
+    <value>Attiva il servizio di fatturazione elettronica prima di conferire la delega.</value>
+  </data>
 </root>

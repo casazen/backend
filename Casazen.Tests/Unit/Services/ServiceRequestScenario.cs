@@ -122,7 +122,8 @@ internal sealed class ServiceRequestScenario : IDisposable
         SupplierPaymentsOptions? paymentOptions = null,
         Microsoft.Extensions.Logging.ILogger<SupplierPaymentService>? paymentLogger = null,
         IShowcaseAlternativesService? alternatives = null,
-        bool recordEvents = false)
+        bool recordEvents = false,
+        bool snapshotMarketplaceTerms = false)
     {
         var builder = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString());
         if (saveInterceptor is not null)
@@ -143,7 +144,8 @@ internal sealed class ServiceRequestScenario : IDisposable
             paymentOptions: paymentOptions,
             paymentLogger: paymentLogger,
             alternatives: alternatives,
-            recordEvents: recordEvents);
+            recordEvents: recordEvents,
+            snapshotMarketplaceTerms: snapshotMarketplaceTerms);
         var scenario = new ServiceRequestScenario(kit, clock, emails, pushes);
         await scenario.SeedWorldAsync();
         return scenario;

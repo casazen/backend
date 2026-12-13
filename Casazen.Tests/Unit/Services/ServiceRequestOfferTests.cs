@@ -39,6 +39,14 @@ public class ServiceRequestOfferTests
     private static ShowcaseBookingCredentials CredentialsOf(ServiceRequest request, string email = ShowcaseScenario.CustomerEmail) =>
         ShowcaseManageScenario.CredentialsOf(request.PublicCode!, email);
 
+    private static async Task AcceptFundedAsync(ServiceRequestScenario s, ServiceRequest request, DateTime sentAt, string email = ShowcaseScenario.CustomerEmail)
+    {
+        await s.Kit.Manager.AcceptOfferAsync(CredentialsOf(request, email), sentAt);
+        var payment = Assert.Single(await s.PaymentsOfAsync(request.Id));
+        await s.Payments.ApplyPaymentIntentEventAsync(ServiceRequestOfferPaymentTests.CardBlocked(s, payment));
+        await s.Service.CompleteOfferAcceptanceAsync(request.Id);
+    }
+
     [Fact]
     public async Task SendOffer_PutsTheOfferOnTheRequest_GivesTheCustomerADay_AndTellsItWithTheTotalAndTheLines()
     {
@@ -67,7 +75,7 @@ public class ServiceRequestOfferTests
 
         var email = Assert.Single(s.Emails.Snapshot());
         Assert.Equal((ShowcaseScenario.CustomerEmail, EmailTemplates.Names.ServiceRequestQuoteReceived), (email.To, email.Template));
-        Assert.Contains("120,00 €", email.Content.HtmlBody);
+        Assert.Contains("132,00 €", email.Content.HtmlBody);
         Assert.Contains("2 × 45,00 €", email.Content.HtmlBody);
         Assert.Empty(s.Pushes);
         Assert.Empty(await s.ReliabilityEventsAsync());
@@ -257,7 +265,8 @@ public class ServiceRequestOfferTests
         Assert.Equal(ServiceRequestStatus.Richiesto, (await s.ReadAsync(request.Id)).Status);
         Assert.Empty(s.Emails.Snapshot());
 
-        var accepted = await s.Kit.Manager.AcceptOfferAsync(CredentialsOf(request), sentAt);
+        await AcceptFundedAsync(s, request, sentAt);
+        var accepted = await s.Kit.Manager.LookupAsync(CredentialsOf(request));
 
         Assert.Equal(ServiceRequestStatus.PresoInCarico, accepted.Status);
         Assert.Null(accepted.Offer);
@@ -276,7 +285,7 @@ public class ServiceRequestOfferTests
         Assert.Equal(Start, saved.ScheduledStartUtc);
         Assert.Equal(End, saved.ScheduledEndUtc);
         Assert.Equal(12000, saved.QuotedAmountCents);
-        Assert.Equal(ServiceRequestPaymentMode.Manual, saved.PaymentMode);
+        Assert.Equal(ServiceRequestPaymentMode.Online, saved.PaymentMode);
         Assert.Equal(ServiceRequestScenario.SupplierUserId, saved.TakenByUserId);
         Assert.Null(saved.ResponseDueAt);
         Assert.Null(saved.QuoteSentAt);
@@ -289,7 +298,7 @@ public class ServiceRequestOfferTests
         Assert.Equal(PushTypes.ServiceRequestQuoteAccepted, Assert.Single(s.Pushes).Payload.Type);
         var toCustomer = Assert.Single(s.Emails.Snapshot(), e => e.To == ShowcaseScenario.CustomerEmail);
         Assert.Equal(EmailTemplates.Names.SupplierBookingAccepted, toCustomer.Template);
-        Assert.Contains("120,00 €", toCustomer.Content.HtmlBody);
+        Assert.Contains("132,00 €", toCustomer.Content.HtmlBody);
         Assert.Equal(2, s.Emails.Snapshot().Count);
 
         s.ForgetNotifications();
@@ -455,12 +464,12 @@ public class ServiceRequestOfferTests
         var agreed = await s.InquiredAsync(supplier, "chi.accetta@example.com");
         await SendAsync(s, agreed.Id);
         var sentAt = (await s.ReadAsync(agreed.Id)).QuoteSentAt!.Value;
-        await s.Kit.Manager.AcceptOfferAsync(CredentialsOf(agreed, "chi.accetta@example.com"), sentAt);
+        await AcceptFundedAsync(s, agreed, sentAt, "chi.accetta@example.com");
         s.ForgetNotifications();
 
         await s.Service.CancelAsSupplierAsync(agreed.Id, s.SupplierOrgId, "Mi si è rotta l'auto");
 
-        var cancelled = Assert.Single(s.Emails.Snapshot(), e => e.To == "chi.accetta@example.com");
+        var cancelled = Assert.Single(s.Emails.Snapshot(), e => e.To == "chi.accetta@example.com" && e.Template == EmailTemplates.Names.SupplierBookingCancelled);
         Assert.Equal(EmailTemplates.Names.SupplierBookingCancelled, cancelled.Template);
 
         var early = await s.InquiredAsync(supplier, "chi.aspetta@example.com");

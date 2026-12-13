@@ -44,7 +44,8 @@ internal sealed class ServiceRequestTestKit : IDisposable
         Microsoft.Extensions.Logging.ILogger<SupplierPaymentService>? paymentLogger = null,
         FakePlatformPaymentGateway? platformGateway = null,
         IShowcaseAlternativesService? alternatives = null,
-        bool recordEvents = false)
+        bool recordEvents = false,
+        bool snapshotMarketplaceTerms = false)
     {
         Db = db;
         Clock = clock ?? TimeProvider.System;
@@ -142,8 +143,7 @@ internal sealed class ServiceRequestTestKit : IDisposable
             Reliability,
             recorder,
             // The original scenarios cover requests saved before the marketplace surcharge snapshot.
-            // HostPrepaymentTests sets the snapshot explicitly to exercise payment at acceptance.
-            supplierPaymentOptions: null);
+            supplierPaymentOptions: snapshotMarketplaceTerms ? Microsoft.Extensions.Options.Options.Create(PaymentOptions) : null);
         Booking = new ShowcaseBookingService(
             db,
             Catalog,

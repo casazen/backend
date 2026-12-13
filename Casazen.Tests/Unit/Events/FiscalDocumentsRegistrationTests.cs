@@ -31,6 +31,30 @@ namespace Casazen.Tests.Unit.Events;
 /// </summary>
 public class FiscalDocumentsRegistrationTests
 {
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Testing")]
+    public void NonProduction_DoesNotInheritLiveSubmissionOrArchiveCredentials(string environment)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["Sdi:Provider:Name"] = "invoicetronic",
+            ["Sdi:Provider:ApiKey"] = "production-placeholder",
+            ["Sdi:Preservation:Enabled"] = "true",
+            ["Sdi:Preservation:ApiKey"] = "production-placeholder",
+        };
+        var services = new ServiceCollection();
+        services.AddSingleton(Mock.Of<IHostEnvironment>(e => e.EnvironmentName == environment));
+        services.AddCasazenFiscalDocuments(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var channel = scope.ServiceProvider.GetRequiredService<ISdiEInvoiceProvider>();
+        Assert.False(channel.IsConfigured);
+        Assert.False(channel.IsPreservationConfigured);
+        Assert.Null(scope.ServiceProvider.GetRequiredService<IOptions<SdiProviderOptions>>().Value.ApiKey);
+        Assert.Null(scope.ServiceProvider.GetRequiredService<IOptions<SdiPreservationOptions>>().Value.ApiKey);
+    }
+
     [Fact]
     public void AddCasazenFiscalDocuments_RegistersTheServicesAndTheTwoConsumersOnTheBus_AndNothingElse()
     {
