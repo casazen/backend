@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
@@ -17,21 +19,21 @@ namespace Casazen.Web.Controllers;
 [ApiController]
 [Route("api/admin/platform-invoices")]
 [Authorize(Policy = CasazenPolicies.AdminOnly)]
-public class AdminPlatformInvoicesController(IPlatformInvoiceService platformInvoices) : ControllerBase
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public class AdminPlatformInvoicesController(
+    IPlatformInvoiceService platformInvoices,
+    ILogger<AdminPlatformInvoicesController> logger) : ControllerBase
 {
     private const int MaxPageSize = 100;
 
-    /// <summary>
-    /// Invoices of every org, newest first. <paramref name="sdiStatus"/>: one of <c>manual_required</c>, <c>pending</c>,
-    /// <c>submitted</c>, <c>failed</c>, <c>manual_issued</c> (400 otherwise); <paramref name="taxReview"/>=true keeps only
-    /// the invoices that need a tax check.
-    /// </summary>
     [HttpGet]
     [ProducesResponseType(typeof(PagedResultDto<PlatformInvoiceAdminDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<PagedResultDto<PlatformInvoiceAdminDto>>> List(
         [FromQuery] string? sdiStatus = null,
         [FromQuery] bool? taxReview = null,
+        [FromQuery] Guid? orgId = null,
+        [FromQuery, MaxLength(200)] string? search = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50,
         CancellationToken cancellationToken = default)
@@ -39,10 +41,10 @@ public class AdminPlatformInvoicesController(IPlatformInvoiceService platformInv
         if (!string.IsNullOrWhiteSpace(sdiStatus) && !PlatformInvoiceSdiStatuses.All.Contains(sdiStatus))
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "PlatformInvoiceSdiStatusUnknown");
 
-        page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+        page = Math.Max(page, 1);
 
-        var result = await platformInvoices.ListAsync(sdiStatus, taxReview, page, pageSize, cancellationToken);
+        var result = await platformInvoices.ListAsync(sdiStatus, taxReview, page, pageSize, orgId, search, cancellationToken);
         return Ok(new PagedResultDto<PlatformInvoiceAdminDto>
         {
             Items = result.Items.Select(PlatformInvoiceAdminDto.From).ToList(),
@@ -50,6 +52,46 @@ public class AdminPlatformInvoicesController(IPlatformInvoiceService platformInv
             Page = page,
             PageSize = pageSize,
         });
+    }
+
+    [HttpGet("sdi-config")]
+    [FeatureGate(FeatureFlags.StaffConsole)]
+    public ActionResult<PlatformInvoiceSdiConfigDto> GetSdiConfig()
+    {
+        var name = platformInvoices.SdiProviderName;
+        return Ok(new PlatformInvoiceSdiConfigDto(name is not null, name));
+    }
+
+    [HttpGet("{id:guid}/sdi-status")]
+    [FeatureGate(FeatureFlags.StaffConsole)]
+    [ProducesResponseType(typeof(PlatformInvoiceSdiStatusDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<PlatformInvoiceSdiStatusDto>> GetSdiStatus(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await platformInvoices.GetSdiStatusAsync(id, cancellationToken);
+        if (result is null)
+            return this.ApiProblem(StatusCodes.Status503ServiceUnavailable, "platform_invoice_sdi_status_unavailable", "PlatformInvoiceSdiStatusUnavailable");
+
+        return Ok(new PlatformInvoiceSdiStatusDto(result.Status.ToString().ToLowerInvariant(), result.ErrorCode));
+    }
+
+    [HttpPost("{id:guid}/sdi-submit")]
+    [FeatureGate(FeatureFlags.StaffConsole)]
+    [RequestSizeLimit(2 * 1024 * 1024)]
+    [ProducesResponseType(typeof(PlatformInvoiceAdminDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<PlatformInvoiceAdminDto>> Submit(
+        Guid id,
+        [FromBody] SubmitPlatformInvoiceRequest request,
+        CancellationToken cancellationToken)
+    {
+        var invoice = await platformInvoices.SubmitXmlAsync(id, request.Xml, cancellationToken);
+        logger.LogInformation("Admin {ActorId} submitted platform invoice {InvoiceId} to SDI with outcome {Status}", User.GetUserId(), id, invoice.SdiStatus);
+        return Ok(PlatformInvoiceAdminDto.From(invoice));
     }
 
     [HttpPost("{id:guid}/sdi-manual-issued")]
@@ -67,6 +109,7 @@ public class AdminPlatformInvoicesController(IPlatformInvoiceService platformInv
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "PlatformInvoiceSdiReferenceInvalid");
 
         var invoice = await platformInvoices.MarkSdiIssuedManuallyAsync(id, reference, cancellationToken);
+        logger.LogInformation("Admin {ActorId} recorded manual issue of platform invoice {InvoiceId}", User.GetUserId(), id);
         return Ok(PlatformInvoiceAdminDto.From(invoice));
     }
 }

@@ -41,12 +41,13 @@ public class UsersController(
         [FromQuery] int pageSize = 20,
         [FromQuery] string? role = null,
         [FromQuery] bool? isActive = null,
-        [FromQuery] string? search = null)
+        [FromQuery] string? search = null,
+        [FromQuery] Guid? orgId = null)
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
         logger.LogInformation("Admin: listing users page={Page} pageSize={PageSize}", page, pageSize);
-        var (users, total) = await userService.GetPagedAsync(search, role, isActive, page, pageSize);
+        var (users, total) = await userService.GetPagedAsync(search, role, isActive, page, pageSize, orgId);
         var userList = users.ToList();
         await userService.EnrichUsersFromAuth0Async(userList);
         var orgIds = userList.Where(u => u.OrgId.HasValue).Select(u => u.OrgId!.Value);

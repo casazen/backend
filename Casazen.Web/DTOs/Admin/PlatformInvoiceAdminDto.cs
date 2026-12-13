@@ -11,6 +11,10 @@ public class PlatformInvoiceAdminDto
     public Guid Id { get; set; }
     public Guid OrgId { get; set; }
     public string OrgName { get; set; } = string.Empty;
+    public string? AutomationKind { get; set; }
+    public string? FiscalNumber { get; set; }
+    public DateOnly? FiscalDate { get; set; }
+    public decimal? CommissionAmount { get; set; }
     public string? StripeInvoiceId { get; set; }
     public string? StripeInvoiceNumber { get; set; }
     public string? Currency { get; set; }
@@ -40,6 +44,10 @@ public class PlatformInvoiceAdminDto
         Id = invoice.Id,
         OrgId = invoice.OrgId,
         OrgName = invoice.Org?.Name ?? string.Empty,
+        AutomationKind = invoice.AutomationKind,
+        FiscalNumber = invoice.FiscalNumber,
+        FiscalDate = invoice.FiscalDate,
+        CommissionAmount = invoice.CommissionAmount,
         StripeInvoiceId = invoice.StripeInvoiceId,
         StripeInvoiceNumber = invoice.StripeInvoiceNumber,
         Currency = invoice.Currency,
@@ -71,3 +79,9 @@ public class MarkSdiIssuedManuallyRequest
     /// <summary>Reference of the e-invoice issued by hand (SDI file name, invoice number): required, at most 255 characters.</summary>
     public string Reference { get; set; } = string.Empty;
 }
+
+public sealed record PlatformInvoiceSdiConfigDto(bool Configured, string? ProviderName);
+
+public sealed record SubmitPlatformInvoiceRequest(string Xml);
+
+public sealed record PlatformInvoiceSdiStatusDto(string Status, string? ErrorCode);

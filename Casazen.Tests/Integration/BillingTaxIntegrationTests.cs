@@ -14,7 +14,7 @@ namespace Casazen.Tests.Integration;
 /// PL-13 (A1-08, SB-AC8): billing profile with the e-invoice data, the EU VAT id no longer refused by a VIES stub, and
 /// the admin queue of the e-invoices to issue by hand.
 /// </summary>
-public class BillingTaxIntegrationTests(CasazenWebApplicationFactory factory) : IClassFixture<CasazenWebApplicationFactory>
+public class BillingTaxIntegrationTests(StaffConsoleFactory factory) : IClassFixture<StaffConsoleFactory>
 {
     [Fact]
     public async Task UpdateBillingProfile_EInvoiceData_IsStoredNormalizedAndReturned()
@@ -146,6 +146,39 @@ public class BillingTaxIntegrationTests(CasazenWebApplicationFactory factory) : 
             $"/api/admin/platform-invoices/{Guid.NewGuid()}/sdi-manual-issued",
             new { reference = "FT-2026-0003" });
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
+    [Fact]
+    public async Task PlatformInvoices_StaffOnlySearchAndSdi_ConfigOffDoesNotSubmit()
+    {
+        var (owner, org) = await NewBillingAdminAsync();
+        using var _ = owner;
+        var id = await SeedInvoiceAsync(org.Id);
+        const string path = "/api/admin/platform-invoices";
+        var submit = $"{path}/{id}/sdi-submit";
+        var body = new { xml = "<invoice/>" };
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync($"{path}/sdi-config")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync($"{path}/{id}/sdi-status")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync(submit, body)).StatusCode);
+        using var admin = factory.CreateAuthenticatedClient($"auth0|billing-admin-{Guid.NewGuid():N}", roles: "Admin");
+        var config = await admin.GetFromJsonAsync<JsonElement>($"{path}/sdi-config");
+        Assert.False(config.GetProperty("configured").GetBoolean());
+        var result = await admin.PostAsJsonAsync(submit, body);
+        Assert.Equal(HttpStatusCode.Conflict, result.StatusCode);
+        Assert.Equal("platform_invoice_sdi_unavailable", (await result.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        var page = await admin.GetFromJsonAsync<JsonElement>($"{path}?orgId={org.Id}&search=IN_TEST&sdiStatus=manual_required");
+        var item = Assert.Single(page.GetProperty("items").EnumerateArray());
+        Assert.Equal(id, item.GetProperty("id").GetGuid());
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("automationKind").ValueKind);
+        var beyond = await admin.GetFromJsonAsync<JsonElement>($"{path}?orgId={org.Id}&page={int.MaxValue}&pageSize=500");
+        Assert.Empty(beyond.GetProperty("items").EnumerateArray());
+        Assert.Equal(100, beyond.GetProperty("pageSize").GetInt32());
+        var miss = await admin.GetFromJsonAsync<JsonElement>($"{path}?orgId={org.Id}&search={Guid.NewGuid():N}");
+        Assert.Equal(0, miss.GetProperty("totalCount").GetInt32());
+        var other = await admin.GetFromJsonAsync<JsonElement>($"{path}?orgId={Guid.NewGuid()}&search=IN_TEST");
+        Assert.Equal(0, other.GetProperty("totalCount").GetInt32());
     }
 
     private async Task<(HttpClient Client, OrgEntity Org)> NewBillingAdminAsync()

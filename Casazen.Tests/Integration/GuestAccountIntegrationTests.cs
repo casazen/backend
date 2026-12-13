@@ -759,8 +759,8 @@ public class GuestAccountIntegrationTests(GuestAccountIntegrationTests.GuestAcco
 
         public Task<IEnumerable<User>> GetAllAsync() => _inner.GetAllAsync();
 
-        public Task<(IEnumerable<User> Users, int TotalCount)> GetPagedAsync(string? search, string? role, bool? isActive, int page, int pageSize) =>
-            _inner.GetPagedAsync(search, role, isActive, page, pageSize);
+        public Task<(IEnumerable<User> Users, int TotalCount)> GetPagedAsync(string? search, string? role, bool? isActive, int page, int pageSize, Guid? orgId = null) =>
+            _inner.GetPagedAsync(search, role, isActive, page, pageSize, orgId);
 
         public Task<User> AddAsync(User user) => _inner.AddAsync(user);
 

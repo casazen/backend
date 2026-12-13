@@ -6,6 +6,7 @@ using Casazen.Infrastructure.Services;
 using Casazen.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Stripe;
 using Xunit;
@@ -156,6 +157,175 @@ public class PlatformInvoiceServiceTests
         var ex = await Assert.ThrowsAsync<DomainConflictException>(() => service.MarkSdiIssuedManuallyAsync(invoice.Id, "ref"));
 
         Assert.Equal(PlatformInvoiceService.SdiAlreadyIssuedCode, ex.Code);
+    }
+
+    [Theory]
+    [InlineData("subscription")]
+    [InlineData("commission")]
+    public async Task StaffXml_AutomationOwnsFailedInvoice_NeverSentOrDeclaredManually(string kind)
+    {
+        var (invoice, service, provider) = await XmlInvoiceAsync();
+        invoice.AutomationKind = kind;
+        invoice.FiscalNumber = "CZ/2026/000100";
+        invoice.SdiStatus = PlatformInvoiceSdiStatuses.Failed;
+        if (kind == "commission")
+            invoice.StripeInvoiceId = invoice.StripeInvoiceNumber = null;
+        await _db.SaveChangesAsync();
+
+        var page = await service.ListAsync(PlatformInvoiceSdiStatuses.Failed, null, 1, 25, invoice.OrgId, "cz/2026");
+        Assert.Equal(invoice.Id, Assert.Single(page.Items).Id);
+        await Assert.ThrowsAsync<DomainConflictException>(() => service.SubmitXmlAsync(invoice.Id, InvoiceXml()));
+        await Assert.ThrowsAsync<DomainConflictException>(() => service.MarkSdiIssuedManuallyAsync(invoice.Id, "reference"));
+        provider.Verify(p => p.SubmitDocumentAsync(It.IsAny<SdiDocumentSubmission>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Equal(PlatformInvoiceSdiStatuses.Failed, (await _db.PlatformInvoices.AsNoTracking().SingleAsync()).SdiStatus);
+    }
+
+    [Fact]
+    public async Task StaffXml_RetryReusesId_AndSuccessfulSubmissionClosesBothActions()
+    {
+        var (invoice, service, provider) = await XmlInvoiceAsync();
+        Assert.Equal(PlatformInvoiceSdiStatuses.ManualRequired, invoice.SdiStatus);
+        Assert.Equal("fake", service.SdiProviderName);
+        await service.SubmitToSdiAsync(invoice.Id);
+        provider.Verify(p => p.SubmitAsync(It.IsAny<PlatformInvoice>(), It.IsAny<OrgEntity>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        var xml = InvoiceXml();
+        provider.SetupSequence(p => p.SubmitDocumentAsync(It.IsAny<SdiDocumentSubmission>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SdiSubmissionResult.Failure(SdiSubmissionErrors.ProviderError))
+            .ReturnsAsync(SdiSubmissionResult.Success("12345"));
+        var failure = await service.SubmitXmlAsync(invoice.Id, xml);
+        Assert.Equal(PlatformInvoiceSdiStatuses.Failed, failure.SdiStatus);
+        Assert.Equal(SdiSubmissionErrors.ProviderError, failure.SdiError);
+        Assert.Null(failure.SdiTransmissionId);
+
+        var accepted = await service.SubmitXmlAsync(invoice.Id, xml);
+        Assert.Equal(PlatformInvoiceSdiStatuses.Submitted, accepted.SdiStatus);
+        Assert.Equal("12345", accepted.SdiTransmissionId);
+        Assert.Null(accepted.SdiError);
+        await Assert.ThrowsAsync<DomainConflictException>(() => service.SubmitXmlAsync(invoice.Id, xml));
+        await Assert.ThrowsAsync<DomainConflictException>(() => service.MarkSdiIssuedManuallyAsync(invoice.Id, "reference"));
+        provider.Verify(p => p.SubmitDocumentAsync(It.Is<SdiDocumentSubmission>(d =>
+            d.DocumentId == invoice.Id && d.OrgId == invoice.OrgId && d.IssuerFiscalId == "01234567897" && d.Xml == xml),
+            It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Theory]
+    [InlineData(SdiOutcomeKind.Rejected, "00404", "00404")]
+    [InlineData(SdiOutcomeKind.Rejected, "private data", null)]
+    [InlineData(SdiOutcomeKind.Delivered, "00404", null)]
+    [InlineData(SdiOutcomeKind.Submitted, null, null)]
+    public async Task StaffSdiStatus_UsesStoredReferenceWithoutChangingInvoiceOrExposingProviderText(
+        SdiOutcomeKind outcome, string? incomingCode, string? publicCode)
+    {
+        var (invoice, service, provider) = await XmlInvoiceAsync();
+        var conflict = await Assert.ThrowsAsync<DomainConflictException>(() => service.GetSdiStatusAsync(invoice.Id));
+        Assert.Equal("platform_invoice_sdi_not_submitted", conflict.Code);
+        provider.Verify(p => p.GetStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        invoice.SdiStatus = PlatformInvoiceSdiStatuses.Submitted;
+        invoice.SdiTransmissionId = "provider-123";
+        await _db.SaveChangesAsync();
+        provider.SetupSequence(p => p.GetStatusAsync("provider-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SdiStatusResult(outcome, incomingCode, "Never return provider text"))
+            .ThrowsAsync(new HttpRequestException("timeout"));
+
+        Assert.Equal(new SdiStatusResult(outcome, publicCode), await service.GetSdiStatusAsync(invoice.Id));
+        Assert.Null(await service.GetSdiStatusAsync(invoice.Id));
+        var stored = await _db.PlatformInvoices.AsNoTracking().SingleAsync();
+        Assert.Equal(PlatformInvoiceSdiStatuses.Submitted, stored.SdiStatus);
+        Assert.Equal("provider-123", stored.SdiTransmissionId);
+        Assert.Null(stored.SdiError);
+    }
+
+    [Fact]
+    public async Task StaffXml_RejectsTaxReviewManualIssueAndDisabledChannelBeforeCallingProvider()
+    {
+        var (invoice, service, provider) = await XmlInvoiceAsync();
+        var disabled = TestPlatformInvoices.Create(_db, _stripe, provider.Object);
+        Assert.Null(disabled.SdiProviderName);
+        var unavailable = await Assert.ThrowsAsync<DomainConflictException>(() => disabled.SubmitXmlAsync(invoice.Id, InvoiceXml()));
+        Assert.Equal("platform_invoice_sdi_unavailable", unavailable.Code);
+
+        invoice.TaxReviewReason = PlatformInvoiceTaxReviewReasons.MultipleTaxRates;
+        await _db.SaveChangesAsync();
+        var review = await Assert.ThrowsAsync<DomainConflictException>(() => service.SubmitXmlAsync(invoice.Id, InvoiceXml()));
+        Assert.Equal("platform_invoice_sdi_tax_review", review.Code);
+        await service.MarkSdiIssuedManuallyAsync(invoice.Id, "issued");
+        var issued = await Assert.ThrowsAsync<DomainConflictException>(() => service.SubmitXmlAsync(invoice.Id, InvoiceXml()));
+        Assert.Equal(PlatformInvoiceService.SdiAlreadyIssuedCode, issued.Code);
+        provider.Verify(p => p.SubmitDocumentAsync(It.IsAny<SdiDocumentSubmission>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("01234567897", "12345678901")]
+    [InlineData("09876543217", "12345678901")]
+    [InlineData("ABC1234", "XYZ1234")]
+    [InlineData("CZ-0001", "CZ-0002")]
+    [InlineData("EUR", "USD")]
+    [InlineData("TD01", "TD04")]
+    [InlineData("17.38", "17.39")]
+    [InlineData("96.38", "96.39")]
+    public async Task StaffXml_WrongInvoiceOrParty_NeverSent(string original, string replacement)
+    {
+        var (invoice, service, provider) = await XmlInvoiceAsync();
+        var xml = InvoiceXml().Replace(original, replacement, StringComparison.Ordinal);
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() => service.SubmitXmlAsync(invoice.Id, xml));
+        Assert.Equal("platform_invoice_sdi_xml_mismatch", error.Code);
+        provider.Verify(p => p.SubmitDocumentAsync(It.IsAny<SdiDocumentSubmission>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task StaffXml_RejectsMalformedSchemaInvalidBatchOversizeOrDtd()
+    {
+        var (invoice, service, provider) = await XmlInvoiceAsync();
+        var xml = InvoiceXml();
+        var body = xml[xml.IndexOf("<FatturaElettronicaBody>", StringComparison.Ordinal)..xml.IndexOf("</p:FatturaElettronica>", StringComparison.Ordinal)];
+        string[] invalid =
+        [
+            "<broken", "<other/>", "<!DOCTYPE a><a/>", new string('A', 1_048_577),
+            xml.Replace("TD01", "TD99", StringComparison.Ordinal),
+            xml.Replace("</p:FatturaElettronica>", body + "</p:FatturaElettronica>", StringComparison.Ordinal),
+        ];
+        foreach (var text in invalid)
+        {
+            var error = await Assert.ThrowsAsync<DomainRuleException>(() => service.SubmitXmlAsync(invoice.Id, text));
+            Assert.Equal("platform_invoice_sdi_xml_invalid", error.Code);
+        }
+        provider.Verify(p => p.SubmitDocumentAsync(It.IsAny<SdiDocumentSubmission>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private async Task<(PlatformInvoice Invoice, PlatformInvoiceService Service, Mock<ISdiEInvoiceProvider> Provider)> XmlInvoiceAsync()
+    {
+        var org = await SeedOrgAsync();
+        org.VatId = "IT09876543217";
+        org.BillingSdiRecipientCode = "ABC1234";
+        _stripe.WithTaxRate(new StripeTaxRateSummary("txr_it", "IT", 22m, "Italy"));
+        var provider = ConfiguredProvider(SdiSubmissionResult.Failure(SdiSubmissionErrors.NotSupported));
+        provider.SetupGet(p => p.RequiresPlatformInvoiceXml).Returns(true);
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Billing:VatNumber"] = "IT01234567897",
+            ["Features:SdiSubmission"] = "true",
+        }).Build();
+        var service = TestPlatformInvoices.Create(_db, _stripe, provider.Object, configuration);
+        var invoice = await service.RecordPaidInvoiceAsync(TaxedInvoice(org, "txr_it"), org);
+        await _db.SaveChangesAsync();
+        return (invoice, service, provider);
+    }
+
+    private static string InvoiceXml()
+    {
+        var builder = new FatturaPaXmlBuilder(new FatturaPaSchemaProvider(), NullLogger<FatturaPaXmlBuilder>.Instance);
+        var address = new FatturaPaAddress("Via Test", "1", "22100", "Como", "CO", "IT");
+        var issuer = new FatturaPaId("IT", "01234567897");
+        return builder.Build(new FatturaPaInput(
+            issuer, "TEST1",
+            new FatturaPaParty(issuer, null, "TEST CasaZen", null, null, address, "RF01"),
+            new FatturaPaParty(new FatturaPaId("IT", "09876543217"), null, "TEST Customer", null, null, address),
+            "ABC1234", null, "TD01", "CZ-0001", new DateOnly(2026, 11, 1), "EUR",
+            [new FiscalDocumentLineAmounts(1, "CasaZen", 1, 79, 79, 22, null)],
+            [new FiscalDocumentVatSummary(22, null, 79, 17.38m)],
+            0, 96.38m, null));
     }
 
     private static Mock<ISdiEInvoiceProvider> ConfiguredProvider(SdiSubmissionResult result)

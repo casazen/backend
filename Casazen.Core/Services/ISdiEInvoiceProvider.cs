@@ -10,7 +10,7 @@ namespace Casazen.Core.Services;
 /// </summary>
 public static class PlatformInvoiceSdiStatuses
 {
-    /// <summary>No SDI provider is configured: the e-invoice must be issued manually (runbook billing-tax.md).</summary>
+    /// <summary>Staff must provide the XML or issue the e-invoice manually (runbook billing-tax.md).</summary>
     public const string ManualRequired = "manual_required";
 
     public const string Pending = "pending";
@@ -113,6 +113,8 @@ public sealed record SdiNotification(string TransmissionId, SdiStatusResult Outc
 public interface ISdiEInvoiceProvider
 {
     bool IsConfigured { get; }
+
+    bool RequiresPlatformInvoiceXml => false;
 
     /// <summary>Provider name for logs and the health check (never a secret). Never shown to a user (decision D14).</summary>
     string Name { get; }

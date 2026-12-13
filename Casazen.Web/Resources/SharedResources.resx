@@ -2539,6 +2539,24 @@
   <data name="PlatformInvoiceNotFound" xml:space="preserve">
     <value>Fattura non trovata.</value>
   </data>
+  <data name="PlatformInvoiceSdiUnavailable" xml:space="preserve">
+    <value>Invio allo SdI non disponibile. Verifica il canale, la sua attivazione e la partita IVA di CasaZen.</value>
+  </data>
+  <data name="PlatformInvoiceSdiTaxReview" xml:space="preserve">
+    <value>Questa fattura richiede una verifica fiscale. Dopo la verifica puoi registrare l’emissione manuale.</value>
+  </data>
+  <data name="PlatformInvoiceSdiXmlInvalid" xml:space="preserve">
+    <value>Carica un singolo file FatturaPA FPR12 valido, non firmato, in UTF-8 e di massimo 1 MiB.</value>
+  </data>
+  <data name="PlatformInvoiceSdiXmlMismatch" xml:space="preserve">
+    <value>Verifica che il file TD01 corrisponda alla fattura. Controlla partita IVA di CasaZen, dati fiscali e recapito del cliente, numero Stripe, valuta, imponibile, IVA e totale.</value>
+  </data>
+  <data name="PlatformInvoiceSdiNotSubmitted" xml:space="preserve">
+    <value>È possibile verificare l’esito solo per una fattura inviata tramite il canale SdI.</value>
+  </data>
+  <data name="PlatformInvoiceSdiStatusUnavailable" xml:space="preserve">
+    <value>Esito SdI temporaneamente non disponibile. Riprova più tardi.</value>
+  </data>
   <data name="PlatformInvoiceSdiAlreadyIssued" xml:space="preserve">
     <value>La fattura elettronica risulta già inviata o emessa.</value>
   </data>

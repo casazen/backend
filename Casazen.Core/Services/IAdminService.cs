@@ -1,3 +1,6 @@
+using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+
 namespace Casazen.Core.Services;
 
 /// <summary>
@@ -38,8 +41,40 @@ public record JobStatus(
     string LastStatus,
     DateTime? NextRun);
 
+public sealed record AdminOverview(
+    int TotalUsers,
+    int ActiveUsers,
+    int TotalWorkspaces,
+    int ActiveWorkspaces,
+    int ActiveSubscriptions,
+    int TrialingSubscriptions,
+    int PastDueSubscriptions,
+    int UnpaidSubscriptions,
+    int TotalInvoices,
+    int TaxReview,
+    int SdiManualRequired,
+    int SdiFailed,
+    int SdiPending,
+    int SdiSubmitted,
+    int SdiManualIssued,
+    int SdiQueued,
+    int SdiReady,
+    int SdiReview,
+    int SdiRejected,
+    int SdiDelivered,
+    int MonthInvoices,
+    decimal MonthGrossEur);
+
+public sealed record AdminWorkspace(Org Org, int ActiveMembers, int InvoiceCount);
+
 public interface IAdminService
 {
+    Task<AdminOverview> GetOverviewAsync(CancellationToken cancellationToken);
+
+    Task<(IReadOnlyList<AdminWorkspace> Items, int TotalCount)> GetWorkspacesAsync(
+        string? search, SubscriptionStatus? subscriptionStatus, PlanTier? planTier,
+        int page, int pageSize, CancellationToken cancellationToken);
+
     Task<AdminStats> GetStatsAsync();
 
     Task<(IEnumerable<CinComplianceItem> Items, int TotalCount)> GetCinComplianceAsync(
