@@ -376,7 +376,7 @@ public class SupplierPaymentSummaryTests
         var payment = (await s.Reader.GetAsync(showcase.Id, s.SupplierOrgId))!.Payment!;
 
         Assert.False(payment.CanRequest);
-        Assert.True(payment.CanRecordOffline);
+        Assert.False(payment.CanRecordOffline);
     }
 
     private static readonly string[] ScenarioNames =

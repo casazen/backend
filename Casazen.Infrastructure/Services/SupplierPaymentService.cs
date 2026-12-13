@@ -91,7 +91,7 @@ public sealed partial class SupplierPaymentService(
     {
         ArgumentNullException.ThrowIfNull(request);
         var price = ServiceRequestPricing.ReferenceAmount(request.QuotedAmountCents, request.EstimatedAmountCents);
-        if (price is not { } amount || amount < options.Value.MinAmountCents)
+        if (price is not { } amount || amount <= 0)
             throw new DomainRuleException(ServicePaymentErrors.AmountRequired, ServicePaymentErrors.AmountRequiredMessageKey);
 
         if (request.RentalContext == ServiceRequestRentalContext.Showcase)
@@ -101,6 +101,8 @@ public sealed partial class SupplierPaymentService(
             return new ServicePaymentPlan(ServiceRequestPaymentMode.Online, null, null);
         }
 
+        if (amount < options.Value.MinAmountCents)
+            throw new DomainRuleException(ServicePaymentErrors.AmountRequired, ServicePaymentErrors.AmountRequiredMessageKey);
         if (!await CanAuthorizeAsync(request.SupplierOrgId, amount, cancellationToken))
             throw SupplierNotReady();
 

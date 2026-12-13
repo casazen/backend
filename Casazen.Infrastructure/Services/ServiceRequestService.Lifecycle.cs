@@ -19,7 +19,7 @@ public partial class ServiceRequestService
     {
         var request = await GetRequestForActiveSupplierOrThrow(id, supplierOrgId, cancellationToken);
 
-        if (request.HostSurchargePercent > 0)
+        if (RequiresPrepayment(request))
             await payments.RequireHeldAsync(request, cancellationToken);
 
         await TransitionAsync(

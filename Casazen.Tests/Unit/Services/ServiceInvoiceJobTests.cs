@@ -22,7 +22,8 @@ public class ServiceInvoiceJobTests
     [InlineData(22000, 0, false)]
     [InlineData(0, 2000, true)]
     [InlineData(0, 2000, false, true)]
-    public async Task SellerInvoicesThePayer_MonthlyCommissionIsNeverInvoicedTwice(int refunded, int fee, bool missingLocation, bool emailFailure = false)
+    [InlineData(0, 2000, false, false, true)]
+    public async Task SellerInvoicesThePayer_MonthlyCommissionIsNeverInvoicedTwice(int refunded, int fee, bool missingLocation, bool emailFailure = false, bool direct = false)
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var request = await s.SeedAsync(ServiceRequestStatus.Completato);
@@ -39,6 +40,16 @@ public class ServiceInvoiceJobTests
             CapturedAt = now, BillingJson = "{}", BillingNextAttemptAt = now,
             ReleasedAt = missingLocation ? now : null,
         };
+        if (direct)
+        {
+            payment.FundsModel = ServiceFundsModel.DirectCharge;
+            payment.Status = ServicePaymentStatus.Paid;
+            payment.PaidAt = now;
+            payment.PaidVia = ServicePaymentChannel.Stripe;
+            payment.CapturedAt = null;
+            payment.ConnectedAccountId = "acct_seller";
+            seller.StripeConnectedAccountId = "acct_new";
+        }
         s.Db.ServiceRequestPayments.Add(payment);
         await s.Db.SaveChangesAsync();
 

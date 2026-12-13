@@ -612,7 +612,7 @@ public partial class ServiceRequestService(
         EnsureCan(request, ServiceRequestStatus.Completato, ServiceRequestErrorCodes.CannotCompleteMessageKey);
         ServiceRequestCompletion.Validate(request, command?.Notes, Now());
 
-        if (request.HostSurchargePercent > 0)
+        if (RequiresPrepayment(request))
             await payments.RequireHeldAsync(request, cancellationToken);
 
         var reference = ServiceRequestPricing.ReferenceAmount(request.QuotedAmountCents, request.EstimatedAmountCents);
@@ -698,6 +698,9 @@ public partial class ServiceRequestService(
         await ResolveGroupAfterChangeAsync(request.GroupId, cancellationToken);
         return request;
     }
+
+    private static bool RequiresPrepayment(ServiceRequest request) =>
+        request.HostSurchargePercent > 0 || request.RentalContext == ServiceRequestRentalContext.Showcase;
 
     private static bool IsPaidInsideCasaZen(ServiceRequest request) =>
         request is { RentalContext: ServiceRequestRentalContext.Showcase, PaymentMode: ServiceRequestPaymentMode.Online };
@@ -787,7 +790,7 @@ public partial class ServiceRequestService(
         ClearQuote(request);
         request.UpdatedAt = Now();
 
-        var plan = to == ServiceRequestStatus.PresoInCarico && request.HostSurchargePercent > 0
+        var plan = to == ServiceRequestStatus.PresoInCarico && RequiresPrepayment(request)
             ? await payments.PlanTakeAsync(request, cancellationToken)
             : null;
         try

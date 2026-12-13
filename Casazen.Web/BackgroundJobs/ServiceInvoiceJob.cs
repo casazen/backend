@@ -24,8 +24,9 @@ public sealed class ServiceInvoiceJob(AppDbContext db, TimeProvider clock, ILogg
             StripeKeyModes.Of(configuration?["Stripe:SecretKey"]) != StripeKeyMode.Test) return;
         var now = clock.GetUtcNow().UtcDateTime;
         var ids = await db.ServiceRequestPayments.AsNoTracking()
-            .Where(p => p.FundsModel == ServiceFundsModel.PlatformHeld && p.CapturedAt != null
-                && p.BillingJson != null && p.BillingNextAttemptAt <= now)
+            .Where(p => p.BillingJson != null && p.BillingNextAttemptAt <= now &&
+                ((p.FundsModel == ServiceFundsModel.PlatformHeld && p.CapturedAt != null) ||
+                 (p.FundsModel == ServiceFundsModel.DirectCharge && p.PaidVia == ServicePaymentChannel.Stripe && p.PaidAt != null)))
             .OrderBy(p => p.BillingNextAttemptAt).Select(p => p.Id).Take(100).ToListAsync(ct);
         foreach (var id in ids)
         {
@@ -77,7 +78,8 @@ public sealed class ServiceInvoiceJob(AppDbContext db, TimeProvider clock, ILogg
                 if (!validBuyer && !state.Sale.Sent)
                     throw new InvalidOperationException("Inconsistent service recipient.");
 
-                var account = state.Sale.Account ?? p.SupplierOrg.StripeConnectedAccountId;
+                var account = state.Sale.Account ?? (p.FundsModel == ServiceFundsModel.DirectCharge
+                    ? p.ConnectedAccountId : p.SupplierOrg.StripeConnectedAccountId);
                 if (string.IsNullOrWhiteSpace(account))
                     throw new InvalidOperationException("Seller account missing.");
                 state.Sale.Account = account;
@@ -120,7 +122,7 @@ public sealed class ServiceInvoiceJob(AppDbContext db, TimeProvider clock, ILogg
             state.RequiresAttention |= state.Documents.Any(d => d.Status is "rejected" or "blocked" || d.ErrorCode != null);
             p.BillingNextAttemptAt = retryBilling ? now.AddMinutes(30)
                 : state.Documents.Any(d => d.Status is "pending" or "submitted" or "delivered") ? now.AddMinutes(5)
-                : p.ReleasedAt != null || p.RefundedCents == p.AmountCents ? null : now.AddMinutes(15);
+                : p.FundsModel == ServiceFundsModel.DirectCharge || p.ReleasedAt != null || p.RefundedCents == p.AmountCents ? null : now.AddMinutes(15);
             await Save();
             db.ChangeTracker.Clear();
         }
@@ -160,7 +162,8 @@ public sealed class ServiceInvoiceJob(AppDbContext db, TimeProvider clock, ILogg
                     PostalCode = billing.PostalCode, State = billing.Province };
             if (string.IsNullOrWhiteSpace(address.Country) && p.StripeChargeId is not null)
             {
-                var charge = await new ChargeService(Client).GetAsync(p.StripeChargeId, cancellationToken: ct);
+                var charge = await new ChargeService(Client).GetAsync(p.StripeChargeId,
+                    requestOptions: p.FundsModel == ServiceFundsModel.DirectCharge ? Step("charge") : null, cancellationToken: ct);
                 var a = charge.BillingDetails?.Address;
                 address = new AddressOptions { Country = a?.Country, City = a?.City, Line1 = a?.Line1, Line2 = a?.Line2, PostalCode = a?.PostalCode };
             }

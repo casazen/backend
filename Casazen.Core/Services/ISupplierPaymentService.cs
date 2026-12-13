@@ -121,7 +121,7 @@ public interface ISupplierPaymentService
     Task<ServiceRequestPayment> RequestPaymentAsync(ServiceRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Retained for older clients. Once ownership has been checked, all offline declarations return 422 service_request_online_payment.
+    /// Only private or legacy jobs may be recorded offline. Marketplace jobs and showcase bookings always require Stripe.
     /// </summary>
     Task<ServiceRequestPayment> RecordOfflineAsync(
         ServiceRequest request,
