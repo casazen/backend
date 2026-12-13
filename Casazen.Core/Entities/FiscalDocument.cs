@@ -210,8 +210,13 @@ public class FiscalDocument : ITenantOwned
     public string? SdiErrorDetail { get; set; }
 
     public DateTime? SdiStatusUpdatedAt { get; set; }
+    public DateTime? SdiDelegationGrantedAt { get; set; }
 
     /// <summary>The FatturaPA XML of a CasaZen document, validated before it was stored. <b>Encrypted at rest.</b></summary>
+    [MaxLength(200)]
+    public string? SdiPreservationReceipt { get; set; }
+    public DateTime? SdiPreservedAt { get; set; }
+    public DateTime? SdiPreservationAttemptedAt { get; set; }
     public string? FatturaPaXml { get; set; }
 
     /// <summary>

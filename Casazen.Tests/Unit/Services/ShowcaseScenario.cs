@@ -22,6 +22,7 @@ internal static class ShowcaseScenario
 
     public static async Task<SupplierProfile> EnableBookingAsync(this ServiceRequestScenario s, bool onlineBooking = true)
     {
+        await s.EnablePaymentsAsync();
         var profile = await s.Db.SupplierProfiles.SingleAsync(sp => sp.OrgId == s.SupplierOrgId);
         profile.ShowcaseSlug = Slug;
         profile.ComuniJson = $"[\"{ServiceRequestScenario.Comune}\",\"{City}\"]";
@@ -66,7 +67,8 @@ internal static class ShowcaseScenario
             "it",
             true,
             ServiceRequestTestKit.PrivacyNoticeVersion,
-            ConsentIp);
+            ConsentIp,
+            Billing: new("RSSMRA85T10A562S", "Via Roma 1", "Milano", "20121", "MI", "IT"));
         return change is null ? input : change(input);
     }
 
@@ -89,6 +91,37 @@ internal static class ShowcaseScenario
         return match.Groups[1].Value;
     }
 
+    /// <summary>The customer confirmed the card in the browser: Stripe reports the block and the webhook hands it over.</summary>
+    public static ShowcaseHoldAuthorization CardBlocked(this ServiceRequestScenario s, ShowcaseBookingHold hold, long? capturableCents = null)
+    {
+        var charge = s.Kit.PlatformGateway.SetStatus(hold.StripePaymentIntentId!, "requires_capture");
+        return new ShowcaseHoldAuthorization(
+            hold.OrgId,
+            hold.Id,
+            new HeldChargeObservation(
+                charge.Id,
+                null,
+                charge.AmountCents,
+                capturableCents ?? charge.AmountCapturableCents,
+                charge.AmountReceivedCents,
+                charge.Currency,
+                charge.ApplicationFeeCents),
+            s.Clock.GetUtcNow().UtcDateTime);
+    }
+
+    /// <summary>Stripe has authorized the quoted total, but the e-mail link is still outstanding.</summary>
+    public static async Task<(ShowcaseBookingHoldResult Hold, string Token)> AuthorizedHoldAsync(
+        this ServiceRequestScenario s, ShowcaseBookingInput? input = null, SupplierProfile? supplier = null)
+    {
+        supplier ??= await s.SupplierAsync();
+        var result = await s.HoldAsync(input, supplier);
+        var saved = (await s.HoldsAsync(supplier.OrgId)).Single(h => h.Id == result.Hold.Id);
+        Xunit.Assert.NotNull(saved.StripePaymentIntentId);
+        await s.Kit.Booking.ApplyHoldAuthorizationAsync(s.CardBlocked(saved));
+        Xunit.Assert.NotNull((await s.HoldsAsync(supplier.OrgId)).Single(h => h.Id == saved.Id).PaymentAuthorizedAt);
+        return result;
+    }
+
     public static async Task<(ServiceRequest Request, ShowcaseBookingConfirmation Confirmation)> BookedAsync(
         this ServiceRequestScenario s,
         ShowcaseBookingInput? input = null,
@@ -96,6 +129,9 @@ internal static class ShowcaseScenario
     {
         supplier ??= await s.SupplierAsync();
         var (hold, token) = await s.HoldAsync(input, supplier);
+        var saved = (await s.HoldsAsync(supplier.OrgId)).Single(h => h.Id == hold.Id);
+        if (saved.StripePaymentIntentId is not null)
+            await s.Kit.Booking.ApplyHoldAuthorizationAsync(s.CardBlocked(saved));
         var confirmation = await s.Kit.Booking.ConfirmEmailAsync(supplier, hold.Id, token);
         var supplierOrgId = supplier.OrgId;
         var request = await s.Db.ServiceRequests
@@ -117,6 +153,11 @@ internal static class ShowcaseScenario
     public static async Task<(Guid OrgId, SupplierProfile Profile, string ServiceSlug)> AddBookableSupplierAsync(this ServiceRequestScenario s)
     {
         var orgId = await s.AddOtherSupplierAsync();
+        var org = await s.Db.Orgs.SingleAsync(o => o.Id == orgId);
+        org.StripeConnectedAccountId = "acct_other_supplier";
+        org.ConnectChargesEnabled = true;
+        org.ConnectPayoutsEnabled = true;
+        await s.Db.SaveChangesAsync();
         await s.Agenda.ReplaceRulesAsync(orgId, new SupplierRulesInput(30, 3, 0, 35, 60));
         await s.Agenda.ReplaceHoursAsync(orgId, ServiceRequestScenario.WorkingWeek());
         var listingId = await s.AddListingAsync(ServiceRequestScenario.ServiceName, supplierOrgId: orgId);

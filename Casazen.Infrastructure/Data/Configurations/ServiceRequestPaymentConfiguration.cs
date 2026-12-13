@@ -11,6 +11,9 @@ internal sealed class ServiceRequestPaymentConfiguration : IEntityTypeConfigurat
 {
     public void Configure(EntityTypeBuilder<ServiceRequestPayment> entity)
     {
+        entity.HasIndex(p => p.BillingNextAttemptAt)
+            .HasFilter("\"BillingNextAttemptAt\" IS NOT NULL");
+
         entity.HasOne(p => p.ServiceRequest)
             .WithMany()
             .HasForeignKey(p => p.ServiceRequestId)

@@ -272,7 +272,8 @@ public class ServicePaymentsWebhookPostgresTests(ServicePaymentsFactory factory)
         using (var supplier = factory.Supplier(world))
         {
             (await supplier.PostAsync($"/api/service-requests/{id}/take", content: null)).EnsureSuccessStatusCode();
-            (await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { finalAmountCents = 6_000 })).EnsureSuccessStatusCode();
+            await factory.FinishIntervalAsync(id);
+            (await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito", finalAmountCents = 6_000 })).EnsureSuccessStatusCode();
         }
 
         Guid paymentId;

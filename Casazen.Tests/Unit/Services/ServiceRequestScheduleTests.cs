@@ -357,16 +357,18 @@ public class ServiceRequestScheduleTests
     }
 
     [Fact]
-    public async Task CreateAsync_CategoryOnlyJobsWithDuration_SkipThePlannerDailyMaximum()
+    public async Task CreateAsync_CategoryOnlyJobsWithDuration_RespectTheDailyMaximum()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
-        var origin = new DateTime(2026, 11, 2, 8, 0, 0, DateTimeKind.Utc);
-        for (var i = 0; i < 4; i++)
+        var origin = ServiceRequestScenario.FridayAt10.AddHours(-2);
+        for (var i = 0; i < 3; i++)
             await s.RequestAsync(origin.AddHours(i * 3), withService: false, durationMinutes: 60);
 
-        var timed = await s.RequestAsync(ServiceRequestScenario.FridayAt10);
+        var error = await Assert.ThrowsAsync<DomainConflictException>(() =>
+            s.RequestAsync(origin.AddHours(9), withService: false, durationMinutes: 60));
 
-        Assert.Equal(ServiceRequestScenario.FridayAt10, (await s.ReadAsync(timed.Id)).ScheduledStartUtc);
+        Assert.Equal(ServiceRequestErrorCodes.CommitmentConflict, error.Code);
+        await s.RequestAsync(ServiceRequestScenario.SaturdayAt09);
     }
 
     [Fact]
@@ -580,19 +582,28 @@ public class ServiceRequestScheduleTests
     }
 
     [Fact]
-    public async Task TakeAsync_TwoJobsWhoseIntervalsOverlap_TheSecondConflicts()
+    public async Task CreateAsync_CustomDurationCannotBypassAnAlreadyReservedSlot()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var first = await s.RequestAsync(ServiceRequestScenario.FridayAt10);
-        var second = await s.RequestAsync(ServiceRequestScenario.FridayAt10, withService: false, durationMinutes: 60);
-        await s.Service.TakeAsync(first.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);
-
         var ex = await Assert.ThrowsAsync<DomainConflictException>(() =>
-            s.Service.TakeAsync(second.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId));
-
+            s.RequestAsync(ServiceRequestScenario.FridayAt10, withService: false, durationMinutes: 60));
         Assert.Equal(ServiceRequestErrorCodes.CommitmentConflict, ex.Code);
-        Assert.Equal(ServiceRequestErrorCodes.CommitmentConflictMessageKey, ex.MessageKey);
-        Assert.Equal(ServiceRequestStatus.Richiesto, (await s.ReadAsync(second.Id)).Status);
+        Assert.Equal(ServiceRequestStatus.Richiesto, (await s.ReadAsync(first.Id)).Status);
+    }
+
+    [Fact]
+    public async Task CreateAndTake_BandWithTwoPlaces_AcceptsTwoAndRejectsThird()
+    {
+        using var s = await ServiceRequestScenario.CreateAsync();
+        await s.Agenda.ReplaceHoursAsync(s.SupplierOrgId, new SupplierHoursInput(
+            [new SupplierHoursDayInput(DayOfWeek.Friday, [new SupplierHoursBandInput(480, 780, 2)])], 6));
+        var hours = await s.Agenda.GetHoursAsync(s.SupplierOrgId);
+        Assert.Equal(6, hours.MaxJobsPerDay);
+        Assert.Equal(2, Assert.Single(hours.Bands).Capacity);
+        await s.TakenAsync(ServiceRequestScenario.FridayAt10);
+        await s.TakenAsync(ServiceRequestScenario.FridayAt10);
+        await Assert.ThrowsAsync<DomainConflictException>(() => s.RequestAsync(ServiceRequestScenario.FridayAt10));
     }
 
     [Fact]

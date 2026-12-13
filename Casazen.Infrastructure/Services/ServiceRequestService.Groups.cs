@@ -404,6 +404,8 @@ public partial class ServiceRequestService
                     ServiceRequestGroupErrorCodes.BackupRaceClosed, ServiceRequestGroupErrorCodes.BackupRaceClosedMessageKey);
             }
 
+            await EnsureWithinStayAsync(request, request.ScheduledStartUtc, request.ScheduledEndUtc, cancellationToken);
+
             if (backupSelector is not null
                 && request is { ScheduledStartUtc: { } start, ScheduledEndUtc: { } end }
                 && !await backupSelector.IsFreeAsync(supplierOrgId, start, end, state.Group.SlotPlanned, cancellationToken))

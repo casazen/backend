@@ -81,6 +81,7 @@ public class SupplierServiceRequestDto
 
     public string? CancellationReason { get; set; }
 
+    public bool AllowsPhotoInsteadOfReport => ServiceRequestCompletion.AllowsPhotoInsteadOfReport(Category);
     public string? CompletionNotes { get; set; }
 
     public IEnumerable<ServiceRequestWorkPhotoDto> WorkPhotos { get; set; } = [];
@@ -453,6 +454,9 @@ public class SupplierRequestPaymentDto
     public bool CanRequest { get; set; }
 
     public bool CanRecordOffline { get; set; }
+    public string? ServiceInvoiceNumber { get; set; }
+    public bool? BillingRequiresAttention { get; set; }
+    public int? CreditNoteCount { get; set; }
 
     public HostServiceDocumentPlan? HostDocuments { get; set; }
 
@@ -473,6 +477,9 @@ public class SupplierRequestPaymentDto
         NeedsAmountConfirmation = payment.NeedsAmountConfirmation,
         CanRequest = payment.CanRequest,
         CanRecordOffline = payment.CanRecordOffline,
+        ServiceInvoiceNumber = payment.Billing?.Sale.Number,
+        BillingRequiresAttention = payment.Billing?.RequiresAttention,
+        CreditNoteCount = payment.Billing?.Credits.Count,
         HostDocuments = payment.HostDocuments,
     };
 }

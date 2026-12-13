@@ -25,7 +25,8 @@ public class ShowcaseInquiryRulesTests
         "en-GB",
         true,
         Version,
-        "203.0.113.7");
+        "203.0.113.7",
+        Billing: new("RSSMRA85T10A562S", "Via Roma 1", "Milano", "20121", "MI", "IT"));
 
     [Fact]
     public void Normalize_TrimsEveryValue_KeepsTheLinesOfTheWords_AndTakesTheLanguageOfTheCustomer()

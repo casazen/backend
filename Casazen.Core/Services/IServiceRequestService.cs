@@ -122,6 +122,7 @@ public static class ServiceRequestErrorCodes
 
     public const string StateChanged = "service_request_state_changed";
 
+    public const string OutsideStay = "service_request_outside_stay";
     public const string BookingMismatch = "service_request_booking_mismatch";
 
     public const string BookingNotAllowed = "service_request_booking_not_allowed";
@@ -168,6 +169,7 @@ public static class ServiceRequestErrorCodes
 
     public const string PhotoNotFound = "service_request_photo_not_found";
 
+    public const string OutsideStayMessageKey = "ServiceRequestOutsideStay";
     public const string BookingMismatchMessageKey = "ServiceRequestBookingMismatch";
     public const string BookingNotAllowedMessageKey = "ServiceRequestBookingNotAllowed";
     public const string LeaseNotFoundMessageKey = "ServiceRequestLeaseNotFound";
@@ -184,6 +186,9 @@ public static class ServiceRequestErrorCodes
     public const string ChargeToGuestNotAllowedMessageKey = "ServiceRequestChargeToGuestNotAllowed";
     public const string CannotTakeMessageKey = "ServiceRequestCannotTake";
     public const string CannotRejectMessageKey = "ServiceRequestCannotReject";
+    public const string EvidenceRequiredMessageKey = "ServiceRequestEvidenceRequired";
+    public const string TooEarlyMessageKey = "ServiceRequestTooEarly";
+    public const string ReportRequiredMessageKey = "ServiceRequestReportRequired";
     public const string CannotCompleteMessageKey = "ServiceRequestCannotComplete";
     public const string CannotMarkPaidMessageKey = "ServiceRequestCannotMarkPaid";
     public const string CannotStartMessageKey = "ServiceRequestCannotStart";
@@ -215,6 +220,7 @@ public static class ServiceRequestErrorCodes
 
     public static IReadOnlyList<string> MessageKeys { get; } =
     [
+        OutsideStayMessageKey,
         BookingMismatchMessageKey,
         BookingNotAllowedMessageKey,
         LeaseNotFoundMessageKey,
@@ -230,6 +236,9 @@ public static class ServiceRequestErrorCodes
         ChargeToGuestNotAllowedMessageKey,
         CannotTakeMessageKey,
         CannotRejectMessageKey,
+        EvidenceRequiredMessageKey,
+        TooEarlyMessageKey,
+        ReportRequiredMessageKey,
         CannotCompleteMessageKey,
         CannotMarkPaidMessageKey,
         CannotStartMessageKey,

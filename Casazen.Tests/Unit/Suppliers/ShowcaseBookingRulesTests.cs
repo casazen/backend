@@ -29,7 +29,8 @@ public class ShowcaseBookingRulesTests
         "it",
         true,
         Version,
-        "203.0.113.7");
+        "203.0.113.7",
+        Billing: new("RSSMRA85T10A562S", "Via Roma 1", "Milano", "20121", "MI", "IT"));
 
     [Fact]
     public void Normalize_AValidBooking_IsTrimmedAndKeptWhole()
@@ -312,4 +313,32 @@ public class ShowcaseBookingRulesTests
     [InlineData("  mario@example.it ", "mario@example.it")]
     public void NormalizeEmail_IsTrimmedAndLowercase(string email, string expected) =>
         Assert.Equal(expected, ShowcaseBookingRules.NormalizeEmail(email));
+
+    [Fact]
+    public void Billing_IsRequired_AndRejectsBadItalianFiscalCodes()
+    {
+        var valid = Valid();
+        var missing = Assert.Throws<ShowcaseBookingRuleException>(() =>
+            ShowcaseBookingRules.Normalize(valid with { Billing = null }, Version));
+        Assert.Contains("billing", missing.Fields);
+        var invalid = Assert.Throws<ShowcaseBookingRuleException>(() =>
+            ShowcaseBookingRules.Normalize(valid with { Billing = valid.Billing! with { FiscalCode = "RSSMRA85T10A562X", Province = null } }, Version));
+        Assert.Contains("billing.fiscalCode", invalid.Fields);
+        Assert.Contains("billing.province", invalid.Fields);
+    }
+
+    [Fact]
+    public void Billing_UsesSeparateAddress_AndAcceptsForeignTaxIds()
+    {
+        var content = ShowcaseBookingRules.Normalize(Valid() with
+        {
+            Billing = new("ab1234", " 12 Pump Lane ", "London", "sw1a 2aa", null, "gb")
+        }, Version);
+        Assert.Equal("GB", content.Billing.CountryCode);
+        Assert.Equal("AB1234", content.Billing.FiscalCode);
+        Assert.Equal("12 Pump Lane", content.Billing.Address);
+        Assert.Equal("SW1A 2AA", content.Billing.PostalCode);
+        Assert.Equal(content.FullName, content.Billing.FullName);
+        Assert.Equal(content.Email, content.Billing.Email);
+    }
 }

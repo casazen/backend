@@ -40,6 +40,29 @@ public sealed class PlatformFiscalJob(IServiceScopeFactory scopes, IFeatureFlags
                 logger.LogError("Platform invoice {InvoiceId} processing failed ({Error})", id, ex.GetType().Name);
             }
         }
+        if (!listing.ServiceProvider.GetRequiredService<ISdiEInvoiceProvider>().IsPreservationConfigured) return;
+        var retryBefore = clock.GetUtcNow().UtcDateTime.AddMinutes(-30);
+        var delivered = db.PlatformInvoices.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(x => x.AutomationKind != null && x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered &&
+                x.SdiTransmissionId != null && x.SdiPreservationReceipt == null);
+        var deposits = await delivered.AsNoTracking()
+            .Where(x => x.SdiPreservationAttemptedAt == null || x.SdiPreservationAttemptedAt < retryBefore)
+            .OrderBy(x => x.SdiPreservationAttemptedAt ?? x.SdiStatusUpdatedAt).ThenBy(x => x.Id)
+            .Select(x => x.Id).Take(100).ToListAsync(ct);
+        foreach (var id in deposits)
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<PlatformFiscalAutomation>().PreserveAsync(id, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await delivered.Where(x => x.Id == id)
+                    .ExecuteUpdateAsync(set => set.SetProperty(x => x.SdiPreservationAttemptedAt, clock.GetUtcNow().UtcDateTime), ct);
+                logger.LogError("Platform invoice {InvoiceId} preservation failed ({Error})", id, ex.GetType().Name);
+            }
+        }
     }
 
     public async Task ClosePreviousMonthAsync(CancellationToken ct)

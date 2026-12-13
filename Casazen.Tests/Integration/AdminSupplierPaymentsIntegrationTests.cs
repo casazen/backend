@@ -527,7 +527,8 @@ public class AdminSupplierPaymentsIntegrationTests(ServicePaymentsFactory factor
         var id = await factory.CreateRequestAsync(world);
         using var supplier = factory.Supplier(world);
         (await supplier.PostAsync($"/api/service-requests/{id}/take", content: null)).EnsureSuccessStatusCode();
-        (await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { finalAmountCents = 6_000 })).EnsureSuccessStatusCode();
+        await factory.FinishIntervalAsync(id);
+        (await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito", finalAmountCents = 6_000 })).EnsureSuccessStatusCode();
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var payment = await db.ServiceRequestPayments.AsNoTracking().SingleAsync(p => p.ServiceRequestId == id);

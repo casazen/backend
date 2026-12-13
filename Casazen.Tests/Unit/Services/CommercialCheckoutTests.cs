@@ -8,6 +8,26 @@ namespace Casazen.Tests.Unit.Services;
 
 public class CommercialCheckoutTests
 {
+    [Theory]
+    [InlineData("Starter")]
+    [InlineData("Pro")]
+    [InlineData("Scale")]
+    [InlineData("Agency")]
+    public void Sdi_IsAnExplicitPaidLine_OnEveryNewPlan(string tier)
+    {
+        var agency = tier == "Agency";
+        var selection = new CommercialSignup { PlanTier = tier, Profile = agency ? "agency" : "owner", AgencyName = agency ? "Example" : null, Addons = ["fiscal", "sdi"] };
+        var options = StripeBillingService.BuildCommercialCheckoutOptions("cus_test", "price_base",
+            "https://example.test", "https://example.test", [], selection, code => "price_" + code);
+        Assert.Equal(agency ? 2 : 3, options.LineItems.Count);
+        Assert.Equal("price_sdi", options.LineItems[^1].Price);
+        if (agency) Assert.Null(options.LineItems[1].Quantity);
+        else Assert.Equal(1L, options.LineItems[1].Quantity);
+        var without = StripeBillingService.BuildCommercialCheckoutOptions("cus_test", "price_base",
+            "https://example.test", "https://example.test", [], selection with { Addons = [] }, _ => throw new InvalidOperationException());
+        Assert.Single(without.LineItems);
+    }
+
     [Fact]
     public void AgencyPrice_MustMatchApprovedVolumeBandsMinimumAndQuoteThreshold()
     {

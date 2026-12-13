@@ -378,6 +378,9 @@ public sealed class PublicSiteLinks(IOptions<PublicSiteOptions> options)
         return string.Equals(PublicSiteHosts.Normalize(host), PublicSiteHosts.Normalize(baseUri.IdnHost), StringComparison.Ordinal);
     }
 
+    public string SupplierFiscalReturn(bool success) =>
+        Build("/app/supplier/settings?tab=fatturazione&checkout=" + (success ? "success" : "cancel"));
+
     private string Build(string pathAndQuery) => BaseUrl() + pathAndQuery;
 
     private string BaseUrl()

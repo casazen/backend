@@ -1030,8 +1030,10 @@ public class ItalianAgencyScenarioTests
     /// </summary>
     private static async Task AssertTheSdiStatesAsync(World world, FiscalDocument invoice)
     {
+        // This issuer has no delegation at issue time. Manual filing remains available.
+        Assert.Null(invoice.SdiDelegationGrantedAt);
         var state = await world.SdiStateOfAsync(invoice.Id);
-        Assert.Equal((FiscalDocumentSdiStatuses.ToSend, false, true, true, false), (state.Status, state.ProviderConfigured, state.CanSubmit, state.CanDeclare, state.CanCorrect));
+        Assert.Equal((FiscalDocumentSdiStatuses.ToSend, false, false, true, false), (state.Status, state.ProviderConfigured, state.CanSubmit, state.CanDeclare, state.CanCorrect));
         var submitted = await world.SubmitToSdiAsync(invoice.Id);
         Assert.Equal((SdiSubmitOutcome.NotConfigured, FiscalDocumentSdiStatuses.ToSend), (submitted.Outcome, submitted.Status));
         Assert.Equal(FiscalDocumentSdiStatuses.ToSend, (await world.SdiStateOfAsync(invoice.Id)).Status);

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Casazen.Core.Authorization;
 using Casazen.Core.Documents;
@@ -10,6 +11,7 @@ using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -27,7 +29,8 @@ public partial class FiscalService(
     AppDbContext db,
     IPdfDocumentRenderer pdfRenderer,
     IOptions<ShortStayFiscalOptions> fiscalOptions,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null,
+    IHttpContextAccessor? httpContext = null)
     : IFiscalRegimeService, IFiscalReportingService
 {
     /// <summary>Taxpayer key of the org tax profile when it has no codice fiscale.</summary>
@@ -177,9 +180,12 @@ public partial class FiscalService(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(update);
+        await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+            db, cancellationToken, (PostgresAdvisoryLocks.Scope.OrgFiscalRegime, orgId.ToString("N")));
         var org = await db.Orgs.FirstOrDefaultAsync(o => o.Id == orgId, cancellationToken)
             ?? throw new KeyNotFoundException("Org not found");
 
+        var previousVat = org.PartitaIvaNumber;
         var hasPartitaIva = update.HasPartitaIva ?? org.HasPartitaIva;
         if (hasPartitaIva)
         {
@@ -206,10 +212,19 @@ public partial class FiscalService(
             org.FiscalCode = cf;
         }
 
+        if (previousVat != org.PartitaIvaNumber &&
+            await db.OrgFiscalIssuerProfiles.OfOrganization(orgId).SingleOrDefaultAsync(cancellationToken) is { } profile)
+        {
+            var principal = httpContext?.HttpContext?.User;
+            var actor = principal?.FindFirst("sub")?.Value ?? principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "system";
+            FiscalDelegationService.Revoke(db, profile, actor, _clock.GetUtcNow().UtcDateTime, vatChanged: true);
+        }
         org.HasPartitaIva = hasPartitaIva;
         org.FiscalDataRetentionUntil ??= new DateTime(_clock.TodayInRome().Year + 10, 12, 31, 0, 0, 0, DateTimeKind.Utc);
         org.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+            await transaction.CommitAsync(cancellationToken);
         return MapProfile(org);
     }
 

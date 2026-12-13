@@ -147,6 +147,7 @@ public class ShowcaseInquiryTests
         Assert.Null(request.EstimatedAmountCents);
         Assert.Null(request.ServiceListingId);
         Assert.Equal(customer.Id, request.CustomerId);
+        Assert.Equal("RSSMRA85T10A562S", request.CustomerBilling?.FiscalCode);
         Assert.Equal(ShowcaseScenario.City, request.LocationCity);
         Assert.Null(request.LocationAddress);
         Assert.True(ServiceCategories.IsKnown(request.Category));
@@ -335,7 +336,8 @@ public class ShowcaseInquiryTests
             "it",
             true,
             ServiceRequestTestKit.PrivacyNoticeVersion,
-            ShowcaseScenario.ConsentIp);
+            ShowcaseScenario.ConsentIp,
+            Billing: new("RSSMRA85T10A562S", "Via Roma 1", "Milano", "20121", "MI", "IT"));
         return change is null ? input : change(input);
     }
 

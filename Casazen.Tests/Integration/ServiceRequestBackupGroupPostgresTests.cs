@@ -307,6 +307,7 @@ public class ServiceRequestBackupGroupPostgresTests(BackupGroupsEnabledFactory f
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var orgIds = new[] { baseWorld.SupplierOrgId, a.OrgId, b.OrgId };
+        db.TrustedSuppliers.AddRange(ServiceRequestWorlds.Invited(baseWorld.HostOrgId, a.OrgId), ServiceRequestWorlds.Invited(baseWorld.HostOrgId, b.OrgId));
         foreach (var profile in await db.SupplierProfiles.IgnoreQueryFilters().Where(p => orgIds.Contains(p.OrgId)).ToListAsync())
             profile.ComuniJson = JsonSerializer.Serialize(new[] { comune });
         await db.SaveChangesAsync();

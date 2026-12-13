@@ -93,6 +93,8 @@ public class PublicSupplierServiceListResponse
 
 public class PublicSlotDto
 {
+    public int RemainingCapacity { get; set; }
+
     public DateTime StartUtc { get; set; }
 
     public DateTime EndUtc { get; set; }
@@ -261,6 +263,7 @@ public static class PublicSupplierMapper
                         .Select(slot => new PublicSlotDto
                         {
                             StartUtc = AsUtc(slot.StartUtc),
+                            RemainingCapacity = slot.RemainingCapacity,
                             EndUtc = AsUtc(slot.EndUtc),
                             StartLocal = InRome(slot.StartUtc),
                             EndLocal = InRome(slot.EndUtc),

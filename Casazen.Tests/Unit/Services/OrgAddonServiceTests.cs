@@ -153,7 +153,12 @@ public class OrgAddonServiceTests
 
         var starter = await World.CreateAsync(tier: "Starter");
         await using (var db = starter.NewDb())
-            Assert.All(await starter.Service(db).ListAsync(starter.OrgId), o => Assert.Equal(OrgAddonReasons.PlanTooLow, o.Reason));
+        {
+            var offers = await starter.Service(db).ListAsync(starter.OrgId);
+            Assert.All(offers.Where(o => o.Code is not ("fiscal" or "sdi")), o => Assert.Equal(OrgAddonReasons.PlanTooLow, o.Reason));
+            Assert.Equal(OrgAddonStates.Available, offers.Single(o => o.Code == "fiscal").State);
+            Assert.Equal(OrgAddonReasons.RequiresOther, offers.Single(o => o.Code == "sdi").Reason);
+        }
 
         var agency = await World.CreateAsync(profile: "agency", tier: "Agency");
         await using (var db = agency.NewDb())

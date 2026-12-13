@@ -105,7 +105,7 @@ public class ServiceRequestQuoteTests
         Assert.Equal(PushTypes.ServiceRequestQuoteAccepted, push.Payload.Type);
         Assert.Equal(PushAudience.SupplierOrg(s.SupplierOrgId), push.Audience);
 
-        var completed = await s.Service.CompleteAsync(request.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
         Assert.Equal(30000, completed.FinalAmountCents);
         Assert.False(completed.FinalAmountNeedsConfirmation);
         Assert.Equal(3, ServiceRequestJson.ReadPriceLines(completed.PriceLinesJson).Count);
@@ -124,7 +124,7 @@ public class ServiceRequestQuoteTests
         var sentAt = (await s.ReadAsync(request.Id)).QuoteSentAt!.Value;
         await s.Service.AcceptQuoteAsync(request.Id, s.HostOrgId, sentAt);
 
-        var completed = await s.Service.CompleteAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 36001));
+        var completed = await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 36001));
 
         Assert.True(completed.FinalAmountNeedsConfirmation);
     }

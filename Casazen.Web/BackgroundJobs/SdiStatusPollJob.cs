@@ -74,9 +74,34 @@ public class SdiStatusPollJob(
             }
         }
 
+        IReadOnlyList<SdiSubmittedDocument> pending = [];
+        await using (var listing = scopeFactory.CreateAsyncScope())
+        {
+            if (listing.ServiceProvider.GetRequiredService<ISdiEInvoiceProvider>().IsPreservationConfigured)
+                pending = await listing.ServiceProvider.GetRequiredService<IFiscalDocumentSdiService>().PendingPreservationAsync(MaxDocumentsPerRun, ct);
+        }
+
+        var preserved = 0;
+        foreach (var document in pending)
+        {
+            try
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                scope.ServiceProvider.GetRequiredService<IBackgroundTenantScope>().EnterOrg(document.OrgId);
+                if (await scope.ServiceProvider.GetRequiredService<IFiscalDocumentSdiService>().PreserveAsync(document.DocumentId, ct))
+                    preserved++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                failed++;
+                logger.LogError("Fiscal document {DocumentId} of org {OrgId}: preservation unconfirmed ({Error}), retry on next run", document.DocumentId, document.OrgId, ex.GetType().Name);
+            }
+        }
+
+        logger.LogInformation("Preservation: {Pending} documents checked, {Preserved} confirmations", pending.Count, preserved);
         logger.LogInformation("SDI status poll: {Asked} documents asked, {Recorded} outcomes recorded, {Failed} not read", submitted.Count, recorded, failed);
         if (failed > 0)
-            throw new SdiStatusPollException(failed, submitted.Count);
+            throw new SdiStatusPollException(failed, submitted.Count + pending.Count);
     }
 }
 

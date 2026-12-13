@@ -160,7 +160,7 @@ public class SupplierInboxTabsPhaseTests
         await s.Service.StartAsync(request.Id, s.SupplierOrgId);
         Assert.Equal("in_progress", (await s.Reader.GetAsync(request.Id, s.SupplierOrgId))!.Phase);
 
-        await s.Service.CompleteAsync(request.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
         Assert.Equal("completed", (await s.Reader.GetAsync(request.Id, s.SupplierOrgId))!.Phase);
 
         await s.Service.MarkPaidAsync(request.Id, s.HostOrgId);

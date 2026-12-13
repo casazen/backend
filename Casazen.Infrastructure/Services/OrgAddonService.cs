@@ -123,7 +123,7 @@ public sealed class OrgAddonService(
                 return Blocked(OrgAddonReasons.NoSubscription, out reason);
             if (signup.Profile == "agency")
                 return Blocked(OrgAddonReasons.NotSelfService, out reason);
-            if (tier == PlanTier.Starter)
+            if (tier == PlanTier.Starter && addon.Code is not (CommercialAddon.Fiscal or CommercialAddon.Sdi))
                 return Blocked(OrgAddonReasons.PlanTooLow, out reason);
             if (!CommercialPricing.IsEnabled(configuration, addon.Code) || (!included && CommercialPricing.Price(configuration, addon.Code, tier) is null))
                 return Blocked(OrgAddonReasons.NotOffered, out reason);

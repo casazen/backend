@@ -35,8 +35,7 @@ namespace Casazen.Infrastructure.Services;
 /// inside the calendar lock), and the request is created only when <b>both</b> the e-mail is checked and the block succeeded, in either order, by
 /// the same method under the same lock (<see cref="CreateRequestFromHoldAsync"/>), together with its <c>Authorized</c> payment. A hold that
 /// lapses first cancels its PaymentIntent (<see cref="ReleaseExpiredHoldAsync"/>): the customer's card is never left blocked for a request that
-/// does not exist, and no request exists without a block. Without the funds service, or when it says no, nothing changes: the booking is made
-/// as it always was.</para>
+/// does not exist. A priced booking requires a card block. Unpriced enquiries instead follow the offer payment flow.</para>
 /// <para><b>What it keeps out of the logs.</b> Ids and counts, never a name, an address, an e-mail or a token.</para>
 /// </remarks>
 public sealed class ShowcaseBookingService(
@@ -103,6 +102,9 @@ public sealed class ShowcaseBookingService(
         var blockCents = quote.IsEstimate ? quote.TotalCents + guaranteeCents : null;
         var paidInside = funds is not null && blockCents is { } total && await funds.CanAuthorizeAsync(orgId, total, cancellationToken);
 
+        if (blockCents is not null && !paidInside)
+            throw new DomainConflictException(ServicePaymentErrors.SupplierNotReady, ServicePaymentErrors.SupplierNotReadyMessageKey);
+
         // The slot is judged below, under the calendar lock, by the planner of the kind the customer chose: the urgent plan for an
         // urgent booking (its window, 30 minutes of notice, today and tomorrow), the normal one otherwise. The lock is the same for
         // both, so an urgent and a normal booking of the same hour cannot both pass: the second finds the hold of the first.
@@ -146,7 +148,8 @@ public sealed class ShowcaseBookingService(
             content.PrivacyNoticeVersion,
             DateTime.MinValue,
             content.ConsentIp,
-            choices.Urgent);
+            choices.Urgent,
+            content.Billing);
 
         var verification = notifier.RenderVerification(supplier, payload, start, holdId, token, validMinutes);
 
@@ -591,6 +594,7 @@ public sealed class ShowcaseBookingService(
             Currency = currency,
             RentalContext = ServiceRequestRentalContext.Showcase,
             Source = ServiceRequestSource.Showcase,
+            Kind = payload.EstimatedAmountCents is null ? ServiceRequestKind.Custom : ServiceRequestKind.Standard,
             PropertyId = null,
             BookingId = null,
             Category = payload.Category,
@@ -608,6 +612,7 @@ public sealed class ShowcaseBookingService(
             ResponseDueAt = responseDueAt,
             PublicCode = hold.PublicCode,
             CustomerId = customer.Id,
+            CustomerBilling = payload.Billing,
             LocationComuneIstat = payload.ComuneIstat,
             LocationCity = payload.City,
             LocationPostalCode = payload.PostalCode,

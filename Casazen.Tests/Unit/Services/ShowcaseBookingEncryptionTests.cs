@@ -25,6 +25,7 @@ public class ShowcaseBookingEncryptionTests
         (typeof(ServiceCustomer), nameof(ServiceCustomer.Email), EncryptedColumns.ServiceCustomerPurpose),
         (typeof(ServiceCustomer), nameof(ServiceCustomer.Phone), EncryptedColumns.ServiceCustomerPurpose),
         (typeof(ShowcaseBookingHold), nameof(ShowcaseBookingHold.Payload), EncryptedColumns.ServiceCustomerPurpose),
+        (typeof(ServiceRequest), nameof(ServiceRequest.CustomerBillingJson), EncryptedColumns.ServiceRequestLocationPurpose),
         (typeof(ServiceRequest), nameof(ServiceRequest.LocationAddress), EncryptedColumns.ServiceRequestLocationPurpose),
         (typeof(ServiceRequest), nameof(ServiceRequest.LocationFloor), EncryptedColumns.ServiceRequestLocationPurpose),
         (typeof(ServiceRequest), nameof(ServiceRequest.LocationAccessNotes), EncryptedColumns.ServiceRequestLocationPurpose),
@@ -119,6 +120,7 @@ public class ShowcaseBookingEncryptionTests
         Assert.Equal("+393331234567", customer.Phone);
         var request = await s.ReadAsync(booked.Id);
         Assert.Equal(ShowcaseScenario.Address, request.LocationAddress);
+        Assert.Equal("RSSMRA85T10A562S", request.CustomerBilling?.FiscalCode);
         Assert.Equal(ShowcaseScenario.Floor, request.LocationFloor);
         Assert.Equal(ShowcaseScenario.AccessNotes, request.LocationAccessNotes);
     }

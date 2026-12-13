@@ -96,7 +96,7 @@ public class SupplierPaymentModeTests
         var taken = await s.TakenAsync();
 
         s.Flags.Set(FeatureFlags.SupplierOnlinePayments, true);
-        var completed = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
 
         Assert.Equal(ServiceRequestPaymentMode.Manual, completed.PaymentMode);
         Assert.Empty(await s.PaymentsOfAsync(taken.Id));
@@ -183,7 +183,7 @@ public class SupplierPaymentModeTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync();
-        await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
 
         var paid = await s.Service.MarkPaidAsync(taken.Id, s.HostOrgId);
 

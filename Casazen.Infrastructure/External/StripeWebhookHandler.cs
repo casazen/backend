@@ -482,6 +482,23 @@ public class StripeWebhookHandler(
             org.StripeCustomerId ??= subscription.CustomerId;
 
         var commercial = CommercialSignup.Read(org.CommercialSignupJson);
+        if (commercial is null && commercialConfiguration is not null && status is SubscriptionStatus.Active or SubscriptionStatus.Trialing)
+        {
+            var codes = new[] { CommercialAddon.Fiscal, CommercialAddon.Sdi };
+            var modules = (System.Text.Json.JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? [])
+                .Where(c => !codes.Contains(c)).ToList();
+            foreach (var code in codes)
+            {
+                var price = CommercialPricing.Price(commercialConfiguration, code, org.PlanTier);
+                if (price is null || subscription.CustomerId != org.StripeCustomerId ||
+                    subscription.Items?.Data?.Any(i => i.Price?.Id == price && i.Quantity == 1) != true) continue;
+                if (org.OrgType == OrgType.Supplier
+                    ? code == CommercialAddon.Fiscal && subscription.Metadata?.GetValueOrDefault("commercialConfiguration") == FiscalAddonService.StandaloneKey(price)
+                    : subscription.Items.Data.Any(i => stripeBillingService.MapPriceIdToTier(i.Price?.Id) == org.PlanTier))
+                    modules.Add(code);
+            }
+            org.CommercialPaidAddonsJson = System.Text.Json.JsonSerializer.Serialize(modules);
+        }
         if (commercial is not null && commercialConfiguration is not null && status is SubscriptionStatus.Active or SubscriptionStatus.Trialing)
         {
             var baseItem = subscription.Items?.Data?.FirstOrDefault(i => stripeBillingService.MapPriceIdToTier(i.Price?.Id).HasValue);
@@ -511,7 +528,7 @@ public class StripeWebhookHandler(
                         ON CONFLICT ("SubscriptionId") DO UPDATE SET "Events" = EXCLUDED."Events", "ReportedUnits" = NULL
                         WHERE "AgencyUsageContracts"."Events" IS DISTINCT FROM EXCLUDED."Events"
                         """);
-                    paidAddons = [.. paidAddons.Union(AgencyUsagePricing.Included.Where(c => commercial.Addons.Contains(c)))];
+                    paidAddons = [.. paidAddons.Union(AgencyUsagePricing.Included.Where(c => commercial.Addons.Contains(c) || (c == CommercialAddon.Fiscal && paidAddons.Contains(CommercialAddon.Sdi))))];
                 }
                 org.CommercialPaidAddonsJson = System.Text.Json.JsonSerializer.Serialize(paidAddons);
                 if (!metered && org.CommercialCatalog >= CommercialCatalogs.Addons2026 &&

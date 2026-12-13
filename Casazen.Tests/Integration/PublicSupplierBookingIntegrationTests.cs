@@ -7,9 +7,11 @@ using System.Text.RegularExpressions;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
+using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
+using Casazen.Tests.Unit.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -50,7 +52,11 @@ public class PublicSupplierBookingIntegrationTests(PublicBookingFactory factory)
         var hold = await created.Content.ReadFromJsonAsync<JsonElement>();
         var holdId = hold.GetProperty("id").GetGuid();
         Assert.Equal(factory.Clock.GetUtcNow().UtcDateTime.AddMinutes(30), hold.GetProperty("expiresAt").GetDateTime().ToUniversalTime());
-        Assert.Equal(new[] { "expiresAt", "id" }, hold.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "expiresAt", "id", "payment" }, hold.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        var payment = hold.GetProperty("payment");
+        Assert.Equal(6_600, payment.GetProperty("amountCents").GetInt32());
+        Assert.False(payment.GetProperty("authorized").GetBoolean());
+        Assert.False(string.IsNullOrEmpty(payment.GetProperty("clientSecret").GetString()));
 
         var verification = Assert.Single(factory.EmailsTo(email));
         Assert.Equal(EmailTemplates.Names.SupplierBookingVerification, verification.Template);
@@ -64,6 +70,7 @@ public class PublicSupplierBookingIntegrationTests(PublicBookingFactory factory)
             PublicBookingTestData.Body(supplier.Service, start, PublicBookingTestData.NewEmail()));
         await AssertProblemAsync(second, HttpStatusCode.Conflict, "supplier_slot_unavailable");
 
+        await factory.AuthorizeAsync(holdId);
         var confirmed = await client.PostAsJsonAsync($"/api/public/suppliers/{supplier.Slug}/bookings/{holdId}/confirm-email", new { token });
         Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
         AssertPrivateAnswer(confirmed);
@@ -100,6 +107,12 @@ public class PublicSupplierBookingIntegrationTests(PublicBookingFactory factory)
             Assert.Equal(HttpStatusCode.OK, taken.StatusCode);
             var detail = await asSupplier.GetFromJsonAsync<JsonElement>($"/api/supplier/inbox/{requestId}");
             Assert.Equal("PresoInCarico", detail.GetProperty("status").GetString());
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var held = await db.ServiceRequestPayments.AsNoTracking().SingleAsync(p => p.ServiceRequestId == requestId);
+            Assert.Equal(ServicePaymentStatus.Held, held.Status);
+            Assert.Equal((6_600, 6_000, 600), (held.AmountCents, held.NetCents, held.ApplicationFeeCents));
+            Assert.Null(held.ReleaseAt);
             Assert.Equal("Mario Rossi", detail.GetProperty("clientName").GetString());
             Assert.Equal(PublicBookingTestData.Address, detail.GetProperty("address").GetString());
             Assert.Equal(PublicBookingTestData.Floor, detail.GetProperty("floor").GetString());
@@ -461,6 +474,7 @@ public class PublicSupplierBookingIntegrationTests(PublicBookingFactory factory)
         var created = await client.PostAsJsonAsync($"/api/public/suppliers/{supplier.Slug}/bookings", PublicBookingTestData.Body(supplier.Service, start, email));
         var holdId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         var (_, token) = PublicBookingTestData.LinkOf(Assert.Single(factory.EmailsTo(email)));
+        await factory.AuthorizeAsync(holdId);
         await client.PostAsJsonAsync($"/api/public/suppliers/{supplier.Slug}/bookings", PublicBookingTestData.Body(supplier.Service, start, email, fullName: "A"));
         await client.PostAsJsonAsync($"/api/public/suppliers/{supplier.Slug}/bookings/{holdId}/confirm-email", new { token = "token-sbagliato-di-prova-0123456789" });
         await client.PostAsJsonAsync($"/api/public/suppliers/{supplier.Slug}/bookings/{holdId}/confirm-email", new { token });
@@ -663,6 +677,28 @@ public class PublicBookingFactory : PublicShowcaseFactory
 
     public ConcurrentQueue<QueuedPush> Pushes { get; } = new();
 
+    private readonly FakePlatformPaymentGateway _platform = new();
+
+    public async Task AuthorizeAsync(Guid holdId)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var hold = await db.ShowcaseBookingHolds.AsNoTracking().SingleAsync(h => h.Id == holdId);
+        Assert.NotNull(hold.StripePaymentIntentId);
+        var charge = _platform.SetStatus(hold.StripePaymentIntentId, "requires_capture");
+        Assert.Equal(hold.PaymentAmountCents.GetValueOrDefault(), charge.AmountCapturableCents);
+        var booking = scope.ServiceProvider.GetRequiredService<IShowcaseBookingService>();
+        var result = await booking.ApplyHoldAuthorizationAsync(new ShowcaseHoldAuthorization(
+            hold.OrgId, holdId,
+            new HeldChargeObservation(charge.Id, null, charge.AmountCents, charge.AmountCapturableCents,
+                charge.AmountReceivedCents, charge.Currency, charge.ApplicationFeeCents),
+            Clock.GetUtcNow().UtcDateTime));
+        Assert.True(result.Handled);
+        Assert.Null(result.Completion);
+        Assert.NotNull(await db.ShowcaseBookingHolds.AsNoTracking()
+            .Where(h => h.Id == holdId).Select(h => h.PaymentAuthorizedAt).SingleAsync());
+    }
+
     public IReadOnlyList<(string? To, EmailContent Content, string Template)> EmailsTo(string? address, StringComparison comparison = StringComparison.Ordinal) =>
         _emails.Where(e => string.Equals(e.To, address, comparison)).ToList();
 
@@ -681,10 +717,16 @@ public class PublicBookingFactory : PublicShowcaseFactory
         base.ConfigureWebHost(builder);
 
         builder.ConfigureAppConfiguration((_, config) =>
-            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Logging:LogLevel:Default"] = "Information" }));
+            config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Logging:LogLevel:Default"] = "Information",
+                ["Features:SupplierOnlinePayments"] = "true",
+            }));
         builder.ConfigureLogging(logging => logging.AddProvider(new CapturingProvider(_logs)));
         builder.ConfigureTestServices(services =>
         {
+            RemoveService<IPlatformPaymentGateway>(services);
+            services.AddSingleton<IPlatformPaymentGateway>(_platform);
             RemoveService<IEmailQueue>(services);
             services.AddSingleton<IEmailQueue>(new RecordingQueue(_emails));
             RemoveService<IPushNotificationService>(services);
@@ -770,6 +812,10 @@ internal static class PublicBookingTestData
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var org = await db.Orgs.SingleAsync(o => o.Id == supplier.OrgId);
+        org.StripeConnectedAccountId = $"acct_{supplier.OrgId:N}";
+        org.ConnectChargesEnabled = true;
+        org.ConnectPayoutsEnabled = true;
         db.SupplierSettings.Add(new SupplierSettings { OrgId = supplier.OrgId, OnlineBookingEnabled = onlineBooking });
         var profile = await db.SupplierProfiles.SingleAsync(sp => sp.OrgId == supplier.OrgId);
         db.Users.Add(new User
@@ -813,6 +859,7 @@ internal static class PublicBookingTestData
             phone = "+39 333 123 4567",
             locale = "it",
             privacyAccepted,
+            billing = new { fiscalCode = "RSSMRA85T10A562S", address = "Via Lago 1", city = "Como", postalCode = "22100", province = "CO", countryCode = "IT" },
             privacyNoticeVersion = noticeVersion,
             options,
             website,

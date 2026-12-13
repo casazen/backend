@@ -40,7 +40,8 @@ public class ServiceRequestHostTimelinePostgresTests(ServiceRequestHostTimelineP
         using var supplier = factory.CreateAuthenticatedClient(w.SupplierA.UserId, Supplier);
         var id = await CreateStayRequestAsync(host, w, w.SupplierA.OrgId);
         await AssertOkAsync(await supplier.PostAsJsonAsync($"/api/service-requests/{id}/take", new { }));
-        await AssertOkAsync(await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { }));
+        await factory.FinishIntervalAsync(id);
+        await AssertOkAsync(await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito" }));
         await AssertOkAsync(await host.PostAsync($"/api/service-requests/{id}/mark-paid", null));
 
         var request = await GetJsonAsync(host, $"/api/service-requests/{id}");
@@ -207,7 +208,8 @@ public class ServiceRequestHostTimelinePostgresTests(ServiceRequestHostTimelineP
         using var supplier = factory.CreateAuthenticatedClient(w.SupplierA.UserId, Supplier);
         var id = await CreateStayRequestAsync(host, w, w.SupplierA.OrgId);
         await AssertOkAsync(await supplier.PostAsJsonAsync($"/api/service-requests/{id}/take", new { }));
-        await AssertOkAsync(await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { }));
+        await factory.FinishIntervalAsync(id);
+        await AssertOkAsync(await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito" }));
         var emailsBefore = factory.Emails.Snapshot().Count(e => e.To == w.SupplierA.Email);
         var pushesBefore = factory.Pushes.Count(p => p.Payload.Type == PushTypes.ServiceRequestPaid);
 
@@ -326,6 +328,7 @@ public class ServiceRequestHostTimelinePostgresTests(ServiceRequestHostTimelineP
         db.AddRange(property, guest, stay);
         var supplierA = AddSupplier(db, "SU09 Alfa Pulizie Srl");
         var supplierB = AddSupplier(db, "SU09 Beta Pulizie Srl");
+        db.TrustedSuppliers.AddRange(ServiceRequestWorlds.Invited(org.Id, supplierA.OrgId), ServiceRequestWorlds.Invited(org.Id, supplierB.OrgId));
         await db.SaveChangesAsync();
         return new World(ownerId, property.Id, stay.Id, supplierA, supplierB);
     }

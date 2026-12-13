@@ -252,7 +252,7 @@ public class ShowcaseBookingManagerCancelTests
         await s.TakeAsSupplierAsync(inProgress.Id);
         await s.Service.StartAsync(inProgress.Id, s.SupplierOrgId);
         await s.TakeAsSupplierAsync(done.Id);
-        await s.Service.CompleteAsync(done.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(done.Id, s.SupplierOrgId);
         await s.Service.RejectAsync(refused.Id, s.SupplierOrgId, "Siamo in ferie");
         await s.Service.CancelAsSupplierAsync(byTheSupplier.Id, s.SupplierOrgId, "Guasto al furgone");
         s.ForgetNotifications();
@@ -533,7 +533,7 @@ public class ShowcaseBookingManagerCancelTests
                 break;
             default:
                 await s.TakeAsSupplierAsync(request.Id);
-                await s.Service.CompleteAsync(request.Id, s.SupplierOrgId);
+                await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
                 break;
         }
 

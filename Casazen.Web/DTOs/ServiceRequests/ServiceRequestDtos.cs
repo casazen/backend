@@ -271,6 +271,10 @@ public class ServiceRequestDto
     public DateTime? LastRemindedAt { get; set; }
 
     public string PaymentMode { get; set; } = nameof(ServiceRequestPaymentMode.Manual);
+    public string? PaymentStatus { get; set; }
+    public DateTime? ReleaseAtUtc { get; set; }
+    public string? ServiceInvoiceNumber { get; set; }
+    public int? PaymentAmountCents { get; set; }
 
     public bool AutoAccepted { get; set; }
 

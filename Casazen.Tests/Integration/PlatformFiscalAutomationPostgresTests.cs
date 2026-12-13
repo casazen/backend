@@ -69,6 +69,14 @@ public class PlatformFiscalAutomationPostgresTests
         await flow.DispatchAsync(bill.Id, default);
         Assert.NotEqual(keys[1], keys[2]);
         Assert.True(await flow.NotifyAsync(new("tx-2", new(SdiOutcomeKind.Delivered)), default));
+        provider.SetupGet(p => p.IsPreservationConfigured).Returns(true);
+        provider.Setup(p => p.PreserveAsync(It.Is<SdiDocumentSubmission>(s => s.DocumentId == keys[2]), "tx-2", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("verified-receipt");
+        Assert.True(await flow.PreserveAsync(bill.Id, default));
+        Assert.False(await flow.PreserveAsync(bill.Id, default));
+        Assert.Equal("verified-receipt", bill.SdiPreservationReceipt);
+        Assert.NotNull(bill.SdiPreservedAt);
+        provider.Verify(p => p.PreserveAsync(It.IsAny<SdiDocumentSubmission>(), "tx-2", It.IsAny<CancellationToken>()), Times.Once);
         Assert.Equal(number, bill.FiscalNumber);
         Assert.Equal(number, Assert.Single((await register.ListAsync(buyer.Id, null, null, 1, default)).Items).Number);
         Assert.Null(await register.XmlAsync(bill.Id, seller.Id, null, default));

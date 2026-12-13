@@ -34,7 +34,7 @@ public sealed record CommercialSignup
         if (Profile == "agency" && (string.IsNullOrWhiteSpace(AgencyName) || AgencyName.Trim().Length > 200)) return "Agency name required";
         if (Rooms is < 1 or > 10000 || (Profile != "agency" && Rooms != 1)) return "Invalid room count";
         if (Addons is null || Addons.Length > 12 || Addons.Distinct(StringComparer.Ordinal).Count() != Addons.Length) return "Invalid add-ons";
-        if (tier == Entities.Enums.PlanTier.Starter && Addons.Length > 0) return "Extra features require Pro or higher";
+        if (tier == Entities.Enums.PlanTier.Starter && Addons.Any(code => code is not (CommercialAddon.Fiscal or CommercialAddon.Sdi))) return "Only fiscal and SDI are available on Starter";
         if (Addons.Any(code => !CommercialAddon.For(catalog).Any(a => a.Code == code && a.AppliesTo(RentalType)))) return "Unknown or incompatible add-on";
         if (Addons.Contains(CommercialAddon.Sdi) && !Addons.Contains(CommercialAddon.Fiscal)) return "The SDI add-on requires fiscal documents";
         return null;

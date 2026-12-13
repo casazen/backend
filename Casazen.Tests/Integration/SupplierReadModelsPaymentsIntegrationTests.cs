@@ -104,7 +104,8 @@ public class SupplierReadModelsPaymentsIntegrationTests(ServicePaymentsFactory f
 
         var id = await factory.CreateRequestAsync(world);
         await supplier.PostAsync($"/api/service-requests/{id}/take", content: null);
-        await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { finalAmountCents = 6_000 });
+        await factory.FinishIntervalAsync(id);
+        await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito", finalAmountCents = 6_000 });
 
         var asked = await supplier.GetFromJsonAsync<JsonElement>("/api/supplier/dashboard/overview");
         Assert.True(asked.GetProperty("onlinePayments").GetBoolean());
@@ -173,7 +174,8 @@ public class SupplierReadModelsPaymentsIntegrationTests(ServicePaymentsFactory f
         using var supplier = factory.Supplier(world);
         var taken = await supplier.PostAsync($"/api/service-requests/{id}/take", content: null);
         Assert.Equal(HttpStatusCode.OK, taken.StatusCode);
-        var completed = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { finalAmountCents = 6_000 });
+        await factory.FinishIntervalAsync(id);
+        var completed = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito", finalAmountCents = 6_000 });
         Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
         return (world, id);
     }

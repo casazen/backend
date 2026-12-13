@@ -29,6 +29,8 @@ public class StripeWebhookSubscriptionStateTests
             ["Billing:Addons:ai-agents:PriceId"] = "price_agents",
             ["Billing:Addons:ai:PriceId"] = "price_ai",
             ["Features:OctorateConnector"] = "true",
+            ["Billing:Addons:fiscal:PriceId"] = "price_base_fiscal",
+            ["Billing:Addons:sdi:PriceId"] = "price_sdi",
             ["Billing:OwnerAddons:fiscal:PriceId"] = "price_fiscal",
         })
         .Build();
@@ -299,6 +301,46 @@ public class StripeWebhookSubscriptionStateTests
         };
         await HandleAsync(evt, credit.Object);
         credit.Verify(c => c.AddTopUpAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("active", "fiscal-only:price_base_fiscal", true)]
+    [InlineData("incomplete", "fiscal-only:price_base_fiscal", false)]
+    [InlineData("active", "unrelated", false)]
+    public async Task SupplierFiscal_RequiresConfirmedMatchingCheckout(string status, string key, bool expected)
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.None, PlanTier.Starter, null);
+        var tracked = await _db.Orgs.FindAsync(org.Id);
+        tracked!.OrgType = OrgType.Supplier;
+        await _db.SaveChangesAsync();
+        var evt = Subscription("customer.subscription.created", "sub_fiscal", status, org, "price_base_fiscal");
+        var subscription = (Stripe.Subscription)evt.Data.Object;
+        subscription.Metadata["commercialConfiguration"] = key;
+        subscription.Items.Data[0].Quantity = 1;
+        await HandleAsync(evt);
+        var updated = await ReloadAsync(org.Id);
+        Assert.Equal(expected, FiscalAddonService.Active(updated));
+        Assert.Equal(PlanTier.Starter, updated.PlanTier);
+        if (!expected) return;
+        await HandleAsync(Subscription("customer.subscription.deleted", "sub_fiscal", "canceled", org, "price_base_fiscal"));
+        Assert.False(FiscalAddonService.Active(await ReloadAsync(org.Id)));
+    }
+
+    [Fact]
+    public async Task ExistingHostFiscal_RequiresTheAdditionalLineAndLosesAccessWhenRemoved()
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.Active, PlanTier.Pro, "sub_host");
+        var evt = Subscription("customer.subscription.updated", "sub_host", "active", org, ProPrice);
+        ((Stripe.Subscription)evt.Data.Object).Items.Data.Add(new SubscriptionItem { Price = new Price { Id = "price_fiscal" }, Quantity = 1 });
+        await HandleAsync(evt);
+        Assert.False(FiscalAddonService.Active(await ReloadAsync(org.Id)));
+        evt = Subscription("customer.subscription.updated", "sub_host", "active", org, ProPrice);
+        ((Stripe.Subscription)evt.Data.Object).Items.Data.Add(new SubscriptionItem { Price = new Price { Id = "price_fiscal" }, Quantity = 1 });
+        ((Stripe.Subscription)evt.Data.Object).Items.Data.Add(new SubscriptionItem { Price = new Price { Id = "price_sdi" }, Quantity = 1 });
+        await HandleAsync(evt);
+        Assert.True(FiscalAddonService.Active(await ReloadAsync(org.Id)));
+        await HandleAsync(Subscription("customer.subscription.updated", "sub_host", "active", org, ProPrice));
+        Assert.False(FiscalAddonService.Active(await ReloadAsync(org.Id)));
     }
 
     private async Task<OrgEntity> SeedOrgAsync(

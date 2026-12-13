@@ -125,7 +125,7 @@ public class SupplierPaymentCompletionTests
         await s.EnablePaymentsAsync();
         var taken = await s.TakenAsync();
 
-        var completed = await s.Service.CompleteAsync(
+        var completed = await s.CompleteAfterWorkAsync(
             taken.Id,
             s.SupplierOrgId,
             new CompleteServiceRequestCommand(Extras: [new ServiceRequestExtra("Bagno in più", 1_000)]));
@@ -187,7 +187,7 @@ public class SupplierPaymentCompletionTests
 
         s.Kit.PaymentOptions.CommissionPercent = 20m;
         var second = await s.TakenAsync();
-        var completedSecond = await s.Service.CompleteAsync(second.Id, s.SupplierOrgId);
+        var completedSecond = await s.CompleteAfterWorkAsync(second.Id, s.SupplierOrgId);
 
         var oldPayment = await s.OnlyPaymentOfAsync(first.Id);
         Assert.Equal(10m, oldPayment.CommissionPercent);
@@ -223,8 +223,12 @@ public class SupplierPaymentCompletionTests
         await s.ChangeRequestAsync(taken.Id, r => r.HostSurchargePercent = null);
         s.Kit.PaymentOptions.CommissionPercent = null;
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => s.Service.CompleteAsync(taken.Id, s.SupplierOrgId));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => s.RequestAsync(ServiceRequestScenario.SaturdayAt09));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId));
+
+        using var marketplace = await ServiceRequestScenario.CreateAsync(snapshotMarketplaceTerms: true);
+        marketplace.Kit.PaymentOptions.CommissionPercent = null;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => marketplace.RequestAsync(ServiceRequestScenario.SaturdayAt09));
+        Assert.Empty(await marketplace.Db.ServiceRequests.IgnoreQueryFilters().AsNoTracking().ToListAsync());
 
         Assert.Equal(ServiceRequestStatus.PresoInCarico, (await s.ReadAsync(taken.Id)).Status);
         Assert.Empty(await s.PaymentsOfAsync(taken.Id));
@@ -267,7 +271,7 @@ public class SupplierPaymentCompletionTests
         var taken = await s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);
         Assert.Equal(ServiceRequestPaymentMode.Online, taken.PaymentMode);
 
-        var completed = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
 
         Assert.Null(completed.FinalAmountCents);
         Assert.Equal(ServiceRequestPaymentMode.Manual, completed.PaymentMode);
@@ -282,7 +286,7 @@ public class SupplierPaymentCompletionTests
         var taken = await s.TakenAsync();
         s.Flags.Set(FeatureFlags.SupplierOnlinePayments, false);
 
-        var completed = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
 
         Assert.Equal(ServiceRequestPaymentMode.Manual, completed.PaymentMode);
         Assert.Empty(await s.PaymentsOfAsync(completed.Id));
@@ -296,7 +300,7 @@ public class SupplierPaymentCompletionTests
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync();
 
-        var completed = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
 
         Assert.Equal(ServiceRequestPaymentMode.Manual, completed.PaymentMode);
         Assert.Empty(await s.PaymentsOfAsync(completed.Id));
@@ -311,7 +315,7 @@ public class SupplierPaymentCompletionTests
         var taken = await s.TakenAsync();
         await s.ConnectSupplierAsync(ready: false);
 
-        var completed = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
 
         Assert.Equal(ServiceRequestPaymentMode.Online, completed.PaymentMode);
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
@@ -344,7 +348,7 @@ public class SupplierPaymentCompletionTests
         await s.Db.SaveChangesAsync();
         var taken = await s.TakenAsync();
 
-        var completed = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
 
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
         Assert.Null(payment.PaymentTokenHash);
@@ -362,7 +366,7 @@ public class SupplierPaymentCompletionTests
         var taken = await s.TakenAsync();
         s.Emails.Refuse = true;
 
-        var completed = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
 
         Assert.Equal(ServiceRequestStatus.Completato, completed.Status);
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
@@ -388,7 +392,7 @@ public class SupplierPaymentCompletionTests
         s.ForgetNotifications();
 
         interceptor.Failure = new DbUpdateConcurrencyException("the request changed");
-        var ex = await Assert.ThrowsAsync<DomainConflictException>(() => s.Service.CompleteAsync(taken.Id, s.SupplierOrgId));
+        var ex = await Assert.ThrowsAsync<DomainConflictException>(() => s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId));
         interceptor.Failure = null;
 
         Assert.Equal(ServiceRequestErrorCodes.StateChanged, ex.Code);
@@ -412,7 +416,7 @@ public class SupplierPaymentCompletionTests
             new PostgresException(
                 "duplicate key value violates unique constraint", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation,
                 constraintName: ServiceCharges.LivePaymentIndexName));
-        var ex = await Assert.ThrowsAsync<DomainConflictException>(() => s.Service.CompleteAsync(taken.Id, s.SupplierOrgId));
+        var ex = await Assert.ThrowsAsync<DomainConflictException>(() => s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId));
         interceptor.Failure = null;
 
         Assert.Equal(ServiceRequestErrorCodes.StateChanged, ex.Code);
@@ -434,7 +438,7 @@ public class SupplierPaymentCompletionTests
             new PostgresException(
                 "duplicate key value violates unique constraint", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation,
                 constraintName: "UIX_SomethingElse"));
-        await Assert.ThrowsAsync<DbUpdateException>(() => s.Service.CompleteAsync(taken.Id, s.SupplierOrgId));
+        await Assert.ThrowsAsync<DbUpdateException>(() => s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId));
         interceptor.Failure = null;
     }
 
@@ -449,7 +453,7 @@ public class SupplierPaymentCompletionTests
         using var caller = new CancellationTokenSource();
         interceptor.AfterSave = caller.Cancel;
 
-        await Record.ExceptionAsync(() => s.Service.CompleteAsync(taken.Id, s.SupplierOrgId, null, caller.Token));
+        await Record.ExceptionAsync(() => s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId, null, caller.Token));
         interceptor.AfterSave = null;
 
         Assert.True(caller.IsCancellationRequested);
@@ -562,7 +566,7 @@ public class SupplierPaymentCompletionTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync();
-        var completed = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 8_000));
+        var completed = await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 8_000));
         Assert.True(completed.FinalAmountNeedsConfirmation);
         Assert.Equal(ServiceRequestPaymentMode.Manual, completed.PaymentMode);
 

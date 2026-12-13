@@ -19,6 +19,8 @@ namespace Casazen.Web.DTOs.Fiscal;
 /// <param name="CanSubmit">The document is «to send»: it can be submitted.</param>
 /// <param name="CanDeclare">The state accepts a declaration (to send, declared sent by hand).</param>
 /// <param name="CanCorrect">The document was rejected: its correction can be started.</param>
+/// <param name="PreservationReceipt">Verified reference, absent until preservation is confirmed.</param>
+/// <param name="PreservedAt">UTC time of verification.</param>
 public sealed record FiscalDocumentSdiDto(
     Guid DocumentId,
     string Status,
@@ -28,7 +30,9 @@ public sealed record FiscalDocumentSdiDto(
     bool ProviderConfigured,
     bool CanSubmit,
     bool CanDeclare,
-    bool CanCorrect)
+    bool CanCorrect,
+    string? PreservationReceipt = null,
+    DateTime? PreservedAt = null)
 {
     public static FiscalDocumentSdiDto From(FiscalDocumentSdiState state, IDocumentTexts texts, string language)
     {
@@ -45,7 +49,9 @@ public sealed record FiscalDocumentSdiDto(
             state.ProviderConfigured,
             state.CanSubmit,
             state.CanDeclare,
-            state.CanCorrect);
+            state.CanCorrect,
+            state.PreservationReceipt,
+            state.PreservedAt);
     }
 }
 

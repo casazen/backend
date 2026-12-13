@@ -2158,6 +2158,18 @@
   <data name="ServiceRequestCannotReject" xml:space="preserve">
     <value>La richiesta non può essere rifiutata nello stato attuale: si può rifiutare solo una richiesta nuova.</value>
   </data>
+  <data name="ServiceRequestOutsideStay" xml:space="preserve">
+    <value>L’intervento deve rientrare tra le date di arrivo e partenza di un soggiorno valido. Scegli un’altra data o crea la richiesta senza collegare un soggiorno.</value>
+  </data>
+  <data name="ServiceRequestEvidenceRequired" xml:space="preserve">
+    <value>Allega una foto del lavoro scattata e caricata dall’inizio dell’intervento o scrivi un resoconto di almeno 10 lettere o cifre.</value>
+  </data>
+  <data name="ServiceRequestTooEarly" xml:space="preserve">
+    <value>Puoi completare il lavoro solo dopo la fine dell’orario previsto.</value>
+  </data>
+  <data name="ServiceRequestReportRequired" xml:space="preserve">
+    <value>Scrivi un resoconto di almeno 10 lettere o cifre.</value>
+  </data>
   <data name="ServiceRequestCannotComplete" xml:space="preserve">
     <value>La richiesta non può essere completata nello stato attuale: prima va presa in carico.</value>
   </data>
@@ -9510,5 +9522,14 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="PaymentReminderNotQueued" xml:space="preserve">
     <value>Il sollecito non è stato messo in coda. Verifica la configurazione email e riprova.</value>
+  </data>
+  <data name="ServicePaymentRequired" xml:space="preserve">
+    <value>Prima di iniziare o completare il lavoro, attendi la conferma del pagamento Stripe in CasaZen.</value>
+  </data>
+  <data name="FiscalDelegationRequired" xml:space="preserve">
+    <value>L’invio tramite CasaZen richiede l’add-on e una delega valida già all’emissione. Puoi inviare il file XML manualmente.</value>
+  </data>
+  <data name="FiscalAddonRequired" xml:space="preserve">
+    <value>Attiva il servizio di fatturazione elettronica prima di conferire la delega.</value>
   </data>
 </root>

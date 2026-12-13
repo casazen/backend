@@ -13,7 +13,11 @@ public sealed record HostServiceRequestExtras(
     string? PropertyCity,
     HostRequestStay? Stay,
     HostRequestSupplierContact? SupplierContact,
-    HostServiceRequestAction Action);
+    HostServiceRequestAction Action,
+    string? PaymentStatus = null,
+    DateTime? ReleaseAtUtc = null,
+    string? ServiceInvoiceNumber = null,
+    int? PaymentAmountCents = null);
 
 public sealed record HostServiceRequestPage(
     IReadOnlyList<ServiceRequest> Items,

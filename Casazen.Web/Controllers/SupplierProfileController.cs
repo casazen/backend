@@ -798,6 +798,7 @@ public class SupplierProfileController(
         var (syncErrorCode, syncErrorMessage) = ICalErrorMessages.Describe(profile.CalendarSyncError, localizer);
         return new CalendarSyncStatusDto
         {
+            ExportEnabled = profile.IcalExportTokenHash is not null,
             CalendarSyncType = profile.CalendarSyncType.ToString(),
             IcalFeedUrl = profile.IcalFeedUrl,
             CalendarLastSyncAt = profile.CalendarLastSyncAt,

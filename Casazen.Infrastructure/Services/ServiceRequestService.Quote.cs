@@ -155,13 +155,17 @@ public partial class ServiceRequestService
         }
 
         var paymentMode = await ResolvePaymentModeAsync(request, cancellationToken);
+        ServicePaymentPlan? acceptance;
 
         IDbContextTransaction? transaction = await LockSupplierCalendarAsync(request.SupplierOrgId, cancellationToken);
         await using (transaction)
         {
-            await TakeOnQuoteAsync(request, quote, paymentMode, NowToTheMicrosecond(), cancellationToken);
+            acceptance = await TakeOnQuoteAsync(request, quote, paymentMode, NowToTheMicrosecond(), cancellationToken);
             await CommitAsync(transaction, cancellationToken);
         }
+
+        if (acceptance is not null)
+            await payments.AnnounceAsync(acceptance, request, CancellationToken.None);
 
         logger.LogInformation("ServiceRequest {Id}: the host accepted the quote", request.Id);
 
@@ -202,7 +206,7 @@ public partial class ServiceRequestService
     /// <c>Richiesto → PresoInCarico</c> by the supplier member who sent the quote, with the total as the agreed price and the lines as the
     /// price lines. A time that is gone is 409 and nothing is saved, so the quote stays: the customer can turn it down, or cancel.
     /// </summary>
-    private async Task TakeOnQuoteAsync(
+    private async Task<ServicePaymentPlan?> TakeOnQuoteAsync(
         ServiceRequest request,
         ServiceRequestQuote quote,
         ServiceRequestPaymentMode paymentMode,
@@ -217,7 +221,7 @@ public partial class ServiceRequestService
             await beforeTake();
 
         var takenBy = request.QuoteSentByUserId;
-        await TransitionAsync(
+        return await TransitionAsync(
             request,
             ServiceRequestStatus.PresoInCarico,
             ServiceRequestErrorCodes.CannotTakeMessageKey,
@@ -250,6 +254,9 @@ public partial class ServiceRequestService
     /// </summary>
     private async Task EnsureQuoteTimeStillFreeAsync(ServiceRequest request, ServiceRequestQuote quote, CancellationToken cancellationToken)
     {
+        await EnsureWithinStayAsync(request, quote.ScheduledStartUtc ?? request.ScheduledStartUtc,
+            quote.ScheduledEndUtc ?? request.ScheduledEndUtc, cancellationToken);
+
         if (quote is { ScheduledStartUtc: not null, ScheduledEndUtc: not null })
         {
             var service = request.ServiceListingId is { } listingId

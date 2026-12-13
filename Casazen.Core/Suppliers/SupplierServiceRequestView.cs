@@ -141,6 +141,7 @@ public sealed record SupplierJobPayment(
     bool CanRequest,
     bool CanRecordOffline)
 {
+    public ServiceBilling? Billing { get; init; }
     public HostServiceDocumentPlan? HostDocuments { get; init; }
 }
 

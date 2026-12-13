@@ -196,6 +196,8 @@ public sealed class HostServiceRequestReader(
         if (requests.Count == 0)
             return new Dictionary<Guid, HostServiceRequestExtras>();
 
+        var ids = requests.Where(r => r.PaymentMode == ServiceRequestPaymentMode.Online).Select(r => r.Id).ToArray();
+        var payments = await SupplierPaymentReadModels.HostStatesAsync(db, hostOrgId, ids, cancellationToken);
         var stays = await StaysAsync(hostOrgId, requests, cancellationToken);
         var contacts = await ContactsAsync(hostOrgId, requests, cancellationToken);
         var now = _clock.GetUtcNow().UtcDateTime;
@@ -208,9 +210,14 @@ public sealed class HostServiceRequestReader(
                 r.BookingId is { } bookingId && stays.TryGetValue(bookingId, out var stay) ? stay : null,
                 r.TakenAt is not null && contacts.TryGetValue(r.SupplierOrgId, out var contact) ? contact : null,
                 HostServiceRequestActions.Of(
-                    new HostRequestFacts(r.Status, r.ProposedStartUtc != null, r.FinalAmountNeedsConfirmation, r.PaymentMode, r.LastRemindedAt),
+                    new HostRequestFacts(r.Status, r.ProposedStartUtc != null, r.FinalAmountNeedsConfirmation, r.PaymentMode, r.LastRemindedAt,
+                        payments.GetValueOrDefault(r.Id)?.Status),
                     now,
-                    remindIntervalHours)));
+                    remindIntervalHours),
+                payments.GetValueOrDefault(r.Id)?.Status.ToString(),
+                payments.GetValueOrDefault(r.Id)?.ReleaseAt,
+                ServiceBilling.Read(payments.GetValueOrDefault(r.Id)?.BillingJson)?.Sale.Number,
+                payments.GetValueOrDefault(r.Id)?.AmountCents));
     }
 
     private async Task<Dictionary<Guid, HostRequestStay>> StaysAsync(

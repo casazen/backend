@@ -60,8 +60,8 @@ public class ServiceRequestAutoCancelPostgresTests(AutoCancelEnabledFactory fact
     {
         var world = await ServiceRequestWorlds.SeedAsync(factory);
         var notDue = await factory.CreateRequestAsync(world);
-        var taken = await factory.CreateRequestAsync(world);
-        var withProposal = await factory.CreateRequestAsync(world);
+        var taken = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot(day: DayOfWeek.Monday));
+        var withProposal = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot(day: DayOfWeek.Tuesday));
         using (var supplier = factory.Supplier(world))
         {
             Assert.Equal(HttpStatusCode.OK, (await supplier.PostAsync($"/api/service-requests/{taken}/take", content: null)).StatusCode);

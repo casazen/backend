@@ -125,7 +125,7 @@ public class SupplierAgendaTenancyTests
             .Order()
             .ToArray();
 
-        Assert.Equal(["CK_SupplierWorkingHours_Minutes", "CK_SupplierWorkingHours_Weekday"], ChecksOf(typeof(SupplierWorkingHours)));
+        Assert.Equal(["CK_SupplierWorkingHours_Capacity", "CK_SupplierWorkingHours_Minutes", "CK_SupplierWorkingHours_Weekday"], ChecksOf(typeof(SupplierWorkingHours)));
         Assert.Equal(["CK_SupplierTimeOff_Dates"], ChecksOf(typeof(SupplierTimeOff)));
         Assert.Equal(["CK_SupplierBusyWindows_Interval"], ChecksOf(typeof(SupplierBusyWindow)));
         Assert.Equal(

@@ -122,7 +122,8 @@ internal sealed class ServiceRequestScenario : IDisposable
         SupplierPaymentsOptions? paymentOptions = null,
         Microsoft.Extensions.Logging.ILogger<SupplierPaymentService>? paymentLogger = null,
         IShowcaseAlternativesService? alternatives = null,
-        bool recordEvents = false)
+        bool recordEvents = false,
+        bool snapshotMarketplaceTerms = false)
     {
         var builder = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString());
         if (saveInterceptor is not null)
@@ -143,7 +144,8 @@ internal sealed class ServiceRequestScenario : IDisposable
             paymentOptions: paymentOptions,
             paymentLogger: paymentLogger,
             alternatives: alternatives,
-            recordEvents: recordEvents);
+            recordEvents: recordEvents,
+            snapshotMarketplaceTerms: snapshotMarketplaceTerms);
         var scenario = new ServiceRequestScenario(kit, clock, emails, pushes);
         await scenario.SeedWorldAsync();
         return scenario;
@@ -172,9 +174,23 @@ internal sealed class ServiceRequestScenario : IDisposable
     public async Task<ServiceRequest> CompletedOnlineAsync(int? finalAmountCents = ServicePriceCents)
     {
         await EnablePaymentsAsync();
-        var request = await TakenAsync();
-        return await Service.CompleteAsync(
+        var request = await TakenAsync(Clock.GetUtcNow().UtcDateTime.AddMinutes(-ServiceMinutes));
+        return await CompleteAfterWorkAsync(
             request.Id, SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: finalAmountCents));
+    }
+
+    public async Task<ServiceRequest> CompleteAfterWorkAsync(
+        Guid id,
+        Guid supplierOrgId,
+        CompleteServiceRequestCommand? command = null,
+        CancellationToken cancellationToken = default)
+    {
+        var request = await ReadAsync(id);
+        if (request.ScheduledEndUtc is { } end && Clock.GetUtcNow().UtcDateTime < end)
+            Clock.SetUtcNow(end);
+        command ??= new CompleteServiceRequestCommand();
+        return await Service.CompleteAsync(id, supplierOrgId,
+            command with { Notes = command.Notes ?? "Intervento eseguito come richiesto." }, cancellationToken);
     }
 
     public void ForgetNotifications()

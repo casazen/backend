@@ -88,7 +88,7 @@ public class SupplierServiceRequestReaderShowcaseTests
         if (status >= ServiceRequestStatus.InCorso)
             await s.Service.StartAsync(request.Id, s.SupplierOrgId);
         if (status == ServiceRequestStatus.Completato)
-            await s.Service.CompleteAsync(request.Id, s.SupplierOrgId);
+            await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
 
         var view = await s.Reader.GetAsync(request.Id, s.SupplierOrgId);
 

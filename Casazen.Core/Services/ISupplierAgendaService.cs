@@ -4,7 +4,7 @@ using Casazen.Core.Suppliers;
 
 namespace Casazen.Core.Services;
 
-public sealed record SupplierHours(IReadOnlyList<SupplierWeeklyBand> Bands, DateTime? ConfiguredAt);
+public sealed record SupplierHours(IReadOnlyList<SupplierWeeklyBand> Bands, DateTime? ConfiguredAt, int MaxJobsPerDay = SupplierAgendaDefaults.MaxJobsPerDay);
 
 public sealed record SupplierClosedDay(DateOnly Date, SupplierAvailabilitySource Source);
 

@@ -42,7 +42,8 @@ public sealed record ShowcaseBookingPayload(
     string PrivacyNoticeVersion,
     DateTime PrivacyAcceptedAt,
     string ConsentIp,
-    bool Urgent = false)
+    bool Urgent = false,
+    PrivateCustomerBilling? Billing = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
