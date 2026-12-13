@@ -33,6 +33,63 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
     public const string AiCreditTopUpMetadataKey = "aiCreditTopUp";
     public const string AiCreditTopUpTokensMetadataKey = "aiCreditTokens";
 
+    private const string AddonPurchaseMetadataKey = "casazenAddonPurchase";
+
+    public async Task<StripeAddonSnapshot> ReadAddonSubscriptionAsync(string subscriptionId, CancellationToken ct)
+    {
+        var subscription = await new Stripe.SubscriptionService(CreateClient()).GetAsync(subscriptionId, cancellationToken: ct);
+        if (subscription.Items is null || subscription.Items.HasMore)
+            throw new InvalidOperationException("Cannot safely snapshot all subscription items.");
+
+        return new StripeAddonSnapshot(
+            subscription.Metadata?.GetValueOrDefault("commercialConfiguration"),
+            subscription.Metadata?.GetValueOrDefault(AddonPurchaseMetadataKey),
+            subscription.Status, subscription.CustomerId,
+            subscription.Items.Data.Select(i => new StripeAddonItem(i.Id, i.Price.Id, i.Quantity)).ToArray());
+    }
+
+    public async Task UpdateAddonSubscriptionAsync(string subscriptionId, StripeAddonSnapshot current,
+        IReadOnlyDictionary<string, long> quantities, string? fingerprint, string? purchaseId,
+        string idempotencyKey, DateTime prorationDate, CancellationToken ct)
+    {
+        List<Stripe.SubscriptionItemOptions> changes = [];
+        foreach (var (priceId, quantity) in quantities.OrderBy(x => x.Key, StringComparer.Ordinal))
+        {
+            var existing = current.Items.SingleOrDefault(i => i.PriceId == priceId);
+            if (existing is null)
+            {
+                if (quantity > 0) changes.Add(new() { Price = priceId, Quantity = quantity });
+            }
+            else if (quantity == 0)
+                changes.Add(new() { Id = existing.Id, Deleted = true });
+            else if (existing.Quantity != quantity)
+                changes.Add(new() { Id = existing.Id, Quantity = quantity });
+        }
+
+        try
+        {
+            await new Stripe.SubscriptionService(CreateClient()).UpdateAsync(subscriptionId,
+                new Stripe.SubscriptionUpdateOptions
+                {
+                    Items = changes.Count == 0 ? null : changes,
+                    Metadata = new Dictionary<string, string>
+                    {
+                        ["commercialConfiguration"] = fingerprint ?? string.Empty,
+                        [AddonPurchaseMetadataKey] = purchaseId ?? string.Empty,
+                    },
+                    ProrationBehavior = "create_prorations",
+                    ProrationDate = changes.Count == 0 ? null : prorationDate,
+                    PaymentBehavior = "error_if_incomplete",
+                },
+                new Stripe.RequestOptions { IdempotencyKey = idempotencyKey }, ct);
+        }
+        catch (Stripe.StripeException ex) when ((int)ex.HttpStatusCode is 400 or 402 or 404)
+        {
+            // A definitive rejection is different from a timeout, conflict, or server error.
+            throw new StripeAddonMutationRejectedException(ex);
+        }
+    }
+
     public async Task SetSubscriptionMetadataAsync(string subscriptionId, IReadOnlyDictionary<string, string> metadata, CancellationToken ct) =>
         await new Stripe.SubscriptionService(CreateClient()).UpdateAsync(
             subscriptionId,

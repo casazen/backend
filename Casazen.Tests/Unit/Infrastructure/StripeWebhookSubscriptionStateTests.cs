@@ -28,6 +28,8 @@ public class StripeWebhookSubscriptionStateTests
             ["Billing:PastDueGraceDays"] = "7",
             ["Billing:Addons:ai-agents:PriceId"] = "price_agents",
             ["Billing:Addons:ai:PriceId"] = "price_ai",
+            ["Billing:Addons:channels:PriceId"] = "price_channels",
+            ["Billing:Addons:channels:PerPropertyPriceId"] = "price_channels_property",
             ["Features:OctorateConnector"] = "true",
             ["Billing:OwnerAddons:fiscal:PriceId"] = "price_fiscal",
         })
@@ -219,6 +221,30 @@ public class StripeWebhookSubscriptionStateTests
         var paid = await ReloadAsync(org.Id);
         Assert.True(paid.CommercialPaymentConfirmed);
         Assert.Equal(new[] { "direct-booking", "ai", "fiscal" }, System.Text.Json.JsonSerializer.Deserialize<string[]>(paid.CommercialPaidAddonsJson!));
+    }
+
+    [Theory]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    public async Task CommercialSignup_ChannelsNeedsSelectionAndBothPrices(bool selected, bool propertyPrice, bool granted)
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.Active, PlanTier.Pro, "sub_channels");
+        var signup = new CommercialSignup { PlanTier = "Pro", Addons = selected ? ["channels"] : [] };
+        var tracked = await _db.Orgs.FindAsync(org.Id);
+        tracked!.CommercialCatalog = CommercialCatalogs.Addons2026;
+        tracked.CommercialSignupJson = signup.Serialize();
+        await _db.SaveChangesAsync();
+        var evt = Subscription("customer.subscription.updated", "sub_channels", "active", org, ProPrice);
+        var subscription = (Stripe.Subscription)evt.Data.Object;
+        subscription.Metadata["commercialConfiguration"] = signup.Fingerprint;
+        subscription.Items.Data[0].Quantity = 1;
+        subscription.Items.Data.Add(new SubscriptionItem { Price = new Price { Id = "price_channels" }, Quantity = 1 });
+        if (propertyPrice)
+            subscription.Items.Data.Add(new SubscriptionItem { Price = new Price { Id = "price_channels_property" }, Quantity = 1 });
+        await HandleAsync(evt);
+        var stored = await ReloadAsync(org.Id);
+        Assert.Equal(granted, CommercialAddon.Grants(stored, "channels"));
     }
 
     [Fact]

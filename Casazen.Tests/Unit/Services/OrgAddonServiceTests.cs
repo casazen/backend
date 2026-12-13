@@ -41,6 +41,9 @@ public class OrgAddonServiceTests
         public List<string> Calls { get; } = [];
 
         public Exception? ItemFailure { get; set; }
+        public bool LoseApplyResponse { get; set; }
+        public bool FailCompensation { get; set; }
+        public StripeAddonSnapshot Snapshot { get; set; } = null!;
 
         public Guid OrgId { get; private set; }
 
@@ -84,21 +87,34 @@ public class OrgAddonServiceTests
             await db.SaveChangesAsync();
             world.OrgId = org.Id;
 
-            world.Stripe
-                .Setup(s => s.SetSubscriptionMetadataAsync(It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>(), It.IsAny<CancellationToken>()))
-                .Returns((string subscription, IReadOnlyDictionary<string, string> metadata, CancellationToken _) =>
+            world.Snapshot = new StripeAddonSnapshot(signup.Fingerprint, null, "active", null, []);
+            world.Stripe.Setup(s => s.ReadAddonSubscriptionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() => world.Snapshot);
+            world.Stripe.Setup(s => s.UpdateAddonSubscriptionAsync(It.IsAny<string>(), It.IsAny<StripeAddonSnapshot>(),
+                    It.IsAny<IReadOnlyDictionary<string, long>>(), It.IsAny<string>(), It.IsAny<string>(),
+                    It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+                .Returns((string subscription, StripeAddonSnapshot current, IReadOnlyDictionary<string, long> quantities,
+                    string? fingerprint, string? purchaseId, string key, DateTime _, CancellationToken ct) =>
                 {
-                    world.Calls.Add($"metadata:{subscription}:{metadata["commercialConfiguration"]}");
-                    return Task.CompletedTask;
-                });
-            world.Stripe
-                .Setup(s => s.SetSubscriptionItemQuantityAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
-                .Returns((string subscription, string price, long quantity, CancellationToken _) =>
-                {
-                    if (world.ItemFailure is { } failure)
-                        throw failure;
+                    ct.ThrowIfCancellationRequested();
+                    var compensating = key.EndsWith(":compensate", StringComparison.Ordinal);
+                    if (compensating && world.FailCompensation)
+                        throw new InvalidOperationException("compensation failed");
+                    if (!compensating && world.ItemFailure is { } failure)
+                        throw new StripeAddonMutationRejectedException(failure);
 
-                    world.Calls.Add($"item:{subscription}:{price}:{quantity}");
+                    var items = current.Items.ToList();
+                    foreach (var (price, quantity) in quantities)
+                    {
+                        var item = items.SingleOrDefault(i => i.PriceId == price);
+                        if (item is not null) items.Remove(item);
+                        if (quantity > 0) items.Add(new StripeAddonItem(item?.Id ?? $"si_{price}", price, quantity));
+                    }
+                    world.Snapshot = current with { Fingerprint = fingerprint, PurchaseId = purchaseId, Items = items };
+                    world.Calls.Add($"metadata:{subscription}:{fingerprint}");
+                    world.Calls.AddRange(quantities.Select(q => $"item:{subscription}:{q.Key}:{q.Value}"));
+                    if (!compensating && world.LoseApplyResponse)
+                        throw new TimeoutException("Stripe response lost");
                     return Task.CompletedTask;
                 });
             return world;
@@ -226,12 +242,44 @@ public class OrgAddonServiceTests
         w.ItemFailure = new InvalidOperationException("stripe is down");
 
         await using (var db = w.NewDb())
-            await Assert.ThrowsAsync<InvalidOperationException>(() => w.Service(db).PurchaseAsync(w.OrgId, "revenue"));
+            await Assert.ThrowsAsync<StripeAddonMutationRejectedException>(() => w.Service(db).PurchaseAsync(w.OrgId, "revenue"));
 
         var original = CommercialSignup.Read(before.CommercialSignupJson)!;
-        Assert.Equal([$"metadata:sub_test:{w.FingerprintWith(original, "revenue")}", $"metadata:sub_test:{original.Fingerprint}"], w.Calls);
+        Assert.Empty(w.Calls);
+        Assert.Equal(original.Fingerprint, w.Snapshot.Fingerprint);
+        Assert.Empty(w.Snapshot.Items);
         var after = await w.OrgAsync();
         Assert.Equal((before.CommercialSignupJson, before.CommercialPaidAddonsJson), (after.CommercialSignupJson, after.CommercialPaidAddonsJson));
+    }
+
+    [Fact]
+    public async Task PurchaseAsync_LostAtomicResponse_RestoresBothPricesAndPreservesExistingItem()
+    {
+        var w = await World.CreateAsync(selected: []);
+        var previous = w.Snapshot with { Items = [new StripeAddonItem("si_other", "price_other", 7),
+            new StripeAddonItem("si_channels", "price_channels", 2)] };
+        w.Snapshot = previous;
+        w.LoseApplyResponse = true;
+
+        await using (var db = w.NewDb())
+            await Assert.ThrowsAsync<TimeoutException>(() => w.Service(db).PurchaseAsync(w.OrgId, "channels"));
+
+        Assert.Equal(previous.Fingerprint, w.Snapshot.Fingerprint);
+        Assert.Equal(previous.Items.OrderBy(i => i.Id), w.Snapshot.Items.OrderBy(i => i.Id));
+        Assert.False(CommercialAddon.Grants(await w.OrgAsync(), "channels"));
+        Assert.Contains("item:sub_test:price_channels_property:0", w.Calls);
+        Assert.Contains("item:sub_test:price_channels:2", w.Calls);
+    }
+
+    [Fact]
+    public async Task PurchaseAsync_RejectedTwoPriceMutation_LeavesNeitherPrice()
+    {
+        var w = await World.CreateAsync(selected: []);
+        w.ItemFailure = new InvalidOperationException("invalid property price");
+        await using var db = w.NewDb();
+        await Assert.ThrowsAsync<StripeAddonMutationRejectedException>(() => w.Service(db).PurchaseAsync(w.OrgId, "channels"));
+        Assert.Empty(w.Snapshot.Items);
+        Assert.False(CommercialAddon.Grants(await w.OrgAsync(), "channels"));
     }
 
     [Theory]

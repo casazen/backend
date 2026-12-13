@@ -9508,4 +9508,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="PaymentReminderNotQueued" xml:space="preserve">
     <value>Il sollecito non è stato messo in coda. Verifica la configurazione email e riprova.</value>
   </data>
+  <data name="AddonPurchasePending" xml:space="preserve">
+    <value>Un acquisto di add-on è in corso o richiede una verifica di fatturazione. Riprova più tardi.</value>
+  </data>
 </root>

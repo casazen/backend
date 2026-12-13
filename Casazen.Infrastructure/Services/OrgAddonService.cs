@@ -4,6 +4,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Jobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -16,12 +17,8 @@ namespace Casazen.Infrastructure.Services;
 /// metered and stay with the billing portal.
 /// </summary>
 /// <remarks>
-/// <para><b>One selection, three places.</b> The webhook trusts a subscription only while its <c>commercialConfiguration</c> metadata equals the fingerprint of the
-/// selection stored on the org, and grants an add-on only if the subscription carries its price. So a purchase moves the three together under the org's billing lock:
-/// the metadata first (a webhook that sees it before the org is saved finds a different fingerprint and does nothing), then the subscription item, then the org. If the
-/// item cannot be added the metadata goes back to the old fingerprint and nothing was bought.</para>
-/// <para><b>The charge.</b> The item is added with prorations: the rest of the current period is billed with the next invoice, as the portal does, and the full price from
-/// the following period on. An add-on the plan includes has no price: it is only added to the selection.</para>
+/// A session-level billing lock covers a durable purchase journal, a single Stripe subscription mutation,
+/// and the database commit. Failed updates are compensated only after reading the actual Stripe state.
 /// </remarks>
 public sealed class OrgAddonService(
     AppDbContext db,
@@ -30,8 +27,6 @@ public sealed class OrgAddonService(
     IConfiguration configuration,
     ILogger<OrgAddonService> logger) : IOrgAddonService
 {
-    private const string FingerprintKey = "commercialConfiguration";
-
     public async Task<IReadOnlyList<OrgAddonOffer>> ListAsync(Guid orgId, CancellationToken ct = default)
     {
         var org = await LoadOrgAsync(orgId, ct);
@@ -50,8 +45,19 @@ public sealed class OrgAddonService(
 
     public async Task<IReadOnlyList<string>> PurchaseAsync(Guid orgId, string code, CancellationToken ct = default)
     {
-        await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
-            db, ct, (PostgresAdvisoryLocks.Scope.OrgBillingCheckout, orgId.ToString("N")));
+        if (db.Database.CurrentTransaction is not null)
+            throw new InvalidOperationException("An add-on purchase must own its database transaction.");
+
+        await using var billingLock = await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(
+            db, PostgresAdvisoryLocks.Scope.OrgBillingCheckout, orgId.ToString("N"), ct)
+            ?? throw new DomainConflictException("addon_purchase_pending", "AddonPurchasePending");
+
+        if (await AddonPurchaseJournal.LoadAsync(db, orgId, ct) is { } pending)
+        {
+            await RecoverAsync(pending, ct);
+            if (await AddonPurchaseJournal.LoadAsync(db, orgId, ct) is not null)
+                throw new DomainConflictException("addon_purchase_pending", "AddonPurchasePending");
+        }
 
         var org = await LoadOrgAsync(orgId, ct);
         await db.Entry(org).ReloadAsync(ct);
@@ -77,29 +83,81 @@ public sealed class OrgAddonService(
         var perPropertyId = offer.IncludedInPlan ? null : CommercialPricing.PerPropertyPrice(configuration, code, tier);
         var subscriptionId = org.SubscriptionId!;
 
-        await stripe.SetSubscriptionMetadataAsync(subscriptionId, new Dictionary<string, string> { [FingerprintKey] = selected.Fingerprint }, ct);
+        var quantities = new Dictionary<string, long>(StringComparer.Ordinal);
+        if (priceId is not null) quantities.Add(priceId, 1);
+        if (perPropertyId is not null)
+            quantities.Add(perPropertyId, Math.Max(1, await CommercialUsageJob.BilledPropertiesAsync(db, orgId, ct)));
+
+        var before = await stripe.ReadAddonSubscriptionAsync(subscriptionId, ct);
+        if (before.Fingerprint != signup.Fingerprint || before.Status is not ("active" or "trialing")
+            || (org.StripeCustomerId is not null && org.StripeCustomerId != before.CustomerId)
+            || before.Items.GroupBy(i => i.PriceId).Any(g => g.Count() > 1))
+            throw new DomainConflictException("addon_purchase_pending", "AddonPurchasePending");
+
+        var purchase = new AddonPurchaseIntent(Guid.NewGuid(), orgId, subscriptionId, code,
+            before, quantities, selected.Fingerprint,
+            DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()).UtcDateTime, false);
+        await AddonPurchaseJournal.InsertAsync(db, purchase, ct);
+
+        var rejected = false;
         try
         {
-            if (priceId is not null)
-                await stripe.SetSubscriptionItemQuantityAsync(subscriptionId, priceId, 1, ct);
-            if (perPropertyId is not null)
+            try
             {
-                var properties = await db.Properties.CountAsync(p => p.OrgId == orgId, ct);
-                await stripe.SetSubscriptionItemQuantityAsync(subscriptionId, perPropertyId, Math.Max(1, properties), ct);
+                await stripe.UpdateAddonSubscriptionAsync(subscriptionId, before, quantities, selected.Fingerprint,
+                    purchase.Id.ToString("N"), $"addon:{purchase.Id:N}:apply", purchase.ProrationDate, ct);
             }
+            catch (StripeAddonMutationRejectedException)
+            {
+                rejected = true;
+                throw;
+            }
+
+            var applied = await stripe.ReadAddonSubscriptionAsync(subscriptionId, ct);
+            if (!purchase.MatchesApplied(applied))
+                throw new InvalidOperationException("Stripe did not confirm the requested add-on state.");
+
+            // The journal is committed before Stripe; deleting it and enabling the add-on must commit together.
+            await using var transaction = PostgresAdvisoryLocks.IsSupported(db)
+                ? await db.Database.BeginTransactionAsync(ct)
+                : null;
+            org.CommercialSignupJson = selected.Serialize();
+            org.CommercialPaidAddonsJson = JsonSerializer.Serialize(paid.Append(code).Distinct(StringComparer.Ordinal).ToArray());
+            org.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            await AddonPurchaseJournal.DeleteAsync(db, purchase, ct);
+            if (transaction is not null)
+                await transaction.CommitAsync(ct);
         }
-        catch
+        catch (Exception)
         {
-            await RestoreAsync(subscriptionId, signup, ct);
+            db.ChangeTracker.Clear();
+            // The request may be cancelled, or COMMIT may have succeeded despite a lost response.
+            // Read the durable journal before doing any compensating write.
+            using var recovery = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            try
+            {
+                var outstanding = PostgresAdvisoryLocks.IsSupported(db)
+                    ? await AddonPurchaseJournal.LoadAsync(db, orgId, recovery.Token)
+                    : purchase;
+                if (outstanding is not null)
+                {
+                    if (rejected)
+                    {
+                        var actual = await stripe.ReadAddonSubscriptionAsync(subscriptionId, recovery.Token);
+                        if (purchase.MatchesBefore(actual))
+                            await AddonPurchaseJournal.DeleteAsync(db, purchase, recovery.Token);
+                    }
+                    else
+                        await RecoverAsync(outstanding, recovery.Token);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogCritical(ex, "Add-on purchase {PurchaseId} of org {OrgId} requires recovery", purchase.Id, orgId);
+            }
             throw;
         }
-
-        org.CommercialSignupJson = selected.Serialize();
-        org.CommercialPaidAddonsJson = JsonSerializer.Serialize(paid.Append(code).Distinct(StringComparer.Ordinal).ToArray());
-        org.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
-        if (transaction is not null)
-            await transaction.CommitAsync(ct);
 
         logger.LogInformation(
             "Add-on {Code} added to the subscription {SubscriptionId} of org {OrgId} (included in the plan: {Included})",
@@ -168,17 +226,62 @@ public sealed class OrgAddonService(
 
     private static string[] PaidOf(Org org) => JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? [];
 
-    private async Task RestoreAsync(string subscriptionId, CommercialSignup previous, CancellationToken ct)
+    public async Task RecoverPendingPurchasesAsync(CancellationToken ct = default)
     {
-        try
+        foreach (var orgId in await AddonPurchaseJournal.ListAsync(db, ct))
         {
-            await stripe.SetSubscriptionMetadataAsync(subscriptionId, new Dictionary<string, string> { [FingerprintKey] = previous.Fingerprint }, ct);
+            ct.ThrowIfCancellationRequested();
+            await using var billingLock = await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(
+                db, PostgresAdvisoryLocks.Scope.OrgBillingCheckout, orgId.ToString("N"), ct);
+            if (billingLock is null) continue;
+            try
+            {
+                if (await AddonPurchaseJournal.LoadAsync(db, orgId, ct) is { } pending)
+                    await RecoverAsync(pending, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogCritical(ex, "Add-on recovery of org {OrgId} failed; journal retained", orgId);
+            }
         }
-        catch (Exception ex)
+    }
+
+    private async Task RecoverAsync(AddonPurchaseIntent purchase, CancellationToken ct)
+    {
+        var org = await db.Orgs.IgnoreQueryFilters().AsNoTracking()
+            .SingleAsync(o => o.Id == purchase.OrgId, ct);
+        if (org.SubscriptionId != purchase.SubscriptionId ||
+            CommercialSignup.Read(org.CommercialSignupJson)?.Fingerprint != purchase.Before.Fingerprint)
+            throw new InvalidOperationException("The local commercial configuration changed during add-on recovery.");
+
+        var actual = await stripe.ReadAddonSubscriptionAsync(purchase.SubscriptionId, ct);
+        if (purchase.MatchesBefore(actual))
         {
-            logger.LogError(
-                ex, "The metadata of subscription {SubscriptionId} could not be put back after an add-on failed: its next webhook will not match the selection of the org", subscriptionId);
+            // A successful compensation may have lost its response. An unchanged, still-pending
+            // apply is ambiguous: do not replay a failed purchase or release the guard automatically.
+            if (purchase.Compensating)
+                await AddonPurchaseJournal.MarkRestoredAsync(db, purchase, ct);
+            else
+                logger.LogWarning("Add-on purchase {PurchaseId} has an ambiguous Stripe outcome; journal retained", purchase.Id);
+            return;
         }
+
+        if (!purchase.MatchesApplied(actual))
+            throw new InvalidOperationException("Stripe changed independently; manual add-on recovery required.");
+
+        var previousQuantities = purchase.Quantities.Keys.ToDictionary(
+            key => key, key => purchase.Before.Items.SingleOrDefault(i => i.PriceId == key)?.Quantity ?? 0L,
+            StringComparer.Ordinal);
+        await AddonPurchaseJournal.MarkCompensatingAsync(db, purchase, ct);
+        await stripe.UpdateAddonSubscriptionAsync(purchase.SubscriptionId, actual, previousQuantities,
+            purchase.Before.Fingerprint, purchase.Before.PurchaseId, $"addon:{purchase.Id:N}:compensate",
+            purchase.ProrationDate, ct);
+        var restored = await stripe.ReadAddonSubscriptionAsync(purchase.SubscriptionId, ct);
+        if (!purchase.MatchesBefore(restored))
+            throw new InvalidOperationException("Stripe compensation could not be verified.");
+
+        // Keep the journal for a billing review of prorations even after recurring items are restored.
+        await AddonPurchaseJournal.MarkRestoredAsync(db, purchase, ct);
     }
 
     private async Task<Org> LoadOrgAsync(Guid orgId, CancellationToken ct) =>

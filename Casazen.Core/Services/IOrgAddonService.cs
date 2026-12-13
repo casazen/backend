@@ -45,4 +45,7 @@ public interface IOrgAddonService
     /// <exception cref="Casazen.Core.Exceptions.DomainConflictException"><c>addon_already_active</c>, <c>addon_no_subscription</c>.</exception>
     /// <exception cref="Casazen.Core.Exceptions.DomainRuleException"><c>addon_plan_too_low</c>, <c>addon_not_self_service</c>, <c>addon_not_offered</c>, <c>addon_requires_other</c>.</exception>
     Task<IReadOnlyList<string>> PurchaseAsync(Guid orgId, string code, CancellationToken ct = default);
+
+    /// <summary>Compensates interrupted purchases under the same org billing lock.</summary>
+    Task RecoverPendingPurchasesAsync(CancellationToken ct = default) => Task.CompletedTask;
 }

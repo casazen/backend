@@ -416,6 +416,10 @@ public class StripeWebhookHandler(
             return;
         }
 
+        await using var billingLock = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+            dbContext, CancellationToken.None, (PostgresAdvisoryLocks.Scope.OrgBillingCheckout, org.Id.ToString("N")));
+        await dbContext.Entry(org).ReloadAsync();
+
         var status = eventType == "customer.subscription.deleted"
             ? SubscriptionStatus.Canceled
             : BillingSubscriptionPolicy.MapStripeStatus(subscription.Status);
@@ -488,8 +492,14 @@ public class StripeWebhookHandler(
                         return true;
                     if (metered)
                         return subscription.Items!.Data.Any(i => AgencyUsagePricing.MatchesPriceId(commercialConfiguration, a.Code, i.Price?.Id));
+                    if (!commercial.Addons.Contains(a.Code))
+                        return false;
                     var priceId = CommercialPricing.Price(commercialConfiguration, a.Code, paidTier);
-                    return priceId is not null && subscription.Items!.Data.Any(i => i.Price?.Id == priceId && i.Quantity >= baseItem.Quantity);
+                    if (priceId is null || !subscription.Items!.Data.Any(i => i.Price?.Id == priceId && i.Quantity >= baseItem.Quantity))
+                        return false;
+                    var perPropertyPrice = org.CommercialCatalog >= CommercialCatalogs.Addons2026
+                        ? CommercialPricing.PerPropertyPrice(commercialConfiguration, a.Code, paidTier) : null;
+                    return perPropertyPrice is null || subscription.Items!.Data.Any(i => i.Price?.Id == perPropertyPrice && i.Quantity > 0);
                 })
                     .Select(a => a.Code).ToArray();
                 if (metered)
@@ -504,11 +514,8 @@ public class StripeWebhookHandler(
                     paidAddons = [.. paidAddons.Union(AgencyUsagePricing.Included.Where(c => commercial.Addons.Contains(c)))];
                 }
                 org.CommercialPaidAddonsJson = System.Text.Json.JsonSerializer.Serialize(paidAddons);
-                if (!metered && org.CommercialCatalog >= CommercialCatalogs.Addons2026 &&
-                    !paidAddons.Contains(CommercialAddon.Channels, StringComparer.Ordinal) &&
-                    CommercialPricing.PerPropertyPrice(commercialConfiguration, CommercialAddon.Channels, paidTier) is { } perProperty &&
-                    subscription.Items?.Data?.Any(i => i.Price?.Id == perProperty) == true)
-                    await stripeBillingService.SetSubscriptionItemQuantityAsync(subscription.Id, perProperty, 0, CancellationToken.None);
+                // The usage reconciliation owns per-property quantity changes. Never mutate
+                // Stripe from a potentially stale subscription-event payload.
             }
         }
         if (status == SubscriptionStatus.Canceled && subscription.Metadata?.GetValueOrDefault(AgencyUsagePricing.MetadataKey) == AgencyUsagePricing.Version)

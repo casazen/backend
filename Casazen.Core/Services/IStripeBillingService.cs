@@ -11,8 +11,23 @@ public sealed record StripeTaxRateSummary(string Id, string? Country, decimal? E
 
 public sealed record StripeCustomerTaxId(string Type, string Value, string? VerificationStatus);
 
+public sealed record StripeAddonItem(string Id, string PriceId, long Quantity);
+
+public sealed record StripeAddonSnapshot(
+    string? Fingerprint, string? PurchaseId, string Status, string? CustomerId,
+    IReadOnlyList<StripeAddonItem> Items);
+
+public sealed class StripeAddonMutationRejectedException(Exception inner)
+    : Exception("Stripe rejected the add-on subscription update.", inner);
+
 public interface IStripeBillingService
 {
+    Task<StripeAddonSnapshot> ReadAddonSubscriptionAsync(string subscriptionId, CancellationToken ct) => throw new NotSupportedException();
+
+    Task UpdateAddonSubscriptionAsync(string subscriptionId, StripeAddonSnapshot current,
+        IReadOnlyDictionary<string, long> quantities, string? fingerprint, string? purchaseId,
+        string idempotencyKey, DateTime prorationDate, CancellationToken ct) => throw new NotSupportedException();
+
     Task ReportAgencyUnitsAsync(string customerId, string eventName, int units, DateTime timestamp, CancellationToken ct) => throw new NotSupportedException();
 
     /// <summary>Sets the quantity of the item of <paramref name="priceId"/> on the subscription, adding the item when it is missing. A quantity of zero removes it.</summary>

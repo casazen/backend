@@ -20,7 +20,8 @@ public sealed class CommercialUsageJob(
     IConfiguration configuration,
     IFeatureFlags featureFlags,
     TimeProvider clock,
-    ILogger<CommercialUsageJob> logger)
+    ILogger<CommercialUsageJob> logger,
+    IOrgAddonService? addonPurchases = null)
 {
     public sealed class SdiMonthRow
     {
@@ -35,6 +36,8 @@ public sealed class CommercialUsageJob(
     public async Task ExecuteAsync(CancellationToken ct)
     {
         List<Exception> failures = [];
+        if (addonPurchases is not null)
+            await addonPurchases.RecoverPendingPurchasesAsync(ct);
         await ReportSdiExcessAsync(failures, ct);
         await SyncChannelPropertiesAsync(failures, ct);
         if (failures.Count > 0) throw new AggregateException(failures);
@@ -98,13 +101,20 @@ public sealed class CommercialUsageJob(
 
         foreach (var org in orgs)
         {
-            if (CommercialPricing.PerPropertyPrice(configuration, CommercialAddon.Channels, org.PlanTier) is not { } price)
-                continue;
-            var paid = org.CommercialPaidAddonsJson?.Contains(channels, StringComparison.Ordinal) == true;
             try
             {
+                await using var billingLock = await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(
+                    db, PostgresAdvisoryLocks.Scope.OrgBillingCheckout, org.Id.ToString("N"), ct);
+                if (billingLock is null || await AddonPurchaseJournal.LoadAsync(db, org.Id, ct) is not null)
+                    continue;
+                var current = await db.Orgs.IgnoreQueryFilters().AsNoTracking().SingleAsync(o => o.Id == org.Id, ct);
+                if (current.SubscriptionId != org.SubscriptionId ||
+                    current.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing or SubscriptionStatus.PastDue) ||
+                    CommercialPricing.PerPropertyPrice(configuration, CommercialAddon.Channels, current.PlanTier) is not { } price)
+                    continue;
+                var paid = current.CommercialPaidAddonsJson?.Contains(channels, StringComparison.Ordinal) == true;
                 var quantity = paid ? Math.Max(1, await BilledPropertiesAsync(db, org.Id, ct)) : 0;
-                await stripe.SetSubscriptionItemQuantityAsync(org.SubscriptionId!, price, quantity, ct);
+                await stripe.SetSubscriptionItemQuantityAsync(current.SubscriptionId!, price, quantity, ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
