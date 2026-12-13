@@ -535,7 +535,7 @@ public class SupplierPaymentJobsTests
         Assert.Equal(paymentId, link.PaymentId);
         var payment = await s.ReloadAsync(paymentId);
         Assert.Equal(1, payment.SentCount);
-        Assert.Equal(ServiceRequestScenario.Instant.UtcDateTime, payment.RequestedAt);
+        Assert.Equal(s.Clock.GetUtcNow().UtcDateTime, payment.RequestedAt);
         Assert.NotNull(payment.PaymentTokenHash);
         Assert.Equal(PublicServicePaymentState.Payable, (await s.Payments.GetPublicAsync(paymentId, link.Token)).State);
     }

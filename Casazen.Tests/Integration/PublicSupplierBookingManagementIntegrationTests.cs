@@ -108,7 +108,8 @@ public class PublicSupplierBookingManagementIntegrationTests(PublicBookingFactor
         Assert.DoesNotContain(PublicBookingTestData.Address, toSupplier.Content.HtmlBody);
         var receipt = Assert.Single(factory.EmailsTo(booked.Email), e => e.Template == EmailTemplates.Names.SupplierBookingCancellationReceipt);
         Assert.Contains(booked.Code, receipt.Content.HtmlBody);
-        Assert.Equal(emailsBefore + 1, factory.EmailsTo(booked.Email).Count);
+        Assert.Single(factory.EmailsTo(booked.Email), e => e.Template == EmailTemplates.Names.ServicePaymentRefundedPayer);
+        Assert.Equal(emailsBefore + 2, factory.EmailsTo(booked.Email).Count);
         Assert.Contains(
             factory.Pushes.ToArray(),
             p => p.Audience == PushAudience.SupplierOrg(supplier.OrgId) && p.Payload.Type == PushTypes.ServiceRequestCancelled);
@@ -125,7 +126,7 @@ public class PublicSupplierBookingManagementIntegrationTests(PublicBookingFactor
         var again = await Http.PostAsync(client, "cancel", booked.Access(new { reason = "Un altro motivo" }));
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
         Assert.Equal("Cambio programma", (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("cancellation").GetProperty("reason").GetString());
-        Assert.Equal(emailsBefore + 1, factory.EmailsTo(booked.Email).Count);
+        Assert.Equal(emailsBefore + 2, factory.EmailsTo(booked.Email).Count);
 
         var next = await client.PostAsJsonAsync(
             $"/api/public/suppliers/{supplier.Slug}/bookings",

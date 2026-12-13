@@ -189,6 +189,10 @@ public class SupplierPaymentAdminServiceTests
         var until = ServiceRequestScenario.Instant.UtcDateTime.AddDays(30);
         await Admin(s).SetCommissionAsync(s.SupplierOrgId, 0m, until, "Primo mese gratis", AdminId);
 
+        var booking = await s.Db.Bookings.IgnoreQueryFilters().SingleAsync(b => b.Id == s.BookingId);
+        booking.CheckInDate = booking.CheckInDate.AddDays(30);
+        booking.CheckOutDate = booking.CheckOutDate.AddDays(30);
+        await s.Db.SaveChangesAsync();
         s.Clock.Advance(TimeSpan.FromDays(30).Add(TimeSpan.FromSeconds(1)));
         var after = await s.CompletedOnlineAsync();
         var setting = await Admin(s).GetCommissionAsync(s.SupplierOrgId);

@@ -246,8 +246,8 @@ public class ServiceCustomerPrivacyServiceTests
         await s.EnableBookingAsync();
         var other = await s.AddBookableSupplierAsync();
         var mine = await CompletedAsync(s);
-        var (theirs, _) = await s.BookedAsync(await s.InputAsync(service: other.ServiceSlug), other.Profile);
-        var host = await s.TakenAsync();
+        var (theirs, _) = await s.BookedAsync(await s.InputAsync(ServiceRequestScenario.SaturdayAt09, service: other.ServiceSlug), other.Profile);
+        var host = await s.TakenAsync(ServiceRequestScenario.FridayAt14);
         await s.Service.TakeAsync(theirs.Id, other.OrgId, "auth0|someone-else");
         s.Clock.Advance(TimeSpan.FromDays((365 * 2) + 10));
 

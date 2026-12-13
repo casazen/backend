@@ -23,7 +23,8 @@ internal static class InquiryScenario
             "it",
             true,
             ServiceRequestTestKit.PrivacyNoticeVersion,
-            ShowcaseScenario.ConsentIp);
+            ShowcaseScenario.ConsentIp,
+            Billing: new("RSSMRA85T10A562S", "Via Roma 1", "Milano", "20121", "MI", "IT"));
 
     public static async Task<ServiceRequest> InquiredAsync(
         this ServiceRequestScenario s,

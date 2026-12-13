@@ -109,22 +109,22 @@ public class ServiceRequestBackupGroupTests
         var window = TimeSpan.FromMinutes(new Casazen.Core.Options.ServiceRequestOptions().HostResponseMinutes);
 
         s.Flags.Set(FeatureFlags.SupplierRequestBackups, true);
-        await AssertSentAloneAsync(s, (await s.RequestAsync(withService: false)).Id, window);
+        await AssertSentAloneAsync(s, (await s.RequestAsync(ServiceRequestScenario.FridayAt10, withService: false)).Id, window);
 
         await AddBackupAsync(s, "Alfa Srl");
 
         s.Flags.Set(FeatureFlags.SupplierRequestBackups, false);
-        await AssertSentAloneAsync(s, (await s.RequestAsync(withService: false)).Id, window);
+        await AssertSentAloneAsync(s, (await s.RequestAsync(ServiceRequestScenario.FridayAt14, withService: false)).Id, window);
 
         s.Flags.Set(FeatureFlags.SupplierRequestBackups, true);
         var org = await s.Db.Orgs.SingleAsync(o => o.Id == s.HostOrgId);
         org.SupplierBackupsEnabled = false;
         await s.Db.SaveChangesAsync();
-        await AssertSentAloneAsync(s, (await CreateAsync(s, useBackups: null)).Id, window);
+        await AssertSentAloneAsync(s, (await CreateAsync(s, useBackups: null, start: ServiceRequestScenario.SaturdayAt09)).Id, window);
 
         org.SupplierBackupsEnabled = true;
         await s.Db.SaveChangesAsync();
-        await AssertSentAloneAsync(s, (await CreateAsync(s, useBackups: false)).Id, window);
+        await AssertSentAloneAsync(s, (await CreateAsync(s, useBackups: false, start: ServiceRequestScenario.SundayAt10)).Id, window);
 
         var grouped = await CreateAsync(s, useBackups: null);
         Assert.NotNull((await s.ReadAsync(grouped.Id)).GroupId);
@@ -858,7 +858,7 @@ public class ServiceRequestBackupGroupTests
         return (saved, new BackupSide(backups.Single(b => b.SupplierOrgId == alfa), alfa), new BackupSide(backups.Single(b => b.SupplierOrgId == beta), beta));
     }
 
-    private static Task<ServiceRequest> CreateAsync(ServiceRequestScenario s, bool? useBackups) =>
+    private static Task<ServiceRequest> CreateAsync(ServiceRequestScenario s, bool? useBackups, DateTime? start = null) =>
         s.Service.CreateAsync(new CreateServiceRequestCommand(
             s.HostOrgId,
             ServiceRequestScenario.HostUserId,
@@ -871,7 +871,7 @@ public class ServiceRequestBackupGroupTests
             ChargeToGuest: false,
             ServiceRequestRentalContext.ShortRent,
             ServiceListingId: null,
-            ScheduledStartUtc: null,
+            ScheduledStartUtc: start,
             DurationMinutes: ServiceRequestScenario.ServiceMinutes,
             UseBackupSuppliers: useBackups));
 

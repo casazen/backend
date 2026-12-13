@@ -818,7 +818,7 @@ public class SupplierAdminPostgresTests(SupplierRegistrationIntegrationTests.Pil
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var start = new DateTime(2026, 10, 16, 8, 0, 0, DateTimeKind.Utc);
+        var start = RomeCalendar.ToUtc(TimeProvider.System.TodayInRomeAsDateOnly().AddDays(6), new TimeOnly(10, 0));
         var request = new ServiceRequest
         {
             OrgId = host.OrgId,

@@ -224,7 +224,11 @@ public class SupplierPaymentCompletionTests
         s.Kit.PaymentOptions.CommissionPercent = null;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => s.RequestAsync(ServiceRequestScenario.SaturdayAt09));
+
+        using var marketplace = await ServiceRequestScenario.CreateAsync(snapshotMarketplaceTerms: true);
+        marketplace.Kit.PaymentOptions.CommissionPercent = null;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => marketplace.RequestAsync(ServiceRequestScenario.SaturdayAt09));
+        Assert.Empty(await marketplace.Db.ServiceRequests.IgnoreQueryFilters().AsNoTracking().ToListAsync());
 
         Assert.Equal(ServiceRequestStatus.PresoInCarico, (await s.ReadAsync(taken.Id)).Status);
         Assert.Empty(await s.PaymentsOfAsync(taken.Id));

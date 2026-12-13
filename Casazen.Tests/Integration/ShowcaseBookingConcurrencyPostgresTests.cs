@@ -7,6 +7,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Tests.Integration.Postgres;
+using Casazen.Tests.Unit.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -112,6 +113,7 @@ public class ShowcaseBookingConcurrencyPostgresTests(PublicBookingFactory factor
         var created = await client.PostAsJsonAsync(
             $"/api/public/suppliers/{supplier.Slug}/bookings", PublicBookingTestData.Body(supplier.Service, PublicBookingTestData.TuesdayAt9, email));
         var holdId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        await factory.AuthorizeAsync(holdId);
         var (_, token) = PublicBookingTestData.LinkOf(Assert.Single(factory.EmailsTo(email)));
 
         var responses = await InParallelAsync(
@@ -149,6 +151,8 @@ public class ShowcaseBookingConcurrencyPostgresTests(PublicBookingFactory factor
         foreach (var verification in factory.EmailsTo(email))
             links.Add(PublicBookingTestData.LinkOf(verification));
         Assert.Equal(2, links.Count);
+        foreach (var link in links)
+            await factory.AuthorizeAsync(link.HoldId);
 
         var responses = await InParallelAsync(
             links.Select(link => (Func<Task<HttpResponseMessage>>)(() => client.PostAsJsonAsync(
@@ -242,6 +246,7 @@ public class ShowcaseBookingUpkeepRacePostgresTests(PublicBookingFactory factory
         var created = await client.PostAsJsonAsync($"/api/public/suppliers/{supplier.Slug}/bookings", PublicBookingTestData.Body(supplier.Service, start, email));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var holdId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        await factory.AuthorizeAsync(holdId);
         var (_, token) = PublicBookingTestData.LinkOf(Assert.Single(factory.EmailsTo(email)));
         var confirmed = await client.PostAsJsonAsync($"/api/public/suppliers/{supplier.Slug}/bookings/{holdId}/confirm-email", new { token });
         Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
@@ -273,9 +278,15 @@ public sealed class ShowcaseRealClockFactory : CasazenWebApplicationFactory
     {
         base.ConfigureWebHost(builder);
         builder.ConfigureAppConfiguration((_, config) =>
-            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:SupplierShowcaseBooking"] = "true" }));
+            config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Features:SupplierShowcaseBooking"] = "true",
+                ["Features:SupplierOnlinePayments"] = "true",
+            }));
         builder.ConfigureTestServices(services =>
         {
+            RemoveService<IPlatformPaymentGateway>(services);
+            services.AddSingleton<IPlatformPaymentGateway>(new FakePlatformPaymentGateway());
             RemoveService<IEmailQueue>(services);
             services.AddSingleton<IEmailQueue, AcceptingEmailQueue>();
         });
@@ -336,6 +347,10 @@ public class ShowcaseBookingAndHostRequestPostgresTests(ShowcaseRealClockFactory
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var profile = await db.SupplierProfiles.SingleAsync(sp => sp.OrgId == world.SupplierOrgId);
+        var org = await db.Orgs.SingleAsync(o => o.Id == world.SupplierOrgId);
+        org.StripeConnectedAccountId = $"acct_{world.SupplierOrgId:N}";
+        org.ConnectChargesEnabled = true;
+        org.ConnectPayoutsEnabled = true;
         profile.ShowcaseSlug = slug;
         profile.ComuniJson = """["H501","Monza"]""";
         var settings = await db.SupplierSettings.SingleAsync(s => s.OrgId == world.SupplierOrgId);

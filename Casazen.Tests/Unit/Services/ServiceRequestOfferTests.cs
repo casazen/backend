@@ -226,26 +226,27 @@ public class ServiceRequestOfferTests
     }
 
     [Fact]
-    public async Task Lookup_OfABookingFromASlot_WithAQuote_IsStillAQuote_NoOfferAndNoOfferAction()
+    public async Task Lookup_OfAPrepaidBookingFromASlot_CannotRepriceItOrTurnItIntoAnOffer()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         await s.EnableBookingAsync();
         var (booking, credentials) = await s.BookedForManagementAsync();
-        await s.Service.SendQuoteAsync(
+        var locked = await Assert.ThrowsAsync<DomainRuleException>(() => s.Service.SendQuoteAsync(
             booking.Id,
             s.SupplierOrgId,
             ServiceRequestScenario.SupplierUserId,
-            new SendServiceRequestQuoteCommand([new ServiceRequestQuoteLine("Pulizia profonda", 30000)]));
+            new SendServiceRequestQuoteCommand([new ServiceRequestQuoteLine("Pulizia profonda", 30000)])));
+        Assert.Equal(ServicePaymentErrors.AmountLocked, locked.Code);
 
         var view = await s.Kit.Manager.LookupAsync(credentials);
 
-        Assert.NotNull(view.Quote);
+        Assert.Null(view.Quote);
         Assert.Null(view.Offer);
-        Assert.True(view.Actions.CanRespondToQuote);
+        Assert.False(view.Actions.CanRespondToQuote);
         Assert.False(view.Actions.CanRespondToOffer);
 
         var refused = await Assert.ThrowsAsync<NotFoundException>(
-            () => s.Kit.Manager.AcceptOfferAsync(credentials, view.Quote!.SentAt));
+            () => s.Kit.Manager.AcceptOfferAsync(credentials, s.Clock.GetUtcNow().UtcDateTime));
         Assert.Equal(ShowcaseBookingManagementErrors.NotFound, refused.Code);
     }
 

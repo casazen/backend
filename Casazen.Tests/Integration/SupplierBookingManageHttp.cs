@@ -40,6 +40,7 @@ internal static class SupplierBookingManageHttp
         var (_, token) = PublicBookingTestData.LinkOf(
             factory.EmailsTo(email).Last(e => e.Template == EmailTemplates.Names.SupplierBookingVerification));
 
+        await factory.AuthorizeAsync(holdId);
         var confirm = new HttpRequestMessage(HttpMethod.Post, $"/api/public/suppliers/{supplier.Slug}/bookings/{holdId}/confirm-email")
         {
             Content = JsonContent.Create(new { token }),

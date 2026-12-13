@@ -132,6 +132,8 @@ public class HostServiceRequestListPostgresTests : IClassFixture<CasazenWebAppli
         using var host = _factory.CreateAuthenticatedClient(w.OwnerId, Host);
         using var supplier = _factory.CreateAuthenticatedClient(w.SupplierUserId, "Supplier");
         var id = await CreateAsync(host, new { propertyId = w.PropertyB, supplierOrgId = w.SupplierOrgId, category = "plumbing" });
+        // A pre-existing request keeps its original payment mode when the host later invites the supplier.
+        await _factory.ChangeRequestAsync(id, r => r.HostSurchargePercent = null);
         await TakeAsync(supplier, id);
 
         async Task<bool> HostOriginAsync() =>

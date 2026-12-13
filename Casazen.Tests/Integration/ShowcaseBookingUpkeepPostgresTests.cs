@@ -182,6 +182,7 @@ public class ShowcaseBookingUpkeepPostgresTests(PublicBookingFactory factory) : 
         var created = await client.PostAsJsonAsync($"/api/public/suppliers/{supplier.Slug}/bookings", PublicBookingTestData.Body(supplier.Service, start, email));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var holdId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        await factory.AuthorizeAsync(holdId);
         var (_, token) = PublicBookingTestData.LinkOf(Assert.Single(factory.EmailsTo(email)));
         var confirmed = await client.PostAsJsonAsync($"/api/public/suppliers/{supplier.Slug}/bookings/{holdId}/confirm-email", new { token });
         Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
@@ -296,6 +297,7 @@ public class ShowcaseBookingRetentionPostgresTests(PublicBookingRetentionFactory
         var created = await client.PostAsJsonAsync($"/api/public/suppliers/{supplier.Slug}/bookings", PublicBookingTestData.Body(supplier.Service, start, email));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var holdId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        await factory.AuthorizeAsync(holdId);
         var (_, token) = PublicBookingTestData.LinkOf(Assert.Single(factory.EmailsTo(email)));
         var confirmed = await client.PostAsJsonAsync($"/api/public/suppliers/{supplier.Slug}/bookings/{holdId}/confirm-email", new { token });
         Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
@@ -332,6 +334,7 @@ public class ShowcaseBookingTenancyPostgresTests(PublicBookingFactory factory) :
         var created = await client.PostAsJsonAsync(
             $"/api/public/suppliers/{dual.Slug}/bookings", PublicBookingTestData.Body(dual.Service, PublicBookingTestData.TuesdayAt9, email));
         var holdId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        await factory.AuthorizeAsync(holdId);
         var (_, token) = PublicBookingTestData.LinkOf(Assert.Single(factory.EmailsTo(email)));
         var confirmed = await client.PostAsJsonAsync($"/api/public/suppliers/{dual.Slug}/bookings/{holdId}/confirm-email", new { token });
         Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
@@ -384,6 +387,7 @@ public class ShowcaseBookingTenancyPostgresTests(PublicBookingFactory factory) :
         Assert.Equal(2, links.Count);
         foreach (var (holdId, token) in links)
         {
+            await factory.AuthorizeAsync(holdId);
             var crossed = await client.PostAsJsonAsync($"/api/public/suppliers/{theirs.Slug}/bookings/{holdId}/confirm-email", new { token });
             var own = await client.PostAsJsonAsync($"/api/public/suppliers/{mine.Slug}/bookings/{holdId}/confirm-email", new { token });
             Assert.True(

@@ -197,8 +197,7 @@ public class SupplierPaymentRequestTests
             p.Status = ServicePaymentStatus.Canceled;
             p.CanceledAt = ServiceRequestScenario.Instant.UtcDateTime;
         });
-        if (!surchargeFixedOnTheRequest)
-            await s.ChangeRequestAsync(completed.Id, r => r.HostSurchargePercent = null);
+        await s.ChangeRequestAsync(completed.Id, r => r.HostSurchargePercent = surchargeFixedOnTheRequest ? 10m : null);
         s.Kit.PaymentOptions.CommissionPercent = 15m;
         s.Clock.Advance(TimeSpan.FromMinutes(1));
         s.ForgetNotifications();

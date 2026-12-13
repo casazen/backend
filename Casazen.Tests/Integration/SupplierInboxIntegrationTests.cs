@@ -25,8 +25,8 @@ public class SupplierInboxIntegrationTests(CasazenWebApplicationFactory factory)
     {
         var world = await ServiceRequestWorlds.SeedAsync(factory);
         var late = await factory.CreateRequestAsync(world);
-        var soon = await factory.CreateRequestAsync(world);
-        var taken = await factory.CreateRequestAsync(world);
+        var soon = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot(day: DayOfWeek.Monday));
+        var taken = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot(day: DayOfWeek.Tuesday));
         await factory.ChangeRequestAsync(late, r => r.ResponseDueAt = DateTime.UtcNow.AddHours(5));
         await factory.ChangeRequestAsync(soon, r => r.ResponseDueAt = DateTime.UtcNow.AddMinutes(30));
         using var supplier = factory.Supplier(world);
@@ -61,9 +61,9 @@ public class SupplierInboxIntegrationTests(CasazenWebApplicationFactory factory)
     {
         var world = await ServiceRequestWorlds.SeedAsync(factory);
         var toCollect = await factory.CreateRequestAsync(world);
-        var paid = await factory.CreateRequestAsync(world);
-        var rejected = await factory.CreateRequestAsync(world);
-        var cancelled = await factory.CreateRequestAsync(world);
+        var paid = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot(day: DayOfWeek.Monday));
+        var rejected = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot(day: DayOfWeek.Tuesday));
+        var cancelled = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot(day: DayOfWeek.Wednesday));
         using var supplier = factory.Supplier(world);
         using var host = factory.Host(world);
         await supplier.PostAsync($"/api/service-requests/{toCollect}/take", content: null);
@@ -144,7 +144,7 @@ public class SupplierInboxIntegrationTests(CasazenWebApplicationFactory factory)
     public async Task Inbox_Service_FiltersByTheServiceOfTheCatalogOrByTheCategory()
     {
         var world = await ServiceRequestWorlds.SeedAsync(factory);
-        var withService = await factory.CreateRequestAsync(world);
+        var withService = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot(day: DayOfWeek.Monday));
         var withoutService = await factory.CreateRequestAsync(world, withService: false);
         using var supplier = factory.Supplier(world);
 

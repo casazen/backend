@@ -140,19 +140,8 @@ public class ServiceRequestReliabilityTests
                 r.CustomerId = Guid.NewGuid();
                 r.ResponseDueAt = ServiceRequestScenario.Instant.UtcDateTime.AddMinutes(-5);
             });
-        var answered = await s.SeedAsync(
-            ServiceRequestStatus.Richiesto,
-            r =>
-            {
-                r.RentalContext = ServiceRequestRentalContext.Showcase;
-                r.OrgId = s.SupplierOrgId;
-                r.PropertyId = null;
-                r.BookingId = null;
-                r.CustomerId = Guid.NewGuid();
-                r.ScheduledStartUtc = ServiceRequestScenario.FridayAt14;
-                r.ScheduledEndUtc = ServiceRequestScenario.FridayAt14.AddHours(2);
-                r.ResponseDueAt = ServiceRequestScenario.Instant.UtcDateTime.AddHours(2);
-            });
+        await s.EnableBookingAsync();
+        var (answered, _) = await s.BookedAsync(await s.InputAsync(ServiceRequestScenario.FridayAt14));
 
         await AutoCancel(s).CancelUnansweredShowcaseAsync();
         await s.Service.TakeAsync(answered.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);

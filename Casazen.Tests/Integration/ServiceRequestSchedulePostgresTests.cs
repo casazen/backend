@@ -69,7 +69,7 @@ public class ServiceRequestSchedulePostgresTests(CasazenWebApplicationFactory fa
     {
         var world = await ServiceRequestWorlds.SeedAsync(factory);
         var first = await factory.CreateRequestAsync(world);
-        var second = await factory.CreateRequestAsync(world);
+        var second = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot(day: DayOfWeek.Thursday));
         await ClearScheduleAsync(first);
         await ClearScheduleAsync(second);
         var slot = ServiceRequestWorlds.Slot();

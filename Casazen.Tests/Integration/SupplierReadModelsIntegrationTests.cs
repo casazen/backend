@@ -105,8 +105,8 @@ public class SupplierReadModelsIntegrationTests(CasazenWebApplicationFactory fac
         var taken = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot(hour: 10, day: DayOfWeek.Wednesday, minDaysAhead: 3));
         var refused = await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot(hour: 10, day: DayOfWeek.Thursday, minDaysAhead: 3));
         await factory.CreateRequestAsync(world, ServiceRequestWorlds.Slot(hour: 10, day: DayOfWeek.Friday, minDaysAhead: 3));
-        for (var i = 0; i < 4; i++)
-            await factory.CreateRequestAsync(stranger);
+        foreach (var day in new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday })
+            await factory.CreateRequestAsync(stranger, ServiceRequestWorlds.Slot(day: day));
         using var supplier = factory.Supplier(world);
         await supplier.PostAsync($"/api/service-requests/{taken}/take", content: null);
         await supplier.PostAsync($"/api/service-requests/{taken}/start", content: null);
@@ -186,7 +186,7 @@ public class SupplierReadModelsIntegrationTests(CasazenWebApplicationFactory fac
         var world = await ServiceRequestWorlds.SeedAsync(factory);
         var stranger = await ServiceRequestWorlds.SeedAsync(factory);
         await factory.CreateRequestAsync(stranger);
-        await factory.CreateRequestAsync(stranger);
+        await factory.CreateRequestAsync(stranger, ServiceRequestWorlds.Slot());
         using var supplier = factory.Supplier(world);
 
         var counts = await supplier.GetFromJsonAsync<JsonElement>("/api/supplier/inbox/counts");

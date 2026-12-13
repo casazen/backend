@@ -59,6 +59,9 @@ public class SupplierDayBeforeReminderTests
     public async Task SendDue_FollowsTheClockOfRome_AfterTheEndOfSummerTime()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
+        var booking = await s.Db.Bookings.IgnoreQueryFilters().SingleAsync(b => b.Id == s.BookingId);
+        booking.CheckOutDate = booking.CheckOutDate.AddDays(30);
+        await s.Db.SaveChangesAsync();
         var request = await s.TakenAsync(MondayAt10.AddDays(14).AddHours(1));
         var dueAt = new DateTimeOffset(2026, 10, 25, 17, 0, 0, TimeSpan.Zero);
         s.Clock.SetUtcNow(dueAt - TimeSpan.FromMinutes(1));

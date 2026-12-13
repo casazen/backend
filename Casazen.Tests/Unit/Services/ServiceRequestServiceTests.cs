@@ -256,7 +256,8 @@ public class ServiceRequestServiceTests
             "plumbing", ServiceRequestUrgency.Normal, null, false, ServiceRequestRentalContext.LongRent, LeaseContractId: leaseId));
         var forTheHouse = await service.CreateAsync(new CreateServiceRequestCommand(
             hostOrgId, TestAuthHandler.DefaultUserId, propertyId, null, supplierOrgId,
-            "plumbing", ServiceRequestUrgency.Normal, null, false, ServiceRequestRentalContext.LongRent));
+            "plumbing", ServiceRequestUrgency.Normal, null, false, ServiceRequestRentalContext.LongRent,
+            ScheduledStartUtc: forTheLease.ScheduledStartUtc!.Value.AddHours(5), DurationMinutes: 120));
         var scope = new HostScope(hostOrgId, null);
 
         var (all, _) = await service.ListForHostAsync(scope, ServiceRequestRentalContext.LongRent, null, propertyId, null, 1, 20);
@@ -726,6 +727,7 @@ public class ServiceRequestServiceTests
             hostOrgId, TestAuthHandler.DefaultUserId, propertyId, bookingId, supplierOrgId,
             "cleaning", ServiceRequestUrgency.Normal, null, false));
         var colleaguesStay = NewBooking(hostOrgId, otherProperty.Id);
+        colleaguesStay.CheckOutDate = colleaguesStay.CheckOutDate.AddDays(1);
         db.Bookings.Add(colleaguesStay);
         await db.SaveChangesAsync();
         var colleagues = await service.CreateAsync(new CreateServiceRequestCommand(
@@ -756,6 +758,8 @@ public class ServiceRequestServiceTests
         await using var db = CreateDb();
         var (hostOrgId, propertyId, supplierOrgId, bookingId) = await SeedHostAndSupplierAsync(db, "H501", SupplierStatus.Active);
         var nextStay = NewBooking(hostOrgId, propertyId);
+        nextStay.CheckInDate = nextStay.CheckInDate.AddDays(3);
+        nextStay.CheckOutDate = nextStay.CheckOutDate.AddDays(3);
         db.Bookings.Add(nextStay);
         await db.SaveChangesAsync();
         var service = CreateService(db);

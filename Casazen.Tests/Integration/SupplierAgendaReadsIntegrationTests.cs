@@ -201,7 +201,7 @@ public class SupplierAgendaReadsIntegrationTests(CasazenWebApplicationFactory fa
             new HashSet<string>
             {
                 "from", "to", "timeZone", "items", "total", "truncated", "limit", "requestId", "status", "date", "startUtc", "endUtc",
-                "conflicts", "code", "severity", "otherRequestId", "windowId", "suggestedSlot", "startLocal", "endLocal",
+                "conflicts", "code", "severity", "otherRequestId", "windowId", "suggestedSlot", "startLocal", "endLocal", "remainingCapacity",
             },
             names);
         Assert.DoesNotContain("Dentista", text, StringComparison.Ordinal);
@@ -358,8 +358,9 @@ public class SupplierAgendaReadsIntegrationTests(CasazenWebApplicationFactory fa
         Assert.Contains(days, day => day.GetProperty("available").GetBoolean());
         var slot = days.SelectMany(day => day.GetProperty("slots").EnumerateArray()).First();
         Assert.Equal(
-            ["endLocal", "endUtc", "startLocal", "startUtc"],
+            ["endLocal", "endUtc", "remainingCapacity", "startLocal", "startUtc"],
             slot.EnumerateObject().Select(property => property.Name).Order());
+        Assert.True(slot.GetProperty("remainingCapacity").GetInt32() > 0);
         Assert.False(body.TryGetProperty("coverage", out _));
     }
 
