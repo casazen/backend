@@ -45,13 +45,21 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
             subscription.Metadata?.GetValueOrDefault("commercialConfiguration"),
             subscription.Metadata?.GetValueOrDefault(AddonPurchaseMetadataKey),
             subscription.Status, subscription.CustomerId,
-            subscription.Items.Data.Select(i => new StripeAddonItem(i.Id, i.Price.Id, i.Quantity)).ToArray());
+            subscription.Items.Data.Select(i => new StripeAddonItem(i.Id, i.Price.Id, i.Quantity)).ToArray(),
+            subscription.LatestInvoiceId, subscription.Items.Data.FirstOrDefault()?.CurrentPeriodEnd);
     }
 
     public async Task UpdateAddonSubscriptionAsync(string subscriptionId, StripeAddonSnapshot current,
         IReadOnlyDictionary<string, long> quantities, string? fingerprint, string? purchaseId,
         string idempotencyKey, DateTime prorationDate, CancellationToken ct)
     {
+        var observed = await ReadAddonSubscriptionAsync(subscriptionId, ct);
+        if (observed.Fingerprint != current.Fingerprint || observed.PurchaseId != current.PurchaseId ||
+            observed.Status != current.Status || observed.CustomerId != current.CustomerId ||
+            observed.LatestInvoiceId != current.LatestInvoiceId || observed.PeriodEnd != current.PeriodEnd ||
+            !observed.Items.OrderBy(i => i.Id, StringComparer.Ordinal).SequenceEqual(current.Items.OrderBy(i => i.Id, StringComparer.Ordinal)))
+            throw new InvalidOperationException("Stripe subscription changed before the add-on mutation.");
+
         List<Stripe.SubscriptionItemOptions> changes = [];
         foreach (var (priceId, quantity) in quantities.OrderBy(x => x.Key, StringComparer.Ordinal))
         {

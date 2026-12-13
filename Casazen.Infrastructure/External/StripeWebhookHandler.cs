@@ -420,6 +420,13 @@ public class StripeWebhookHandler(
             dbContext, CancellationToken.None, (PostgresAdvisoryLocks.Scope.OrgBillingCheckout, org.Id.ToString("N")));
         await dbContext.Entry(org).ReloadAsync();
 
+        if (!string.IsNullOrWhiteSpace(org.StripeCustomerId) && !string.IsNullOrWhiteSpace(subscription.CustomerId)
+            && org.StripeCustomerId != subscription.CustomerId)
+        {
+            logger.LogWarning("Subscription event {EventId} customer does not match org {OrgId}", eventId, org.Id);
+            return;
+        }
+
         var status = eventType == "customer.subscription.deleted"
             ? SubscriptionStatus.Canceled
             : BillingSubscriptionPolicy.MapStripeStatus(subscription.Status);
@@ -476,7 +483,9 @@ public class StripeWebhookHandler(
             org.StripeCustomerId ??= subscription.CustomerId;
 
         var commercial = CommercialSignup.Read(org.CommercialSignupJson);
-        if (commercial is not null && commercialConfiguration is not null && status is SubscriptionStatus.Active or SubscriptionStatus.Trialing)
+        var failedPurchaseEvent = await AddonPurchaseJournal.IsUncompletedPurchaseAsync(dbContext, org.Id,
+            subscription.Metadata?.GetValueOrDefault("casazenAddonPurchase"), CancellationToken.None);
+        if (!failedPurchaseEvent && commercial is not null && commercialConfiguration is not null && status is SubscriptionStatus.Active or SubscriptionStatus.Trialing)
         {
             var baseItem = subscription.Items?.Data?.FirstOrDefault(i => stripeBillingService.MapPriceIdToTier(i.Price?.Id).HasValue);
             if (baseItem is not null && subscription.Metadata?.GetValueOrDefault("commercialConfiguration") == commercial.Fingerprint)
@@ -637,6 +646,10 @@ public class StripeWebhookHandler(
             return null;
         }
 
+        await using var billingLock = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+            dbContext, CancellationToken.None, (PostgresAdvisoryLocks.Scope.OrgBillingCheckout, org.Id.ToString("N")));
+        await dbContext.Entry(org).ReloadAsync();
+
         var subscriptionId = invoice.Parent?.SubscriptionDetails?.SubscriptionId;
         if (!string.IsNullOrWhiteSpace(subscriptionId))
             MarkSubscriptionPaid(org, subscriptionId, invoice.Id, eventId);
@@ -711,6 +724,10 @@ public class StripeWebhookHandler(
             logger.LogError("No org resolved for failed invoice {InvoiceId} (event {EventId})", invoice.Id, eventId);
             return;
         }
+
+        await using var billingLock = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+            dbContext, CancellationToken.None, (PostgresAdvisoryLocks.Scope.OrgBillingCheckout, org.Id.ToString("N")));
+        await dbContext.Entry(org).ReloadAsync();
 
         if (!string.Equals(org.SubscriptionId, subscriptionId, StringComparison.Ordinal) ||
             org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing or SubscriptionStatus.PastDue))

@@ -20,8 +20,7 @@ public sealed class CommercialUsageJob(
     IConfiguration configuration,
     IFeatureFlags featureFlags,
     TimeProvider clock,
-    ILogger<CommercialUsageJob> logger,
-    IOrgAddonService? addonPurchases = null)
+    ILogger<CommercialUsageJob> logger)
 {
     public sealed class SdiMonthRow
     {
@@ -36,8 +35,6 @@ public sealed class CommercialUsageJob(
     public async Task ExecuteAsync(CancellationToken ct)
     {
         List<Exception> failures = [];
-        if (addonPurchases is not null)
-            await addonPurchases.RecoverPendingPurchasesAsync(ct);
         await ReportSdiExcessAsync(failures, ct);
         await SyncChannelPropertiesAsync(failures, ct);
         if (failures.Count > 0) throw new AggregateException(failures);
@@ -105,10 +102,11 @@ public sealed class CommercialUsageJob(
             {
                 await using var billingLock = await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(
                     db, PostgresAdvisoryLocks.Scope.OrgBillingCheckout, org.Id.ToString("N"), ct);
-                if (billingLock is null || await AddonPurchaseJournal.LoadAsync(db, org.Id, ct) is not null)
+                if (billingLock is null || await AddonPurchaseJournal.IsBlockedAsync(db, org.Id, ct))
                     continue;
                 var current = await db.Orgs.IgnoreQueryFilters().AsNoTracking().SingleAsync(o => o.Id == org.Id, ct);
-                if (current.SubscriptionId != org.SubscriptionId ||
+                if (current.SubscriptionId != org.SubscriptionId || current.CommercialCatalog < CommercialCatalogs.Addons2026 ||
+                    current.IsAgency || !current.CommercialPaymentConfirmed ||
                     current.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing or SubscriptionStatus.PastDue) ||
                     CommercialPricing.PerPropertyPrice(configuration, CommercialAddon.Channels, current.PlanTier) is not { } price)
                     continue;

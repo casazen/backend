@@ -38,6 +38,9 @@ public sealed class BillingCheckoutService(
             ?? throw new NotFoundException($"Org {orgId} not found") { MessageKey = "OrganizationNotFound" };
         await dbContext.Entry(org).ReloadAsync(cancellationToken);
 
+        if (await AddonPurchaseJournal.IsBlockedAsync(dbContext, orgId, cancellationToken))
+            throw new DomainConflictException("addon_purchase_pending", "AddonPurchasePending");
+
         if (BillingSubscriptionPolicy.BlocksNewCheckout(org))
         {
             logger.LogInformation(

@@ -55,9 +55,9 @@ public sealed class OrgAddonService(
         if (await AddonPurchaseJournal.LoadAsync(db, orgId, ct) is { } pending)
         {
             await RecoverAsync(pending, ct);
-            if (await AddonPurchaseJournal.LoadAsync(db, orgId, ct) is not null)
-                throw new DomainConflictException("addon_purchase_pending", "AddonPurchasePending");
         }
+        if (await AddonPurchaseJournal.IsBlockedAsync(db, orgId, ct))
+            throw new DomainConflictException("addon_purchase_pending", "AddonPurchasePending");
 
         var org = await LoadOrgAsync(orgId, ct);
         await db.Entry(org).ReloadAsync(ct);
@@ -75,7 +75,7 @@ public sealed class OrgAddonService(
         if (offer.State == OrgAddonStates.Unavailable)
             throw Refusal(offer);
 
-        var selected = signup with { Addons = [.. signup.Addons, code] };
+        var selected = signup with { Addons = [.. signup.Addons.Append(code).Distinct(StringComparer.Ordinal)] };
         if (selected.Validate(org.CommercialCatalog) is not null)
             throw new DomainRuleException("addon_not_offered", "AddonNotOffered");
 
@@ -85,6 +85,9 @@ public sealed class OrgAddonService(
 
         var quantities = new Dictionary<string, long>(StringComparer.Ordinal);
         if (priceId is not null) quantities.Add(priceId, 1);
+        if (!offer.IncludedInPlan && CommercialPricing.Offer(configuration, code, tier).GetValue<decimal?>("PricePerPropertyMonthly") > 0
+            && perPropertyId is null)
+            throw new DomainRuleException("addon_not_offered", "AddonNotOffered");
         if (perPropertyId is not null)
             quantities.Add(perPropertyId, Math.Max(1, await CommercialUsageJob.BilledPropertiesAsync(db, orgId, ct)));
 

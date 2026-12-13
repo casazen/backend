@@ -31,7 +31,8 @@ internal sealed record AddonPurchaseIntent(
     }
 
     private bool SameAccount(StripeAddonSnapshot actual) =>
-        Before.CustomerId == actual.CustomerId && Before.Status == actual.Status;
+        Before.CustomerId == actual.CustomerId && Before.Status == actual.Status &&
+        Before.LatestInvoiceId == actual.LatestInvoiceId && Before.PeriodEnd == actual.PeriodEnd;
 }
 
 internal static class AddonPurchaseJournal
@@ -40,16 +41,34 @@ internal static class AddonPurchaseJournal
     {
         if (!PostgresAdvisoryLocks.IsSupported(db)) return null;
         var json = await db.Database.SqlQuery<string>($"""
-            SELECT "Intent" AS "Value" FROM "AddonPurchaseJournal" WHERE "OrgId" = {orgId} AND "Restored" = false
+            SELECT "Intent" AS "Value" FROM "AddonPurchaseJournal" WHERE "OrgId" = {orgId} AND "Restored" = false AND "ResolvedAt" IS NULL
             """).SingleOrDefaultAsync(ct);
         return json is null ? null : JsonSerializer.Deserialize<AddonPurchaseIntent>(json)
             ?? throw new InvalidOperationException("Invalid add-on purchase journal.");
     }
 
+    internal static async Task<bool> IsBlockedAsync(AppDbContext db, Guid orgId, CancellationToken ct)
+    {
+        if (!PostgresAdvisoryLocks.IsSupported(db)) return false;
+        return await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (SELECT 1 FROM "AddonPurchaseJournal" WHERE "OrgId" = {orgId} AND "ResolvedAt" IS NULL) AS "Value"
+            """).SingleAsync(ct);
+    }
+
+    internal static async Task<bool> IsUncompletedPurchaseAsync(AppDbContext db, Guid orgId, string? purchaseId, CancellationToken ct)
+    {
+        if (!PostgresAdvisoryLocks.IsSupported(db) || !Guid.TryParseExact(purchaseId, "N", out var id)) return false;
+        // A successful purchase deletes its journal in the same commit as the entitlement.
+        // All retained rows represent purchases that must never grant access, even after manual review.
+        return await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (SELECT 1 FROM "AddonPurchaseJournal" WHERE "OrgId" = {orgId} AND "Id" = {id}) AS "Value"
+            """).SingleAsync(ct);
+    }
+
     internal static async Task<List<Guid>> ListAsync(AppDbContext db, CancellationToken ct) =>
         PostgresAdvisoryLocks.IsSupported(db)
             ? await db.Database.SqlQuery<Guid>($"""
-                SELECT "OrgId" AS "Value" FROM "AddonPurchaseJournal" WHERE "Restored" = false ORDER BY "CreatedAt"
+                SELECT "OrgId" AS "Value" FROM "AddonPurchaseJournal" WHERE "Restored" = false AND "ResolvedAt" IS NULL ORDER BY "CreatedAt"
                 """).ToListAsync(ct)
             : [];
 

@@ -15,7 +15,7 @@ public sealed record StripeAddonItem(string Id, string PriceId, long Quantity);
 
 public sealed record StripeAddonSnapshot(
     string? Fingerprint, string? PurchaseId, string Status, string? CustomerId,
-    IReadOnlyList<StripeAddonItem> Items);
+    IReadOnlyList<StripeAddonItem> Items, string? LatestInvoiceId = null, DateTime? PeriodEnd = null);
 
 public sealed class StripeAddonMutationRejectedException(Exception inner)
     : Exception("Stripe rejected the add-on subscription update.", inner);

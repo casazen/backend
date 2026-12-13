@@ -5,7 +5,9 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
+using Casazen.Tests.Integration.Postgres;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -31,7 +33,7 @@ public class OrgAddonServiceTests
 
     private sealed class World
     {
-        public DbContextOptions<AppDbContext> Options { get; } = new DbContextOptionsBuilder<AppDbContext>()
+        public DbContextOptions<AppDbContext> Options { get; private set; } = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase($"org-addons-{Guid.NewGuid()}")
             .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning))
             .Options;
@@ -43,6 +45,7 @@ public class OrgAddonServiceTests
         public Exception? ItemFailure { get; set; }
         public bool LoseApplyResponse { get; set; }
         public bool FailCompensation { get; set; }
+        public Func<Task>? BeforeApply { get; set; }
         public StripeAddonSnapshot Snapshot { get; set; } = null!;
 
         public Guid OrgId { get; private set; }
@@ -55,9 +58,11 @@ public class OrgAddonServiceTests
             string[]? selected = null,
             string[]? paid = null,
             bool subscribed = true,
-            int properties = 3)
+            int properties = 3,
+            DbContextOptions<AppDbContext>? options = null)
         {
             var world = new World();
+            if (options is not null) world.Options = options;
             var signup = new CommercialSignup
             {
                 Profile = profile,
@@ -93,11 +98,13 @@ public class OrgAddonServiceTests
             world.Stripe.Setup(s => s.UpdateAddonSubscriptionAsync(It.IsAny<string>(), It.IsAny<StripeAddonSnapshot>(),
                     It.IsAny<IReadOnlyDictionary<string, long>>(), It.IsAny<string>(), It.IsAny<string>(),
                     It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
-                .Returns((string subscription, StripeAddonSnapshot current, IReadOnlyDictionary<string, long> quantities,
+                .Returns(async (string subscription, StripeAddonSnapshot current, IReadOnlyDictionary<string, long> quantities,
                     string? fingerprint, string? purchaseId, string key, DateTime _, CancellationToken ct) =>
                 {
                     ct.ThrowIfCancellationRequested();
                     var compensating = key.EndsWith(":compensate", StringComparison.Ordinal);
+                    if (!compensating && world.BeforeApply is { } beforeApply)
+                        await beforeApply();
                     if (compensating && world.FailCompensation)
                         throw new InvalidOperationException("compensation failed");
                     if (!compensating && world.ItemFailure is { } failure)
@@ -115,12 +122,13 @@ public class OrgAddonServiceTests
                     world.Calls.AddRange(quantities.Select(q => $"item:{subscription}:{q.Key}:{q.Value}"));
                     if (!compensating && world.LoseApplyResponse)
                         throw new TimeoutException("Stripe response lost");
-                    return Task.CompletedTask;
                 });
             return world;
         }
 
-        public AppDbContext NewDb() => new(Options);
+        public AppDbContext NewDb(params IInterceptor[] interceptors) => interceptors.Length == 0
+            ? new(Options)
+            : new(new DbContextOptionsBuilder<AppDbContext>(Options).AddInterceptors(interceptors).Options);
 
         public OrgAddonService Service(AppDbContext db) =>
             new(db, Stripe.Object, new EntitlementService(db, Configuration), Configuration, NullLogger<OrgAddonService>.Instance);
@@ -280,6 +288,95 @@ public class OrgAddonServiceTests
         await Assert.ThrowsAsync<StripeAddonMutationRejectedException>(() => w.Service(db).PurchaseAsync(w.OrgId, "channels"));
         Assert.Empty(w.Snapshot.Items);
         Assert.False(CommercialAddon.Grants(await w.OrgAsync(), "channels"));
+    }
+
+    private sealed class RejectSave : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("injected local persistence failure");
+    }
+
+    [PostgresFact]
+    public async Task PurchaseAsync_DatabaseFailure_CompensatesAndRetainsBillingReview()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        var w = await World.CreateAsync(options: database.CreateOptions());
+
+        await using (var db = w.NewDb(new RejectSave()))
+            await Assert.ThrowsAsync<InvalidOperationException>(() => w.Service(db).PurchaseAsync(w.OrgId, "channels"));
+
+        Assert.Empty(w.Snapshot.Items);
+        Assert.False(CommercialAddon.Grants(await w.OrgAsync(), "channels"));
+        await using var verify = w.NewDb();
+        Assert.True(await AddonPurchaseJournal.IsBlockedAsync(verify, w.OrgId, default));
+        Assert.Null(await AddonPurchaseJournal.LoadAsync(verify, w.OrgId, default));
+        await Assert.ThrowsAsync<DomainConflictException>(() => w.Service(verify).PurchaseAsync(w.OrgId, "revenue"));
+    }
+
+    [PostgresFact]
+    public async Task PurchaseAsync_FailedCompensation_IsRecoveredByIndependentContext()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        var w = await World.CreateAsync(options: database.CreateOptions());
+        w.LoseApplyResponse = true;
+        w.FailCompensation = true;
+
+        await using (var db = w.NewDb())
+            await Assert.ThrowsAsync<TimeoutException>(() => w.Service(db).PurchaseAsync(w.OrgId, "channels"));
+
+        Assert.Equal(2, w.Snapshot.Items.Count);
+        Assert.False(CommercialAddon.Grants(await w.OrgAsync(), "channels"));
+        w.FailCompensation = false;
+        await using var recovery = w.NewDb();
+        await w.Service(recovery).RecoverPendingPurchasesAsync();
+        Assert.Empty(w.Snapshot.Items);
+        Assert.True(await AddonPurchaseJournal.IsBlockedAsync(recovery, w.OrgId, default));
+        Assert.Null(await AddonPurchaseJournal.LoadAsync(recovery, w.OrgId, default));
+    }
+
+    [PostgresFact]
+    public async Task PurchaseAsync_ConcurrentRequests_DoNotMutateTheSubscriptionTwice()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        var w = await World.CreateAsync(options: database.CreateOptions());
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        w.BeforeApply = async () => { entered.TrySetResult(); await release.Task; };
+        await using var first = w.NewDb();
+        await using var second = w.NewDb();
+        var purchase = w.Service(first).PurchaseAsync(w.OrgId, "channels");
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            await Assert.ThrowsAsync<DomainConflictException>(() => w.Service(second).PurchaseAsync(w.OrgId, "channels"));
+        }
+        finally
+        {
+            release.TrySetResult();
+            await purchase;
+        }
+
+        Assert.Equal(2, w.Snapshot.Items.Count);
+        Assert.True(CommercialAddon.Grants(await w.OrgAsync(), "channels"));
+        await using var retry = w.NewDb();
+        await Assert.ThrowsAsync<DomainConflictException>(() => w.Service(retry).PurchaseAsync(w.OrgId, "channels"));
+        Assert.Equal(2, w.Snapshot.Items.Count);
+        Assert.False(await AddonPurchaseJournal.IsBlockedAsync(retry, w.OrgId, default));
+    }
+
+    [Fact]
+    public async Task PurchaseAsync_RejectedMutation_CanRetryWithoutDuplicateItems()
+    {
+        var w = await World.CreateAsync();
+        w.ItemFailure = new InvalidOperationException("invalid property price");
+        await using (var failed = w.NewDb())
+            await Assert.ThrowsAsync<StripeAddonMutationRejectedException>(() => w.Service(failed).PurchaseAsync(w.OrgId, "channels"));
+        w.ItemFailure = null;
+        await using var retry = w.NewDb();
+        await w.Service(retry).PurchaseAsync(w.OrgId, "channels");
+        Assert.Equal(2, w.Snapshot.Items.Count);
+        Assert.True(CommercialAddon.Grants(await w.OrgAsync(), "channels"));
     }
 
     [Theory]

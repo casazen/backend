@@ -14,10 +14,11 @@ public sealed class AddAddonPurchaseJournal : Migration
             "OrgId" uuid NOT NULL REFERENCES "Orgs" ("Id") ON DELETE RESTRICT,
             "Intent" text NOT NULL,
             "CreatedAt" timestamptz NOT NULL,
-            "Restored" boolean NOT NULL DEFAULT false
+            "Restored" boolean NOT NULL DEFAULT false,
+            "ResolvedAt" timestamptz NULL
         );
         CREATE UNIQUE INDEX "IX_AddonPurchaseJournal_PendingOrg"
-            ON "AddonPurchaseJournal" ("OrgId") WHERE "Restored" = false;
+            ON "AddonPurchaseJournal" ("OrgId") WHERE "ResolvedAt" IS NULL;
         """);
 
     protected override void Down(MigrationBuilder migrationBuilder) =>
