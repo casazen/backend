@@ -1,14 +1,17 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Reflection;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.GuestPortal;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.GuestPortal;
 using Casazen.Web.Controllers;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Moq;
 using Stripe;
+using PlanTier = Casazen.Core.Entities.Enums.PlanTier;
 using Xunit;
 
 namespace Casazen.Tests.Unit.GuestPortal;
@@ -75,8 +78,22 @@ public sealed class GuestHostExtraTests
             Inventory = 1
         }, true, _ => Task.FromResult(true), default);
 
+        var host = await world.Db.Orgs.SingleAsync(org => org.Id == portal.OrgId);
+        host.SubscriptionStatus = SubscriptionStatus.None;
+        world.Db.Orgs.Add(CommercialTestWorkspace.Create(Guid.NewGuid()));
+        await world.Db.SaveChangesAsync();
         var requestId = Guid.NewGuid();
+        Assert.Empty((await service.ListAsync(portal, default)).Offers);
+        await Assert.ThrowsAsync<DomainConflictException>(() => service.OrderAsync(portal, extra!.Value, 1, requestId, default));
+        Assert.False(await world.Db.GuestHostExtraOrders.AnyAsync());
+
+        host.PlanTier = PlanTier.Starter;
+        host.SubscriptionStatus = SubscriptionStatus.Active;
+        await world.Db.SaveChangesAsync();
+        Assert.Single((await service.ListAsync(portal, default)).Offers);
         var order = await service.OrderAsync(portal, extra!.Value, 1, requestId, default);
+        host.SubscriptionStatus = SubscriptionStatus.Canceled;
+        await world.Db.SaveChangesAsync();
         Assert.Equal(45m, order.Amount);
         Assert.Equal(GuestHostExtraStatus.AwaitingAuthorization, order.Status);
         Assert.Equal(order, await service.OrderAsync(portal, extra.Value, 1, requestId, default));

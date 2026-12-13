@@ -93,7 +93,12 @@ internal sealed class OtaReviewHarness
         var database = $"ota-reviews-{Guid.NewGuid():N}";
         HostScopeWorld world;
         await using (var seed = OpenDb(database, NullTenantContext.Instance))
+        {
             world = await HostScopeScenario.SeedAsync(seed);
+            foreach (var org in await seed.Orgs.Where(o => o.OrgType == OrgType.Host).ToListAsync())
+                CommercialTestWorkspace.Activate(org, CommercialAddon.Ai, CommercialAddon.Channels);
+            await seed.SaveChangesAsync();
+        }
 
         var harness = new OtaReviewHarness(database, world);
         harness.Granted = await harness.AddStayAsync(world.OrgId, world.Granted.Id, GrantedAccommodation, GrantedRefer);
@@ -108,7 +113,7 @@ internal sealed class OtaReviewHarness
     public AppDbContext NewDb() => OpenDb(_database, NullTenantContext.Instance);
 
     public OtaReviewService Service(AppDbContext db, IPushNotificationService? push = null) =>
-        new(db, Client.Object, Scope, Mappings.Object, Flags, new DomainEventRecorder(db, NullTenantContext.Instance, Clock), Log, Clock, push);
+        new(db, Client.Object, Scope, Mappings.Object, Flags, new DomainEventRecorder(db, NullTenantContext.Instance, Clock), Log, Clock, push, CommercialTestWorkspace.Configuration);
 
     public ReviewRequestRig AsRequestOf(Guid orgId)
     {
@@ -122,7 +127,7 @@ internal sealed class OtaReviewHarness
             Flags,
             new DomainEventRecorder(db, tenant, Clock),
             Log,
-            Clock);
+            Clock, configuration: CommercialTestWorkspace.Configuration);
         return new ReviewRequestRig(db, service);
     }
 

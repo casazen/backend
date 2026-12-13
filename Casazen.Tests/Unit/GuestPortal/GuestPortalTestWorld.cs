@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -80,7 +81,7 @@ internal sealed class GuestPortalTestWorld : IDisposable
         IEnumerable<IGuestPortalSection>? sections = null,
         IEnumerable<IGuestPortalNextStep>? nextSteps = null,
         IEnumerable<IGuestPortalPolicy>? policies = null,
-        IFeatureFlags? flags = null, Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
+        IFeatureFlags? flags = null, IConfiguration? configuration = null)
     {
         return new GuestPortalOverviewService(
             Db,

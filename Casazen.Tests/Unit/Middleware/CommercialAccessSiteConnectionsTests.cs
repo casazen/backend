@@ -88,6 +88,39 @@ public sealed class CommercialAccessSiteConnectionsTests : IDisposable
         Assert.Equal("ai", (await ReadAsync(context)).GetProperty("module").GetString());
     }
 
+    [Theory]
+    [InlineData(typeof(ReviewDraftsController), nameof(ReviewDraftsController.Draft), "ai")]
+    [InlineData(typeof(OtaReviewsController), nameof(OtaReviewsController.Reply), "channels")]
+    [InlineData(typeof(BookingReviewsController), nameof(BookingReviewsController.Refresh), "channels")]
+    [InlineData(typeof(DirectPortalRoutesController), nameof(DirectPortalRoutesController.Activate), "compliance")]
+    [InlineData(typeof(Ross1000Controller), nameof(Ross1000Controller.Send), "compliance")]
+    [InlineData(typeof(HostGuestSupplierOrdersController), nameof(HostGuestSupplierOrdersController.List), "operations")]
+    [InlineData(typeof(PropertyActivationServicesController), nameof(PropertyActivationServicesController.RequestHelp), "compliance")]
+    [InlineData(typeof(PropertyActivationServicesController), nameof(PropertyActivationServicesController.Select), "channels")]
+    public async Task PaidAction_RequiresItsModule(Type controller, string action, string module)
+    {
+        var (context, nextCalled) = await InvokeAsync(controller, action, SeedCommercialOrg([]));
+
+        Assert.False(nextCalled);
+        Assert.Equal(module, (await ReadAsync(context)).GetProperty("module").GetString());
+    }
+
+    [Fact]
+    public async Task SuspendedWorkspace_CanDiscoverAddons_ButCannotReadApprovalQueue()
+    {
+        var id = SeedCommercialOrg(["crm"]);
+        var org = await _db.Orgs.SingleAsync(o => o.Id == id);
+        org.SubscriptionStatus = SubscriptionStatus.Canceled;
+        await _db.SaveChangesAsync();
+
+        var (_, catalogAllowed) = await InvokeAsync(typeof(OrgAddonsController), nameof(OrgAddonsController.List), id);
+        var (context, queueAllowed) = await InvokeAsync(typeof(ApprovalQueueController), nameof(ApprovalQueueController.GetPendingItems), id);
+
+        Assert.True(catalogAllowed);
+        Assert.False(queueAllowed);
+        Assert.Equal(403, context.Response.StatusCode);
+    }
+
     private Guid SeedCommercialOrg(string[] paidAddons)
     {
         var org = new OrgEntity

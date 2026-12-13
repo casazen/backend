@@ -69,7 +69,7 @@ public class MarketingSocialPublishingTests
         var jobs = new Mock<IBackgroundJobClient>();
         jobs.Setup(j => j.Create(It.IsAny<Job>(), It.IsAny<IState>())).Returns("job");
         var social = new MarketingSocialService(seed.Db, Publishers(publisher), jobs.Object,
-            new MarketingContentStudioTests.Flags(flags.Length == 0 ? AllFlags : flags), TimeProvider.System, NullLogger<MarketingSocialService>.Instance);
+            new MarketingContentStudioTests.Flags(flags.Length == 0 ? AllFlags : flags), TimeProvider.System, NullLogger<MarketingSocialService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         if (connect) await social.ConnectAsync(scope, "host", default);
         return new Fixture(seed.Db, studio, social, publisher, jobs, scope, asset);
     }
@@ -188,7 +188,7 @@ public class MarketingSocialPublishingTests
         Assert.Equal("marketing_social_provider_error", post.Error);
 
         var off = new MarketingSocialService(f.Db, Publishers(f.Publisher), f.Jobs.Object, new MarketingContentStudioTests.Flags(FeatureFlags.CrmMarketing),
-            TimeProvider.System, NullLogger<MarketingSocialService>.Instance);
+            TimeProvider.System, NullLogger<MarketingSocialService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var second = (await f.Social.PublishAsync(f.Scope, f.Studio, f.Asset.Id, new PublishSocialRequest(["facebook"], null), "host", default)).Post!;
         Assert.False((await off.RunAsync(second.Id, default)).RunAgain);
         Assert.Empty(f.Publisher.Sent);

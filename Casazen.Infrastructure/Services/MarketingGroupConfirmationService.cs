@@ -10,6 +10,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Jobs;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -33,7 +34,8 @@ public sealed class MarketingGroupConfirmationService(
     IOptions<CrmOptions> options,
     TimeProvider timeProvider,
     ILogger<MarketingGroupConfirmationService> logger,
-    IFeatureFlags? featureFlags = null)
+    IFeatureFlags? featureFlags = null,
+    IConfiguration? configuration = null)
 {
     private readonly CrmReachability _reachability = CrmReachability.For(featureFlags);
 
@@ -75,6 +77,7 @@ public sealed class MarketingGroupConfirmationService(
     {
         ArgumentNullException.ThrowIfNull(contactIds);
 
+        if (!await CommercialModuleAccess.HasAsync(db, orgId, "crm", configuration, cancellationToken)) return 0;
         var limit = options.Value.ImportConfirmationDailyLimit;
         var sentToday = await SentTodayAsync(orgId, cancellationToken);
         var queued = 0;

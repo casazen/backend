@@ -13,6 +13,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.Octorate;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Services;
@@ -41,7 +42,8 @@ public sealed partial class OtaReviewService(
     IDomainEventRecorder domainEvents,
     ILogger<OtaReviewService> logger,
     TimeProvider? timeProvider = null,
-    IPushNotificationService? push = null) : IOtaReviewService
+    IPushNotificationService? push = null,
+    IConfiguration? configuration = null) : IOtaReviewService
 {
     internal const int MaxHostReviewRatings = 12;
 
@@ -57,7 +59,7 @@ public sealed partial class OtaReviewService(
     private async Task<OtaReviewSyncResult> ReadBookingAsync(Guid bookingId, bool rethrowFailure, CancellationToken ct)
     {
         var orgId = orgScope.OrgId;
-        if (!featureFlags.IsEnabled(FeatureFlags.OctorateConnector))
+        if (!featureFlags.IsEnabled(FeatureFlags.OctorateConnector) || !await CommercialModuleAccess.HasAsync(db, orgId, "channels", configuration, ct))
             return new OtaReviewSyncResult(OtaReviewSyncOutcome.ConnectorOff);
 
         var booking = await db.Bookings
@@ -240,8 +242,11 @@ public sealed partial class OtaReviewService(
     {
         ArgumentNullException.ThrowIfNull(scope);
         var booking = await ReachableBookingAsync(scope, bookingId, ct);
+        var access = await CommercialModuleAccess.ResolveAsync(db, scope.OrgId, configuration, ct);
+        var includeDirect = access.Modules.Contains("direct-booking");
+        var includeOta = access.Modules.Contains("channels");
         var channelCapability = OtaReviewCapabilities.OfSource(booking.Source);
-        var channelView = new OtaReviewCapabilitiesView(
+        var channelView = !includeOta ? new OtaReviewCapabilitiesView(false, false, false, "commercial_module_required") : new OtaReviewCapabilitiesView(
             channelCapability.CanRead,
             channelCapability.CanReply,
             channelCapability.CanHostReview,
@@ -251,7 +256,7 @@ public sealed partial class OtaReviewService(
 
         var direct = await db.Reviews
             .AsNoTracking()
-            .Where(r => r.OrgId == scope.OrgId && r.BookingId == bookingId && r.Status != ReviewStatus.Removed)
+            .Where(r => includeDirect && r.OrgId == scope.OrgId && r.BookingId == bookingId && r.Status != ReviewStatus.Removed)
             .Select(r => new { r.Id, r.Rating, r.Text, r.PublishedAt, Answered = r.HostReply != null })
             .FirstOrDefaultAsync(ct);
         if (direct is not null)
@@ -269,7 +274,7 @@ public sealed partial class OtaReviewService(
 
         var rows = await db.OtaReviews
             .AsNoTracking()
-            .Where(r => r.OrgId == scope.OrgId && r.BookingId == bookingId)
+            .Where(r => includeOta && r.OrgId == scope.OrgId && r.BookingId == bookingId)
             .ToListAsync(ct);
         foreach (var row in rows.Where(r => r.GuestReviewPublished))
         {

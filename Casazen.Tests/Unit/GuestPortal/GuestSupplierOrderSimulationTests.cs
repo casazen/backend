@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.GuestPortal;
+using Casazen.Core.Features;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.GuestPortal;
 using Casazen.Tests.Unit.Services;
@@ -280,7 +281,27 @@ public class GuestSupplierOrderSimulationTests
         listing.PricesIncludeVat = true;
         listing.PriceFromCents = 12345;
         await world.Db.SaveChangesAsync(ct);
+        var host = await world.Db.Orgs.SingleAsync(org => org.Id == context.OrgId, ct);
+        host.PlanTier = PlanTier.Starter;
+        world.Db.Orgs.Add(CommercialTestWorkspace.Create(Guid.NewGuid()));
+        await world.Db.SaveChangesAsync(ct);
+        var overview = world.OverviewService(flags: new TestFeatureFlags(FeatureFlags.GuestPortalSupplierServices), configuration: config);
+        var starterStay = await overview.GetAsync(context, ct);
+        Assert.True(starterStay!.Features.PaidServices);
+        Assert.False(starterStay.Features.SupplierServices);
+        Assert.IsType<ConflictResult>(await guest.Create(input, ct));
+        Assert.False(await service.ForStay(context).AnyAsync(ct));
+
+        host.PlanTier = PlanTier.Pro;
+        await world.Db.SaveChangesAsync(ct);
+        Assert.True((await overview.GetAsync(context, ct))!.Features.SupplierServices);
         var order = View(await guest.Create(input, ct));
+        host.SubscriptionStatus = SubscriptionStatus.Canceled;
+        await world.Db.SaveChangesAsync(ct);
+        Assert.IsType<ConflictResult>(await guest.Create(input with { RequestId = Guid.NewGuid() }, ct));
+        var existingStay = await overview.GetAsync(context, ct);
+        Assert.False(existingStay!.Features.PaidServices);
+        Assert.True(existingStay.Features.SupplierServices);
         Assert.Equal("Quoted", order.State);
         Assert.Equal(order.Id, View(await guest.Create(input, ct)).Id);
         var outsider = new SupplierGuestOrdersController(world.Db, service, config, new SupplierOrg(Guid.NewGuid()));

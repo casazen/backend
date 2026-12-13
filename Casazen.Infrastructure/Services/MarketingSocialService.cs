@@ -12,6 +12,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External.Meta;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Services;
@@ -47,7 +48,8 @@ public sealed partial class MarketingSocialService(
     MetaSocialConnector? connector = null,
     SocialMediaPreparer? media = null,
     IPushNotificationService? push = null,
-    INotificationPreferenceService? notificationPreferences = null)
+    INotificationPreferenceService? notificationPreferences = null,
+    IConfiguration? configuration = null)
 {
     public const string ConnectRequired = "connect_required";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -343,7 +345,7 @@ public sealed partial class MarketingSocialService(
         if (post.ScheduledAt is { } at && at > Now.AddMinutes(1)) return SocialRunOutcome.Done;
 
         if (!flags.IsEnabled(FeatureFlags.CrmMarketing) || !flags.IsEnabled(FeatureFlags.MarketingContentStudio) ||
-            !flags.IsEnabled(FeatureFlags.MarketingSocialPublishing))
+            !flags.IsEnabled(FeatureFlags.MarketingSocialPublishing) || !await CommercialModuleAccess.HasAsync(db, post.OrgId, "crm", configuration, ct))
         {
             Fail(post, "marketing_social_disabled");
             await db.SaveChangesAsync(ct);
