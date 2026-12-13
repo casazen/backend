@@ -9502,6 +9502,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="AddonRequiresOther" xml:space="preserve">
     <value>Per aggiungere questo add-on serve prima: {0}.</value>
   </data>
+  <data name="OnSiteGuaranteeRequired" xml:space="preserve">
+    <value>Per pagare in struttura serve una carta a garanzia. Aggiorna il preventivo e autorizza il saldo indicato.</value>
+  </data>
   <data name="PaymentRecoveryChanged" xml:space="preserve">
     <value>Le condizioni del pagamento sono cambiate. Aggiorna il dettaglio prima di riprovare.</value>
   </data>

@@ -44,6 +44,9 @@ public static class OnSiteRequests
         booking.Source == BookingSource.Direct &&
         booking.PaymentOption == PaymentOption.OnSite;
 
+    public static bool AwaitingCard(Booking booking) =>
+        booking.PaymentOption == PaymentOption.OnSite && booking.StripeSetupIntentId != null && booking.StripePaymentMethodId == null;
+
     public static OnSiteRequestState? StateOf(Booking booking, DateTime nowUtc)
     {
         if (!IsOpenRequest(booking) || booking.RequestExpiresAt is not { } expiresAt || expiresAt < nowUtc)
@@ -58,6 +61,7 @@ public static class OnSiteRequests
         b => b.Status == BookingStatus.Pending &&
              b.Source == BookingSource.Direct &&
              b.PaymentOption == PaymentOption.OnSite &&
+             (b.StripeSetupIntentId == null || b.StripePaymentMethodId != null) &&
              b.GuestEmailVerifiedAt != null &&
              b.RequestExpiresAt != null &&
              b.RequestExpiresAt >= nowUtc;

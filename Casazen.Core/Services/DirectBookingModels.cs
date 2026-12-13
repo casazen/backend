@@ -60,7 +60,9 @@ public record DirectBookingCreateInput(
     string? SoftOptInNoticeVersion = null,
     BookingAttributionInput? Attribution = null,
     IReadOnlyList<DirectCheckoutExtra>? Extras = null,
-    bool Pets = false);
+    bool Pets = false,
+    decimal? OnSiteGuaranteeAmount = null,
+    string? OnSiteGuaranteeCurrency = null);
 
 public record DirectBookingQuoteInput(
     Guid PropertyId,
@@ -206,7 +208,8 @@ public sealed record QuoteLine(QuoteLineKind Kind, int? Quantity, long? UnitAmou
 public record DirectBookingPaymentOptions(
     bool DeferredPaymentAvailable,
     DateTime? DeferredChargeDate,
-    DateTime? FreeCancellationUntil);
+    DateTime? FreeCancellationUntil,
+    bool OnSiteCardRequired = false);
 
 public record DirectBookingCreateResult(
     Guid BookingId,

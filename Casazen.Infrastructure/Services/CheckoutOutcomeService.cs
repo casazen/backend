@@ -42,7 +42,7 @@ public sealed class CheckoutOutcomeService(
         CancellationToken cancellationToken = default)
     {
         var booking = await LoadAsync(bookingId, token, cancellationToken);
-        if (HostPaymentLinks.IsHostPaymentLink(booking))
+        if (IsBalanceLink(booking, token))
             return HostLinkOutcome(booking);
 
         var ttlMinutes = CheckoutHolds.GetTtlMinutes(configuration);
@@ -79,7 +79,7 @@ public sealed class CheckoutOutcomeService(
         CancellationToken cancellationToken = default)
     {
         var booking = await LoadAsync(bookingId, token, cancellationToken);
-        if (HostPaymentLinks.IsHostPaymentLink(booking))
+        if (IsBalanceLink(booking, token))
             return await ResumeHostLinkAsync(booking, cancellationToken);
 
         var ttlMinutes = CheckoutHolds.GetTtlMinutes(configuration);
@@ -115,9 +115,10 @@ public sealed class CheckoutOutcomeService(
                 booking.Id, booking.PaymentOption, deferredIntent.ClientSecret, null, publishableKey, deferredAccount, expiresAt);
         }
 
-        if (booking.PaymentOption == PaymentOption.OnCancellationDeadline)
+        if (booking.PaymentOption == PaymentOption.OnCancellationDeadline || OnSiteRequests.AwaitingCard(booking))
         {
-            var setupPayment = booking.Payments.FirstOrDefault(p => p.TransactionId == booking.StripeSetupIntentId);
+            var setupPayment = booking.Payments.FirstOrDefault(p => p.TransactionId == booking.StripeSetupIntentId
+                || (booking.PaymentOption == PaymentOption.OnSite && p.Method == PaymentMethod.CashOnArrival && p.StripeAccountId != null));
             var account = setupPayment?.StripeAccountId ?? booking.Org.StripeConnectedAccountId;
             if (string.IsNullOrWhiteSpace(booking.StripeSetupIntentId) || string.IsNullOrWhiteSpace(account))
                 throw NotResumable();
@@ -169,11 +170,15 @@ public sealed class CheckoutOutcomeService(
     private HoldExpiryCutoff CutoffNow(int ttlMinutes) =>
         CheckoutHolds.CutoffAt(_clock.GetUtcNow().UtcDateTime, ttlMinutes);
 
+    private bool IsBalanceLink(Booking booking, string token) =>
+        HostPaymentLinks.IsHostPaymentLink(booking)
+        || (OnSiteCardGuarantee.IsGuaranteed(booking) && reminderTokens?.Matches(booking, token) == true);
+
     private static CheckoutOutcome HostLinkOutcome(Booking booking) =>
         new(
             booking.Id,
             HostPaymentLinks.StateOf(booking),
-            booking.PaymentOption,
+            OnSiteCardGuarantee.IsGuaranteed(booking) ? PaymentOption.Immediate : booking.PaymentOption,
             booking.PropertyId,
             booking.Property.Slug,
             booking.Property.Name,
@@ -181,7 +186,8 @@ public sealed class CheckoutOutcomeService(
             RomeCalendar.DateInRome(booking.CheckOutDate),
             booking.NumberOfAdults,
             booking.NumberOfChildren,
-            booking.TotalPrice,
+            OnSiteCardGuarantee.IsGuaranteed(booking) && HostPaymentLinks.OpenLinkPayment(booking.Payments) is { } balance
+                ? balance.Amount : booking.TotalPrice,
             StayCurrency.ForProperty(booking.Property),
             null,
             null,
@@ -216,7 +222,9 @@ public sealed class CheckoutOutcomeService(
         }
 
         var publishableKey = configuration["Stripe:PublishableKey"] ?? string.Empty;
-        return new CheckoutPaymentSession(booking.Id, booking.PaymentOption, intent.ClientSecret, null, publishableKey, account, null);
+        return new CheckoutPaymentSession(booking.Id,
+            OnSiteCardGuarantee.IsGuaranteed(booking) ? PaymentOption.Immediate : booking.PaymentOption,
+            intent.ClientSecret, null, publishableKey, account, null);
     }
 
     private void EnsurePayable(Guid bookingId, string? intentStatus)

@@ -255,6 +255,16 @@ public sealed class BookingPaymentLinkService(
             throw new PaymentProcessingException("Payment link initialization failed", ex);
         }
 
+        if (OnSiteCardGuarantee.IsGuaranteed(booking))
+        {
+            // A host link replaces the open on-site balance. Never leave a second collectible cash row.
+            foreach (var cash in booking.Payments.Where(p => p.Status == PaymentStatus.Pending
+                         && p.Method == PaymentMethod.CashOnArrival && string.IsNullOrEmpty(p.TransactionId)))
+            {
+                cash.Status = PaymentStatus.Canceled;
+                cash.UpdatedAt = now;
+            }
+        }
         payment.TransactionId = intent.Id;
         payment.StripePaymentIntentId = intent.Id;
         db.Payments.Add(payment);

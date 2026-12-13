@@ -141,13 +141,14 @@ public sealed class CheckoutPaymentSettlementService(
                 .Where(b => b.Id == booking.Id)
                 .Where(CheckoutHolds.IsExpired(expiredHoldCutoff))
                 .AnyAsync(cancellationToken);
-        var hostBooking = booking.Source == BookingSource.Manual;
-        var datesFree = !hostBooking
+        // A balance collection can never approve a request or reopen a cancelled stay.
+        var balancePayment = booking.Source == BookingSource.Manual || OnSiteCardGuarantee.IsGuaranteed(booking);
+        var datesFree = !balancePayment
                         && await AreDatesFreeAsync(booking, expiredHoldCutoff, checkCalendarBlocks: !validHold, cancellationToken);
-        if (hostBooking)
+        if (balancePayment)
         {
             logger.LogWarning(
-                "Payment intent {PaymentIntentId} succeeded on host booking {BookingId} in status {Status}: refunded, the booking stays as it is",
+                "Payment intent {PaymentIntentId} succeeded on booking {BookingId} in status {Status}: refunded, the booking stays as it is",
                 paymentIntentId,
                 booking.Id,
                 booking.Status);

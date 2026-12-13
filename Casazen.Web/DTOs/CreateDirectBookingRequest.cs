@@ -96,6 +96,9 @@ public class CreateDirectBookingRequest : IValidatableObject
     [EnumDataType(typeof(PaymentOption), ErrorMessage = "InvalidPaymentOption")]
     public PaymentOption PaymentOption { get; set; } = PaymentOption.Immediate;
 
+    public decimal? OnSiteGuaranteeAmount { get; set; }
+    public string? OnSiteGuaranteeCurrency { get; set; }
+
     /// <summary>
     /// Age of each minor at check-in (0-17), one per child. Required by the server (422
     /// <c>tourist_tax_child_ages_required</c>) only when the tourist tax of the comune depends on it (BK-03).
