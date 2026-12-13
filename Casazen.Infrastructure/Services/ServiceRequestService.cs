@@ -99,7 +99,7 @@ public partial class ServiceRequestService(
             };
         }
 
-        await EnsureBookingRuleAsync(command, cancellationToken);
+        var stay = await StayForRequestAsync(command.OrgId, command.PropertyId, command.BookingId, command.RentalContext, cancellationToken);
         await EnsureLeaseRuleAsync(command, cancellationToken);
 
         if (command.ChargeToGuest)
@@ -141,8 +141,9 @@ public partial class ServiceRequestService(
         }
 
         var service = await FindRequestableServiceAsync(command, category, cancellationToken);
-        command = await EnsureTimedCreateCommandAsync(command, service, cancellationToken);
+        command = EnsureTimedCreateCommand(command, service, stay);
         var schedule = ResolveCreateSchedule(command, service);
+        stay?.EnsureContains(schedule.Start, schedule.End);
 
         var backupSuppliers = await SelectBackupsAsync(command, property, category, schedule, cancellationToken);
 
@@ -175,14 +176,15 @@ public partial class ServiceRequestService(
         var supplierEmail = notifier.RenderCreatedEmail(request, supplier.LegalName, comune);
 
         IReadOnlyList<(ServiceRequest Request, SupplierProfile Supplier)> backups = [];
+        ServicePaymentPlan? plan = null;
         IDbContextTransaction? transaction = await LockSupplierCalendarAsync(command.SupplierOrgId, cancellationToken);
         await using (transaction)
         {
             if (command.DurationMinutes is null)
                 await EnsureSlotFreeAsync(command.SupplierOrgId, schedule, exceptRequestId: null, cancellationToken);
-
-            await EnsureNoOverlappingCommitmentAsync(
-                command.SupplierOrgId, request.Id, schedule.Start, schedule.End, cancellationToken);
+            else
+                await EnsureNoOverlappingCommitmentAsync(
+                    command.SupplierOrgId, request.Id, schedule.Start, schedule.End, cancellationToken);
 
             await AcceptAutomaticallyIfRegularAsync(request, command, supplier, service, schedule, cancellationToken);
 
@@ -197,13 +199,23 @@ public partial class ServiceRequestService(
                     .Where(id => supplierIds.Contains(id)).ToHashSetAsync(cancellationToken);
                 var marketplaceRate = supplierPaymentOptions.Value.RequireCommissionPercent();
                 foreach (var item in requests)
+                {
                     item.HostSurchargePercent = privateIds.Contains(item.SupplierOrgId) ? 0m : marketplaceRate;
+                    if (item.HostSurchargePercent > 0)
+                        item.PaymentMode = ServiceRequestPaymentMode.Online;
+                }
             }
+
+            if (request.AutoAccepted && request.HostSurchargePercent > 0)
+                plan = await payments.PlanTakeAsync(request, cancellationToken);
 
             RecordEvent(DomainEventType.ServiceRequestCreated, request, request.Status, ServiceRequestEventPayload.CreatedKeyPrefix);
             await repository.AddAsync(request, cancellationToken);
             await CommitAsync(transaction, cancellationToken);
         }
+
+        if (plan is not null)
+            await payments.AnnounceAsync(plan, request, CancellationToken.None);
 
         if (!request.AutoAccepted)
             await notifier.QueueCreatedAsync(request, supplier.Email, supplierEmail, comune, cancellationToken);
@@ -226,33 +238,45 @@ public partial class ServiceRequestService(
         return created;
     }
 
-    private async Task EnsureBookingRuleAsync(CreateServiceRequestCommand command, CancellationToken cancellationToken)
+    private async Task<StayWindow?> StayForRequestAsync(
+        Guid orgId, Guid? propertyId, Guid? bookingId, ServiceRequestRentalContext context, CancellationToken cancellationToken)
     {
-        if (command.RentalContext == ServiceRequestRentalContext.LongRent)
+        if (bookingId is null)
+            return null;
+
+        if (context == ServiceRequestRentalContext.LongRent)
+            throw new DomainRuleException(ServiceRequestErrorCodes.BookingNotAllowed, ServiceRequestErrorCodes.BookingNotAllowedMessageKey);
+
+        // A supplier cannot see host bookings through the tenant filter. Scope to the host and property on the request.
+        var booking = await db.Bookings.IgnoreQueryFilters()
+            .Where(b => b.Id == bookingId && b.PropertyId == propertyId && b.OrgId == orgId)
+            .Select(b => new { b.CheckInDate, b.CheckOutDate, b.Status })
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new DomainRuleException(ServiceRequestErrorCodes.BookingMismatch, ServiceRequestErrorCodes.BookingMismatchMessageKey);
+
+        if (booking.Status == BookingStatus.Cancelled)
+            throw new DomainRuleException(ServiceRequestErrorCodes.OutsideStay, ServiceRequestErrorCodes.OutsideStayMessageKey);
+
+        return new StayWindow(RomeCalendar.DateInRome(booking.CheckInDate), RomeCalendar.DateInRome(booking.CheckOutDate));
+    }
+
+    private sealed record StayWindow(DateOnly Arrival, DateOnly Departure)
+    {
+        // The departure day includes turnover work. The end of the service interval is exclusive.
+        public void EnsureContains(DateTime start, DateTime end)
         {
-            if (command.BookingId is not null)
-            {
-                throw new DomainRuleException(
-                    ServiceRequestErrorCodes.BookingNotAllowed, ServiceRequestErrorCodes.BookingNotAllowedMessageKey);
-            }
-
-            return;
+            if (RomeCalendar.DateInRome(start) < Arrival || RomeCalendar.DateInRome(end.AddTicks(-1)) > Departure)
+                throw new DomainRuleException(ServiceRequestErrorCodes.OutsideStay, ServiceRequestErrorCodes.OutsideStayMessageKey);
         }
+    }
 
-        if (command.BookingId is not { } bookingId)
+    private async Task EnsureWithinStayAsync(ServiceRequest request, DateTime? start, DateTime? end, CancellationToken cancellationToken)
+    {
+        if (request.BookingId is null)
             return;
 
-        var belongsToProperty = await db.Bookings
-            .IgnoreQueryFilters()
-            .AnyAsync(
-                b => b.Id == bookingId && b.PropertyId == command.PropertyId && b.OrgId == command.OrgId,
-                cancellationToken);
-
-        if (!belongsToProperty)
-        {
-            throw new DomainRuleException(
-                ServiceRequestErrorCodes.BookingMismatch, ServiceRequestErrorCodes.BookingMismatchMessageKey);
-        }
+        var stay = await StayForRequestAsync(request.OrgId, request.PropertyId, request.BookingId, request.RentalContext, cancellationToken);
+        stay?.EnsureContains(start ?? throw TimeInvalid(), end ?? throw TimeInvalid());
     }
 
     /// <summary>
@@ -332,34 +356,23 @@ public partial class ServiceRequestService(
     /// the host, the catalog, or 120 minutes — never a day-only row. Without a stay the default never falls in the past: once
     /// today's 10:00 has gone by it is 10:00 of the next day.
     /// </summary>
-    private async Task<CreateServiceRequestCommand> EnsureTimedCreateCommandAsync(
+    private CreateServiceRequestCommand EnsureTimedCreateCommand(
         CreateServiceRequestCommand command,
         SupplierServiceForRequest? service,
-        CancellationToken cancellationToken)
+        StayWindow? stay)
     {
         if (command.ScheduledStartUtc is not null)
             return command;
 
-        DateOnly day;
         var now = Now();
-        if (command.BookingId is Guid bookingId)
-        {
-            var checkout = await db.Bookings.AsNoTracking()
-                .Where(b => b.Id == bookingId)
-                .Select(b => (DateTime?)b.CheckOutDate)
-                .FirstOrDefaultAsync(cancellationToken);
-            day = checkout is { } when ? RomeCalendar.DateInRome(when) : RomeCalendar.DateInRome(now);
-        }
-        else
-        {
-            day = RomeCalendar.DateInRome(now);
-        }
-
+        var day = stay?.Departure ?? RomeCalendar.DateInRome(now);
         var start = RomeCalendar.ToUtc(day, DefaultStartTime);
 
+        // A short-rent request for the house alone (SR-08a): "today at 10:00" that has gone by is the next day's.
         if (command.RentalContext == ServiceRequestRentalContext.ShortRent && command.BookingId is null && start <= now)
             start = RomeCalendar.ToUtc(day.AddDays(1), DefaultStartTime);
 
+        // Explicit duration so the planner is not asked for a published slot the host never chose.
         var minutes = command.DurationMinutes
             ?? (service?.DurationMinutes is > 0 and var fromService ? fromService : 120);
 
@@ -368,7 +381,7 @@ public partial class ServiceRequestService(
 
     /// <summary>
     /// The interval the host asks for (SP-04): a start is always required (filled by
-    /// <see cref="EnsureTimedCreateCommandAsync"/> when omitted). The end is
+    /// <see cref="EnsureTimedCreateCommand"/> when omitted). The end is
     /// <see cref="CreateServiceRequestCommand.DurationMinutes"/> when set, else the catalog service duration
     /// (422 <see cref="ServiceRequestErrorCodes.TimeNeedsService"/> when neither gives a length).
     /// </summary>
@@ -419,8 +432,11 @@ public partial class ServiceRequestService(
         }
 
         var schedule = await ResolveTakeScheduleAsync(request, supplierOrgId, command, cancellationToken);
+        if (schedule is null)
+            await EnsureWithinStayAsync(request, request.ScheduledStartUtc, request.ScheduledEndUtc, cancellationToken);
 
         var paymentMode = await ResolvePaymentModeAsync(request, cancellationToken);
+        ServicePaymentPlan? acceptance;
 
         IDbContextTransaction? transaction = await LockSupplierCalendarAsync(supplierOrgId, request.GroupId, cancellationToken);
         GroupClosure? closure = null;
@@ -456,7 +472,7 @@ public partial class ServiceRequestService(
             if (groupTake is not null)
                 closure = CloseGroupAfterTake(groupTake, Now());
 
-            await TransitionAsync(
+            acceptance = await TransitionAsync(
                 request,
                 ServiceRequestStatus.PresoInCarico,
                 ServiceRequestErrorCodes.CannotTakeMessageKey,
@@ -480,6 +496,9 @@ public partial class ServiceRequestService(
                 cancellationToken);
             await CommitAsync(transaction, cancellationToken);
         }
+
+        if (acceptance is not null)
+            await payments.AnnounceAsync(acceptance, request, CancellationToken.None);
 
         await RecordReplyAsync(request, dueBeforeAnswer, answeredAsBackup, cancellationToken);
 
@@ -551,6 +570,7 @@ public partial class ServiceRequestService(
             minutes = service?.DurationMinutes is > 0 and var duration ? duration : throw TimeInvalid();
         }
 
+        await EnsureWithinStayAsync(request, start, start.AddMinutes(minutes), cancellationToken);
         return new RequestSchedule(
             start,
             start.AddMinutes(minutes),
@@ -590,6 +610,10 @@ public partial class ServiceRequestService(
     {
         var request = await GetRequestForActiveSupplierOrThrow(id, supplierOrgId, cancellationToken);
         EnsureCan(request, ServiceRequestStatus.Completato, ServiceRequestErrorCodes.CannotCompleteMessageKey);
+        ServiceRequestCompletion.Validate(request, command?.Notes, Now());
+
+        if (RequiresPrepayment(request))
+            await payments.RequireHeldAsync(request, cancellationToken);
 
         var reference = ServiceRequestPricing.ReferenceAmount(request.QuotedAmountCents, request.EstimatedAmountCents);
 
@@ -675,6 +699,9 @@ public partial class ServiceRequestService(
         return request;
     }
 
+    private static bool RequiresPrepayment(ServiceRequest request) =>
+        request.HostSurchargePercent > 0 || request.RentalContext == ServiceRequestRentalContext.Showcase;
+
     private static bool IsPaidInsideCasaZen(ServiceRequest request) =>
         request is { RentalContext: ServiceRequestRentalContext.Showcase, PaymentMode: ServiceRequestPaymentMode.Online };
 
@@ -693,7 +720,7 @@ public partial class ServiceRequestService(
     /// the money on its next run if this cannot.
     /// </summary>
     private Task SettleClosedMoneyAsync(ServiceRequest request, CancellationToken cancellationToken) =>
-        funds is not null && (IsPaidInsideCasaZen(request) || request.Kind == ServiceRequestKind.Custom)
+        funds is not null && (request.PaymentMode == ServiceRequestPaymentMode.Online || request.Kind == ServiceRequestKind.Custom)
             ? funds.SettleClosedRequestAsync(request.Id, cancellationToken)
             : Task.CompletedTask;
 
@@ -720,7 +747,7 @@ public partial class ServiceRequestService(
             throw RequestNotFound(id);
         }
 
-        if (request.PaymentMode == ServiceRequestPaymentMode.Online)
+        if (request.PaymentMode == ServiceRequestPaymentMode.Online || request.HostSurchargePercent > 0)
         {
             throw new DomainRuleException(ServicePaymentErrors.OnlinePayment, ServicePaymentErrors.OnlinePaymentMessageKey);
         }
@@ -747,7 +774,7 @@ public partial class ServiceRequestService(
     /// <see cref="ServiceRequestErrorCodes.StateChanged"/>: nothing is saved for it, and since the callers notify only
     /// after this returns, only the winner's email and push are sent.
     /// </summary>
-    private async Task TransitionAsync(
+    private async Task<ServicePaymentPlan?> TransitionAsync(
         ServiceRequest request,
         ServiceRequestStatus to,
         string refusedMessageKey,
@@ -763,9 +790,22 @@ public partial class ServiceRequestService(
         ClearQuote(request);
         request.UpdatedAt = Now();
 
-        await SaveAsync(request, $"transition {from} -> {to}", cancellationToken);
+        var plan = to == ServiceRequestStatus.PresoInCarico && RequiresPrepayment(request)
+            ? await payments.PlanTakeAsync(request, cancellationToken)
+            : null;
+        try
+        {
+            await SaveAsync(request, $"transition {from} -> {to}", cancellationToken);
+        }
+        catch
+        {
+            if (plan is not null)
+                payments.Discard(plan);
+            throw;
+        }
 
         logger.LogInformation("ServiceRequest {Id}: {From} -> {To}", request.Id, from, to);
+        return plan;
     }
 
     /// <summary>422 <see cref="ServiceRequestErrorCodes.InvalidTransition"/> unless the state machine allows <paramref name="to"/>.</summary>
@@ -988,12 +1028,6 @@ public partial class ServiceRequestService(
     private static DomainRuleException TimeInvalid() =>
         new(ServiceRequestErrorCodes.TimeInvalid, ServiceRequestErrorCodes.TimeInvalidMessageKey);
 
-    /// <summary>
-    /// 409 <see cref="ServiceRequestErrorCodes.CommitmentConflict"/> when this job's interval overlaps one the supplier
-    /// already accepted (<c>PresoInCarico</c> or <c>InCorso</c>). Same-day jobs are allowed when the half-open intervals
-    /// <c>[start, end)</c> do not touch. 422 <see cref="ServiceRequestErrorCodes.TimeInvalid"/> when this job has no interval
-    /// (a request without start and duration must not exist).
-    /// </summary>
     private async Task EnsureNoOverlappingCommitmentAsync(
         Guid supplierOrgId,
         Guid exceptRequestId,
@@ -1004,29 +1038,11 @@ public partial class ServiceRequestService(
         if (startUtc is not { } start || endUtc is not { } end || end <= start)
             throw TimeInvalid();
 
-        var others = await db.ServiceRequests
-            .IgnoreQueryFilters()
-            .AsNoTracking()
-            .Where(r => r.SupplierOrgId == supplierOrgId
-                && r.Id != exceptRequestId
-                && (r.Status == ServiceRequestStatus.PresoInCarico || r.Status == ServiceRequestStatus.InCorso)
-                && r.ScheduledStartUtc != null
-                && r.ScheduledEndUtc != null)
-            .Select(r => new { Start = r.ScheduledStartUtc!.Value, End = r.ScheduledEndUtc!.Value })
-            .ToListAsync(cancellationToken);
-
-        var mine = new SupplierInterval(start, end);
-        foreach (var other in others)
+        var input = await agenda.BuildPlanningInputAsync(
+            supplierOrgId, RomeCalendar.DateInRome(start), RomeCalendar.DateInRome(end.AddTicks(-1)), exceptRequestId, cancellationToken);
+        if (!SupplierSlotPlanner.CanFit(input, start, end))
         {
-            if (other.End <= other.Start)
-                continue;
-
-            if (!mine.Overlaps(new SupplierInterval(other.Start, other.End)))
-                continue;
-
-            logger.LogInformation(
-                "Supplier {SupplierOrgId}: a service request overlaps a job already accepted",
-                supplierOrgId);
+            logger.LogInformation("Supplier {SupplierOrgId}: no capacity for the requested interval", supplierOrgId);
             throw new DomainConflictException(
                 ServiceRequestErrorCodes.CommitmentConflict, ServiceRequestErrorCodes.CommitmentConflictMessageKey);
         }

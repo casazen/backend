@@ -40,11 +40,11 @@ public class SupplierAgendaService(
     public async Task<SupplierHours> GetHoursAsync(Guid supplierOrgId, CancellationToken cancellationToken = default)
     {
         var rows = await HoursOf(supplierOrgId).AsNoTracking().ToListAsync(cancellationToken);
-        var configuredAt = await SettingsOf(supplierOrgId)
+        var settings = await SettingsOf(supplierOrgId)
             .AsNoTracking()
-            .Select(s => s.HoursConfiguredAt)
+            .Select(s => new { s.HoursConfiguredAt, s.MaxJobsPerDay })
             .FirstOrDefaultAsync(cancellationToken);
-        return new SupplierHours(ToBands(rows), configuredAt);
+        return new SupplierHours(ToBands(rows), settings?.HoursConfiguredAt, settings?.MaxJobsPerDay ?? SupplierAgendaDefaults.MaxJobsPerDay);
     }
 
     public async Task<SupplierHours> ReplaceHoursAsync(
@@ -61,7 +61,10 @@ public class SupplierAgendaService(
         foreach (var row in existing)
         {
             if (wanted.Remove((row.Weekday, row.StartMinute), out var kept))
+            {
                 row.EndMinute = kept.EndMinute;
+                row.Capacity = kept.Capacity;
+            }
             else
                 db.Remove(row);
         }
@@ -73,12 +76,14 @@ public class SupplierAgendaService(
                 OrgId = supplierOrgId,
                 Weekday = band.Weekday,
                 StartMinute = band.StartMinute,
+                Capacity = band.Capacity,
                 EndMinute = band.EndMinute,
             });
         }
 
         var now = Now();
         var settings = await EnsureSettingsAsync(supplierOrgId, now, cancellationToken);
+        settings.MaxJobsPerDay = input.MaxJobsPerDay ?? settings.MaxJobsPerDay;
         settings.HoursConfiguredAt = bands.Count > 0 ? now : null;
         settings.UpdatedAt = now;
 
@@ -86,7 +91,7 @@ public class SupplierAgendaService(
         await CommitAsync(transaction, cancellationToken);
 
         logger.LogInformation("Supplier {OrgId}: working hours replaced ({Bands} bands)", supplierOrgId, bands.Count);
-        return new SupplierHours(bands, settings.HoursConfiguredAt);
+        return new SupplierHours(bands, settings.HoursConfiguredAt, settings.MaxJobsPerDay);
     }
 
     public async Task<IReadOnlyList<SupplierTimeOff>> ListTimeOffAsync(
@@ -570,7 +575,7 @@ public class SupplierAgendaService(
         rows
             .OrderBy(row => SupplierAgendaRules.MondayFirst(row.Weekday))
             .ThenBy(row => row.StartMinute)
-            .Select(row => new SupplierWeeklyBand(row.Weekday, row.StartMinute, row.EndMinute))
+            .Select(row => new SupplierWeeklyBand(row.Weekday, row.StartMinute, row.EndMinute, row.Capacity))
             .ToList();
 
     private static SupplierSettingsView ToView(SupplierSettings settings) =>

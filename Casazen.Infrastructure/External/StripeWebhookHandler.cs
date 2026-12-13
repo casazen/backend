@@ -481,7 +481,22 @@ public class StripeWebhookHandler(
         var baseItem = baseItems is { Length: 1 } ? baseItems[0] : null;
         var tier = stripeBillingService.MapPriceIdToTier(baseItem?.Price?.Id);
         var inGrace = status == SubscriptionStatus.PastDue && previouslyConfirmed;
-        if (status is SubscriptionStatus.Active or SubscriptionStatus.Trialing || inGrace)
+        if (org.OrgType == OrgType.Supplier)
+        {
+            // The supplier fiscal-only Checkout has its own recurring price and no host plan item.
+            ClearCommercialAccess(org);
+            if (commercialConfiguration is not null && org.CommercialSignupJson is null &&
+                status is SubscriptionStatus.Active or SubscriptionStatus.Trialing &&
+                !string.IsNullOrEmpty(org.StripeCustomerId) && subscription.CustomerId == org.StripeCustomerId &&
+                CommercialPricing.Price(commercialConfiguration, CommercialAddon.Fiscal, org.PlanTier) is { } fiscalPrice &&
+                subscription.Metadata?.GetValueOrDefault("commercialConfiguration") == FiscalAddonService.StandaloneKey(fiscalPrice) &&
+                subscription.Items is { HasMore: false, Data: [{ Quantity: 1 } item] } && item.Price?.Id == fiscalPrice)
+            {
+                org.CommercialPaymentConfirmed = true;
+                org.CommercialPaidAddonsJson = System.Text.Json.JsonSerializer.Serialize(new[] { CommercialAddon.Fiscal });
+            }
+        }
+        else if (status is SubscriptionStatus.Active or SubscriptionStatus.Trialing || inGrace)
         {
             var commercial = CommercialSignup.Read(org.CommercialSignupJson);
             if (baseItem is null || !tier.HasValue ||

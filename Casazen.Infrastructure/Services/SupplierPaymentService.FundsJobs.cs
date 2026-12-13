@@ -72,7 +72,7 @@ public sealed partial class SupplierPaymentService
                                     || p.Status == ServicePaymentStatus.Held
                                     || p.Status == ServicePaymentStatus.TransferFailed
                                     || ((p.Status == ServicePaymentStatus.Requested || p.Status == ServicePaymentStatus.Failed)
-                                        && p.PayerKind == ServicePayerKind.Private)))
+                                        && (p.PayerKind == ServicePayerKind.Private || p.PrepaidAtAcceptance))))
                 join r in db.ServiceRequests.IgnoreQueryFilters().AsNoTracking() on p.ServiceRequestId equals r.Id
                 where r.Status == ServiceRequestStatus.Annullato || r.Status == ServiceRequestStatus.Rifiutato
                 orderby p.UpdatedAt

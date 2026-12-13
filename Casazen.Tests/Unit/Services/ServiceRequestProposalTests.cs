@@ -536,20 +536,20 @@ public class ServiceRequestProposalTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var ids = new List<Guid>();
-        var firstHour = new DateTime(2026, 11, 2, 0, 0, 0, DateTimeKind.Utc);
+        var firstHour = ServiceRequestScenario.FridayAt10;
         for (var i = 0; i < ServiceRequestLimits.MaxBatchAccept; i++)
         {
             var created = await s.Service.CreateAsync(new CreateServiceRequestCommand(
                 s.HostOrgId,
                 ServiceRequestScenario.HostUserId,
                 s.PropertyId,
-                s.BookingId,
+                null,
                 s.SupplierOrgId,
                 ServiceCategories.Cleaning,
                 ServiceRequestUrgency.Normal,
                 null,
                 false,
-                ScheduledStartUtc: firstHour.AddHours(i * 3),
+                ScheduledStartUtc: firstHour.AddDays(i),
                 DurationMinutes: 60));
             ids.Add(created.Id);
         }

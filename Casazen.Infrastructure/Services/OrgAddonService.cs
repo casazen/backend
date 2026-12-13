@@ -46,7 +46,7 @@ public sealed class OrgAddonService(
 
             if (!access.Active || string.IsNullOrEmpty(org.SubscriptionId) || org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing))
                 return Blocked(OrgAddonReasons.NoSubscription, out reason);
-            if (tier == PlanTier.Starter)
+            if (!CommercialAddon.AvailableOnTier(tier, addon.Code))
                 return Blocked(OrgAddonReasons.PlanTooLow, out reason);
             if (!CommercialPricing.IsEnabled(configuration, addon.Code) || (!included && (metered ? !AgencyUsagePricing.Available(configuration, addon.Code) : CommercialPricing.Price(configuration, addon.Code, tier) is null)))
                 return Blocked(OrgAddonReasons.NotOffered, out reason);

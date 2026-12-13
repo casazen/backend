@@ -42,6 +42,10 @@ internal static class ServiceRequestWorlds
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+        // The offline suites cover host-invited suppliers. Legacy Stripe fixtures keep their original commission.
+        if (factory is not ServicePaymentsFactory)
+            db.TrustedSuppliers.Add(Invited(hostOrg.Id, supplierOrgId));
+
         var property = new Property
         {
             OwnerId = hostUserId,
@@ -69,8 +73,8 @@ internal static class ServiceRequestWorlds
             OrgId = hostOrg.Id,
             PropertyId = property.Id,
             GuestId = guest.Id,
-            CheckInDate = TimeProvider.System.TodayInRome().AddDays(7),
-            CheckOutDate = TimeProvider.System.TodayInRome().AddDays(10),
+            CheckInDate = TimeProvider.System.TodayInRome().AddDays(3),
+            CheckOutDate = TimeProvider.System.TodayInRome().AddDays(14),
             NumberOfGuests = 2,
             Status = BookingStatus.Confirmed,
             Source = BookingSource.Direct,
@@ -107,6 +111,9 @@ internal static class ServiceRequestWorlds
         await db.SaveChangesAsync();
         return new ServiceRequestWorld(hostUserId, hostOrg.Id, property.Id, booking.Id, supplierUserId, supplierOrgId, listing.Id);
     }
+
+    public static TrustedSupplier Invited(Guid orgId, Guid supplierOrgId) =>
+        new() { OrgId = orgId, SupplierOrgId = supplierOrgId, HostOrigin = true, CreatedAt = DateTime.UtcNow };
 
     public static DateTime Slot(int hour = 10, DayOfWeek day = DayOfWeek.Wednesday, int minDaysAhead = 3)
     {
@@ -145,7 +152,10 @@ internal static class ServiceRequestWorlds
         if (response.StatusCode != System.Net.HttpStatusCode.Created)
             throw new InvalidOperationException($"Creating the request failed: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
 
-        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        if (factory is ServicePaymentsFactory)
+            await factory.ChangeRequestAsync(id, r => r.HostSurchargePercent = null);
+        return id;
     }
 
     public static async Task<ServiceRequest> LoadRequestAsync(this CasazenWebApplicationFactory factory, Guid id)
@@ -153,6 +163,18 @@ internal static class ServiceRequestWorlds
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         return await db.ServiceRequests.IgnoreQueryFilters().AsNoTracking().SingleAsync(r => r.Id == id);
+    }
+
+    // In end-to-end fixtures with a real clock, move the work interval into the past before entering a report.
+    public static Task FinishIntervalAsync(this CasazenWebApplicationFactory factory, Guid id)
+    {
+        var end = factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime.AddMinutes(-1);
+        return factory.ChangeRequestAsync(id, request =>
+        {
+            var duration = request.ScheduledEndUtc - request.ScheduledStartUtc ?? TimeSpan.FromHours(2);
+            request.ScheduledStartUtc = end - duration;
+            request.ScheduledEndUtc = end;
+        });
     }
 
     public static async Task ChangeRequestAsync(this CasazenWebApplicationFactory factory, Guid id, Action<ServiceRequest> change)

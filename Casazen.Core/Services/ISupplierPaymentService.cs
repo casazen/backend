@@ -74,6 +74,12 @@ public sealed record ServicePaymentPlan(ServiceRequestPaymentMode Mode, ServiceR
 /// </remarks>
 public interface ISupplierPaymentService
 {
+    /// <summary>Reject progress unless Stripe confirmed the full agreed amount for this job.</summary>
+    Task RequireHeldAsync(ServiceRequest request, CancellationToken cancellationToken);
+
+    /// <summary>Prepare the Stripe payment in the transaction accepting a job. Announce the link only after commit.</summary>
+    Task<ServicePaymentPlan> PlanTakeAsync(ServiceRequest request, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// The mode a request is paid in when the supplier takes it: <see cref="ServiceRequestPaymentMode.Online"/> only if the flag is
     /// on and the supplier's Stripe account can take charges <b>and</b> payouts; <see cref="ServiceRequestPaymentMode.Manual"/>
@@ -115,10 +121,7 @@ public interface ISupplierPaymentService
     Task<ServiceRequestPayment> RequestPaymentAsync(ServiceRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The supplier records that it was paid outside CasaZen (decision D5): the request becomes <c>Pagato</c>, any payment still
-    /// waiting is withdrawn (its PaymentIntent canceled), and an offline payment row without commission is kept. On a request paid
-    /// inside CasaZen the <paramref name="reason"/> is required and is the trace of the exception; a payment that is paid or in
-    /// flight on Stripe makes it a 409. The host is told.
+    /// Only private or legacy jobs may be recorded offline. Marketplace jobs and showcase bookings always require Stripe.
     /// </summary>
     Task<ServiceRequestPayment> RecordOfflineAsync(
         ServiceRequest request,

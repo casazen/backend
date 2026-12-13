@@ -96,7 +96,7 @@ public class ServiceRequestReliabilityTests
         var request = await s.RequestAsync(rentalContext: context, durationMinutes: ServiceRequestScenario.ServiceMinutes);
         await s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);
 
-        var completed = await s.Service.CompleteAsync(request.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
 
         var job = Assert.Single(await s.ReliabilityEventsAsync(), e => e.Kind == SupplierReliabilityEventKind.JobCompletedClean);
         Assert.Equal(request.Id, job.RequestId);
@@ -110,7 +110,7 @@ public class ServiceRequestReliabilityTests
         using var s = await ServiceRequestScenario.CreateAsync();
         var request = await s.RequestAsync();
 
-        await Assert.ThrowsAnyAsync<Exception>(() => s.Service.CompleteAsync(request.Id, s.SupplierOrgId));
+        await Assert.ThrowsAnyAsync<Exception>(() => s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId));
 
         Assert.Empty(await s.ReliabilityEventsAsync());
     }
@@ -140,19 +140,8 @@ public class ServiceRequestReliabilityTests
                 r.CustomerId = Guid.NewGuid();
                 r.ResponseDueAt = ServiceRequestScenario.Instant.UtcDateTime.AddMinutes(-5);
             });
-        var answered = await s.SeedAsync(
-            ServiceRequestStatus.Richiesto,
-            r =>
-            {
-                r.RentalContext = ServiceRequestRentalContext.Showcase;
-                r.OrgId = s.SupplierOrgId;
-                r.PropertyId = null;
-                r.BookingId = null;
-                r.CustomerId = Guid.NewGuid();
-                r.ScheduledStartUtc = ServiceRequestScenario.FridayAt14;
-                r.ScheduledEndUtc = ServiceRequestScenario.FridayAt14.AddHours(2);
-                r.ResponseDueAt = ServiceRequestScenario.Instant.UtcDateTime.AddHours(2);
-            });
+        await s.EnableBookingAsync();
+        var (answered, _) = await s.BookedAsync(await s.InputAsync(ServiceRequestScenario.FridayAt14));
 
         await AutoCancel(s).CancelUnansweredShowcaseAsync();
         await s.Service.TakeAsync(answered.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);

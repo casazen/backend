@@ -2173,6 +2173,18 @@
   <data name="ServiceRequestCannotReject" xml:space="preserve">
     <value>The request cannot be rejected in its current status: only a new request can be rejected.</value>
   </data>
+  <data name="ServiceRequestOutsideStay" xml:space="preserve">
+    <value>The work must fall between the arrival and departure dates of a valid stay. Choose another date or create a request without linking a stay.</value>
+  </data>
+  <data name="ServiceRequestEvidenceRequired" xml:space="preserve">
+    <value>Upload a work photo after the job starts or write a report of at least 10 letters or digits.</value>
+  </data>
+  <data name="ServiceRequestTooEarly" xml:space="preserve">
+    <value>You can complete the job only once the scheduled time has ended.</value>
+  </data>
+  <data name="ServiceRequestReportRequired" xml:space="preserve">
+    <value>Enter a report with at least 10 letters or digits.</value>
+  </data>
   <data name="ServiceRequestCannotComplete" xml:space="preserve">
     <value>The request cannot be completed in its current status: it must be taken first.</value>
   </data>
@@ -9525,5 +9537,14 @@ Once active, the function works on the data the channel manager already holds.</
   </data>
   <data name="PaymentReminderNotQueued" xml:space="preserve">
     <value>The reminder could not be queued. Check the email configuration and try again.</value>
+  </data>
+  <data name="ServicePaymentRequired" xml:space="preserve">
+    <value>Wait for Stripe to confirm the payment in CasaZen before starting or completing the work.</value>
+  </data>
+  <data name="FiscalDelegationRequired" xml:space="preserve">
+    <value>CasaZen transmission requires the add-on and authorization valid at issuance. You can submit the XML file yourself.</value>
+  </data>
+  <data name="FiscalAddonRequired" xml:space="preserve">
+    <value>Activate the electronic invoicing add-on before granting authorization.</value>
   </data>
 </root>

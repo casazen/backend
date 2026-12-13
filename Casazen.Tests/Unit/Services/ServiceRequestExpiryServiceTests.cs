@@ -58,7 +58,7 @@ public class ServiceRequestExpiryServiceTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
         await s.Kit.Booking.ConfirmEmailAsync(supplier, hold.Id, token);
 
         var early = await Expiry(s).RunAsync();
@@ -278,7 +278,7 @@ public class ServiceRequestExpiryServiceTests
     }
 
     private static ServiceRequestExpiryService Expiry(ServiceRequestScenario s, bool hostsFlagOn = true) =>
-        new(s.Db, AutoCancel(s, hostsFlagOn), NullLogger<ServiceRequestExpiryService>.Instance, s.Clock);
+        new(s.Db, AutoCancel(s, hostsFlagOn), NullLogger<ServiceRequestExpiryService>.Instance, s.Clock, holds: s.Kit.Booking);
 
     private static ServiceRequestAutoCancelService AutoCancel(ServiceRequestScenario s, bool hostsFlagOn) =>
         new(s.Db, s.Notifier, Flags(hostsFlagOn), NullLogger<ServiceRequestAutoCancelService>.Instance, s.Clock);

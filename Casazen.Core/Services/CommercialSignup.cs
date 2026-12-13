@@ -30,7 +30,7 @@ public sealed record CommercialSignup
         if (Profile == "agency" && (string.IsNullOrWhiteSpace(AgencyName) || AgencyName.Trim().Length > 200)) return "Agency name required";
         if (Rooms is < 1 or > 10000 || (Profile != "agency" && Rooms != 1)) return "Invalid room count";
         if (Addons is null || Addons.Length > 12 || Addons.Distinct(StringComparer.Ordinal).Count() != Addons.Length) return "Invalid add-ons";
-        if (tier == Entities.Enums.PlanTier.Starter && Addons.Length > 0) return "Extra features require Pro or higher";
+        if (Addons.Any(code => !CommercialAddon.AvailableOnTier(tier, code))) return "Only fiscal and SDI are available on Starter";
         if (Addons.Any(code => !CommercialAddon.For(catalog).Any(a => a.Code == code && a.AppliesTo(RentalType)))) return "Unknown or incompatible add-on";
         if (tier != Entities.Enums.PlanTier.Agency && Addons.Contains(CommercialAddon.Sdi) && !Addons.Contains(CommercialAddon.Fiscal)) return "The SDI add-on requires fiscal documents";
         return null;
@@ -58,6 +58,9 @@ public sealed record CommercialAddon(string Code, string Context)
     public const string Sdi = "sdi";
     public const string LegacyMessagesAi = "messages-ai";
     public const string LegacyAiAgents = "ai-agents";
+
+    public static bool AvailableOnTier(Entities.Enums.PlanTier tier, string code) =>
+        tier != Entities.Enums.PlanTier.Starter || code is Fiscal or Sdi;
 
     public bool AppliesTo(string rentalType) => rentalType == "Both" || Context == "all" || (rentalType == "LongTerm" ? Context == "long-rent" : Context == "short-rent");
 

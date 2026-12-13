@@ -468,6 +468,7 @@ public class SupplierInboxPostgresTests : IClassFixture<CasazenWebApplicationFac
                 CategoriesJson = "[\"cleaning\"]",
                 TosAcceptedAt = DateTime.UtcNow,
             };
+            db.TrustedSuppliers.Add(ServiceRequestWorlds.Invited(org.Id, supplierOrg.Id));
             db.AddRange(supplierOrg, member, profile);
             return new SupplierSeed(supplierOrg.Id, member.Id);
         }

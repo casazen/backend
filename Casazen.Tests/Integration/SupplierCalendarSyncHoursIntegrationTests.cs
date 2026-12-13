@@ -213,4 +213,60 @@ public class SupplierCalendarSyncHoursIntegrationTests(SupplierCalendarSyncPostg
 
     private static async Task<JsonElement> ReadAsync(HttpResponseMessage response) =>
         await response.Content.ReadFromJsonAsync<JsonElement>();
+
+    [Fact]
+    public async Task PrivateSubscription_TracksJobsWithoutDoubleCountingOrSharingCustomerData()
+    {
+        var (userId, orgId, url) = await SeedSupplierWithFeedAsync();
+        var (_, other, _) = await SeedSupplierWithFeedAsync();
+        var day = Today.AddDays(12);
+        var start = RomeCalendar.ToUtc(day, new TimeOnly(9, 0));
+        var job = await SupplierAgendaTestData.SeedRequestAsync(factory, orgId, day, ServiceRequestStatus.PresoInCarico);
+        await SupplierAgendaTestData.SeedRequestAsync(factory, other, day, ServiceRequestStatus.PresoInCarico);
+        await SupplierAgendaTestData.SeedRequestAsync(factory, orgId, day, ServiceRequestStatus.Annullato);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var request = await db.ServiceRequests.IgnoreQueryFilters().SingleAsync(r => r.Id == job.RequestId);
+        request.ScheduledStartUtc = start;
+        request.ScheduledEndUtc = start.AddHours(4);
+        await db.SaveChangesAsync();
+
+        using var owner = SupplierClient(userId);
+        using var anonymous = factory.CreateClient();
+        const string endpoint = "/api/supplier/calendar/export";
+        const string feed = "/api/public/ical/supplier.ics?token=";
+        var issued = await ReadAsync(await owner.PostAsync(endpoint, null));
+        var path = feed + issued.GetProperty("token").GetString();
+        var response = await anonymous.GetAsync(path);
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("text/calendar", response.Content.Headers.ContentType?.MediaType);
+        var content = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(job.Address, content);
+        Assert.DoesNotContain(job.GuestName, content);
+        Assert.DoesNotContain(request.Id.ToString(), content);
+        var importer = scope.ServiceProvider.GetRequiredService<Casazen.Infrastructure.Services.ICal.ICalImportService>();
+        var first = Assert.Single(importer.Parse(content).Occurrences);
+        Assert.Equal(start, first.StartUtc);
+        Assert.Equal(start.AddHours(4), first.EndUtc);
+
+        factory.Feeds[url] = () => content.Replace("END:VCALENDAR", Timed("outside", day, "090000", "130000") + "END:VCALENDAR");
+        await SyncAsync(orgId);
+        Assert.Equal("outside", Assert.Single(await WindowsAsync(orgId)).ExternalUid);
+
+        request.ScheduledStartUtc = start.AddHours(1);
+        await db.SaveChangesAsync();
+        var moved = Assert.Single(importer.Parse(await anonymous.GetStringAsync(path)).Occurrences);
+        Assert.Equal(first.Uid, moved.Uid);
+        Assert.Equal(start.AddHours(1), moved.StartUtc);
+        request.Status = ServiceRequestStatus.Annullato;
+        await db.SaveChangesAsync();
+        Assert.Empty(importer.Parse(await anonymous.GetStringAsync(path)).Occurrences);
+
+        var next = await ReadAsync(await owner.PostAsync(endpoint, null));
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(path)).StatusCode);
+        var nextPath = feed + next.GetProperty("token").GetString();
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync(nextPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync(endpoint)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(nextPath)).StatusCode);
+    }
 }

@@ -91,6 +91,7 @@ public sealed class CommercialAccessSiteConnectionsTests : IDisposable
     [Theory]
     [InlineData(typeof(GuestPortalAutoReplySettingsController), nameof(GuestPortalAutoReplySettingsController.Set), "ai")]
     [InlineData(typeof(ReviewDraftsController), nameof(ReviewDraftsController.Draft), "ai")]
+    [InlineData(typeof(FiscalDocumentSdiController), nameof(FiscalDocumentSdiController.Submit), "sdi")]
     [InlineData(typeof(OtaReviewsController), nameof(OtaReviewsController.Reply), "channels")]
     [InlineData(typeof(BookingReviewsController), nameof(BookingReviewsController.Refresh), "channels")]
     [InlineData(typeof(DirectPortalRoutesController), nameof(DirectPortalRoutesController.Activate), "compliance")]
@@ -120,6 +121,20 @@ public sealed class CommercialAccessSiteConnectionsTests : IDisposable
         Assert.True(catalogAllowed);
         Assert.False(queueAllowed);
         Assert.Equal(403, context.Response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(typeof(BillingSetupController), nameof(BillingSetupController.Get))]
+    [InlineData(typeof(SdiChannelController), nameof(SdiChannelController.Get))]
+    [InlineData(typeof(FiscalDocumentsController), nameof(FiscalDocumentsController.Xml))]
+    [InlineData(typeof(FiscalDocumentSettingsController), nameof(FiscalDocumentSettingsController.GetSettings))]
+    [InlineData(typeof(FiscalDocumentExportsController), nameof(FiscalDocumentExportsController.Export))]
+    [InlineData(typeof(FiscalDocumentSdiController), nameof(FiscalDocumentSdiController.Declare))]
+    public async Task PaidStarterCanUseManualFiscalDocuments(Type controller, string action)
+    {
+        var (_, nextCalled) = await InvokeAsync(controller, action, SeedCommercialOrg([]));
+
+        Assert.True(nextCalled);
     }
 
     private Guid SeedCommercialOrg(string[] paidAddons)

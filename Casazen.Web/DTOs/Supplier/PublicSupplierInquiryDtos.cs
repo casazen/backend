@@ -35,6 +35,9 @@ public class CreatePublicSupplierInquiryRequest
     [MaxLength(60)]
     public string? Phone { get; set; }
 
+    public PrivateCustomerBillingInput? Billing { get; set; }
+
+    /// <summary>The language of the e-mails: <c>it</c> or <c>en</c> (anything else is Italian).</summary>
     [MaxLength(16)]
     public string? Locale { get; set; }
 
@@ -90,7 +93,8 @@ public static class PublicSupplierInquiryMapper
             request.Locale,
             request.PrivacyAccepted,
             request.PrivacyNoticeVersion,
-            consentIp);
+            consentIp,
+            request.Billing);
 
     public static PublicSupplierInquiryResponse ToDto(ShowcaseInquiryResult inquiry) =>
         new() { Id = inquiry.Id, ExpiresAt = AsUtc(inquiry.ExpiresAt) };

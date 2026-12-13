@@ -4,6 +4,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
+using Casazen.Web.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -30,7 +31,9 @@ public sealed class CommercialAccessFilter(
         var policies = endpoint?.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a => a.Policy).ToArray() ?? [];
         var controller = action.ControllerName;
         var name = action.ActionName;
-        if (policies.Contains(CasazenPolicies.Supplier) || IsBillingOrAccount(controller, name))
+        if (policies.Contains(CasazenPolicies.Supplier) || IsBillingOrAccount(controller, name) ||
+            controller == "FiscalDelegation" && name == "Put" &&
+            context.ActionArguments.TryGetValue("request", out var delegation) && delegation is SetFiscalDelegationRequest { Delegated: false })
         {
             await next();
             return;
@@ -124,6 +127,7 @@ public sealed class CommercialAccessFilter(
     private static bool IsBillingOrAccount(string controller, string action) =>
         controller == "SiteConnections" && action is ("Revoke" or "List") ||
         controller == "OrgAddons" && action == "List" ||
-        controller is "Billing" or "CommercialCatalog" or "Users" or "Gdpr" ||
+        controller == "FiscalDelegation" && action == "Get" ||
+        controller is "Billing" or "FiscalAddon" or "CommercialCatalog" or "Users" or "Gdpr" ||
         controller == "Orgs" && action is "GetMyEntitlement" or "UpdateMyPlan";
 }

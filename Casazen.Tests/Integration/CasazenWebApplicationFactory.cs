@@ -87,6 +87,7 @@ public class CasazenWebApplicationFactory : WebApplicationFactory<Program>
                 ["Auth0:Domain"] = "test.auth0.com",
                 ["Auth0:Audience"] = "https://test-api.casazen.app",
                 ["Stripe:PublishableKey"] = "pk_test_integration",
+                ["Features:SupplierOnlinePayments"] = "false",
                 ["DirectBooking:ConsentVersion"] = "2026-06-direct-checkout-v1",
                 ["DirectBooking:PendingTtlMinutes"] = "15",
                 ["DirectBooking:RateLimitPermitLimit"] = "1000",

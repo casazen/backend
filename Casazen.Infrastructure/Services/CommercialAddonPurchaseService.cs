@@ -44,7 +44,7 @@ public sealed class CommercialAddonPurchaseService(AppDbContext db, IConfigurati
         var currentArea = await db.Users.Where(u => u.OrgId == org.Id && u.Id == userId)
             .Select(u => u.RentalType).SingleOrDefaultAsync(ct);
         var area = currentArea?.ToString() ?? CommercialSignup.Read(org.CommercialSignupJson)?.RentalType ?? "Both";
-        if (addon is null || !addon.AppliesTo(area) || org.PlanTier == PlanTier.Starter || !CommercialPricing.IsEnabled(configuration, code))
+        if (addon is null || !addon.AppliesTo(area) || !CommercialAddon.AvailableOnTier(org.PlanTier, code) || !CommercialPricing.IsEnabled(configuration, code))
             throw Unavailable();
 
         if (code == CommercialAddon.Sdi && !access.Modules.Contains(CommercialAddon.Fiscal))
@@ -146,7 +146,7 @@ public sealed class CommercialAddonPurchaseService(AppDbContext db, IConfigurati
         var baseItems = subscription.Items.Data.Where(item => BillingPrices.TierOf(config, item.Price?.Id) is not null).ToArray();
         if (baseItems.Length != 1) throw SubscriptionRequired();
         if (BillingPrices.TierOf(config, baseItems[0].Price.Id) != org.PlanTier) throw QuoteChanged();
-        if (org.PlanTier == PlanTier.Starter) throw Unavailable();
+        if (!CommercialAddon.AvailableOnTier(org.PlanTier, code)) throw Unavailable();
 
         var selection = CommercialSignup.Read(org.CommercialSignupJson);
         if (selection is not null && subscription.Metadata?.GetValueOrDefault("commercialConfiguration") != selection.Fingerprint)

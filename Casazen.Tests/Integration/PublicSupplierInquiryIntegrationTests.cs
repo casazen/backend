@@ -304,6 +304,7 @@ public class PublicSupplierInquiryIntegrationTests(PublicBookingFactory factory)
             phone = "+39 333 123 4567",
             locale = "it",
             privacyAccepted = true,
+            billing = new { fiscalCode = "RSSMRA85T10A562S", address = "Via Lago 1", city = "Como", postalCode = "22100", province = "CO", countryCode = "IT" },
             privacyNoticeVersion = "2026-11-test",
             website,
         };

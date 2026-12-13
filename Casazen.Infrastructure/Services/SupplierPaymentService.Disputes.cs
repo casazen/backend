@@ -421,7 +421,7 @@ public sealed partial class SupplierPaymentService
                 .AnyAsync(cancellationToken);
             var facts = await ReportFactsAsync(payment, open, cancellationToken);
             canReport = ServiceDisputeRules.CanReport(facts, Now()) is DisputeReportVerdict.Allowed or DisputeReportVerdict.AllowedNoShow;
-            canConfirm = !open
+            canConfirm = !open && (!payment.PrepaidAtAcceptance || payment.ReleaseAt <= Now())
                          && payment.ReleaseConfirmedAt is null
                          && payment.Status is ServicePaymentStatus.Held or ServicePaymentStatus.TransferFailed
                          && HeldPaymentRules.ReleasableCents(payment.NetCents, SupplierRefundShare(payment, payment.RefundedCents), 0) > 0;

@@ -376,7 +376,7 @@ public class SupplierPaymentSummaryTests
         var payment = (await s.Reader.GetAsync(showcase.Id, s.SupplierOrgId))!.Payment!;
 
         Assert.False(payment.CanRequest);
-        Assert.True(payment.CanRecordOffline);
+        Assert.False(payment.CanRecordOffline);
     }
 
     private static readonly string[] ScenarioNames =
@@ -512,7 +512,7 @@ public class SupplierPaymentSummaryTests
             case "paid-by-the-host-by-hand":
                 {
                     var taken = await s.TakenAsync();
-                    await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+                    await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
                     await s.Service.MarkPaidAsync(taken.Id, s.HostOrgId);
                     return taken.Id;
                 }
@@ -527,14 +527,14 @@ public class SupplierPaymentSummaryTests
             case "manual-completed":
                 {
                     var taken = await s.TakenAsync();
-                    return (await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId)).Id;
+                    return (await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId)).Id;
                 }
 
             case "manual-completed-flag-on-supplier-not-connected":
                 {
                     s.Flags.Set(FeatureFlags.SupplierOnlinePayments, true);
                     var taken = await s.TakenAsync();
-                    return (await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId)).Id;
+                    return (await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId)).Id;
                 }
 
             case "completed-without-amount":
@@ -544,7 +544,7 @@ public class SupplierPaymentSummaryTests
                 {
                     await s.EnablePaymentsAsync();
                     var taken = await s.TakenAsync();
-                    return (await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 40))).Id;
+                    return (await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 40))).Id;
                 }
 
             case "showcase-completed":
@@ -553,7 +553,7 @@ public class SupplierPaymentSummaryTests
                     var (showcase, _) = await s.BookedAsync();
                     await s.EnablePaymentsAsync();
                     await s.Service.TakeAsync(showcase.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);
-                    await s.Service.CompleteAsync(showcase.Id, s.SupplierOrgId);
+                    await s.CompleteAfterWorkAsync(showcase.Id, s.SupplierOrgId);
                     s.Clock.Advance(TimeSpan.FromHours(25));
                     return showcase.Id;
                 }
@@ -627,7 +627,7 @@ public class SupplierPaymentSummaryTests
                     await s.EnablePaymentsAsync();
                     var taken = await s.TakenAsync();
                     await s.ConnectSupplierAsync(ready: false);
-                    return (await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId)).Id;
+                    return (await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId)).Id;
                 }
 
             case "online-pending-then-supplier-ready":
@@ -635,7 +635,7 @@ public class SupplierPaymentSummaryTests
                     await s.EnablePaymentsAsync();
                     var taken = await s.TakenAsync();
                     await s.ConnectSupplierAsync(ready: false);
-                    var completed = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+                    var completed = await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
                     await s.ConnectSupplierAsync(ready: true);
                     return completed.Id;
                 }
@@ -644,14 +644,14 @@ public class SupplierPaymentSummaryTests
                 {
                     await s.EnablePaymentsAsync();
                     var taken = await s.TakenAsync(command: new TakeServiceRequestCommand(QuotedAmountCents: 6000));
-                    return (await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 8000))).Id;
+                    return (await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 8000))).Id;
                 }
 
             case "online-amount-confirmed-a-day-after":
                 {
                     await s.EnablePaymentsAsync();
                     var taken = await s.TakenAsync(command: new TakeServiceRequestCommand(QuotedAmountCents: 6000));
-                    await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 8000));
+                    await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 8000));
                     await s.Service.ConfirmFinalAmountAsync(taken.Id, s.HostOrgId);
                     s.Clock.Advance(TimeSpan.FromHours(25));
                     return taken.Id;

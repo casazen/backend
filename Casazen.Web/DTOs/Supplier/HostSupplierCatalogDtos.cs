@@ -43,6 +43,8 @@ public class HostSupplierServicesResponse
 
 public class HostSupplierSlotDto
 {
+    public int RemainingCapacity { get; set; }
+
     public DateTime StartUtc { get; set; }
     public DateTime EndUtc { get; set; }
 }
@@ -65,6 +67,6 @@ public class HostSupplierSlotsResponse
         DurationMinutes = slots.DurationMinutes,
         From = slots.From,
         To = slots.To,
-        Slots = slots.Slots.Select(s => new HostSupplierSlotDto { StartUtc = s.StartUtc, EndUtc = s.EndUtc }).ToList(),
+        Slots = slots.Slots.Select(s => new HostSupplierSlotDto { StartUtc = s.StartUtc, EndUtc = s.EndUtc, RemainingCapacity = s.RemainingCapacity }).ToList(),
     };
 }

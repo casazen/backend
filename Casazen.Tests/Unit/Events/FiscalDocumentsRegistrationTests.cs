@@ -31,6 +31,30 @@ namespace Casazen.Tests.Unit.Events;
 /// </summary>
 public class FiscalDocumentsRegistrationTests
 {
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Testing")]
+    public void NonProduction_DoesNotInheritLiveSubmissionOrArchiveCredentials(string environment)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["Sdi:Provider:Name"] = "invoicetronic",
+            ["Sdi:Provider:ApiKey"] = "production-placeholder",
+            ["Sdi:Preservation:Enabled"] = "true",
+            ["Sdi:Preservation:ApiKey"] = "production-placeholder",
+        };
+        var services = new ServiceCollection();
+        services.AddSingleton(Mock.Of<IHostEnvironment>(e => e.EnvironmentName == environment));
+        services.AddCasazenFiscalDocuments(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var channel = scope.ServiceProvider.GetRequiredService<ISdiEInvoiceProvider>();
+        Assert.False(channel.IsConfigured);
+        Assert.False(channel.IsPreservationConfigured);
+        Assert.Null(scope.ServiceProvider.GetRequiredService<IOptions<SdiProviderOptions>>().Value.ApiKey);
+        Assert.Null(scope.ServiceProvider.GetRequiredService<IOptions<SdiPreservationOptions>>().Value.ApiKey);
+    }
+
     [Fact]
     public void AddCasazenFiscalDocuments_RegistersTheServicesAndTheTwoConsumersOnTheBus_AndNothingElse()
     {
@@ -44,6 +68,7 @@ public class FiscalDocumentsRegistrationTests
             .ToList();
         var expected = new List<(Type ServiceType, Type? ImplementationType, ServiceLifetime Lifetime)>
         {
+            (typeof(SellerElectronicInvoices), typeof(SellerElectronicInvoices), ServiceLifetime.Scoped),
             (typeof(IInvoiceDataService), typeof(InvoiceDataService), ServiceLifetime.Scoped),
             (typeof(IFiscalTaxRuleResolver), typeof(FiscalTaxRuleResolver), ServiceLifetime.Singleton),
             (typeof(IDocumentIssuerService), typeof(DocumentIssuerService), ServiceLifetime.Scoped),
@@ -120,9 +145,12 @@ public class FiscalDocumentsRegistrationTests
             // The channel to the SDI (E17/F01/US02): the typed client of the provider's adapter, the verifier of its webhook, the port (the adapter when Sdi:Provider is configured), the SDI states of the
             // electronic invoices, the correction of a rejected one, the consumer of the rejection (the «To do») and the item of the billing setup for the issuers that wait for their VAT number.
             (typeof(RestSdiEInvoiceProvider), null, ServiceLifetime.Transient),
+            (typeof(SdiPreservationClient), null, ServiceLifetime.Transient),
             (typeof(SdiWebhookVerifier), typeof(SdiWebhookVerifier), ServiceLifetime.Singleton),
             (typeof(ISdiEInvoiceProvider), null, ServiceLifetime.Scoped),
+            (typeof(IFiscalDelegationService), typeof(FiscalDelegationService), ServiceLifetime.Scoped),
             (typeof(IFiscalDocumentSdiService), typeof(FiscalDocumentSdiService), ServiceLifetime.Scoped),
+            (typeof(IEventHandler<DomainEvent>), typeof(FiscalDocumentSubmissionHandler), ServiceLifetime.Scoped),
             (typeof(IFiscalDocumentCorrectionService), typeof(FiscalDocumentCorrectionService), ServiceLifetime.Scoped),
             (typeof(IEventHandler<DomainEvent>), typeof(FiscalDocumentRejectionHandler), ServiceLifetime.Scoped),
             (typeof(IBillingSetupContributor), typeof(SdiIssuerRegistrationContributor), ServiceLifetime.Scoped),
@@ -176,6 +204,8 @@ public class FiscalDocumentsRegistrationTests
         services.AddLogging();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
+        services.AddSingleton(Mock.Of<IFiscalAddonService>());
+        services.AddSingleton(Mock.Of<IDomainEventRecorder>());
         services.AddSingleton(Mock.Of<IHostEnvironment>());
         services.AddSingleton(Mock.Of<IOctorateBookingTargets>());
         services.AddSingleton(Mock.Of<IOctorateApiClient>());
@@ -201,7 +231,7 @@ public class FiscalDocumentsRegistrationTests
         Assert.Equal(
             [
                 typeof(InvoiceDataFromOctorateHandler), typeof(OctorateBillingWriteBackHandler), typeof(FiscalDocumentCheckOutHandler), typeof(FiscalDocumentBookingChangeHandler),
-                typeof(FiscalDocumentEmailHandler), typeof(FiscalDocumentRejectionHandler), typeof(CompanyTenantDecisionHandler),
+                typeof(FiscalDocumentEmailHandler), typeof(FiscalDocumentSubmissionHandler), typeof(FiscalDocumentRejectionHandler), typeof(CompanyTenantDecisionHandler),
             ],
             handlers);
         Assert.IsType<InvoiceDataService>(scope.ServiceProvider.GetRequiredService<IInvoiceDataService>());

@@ -19,6 +19,9 @@ public partial class ServiceRequestService
     {
         var request = await GetRequestForActiveSupplierOrThrow(id, supplierOrgId, cancellationToken);
 
+        if (RequiresPrepayment(request))
+            await payments.RequireHeldAsync(request, cancellationToken);
+
         await TransitionAsync(
             request,
             ServiceRequestStatus.InCorso,
@@ -152,6 +155,8 @@ public partial class ServiceRequestService
             throw TimeInvalid();
         }
 
+        await EnsureWithinStayAsync(request, start, end, cancellationToken);
+
         await using (var transaction = await LockSupplierCalendarAsync(request.SupplierOrgId, cancellationToken))
         {
             await EnsureNoOverlappingCommitmentAsync(request.SupplierOrgId, request.Id, start, end, cancellationToken);
@@ -243,6 +248,7 @@ public partial class ServiceRequestService
                 ServiceRequestErrorCodes.SupplierInactive, ServiceRequestErrorCodes.SupplierInactiveMessageKey);
         }
 
+        await EnsureWithinStayAsync(request, proposedStart, proposedEnd, cancellationToken);
         var minutes = (int)(proposedEnd - proposedStart).TotalMinutes;
         var service = request.ServiceListingId is { } listingId
             ? await catalog.FindForRequestAsync(request.SupplierOrgId, listingId, cancellationToken)
@@ -254,6 +260,7 @@ public partial class ServiceRequestService
         var proposedBy = request.ProposedByUserId;
 
         var paymentMode = await ResolvePaymentModeAsync(request, cancellationToken);
+        ServicePaymentPlan? acceptance;
 
         IDbContextTransaction? transaction = await LockSupplierCalendarAsync(request.SupplierOrgId, cancellationToken);
         await using (transaction)
@@ -263,7 +270,7 @@ public partial class ServiceRequestService
             await EnsureNoOverlappingCommitmentAsync(
                 request.SupplierOrgId, request.Id, proposedStart, proposedEnd, cancellationToken);
 
-            await TransitionAsync(
+            acceptance = await TransitionAsync(
                 request,
                 ServiceRequestStatus.PresoInCarico,
                 ServiceRequestErrorCodes.CannotTakeMessageKey,
@@ -280,6 +287,9 @@ public partial class ServiceRequestService
                 cancellationToken);
             await CommitAsync(transaction, cancellationToken);
         }
+
+        if (acceptance is not null)
+            await payments.AnnounceAsync(acceptance, request, CancellationToken.None);
 
         await notifier.NotifyProposalAnsweredAsync(request, accepted: true, proposedAt, cancellationToken);
 

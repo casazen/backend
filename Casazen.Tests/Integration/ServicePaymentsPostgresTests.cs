@@ -157,7 +157,8 @@ public class ServicePaymentsPostgresTests(ServicePaymentsFactory factory) : ICla
     {
         var (world, requestId) = await TakenOnlineAsync();
         using var supplier = factory.Supplier(world);
-        await supplier.PostAsJsonAsync($"/api/service-requests/{requestId}/complete", new { finalAmountCents = 8_000 });
+        await factory.FinishIntervalAsync(requestId);
+        await supplier.PostAsJsonAsync($"/api/service-requests/{requestId}/complete", new { notes = "Intervento eseguito", finalAmountCents = 8_000 });
         using var first = factory.Host(world);
         using var second = factory.Host(world);
 
@@ -242,7 +243,8 @@ public class ServicePaymentsPostgresTests(ServicePaymentsFactory factory) : ICla
     {
         var (world, id) = await TakenOnlineAsync();
         using var supplier = factory.Supplier(world);
-        var completed = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { finalAmountCents = 6_000 });
+        await factory.FinishIntervalAsync(id);
+        var completed = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito", finalAmountCents = 6_000 });
         Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
         var payment = Assert.Single(await PaymentsOfRequestAsync(id));
         var link = factory.Emails.RequestEmails()

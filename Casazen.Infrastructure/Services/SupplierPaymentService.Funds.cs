@@ -158,6 +158,7 @@ public sealed partial class SupplierPaymentService
             PayerKind = payerKind,
             PayerOrgId = payerOrgId,
             AmountCents = input.AmountCents,
+            PrepaidAtAcceptance = payerKind == ServicePayerKind.Private,
             CommissionAddedToPrice = true,
             Guaranteed = true,
             Currency = StayCurrency.ForStripe(request.Currency),
@@ -220,7 +221,7 @@ public sealed partial class SupplierPaymentService
     /// <summary>
     /// The plan of a showcase request that is completed: with a payment held by CasaZen, nothing is created (the payment exists since the
     /// booking) and the moment the money is due is fixed on it; the amount is the one the customer blocked, so the supplier cannot declare
-    /// another (422 <see cref="ServicePaymentErrors.AmountLocked"/>). Without one, the request is completed as a manual one, as before.
+    /// another (422 <see cref="ServicePaymentErrors.AmountLocked"/>). A missing payment always blocks completion.
     /// </summary>
     private async Task<ServicePaymentPlan> PlanHeldCompletionAsync(ServiceRequest request, int? finalAmountCents, CancellationToken cancellationToken)
     {
@@ -230,11 +231,7 @@ public sealed partial class SupplierPaymentService
                         && p.Status != ServicePaymentStatus.Canceled)
             .FirstOrDefaultAsync(cancellationToken);
         if (payment is null)
-        {
-            logger.LogWarning(
-                "ServiceRequest {Id}: a request from a supplier's showcase with no held payment is completed as a manual one", request.Id);
-            return new ServicePaymentPlan(ServiceRequestPaymentMode.Manual, null, null);
-        }
+            throw new DomainConflictException("service_payment_required", "ServicePaymentRequired");
 
         if (finalAmountCents != ServiceGuarantee.SupplierPriceCents(payment.AmountCents, payment.ApplicationFeeCents, payment.CommissionAddedToPrice))
             throw new DomainRuleException(ServicePaymentErrors.AmountLocked, ServicePaymentErrors.AmountLockedMessageKey);
@@ -405,7 +402,10 @@ public sealed partial class SupplierPaymentService
         payment.FailureCode = null;
         payment.UpdatedAt = now;
 
-        if (payment.PayerKind == ServicePayerKind.Host)
+        payment.BillingJson ??= "{}";
+        payment.BillingNextAttemptAt ??= now;
+
+        if (payment.PayerKind == ServicePayerKind.Host && !payment.PrepaidAtAcceptance)
             payment.ReleaseAt ??= HeldPaymentRules.ReleaseAt(payment.CreatedAt, payment.CapturedAt.Value, ReleaseWindowOf(payment));
     }
 
@@ -503,7 +503,7 @@ public sealed partial class SupplierPaymentService
             switch (payment.Status)
             {
                 case ServicePaymentStatus.Authorized or ServicePaymentStatus.Requested or ServicePaymentStatus.Failed
-                    when payment.Status == ServicePaymentStatus.Authorized || payment.PayerKind == ServicePayerKind.Private:
+                    when payment.Status == ServicePaymentStatus.Authorized || payment.PayerKind == ServicePayerKind.Private || payment.PrepaidAtAcceptance:
                     var outcome = await TryCancelAuthorizationAsync(payment, now, cancellationToken);
                     await SaveAsync(cancellationToken);
                     await CommitAsync(transaction, cancellationToken);

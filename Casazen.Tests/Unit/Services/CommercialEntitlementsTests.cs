@@ -34,6 +34,28 @@ public class CommercialEntitlementsTests
     }
 
     [Theory]
+    [InlineData(PlanTier.Starter, "[\"sdi\"]", false, false)]
+    [InlineData(PlanTier.Starter, "[\"fiscal\",\"operations\"]", true, false)]
+    [InlineData(PlanTier.Starter, "[\"fiscal\",\"sdi\"]", true, true)]
+    [InlineData(PlanTier.Agency, "[]", true, false)]
+    [InlineData(PlanTier.Agency, "[\"sdi\"]", true, true)]
+    public void FiscalAndSdiFollowTheConfirmedPlanAndItsAppliedItems(PlanTier tier, string items, bool fiscal, bool sdi)
+    {
+        var org = new OrgEntity
+        {
+            PlanTier = tier,
+            CommercialPaymentConfirmed = true,
+            SubscriptionId = "sub_host",
+            SubscriptionStatus = SubscriptionStatus.Active,
+            CommercialPaidAddonsJson = items,
+        };
+        var access = CommercialEntitlements.Resolve(org, Config);
+        Assert.Equal(fiscal, access.Modules.Contains(CommercialAddon.Fiscal));
+        Assert.Equal(sdi, access.Modules.Contains(CommercialAddon.Sdi));
+        Assert.Equal(tier == PlanTier.Agency, access.Modules.Contains("operations"));
+    }
+
+    [Theory]
     [InlineData(SubscriptionStatus.None, 0, false)]
     [InlineData(SubscriptionStatus.Canceled, 0, false)]
     [InlineData(SubscriptionStatus.Incomplete, 0, false)]

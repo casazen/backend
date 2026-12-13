@@ -122,6 +122,9 @@ public sealed partial class SupplierPaymentService
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
+        if (request.HostSurchargePercent > 0 || request.RentalContext == ServiceRequestRentalContext.Showcase)
+            throw new DomainRuleException(ServicePaymentErrors.OnlinePayment, ServicePaymentErrors.OnlinePaymentMessageKey);
+
         var note = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         ArgumentOutOfRangeException.ThrowIfGreaterThan(note?.Length ?? 0, ServicePaymentLimits.OfflineNoteMaxLength, nameof(reason));
 

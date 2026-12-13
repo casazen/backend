@@ -483,8 +483,9 @@ public class ServiceRequestTransitionsPostgresTests : IClassFixture<CasazenWebAp
         using var supplier = CreateClient(app, w.SupplierUserId, Supplier);
         using var host = CreateClient(app, w.OwnerId, Host);
 
+        await _factory.FinishIntervalAsync(id);
         var responses = await Task.WhenAll(
-            supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { finalAmountCents = 5000 }),
+            supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito", finalAmountCents = 5000 }),
             host.PostAsJsonAsync($"/api/service-requests/{id}/cancel", new { reason = "Cambio programma" }));
 
         Assert.Equal(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }, responses.Select(r => r.StatusCode).Order().ToArray());
@@ -730,6 +731,7 @@ public class ServiceRequestTransitionsPostgresTests : IClassFixture<CasazenWebAp
             TosAcceptedAt = DateTime.UtcNow,
         };
 
+        db.TrustedSuppliers.Add(ServiceRequestWorlds.Invited(org.Id, supplierOrg.Id));
         db.AddRange(property, guest, stay, supplierOrg, member1, member2, supplierProfile);
         await db.SaveChangesAsync();
 

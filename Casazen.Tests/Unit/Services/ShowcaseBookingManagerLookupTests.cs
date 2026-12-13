@@ -153,7 +153,7 @@ public class ShowcaseBookingManagerLookupTests
         var (request, credentials) = await s.BookedForManagementAsync();
 
         var before = await s.Kit.Manager.LookupAsync(credentials);
-        await s.TakeAsSupplierAsync(request.Id, new TakeServiceRequestCommand(QuotedAmountCents: 7000));
+        await s.TakeAsSupplierAsync(request.Id, new TakeServiceRequestCommand(QuotedAmountCents: 6000));
         var after = await s.Kit.Manager.LookupAsync(credentials);
 
         Assert.Equal(new ShowcaseBookingPlace("Monza", "20900", null, null, null), before.Place);
@@ -163,7 +163,7 @@ public class ShowcaseBookingManagerLookupTests
             new ShowcaseBookingPlace("Monza", "20900", ShowcaseScenario.Address, ShowcaseScenario.Floor, ShowcaseScenario.AccessNotes),
             after.Place);
         Assert.Equal(ServiceRequestStatus.PresoInCarico, after.Status);
-        Assert.Equal((7000, "quote"), (after.Price.AmountCents, after.Price.Basis));
+        Assert.Equal((6000, "quote"), (after.Price.AmountCents, after.Price.Basis));
         Assert.Null(after.RespondBy);
     }
 
@@ -218,25 +218,24 @@ public class ShowcaseBookingManagerLookupTests
         var (request, credentials) = await s.BookedForManagementAsync();
         await s.TakeAsSupplierAsync(request.Id, new TakeServiceRequestCommand(QuotedAmountCents: 6000));
         await s.Service.StartAsync(request.Id, s.SupplierOrgId);
-        await s.Service.CompleteAsync(
-            request.Id,
-            s.SupplierOrgId,
-            new CompleteServiceRequestCommand(
-                "Citofono rotto: la signora ha aperto con le chiavi di scorta",
-                null,
-                [new ServiceRequestExtra("Un bagno in più", 1500)]));
+        const string report = "Citofono rotto: la signora ha aperto con le chiavi di scorta";
+        var locked = await Assert.ThrowsAsync<DomainRuleException>(() => s.CompleteAfterWorkAsync(
+            request.Id, s.SupplierOrgId,
+            new CompleteServiceRequestCommand(report, null, [new ServiceRequestExtra("Un bagno in più", 1500)])));
+        Assert.Equal(ServicePaymentErrors.AmountLocked, locked.Code);
+        await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(Notes: report));
 
         var view = await s.Kit.Manager.LookupAsync(credentials);
 
         Assert.Equal(ServiceRequestStatus.Completato, view.Status);
-        Assert.Equal((7500, "final"), (view.Price.AmountCents, view.Price.Basis));
+        Assert.Equal((6000, "final"), (view.Price.AmountCents, view.Price.Basis));
         Assert.Equal(
             [
                 new ShowcaseBookingPriceLine("service", ServiceRequestScenario.ServiceName, 1, 6000, 6000),
-                new ShowcaseBookingPriceLine("extra", "Un bagno in più", 1, 1500, 1500),
             ],
             view.Price.Lines);
-        Assert.Equal(new ShowcaseBookingActions(false, false, false), view.Actions);
+        Assert.Equal(new ShowcaseBookingActions(false, false, false, CanReportProblem: true), view.Actions);
+        // What the supplier wrote when it completed the work is for the supplier.
         Assert.DoesNotContain("Citofono rotto", JsonSerializer.Serialize(view));
         Assert.DoesNotContain("chiavi di scorta", JsonSerializer.Serialize(view));
     }

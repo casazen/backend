@@ -128,6 +128,9 @@ public static partial class RecurringJobsRegistration
             new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 
         // The money CasaZen holds (SP-15c-a): releases, retries of failed transfers, closed requests, lapsed blocks, hold warnings.
+        recurringJobManager.AddOrUpdate<ServiceInvoiceJob>(
+            "service-invoices", job => job.ExecuteAsync(CancellationToken.None),
+            "*/5 * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
         recurringJobManager.AddOrUpdate<ServiceFundsJob>(
             ServiceFundsJob.RecurringJobId,
             job => job.ExecuteAsync(CancellationToken.None),

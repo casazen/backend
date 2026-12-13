@@ -33,7 +33,7 @@ public sealed record CommercialEntitlements(bool Active, string[] Modules)
 
     private static bool ContractIncludes(Org org, string module, string[] purchased) =>
         CommercialPricing.IsIncluded(org.PlanTier, module, org.CommercialCatalog) ||
-        (org.PlanTier != PlanTier.Starter && purchased.Contains(module, StringComparer.Ordinal));
+        (CommercialAddon.AvailableOnTier(org.PlanTier, module) && purchased.Contains(module, StringComparer.Ordinal));
 
     // Printed welcome links are independent of the host UI rollout flag, but require a current CRM contract.
     internal static bool CanCollectWelcomeConsents(Org org, IConfiguration configuration) =>

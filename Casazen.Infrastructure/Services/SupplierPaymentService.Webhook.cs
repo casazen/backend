@@ -272,6 +272,8 @@ public sealed partial class SupplierPaymentService
         payment.Status = ServicePaymentStatus.Paid;
         payment.PaidAt = paidAt;
         payment.PaidVia = ServicePaymentChannel.Stripe;
+        payment.BillingJson ??= "{}";
+        payment.BillingNextAttemptAt ??= now;
         payment.FailureCode = null;
         payment.UpdatedAt = now;
         await MarkRequestPaidAsync(payment, paidAt, now, cancellationToken);

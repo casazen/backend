@@ -313,9 +313,7 @@ public sealed class ShowcaseBookingManager(
         }
 
         var awaitingPayment = offer is not null && held is not null;
-        bool? offerPaymentRequired = offer is null
-            ? null
-            : awaitingPayment || (funds is not null && await funds.CanAuthorizeAsync(supplier.OrgId, offer.TotalCents + funds.GuaranteeCentsFor(offer.TotalCents), cancellationToken));
+        bool? offerPaymentRequired = offer is null ? null : true;
         var offerGuaranteeCents = offer is not null && offerPaymentRequired == true && funds is not null ? funds.GuaranteeCentsFor(offer.TotalCents) : 0;
 
         var dispute = held is not null && paidInside && disputes is not null
@@ -332,8 +330,9 @@ public sealed class ShowcaseBookingManager(
                 held.RefundedCents,
                 held.Status is ServicePaymentStatus.Held or ServicePaymentStatus.TransferFailed ? held.ReleaseAt : null,
                 dispute is null ? null : ToDisputeView(dispute),
-                held.Guaranteed ? held.ApplicationFeeCents : 0);
-        var canConfirmOk = held is not null
+                held.Guaranteed ? held.ApplicationFeeCents : 0,
+                ServiceBilling.Read(held.BillingJson)?.Sale.Number);
+        var canConfirmOk = held?.ReleaseAt is { } due && due <= now
             && ShowcaseBookingManagementRules.CanConfirmOk(row.Status, held.Status, held.NetCents, held.RefundedCents);
 
         var canReportProblem = held is not null

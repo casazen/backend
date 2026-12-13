@@ -44,7 +44,8 @@ public class SupplierKpisPostgresTests : IClassFixture<CasazenWebApplicationFact
             {
                 var id = await CreateRequestAsync(host, w, w.SupplierA.OrgId);
                 await AssertOkAsync(await supplier.PostAsJsonAsync($"/api/service-requests/{id}/take", new { }));
-                await AssertOkAsync(await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { }));
+                await _factory.FinishIntervalAsync(id);
+                await AssertOkAsync(await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito" }));
             }
         }
 
@@ -391,6 +392,7 @@ public class SupplierKpisPostgresTests : IClassFixture<CasazenWebApplicationFact
                 CategoriesJson = "[\"cleaning\"]",
                 TosAcceptedAt = DateTime.UtcNow,
             };
+            db.TrustedSuppliers.Add(ServiceRequestWorlds.Invited(org.Id, supplierOrg.Id));
             db.AddRange(supplierOrg, member, profile);
             return new SupplierSeed(supplierOrg.Id, member.Id);
         }

@@ -665,4 +665,37 @@ public class SupplierSlotPlannerTests
         plan.Slots
             .Select(slot => TimeZoneInfo.ConvertTimeFromUtc(slot.StartUtc, RomeCalendar.TimeZone).ToString("HH:mm", CultureInfo.InvariantCulture))
             .ToList();
+
+    [Fact]
+    public void BandCapacity_ExternalAndInternalEachConsumeOneUnit_AndFullSlotDisappears()
+    {
+        var start = Utc("2026-10-07T08:00:00Z");
+        var end = start.AddHours(1);
+        var external = SupplierOccupancy.External(start, end);
+        var request = SupplierOccupancy.TimedRequest(start, end);
+        var hours = new[] { new SupplierWeeklyBand(DayOfWeek.Wednesday, 600, 660, 2) };
+        var input = Input(hours: hours, occupancies: [external]);
+        Assert.Equal(1, Assert.Single(SupplierSlotPlanner.PlanDay(Wed, input, Query()).Slots).RemainingCapacity);
+        var full = input with { Occupancies = [external, request] };
+        Assert.Empty(SupplierSlotPlanner.PlanDay(Wed, full, Query()).Slots);
+        Assert.False(SupplierSlotPlanner.CanFit(full, start, end));
+    }
+
+    [Fact]
+    public void BandCapacity_UsesMinimumAcrossAdjacentBandsAndRespectsDailyLimit()
+    {
+        var hours = new[] { new SupplierWeeklyBand(DayOfWeek.Wednesday, 600, 660, 5), new SupplierWeeklyBand(DayOfWeek.Wednesday, 660, 720, 2) };
+        var day = SupplierSlotPlanner.PlanDay(Wed, Input(hours: hours), Query());
+        Assert.Equal(new[] { 3, 2 }, day.Slots.Select(slot => slot.RemainingCapacity));
+        Assert.Equal(2, Assert.Single(SupplierSlotPlanner.PlanDay(Wed, Input(hours: hours), Query(120)).Slots).RemainingCapacity);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(11)]
+    public void BandCapacity_RejectsInvalidLimits(int capacity)
+    {
+        var hours = new SupplierHoursInput([new SupplierHoursDayInput(DayOfWeek.Wednesday, [new SupplierHoursBandInput(600, 660, capacity)])]);
+        Assert.Throws<SupplierAgendaRuleException>(() => SupplierAgendaRules.NormalizeHours(hours));
+    }
 }

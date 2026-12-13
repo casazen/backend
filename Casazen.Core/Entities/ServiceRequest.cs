@@ -230,6 +230,16 @@ public class ServiceRequest
 
     public Guid? CustomerId { get; set; }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? CustomerBillingJson { get; set; }
+
+    [NotMapped, System.Text.Json.Serialization.JsonIgnore]
+    public PrivateCustomerBilling? CustomerBilling
+    {
+        get => CustomerBillingJson is null ? null : System.Text.Json.JsonSerializer.Deserialize<PrivateCustomerBilling>(CustomerBillingJson);
+        set => CustomerBillingJson = value is null ? null : System.Text.Json.JsonSerializer.Serialize(value);
+    }
+
     /// <summary>ISTAT code (6 digits) of the comune of the work, when the customer chose it from the official list.</summary>
     [MaxLength(6)]
     public string? LocationComuneIstat { get; set; }

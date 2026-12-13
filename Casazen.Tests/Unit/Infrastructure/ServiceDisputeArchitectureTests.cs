@@ -189,12 +189,12 @@ public class ServiceDisputeArchitectureTests
     }
 
     [Fact]
-    public void TheDecisionForTheCustomer_ReservesItsRefundBeforeItAsksStripe_AndKeepsTheCommission()
+    public void TheDecisionForTheCustomer_ReservesItsRefundBeforeItAsksStripe_AndPermitsFullRefundOnPrepayment()
     {
         var code = CodeWithoutComments(File.ReadAllText(
             Path.Combine(FindRepositoryRoot(), "Casazen.Infrastructure", "Services", "SupplierPaymentService.DisputesAdmin.cs")));
 
-        Assert.Contains("keepCommission: true", code, StringComparison.Ordinal);
+        Assert.Contains("keepCommission: !payment.PrepaidAtAcceptance", code, StringComparison.Ordinal);
         Assert.Contains("ReserveHeld(", code, StringComparison.Ordinal);
 
         // The refund is reserved (by DecideForCustomerAsync, which adds it to the context) inside the transaction of the decision, and asked of Stripe

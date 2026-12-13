@@ -547,6 +547,9 @@ public class FiscalDocumentCorrectionTests
                 "00100", "Roma", "RM", "IT", "ABC1234", null, InvoiceDataSource.Host, Now.UtcDateTime));
         var xml = new Mock<IFatturaPaXmlBuilder>();
         xml.Setup(x => x.Build(It.IsAny<FatturaPaInput>())).Returns("<p:FatturaElettronica/>");
+        var delegation = new Mock<IFiscalDelegationService>();
+        delegation.Setup(d => d.GetAsync(OrgId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FiscalDelegationState(true, true, Now.UtcDateTime, null));
         var documents = new FiscalDocumentService(
             db,
             issuers,
@@ -559,13 +562,13 @@ public class FiscalDocumentCorrectionTests
             rules,
             time,
             NullLogger<FiscalDocumentService>.Instance,
-            activities: activities);
+            activities: activities, delegation: delegation.Object);
         var provider = new Mock<ISdiEInvoiceProvider>();
         provider.SetupGet(p => p.IsConfigured).Returns(true);
         provider.SetupGet(p => p.Name).Returns("test");
         return new TestRig(
             documents,
-            new FiscalDocumentSdiService(db, provider.Object, recorder, time, NullLogger<FiscalDocumentSdiService>.Instance, flags),
+            new FiscalDocumentSdiService(db, provider.Object, recorder, time, NullLogger<FiscalDocumentSdiService>.Instance, flags, delegation: delegation.Object),
             new FiscalDocumentCorrectionService(db, recorder, time, NullLogger<FiscalDocumentCorrectionService>.Instance, activities, documents),
             provider);
     }

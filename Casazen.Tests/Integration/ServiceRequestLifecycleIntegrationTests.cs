@@ -272,19 +272,21 @@ public class ServiceRequestLifecycleIntegrationTests(CasazenWebApplicationFactor
     }
 
     [Fact]
-    public async Task Complete_WithoutABody_Returns200AsItAlwaysDid()
+    public async Task Complete_EarlyOrWithoutEvidence_Returns422()
     {
         var world = await ServiceRequestWorlds.SeedAsync(factory);
         var id = await factory.CreateRequestAsync(world);
         using var supplier = factory.Supplier(world);
         await supplier.PostAsync($"/api/service-requests/{id}/take", content: null);
 
-        var response = await supplier.PostAsync($"/api/service-requests/{id}/complete", content: null);
+        var early = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento concluso" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, early.StatusCode);
+        Assert.Equal("service_request_too_early", (await early.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("Completato", body.GetProperty("status").GetString());
-        Assert.Equal(6000, body.GetProperty("price").GetProperty("finalAmountCents").GetInt32());
+        await factory.FinishIntervalAsync(id);
+        var response = await supplier.PostAsync($"/api/service-requests/{id}/complete", content: null);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("service_request_evidence_required", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
     }
 
     [Fact]
@@ -295,6 +297,7 @@ public class ServiceRequestLifecycleIntegrationTests(CasazenWebApplicationFactor
         using var supplier = factory.Supplier(world);
         await supplier.PostAsJsonAsync($"/api/service-requests/{id}/take", new { quotedAmountCents = 10000 });
 
+        await factory.FinishIntervalAsync(id);
         var response = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new
         {
             notes = "Lavoro finito, lasciate le chiavi",
@@ -347,8 +350,10 @@ public class ServiceRequestLifecycleIntegrationTests(CasazenWebApplicationFactor
         using var supplier = factory.Supplier(world);
         await supplier.PostAsync($"/api/service-requests/{id}/take", content: null);
 
+        await factory.FinishIntervalAsync(id);
         var response = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new
         {
+            notes = "Intervento eseguito",
             finalAmountCents = 500,
             extras = new[] { new { label = "Trasferta", amountCents = 1000 } },
         });

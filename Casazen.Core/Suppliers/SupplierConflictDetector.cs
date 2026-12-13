@@ -177,7 +177,7 @@ public static class SupplierConflictDetector
 
         void Add(string code, SupplierOccupancy? other = null) => found.TryAdd(code, ConflictWith(code, other));
 
-        if (!SupplierSlotPlanner.HasRoom(request.StartUtc, request.EndUtc, context.Widened, context.Capacity))
+        if (SupplierSlotPlanner.RemainingInBands(request.StartUtc, request.EndUtc, context, context.Widened) == 0)
         {
             var inTheWay = against
                 .Where(occupancy => occupancy.Widened(context.Buffer) is { } stretch && interval.Overlaps(stretch))

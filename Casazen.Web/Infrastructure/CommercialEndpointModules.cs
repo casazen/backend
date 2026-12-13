@@ -5,6 +5,7 @@ using Casazen.Core.Validation;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.DTOs;
 using Casazen.Web.DTOs.Compliance;
+using Casazen.Web.DTOs.Fiscal;
 using Casazen.Web.DTOs.Onboarding;
 
 namespace Casazen.Web.Infrastructure;
@@ -64,8 +65,10 @@ internal static class CommercialEndpointModules
             "BookingLifecycle" when request is CompleteCheckoutWizardRequest { SupplierOrgId: not null } or
                 CompleteCheckoutWizardRequest { CleaningChoice: CheckoutCleaningChoice.Request } or
                 SaveCheckoutProgressRequest { SupplierOrgId: not null } or SaveCheckoutProgressRequest { CleaningChoice: CheckoutCleaningChoice.Request } => "operations",
-            "SdiChannel" or "Fiscal" or "FiscalDocuments" or "FiscalDocumentSettings" or "FiscalDocumentSdi" or "FiscalDocumentExports" or
-            "OctorateDocuments" or "LongRentFiscal" or "AccountantPackage" or "BillingSetup" or "OwnerInvoices" or
+            "BillingSetup" when request is SaveBillingSetupSectionRequest { AutoIssueGuestDocuments: true } => CommercialAddon.Fiscal,
+            "FiscalDocumentSettings" when request is SaveFiscalDocumentSettingsRequest { AutoIssueGuestDocuments: true } => CommercialAddon.Fiscal,
+            "Fiscal" or
+            "OctorateDocuments" or "LongRentFiscal" or "AccountantPackage" or "OwnerInvoices" or
             "OwnerInvoiceSdi" or "OwnerIssuerProfiles" or "OwnerTaxDecisions" or "AgencyInvoices" or "SelfBilling" or
             "Withholding" or "InvoiceData" or "OwnerFiscalProfiles" => "fiscal",
             "PricingAdapter" or "PropertyPriceSuggestion" or "Reports" or "CollectionsReports" or "ChannelCostsReports" or "OwnerReports" => "revenue",

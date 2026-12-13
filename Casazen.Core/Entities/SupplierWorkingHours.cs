@@ -33,6 +33,8 @@ public class SupplierWorkingHours
 
     public int EndMinute { get; set; }
 
+    public int? Capacity { get; set; }
+
     [ForeignKey(nameof(OrgId))]
     public SupplierProfile SupplierProfile { get; set; } = null!;
 }

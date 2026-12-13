@@ -22,6 +22,18 @@ public class PublicIcalController(
     PropertyICalSyncService syncService,
     IStringLocalizer<SharedResources> localizer) : ControllerBase
 {
+    [HttpGet("supplier.ics")]
+    [Produces("text/calendar")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetSupplierFeed(
+        [FromQuery] string? token,
+        [FromServices] SupplierCalendarExportService export,
+        CancellationToken cancellationToken)
+    {
+        var ics = await export.ReadAsync(token, localizer["ICalExportBusySummary"], cancellationToken);
+        return ics is null ? NotFound() : Content(ics, "text/calendar; charset=utf-8");
+    }
+
     [HttpGet("{exportToken:guid}")]
     [Produces("text/calendar")]
     public async Task<IActionResult> GetExportFeed(Guid exportToken, CancellationToken cancellationToken)

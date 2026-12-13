@@ -64,6 +64,7 @@ public sealed partial class FiscalDocumentService(
     IOwnerAccountingService? ownerAccounting = null,
     IDocumentPlanService? documentPlans = null,
     DocumentLogoReader? logos = null,
+    IFiscalDelegationService? delegation = null,
     IConfiguration? configuration = null) : IFiscalDocumentService
 {
     /// <summary>The description of the lines of a credit note: fixed words of the document, never personal data.</summary>
@@ -1076,6 +1077,8 @@ public sealed partial class FiscalDocumentService(
         {
             document.FatturaPaXml = xmlBuilder.Build(FatturaPaInputOf(document, issuer, rule, credited));
             document.SdiStatus = FiscalDocumentSdiStatuses.ToSend;
+            var grant = delegation is null || profile.IsOwnerProfile ? null : await delegation.GetAsync(document.OrgId, ct);
+            document.SdiDelegationGrantedAt = grant is { CanSubmit: true } ? grant.GrantedAt : null;
         }
         else
         {

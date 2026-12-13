@@ -53,7 +53,7 @@ public class ServiceRequestEventsAndRescheduleTests
         using var scenario = await ServiceRequestScenario.CreateAsync(recordEvents: true);
         var taken = await scenario.TakenAsync();
 
-        var completed = await scenario.Service.CompleteAsync(taken.Id, scenario.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 6500));
+        var completed = await scenario.CompleteAfterWorkAsync(taken.Id, scenario.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 6500));
 
         var events = await EventsAsync(scenario);
         Assert.Equal([DomainEventType.ServiceRequestCreated, DomainEventType.ServiceRequestCompleted], events.Select(e => e.EventType));
@@ -71,7 +71,7 @@ public class ServiceRequestEventsAndRescheduleTests
         using var scenario = await ServiceRequestScenario.CreateAsync();
         var taken = await scenario.TakenAsync();
 
-        await scenario.Service.CompleteAsync(taken.Id, scenario.SupplierOrgId);
+        await scenario.CompleteAfterWorkAsync(taken.Id, scenario.SupplierOrgId);
 
         Assert.Empty(await EventsAsync(scenario));
     }
@@ -117,6 +117,49 @@ public class ServiceRequestEventsAndRescheduleTests
 
         Assert.Equal(ServiceRequestErrorCodes.AmountInvalid, error.Code);
         Assert.Empty(scenario.Db.ServiceRequests);
+    }
+
+    [Fact]
+    public async Task OutsideStay_SupplierCannotProposeADayAfterCheckout()
+    {
+        using var scenario = await ServiceRequestScenario.CreateAsync();
+        var request = await scenario.RequestAsync();
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() => scenario.Service.ProposeTimeAsync(
+            request.Id, scenario.SupplierOrgId, ServiceRequestScenario.SupplierUserId,
+            new ProposeServiceRequestTimeCommand(ServiceRequestScenario.FridayAt10.AddDays(7))));
+        Assert.Equal(ServiceRequestErrorCodes.OutsideStay, error.Code);
+        Assert.Null((await scenario.ReadAsync(request.Id)).ProposedStartUtc);
+    }
+
+    [Theory]
+    [InlineData(7, 21, 60)] // Starts before arrival (Europe/Rome, UTC+2).
+    [InlineData(12, 21, 61)] // Ends a minute after midnight on the day following departure.
+    [InlineData(13, 7, 240)] // Excursion on the day after departure.
+    public async Task OutsideStay_RequiresAnUnlinkedRequest(int day, int hour, int duration)
+    {
+        using var scenario = await ServiceRequestScenario.CreateAsync();
+        var command = Command(scenario, null) with
+        {
+            ScheduledStartUtc = new DateTime(2026, 10, day, hour, 0, 0, DateTimeKind.Utc),
+            DurationMinutes = duration,
+        };
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() => scenario.Service.CreateAsync(command));
+        Assert.Equal(ServiceRequestErrorCodes.OutsideStay, error.Code);
+        Assert.Empty(scenario.Db.ServiceRequests);
+        var independent = await scenario.Service.CreateAsync(command with { BookingId = null });
+        Assert.Null(independent.BookingId);
+    }
+
+    [Fact]
+    public async Task OnDepartureDay_ExclusiveMidnightEndIsAllowed_ButMovingPastTheStayIsRefused()
+    {
+        using var scenario = await ServiceRequestScenario.CreateAsync();
+        var start = new DateTime(2026, 10, 12, 20, 0, 0, DateTimeKind.Utc);
+        var request = await scenario.Service.CreateAsync(Command(scenario, null) with { ScheduledStartUtc = start });
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() => scenario.Service.RescheduleAsHostAsync(
+            request.Id, scenario.HostOrgId, start.AddDays(1), start.AddDays(1).AddHours(2)));
+        Assert.Equal(ServiceRequestErrorCodes.OutsideStay, error.Code);
+        Assert.Equal(start, (await scenario.ReadAsync(request.Id)).ScheduledStartUtc);
     }
 
     [Fact]

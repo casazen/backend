@@ -389,12 +389,11 @@ public class ServiceRequestsController(
     }
 
     /// <summary>
-    /// The supplier completes a request it took (SP-04): <c>notes</c> are what it leaves for the host (their own field,
-    /// <c>completionNotes</c>: the host's notes are no longer replaced, 400 over 1000 characters), <c>finalAmountCents</c> the
-    /// total it asks and <c>extras</c> the lines on top of the agreed price (at most 10). A total more than 20 % above the quote
-    /// is flagged <c>price.needsCustomerConfirmation</c> (decision D7). The photos are uploaded before, with
-    /// <c>POST {id}/photos</c>. Same errors as <see cref="Take"/>; 422 <c>service_request_amount_invalid</c> /
-    /// <c>service_request_final_amount_invalid</c> for the amounts.
+    /// Complete a funded job from its scheduled end. A report in <c>notes</c> needs at least 10 letters or digits
+    /// (1000 characters maximum). When <c>allowsPhotoInsteadOfReport</c> is true, a private work photo uploaded
+    /// via <c>POST {id}/photos</c> from the scheduled start also qualifies. The total must match the captured amount.
+    /// 409 <c>service_payment_required</c> until the verified payment is held. 422 <c>service_request_too_early</c>,
+    /// <c>service_request_report_required</c> or <c>service_request_evidence_required</c> on a missing prerequisite.
     /// </summary>
     [HttpPost("{id:guid}/complete")]
     [Authorize(Policy = CasazenPolicies.Supplier)]
@@ -913,6 +912,10 @@ public class ServiceRequestsController(
         if (extras is null)
             return dto;
 
+        dto.PaymentStatus = extras.PaymentStatus;
+        dto.PaymentAmountCents = extras.PaymentAmountCents;
+        dto.ReleaseAtUtc = extras.ReleaseAtUtc;
+        dto.ServiceInvoiceNumber = extras.ServiceInvoiceNumber;
         dto.PropertyCity = extras.PropertyCity;
         dto.Stay = extras.Stay is null
             ? null

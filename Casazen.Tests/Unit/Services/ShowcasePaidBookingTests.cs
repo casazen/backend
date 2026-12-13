@@ -117,19 +117,16 @@ public class ShowcasePaidBookingTests
     }
 
     [Fact]
-    public async Task Hold_WithThePaymentsOff_IsMadeAsItAlwaysWas_NoCardIsAskedFor()
+    public async Task Hold_WithThePaymentsOff_CannotFallBackToManual()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
+        s.Flags.Set(Casazen.Core.Features.FeatureFlags.SupplierOnlinePayments, false);
 
-        var (hold, token) = await s.HoldAsync(supplier: supplier);
-        var confirmation = await s.Kit.Booking.ConfirmEmailAsync(supplier, hold.Id, token);
-
-        Assert.Null(hold.Payment);
+        var refusal = await Assert.ThrowsAsync<DomainConflictException>(() => s.HoldAsync(supplier: supplier));
+        Assert.Equal(ServicePaymentErrors.SupplierNotReady, refusal.Code);
         Assert.Empty(s.Kit.PlatformGateway.Created);
-        Assert.False(confirmation.AwaitingPayment);
-        var request = Assert.Single(await s.ShowcaseRequestsAsync());
-        Assert.Equal(ServiceRequestPaymentMode.Manual, request.PaymentMode);
+        Assert.Empty(await s.ShowcaseRequestsAsync());
         Assert.Empty(s.Db.ServiceRequestPayments);
     }
 
@@ -515,11 +512,14 @@ public class ShowcasePaidBookingTests
         Assert.Equal("service_payment_not_confirmable", early.Code);
         Assert.Empty(s.Kit.PlatformGateway.Transfers);
 
-        await s.Service.CompleteAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand());
+        await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand());
         view = await s.Kit.Manager.LookupAsync(credentials);
         Assert.Equal("held", view.Payment!.Status);
         Assert.NotNull(view.Payment.ReleaseAtUtc);
-        Assert.True(view.Actions.CanConfirmOk);
+        Assert.False(view.Actions.CanConfirmOk);
+        await Assert.ThrowsAsync<DomainRuleException>(() => s.Kit.Manager.ConfirmOkAsync(credentials));
+        Assert.Empty(s.Kit.PlatformGateway.Transfers);
+        s.Clock.SetUtcNow(view.Payment.ReleaseAtUtc!.Value);
 
         var confirmed = await s.Kit.Manager.ConfirmOkAsync(credentials);
         var again = await s.Kit.Manager.ConfirmOkAsync(credentials);
@@ -539,7 +539,9 @@ public class ShowcasePaidBookingTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         await s.EnableBookingAsync();
-        var (request, credentials) = await s.BookedForManagementAsync();
+        var listing = await s.AddListingAsync("Su preventivo", requiresQuote: true);
+        var (request, confirmation) = await s.BookedAsync(await s.InputAsync(service: await s.ListingSlugAsync(listing)));
+        var credentials = ShowcaseManageScenario.CredentialsOf(confirmation.PublicCode);
 
         var refusal = await Assert.ThrowsAsync<DomainRuleException>(async () => await s.Kit.Manager.ConfirmOkAsync(credentials));
 

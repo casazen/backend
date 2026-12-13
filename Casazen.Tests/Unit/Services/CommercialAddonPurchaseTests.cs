@@ -16,6 +16,8 @@ public sealed class CommercialAddonPurchaseTests
     private static readonly IConfiguration Config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
     {
         ["Billing:Prices:Starter"] = "price_starter",
+        ["Billing:Addons:fiscal:PriceId"] = "price_starter_fiscal",
+        ["Billing:Addons:sdi:PriceId"] = "price_starter_sdi",
         ["Billing:Prices:Agency"] = "price_legacy_agency",
         ["Billing:Addons:crm:PriceId"] = "price_licensed_crm",
         ["Billing:Prices:Pro"] = "price_pro",
@@ -204,11 +206,18 @@ public sealed class CommercialAddonPurchaseTests
     }
 
     [Fact]
-    public void AStarterPlanCannotBuyExtras()
+    public void StarterOffersOnlyFiscalAndItsSdiSupplement()
     {
-        var error = Assert.Throws<DomainRuleException>(() =>
-            CommercialAddonPurchaseService.Prepare(Config, Workspace(PlanTier.Starter), "fiscal", Live("price_starter")));
-        Assert.Equal("commercial_addon_unavailable", error.Code);
+        var org = Workspace(PlanTier.Starter);
+        var live = Live("price_starter");
+        Assert.Equal("commercial_addon_unavailable", Assert.Throws<DomainRuleException>(() =>
+            CommercialAddonPurchaseService.Prepare(Config, org, "crm", live)).Code);
+        Assert.Equal("price_starter_fiscal", CommercialAddonPurchaseService.Prepare(Config, org, "fiscal", live).PriceId);
+        Assert.Equal("addon_requires_other", Assert.Throws<DomainRuleException>(() =>
+            CommercialAddonPurchaseService.Prepare(Config, org, "sdi", live)).Code);
+
+        live.Items.Data.Add(new() { Price = new Price { Id = "price_starter_fiscal" }, Quantity = 1 });
+        Assert.Equal("price_starter_sdi", CommercialAddonPurchaseService.Prepare(Config, org, "sdi", live).PriceId);
     }
 
     [Theory]

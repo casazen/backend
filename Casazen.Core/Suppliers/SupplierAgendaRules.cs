@@ -3,11 +3,11 @@ using Casazen.Core.Utilities;
 
 namespace Casazen.Core.Suppliers;
 
-public sealed record SupplierHoursBandInput(int? StartMinute, int? EndMinute);
+public sealed record SupplierHoursBandInput(int? StartMinute, int? EndMinute, int? Capacity = null);
 
 public sealed record SupplierHoursDayInput(DayOfWeek? Weekday, IReadOnlyList<SupplierHoursBandInput?>? Bands);
 
-public sealed record SupplierHoursInput(IReadOnlyList<SupplierHoursDayInput?>? Days);
+public sealed record SupplierHoursInput(IReadOnlyList<SupplierHoursDayInput?>? Days, int? MaxJobsPerDay = null);
 
 public sealed record SupplierTimeOffInput(DateOnly? FromDate, DateOnly? ToDate, SupplierTimeOffReason? Reason, string? Label);
 
@@ -44,6 +44,8 @@ public static class SupplierAgendaRules
         if (input.Days.Count > 7)
             AddOnce(invalid, SupplierAgendaFields.Days);
 
+        if (input.MaxJobsPerDay is < SupplierAgendaLimits.MinJobsPerDay or > SupplierAgendaLimits.MaxJobsPerDayLimit)
+            AddOnce(invalid, SupplierAgendaFields.MaxJobsPerDay);
         var bands = new List<SupplierWeeklyBand>();
         var weekdays = new HashSet<DayOfWeek>();
         for (var i = 0; i < input.Days.Count; i++)
@@ -75,6 +77,8 @@ public static class SupplierAgendaRules
                     continue;
                 }
 
+                if (band.Capacity is < SupplierAgendaLimits.MinParallelJobs or > SupplierAgendaLimits.MaxParallelJobs)
+                    AddOnce(invalid, $"{bandPath}.capacity");
                 var startOk = band.StartMinute is >= 0 and < SupplierAgendaLimits.MinutesPerDay;
                 var endOk = band.EndMinute is > 0 and <= SupplierAgendaLimits.MinutesPerDay;
                 if (!startOk)
@@ -93,7 +97,7 @@ public static class SupplierAgendaRules
             }
 
             if (weekday is { } known)
-                bands.AddRange(valid.Select(band => new SupplierWeeklyBand(known, band.Start, band.End)));
+                bands.AddRange(valid.Select(band => new SupplierWeeklyBand(known, band.Start, band.End, source[band.Index]!.Capacity)));
         }
 
         if (invalid.Count > 0)

@@ -80,6 +80,7 @@ public class ServiceCustomerPrivacyServiceTests
         Assert.Null(place.LocationAddress);
         Assert.Null(place.LocationFloor);
         Assert.Null(place.LocationAccessNotes);
+        Assert.Null(place.CustomerBillingJson);
         Assert.Equal(ShowcaseScenario.City, place.LocationCity);
         Assert.Equal(ShowcaseScenario.PostalCode, place.LocationPostalCode);
         Assert.Equal(customer.Id, place.CustomerId);
@@ -181,7 +182,7 @@ public class ServiceCustomerPrivacyServiceTests
 
         await s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);
         await s.Service.StartAsync(request.Id, s.SupplierOrgId);
-        await s.Service.CompleteAsync(request.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
         s.Db.ChangeTracker.Clear();
         var later = await ServiceCustomerPrivacyService.StillDue(s.Db, ids).Select(c => c.Id).ToListAsync();
         Assert.Equal(ids.Order(), later.Order());
@@ -245,8 +246,8 @@ public class ServiceCustomerPrivacyServiceTests
         await s.EnableBookingAsync();
         var other = await s.AddBookableSupplierAsync();
         var mine = await CompletedAsync(s);
-        var (theirs, _) = await s.BookedAsync(await s.InputAsync(service: other.ServiceSlug), other.Profile);
-        var host = await s.TakenAsync();
+        var (theirs, _) = await s.BookedAsync(await s.InputAsync(ServiceRequestScenario.SaturdayAt09, service: other.ServiceSlug), other.Profile);
+        var host = await s.TakenAsync(ServiceRequestScenario.FridayAt14);
         await s.Service.TakeAsync(theirs.Id, other.OrgId, "auth0|someone-else");
         s.Clock.Advance(TimeSpan.FromDays((365 * 2) + 10));
 
@@ -350,7 +351,7 @@ public class ServiceCustomerPrivacyServiceTests
         var (request, _) = await s.BookedAsync(await s.InputAsync(start));
         await s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);
         await s.Service.StartAsync(request.Id, s.SupplierOrgId);
-        await s.Service.CompleteAsync(request.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
         return await s.ReadAsync(request.Id);
     }
 

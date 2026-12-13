@@ -613,6 +613,8 @@ public sealed partial class SupplierPaymentService
 
         if (payment.RefundedCents != refunded || payment.Status != status)
         {
+            if (payment.BillingJson is not null && refunded > payment.RefundedCents)
+                payment.BillingNextAttemptAt = now;
             payment.RefundedCents = refunded;
             payment.Status = status;
             payment.UpdatedAt = now;

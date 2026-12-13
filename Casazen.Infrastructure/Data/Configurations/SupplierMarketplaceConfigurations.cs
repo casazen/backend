@@ -16,6 +16,7 @@ internal sealed class SupplierProfileConfiguration : IEntityTypeConfiguration<Su
             .OnDelete(DeleteBehavior.Restrict);
 
         entity.HasIndex(sp => sp.Status);
+        entity.HasIndex(sp => sp.IcalExportTokenHash).IsUnique();
 
         entity.Property(sp => sp.Currency)
             .HasDefaultValue("EUR");

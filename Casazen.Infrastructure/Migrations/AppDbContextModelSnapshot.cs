@@ -3761,6 +3761,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTime?>("SdiDelegationGrantedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("SdiErrorCode")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -3768,6 +3771,16 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("SdiErrorDetail")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("SdiPreservationAttemptedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SdiPreservationReceipt")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("SdiPreservedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("SdiStatus")
                         .IsRequired()
@@ -9438,6 +9451,23 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
+                    b.Property<DateTime?>("SdiDelegationGrantedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SdiDelegationGrantedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime?>("SdiDelegationRevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SdiDelegationRevokedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("SdiDelegationVatNumber")
+                        .HasColumnType("text");
+
                     b.Property<string>("StampDutyReference")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
@@ -12600,6 +12630,16 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("SdiError")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("SdiPreservationAttemptedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SdiPreservationReceipt")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("SdiPreservedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("SdiStatus")
                         .IsRequired()
@@ -16850,6 +16890,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("character varying(3)")
                         .HasDefaultValue("EUR");
 
+                    b.Property<string>("CustomerBillingJson")
+                        .HasColumnType("text");
+
                     b.Property<Guid?>("CustomerId")
                         .HasColumnType("uuid");
 
@@ -17257,6 +17300,13 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime?>("AuthorizedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("BillingJson")
+                        .IsConcurrencyToken()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime?>("BillingNextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("CanceledAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -17353,6 +17403,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<bool>("PrepaidAtAcceptance")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("RefundedCents")
                         .HasColumnType("integer");
 
@@ -17413,6 +17466,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BillingNextAttemptAt")
+                        .HasFilter("\"BillingNextAttemptAt\" IS NOT NULL");
 
                     b.HasIndex("PayerOrgId");
 
@@ -18826,6 +18882,10 @@ namespace Casazen.Infrastructure.Migrations
 
             modelBuilder.Entity("Casazen.Core.Entities.SupplierProfile", b =>
                 {
+                    b.Property<string>("IcalExportTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
 
@@ -18969,6 +19029,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.HasIndex("ClaimTokenHash")
                         .IsUnique()
                         .HasDatabaseName("UIX_SupplierProfiles_ClaimTokenHash");
+
+                    b.HasIndex("IcalExportTokenHash")
+                        .IsUnique();
 
                     b.HasIndex("SearchKey")
                         .HasDatabaseName("IX_SupplierProfiles_SearchKey_Fts")
@@ -19425,6 +19488,9 @@ namespace Casazen.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("Capacity")
+                        .HasColumnType("integer");
+
                     b.Property<int>("EndMinute")
                         .HasColumnType("integer");
 
@@ -19445,6 +19511,8 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.ToTable("SupplierWorkingHours", t =>
                         {
+                            t.HasCheckConstraint("CK_SupplierWorkingHours_Capacity", "\"Capacity\" BETWEEN 1 AND 10");
+
                             t.HasCheckConstraint("CK_SupplierWorkingHours_Minutes", "\"StartMinute\" >= 0 AND \"StartMinute\" < \"EndMinute\" AND \"EndMinute\" <= 1440");
 
                             t.HasCheckConstraint("CK_SupplierWorkingHours_Weekday", "\"Weekday\" BETWEEN 0 AND 6");

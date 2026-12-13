@@ -108,7 +108,11 @@ public sealed class ServiceCustomerPrivacyService(
                 request.LocationAddress = null;
                 request.LocationFloor = null;
                 request.LocationAccessNotes = null;
-                request.UpdatedAt = now;
+                request.CustomerBillingJson = null;
+                // Unscheduled custom requests use UpdatedAt as the retention anchor for messages.
+                // Erasing billing data must not start another retention period.
+                if (request.Kind != ServiceRequestKind.Custom || request.ScheduledEndUtc != null || request.CancelledAt != null)
+                    request.UpdatedAt = now;
                 anonymized++;
             }
 
@@ -220,7 +224,7 @@ public sealed class ServiceCustomerPrivacyService(
             .AsNoTracking()
             .Where(r => r.RentalContext == ServiceRequestRentalContext.Showcase
                         && !OpenStatuses.Contains(r.Status)
-                        && (r.LocationAddress != null || r.LocationFloor != null || r.LocationAccessNotes != null)
+                        && (r.LocationAddress != null || r.LocationFloor != null || r.LocationAccessNotes != null || r.CustomerBillingJson != null)
                         && (r.ScheduledEndUtc ?? r.CreatedAt) < candidateBefore)
             .Select(r => new RequestReference(r.Id, r.ScheduledEndUtc ?? r.CreatedAt));
 

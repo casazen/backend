@@ -237,7 +237,8 @@ public class ServiceRequestStayCorrelationPostgresTests : IClassFixture<CasazenW
         var inbox = await ReadJsonAsync(await supplier.GetAsync("/api/supplier/inbox"));
         Assert.Contains(id, inbox.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()));
         Assert.Equal(HttpStatusCode.OK, (await supplier.PostAsJsonAsync($"/api/service-requests/{id}/take", new { })).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { })).StatusCode);
+        await _factory.FinishIntervalAsync(id);
+        Assert.Equal(HttpStatusCode.OK, (await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito" })).StatusCode);
 
         var paid = await landlord.PostAsync($"/api/long-rent/service-requests/{id}/mark-paid", null);
 
@@ -420,6 +421,7 @@ public class ServiceRequestStayCorrelationPostgresTests : IClassFixture<CasazenW
             TosAcceptedAt = DateTime.UtcNow,
         };
 
+        db.TrustedSuppliers.Add(ServiceRequestWorlds.Invited(org.Id, supplierOrg.Id));
         db.AddRange(propertyA, propertyB, guest, stayA1, stayA2, stayB1, supplierOrg, supplierUser, supplierProfile);
         await db.SaveChangesAsync();
 

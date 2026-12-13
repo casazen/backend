@@ -102,7 +102,7 @@ public class SupplierPaymentRequestTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync();
-        var completed = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
 
         var ex = await Assert.ThrowsAsync<DomainRuleException>(() => s.Service.RequestPaymentAsync(completed.Id, s.SupplierOrgId));
 
@@ -197,8 +197,7 @@ public class SupplierPaymentRequestTests
             p.Status = ServicePaymentStatus.Canceled;
             p.CanceledAt = ServiceRequestScenario.Instant.UtcDateTime;
         });
-        if (!surchargeFixedOnTheRequest)
-            await s.ChangeRequestAsync(completed.Id, r => r.HostSurchargePercent = null);
+        await s.ChangeRequestAsync(completed.Id, r => r.HostSurchargePercent = surchargeFixedOnTheRequest ? 10m : null);
         s.Kit.PaymentOptions.CommissionPercent = 15m;
         s.Clock.Advance(TimeSpan.FromMinutes(1));
         s.ForgetNotifications();

@@ -243,7 +243,10 @@ public partial class ServiceRequestService : IShowcaseRequestCustomerActions
 
             // Checked again under the lock, like the host's acceptance: the time may have been taken, or closed, since the supplier quoted.
             // Then 409 and the quote stays: the customer can still turn it down, or cancel.
-            await TakeOnQuoteAsync(request, quote, await ResolvePaymentModeAsync(request, cancellationToken), now, cancellationToken);
+            if (!IsPaidInsideCasaZen(request))
+                throw new DomainConflictException(ServicePaymentErrors.SupplierNotReady, ServicePaymentErrors.SupplierNotReadyMessageKey);
+            await TakeOnQuoteAsync(request, quote, ServiceRequestPaymentMode.Online, now, cancellationToken,
+                () => CaptureHeldMoneyAsync(request, cancellationToken));
             await CommitAsync(transaction, cancellationToken);
         }
 
@@ -313,6 +316,9 @@ public partial class ServiceRequestService : IShowcaseRequestCustomerActions
                 var paidInside = !cardWasThere
                                  && funds is not null
                                  && await funds.CanAuthorizeAsync(supplierOrgId, offer.TotalCents + funds.GuaranteeCentsFor(offer.TotalCents), cancellationToken);
+
+                if (!cardWasThere && !paidInside)
+                    throw new DomainConflictException(ServicePaymentErrors.SupplierNotReady, ServicePaymentErrors.SupplierNotReadyMessageKey);
 
                 if (paidInside)
                 {

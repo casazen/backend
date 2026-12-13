@@ -143,7 +143,7 @@ public class LongRentServiceRequestLifecycleIntegrationTests(CasazenWebApplicati
     {
         var world = await ServiceRequestWorlds.SeedAsync(factory);
         var toAccept = await CreateLongRentAsync(world);
-        var toReject = await CreateLongRentAsync(world);
+        var toReject = await CreateLongRentAsync(world, ServiceRequestWorlds.Slot(day: DayOfWeek.Monday));
         var proposed = ServiceRequestWorlds.Slot(hour: 14);
         using var supplier = factory.Supplier(world);
         using var landlord = LandlordClient(world);

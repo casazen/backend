@@ -92,7 +92,8 @@ public sealed class ShowcaseInquiryService(
             content.Message,
             content.PrivacyNoticeVersion,
             DateTime.MinValue,
-            content.ConsentIp);
+            content.ConsentIp,
+            content.Billing);
 
         var verification = notifier.RenderInquiryVerification(supplier, payload, inquiryId, token, validMinutes);
 
@@ -233,6 +234,7 @@ public sealed class ShowcaseInquiryService(
                 ResponseDueAt = now.AddMinutes(options.Value.InquiryResponseMinutes),
                 PublicCode = publicCode,
                 CustomerId = customer.Id,
+                CustomerBilling = payload.Billing,
                 LocationComuneIstat = payload.ComuneIstat,
                 LocationCity = payload.City,
             };

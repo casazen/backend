@@ -102,12 +102,12 @@ public class ServiceRequestLifecycleTests
     }
 
     [Fact]
-    public async Task CompleteAsync_WithoutDetails_KeepsTheAgreedPriceAsTheFinalOneAndLeavesTheHostNotesAlone()
+    public async Task CompleteAsync_WithReportOnly_KeepsTheAgreedPriceAsTheFinalOneAndLeavesTheHostNotesAlone()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync(command: new TakeServiceRequestCommand(QuotedAmountCents: 7500));
 
-        await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
 
         var saved = await s.ReadAsync(taken.Id);
         Assert.Equal(ServiceRequestStatus.Completato, saved.Status);
@@ -116,7 +116,7 @@ public class ServiceRequestLifecycleTests
             new[] { new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, ServiceRequestScenario.ServiceName, 7500) },
             ServiceRequestJson.ReadPriceLines(saved.PriceLinesJson));
         Assert.False(saved.FinalAmountNeedsConfirmation);
-        Assert.Null(saved.CompletionNotes);
+        Assert.Equal("Intervento eseguito come richiesto.", saved.CompletionNotes);
         Assert.Equal(ServiceRequestScenario.HostNotes, saved.Notes);
         Assert.Equal(s.Clock.GetUtcNow().UtcDateTime, saved.CompletedAt);
     }
@@ -127,7 +127,7 @@ public class ServiceRequestLifecycleTests
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync();
 
-        await s.Service.CompleteAsync(
+        await s.CompleteAfterWorkAsync(
             taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(Notes: "  Fatto, chiavi in cassetta.  "));
 
         var saved = await s.ReadAsync(taken.Id);
@@ -139,12 +139,15 @@ public class ServiceRequestLifecycleTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public async Task CompleteAsync_BlankNotes_LeaveNoNotes(string? notes)
+    public async Task CompleteAsync_BlankNotes_RequiresEvidence(string? notes)
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync();
 
-        await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(Notes: notes));
+        s.Clock.SetUtcNow(taken.ScheduledEndUtc!.Value);
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() =>
+            s.Service.CompleteAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(Notes: notes)));
+        Assert.Equal("service_request_evidence_required", error.Code);
 
         Assert.Null((await s.ReadAsync(taken.Id)).CompletionNotes);
     }
@@ -156,7 +159,7 @@ public class ServiceRequestLifecycleTests
         var request = await s.RequestAsync(withService: false);
         await s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);
 
-        await s.Service.CompleteAsync(request.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
 
         var saved = await s.ReadAsync(request.Id);
         Assert.Null(saved.FinalAmountCents);
@@ -170,7 +173,7 @@ public class ServiceRequestLifecycleTests
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync(command: new TakeServiceRequestCommand(QuotedAmountCents: 10000));
 
-        await s.Service.CompleteAsync(
+        await s.CompleteAfterWorkAsync(
             taken.Id,
             s.SupplierOrgId,
             new CompleteServiceRequestCommand(Extras: [new ServiceRequestExtra("Bagno in piu", 1500), new ServiceRequestExtra("Set lenzuola", 500)]));
@@ -197,7 +200,7 @@ public class ServiceRequestLifecycleTests
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync(command: new TakeServiceRequestCommand(QuotedAmountCents: 10000));
 
-        await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: finalAmount));
+        await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: finalAmount));
 
         var saved = await s.ReadAsync(taken.Id);
         Assert.Equal(ServiceRequestStatus.Completato, saved.Status);
@@ -213,7 +216,7 @@ public class ServiceRequestLifecycleTests
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync();
 
-        await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: finalAmount));
+        await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: finalAmount));
 
         Assert.Equal(flagged, (await s.ReadAsync(taken.Id)).FinalAmountNeedsConfirmation);
     }
@@ -226,7 +229,7 @@ public class ServiceRequestLifecycleTests
         using var s = await ServiceRequestScenario.CreateAsync(new ServiceRequestOptions { FinalAmountTolerancePercent = 50 });
         var taken = await s.TakenAsync(command: new TakeServiceRequestCommand(QuotedAmountCents: 10000));
 
-        await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: finalAmount));
+        await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: finalAmount));
 
         Assert.Equal(flagged, (await s.ReadAsync(taken.Id)).FinalAmountNeedsConfirmation);
     }
@@ -238,7 +241,7 @@ public class ServiceRequestLifecycleTests
         var taken = await s.TakenAsync(command: new TakeServiceRequestCommand(QuotedAmountCents: 6000));
         s.ForgetNotifications();
 
-        await s.Service.CompleteAsync(
+        await s.CompleteAfterWorkAsync(
             taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(Extras: [new ServiceRequestExtra("Pulizia vetri", 1800)]));
 
         Assert.True((await s.ReadAsync(taken.Id)).FinalAmountNeedsConfirmation);
@@ -254,7 +257,7 @@ public class ServiceRequestLifecycleTests
         var taken = await s.TakenAsync();
         s.ForgetNotifications();
 
-        var ex = await Assert.ThrowsAsync<DomainRuleException>(() => s.Service.CompleteAsync(
+        var ex = await Assert.ThrowsAsync<DomainRuleException>(() => s.CompleteAfterWorkAsync(
             taken.Id,
             s.SupplierOrgId,
             new CompleteServiceRequestCommand(FinalAmountCents: 500, Extras: [new ServiceRequestExtra("Trasferta", 1000)])));
@@ -273,7 +276,7 @@ public class ServiceRequestLifecycleTests
         using var s = await ServiceRequestScenario.CreateAsync();
         var started = await s.StartedAsync();
 
-        var completed = await s.Service.CompleteAsync(started.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(started.Id, s.SupplierOrgId);
 
         Assert.Equal(ServiceRequestStatus.Completato, completed.Status);
     }
@@ -285,7 +288,7 @@ public class ServiceRequestLifecycleTests
         var taken = await s.TakenAsync();
         s.ForgetNotifications();
 
-        await s.Service.CompleteAsync(
+        await s.CompleteAfterWorkAsync(
             taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(Notes: "Manca il detersivo", FinalAmountCents: 6000));
 
         var email = Assert.Single(s.Emails.Snapshot());
@@ -669,7 +672,7 @@ public class ServiceRequestLifecycleTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync();
-        await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 6500));
+        await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: 6500));
 
         var paid = await s.Service.MarkPaidAsync(taken.Id, s.HostOrgId);
 
