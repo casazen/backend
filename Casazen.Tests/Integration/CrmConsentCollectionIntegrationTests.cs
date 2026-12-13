@@ -595,13 +595,13 @@ public class CrmConsentCollectionIntegrationTests : IClassFixture<CheckInSoftOpt
 }
 
 /// <summary>The default host, no soft opt-in notice versioned, with the soft opt-in of the stay turned on.</summary>
-public class SoftOptInWithoutNoticeFactory : CasazenWebApplicationFactory
+public class SoftOptInWithoutNoticeFactory : CheckInWebApplicationFactory
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
         builder.ConfigureAppConfiguration((_, config) =>
-            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:CheckInSoftOptIn"] = "true", ["Features:CheckInIdentityVerification"] = "true" }));
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:CheckInSoftOptIn"] = "true" }));
     }
 }
 

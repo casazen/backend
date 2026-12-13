@@ -77,6 +77,7 @@ public class OperationsChainTests
         Assert.Equal(CheckInLinkEndReasons.CheckInCompleted, (await world.DeliveryOfAsync(bookingId)).EndedReason);
 
         await world.TheIdentityWaitsForTheOperatorAsync(bookingId);
+        world.At(World.InRome(World.Day(12, 2), 13));
         Assert.True(await world.TheOperatorAcceptsAsync(bookingId));
         await world.DeliverEventsAsync();
         Assert.Equal([0, 1], world.GuestsWritten.Select(g => g.Position));
