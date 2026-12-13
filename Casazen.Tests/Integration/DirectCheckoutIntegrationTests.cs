@@ -701,6 +701,67 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
     }
 
     [Fact]
+    public async Task OnSiteGuarantee_RequiresConsentAndVerifiedCardBeforeEmailAndHostApproval()
+    {
+        using var sandbox = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:PaymentRecovery"] = "true" })));
+        var property = await SeedConnectReadyPropertyAsync(sandbox.Services);
+        using var client = sandbox.CreateClient();
+        var payload = JsonSerializer.SerializeToNode(BuildPayload(property.Id, paymentOption: PaymentOption.OnSite))!;
+        using var response = await client.PostAsync("/api/public/bookings/quote",
+            new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"));
+        response.EnsureSuccessStatusCode();
+        using var quote = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(quote.RootElement.GetProperty("paymentOptions").GetProperty("onSiteCardRequired").GetBoolean());
+        var total = quote.RootElement.GetProperty("totalPrice").GetDecimal();
+
+        await AssertProblemAsync(await PostDirectBookingAsync(client, payload), HttpStatusCode.UnprocessableEntity, "onsite_guarantee_required");
+        payload["onSiteGuaranteeCurrency"] = "EUR";
+        payload["onSiteGuaranteeAmount"] = total - 1;
+        await AssertProblemAsync(await PostDirectBookingAsync(client, payload), HttpStatusCode.UnprocessableEntity, "onsite_guarantee_required");
+        payload["onSiteGuaranteeAmount"] = total;
+        var (id, token) = await CreateCheckoutAsync(client, payload);
+        Assert.Equal("AwaitingPayment", await ReadOutcomeStateAsync(client, id, token));
+        using var scope = sandbox.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Task<Booking> ReadAsync() => db.Bookings.AsNoTracking().Include(b => b.Payments).SingleAsync(b => b.Id == id);
+        var booking = await ReadAsync();
+        Assert.Null(booking.GuestEmailVerificationTokenHash);
+        Assert.Null(booking.StripePaymentMethodId);
+        Assert.False(OnSiteRequests.IsAwaitingHostApproval(DateTime.UtcNow).Compile()(booking));
+        var pending = Assert.Single(booking.Payments);
+        Assert.Equal(Casazen.Core.Entities.PaymentMethod.CashOnArrival, pending.Method);
+        Assert.Null(pending.StripePaymentIntentId);
+        using var session = await PostWithCheckoutTokenAsync(client, id, "payment-session", token);
+        session.EnsureSuccessStatusCode();
+        using var resumed = JsonDocument.Parse(await session.Content.ReadAsStringAsync());
+        Assert.Equal($"{booking.StripeSetupIntentId}_secret_test", resumed.RootElement.GetProperty("setupIntentClientSecret").GetString());
+
+        var setup = FakeStripeService.VerifiedCard(booking.StripeSetupIntentId!);
+        async Task DeliverAsync(string account)
+        {
+            using var delivery = sandbox.Services.CreateScope();
+            await delivery.ServiceProvider.GetRequiredService<StripeWebhookHandler>().HandleEventAsync(new Event
+            {
+                Id = $"evt_{Guid.NewGuid():N}",
+                Type = "setup_intent.succeeded",
+                Account = account,
+                Data = new EventData { Object = setup },
+            }, WebhookSource.Connected);
+        }
+        await DeliverAsync("acct_other");
+        Assert.Null((await ReadAsync()).GuestEmailVerificationTokenHash);
+        await DeliverAsync(pending.StripeAccountId!);
+        var verified = await ReadAsync();
+        Assert.Equal(setup.PaymentMethodId, verified.StripePaymentMethodId);
+        Assert.NotNull(verified.GuestEmailVerificationTokenHash);
+        Assert.Equal(BookingStatus.Pending, verified.Status);
+        Assert.Equal("AwaitingGuestEmail", await ReadOutcomeStateAsync(client, id, token));
+        await DeliverAsync(pending.StripeAccountId!);
+        Assert.Equal(verified.GuestEmailVerificationTokenHash, (await ReadAsync()).GuestEmailVerificationTokenHash);
+    }
+
+    [Fact]
     public async Task GetCheckoutOutcome_PayAtTheProperty_IsAwaitingTheGuestEmailNotConfirmed()
     {
         var property = await SeedConnectReadyPropertyAsync();
@@ -1133,11 +1194,28 @@ internal sealed class FakeStripeService : IStripeService
     public Task<PaymentIntent> SetIntentCustomerAsync(string intentId, string account, string customerId, CancellationToken ct) =>
         throw new NotSupportedException();
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SetupIntent> CardSetups = new();
+
+    public static SetupIntent VerifiedCard(string id)
+    {
+        var setup = CardSetups[id];
+        setup.Status = "succeeded";
+        setup.Usage = "off_session";
+        setup.PaymentMethod = new Stripe.PaymentMethod
+        {
+            Id = setup.PaymentMethodId,
+            CustomerId = setup.CustomerId,
+            Type = "card",
+            Card = new PaymentMethodCard { Brand = "visa", Last4 = "4242" }
+        };
+        return setup;
+    }
+
     public Task<SetupIntent> GetSetupIntentAsync(
         string setupIntentId,
         string connectedAccountId,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult(new SetupIntent
+        Task.FromResult(CardSetups.TryGetValue(setupIntentId, out var saved) && saved.Status == "succeeded" ? saved : new SetupIntent
         {
             Id = setupIntentId,
             Status = StatusOf(setupIntentId, "requires_payment_method"),
@@ -1167,14 +1245,17 @@ internal sealed class FakeStripeService : IStripeService
         string? customerName = null)
     {
         ThrowWhenUnavailable(connectedAccountId);
-        return Task.FromResult(new SetupIntent
+        var setup = new SetupIntent
         {
             Id = $"seti_test_{Guid.NewGuid():N}",
             CustomerId = $"cus_test_{Guid.NewGuid():N}",
             ClientSecret = "seti_test_secret",
             PaymentMethodId = $"pm_test_{Guid.NewGuid():N}",
             Metadata = metadata,
-        });
+        };
+        if (metadata.GetValueOrDefault("kind") == "direct-booking-onsite-guarantee")
+            CardSetups[setup.Id] = setup;
+        return Task.FromResult(setup);
     }
 
     public Task<PaymentIntent> ChargePaymentMethodAsync(

@@ -67,7 +67,7 @@ public sealed class PaymentRecoveryService(AppDbContext db, IStripeService strip
         if (string.IsNullOrWhiteSpace(booking.CheckoutTokenHash) || payment.StripeIntentOnPlatform
             || !booking.Org.CanTakeDirectPayments || string.IsNullOrWhiteSpace(payment.StripePaymentIntentId))
             return false;
-        if (HostPaymentLinks.IsHostPaymentLink(booking))
+        if (HostPaymentLinks.IsHostPaymentLink(booking) || OnSiteCardGuarantee.IsGuaranteed(booking))
             return HostPaymentLinks.OpenLinkPayment(booking.Payments)?.Id == payment.Id && payment.Amount == HostPaymentLinks.BalanceOf(booking, booking.Payments);
         if (DeferredCharges.AwaitsGuestPayment(booking))
             return DeferredCharges.FindPayment(booking, booking.Payments)?.Id == payment.Id;
@@ -91,11 +91,21 @@ public sealed class PaymentRecoveryService(AppDbContext db, IStripeService strip
 
     private bool EligibleForCard(Booking booking, Payment payment)
     {
-        if (!IsOpen(booking, payment) || !booking.Org.CanTakeDirectPayments || payment.Method != PaymentMethod.CreditCard || payment.StripeIntentOnPlatform
+        if (!IsOpen(booking, payment) || !booking.Org.CanTakeDirectPayments || payment.StripeIntentOnPlatform
             || string.IsNullOrWhiteSpace(booking.StripeSetupIntentId) || string.IsNullOrWhiteSpace(booking.StripePaymentMethodId)
             || string.IsNullOrWhiteSpace(booking.StripeCustomerId)
             || booking.Status is not (BookingStatus.Confirmed or BookingStatus.CheckedIn or BookingStatus.CheckedOut))
             return false;
+        if (OnSiteCardGuarantee.IsGuaranteed(booking))
+        {
+            if (payment.StripeAccountId != booking.Org.StripeConnectedAccountId
+                || payment.Amount != HostPaymentLinks.BalanceOf(booking, booking.Payments))
+                return false;
+            var open = HostPaymentLinks.OpenLinkPayment(booking.Payments);
+            return open != null ? open.Id == payment.Id
+                : payment.Method == PaymentMethod.CashOnArrival && string.IsNullOrEmpty(payment.TransactionId);
+        }
+        if (payment.Method != PaymentMethod.CreditCard) return false;
         if (DeferredCharges.IsDeferredPayment(booking, payment))
             return deferred.CanAttemptRecovery(booking) && DeferredCharges.FindPayment(booking, booking.Payments)?.Id == payment.Id
                 && payment.Amount == booking.TotalPrice && payment.Amount == HostPaymentLinks.BalanceOf(booking, booking.Payments);
@@ -109,6 +119,8 @@ public sealed class PaymentRecoveryService(AppDbContext db, IStripeService strip
     private async Task<RecoveryCard?> GetCardAsync(Booking booking, Payment payment, CancellationToken ct)
     {
         var setup = await stripe.GetSetupIntentAsync(booking.StripeSetupIntentId!, Account(booking, payment), ct);
+        if (booking.PaymentOption == PaymentOption.OnSite && !OnSiteCardGuarantee.Covers(setup, booking, payment.Amount))
+            return null;
         var method = setup.PaymentMethod;
         if (setup.Status != "succeeded" || setup.Usage != "off_session" || setup.CustomerId != booking.StripeCustomerId
             || method?.Id != booking.StripePaymentMethodId || method?.Type != "card" || method.CustomerId != booking.StripeCustomerId
@@ -131,10 +143,11 @@ public sealed class PaymentRecoveryService(AppDbContext db, IStripeService strip
 
     public async Task<PaymentRecoveryResult> ExecuteAsync(Guid bookingId, Guid id, bool charge, PaymentRecoveryRequest request, CancellationToken ct)
     {
-        await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
-            (PostgresAdvisoryLocks.Scope.BookingCancellation, bookingId.ToString("N")),
-            (PostgresAdvisoryLocks.Scope.BookingPayment, bookingId.ToString("N")),
-            (PostgresAdvisoryLocks.Scope.PaymentRefund, id.ToString("N")));
+        if (charge && await db.Payments.AsNoTracking().AnyAsync(p => p.BookingId == bookingId && p.Id == id
+            && p.Booking.PaymentOption == PaymentOption.OnSite && p.StripePaymentIntentId == null, ct))
+            await PrepareOnSiteIntentAsync(bookingId, id, request, ct);
+
+        await using var tx = await LockAsync(bookingId, id, ct);
         var booking = await LoadAsync(bookingId, true, ct);
         var payment = booking.Payments.Single(x => x.Id == id);
         if (!IsOpen(booking, payment) || request.Amount != payment.Amount || request.Currency != StayCurrency.ForProperty(booking.Property)
@@ -154,6 +167,44 @@ public sealed class PaymentRecoveryService(AppDbContext db, IStripeService strip
         if (notice != null) await deferred.CompleteAsync(notice, ct);
         logger.LogInformation("Payment recovery for {PaymentId}: {Outcome}", id, outcome);
         return new(outcome);
+    }
+
+    private Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> LockAsync(Guid bookingId, Guid id, CancellationToken ct) =>
+        PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
+            (PostgresAdvisoryLocks.Scope.BookingCancellation, bookingId.ToString("N")),
+            (PostgresAdvisoryLocks.Scope.BookingPayment, bookingId.ToString("N")),
+            (PostgresAdvisoryLocks.Scope.PaymentRefund, id.ToString("N")));
+
+    private async Task PrepareOnSiteIntentAsync(Guid bookingId, Guid id, PaymentRecoveryRequest request, CancellationToken ct)
+    {
+        await using var tx = await LockAsync(bookingId, id, ct);
+        var booking = await LoadAsync(bookingId, false, ct);
+        var payment = booking.Payments.Single(p => p.Id == id);
+        if (payment.StripePaymentIntentId != null) return;
+        if (!OnSiteCardGuarantee.IsGuaranteed(booking) || !EligibleForCard(booking, payment)
+            || request.RequestId == Guid.Empty || request.Amount != payment.Amount
+            || request.Currency != StayCurrency.ForProperty(booking.Property)
+            || await GetCardAsync(booking, payment, ct) is not { } card || card.Reference != request.CardReference)
+            throw Changed();
+
+        // Persist the unconfirmed intent first. A timeout during confirmation must leave the webhook and a retry the same payment.
+        var intent = await stripe.CreateConnectedAccountPaymentIntentAsync(Account(booking, payment),
+            decimal.ToInt64(payment.Amount * 100m), StayCurrency.ForStripe(booking.Property.Currency),
+            new Dictionary<string, string>
+            {
+                ["kind"] = "direct-booking",
+                ["bookingId"] = booking.Id.ToString(),
+                ["orgId"] = booking.OrgId.ToString(),
+                ["propertyId"] = booking.PropertyId.ToString(),
+            }, $"onsite-balance:{id:N}", OnSiteCardGuarantee.Description, ct);
+        var row = await db.Payments.SingleAsync(p => p.BookingId == bookingId && p.Id == id, ct);
+        row.StripePaymentIntentId = intent.Id;
+        row.TransactionId = intent.Id;
+        row.Method = PaymentMethod.CreditCard;
+        row.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(ct);
+        if (tx != null) await tx.CommitAsync(ct);
+        db.Entry(row).State = EntityState.Detached;
     }
 
     private async Task<(string Outcome, DeferredChargeNotice? Notice)> ChargeAsync(

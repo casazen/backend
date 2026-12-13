@@ -9502,6 +9502,9 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="AddonRequiresOther" xml:space="preserve">
     <value>To add this add-on you first need: {0}.</value>
   </data>
+  <data name="OnSiteGuaranteeRequired" xml:space="preserve">
+    <value>A guarantee card is required to pay at the property. Refresh your quote and authorise the amount shown.</value>
+  </data>
   <data name="PaymentRecoveryChanged" xml:space="preserve">
     <value>The payment details have changed. Refresh the payment before trying again.</value>
   </data>

@@ -250,7 +250,9 @@ public class PublicBookingsController(
             request.SoftOptInNoticeVersion,
             request.Attribution?.ToInput(),
             request.Extras,
-            request.Pets));
+            request.Pets,
+            request.OnSiteGuaranteeAmount,
+            request.OnSiteGuaranteeCurrency));
 
         return Ok(new DirectBookingResponse
         {

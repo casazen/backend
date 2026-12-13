@@ -146,6 +146,7 @@ public class QuoteLineDto
 
 public class DirectBookingPaymentOptionsDto
 {
+    public bool OnSiteCardRequired { get; set; }
     public bool DeferredPaymentAvailable { get; set; }
 
     public DateOnly? DeferredChargeDate { get; set; }
@@ -159,6 +160,7 @@ public class DirectBookingPaymentOptionsDto
 
     public static DirectBookingPaymentOptionsDto From(DirectBookingPaymentOptions options) => new()
     {
+        OnSiteCardRequired = options.OnSiteCardRequired,
         DeferredPaymentAvailable = options.DeferredPaymentAvailable,
         DeferredChargeDate = options.DeferredChargeDate is { } charge ? RomeCalendar.DateInRome(charge) : null,
         FreeCancellationUntil = options.FreeCancellationUntil is { } until ? RomeCalendar.DateInRome(until) : null,

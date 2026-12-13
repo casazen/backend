@@ -46,7 +46,8 @@ public class StripeWebhookHandler(
     ITouristTaxCollectionService? touristTaxCollection = null,
     Microsoft.Extensions.Configuration.IConfiguration? commercialConfiguration = null,
     GuestHostExtraService? hostExtras = null,
-    IOrgAiCredit? aiCredit = null)
+    IOrgAiCredit? aiCredit = null,
+    OnSiteCardGuarantee? onSiteCards = null)
 {
     private const string DirectBookingKind = "direct-booking";
 
@@ -102,6 +103,7 @@ public class StripeWebhookHandler(
 
         IReadOnlyList<Guid> succeededRefunds = [];
         CheckoutPaymentSettlement? checkoutSettlement = null;
+        OnSiteCardGuarantee.Verified? verifiedCard = null;
         DeferredChargeNotice? deferredChargeNotice = null;
         RentPaymentNotice? rentNotice = null;
         // Platform invoice paid (PL-13): submitted to the configured SDI provider once the event is committed.
@@ -216,8 +218,13 @@ public class StripeWebhookHandler(
                     await HandlePaymentFailedAsync(stripeEvent.Data.Object as PaymentIntent, source, stripeEvent.Type);
                     break;
                 case "setup_intent.succeeded":
-                    if (source == WebhookSource.Connected)
-                        checkoutSettlement = await HandleSetupIntentSucceededAsync(stripeEvent.Data.Object as SetupIntent);
+                    if (source == WebhookSource.Connected && stripeEvent.Data.Object is SetupIntent setup)
+                    {
+                        if (setup.Metadata?.GetValueOrDefault("kind") == OnSiteCardGuarantee.Kind && onSiteCards != null)
+                            verifiedCard = await onSiteCards.VerifyAsync(setup, stripeEvent.Account);
+                        else
+                            checkoutSettlement = await HandleSetupIntentSucceededAsync(setup);
+                    }
                     break;
                 case "charge.refunded":
                     {
@@ -315,6 +322,9 @@ public class StripeWebhookHandler(
 
         foreach (var refundId in succeededRefunds)
             await paymentRefundService.NotifyGuestAsync(refundId);
+
+        if (verifiedCard != null)
+            await onSiteCards!.NotifyAsync(verifiedCard);
 
         if (checkoutSettlement is not null)
             await checkoutPayments.CompleteAsync(checkoutSettlement);
@@ -1006,7 +1016,7 @@ public class StripeWebhookHandler(
             return null;
         }
 
-        if (booking.Status != BookingStatus.Pending)
+        if (booking.Status != BookingStatus.Pending || booking.PaymentOption != PaymentOption.OnCancellationDeadline)
         {
             logger.LogWarning(
                 "Ignoring setup intent {SetupIntentId} for booking {BookingId} in status {Status}",

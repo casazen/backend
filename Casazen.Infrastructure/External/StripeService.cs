@@ -427,11 +427,11 @@ public class StripeService(ILogger<StripeService> logger, IStripeClient? stripeC
                 Customer = customerId,
                 Metadata = metadata,
                 Usage = "off_session",
-                AutomaticPaymentMethods = new SetupIntentAutomaticPaymentMethodsOptions
-                {
-                    Enabled = true,
-                },
             };
+            if (metadata.GetValueOrDefault("kind") == Services.OnSiteCardGuarantee.Kind)
+                options.PaymentMethodTypes = ["card"];
+            else
+                options.AutomaticPaymentMethods = new SetupIntentAutomaticPaymentMethodsOptions { Enabled = true };
 
             var service = new SetupIntentService(Client);
             var setupIntent = await service.CreateAsync(options, requestOptions);

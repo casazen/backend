@@ -214,6 +214,7 @@ public sealed class CheckoutHoldExpiryService(
                     await db.SaveChangesAsync(cancellationToken);
                     if (transaction is not null)
                         await transaction.CommitAsync(cancellationToken);
+                    await OnSiteCardGuarantee.ReleaseAsync(booking, stripeService, logger, cancellationToken);
                     if (reason == BookingCancellationReason.CheckoutHoldExpired)
                     {
                         logger.LogInformation(
@@ -350,14 +351,17 @@ public sealed class CheckoutHoldExpiryService(
         }
 
         var setupInFlight = false;
-        if (!string.IsNullOrWhiteSpace(booking.StripeSetupIntentId))
+        if (!string.IsNullOrWhiteSpace(booking.StripeSetupIntentId)
+            && (booking.PaymentOption != PaymentOption.OnSite || OnSiteRequests.AwaitingCard(booking)))
         {
             var setupAccountId = booking.Payments
-                .FirstOrDefault(p => p.TransactionId == booking.StripeSetupIntentId)?.StripeAccountId ?? orgAccountId;
+                .FirstOrDefault(p => p.TransactionId == booking.StripeSetupIntentId ||
+                    (OnSiteRequests.AwaitingCard(booking) && p.Method == Casazen.Core.Entities.PaymentMethod.CashOnArrival))?.StripeAccountId ?? orgAccountId;
             switch (await ReleaseSetupIntentAsync(booking.Id, booking.StripeSetupIntentId, setupAccountId, cancellationToken))
             {
                 case IntentRelease.InFlight:
-                    setupInFlight = true;
+                    // A late guarantee never confirms a stay or moves money. Its email deadline still releases the dates.
+                    setupInFlight = booking.PaymentOption != PaymentOption.OnSite;
                     break;
                 case IntentRelease.Failed:
                     failed = true;

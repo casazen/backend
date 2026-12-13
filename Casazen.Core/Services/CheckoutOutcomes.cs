@@ -43,6 +43,8 @@ public static class CheckoutOutcomes
 
         if (booking.PaymentOption == PaymentOption.OnSite)
         {
+            if (OnSiteRequests.AwaitingCard(booking) && booking.RequestExpiresAt >= cutoff.NowUtc)
+                return CheckoutOutcomeState.AwaitingPayment;
             return OnSiteRequests.StateOf(booking, cutoff.NowUtc) switch
             {
                 OnSiteRequestState.AwaitingGuestEmail => CheckoutOutcomeState.AwaitingGuestEmail,
@@ -74,6 +76,7 @@ public static class CheckoutOutcomes
         {
             CheckoutOutcomeState.PaymentFailed when booking.Status != BookingStatus.Pending =>
                 DeferredCharges.PayByUtc(booking, deferredChargeCancelAfterDays),
+            CheckoutOutcomeState.AwaitingPayment when booking.PaymentOption == PaymentOption.OnSite => booking.RequestExpiresAt,
             CheckoutOutcomeState.AwaitingPayment or CheckoutOutcomeState.PaymentFailed =>
                 DateTime.SpecifyKind(booking.CreatedAt, DateTimeKind.Utc).AddMinutes(ttlMinutes),
             CheckoutOutcomeState.AwaitingGuestEmail or CheckoutOutcomeState.AwaitingHostApproval => booking.RequestExpiresAt,

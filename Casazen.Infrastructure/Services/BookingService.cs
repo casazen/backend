@@ -204,6 +204,9 @@ public class BookingService(
         var currency = price.Currency;
         var freeRefundDeadline = price.FreeRefundDeadline;
         var checkoutToken = CheckoutOutcomes.NewToken();
+        var requireCard = input.PaymentOption == PaymentOption.OnSite && price.PaymentOptions.OnSiteCardRequired;
+        if (requireCard && (input.OnSiteGuaranteeAmount != totalPrice || input.OnSiteGuaranteeCurrency != currency))
+            throw new DomainRuleException("onsite_guarantee_required", "OnSiteGuaranteeRequired");
 
         var attribution = BookingAttribution.Sanitize(input.Attribution);
 
@@ -242,8 +245,11 @@ public class BookingService(
         string? onSiteEmailToken = null;
         if (input.PaymentOption == PaymentOption.OnSite)
         {
-            onSiteEmailToken = OnSiteRequests.NewEmailVerificationToken();
-            booking.GuestEmailVerificationTokenHash = OnSiteRequests.HashEmailVerificationToken(onSiteEmailToken);
+            if (!requireCard)
+            {
+                onSiteEmailToken = OnSiteRequests.NewEmailVerificationToken();
+                booking.GuestEmailVerificationTokenHash = OnSiteRequests.HashEmailVerificationToken(onSiteEmailToken);
+            }
             booking.RequestExpiresAt = _clock.GetUtcNow().UtcDateTime
                 .AddMinutes(OnSiteRequests.GetEmailVerificationMinutes(configuration));
         }
@@ -278,6 +284,8 @@ public class BookingService(
                 totalPrice += await hostExtras!.PrepareCheckoutAsync(booking, property, selections, CancellationToken.None);
                 booking.TotalPrice = totalPrice;
             }
+            if (requireCard && booking.TotalPrice != input.OnSiteGuaranteeAmount)
+                throw new DomainRuleException("onsite_guarantee_required", "OnSiteGuaranteeRequired");
             BookingEvents.RecordCreated(domainEvents, booking, BookingEventOrigin.Guest);
 
             // Booking and guest snapshot (and the privacy history of the checkout, when there is some) in one insert: a concurrent
@@ -314,8 +322,9 @@ public class BookingService(
                         createdBooking, org.StripeConnectedAccountId!, amountCents, currency, metadata);
                     break;
 
+                case PaymentOption.OnSite when requireCard:
                 case PaymentOption.OnCancellationDeadline:
-                    setupIntentClientSecret = await HandleDeferredPaymentAsync(
+                    setupIntentClientSecret = await PrepareSavedMethodAsync(
                         createdBooking, org.StripeConnectedAccountId!, guest, amountCents, currency, metadata);
                     break;
 
@@ -549,7 +558,10 @@ public class BookingService(
             basePrice + touristTax.AmountOrZero,
             currency,
             freeRefundDeadline,
-            DirectBookingPaymentRules.OptionsFor(freeRefundDeadline, _clock.TodayInRome(), effectivePolicy),
+            DirectBookingPaymentRules.OptionsFor(freeRefundDeadline, _clock.TodayInRome(), effectivePolicy) with
+            {
+                OnSiteCardRequired = featureFlags?.IsEnabled(FeatureFlags.PaymentRecovery) == true,
+            },
             lodging,
             PublicCancellation.StayOf(effectivePolicy, checkIn, _clock.TodayInRomeAsDateOnly()))
         {
@@ -598,7 +610,7 @@ public class BookingService(
         return paymentIntent.ClientSecret ?? string.Empty;
     }
 
-    private async Task<string> HandleDeferredPaymentAsync(
+    private async Task<string> PrepareSavedMethodAsync(
         Booking booking,
         string stripeConnectedAccountId,
         Guest guest,
@@ -610,6 +622,16 @@ public class BookingService(
         {
             ["kind"] = "direct-booking-setup",
         };
+
+        var onSite = booking.PaymentOption == PaymentOption.OnSite;
+        if (onSite)
+        {
+            setupMetadata["kind"] = OnSiteCardGuarantee.Kind;
+            setupMetadata["amount"] = amountCents.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            setupMetadata["currency"] = currency;
+            setupMetadata["consent"] = "onsite-balance-v1";
+            setupMetadata["acceptedAt"] = _clock.GetUtcNow().ToString("O");
+        }
 
         SetupIntent setupIntent;
         try
@@ -626,6 +648,10 @@ public class BookingService(
             throw new PaymentProcessingException("Payment initialization failed", ex);
         }
 
+        if (onSite && (string.IsNullOrWhiteSpace(setupIntent.Id) || string.IsNullOrWhiteSpace(setupIntent.CustomerId)
+            || string.IsNullOrWhiteSpace(setupIntent.ClientSecret)))
+            throw new PaymentProcessingException("Card guarantee initialization failed");
+
         booking.StripeSetupIntentId = setupIntent.Id;
         booking.StripeCustomerId = setupIntent.CustomerId;
         booking.UpdatedAt = DateTime.UtcNow;
@@ -637,10 +663,10 @@ public class BookingService(
             OrgId = booking.OrgId,
             Amount = booking.TotalPrice,
             Status = PaymentStatus.Pending,
-            Method = Core.Entities.PaymentMethod.CreditCard,
-            TransactionId = setupIntent.Id,
+            Method = onSite ? Core.Entities.PaymentMethod.CashOnArrival : Core.Entities.PaymentMethod.CreditCard,
+            TransactionId = onSite ? string.Empty : setupIntent.Id,
             StripeAccountId = stripeConnectedAccountId,
-            Description = "Direct checkout - deferred payment (charged at deadline)",
+            Description = onSite ? OnSiteCardGuarantee.Description : "Direct checkout - deferred payment (charged at deadline)",
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
         };

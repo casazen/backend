@@ -295,6 +295,55 @@ public class BookingPaymentLinkProofTests
     }
 
     [Theory]
+    [InlineData(202, 202, 0, true)]
+    [InlineData(202, 202, 50, true)]
+    [InlineData(230, 202, 0, false)]
+    public async Task GuaranteedStay_OnlyTheOutstandingAuthorizedBalanceCanBeChargedOnce(
+        int total, int authorized, int cash, bool eligible)
+    {
+        var h = new Harness();
+        var id = await h.SeedBookingAsync(total, b =>
+        {
+            b.Source = BookingSource.Direct;
+            b.PaymentOption = PaymentOption.OnSite;
+            b.HostPaymentArrangement = null;
+            b.StripeSetupIntentId = "seti_saved";
+            b.StripeCustomerId = "cus_guest";
+            b.StripePaymentMethodId = "pm_saved";
+            b.CheckoutTokenHash = CheckoutOutcomes.HashToken("original");
+        }, new Payment
+        {
+            Method = Casazen.Core.Entities.PaymentMethod.CashOnArrival,
+            OrgId = OrgA,
+            Amount = total,
+            Status = PaymentStatus.Pending,
+            StripeAccountId = Account,
+            TransactionId = string.Empty,
+        });
+        h.SetupCard(id, "card", "cus_guest", authorized);
+        if (cash > 0) await h.RecordCashAsync(id, cash, "receipt");
+        await using var db = h.NewDb(new HostTenant(OrgA));
+        var payment = await db.Payments.AsNoTracking().SingleAsync(p => p.Status == PaymentStatus.Pending);
+        Assert.Equal(total - cash, payment.Amount);
+        var recovery = h.Recovery(db);
+        var options = await recovery.OptionsAsync(id, payment.Id, default);
+        Assert.Equal(eligible, options.Card != null);
+        Assert.Empty(h.LastIntentId);
+        var request = new PaymentRecoveryRequest(payment.Amount, "EUR", null, Guid.NewGuid(), options.Card?.Reference);
+        await Assert.ThrowsAsync<DomainConflictException>(() => recovery.ExecuteAsync(id, payment.Id, true, request with { Amount = 1 }, default));
+        if (!eligible)
+        {
+            await Assert.ThrowsAsync<DomainConflictException>(() => recovery.ExecuteAsync(id, payment.Id, true, request, default));
+            Assert.Empty(h.LastIntentId);
+            return;
+        }
+        Assert.Equal("processing", (await recovery.ExecuteAsync(id, payment.Id, true, request, default)).Outcome);
+        await Assert.ThrowsAsync<DomainConflictException>(() => recovery.ExecuteAsync(id, payment.Id, true, request, default));
+        Assert.Equal(1, h.Confirmations);
+        Assert.Equal(h.LastIntentId, (await db.Payments.AsNoTracking().SingleAsync(p => p.Id == payment.Id)).StripePaymentIntentId);
+    }
+
+    [Theory]
     [InlineData("sepa_debit", "cus_guest", false)]
     [InlineData("card", "cus_other", false)]
     [InlineData("card", "cus_guest", true)]
@@ -451,7 +500,7 @@ public class BookingPaymentLinkProofTests
                 config, NullLogger<PaymentRecoveryService>.Instance, clock);
         }
 
-        public void SetupCard(Guid bookingId, string type, string customer)
+        public void SetupCard(Guid bookingId, string type, string customer, int? limit = null)
         {
             _stripe.Setup(x => x.ListCustomerPaymentIntentsAsync("cus_guest", Account, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<PaymentIntent>());
@@ -464,7 +513,15 @@ public class BookingPaymentLinkProofTests
                 Status = "succeeded",
                 Usage = "off_session",
                 CustomerId = "cus_guest",
-                Metadata = new() { ["bookingId"] = bookingId.ToString() },
+                Metadata = limit == null ? new() { ["bookingId"] = bookingId.ToString() } : new()
+                {
+                    ["bookingId"] = bookingId.ToString(),
+                    ["orgId"] = OrgA.ToString(),
+                    ["kind"] = "direct-booking-onsite-guarantee",
+                    ["consent"] = "onsite-balance-v1",
+                    ["amount"] = (limit.Value * 100).ToString(),
+                    ["currency"] = "EUR",
+                },
                 PaymentMethod = new Stripe.PaymentMethod
                 {
                     Id = "pm_saved",
@@ -473,9 +530,9 @@ public class BookingPaymentLinkProofTests
                     Card = new PaymentMethodCard { Brand = "visa", Last4 = "4242" }
                 },
             });
-            _stripe.Setup(x => x.SetIntentCustomerAsync(LastIntentId, Account, "cus_guest", It.IsAny<CancellationToken>()))
+            _stripe.Setup(x => x.SetIntentCustomerAsync(It.Is<string>(id => id == LastIntentId), Account, "cus_guest", It.IsAny<CancellationToken>()))
                 .ReturnsAsync(() => { _intents[LastIntentId].CustomerId = "cus_guest"; return _intents[LastIntentId]; });
-            _stripe.Setup(x => x.ConfirmPaymentIntentOffSessionAsync(LastIntentId, Account, "pm_saved", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            _stripe.Setup(x => x.ConfirmPaymentIntentOffSessionAsync(It.Is<string>(id => id == LastIntentId), Account, "pm_saved", It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(() => { Confirmations++; _intents[LastIntentId].Status = "succeeded"; return _intents[LastIntentId]; });
         }
 

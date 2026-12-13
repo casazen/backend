@@ -142,6 +142,22 @@ public sealed class ManualPaymentService(
         if (isNew)
             db.Payments.Add(payment);
 
+        if (OnSiteCardGuarantee.IsGuaranteed(booking) && balance > command.Amount)
+        {
+            db.Payments.Add(new Payment
+            {
+                BookingId = booking.Id,
+                OrgId = booking.OrgId,
+                Amount = balance - command.Amount,
+                Method = PaymentMethod.CashOnArrival,
+                Status = PaymentStatus.Pending,
+                Description = OnSiteCardGuarantee.Description,
+                StripeAccountId = payments.FirstOrDefault(p => p.StripeAccountId != null)?.StripeAccountId,
+                CreatedAt = now,
+                UpdatedAt = now,
+            });
+        }
+
         await PaymentEvents.RecordSucceededAsync(
             domainEvents, db, payment, await PaymentEvents.CurrencyOfAsync(db, booking, cancellationToken), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
@@ -170,7 +186,8 @@ public sealed class ManualPaymentService(
         var hasHostPaymentLink = HostPaymentLinks.IsHostPaymentLink(booking);
         var balanceIntents = payments
             .Where(p => !string.IsNullOrEmpty(p.StripePaymentIntentId)
-                && (hasHostPaymentLink || p.Description == BookingPaymentLinkService.GuestPaymentDescription))
+                && (hasHostPaymentLink || OnSiteCardGuarantee.IsGuaranteed(booking)
+                    || p.Description == BookingPaymentLinkService.GuestPaymentDescription))
             .ToList();
         if (balanceIntents.Any(p => p.Status == PaymentStatus.Processing))
             throw new DomainConflictException(PaymentInProgressCode, "PaymentInProgress");

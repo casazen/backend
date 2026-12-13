@@ -7,6 +7,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.Events;
+using Casazen.Infrastructure.External;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
@@ -32,7 +33,8 @@ public sealed class OnSiteBookingRequestService(
     IConfiguration configuration,
     ILogger<OnSiteBookingRequestService> logger,
     TimeProvider? timeProvider = null,
-    IDomainEventRecorder? domainEvents = null) : IOnSiteBookingRequestService
+    IDomainEventRecorder? domainEvents = null,
+    IStripeService? stripeService = null) : IOnSiteBookingRequestService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -48,6 +50,7 @@ public sealed class OnSiteBookingRequestService(
             booking = await ReadUnderLockAsync(bookingId, cancellationToken) ?? throw LinkInvalid();
             if (booking.Source != BookingSource.Direct ||
                 booking.PaymentOption != PaymentOption.OnSite ||
+                OnSiteRequests.AwaitingCard(booking) ||
                 !OnSiteRequests.EmailVerificationTokenMatches(booking.GuestEmailVerificationTokenHash, token))
             {
                 throw LinkInvalid();
@@ -169,6 +172,8 @@ public sealed class OnSiteBookingRequestService(
                 await transaction.CommitAsync(cancellationToken);
         }
 
+        if (stripeService != null)
+            await OnSiteCardGuarantee.ReleaseAsync(booking, stripeService, logger, cancellationToken);
         logger.LogInformation("On-site request {BookingId} declined by the host: dates released", booking.Id);
         await notifier.DeclinedAsync(booking.Id, string.IsNullOrWhiteSpace(messageToGuest) ? null : messageToGuest.Trim(), cancellationToken);
         return booking;
@@ -186,6 +191,8 @@ public sealed class OnSiteBookingRequestService(
             throw new DomainConflictException(OnSiteRequestErrorCodes.NotPending, "OnSiteRequestNotPending");
         if (booking.RequestExpiresAt is not { } expiresAt || expiresAt < UtcNow())
             throw new DomainConflictException(OnSiteRequestErrorCodes.Expired, "OnSiteRequestExpired");
+        if (OnSiteRequests.AwaitingCard(booking))
+            throw new DomainConflictException("onsite_guarantee_required", "OnSiteGuaranteeRequired");
         if (booking.GuestEmailVerifiedAt is null)
             throw new DomainConflictException(OnSiteRequestErrorCodes.EmailNotConfirmed, "OnSiteRequestEmailNotConfirmed");
 

@@ -35,6 +35,16 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void OnSiteCardGuarantee_PartialReceiptLeavesOnlyTheUnpaidBalance()
+    {
+        var example = Assert.Single(DemoShowcaseCatalog.OnSiteGuaranteeExamples);
+        Assert.Equal(PaymentOption.OnSite, example.Option);
+        Assert.Equal(152m, example.Authorized - example.PaidOnSite);
+        Assert.Equal(4, example.LastFour.Length);
+        Assert.Equal(DemoShowcaseCatalog.Scenario.OnSiteCardGuarantee, example.Scenario);
+    }
+
+    [Fact]
     public void PaymentRecovery_HasAnOpenBalanceAndAReminderRecipient()
     {
         var stay = Assert.Single(DemoShowcaseCatalog.Properties.SelectMany(p => p.Bookings),
@@ -373,6 +383,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingCorrectionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingClosedExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OnSiteGuaranteeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PaymentLedgerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ChannelCommissionRules.Select(rule => rule.Scenario))
             .Concat(DemoShowcaseCatalog.CleaningSetups.Select(setup => setup.Scenario))

@@ -310,6 +310,7 @@ public static class DemoShowcaseCatalog
         public const string PaymentLedger = "payment-ledger";
 
         public const string PaymentRecovery = "payment-recovery";
+        public const string OnSiteCardGuarantee = "onsite-card-guarantee";
 
         /// <summary>
         /// The commission rules of the channels of the agency (E13/F01/US01/T01, ⚖ R2): a rule of its own for Booking.com that replaces the configured
@@ -539,6 +540,7 @@ public static class DemoShowcaseCatalog
         Scenario.SelfBillingClosedNotDue,
         Scenario.PaymentLedger,
         Scenario.PaymentRecovery,
+        Scenario.OnSiteCardGuarantee,
         Scenario.OwnerChannelCommission,
         Scenario.ReportCollections,
         Scenario.ReportChannelCosts,
@@ -687,6 +689,12 @@ public static class DemoShowcaseCatalog
     public static IReadOnlyList<DemoSelfBillingClosedTemplate> SelfBillingClosedExamples { get; } =
     [
         new("td17-chiusa-non-piu-dovuta", "TD17-2026/1", "TEST Immobiliare Lago Srl", "TEST Portale B.V.", "portal_credit_note", Scenario.SelfBillingClosedNotDue),
+    ];
+
+    // Illustrative amounts and masked digits only. No live Stripe object or reusable payment credential.
+    public static IReadOnlyList<DemoOnSiteGuaranteeTemplate> OnSiteGuaranteeExamples { get; } =
+    [
+        new("saldo-in-struttura", PaymentOption.OnSite, 202m, 50m, "EUR", "4242", Scenario.OnSiteCardGuarantee),
     ];
 
     public static IReadOnlyList<DemoPaymentLedgerTemplate> PaymentLedgerExamples { get; } =
@@ -2627,6 +2635,9 @@ public sealed record DemoTenantSettlementTemplate(
     decimal AdvancesPosted,
     decimal ExpectedSettlement,
     string Scenario);
+
+public sealed record DemoOnSiteGuaranteeTemplate(
+    string Key, PaymentOption Option, decimal Authorized, decimal PaidOnSite, string Currency, string LastFour, string Scenario);
 
 public sealed record DemoPaymentLedgerTemplate(
     string Key,

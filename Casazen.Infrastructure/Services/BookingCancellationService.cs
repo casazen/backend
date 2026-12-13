@@ -148,6 +148,7 @@ public sealed class BookingCancellationService(
                 await transaction.CommitAsync(cancellationToken);
         }
 
+        await OnSiteCardGuarantee.ReleaseAsync(booking, stripeService, logger, cancellationToken);
         logger.LogInformation(
             "Booking {BookingId} cancelled by the {Initiator}: {RefundCount} refund(s) of {RefundAmount} {Currency}, {IntentCount} intent(s) canceled",
             booking.Id,
