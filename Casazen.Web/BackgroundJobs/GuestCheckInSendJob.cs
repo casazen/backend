@@ -46,7 +46,8 @@ public class GuestCheckInSendJob(
     IBookingFlowSettingsService? flowSettings = null,
     IFeatureFlags? flags = null,
     IIdentityVerificationFlowService? verification = null,
-    IOptions<EmailOptions>? emailOptions = null)
+    IOptions<EmailOptions>? emailOptions = null,
+    IConfiguration? configuration = null)
 {
     private bool FollowUpEnabled => flags?.IsEnabled(FeatureFlags.CheckInFollowUp) == true;
 
@@ -75,6 +76,7 @@ public class GuestCheckInSendJob(
 
         await checkInService.ExpireStaleSessionsAsync();
 
+        var orgIds = await CommercialModuleAccess.EligibleIdsAsync(db.Orgs, "identification", configuration);
         var now = _clock.GetUtcNow().UtcDateTime;
         var today = _clock.TodayInRome();
         var windowEnd = today.AddDays(flowSettings is null ? options.Value.SendWindowDays : Math.Max(options.Value.SendWindowDays, MaxLinkDays));
@@ -83,6 +85,7 @@ public class GuestCheckInSendJob(
             .AsNoTracking()
             .Include(b => b.Property)
             .Include(b => b.Guest)
+            .Where(b => orgIds.Contains(b.OrgId))
             .Where(b =>
                 (b.Status == BookingStatus.Confirmed &&
                  b.CheckInDate >= today &&
@@ -106,7 +109,7 @@ public class GuestCheckInSendJob(
         if (initialLinks.Count > 0)
             await SendLinksAsync(initialLinks, now);
 
-        await RemindAsync(today, now, actionReminders);
+        await RemindAsync(today, now, actionReminders, orgIds);
     }
 
     private int MaxLinkDays => Math.Clamp(
@@ -244,7 +247,7 @@ public class GuestCheckInSendJob(
         return handled;
     }
 
-    private async Task RemindAsync(DateTime today, DateTime now, HashSet<Guid> actionReminders)
+    private async Task RemindAsync(DateTime today, DateTime now, HashSet<Guid> actionReminders, Guid[] orgIds)
     {
         var days = options.Value.ReminderDaysBefore;
         if (days <= 0)
@@ -257,6 +260,7 @@ public class GuestCheckInSendJob(
             .AsNoTracking()
             .Include(b => b.Property)
             .Include(b => b.Guest)
+            .Where(b => orgIds.Contains(b.OrgId))
             .Where(b => b.Status == BookingStatus.Confirmed && b.NoShowAt == null && b.CheckInDate >= firstDay &&
                 b.CheckInDate <= windowEnd)
             .ToListAsync();

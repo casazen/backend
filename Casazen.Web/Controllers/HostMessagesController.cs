@@ -1,5 +1,6 @@
 using Casazen.Core.Authorization;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
 using Casazen.Web.DTOs.GuestMessages;
@@ -62,7 +63,12 @@ public class HostMessagesController(
 
         if (includeOta)
         {
-            var filter = new MessageHubFilter(needsReply, propertyId, channel, bookingId, unread, kind, q, suppliers, supplierId);
+            var modules = HttpContext.Features.Get<CommercialEntitlements>()?.Modules ?? [];
+            var filter = new MessageHubFilter(needsReply, propertyId, channel, bookingId, unread, kind, q, suppliers, supplierId)
+            {
+                IncludeOta = modules.Contains("channels"),
+                IncludeStorefront = modules.Contains("direct-booking"),
+            };
             var hubPage = await Hub().ListAsync(scope, filter, page, pageSize, cancellationToken);
             return Ok(new PagedResultDto<MessageHubThreadDto>
             {
@@ -101,7 +107,11 @@ public class HostMessagesController(
             return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
 
         if (includeOta)
-            return Ok(MessageHubUnreadDto.From(await Hub().ListUnreadAsync(scope, includeOta: true, cancellationToken)));
+        {
+            var modules = HttpContext.Features.Get<CommercialEntitlements>()?.Modules ?? [];
+            var unread = await Hub().ListUnreadAsync(scope, modules.Contains("channels"), modules.Contains("direct-booking"), cancellationToken);
+            return Ok(MessageHubUnreadDto.From(unread));
+        }
 
         return Ok(HostUnreadThreadsDto.From(await messages.ListUnreadForHostAsync(scope, cancellationToken)));
     }

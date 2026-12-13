@@ -418,7 +418,8 @@ public class DocumentPlanServiceTests
                 NullLogger<FiscalDocumentService>.Instance,
                 activities: Activities.Object,
                 featureFlags: flags,
-                documentPlans: Plans);
+                documentPlans: Plans,
+                configuration: CommercialTestWorkspace.Configuration);
         }
 
         public AppDbContext Db { get; }
@@ -447,6 +448,8 @@ public class DocumentPlanServiceTests
                 DisplayName = "TEST Agenzia Lago",
                 ContactEmail = "agenzia@example.com",
                 PlanTier = PlanTier.Agency,
+                SubscriptionStatus = SubscriptionStatus.Active,
+                CommercialPaymentConfirmed = true,
                 HasPartitaIva = true,
                 PartitaIvaNumber = "09876543217",
                 FiscalCode = "09876543217",

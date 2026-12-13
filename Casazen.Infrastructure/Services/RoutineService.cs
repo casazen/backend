@@ -9,6 +9,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Jobs;
 using Hangfire;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -58,7 +59,8 @@ public class RoutineService(
     RoutineBookingActions? bookingActions = null,
     IScheduledMessageService? scheduledMessages = null,
     ICrmContactIndex? contactIndex = null,
-    IOptions<CrmOptions>? crmOptions = null) : IRoutineService
+    IOptions<CrmOptions>? crmOptions = null,
+    IConfiguration? configuration = null) : IRoutineService
 {
     internal const string ExecutionPerEventIndexName = "IX_RoutineExecutions_RoutineId_EventId";
 
@@ -475,11 +477,8 @@ public class RoutineService(
         }
     }
 
-    private async Task<bool> HasAgentAccessAsync(Guid orgId, CancellationToken ct)
-    {
-        var org = await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId, ct);
-        return org is not null && CommercialAddon.Grants(org, CommercialAddon.Ai);
-    }
+    private Task<bool> HasAgentAccessAsync(Guid orgId, CancellationToken ct) =>
+        CommercialModuleAccess.HasAsync(db, orgId, CommercialAddon.Ai, configuration, ct);
 
     private async Task<AgentPlan> PlanAsync(Routine routine, Run run, IReadOnlyList<RoutineAction> actions,
         int start, IReadOnlyList<RoutineActionResult> history, CancellationToken ct)
@@ -588,6 +587,17 @@ public class RoutineService(
         IReadOnlyDictionary<string, object?> payload,
         CancellationToken cancellationToken)
     {
+        var requiredModule = action.Type switch
+        {
+            RoutineActionType.CreateCleaningRequest => "operations",
+            RoutineActionType.SendAccessCode => "identification",
+            RoutineActionType.RequestReview => "direct-booking",
+            RoutineActionType.AddTag => "crm",
+            _ => null,
+        };
+        if (requiredModule is not null && !await CommercialModuleAccess.HasAsync(db, routine.OrgId, requiredModule, configuration, cancellationToken))
+            return RoutineActionResult.Blocked(actionIndex, action.Type, RoutineCodes.ActionNotAvailable);
+
         if (RoutineActionCatalog.IsAvailable(action.Type, featureFlags))
         {
             switch (action.Type)

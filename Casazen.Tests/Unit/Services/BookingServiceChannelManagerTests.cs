@@ -207,6 +207,9 @@ public class BookingServiceChannelManagerTests
         _properties.Setup(x => x.GetByIdAsync(property.Id)).ReturnsAsync(property);
         _orgs.Setup(x => x.GetByIdAsync(property.OrgId)).ReturnsAsync(new OrgEntity
         {
+            PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             Id = property.OrgId,
             StripeConnectedAccountId = "acct_channel_manager",
             ConnectChargesEnabled = true,

@@ -676,7 +676,7 @@ public class FiscalDocumentAutomationTests
             new InternalActivityService(db, NullLogger<InternalActivityService>.Instance, time),
             push,
             flags,
-            billingSetup);
+            billingSetup, configuration: CommercialTestWorkspace.Configuration);
     }
 
     private static (Mock<IRecurringJobManager> Manager, Dictionary<string, (Job Job, string Cron, RecurringJobOptions Options)> Registered) Schedule(bool issuance)
@@ -742,7 +742,7 @@ public class FiscalDocumentAutomationTests
 
     private static async Task SeedOrgAsync(AppDbContext db, bool autoIssue = false)
     {
-        db.Orgs.Add(NewOrg(OrgId));
+        db.Orgs.Add(CommercialTestWorkspace.Activate(NewOrg(OrgId), "fiscal"));
         db.OrgFiscalIssuerProfiles.Add(new OrgFiscalIssuerProfile
         {
             OrgId = OrgId,

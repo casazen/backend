@@ -19,6 +19,9 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
     public const int MaxPriceCents = 10_000_000;
     public static readonly TimeSpan DisputeWindow = TimeSpan.FromHours(24);
 
+    public IQueryable<GuestSupplierOrder> ForStay(PortalContext portal) =>
+        db.GuestSupplierOrders.Where(order => order.HostOrgId == portal.OrgId && order.BookingId == portal.BookingId && order.PropertyId == portal.PropertyId);
+
     public async Task<bool> AllowsRegionalSuppliersAsync(Guid orgId, Guid propertyId, CancellationToken ct)
     {
         var json = await db.Properties.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])

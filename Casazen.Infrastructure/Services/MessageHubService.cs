@@ -65,7 +65,7 @@ public sealed partial class MessageHubService(
 
         var openFrom = RomeCalendar.TodayAt(new DateTimeOffset(now)).AddDays(-GuestMessageRules.ClosedAfterCheckOutDays);
         var reviewsOnly = filter.Kind == MessageHubThreadKind.Review;
-        var rows = Filtered(reviewsOnly ? ReviewRows(scope) : Rows(scope, openFrom), filter, scope);
+        var rows = Filtered(reviewsOnly ? ReviewRows(scope, filter) : Rows(scope, openFrom, filter), filter, scope);
 
         var total = await rows.CountAsync(cancellationToken);
         if (total == 0)
@@ -174,22 +174,24 @@ public sealed partial class MessageHubService(
     public async Task<IReadOnlyList<MessageHubUnreadThread>> ListUnreadAsync(
         HostScope scope,
         bool includeOta,
+        bool includeStorefront = true,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
         var items = (await guestMessages.ListUnreadForHostAsync(scope, cancellationToken))
             .Select(t => new MessageHubUnreadThread(MessageThreadKey.ForDirect(t.BookingId), t.BookingId, t.UnreadCount))
             .ToList();
-        var storefront = await Storefront.InHostScope(scope).AsNoTracking()
-            .Where(t => t.UnreadCount > 0)
-            .OrderByDescending(t => t.LastMessageAt).ThenBy(t => t.Id)
-            .Take(GuestMessageRules.UnreadThreadsMax)
-            .Select(t => new { t.Id, t.UnreadCount })
-            .ToListAsync(cancellationToken);
-        items.AddRange(storefront.Select(t => new MessageHubUnreadThread(
-            new MessageThreadKey(MessageThreadSource.Storefront, t.Id), null, t.UnreadCount)));
-        if (!includeOta)
-            return items;
+        if (includeStorefront)
+        {
+            var storefront = await Storefront.InHostScope(scope).AsNoTracking()
+                .Where(t => t.UnreadCount > 0)
+                .OrderByDescending(t => t.LastMessageAt).ThenBy(t => t.Id)
+                .Take(GuestMessageRules.UnreadThreadsMax)
+                .Select(t => new { t.Id, t.UnreadCount })
+                .ToListAsync(cancellationToken);
+            items.AddRange(storefront.Select(t => new MessageHubUnreadThread(
+                new MessageThreadKey(MessageThreadSource.Storefront, t.Id), null, t.UnreadCount)));
+        }
 
         if (WhatsAppEnabled)
         {
@@ -202,6 +204,9 @@ public sealed partial class MessageHubService(
             items.AddRange(whatsApp.Select(t => new MessageHubUnreadThread(
                 new MessageThreadKey(MessageThreadSource.WhatsApp, t.Id), null, t.UnreadCount)));
         }
+
+        if (!includeOta)
+            return items;
 
         var ota = await db.OtaMessageThreads
             .AsNoTracking()
@@ -252,7 +257,7 @@ public sealed partial class MessageHubService(
         return content;
     }
 
-    private IQueryable<HubRow> Rows(HostScope scope, DateTime openFrom)
+    private IQueryable<HubRow> Rows(HostScope scope, DateTime openFrom, MessageHubFilter filter)
     {
         var orgId = scope.OrgId;
 
@@ -368,7 +373,8 @@ public sealed partial class MessageHubService(
                 BusinessNumber = t.BusinessNumber,
             });
 
-        var conversations = direct.Concat(ota).Concat(storefront);
+        var conversations = filter.IncludeOta ? direct.Concat(ota) : direct;
+        if (filter.IncludeStorefront) conversations = conversations.Concat(storefront);
         return WhatsAppEnabled ? conversations.Concat(whatsApp) : conversations;
     }
 

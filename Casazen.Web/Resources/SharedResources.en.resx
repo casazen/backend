@@ -417,6 +417,21 @@
   <data name="ManagedByStripe" xml:space="preserve">
     <value>Plan managed by Stripe. Use the billing portal.</value>
   </data>
+  <data name="CommercialPaymentRequired" xml:space="preserve">
+    <value>Your payment needs attention. Check your payment method in the billing portal.</value>
+  </data>
+  <data name="CommercialQuoteChanged" xml:space="preserve">
+    <value>The offer has changed. Refresh your plan and confirm the updated offer.</value>
+  </data>
+  <data name="CommercialUpdatePending" xml:space="preserve">
+    <value>Complete the pending payment before changing your subscription.</value>
+  </data>
+  <data name="WorkspaceSubscriptionRequired" xml:space="preserve">
+    <value>Activate the workspace subscription to use this feature.</value>
+  </data>
+  <data name="WorkspaceModuleRequired" xml:space="preserve">
+    <value>This module is not active for the workspace.</value>
+  </data>
   <data name="SubscriptionRequired" xml:space="preserve">
     <value>A paid plan requires an active subscription: start one from the billing page.</value>
   </data>

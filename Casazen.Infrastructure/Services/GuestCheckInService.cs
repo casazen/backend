@@ -16,6 +16,7 @@ using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email.Templates;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -45,7 +46,8 @@ public class GuestCheckInService(
     ICheckInLinkDeliveryService? linkDeliveries = null,
     ITicinoNotificationService? ticinoNotifications = null,
     PortalCheckInSessions? portalSessions = null,
-    IFeatureFlags? featureFlags = null) : IGuestCheckInService
+    IFeatureFlags? featureFlags = null,
+    IConfiguration? configuration = null) : IGuestCheckInService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -459,7 +461,8 @@ public class GuestCheckInService(
         if (session.ExpiresAt < UtcNow() || session.Status == GuestCheckInSessionStatus.Scaduto)
             return null;
 
-        if (!IsBookingEligibleForPublicCheckIn(session.Booking.Status))
+        if (!IsBookingEligibleForPublicCheckIn(session.Booking.Status) ||
+            !await CommercialModuleAccess.HasAsync(db, session.OrgId, "identification", configuration))
             return null;
 
         if (session.Status == GuestCheckInSessionStatus.Inviato)

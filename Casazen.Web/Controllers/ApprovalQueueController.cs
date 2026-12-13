@@ -35,13 +35,15 @@ public class ApprovalQueueController(
         if (scope.Problem is not null)
             return scope.Problem;
 
-        var (other, marketing) = await PermissionsAsync(scope.Value!.OrgId, cancellationToken);
+        var (other, marketing) = await PermissionsAsync();
         if (!other && !marketing) return Forbid();
-        var items = (await approvalQueueService.GetPendingAsync(scope.Value, cancellationToken))
+        var items = (await approvalQueueService.GetPendingAsync(scope.Value!, cancellationToken))
             .Where(item => item.ItemType == ApprovalItemTypes.Campaign ? marketing : other)
             .ToList();
 
-        return Ok(await ViewAsync(scope.Value, items, null, cancellationToken));
+        var modules = HttpContext.Features.Get<CommercialEntitlements>()?.Modules ?? [];
+        var available = items.Where(i => CommercialEndpointModules.ApprovalModules(i.ItemType, i.ThreadKey).All(modules.Contains)).ToList();
+        return Ok(await ViewAsync(scope.Value!, available, null, cancellationToken));
     }
 
     [HttpPut("{id}/edit")]
@@ -170,21 +172,17 @@ public class ApprovalQueueController(
         return Ok((await ViewAsync(scope.Value!, [item], null, cancellationToken))[0]);
     }
 
-    private async Task<(bool Other, bool Marketing)> PermissionsAsync(Guid orgId, CancellationToken ct)
+    private async Task<(bool Other, bool Marketing)> PermissionsAsync()
     {
         bool other = (await authorization.AuthorizeAsync(User, CasazenPolicies.ApprovalDecide)).Succeeded;
         bool marketing = (await authorization.AuthorizeAsync(User, CasazenPolicies.Marketing)).Succeeded;
-        if (marketing)
-        {
-            var org = await db.Orgs.AsNoTracking().SingleOrDefaultAsync(o => o.Id == orgId, ct);
-            marketing = org != null && CommercialSignup.HasCrmMarketing(org);
-        }
+        marketing = marketing && HttpContext.Features.Get<CommercialEntitlements>()?.Modules.Contains("crm") == true;
         return (other, marketing);
     }
 
     private async Task<ActionResult?> CheckItemAsync(Guid id, HostScope scope, CancellationToken ct)
     {
-        var (other, marketing) = await PermissionsAsync(scope.OrgId, ct);
+        var (other, marketing) = await PermissionsAsync();
         if (!other && !marketing) return Forbid();
         var type = await db.ApprovalQueueItems.Where(i => i.Id == id && i.OrgId == scope.OrgId)
             .Select(i => i.ItemType).SingleOrDefaultAsync(ct);

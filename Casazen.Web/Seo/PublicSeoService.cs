@@ -43,7 +43,8 @@ public sealed class PublicSeoService(
     PublicOrgSiteUrls urls,
     IStringLocalizer<SharedResources> localizer,
     IFeatureFlags featureFlags,
-    IComuneDirectory comuneDirectory) : IPublicSeoService
+    IComuneDirectory comuneDirectory,
+    IConfiguration? configuration = null) : IPublicSeoService
 {
     public const string PlatformName = "CasaZen";
 
@@ -523,6 +524,7 @@ public sealed class PublicSeoService(
         var published = await db.Properties
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .Where(PublicListing.IsPublished)
+            .OnBookingSites(db, configuration)
             .GroupBy(p => p.OrgId)
             .Select(g => new { OrgId = g.Key, LastModified = g.Max(p => p.UpdatedAt) })
             .ToListAsync(cancellationToken);

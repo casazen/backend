@@ -2,6 +2,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -29,7 +30,8 @@ public sealed class CrmProfileSyncService(
     ICrmContactIndex contactIndex,
     IFeatureFlags featureFlags,
     TimeProvider timeProvider,
-    ILogger<CrmProfileSyncService> logger) : ICrmProfileSyncService
+    ILogger<CrmProfileSyncService> logger,
+    IConfiguration? configuration = null) : ICrmProfileSyncService
 {
     public bool IsAvailable => CrmProfileSyncGate.IsOpen(featureFlags, contactIndex);
 
@@ -55,6 +57,9 @@ public sealed class CrmProfileSyncService(
     public async Task<CrmSyncOutcome> SyncGuestAsync(Guid orgId, Guid guestId, CancellationToken cancellationToken = default)
     {
         if (!IsAvailable)
+            return CrmSyncOutcome.NotAvailable;
+
+        if (!await CommercialModuleAccess.HasAsync(db, orgId, "crm", configuration, cancellationToken))
             return CrmSyncOutcome.NotAvailable;
 
         // The merge, the tags and the categories of the org take this lock too: a sync that read a profile before a merge would otherwise link a

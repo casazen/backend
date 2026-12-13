@@ -4,6 +4,7 @@ using Casazen.Core.Repositories;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -13,7 +14,8 @@ public class PricingAdapterService(
     AppDbContext db,
     IPricingAdapterConfigRepository configRepository,
     ILogger<PricingAdapterService> logger,
-    TimeProvider timeProvider) : IPricingAdapterService
+    TimeProvider timeProvider,
+    IConfiguration? configuration = null) : IPricingAdapterService
 {
     public async Task<PricingAdapterConfig?> GetConfigAsync(Guid propertyId)
     {
@@ -91,6 +93,9 @@ public class PricingAdapterService(
             .Where(p => p.Id == propertyId)
             .Select(p => new { p.NightlyRate, p.OrgId })
             .SingleAsync(cancellationToken);
+        if (!await CommercialModuleAccess.HasAsync(db, property.OrgId, "revenue", configuration, cancellationToken))
+            return new SeasonalSuggestionRunResult(SeasonalSuggestionRunStatus.NotEnabled, 0, null);
+
         var existing = await db.SeasonalPriceSuggestions
             .Where(s => s.PropertyId == propertyId)
             .ToListAsync(cancellationToken);

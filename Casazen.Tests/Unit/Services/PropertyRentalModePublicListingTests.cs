@@ -34,7 +34,9 @@ public class PropertyRentalModePublicListingTests : IDisposable
             Slug = "casa-lago",
             DisplayName = "Casa Lago",
             ContactEmail = "host@casa-lago.test",
-            PlanTier = PlanTier.Starter,
+            PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
         };
         _db.Orgs.Add(_org);

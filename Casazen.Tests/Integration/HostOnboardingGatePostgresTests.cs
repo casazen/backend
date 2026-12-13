@@ -267,6 +267,8 @@ public class HostOnboardingGatePostgresTests : IClassFixture<CasazenWebApplicati
         await using var scope = _factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var org = NewOrg(sub);
+        org.SubscriptionId = $"sub_{org.Id:N}";
+        org.SubscriptionStatus = SubscriptionStatus.Active;
         db.Orgs.Add(org);
         var user = NewUser(sub, org.Id, UserRole.PropertyOwner);
         user.RentalType = RentalType.ShortTerm;

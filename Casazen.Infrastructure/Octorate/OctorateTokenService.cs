@@ -68,6 +68,9 @@ public sealed partial class OctorateTokenService(
     public async Task<string> GetAccessTokenAsync(Guid orgId, CancellationToken ct)
     {
         EnsureCallerOrg(orgId);
+        if (!await CommercialModuleAccess.HasAsync(db, orgId, "channels", configuration, ct))
+            throw OctorateAuthException.NotConnected();
+
         var connection = await FindForReadAsync(orgId, ct);
         if (connection is not { Status: OctorateConnectionStatus.Connected })
             throw OctorateAuthException.NotConnected();
@@ -81,11 +84,14 @@ public sealed partial class OctorateTokenService(
         return await RefreshAsync(orgId, rejectedAccessToken: null, ct);
     }
 
-    public Task<string> RefreshRejectedTokenAsync(Guid orgId, string rejectedAccessToken, CancellationToken ct)
+    public async Task<string> RefreshRejectedTokenAsync(Guid orgId, string rejectedAccessToken, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrEmpty(rejectedAccessToken);
         EnsureCallerOrg(orgId);
-        return RefreshAsync(orgId, rejectedAccessToken, ct);
+        if (!await CommercialModuleAccess.HasAsync(db, orgId, "channels", configuration, ct))
+            throw OctorateAuthException.NotConnected();
+
+        return await RefreshAsync(orgId, rejectedAccessToken, ct);
     }
 
     public async Task SaveTokensAsync(Guid orgId, OctorateTokenResponse tokens, CancellationToken ct)

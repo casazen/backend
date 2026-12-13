@@ -26,7 +26,7 @@ namespace Casazen.Tests.Integration;
 /// The web host with the text of the marketing consent and the soft opt-in notice versioned (the product owner's legal texts), the secret of the
 /// signed links set and the e-mails recorded instead of queued, so a test can read every message a guest would receive (or prove there is none).
 /// </summary>
-public class ConsentCollectionFactory : CasazenWebApplicationFactory
+public class ConsentCollectionFactory : CheckInWebApplicationFactory
 {
     public const string MarketingVersion = "marketing-2026-10-test";
     public const string NoticeVersion = "notice-2026-10-test";
@@ -559,7 +559,9 @@ public class CrmConsentCollectionIntegrationTests : IClassFixture<CheckInSoftOpt
             Slug = $"ccc-{Guid.NewGuid():N}",
             DisplayName = "Consent Collection Org",
             ContactEmail = "ccc@example.com",
-            PlanTier = PlanTierEnum.Starter,
+            PlanTier = PlanTierEnum.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
             StripeConnectedAccountId = "acct_test_connect_ready",
             ConnectChargesEnabled = true,
@@ -706,7 +708,9 @@ public class CrmConsentCollectionWithoutNoticeIntegrationTests : IClassFixture<S
             Slug = $"nno-{Guid.NewGuid():N}",
             DisplayName = "No Notice Org",
             ContactEmail = "nno@example.com",
-            PlanTier = PlanTierEnum.Starter,
+            PlanTier = PlanTierEnum.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
             StripeConnectedAccountId = "acct_test_connect_ready",
             ConnectChargesEnabled = true,

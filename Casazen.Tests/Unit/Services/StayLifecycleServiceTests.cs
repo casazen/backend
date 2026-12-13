@@ -204,7 +204,7 @@ public class StayLifecycleServiceTests
         DateTime checkIn,
         DateTime checkOut)
     {
-        var org = new OrgEntity { Name = "Org", Slug = $"org-{Guid.NewGuid():N}" };
+        var org = CommercialTestWorkspace.Activate(new OrgEntity { Name = "Org", Slug = $"org-{Guid.NewGuid():N}" });
         var property = new Property
         {
             OrgId = org.Id,

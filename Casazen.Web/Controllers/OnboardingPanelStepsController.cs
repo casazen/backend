@@ -74,7 +74,9 @@ public sealed class OnboardingPanelStepsController(
         if (caller is null)
             return this.ApiProblem(StatusCodes.Status403Forbidden, ProblemCodes.Forbidden, "Forbidden");
 
-        return Ok((await steps.ListAsync(caller.Scope, cancellationToken)).Select(step => step.ToDto()).ToList());
+        var modules = HttpContext.Features.Get<Casazen.Infrastructure.Services.CommercialEntitlements>()?.Modules ?? [];
+        return Ok((await steps.ListAsync(caller.Scope, cancellationToken))
+            .Where(step => modules.Contains(CommercialEndpointModules.PanelModule(step.Kind))).Select(step => step.ToDto()).ToList());
     }
 
     /// <summary>

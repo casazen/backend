@@ -1,7 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
-using Casazen.Web.Middleware;
+using Casazen.Infrastructure.Services;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Middleware;
@@ -11,6 +11,7 @@ public class CommercialAddonAccessTests
     private static OrgEntity Paid(string paidJson, int catalog = CommercialCatalogs.Addons2026) => new()
     {
         Slug = "access",
+        PlanTier = PlanTier.Pro,
         Name = "Access",
         CommercialSignupJson = new CommercialSignup { PlanTier = "Pro" }.Serialize(),
         CommercialPaymentConfirmed = true,
@@ -20,27 +21,20 @@ public class CommercialAddonAccessTests
     };
 
     [Theory]
-    [InlineData("Routines")]
-    [InlineData("AssistantDrafts")]
-    [InlineData("AssistantRules")]
-    public void AiFeatures_AreOneModule(string controller) =>
-        Assert.Equal(CommercialAddon.Ai, CommercialAccessMiddleware.ModuleForController(controller));
+    [InlineData("""["ai"]""", CommercialCatalogs.Addons2026, true)]
+    [InlineData("""["messages-ai"]""", CommercialCatalogs.Legacy, true)]
+    [InlineData("""["crm"]""", CommercialCatalogs.Addons2026, false)]
+    public void AiModule_AcceptsTheMergedAndTheLegacyAddons(string paid, int catalog, bool expected) =>
+        Assert.Equal(expected, CommercialEntitlements.Resolve(Paid(paid, catalog), CommercialTestWorkspace.Configuration).Modules.Contains(CommercialAddon.Ai));
 
     [Theory]
-    [InlineData("""["ai"]""", CommercialCatalogs.Addons2026, CommercialAccessDecision.Allowed)]
-    [InlineData("""["messages-ai"]""", CommercialCatalogs.Legacy, CommercialAccessDecision.Allowed)]
-    [InlineData("""["crm"]""", CommercialCatalogs.Addons2026, CommercialAccessDecision.ModuleRequired)]
-    public void AiModule_AcceptsTheMergedAndTheLegacyAddons(string paid, int catalog, CommercialAccessDecision expected) =>
-        Assert.Equal(expected, CommercialAccessRules.Evaluate(Paid(paid, catalog), CommercialAddon.Ai));
-
-    [Theory]
-    [InlineData("""["fiscal"]""", CommercialCatalogs.Addons2026, CommercialAccessDecision.ModuleRequired)]
-    [InlineData("""["fiscal","sdi"]""", CommercialCatalogs.Addons2026, CommercialAccessDecision.Allowed)]
-    [InlineData("""["fiscal"]""", CommercialCatalogs.Legacy, CommercialAccessDecision.Allowed)]
-    public void SdiModule_NeedsTheSdiAddon_ExceptOnTheLegacyOffer(string paid, int catalog, CommercialAccessDecision expected) =>
-        Assert.Equal(expected, CommercialAccessRules.Evaluate(Paid(paid, catalog), CommercialAddon.Sdi));
+    [InlineData("""["fiscal"]""", CommercialCatalogs.Addons2026, false)]
+    [InlineData("""["fiscal","sdi"]""", CommercialCatalogs.Addons2026, true)]
+    [InlineData("""["fiscal"]""", CommercialCatalogs.Legacy, true)]
+    public void SdiModule_NeedsTheSdiAddon_ExceptOnTheLegacyOffer(string paid, int catalog, bool expected) =>
+        Assert.Equal(expected, CommercialEntitlements.Resolve(Paid(paid, catalog), CommercialTestWorkspace.Configuration).Modules.Contains(CommercialAddon.Sdi));
 
     [Fact]
     public void ChannelManager_IsNotGrantedByThePlanAlone() =>
-        Assert.Equal(CommercialAccessDecision.ModuleRequired, CommercialAccessRules.Evaluate(Paid("""["direct-booking"]"""), "channels"));
+        Assert.False(CommercialEntitlements.Resolve(Paid("""["direct-booking"]"""), CommercialTestWorkspace.Configuration).Modules.Contains("channels"));
 }

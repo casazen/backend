@@ -43,6 +43,7 @@ public interface IMessageHubService
     Task<IReadOnlyList<MessageHubUnreadThread>> ListUnreadAsync(
         HostScope scope,
         bool includeOta,
+        bool includeStorefront = true,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -145,6 +146,9 @@ public sealed record MessageHubFilter(
     bool? Suppliers = null,
     Guid? SupplierId = null)
 {
+    public bool IncludeOta { get; init; } = true;
+    public bool IncludeStorefront { get; init; } = true;
+
     public const int QueryMaxLength = 64;
 }
 

@@ -417,6 +417,21 @@
   <data name="ManagedByStripe" xml:space="preserve">
     <value>Il piano è gestito da Stripe. Usa il portale di fatturazione.</value>
   </data>
+  <data name="CommercialPaymentRequired" xml:space="preserve">
+    <value>Il pagamento richiede un intervento. Controlla il metodo di pagamento nel portale di fatturazione.</value>
+  </data>
+  <data name="CommercialQuoteChanged" xml:space="preserve">
+    <value>Le condizioni dell’offerta sono cambiate. Ricarica il piano e conferma la nuova offerta.</value>
+  </data>
+  <data name="CommercialUpdatePending" xml:space="preserve">
+    <value>Completa il pagamento in sospeso prima di modificare l’abbonamento.</value>
+  </data>
+  <data name="WorkspaceSubscriptionRequired" xml:space="preserve">
+    <value>Per usare il workspace occorre attivare il suo abbonamento.</value>
+  </data>
+  <data name="WorkspaceModuleRequired" xml:space="preserve">
+    <value>Questo modulo non è attivo per il workspace.</value>
+  </data>
   <data name="SubscriptionRequired" xml:space="preserve">
     <value>Per passare a un piano a pagamento serve un abbonamento attivo: attivalo dalla pagina di fatturazione.</value>
   </data>

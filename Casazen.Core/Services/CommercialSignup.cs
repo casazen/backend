@@ -18,10 +18,6 @@ public sealed record CommercialSignup
     public static CommercialSignup? Read(string? json) => string.IsNullOrEmpty(json) ? null : JsonSerializer.Deserialize<CommercialSignup>(json);
     public string Serialize() => JsonSerializer.Serialize(this);
 
-    public static bool HasCrmMarketing(Entities.Org org) =>
-        org.CommercialSignupJson is null || (org.CommercialPaymentConfirmed
-            && org.SubscriptionStatus is Entities.Enums.SubscriptionStatus.Active or Entities.Enums.SubscriptionStatus.Trialing or Entities.Enums.SubscriptionStatus.PastDue
-            && (JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? []).Contains("crm", StringComparer.Ordinal));
     [System.Text.Json.Serialization.JsonIgnore]
     public string Fingerprint => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Serialize())));
 
@@ -36,7 +32,7 @@ public sealed record CommercialSignup
         if (Addons is null || Addons.Length > 12 || Addons.Distinct(StringComparer.Ordinal).Count() != Addons.Length) return "Invalid add-ons";
         if (tier == Entities.Enums.PlanTier.Starter && Addons.Length > 0) return "Extra features require Pro or higher";
         if (Addons.Any(code => !CommercialAddon.For(catalog).Any(a => a.Code == code && a.AppliesTo(RentalType)))) return "Unknown or incompatible add-on";
-        if (Addons.Contains(CommercialAddon.Sdi) && !Addons.Contains(CommercialAddon.Fiscal)) return "The SDI add-on requires fiscal documents";
+        if (tier != Entities.Enums.PlanTier.Agency && Addons.Contains(CommercialAddon.Sdi) && !Addons.Contains(CommercialAddon.Fiscal)) return "The SDI add-on requires fiscal documents";
         return null;
     }
 }
@@ -93,12 +89,4 @@ public sealed record CommercialAddon(string Code, string Context)
     /// <summary>The paid add-ons with the modules they open under their merged names, for the client to gate its pages on one name per module.</summary>
     public static string[] EnabledModules(IReadOnlyCollection<string> paid, int catalog) =>
         [.. paid.Concat(new[] { Ai, Sdi }.Where(module => Grants(paid, module, catalog))).Distinct(StringComparer.Ordinal)];
-
-    public static bool Grants(Entities.Org org, string module)
-    {
-        if (org.CommercialSignupJson is null) return true;
-        if (!org.CommercialPaymentConfirmed || org.SubscriptionStatus is not (Entities.Enums.SubscriptionStatus.Active or Entities.Enums.SubscriptionStatus.Trialing or Entities.Enums.SubscriptionStatus.PastDue))
-            return false;
-        return Grants(JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? [], module, org.CommercialCatalog);
-    }
 }

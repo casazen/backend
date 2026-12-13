@@ -16,6 +16,8 @@ public static class BillingServiceCollectionExtensions
     {
         services.AddScoped<IEntitlementService, EntitlementService>();
         services.AddScoped<IStripeBillingService, StripeBillingService>();
+        services.AddScoped<IStripeSubscriptionSnapshotReader, StripeBillingService>();
+        services.AddScoped<CommercialAddonPurchaseService>();
         services.AddScoped<IBillingCheckoutService, BillingCheckoutService>();
         services.AddScoped<IOrgAddonService, OrgAddonService>();
         // PL-13: VAT computed by Stripe Tax (no rate in code); the SaaS e-invoices are issued manually (health check "einvoicing").

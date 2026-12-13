@@ -6,7 +6,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Web.Controllers;
 using Casazen.Web.Infrastructure;
-using Casazen.Web.Middleware;
+using Casazen.Tests.Unit.Middleware;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
@@ -21,12 +21,6 @@ using Xunit;
 
 namespace Casazen.Tests.Unit.SiteConnections;
 
-/// <summary>
-/// S023 (PLG-BE-SITEAPI, decision of the coordinator after the review of S022): the domain operations of the plugin (<c>account</c>, <c>domain</c>, <c>verify</c>,
-/// <c>surfaces</c>) need the module and the commercial standing the console's <c>OrgDomain</c> endpoints need, and the plugin's own disconnection never does. The
-/// middleware of the console cannot gate a credential (it runs before the scheme of the plugin authenticates), so a resource filter applies the same rule
-/// (<see cref="CommercialAccessRules"/>), and gives the same answer the console gives.
-/// </summary>
 public sealed class SiteDomainAccessFilterTests : IDisposable
 {
     private const string Module = "direct-booking";
@@ -39,7 +33,6 @@ public sealed class SiteDomainAccessFilterTests : IDisposable
     public void Module_IsTheOneOfTheConsolesDomainEndpoints_NotAModuleOfItsOwn()
     {
         Assert.Equal(Module, SiteDomainAccessFilter.Module);
-        Assert.Equal(CommercialAccessMiddleware.ModuleForController("OrgDomain"), SiteDomainAccessFilter.Module);
     }
 
     [Fact]
@@ -52,30 +45,30 @@ public sealed class SiteDomainAccessFilterTests : IDisposable
         Assert.False(nextCalled);
         var result = Assert.IsType<ObjectResult>(context.Result);
         Assert.Equal(StatusCodes.Status403Forbidden, result.StatusCode);
-        var body = JsonSerializer.SerializeToElement(result.Value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var body = JsonSerializer.SerializeToElement((ProblemDetails)result.Value!, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Equal("commercial_module_required", body.GetProperty("code").GetString());
         Assert.Equal(Module, body.GetProperty("module").GetString());
     }
 
-    [Fact]
-    public async Task Filter_CommercialOrgThatHasNotPaid_Answers403OnboardingRequired()
+    [Theory]
+    [InlineData("unpaid")]
+    [InlineData("not-commercial")]
+    public async Task Filter_WorkspaceWithoutSubscription_Answers403SubscriptionRequired(string state)
     {
-        var orgId = SeedOrg("unpaid");
+        var orgId = SeedOrg(state);
 
         var (context, nextCalled) = await InvokeFilterAsync(orgId);
 
         Assert.False(nextCalled);
         var result = Assert.IsType<ObjectResult>(context.Result);
         Assert.Equal(StatusCodes.Status403Forbidden, result.StatusCode);
-        Assert.Equal("onboarding_required", Assert.IsAssignableFrom<ProblemDetails>(result.Value).Extensions["code"]);
+        Assert.Equal("subscription_required", Assert.IsAssignableFrom<ProblemDetails>(result.Value).Extensions["code"]);
     }
 
-    [Theory]
-    [InlineData("with-module")]
-    [InlineData("not-commercial")]
-    public async Task Filter_AnOrgWithTheModule_OrOneThatDidNotSignUpCommercially_GoesOn(string state)
+    [Fact]
+    public async Task Filter_AnOrgWithTheModule_GoesOn()
     {
-        var orgId = SeedOrg(state);
+        var orgId = SeedOrg("with-module");
 
         var (context, nextCalled) = await InvokeFilterAsync(orgId);
 
@@ -126,18 +119,6 @@ public sealed class SiteDomainAccessFilterTests : IDisposable
             Assert.Equal(module.GetString(), filterBody.GetProperty("module").GetString());
     }
 
-    [Fact]
-    public void Rules_AreTheOnesOfTheMiddleware_OnTheStateOfTheOrg()
-    {
-        Assert.Equal(CommercialAccessDecision.Allowed, CommercialAccessRules.Evaluate(null, Module));
-        Assert.Equal(CommercialAccessDecision.Allowed, CommercialAccessRules.Evaluate(OrgOf("not-commercial"), Module));
-        Assert.Equal(CommercialAccessDecision.OnboardingRequired, CommercialAccessRules.Evaluate(OrgOf("unpaid"), Module));
-        Assert.Equal(CommercialAccessDecision.OnboardingRequired, CommercialAccessRules.Evaluate(OrgOf("unpaid"), module: null));
-        Assert.Equal(CommercialAccessDecision.ModuleRequired, CommercialAccessRules.Evaluate(OrgOf("without-module"), Module));
-        Assert.Equal(CommercialAccessDecision.Allowed, CommercialAccessRules.Evaluate(OrgOf("without-module"), module: null));
-        Assert.Equal(CommercialAccessDecision.Allowed, CommercialAccessRules.Evaluate(OrgOf("with-module"), Module));
-    }
-
     private static OrgEntity OrgOf(string state)
     {
         var org = new OrgEntity
@@ -168,6 +149,7 @@ public sealed class SiteDomainAccessFilterTests : IDisposable
                 break;
 
             case "with-module":
+                org.PlanTier = PlanTier.Pro;
                 org.CommercialSignupJson = "{}";
                 org.CommercialPaymentConfirmed = true;
                 org.SubscriptionStatus = SubscriptionStatus.Active;
@@ -201,7 +183,7 @@ public sealed class SiteDomainAccessFilterTests : IDisposable
         var context = new ResourceExecutingContext(actionContext, new List<IFilterMetadata>(), new List<IValueProviderFactory>());
 
         var nextCalled = false;
-        await new SiteDomainAccessFilter(_db).OnResourceExecutionAsync(
+        await new SiteDomainAccessFilter(_db, CommercialTestWorkspace.Configuration).OnResourceExecutionAsync(
             context,
             () =>
             {
@@ -233,14 +215,7 @@ public sealed class SiteDomainAccessFilterTests : IDisposable
         var tenant = new Mock<IRequestTenantContext>();
         tenant.SetupGet(t => t.OrgId).Returns(orgId);
 
-        var nextCalled = false;
-        await new CommercialAccessMiddleware(
-            _ =>
-            {
-                nextCalled = true;
-                return Task.CompletedTask;
-            }).InvokeAsync(context, tenant.Object, _db);
-        return (context, nextCalled);
+        return await CommercialAccessSiteConnectionsTests.ExerciseAsync(context, descriptor, tenant.Object, _db);
     }
 
     private static async Task<(int Status, JsonElement Body)> ReadMiddlewareAnswerAsync(HttpContext context)

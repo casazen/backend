@@ -19,13 +19,13 @@ namespace Casazen.Tests.Integration;
 /// with the same e-mail; neither org can read, list, change, delete or erase the other's guest, the public
 /// check-in prefill of one org never shows the other's data, and guest deletion never fails on the FK.
 /// </summary>
-public class GuestTenantIsolationIntegrationTests : IClassFixture<CasazenWebApplicationFactory>
+public class GuestTenantIsolationIntegrationTests : IClassFixture<CheckInWebApplicationFactory>
 {
     private const string OwnerRole = "PropertyOwner";
 
     private readonly CasazenWebApplicationFactory _factory;
 
-    public GuestTenantIsolationIntegrationTests(CasazenWebApplicationFactory factory) => _factory = factory;
+    public GuestTenantIsolationIntegrationTests(CheckInWebApplicationFactory factory) => _factory = factory;
 
     [Fact]
     public async Task GetAll_TwoOrgsWithSameGuestEmail_ListsOnlyCallerOrgGuestsAsSummaries()

@@ -14,6 +14,7 @@ using Casazen.Infrastructure.Jobs;
 using Casazen.Infrastructure.Marketing;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Services;
@@ -70,7 +71,8 @@ public sealed class CampaignViewerService(
     IEmailService email,
     TimeProvider clock,
     ILogger<CampaignViewerService> logger,
-    IMarketingSegmentNames? segmentNames = null)
+    IMarketingSegmentNames? segmentNames = null,
+    IConfiguration? configuration = null)
 {
     public const string TestSubjectPrefix = "[Prova] ";
 
@@ -134,7 +136,7 @@ public sealed class CampaignViewerService(
             decision,
             await ReachNowAsync(scope, campaign, ct),
             snapshot,
-            CampaignActions.For(campaign.Status, hasDeliveries, pending is not null, CommercialSignup.HasCrmMarketing(org)),
+            CampaignActions.For(campaign.Status, hasDeliveries, pending is not null, CommercialModuleAccess.Allows(org, "crm", configuration)),
             Timeline(campaign, decision, snapshot),
             asset?.SubjectKind);
     }
@@ -233,7 +235,7 @@ public sealed class CampaignViewerService(
         var campaign = await FindAsync(scope, id, tracking: false, ct);
         var org = await db.Orgs.AsNoTracking().SingleAsync(o => o.Id == scope.OrgId, ct);
         // The same rule as the approval queue: who decides a campaign needs the CRM add-on of the org besides the marketing permission.
-        if (!CommercialSignup.HasCrmMarketing(org))
+        if (!CommercialModuleAccess.Allows(org, "crm", configuration))
             throw new DomainForbiddenException("campaign_approval_forbidden", "campaign_approval_forbidden");
         if (campaign.Status != CampaignStatus.PendingApproval || await PendingItemAsync(scope, id, ct) is not { } itemId)
             throw new DomainConflictException("campaign_not_pending_approval", "campaign_not_pending_approval");

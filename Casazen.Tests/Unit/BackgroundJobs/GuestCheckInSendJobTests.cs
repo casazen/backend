@@ -567,7 +567,7 @@ public class GuestCheckInSendJobTests
                         QueuedJobs.Add(call);
                     return Guid.NewGuid().ToString();
                 });
-            CheckIn = new GuestCheckInService(db, NullLogger<GuestCheckInService>.Instance, options: _options, timeProvider: _clock);
+            CheckIn = new GuestCheckInService(db, NullLogger<GuestCheckInService>.Instance, options: _options, timeProvider: _clock, configuration: CommercialTestWorkspace.Configuration);
         }
 
         public Mock<IEmailService> Email { get; } = new();
@@ -588,7 +588,7 @@ public class GuestCheckInSendJobTests
 
         public GuestCheckInLinkEmailJob EmailJob(bool followUp = false) =>
             new(_db, Email.Object, EmailTestHelpers.Links(_publicSiteBaseUrl), _jobs.Object, NullLogger<GuestCheckInLinkEmailJob>.Instance, _clock,
-                flags: Flags(followUp), stayGuests: StayGuests(), verification: _verification);
+                flags: Flags(followUp), stayGuests: StayGuests(), verification: _verification, configuration: CommercialTestWorkspace.Configuration);
 
         public Task RunSendJobAsync(bool withFlow = false, bool followUp = false) =>
             new GuestCheckInSendJob(
@@ -604,7 +604,7 @@ public class GuestCheckInSendJobTests
                     ? new BookingFlowSettingsService(_db, _options, _clock, NullLogger<BookingFlowSettingsService>.Instance)
                     : null,
                 flags: Flags(followUp),
-                verification: _verification).ExecuteAsync();
+                verification: _verification, configuration: CommercialTestWorkspace.Configuration).ExecuteAsync();
 
         public async Task RunQueuedEmailJobsAsync(bool followUp = false)
         {
@@ -691,7 +691,7 @@ public class GuestCheckInSendJobTests
             TotalPrice = 100m,
         };
 
-        context.Orgs.Add(org);
+        context.Orgs.Add(CommercialTestWorkspace.Activate(org, "identification"));
         context.Properties.Add(property);
         context.Guests.Add(guest);
         context.Bookings.Add(booking);

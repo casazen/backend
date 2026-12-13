@@ -233,16 +233,20 @@ public class BillingController(
 
     [HttpGet("subscription")]
     [Authorize(Policy = CasazenPolicies.OrgBillingAdmin)]
-    public async Task<ActionResult<SubscriptionDto>> GetSubscription(CancellationToken ct)
+    public async Task<ActionResult<SubscriptionDto>> GetSubscription([FromServices] CommercialAddonPurchaseService purchases, CancellationToken ct)
     {
         var orgId = await orgContextResolver.GetOrProvisionOrgIdAsync(ct);
         if (orgId is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "NoOrganizationAssigned");
 
         var org = await orgService.GetByIdAsync(orgId.Value, ct);
-        return org is null
-            ? this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "NoOrganizationAssigned")
-            : Ok(Map(org));
+        if (org is null)
+            return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "NoOrganizationAssigned");
+        var subscription = Map(org);
+        subscription.CommercialCatalog = org.CommercialCatalog;
+        subscription.BillablePropertyCount = await purchases.BillablePropertyCountAsync(org.Id, ct);
+        subscription.UsesMeteredAgencyBilling = await purchases.UsesMeteredAgencyBillingAsync(org, ct);
+        return Ok(subscription);
     }
 
     /// <summary>
@@ -308,11 +312,11 @@ public class BillingController(
     private static string? NormalizeReturnPath(string? path) =>
         string.IsNullOrWhiteSpace(path) ? null : path.Trim();
 
-    private static SubscriptionDto Map(Casazen.Core.Entities.Org org) => new()
+    private SubscriptionDto Map(Casazen.Core.Entities.Org org) => new()
     {
         PlanTier = org.PlanTier.ToString(),
         RoomQuantity = org.CommercialRoomAllowance,
-        EnabledAddons = CommercialAddon.EnabledModules(System.Text.Json.JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? [], org.CommercialCatalog),
+        EnabledAddons = CommercialEntitlements.Resolve(org, configuration).Modules,
         Status = org.SubscriptionStatus switch
         {
             SubscriptionStatus.Trialing => "trialing",

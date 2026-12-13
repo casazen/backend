@@ -1,10 +1,11 @@
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Casazen.Infrastructure.Services;
 
-public sealed class SeoFeaturedPropertiesService(AppDbContext db, ISeoComuneCatalog comuneCatalog) : ISeoFeaturedPropertiesService
+public sealed class SeoFeaturedPropertiesService(AppDbContext db, ISeoComuneCatalog comuneCatalog, IConfiguration? configuration = null) : ISeoFeaturedPropertiesService
 {
     public async Task<SeoFeaturedPropertiesDto?> GetAsync(string comune, CancellationToken cancellationToken = default)
     {
@@ -22,6 +23,7 @@ public sealed class SeoFeaturedPropertiesService(AppDbContext db, ISeoComuneCata
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
             .Where(PublicListing.IsPublished)
+            .OnBookingSites(db, configuration)
             .Where(p => (p.ComuneIstatCode == istatCode || (p.ComuneIstatCode == null && p.City.ToLower() == cityName)) && p.Org.IsActive)
             .OrderByDescending(p => p.CreatedAt)
             .ThenBy(p => p.Id)

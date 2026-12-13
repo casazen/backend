@@ -311,7 +311,7 @@ public sealed class PublicSiteSearchService(
             .AsNoTracking()
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .Where(PublicListing.IsPublished)
-            .Where(p => p.Org.IsActive);
+            .OnBookingSites(db, configuration);
 
         return orgId is { } id
             ? query.Where(p => p.OrgId == id)

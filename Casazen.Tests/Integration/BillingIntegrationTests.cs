@@ -58,7 +58,7 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
     [Fact]
     public async Task GetPlans_Authenticated_ReturnsCatalog()
     {
-        await _factory.SeedOrgForOwnerAsync();
+        await _factory.SeedOrgForOwnerAsync(paidTier: null);
         using var client = _factory.CreateAuthenticatedClient(roles: "PropertyOwner");
 
         var response = await client.GetAsync("/api/billing/plans");
@@ -72,7 +72,7 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
     [Fact]
     public async Task CreateCheckoutSession_PropertyOwner_ReturnsCheckoutUrl()
     {
-        await _factory.SeedOrgForOwnerAsync();
+        await _factory.SeedOrgForOwnerAsync(paidTier: null);
         using var client = _factory.CreateAuthenticatedClient(roles: "PropertyOwner");
 
         var response = await client.PostAsJsonAsync("/api/billing/checkout-session", new
@@ -91,7 +91,7 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
     [InlineData("Pro", "ITA")]
     public async Task CreateCheckoutSession_InvalidRequest_Returns400ValidationProblem(string planTier, string billingCountry)
     {
-        await _factory.SeedOrgForOwnerAsync();
+        await _factory.SeedOrgForOwnerAsync(paidTier: null);
         using var client = _factory.CreateAuthenticatedClient(roles: "PropertyOwner");
 
         var response = await client.PostAsJsonAsync("/api/billing/checkout-session", new { planTier, billingCountry });
@@ -192,7 +192,7 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
         await using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
             config.AddInMemoryCollection(new Dictionary<string, string?> { ["Billing:Prices:Scale"] = "price_PLACEHOLDER_scale" })));
         var userId = $"auth0|pl11-{Guid.NewGuid():N}";
-        var org = await _factory.SeedOrgForOwnerAsync(userId);
+        var org = await _factory.SeedOrgForOwnerAsync(userId, paidTier: null);
         using var client = AuthenticatedClient(factory, userId);
 
         var plans = await client.GetFromJsonAsync<JsonElement>("/api/billing/plans");
@@ -212,7 +212,7 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
         await using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, config) =>
             config.AddInMemoryCollection(new Dictionary<string, string?> { ["App:PublicSiteBaseUrl"] = "" })));
         var userId = $"auth0|pl11-{Guid.NewGuid():N}";
-        await _factory.SeedOrgForOwnerAsync(userId);
+        await _factory.SeedOrgForOwnerAsync(userId, paidTier: null);
         using var client = AuthenticatedClient(factory, userId);
 
         var response = await client.PostAsJsonAsync("/api/billing/checkout-session", new { planTier = "Pro", billingCountry = "IT" });
@@ -223,7 +223,7 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
     [Fact]
     public async Task GetSubscription_ReturnsNoneForNewOrg()
     {
-        await _factory.SeedOrgForOwnerAsync();
+        await _factory.SeedOrgForOwnerAsync(paidTier: null);
         using var client = _factory.CreateAuthenticatedClient(roles: "PropertyOwner");
 
         var response = await client.GetAsync("/api/billing/subscription");
@@ -239,7 +239,7 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
     private async Task<(HttpClient Client, OrgEntity Org)> NewBillingAdminAsync()
     {
         var userId = $"auth0|pl11-{Guid.NewGuid():N}";
-        var org = await _factory.SeedOrgForOwnerAsync(userId);
+        var org = await _factory.SeedOrgForOwnerAsync(userId, paidTier: null);
         return (_factory.CreateAuthenticatedClient(userId: userId, roles: "PropertyOwner"), org);
     }
 

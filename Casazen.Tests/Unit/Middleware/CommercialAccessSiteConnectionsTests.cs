@@ -5,7 +5,11 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Infrastructure.Data;
 using Casazen.Web.Controllers;
 using Casazen.Web.Infrastructure;
-using Casazen.Web.Middleware;
+using Casazen.Core.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.EntityFrameworkCore;
@@ -70,10 +74,25 @@ public sealed class CommercialAccessSiteConnectionsTests : IDisposable
         Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
     }
 
+    [Theory]
+    [InlineData(typeof(RoutinesController), nameof(RoutinesController.List))]
+    [InlineData(typeof(AssistantDraftsController), nameof(AssistantDraftsController.Draft))]
+    [InlineData(typeof(AssistantRulesController), nameof(AssistantRulesController.Get))]
+    public async Task AiFeatures_RequireTheUnifiedAddon(Type controller, string action)
+    {
+        var orgId = SeedCommercialOrg(paidAddons: []);
+        var (context, nextCalled) = await InvokeAsync(controller, action, orgId);
+
+        Assert.False(nextCalled);
+        Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
+        Assert.Equal("ai", (await ReadAsync(context)).GetProperty("module").GetString());
+    }
+
     private Guid SeedCommercialOrg(string[] paidAddons)
     {
         var org = new OrgEntity
         {
+            PlanTier = paidAddons.Length == 0 ? PlanTier.Starter : PlanTier.Pro,
             Name = "Quokka360",
             DisplayName = "Quokka360",
             Slug = "quokka-" + Guid.NewGuid().ToString("N")[..8],
@@ -102,6 +121,7 @@ public sealed class CommercialAccessSiteConnectionsTests : IDisposable
 
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddLocalization();
         var context = new DefaultHttpContext { RequestServices = services.BuildServiceProvider() };
         context.SetEndpoint(new Endpoint(_ => Task.CompletedTask, new EndpointMetadataCollection(metadata), method.Name));
         context.Response.Body = new MemoryStream();
@@ -110,15 +130,28 @@ public sealed class CommercialAccessSiteConnectionsTests : IDisposable
         var tenant = new Mock<IRequestTenantContext>();
         tenant.SetupGet(t => t.OrgId).Returns(orgId);
 
-        var nextCalled = false;
-        var middleware = new CommercialAccessMiddleware(
-            _ =>
-            {
-                nextCalled = true;
-                return Task.CompletedTask;
-            });
+        return await ExerciseAsync(context, descriptor, tenant.Object, _db);
+    }
 
-        await middleware.InvokeAsync(context, tenant.Object, _db);
+    internal static async Task<(DefaultHttpContext Context, bool NextCalled)> ExerciseAsync(
+        DefaultHttpContext context, ControllerActionDescriptor descriptor, IRequestTenantContext tenant, AppDbContext db)
+    {
+        var nextCalled = false;
+        var actionContext = new ActionContext(context, new RouteData(), descriptor, new ModelStateDictionary());
+        var filters = new List<IFilterMetadata>();
+        var controller = new object();
+        var executing = new ActionExecutingContext(actionContext, filters, new Dictionary<string, object?>(), controller);
+        var filter = new CommercialAccessFilter(tenant, db, CommercialTestWorkspace.Configuration, Mock.Of<IHostScopeResolver>());
+        await filter.OnActionExecutionAsync(executing, () =>
+        {
+            nextCalled = true;
+            return Task.FromResult(new ActionExecutedContext(actionContext, filters, controller));
+        });
+        if (executing.Result is ObjectResult denied)
+        {
+            context.Response.StatusCode = denied.StatusCode!.Value;
+            await context.Response.WriteAsJsonAsync((ProblemDetails)denied.Value!);
+        }
         return (context, nextCalled);
     }
 

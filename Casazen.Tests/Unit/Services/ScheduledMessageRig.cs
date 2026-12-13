@@ -201,7 +201,8 @@ internal sealed class ScheduledMessageRig
         Flags,
         NullLogger<ScheduledMessageDispatcher>.Instance,
         contactIndex: ContactIndex,
-        crmOptions: Microsoft.Extensions.Options.Options.Create(Crm));
+        crmOptions: Microsoft.Extensions.Options.Options.Create(Crm),
+        configuration: CommercialTestWorkspace.Configuration);
 
     public ScheduledMessageService Service(AppDbContext db, TimeProvider? clock = null)
     {
@@ -253,7 +254,8 @@ internal sealed class ScheduledMessageRig
     {
         await using var db = NewDb();
         if (!await db.Orgs.AnyAsync(o => o.Id == orgId))
-            db.Orgs.Add(new OrgEntity { Id = orgId, Slug = orgId.ToString("N")[..12], HostName = "Marco (TEST)" });
+            db.Orgs.Add(CommercialTestWorkspace.Activate(
+                new OrgEntity { Id = orgId, Slug = orgId.ToString("N")[..12], HostName = "Marco (TEST)" }, CommercialAddon.Ai, "identification"));
 
         var property = new Property
         {

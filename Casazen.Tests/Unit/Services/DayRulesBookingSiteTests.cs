@@ -90,7 +90,9 @@ public class DayRulesBookingSiteTests
             DisplayName = "Casa Regole",
             ContactEmail = "regole@example.com",
             OrgType = OrgType.Host,
-            PlanTier = PlanTier.Starter,
+            PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             StripeConnectedAccountId = "acct_day_rules",
             ConnectChargesEnabled = true,
         };

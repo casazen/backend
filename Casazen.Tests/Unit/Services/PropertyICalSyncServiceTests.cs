@@ -36,6 +36,21 @@ public class PropertyICalSyncServiceTests
     }
 
     [Fact]
+    public async Task SyncFeedAsync_CanceledWorkspaceDoesNotDownloadTheFeed()
+    {
+        await using var db = CreateDb();
+        var orgId = Guid.NewGuid();
+        var feed = SeedFeed(db, Guid.NewGuid(), orgId, "https://example.com/calendar.ics");
+        (await db.Orgs.FindAsync(orgId))!.SubscriptionStatus = SubscriptionStatus.Canceled;
+        await db.SaveChangesAsync();
+        var client = new Mock<ISafeExternalHttpClient>(MockBehavior.Strict);
+
+        await CreateService(db, client.Object).SyncFeedAsync(feed);
+
+        client.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task SyncFeedAsync_CreatesBlocksFromParsedEvents()
     {
         const string ics = """
@@ -781,6 +796,14 @@ public class PropertyICalSyncServiceTests
         ICalFeedChannel channel = ICalFeedChannel.Other,
         bool deprecated = false)
     {
+        if (db.Orgs.Find(orgId) is null)
+            db.Orgs.Add(new OrgEntity
+            {
+                Id = orgId,
+                Slug = orgId.ToString("N"),
+                SubscriptionId = $"sub_{orgId:N}",
+                SubscriptionStatus = SubscriptionStatus.Active
+            });
         var feed = new PropertyICalFeed
         {
             PropertyId = propertyId,

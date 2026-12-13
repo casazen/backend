@@ -104,6 +104,7 @@ public class OctorateConnectProofTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["Features:OctorateConnector"] = "true",
                 ["Octorate:ApiBaseUrl"] = "https://api.octorate.test/connect",
                 ["Octorate:ClientId"] = "casazen-test-client",
                 ["Octorate:ClientSecret"] = "casazen-test-secret-" + Guid.NewGuid().ToString("N"),
@@ -122,6 +123,8 @@ public class OctorateConnectProofTests
             new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"octorate-connect-{Guid.NewGuid()}").Options,
             tenant,
             Provider);
+        db.Orgs.Add(CommercialTestWorkspace.Create(OrgA, "channels"));
+        await db.SaveChangesAsync();
         var factory = new StubHttpClientFactory(handler);
         var tokens = new OctorateTokenService(db, tenant, factory, configuration, host, clock, loggers.CreateLogger<OctorateTokenService>());
         var scope = new OctorateOrgScope(tenant);

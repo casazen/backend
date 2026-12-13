@@ -13,12 +13,30 @@ using Xunit;
 
 namespace Casazen.Tests.Integration;
 
-public class PublicGuestCheckInIntegrationTests : IClassFixture<CasazenWebApplicationFactory>
+public class PublicGuestCheckInIntegrationTests : IClassFixture<CheckInWebApplicationFactory>
 {
     private readonly CasazenWebApplicationFactory _factory;
 
-    public PublicGuestCheckInIntegrationTests(CasazenWebApplicationFactory factory) =>
+    public PublicGuestCheckInIntegrationTests(CheckInWebApplicationFactory factory) =>
         _factory = factory;
+
+    [Fact]
+    public async Task RemovingIdentificationStopsAnExistingGuestLink()
+    {
+        var (token, sessionId, _) = await SeedSessionAsync();
+        using var client = _factory.CreateClient();
+        var path = $"/api/public/checkin/{token}";
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(path)).StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var orgId = await db.GuestCheckInSessions.Where(s => s.Id == sessionId).Select(s => s.OrgId).SingleAsync();
+        var org = await db.Orgs.SingleAsync(o => o.Id == orgId);
+        org.CommercialPaidAddonsJson = "[]";
+        await db.SaveChangesAsync();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync(path, BuildSubmitContent(gender: "Female"))).StatusCode);
+    }
 
     [Fact]
     public async Task AC15_1_GetToken_ValidToken_Returns200WithContext()

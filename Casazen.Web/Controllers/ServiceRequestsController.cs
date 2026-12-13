@@ -298,6 +298,9 @@ public class ServiceRequestsController(
             }
         }
 
+        if (CommercialAccessFilter.Denied(HttpContext, "operations") is { } denied)
+            return denied;
+
         if (!await SatisfiesAsync(CasazenPolicies.PropertyRead))
             return isSupplier ? ServiceRequestNotFound() : Forbid();
 
@@ -465,6 +468,9 @@ public class ServiceRequestsController(
 
         if (request is null)
         {
+            if (CommercialAccessFilter.Denied(HttpContext, "operations") is { } denied)
+                return denied;
+
             if (!await SatisfiesAsync(CasazenPolicies.PropertyRead))
                 return isSupplier ? ServiceRequestNotFound() : Forbid();
 
@@ -533,6 +539,9 @@ public class ServiceRequestsController(
                 return Ok(MapDtoForSupplier(cancelled));
             }
         }
+
+        if (CommercialAccessFilter.Denied(HttpContext, "operations") is { } denied)
+            return denied;
 
         if (!await SatisfiesAsync(CasazenPolicies.PropertyWrite))
             return isSupplier ? ServiceRequestNotFound() : Forbid();

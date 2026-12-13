@@ -166,6 +166,7 @@ public class OctorateTokenRefreshTests
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Octorate:MasterOrganizationId"] = master?.ToString(),
+                    ["Features:OctorateConnector"] = "true",
                     ["Octorate:ApiBaseUrl"] = "https://api.octorate.test/connect",
                     ["Octorate:ClientId"] = "casazen-test-client",
                     ["Octorate:ClientSecret"] = "casazen-test-secret-" + Guid.NewGuid().ToString("N"),
@@ -176,6 +177,7 @@ public class OctorateTokenRefreshTests
                 new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"octorate-refresh-{Guid.NewGuid()}").Options,
                 tenant,
                 Provider);
+            db.Orgs.Add(CommercialTestWorkspace.Create(OrgA, "channels"));
             db.OctorateConnections.Add(new OctorateConnection
             {
                 OrgId = OrgA,

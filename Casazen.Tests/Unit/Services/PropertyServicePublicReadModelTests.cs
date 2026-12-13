@@ -712,7 +712,9 @@ public class PropertyServicePublicReadModelTests
             Slug = $"test-{Guid.NewGuid():N}",
             DisplayName = "Test Org",
             ContactEmail = "test@example.com",
-            PlanTier = PlanTier.Starter,
+            PlanTier = PlanTier.Pro,
+            CommercialPaymentConfirmed = true,
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
         };
         context.Orgs.Add(org);

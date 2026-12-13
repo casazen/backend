@@ -123,7 +123,9 @@ public class HostContactIntegrationTests(HostContactFactory factory) : IClassFix
             DisplayName = "DB-03b Contact Org",
             ContactEmail = contactEmail,
             ContactEmailPublic = publishesContact,
-            PlanTier = PlanTier.Starter,
+            PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
         });
         await db.SaveChangesAsync();

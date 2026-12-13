@@ -559,7 +559,7 @@ public class DoorCheckInServiceTests
             return world;
         }
 
-        public DoorCheckInService Service() => new(Db, CheckIn.Object, NullLogger<DoorCheckInService>.Instance, Clock);
+        public DoorCheckInService Service() => new(Db, CheckIn.Object, NullLogger<DoorCheckInService>.Instance, Clock, CommercialTestWorkspace.Configuration);
 
         public DoorCheckInService Service(IGuestCheckInService checkIn) => new(Db, checkIn, NullLogger<DoorCheckInService>.Instance, Clock);
 
@@ -645,6 +645,9 @@ public class DoorCheckInServiceTests
             DisplayName = "Agenzia porta",
             ContactEmail = "org@example.com",
             PlanTier = PlanTier.Agency,
+            CommercialPaymentConfirmed = true,
+            CommercialPaidAddonsJson = """["identification"]""",
+            SubscriptionStatus = SubscriptionStatus.Active,
         };
 
         private Property NewProperty(Guid orgId, string name) => new()

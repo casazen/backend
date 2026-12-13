@@ -127,11 +127,14 @@ public partial class PropertyICalSyncService
         return export;
     }
 
+    private IQueryable<Guid> SubscribedWorkspaceIds =>
+        CommercialEntitlements.ActiveWorkspaces(_db.Orgs, _configuration).Select(org => org.Id);
+
     public async Task<PropertyICalExport?> GetExportByTokenAsync(Guid exportToken, CancellationToken ct = default) =>
         await _db.PropertyICalExports
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
-            .FirstOrDefaultAsync(e => e.ExportToken == exportToken && !e.Property.IsDeleted, ct);
+            .FirstOrDefaultAsync(e => e.ExportToken == exportToken && !e.Property.IsDeleted && SubscribedWorkspaceIds.Contains(e.OrgId), ct);
 
     public string BuildExportUrl(Guid exportToken)
     {
@@ -290,7 +293,7 @@ public partial class PropertyICalSyncService
     {
         var feed = await _db.PropertyICalFeeds
             .AsNoTracking()
-            .Where(f => f.Id == feedId)
+            .Where(f => f.Id == feedId && SubscribedWorkspaceIds.Contains(f.OrgId))
             .Select(f => new { f.Id, f.PropertyId, f.ImportUrl })
             .FirstOrDefaultAsync(ct);
 
@@ -596,6 +599,7 @@ public partial class PropertyICalSyncService
         var feedIds = await _db.PropertyICalFeeds
             .AsNoTracking()
             .Where(f => f.ImportUrl != null && f.ImportUrl != "" && !f.Deprecated && !deletedPropertyIds.Contains(f.PropertyId))
+            .Where(f => SubscribedWorkspaceIds.Contains(f.OrgId))
             .OrderBy(f => f.LastImportAt.HasValue)
             .ThenBy(f => f.LastImportAt)
             .Select(f => f.Id)

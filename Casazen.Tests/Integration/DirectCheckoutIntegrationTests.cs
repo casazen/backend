@@ -961,7 +961,9 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
             Slug = $"direct-{Guid.NewGuid():N}",
             DisplayName = "Direct Checkout Org",
             ContactEmail = "checkout@example.com",
-            PlanTier = PlanTierEnum.Starter,
+            PlanTier = PlanTierEnum.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
             StripeConnectedAccountId = "acct_test_connect_ready",
             ConnectChargesEnabled = true,
@@ -1007,7 +1009,9 @@ public class DirectCheckoutIntegrationTests : IClassFixture<CasazenWebApplicatio
             Slug = $"no-connect-{Guid.NewGuid():N}",
             DisplayName = "No Connect Org",
             ContactEmail = "noconnect@example.com",
-            PlanTier = PlanTierEnum.Starter,
+            PlanTier = PlanTierEnum.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
         };
         db.Orgs.Add(org);

@@ -243,7 +243,7 @@ public class LongRentBillingAccessPostgresTests(CasazenWebApplicationFactory fac
     private async Task<(string UserId, OrgEntity Org)> NewLongTermLandlordAsync(bool withStripeCustomer = false)
     {
         var landlord = $"auth0|pl16-ltr-{Guid.NewGuid():N}";
-        var org = await factory.SeedOrgForOwnerAsync(landlord);
+        var org = await factory.SeedOrgForOwnerAsync(landlord, paidTier: null);
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();

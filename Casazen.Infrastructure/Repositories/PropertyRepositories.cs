@@ -7,11 +7,13 @@ using Casazen.Core.Repositories;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 
 namespace Casazen.Infrastructure.Repositories;
 
-public class PropertyRepository(AppDbContext context) : IPropertyRepository
+public class PropertyRepository(AppDbContext context, IConfiguration? configuration = null) : IPropertyRepository
 {
     public async Task<Property?> GetByIdAsync(Guid id)
     {
@@ -97,7 +99,7 @@ public class PropertyRepository(AppDbContext context) : IPropertyRepository
         // either, otherwise a search result would lead to a "site not found" page (BK-20).
         var query = context.Properties.AsQueryable()
             .Where(PublicListing.IsPublished)
-            .Where(p => p.Org.IsActive);
+            .OnBookingSites(context, configuration);
 
         if (orgId.HasValue)
             query = query.Where(p => p.OrgId == orgId.Value);

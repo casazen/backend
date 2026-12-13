@@ -12,6 +12,7 @@ using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Octorate;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -50,7 +51,8 @@ public sealed class AssistantDraftService(
     HostMessageAlertDelivery hostAlerts,
     IOptions<AssistantOptions> options,
     ILogger<AssistantDraftService> logger,
-    TimeProvider? timeProvider = null) : IAssistantDraftService
+    TimeProvider? timeProvider = null,
+    IConfiguration? configuration = null) : IAssistantDraftService
 {
     public const string ThreadEntityType = nameof(OtaMessageThread);
 
@@ -65,6 +67,10 @@ public sealed class AssistantDraftService(
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(options);
+
+        if (!await CommercialModuleAccess.HasAsync(db, orgId, CommercialAddon.Ai, configuration, ct))
+            return new AssistantDraftOutcome(inboundMessageId, AssistantDecision.NotHandled, AssistantDecisionCodes.AssistantDisabled,
+                null, null, null, null, null, AlreadyProcessed: false);
 
         var existing = await FindLogAsync(orgId, inboundMessageId, ct);
         if (existing is not null && !options.Requested)

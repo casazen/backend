@@ -32,7 +32,12 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
     private readonly FakeTimeProvider _clock = new(MessageHubTestKit.Now);
     private MessageHubWorld _world = null!;
 
-    public async Task InitializeAsync() => _world = await MessageHubTestKit.SeedAsync(_db);
+    public async Task InitializeAsync()
+    {
+        _world = await MessageHubTestKit.SeedAsync(_db);
+        CommercialTestWorkspace.Activate(await _db.Orgs.SingleAsync(o => o.Id == _world.Scope.OrgId), "identification");
+        await _db.SaveChangesAsync();
+    }
 
     public Task DisposeAsync() => _db.DisposeAsync().AsTask();
 
@@ -762,7 +767,7 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
             Options.Create(new GuestCheckInOptions { SendWindowDays = 3, ReminderDaysBefore = 3 }),
             NullLogger<GuestCheckInSendJob>.Instance,
             _clock,
-            rig.Service);
+            rig.Service, CommercialTestWorkspace.Configuration);
 
         await job.ExecuteAsync();
 
@@ -833,7 +838,7 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
             Options.Create(new GuestCheckInOptions { SendWindowDays = 3, ReminderDaysBefore = 3 }),
             NullLogger<GuestCheckInSendJob>.Instance,
             _clock,
-            rig.Service);
+            rig.Service, CommercialTestWorkspace.Configuration);
 
         await job.ExecuteAsync();
 
@@ -1039,7 +1044,7 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
                 EmailTestHelpers.Links("https://public.test"),
                 NullLogger<CheckInLinkDeliveryService>.Instance,
                 clock,
-                Push.Object);
+                Push.Object, CommercialTestWorkspace.Configuration);
         }
 
         public MessageReplyRig Messages { get; }

@@ -44,7 +44,16 @@ public class PropertyRepositoryTests
     [Fact]
     public async Task SearchAsync_WithCityFilter_ReturnsMatchingProperties()
     {
-        var org = new OrgEntity { Name = "Org", Slug = "org-search", DisplayName = "Org", ContactEmail = "org@example.com", IsActive = true };
+        var org = new OrgEntity
+        {
+            Name = "Org",
+            Slug = "org-search",
+            DisplayName = "Org",
+            ContactEmail = "org@example.com",
+            PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
+        };
         _context.Orgs.Add(org);
         await _context.SaveChangesAsync();
         await _repository.AddAsync(new Property

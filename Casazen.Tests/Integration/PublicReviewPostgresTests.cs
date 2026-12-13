@@ -94,6 +94,7 @@ public class PublicReviewPostgresTests
     {
         await using var db = database.CreateContext();
         var world = await HostScopeScenario.SeedAsync(db);
+        CommercialTestWorkspace.Activate(await db.Orgs.SingleAsync(o => o.Id == world.OrgId));
         var guest = new Guest { OrgId = world.OrgId, FirstName = "Anna", LastName = "Prova", Email = $"{Guid.NewGuid():N}@example.com" };
         var booking = new Booking
         {

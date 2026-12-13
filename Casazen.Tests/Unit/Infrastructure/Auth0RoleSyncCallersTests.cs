@@ -332,7 +332,9 @@ public class Auth0RoleSyncCallersTests
             NullLogger<UsersController>.Instance,
             Mock.Of<IEntitlementService>(),
             Mock.Of<IHostOnboardingGate>(),
-            new PublicSiteLinks(Options.Create(new PublicSiteOptions())))
+            new PublicSiteLinks(Options.Create(new PublicSiteOptions())),
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(),
+            Mock.Of<IAuthorizationService>())
         {
             ControllerContext = new ControllerContext
             {

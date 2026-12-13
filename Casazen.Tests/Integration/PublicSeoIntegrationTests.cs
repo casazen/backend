@@ -836,7 +836,7 @@ public class PublicSeoIntegrationTests : IClassFixture<CasazenWebApplicationFact
         string displayName = "Rossi Ospitalità",
         string? tagline = null,
         bool isActive = true,
-        PlanTier planTier = PlanTier.Starter,
+        PlanTier planTier = PlanTier.Pro,
         bool paid = true,
         string? customDomain = null,
         bool verified = false,

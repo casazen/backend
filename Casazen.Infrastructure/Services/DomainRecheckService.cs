@@ -185,7 +185,7 @@ public sealed class DomainRecheckService(
         {
             try
             {
-                if (entitlementService.ResolveEffectiveTier(org) is not (PlanTier.Pro or PlanTier.Scale))
+                if (!PlanCatalog.IncludesCustomDomain(entitlementService.ResolveEffectiveTier(org)))
                     continue;
 
                 var before = org.DomainVerificationStatus;

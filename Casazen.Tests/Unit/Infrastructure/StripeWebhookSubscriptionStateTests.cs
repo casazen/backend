@@ -30,6 +30,8 @@ public class StripeWebhookSubscriptionStateTests
             ["Billing:Addons:ai:PriceId"] = "price_ai",
             ["Features:OctorateConnector"] = "true",
             ["Billing:OwnerAddons:fiscal:PriceId"] = "price_fiscal",
+            ["Features:Routines"] = "true",
+            ["Features:FiscalDocumentIssuance"] = "true",
         })
         .Build();
 
@@ -202,7 +204,7 @@ public class StripeWebhookSubscriptionStateTests
     }
 
     [Fact]
-    public async Task CommercialSignup_GrantsSelectedIncludedAndPaidModulesAfterConfirmation()
+    public async Task CommercialSignup_GrantsPlanDefaultsAndAppliedItemsAfterConfirmation()
     {
         var org = await SeedOrgAsync(SubscriptionStatus.Incomplete, PlanTier.Starter, "sub_new");
         var signup = new CommercialSignup { PlanTier = "Pro", Addons = ["direct-booking", "channels", "ai", "fiscal", "crm"] };
@@ -218,7 +220,8 @@ public class StripeWebhookSubscriptionStateTests
         await HandleAsync(evt);
         var paid = await ReloadAsync(org.Id);
         Assert.True(paid.CommercialPaymentConfirmed);
-        Assert.Equal(new[] { "direct-booking", "ai", "fiscal" }, System.Text.Json.JsonSerializer.Deserialize<string[]>(paid.CommercialPaidAddonsJson!));
+        Assert.Equal(new[] { "ai", "fiscal" }, System.Text.Json.JsonSerializer.Deserialize<string[]>(paid.CommercialPaidAddonsJson!));
+        Assert.Equal(new[] { "direct-booking", "compliance", "ai", "operations", "fiscal" }, CommercialEntitlements.Resolve(paid, Config).Modules);
     }
 
     [Fact]
@@ -238,7 +241,9 @@ public class StripeWebhookSubscriptionStateTests
         subscription.Items.Data.Add(new SubscriptionItem { Price = new Price { Id = "price_fiscal" }, Quantity = 1 });
         await HandleAsync(evt);
         var paid = await ReloadAsync(org.Id);
-        Assert.Equal(new[] { "channels", "direct-booking", "ai-agents", "fiscal" }, System.Text.Json.JsonSerializer.Deserialize<string[]>(paid.CommercialPaidAddonsJson!));
+        Assert.Contains("channels", CommercialEntitlements.Resolve(paid, Config).Modules);
+        Assert.Contains("sdi", CommercialEntitlements.Resolve(paid, Config).Modules);
+        Assert.Equal(new[] { "ai-agents", "fiscal" }, System.Text.Json.JsonSerializer.Deserialize<string[]>(paid.CommercialPaidAddonsJson!));
     }
 
     [Theory]
@@ -301,6 +306,69 @@ public class StripeWebhookSubscriptionStateTests
         credit.Verify(c => c.AddTopUpAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task LateEventAfterRemoval_UsesAppliedItemsAndRevokesLegacyWorkspaceAddon()
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.Active, PlanTier.Pro, "sub_legacy");
+        var previous = Subscription("customer.subscription.updated", "sub_legacy", "active", org, ProPrice);
+        var previousState = (Stripe.Subscription)previous.Data.Object;
+        previousState.Items.Data.Add(new() { Price = new() { Id = "price_ai" }, Quantity = 1 });
+        await HandleAsync(previous);
+        Assert.Contains("ai", CommercialEntitlements.Resolve(await ReloadAsync(org.Id), Config).Modules);
+
+        var latest = (Stripe.Subscription)Subscription("customer.subscription.updated", "sub_legacy", "active", org, ProPrice).Data.Object;
+        var reader = new Mock<IStripeSubscriptionSnapshotReader>();
+        reader.Setup(r => r.GetSubscriptionAsync("sub_legacy", It.IsAny<CancellationToken>())).ReturnsAsync(latest);
+        previous.Id = StripeTestEvents.NewEventId();
+        await HandleAsync(previous, snapshots: reader.Object);
+        var access = CommercialEntitlements.Resolve(await ReloadAsync(org.Id), Config);
+        Assert.True(access.Active);
+        Assert.DoesNotContain("ai", access.Modules);
+    }
+
+    [Fact]
+    public async Task PaidInvoiceDeliveredLate_CannotRestoreAnUnpaidSubscription()
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.PastDue, PlanTier.Pro, "sub_existing", DateTime.UtcNow.AddDays(-8));
+        var current = (Stripe.Subscription)Subscription("customer.subscription.updated", "sub_existing", "unpaid", org, ProPrice).Data.Object;
+        var reader = new Mock<IStripeSubscriptionSnapshotReader>();
+        reader.Setup(r => r.GetSubscriptionAsync("sub_existing", It.IsAny<CancellationToken>())).ReturnsAsync(current);
+
+        await HandleAsync(Invoice("invoice.paid", "sub_existing", org, "subscription_cycle"), snapshots: reader.Object);
+
+        var stored = await ReloadAsync(org.Id);
+        Assert.Equal(SubscriptionStatus.Unpaid, stored.SubscriptionStatus);
+        Assert.False(CommercialEntitlements.Resolve(stored, Config).Active);
+    }
+
+    [Fact]
+    public async Task PastDueSnapshotRevokesRemovedItemsAndWithholdsNewOnes()
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.Active, PlanTier.Pro, "sub_existing");
+        var purchase = Subscription("customer.subscription.updated", "sub_existing", "active", org, ProPrice);
+        ((Stripe.Subscription)purchase.Data.Object).Items.Data.Add(new() { Price = new() { Id = "price_ai" }, Quantity = 1 });
+        await HandleAsync(purchase);
+        var pastDue = Subscription("customer.subscription.updated", "sub_existing", "past_due", org, ProPrice);
+        ((Stripe.Subscription)pastDue.Data.Object).Items.Data.Add(new() { Price = new() { Id = "price_fiscal" }, Quantity = 1 });
+
+        await HandleAsync(pastDue);
+
+        var access = CommercialEntitlements.Resolve(await ReloadAsync(org.Id), Config);
+        Assert.True(access.Active);
+        Assert.DoesNotContain("ai", access.Modules);
+        Assert.DoesNotContain("fiscal", access.Modules);
+    }
+
+    [Fact]
+    public async Task UnrecognizedBasePrice_RevokesPreviouslyPaidWorkspaceEvenWithoutRegistrationDraft()
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.Active, PlanTier.Pro, "sub_legacy");
+        await HandleAsync(Subscription("customer.subscription.updated", "sub_legacy", "active", org, "price_unknown"));
+        var access = CommercialEntitlements.Resolve(await ReloadAsync(org.Id), Config);
+        Assert.False(access.Active);
+        Assert.Empty(access.Modules);
+    }
+
     private async Task<OrgEntity> SeedOrgAsync(
         SubscriptionStatus status,
         PlanTier tier,
@@ -332,7 +400,7 @@ public class StripeWebhookSubscriptionStateTests
         return await _db.Orgs.AsNoTracking().SingleAsync(o => o.Id == orgId);
     }
 
-    private async Task HandleAsync(Event stripeEvent, IOrgAiCredit? aiCredit = null)
+    private async Task HandleAsync(Event stripeEvent, IOrgAiCredit? aiCredit = null, IStripeSubscriptionSnapshotReader? snapshots = null)
     {
         var handler = new StripeWebhookHandler(
             new PaymentRepository(_db),
@@ -349,7 +417,7 @@ public class StripeWebhookSubscriptionStateTests
             Mock.Of<ISupplierPaymentWebhookService>(),
             NullLogger<StripeWebhookHandler>.Instance,
             commercialConfiguration: Config,
-            aiCredit: aiCredit);
+            aiCredit: aiCredit, subscriptionSnapshots: snapshots);
         await handler.HandleEventAsync(stripeEvent, WebhookSource.Platform);
         _db.ChangeTracker.Clear();
     }

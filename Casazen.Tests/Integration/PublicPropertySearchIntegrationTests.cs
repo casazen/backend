@@ -149,7 +149,9 @@ public class PublicPropertySearchIntegrationTests : IClassFixture<CasazenWebAppl
             Slug = $"org-{Guid.NewGuid():N}",
             DisplayName = "Search Test Org",
             ContactEmail = "search@example.com",
-            PlanTier = PlanTier.Starter,
+            PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
         };
         db.Orgs.Add(org);

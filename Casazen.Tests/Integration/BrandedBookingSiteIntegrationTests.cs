@@ -33,7 +33,7 @@ public class BrandedBookingSiteIntegrationTests : IClassFixture<CasazenWebApplic
         Assert.Equal("Branded Test Org", root.GetProperty("displayName").GetString());
         Assert.Equal("#2563eb", root.GetProperty("themeColor").GetString());
         Assert.False(root.TryGetProperty("planTier", out _));
-        Assert.True(root.GetProperty("showPoweredBy").GetBoolean());
+        Assert.False(root.GetProperty("showPoweredBy").GetBoolean());
         Assert.Equal("mare", root.GetProperty("publicThemeId").GetString());
         Assert.Equal("https://cdn.example.com/hero.webp", root.GetProperty("heroImageUrl").GetString());
         Assert.Equal("Il tuo rifugio sul mare", root.GetProperty("tagline").GetString());
@@ -52,17 +52,15 @@ public class BrandedBookingSiteIntegrationTests : IClassFixture<CasazenWebApplic
         Assert.False(doc.RootElement.GetProperty("showPoweredBy").GetBoolean());
     }
 
-    [Fact]
-    public async Task AC1_GetPublicOrg_ShowPoweredByTrue_ForStoredProWithoutSubscription()
+    [Theory]
+    [InlineData(PlanTier.Pro, false)]
+    [InlineData(PlanTier.Starter, true)]
+    public async Task PublicSite_RequiresDirectBookingOnTheCurrentSubscription(PlanTier tier, bool paid)
     {
-        var org = await SeedOrgAsync($"unpaid-pro-org-{Guid.NewGuid():N}", planTier: PlanTier.Pro, paid: false);
+        var org = await SeedOrgAsync($"private-org-{Guid.NewGuid():N}", planTier: tier, paid: paid);
+        var response = await _factory.CreateClient().GetAsync($"/api/public/orgs/{org.Slug}");
 
-        var client = _factory.CreateClient();
-        var response = await client.GetAsync($"/api/public/orgs/{org.Slug}");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.True(doc.RootElement.GetProperty("showPoweredBy").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
@@ -136,10 +134,9 @@ public class BrandedBookingSiteIntegrationTests : IClassFixture<CasazenWebApplic
     private async Task<OrgEntity> SeedOrgAsync(
         string slug,
         bool isActive = true,
-        PlanTier planTier = PlanTier.Starter,
+        PlanTier planTier = PlanTier.Pro,
         bool paid = true)
     {
-        var withSubscription = planTier != PlanTier.Starter && paid;
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
@@ -152,8 +149,8 @@ public class BrandedBookingSiteIntegrationTests : IClassFixture<CasazenWebApplic
             ThemeColor = "#2563eb",
             ContactEmail = "contact@branded.example",
             PlanTier = planTier,
-            SubscriptionId = withSubscription ? $"sub_test_{Guid.NewGuid():N}" : null,
-            SubscriptionStatus = withSubscription ? SubscriptionStatus.Active : SubscriptionStatus.None,
+            SubscriptionId = paid ? $"sub_test_{Guid.NewGuid():N}" : null,
+            SubscriptionStatus = paid ? SubscriptionStatus.Active : SubscriptionStatus.None,
             PublicThemeId = "mare",
             HeroImageUrl = "https://cdn.example.com/hero.webp",
             Tagline = "Il tuo rifugio sul mare",

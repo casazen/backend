@@ -6,6 +6,7 @@ using Casazen.Core.GuestPortal;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.GuestPortal;
+using Casazen.Infrastructure.Services;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -21,7 +22,7 @@ public sealed partial class GuestPortalSupplierOrdersController(
     [HttpGet("supplier-orders")]
     public async Task<IActionResult> List(CancellationToken ct)
     {
-        var canShow = await CanOrderAsync(ct);
+        var canShow = await CanStartOrderAsync(ct);
         var publishedServices = canShow
             ? await orders.PublishedTrustedServices(Portal.OrgId, Portal.PropertyId, await orders.AllowsRegionalSuppliersAsync(Portal.OrgId, Portal.PropertyId, ct)).ToListAsync(ct) : [];
         if (!Sandbox && publishedServices.Count == 0)
@@ -52,7 +53,7 @@ public sealed partial class GuestPortalSupplierOrdersController(
                    existing.RequestNote == request.Note?.Trim()
                 ? Ok(orders.View(existing))
                 : Conflict();
-        if (!await CanOrderAsync(ct))
+        if (!await CanStartOrderAsync(ct))
             return Conflict();
 
         var requestedFor = request.RequestedFor.UtcDateTime;
@@ -180,8 +181,10 @@ public sealed partial class GuestPortalSupplierOrdersController(
             await orders.AllowsRegionalSuppliersAsync(Portal.OrgId, Portal.PropertyId, ct), offerId, requireCheckoutMinimum: StripeSandbox);
     }
 
-    private IQueryable<GuestSupplierOrder> StayOrders() => db.GuestSupplierOrders
-        .Where(x => x.HostOrgId == Portal.OrgId && x.BookingId == Portal.BookingId && x.PropertyId == Portal.PropertyId);
+    private IQueryable<GuestSupplierOrder> StayOrders() => orders.ForStay(Portal);
+
+    private async Task<bool> CanStartOrderAsync(CancellationToken ct) =>
+        await CanOrderAsync(ct) && await CommercialModuleAccess.HasAsync(db, Portal.OrgId, "operations", configuration, ct);
 
     private async Task<bool> CanOrderAsync(CancellationToken ct)
     {

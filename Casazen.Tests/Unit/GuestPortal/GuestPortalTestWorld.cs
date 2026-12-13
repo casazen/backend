@@ -50,7 +50,7 @@ internal sealed class GuestPortalTestWorld : IDisposable
             BasePrice = 300m,
             TotalPrice = 300m,
         };
-        Db.Orgs.Add(Org);
+        Db.Orgs.Add(CommercialTestWorkspace.Activate(Org));
         Db.Properties.Add(Property);
         Db.Guests.Add(guest);
         Db.Bookings.Add(Booking);
@@ -80,7 +80,7 @@ internal sealed class GuestPortalTestWorld : IDisposable
         IEnumerable<IGuestPortalSection>? sections = null,
         IEnumerable<IGuestPortalNextStep>? nextSteps = null,
         IEnumerable<IGuestPortalPolicy>? policies = null,
-        IFeatureFlags? flags = null)
+        IFeatureFlags? flags = null, Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
     {
         return new GuestPortalOverviewService(
             Db,
@@ -90,7 +90,7 @@ internal sealed class GuestPortalTestWorld : IDisposable
             flags ?? new TestFeatureFlags(FeatureFlags.GuestPortal),
             Logs.CreateLogger<GuestPortalOverviewService>(),
             Moq.Mock.Of<Microsoft.Extensions.Hosting.IHostEnvironment>(e => e.EnvironmentName == "Test"),
-            new GuestSupplierOrders(Db, Clock));
+            new GuestSupplierOrders(Db, Clock), configuration ?? CommercialTestWorkspace.Configuration);
     }
 
     public async Task<PortalContext> ContextAsync()

@@ -10,6 +10,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.Jobs;
 using Hangfire;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
@@ -36,7 +37,8 @@ public sealed class StayLifecycleService(
     IDomainEventRecorder? domainEvents = null,
     IBackgroundJobClient? backgroundJobs = null,
     IBookingFlowSettingsService? flowSettings = null,
-    IPushNotificationService? pushNotifications = null) : IStayLifecycleService
+    IPushNotificationService? pushNotifications = null,
+    IConfiguration? configuration = null) : IStayLifecycleService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -465,6 +467,9 @@ public sealed class StayLifecycleService(
         StayTurnoverRequest turnover,
         CancellationToken cancellationToken)
     {
+        if (!await CommercialModuleAccess.HasAsync(db, booking.OrgId, "operations", configuration, cancellationToken))
+            throw new DomainForbiddenException("commercial_module_required", "WorkspaceModuleRequired");
+
         try
         {
             return await serviceRequestService.CreateAsync(new CreateServiceRequestCommand(

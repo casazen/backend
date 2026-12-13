@@ -3,6 +3,7 @@ using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -21,6 +22,8 @@ internal static class GuestCheckInAccessRules
     internal static async Task<GuestCheckInAccess> ReadAsync(
         AppDbContext db,
         Guid bookingId,
+        Guid orgId,
+        IConfiguration? configuration,
         BookingStatus status,
         DateTime checkInDate,
         DateTime checkOutDate,
@@ -31,7 +34,8 @@ internal static class GuestCheckInAccessRules
     {
         var arrival = RomeCalendar.DateInRome(checkInDate);
         var departure = RomeCalendar.DateInRome(checkOutDate);
-        if (status is not (BookingStatus.Confirmed or BookingStatus.CheckedIn) || departure < today)
+        if (status is not (BookingStatus.Confirmed or BookingStatus.CheckedIn) || departure < today ||
+            !await CommercialModuleAccess.HasAsync(db, orgId, "identification", configuration, cancellationToken))
             return new GuestCheckInAccess(GuestCheckInAccessStatus.NotApplicable, null, null);
 
         var sessions = await db.GuestCheckInSessions

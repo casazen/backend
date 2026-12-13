@@ -10,7 +10,7 @@ namespace Casazen.Web.Controllers;
 public sealed class CommercialCatalogController(IConfiguration configuration) : ControllerBase
 {
     [HttpGet]
-    public IActionResult Get() => Ok(CommercialAddon.All.Select(a => new
+    public IActionResult Get([FromQuery] int catalog = CommercialCatalogs.Current) => Ok(CommercialAddon.For(catalog).Select(a => new
     {
         a.Code,
         a.Context,
@@ -25,7 +25,7 @@ public sealed class CommercialCatalogController(IConfiguration configuration) : 
             PricePerPropertyMonthly = CommercialPricing.Offer(configuration, a.Code, PlanTier.Pro).GetValue<decimal?>("PricePerPropertyMonthly"),
             Purchasable = CommercialPricing.IsEnabled(configuration, a.Code) && CommercialPricing.Price(configuration, a.Code, PlanTier.Pro) is not null,
         },
-        IncludedInPlans = PlanCatalog.All.Where(plan => CommercialPricing.IsIncluded(plan.Tier, a.Code) && CommercialPricing.IsEnabled(configuration, a.Code))
+        IncludedInPlans = PlanCatalog.All.Where(plan => plan.Tier != PlanTier.Agency && CommercialPricing.IsIncluded(plan.Tier, a.Code, catalog) && CommercialPricing.IsEnabled(configuration, a.Code))
             .Select(plan => plan.Tier.ToString()),
         Requires = a.Code == CommercialAddon.Sdi ? new[] { CommercialAddon.Fiscal } : [],
         IncludedMonthlySends = a.Code == CommercialAddon.Sdi ? SdiSendUsage.IncludedMonthlySends(configuration) : (int?)null,

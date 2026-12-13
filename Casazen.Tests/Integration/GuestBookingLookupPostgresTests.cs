@@ -635,9 +635,9 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
             Slug = $"lookup-{Guid.NewGuid():N}",
             DisplayName = "Villa Lookup Srl",
             ContactEmail = $"host.{Guid.NewGuid():N}@example.com",
-            PlanTier = PlanTier.Starter,
             IsActive = true,
         };
+        CommercialTestWorkspace.Activate(org, "identification");
         var property = new Property
         {
             OwnerId = $"auth0|bk11-{Guid.NewGuid():N}",
@@ -775,7 +775,7 @@ public class GuestBookingLookupPostgresTests : IClassFixture<GuestBookingLookupP
         return new BookingSeed(booking.Id, booking.BookingCode, guest.Email, checkIn);
     }
 
-    public sealed class LookupFactory : CasazenWebApplicationFactory
+    public sealed class LookupFactory : CheckInWebApplicationFactory
     {
         internal RecordingEmailQueue Emails { get; } = new();
 

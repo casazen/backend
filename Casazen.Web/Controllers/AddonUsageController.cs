@@ -38,8 +38,9 @@ public sealed class AddonUsageController(
         if (org is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "NoOrganizationAssigned");
 
+        var modules = CommercialEntitlements.Resolve(org, configuration).Modules;
         AiCreditDto? ai = null;
-        if (featureFlags.IsEnabled(FeatureFlags.AiTokenCredit) && org.CommercialSignupJson is not null && CommercialAddon.Grants(org, CommercialAddon.Ai))
+        if (featureFlags.IsEnabled(FeatureFlags.AiTokenCredit) && org.CommercialSignupJson is not null && modules.Contains(CommercialAddon.Ai))
         {
             var status = await aiCredit.GetAsync(org.Id, ct);
             ai = new AiCreditDto(status.Period, status.IncludedTokens, status.TopUpTokens, status.UsedTokens, status.RemainingTokens,
@@ -47,7 +48,7 @@ public sealed class AddonUsageController(
         }
 
         SdiSendsDto? sdi = null;
-        if (featureFlags.IsEnabled(FeatureFlags.SdiSendMetering) && CommercialAddon.Grants(org, CommercialAddon.Sdi))
+        if (featureFlags.IsEnabled(FeatureFlags.SdiSendMetering) && modules.Contains(CommercialAddon.Sdi))
         {
             var month = await SdiSendUsage.MonthAsync(db, configuration, org.Id, SdiSendUsage.PeriodOf(DateTime.UtcNow), ct);
             sdi = new SdiSendsDto(month.Period, month.Sent, month.Included, month.Excess);
@@ -72,7 +73,7 @@ public sealed class AddonUsageController(
         if (org is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "NoOrganizationAssigned");
         if (!featureFlags.IsEnabled(FeatureFlags.AiTokenCredit) || TopUpPrice() is not { } price ||
-            org.CommercialSignupJson is null || !CommercialAddon.Grants(org, CommercialAddon.Ai))
+            org.CommercialSignupJson is null || !CommercialModuleAccess.Allows(org, CommercialAddon.Ai, configuration))
             return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, TopUpUnavailableCode, "AiCreditTopUpUnavailable");
 
         var url = await stripeBillingService.CreateAiCreditTopUpCheckoutAsync(org, price, OrgAiCreditService.TopUpTokens(configuration),

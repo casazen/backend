@@ -14,7 +14,7 @@ using PlanTierEnum = Casazen.Core.Entities.Enums.PlanTier;
 
 namespace Casazen.Tests.Integration;
 
-public sealed class MarketingConsentConfiguredFactory : CasazenWebApplicationFactory
+public sealed class MarketingConsentConfiguredFactory : CheckInWebApplicationFactory
 {
     public const string Version = "marketing-2026-10-test";
 
@@ -174,7 +174,9 @@ public class DirectCheckoutMarketingConsentIntegrationTests : IClassFixture<Mark
             Slug = $"mkt-{Guid.NewGuid():N}",
             DisplayName = "Marketing Consent Org",
             ContactEmail = "mkt@example.com",
-            PlanTier = PlanTierEnum.Starter,
+            PlanTier = PlanTierEnum.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
             StripeConnectedAccountId = "acct_test_connect_ready",
             ConnectChargesEnabled = true,
@@ -309,7 +311,9 @@ public class DirectCheckoutMarketingConsentWithoutVersionIntegrationTests : ICla
             Slug = $"mkt0-{Guid.NewGuid():N}",
             DisplayName = "Marketing Consent Org",
             ContactEmail = "mkt@example.com",
-            PlanTier = PlanTierEnum.Starter,
+            PlanTier = PlanTierEnum.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
             StripeConnectedAccountId = "acct_test_connect_ready",
             ConnectChargesEnabled = true,

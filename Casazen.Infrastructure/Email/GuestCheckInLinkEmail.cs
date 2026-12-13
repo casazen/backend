@@ -11,6 +11,7 @@ using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.Services;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -110,7 +111,8 @@ public sealed class GuestCheckInLinkEmailJob(
     IGuestStayLinkProvider? stayLinks = null,
     IFeatureFlags? flags = null,
     IStayGuestService? stayGuests = null,
-    IIdentityVerificationFlowService? verification = null)
+    IIdentityVerificationFlowService? verification = null,
+    IConfiguration? configuration = null)
 {
     public const int MaxAttempts = 4;
 
@@ -162,6 +164,12 @@ public sealed class GuestCheckInLinkEmailJob(
             || session.ExpiresAt < now
             || session.TokenHash != GuestCheckInService.HashToken(token)
             || booking.Status is not (BookingStatus.Confirmed or BookingStatus.CheckedIn))
+        {
+            await FailAsync(session, GuestCheckInLinkEmailErrors.LinkNotUsable, now);
+            return;
+        }
+
+        if (!await CommercialModuleAccess.HasAsync(db, session.OrgId, "identification", configuration))
         {
             await FailAsync(session, GuestCheckInLinkEmailErrors.LinkNotUsable, now);
             return;

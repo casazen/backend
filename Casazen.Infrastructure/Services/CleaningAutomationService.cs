@@ -8,6 +8,7 @@ using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Events;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -46,7 +47,8 @@ public sealed class CleaningAutomationService(
     IFeatureFlags featureFlags,
     TimeProvider timeProvider,
     ILogger<CleaningAutomationService> logger,
-    ISupplierComuneMatcher? comuneMatcher = null) : ICleaningAutomationService
+    ISupplierComuneMatcher? comuneMatcher = null,
+    IConfiguration? configuration = null) : ICleaningAutomationService
 {
     internal const string RequestNoteKey = "CleaningAutomation_RequestNote";
 
@@ -75,7 +77,7 @@ public sealed class CleaningAutomationService(
 
     public async Task<CleaningAutomationResult> CreateForStayAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken = default)
     {
-        if (!featureFlags.IsEnabled(FeatureFlags.Routines))
+        if (!featureFlags.IsEnabled(FeatureFlags.Routines) || !await CommercialModuleAccess.HasAsync(db, orgId, "operations", configuration, cancellationToken))
             return new CleaningAutomationResult(CleaningAutomationOutcome.ModuleOff);
 
         StayFacts stay;

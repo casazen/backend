@@ -68,7 +68,7 @@ public class OpenAccessOffIntegrationTests(OpenAccessUnsetFactory factory) : ICl
     public async Task GetEntitlement_DefaultConfiguration_IsStarterAndNotOpen()
     {
         var owner = NewOwner();
-        await factory.SeedPropertyAsync(ownerId: owner);
+        await factory.SeedPropertyAsync(ownerId: owner, paidTier: null);
         using var client = factory.CreateAuthenticatedClient(userId: owner, roles: "PropertyOwner");
 
         var response = await client.GetAsync("/api/orgs/me/entitlement");
@@ -86,7 +86,7 @@ public class OpenAccessOffIntegrationTests(OpenAccessUnsetFactory factory) : ICl
     {
         var owner = NewOwner();
         for (var i = 0; i < 3; i++)
-            await factory.SeedPropertyAsync(ownerId: owner);
+            await factory.SeedPropertyAsync(ownerId: owner, paidTier: PlanTier.Starter);
         using var client = factory.CreateAuthenticatedClient(userId: owner, roles: "PropertyOwner");
 
         var response = await client.PostAsJsonAsync("/api/properties", OpenAccessHttp.PropertyBody());
@@ -106,8 +106,8 @@ public class OpenAccessOnIntegrationTests(OpenAccessOnFactory factory) : IClassF
     {
         var owner = NewOwner();
         Guid orgId = default;
-        for (var i = 0; i < 4; i++)
-            orgId = (await factory.SeedPropertyAsync(ownerId: owner)).OrgId;
+        for (var i = 0; i < 4; i++) // one above the Starter limit
+            orgId = (await factory.SeedPropertyAsync(ownerId: owner, paidTier: null)).OrgId;
         using var client = factory.CreateAuthenticatedClient(userId: owner, roles: "PropertyOwner");
 
         var response = await client.GetAsync("/api/orgs/me/entitlement");
@@ -131,7 +131,7 @@ public class OpenAccessOnIntegrationTests(OpenAccessOnFactory factory) : IClassF
     public async Task GetSubscription_BillingPageStillShowsTheStoredPlan()
     {
         var owner = NewOwner();
-        await factory.SeedPropertyAsync(ownerId: owner);
+        await factory.SeedPropertyAsync(ownerId: owner, paidTier: null);
         using var client = factory.CreateAuthenticatedClient(userId: owner, roles: "PropertyOwner");
 
         var response = await client.GetAsync("/api/billing/subscription");
@@ -146,7 +146,7 @@ public class OpenAccessOnIntegrationTests(OpenAccessOnFactory factory) : IClassF
     public async Task GetMe_ReportsTheEffectiveTier()
     {
         var owner = NewOwner();
-        await factory.SeedPropertyAsync(ownerId: owner);
+        await factory.SeedPropertyAsync(ownerId: owner, paidTier: null);
         using var client = factory.CreateAuthenticatedClient(userId: owner, roles: "PropertyOwner");
 
         var response = await client.GetAsync("/api/users/me");
@@ -157,23 +157,25 @@ public class OpenAccessOnIntegrationTests(OpenAccessOnFactory factory) : IClassF
     }
 
     [PostgresFact]
-    public async Task CreateProperty_BeyondTheStarterLimit_Returns201()
+    public async Task OpenTier_WithoutSubscription_CannotCreateProperty()
     {
         var owner = NewOwner();
         for (var i = 0; i < 3; i++)
-            await factory.SeedPropertyAsync(ownerId: owner);
+            await factory.SeedPropertyAsync(ownerId: owner, paidTier: null);
         using var client = factory.CreateAuthenticatedClient(userId: owner, roles: "PropertyOwner");
 
         var response = await client.PostAsJsonAsync("/api/properties", OpenAccessHttp.PropertyBody());
 
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("subscription_required", body.GetProperty("code").GetString());
     }
 
     [Fact]
     public async Task UpdateMyPlan_UpgradeWithoutSubscription_StillReturns403SubscriptionRequired()
     {
         var owner = NewOwner();
-        var property = await factory.SeedPropertyAsync(ownerId: owner);
+        var property = await factory.SeedPropertyAsync(ownerId: owner, paidTier: null);
         using var client = factory.CreateAuthenticatedClient(userId: owner, roles: "PropertyOwner");
 
         var response = await client.PutAsJsonAsync("/api/orgs/me/plan", new { planTier = "Pro" });
@@ -188,7 +190,7 @@ public class OpenAccessOnIntegrationTests(OpenAccessOnFactory factory) : IClassF
     public async Task UpdateMyPlan_BackToStarterWithoutSubscription_StoresStarterAndTheAccessStaysOpen()
     {
         var owner = NewOwner();
-        var property = await factory.SeedPropertyAsync(ownerId: owner);
+        var property = await factory.SeedPropertyAsync(ownerId: owner, paidTier: null);
         await OpenAccessHttp.SetOrgPlanAsync(factory, property.OrgId, PlanTier.Pro, SubscriptionStatus.None, subscriptionId: null);
         using var client = factory.CreateAuthenticatedClient(userId: owner, roles: "PropertyOwner");
 
@@ -205,7 +207,7 @@ public class OpenAccessOnIntegrationTests(OpenAccessOnFactory factory) : IClassF
     public async Task UpdateMyPlan_WithActiveSubscription_StillReturns409ManagedByStripe()
     {
         var owner = NewOwner();
-        var property = await factory.SeedPropertyAsync(ownerId: owner);
+        var property = await factory.SeedPropertyAsync(ownerId: owner, paidTier: null);
         await OpenAccessHttp.SetOrgPlanAsync(factory, property.OrgId, PlanTier.Pro, SubscriptionStatus.Active, $"sub_{Guid.NewGuid():N}");
         using var client = factory.CreateAuthenticatedClient(userId: owner, roles: "PropertyOwner");
 
@@ -221,7 +223,7 @@ public class OpenAccessOnIntegrationTests(OpenAccessOnFactory factory) : IClassF
     public async Task AdminUpdateOrgPlan_UpgradeWithoutSubscription_StillReturns409SubscriptionRequired()
     {
         var owner = NewOwner();
-        var property = await factory.SeedPropertyAsync(ownerId: owner);
+        var property = await factory.SeedPropertyAsync(ownerId: owner, paidTier: null);
         using var admin = factory.CreateAuthenticatedClient(userId: "auth0|bl01-admin", roles: "Admin");
 
         var response = await admin.PatchAsJsonAsync($"/api/admin/orgs/{property.OrgId}/plan", new { planTier = "Pro" });

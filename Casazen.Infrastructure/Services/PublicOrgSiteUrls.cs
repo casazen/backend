@@ -34,7 +34,7 @@ public sealed class PublicOrgSiteUrls(
             case PublicHostMode.CustomDomain
                 when org.DomainVerificationStatus == DomainVerificationStatus.Verified
                      && !string.IsNullOrWhiteSpace(org.CustomDomain)
-                     && entitlementService.ResolveEffectiveTier(org) is PlanTier.Pro or PlanTier.Scale:
+                     && PlanCatalog.IncludesCustomDomain(entitlementService.ResolveEffectiveTier(org)):
                 return PublicSiteHosts.Normalize(org.CustomDomain);
 
             case PublicHostMode.CasazenSubdomain when hostOptions.Value.NormalizedBaseDomain is { } baseDomain:

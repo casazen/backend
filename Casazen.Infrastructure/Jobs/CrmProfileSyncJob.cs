@@ -3,6 +3,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Hangfire;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -38,7 +39,8 @@ public class CrmProfileSyncJob(
     ICrmContactIndex contactIndex,
     IFeatureFlags featureFlags,
     TimeProvider timeProvider,
-    ILogger<CrmProfileSyncJob> logger)
+    ILogger<CrmProfileSyncJob> logger,
+    IConfiguration? configuration = null)
 {
     public const string RecurringJobId = "crm-profile-sync";
     public const string Cron = "*/15 * * * *";
@@ -61,11 +63,12 @@ public class CrmProfileSyncJob(
         var started = timeProvider.GetTimestamp();
         var counts = new Counts();
 
+        var orgIds = await CommercialModuleAccess.EligibleIdsAsync(db.Orgs, "crm", configuration, cancellationToken);
         var since = timeProvider.GetUtcNow().UtcDateTime - RecentWindow;
         var recent = await db.Bookings
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
-            .Where(b => b.UpdatedAt >= since)
+            .Where(b => b.UpdatedAt >= since && orgIds.Contains(b.OrgId))
             .OrderBy(b => b.UpdatedAt)
             .ThenBy(b => b.Id)
             .Select(b => new { b.OrgId, b.Id })
@@ -93,7 +96,7 @@ public class CrmProfileSyncJob(
         var unlinked = await db.Guests
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
-            .Where(g => g.GuestCrmProfileId == null && g.DataAnonymizedDate == null && !g.IsDeleted && !g.ErasureRequested)
+            .Where(g => orgIds.Contains(g.OrgId) && g.GuestCrmProfileId == null && g.DataAnonymizedDate == null && !g.IsDeleted && !g.ErasureRequested)
             .OrderBy(g => g.CreatedAt)
             .ThenBy(g => g.Id)
             .Select(g => new { g.OrgId, g.Id })

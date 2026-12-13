@@ -126,7 +126,7 @@ public class BillingCheckoutPostgresTests(CasazenWebApplicationFactory factory) 
     private async Task<(HttpClient Client, OrgEntity Org)> NewBillingAdminAsync()
     {
         var userId = $"auth0|pl10-{Guid.NewGuid():N}";
-        var org = await factory.SeedOrgForOwnerAsync(userId);
+        var org = await factory.SeedOrgForOwnerAsync(userId, paidTier: null);
         return (factory.CreateAuthenticatedClient(userId: userId, roles: "PropertyOwner"), org);
     }
 
