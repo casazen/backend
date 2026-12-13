@@ -105,7 +105,7 @@ public class SiteApiIntegrationTests(
     }
 
     [Fact]
-    public async Task SetDomain_OnAPlanWithoutTheCustomDomain_403PlanRequired_WithTheRequiredPlan()
+    public async Task SetDomain_OnStarter_RequiresDirectBooking()
     {
         var (org, _) = await SeedAgencyAsync(flagsOn, PlanTier.Starter);
         using var plugin = PluginClient(flagsOn, await ConnectAsync(flagsOn, org.Id));
@@ -114,8 +114,8 @@ public class SiteApiIntegrationTests(
 
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         var body = await refused.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("plan_required", body.GetProperty("code").GetString());
-        Assert.Equal("Pro", body.GetProperty("requiredPlan").GetString());
+        Assert.Equal("commercial_module_required", body.GetProperty("code").GetString());
+        Assert.Equal("direct-booking", body.GetProperty("module").GetString());
         Assert.Null((await OrgDomainSurfacesIntegrationTests.ReadOrgAsync(flagsOn, org.Id)).CustomDomain);
     }
 
@@ -196,7 +196,7 @@ public class SiteApiIntegrationTests(
         using var lapsed = PluginClient(flagsOn, await ConnectAsync(flagsOn, starter.Id));
         var plan = await lapsed.PutAsJsonAsync("/api/site/v1/domain/surfaces", AllOn);
         Assert.Equal(HttpStatusCode.Forbidden, plan.StatusCode);
-        Assert.Equal("plan_required", (await plan.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal("commercial_module_required", (await plan.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
     }
 
     [Fact]
@@ -298,14 +298,8 @@ public class SiteApiIntegrationTests(
     [Fact]
     public async Task CommercialModule_TheDomainOperationsNeedIt_TheDisconnectionNeverDoes()
     {
-        var (org, _) = await SeedAgencyAsync(flagsOn);
-        await OrgDomainSurfacesIntegrationTests.UpdateOrgAsync(flagsOn, org.Id, o =>
-        {
-            o.CommercialSignupJson = "{}";
-            o.CommercialPaymentConfirmed = true;
-            o.SubscriptionStatus = SubscriptionStatus.Active;
-            o.CommercialPaidAddonsJson = "[]";
-        });
+        var (org, _) = await SeedAgencyAsync(flagsOn, PlanTier.Starter);
+        await OrgDomainSurfacesIntegrationTests.UpdateOrgAsync(flagsOn, org.Id, o => o.CommercialPaidAddonsJson = "[]");
         using var plugin = PluginClient(flagsOn, await ConnectAsync(flagsOn, org.Id));
 
         HttpResponseMessage[] refused =
@@ -326,11 +320,11 @@ public class SiteApiIntegrationTests(
 
         Assert.Null((await OrgDomainSurfacesIntegrationTests.ReadOrgAsync(flagsOn, org.Id)).CustomDomain);
 
-        await OrgDomainSurfacesIntegrationTests.UpdateOrgAsync(flagsOn, org.Id, o => o.CommercialPaidAddonsJson = "[\"direct-booking\"]");
+        await OrgDomainSurfacesIntegrationTests.UpdateOrgAsync(flagsOn, org.Id, o => o.PlanTier = PlanTier.Pro);
         Assert.Equal(HttpStatusCode.OK, (await plugin.GetAsync("/api/site/v1/account")).StatusCode);
 
         // And a lapsed module never leaves a credential that cannot be revoked.
-        await OrgDomainSurfacesIntegrationTests.UpdateOrgAsync(flagsOn, org.Id, o => o.CommercialPaidAddonsJson = "[]");
+        await OrgDomainSurfacesIntegrationTests.UpdateOrgAsync(flagsOn, org.Id, o => o.PlanTier = PlanTier.Starter);
         Assert.Equal(HttpStatusCode.Forbidden, (await plugin.GetAsync("/api/site/v1/account")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await plugin.DeleteAsync("/api/site/v1/connection")).StatusCode);
     }

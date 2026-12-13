@@ -44,7 +44,6 @@ public sealed class SeasonalSuggestionsPostgresTests : IAsyncLifetime
             Slug = slug,
             DisplayName = slug,
             ContactEmail = "host@example.com",
-            PlanTier = PlanTier.Starter,
             IsActive = true,
         };
         var property = new Property
@@ -62,7 +61,7 @@ public sealed class SeasonalSuggestionsPostgresTests : IAsyncLifetime
             NightlyRate = nightlyRate,
             CinCode = "IT058091C27G5FFZDZ",
         };
-        db.Orgs.Add(org);
+        db.Orgs.Add(CommercialTestWorkspace.Activate(org, "revenue"));
         db.Properties.Add(property);
         await db.SaveChangesAsync();
         return (org, property);

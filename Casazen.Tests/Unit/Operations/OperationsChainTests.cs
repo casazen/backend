@@ -76,6 +76,8 @@ public class OperationsChainTests
         Assert.True(submit.Success, string.Join(", ", submit.ValidationErrors.Select(e => $"{e.Index}:{e.Field}:{e.MessageKey}")));
         Assert.Equal(CheckInLinkEndReasons.CheckInCompleted, (await world.DeliveryOfAsync(bookingId)).EndedReason);
 
+        await world.TheIdentityWaitsForTheOperatorAsync(bookingId);
+        Assert.True(await world.TheOperatorAcceptsAsync(bookingId));
         await world.DeliverEventsAsync();
         Assert.Equal([0, 1], world.GuestsWritten.Select(g => g.Position));
         Assert.All(world.GuestsWritten, g => Assert.Equal((false, "COMO", "COMO"), (g.Draft, g.BirthCity, g.ResidenceCity)));

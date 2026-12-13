@@ -356,7 +356,7 @@ public class CampaignServiceTests
             Mock.Of<ILogger<CampaignService>>(), configuration: CommercialTestWorkspace.Configuration);
 
     [Fact]
-    public async Task ScheduledCampaignAfterCrmRemovalReturnsToApprovedWithoutSendingEmail()
+    public async Task ScheduledCampaignAfterCrmRemovalFailsWithoutSendingEmail()
     {
         var (options, orgId, campaignId) = await SeedApprovedCampaignAsync("guest@example.com");
         await using var db = new AppDbContext(options);
@@ -368,7 +368,7 @@ public class CampaignServiceTests
 
         var email = new Mock<IEmailService>(MockBehavior.Strict);
         await NewService(db, email.Object, Links()).SendCampaignAsync(campaignId);
-        Assert.Equal(CampaignStatus.Approved, campaign.Status);
+        Assert.Equal((CampaignStatus.Failed, CampaignSendErrors.CrmUnavailable), (campaign.Status, campaign.LastError));
         email.VerifyNoOtherCalls();
     }
 

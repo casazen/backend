@@ -16,7 +16,7 @@ namespace Casazen.Tests.Integration;
 /// them. The members are added through the real service (the seeded roles: PostgreSQL in CI, the seed of the model on the in-memory
 /// fallback), with no role in their token.
 /// </summary>
-public class AgencyPermissionsHttpIntegrationTests(CasazenWebApplicationFactory factory) : IClassFixture<CasazenWebApplicationFactory>
+public class AgencyPermissionsHttpIntegrationTests(FiscalReportingFactory factory) : IClassFixture<FiscalReportingFactory>
 {
     private const string Iban = "IT60X0542811101000000123456";
 
@@ -98,6 +98,8 @@ public class AgencyPermissionsHttpIntegrationTests(CasazenWebApplicationFactory 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var org = await db.Orgs.SingleAsync(o => o.Id == orgId);
+        org.CommercialPaymentConfirmed = true;
+        org.SubscriptionStatus = SubscriptionStatus.Active;
         org.PlanTier = PlanTier.Agency;
         var propertyOwner = new PropertyOwner
         {

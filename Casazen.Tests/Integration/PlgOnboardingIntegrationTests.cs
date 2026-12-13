@@ -212,7 +212,8 @@ public class PlgOnboardingIntegrationTests : IClassFixture<CasazenWebApplication
     [Fact]
     public async Task GetOnboardingStatus_OrgNameAndSlugChosenInSettings_OrganizationStepIsDone()
     {
-        var (client, _, _) = await OnboardAsync("org-settings");
+        var (client, _, orgId) = await OnboardAsync("org-settings");
+        await UpdateOrgAsync(orgId, org => CommercialTestWorkspace.Activate(org));
         Assert.Equal("todo", StepOf(await GetStatusAsync(client), "organization").GetProperty("state").GetString());
 
         var put = await client.PutAsJsonAsync("/api/orgs/me/settings", new

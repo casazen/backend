@@ -535,7 +535,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
             _deliveries,
             _options,
             _clock,
-            emailBranding: new GuestEmailBrandingProvider(_db, new TestFeatureFlags(Casazen.Core.Features.FeatureFlags.GuestPortal), NullLogger<GuestEmailBrandingProvider>.Instance));
+            emailBranding: new GuestEmailBrandingProvider(_db, new TestFeatureFlags(Casazen.Core.Features.FeatureFlags.GuestPortal), NullLogger<GuestEmailBrandingProvider>.Instance), configuration: CommercialTestWorkspace.Configuration);
 
     /// <summary>
     /// What the Hangfire worker does with the confirmation of a host that carries its brand: the branded job runs it with the arguments the queue gave it (the name and the reply-to of the

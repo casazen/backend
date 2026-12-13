@@ -275,7 +275,7 @@ public class PropertyRentalModeIntegrationTests : IClassFixture<CasazenWebApplic
     [Fact]
     public async Task PlanLimit_CountsTheLongTermPropertiesToo()
     {
-        var host = await SeedHostAsync("plan");
+        var host = await SeedHostAsync("plan", PlanTier.Starter);
         await SeedPropertyAsync(host, RentalMode.Short, "Casa Breve");
         await SeedPropertyAsync(host, RentalMode.Long, "Bilocale Lungo");
         await SeedPropertyAsync(host, RentalMode.Long, "Trilocale Lungo");
@@ -361,10 +361,10 @@ public class PropertyRentalModeIntegrationTests : IClassFixture<CasazenWebApplic
     private sealed record Host(string HostId, Guid OrgId, string OrgSlug);
 
     /// <summary>A host with an org that takes payments (so that a short-rent property is bookable and published).</summary>
-    private async Task<Host> SeedHostAsync(string label)
+    private async Task<Host> SeedHostAsync(string label, PlanTier tier = PlanTier.Pro)
     {
         var hostId = $"pm01-{label}-{Guid.NewGuid():N}";
-        var org = await _factory.SeedOrgForOwnerAsync(hostId);
+        var org = await _factory.SeedOrgForOwnerAsync(hostId, tier);
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var stored = await db.Orgs.SingleAsync(o => o.Id == org.Id);

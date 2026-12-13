@@ -9,6 +9,6 @@ public sealed class OtaPartnerApiEnabledFactory : CasazenWebApplicationFactory
     {
         base.ConfigureWebHost(builder);
         builder.ConfigureAppConfiguration((_, config) =>
-            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:OtaPartnerApi"] = "true" }));
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:OtaPartnerApi"] = "true", ["Features:OctorateConnector"] = "true" }));
     }
 }

@@ -215,7 +215,7 @@ public class GuestAccountIntegrationTests(GuestAccountIntegrationTests.GuestAcco
     public async Task Detail_OwnBooking_IsTheBodyOfTheAnonymousLookupPlusTheIdAndTheSlug()
     {
         var email = NewEmail();
-        var site = await SeedSiteAsync();
+        var site = await SeedSiteAsync(identification: true);
         var stay = await SeedStayAsync(site, email, checkInInDays: 40);
         using var client = factory.CreateAuthenticatedClient(NewUserId(), email: email, emailVerified: true);
         using var anonymous = factory.CreateClient();
@@ -623,7 +623,7 @@ public class GuestAccountIntegrationTests(GuestAccountIntegrationTests.GuestAcco
 
     private sealed record StaySeed(Guid BookingId, Guid GuestId, string Code, string FormattedCode, DateTime CheckIn);
 
-    private async Task<SiteSeed> SeedSiteAsync(string displayName = "Villa Prova", bool active = true, string? photo = null)
+    private async Task<SiteSeed> SeedSiteAsync(string displayName = "Villa Prova", bool active = true, string? photo = null, bool identification = false)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -636,6 +636,7 @@ public class GuestAccountIntegrationTests(GuestAccountIntegrationTests.GuestAcco
             PlanTier = PlanTier.Starter,
             IsActive = active,
         };
+        if (identification) CommercialTestWorkspace.Activate(org, "identification");
         var property = new Property
         {
             OwnerId = $"auth0|owner-{Guid.NewGuid():N}",
@@ -727,7 +728,7 @@ public class GuestAccountIntegrationTests(GuestAccountIntegrationTests.GuestAcco
     /// The integration host with Auth0 mocked (the deletion is its only call) and the delete of a user done by tracked removes, because EF
     /// InMemory has no <c>ExecuteDelete</c>; on PostgreSQL both are as they are in production except that single statement.
     /// </summary>
-    public class GuestAccountFactory : CasazenWebApplicationFactory
+    public class GuestAccountFactory : CheckInWebApplicationFactory
     {
         public Mock<IAuth0ManagementService> Auth0 { get; } = new();
 

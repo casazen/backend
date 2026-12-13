@@ -105,6 +105,9 @@ internal sealed partial class AcceptanceScenarioBuilder
             ContactEmail = TicinoAgencyEmail,
             OrgType = OrgType.Host,
             PlanTier = PlanTier.Agency,
+            CommercialPaymentConfirmed = true,
+            SubscriptionStatus = SubscriptionStatus.Active,
+            CommercialPaidAddonsJson = """["identification"]""",
             DefaultLanguage = "it",
         });
         db.Orgs.Add(new OrgEntity
@@ -116,6 +119,9 @@ internal sealed partial class AcceptanceScenarioBuilder
             ContactEmail = OtherAgencyEmail,
             OrgType = OrgType.Host,
             PlanTier = PlanTier.Agency,
+            CommercialPaymentConfirmed = true,
+            SubscriptionStatus = SubscriptionStatus.Active,
+            CommercialPaidAddonsJson = """["identification"]""",
             DefaultLanguage = "it",
         });
         db.Users.Add(new User
@@ -391,7 +397,8 @@ internal sealed class TicinoScope : IAsyncDisposable
             stayGuestService: stayGuests,
             timeProvider: clock,
             pushNotifications: world.Pushes,
-            ticinoNotifications: Ticino);
+            ticinoNotifications: Ticino,
+            configuration: CommercialTestWorkspace.Configuration);
         Stays = new StayLifecycleService(
             db,
             Mock.Of<IAlloggiatiWebService>(),

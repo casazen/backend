@@ -184,6 +184,14 @@ public class OrgActivityHttpIntegrationTests(OrgInvitationsFactory factory) : IC
         using var owner = Owner(ownerId);
 
         await JsonAsync(await owner.PutAsJsonAsync("/api/orgs/me/plan", new { planTier = "Starter" }));
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var org = await db.Orgs.SingleAsync(o => o.Id == orgId);
+            org.CommercialPaymentConfirmed = true;
+            org.SubscriptionStatus = SubscriptionStatus.Active;
+            await db.SaveChangesAsync();
+        }
         await JsonAsync(await owner.PutAsJsonAsync(
             "/api/orgs/me/settings",
             new { name = "Villa Mare Segreta", slug = $"villa-segreta-{Guid.NewGuid():N}"[..30], contactEmail = "segreto@example.com", contactEmailPublic = false }));

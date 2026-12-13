@@ -227,7 +227,7 @@ public class MarketingDeliveryEventJobPostgresTests
             IsActive = true,
         };
         await using var db = database.CreateContext();
-        db.Orgs.Add(org);
+        db.Orgs.Add(CommercialTestWorkspace.Activate(org, "crm"));
         var profile = new GuestCrmProfile { OrgId = org.Id, CompositeKeyHash = Guid.NewGuid().ToString("N") };
         db.GuestCrmProfiles.Add(profile);
         var contact = new GuestContact

@@ -298,11 +298,11 @@ public class ServiceRequestsController(
             }
         }
 
-        if (CommercialAccessFilter.Denied(HttpContext, "operations") is { } denied)
-            return denied;
-
         if (!await SatisfiesAsync(CasazenPolicies.PropertyRead))
             return isSupplier ? ServiceRequestNotFound() : Forbid();
+
+        if (CommercialAccessFilter.Denied(HttpContext, "operations") is { } denied)
+            return denied;
 
         var scope = await GetHostScopeAsync(cancellationToken);
         if (scope is null) return Unauthorized();
@@ -468,11 +468,11 @@ public class ServiceRequestsController(
 
         if (request is null)
         {
-            if (CommercialAccessFilter.Denied(HttpContext, "operations") is { } denied)
-                return denied;
-
             if (!await SatisfiesAsync(CasazenPolicies.PropertyRead))
                 return isSupplier ? ServiceRequestNotFound() : Forbid();
+
+            if (CommercialAccessFilter.Denied(HttpContext, "operations") is { } denied)
+                return denied;
 
             var scope = await GetHostScopeAsync(cancellationToken);
             if (scope is null) return Unauthorized();
@@ -540,11 +540,11 @@ public class ServiceRequestsController(
             }
         }
 
-        if (CommercialAccessFilter.Denied(HttpContext, "operations") is { } denied)
-            return denied;
-
         if (!await SatisfiesAsync(CasazenPolicies.PropertyWrite))
             return isSupplier ? ServiceRequestNotFound() : Forbid();
+
+        if (CommercialAccessFilter.Denied(HttpContext, "operations") is { } denied)
+            return denied;
 
         return await HostActionAsync(
             id, hostOrgId => serviceRequestService.CancelAsHostAsync(id, hostOrgId, request.Reason, cancellationToken), cancellationToken);

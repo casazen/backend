@@ -23,7 +23,7 @@ namespace Casazen.Tests.Integration;
 /// The test host with the guest portal on (<c>Features:GuestPortal</c>), so its endpoints answer, and the e-mails recorded instead of queued (E50/F01/US03/T03), so a test can tell that a
 /// call sent none.
 /// </summary>
-public class GuestPortalEnabledFactory : CasazenWebApplicationFactory
+public class GuestPortalEnabledFactory : CheckInWebApplicationFactory
 {
     private readonly RecordingEmailQueue _emails = new();
 

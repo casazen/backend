@@ -4,17 +4,19 @@ using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Unit.Documents;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Casazen.Tests.Integration;
 
-public class FiscalControllerIntegrationTests : IClassFixture<CasazenWebApplicationFactory>
+public class FiscalControllerIntegrationTests : IClassFixture<FiscalReportingFactory>
 {
     private readonly CasazenWebApplicationFactory _factory;
 
-    public FiscalControllerIntegrationTests(CasazenWebApplicationFactory factory) => _factory = factory;
+    public FiscalControllerIntegrationTests(FiscalReportingFactory factory) => _factory = factory;
 
     [Fact]
     public async Task GetRegime_OneProperty_RecommendsCedolare21()
@@ -278,5 +280,18 @@ public class FiscalControllerIntegrationTests : IClassFixture<CasazenWebApplicat
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("fiscal_tax_identifier_invalid", body.GetProperty("code").GetString());
+    }
+}
+
+
+public sealed class FiscalReportingFactory : CasazenWebApplicationFactory
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Features:FiscalDocumentIssuance"] = "true",
+        }));
     }
 }

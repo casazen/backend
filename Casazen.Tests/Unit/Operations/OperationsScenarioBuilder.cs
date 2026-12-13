@@ -417,6 +417,9 @@ internal sealed partial class OperationsScenarioBuilder : IAsyncDisposable
             ContactEmail = "agenzia.como@example.com",
             OrgType = OrgType.Host,
             PlanTier = PlanTier.Agency,
+            SubscriptionStatus = SubscriptionStatus.Active,
+            CommercialPaymentConfirmed = true,
+            CommercialPaidAddonsJson = """["ai","identification"]""",
             DefaultLanguage = "it",
             AutoSendGuestsToOctorate = true,
             TouristTaxOnlinePaymentEnabled = true,
@@ -530,6 +533,7 @@ internal static class OperationsConfiguration
         [
             FeatureFlags.OctorateConnector,
             FeatureFlags.PortalChatCheckInLink,
+            FeatureFlags.CheckInIdentityVerification,
             FeatureFlags.TouristTaxOnlinePayment,
             FeatureFlags.PurgeDocumentsAfterReceipt,
             FeatureFlags.Routines,

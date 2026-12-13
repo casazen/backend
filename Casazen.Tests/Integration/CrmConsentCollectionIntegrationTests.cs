@@ -601,7 +601,7 @@ public class SoftOptInWithoutNoticeFactory : CasazenWebApplicationFactory
     {
         base.ConfigureWebHost(builder);
         builder.ConfigureAppConfiguration((_, config) =>
-            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:CheckInSoftOptIn"] = "true" }));
+            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Features:CheckInSoftOptIn"] = "true", ["Features:CheckInIdentityVerification"] = "true" }));
     }
 }
 

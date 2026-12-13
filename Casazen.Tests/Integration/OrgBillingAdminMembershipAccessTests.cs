@@ -20,6 +20,7 @@ public class OrgBillingAdminGatesOpenFactory : CasazenWebApplicationFactory
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
             OrgBillingAdminActions.All
                 .SelectMany(action => action.FeatureGates)
+                .Concat(["OctorateConnector", "FiscalDocumentIssuance", "Routines", "CrmMarketing", "CheckInIdentityVerification"])
                 .Distinct(StringComparer.Ordinal)
                 .ToDictionary(flag => $"Features:{flag}", _ => (string?)"true")));
     }

@@ -17,13 +17,13 @@ namespace Casazen.Tests.Integration;
 /// its dates taken on the booking site and in the iCal export, and is never cancelled by the cleanup of abandoned
 /// checkout holds that the public checkout runs; the cleanup only touches expired holds of the requested dates.
 /// </summary>
-public class ManualBookingPostgresIntegrationTests : IClassFixture<CasazenWebApplicationFactory>
+public class ManualBookingPostgresIntegrationTests : IClassFixture<CheckInWebApplicationFactory>
 {
     private const string ConsentVersion = "2026-06-direct-checkout-v1";
     private const string HostRole = "PropertyOwner";
-    private readonly CasazenWebApplicationFactory _factory;
+    private readonly CheckInWebApplicationFactory _factory;
 
-    public ManualBookingPostgresIntegrationTests(CasazenWebApplicationFactory factory)
+    public ManualBookingPostgresIntegrationTests(CheckInWebApplicationFactory factory)
     {
         _factory = factory;
         FakeStripeService.Reset();

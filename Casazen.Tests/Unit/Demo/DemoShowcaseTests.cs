@@ -518,7 +518,7 @@ public class DemoShowcaseTests
 
         var rig = new RoutineRig();
         await using var db = rig.NewDb();
-        db.Orgs.Add(new OrgEntity { Id = orgId, Slug = "linen-test" });
+        db.Orgs.Add(CommercialTestWorkspace.Activate(new OrgEntity { Id = orgId, Slug = "linen-test" }, CommercialAddon.Ai));
         db.Routines.Add(routine);
         await db.SaveChangesAsync();
 
