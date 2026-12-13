@@ -547,7 +547,7 @@ public class ReviewEndpointsTests
                     Mock.Of<IAiProvider>(MockBehavior.Strict),
                     Mock.Of<IApprovalQueueService>(MockBehavior.Strict),
                     _request.Service,
-                    NullLogger<ReviewReplyDrafter>.Instance, CommercialTestWorkspace.Configuration),
+                    NullLogger<ReviewReplyDrafter>.Instance, configuration: CommercialTestWorkspace.Configuration),
                 OrgsOfTheCaller(),
                 _scopes).WithCaller(_user);
 

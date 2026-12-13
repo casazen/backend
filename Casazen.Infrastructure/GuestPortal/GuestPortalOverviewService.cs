@@ -73,7 +73,7 @@ public sealed class GuestPortalOverviewService(
             policyAllowsSales && workspace.Active,
             policyAllowsSales && featureFlags.IsEnabled(FeatureFlags.GuestPortalSupplierServices) &&
                 await HasSupplierServicesAsync(context, workspace, cancellationToken),
-            featureFlags.IsEnabled(FeatureFlags.GuestPortalAutoReplies),
+            featureFlags.IsEnabled(FeatureFlags.GuestPortalAutoReplies) && workspace.Modules.Contains(CommercialAddon.Ai),
             await HasSyncedChannelConversationAsync(context, cancellationToken));
 
         return new GuestPortalOverview(

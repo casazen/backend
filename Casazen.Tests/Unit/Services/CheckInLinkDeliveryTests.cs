@@ -116,7 +116,7 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
             NullLogger<CheckInLinkDeliveryService>.Instance,
             _clock,
             rig.Push.Object,
-            new AgencyDomainLinks(_db, platform, siteUrls, rig.Messages.Flags, NullLogger<AgencyDomainLinks>.Instance));
+            new AgencyDomainLinks(_db, platform, siteUrls, rig.Messages.Flags, NullLogger<AgencyDomainLinks>.Instance), configuration: CommercialTestWorkspace.Configuration);
 
         var view = await service.DeliverAsync(stay.Booking.Id, stay.Link);
 
@@ -157,7 +157,7 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
             NullLogger<CheckInLinkDeliveryService>.Instance,
             _clock,
             rig.Push.Object,
-            stayLinks: stayLinks);
+            stayLinks: stayLinks, configuration: CommercialTestWorkspace.Configuration);
 
         var on = await service.DeliverAsync(withPortal.Booking.Id, withPortal.Link);
 
@@ -767,7 +767,7 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
             Options.Create(new GuestCheckInOptions { SendWindowDays = 3, ReminderDaysBefore = 3 }),
             NullLogger<GuestCheckInSendJob>.Instance,
             _clock,
-            rig.Service, CommercialTestWorkspace.Configuration);
+            rig.Service, configuration: CommercialTestWorkspace.Configuration);
 
         await job.ExecuteAsync();
 
@@ -838,7 +838,7 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
             Options.Create(new GuestCheckInOptions { SendWindowDays = 3, ReminderDaysBefore = 3 }),
             NullLogger<GuestCheckInSendJob>.Instance,
             _clock,
-            rig.Service, CommercialTestWorkspace.Configuration);
+            rig.Service, configuration: CommercialTestWorkspace.Configuration);
 
         await job.ExecuteAsync();
 
@@ -1044,7 +1044,7 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
                 EmailTestHelpers.Links("https://public.test"),
                 NullLogger<CheckInLinkDeliveryService>.Instance,
                 clock,
-                Push.Object, CommercialTestWorkspace.Configuration);
+                Push.Object, configuration: CommercialTestWorkspace.Configuration);
         }
 
         public MessageReplyRig Messages { get; }

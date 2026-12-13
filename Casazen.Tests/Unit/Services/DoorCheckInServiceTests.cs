@@ -559,15 +559,15 @@ public class DoorCheckInServiceTests
             return world;
         }
 
-        public DoorCheckInService Service() => new(Db, CheckIn.Object, NullLogger<DoorCheckInService>.Instance, Clock, CommercialTestWorkspace.Configuration);
+        public DoorCheckInService Service() => new(Db, CheckIn.Object, NullLogger<DoorCheckInService>.Instance, Clock, configuration: CommercialTestWorkspace.Configuration);
 
-        public DoorCheckInService Service(IGuestCheckInService checkIn) => new(Db, checkIn, NullLogger<DoorCheckInService>.Instance, Clock);
+        public DoorCheckInService Service(IGuestCheckInService checkIn) => new(Db, checkIn, NullLogger<DoorCheckInService>.Instance, Clock, configuration: CommercialTestWorkspace.Configuration);
 
         public DoorCheckInService Service(IDoorCheckInFailureTracker failures) =>
-            new(Db, CheckIn.Object, NullLogger<DoorCheckInService>.Instance, Clock, failures);
+            new(Db, CheckIn.Object, NullLogger<DoorCheckInService>.Instance, Clock, failures, configuration: CommercialTestWorkspace.Configuration);
 
         public GuestCheckInService RealCheckIn(ICheckInLinkDeliveryService? deliveries = null) =>
-            new(Db, NullLogger<GuestCheckInService>.Instance, timeProvider: Clock, linkDeliveries: deliveries);
+            new(Db, NullLogger<GuestCheckInService>.Instance, timeProvider: Clock, linkDeliveries: deliveries, configuration: CommercialTestWorkspace.Configuration);
 
         public IdentityVerificationFlowService Flow() => new(
             Db,

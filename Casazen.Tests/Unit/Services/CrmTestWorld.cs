@@ -109,6 +109,6 @@ internal static class CrmTestWorld
             index,
             flags ?? ModuleOn(),
             clock,
-            NullLogger<CrmProfileSyncService>.Instance, CommercialTestWorkspace.Configuration);
+            NullLogger<CrmProfileSyncService>.Instance, configuration: CommercialTestWorkspace.Configuration);
     }
 }

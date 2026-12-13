@@ -271,7 +271,7 @@ public class OctorateDocumentImportProofTests
             Microsoft.Extensions.Options.Options.Create(new Casazen.Core.Options.FiscalDocumentRulesOptions { ImportOctorateDocuments = importOctorateDocuments }),
             environment.Object,
             clock ?? new FakeTimeProvider(Now),
-            NullLogger<OctorateDocumentImportService>.Instance, CommercialTestWorkspace.Configuration);
+            NullLogger<OctorateDocumentImportService>.Instance, configuration: CommercialTestWorkspace.Configuration);
     }
 
     private static async Task<Guid> AddBookingAsync(AppDbContext db, Guid orgId, string reservation)

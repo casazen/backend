@@ -120,7 +120,7 @@ public class ReviewReplyDrafterTests
         public async Task<ReviewDraftOutcome> DraftAsync(MessageThreadKey key, Guid? orgId = null, ReviewDraftOptions? options = null)
         {
             await using var db = H.NewDb();
-            var drafter = new ReviewReplyDrafter(db, Rules.Object, Settings.Object, Ai, Queue, H.Service(db), Log, CommercialTestWorkspace.Configuration);
+            var drafter = new ReviewReplyDrafter(db, Rules.Object, Settings.Object, Ai, Queue, H.Service(db), Log, configuration: CommercialTestWorkspace.Configuration);
             using (H.Scope.Use(orgId ?? H.Granted.OrgId))
                 return await drafter.DraftAsync(orgId ?? H.Granted.OrgId, key, options);
         }

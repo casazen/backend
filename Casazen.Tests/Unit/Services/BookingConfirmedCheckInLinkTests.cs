@@ -142,7 +142,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
         _db.ChangeTracker.Clear();
 
         await new BookingNotifier(
-                _db, _emails, EmailTestHelpers.Links(), _pushes, _notifierLog, _checkIn, _deliveries, _options, _clock, agencyLinks: AgencyLinksOverTheDb())
+                _db, _emails, EmailTestHelpers.Links(), _pushes, _notifierLog, _checkIn, _deliveries, _options, _clock, agencyLinks: AgencyLinksOverTheDb(), configuration: CommercialTestWorkspace.Configuration)
             .BookingConfirmedAsync(bookingId, BookingConfirmationKind.PaidOnline);
 
         var html = Assert.Single(_emails.Snapshot(), e => e.To == GuestEmail).Content.HtmlBody;
@@ -188,7 +188,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
         var beyond = await SeedAsync(daysUntilArrival: 4, clock: clock);
         var notifier = new BookingNotifier(
             _db, _emails, EmailTestHelpers.Links(), _pushes, NullLogger<BookingNotifier>.Instance, _checkIn, _deliveries, _options, clock,
-            CommercialTestWorkspace.Configuration);
+            configuration: CommercialTestWorkspace.Configuration);
 
         await notifier.BookingConfirmedAsync(last, BookingConfirmationKind.PaidOnline);
         await notifier.BookingConfirmedAsync(beyond, BookingConfirmationKind.PaidOnline);
@@ -464,7 +464,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
         var bookingId = await SeedAsync(daysUntilArrival: 2);
         using var cancellation = new CancellationTokenSource();
         var notifier = new BookingNotifier(
-            _db, new CancellingEmailQueue(_emails, cancellation, GuestEmail), EmailTestHelpers.Links(), _pushes, _notifierLog, _checkIn, _deliveries, _options, _clock);
+            _db, new CancellingEmailQueue(_emails, cancellation, GuestEmail), EmailTestHelpers.Links(), _pushes, _notifierLog, _checkIn, _deliveries, _options, _clock, configuration: CommercialTestWorkspace.Configuration);
 
         await notifier.BookingConfirmedAsync(bookingId, BookingConfirmationKind.PaidOnline, cancellation.Token);
 
@@ -499,7 +499,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
             new TestFeatureFlags(),
             EmailTestHelpers.Links(),
             _deliveryLog,
-            clock);
+            clock, configuration: CommercialTestWorkspace.Configuration);
 
     private AgencyDomainLinks AgencyLinksOverTheDb()
     {
@@ -511,7 +511,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
     }
 
     private BookingNotifier Notifier(IGuestCheckInService? checkIn = null) =>
-        new(_db, _emails, EmailTestHelpers.Links(), _pushes, _notifierLog, checkIn ?? _checkIn, _deliveries, _options, _clock, CommercialTestWorkspace.Configuration);
+        new(_db, _emails, EmailTestHelpers.Links(), _pushes, _notifierLog, checkIn ?? _checkIn, _deliveries, _options, _clock, configuration: CommercialTestWorkspace.Configuration);
 
     private async Task RunConfirmationJobAsync(EmailSendResult result, int attempt = 1)
     {
@@ -566,7 +566,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
             _options,
             NullLogger<GuestCheckInSendJob>.Instance,
             clock,
-            _deliveries, CommercialTestWorkspace.Configuration);
+            _deliveries, configuration: CommercialTestWorkspace.Configuration);
 
     private static Mock<IGuestCheckInLinkEmailQueue> QueuedLinkEmails()
     {

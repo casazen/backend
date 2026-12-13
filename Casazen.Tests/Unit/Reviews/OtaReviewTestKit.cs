@@ -113,7 +113,7 @@ internal sealed class OtaReviewHarness
     public AppDbContext NewDb() => OpenDb(_database, NullTenantContext.Instance);
 
     public OtaReviewService Service(AppDbContext db, IPushNotificationService? push = null) =>
-        new(db, Client.Object, Scope, Mappings.Object, Flags, new DomainEventRecorder(db, NullTenantContext.Instance, Clock), Log, Clock, push, CommercialTestWorkspace.Configuration);
+        new(db, Client.Object, Scope, Mappings.Object, Flags, new DomainEventRecorder(db, NullTenantContext.Instance, Clock), Log, Clock, push, configuration: CommercialTestWorkspace.Configuration);
 
     public ReviewRequestRig AsRequestOf(Guid orgId)
     {

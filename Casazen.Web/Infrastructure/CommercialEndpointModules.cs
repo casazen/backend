@@ -53,7 +53,7 @@ internal static class CommercialEndpointModules
             "PropertyGuestRegistration" or "SwissNotification" => "compliance",
             "OnboardingBulk" when action == "Apply" => "compliance",
             "Booking" when action == "GetAlloggiatiStatus" => "compliance",
-            "AssistantRules" or "AssistantDrafts" or "AssistantKnowledge" or "AssistantSituations" or "ReviewDrafts" => CommercialAddon.Ai,
+            "AssistantRules" or "AssistantDrafts" or "AssistantKnowledge" or "AssistantSituations" or "ReviewDrafts" or "GuestPortalAutoReplySettings" => CommercialAddon.Ai,
             "Routines" => CommercialAddon.Ai,
             "ServiceRequests" when action == "List" && string.Equals(view as string, "supplier", StringComparison.OrdinalIgnoreCase) => null,
             "ServiceRequests" or "ServiceRequestSuppliers" or "ServiceRequestAssist" or "LongRentServiceRequests" or
@@ -115,7 +115,7 @@ internal static class CommercialEndpointModules
             yield return source;
     }
 
-    internal static string? ApprovalModule(string? type) => type switch
+    private static string? ApprovalModule(string? type) => type switch
     {
         ApprovalItemTypes.MessageDraft or ApprovalItemTypes.ReviewReply => CommercialAddon.Ai,
         ApprovalItemTypes.Campaign => "crm",

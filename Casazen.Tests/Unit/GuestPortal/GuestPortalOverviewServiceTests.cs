@@ -197,6 +197,10 @@ public class GuestPortalOverviewServiceTests
         using var world = new GuestPortalTestWorld();
         var context = await world.ContextAsync();
         var flags = new TestFeatureFlags(FeatureFlags.GuestPortal, FeatureFlags.GuestPortalSupplierServices, FeatureFlags.GuestPortalAutoReplies);
+        Assert.False((await world.OverviewService(flags: flags).GetAsync(context))!.Features.AutoReplies);
+        var host = await world.Db.Orgs.SingleAsync(org => org.Id == context.OrgId);
+        CommercialTestWorkspace.Activate(host, "ai");
+        await world.Db.SaveChangesAsync();
 
         var overview = await world.OverviewService(
                 sections: [new StayPortalSection(), new ThrowingGuideSection(), new AttentionCheckInSection()],

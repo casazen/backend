@@ -89,6 +89,7 @@ public sealed class CommercialAccessSiteConnectionsTests : IDisposable
     }
 
     [Theory]
+    [InlineData(typeof(GuestPortalAutoReplySettingsController), nameof(GuestPortalAutoReplySettingsController.Set), "ai")]
     [InlineData(typeof(ReviewDraftsController), nameof(ReviewDraftsController.Draft), "ai")]
     [InlineData(typeof(OtaReviewsController), nameof(OtaReviewsController.Reply), "channels")]
     [InlineData(typeof(BookingReviewsController), nameof(BookingReviewsController.Refresh), "channels")]
