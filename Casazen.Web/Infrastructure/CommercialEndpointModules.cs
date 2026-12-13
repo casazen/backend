@@ -66,7 +66,7 @@ internal static class CommercialEndpointModules
                 CompleteCheckoutWizardRequest { CleaningChoice: CheckoutCleaningChoice.Request } or
                 SaveCheckoutProgressRequest { SupplierOrgId: not null } or SaveCheckoutProgressRequest { CleaningChoice: CheckoutCleaningChoice.Request } => "operations",
             "BillingSetup" when request is SaveBillingSetupSectionRequest { AutoIssueGuestDocuments: true } => CommercialAddon.Fiscal,
-            "FiscalDocumentSettings" when request is SaveFiscalDocumentSettingsRequest { AutoIssueGuestDocuments: true } => CommercialAddon.Fiscal,
+            "FiscalDocumentSettings" when request is SaveFiscalDocumentSettingsRequest { Issuer.AutoIssueGuestDocuments: true } => CommercialAddon.Fiscal,
             "Fiscal" or
             "OctorateDocuments" or "LongRentFiscal" or "AccountantPackage" or "OwnerInvoices" or
             "OwnerInvoiceSdi" or "OwnerIssuerProfiles" or "OwnerTaxDecisions" or "AgencyInvoices" or "SelfBilling" or
