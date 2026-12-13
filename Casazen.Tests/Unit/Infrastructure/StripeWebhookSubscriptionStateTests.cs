@@ -5,6 +5,7 @@ using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Repositories;
 using Casazen.Infrastructure.Services;
 using Casazen.Tests.Integration;
+using Casazen.Tests.Integration.Postgres;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -35,7 +36,7 @@ public class StripeWebhookSubscriptionStateTests
         })
         .Build();
 
-    private readonly AppDbContext _db = new(new DbContextOptionsBuilder<AppDbContext>()
+    private AppDbContext _db = new(new DbContextOptionsBuilder<AppDbContext>()
         .UseInMemoryDatabase($"stripe-subscription-state-{Guid.NewGuid()}")
         .Options);
 
@@ -245,6 +246,41 @@ public class StripeWebhookSubscriptionStateTests
         await HandleAsync(evt);
         var stored = await ReloadAsync(org.Id);
         Assert.Equal(granted, CommercialAddon.Grants(stored, "channels"));
+    }
+
+    [PostgresFact]
+    public async Task CommercialSignup_DelayedEventFromCompensatedPurchase_CannotGrantAddon()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        await _db.DisposeAsync();
+        await using var context = database.CreateContext();
+        _db = context;
+        var org = await SeedOrgAsync(SubscriptionStatus.Active, PlanTier.Pro, "sub_channels");
+        var signup = new CommercialSignup { PlanTier = "Pro", Addons = ["channels"] };
+        var tracked = await _db.Orgs.FindAsync(org.Id);
+        tracked!.CommercialCatalog = CommercialCatalogs.Addons2026;
+        tracked.CommercialSignupJson = signup.Serialize();
+        tracked.CommercialPaymentConfirmed = true;
+        tracked.CommercialPaidAddonsJson = "[]";
+        await _db.SaveChangesAsync();
+
+        var old = new AddonPurchaseIntent(Guid.NewGuid(), org.Id, "sub_channels", "channels",
+            new StripeAddonSnapshot(signup.Fingerprint, null, "active", org.StripeCustomerId, []),
+            new Dictionary<string, long> { ["price_channels"] = 1, ["price_channels_property"] = 1 },
+            signup.Fingerprint, DateTime.UtcNow, true);
+        await AddonPurchaseJournal.InsertAsync(_db, old, default);
+        await AddonPurchaseJournal.MarkRestoredAsync(_db, old, default);
+
+        var evt = Subscription("customer.subscription.updated", "sub_channels", "active", org, ProPrice);
+        var subscription = (Stripe.Subscription)evt.Data.Object;
+        subscription.Metadata["commercialConfiguration"] = signup.Fingerprint;
+        subscription.Metadata["casazenAddonPurchase"] = old.Id.ToString("N");
+        subscription.Items.Data[0].Quantity = 1;
+        subscription.Items.Data.Add(new SubscriptionItem { Price = new Price { Id = "price_channels" }, Quantity = 1 });
+        subscription.Items.Data.Add(new SubscriptionItem { Price = new Price { Id = "price_channels_property" }, Quantity = 1 });
+        await HandleAsync(evt);
+        await HandleAsync(evt);
+        Assert.False(CommercialAddon.Grants(await ReloadAsync(org.Id), "channels"));
     }
 
     [Fact]

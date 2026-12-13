@@ -23,6 +23,6 @@ This change is an unvalidated draft. Do not merge or deploy until the focused Po
 
 - Run dotnet test --filter "FullyQualifiedName~OrgAddonServiceTests|FullyQualifiedName~StripeWebhookSubscriptionStateTests|FullyQualifiedName~CommercialAddons2026PostgresTests|FullyQualifiedName~BillingCheckoutPostgresTests".
 - Run the full CI build, architecture tests and formatting gates.
-- Test the Stripe.net 50.1.0 adapter against an isolated HTTP mock, including invalid second price and atomic request serialization. Verify no real Stripe credentials are available to tests.
-- Validate a lost commit response, cancellation, delayed/duplicate webhooks and portal changes between read and update. Stripe does not expose a compare-and-swap subscription update; the read-before-write narrows but cannot eliminate an external race.
+- Execute the added Stripe.net 50.1.0 adapter mock-client tests (single POST, item identity, compensation, portal conflict, incomplete snapshot). Also test actual form serialization and invalid second price against an isolated HTTP handler. Verify no real Stripe credentials are available to tests.
+- Execute the added lost-commit-response, cancellation, delayed/duplicate webhook and portal-conflict tests; extend to a portal change between read and update. Stripe does not expose a compare-and-swap subscription update; the read-before-write narrows but cannot eliminate an external race.
 - Confirm the billing review workflow and financial equivalence of compensation in Stripe test mode or an offline simulator before enabling the feature. An unresolved incident intentionally blocks purchases instead of risking another charge.

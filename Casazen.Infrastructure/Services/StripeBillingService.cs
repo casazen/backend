@@ -13,6 +13,11 @@ namespace Casazen.Infrastructure.Services;
 
 public class StripeBillingService(IConfiguration configuration) : IStripeBillingService
 {
+    private readonly Stripe.IStripeClient? injectedClient;
+
+    internal StripeBillingService(IConfiguration configuration, Stripe.IStripeClient stripeClient) : this(configuration) =>
+        injectedClient = stripeClient;
+
     private const string SubscriptionMode = "subscription";
     private const string PlanTierMetadataKey = "planTier";
 
@@ -399,5 +404,5 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
     private static string ShortHash(string value) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..16];
 
-    private Stripe.StripeClient CreateClient() => new(configuration["Stripe:SecretKey"]);
+    private Stripe.IStripeClient CreateClient() => injectedClient ?? new Stripe.StripeClient(configuration["Stripe:SecretKey"]);
 }

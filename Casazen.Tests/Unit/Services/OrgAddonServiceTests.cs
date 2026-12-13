@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -46,6 +47,7 @@ public class OrgAddonServiceTests
         public bool LoseApplyResponse { get; set; }
         public bool FailCompensation { get; set; }
         public Func<Task>? BeforeApply { get; set; }
+        public Action? AfterApply { get; set; }
         public StripeAddonSnapshot Snapshot { get; set; } = null!;
 
         public Guid OrgId { get; private set; }
@@ -120,8 +122,13 @@ public class OrgAddonServiceTests
                     world.Snapshot = current with { Fingerprint = fingerprint, PurchaseId = purchaseId, Items = items };
                     world.Calls.Add($"metadata:{subscription}:{fingerprint}");
                     world.Calls.AddRange(quantities.Select(q => $"item:{subscription}:{q.Key}:{q.Value}"));
-                    if (!compensating && world.LoseApplyResponse)
-                        throw new TimeoutException("Stripe response lost");
+                    if (!compensating)
+                    {
+                        world.AfterApply?.Invoke();
+                        ct.ThrowIfCancellationRequested();
+                        if (world.LoseApplyResponse)
+                            throw new TimeoutException("Stripe response lost");
+                    }
                 });
             return world;
         }
@@ -297,6 +304,43 @@ public class OrgAddonServiceTests
             throw new InvalidOperationException("injected local persistence failure");
     }
 
+    private sealed class LoseCommitResponse : DbTransactionInterceptor
+    {
+        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("injected lost commit response");
+    }
+
+    [PostgresFact]
+    public async Task PurchaseAsync_LostCommitResponse_DoesNotCompensateACommittedPurchase()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        var w = await World.CreateAsync(options: database.CreateOptions());
+        await using (var db = w.NewDb(new LoseCommitResponse()))
+            await Assert.ThrowsAsync<InvalidOperationException>(() => w.Service(db).PurchaseAsync(w.OrgId, "channels"));
+
+        Assert.Equal(2, w.Snapshot.Items.Count);
+        Assert.True(CommercialAddon.Grants(await w.OrgAsync(), "channels"));
+        await using var retry = w.NewDb();
+        Assert.False(await AddonPurchaseJournal.IsBlockedAsync(retry, w.OrgId, default));
+        await Assert.ThrowsAsync<DomainConflictException>(() => w.Service(retry).PurchaseAsync(w.OrgId, "channels"));
+        Assert.Equal(2, w.Snapshot.Items.Count);
+    }
+
+    [PostgresFact]
+    public async Task PurchaseAsync_CancelledAfterApply_UsesIndependentCompensationToken()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        var w = await World.CreateAsync(options: database.CreateOptions());
+        using var cts = new CancellationTokenSource();
+        w.AfterApply = cts.Cancel;
+        await using (var db = w.NewDb())
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => w.Service(db).PurchaseAsync(w.OrgId, "channels", cts.Token));
+
+        Assert.Empty(w.Snapshot.Items);
+        Assert.False(CommercialAddon.Grants(await w.OrgAsync(), "channels"));
+    }
+
     [PostgresFact]
     public async Task PurchaseAsync_DatabaseFailure_CompensatesAndRetainsBillingReview()
     {
@@ -363,6 +407,37 @@ public class OrgAddonServiceTests
         await Assert.ThrowsAsync<DomainConflictException>(() => w.Service(retry).PurchaseAsync(w.OrgId, "channels"));
         Assert.Equal(2, w.Snapshot.Items.Count);
         Assert.False(await AddonPurchaseJournal.IsBlockedAsync(retry, w.OrgId, default));
+    }
+
+    [PostgresFact]
+    public async Task PurchaseAsync_DifferentAddonAfterConcurrentConflict_PreservesBothSelections()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        var w = await World.CreateAsync(options: database.CreateOptions());
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        w.BeforeApply = async () => { entered.TrySetResult(); await release.Task; };
+        await using var first = w.NewDb();
+        await using var second = w.NewDb();
+        var purchase = w.Service(first).PurchaseAsync(w.OrgId, "channels");
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            await Assert.ThrowsAsync<DomainConflictException>(() => w.Service(second).PurchaseAsync(w.OrgId, "revenue"));
+        }
+        finally
+        {
+            release.TrySetResult();
+            await purchase;
+        }
+
+        w.BeforeApply = null;
+        await using var retry = w.NewDb();
+        await w.Service(retry).PurchaseAsync(w.OrgId, "revenue");
+        Assert.Equal(3, w.Snapshot.Items.Count);
+        var org = await w.OrgAsync();
+        Assert.True(CommercialAddon.Grants(org, "channels"));
+        Assert.True(CommercialAddon.Grants(org, "revenue"));
     }
 
     [Fact]
