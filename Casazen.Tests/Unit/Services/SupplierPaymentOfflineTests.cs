@@ -23,7 +23,7 @@ public class SupplierPaymentOfflineTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync();
-        await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
         s.ForgetNotifications();
         s.Clock.Advance(TimeSpan.FromHours(2));
 
@@ -60,7 +60,7 @@ public class SupplierPaymentOfflineTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync();
-        await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
 
         var payment = await s.Service.RecordOfflinePaymentAsync(taken.Id, s.SupplierOrgId, UserId, "  Bonifico del 3 ottobre  ");
 
@@ -245,7 +245,7 @@ public class SupplierPaymentOfflineTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync();
-        await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
         await s.Service.RecordOfflinePaymentAsync(taken.Id, s.SupplierOrgId, UserId, null);
 
         await Assert.ThrowsAsync<DomainRuleException>(() => s.Service.RecordOfflinePaymentAsync(taken.Id, s.SupplierOrgId, UserId, null));
@@ -259,7 +259,7 @@ public class SupplierPaymentOfflineTests
         using var s = await ServiceRequestScenario.CreateAsync();
         var request = await s.RequestAsync(withService: false);
         await s.Service.TakeAsync(request.Id, s.SupplierOrgId, UserId);
-        var completed = await s.Service.CompleteAsync(request.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
         Assert.Null(completed.FinalAmountCents);
 
         var ex = await Assert.ThrowsAsync<DomainRuleException>(() => s.Service.RecordOfflinePaymentAsync(request.Id, s.SupplierOrgId, UserId, null));
@@ -274,7 +274,7 @@ public class SupplierPaymentOfflineTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync();
-        await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
             () => s.Service.RecordOfflinePaymentAsync(taken.Id, s.SupplierOrgId, UserId, new string('x', ServicePaymentLimits.OfflineNoteMaxLength + 1)));
@@ -287,7 +287,7 @@ public class SupplierPaymentOfflineTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync();
-        await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
         var other = await s.AddOtherSupplierAsync();
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => s.Service.RecordOfflinePaymentAsync(taken.Id, other, UserId, null));
@@ -305,7 +305,7 @@ public class SupplierPaymentOfflineTests
         var interceptor = new FailingSaveInterceptor();
         using var s = await ServiceRequestScenario.CreateAsync(saveInterceptor: interceptor);
         var taken = await s.TakenAsync();
-        await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
         s.ForgetNotifications();
 
         interceptor.Failure = new DbUpdateConcurrencyException("the request changed");

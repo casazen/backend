@@ -87,6 +87,50 @@ public sealed partial class SupplierPaymentService(
         return supplier.CanReceivePayments ? ServiceRequestPaymentMode.Online : ServiceRequestPaymentMode.Manual;
     }
 
+    public async Task<ServicePaymentPlan> PlanTakeAsync(ServiceRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var price = ServiceRequestPricing.ReferenceAmount(request.QuotedAmountCents, request.EstimatedAmountCents);
+        if (price is not { } amount || amount < options.Value.MinAmountCents)
+            throw new DomainRuleException(ServicePaymentErrors.AmountRequired, ServicePaymentErrors.AmountRequiredMessageKey);
+
+        if (request.RentalContext == ServiceRequestRentalContext.Showcase)
+        {
+            // A private payer has no host account. Its booking or accepted offer must already have been captured.
+            await RequireHeldAsync(request, cancellationToken);
+            return new ServicePaymentPlan(ServiceRequestPaymentMode.Online, null, null);
+        }
+
+        if (!await CanAuthorizeAsync(request.SupplierOrgId, amount, cancellationToken))
+            throw SupplierNotReady();
+
+        IReadOnlyList<ServiceRequestPriceLine> lines = ServiceRequestJson.ReadPriceLines(request.PriceLinesJson);
+        if (lines.Count == 0)
+            lines = [new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, request.ServiceNameSnapshot ?? request.Category, amount)];
+
+        var now = Now();
+        var payment = await NewPaymentAsync(request, amount, lines, now, cancellationToken, requireHeld: true);
+        // No card credential is available for a host until they authenticate the payment. Create the platform
+        // intent now, then reuse it from both the signed-in page and the emailed link. No secret leaves this call.
+        await CreateHeldIntentAsync(payment, now, cancellationToken);
+        var token = string.IsNullOrWhiteSpace(await ReadPayerEmailAsync(payment.PayerOrgId, cancellationToken))
+            ? null : IssueToken(payment, now);
+        db.ServiceRequestPayments.Add(payment);
+        return new ServicePaymentPlan(ServiceRequestPaymentMode.Online, payment, token);
+    }
+
+    public async Task RequireHeldAsync(ServiceRequest request, CancellationToken cancellationToken)
+    {
+        var amount = ServiceRequestPricing.ReferenceAmount(request.QuotedAmountCents, request.EstimatedAmountCents);
+        var payment = await FindHeldPaymentAsync(request.Id, cancellationToken);
+        if (payment?.Status == ServicePaymentStatus.Disputed)
+            throw ServiceDisputeErrors.CompletionBlockedByDispute();
+        if (request.PaymentMode != ServiceRequestPaymentMode.Online ||
+            payment is not { Status: ServicePaymentStatus.Held, PaidVia: ServicePaymentChannel.Stripe, CapturedAt: not null, StripePaymentIntentId: not null }
+            || payment.SupplierOrgId != request.SupplierOrgId || ServiceGuarantee.SupplierPriceCents(payment.AmountCents, payment.ApplicationFeeCents, payment.CommissionAddedToPrice) != amount || payment.RefundedCents != 0)
+            throw new DomainConflictException("service_payment_required", "ServicePaymentRequired");
+    }
+
     public async Task<ServicePaymentPlan> PlanAsync(
         ServiceRequest request,
         int? finalAmountCents,
@@ -103,7 +147,7 @@ public sealed partial class SupplierPaymentService(
         // A request from a supplier's public showcase (SP-10) never gets a payment link: it is either paid with the card the customer
         // blocked when it booked (SP-15c-a: the payment exists since the booking, and completing the work only fixes when the money is due)
         // or taken as a manual one. This keeps a path that set it online by mistake from sending a payment link to the supplier's own address.
-        if (request.RentalContext == ServiceRequestRentalContext.Showcase)
+        if (request.RentalContext == ServiceRequestRentalContext.Showcase || (request.HostSurchargePercent > 0 && request.CompletedAt == null))
             return await PlanHeldCompletionAsync(request, finalAmountCents, cancellationToken);
 
         if (!features.IsEnabled(FeatureFlags.SupplierOnlinePayments))
@@ -185,7 +229,8 @@ public sealed partial class SupplierPaymentService(
         int amountCents,
         IReadOnlyList<ServiceRequestPriceLine> lines,
         DateTime now,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool requireHeld = false)
     {
         var percent = request.HostSurchargePercent ?? await GuaranteePercentAsync(request, cancellationToken);
         var fee = SupplierCommission.SurchargeCents(amountCents, percent);
@@ -196,7 +241,7 @@ public sealed partial class SupplierPaymentService(
         // SP-15c-b (decision VT-D1): what a host pays for a completed job goes through CasaZen — the card is charged on the platform, CasaZen
         // holds the money and releases the supplier's part later. The direct charge of SP-15a is kept for the payments that exist and, with
         // SupplierPayments:HeldForHosts off, as the way back. The model is fixed when the payment is created and never changes.
-        var held = HostPaymentsAreHeld;
+        var held = requireHeld || HostPaymentsAreHeld;
         var guaranteed = held && fee > 0;
         if (fee > 0)
             lines = [.. lines, new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.PlatformFee, guaranteed ? "Garanzia CasaZen" : "Commissione CasaZen", fee)];
@@ -208,6 +253,7 @@ public sealed partial class SupplierPaymentService(
             PayerKind = payerKind,
             PayerOrgId = payerOrgId,
             AmountCents = total,
+            PrepaidAtAcceptance = requireHeld,
             CommissionAddedToPrice = true,
             Guaranteed = guaranteed,
             Currency = StayCurrency.ForStripe(request.Currency),

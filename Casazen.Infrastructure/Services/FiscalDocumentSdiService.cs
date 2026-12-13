@@ -31,7 +31,8 @@ public sealed class FiscalDocumentSdiService(
     IDomainEventRecorder events,
     TimeProvider timeProvider,
     ILogger<FiscalDocumentSdiService> logger,
-    IFeatureFlags? featureFlags = null) : IFiscalDocumentSdiService
+    IFeatureFlags? featureFlags = null,
+    IFiscalDelegationService? delegation = null) : IFiscalDocumentSdiService
 {
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
@@ -40,9 +41,32 @@ public sealed class FiscalDocumentSdiService(
         var document = await db.FiscalDocuments
             .AsNoTracking()
             .Where(d => d.Id == documentId)
-            .Select(d => new StateSource(d.OrgId, d.Source, d.Status, d.Purpose, d.SdiStatus, d.SdiErrorCode, d.SdiErrorDetail, d.SdiStatusUpdatedAt, false))
+            .Select(d => new
+            {
+                d.OrgId,
+                d.SdiDelegationGrantedAt,
+                d.SdiPreservationReceipt,
+                d.SdiPreservedAt,
+                State = new StateSource(d.OrgId, d.Source, d.Status, d.Purpose, d.SdiStatus, d.SdiErrorCode, d.SdiErrorDetail, d.SdiStatusUpdatedAt, false),
+            })
             .FirstOrDefaultAsync(ct);
-        return document is null ? null : await StateOfAsync(documentId, document with { Credited = await HasIssuedCreditNoteAsync(documentId, ct) }, ct);
+        if (document is null)
+            return null;
+        var state = await StateOfAsync(documentId, document.State with { Credited = await HasIssuedCreditNoteAsync(documentId, ct) }, ct);
+        return state with
+        {
+            CanSubmit = state.CanSubmit && await CanSendAsync(document.OrgId, document.SdiDelegationGrantedAt, ct),
+            PreservationReceipt = document.SdiPreservationReceipt,
+            PreservedAt = document.SdiPreservedAt,
+        };
+    }
+
+    private async Task<bool> CanSendAsync(Guid orgId, DateTime? grantAtIssue, CancellationToken ct)
+    {
+        if (grantAtIssue is null || delegation is null)
+            return false;
+        var current = await delegation.GetAsync(orgId, ct);
+        return current.CanSubmit && current.GrantedAt == grantAtIssue && await ChannelIsOpenAsync(orgId, ct);
     }
 
     public async Task<SdiSubmitResult> SubmitAsync(Guid documentId, CancellationToken ct = default)
@@ -74,6 +98,8 @@ public sealed class FiscalDocumentSdiService(
         if (document.SdiStatus != FiscalDocumentSdiStatuses.ToSend)
             throw new DomainConflictException(FiscalDocumentSdiErrors.NotToSend, FiscalDocumentSdiErrors.MessageKeyOf(FiscalDocumentSdiErrors.NotToSend));
 
+        if (!await CanSendAsync(document.OrgId, document.SdiDelegationGrantedAt, ct))
+            throw new DomainRuleException("fiscal_delegation_required", "FiscalDelegationRequired");
         var submission = BuildSubmission(document);
         var answer = await provider.SubmitDocumentAsync(submission, ct);
 
@@ -119,6 +145,15 @@ public sealed class FiscalDocumentSdiService(
         RequireElectronic(document.Source, document.Status, document.SdiStatus);
 
         var result = Apply(document, outcome);
+        if (outcome.Kind == SdiOutcomeKind.Delivered && document.SdiStatus == FiscalDocumentSdiStatuses.Delivered
+            && document.SdiPreservationReceipt is null && document.SdiTransmissionId is not null
+            && IsReceipt(outcome.PreservationReceipt)
+            && await CanSendAsync(document.OrgId, document.SdiDelegationGrantedAt, ct))
+        {
+            document.SdiPreservationReceipt = outcome.PreservationReceipt;
+            document.SdiPreservedAt = document.UpdatedAt = UtcNow;
+            result = SdiRecordResult.Recorded;
+        }
         if (result == SdiRecordResult.Recorded)
             await db.SaveChangesAsync(ct);
         if (transaction is not null)
@@ -190,6 +225,53 @@ public sealed class FiscalDocumentSdiService(
             .Select(d => new SdiSubmittedDocument(d.OrgId, d.Id, d.SdiTransmissionId!))
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<SdiSubmittedDocument>> PendingPreservationAsync(int limit, CancellationToken ct = default)
+    {
+        if (!ChannelIsOpen || !provider.IsPreservationConfigured || delegation is null)
+            return [];
+
+        var before = UtcNow.AddMinutes(-25);
+        return await db.FiscalDocuments.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
+            .Where(d => d.Source == FiscalDocumentSource.CasaZen && d.Status == FiscalDocumentStatus.Issued
+                && d.SdiStatus == FiscalDocumentSdiStatuses.Delivered && d.SdiTransmissionId != null
+                && d.SdiDelegationGrantedAt != null && d.SdiPreservationReceipt == null
+                && (d.SdiPreservationAttemptedAt == null || d.SdiPreservationAttemptedAt < before))
+            .OrderBy(d => d.SdiPreservationAttemptedAt ?? d.SdiStatusUpdatedAt)
+            .ThenBy(d => d.Id)
+            .Take(Math.Max(1, limit))
+            .Select(d => new SdiSubmittedDocument(d.OrgId, d.Id, d.SdiTransmissionId!))
+            .ToListAsync(ct);
+    }
+
+    public async Task<bool> PreserveAsync(Guid documentId, CancellationToken ct = default)
+    {
+        if (!ChannelIsOpen || !provider.IsPreservationConfigured || delegation is null)
+            return false;
+
+        var document = await db.FiscalDocuments.FirstOrDefaultAsync(d => d.Id == documentId, ct) ?? throw NotFound(documentId);
+        if (document.Source != FiscalDocumentSource.CasaZen || document.Status != FiscalDocumentStatus.Issued
+            || document.SdiStatus != FiscalDocumentSdiStatuses.Delivered || document.SdiTransmissionId is not { Length: > 0 } transmissionId
+            || document.SdiPreservationReceipt is not null || document.SdiDelegationGrantedAt is null)
+            return false;
+
+        // Advance the queue even on a timeout or inactive grant. The gateway is idempotent on this document ID.
+        document.SdiPreservationAttemptedAt = UtcNow;
+        await db.SaveChangesAsync(ct);
+        if (!await CanSendAsync(document.OrgId, document.SdiDelegationGrantedAt, ct))
+            return false;
+
+        var receipt = await provider.PreserveAsync(BuildSubmission(document), transmissionId, ct);
+        if (!IsReceipt(receipt))
+            return false;
+
+        document.SdiPreservationReceipt = receipt;
+        document.SdiPreservedAt = document.UpdatedAt = UtcNow;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    private static bool IsReceipt(string? value) =>
+        value is { Length: > 0 and <= 200 } && !string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl);
     public async Task<SdiSubmittedDocument?> FindByTransmissionAsync(string transmissionId, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(transmissionId) || transmissionId.Length > FiscalDocument.SdiTransmissionIdMaxLength)

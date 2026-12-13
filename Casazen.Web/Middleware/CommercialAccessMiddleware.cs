@@ -69,7 +69,7 @@ public sealed class CommercialAccessMiddleware(RequestDelegate next)
         "Connect" or "OrgDomain" or "OrgSiteDocuments" or "OrgBranding" or "SiteConnections" => "direct-booking",
         "AssistantRules" or "AssistantDrafts" or "AssistantKnowledge" or "AssistantSituations" => Casazen.Core.Services.CommercialAddon.Ai,
         "ServiceRequests" or "ServiceRequestSuppliers" or "ServiceRequestAssist" or "LongRentServiceRequests" => "operations",
-        "FiscalDocuments" or "FiscalDocumentSettings" or "FiscalDocumentSdi" or "SdiChannel" or "FiscalDocumentExports" or "OctorateDocuments" or "LongRentFiscal" => "fiscal",
+        "SdiChannel" or "OctorateDocuments" or "LongRentFiscal" => "fiscal",
         "PricingAdapter" => "revenue",
         "Crm" or "CrmContacts" or "Campaigns" or "MarketingImport" => "crm",
         _ => null,

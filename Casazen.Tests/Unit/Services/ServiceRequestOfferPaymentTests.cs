@@ -392,7 +392,7 @@ public class ServiceRequestOfferPaymentTests
     }
 
     [Fact]
-    public async Task AnOfferBelowTheMinimum_IsTakenAtOnce_WithNoCard()
+    public async Task AnOfferBelowTheMinimum_IsNotAccepted()
     {
         var (s, request) = await StartAsync();
         using var scope = s;
@@ -404,32 +404,33 @@ public class ServiceRequestOfferPaymentTests
         var sentAt = (await s.ReadAsync(request.Id)).QuoteSentAt!.Value;
 
         var view = await s.Kit.Manager.LookupAsync(CredentialsOf(request));
-        Assert.False(view.OfferPaymentRequired);
+        Assert.True(view.OfferPaymentRequired);
 
-        var taken = await s.Kit.Manager.AcceptOfferAsync(CredentialsOf(request), sentAt);
-
-        Assert.Equal(ServiceRequestStatus.PresoInCarico, taken.Status);
-        Assert.Null(taken.PaymentSession);
+        var error = await Assert.ThrowsAsync<DomainConflictException>(() =>
+            s.Kit.Manager.AcceptOfferAsync(CredentialsOf(request), sentAt));
+        Assert.Equal(ServicePaymentErrors.SupplierNotReady, error.Code);
+        Assert.Equal(ServiceRequestStatus.Richiesto, (await s.ReadAsync(request.Id)).Status);
         Assert.Equal(ServiceRequestPaymentMode.Manual, (await s.ReadAsync(request.Id)).PaymentMode);
         Assert.Empty(s.Kit.PlatformGateway.Created);
         Assert.Empty(await s.PaymentsOfAsync(request.Id));
     }
 
     [Fact]
-    public async Task WithThePaymentsOff_TheOfferIsTakenAtOnce_AndTheViewSaysNoCardIsNeeded()
+    public async Task WithThePaymentsOff_TheOfferCannotBeTaken()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
+        s.Flags.Set(FeatureFlags.SupplierOnlinePayments, false);
         var request = await s.InquiredAsync(supplier);
         var sentAt = await OfferAsync(s, request);
 
         var view = await s.Kit.Manager.LookupAsync(CredentialsOf(request));
-        Assert.False(view.OfferPaymentRequired);
+        Assert.True(view.OfferPaymentRequired);
 
-        var taken = await s.Kit.Manager.AcceptOfferAsync(CredentialsOf(request), sentAt);
-
-        Assert.Equal(ServiceRequestStatus.PresoInCarico, taken.Status);
-        Assert.Null(taken.PaymentSession);
+        var error = await Assert.ThrowsAsync<DomainConflictException>(() =>
+            s.Kit.Manager.AcceptOfferAsync(CredentialsOf(request), sentAt));
+        Assert.Equal(ServicePaymentErrors.SupplierNotReady, error.Code);
+        Assert.Equal(ServiceRequestStatus.Richiesto, (await s.ReadAsync(request.Id)).Status);
         Assert.Empty(s.Kit.PlatformGateway.Created);
     }
 }

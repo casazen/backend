@@ -339,4 +339,27 @@ public class ServiceRequestSchedulePostgresTests(CasazenWebApplicationFactory fa
             await connection.DisposeAsync();
         }
     }
+
+    [PostgresFact]
+    public async Task Create_ParallelRequestsForBandWithTwoPlaces_NeverExceedsTwo()
+    {
+        var world = await ServiceRequestWorlds.SeedAsync(factory);
+        var slot = ServiceRequestWorlds.Slot();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.SupplierWorkingHours.Where(b => b.OrgId == world.SupplierOrgId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(b => b.Capacity, 2));
+        }
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(async _ =>
+        {
+            using var host = factory.Host(world);
+            return await host.PostAsJsonAsync("/api/service-requests", CreateBody(world, slot));
+        }));
+
+        Assert.Equal(2, responses.Count(response => response.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(4, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
+        Assert.Equal(2, await CountAtAsync(world, slot));
+    }
 }

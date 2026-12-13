@@ -108,7 +108,7 @@ public sealed partial class SupplierPaymentService
                     SupplierRefundShare(payment, payment.RefundedCents),
                     inProgress,
                     requestStatus ?? ServiceRequestStatus.Annullato,
-                    confirmedByPayer),
+                    confirmedByPayer && !payment.Guaranteed),
                 now);
             switch (verdict)
             {

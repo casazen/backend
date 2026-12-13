@@ -112,7 +112,8 @@ public class ServiceRequestIntegrationTests : IClassFixture<CasazenWebApplicatio
         var take = await supplierClient.PostAsJsonAsync($"/api/service-requests/{id}/take", new { });
         Assert.Equal(HttpStatusCode.OK, take.StatusCode);
 
-        var complete = await supplierClient.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { });
+        await _factory.FinishIntervalAsync(id);
+        var complete = await supplierClient.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito" });
         Assert.Equal(HttpStatusCode.OK, complete.StatusCode);
 
         var paid = await hostClient.PostAsJsonAsync($"/api/service-requests/{id}/mark-paid", new { });
@@ -364,6 +365,7 @@ public class ServiceRequestIntegrationTests : IClassFixture<CasazenWebApplicatio
             IsActive = true,
         });
 
+        db.TrustedSuppliers.Add(ServiceRequestWorlds.Invited(hostOrg.Id, supplierOrg.Id));
         db.SupplierProfiles.Add(new SupplierProfile
         {
             GuestPortalMarketplaceEnabled = true,

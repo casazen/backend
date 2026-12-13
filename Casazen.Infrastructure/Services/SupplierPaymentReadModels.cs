@@ -25,6 +25,15 @@ public sealed class SupplierPaymentReadModels(
     ILegalDocumentService legalDocuments,
     TimeProvider? timeProvider = null) : ISupplierPaymentReadModels
 {
+    public sealed record HostPaymentState(Guid ServiceRequestId, ServicePaymentStatus Status, DateTime? ReleaseAt, string? BillingJson, int AmountCents);
+
+    public static Task<Dictionary<Guid, HostPaymentState>> HostStatesAsync(
+        AppDbContext db, Guid hostOrgId, Guid[] ids, CancellationToken cancellationToken) =>
+        db.ServiceRequestPayments.AsNoTracking()
+            .Where(p => p.PayerOrgId == hostOrgId && ids.Contains(p.ServiceRequestId) && p.Status != ServicePaymentStatus.Canceled)
+            .Select(p => new HostPaymentState(p.ServiceRequestId, p.Status, p.ReleaseAt, p.BillingJson, p.AmountCents))
+            .ToDictionaryAsync(p => p.ServiceRequestId, cancellationToken);
+
     private static readonly ServicePaymentStatus[] ToCollectStatuses =
     [
         ServicePaymentStatus.Requested,
@@ -46,6 +55,9 @@ public sealed class SupplierPaymentReadModels(
 
         var requestIds = requests.Select(r => r.RequestId).Distinct().ToArray();
 
+        var marketplace = await db.ServiceRequests.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.SupplierOrgId == supplierOrgId && requestIds.Contains(r.Id) && r.HostSurchargePercent > 0)
+            .Select(r => r.Id).ToHashSetAsync(cancellationToken);
         var rows = await db.ServiceRequestPayments
             .AsNoTracking()
             .Where(p => p.SupplierOrgId == supplierOrgId && requestIds.Contains(p.ServiceRequestId) && p.Status != ServicePaymentStatus.Canceled)
@@ -65,7 +77,7 @@ public sealed class SupplierPaymentReadModels(
                 p.LateAt,
                 p.CommissionAddedToPrice && p.PayerKind == ServicePayerKind.Host && p.PayerOrgId.HasValue && p.PaidVia != ServicePaymentChannel.Offline,
                 p.RefundedCents,
-                p.Guaranteed))
+                p.Guaranteed, p.BillingJson))
             .ToListAsync(cancellationToken);
         var live = rows.GroupBy(row => row.ServiceRequestId).ToDictionary(group => group.Key, group => group.First());
 
@@ -111,8 +123,9 @@ public sealed class SupplierPaymentReadModels(
                 Late: payment is { LateAt: not null } && ServicePaymentSchedule.IsOwed(payment.Status),
                 request.FinalAmountNeedsConfirmation,
                 ServicePaymentActions.CanRequest(facts, now),
-                ServicePaymentActions.CanRecordOffline(facts))
+                !marketplace.Contains(request.RequestId) && ServicePaymentActions.CanRecordOffline(facts))
             {
+                Billing = ServiceBilling.Read(payment?.BillingJson),
                 HostDocuments = payment is { HostSale: true }
                     ? new(payment.AmountCents, payment.RefundedCents, payment.ApplicationFeeCents,
                         ServiceGuarantee.CommissionRefundedCents(
@@ -468,5 +481,6 @@ public sealed class SupplierPaymentReadModels(
         DateTime? LateAt,
         bool HostSale,
         int RefundedCents,
-        bool Guaranteed);
+        bool Guaranteed,
+        string? BillingJson);
 }

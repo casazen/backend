@@ -108,7 +108,8 @@ public class ServicePaymentsFlagOffTests(CasazenWebApplicationFactory factory) :
         await factory.ChangeRequestAsync(id, r => { r.Status = ServiceRequestStatus.PresoInCarico; r.TakenAt = DateTime.UtcNow; r.PaymentMode = ServiceRequestPaymentMode.Online; });
         using var supplier = factory.Supplier(world);
 
-        var completed = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { finalAmountCents = 6_000 });
+        await factory.FinishIntervalAsync(id);
+        var completed = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito", finalAmountCents = 6_000 });
 
         Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
         Assert.Equal("Manual", (await completed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("paymentMode").GetString());

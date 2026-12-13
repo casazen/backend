@@ -14,6 +14,8 @@ namespace Casazen.Web.DTOs.Supplier;
 
 public class SupplierHoursBandRequest
 {
+    public int? Capacity { get; set; }
+
     public int? StartMinute { get; set; }
 
     public int? EndMinute { get; set; }
@@ -29,6 +31,8 @@ public class SupplierHoursDayRequest
 
 public class SaveSupplierHoursRequest
 {
+    public int? MaxJobsPerDay { get; set; }
+
     [MaxLength(14)]
     public List<SupplierHoursDayRequest?>? Days { get; set; }
 }
@@ -83,6 +87,8 @@ public class SaveSupplierUrgentRequest
 
 public class SupplierHoursBandDto
 {
+    public int? Capacity { get; set; }
+
     public int StartMinute { get; set; }
 
     public int EndMinute { get; set; }
@@ -97,6 +103,8 @@ public class SupplierHoursDayDto
 
 public class SupplierHoursDto
 {
+    public int MaxJobsPerDay { get; set; }
+
     public IReadOnlyList<SupplierHoursDayDto> Days { get; set; } = [];
 
     public DateTime? ConfiguredAt { get; set; }
@@ -256,14 +264,14 @@ public static class SupplierAgendaMapper
                 Weekday = day,
                 Bands = byDay[day]
                     .OrderBy(band => band.StartMinute)
-                    .Select(band => new SupplierHoursBandDto { StartMinute = band.StartMinute, EndMinute = band.EndMinute })
+                    .Select(band => new SupplierHoursBandDto { StartMinute = band.StartMinute, EndMinute = band.EndMinute, Capacity = band.Capacity })
                     .ToList(),
             })
             .ToList();
     }
 
     public static SupplierHoursDto ToDto(SupplierHours hours) =>
-        new() { Days = ToWeek(hours.Bands), ConfiguredAt = hours.ConfiguredAt };
+        new() { Days = ToWeek(hours.Bands), ConfiguredAt = hours.ConfiguredAt, MaxJobsPerDay = hours.MaxJobsPerDay };
 
     public static SupplierHoursInput ToInput(SaveSupplierHoursRequest request) =>
         new(request.Days?
@@ -272,9 +280,9 @@ public static class SupplierAgendaMapper
                 : new SupplierHoursDayInput(
                     day.Weekday,
                     day.Bands?
-                        .Select(band => band is null ? null : new SupplierHoursBandInput(band.StartMinute, band.EndMinute))
+                        .Select(band => band is null ? null : new SupplierHoursBandInput(band.StartMinute, band.EndMinute, band.Capacity))
                         .ToList()))
-            .ToList());
+            .ToList(), request.MaxJobsPerDay);
 
     public static SupplierTimeOffDto ToDto(SupplierTimeOff entry) =>
         new()

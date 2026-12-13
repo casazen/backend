@@ -25,7 +25,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
         var held = Assert.Single(await s.HoldsAsync());
         s.Clock.Advance(TimeSpan.FromMinutes(10));
 
@@ -77,7 +77,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
 
         var confirmation = await s.Kit.Booking.ConfirmEmailAsync(await s.SupplierAsync(), hold.Id, token);
 
@@ -86,7 +86,7 @@ public class ShowcaseBookingConfirmTests
         var settings = await s.Db.SupplierSettings.SingleAsync(x => x.OrgId == s.SupplierOrgId);
         settings.RespondWithinMinutes = 90;
         await s.Db.SaveChangesAsync();
-        var (second, secondToken) = await s.HoldAsync(await s.InputAsync(ServiceRequestScenario.FridayAt14));
+        var (second, secondToken) = await s.AuthorizedHoldAsync(await s.InputAsync(ServiceRequestScenario.FridayAt14));
 
         var again = await s.Kit.Booking.ConfirmEmailAsync(await s.SupplierAsync(), second.Id, secondToken);
 
@@ -98,7 +98,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
 
         await s.Kit.Booking.ConfirmEmailAsync(await s.SupplierAsync(), hold.Id, token);
 
@@ -116,7 +116,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
         Assert.DoesNotContain(ServiceRequestScenario.FridayAt10, await s.FreeSlotsOfFridayAsync());
 
         await s.Kit.Booking.ConfirmEmailAsync(supplier, hold.Id, token);
@@ -185,7 +185,7 @@ public class ShowcaseBookingConfirmTests
         await s.EnableBookingAsync();
         var other = await s.AddBookableSupplierAsync();
         await s.BookedAsync();
-        var (hold, token) = await s.HoldAsync(await s.InputAsync(service: other.ServiceSlug), other.Profile);
+        var (hold, token) = await s.AuthorizedHoldAsync(await s.InputAsync(service: other.ServiceSlug), other.Profile);
 
         await s.Kit.Booking.ConfirmEmailAsync(other.Profile, hold.Id, token);
 
@@ -205,7 +205,7 @@ public class ShowcaseBookingConfirmTests
         var customer = await s.Db.ServiceCustomers.SingleAsync();
         customer.Email = "qualcun.altro@example.com";
         await s.Db.SaveChangesAsync();
-        var (hold, token) = await s.HoldAsync(await s.InputAsync(ServiceRequestScenario.FridayAt14));
+        var (hold, token) = await s.AuthorizedHoldAsync(await s.InputAsync(ServiceRequestScenario.FridayAt14));
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             async () => await s.Kit.Booking.ConfirmEmailAsync(supplier, hold.Id, token));
@@ -220,7 +220,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
         s.ForgetNotifications();
 
         var confirmation = await s.Kit.Booking.ConfirmEmailAsync(supplier, hold.Id, token);
@@ -231,7 +231,7 @@ public class ShowcaseBookingConfirmTests
         Assert.Equal(EmailTemplates.Names.SupplierBookingReceipt, receipt.Template);
         Assert.Contains("Supplier Srl", receipt.Content.Subject);
         Assert.Contains(BookingCodes.Format(confirmation.PublicCode), receipt.Content.HtmlBody);
-        Assert.Contains("60,00 €", receipt.Content.HtmlBody);
+        Assert.Contains("66,00 €", receipt.Content.HtmlBody);
         Assert.Contains("/fornitori/vetrina-test/richiesta", receipt.Content.HtmlBody);
 
         var toSupplier = Assert.Single(emails, e => e.To == "supplier@test.com");
@@ -245,7 +245,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
         s.ForgetNotifications();
 
         await s.Kit.Booking.ConfirmEmailAsync(supplier, hold.Id, token);
@@ -275,7 +275,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync(await s.InputAsync(change: i => i with { Locale = "en" }));
+        var (hold, token) = await s.AuthorizedHoldAsync(await s.InputAsync(change: i => i with { Locale = "en" }));
         s.ForgetNotifications();
 
         await s.Kit.Booking.ConfirmEmailAsync(supplier, hold.Id, token);
@@ -291,7 +291,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
         var first = await s.Kit.Booking.ConfirmEmailAsync(supplier, hold.Id, token);
         s.ForgetNotifications();
         s.Clock.Advance(TimeSpan.FromMinutes(5));
@@ -310,7 +310,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
         var first = await s.Kit.Booking.ConfirmEmailAsync(supplier, hold.Id, token);
         Assert.NotNull(first.RespondBy);
         var request = Assert.Single(await ShowcaseRequestsAsync(s));
@@ -330,7 +330,7 @@ public class ShowcaseBookingConfirmTests
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
         var other = await s.AddBookableSupplierAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
 
         var wrongToken = await Assert.ThrowsAsync<NotFoundException>(
             async () => await s.Kit.Booking.ConfirmEmailAsync(supplier, hold.Id, ShowcaseBookingTokens.New()));
@@ -362,7 +362,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
 
         var confirmation = await s.Kit.Booking.ConfirmEmailAsync(supplier, hold.Id, $"  {token}\n");
 
@@ -374,7 +374,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
         s.Clock.Advance(TimeSpan.FromMinutes(30));
         s.ForgetNotifications();
 
@@ -392,7 +392,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
         s.Clock.Advance(TimeSpan.FromMinutes(30) - TimeSpan.FromSeconds(1));
 
         var confirmation = await s.Kit.Booking.ConfirmEmailAsync(supplier, hold.Id, token);
@@ -405,7 +405,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
         s.Clock.Advance(TimeSpan.FromMinutes(31));
         await Assert.ThrowsAsync<DomainConflictException>(
             async () => await s.Kit.Booking.ConfirmEmailAsync(supplier, hold.Id, token));
@@ -420,7 +420,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
         await s.SetSupplierStatusAsync(SupplierStatus.Suspended);
         s.ForgetNotifications();
 
@@ -439,7 +439,7 @@ public class ShowcaseBookingConfirmTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
         var saved = await s.Db.ShowcaseBookingHolds.SingleAsync();
         saved.Payload = "{ this is not a payload";
         await s.Db.SaveChangesAsync();
@@ -458,7 +458,7 @@ public class ShowcaseBookingConfirmTests
         var interceptor = new FailingSaveInterceptor();
         using var s = await ServiceRequestScenario.CreateAsync(saveInterceptor: interceptor);
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
         s.ForgetNotifications();
 
         interceptor.Failure = new DbUpdateException("the database refused");
@@ -481,7 +481,7 @@ public class ShowcaseBookingConfirmTests
         var interceptor = new FailingSaveInterceptor();
         using var s = await ServiceRequestScenario.CreateAsync(saveInterceptor: interceptor);
         var supplier = await s.EnableBookingAsync();
-        var (hold, token) = await s.HoldAsync();
+        var (hold, token) = await s.AuthorizedHoldAsync();
         interceptor.Failure = new DbUpdateConcurrencyException("changed meanwhile");
 
         var ex = await Assert.ThrowsAsync<DomainConflictException>(
@@ -506,12 +506,14 @@ public class ShowcaseBookingConfirmTests
             s.Kit.ShowcaseNotifier,
             Options.Create(s.Kit.ShowcaseOptions),
             logger,
-            s.Clock);
+            s.Clock,
+            s.Kit.Payments);
 
         var clientRequestId = Guid.NewGuid();
         var input = await s.InputAsync(clientRequestId: clientRequestId);
         var hold = await service.CreateHoldAsync(supplier, input);
         var token = s.VerificationTokenOf(hold.Id);
+        await service.ApplyHoldAuthorizationAsync(s.CardBlocked(Assert.Single(await s.HoldsAsync())));
 
         await service.CreateHoldAsync(supplier, input);
         await Assert.ThrowsAsync<DomainConflictException>(
@@ -526,7 +528,7 @@ public class ShowcaseBookingConfirmTests
                  {
                      "Mario", "Rossi", ShowcaseScenario.CustomerEmail, "altra.persona", "3331234567", "333 123", "Segretissima", "Piano 3",
                      "Citofono", ShowcaseScenario.ConsentIp, ShowcaseScenario.PostalCode, token, ShowcaseBookingTokens.Hash(token),
-                     "token-sbagliato",
+                     "token-sbagliato", "RSSMRA85T10A562S",
                  })
         {
             Assert.DoesNotContain(secret, output, StringComparison.OrdinalIgnoreCase);

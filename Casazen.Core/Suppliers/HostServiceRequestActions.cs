@@ -38,7 +38,8 @@ public readonly record struct HostRequestFacts(
     bool HasProposal,
     bool FinalAmountNeedsConfirmation,
     ServiceRequestPaymentMode PaymentMode,
-    DateTime? LastRemindedAt);
+    DateTime? LastRemindedAt,
+    ServicePaymentStatus? PaymentStatus = null);
 
 /// <summary>
 /// What the host can do about a request (SR-08a), worked out here and nowhere else: the page of the interventions shows the action
@@ -77,6 +78,8 @@ public static class HostServiceRequestActions
                 available.Add(kind);
                 break;
 
+            case HostTodoAction.PayServiceRequest when facts.PaymentStatus is not (null or ServicePaymentStatus.Requested or ServicePaymentStatus.Failed):
+                break;
             case HostTodoAction.PayServiceRequest:
                 kind = facts.PaymentMode == ServiceRequestPaymentMode.Online ? HostRequestActionKinds.Pay : HostRequestActionKinds.MarkPaid;
                 available.Add(kind);
@@ -85,6 +88,12 @@ public static class HostServiceRequestActions
             default:
                 switch (facts.Status)
                 {
+                    case ServiceRequestStatus.PresoInCarico when facts.PaymentMode == ServiceRequestPaymentMode.Online
+                                                                && facts.PaymentStatus is ServicePaymentStatus.Requested or ServicePaymentStatus.Failed:
+                        kind = HostRequestActionKinds.Pay;
+                        available.Add(kind);
+                        break;
+
                     case ServiceRequestStatus.Richiesto:
                         if (facts.LastRemindedAt is { } last && last.AddHours(remindIntervalHours) > nowUtc)
                         {

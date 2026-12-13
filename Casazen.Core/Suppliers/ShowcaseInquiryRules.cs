@@ -48,7 +48,8 @@ public sealed record ShowcaseInquiryInput(
     string? Locale,
     bool PrivacyAccepted,
     string? PrivacyNoticeVersion,
-    string? ConsentIp);
+    string? ConsentIp,
+    PrivateCustomerBillingInput? Billing = null);
 
 /// <summary>An inquiry after <see cref="ShowcaseInquiryRules.Normalize"/>: every value trimmed and checked.</summary>
 /// <param name="ServiceSlug">The slug the customer named, or <c>null</c> for a request about nothing in the price list.</param>
@@ -67,7 +68,8 @@ public sealed record ShowcaseInquiryContent(
     string Phone,
     string Locale,
     string PrivacyNoticeVersion,
-    string ConsentIp);
+    string ConsentIp,
+    PrivateCustomerBilling Billing);
 
 public static class ShowcaseInquiryRules
 {
@@ -97,6 +99,7 @@ public static class ShowcaseInquiryRules
         var email = ShowcaseBookingRules.Email(input.Email, invalid);
         var phone = ShowcaseBookingRules.Phone(input.Phone, invalid);
 
+        var billing = PrivateCustomerBilling.Normalize(input.Billing, fullName, email, invalid);
         if (invalid.Count > 0)
             throw ShowcaseBookingErrors.InvalidFields(invalid);
 
@@ -118,7 +121,8 @@ public static class ShowcaseInquiryRules
             phone!,
             ServiceCustomerLocales.Normalize(input.Locale),
             version!,
-            ShowcaseBookingRules.Truncate(input.ConsentIp, ShowcaseBookingLimits.ConsentIpMaxLength));
+            ShowcaseBookingRules.Truncate(input.ConsentIp, ShowcaseBookingLimits.ConsentIpMaxLength),
+            billing!);
     }
 
     public static string? Message(string? value, List<string> invalid, int minLength = ShowcaseInquiryLimits.MessageMinLength, string field = ShowcaseBookingFields.Message)

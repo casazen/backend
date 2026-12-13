@@ -244,9 +244,13 @@ public class CalendarSyncService
         foreach (var freeRow in freeRows)
             decisions.TryAdd(freeRow.DecisionKey, freeRow.Decision);
 
+        // An external calendar can aggregate our own subscription. Never charge the same place twice,
+        // even while an old copy of a rescheduled or cancelled request is still in the remote calendar.
+        var suffix = SupplierCalendarExportService.UidSuffix(orgId);
+        bool External(ICalOccurrence item) => item.Uid?.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) != true;
         var plan = ICalFreeEvents.Plan(
-            parsed.TransparentOccurrences, decisions, _importService.UtcNow, _importService.BlockUndecidedFreeEvents);
-        var busy = _importService.ToSupplierBusy(parsed.Occurrences.Concat(plan.Blocking));
+            parsed.TransparentOccurrences.Where(External).ToList(), decisions, _importService.UtcNow, _importService.BlockUndecidedFreeEvents);
+        var busy = _importService.ToSupplierBusy(parsed.Occurrences.Where(External).Concat(plan.Blocking));
         var (freeEventsPending, freeEventsRemoved) = ReplaceFreeEvents(orgId, freeRows, plan, keepFeedRows);
 
         var busyDays = busy.BusyDays;

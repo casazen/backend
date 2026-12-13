@@ -43,7 +43,8 @@ public sealed record ShowcaseBookingInput(
     bool PrivacyAccepted,
     string? PrivacyNoticeVersion,
     string? ConsentIp,
-    bool Urgent = false);
+    bool Urgent = false,
+    PrivateCustomerBillingInput? Billing = null);
 
 public sealed record ShowcaseBookingContent(
     Guid ClientRequestId,
@@ -61,7 +62,8 @@ public sealed record ShowcaseBookingContent(
     string Phone,
     string Locale,
     string PrivacyNoticeVersion,
-    string ConsentIp);
+    string ConsentIp,
+    PrivateCustomerBilling Billing);
 
 public static class ShowcaseBookingRules
 {
@@ -123,6 +125,7 @@ public static class ShowcaseBookingRules
         var email = Email(input.Email, invalid);
         var phone = Phone(input.Phone, invalid);
 
+        var billing = PrivateCustomerBilling.Normalize(input.Billing, fullName, email, invalid);
         if (invalid.Count > 0)
             throw ShowcaseBookingErrors.InvalidFields(invalid);
 
@@ -149,7 +152,8 @@ public static class ShowcaseBookingRules
             phone!,
             ServiceCustomerLocales.Normalize(input.Locale),
             version!,
-            Truncate(input.ConsentIp, ShowcaseBookingLimits.ConsentIpMaxLength));
+            Truncate(input.ConsentIp, ShowcaseBookingLimits.ConsentIpMaxLength),
+            billing!);
     }
 
     public static string NormalizeEmail(string email)

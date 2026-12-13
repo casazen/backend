@@ -945,7 +945,7 @@ public class ServiceDisputeTests
     {
         var (s, request, credentials) = await BookedAndTakenAsync();
         using var scope = s;
-        await s.Service.CompleteAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand());
+        await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand());
 
         var view = await s.Kit.Manager.LookupAsync(credentials);
         Assert.True(view.Actions.CanReportProblem);
@@ -1012,7 +1012,7 @@ public class ServiceDisputeTests
     {
         var (s, request, credentials) = await BookedAndTakenAsync();
         using var scope = s;
-        await s.Service.CompleteAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand());
+        await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand());
         var stranger = credentials with { Email = "stranger@example.com" };
 
         var refusal = await Assert.ThrowsAsync<NotFoundException>(async () => await s.Kit.Manager.ReportProblemAsync(stranger, "not_done", null));
@@ -1027,7 +1027,7 @@ public class ServiceDisputeTests
     {
         var (s, request, credentials) = await BookedAndTakenAsync();
         using var scope = s;
-        await s.Service.CompleteAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand());
+        await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand());
 
         var refusal = await Assert.ThrowsAsync<DomainRuleException>(async () => await s.Kit.Manager.ReportProblemAsync(credentials, "broken", null));
 
@@ -1080,7 +1080,7 @@ public class ServiceDisputeTests
         var (s, request, _) = await BookedAndTakenAsync();
         using var scope = s;
         var end = (await s.ReadAsync(request.Id)).ScheduledEndUtc!.Value;
-        await s.Service.CompleteAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand());
+        await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand());
         s.Clock.SetUtcNow(new DateTimeOffset(end.AddHours(48), TimeSpan.Zero));
 
         var run = await s.Payments.RunDisputesAsync();
@@ -1099,7 +1099,7 @@ public class ServiceDisputeTests
         await s.Payments.RunDisputesAsync();
 
         var refusal = await Assert.ThrowsAsync<DomainConflictException>(
-            async () => await s.Service.CompleteAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand()));
+            async () => await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand()));
 
         Assert.Equal("service_dispute_open", refusal.Code);
         Assert.Equal(ServiceRequestStatus.PresoInCarico, (await s.ReadAsync(request.Id)).Status);

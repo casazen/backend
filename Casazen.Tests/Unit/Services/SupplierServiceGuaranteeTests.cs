@@ -79,7 +79,7 @@ public class SupplierServiceGuaranteeTests
         await s.Db.SaveChangesAsync();
         s.Db.ChangeTracker.Clear();
 
-        await s.Service.CompleteAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: Price));
+        await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: Price));
 
         var payment = await s.OnlyPaymentOfAsync(request.Id);
         Assert.True(payment.Guaranteed);

@@ -65,16 +65,16 @@ public class HostServiceRequestListPostgresTests : IClassFixture<CasazenWebAppli
 
         var today = TimeProvider.System.TodayInRome();
         string Day(int days) => today.AddDays(days).ToString("yyyy-MM-dd");
-        Assert.Equal([requests.ToPay], await IdsAsync(host, $"from={Day(9)}&to={Day(11)}"));
-        Assert.Equal([requests.Done], await IdsAsync(host, $"from={Day(19)}&to={Day(25)}"));
-        Assert.Equal([requests.Done], await IdsAsync(host, $"from={Day(19)}"));
+        Assert.Equal([requests.ToPay], await IdsAsync(host, $"from={Day(-11)}&to={Day(-9)}"));
+        Assert.Equal([requests.Done], await IdsAsync(host, $"from={Day(-25)}&to={Day(-19)}"));
+        Assert.Equal([requests.Done], await IdsAsync(host, $"to={Day(-19)}"));
 
-        Assert.Equal([requests.Active, requests.Pending, requests.ToPay, requests.Done], await IdsAsync(host, "sort=scheduled"));
-        Assert.Equal([requests.Done, requests.ToPay, requests.Pending, requests.Active], await IdsAsync(host, "sort=scheduled:desc"));
+        Assert.Equal([requests.Done, requests.ToPay, requests.Active, requests.Pending], await IdsAsync(host, "sort=scheduled"));
+        Assert.Equal([requests.Pending, requests.Active, requests.ToPay, requests.Done], await IdsAsync(host, "sort=scheduled:desc"));
         Assert.Equal([requests.ToPay, requests.Active, requests.Pending, requests.Done], await IdsAsync(host, "sort=status"));
 
         var page = await ListAsync(host, "sort=scheduled&page=2&pageSize=2");
-        Assert.Equal([requests.ToPay, requests.Done], page.Ids);
+        Assert.Equal([requests.Active, requests.Pending], page.Ids);
         Assert.Equal(4, page.Total);
 
         var items = (await ListAsync(host, "pageSize=100")).Items.ToDictionary(i => i.GetProperty("id").GetGuid());
@@ -128,7 +128,7 @@ public class HostServiceRequestListPostgresTests : IClassFixture<CasazenWebAppli
     [PostgresFact]
     public async Task SupplierContact_SaysHostOriginOnlyForASupplierTheHostBroughtItself()
     {
-        var w = await SeedWorldAsync();
+        var w = await SeedWorldAsync(invited: false);
         using var host = _factory.CreateAuthenticatedClient(w.OwnerId, Host);
         using var supplier = _factory.CreateAuthenticatedClient(w.SupplierUserId, "Supplier");
         var id = await CreateAsync(host, new { propertyId = w.PropertyB, supplierOrgId = w.SupplierOrgId, category = "plumbing" });
@@ -182,7 +182,8 @@ public class HostServiceRequestListPostgresTests : IClassFixture<CasazenWebAppli
         Assert.Equal(HttpStatusCode.OK, taken.StatusCode);
         AssertNothingOfTheHost(await taken.Content.ReadAsStringAsync(), await ReadJsonAsync(taken));
         Assert.Equal("none", await HostActionKindAsync(host, alone));
-        Assert.Equal(HttpStatusCode.OK, (await supplier.PostAsJsonAsync($"/api/service-requests/{alone}/complete", new { })).StatusCode);
+        await _factory.FinishIntervalAsync(alone);
+        Assert.Equal(HttpStatusCode.OK, (await supplier.PostAsJsonAsync($"/api/service-requests/{alone}/complete", new { notes = "Intervento eseguito" })).StatusCode);
         Assert.Equal("markPaid", await HostActionKindAsync(host, alone));
 
         var paid = await host.PostAsync($"/api/service-requests/{alone}/mark-paid", null);
@@ -234,7 +235,7 @@ public class HostServiceRequestListPostgresTests : IClassFixture<CasazenWebAppli
             propertyId = w.PropertyA,
             supplierOrgId = w.SupplierOrgId,
             category = "cleaning",
-            scheduledStartUtc = RomeCalendar.ToUtc(TimeProvider.System.TodayInRomeAsDateOnly().AddDays(20), new TimeOnly(10, 0)),
+            scheduledStartUtc = RomeCalendar.ToUtc(TimeProvider.System.TodayInRomeAsDateOnly().AddDays(-20), new TimeOnly(10, 0)),
             durationMinutes = 60,
         });
 
@@ -251,7 +252,7 @@ public class HostServiceRequestListPostgresTests : IClassFixture<CasazenWebAppli
         Assert.Equal(HttpStatusCode.OK, (await supplier.PostAsJsonAsync($"/api/service-requests/{id}/take", new { })).StatusCode);
 
     private static async Task CompleteAsync(HttpClient supplier, Guid id) =>
-        Assert.Equal(HttpStatusCode.OK, (await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito" })).StatusCode);
 
     private static async Task<Guid> CreateAsync(HttpClient client, object body)
     {
@@ -300,7 +301,7 @@ public class HostServiceRequestListPostgresTests : IClassFixture<CasazenWebAppli
             .ExecuteUpdateAsync(u => u.SetProperty(r => r.LastRemindedAt, at));
     }
 
-    private async Task<World> SeedWorldAsync()
+    private async Task<World> SeedWorldAsync(bool invited = true)
     {
         const string comune = "H501";
         var ownerId = $"auth0|sr08a-owner-{Guid.NewGuid():N}";
@@ -350,7 +351,7 @@ public class HostServiceRequestListPostgresTests : IClassFixture<CasazenWebAppli
         };
 
         var stayA1 = NewStay(propertyA, 5, 3);
-        var stayA2 = NewStay(propertyA, 8, 2);
+        var stayA2 = NewStay(propertyA, -12, 2);
 
         var supplierOrg = new OrgEntity
         {
@@ -385,6 +386,8 @@ public class HostServiceRequestListPostgresTests : IClassFixture<CasazenWebAppli
             TosAcceptedAt = DateTime.UtcNow,
         };
 
+        if (invited)
+            db.TrustedSuppliers.Add(ServiceRequestWorlds.Invited(org.Id, supplierOrg.Id));
         db.AddRange(propertyA, propertyB, guest, stayA1, stayA2, supplierOrg, supplierUser, supplierProfile);
         await db.SaveChangesAsync();
 

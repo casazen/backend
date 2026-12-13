@@ -11,6 +11,7 @@ public static class SupplierServiceCollectionExtensions
         services.AddScoped<ISupplierService, Casazen.Infrastructure.Services.SupplierService>();
         services.AddScoped<ISupplierServiceCatalogService, SupplierServiceCatalogService>();
         services.AddScoped<ISupplierAgendaService, SupplierAgendaService>();
+        services.AddScoped<SupplierCalendarExportService>();
         services.AddScoped<ISupplierShowcaseContentService, SupplierShowcaseContentService>();
         services.AddScoped<IShowcaseTextSuggestionService, ShowcaseTextSuggestionService>();
         services.AddScoped<ISupplierShowcaseMediaService, SupplierShowcaseMediaService>();

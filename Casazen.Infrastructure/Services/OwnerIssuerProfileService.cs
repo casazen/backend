@@ -199,7 +199,7 @@ public sealed class OwnerIssuerProfileService(
             throw OwnerNotFound(ownerId);
     }
 
-    private static string? FiscalCodeOf(string? value, List<InvoiceDataFailure> failures)
+    internal static string? FiscalCodeOf(string? value, List<InvoiceDataFailure> failures)
     {
         if (Empty(value) is null)
             return null;
@@ -215,7 +215,7 @@ public sealed class OwnerIssuerProfileService(
     }
 
     /// <summary>The Italian VAT number of the owner as its 11 digits (the <c>IT</c> prefix taken off); anything else is a failure on <c>vatNumber</c>.</summary>
-    private static string? VatNumberOf(string? value, List<InvoiceDataFailure> failures)
+    internal static string? VatNumberOf(string? value, List<InvoiceDataFailure> failures)
     {
         if (Empty(value) is not { } typed)
             return null;

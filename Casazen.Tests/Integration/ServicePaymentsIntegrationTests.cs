@@ -80,7 +80,8 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
         var (world, id) = await TakenOnlineAsync();
         using var supplier = factory.Supplier(world);
 
-        var completed = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { finalAmountCents = 6_000 });
+        await factory.FinishIntervalAsync(id);
+        var completed = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito", finalAmountCents = 6_000 });
 
         Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
         var body = await Json(completed);
@@ -104,7 +105,8 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
         using var supplier = factory.Supplier(world);
         using var host = factory.Host(world);
 
-        var completed = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { finalAmountCents = 8_000 });
+        await factory.FinishIntervalAsync(id);
+        var completed = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito", finalAmountCents = 8_000 });
         Assert.True((await Json(completed)).GetProperty("price").GetProperty("needsCustomerConfirmation").GetBoolean());
         Assert.Empty(await PaymentsOfAsync(id));
 
@@ -125,7 +127,8 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
     {
         var (world, id) = await TakenOnlineAsync();
         using var supplier = factory.Supplier(world);
-        await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { finalAmountCents = 6_000 });
+        await factory.FinishIntervalAsync(id);
+        await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito", finalAmountCents = 6_000 });
         var stranger = await ReadyWorldAsync();
         using var anonymous = factory.CreateClient();
         using var otherHost = factory.Host(stranger);
@@ -321,7 +324,8 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
         var id = (await Json(created)).GetProperty("id").GetGuid();
         using var supplier = factory.Supplier(world);
         await supplier.PostAsync($"/api/service-requests/{id}/take", content: null);
-        await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { finalAmountCents = 8_000 });
+        await factory.FinishIntervalAsync(id);
+        await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito", finalAmountCents = 8_000 });
 
         var confirmed = await landlord.PostAsync($"/api/long-rent/service-requests/{id}/final-amount/confirm", content: null);
         var session = await landlord.PostAsync($"/api/long-rent/service-requests/{id}/payment-session", content: null);
@@ -459,7 +463,8 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
         var id = await factory.CreateRequestAsync(world);
         using var supplier = factory.Supplier(world);
         await supplier.PostAsync($"/api/service-requests/{id}/take", content: null);
-        await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { finalAmountCents = 6_000 });
+        await factory.FinishIntervalAsync(id);
+        await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito", finalAmountCents = 6_000 });
 
         var response = await supplier.PostAsync($"/api/supplier/requests/{id}/payment/offline", content: null);
 
@@ -530,7 +535,8 @@ public class ServicePaymentsIntegrationTests(ServicePaymentsFactory factory) : I
     {
         var (world, id) = await TakenOnlineAsync();
         using var supplier = factory.Supplier(world);
-        var completed = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { finalAmountCents = 6_000 });
+        await factory.FinishIntervalAsync(id);
+        var completed = await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito", finalAmountCents = 6_000 });
         Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
         return (world, id);
     }

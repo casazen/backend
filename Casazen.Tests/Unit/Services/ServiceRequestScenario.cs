@@ -172,9 +172,23 @@ internal sealed class ServiceRequestScenario : IDisposable
     public async Task<ServiceRequest> CompletedOnlineAsync(int? finalAmountCents = ServicePriceCents)
     {
         await EnablePaymentsAsync();
-        var request = await TakenAsync();
-        return await Service.CompleteAsync(
+        var request = await TakenAsync(Clock.GetUtcNow().UtcDateTime.AddMinutes(-ServiceMinutes));
+        return await CompleteAfterWorkAsync(
             request.Id, SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: finalAmountCents));
+    }
+
+    public async Task<ServiceRequest> CompleteAfterWorkAsync(
+        Guid id,
+        Guid supplierOrgId,
+        CompleteServiceRequestCommand? command = null,
+        CancellationToken cancellationToken = default)
+    {
+        var request = await ReadAsync(id);
+        if (request.ScheduledEndUtc is { } end && Clock.GetUtcNow().UtcDateTime < end)
+            Clock.SetUtcNow(end);
+        command ??= new CompleteServiceRequestCommand();
+        return await Service.CompleteAsync(id, supplierOrgId,
+            command with { Notes = command.Notes ?? "Intervento eseguito come richiesto." }, cancellationToken);
     }
 
     public void ForgetNotifications()

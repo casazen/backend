@@ -62,6 +62,12 @@ public class ServiceRequestPayment
 
     public int NetCents { get; set; }
 
+    [ConcurrencyCheck, Column(TypeName = "jsonb")]
+    public string? BillingJson { get; set; }
+    public DateTime? BillingNextAttemptAt { get; set; }
+
+    public bool PrepaidAtAcceptance { get; set; }
+
     public bool CommissionAddedToPrice { get; set; }
 
     /// <summary>

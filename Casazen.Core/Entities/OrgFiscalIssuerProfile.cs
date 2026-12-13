@@ -237,6 +237,18 @@ public class OrgFiscalIssuerProfile : ITenantOwned
 
     public bool VirtualStampConfirmed { get; set; }
 
+    public DateTime? SdiDelegationGrantedAt { get; set; }
+
+    [MaxLength(UpdatedByUserIdMaxLength)]
+    public string? SdiDelegationGrantedBy { get; set; }
+
+    public DateTime? SdiDelegationRevokedAt { get; set; }
+
+    [MaxLength(UpdatedByUserIdMaxLength)]
+    public string? SdiDelegationRevokedBy { get; set; }
+
+    /// <summary>VAT identity covered by the signed mandate, protected like the issuer's tax data.</summary>
+    public string? SdiDelegationVatNumber { get; set; }
     public DateTime? ConfirmedAt { get; set; }
 
     /// <summary>

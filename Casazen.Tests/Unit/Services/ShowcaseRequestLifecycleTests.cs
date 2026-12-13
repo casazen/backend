@@ -3,6 +3,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
+using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Email.Templates;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -30,25 +31,28 @@ public class ShowcaseRequestLifecycleTests
         Assert.Equal(EmailTemplates.Names.SupplierBookingAccepted, email.Template);
         Assert.Contains("Supplier Srl ha accettato la tua richiesta", email.Content.Subject);
         Assert.Contains("09/10/2026 10:00", email.Content.HtmlBody);
-        Assert.Contains("Prezzo stimato: <strong>60,00 €</strong>", email.Content.HtmlBody);
+        Assert.Contains("Abbiamo addebitato <strong>66,00 €</strong>", email.Content.HtmlBody);
         Assert.Contains("promemoria il giorno prima, alle 18:00", email.Content.HtmlBody);
         Assert.Empty(s.Pushes);
     }
 
     [Fact]
-    public async Task Take_ThePriceTheSupplierGivesReplacesTheEstimateInTheEmail()
+    public async Task Take_OnlyTheAuthorizedPriceCanBeConfirmed_TheEmailIncludesCommission()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         await s.EnableBookingAsync();
         var (request, _) = await s.BookedAsync();
         s.ForgetNotifications();
 
-        var taken = await s.Service.TakeAsync(
-            request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId, new TakeServiceRequestCommand(QuotedAmountCents: 7000));
+        var locked = await Assert.ThrowsAsync<DomainRuleException>(() => s.TakeAsSupplierAsync(
+            request.Id, new TakeServiceRequestCommand(QuotedAmountCents: 7000)));
+        Assert.Equal(ServicePaymentErrors.AmountLocked, locked.Code);
+        Assert.Empty(s.Emails.Snapshot());
+        var taken = await s.TakeAsSupplierAsync(request.Id, new TakeServiceRequestCommand(QuotedAmountCents: 6000));
 
-        Assert.Equal(7000, taken.QuotedAmountCents);
+        Assert.Equal(6000, taken.QuotedAmountCents);
         var email = Assert.Single(s.Emails.Snapshot());
-        Assert.Contains("Prezzo indicato dal fornitore: <strong>70,00 €</strong>", email.Content.HtmlBody);
+        Assert.Contains("Abbiamo addebitato <strong>66,00 €</strong>", email.Content.HtmlBody);
         Assert.DoesNotContain("60,00", email.Content.HtmlBody);
     }
 
@@ -141,8 +145,11 @@ public class ShowcaseRequestLifecycleTests
 
         Assert.Equal(ServiceRequestStatus.Annullato, cancelled.Status);
         Assert.Equal(ServiceRequestActorParty.Supplier, cancelled.CancelledBy);
-        var email = Assert.Single(s.Emails.Snapshot());
-        Assert.Equal(EmailTemplates.Names.SupplierBookingCancelled, email.Template);
+        var emails = s.Emails.Snapshot();
+        Assert.Equal(2, emails.Count);
+        var refund = Assert.Single(emails, e => e.Template == EmailTemplates.Names.ServicePaymentRefundedPayer);
+        Assert.Equal(ShowcaseScenario.CustomerEmail, refund.To);
+        var email = Assert.Single(emails, e => e.Template == EmailTemplates.Names.SupplierBookingCancelled);
         Assert.Equal(ShowcaseScenario.CustomerEmail, email.To);
         Assert.Contains("è stata annullata", email.Content.Subject);
         Assert.Contains("Guasto al furgone", email.Content.HtmlBody);
@@ -159,7 +166,7 @@ public class ShowcaseRequestLifecycleTests
         s.ForgetNotifications();
 
         await s.Service.StartAsync(request.Id, s.SupplierOrgId);
-        var completed = await s.Service.CompleteAsync(request.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
 
         Assert.Equal(ServiceRequestStatus.Completato, completed.Status);
         Assert.Empty(s.Emails.Snapshot());

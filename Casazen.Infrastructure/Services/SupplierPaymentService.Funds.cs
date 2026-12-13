@@ -405,7 +405,10 @@ public sealed partial class SupplierPaymentService
         payment.FailureCode = null;
         payment.UpdatedAt = now;
 
-        if (payment.PayerKind == ServicePayerKind.Host)
+        payment.BillingJson ??= "{}";
+        payment.BillingNextAttemptAt ??= now;
+
+        if (payment.PayerKind == ServicePayerKind.Host && !payment.PrepaidAtAcceptance)
             payment.ReleaseAt ??= HeldPaymentRules.ReleaseAt(payment.CreatedAt, payment.CapturedAt.Value, ReleaseWindowOf(payment));
     }
 
@@ -503,7 +506,7 @@ public sealed partial class SupplierPaymentService
             switch (payment.Status)
             {
                 case ServicePaymentStatus.Authorized or ServicePaymentStatus.Requested or ServicePaymentStatus.Failed
-                    when payment.Status == ServicePaymentStatus.Authorized || payment.PayerKind == ServicePayerKind.Private:
+                    when payment.Status == ServicePaymentStatus.Authorized || payment.PayerKind == ServicePayerKind.Private || payment.PrepaidAtAcceptance:
                     var outcome = await TryCancelAuthorizationAsync(payment, now, cancellationToken);
                     await SaveAsync(cancellationToken);
                     await CommitAsync(transaction, cancellationToken);

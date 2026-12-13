@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Casazen.Infrastructure.Services;
 
 public sealed record PlatformFiscalRow(Guid Id, string Kind, string Party, string? Origin, string? Number,
-    DateOnly? IssueDate, DateTime CreatedAt, string? Currency, decimal Net, decimal Vat, decimal Total, decimal? CommissionAmount, string Status, string? Problem, bool Assigned, bool Automated);
+    DateOnly? IssueDate, DateTime CreatedAt, string? Currency, decimal Net, decimal Vat, decimal Total, decimal? CommissionAmount, string Status, string? Problem, bool Assigned, bool Automated,
+    DateTime? SdiPreservedAt, string? SdiPreservationReceipt);
 public sealed record PlatformFiscalPage(List<PlatformFiscalRow> Items, int Total);
 public sealed record PlatformAttemptRow(Guid Id, int Revision, string Status, string? TransmissionId, string? ErrorCode, DateTime CreatedAt, DateTime? SubmittedAt, DateTime? OutcomeAt);
 public sealed record PlatformFiscalDetail(PlatformFiscalRow Invoice, List<PlatformAttemptRow> Attempts, List<CommissionMovement> Movements, bool AssignedToMe);
@@ -33,7 +34,7 @@ public sealed class PlatformFiscalRegister(AppDbContext db)
             x.CommissionKey ?? x.StripeInvoiceNumber ?? x.StripeInvoiceId,
             x.FiscalNumber ?? (x.SdiStatus == PlatformInvoiceSdiStatuses.ManualIssued ? x.SdiTransmissionId : null),
             x.FiscalDate, x.CreatedAt, x.Currency, x.AmountExVat, x.VatAmount, x.TotalAmount, x.CommissionAmount,
-            x.SdiStatus, x.SdiError ?? x.TaxReviewReason, x.AssignedTo != null, x.AutomationKind != null));
+            x.SdiStatus, x.SdiError ?? x.TaxReviewReason, x.AssignedTo != null, x.AutomationKind != null, x.SdiPreservedAt, x.SdiPreservationReceipt));
 
     public async Task<PlatformFiscalPage> ListAsync(Guid? customer, string? kind, string? status, int page, CancellationToken ct, bool supplier = false)
     {

@@ -110,7 +110,8 @@ public class SupplierReadModelsIntegrationTests(CasazenWebApplicationFactory fac
         using var supplier = factory.Supplier(world);
         await supplier.PostAsync($"/api/service-requests/{taken}/take", content: null);
         await supplier.PostAsync($"/api/service-requests/{taken}/start", content: null);
-        await supplier.PostAsync($"/api/service-requests/{taken}/complete", content: null);
+        await factory.FinishIntervalAsync(taken);
+        await supplier.PostAsJsonAsync($"/api/service-requests/{taken}/complete", new { notes = "Intervento eseguito" });
         await supplier.PostAsJsonAsync($"/api/service-requests/{refused}/reject", new { reason = "Non posso" });
         using var other = factory.Supplier(stranger);
 
@@ -158,7 +159,8 @@ public class SupplierReadModelsIntegrationTests(CasazenWebApplicationFactory fac
         await ProposeAsync(supplier, proposed, ServiceRequestWorlds.Slot(hour: 15, day: DayOfWeek.Wednesday, minDaysAhead: 4));
         await supplier.PostAsync($"/api/service-requests/{scheduled}/take", content: null);
         await supplier.PostAsync($"/api/service-requests/{toCollect}/take", content: null);
-        await supplier.PostAsync($"/api/service-requests/{toCollect}/complete", content: null);
+        await factory.FinishIntervalAsync(toCollect);
+        await supplier.PostAsJsonAsync($"/api/service-requests/{toCollect}/complete", new { notes = "Intervento eseguito" });
         await supplier.PostAsJsonAsync($"/api/service-requests/{refused}/reject", new { reason = "Non posso" });
 
         var counts = await supplier.GetFromJsonAsync<JsonElement>("/api/supplier/inbox/counts");
@@ -358,7 +360,8 @@ public class SupplierReadModelsIntegrationTests(CasazenWebApplicationFactory fac
         var id = await factory.CreateRequestAsync(world);
         using var supplier = factory.Supplier(world);
         await supplier.PostAsync($"/api/service-requests/{id}/take", content: null);
-        await supplier.PostAsync($"/api/service-requests/{id}/complete", content: null);
+        await factory.FinishIntervalAsync(id);
+        await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito" });
 
         var before = (await TabAsync(supplier, "da-incassare")).GetProperty("items")[0];
         var payment = before.GetProperty("payment");
@@ -395,7 +398,8 @@ public class SupplierReadModelsIntegrationTests(CasazenWebApplicationFactory fac
         var id = await factory.CreateRequestAsync(world);
         using var supplier = factory.Supplier(world);
         await supplier.PostAsync($"/api/service-requests/{id}/take", content: null);
-        await supplier.PostAsync($"/api/service-requests/{id}/complete", content: null);
+        await factory.FinishIntervalAsync(id);
+        await supplier.PostAsJsonAsync($"/api/service-requests/{id}/complete", new { notes = "Intervento eseguito" });
         await supplier.PostAsJsonAsync($"/api/supplier/requests/{id}/payment/offline", new { reason = "Contanti" });
         using var other = factory.Supplier(stranger);
 

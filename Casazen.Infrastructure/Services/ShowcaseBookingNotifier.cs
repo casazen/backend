@@ -101,7 +101,7 @@ public sealed class ShowcaseBookingNotifier(
                     start,
                     request.PublicCode!,
                     respondByUtc,
-                    request.EstimatedAmountCents,
+                    CustomerPrice(request.EstimatedAmountCents),
                     publicSiteLinks.SupplierBookingRequest(slug, request.PublicCode),
                     cardBlocked: cardBlocked, currency: request.Currency),
                 EmailTemplates.Names.SupplierBookingReceipt);
@@ -263,8 +263,8 @@ public sealed class ShowcaseBookingNotifier(
                             supplier.LegalName,
                             serviceName,
                             start,
-                            request.QuotedAmountCents,
-                            request.EstimatedAmountCents,
+                            CustomerPrice(request.QuotedAmountCents),
+                            CustomerPrice(request.EstimatedAmountCents),
                             ServiceRequestReminderRules.WillBeSent(start, request.TakenAt ?? DateTime.MaxValue),
                             RequestUrlOf(supplier, request),
                             // SP-15c-a: the take charged the card that was blocked (it cannot be taken otherwise).
@@ -369,8 +369,8 @@ public sealed class ShowcaseBookingNotifier(
                     ServiceNameOf(request, culture),
                     quote.ScheduledStartUtc ?? request.ScheduledStartUtc ?? request.CreatedAt,
                     quote is { ScheduledStartUtc: not null, ScheduledEndUtc: not null } ? quote.ScheduledEndUtc : null,
-                    quote.Lines,
-                    quote.TotalCents,
+                    [.. quote.Lines, new ServiceRequestQuoteLine("Commissione CasaZen", GrossCents(quote.TotalCents) - quote.TotalCents)],
+                    GrossCents(quote.TotalCents),
                     quote.Note,
                     quote.AnswerBy,
                     RequestUrlOf(supplier, request), currency: request.Currency),
@@ -805,8 +805,8 @@ public sealed class ShowcaseBookingNotifier(
                         supplier.LegalName,
                         ServiceNameOf(request, culture),
                         start,
-                        request.QuotedAmountCents,
-                        request.EstimatedAmountCents,
+                        CustomerPrice(request.QuotedAmountCents),
+                        CustomerPrice(request.EstimatedAmountCents),
                         ServiceRequestReminderRules.WillBeSent(start, request.TakenAt ?? DateTime.MaxValue),
                         RequestUrlOf(supplier, request),
                         cardCharged: request.PaymentMode == ServiceRequestPaymentMode.Online,
@@ -1000,4 +1000,8 @@ public sealed class ShowcaseBookingNotifier(
             supplier.Slug ?? throw new InvalidOperationException("The supplier has no showcase slug"),
             request.PublicCode);
 
+    private static int GrossCents(int amount) => checked(amount + SupplierCommission.SurchargeCents(amount, 10m));
+
+    private static int? CustomerPrice(int? agreed) =>
+        agreed is { } amount ? GrossCents(amount) : null;
 }

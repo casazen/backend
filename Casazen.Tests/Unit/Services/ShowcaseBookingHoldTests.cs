@@ -309,7 +309,7 @@ public class ShowcaseBookingHoldTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var supplier = await s.EnableBookingAsync();
-        var first = await s.HoldAsync(await s.InputAsync(ServiceRequestScenario.FridayAt10));
+        var first = await s.AuthorizedHoldAsync(await s.InputAsync(ServiceRequestScenario.FridayAt10));
         await s.HoldAsync(await s.InputAsync(ServiceRequestScenario.FridayAt10.AddDays(3)));
         await s.HoldAsync(await s.InputAsync(ServiceRequestScenario.FridayAt10.AddDays(4)));
         await s.Kit.Booking.ConfirmEmailAsync(supplier, first.Hold.Id, first.Token);

@@ -187,9 +187,7 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
         }
         else if (bill.SdiStatus == Ready)
         {
-            var input = JsonSerializer.Deserialize<FatturaPaInput>(attempt.InputJson)!;
-            var submission = new SdiDocumentSubmission(bill.OrgId, attempt.Id, attempt.IssuerProfileId, input.Transmitter.Code, input.Issuer.Denomination!,
-                SdiFileNames.Of(input.Transmitter.CountryCode, input.Transmitter.Code, attempt.Id), attempt.Xml);
+            var submission = Submission(bill, attempt);
             var response = await provider.SubmitDocumentAsync(submission, ct);
             if (response.Accepted && !string.IsNullOrWhiteSpace(response.TransmissionId))
             {
@@ -210,6 +208,34 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
         }
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
+    }
+
+    private static SdiDocumentSubmission Submission(PlatformInvoice bill, PlatformInvoiceAttempt attempt)
+    {
+        var input = JsonSerializer.Deserialize<FatturaPaInput>(attempt.InputJson)!;
+        return new SdiDocumentSubmission(bill.OrgId, attempt.Id, attempt.IssuerProfileId, input.Transmitter.Code, input.Issuer.Denomination!,
+            SdiFileNames.Of(input.Transmitter.CountryCode, input.Transmitter.Code, attempt.Id), attempt.Xml);
+    }
+
+    /// <summary>Preserve only the immutable revision actually delivered. CasaZen is the issuer, not its customer.</summary>
+    public async Task<bool> PreserveAsync(Guid id, CancellationToken ct)
+    {
+        if (!flags.IsEnabled(FeatureFlags.PlatformFiscalAutomation) || !provider.IsPreservationConfigured) return false;
+        await using var tx = await LockAsync(id, ct);
+        var bill = await Invoices.SingleAsync(i => i.Id == id, ct);
+        if (bill.AutomationKind is null || bill.SdiStatus != Delivered || bill.SdiTransmissionId is not { Length: > 0 } transmission ||
+            bill.SdiPreservationReceipt is not null) return false;
+        var attempt = await Attempts.SingleAsync(a => a.InvoiceId == id && a.TransmissionId == transmission && a.Status == Delivered, ct);
+        bill.SdiPreservationAttemptedAt = Now;
+        var receipt = await provider.PreserveAsync(Submission(bill, attempt), transmission, ct);
+        if (receipt is { Length: > 0 and <= 200 } && !string.IsNullOrWhiteSpace(receipt) && !receipt.Any(char.IsControl))
+        {
+            bill.SdiPreservationReceipt = receipt;
+            bill.SdiPreservedAt = Now;
+        }
+        await db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
+        return bill.SdiPreservationReceipt is not null;
     }
 
     public async Task<bool> NotifyAsync(SdiNotification notification, CancellationToken ct)

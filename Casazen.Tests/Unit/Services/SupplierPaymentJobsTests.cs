@@ -509,7 +509,7 @@ public class SupplierPaymentJobsTests
         await s.EnablePaymentsAsync();
         var taken = await s.TakenAsync();
         await s.ConnectSupplierAsync(ready: false);
-        var request = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        var request = await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
         var payment = await s.OnlyPaymentOfAsync(request.Id);
         Assert.Null(payment.PaymentTokenHash);
         Assert.Equal(0, payment.SentCount);

@@ -465,7 +465,7 @@ public class ServiceRequestServiceTests
             "cleaning", ServiceRequestUrgency.Normal, null, false));
         await service.TakeAsync(created.Id, supplierOrgId, "supplier-user");
 
-        var completed = await service.CompleteAsync(created.Id, supplierOrgId, new CompleteServiceRequestCommand("Done"));
+        var completed = await service.CompleteAsync(created.Id, supplierOrgId, new CompleteServiceRequestCommand("Intervento eseguito"));
 
         Assert.Equal(ServiceRequestStatus.Completato, completed.Status);
         Assert.NotNull(completed.CompletedAt);
@@ -481,7 +481,7 @@ public class ServiceRequestServiceTests
             hostOrgId, TestAuthHandler.DefaultUserId, propertyId, bookingId, supplierOrgId,
             "cleaning", ServiceRequestUrgency.Normal, null, false));
         await service.TakeAsync(created.Id, supplierOrgId, "supplier-user");
-        await service.CompleteAsync(created.Id, supplierOrgId, null);
+        await service.CompleteAsync(created.Id, supplierOrgId, new CompleteServiceRequestCommand("Intervento eseguito"));
 
         var paid = await service.MarkPaidAsync(created.Id, hostOrgId);
 
@@ -502,7 +502,7 @@ public class ServiceRequestServiceTests
             hostOrgId, TestAuthHandler.DefaultUserId, propertyId, bookingId, supplierOrgId,
             "cleaning", ServiceRequestUrgency.Normal, null, false));
         await service.TakeAsync(created.Id, supplierOrgId, "supplier-user");
-        await service.CompleteAsync(created.Id, supplierOrgId, null);
+        await service.CompleteAsync(created.Id, supplierOrgId, new CompleteServiceRequestCommand("Intervento eseguito"));
         queue.Queued.Clear();
         var pushesBefore = push.Queued.Count;
 
@@ -538,7 +538,7 @@ public class ServiceRequestServiceTests
             hostOrgId, TestAuthHandler.DefaultUserId, propertyId, bookingId, supplierOrgId,
             "cleaning", ServiceRequestUrgency.Normal, null, false));
         await service.TakeAsync(created.Id, supplierOrgId, "supplier-user");
-        await service.CompleteAsync(created.Id, supplierOrgId, null);
+        await service.CompleteAsync(created.Id, supplierOrgId, new CompleteServiceRequestCommand("Intervento eseguito"));
         (await db.SupplierProfiles.SingleAsync(sp => sp.OrgId == supplierOrgId)).Status = SupplierStatus.Suspended;
         await db.SaveChangesAsync();
         queue.Queued.Clear();
@@ -580,7 +580,7 @@ public class ServiceRequestServiceTests
             hostOrgId, TestAuthHandler.DefaultUserId, propertyId, bookingId, supplierOrgId,
             "cleaning", ServiceRequestUrgency.Normal, null, false));
         await service.TakeAsync(created.Id, supplierOrgId, "supplier-user");
-        await service.CompleteAsync(created.Id, supplierOrgId, null);
+        await service.CompleteAsync(created.Id, supplierOrgId, new CompleteServiceRequestCommand("Intervento eseguito"));
         push.Setup(p => p.Enqueue(It.IsAny<string>(), It.IsAny<PushAudience>(), It.IsAny<PushNotificationPayload>()))
             .Throws(new InvalidOperationException("queue down"));
 
@@ -693,7 +693,7 @@ public class ServiceRequestServiceTests
             hostOrgId, TestAuthHandler.DefaultUserId, propertyId, bookingId, supplierOrgId,
             "cleaning", ServiceRequestUrgency.Normal, null, false));
         await service.TakeAsync(created.Id, supplierOrgId, "supplier-user");
-        await service.CompleteAsync(created.Id, supplierOrgId, null);
+        await service.CompleteAsync(created.Id, supplierOrgId, new CompleteServiceRequestCommand("Intervento eseguito"));
 
         await Assert.ThrowsAsync<NotFoundException>(() => service.MarkPaidAsync(created.Id, Guid.NewGuid()));
 
@@ -912,7 +912,7 @@ public class ServiceRequestServiceTests
             case ServiceRequestStatus.Completato:
                 await service.TakeAsync(created.Id, supplierOrgId, "supplier-user");
                 queue.Queued.Clear();
-                await service.CompleteAsync(created.Id, supplierOrgId, null);
+                await service.CompleteAsync(created.Id, supplierOrgId, new CompleteServiceRequestCommand("Intervento eseguito"));
                 break;
             default:
                 await service.RejectAsync(created.Id, supplierOrgId, "<b>Non disponibile</b>");
@@ -981,7 +981,7 @@ public class ServiceRequestServiceTests
                 break;
             case ServiceRequestStatus.Completato:
                 await service.TakeAsync(created.Id, supplierOrgId, "supplier-user");
-                await service.CompleteAsync(created.Id, supplierOrgId, null);
+                await service.CompleteAsync(created.Id, supplierOrgId, new CompleteServiceRequestCommand("Intervento eseguito"));
                 break;
             default:
                 await service.RejectAsync(created.Id, supplierOrgId, "Non disponibile");
@@ -1196,8 +1196,8 @@ public class ServiceRequestServiceTests
         OrgId = orgId,
         PropertyId = propertyId,
         GuestId = Guid.NewGuid(),
-        CheckInDate = TimeProvider.System.TodayInRome().AddDays(3),
-        CheckOutDate = TimeProvider.System.TodayInRome().AddDays(5),
+        CheckInDate = TimeProvider.System.TodayInRome().AddDays(-3),
+        CheckOutDate = TimeProvider.System.TodayInRome().AddDays(-1),
         NumberOfGuests = 2,
         Status = BookingStatus.Confirmed,
     };

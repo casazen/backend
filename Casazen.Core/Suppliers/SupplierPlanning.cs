@@ -28,7 +28,7 @@ public sealed record SupplierPlanningRules(
         SupplierAgendaDefaults.ParallelJobs);
 }
 
-public readonly record struct SupplierWeeklyBand(DayOfWeek Weekday, int StartMinute, int EndMinute);
+public readonly record struct SupplierWeeklyBand(DayOfWeek Weekday, int StartMinute, int EndMinute, int? Capacity = null);
 
 public readonly record struct SupplierDateRange(DateOnly From, DateOnly To);
 
@@ -192,7 +192,7 @@ public sealed record SupplierPlanningInput(
 /// </param>
 public sealed record SupplierSlotQuery(int DurationMinutes, int? MinNoticeHours = null, int? WeekdaysMask = null, bool Urgent = false);
 
-public readonly record struct SupplierSlot(DateTime StartUtc, DateTime EndUtc);
+public readonly record struct SupplierSlot(DateTime StartUtc, DateTime EndUtc, int RemainingCapacity = 1);
 
 public enum SupplierDayClosure
 {

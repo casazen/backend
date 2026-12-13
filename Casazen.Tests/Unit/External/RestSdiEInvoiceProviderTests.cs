@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Casazen.Core.Entities;
@@ -300,6 +301,78 @@ public class RestSdiEInvoiceProviderTests
         Assert.All(logger.Lines, line => Assert.All(forbidden, secret => Assert.DoesNotContain(secret, line, StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public async Task Preservation_DisabledByDefault_DeliveryAloneCannotConfirmIt()
+    {
+        var handler = new Handler(_ => Json(HttpStatusCode.OK, """[{"id":10,"send_id":42,"state":"Consegnato","preservation_receipt":"not-proof"}]"""));
+        var adapter = Adapter(handler);
+        var status = await adapter.GetStatusAsync("42");
+
+        Assert.Equal(SdiOutcomeKind.Delivered, status.Status);
+        Assert.Null(status.PreservationReceipt);
+        Assert.False(adapter.IsPreservationConfigured);
+        Assert.Null(await adapter.PreserveAsync(Submission(), "42"));
+        Assert.Single(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("preserved")]
+    [InlineData("pending")]
+    [InlineData("wrong-hash")]
+    [InlineData("wrong-key")]
+    [InlineData("invalid-json")]
+    [InlineData("invalid-base64")]
+    public async Task Preservation_SendsOriginalXmlAndNotification_RequiresMatchingSignedReceipt(string outcome)
+    {
+        using var key = RSA.Create(2048);
+        using var alternate = RSA.Create(2048);
+        var submission = Submission();
+        var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(submission.Xml)));
+        var hash = outcome == "wrong-hash" ? new string('0', 64) : digest;
+        var signed = $"casazen-preservation-v1\npreserved\n{submission.OrgId:N}\n{submission.DocumentId:N}\n42\n{hash}\nproof-001";
+        var signer = outcome == "wrong-key" ? alternate : key;
+        var signature = Convert.ToBase64String(signer.SignData(Encoding.UTF8.GetBytes(signed), HashAlgorithmName.SHA256, RSASignaturePadding.Pss));
+        if (outcome == "invalid-base64")
+            signature = "not valid base64";
+        var sdi = new Handler(
+            _ => Json(HttpStatusCode.OK, """[{"id":10,"send_id":42,"state":"Consegnato"}]"""),
+            _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<receipt/>", Encoding.UTF8, "application/xml") });
+        var gateway = new Handler(
+            _ => Json(HttpStatusCode.NotFound, "{}"),
+            _ => outcome == "invalid-json" ? Json(HttpStatusCode.OK, "{")
+                : outcome == "pending" ? Json(HttpStatusCode.Accepted, "{}") : Json(HttpStatusCode.Created, JsonSerializer.Serialize(new
+            {
+                submission.OrgId, submission.DocumentId, transmissionId = "42", sha256 = hash, status = "preserved", reference = "proof-001", signature,
+            })));
+        using var client = new HttpClient(gateway);
+        using var sdiClient = new HttpClient(sdi) { BaseAddress = new Uri("https://sdi.test/v1/") };
+        var connector = new SdiPreservationClient(client, Options.Create(new SdiPreservationOptions
+        {
+            Enabled = true,
+            BaseUrl = "https://archive.test",
+            ApiKey = "archive-key",
+            ReceiptPublicKeyPem = key.ExportSubjectPublicKeyInfoPem(),
+        }));
+        var adapter = new RestSdiEInvoiceProvider(
+            sdiClient,
+            Options.Create(new SdiProviderOptions { Name = "invoicetronic", ApiKey = Key }),
+            NullLogger<RestSdiEInvoiceProvider>.Instance,
+            connector);
+        if (outcome is "wrong-hash" or "wrong-key" or "invalid-json" or "invalid-base64")
+            await Assert.ThrowsAsync<SdiProviderException>(() => adapter.PreserveAsync(submission, "42"));
+        else
+            Assert.Equal(outcome == "pending" ? null : "proof-001", await adapter.PreserveAsync(submission, "42"));
+
+        Assert.Equal("update/10/notification", sdi.Requests[1].Target);
+        var request = gateway.Requests[1];
+        Assert.Equal("PUT", request.Method);
+        Assert.Equal("Bearer archive-key", request.Header("Authorization"));
+        Assert.Equal(submission.DocumentId.ToString("N"), request.Header("Idempotency-Key"));
+        using var body = JsonDocument.Parse(request.Body);
+        Assert.Equal(submission.Xml, Encoding.UTF8.GetString(body.RootElement.GetProperty("xml").GetBytesFromBase64()));
+        Assert.Equal("<receipt/>", Encoding.UTF8.GetString(body.RootElement.GetProperty("sdiNotification").GetBytesFromBase64()));
+        Assert.Equal(digest, body.RootElement.GetProperty("sha256").GetString());
+    }
     private static SdiDocumentSubmission Submission() =>
         new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), FiscalId, IssuerName, "IT09876543217_AB123.xml", $"<p:FatturaElettronica>{Marker}</p:FatturaElettronica>");
 

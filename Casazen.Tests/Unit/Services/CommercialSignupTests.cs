@@ -44,8 +44,10 @@ public class CommercialSignupTests
     }
 
     [Fact]
-    public void Starter_CannotBuyExtras_EvenIfClientSkipsUiLock()
+    public void Starter_OnlyFiscalMayBePurchased_EvenIfClientSkipsUiLock()
     {
+        Assert.Null(new CommercialSignup { Addons = ["fiscal"] }.Validate());
+        Assert.NotNull(new CommercialSignup { Addons = ["fiscal", "operations"] }.Validate());
         Assert.NotNull(new CommercialSignup { Addons = ["operations"] }.Validate());
         Assert.Null(new CommercialSignup { PlanTier = "Pro", Addons = ["operations"] }.Validate());
     }

@@ -80,6 +80,7 @@ public class ServiceCustomerPrivacyServiceTests
         Assert.Null(place.LocationAddress);
         Assert.Null(place.LocationFloor);
         Assert.Null(place.LocationAccessNotes);
+        Assert.Null(place.CustomerBillingJson);
         Assert.Equal(ShowcaseScenario.City, place.LocationCity);
         Assert.Equal(ShowcaseScenario.PostalCode, place.LocationPostalCode);
         Assert.Equal(customer.Id, place.CustomerId);
@@ -180,8 +181,8 @@ public class ServiceCustomerPrivacyServiceTests
         Assert.Equal([idle], due);
 
         await s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);
-        await s.Service.StartAsync(request.Id, s.SupplierOrgId);
-        await s.Service.CompleteAsync(request.Id, s.SupplierOrgId);
+        await s.StartFundedAsync(request.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
         s.Db.ChangeTracker.Clear();
         var later = await ServiceCustomerPrivacyService.StillDue(s.Db, ids).Select(c => c.Id).ToListAsync();
         Assert.Equal(ids.Order(), later.Order());
@@ -349,8 +350,8 @@ public class ServiceCustomerPrivacyServiceTests
     {
         var (request, _) = await s.BookedAsync(await s.InputAsync(start));
         await s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);
-        await s.Service.StartAsync(request.Id, s.SupplierOrgId);
-        await s.Service.CompleteAsync(request.Id, s.SupplierOrgId);
+        await s.StartFundedAsync(request.Id, s.SupplierOrgId);
+        await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
         return await s.ReadAsync(request.Id);
     }
 

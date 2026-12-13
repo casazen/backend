@@ -82,6 +82,10 @@ public class PlatformInvoice : ITenantOwned
 
     public DateTime? SdiStatusUpdatedAt { get; set; }
 
+    public DateTime? SdiPreservationAttemptedAt { get; set; }
+    public DateTime? SdiPreservedAt { get; set; }
+    [MaxLength(200)] public string? SdiPreservationReceipt { get; set; }
+
     [MaxLength(1000)]
     public string? FatturaPaXmlUrl { get; set; }
 

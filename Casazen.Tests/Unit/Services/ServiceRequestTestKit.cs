@@ -141,7 +141,9 @@ internal sealed class ServiceRequestTestKit : IDisposable
             BackupSelector,
             Reliability,
             recorder,
-            supplierPaymentOptions: Microsoft.Extensions.Options.Options.Create(PaymentOptions));
+            // The original scenarios cover requests saved before the marketplace surcharge snapshot.
+            // HostPrepaymentTests sets the snapshot explicitly to exercise payment at acceptance.
+            supplierPaymentOptions: null);
         Booking = new ShowcaseBookingService(
             db,
             Catalog,

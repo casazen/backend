@@ -74,7 +74,7 @@ public static class SupplierSlotPlanner
 
         var dayStartUtc = RomeCalendar.StartOfDayUtc(day);
         var dayEndUtc = RomeCalendar.StartOfDayUtc(day.AddDays(1));
-        var capacity = context.Capacity;
+        var dailyRemaining = context.Rules.MaxJobsPerDay - context.JobsOn(day);
         var duration = TimeSpan.FromMinutes(context.Query.DurationMinutes);
         var step = TimeSpan.FromMinutes(context.Rules.SlotStepMinutes);
 
@@ -89,8 +89,12 @@ public static class SupplierSlotPlanner
             for (var start = band.StartUtc; start + duration <= band.EndUtc; start += step)
             {
                 var end = start + duration;
-                if (start >= context.EarliestStartUtc && HasRoom(start, end, nearby, capacity))
-                    slots.Add(new SupplierSlot(start, end));
+                if (start < context.EarliestStartUtc)
+                    continue;
+
+                var remaining = Math.Min(dailyRemaining, RemainingInBands(start, end, context, nearby));
+                if (remaining > 0)
+                    slots.Add(new SupplierSlot(start, end, remaining));
             }
         }
 
@@ -173,21 +177,72 @@ public static class SupplierSlotPlanner
         return joined;
     }
 
-    internal static bool HasRoom(DateTime start, DateTime end, IReadOnlyList<SupplierInterval> widened, int capacity)
+    public static bool CanFit(SupplierPlanningInput input, DateTime start, DateTime end)
     {
-        var slot = new SupplierInterval(start, end);
-        var overlapping = widened.Where(interval => interval.Overlaps(slot)).ToList();
-        if (overlapping.Count < capacity)
-            return true;
-
-        foreach (var instant in overlapping.Select(interval => interval.StartUtc > start ? interval.StartUtc : start).Distinct())
+        if (end <= start)
+            return false;
+        var context = new PlanningContext(input, new SupplierSlotQuery(1));
+        var day = RomeCalendar.DateInRome(start);
+        if (context.IsDayFull(day))
+            return false;
+        for (var date = day; date <= RomeCalendar.DateInRome(end.AddTicks(-1)); date = date.AddDays(1))
         {
-            var concurrent = overlapping.Count(interval => interval.StartUtc <= instant && instant < interval.EndUtc);
-            if (concurrent >= capacity)
+            if (context.IsClosedDay(date) || context.IsOnTimeOff(date))
                 return false;
         }
+        return RemainingInBands(start, end, context, context.Widened) > 0;
+    }
 
-        return true;
+    // A long service can cross a change of capacity. Evaluate the minimum free count at every band boundary
+    // and occupancy change. Group equal instants to keep [start, end) semantics even for adjacent jobs.
+    internal static int RemainingInBands(DateTime start, DateTime end, PlanningContext context, IReadOnlyList<SupplierInterval> widened)
+    {
+        var slot = new SupplierInterval(start, end);
+        if (context.Blocks.Any(block => block.Overlaps(slot)))
+            return 0;
+
+        var changes = new SortedDictionary<DateTime, (int Capacity, int Taken)> { [start] = default };
+        void Add(DateTime time, int capacity, int taken)
+        {
+            if (time >= end)
+                return;
+            var at = time < start ? start : time;
+            var prior = changes.GetValueOrDefault(at);
+            changes[at] = (prior.Capacity + capacity, prior.Taken + taken);
+        }
+
+        for (var day = RomeCalendar.DateInRome(start); day <= RomeCalendar.DateInRome(end.AddTicks(-1)); day = day.AddDays(1))
+        {
+            foreach (var band in context.WeeklyBands(day.DayOfWeek))
+            {
+                if (band.Capacity is not { } limit)
+                    continue;
+                var from = RomeCalendar.ToUtc(day, band.StartMinute);
+                var to = RomeCalendar.ToUtc(day, band.EndMinute);
+                if (from >= to || to <= start || from >= end)
+                    continue;
+                Add(from, limit - context.Capacity, 0);
+                Add(to, context.Capacity - limit, 0);
+            }
+        }
+        foreach (var interval in widened)
+        {
+            if (!interval.Overlaps(slot))
+                continue;
+            Add(interval.StartUtc, 0, 1);
+            Add(interval.EndUtc, 0, -1);
+        }
+
+        var free = context.Capacity;
+        var minimum = int.MaxValue;
+        foreach (var change in changes.Values)
+        {
+            free += change.Capacity - change.Taken;
+            minimum = Math.Min(minimum, free);
+            if (minimum <= 0)
+                return 0;
+        }
+        return minimum;
     }
 
     internal sealed class PlanningContext
@@ -244,7 +299,11 @@ public static class SupplierSlotPlanner
                 }
 
                 if (occupancy.Widened(Buffer) is { } stretch)
+                {
+                    if (occupancy.Kind == SupplierOccupancyKind.Block)
+                        Blocks.Add(stretch);
                     widened.Add(stretch);
+                }
             }
 
             Widened = widened;
@@ -273,6 +332,8 @@ public static class SupplierSlotPlanner
         public bool UrgentNotOffered => IsUrgent && UrgentWindow is null;
 
         public int HorizonDays { get; }
+
+        public List<SupplierInterval> Blocks { get; } = [];
 
         public IReadOnlyList<SupplierInterval> Widened { get; }
 

@@ -226,6 +226,14 @@ public class PublicSupplierBookingPaymentSessionDto
 
 public class PublicSupplierBookingPaymentDto
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ServiceInvoiceNumber { get; set; }
+
+    /// <summary>
+    /// <c>awaiting_card</c> (SP-10b-b: the offer was accepted and its card is not blocked yet), <c>authorized</c> (the card is blocked, nothing
+    /// charged), <c>held</c> (charged, CasaZen holds it until the work is confirmed),
+    /// <c>released</c> (the supplier was paid), <c>refunded</c>, <c>canceled</c> (the block was released, nothing charged) or <c>review</c>.
+    /// </summary>
     public string Status { get; set; } = string.Empty;
 
     public int AmountCents { get; set; }
@@ -564,6 +572,7 @@ public static class PublicSupplierBookingViewMapper
                 ? new PublicSupplierBookingPaymentDto
                 {
                     Status = payment.Status,
+                    ServiceInvoiceNumber = payment.ServiceInvoiceNumber,
                     AmountCents = payment.AmountCents,
                     Currency = payment.Currency,
                     RefundedCents = payment.RefundedCents,

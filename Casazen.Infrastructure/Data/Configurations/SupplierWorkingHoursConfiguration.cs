@@ -20,6 +20,9 @@ internal sealed class SupplierWorkingHoursConfiguration : IEntityTypeConfigurati
 
         entity.ToTable(t =>
         {
+            t.HasCheckConstraint(
+                "CK_SupplierWorkingHours_Capacity",
+                $"\"Capacity\" BETWEEN {SupplierAgendaLimits.MinParallelJobs} AND {SupplierAgendaLimits.MaxParallelJobs}");
             t.HasCheckConstraint("CK_SupplierWorkingHours_Weekday", "\"Weekday\" BETWEEN 0 AND 6");
             t.HasCheckConstraint(
                 "CK_SupplierWorkingHours_Minutes",

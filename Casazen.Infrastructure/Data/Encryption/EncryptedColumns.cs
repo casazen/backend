@@ -283,6 +283,7 @@ public static class EncryptedColumns
             nameof(ServiceRequestMessage.Body)),
         new EncryptedEntity<ServiceRequest>(
             ServiceRequestLocationPurpose,
+            nameof(ServiceRequest.CustomerBillingJson),
             nameof(ServiceRequest.LocationAddress),
             nameof(ServiceRequest.LocationFloor),
             nameof(ServiceRequest.LocationAccessNotes)),
@@ -394,6 +395,7 @@ public static class EncryptedColumns
             nameof(OrgFiscalIssuerProfile.LegalName),
             nameof(OrgFiscalIssuerProfile.FiscalCode),
             nameof(OrgFiscalIssuerProfile.VatNumber),
+            nameof(OrgFiscalIssuerProfile.SdiDelegationVatNumber),
             nameof(OrgFiscalIssuerProfile.AddressStreet),
             nameof(OrgFiscalIssuerProfile.AddressCivic),
             nameof(OrgFiscalIssuerProfile.PostalCode),

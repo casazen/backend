@@ -28,7 +28,8 @@ public sealed record ShowcaseInquiryPayload(
     string Message,
     string PrivacyNoticeVersion,
     DateTime PrivacyAcceptedAt,
-    string ConsentIp)
+    string ConsentIp,
+    PrivateCustomerBilling? Billing = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {

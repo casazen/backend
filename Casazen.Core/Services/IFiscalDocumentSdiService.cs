@@ -56,6 +56,10 @@ public interface IFiscalDocumentSdiService
     /// </summary>
     Task<IReadOnlyList<SdiSubmittedDocument>> SubmittedDocumentsAsync(int limit, CancellationToken ct = default);
 
+    Task<IReadOnlyList<SdiSubmittedDocument>> PendingPreservationAsync(int limit, CancellationToken ct = default);
+
+    /// <summary>Deposit or recheck a single delivered document. True only on a verified receipt.</summary>
+    Task<bool> PreserveAsync(Guid documentId, CancellationToken ct = default);
     Task<SdiSubmittedDocument?> FindByTransmissionAsync(string transmissionId, CancellationToken ct = default);
 
     /// <summary>
@@ -111,12 +115,12 @@ public enum SdiRecordResult
 /// <param name="ErrorCode">The code of the notification of rejection.</param>
 /// <param name="ErrorDetail">The text of the notification of rejection (kept after <see cref="SdiRejectionReasons.Clean"/>).</param>
 /// <param name="OccurredAt">When the state is of (UTC), when the source says it; now otherwise.</param>
-public sealed record SdiOutcome(SdiOutcomeKind Kind, string? ErrorCode = null, string? ErrorDetail = null, DateTime? OccurredAt = null)
+public sealed record SdiOutcome(SdiOutcomeKind Kind, string? ErrorCode = null, string? ErrorDetail = null, DateTime? OccurredAt = null, string? PreservationReceipt = null)
 {
     public static SdiOutcome Of(SdiStatusResult status)
     {
         ArgumentNullException.ThrowIfNull(status);
-        return new SdiOutcome(status.Status, status.ErrorCode, status.ErrorDetail);
+        return new SdiOutcome(status.Status, status.ErrorCode, status.ErrorDetail, PreservationReceipt: status.PreservationReceipt);
     }
 }
 
@@ -161,7 +165,9 @@ public sealed record FiscalDocumentSdiState(
     bool ProviderConfigured,
     bool CanSubmit,
     bool CanDeclare,
-    bool CanCorrect);
+    bool CanCorrect,
+    string? PreservationReceipt = null,
+    DateTime? PreservedAt = null);
 
 public static class SdiIssuerRegistrationStates
 {

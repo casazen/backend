@@ -255,7 +255,8 @@ public class ShowcaseBookingRetentionPostgresTests(PublicBookingRetentionFactory
         {
             Assert.Equal(HttpStatusCode.OK, (await asSupplier.PostAsync($"/api/service-requests/{completed}/take", content: null)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await asSupplier.PostAsync($"/api/service-requests/{completed}/start", content: null)).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await asSupplier.PostAsync($"/api/service-requests/{completed}/complete", content: null)).StatusCode);
+            await factory.FinishIntervalAsync(completed);
+            Assert.Equal(HttpStatusCode.OK, (await asSupplier.PostAsJsonAsync($"/api/service-requests/{completed}/complete", new { notes = "Intervento eseguito" })).StatusCode);
         }
 
         ServiceCustomerRetentionRun first;

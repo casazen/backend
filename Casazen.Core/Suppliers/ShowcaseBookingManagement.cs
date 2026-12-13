@@ -88,7 +88,7 @@ public sealed record ShowcaseBookingPaymentView(
     int RefundedCents,
     DateTime? ReleaseAtUtc,
     ShowcaseBookingDisputeView? Dispute = null,
-    int GuaranteeCents = 0);
+    int GuaranteeCents = 0, string? ServiceInvoiceNumber = null);
 
 /// <summary>
 /// The customer's complaint about the job, as the customer reads it (SP-15c-c): its own words, the state and the decision. The supplier's reply and

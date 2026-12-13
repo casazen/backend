@@ -5,6 +5,7 @@ using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Validation;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
 using Casazen.Web.DTOs.ServiceRequests;
@@ -87,7 +88,7 @@ public class LongRentServiceRequestsController(
 
         return Ok(new ServiceRequestListResponse
         {
-            Items = await ServiceRequestsController.MapForHostAsync(serviceRequestService, scope.OrgId, items, cancellationToken),
+            Items = await MapWithPaymentsAsync(scope.OrgId, items, cancellationToken),
             Total = total,
             Page = page,
             PageSize = pageSize,
@@ -112,7 +113,7 @@ public class LongRentServiceRequestsController(
         if (!await authorizationService.IsAuthorizedAsync(User, resource, LongRentPropertyOperations.Read))
             return Forbid();
 
-        return Ok((await ServiceRequestsController.MapForHostAsync(serviceRequestService, scope.OrgId, [existing], cancellationToken))[0]);
+        return Ok((await MapWithPaymentsAsync(scope.OrgId, [existing], cancellationToken))[0]);
     }
 
     /// <summary>
@@ -195,7 +196,7 @@ public class LongRentServiceRequestsController(
                 request.LeaseId),
             cancellationToken);
 
-        var dto = (await ServiceRequestsController.MapForHostAsync(serviceRequestService, orgId.Value, [created], cancellationToken))[0];
+        var dto = (await MapWithPaymentsAsync(orgId.Value, [created], cancellationToken))[0];
         return Created($"/api/long-rent/service-requests/{created.Id}", dto);
     }
 
@@ -434,4 +435,26 @@ public class LongRentServiceRequestsController(
     }
 
     private sealed record PropertyRef(Guid OrgId, string OwnerId, ComuneTarget Target);
+
+    private async Task<List<ServiceRequestDto>> MapWithPaymentsAsync(
+        Guid hostOrgId, IReadOnlyList<ServiceRequest> requests, CancellationToken cancellationToken)
+    {
+        var items = await ServiceRequestsController.MapForHostAsync(serviceRequestService, hostOrgId, requests, cancellationToken);
+        var ids = items.Where(item => item.PaymentMode == nameof(ServiceRequestPaymentMode.Online)).Select(item => item.Id).ToArray();
+        if (ids.Length == 0)
+            return items;
+
+        var payments = await SupplierPaymentReadModels.HostStatesAsync(db, hostOrgId, ids, cancellationToken);
+        foreach (var item in items)
+        {
+            if (!payments.TryGetValue(item.Id, out var payment))
+                continue;
+            item.PaymentStatus = payment.Status.ToString();
+            item.PaymentAmountCents = payment.AmountCents;
+            item.ReleaseAtUtc = payment.ReleaseAt;
+            item.ServiceInvoiceNumber = ServiceBilling.Read(payment.BillingJson)?.Sale.Number;
+        }
+
+        return items;
+    }
 }

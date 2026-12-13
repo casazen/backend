@@ -83,7 +83,7 @@ public class SupplierPaymentSessionTests
         await s.EnablePaymentsAsync();
         var taken = await s.TakenAsync();
         await s.ConnectSupplierAsync(ready: false);
-        var completed = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
         var payment = await s.OnlyPaymentOfAsync(completed.Id);
 
         var ex = await Assert.ThrowsAsync<NotFoundException>(() => s.Payments.GetPublicAsync(payment.Id, "anything"));
@@ -532,7 +532,7 @@ public class SupplierPaymentSessionTests
         await s.EnablePaymentsAsync();
         var taken = await s.TakenAsync();
         s.Emails.Refuse = true;
-        var completed = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
         var pending = await s.OnlyPaymentOfAsync(completed.Id);
         Assert.Null(pending.PaymentTokenHash);
 

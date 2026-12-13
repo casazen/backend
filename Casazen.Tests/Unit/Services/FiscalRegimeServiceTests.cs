@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -8,6 +9,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Documents;
 using Casazen.Infrastructure.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -769,6 +771,39 @@ public class FiscalRegimeServiceTests
         Assert.Equal(0m, payment.OtaWithholdingTax);
         Assert.False(payment.WithholdingTaxApplied);
         Assert.Equal(100m, payment.NetAmountAfterWithholding);
+    }
+
+    [Fact]
+    public async Task ChangingTheHostsVatRevokesAndAuditsTheMandateEvenWhenTheOldVatIsRestored()
+    {
+        await using var db = CreateDb();
+        var id = Guid.NewGuid();
+        SeedOrg(db, id, hasPartitaIva: true);
+        var profile = new OrgFiscalIssuerProfile
+        {
+            OrgId = id,
+            SdiDelegationGrantedAt = DateTime.UtcNow.AddDays(-1),
+            SdiDelegationGrantedBy = "auth0|billing",
+            SdiDelegationVatNumber = "12345678901",
+        };
+        db.OrgFiscalIssuerProfiles.Add(profile);
+        await db.SaveChangesAsync();
+        var context = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("sub", "auth0|host") }, "test")),
+        };
+        var service = new FiscalService(db, new MigraDocPdfDocumentRenderer(), Options.Create(new ShortStayFiscalOptions()),
+            httpContext: new HttpContextAccessor { HttpContext = context });
+
+        await service.UpdateTaxProfileAsync(id, new FiscalTaxProfileUpdate(true, "IT 12345678901", null));
+        Assert.Empty(await db.RegulatoryDataAuditEntries.ToListAsync());
+        await service.UpdateTaxProfileAsync(id, new FiscalTaxProfileUpdate(true, "01234567897", null));
+        await service.UpdateTaxProfileAsync(id, new FiscalTaxProfileUpdate(true, "12345678901", null));
+        var entry = Assert.Single(await db.RegulatoryDataAuditEntries.AsNoTracking().ToListAsync());
+        Assert.Equal("auth0|host", entry.ChangedByUserId);
+        Assert.Equal("sdi-submission-and-preservation/v1 revoked-vat-change", entry.Changes);
+        Assert.Equal(profile.Id, entry.EntityId);
+        Assert.Equal(profile.SdiDelegationRevokedAt, entry.OccurredAt);
     }
 
     private static FiscalService CreateService(AppDbContext db, ShortStayFiscalOptions? options = null) =>

@@ -1,3 +1,5 @@
+using Casazen.Core.Exceptions;
+using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
@@ -6,10 +8,8 @@ using Xunit;
 namespace Casazen.Tests.Unit.Services;
 
 /// <summary>
-/// SP-15a on top of the booking from a supplier's public showcase (SP-10). A showcase request has no host: its <c>OrgId</c> is the
-/// supplier's own and its customer is a private person with no account. So it is never paid inside CasaZen (a payment request
-/// would reach the supplier itself), and the payment the supplier records as received outside CasaZen has a private payer, not a
-/// host org. The history credits the payment to who recorded it, and to the party that asked when nobody else did.
+/// A public showcase customer pays through a card authorization captured on acceptance.
+/// An offline declaration cannot change that payment or replace it with a second charge.
 /// </summary>
 public class SupplierPaymentShowcaseTests
 {
@@ -17,102 +17,87 @@ public class SupplierPaymentShowcaseTests
 
     private static readonly DateTime Created = new(2026, 10, 9, 8, 0, 0, DateTimeKind.Utc);
 
+    // ─── The mode and the payment of a showcase request ───
+
     [Fact]
-    public async Task Take_AShowcaseRequest_IsManualEvenWithTheFlagOnAndTheAccountReady()
+    public async Task Take_AShowcaseRequest_CapturesTheAuthorizedPayment()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         await s.EnableBookingAsync();
         var (request, _) = await s.BookedAsync();
-        await s.EnablePaymentsAsync();
+        Assert.Equal(ServicePaymentStatus.Authorized, Assert.Single(await s.PaymentsOfAsync(request.Id)).Status);
 
         var taken = await s.Service.TakeAsync(request.Id, s.SupplierOrgId, UserId);
 
-        Assert.Equal(ServiceRequestPaymentMode.Manual, taken.PaymentMode);
-        Assert.Equal(ServiceRequestPaymentMode.Manual, (await s.ReadAsync(request.Id)).PaymentMode);
+        Assert.Equal(ServiceRequestPaymentMode.Online, taken.PaymentMode);
+        Assert.Equal(ServiceRequestPaymentMode.Online, (await s.ReadAsync(request.Id)).PaymentMode);
+        Assert.Equal(ServicePaymentStatus.Held, Assert.Single(await s.PaymentsOfAsync(request.Id)).Status);
+        // The same supplier, flag and account: a request of a host is paid inside CasaZen (non-overlapping slot).
         Assert.Equal(ServiceRequestPaymentMode.Online, (await s.TakenAsync(ServiceRequestScenario.FridayAt14)).PaymentMode);
     }
 
     [Fact]
-    public async Task AcceptProposal_AsTheCustomerOfAShowcaseRequest_TakesItAsAManualOneEvenWithTheFlagOnAndTheAccountReady()
+    public async Task AcceptProposal_AsTheCustomerOfAShowcaseRequest_CapturesTheCard()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         await s.EnableBookingAsync();
         var (request, credentials) = await s.BookedForManagementAsync();
-        await s.EnablePaymentsAsync();
         s.Clock.Advance(TimeSpan.FromMinutes(20));
         await s.ProposeAsSupplierAsync(request.Id, ServiceRequestScenario.FridayAt14);
         s.Clock.Advance(TimeSpan.FromMinutes(40));
 
         await s.Kit.Manager.AcceptProposalAsync(credentials);
 
+        // The customer's acceptance takes the request on the supplier's behalf (SP-11) and captures the authorized card.
         var saved = await s.ReadAsync(request.Id);
         Assert.Equal(ServiceRequestStatus.PresoInCarico, saved.Status);
-        Assert.Equal(ServiceRequestPaymentMode.Manual, saved.PaymentMode);
+        Assert.Equal(ServiceRequestPaymentMode.Online, saved.PaymentMode);
+        Assert.Equal(ServicePaymentStatus.Held, Assert.Single(await s.PaymentsOfAsync(request.Id)).Status);
     }
 
     [Fact]
-    public async Task Complete_AShowcaseRequest_CreatesNoPaymentAndSendsNoLink()
+    public async Task Complete_AShowcaseRequest_CreatesNoSecondPaymentAndSendsNoLink()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         await s.EnableBookingAsync();
         var (request, _) = await s.BookedAsync();
-        await s.EnablePaymentsAsync();
         await s.Service.TakeAsync(request.Id, s.SupplierOrgId, UserId);
         s.ForgetNotifications();
 
-        var completed = await s.Service.CompleteAsync(
+        var completed = await s.CompleteAfterWorkAsync(
             request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: ServiceRequestScenario.ServicePriceCents));
 
         Assert.Equal(ServiceRequestStatus.Completato, completed.Status);
-        Assert.Equal(ServiceRequestPaymentMode.Manual, completed.PaymentMode);
-        Assert.Empty(await s.PaymentsOfAsync(request.Id));
+        Assert.Equal(ServiceRequestPaymentMode.Online, completed.PaymentMode);
+        Assert.Equal(ServicePaymentStatus.Held, Assert.Single(await s.PaymentsOfAsync(request.Id)).Status);
         Assert.Empty(s.Gateway.Created);
         Assert.Empty(s.Emails.PaymentEmails());
     }
 
     [Fact]
-    public async Task Complete_AShowcaseRequestMarkedOnlineByMistake_StillCreatesNoPaymentAndFallsBackToManual()
+    public async Task Complete_AShowcaseRequest_CannotChangeTheCapturedAmount()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         await s.EnableBookingAsync();
         var (request, _) = await s.BookedAsync();
-        await s.EnablePaymentsAsync();
         await s.Service.TakeAsync(request.Id, s.SupplierOrgId, UserId);
-        await s.ChangeRequestAsync(request.Id, r => r.PaymentMode = ServiceRequestPaymentMode.Online);
-        s.ForgetNotifications();
-
-        var completed = await s.Service.CompleteAsync(
-            request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: ServiceRequestScenario.ServicePriceCents));
-
-        Assert.Equal(ServiceRequestPaymentMode.Manual, completed.PaymentMode);
-        Assert.Empty(await s.PaymentsOfAsync(request.Id));
-        Assert.Empty(s.Emails.PaymentEmails());
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() => s.CompleteAfterWorkAsync(
+            request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: ServiceRequestScenario.ServicePriceCents + 100)));
+        Assert.Equal("service_payment_amount_locked", error.Code);
+        Assert.Equal(ServicePaymentStatus.Held, Assert.Single(await s.PaymentsOfAsync(request.Id)).Status);
     }
 
     [Fact]
-    public async Task RecordOffline_AShowcaseRequest_HasAPrivatePayerWithNoOrg_AndNoOneIsToldBecauseThereIsNoHost()
+    public async Task RecordOffline_AShowcaseRequest_CannotBeRecordedOutsideCasaZen()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         await s.EnableBookingAsync();
         var (request, _) = await s.BookedAsync();
         await s.Service.TakeAsync(request.Id, s.SupplierOrgId, UserId);
-        await s.Service.CompleteAsync(
-            request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: ServiceRequestScenario.ServicePriceCents));
-        s.ForgetNotifications();
-
-        var payment = await s.Service.RecordOfflinePaymentAsync(request.Id, s.SupplierOrgId, UserId, reason: null);
-
-        var saved = await s.ReadAsync(request.Id);
-        Assert.Equal(ServiceRequestStatus.Pagato, saved.Status);
-        Assert.Equal(ServiceRequestActorParty.Supplier, saved.PaidBy);
-        Assert.Equal(ServicePayerKind.Private, payment.PayerKind);
-        Assert.Null(payment.PayerOrgId);
-        Assert.Equal(s.SupplierOrgId, payment.SupplierOrgId);
-        Assert.Equal(ServicePaymentChannel.Offline, payment.PaidVia);
-        Assert.Equal(ServicePaymentStatus.Paid, payment.Status);
-        Assert.Equal(0, payment.ApplicationFeeCents);
-        Assert.Equal(payment.AmountCents, payment.NetCents);
-        Assert.Empty(s.Emails.PaymentEmails());
+        await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() => s.Service.RecordOfflinePaymentAsync(request.Id, s.SupplierOrgId, UserId, reason: null));
+        Assert.Equal(ServicePaymentErrors.OnlinePayment, error.Code);
+        Assert.Equal(ServicePaymentStatus.Held, Assert.Single(await s.PaymentsOfAsync(request.Id)).Status);
     }
 
     [Fact]
@@ -121,10 +106,12 @@ public class SupplierPaymentShowcaseTests
         using var s = await ServiceRequestScenario.CreateAsync();
         await s.EnableBookingAsync();
         var (request, _) = await s.BookedAsync();
-        await s.Service.TakeAsync(request.Id, s.SupplierOrgId, UserId);
-        await s.Service.CompleteAsync(
-            request.Id, s.SupplierOrgId, new CompleteServiceRequestCommand(FinalAmountCents: ServiceRequestScenario.ServicePriceCents));
-        await s.Service.RecordOfflinePaymentAsync(request.Id, s.SupplierOrgId, UserId, reason: null);
+        await s.ChangeRequestAsync(request.Id, r =>
+        {
+            r.Status = ServiceRequestStatus.Pagato;
+            r.TakenAt = r.CompletedAt = r.PaidAt = r.CreatedAt;
+            r.PaidBy = ServiceRequestActorParty.Supplier;
+        });
 
         var view = await s.Reader.GetAsync(request.Id, s.SupplierOrgId);
 
@@ -133,6 +120,8 @@ public class SupplierPaymentShowcaseTests
         Assert.Equal(ServiceRequestStatus.Pagato, history[^1].Status);
         Assert.Equal(ServiceRequestActorParty.Supplier, history[^1].Actor);
     }
+
+    // ─── Who paid, in the history (the two records the two tasks added) ───
 
     [Theory]
     [InlineData(ServiceRequestActorParty.Host, null, ServiceRequestActorParty.Host)]

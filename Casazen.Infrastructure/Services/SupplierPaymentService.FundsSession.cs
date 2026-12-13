@@ -101,32 +101,7 @@ public sealed partial class SupplierPaymentService
             }
 
             if (refusal is null && intent is null)
-            {
-                payment.PaymentIntentCount++;
-                var group = payment.TransferGroup ?? ServiceCharges.TransferGroup(payment.ServiceRequestId);
-                intent = await Platform.CreateAsync(
-                    new PlatformChargeRequest(
-                        payment.AmountCents,
-                        payment.Currency,
-                        ManualCapture: false,
-                        group,
-                        new Dictionary<string, string>
-                        {
-                            [ServiceCharges.PaymentMetadataKey] = payment.Id.ToString(),
-                            [ServiceCharges.RequestMetadataKey] = payment.ServiceRequestId.ToString(),
-                            [ServiceCharges.SupplierMetadataKey] = payment.SupplierOrgId.ToString(),
-                        },
-                        ServiceCharges.CreationIdempotencyKey(payment.Id, payment.PaymentIntentCount),
-                        $"Service request {payment.ServiceRequestId}"),
-                    cancellationToken);
-                payment.StripePaymentIntentId = intent.Id;
-                payment.TransferGroup = group;
-                payment.ConnectedAccountId = null;
-                payment.UpdatedAt = now;
-                logger.LogInformation(
-                    "Held payment {PaymentId} of request {RequestId}: payment intent {PaymentIntentId} created on the platform",
-                    payment.Id, payment.ServiceRequestId, intent.Id);
-            }
+                intent = await CreateHeldIntentAsync(payment, now, cancellationToken);
 
             await SaveAsync(cancellationToken);
             await CommitAsync(transaction, cancellationToken);
@@ -147,6 +122,35 @@ public sealed partial class SupplierPaymentService
             throw refusal;
 
         return session!;
+    }
+
+    private async Task<PlatformCharge> CreateHeldIntentAsync(ServiceRequestPayment payment, DateTime now, CancellationToken cancellationToken)
+    {
+        payment.PaymentIntentCount++;
+        var group = payment.TransferGroup ?? ServiceCharges.TransferGroup(payment.ServiceRequestId);
+        var intent = await Platform.CreateAsync(
+            new PlatformChargeRequest(
+                payment.AmountCents,
+                payment.Currency,
+                ManualCapture: false,
+                group,
+                new Dictionary<string, string>
+                {
+                    [ServiceCharges.PaymentMetadataKey] = payment.Id.ToString(),
+                    [ServiceCharges.RequestMetadataKey] = payment.ServiceRequestId.ToString(),
+                    [ServiceCharges.SupplierMetadataKey] = payment.SupplierOrgId.ToString(),
+                },
+                ServiceCharges.CreationIdempotencyKey(payment.Id, payment.PaymentIntentCount),
+                $"Service request {payment.ServiceRequestId}"),
+            cancellationToken);
+        payment.StripePaymentIntentId = intent.Id;
+        payment.TransferGroup = group;
+        payment.ConnectedAccountId = null;
+        payment.UpdatedAt = now;
+        logger.LogInformation(
+            "Held payment {PaymentId} of request {RequestId}: payment intent {PaymentIntentId} created on the platform",
+            payment.Id, payment.ServiceRequestId, intent.Id);
+        return intent;
     }
 
     private static bool HeldIntentMatches(PlatformCharge current, ServiceRequestPayment payment) =>

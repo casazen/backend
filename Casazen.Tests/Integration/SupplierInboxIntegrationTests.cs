@@ -67,9 +67,11 @@ public class SupplierInboxIntegrationTests(CasazenWebApplicationFactory factory)
         using var supplier = factory.Supplier(world);
         using var host = factory.Host(world);
         await supplier.PostAsync($"/api/service-requests/{toCollect}/take", content: null);
-        await supplier.PostAsync($"/api/service-requests/{toCollect}/complete", content: null);
+        await factory.FinishIntervalAsync(toCollect);
+        await supplier.PostAsJsonAsync($"/api/service-requests/{toCollect}/complete", new { notes = "Intervento eseguito" });
         await supplier.PostAsync($"/api/service-requests/{paid}/take", content: null);
-        await supplier.PostAsync($"/api/service-requests/{paid}/complete", content: null);
+        await factory.FinishIntervalAsync(paid);
+        await supplier.PostAsJsonAsync($"/api/service-requests/{paid}/complete", new { notes = "Intervento eseguito" });
         await host.PostAsync($"/api/service-requests/{paid}/mark-paid", content: null);
         await supplier.PostAsJsonAsync($"/api/service-requests/{rejected}/reject", new { reason = "Non posso" });
         await host.PostAsJsonAsync($"/api/service-requests/{cancelled}/cancel", new { reason = "Non serve piu" });

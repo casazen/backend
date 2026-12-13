@@ -125,6 +125,7 @@ public static class SupplierAgendaReadsMapper
                 ? new PublicSlotDto
                 {
                     StartUtc = UtcDateTime.Normalize(slot.StartUtc),
+                    RemainingCapacity = slot.RemainingCapacity,
                     EndUtc = UtcDateTime.Normalize(slot.EndUtc),
                     StartLocal = RomeCalendar.ToRome(slot.StartUtc),
                     EndLocal = RomeCalendar.ToRome(slot.EndUtc),

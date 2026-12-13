@@ -813,6 +813,7 @@ internal static class PublicBookingTestData
             phone = "+39 333 123 4567",
             locale = "it",
             privacyAccepted,
+            billing = new { fiscalCode = "RSSMRA85T10A562S", address = "Via Lago 1", city = "Como", postalCode = "22100", province = "CO", countryCode = "IT" },
             privacyNoticeVersion = noticeVersion,
             options,
             website,

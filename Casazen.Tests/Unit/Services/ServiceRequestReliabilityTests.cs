@@ -96,7 +96,7 @@ public class ServiceRequestReliabilityTests
         var request = await s.RequestAsync(rentalContext: context, durationMinutes: ServiceRequestScenario.ServiceMinutes);
         await s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);
 
-        var completed = await s.Service.CompleteAsync(request.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId);
 
         var job = Assert.Single(await s.ReliabilityEventsAsync(), e => e.Kind == SupplierReliabilityEventKind.JobCompletedClean);
         Assert.Equal(request.Id, job.RequestId);
@@ -110,7 +110,7 @@ public class ServiceRequestReliabilityTests
         using var s = await ServiceRequestScenario.CreateAsync();
         var request = await s.RequestAsync();
 
-        await Assert.ThrowsAnyAsync<Exception>(() => s.Service.CompleteAsync(request.Id, s.SupplierOrgId));
+        await Assert.ThrowsAnyAsync<Exception>(() => s.CompleteAfterWorkAsync(request.Id, s.SupplierOrgId));
 
         Assert.Empty(await s.ReliabilityEventsAsync());
     }

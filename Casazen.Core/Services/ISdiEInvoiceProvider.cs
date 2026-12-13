@@ -98,7 +98,7 @@ public enum SdiOutcomeKind
 /// <param name="Status">One of <see cref="SdiOutcomeKind"/>; <see cref="SdiOutcomeKind.Submitted"/> while the SDI has not answered.</param>
 /// <param name="ErrorCode">The code the SDI gave a rejection (the 5-digit code of its notification), when rejected.</param>
 /// <param name="ErrorDetail">The text the SDI gave a rejection, when rejected: no personal data is kept (<see cref="SdiRejectionReasons.Clean"/>).</param>
-public sealed record SdiStatusResult(SdiOutcomeKind Status, string? ErrorCode = null, string? ErrorDetail = null);
+public sealed record SdiStatusResult(SdiOutcomeKind Status, string? ErrorCode = null, string? ErrorDetail = null, string? PreservationReceipt = null);
 
 public sealed record SdiNotification(string TransmissionId, SdiStatusResult Outcome);
 
@@ -131,6 +131,12 @@ public interface ISdiEInvoiceProvider
     Task<SdiSubmissionResult> SubmitDocumentAsync(SdiDocumentSubmission submission, CancellationToken cancellationToken = default);
 
     /// <summary>The state of a submission the provider accepted (the fallback of the webhook: the job <c>fiscal-sdi-status</c>). Never called when <see cref="IsConfigured"/> is false.</summary>
+    bool IsPreservationConfigured => false;
+
+    /// <summary>Only after delivery and verification of the issuer's authority. Idempotent by document ID.
+    /// Returns a verified preservation reference, null when disabled or pending. A transport or verification failure is retried.</summary>
+    Task<string?> PreserveAsync(SdiDocumentSubmission submission, string transmissionId, CancellationToken ct = default)
+        => Task.FromResult<string?>(null);
     Task<SdiStatusResult> GetStatusAsync(string transmissionId, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<SdiNotification>> ReadNotificationAsync(string payload, CancellationToken cancellationToken = default);

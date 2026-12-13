@@ -102,7 +102,7 @@ public class SupplierPaymentRequestTests
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var taken = await s.TakenAsync();
-        var completed = await s.Service.CompleteAsync(taken.Id, s.SupplierOrgId);
+        var completed = await s.CompleteAfterWorkAsync(taken.Id, s.SupplierOrgId);
 
         var ex = await Assert.ThrowsAsync<DomainRuleException>(() => s.Service.RequestPaymentAsync(completed.Id, s.SupplierOrgId));
 

@@ -35,7 +35,8 @@ namespace Casazen.Infrastructure.External.Sdi;
 public sealed partial class RestSdiEInvoiceProvider(
     HttpClient http,
     IOptions<SdiProviderOptions> options,
-    ILogger<RestSdiEInvoiceProvider> logger) : ISdiEInvoiceProvider
+    ILogger<RestSdiEInvoiceProvider> logger,
+    SdiPreservationClient? preservation = null) : ISdiEInvoiceProvider
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
@@ -91,6 +92,44 @@ public sealed partial class RestSdiEInvoiceProvider(
             logger.LogWarning("SDI channel {Provider}: the provider did not answer in time for document {DocumentId}", Name, submission.DocumentId);
             return SdiSubmissionResult.Failure(SdiSubmissionErrors.ProviderError, "timeout");
         }
+    }
+
+    public bool IsPreservationConfigured => IsConfigured && preservation?.IsConfigured == true;
+
+    public Task<string?> PreserveAsync(SdiDocumentSubmission submission, string transmissionId, CancellationToken ct = default)
+    {
+        if (!IsPreservationConfigured)
+            return Task.FromResult<string?>(null);
+
+        if (!long.TryParse(transmissionId, NumberStyles.None, CultureInfo.InvariantCulture, out var sendId) || sendId <= 0)
+            throw new SdiProviderException("preservation-transmission", 400);
+
+        return preservation!.PreserveAsync(submission, transmissionId, token => OriginalNotificationAsync(sendId, token), ct);
+    }
+
+    // Only the signed SDI notification belongs in a deposit, never the webhook body or a re-serialisation of the status.
+    private async Task<byte[]> OriginalNotificationAsync(long sendId, CancellationToken ct)
+    {
+        using var response = await SendAsync(HttpMethod.Get, FormattableString.Invariant($"update?send_id={sendId}&page_size=100"), null, null, ct);
+        using var updates = await ReadOrThrowAsync("update", response, ct);
+        if (updates.RootElement.ValueKind != JsonValueKind.Array)
+            throw new SdiProviderException("update", (int)response.StatusCode);
+
+        var latest = updates.RootElement.EnumerateArray()
+            .Where(item => IntegerOf(item, "send_id") == sendId)
+            .OrderBy(DateOf)
+            .ThenBy(item => IntegerOf(item, "id") ?? 0)
+            .LastOrDefault();
+        if (latest.ValueKind != JsonValueKind.Object || StatusOf(latest).Status != SdiOutcomeKind.Delivered
+            || IntegerOf(latest, "id") is not { } updateId || updateId <= 0)
+            throw new SdiProviderException("delivery-not-confirmed", (int)response.StatusCode);
+
+        using var notification = await SendAsync(HttpMethod.Get, FormattableString.Invariant($"update/{updateId}/notification"), null, null, ct, binary: true);
+        if (!notification.IsSuccessStatusCode || notification.Content.Headers.ContentType?.MediaType is not ("application/xml" or "application/zip"))
+            throw new SdiProviderException("notification", (int)notification.StatusCode);
+
+        var bytes = await notification.Content.ReadAsByteArrayAsync(ct);
+        return bytes.Length > 0 ? bytes : throw new SdiProviderException("notification", (int)notification.StatusCode);
     }
 
     public async Task<SdiStatusResult> GetStatusAsync(string transmissionId, CancellationToken cancellationToken = default)
@@ -246,12 +285,14 @@ public sealed partial class RestSdiEInvoiceProvider(
         return (codes.FirstOrDefault(), SdiRejectionReasons.Clean(string.Join("; ", lines.Where(line => line.Length > 0))));
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, string? idempotencyKey, CancellationToken ct)
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body, string? idempotencyKey, CancellationToken ct, bool binary = false)
     {
         using var request = new HttpRequestMessage(method, path);
 
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(options.Value.ApiKey!.Trim() + ":")));
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(binary ? "application/xml" : "application/json"));
+        if (binary)
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/zip"));
         if (idempotencyKey is not null)
             request.Headers.TryAddWithoutValidation("Idempotency-Key", idempotencyKey);
         if (body is not null)
