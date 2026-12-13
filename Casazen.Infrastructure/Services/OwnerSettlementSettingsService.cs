@@ -24,7 +24,7 @@ public sealed class OwnerSettlementSettingsService(
     public async Task<PropertySettlementSettings> GetAsync(Guid orgId, Guid propertyId, CancellationToken ct = default)
     {
         await RequirePropertyAsync(orgId, propertyId, ct);
-        var rules = await db.PropertySettlementRules.AsNoTracking().Where(r => r.OrgId == orgId && r.PropertyId == propertyId).OrderBy(r => r.ValidFrom).ToListAsync(ct);
+        var rules = await db.PropertySettlementRules.AsNoTracking().Where(r => r.OrgId == orgId && r.PropertyId == propertyId).OrderBy(r => r.SortOrder).ThenByDescending(r => r.UpdatedAt).ThenBy(r => r.Id).ToListAsync(ct);
         var items = await db.PropertyBookingRevenueItems.AsNoTracking().Where(r => r.OrgId == orgId && r.PropertyId == propertyId).OrderBy(r => r.ValidFrom).ToListAsync(ct);
         var charges = await db.OwnerPercentCharges.AsNoTracking().Where(r => r.OrgId == orgId && r.PropertyId == propertyId).OrderBy(r => r.SortOrder).ToListAsync(ct);
         var commissions = await db.PropertyChannelCommissions.AsNoTracking().Where(r => r.OrgId == orgId && r.PropertyId == propertyId)
@@ -34,13 +34,13 @@ public sealed class OwnerSettlementSettingsService(
             rules.Select(r => new SettlementRuleModel(
                 r.Id, SettlementChannels.Parse(r.Channels), r.ValidFrom, r.ValidTo, r.DateReference, r.ManagerPercent, r.PercentBase, r.DeductChannelCommission, r.DeductVat,
                 r.StayVatPercent, r.CommissionsBorneBy, r.WithholdingOnCommissions, r.CedolareSecca, r.SplitFeesInReceipt, r.CleaningIn, r.ExtrasIn, r.TouristTaxIn,
-                r.CommissionsIn, r.ChannelCommissionVatPercent)).ToList(),
+                r.CommissionsIn, r.ChannelCommissionVatPercent, r.Priority, r.MinNights, r.MaxNights, r.MinimumFee, r.MaximumFee, r.ApplyDocumentRouting)).ToList(),
             items.Select(i => new RevenueItemModel(
                 i.Id, i.Name, i.Amount, i.VatPercent, i.Frequency, i.GuestBasis, i.IncludeIn, i.WithholdingTreatment, i.IncludeInManagerPercent,
                 SettlementChannels.Parse(i.Channels), i.DateReference, i.ValidFrom, i.ValidTo)).ToList(),
             charges.Select(c => new PercentChargeModel(
                 c.Id, c.Description, c.Percent, c.OnStay, c.OnCommissions, c.OnCleaning, c.VatPercent, c.PercentIncludesVat, c.AmountPerBooking, c.Account,
-                SettlementChannels.Parse(c.Channels), c.DateReference, c.ValidFrom, c.ValidTo)).ToList(),
+                SettlementChannels.Parse(c.Channels), c.DateReference, c.ValidFrom, c.ValidTo, c.Basis)).ToList(),
             commissions.Select(c => new ChannelCommissionModel(c.Id, c.Channel, c.Percent, c.ValidFrom, c.ValidTo)).ToList());
     }
 
@@ -52,77 +52,18 @@ public sealed class OwnerSettlementSettingsService(
         var now = UtcNow;
 
         var rules = await db.PropertySettlementRules.Where(r => r.OrgId == orgId && r.PropertyId == propertyId).ToListAsync(ct);
-        Sync(rules, r => r.Id, settings.Rules, m => m.Id, db.PropertySettlementRules, () => new PropertySettlementRule { OrgId = orgId, PropertyId = propertyId, CreatedAt = now }, (row, m) =>
-        {
-            row.Channels = SettlementChannels.Format(m.Channels);
-            row.ValidFrom = m.ValidFrom;
-            row.ValidTo = m.ValidTo;
-            row.DateReference = m.DateReference;
-            row.ManagerPercent = m.ManagerPercent;
-            row.PercentBase = m.PercentBase;
-            row.DeductChannelCommission = m.DeductChannelCommission;
-            row.DeductVat = m.DeductVat;
-            row.StayVatPercent = m.StayVatPercent;
-            row.CommissionsBorneBy = m.CommissionsBorneBy;
-            row.WithholdingOnCommissions = m.WithholdingOnCommissions;
-            row.CedolareSecca = m.CedolareSecca;
-            row.SplitFeesInReceipt = m.SplitFeesInReceipt;
-            row.CleaningIn = m.CleaningIn;
-            row.ExtrasIn = m.ExtrasIn;
-            row.TouristTaxIn = m.TouristTaxIn;
-            row.CommissionsIn = m.CommissionsIn;
-            row.ChannelCommissionVatPercent = m.ChannelCommissionVatPercent;
-            row.UpdatedAt = now;
-            row.UpdatedByUserId = userId;
-        });
+        var ruleOrder = 0;
+        Sync(rules, r => r.Id, settings.Rules, m => m.Id, db.PropertySettlementRules, () => new PropertySettlementRule { OrgId = orgId, PropertyId = propertyId, CreatedAt = now }, (row, m) => ApplyRule(row, m, now, userId, ruleOrder++));
 
         var items = await db.PropertyBookingRevenueItems.Where(r => r.OrgId == orgId && r.PropertyId == propertyId).ToListAsync(ct);
-        Sync(items, r => r.Id, settings.RevenueItems, m => m.Id, db.PropertyBookingRevenueItems, () => new PropertyBookingRevenueItem { OrgId = orgId, PropertyId = propertyId, CreatedAt = now }, (row, m) =>
-        {
-            row.Name = m.Name.Trim();
-            row.Amount = m.Amount;
-            row.VatPercent = m.VatPercent;
-            row.Frequency = m.Frequency;
-            row.GuestBasis = m.GuestBasis;
-            row.IncludeIn = m.IncludeIn;
-            row.WithholdingTreatment = m.WithholdingTreatment;
-            row.IncludeInManagerPercent = m.IncludeInManagerPercent;
-            row.Channels = SettlementChannels.Format(m.Channels);
-            row.DateReference = m.DateReference;
-            row.ValidFrom = m.ValidFrom;
-            row.ValidTo = m.ValidTo;
-            row.UpdatedAt = now;
-        });
+        Sync(items, r => r.Id, settings.RevenueItems, m => m.Id, db.PropertyBookingRevenueItems, () => new PropertyBookingRevenueItem { OrgId = orgId, PropertyId = propertyId, CreatedAt = now }, (row, m) => ApplyItem(row, m, now));
 
         var charges = await db.OwnerPercentCharges.Where(r => r.OrgId == orgId && r.PropertyId == propertyId).ToListAsync(ct);
         var order = 0;
-        Sync(charges, r => r.Id, settings.PercentCharges, m => m.Id, db.OwnerPercentCharges, () => new OwnerPercentCharge { OrgId = orgId, PropertyId = propertyId, CreatedAt = now }, (row, m) =>
-        {
-            row.Description = m.Description.Trim();
-            row.Percent = m.Percent;
-            row.OnStay = m.OnStay;
-            row.OnCommissions = m.OnCommissions;
-            row.OnCleaning = m.OnCleaning;
-            row.VatPercent = m.VatPercent;
-            row.PercentIncludesVat = m.PercentIncludesVat;
-            row.AmountPerBooking = m.AmountPerBooking;
-            row.Account = string.IsNullOrWhiteSpace(m.Account) ? null : m.Account.Trim();
-            row.Channels = SettlementChannels.Format(m.Channels);
-            row.DateReference = m.DateReference;
-            row.ValidFrom = m.ValidFrom;
-            row.ValidTo = m.ValidTo;
-            row.SortOrder = order++;
-            row.UpdatedAt = now;
-        });
+        Sync(charges, r => r.Id, settings.PercentCharges, m => m.Id, db.OwnerPercentCharges, () => new OwnerPercentCharge { OrgId = orgId, PropertyId = propertyId, CreatedAt = now }, (row, m) => ApplyCharge(row, m, now, order++));
 
         var commissions = await db.PropertyChannelCommissions.Where(r => r.OrgId == orgId && r.PropertyId == propertyId).ToListAsync(ct);
-        Sync(commissions, r => r.Id, settings.ChannelCommissions, m => m.Id, db.PropertyChannelCommissions, () => new PropertyChannelCommission { OrgId = orgId, PropertyId = propertyId, CreatedAt = now }, (row, m) =>
-        {
-            row.Channel = m.Channel;
-            row.Percent = m.Percent;
-            row.ValidFrom = m.ValidFrom;
-            row.ValidTo = m.ValidTo;
-        });
+        Sync(commissions, r => r.Id, settings.ChannelCommissions, m => m.Id, db.PropertyChannelCommissions, () => new PropertyChannelCommission { OrgId = orgId, PropertyId = propertyId, CreatedAt = now }, (row, m) => ApplyCommission(row, m));
 
         await db.SaveChangesAsync(ct);
         logger.LogInformation(
@@ -365,18 +306,104 @@ public sealed class OwnerSettlementSettingsService(
             p.OwnerInvoiceSeriesPlacement, missing);
     }
 
-    private static void Validate(PropertySettlementSettings settings)
+    internal static void ApplyRule(PropertySettlementRule row, SettlementRuleModel m, DateTime now, string? userId, int order)
+    {
+        row.SortOrder = order;
+        row.Channels = SettlementChannels.Format(m.Channels);
+        row.ValidFrom = m.ValidFrom;
+        row.ValidTo = m.ValidTo;
+        row.DateReference = m.DateReference;
+        row.ManagerPercent = m.ManagerPercent;
+        row.Priority = m.Priority;
+        row.MinNights = m.MinNights;
+        row.MaxNights = m.MaxNights;
+        row.MinimumFee = m.MinimumFee;
+        row.MaximumFee = m.MaximumFee;
+        row.ApplyDocumentRouting = m.ApplyDocumentRouting;
+        row.PercentBase = m.PercentBase;
+        row.DeductChannelCommission = m.DeductChannelCommission;
+        row.DeductVat = m.DeductVat;
+        row.StayVatPercent = m.StayVatPercent;
+        row.CommissionsBorneBy = m.CommissionsBorneBy;
+        row.WithholdingOnCommissions = m.WithholdingOnCommissions;
+        row.CedolareSecca = m.CedolareSecca;
+        row.SplitFeesInReceipt = m.SplitFeesInReceipt;
+        row.CleaningIn = m.CleaningIn;
+        row.ExtrasIn = m.ExtrasIn;
+        row.TouristTaxIn = m.TouristTaxIn;
+        row.CommissionsIn = m.CommissionsIn;
+        row.ChannelCommissionVatPercent = m.ChannelCommissionVatPercent;
+        row.UpdatedAt = now;
+        row.UpdatedByUserId = userId;
+    }
+
+    internal static void ApplyItem(PropertyBookingRevenueItem row, RevenueItemModel m, DateTime now)
+    {
+        row.Name = m.Name.Trim();
+        row.Amount = m.Amount;
+        row.VatPercent = m.VatPercent;
+        row.Frequency = m.Frequency;
+        row.GuestBasis = m.GuestBasis;
+        row.IncludeIn = m.IncludeIn;
+        row.WithholdingTreatment = m.WithholdingTreatment;
+        row.IncludeInManagerPercent = m.IncludeInManagerPercent;
+        row.Channels = SettlementChannels.Format(m.Channels);
+        row.DateReference = m.DateReference;
+        row.ValidFrom = m.ValidFrom;
+        row.ValidTo = m.ValidTo;
+        row.UpdatedAt = now;
+    }
+
+    internal static void ApplyCharge(OwnerPercentCharge row, PercentChargeModel m, DateTime now, int order)
+    {
+        row.Description = m.Description.Trim();
+        row.Percent = m.Percent;
+        row.Basis = m.Basis;
+        row.OnStay = m.OnStay;
+        row.OnCommissions = m.OnCommissions;
+        row.OnCleaning = m.OnCleaning;
+        row.VatPercent = m.VatPercent;
+        row.PercentIncludesVat = m.PercentIncludesVat;
+        row.AmountPerBooking = m.AmountPerBooking;
+        row.Account = string.IsNullOrWhiteSpace(m.Account) ? null : m.Account.Trim();
+        row.Channels = SettlementChannels.Format(m.Channels);
+        row.DateReference = m.DateReference;
+        row.ValidFrom = m.ValidFrom;
+        row.ValidTo = m.ValidTo;
+        row.SortOrder = order;
+        row.UpdatedAt = now;
+    }
+
+    internal static void ApplyCommission(PropertyChannelCommission row, ChannelCommissionModel m)
+    {
+        row.Channel = m.Channel;
+        row.Percent = m.Percent;
+        row.ValidFrom = m.ValidFrom;
+        row.ValidTo = m.ValidTo;
+    }
+
+    internal static void Validate(PropertySettlementSettings settings)
     {
         Require(settings.Rules is not null && settings.Rules.Count <= MaxRows, "rules");
         Require(settings.RevenueItems is not null && settings.RevenueItems.Count <= MaxRows, "revenueItems");
         Require(settings.PercentCharges is not null && settings.PercentCharges.Count <= MaxRows, "percentCharges");
         Require(settings.ChannelCommissions is not null && settings.ChannelCommissions.Count <= MaxRows, "channelCommissions");
 
+        static bool UniqueIds(IEnumerable<Guid?> ids) => ids.Where(id => id.HasValue).Distinct().Count() == ids.Count(id => id.HasValue);
+        Require(UniqueIds(settings.Rules!.Select(r => r.Id)), "rules");
+        Require(UniqueIds(settings.RevenueItems!.Select(r => r.Id)), "revenueItems");
+        Require(UniqueIds(settings.PercentCharges!.Select(r => r.Id)), "percentCharges");
+        Require(UniqueIds(settings.ChannelCommissions!.Select(r => r.Id)), "channelCommissions");
+
         foreach (var r in settings.Rules!)
         {
             Period(r.ValidFrom, r.ValidTo, "rules");
             Channels(r.Channels, "rules");
             Require(Percent(r.ManagerPercent) && (r.StayVatPercent is null || Percent(r.StayVatPercent.Value)) && Percent(r.ChannelCommissionVatPercent), "rules");
+            Require(r.Priority is >= 0 and <= 999, "rules");
+            Require((r.MinNights is null or >= 1 and <= 36500) && (r.MaxNights is null or >= 1 and <= 36500)
+                && !(r.MinNights > r.MaxNights), "rules");
+            Require(ValidFee(r.MinimumFee) && ValidFee(r.MaximumFee) && !(r.MinimumFee > r.MaximumFee), "rules");
             Require(r.DeductVat == false || r.StayVatPercent is not null, "rules");
             Require(Enum.IsDefined(r.DateReference) && Enum.IsDefined(r.PercentBase) && Enum.IsDefined(r.CommissionsBorneBy) && Enum.IsDefined(r.WithholdingOnCommissions)
                 && Enum.IsDefined(r.CleaningIn) && Enum.IsDefined(r.ExtrasIn) && Enum.IsDefined(r.TouristTaxIn) && Enum.IsDefined(r.CommissionsIn), "rules");
@@ -397,10 +424,10 @@ public sealed class OwnerSettlementSettingsService(
             Period(c.ValidFrom, c.ValidTo, "percentCharges");
             Channels(c.Channels, "percentCharges");
             Require(!string.IsNullOrWhiteSpace(c.Description) && c.Description.Trim().Length <= OwnerPercentCharge.DescriptionMaxLength, "percentCharges");
-            Require(Percent(c.Percent) && Percent(c.VatPercent) && (c.AmountPerBooking is null || (Money(c.AmountPerBooking.Value) && c.AmountPerBooking >= 0m)), "percentCharges");
+            Require(Percent(c.Percent) && Percent(c.VatPercent) && decimal.Round(c.VatPercent, 2) == c.VatPercent && (c.AmountPerBooking is null || (Money(c.AmountPerBooking.Value) && c.AmountPerBooking >= 0m)), "percentCharges");
             Require(c.OnStay || c.OnCommissions || c.OnCleaning || c.AmountPerBooking is > 0m, "percentCharges");
             Require(c.Account is null || c.Account.Trim().Length <= OwnerPercentCharge.AccountMaxLength, "percentCharges");
-            Require(Enum.IsDefined(c.DateReference), "percentCharges");
+            Require(Enum.IsDefined(c.DateReference) && Enum.IsDefined(c.Basis), "percentCharges");
         }
 
         foreach (var c in settings.ChannelCommissions!)
@@ -446,7 +473,9 @@ public sealed class OwnerSettlementSettingsService(
     private static void Channels(IReadOnlyList<SettlementChannel>? channels, string field) =>
         Require(channels is { Count: > 0 } && channels.All(Enum.IsDefined) && channels.Distinct().Count() == channels.Count, field);
 
-    private static bool Percent(decimal value) => value is >= 0m and <= 100m && decimal.Round(value, 3) == value;
+    private static bool Percent(decimal value) => value is >= 0m and <= 100m && decimal.Round(value, 4) == value;
+
+    private static bool ValidFee(decimal? value) => value is null || (value >= 0m && Money(value.Value));
 
     private static bool Money(decimal value) => value < 1_000_000m && decimal.Round(value, 2) == value;
 

@@ -1792,6 +1792,8 @@ public class DemoShowcaseTests
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.OwnerSettlementRules, DemoShowcaseCatalog.Scenarios);
         var examples = DemoShowcaseCatalog.OwnerSettlementExamples;
+        Assert.Contains(DemoShowcaseCatalog.Scenario.OwnerSettlementPolicies, DemoShowcaseCatalog.Scenarios);
+        Assert.Contains(examples, e => e.Scenario == DemoShowcaseCatalog.Scenario.OwnerSettlementPolicies);
         Assert.Contains(examples, e => e.WithholdingOnCommissions == SettlementTaxTreatment.Exclude);
         Assert.Contains(examples, e => e.CommissionsIn == SettlementDocumentTarget.None);
         foreach (var example in examples)

@@ -50,6 +50,8 @@ public sealed record PlannedDocument(
     IReadOnlyCollection<FiscalLineType> LineTypes,
     IReadOnlyList<PlannedCoOwner> CoOwners)
 {
+    public AgencyGuestServices? RoutedServices { get; init; }
+
     public FiscalDocumentPurpose Purpose => FiscalDocumentPurpose.GuestStay;
 
     public bool Bills(FiscalLineType type) => LineTypes.Contains(type);
@@ -63,6 +65,18 @@ public static class DocumentPlanRules
 
     public static IReadOnlyCollection<FiscalLineType> AgencyServiceLineTypes(CleaningFeeTreatment agencyCleaning) =>
         agencyCleaning == CleaningFeeTreatment.Service ? [FiscalLineType.Cleaning, FiscalLineType.ExtraService] : [FiscalLineType.ExtraService];
+
+    public static IReadOnlyCollection<FiscalLineType> ServiceLines(AgencyGuestServices allocation)
+    {
+        var lines = new List<FiscalLineType>();
+        if (allocation.HasFlag(AgencyGuestServices.Cleaning))
+            lines.Add(FiscalLineType.Cleaning);
+        if (allocation.HasFlag(AgencyGuestServices.Extras))
+            lines.Add(FiscalLineType.ExtraService);
+        if (allocation.HasFlag(AgencyGuestServices.TouristTax))
+            lines.Add(FiscalLineType.TouristTax);
+        return lines;
+    }
 
     public static bool IsActiveOn(DateTime ownershipStart, DateTime? ownershipEnd, DateOnly day) =>
         DateOnly.FromDateTime(ownershipStart) <= day && (ownershipEnd is not { } end || DateOnly.FromDateTime(end) > day);

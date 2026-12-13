@@ -3748,6 +3748,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<Guid?>("ReplacesDocumentId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("RoutedServices")
+                        .HasColumnType("integer");
+
                     b.Property<uint>("RowVersion")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -11545,6 +11548,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<int>("Basis")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Channels")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -11574,7 +11580,7 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("Percent")
-                        .HasColumnType("decimal(7,3)");
+                        .HasColumnType("decimal(8,4)");
 
                     b.Property<bool>("PercentIncludesVat")
                         .HasColumnType("boolean");
@@ -11595,7 +11601,7 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("date");
 
                     b.Property<decimal>("VatPercent")
-                        .HasColumnType("decimal(5,2)");
+                        .HasColumnType("decimal(8,4)");
 
                     b.HasKey("Id");
 
@@ -13542,7 +13548,7 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("date");
 
                     b.Property<decimal>("VatPercent")
-                        .HasColumnType("decimal(5,2)");
+                        .HasColumnType("decimal(8,4)");
 
                     b.Property<int>("WithholdingTreatment")
                         .HasColumnType("integer");
@@ -13618,7 +13624,7 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("Percent")
-                        .HasColumnType("decimal(5,2)");
+                        .HasColumnType("decimal(8,4)");
 
                     b.Property<Guid>("PropertyId")
                         .HasColumnType("uuid");
@@ -14852,11 +14858,14 @@ namespace Casazen.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("ApplyDocumentRouting")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("CedolareSecca")
                         .HasColumnType("boolean");
 
                     b.Property<decimal>("ChannelCommissionVatPercent")
-                        .HasColumnType("decimal(5,2)");
+                        .HasColumnType("decimal(8,4)");
 
                     b.Property<string>("Channels")
                         .IsRequired()
@@ -14888,7 +14897,19 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.Property<decimal>("ManagerPercent")
-                        .HasColumnType("decimal(7,3)");
+                        .HasColumnType("decimal(8,4)");
+
+                    b.Property<int?>("MaxNights")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("MaximumFee")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("MinNights")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("MinimumFee")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
@@ -14896,14 +14917,20 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("PercentBase")
                         .HasColumnType("integer");
 
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("PropertyId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("SplitFeesInReceipt")
                         .HasColumnType("boolean");
 
                     b.Property<decimal?>("StayVatPercent")
-                        .HasColumnType("decimal(5,2)");
+                        .HasColumnType("decimal(8,4)");
 
                     b.Property<int>("TouristTaxIn")
                         .HasColumnType("integer");

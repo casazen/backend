@@ -40,6 +40,64 @@ public class OwnerSettlementRulesTests
     };
 
     [Fact]
+    public void RuleFor_PriorityAndDuration_ApplyFeeLimitsToEligibleStaysOnly()
+    {
+        var standard = ItalianRule();
+        var special = ItalianRule(19.1037m);
+        special.Priority = 5;
+        special.MinNights = 3;
+        special.MaxNights = 7;
+        special.MinimumFee = 35m;
+        special.MaximumFee = 100m;
+        var stay = Stay(SettlementChannel.BookingCom, 200m);
+        Assert.Same(special, OwnerSettlementRules.RuleFor([standard, special], stay));
+        Assert.Same(standard, OwnerSettlementRules.RuleFor([standard, special], stay with { Departure = Arrival.AddDays(8) }));
+        Assert.Same(standard, OwnerSettlementRules.RuleFor([standard, special], stay with { Departure = Arrival.AddDays(2) }));
+        Assert.Equal(38.21m, OwnerSettlementRules.Split(special, stay, []).ManagerCommission);
+        Assert.Equal(35m, OwnerSettlementRules.Split(special, stay with { Gross = 100m }, []).ManagerCommission);
+        Assert.Equal(100m, OwnerSettlementRules.Split(special, stay with { Gross = 1000m }, []).ManagerCommission);
+        Assert.Equal(0m, OwnerSettlementRules.Split(special, stay with { Gross = 0m }, []).ManagerCommission);
+    }
+
+    [Fact]
+    public void RuleFor_SamePriorityAndStart_UsesTheFirstConfiguredRowBeforeAndAfterPersistence()
+    {
+        var first = ItalianRule(0m);
+        var second = ItalianRule(30m);
+        second.SortOrder = 1;
+        var stay = Stay(SettlementChannel.BookingCom, 200m);
+        Assert.Same(first, OwnerSettlementRules.RuleFor([second, first], stay));
+        first.Id = Guid.NewGuid();
+        second.Id = Guid.NewGuid();
+        Assert.Same(first, OwnerSettlementRules.RuleFor([first, second], stay));
+    }
+
+    [Fact]
+    public void PercentChargeOf_FixedAmountIsSharedInProportionToOwnership()
+    {
+        var charge = Charge("Servizio", 0m, true, 1, SettlementChannel.Pms);
+        charge.AmountPerBooking = 20m;
+        Assert.Equal(5m, OwnerSettlementRules.PercentChargeOf(charge, 0m, 0.25m)!.Total);
+        Assert.Equal(15m, OwnerSettlementRules.PercentChargeOf(charge, 0m, 0.75m)!.Total);
+    }
+
+    [Fact]
+    public void PercentChargeBases_DifferentPolicies_UseTheSelectedResidual()
+    {
+        var portal = Charge("Portale", 16m, false, 1, SettlementChannel.Pms);
+        portal.AmountPerBooking = 2m;
+        var manager = Charge("Gestione", 19.1037m, false, 2, SettlementChannel.Pms);
+        var stay = Stay(SettlementChannel.Pms, 1000m);
+        Assert.Equal(840m, OwnerSettlementRules.PercentChargeBases([portal, manager], stay)[1].Base);
+        manager.Basis = PercentChargeBasis.Independent;
+        Assert.Equal(1000m, OwnerSettlementRules.PercentChargeBases([portal, manager], stay)[1].Base);
+        manager.Basis = PercentChargeBasis.PreviousTotal;
+        Assert.Equal(824.878m, OwnerSettlementRules.PercentChargeBases([portal, manager], stay)[1].Base);
+        portal.PercentIncludesVat = true;
+        Assert.Equal(838m, OwnerSettlementRules.PercentChargeBases([portal, manager], stay)[1].Base);
+    }
+
+    [Fact]
     public void Split_ManagerPercentOnTheStayNetOfTheCommissionWithItsVat_LeavesTheOwnerTheRest()
     {
         var outcome = OwnerSettlementRules.Split(ItalianRule(), Stay(SettlementChannel.BookingCom, 1000m, commission: 150m), []);

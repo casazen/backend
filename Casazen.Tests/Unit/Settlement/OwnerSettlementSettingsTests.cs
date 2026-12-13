@@ -28,6 +28,23 @@ public class OwnerSettlementSettingsTests
     }
 
     [Fact]
+    public async Task SaveAsync_PrecisionAndBounds_RoundTripOrRejectTheWholeDraft()
+    {
+        var (_, service, property) = await WorldAsync();
+        var rule = Rule(null, 19.1037m) with { Priority = 2, MinNights = 5, MaxNights = 10, MinimumFee = 15m, MaximumFee = 45m, ApplyDocumentRouting = true };
+        var charge = new PercentChargeModel(null, "TEST", 19.1037m, true, true, false, 8.1m, false, null, null,
+            rule.Channels, rule.DateReference, rule.ValidFrom, null, PercentChargeBasis.Independent);
+        var saved = await service.SaveAsync(OrgId, property, Settings(rule) with { PercentCharges = [charge] }, null);
+        Assert.Equal(rule.ManagerPercent, saved.Rules.Single().ManagerPercent);
+        Assert.True(saved.Rules.Single().ApplyDocumentRouting);
+        Assert.Equal(PercentChargeBasis.Independent, saved.PercentCharges.Single().Basis);
+        Assert.Equal(19.1037m, saved.PercentCharges.Single().Percent);
+        foreach (var invalid in new[] { rule with { ManagerPercent = 19.10371m }, rule with { MinNights = 11 }, rule with { MaximumFee = 1m }, rule with { Priority = -1 } })
+            await Assert.ThrowsAsync<DomainRuleException>(() => service.SaveAsync(OrgId, property, Settings(invalid), null));
+        Assert.Equal(19.1037m, (await service.GetAsync(OrgId, property)).PercentCharges.Single().Percent);
+    }
+
+    [Fact]
     public async Task SaveAsync_ReplacesTheRowsOfTheProperty_KeepingTheOnesWithTheirId()
     {
         var (db, service, propertyId) = await WorldAsync();

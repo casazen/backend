@@ -70,7 +70,8 @@ public sealed partial class FiscalDocumentService(
     private readonly IGuestDocumentLineBuilder _lines = lineBuilder
         ?? new GuestDocumentLineBuilder(db, texts, Options.Create(new FiscalDocumentRulesOptions()), Options.Create(new SwissTouristTaxOptions()));
 
-    private readonly IDocumentPlanService _plans = documentPlans ?? new DocumentPlanService(db, taxRules);
+    private readonly IDocumentPlanService _plans = documentPlans ?? new DocumentPlanService(db, taxRules, featureFlags, lineBuilder
+        ?? new GuestDocumentLineBuilder(db, texts, Options.Create(new FiscalDocumentRulesOptions()), Options.Create(new SwissTouristTaxOptions())));
 
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
@@ -559,6 +560,7 @@ public sealed partial class FiscalDocumentService(
 
             IssuerProfileId = original.IssuerProfileId,
             ForAgencyServices = original.ForAgencyServices,
+            RoutedServices = original.RoutedServices,
             RecipientOwnerId = original.RecipientOwnerId,
             OwnerStatementVersionId = original.OwnerStatementVersionId,
             PeriodYear = original.PeriodYear,
@@ -872,6 +874,7 @@ public sealed partial class FiscalDocumentService(
         draft.Purpose = draft.SupplementForExtraOrderId is null ? planned.Purpose : FiscalDocumentPurpose.GuestExtraSupplement;
         draft.IssuerProfileId = profile.Id;
         draft.ForAgencyServices = planned.ForAgencyServices;
+        draft.RoutedServices = planned.RoutedServices;
         draft.ServicePeriodFrom = DateOnly.FromDateTime(booking.CheckIn);
         draft.ServicePeriodTo = DateOnly.FromDateTime(booking.CheckOut);
         draft.RuleVersion = rule.Version;
@@ -1009,7 +1012,10 @@ public sealed partial class FiscalDocumentService(
             await using var bookingLock = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
                 (PostgresAdvisoryLocks.Scope.FiscalDocumentBooking, guestBookingId.ToString("N")));
             await RequireDraftOfTheRecipientAsync(document, guestBookingId, rule, ct);
-            if ((await RequirePlanAsync(await BookingOfAsync(guestBookingId, ct), ct)).Of(document.ForAgencyServices)?.Bills(FiscalLineType.ExtraService) == true)
+            var currentPlan = (await RequirePlanAsync(await BookingOfAsync(guestBookingId, ct), ct)).Of(document.ForAgencyServices);
+            if (document.RoutedServices != currentPlan?.RoutedServices)
+                throw new DomainConflictException(FiscalDocumentErrors.DraftOutdated, "FiscalDocumentDraftOutdated");
+            if (currentPlan?.Bills(FiscalLineType.ExtraService) == true)
                 await RequireDraftOfTheExtrasAsync(document, orgId, guestBookingId, ct);
         }
 
@@ -1580,6 +1586,7 @@ public sealed partial class FiscalDocumentService(
     {
         if (planned is not null
             && planned.IssuerProfileId == (draft.IssuerProfileId ?? organization.Id)
+            && draft.RoutedServices == planned.RoutedServices
             && draft.Lines.All(line => planned.Bills(line.LineType)))
         {
             return;

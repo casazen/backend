@@ -29,7 +29,7 @@ public class PropertyBookingRevenueItem : ITenantOwned
     [Precision(18, 2)]
     public decimal Amount { get; set; }
 
-    [Column(TypeName = "decimal(5,2)")]
+    [Column(TypeName = "decimal(8,4)")]
     public decimal VatPercent { get; set; }
 
     public RevenueItemFrequency Frequency { get; set; } = RevenueItemFrequency.PerStay;

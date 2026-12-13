@@ -376,6 +376,7 @@ public static class DemoShowcaseCatalog
         /// («Imposta su commissioni: Escludi»), and a TEST flat whose portal commissions stay out of the owner account («Commissioni in: Nessuno»). A template of
         /// what the ledger, the payment slip and the owner invoice show; the showcase writes none of these rows and turns no flag on.
         /// </summary>
+        public const string OwnerSettlementPolicies = "owner-settlement-policies";
         public const string OwnerSettlementRules = "owner-settlement-rules";
 
         /// <summary>
@@ -551,6 +552,7 @@ public static class DemoShowcaseCatalog
         Scenario.CleaningVat,
         Scenario.PayoutFacts,
         Scenario.OwnerSettlementRules,
+        Scenario.OwnerSettlementPolicies,
         Scenario.TaxReportingYearEnd,
         Scenario.BookingFourOrigins,
         Scenario.IstatRegionCoverage,
@@ -745,6 +747,8 @@ public static class DemoShowcaseCatalog
 
     public static IReadOnlyList<DemoSettlementStayTemplate> OwnerSettlementExamples { get; } =
     [
+        new("test-quattro-decimali", "TEST Casa al parco", SettlementChannel.BookingEngine, 1000m, 0m, 19.1037m, 0m, SettlementTaxTreatment.Include,
+            SettlementDocumentTarget.Owner, 191.04m, 808.96m, 1000m, Scenario.OwnerSettlementPolicies),
         new("booking-percentuale-pm", "TEST Casa Trastevere", SettlementChannel.BookingCom, 1000.00m, 150.00m, 30.5m, 22m, SettlementTaxTreatment.Exclude,
             SettlementDocumentTarget.PropertyManager, 249.18m, 567.82m, 567.82m, Scenario.OwnerSettlementRules),
         new("soggiorno-personale-senza-ricavo", "TEST Casa al lago", SettlementChannel.Pms, 0m, 0m, 0m, 0m, SettlementTaxTreatment.Include,

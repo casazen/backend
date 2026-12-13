@@ -2,6 +2,8 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.GuestPortal;
+using Casazen.Core.Features;
+using Casazen.Core.Settlement;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -22,14 +24,19 @@ namespace Casazen.Infrastructure.Services;
 /// <item>Reads through the tenant filter of its caller and names the org of the booking in every query; it writes nothing.</item>
 /// </list>
 /// </remarks>
-public sealed class DocumentPlanService(AppDbContext db, IFiscalTaxRuleResolver taxRules) : IDocumentPlanService
+public sealed class DocumentPlanService(
+    AppDbContext db,
+    IFiscalTaxRuleResolver taxRules,
+    IFeatureFlags? featureFlags = null,
+    IGuestDocumentLineBuilder? lineBuilder = null) : IDocumentPlanService
 {
     public async Task<DocumentPlan> PlanAsync(Guid bookingId, CancellationToken ct = default)
     {
         var booking = await db.Bookings
             .AsNoTracking()
             .Where(b => b.Id == bookingId)
-            .Select(b => new StayFacts(b.Id, b.OrgId, b.PropertyId, b.BasePrice, b.CleaningFee, b.CheckOutDate, b.Property.Country))
+            .Select(b => new StayFacts(b.Id, b.OrgId, b.PropertyId, b.BasePrice, b.CleaningFee, b.CheckOutDate, b.Property.Country,
+                b.CheckInDate, b.CreatedAt, b.Source, b.ChannelLabel))
             .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException($"Booking {bookingId} was not found") { Code = "booking_not_found", MessageKey = "BookingNotFound" };
 
@@ -58,7 +65,6 @@ public sealed class DocumentPlanService(AppDbContext db, IFiscalTaxRuleResolver 
         var organization = await db.OrgFiscalIssuerProfiles
             .AsNoTracking()
             .OfOrganization(booking.OrgId)
-            .Select(p => new { p.Id, p.CleaningFeeTreatment })
             .FirstOrDefaultAsync(ct)
             ?? throw new DomainRuleException(FiscalDocumentErrors.ProfileIncomplete, DocumentIssuerErrorCodes.MessageKeyOf(DocumentIssuerErrorCodes.ProfileIncomplete));
 
@@ -107,19 +113,78 @@ public sealed class DocumentPlanService(AppDbContext db, IFiscalTaxRuleResolver 
         }
 
         var coOwners = active.Count > 1 ? await CoOwnersAsync(booking.OrgId, active.Select(o => (o.PropertyOwnerId, o.SharePercent)).ToList(), ct) : [];
-        var services = DocumentPlanRules.AgencyServiceLineTypes(organization.CleaningFeeTreatment);
-        var stay = new PlannedDocument(profile!.Id, signatoryOwnerId, false, DocumentPlanRules.AllLineTypes.Except(services).ToList(), coOwners);
+        var allocation = await AllocationAsync(booking, organization.CleaningFeeTreatment, ct);
+        var services = allocation is { } route
+            ? DocumentPlanRules.ServiceLines(route)
+            : DocumentPlanRules.AgencyServiceLineTypes(organization.CleaningFeeTreatment);
+        var stay = new PlannedDocument(profile!.Id, signatoryOwnerId, false, DocumentPlanRules.AllLineTypes.Except(services).ToList(), coOwners)
+        {
+            RoutedServices = allocation,
+        };
 
         var cleaning = Math.Clamp(booking.CleaningFee, 0m, Math.Max(booking.BasePrice, 0m));
-        var agencyBillsExtras = await db.GuestHostExtraOrders.AsNoTracking().AnyAsync(x =>
+        var agencyBillsExtras = services.Contains(FiscalLineType.ExtraService) && await db.GuestHostExtraOrders.AsNoTracking().AnyAsync(x =>
             x.OrgId == booking.OrgId && x.BookingId == booking.Id &&
             (x.Status == GuestHostExtraStatus.Paid || x.Status == GuestHostExtraStatus.Fulfilled), ct);
-        return agencyBillsExtras || (services.Contains(FiscalLineType.Cleaning) && cleaning > 0m)
-            ? new DocumentPlan(booking.Id, [stay, new PlannedDocument(organization.Id, null, true, services, [])], [])
+        var hasServices = agencyBillsExtras || (services.Contains(FiscalLineType.Cleaning) && cleaning > 0m);
+        if (!hasServices && services.Contains(FiscalLineType.TouristTax))
+        {
+            // A portal may already have collected the tax. Use the same lines as the draft to avoid an empty invoice.
+            var rule = taxRules.TryResolve(profile.CountryCode, profile.DocumentRegime, profile.StayVatTreatment, profile.CleaningFeeTreatment, day);
+            if (rule is not null && lineBuilder is not null)
+            {
+                var built = await lineBuilder.BuildAsync(booking.Id, rule, lineBuilder.PlatformCollectedChannelsOf(organization), ct);
+                hasServices = built.Lines.Any(l => l.LineType == FiscalLineType.TouristTax);
+            }
+        }
+
+        return hasServices
+            ? new DocumentPlan(booking.Id, [stay, new PlannedDocument(organization.Id, null, true, services, []) { RoutedServices = allocation }], [])
             : new DocumentPlan(booking.Id, [stay], []);
     }
 
-    private sealed record StayFacts(Guid Id, Guid OrgId, Guid PropertyId, decimal BasePrice, decimal CleaningFee, DateTime CheckOutDate, string? Country);
+    private async Task<AgencyGuestServices?> AllocationAsync(StayFacts booking, CleaningFeeTreatment cleaning, CancellationToken ct)
+    {
+        // A second issuer must use the allocation of the first until its document is fully credited.
+        var existing = await db.FiscalDocuments.AsNoTracking()
+            .Where(d => d.OrgId == booking.OrgId && d.BookingId == booking.Id && d.Status == FiscalDocumentStatus.Issued
+                && d.Purpose == FiscalDocumentPurpose.GuestStay && d.Kind != FiscalDocumentKind.CreditNote && d.Kind != FiscalDocumentKind.Proforma
+                && d.Total > db.FiscalDocuments.Where(c => c.OrgId == booking.OrgId && c.CreditedDocumentId == d.Id
+                    && c.Status == FiscalDocumentStatus.Issued && c.Kind == FiscalDocumentKind.CreditNote).Sum(c => c.Total))
+            .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id)
+            .Select(d => new { d.RoutedServices })
+            .FirstOrDefaultAsync(ct);
+        if (existing is not null)
+            return existing.RoutedServices;
+
+        if (featureFlags?.IsEnabled(FeatureFlags.OwnerSettlementRules) != true)
+            return null;
+
+        var rules = await db.PropertySettlementRules.AsNoTracking()
+            .Where(r => r.OrgId == booking.OrgId && r.PropertyId == booking.PropertyId)
+            .ToListAsync(ct);
+        var stay = new SettlementStay(SettlementChannels.Of(booking.Source, booking.ChannelLabel),
+            DateOnly.FromDateTime(booking.CheckIn), DateOnly.FromDateTime(booking.CheckOutDate), DateOnly.FromDateTime(booking.Booked),
+            1, booking.BasePrice, booking.CleaningFee, 0m);
+        var rule = OwnerSettlementRules.RuleFor(rules, stay);
+        if (rule is not { ApplyDocumentRouting: true })
+            return null;
+
+        // None falls back to the issuer policy. An allocation can never erase a billable service.
+        var result = AgencyGuestServices.None;
+        if (rule.CleaningIn == SettlementDocumentTarget.PropertyManager ||
+            (rule.CleaningIn == SettlementDocumentTarget.None && cleaning == CleaningFeeTreatment.Service))
+            result |= AgencyGuestServices.Cleaning;
+        if (rule.ExtrasIn != SettlementDocumentTarget.Owner)
+            result |= AgencyGuestServices.Extras;
+        if (rule.TouristTaxIn == SettlementDocumentTarget.PropertyManager && lineBuilder is not null)
+            result |= AgencyGuestServices.TouristTax;
+        return result;
+    }
+
+    private sealed record StayFacts(
+        Guid Id, Guid OrgId, Guid PropertyId, decimal BasePrice, decimal CleaningFee, DateTime CheckOutDate, string? Country,
+        DateTime CheckIn, DateTime Booked, BookingSource Source, string? ChannelLabel);
 
     private bool CanIssue(OrgFiscalIssuerProfile profile, DateOnly day)
     {

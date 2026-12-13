@@ -90,6 +90,9 @@ public class FiscalDocument : ITenantOwned
 
     public bool ForAgencyServices { get; set; }
 
+    // The two issuers must keep the same allocation even if the property changes between issues.
+    public AgencyGuestServices? RoutedServices { get; set; }
+
     /// <summary>The owner an owner invoice is made out to (E14); <c>null</c> otherwise. Restrict.</summary>
     public Guid? RecipientOwnerId { get; set; }
 
