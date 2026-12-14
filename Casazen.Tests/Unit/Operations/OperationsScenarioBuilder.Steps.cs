@@ -460,7 +460,7 @@ internal sealed partial class OperationsScenarioBuilder
     /// </summary>
     public static bool TheWizardTaxStepMakesTheCallsOfTheWorld()
     {
-        var source = File.ReadAllText(Path.Combine(SolutionRoot(), "Casazen.Infrastructure", "Services", "CheckInWizardService.cs"));
+        var source = File.ReadAllText(Path.Combine(SolutionRoot(), "Casazen.Infrastructure", "CheckIn", "Services", "CheckInWizardService.cs"));
         var step = source.IndexOf("Task<CheckInTaxOutcome> ConfirmTaxAsync(", StringComparison.Ordinal);
         var confirm = step < 0 ? -1 : source.IndexOf("stayTouristTax.ConfirmAsync(", step, StringComparison.Ordinal);
         var reconcile = confirm < 0 ? -1 : source.IndexOf("touristTaxCollection.ReconcileAfterChangeAsync(", confirm, StringComparison.Ordinal);
