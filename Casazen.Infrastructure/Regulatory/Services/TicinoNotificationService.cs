@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Linq.Expressions;
 using System.Security.Cryptography;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
@@ -12,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Npgsql;
+using static Casazen.Infrastructure.Regulatory.Services.SwissNotificationQueries;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -52,7 +51,7 @@ public class TicinoNotificationService(
     public async Task<TicinoNotificationDay> GetDayAsync(Guid propertyId, DateOnly day, CancellationToken cancellationToken = default)
     {
         var property = await LoadTicinoPropertyAsync(propertyId, cancellationToken);
-        var stays = await ReadStaysAsync(property, day, cancellationToken);
+        var stays = await ReadStaysAsync(context, property, day, cancellationToken);
         var plan = TicinoPoliceFile.Plan(property.TicinoStructureId ?? "-", stays.Select(s => s.Facts), _clock.TodayInRomeAsDateOnly());
         var receipts = await context.SwissComplianceReceipts
             .AsNoTracking()
@@ -64,7 +63,7 @@ public class TicinoNotificationService(
         var csv = TicinoPoliceFile.WriteCsvFile(plan.Registrations, _csvCharset);
 
         var declaration = await DeclarationsOf(property, day).AsNoTracking().OrderBy(d => d.DeclaredAt).ThenBy(d => d.Id).FirstOrDefaultAsync(cancellationToken);
-        var declaredBy = declaration is null ? null : await DisplayNameAsync(declaration.DeclaredByUserId, cancellationToken);
+        var declaredBy = declaration is null ? null : await DisplayNameAsync(context, declaration.DeclaredByUserId, cancellationToken);
         var policeFormats = SwissNotificationFileFormats.PoliceFile.ToList();
         var generatedAt = await context.SwissNotificationFileEvents
             .AsNoTracking()
@@ -100,7 +99,7 @@ public class TicinoNotificationService(
         if (property.TicinoStructureId is not { } structureId || !TicinoStructureId.IsValid(structureId))
             throw new DomainRuleException("ticino_structure_id_missing", "TicinoStructureIdMissing");
 
-        var stays = await ReadStaysAsync(property, day, cancellationToken);
+        var stays = await ReadStaysAsync(context, property, day, cancellationToken);
         var plan = TicinoPoliceFile.Plan(structureId, stays.Select(s => s.Facts), _clock.TodayInRomeAsDateOnly());
         if (plan.Registrations.Count == 0)
             throw new DomainRuleException("ticino_notification_empty", "TicinoNotificationEmpty");
@@ -289,7 +288,7 @@ public class TicinoNotificationService(
         {
             await context.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex, SwissNotificationDeclaration.DefaultRegimeIndexName))
         {
             context.Entry(declaration).State = EntityState.Detached;
             var winner = await FirstDeclarationAsync(property, day, cancellationToken);
@@ -371,7 +370,7 @@ public class TicinoNotificationService(
     {
         var property = await LoadTicinoPropertyAsync(propertyId, cancellationToken);
 
-        var stay = (await ReadStaysAsync(property, b => b.Id == bookingId, cancellationToken)).SingleOrDefault()
+        var stay = (await ReadStaysAsync(context, property, b => b.Id == bookingId, cancellationToken)).SingleOrDefault()
             ?? throw new NotFoundException($"Booking {bookingId} not found") { Code = "booking_not_found", MessageKey = "BookingNotFound" };
         var members = TicinoPoliceFile.GroupSheetOf(stay.Facts)
             ?? throw new DomainRuleException("ticino_not_a_group", "TicinoNotAGroup", TicinoPoliceFile.GroupMinSize);
@@ -384,42 +383,6 @@ public class TicinoNotificationService(
         await RecordFileEventAsync(
             property, stay.Facts.Arrival, SwissNotificationFileFormats.GroupSheet, sheet.Members, Sha256Of(sheet.Content), request?.UserId, cancellationToken);
         return sheet;
-    }
-
-    private sealed record StayRead(TicinoStayFacts Facts, DateTime? ArrivedAt);
-
-    private Task<List<StayRead>> ReadStaysAsync(Property property, DateOnly day, CancellationToken cancellationToken)
-    {
-        var from = StoredDay(day);
-        var to = StoredDay(day.AddDays(1));
-        return ReadStaysAsync(property, b => b.CheckInDate >= from && b.CheckInDate < to, cancellationToken);
-    }
-
-    private async Task<List<StayRead>> ReadStaysAsync(Property property, Expression<Func<Booking, bool>> which, CancellationToken cancellationToken)
-    {
-        var bookings = await context.Bookings
-            .AsNoTracking()
-            .Include(b => b.Guest)
-            .Where(b => b.OrgId == property.OrgId
-                && b.PropertyId == property.Id
-                && AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status)
-                && b.NoShowAt == null)
-            .Where(which)
-            .OrderBy(b => b.CheckInDate)
-            .ThenBy(b => b.Id)
-            .ToListAsync(cancellationToken);
-        if (bookings.Count == 0)
-            return [];
-
-        var ids = bookings.Select(b => b.Id).ToList();
-        var guests = (await context.StayGuests
-                .AsNoTracking()
-                .Include(g => g.Guest)
-                .Where(g => g.OrgId == property.OrgId && ids.Contains(g.BookingId))
-                .ToListAsync(cancellationToken))
-            .ToLookup(g => g.BookingId);
-
-        return bookings.Select(b => new StayRead(TicinoStayFacts.From(b, guests[b.Id]), b.ArrivedAt)).ToList();
     }
 
     private IQueryable<SwissNotificationDeclaration> DeclarationsOf(Property property, DateOnly day) =>
@@ -476,35 +439,11 @@ public class TicinoNotificationService(
             declaration.PropertyId,
             declaration.ArrivalDay,
             declaration.DeclaredAt,
-            await DisplayNameAsync(declaration.DeclaredByUserId, cancellationToken),
+            await DisplayNameAsync(context, declaration.DeclaredByUserId, cancellationToken),
             declaration.ReceiptId,
             created);
 
-    private async Task<string?> DisplayNameAsync(string userId, CancellationToken cancellationToken)
-    {
-        var user = await context.Users
-            .AsNoTracking()
-            .Where(u => u.Id == userId)
-            .Select(u => new { u.FirstName, u.LastName })
-            .FirstOrDefaultAsync(cancellationToken);
-        var name = user is null ? string.Empty : $"{user.FirstName} {user.LastName}".Trim();
-        return name.Length == 0 ? null : name;
-    }
-
-    private static bool IsUniqueViolation(Exception exception)
-    {
-        for (var current = exception; current is not null; current = current.InnerException)
-        {
-            if (current is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: SwissNotificationDeclaration.DefaultRegimeIndexName })
-                return true;
-        }
-
-        return false;
-    }
-
     private static string Sha256Of(byte[] content) => Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
-
-    private static DateTime StoredDay(DateOnly day) => DateTime.SpecifyKind(day.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
 
     internal static DateTime DueAt(DateOnly day, IEnumerable<DateTime?> arrivedAt)
     {

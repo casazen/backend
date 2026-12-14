@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
@@ -10,7 +9,7 @@ using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Npgsql;
+using static Casazen.Infrastructure.Regulatory.Services.SwissNotificationQueries;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -47,14 +46,14 @@ public sealed class SwissNotificationService(
         var regime = resolution.Regime!;
         var today = _clock.TodayInRomeAsDateOnly();
 
-        var stays = await ReadStaysAsync(property, day, cancellationToken);
+        var stays = await ReadStaysAsync(context, property, day, cancellationToken);
         var (guests, issues) = SwissAssistedNotification.Plan(stays.Select(s => s.Facts), today);
         var declaration = await DeclarationsOf(property, regime.Code, day)
             .AsNoTracking()
             .OrderBy(d => d.DeclaredAt)
             .ThenBy(d => d.Id)
             .FirstOrDefaultAsync(cancellationToken);
-        var declaredBy = declaration is null ? null : await DisplayNameAsync(declaration.DeclaredByUserId, cancellationToken);
+        var declaredBy = declaration is null ? null : await DisplayNameAsync(context, declaration.DeclaredByUserId, cancellationToken);
         var pending = await ListPendingDaysAsync(property.OrgId, [property.Id], today, cancellationToken);
 
         return new SwissNotificationDay(
@@ -175,7 +174,7 @@ public sealed class SwissNotificationService(
         {
             await context.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex, SwissNotificationDeclaration.NamedRegimeIndexName))
         {
             context.Entry(declaration).State = EntityState.Detached;
             var winner = await FirstDeclarationAsync(property, regimeCode, day, cancellationToken);
@@ -251,90 +250,11 @@ public sealed class SwissNotificationService(
         return (property, resolution);
     }
 
-    private sealed record StayRead(TicinoStayFacts Facts, DateTime? ArrivedAt);
-
     private static DateTime? FirstArrival(IEnumerable<StayRead> stays)
     {
         var recorded = stays.Where(s => s.ArrivedAt.HasValue).Select(s => s.ArrivedAt!.Value).ToList();
         return recorded.Count == 0 ? null : recorded.Min();
     }
-
-    private async Task<List<StayRead>> ReadStaysAsync(Property property, DateOnly day, CancellationToken cancellationToken)
-    {
-        var from = StoredDay(day);
-        var to = StoredDay(day.AddDays(1));
-        return await ReadStaysAsync(property, b => b.CheckInDate >= from && b.CheckInDate < to, cancellationToken);
-    }
-
-    private async Task<List<StayRead>> ReadStaysAsync(Property property, Expression<Func<Booking, bool>> which, CancellationToken cancellationToken)
-    {
-        var bookings = await context.Bookings
-            .AsNoTracking()
-            .Include(b => b.Guest)
-            .Where(b => b.OrgId == property.OrgId
-                && b.PropertyId == property.Id
-                && AlloggiatiStatusRules.ActiveBookingStatuses.Contains(b.Status)
-                && b.NoShowAt == null)
-            .Where(which)
-            .OrderBy(b => b.CheckInDate)
-            .ThenBy(b => b.Id)
-            .ToListAsync(cancellationToken);
-        if (bookings.Count == 0)
-            return [];
-
-        var ids = bookings.Select(b => b.Id).ToList();
-        var guests = (await context.StayGuests
-                .AsNoTracking()
-                .Include(g => g.Guest)
-                .Where(g => g.OrgId == property.OrgId && ids.Contains(g.BookingId))
-                .ToListAsync(cancellationToken))
-            .ToLookup(g => g.BookingId);
-
-        return bookings.Select(b =>
-        {
-            var rows = guests[b.Id].OrderBy(g => g.Position).ToList();
-            var facts = rows.Count > 0
-                ? rows.Select(g => FactsOf(g, g.Guest)).ToList()
-                : [FactsOf(StayGuest.FromBooker(b, b.Guest), b.Guest)];
-            var booker = $"{b.Guest?.FirstName} {b.Guest?.LastName}".Trim();
-
-            return new StayRead(
-                new TicinoStayFacts(
-                    b.Id,
-                    booker,
-                    DateOnly.FromDateTime(b.CheckInDate),
-                    DateOnly.FromDateTime(b.CheckOutDate),
-                    b.NumberOfGuests,
-                    facts,
-                    string.IsNullOrWhiteSpace(b.BookingCode) ? null : BookingCodes.Format(b.BookingCode),
-                    b.VehiclePlate),
-                b.ArrivedAt);
-        }).ToList();
-    }
-
-    private static TicinoGuestFacts FactsOf(StayGuest guest, Guest? record) => new(
-        guest.Position,
-        guest.Type,
-        guest.FirstName,
-        guest.LastName,
-        guest.DateOfBirth is { } born ? DateOnly.FromDateTime(born) : null,
-        guest.CitizenshipCode,
-        guest.CitizenshipName,
-        guest.BornInItaly,
-        guest.BirthComuneName,
-        guest.BirthCountryName,
-        guest.DocumentType,
-        guest.DocumentTypeCode,
-        guest.DocumentNumber,
-        guest.ResidenceInItaly,
-        guest.ResidenceComuneName,
-        guest.ResidenceCountryCode,
-        guest.ResidenceCountryName,
-        FirstText(guest.ResidenceStreet, record?.Address),
-        FirstText(guest.ResidencePostalCode, record?.PostalCode),
-        FirstText(guest.ResidenceCityName, record?.City));
-
-    private static string? FirstText(string? recorded, string? fallback) => string.IsNullOrWhiteSpace(recorded) ? fallback : recorded;
 
     private IQueryable<SwissNotificationDeclaration> DeclarationsOf(Property property, string regimeCode, DateOnly day) =>
         context.SwissNotificationDeclarations
@@ -349,30 +269,6 @@ public sealed class SwissNotificationService(
             declaration.ArrivalDay,
             declaration.RegimeCode ?? string.Empty,
             declaration.DeclaredAt,
-            await DisplayNameAsync(declaration.DeclaredByUserId, cancellationToken),
+            await DisplayNameAsync(context, declaration.DeclaredByUserId, cancellationToken),
             created);
-
-    private async Task<string?> DisplayNameAsync(string userId, CancellationToken cancellationToken)
-    {
-        var user = await context.Users
-            .AsNoTracking()
-            .Where(u => u.Id == userId)
-            .Select(u => new { u.FirstName, u.LastName })
-            .FirstOrDefaultAsync(cancellationToken);
-        var name = user is null ? string.Empty : $"{user.FirstName} {user.LastName}".Trim();
-        return name.Length == 0 ? null : name;
-    }
-
-    private static bool IsUniqueViolation(Exception exception)
-    {
-        for (var current = exception; current is not null; current = current.InnerException)
-        {
-            if (current is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: SwissNotificationDeclaration.NamedRegimeIndexName })
-                return true;
-        }
-
-        return false;
-    }
-
-    private static DateTime StoredDay(DateOnly day) => DateTime.SpecifyKind(day.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
 }
