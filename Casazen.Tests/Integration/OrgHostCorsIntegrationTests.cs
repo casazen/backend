@@ -41,7 +41,7 @@ public class OrgHostCorsIntegrationTests : IClassFixture<CasazenWebApplicationFa
     public async Task Preflight_SubdomainOfAnOrgThatChoseTheSubdomainMode_IsAllowed()
     {
         var label = $"v{Guid.NewGuid():N}"[..20];
-        await SeedOrgAsync(PlanTier.Starter, subdomain: label);
+        await SeedOrgAsync(PlanTier.Pro, subdomain: label);
 
         using var response = await PreflightAsync($"https://{label}.casazen.it", PublicApi);
 

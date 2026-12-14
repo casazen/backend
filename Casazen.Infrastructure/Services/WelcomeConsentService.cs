@@ -5,6 +5,7 @@ using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -38,6 +39,7 @@ public class WelcomeConsentService(
     IOptions<GdprOptions> gdprOptions,
     IOptions<CrmOptions> crmOptions,
     TimeProvider timeProvider,
+    IConfiguration configuration,
     ILogger<WelcomeConsentService> logger) : IWelcomeConsentService
 {
     public async Task<WelcomePage?> GetPageAsync(string token, CancellationToken cancellationToken = default)
@@ -160,11 +162,8 @@ public class WelcomeConsentService(
             .Where(p => p.Id == link.PropertyId && p.OrgId == link.OrgId)
             .Select(p => new { p.Name })
             .FirstOrDefaultAsync(cancellationToken);
-        var org = await db.Orgs.AsNoTracking()
-            .Where(o => o.Id == link.OrgId && o.IsActive)
-            .Select(o => new { o.DisplayName, o.Name })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (property is null || org is null)
+        var org = await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == link.OrgId, cancellationToken);
+        if (property is null || org is null || !CommercialEntitlements.CanCollectWelcomeConsents(org, configuration))
             return null;
 
         return new WelcomeTarget(

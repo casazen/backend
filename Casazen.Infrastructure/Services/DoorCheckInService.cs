@@ -3,6 +3,7 @@ using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -28,7 +29,8 @@ public sealed class DoorCheckInService(
     IGuestCheckInService checkIn,
     ILogger<DoorCheckInService> logger,
     TimeProvider? timeProvider = null,
-    IDoorCheckInFailureTracker? failures = null) : IDoorCheckInService
+    IDoorCheckInFailureTracker? failures = null,
+    IConfiguration? configuration = null) : IDoorCheckInService
 {
     /// <summary>Attempts to make or replace a token when another request wins at the same time (or, one in 2^192, makes the same token).</summary>
     private const int MaxAttempts = 3;
@@ -109,7 +111,7 @@ public sealed class DoorCheckInService(
             .Where(p => p.DoorToken == doorToken)
             .Select(p => new { p.Id, p.OrgId })
             .FirstOrDefaultAsync(cancellationToken);
-        if (property is null)
+        if (property is null || !await CommercialModuleAccess.HasAsync(db, property.OrgId, "identification", configuration, cancellationToken))
             return DoorCheckInResult.NotFound;
 
         if (failures?.IsLocked(doorToken) == true)

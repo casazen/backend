@@ -5,6 +5,7 @@ using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External;
+using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -68,7 +69,7 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
         var offers = new List<DirectCheckoutExtraOffer>();
         var orders = await Orders(portal).OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
         var booking = await BookingAsync(portal, ct);
-        if (CanSell(booking) && await AllowsSalesAsync(portal, ct))
+        if (CanSell(booking) && CommercialEntitlements.Resolve(booking!.Org, configuration).Active && await AllowsSalesAsync(portal, ct))
         {
             var extras = await db.GuestHostExtras.AsNoTracking()
                 .Where(x => x.OrgId == portal.OrgId && x.PropertyIds.Contains(portal.PropertyId))
@@ -204,6 +205,8 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
         var retry = await orders.SingleOrDefaultAsync(x => x.Id == scopedId && x.ExtraId == extraId, ct);
         if (retry is not null)
             return GuestHostExtraOrderView.From(retry);
+        if (!CommercialEntitlements.Resolve(booking!.Org, configuration).Active)
+            throw Unavailable();
 
         var extra = await db.GuestHostExtras.SingleOrDefaultAsync(x =>
             x.OrgId == portal.OrgId && x.Id == extraId && x.PropertyIds.Contains(portal.PropertyId), ct);

@@ -8,6 +8,7 @@ using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -33,7 +34,8 @@ public class AlloggiatiWebService(
     IStayGuestService? stayGuestService = null,
     IAlloggiatiCodeTableService? codeTableService = null,
     IComplianceSendLog? complianceSendLog = null, IDirectAlloggiatiRoute? directRoute = null,
-    IPropertySwissPlaceResolver? swissPlaces = null) : IAlloggiatiWebService
+    IPropertySwissPlaceResolver? swissPlaces = null,
+    IConfiguration? configuration = null) : IAlloggiatiWebService
 {
     public const string ManualDateBeforeArrivalCode = "alloggiati_manual_date_before_arrival";
 
@@ -256,6 +258,9 @@ public class AlloggiatiWebService(
         }
 
         var now = UtcNow();
+        if (!await CommercialModuleAccess.HasAsync(context, booking.OrgId, "compliance", configuration))
+            return null;
+
         var arrivalDayStart = AlloggiatiTerms.ArrivalDayStartUtc(booking.CheckInDate);
         var runAt = arrivalDayStart > now ? arrivalDayStart : now;
         var reports = await ReportsOfAsync(bookingId, tracking: true);
@@ -314,6 +319,9 @@ public class AlloggiatiWebService(
         var booking = await context.Bookings.AsNoTracking().Include(b => b.Property).FirstOrDefaultAsync(b => b.Id == bookingId);
         if (booking is null)
             return AlloggiatiProcessOutcome.BookingNotFound;
+
+        if (!await CommercialModuleAccess.HasAsync(context, booking.OrgId, "compliance", configuration))
+            return AlloggiatiProcessOutcome.BookingInactive;
 
         if (booking.GuestId != guestId)
             return AlloggiatiProcessOutcome.Superseded;

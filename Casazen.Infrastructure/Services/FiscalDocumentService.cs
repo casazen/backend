@@ -12,6 +12,7 @@ using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Documents;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -63,7 +64,8 @@ public sealed partial class FiscalDocumentService(
     IOwnerAccountingService? ownerAccounting = null,
     IDocumentPlanService? documentPlans = null,
     DocumentLogoReader? logos = null,
-    IFiscalDelegationService? delegation = null) : IFiscalDocumentService
+    IFiscalDelegationService? delegation = null,
+    IConfiguration? configuration = null) : IFiscalDocumentService
 {
     /// <summary>The description of the lines of a credit note: fixed words of the document, never personal data.</summary>
     private const string CreditKey = "FiscalDocLineCredit";

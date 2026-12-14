@@ -5,10 +5,12 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
 namespace Casazen.Infrastructure.Services;
 
-public class EntitlementService(AppDbContext dbContext, IConfiguration configuration, IActivityLog? activityLog = null) : IEntitlementService
+public class EntitlementService(AppDbContext dbContext, IConfiguration configuration, IActivityLog? activityLog = null,
+    IHostEnvironment? environment = null) : IEntitlementService
 {
     public async Task<EntitlementResult> GetEntitlementAsync(Guid orgId, CancellationToken cancellationToken = default)
     {
@@ -95,7 +97,7 @@ public class EntitlementService(AppDbContext dbContext, IConfiguration configura
             return false;
 
         var effectiveTier = ResolveEffectiveTier(org.PlanTier, org.SubscriptionStatus, org.PastDueSince);
-        return effectiveTier is PlanTier.Pro or PlanTier.Scale;
+        return PlanCatalog.IncludesCustomDomain(effectiveTier);
     }
 
     public PlanTier ResolveEffectiveTier(Org org) =>
@@ -122,7 +124,18 @@ public class EntitlementService(AppDbContext dbContext, IConfiguration configura
             _ => PlanTier.Starter,
         };
 
-    private PlanTier ApplyOpenAccess(PlanTier paidTier) => OpenAccess.Read(configuration).Apply(paidTier);
+    /// <summary>
+    /// <c>Entitlement:OpenAccess</c> (BL-01): with the switch on, the tier of the org is at least the configured one; off (the
+    /// default) or not valid, the paid tier is returned as it is. Read from the configuration at every call, like the other
+    /// <c>Entitlement</c> and <c>Billing</c> settings.
+    /// </summary>
+    private PlanTier ApplyOpenAccess(PlanTier paidTier)
+    {
+        var environmentName = environment?.EnvironmentName ?? configuration[HostDefaults.EnvironmentKey] ?? Environments.Production;
+        return string.Equals(environmentName, Environments.Production, StringComparison.OrdinalIgnoreCase)
+            ? paidTier
+            : OpenAccess.Read(configuration).Apply(paidTier);
+    }
 
     private bool IsPastDueGraceExpired(DateTime? pastDueSince)
     {

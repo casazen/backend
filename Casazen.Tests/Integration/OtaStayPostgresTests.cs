@@ -402,7 +402,7 @@ public class OtaStayPostgresTests : IClassFixture<OtaStayPostgresTests.Factory>
     /// The integration host with a fixed clock (<see cref="Now"/>), the download client replaced by <see cref="Feeds"/>
     /// (URL → body), and the emails and pushes recorded instead of sent.
     /// </summary>
-    public sealed class Factory : CasazenWebApplicationFactory
+    public sealed class Factory : CheckInWebApplicationFactory
     {
         public ConcurrentDictionary<string, Func<string>> Feeds { get; } = new(StringComparer.Ordinal);
 

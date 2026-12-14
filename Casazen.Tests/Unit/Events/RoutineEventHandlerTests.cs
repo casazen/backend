@@ -159,7 +159,7 @@ public class RoutineEventHandlerTests
         var routine = NewRoutine(OrgA, RoutineEventType.BookingConfirmed, "{}", "[]", active: true);
         await using (var seed = database.CreateContext())
         {
-            seed.Orgs.Add(new OrgEntity { Id = OrgA, Slug = "routine-once" });
+            seed.Orgs.Add(CommercialTestWorkspace.Create(OrgA, "ai"));
             seed.Routines.Add(routine);
             await seed.SaveChangesAsync();
         }
@@ -204,7 +204,7 @@ public class RoutineEventHandlerTests
                 Mock.Of<IBackgroundJobClient>(),
                 new TestFeatureFlags(FeatureFlags.Routines),
                 TimeProvider.System,
-                NullLogger<RoutineService>.Instance, ai: RoutineRig.SelectAllOperations()),
+                NullLogger<RoutineService>.Instance, ai: RoutineRig.SelectAllOperations(), configuration: CommercialTestWorkspace.Configuration),
             NullLogger<RoutineEventHandler>.Instance);
 
     private async Task HandleAsync(DomainEvent domainEvent)
@@ -228,7 +228,7 @@ public class RoutineEventHandlerTests
         await using var db = NewDb();
         var routine = NewRoutine(orgId, type, eventConfig, actionsJson, active);
         if (!await db.Orgs.AnyAsync(o => o.Id == orgId))
-            db.Orgs.Add(new OrgEntity { Id = orgId, Slug = orgId.ToString("N") });
+            db.Orgs.Add(CommercialTestWorkspace.Create(orgId, "ai"));
         db.Routines.Add(routine);
         await db.SaveChangesAsync();
         return routine;

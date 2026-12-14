@@ -160,6 +160,7 @@ public class OrgOverviewServiceTests
         var orgId = await SeedOrgAsync(PlanTier.Starter, SubscriptionStatus.None);
         Assert.False((await GetAsync(orgId)).OpenAccess);
 
+        _kit.Settings[Microsoft.Extensions.Hosting.HostDefaults.EnvironmentKey] = "Testing";
         _kit.Settings["Entitlement:OpenAccess:Enabled"] = "true";
         _kit.Settings["Entitlement:OpenAccess:Tier"] = "Pro";
 

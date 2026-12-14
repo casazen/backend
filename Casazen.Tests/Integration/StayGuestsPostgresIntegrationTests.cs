@@ -23,13 +23,13 @@ namespace Casazen.Tests.Integration;
 /// code tables are imported from a file by an admin. The code files used here are SYNTHETIC TEST DATA (codes starting
 /// with 9, marked "TEST"), not official Alloggiati codes.
 /// </summary>
-public class StayGuestsPostgresIntegrationTests : IClassFixture<CasazenWebApplicationFactory>
+public class StayGuestsPostgresIntegrationTests : IClassFixture<CheckInWebApplicationFactory>
 {
     private const string OwnerRole = "PropertyOwner";
 
     private readonly CasazenWebApplicationFactory _factory;
 
-    public StayGuestsPostgresIntegrationTests(CasazenWebApplicationFactory factory) => _factory = factory;
+    public StayGuestsPostgresIntegrationTests(CheckInWebApplicationFactory factory) => _factory = factory;
 
     [PostgresFact]
     public async Task PortalSubmit_FamilyOfFour_GuestSummaryHasFourLinesHeadFirstWithCorrectKinds()

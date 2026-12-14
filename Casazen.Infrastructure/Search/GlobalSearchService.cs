@@ -62,8 +62,11 @@ public sealed class GlobalSearchService(AppDbContext db, ILogger<GlobalSearchSer
             Add(groups, await BookingsAsync(request.Query, limit, host, cancellationToken));
             Add(groups, await GuestsAsync(request.Query, limit, host, cancellationToken));
             Add(groups, await LeasesAsync(request.Query, limit, host, cancellationToken));
-            Add(groups, await HostRequestsAsync(request.Query, limit, request.Culture, host, cancellationToken));
-            Add(groups, await SuppliersAsync(request.Query, limit, request.Culture, host, cancellationToken));
+            if (host.Operations)
+            {
+                Add(groups, await HostRequestsAsync(request.Query, limit, request.Culture, host, cancellationToken));
+                Add(groups, await SuppliersAsync(request.Query, limit, request.Culture, host, cancellationToken));
+            }
             Add(groups, await FiscalDocumentsAsync(request.Query, limit, host, cancellationToken));
         }
 

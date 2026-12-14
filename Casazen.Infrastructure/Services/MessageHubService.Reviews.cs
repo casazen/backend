@@ -23,13 +23,13 @@ public sealed partial class MessageHubService
     private static NotFoundException ReviewNotFound() =>
         new("The review was not found or is not within reach") { Code = ReviewNotFoundCode, MessageKey = "OtaReviewNotFound" };
 
-    private IQueryable<HubRow> ReviewRows(HostScope scope)
+    private IQueryable<HubRow> ReviewRows(HostScope scope, MessageHubFilter filter)
     {
         var orgId = scope.OrgId;
 
         var site = db.Reviews
             .AsNoTracking()
-            .Where(r => r.OrgId == orgId && r.Status != ReviewStatus.Removed)
+            .Where(r => filter.IncludeStorefront && r.OrgId == orgId && r.Status != ReviewStatus.Removed)
             .InScope(scope)
             .Select(r => new HubRow
             {
@@ -55,7 +55,7 @@ public sealed partial class MessageHubService
 
         var channel = db.OtaReviews
             .AsNoTracking()
-            .Where(r => r.OrgId == orgId && r.GuestReviewPublished)
+            .Where(r => filter.IncludeOta && r.OrgId == orgId && r.GuestReviewPublished)
             .InScope(scope)
             .Select(r => new HubRow
             {

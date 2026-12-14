@@ -479,7 +479,9 @@ public class OrgServiceTests
             Slug = slug,
             DisplayName = "Org",
             ContactEmail = "org@example.com",
-            PlanTier = PlanTier.Starter,
+            PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
         };
         db.Orgs.Add(org);
@@ -499,6 +501,8 @@ public class OrgServiceTests
             ContactEmail = "branded@example.com",
             ThemeColor = "#2563eb",
             PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
         });
         await db.SaveChangesAsync();
@@ -532,7 +536,9 @@ public class OrgServiceTests
             Slug = "inactive-org",
             DisplayName = "Inactive Org",
             ContactEmail = "inactive@example.com",
-            PlanTier = PlanTier.Starter,
+            PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = false,
         });
         await db.SaveChangesAsync();
@@ -553,7 +559,9 @@ public class OrgServiceTests
             Slug = "my-org",
             DisplayName = "My Org",
             ContactEmail = "org@example.com",
-            PlanTier = PlanTier.Starter,
+            PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
         });
         await db.SaveChangesAsync();

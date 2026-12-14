@@ -314,8 +314,7 @@ public sealed partial class MarketingStudio
                 if (campaign.Status == CampaignStatus.Scheduled &&
                     (campaign.ScheduledAt is not { } at || at <= clock.GetUtcNow().UtcDateTime + SendingMargin))
                     return false;
-                var org = await db.Orgs.AsNoTracking().SingleOrDefaultAsync(o => o.Id == campaign.OrgId, ct);
-                return org is not null && CommercialSignup.HasCrmMarketing(org);
+                return await CommercialModuleAccess.HasAsync(db, campaign.OrgId, "crm", configuration, ct);
             default:
                 return false;
         }
@@ -326,8 +325,7 @@ public sealed partial class MarketingStudio
     private async Task<Guid?> PendingApprovalOfAsync(HostScope scope, Guid campaignId, CancellationToken ct)
     {
         if (approvals is null) return null;
-        var org = await db.Orgs.AsNoTracking().SingleOrDefaultAsync(o => o.Id == scope.OrgId, ct);
-        if (org is null || !CommercialSignup.HasCrmMarketing(org)) return null;
+        if (!await CommercialModuleAccess.HasAsync(db, scope.OrgId, "crm", configuration, ct)) return null;
         return await db.ApprovalQueueItems.AsNoTracking()
             .Where(i => i.OrgId == scope.OrgId && i.ItemType == ApprovalItemTypes.Campaign && i.ItemId == campaignId && i.Status == ApprovalStatus.Pending)
             .Select(i => (Guid?)i.Id).FirstOrDefaultAsync(ct);

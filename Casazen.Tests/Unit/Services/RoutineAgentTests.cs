@@ -54,10 +54,10 @@ public class RoutineAgentTests
         await rig.SeedRoutineAsync(OrgId, Trigger, RoutineRig.Actions(("Wait", """{"hours":1}"""), ("CreateActivity", """{"text":"check"}""")));
         await using var db = rig.NewDb();
         var org = await db.Orgs.SingleAsync();
-        org.CommercialSignupJson = new CommercialSignup { PlanTier = "Pro", Addons = ["ai-agents"] }.Serialize();
+        org.CommercialSignupJson = new CommercialSignup { PlanTier = "Pro", Addons = ["ai"] }.Serialize();
         org.SubscriptionStatus = SubscriptionStatus.Active;
         org.CommercialPaymentConfirmed = true;
-        org.CommercialPaidAddonsJson = """["ai-agents"]""";
+        org.CommercialPaidAddonsJson = """["ai"]""";
         await db.SaveChangesAsync();
         await rig.TriggerAsync(OrgId, Trigger, RoutineRig.PayloadOf(stay));
         var execution = await rig.SingleExecutionAsync();

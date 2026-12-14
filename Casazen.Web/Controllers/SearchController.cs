@@ -65,6 +65,17 @@ public class SearchController(
             return Ok(GlobalSearchResponse.From(GlobalSearchResult.Empty));
 
         var access = await accessResolver.ResolveAsync(User, cancellationToken);
+        if (HttpContext.Features.Get<Casazen.Infrastructure.Services.CommercialEntitlements>() is { } workspace && access.Host is { } host)
+        {
+            access = access with
+            {
+                Host = workspace.Active ? host with
+                {
+                    Operations = host.Operations && workspace.Modules.Contains("operations"),
+                    FiscalDocuments = host.FiscalDocuments && workspace.Modules.Contains("fiscal"),
+                } : null,
+            };
+        }
         if (access.IsEmpty)
             return Ok(GlobalSearchResponse.From(GlobalSearchResult.Empty));
 

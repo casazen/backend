@@ -38,6 +38,7 @@ public sealed class PricingAdapterServiceTests : IDisposable
         bool enabled = true)
     {
         var orgId = Guid.NewGuid();
+        db.Orgs.Add(CommercialTestWorkspace.Create(orgId, "revenue"));
         var property = new Property
         {
             OwnerId = "auth0|pc15",

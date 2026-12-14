@@ -271,7 +271,7 @@ public class OctorateDocumentImportProofTests
             Microsoft.Extensions.Options.Options.Create(new Casazen.Core.Options.FiscalDocumentRulesOptions { ImportOctorateDocuments = importOctorateDocuments }),
             environment.Object,
             clock ?? new FakeTimeProvider(Now),
-            NullLogger<OctorateDocumentImportService>.Instance);
+            NullLogger<OctorateDocumentImportService>.Instance, configuration: CommercialTestWorkspace.Configuration);
     }
 
     private static async Task<Guid> AddBookingAsync(AppDbContext db, Guid orgId, string reservation)
@@ -338,6 +338,7 @@ public class OctorateDocumentImportProofTests
 
     private static async Task<(Guid PropertyId, Guid BookingId)> SeedOrgAsync(AppDbContext db, Guid orgId, string accommodation, string reservation)
     {
+        db.Orgs.Add(CommercialTestWorkspace.Create(orgId, "fiscal"));
         var connection = new OctorateConnection { OrgId = orgId, Environment = OctorateEnvironment.Test, Status = OctorateConnectionStatus.Connected };
         var property = new Property { OrgId = orgId, OwnerId = "owner", Name = "TEST Casa", Address = "Via 1", City = "Roma", Currency = "EUR" };
         var guest = new Guest { OrgId = orgId, FirstName = "Test", LastName = "Guest", Email = $"{Guid.NewGuid():N}@example.com" };

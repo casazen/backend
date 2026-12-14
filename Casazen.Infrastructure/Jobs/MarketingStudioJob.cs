@@ -1,22 +1,25 @@
-using Casazen.Core.Services;
 using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Casazen.Infrastructure.Jobs;
 
 public sealed class MarketingStudioJob(AppDbContext db, IBackgroundJobClient queue, IBackgroundTenantScope tenant,
-    MarketingStudio studio, IFeatureFlags flags, TimeProvider clock)
+    MarketingStudio studio, IFeatureFlags flags, TimeProvider clock, IConfiguration configuration)
 {
     [DisableConcurrentExecution(300)]
     public async Task DispatchAsync(CancellationToken ct)
     {
         if (!flags.IsEnabled(FeatureFlags.CrmMarketing)) return;
         var now = clock.GetUtcNow().UtcDateTime;
-        var due = await db.MarketingStudioSettings.Where(s => s.NextNewsletterAt <= now || s.NextEventSearchAt <= now)
+        var settings = db.MarketingStudioSettings.Where(s => s.NextNewsletterAt <= now || s.NextEventSearchAt <= now);
+        var orgIds = settings.Select(s => s.OrgId);
+        var eligible = await CommercialModuleAccess.EligibleIdsAsync(db.Orgs.Where(o => orgIds.Contains(o.Id)), "crm", configuration, ct);
+        var due = await settings.Where(s => eligible.Contains(s.OrgId))
             .Select(s => new { s.OrgId, Newsletter = s.NextNewsletterAt <= now, Events = s.NextEventSearchAt <= now }).ToListAsync(ct);
         foreach (var row in due)
         {
@@ -30,8 +33,7 @@ public sealed class MarketingStudioJob(AppDbContext db, IBackgroundJobClient que
     {
         if (!flags.IsEnabled(FeatureFlags.CrmMarketing)) return;
         tenant.EnterOrg(orgId);
-        var org = await db.Orgs.SingleOrDefaultAsync(o => o.Id == orgId, ct);
-        if (org == null || !CommercialSignup.HasCrmMarketing(org)) return;
+        if (!await CommercialModuleAccess.HasAsync(db, orgId, "crm", configuration, ct)) return;
         var settings = await db.MarketingStudioSettings.SingleOrDefaultAsync(s => s.OrgId == orgId, ct);
         if (settings == null) return;
         var now = clock.GetUtcNow().UtcDateTime;

@@ -300,12 +300,22 @@ public class GuestPortalOverviewIntegrationTests(GuestPortalEnabledFactory facto
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
 
-        await Send("Could I leave my bags with you?");
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var orgId = await db.GuestPortalLinks.Where(l => l.Token == token).Select(l => l.OrgId).SingleAsync();
         var host = new Casazen.Core.Authorization.HostScope(orgId);
         var approvals = scope.ServiceProvider.GetRequiredService<IApprovalQueueService>();
+        var workspace = await db.Orgs.SingleAsync(org => org.Id == orgId);
+        workspace.CommercialPaidAddonsJson = "[]";
+        await db.SaveChangesAsync();
+        const string manualQuestion = "Could you please call me?";
+        await Send(manualQuestion);
+        Assert.Empty(await approvals.GetPendingAsync(host));
+        Assert.Contains(manualQuestion, await client.GetStringAsync(path));
+
+        workspace.CommercialPaidAddonsJson = """["ai"]""";
+        await db.SaveChangesAsync();
+        await Send("Could I leave my bags with you?");
         var first = Assert.Single(await approvals.GetPendingAsync(host));
         Assert.Equal(GuestPortalQuickReplies.Acknowledgment("en"), first.ContentText);
         Assert.DoesNotContain(first.ContentText, await client.GetStringAsync(path));

@@ -91,7 +91,8 @@ internal sealed class RoutineRig
             Ai,
             scheduledMessages: ScheduledMessages,
             contactIndex: ContactIndex,
-            crmOptions: Microsoft.Extensions.Options.Options.Create(Crm));
+            crmOptions: Microsoft.Extensions.Options.Options.Create(Crm),
+            configuration: CommercialTestWorkspace.Configuration);
     }
 
     public ICrmContactIndex ContactIndex { get; } = CrmTestIndex.Create();
@@ -127,7 +128,7 @@ internal sealed class RoutineRig
     {
         await using var db = NewDb();
         if (!await db.Orgs.AnyAsync(o => o.Id == orgId))
-            db.Orgs.Add(new OrgEntity { Id = orgId, Slug = orgId.ToString("N") });
+            db.Orgs.Add(CommercialTestWorkspace.Create(orgId, "ai", "crm", "identification"));
         var routine = new Routine
         {
             OrgId = orgId,

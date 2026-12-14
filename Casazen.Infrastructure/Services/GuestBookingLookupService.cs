@@ -229,6 +229,8 @@ public sealed class GuestBookingLookupService(
         return await GuestCheckInAccessRules.ReadAsync(
             db,
             booking.Id,
+            booking.OrgId,
+            configuration,
             booking.Status,
             booking.CheckInDate,
             booking.CheckOutDate,

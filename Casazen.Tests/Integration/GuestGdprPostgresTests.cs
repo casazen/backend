@@ -323,7 +323,7 @@ public class GuestGdprPostgresTests : IClassFixture<CasazenWebApplicationFactory
 
         await using (var scope = NewScope(out var db))
         {
-            var service = new GuestCheckInService(db, NullLogger<GuestCheckInService>.Instance, timeProvider: clock, gdprOptions: options);
+            var service = new GuestCheckInService(db, NullLogger<GuestCheckInService>.Instance, timeProvider: clock, gdprOptions: options, configuration: CommercialTestWorkspace.Configuration);
             var link = await service.IssueLinkAsync(seeded.BookingId, seeded.OrgId);
             var result = await service.SubmitAsync(link.Token, new GuestCheckInSubmitRequest
             {

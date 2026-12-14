@@ -1,14 +1,11 @@
 using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
-using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
 using Xunit;
 
 namespace Casazen.Tests.Unit.Services;
@@ -35,12 +32,6 @@ public class OrgAddonServiceTests
             .UseInMemoryDatabase($"org-addons-{Guid.NewGuid()}")
             .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning))
             .Options;
-
-        public Mock<IStripeBillingService> Stripe { get; } = new();
-
-        public List<string> Calls { get; } = [];
-
-        public Exception? ItemFailure { get; set; }
 
         public Guid OrgId { get; private set; }
 
@@ -84,38 +75,14 @@ public class OrgAddonServiceTests
             await db.SaveChangesAsync();
             world.OrgId = org.Id;
 
-            world.Stripe
-                .Setup(s => s.SetSubscriptionMetadataAsync(It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, string>>(), It.IsAny<CancellationToken>()))
-                .Returns((string subscription, IReadOnlyDictionary<string, string> metadata, CancellationToken _) =>
-                {
-                    world.Calls.Add($"metadata:{subscription}:{metadata["commercialConfiguration"]}");
-                    return Task.CompletedTask;
-                });
-            world.Stripe
-                .Setup(s => s.SetSubscriptionItemQuantityAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
-                .Returns((string subscription, string price, long quantity, CancellationToken _) =>
-                {
-                    if (world.ItemFailure is { } failure)
-                        throw failure;
-
-                    world.Calls.Add($"item:{subscription}:{price}:{quantity}");
-                    return Task.CompletedTask;
-                });
             return world;
         }
 
         public AppDbContext NewDb() => new(Options);
 
         public OrgAddonService Service(AppDbContext db) =>
-            new(db, Stripe.Object, new EntitlementService(db, Configuration), Configuration, NullLogger<OrgAddonService>.Instance);
+            new(db, new EntitlementService(db, Configuration), Configuration, new CommercialAddonPurchaseService(db, Configuration));
 
-        public async Task<OrgEntity> OrgAsync()
-        {
-            await using var db = NewDb();
-            return await db.Orgs.AsNoTracking().SingleAsync(o => o.Id == OrgId);
-        }
-
-        public string FingerprintWith(CommercialSignup before, string code) => (before with { Addons = [.. before.Addons, code] }).Fingerprint;
     }
 
     [Fact]
@@ -133,7 +100,7 @@ public class OrgAddonServiceTests
         Assert.Equal((15m, 4m), (channels.PriceMonthly, channels.PricePerPropertyMonthly));
 
         var included = offers["direct-booking"];
-        Assert.Equal((OrgAddonStates.Available, true, (decimal?)null), (included.State, included.IncludedInPlan, included.PriceMonthly));
+        Assert.Equal((OrgAddonStates.Active, true, (decimal?)null), (included.State, included.IncludedInPlan, included.PriceMonthly));
 
         Assert.Equal((OrgAddonStates.Unavailable, OrgAddonReasons.NotOffered), (offers["crm"].State, offers["crm"].Reason));
         Assert.Equal((OrgAddonStates.Unavailable, OrgAddonReasons.RequiresOther), (offers["sdi"].State, offers["sdi"].Reason));
@@ -141,7 +108,7 @@ public class OrgAddonServiceTests
     }
 
     [Fact]
-    public async Task ListAsync_MarksActiveTheAddonsTheSubscriptionPaysFor_AndNothingIsOfferedWithoutASubscriptionOrOnAnAgency()
+    public async Task ListAsync_OffersAccordingToSubscriptionAndTier()
     {
         var active = await World.CreateAsync(selected: ["revenue"]);
         await using (var db = active.NewDb())
@@ -162,7 +129,7 @@ public class OrgAddonServiceTests
 
         var agency = await World.CreateAsync(profile: "agency", tier: "Agency");
         await using (var db = agency.NewDb())
-            Assert.All(await agency.Service(db).ListAsync(agency.OrgId), o => Assert.Equal(OrgAddonReasons.NotSelfService, o.Reason));
+            Assert.Equal(OrgAddonStates.Active, (await agency.Service(db).ListAsync(agency.OrgId)).Single(o => o.Code == CommercialAddon.Fiscal).State);
     }
 
     [Fact]
@@ -180,83 +147,4 @@ public class OrgAddonServiceTests
         Assert.Empty(await w.Service(read).ListAsync(w.OrgId));
     }
 
-    [Fact]
-    public async Task PurchaseAsync_AddsThePriceToTheSubscription_MovesTheFingerprint_AndTurnsTheAddonOn()
-    {
-        var w = await World.CreateAsync(selected: []);
-        var before = CommercialSignup.Read((await w.OrgAsync()).CommercialSignupJson)!;
-
-        await using (var db = w.NewDb())
-        {
-            var enabled = await w.Service(db).PurchaseAsync(w.OrgId, "revenue");
-            Assert.Contains("revenue", enabled);
-        }
-
-        Assert.Equal([$"metadata:sub_test:{w.FingerprintWith(before, "revenue")}", "item:sub_test:price_revenue:1"], w.Calls);
-        var org = await w.OrgAsync();
-        Assert.Equal(["revenue"], CommercialSignup.Read(org.CommercialSignupJson)!.Addons);
-        Assert.Equal(["revenue"], JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson!)!);
-        Assert.True(CommercialAddon.Grants(org, "revenue"));
-    }
-
-    [Fact]
-    public async Task PurchaseAsync_AnAddonThePlanIncludes_OnlyTurnsOn_AndChargesNothing()
-    {
-        var w = await World.CreateAsync(selected: []);
-
-        await using (var db = w.NewDb())
-            await w.Service(db).PurchaseAsync(w.OrgId, "direct-booking");
-
-        Assert.Single(w.Calls);
-        Assert.StartsWith("metadata:", w.Calls[0]);
-        Assert.True(CommercialAddon.Grants(await w.OrgAsync(), "direct-booking"));
-    }
-
-    [Fact]
-    public async Task PurchaseAsync_TheChannelManager_AlsoAddsOneUnitForEachProperty()
-    {
-        var w = await World.CreateAsync(selected: [], properties: 3);
-
-        await using (var db = w.NewDb())
-            await w.Service(db).PurchaseAsync(w.OrgId, "channels");
-
-        Assert.Equal(["item:sub_test:price_channels:1", "item:sub_test:price_channels_property:3"], w.Calls.Where(c => c.StartsWith("item:", StringComparison.Ordinal)));
-    }
-
-    [Fact]
-    public async Task PurchaseAsync_AFailureOnStripe_PutsTheFingerprintBack_AndLeavesTheOrgAsItWas()
-    {
-        var w = await World.CreateAsync(selected: []);
-        var before = await w.OrgAsync();
-        w.ItemFailure = new InvalidOperationException("stripe is down");
-
-        await using (var db = w.NewDb())
-            await Assert.ThrowsAsync<InvalidOperationException>(() => w.Service(db).PurchaseAsync(w.OrgId, "revenue"));
-
-        var original = CommercialSignup.Read(before.CommercialSignupJson)!;
-        Assert.Equal([$"metadata:sub_test:{w.FingerprintWith(original, "revenue")}", $"metadata:sub_test:{original.Fingerprint}"], w.Calls);
-        var after = await w.OrgAsync();
-        Assert.Equal((before.CommercialSignupJson, before.CommercialPaidAddonsJson), (after.CommercialSignupJson, after.CommercialPaidAddonsJson));
-    }
-
-    [Theory]
-    [InlineData("revenue", "Pro", "owner", true, typeof(DomainConflictException), "addon_already_active")]
-    [InlineData("revenue", "Pro", "owner", false, typeof(DomainConflictException), "addon_no_subscription")]
-    [InlineData("revenue", "Starter", "owner", true, typeof(DomainRuleException), "addon_plan_too_low")]
-    [InlineData("revenue", "Agency", "agency", true, typeof(DomainRuleException), "addon_not_self_service")]
-    [InlineData("crm", "Pro", "owner", true, typeof(DomainRuleException), "addon_not_offered")]
-    [InlineData("sdi", "Pro", "owner", true, typeof(DomainRuleException), "addon_requires_other")]
-    [InlineData("nope", "Pro", "owner", true, typeof(NotFoundException), "addon_unknown")]
-    public async Task PurchaseAsync_RefusesWhatCannotBeBought_WithoutTouchingStripe(
-        string code, string tier, string profile, bool subscribed, Type exception, string expected)
-    {
-        var w = await World.CreateAsync(profile: profile, tier: tier, selected: expected == "addon_already_active" ? [code] : [], subscribed: subscribed);
-
-        await using var db = w.NewDb();
-        var thrown = await Assert.ThrowsAnyAsync<Exception>(() => w.Service(db).PurchaseAsync(w.OrgId, code));
-
-        Assert.IsType(exception, thrown);
-        Assert.Equal(expected, thrown is DomainException domain ? domain.Code : ((NotFoundException)thrown).Code);
-        Assert.Empty(w.Calls);
-    }
 }

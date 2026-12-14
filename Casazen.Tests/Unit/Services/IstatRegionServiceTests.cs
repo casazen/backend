@@ -58,6 +58,7 @@ public class IstatRegionServiceTests : IAsyncLifetime
     {
         _db = new AppDbContext(_options);
         await _db.Database.EnsureCreatedAsync();
+        _db.Orgs.Add(CommercialTestWorkspace.Create(_org, "identification"));
         _db.Comuni.AddRange(
             ComuneRow("013075", "Como", "CO", "03", "Lombardia"),
             ComuneRow("048017", "Firenze", "FI", "09", "Toscana"),
@@ -763,7 +764,7 @@ public class IstatRegionServiceTests : IAsyncLifetime
         _db.Bookings.Add(booking);
         await _db.SaveChangesAsync();
 
-        var checkIn = new GuestCheckInService(_db, NullLogger<GuestCheckInService>.Instance);
+        var checkIn = new GuestCheckInService(_db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await checkIn.CreateSessionAsync(booking.Id, _org);
         var view = await checkIn.GetPublicViewAsync(token);
         Assert.NotNull(view);

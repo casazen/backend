@@ -118,7 +118,7 @@ public class ImportedContactConfirmationServiceTests
                 client.Object,
                 options,
                 clock,
-                NullLogger<ImportedContactConfirmationService>.Instance);
+                NullLogger<ImportedContactConfirmationService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         }
 
         public Guid OrgId { get; } = Guid.NewGuid();
@@ -150,6 +150,7 @@ public class ImportedContactConfirmationServiceTests
 
         private async Task SeedAsync()
         {
+            Db.Orgs.Add(CommercialTestWorkspace.Create(OrgId, "crm"));
             var trullo = CrmProfileApiWorld.AddHouse(Db, OrgId, "Trullo");
             var bianca = CrmProfileApiWorld.AddHouse(Db, OrgId, "Casa Bianca");
             TrulloId = trullo.Id;

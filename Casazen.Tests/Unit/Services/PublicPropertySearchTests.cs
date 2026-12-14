@@ -45,7 +45,9 @@ public class PublicPropertySearchTests : IDisposable
             Slug = slug,
             DisplayName = slug,
             ContactEmail = $"{slug}@example.com",
-            PlanTier = PlanTier.Starter,
+            PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = isActive,
         };
         _db.Orgs.Add(org);

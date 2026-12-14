@@ -396,7 +396,7 @@ public class CampaignService(
         if (!featureFlags.IsEnabled(FeatureFlags.CrmMarketing))
         {
             logger.LogWarning(
-                "Campaign {CampaignId} of org {OrgId} not sent: Features:CrmMarketing is off (status was {Status}; a scheduled campaign goes back to Approved)",
+                "Campaign {CampaignId} of org {OrgId} not sent: CRM is unavailable (status was {Status}; a scheduled campaign goes back to Approved)",
                 campaignId, campaign.OrgId, campaign.Status);
             campaign.Status = CampaignStatus.Approved;
             campaign.ScheduledAt = null;
@@ -406,7 +406,7 @@ public class CampaignService(
         }
 
         var org = await db.Orgs.AsNoTracking().SingleOrDefaultAsync(o => o.Id == campaign.OrgId, cancellationToken);
-        if (org == null || !CommercialSignup.HasCrmMarketing(org))
+        if (org is null || !CommercialModuleAccess.Allows(org, "crm", configuration))
         {
             await FailAsync(campaign, CampaignSendErrors.CrmUnavailable, null, cancellationToken);
             return;

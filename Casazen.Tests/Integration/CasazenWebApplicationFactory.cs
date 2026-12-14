@@ -185,6 +185,7 @@ public class CasazenWebApplicationFactory : WebApplicationFactory<Program>
             RemoveService<IStripeService>(services);
             services.AddSingleton<IStripeService, FakeStripeService>();
 
+            RemoveService<Casazen.Infrastructure.Services.IStripeSubscriptionSnapshotReader>(services);
             RemoveService<IStripeBillingService>(services);
             services.AddSingleton<IStripeBillingService, FakeStripeBillingService>();
 
@@ -230,9 +231,9 @@ public class CasazenWebApplicationFactory : WebApplicationFactory<Program>
         return client;
     }
 
-    public async Task<Property> SeedPropertyAsync(string ownerId = TestAuthHandler.DefaultUserId, decimal nightlyRate = 100m)
+    public async Task<Property> SeedPropertyAsync(string ownerId = TestAuthHandler.DefaultUserId, decimal nightlyRate = 100m, PlanTier? paidTier = PlanTier.Pro)
     {
-        var org = await SeedOrgForOwnerAsync(ownerId);
+        var org = await SeedOrgForOwnerAsync(ownerId, paidTier);
 
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -271,11 +272,11 @@ public class CasazenWebApplicationFactory : WebApplicationFactory<Program>
     /// rows visible to the authenticated owner (US-004). The owner is a host who completed the onboarding with the
     /// current consents (PL-02, <see cref="HostOnboardingSeed"/>). Returns the owner's org.
     /// </summary>
-    public async Task<OrgEntity> SeedOrgForOwnerAsync(string ownerId = TestAuthHandler.DefaultUserId)
+    public async Task<OrgEntity> SeedOrgForOwnerAsync(string ownerId = TestAuthHandler.DefaultUserId, PlanTier? paidTier = PlanTier.Pro)
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var org = await EnsureOrgAsync(db, ownerId, scope.ServiceProvider.GetRequiredService<ILegalDocumentService>());
+        var org = await EnsureOrgAsync(db, ownerId, paidTier, scope.ServiceProvider.GetRequiredService<ILegalDocumentService>());
 
         try
         {
@@ -297,7 +298,7 @@ public class CasazenWebApplicationFactory : WebApplicationFactory<Program>
         (ex is ArgumentException && ex.Message.Contains("same key", StringComparison.OrdinalIgnoreCase))
         || ex is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } };
 
-    private static async Task<OrgEntity> EnsureOrgAsync(AppDbContext db, string ownerId, ILegalDocumentService legal)
+    private static async Task<OrgEntity> EnsureOrgAsync(AppDbContext db, string ownerId, PlanTier? paidTier, ILegalDocumentService legal)
     {
         var slug = $"test-org-{ownerId}";
         var org = await db.Orgs.FirstOrDefaultAsync(o => o.Slug == slug);
@@ -309,7 +310,13 @@ public class CasazenWebApplicationFactory : WebApplicationFactory<Program>
                 Slug = slug,
                 DisplayName = $"Org {ownerId}",
                 ContactEmail = "owner@example.com",
-                PlanTier = PlanTier.Starter,
+                PlanTier = paidTier ?? PlanTier.Starter,
+                SubscriptionId = paidTier.HasValue ? $"sub_test_{Guid.NewGuid():N}" : null,
+                SubscriptionStatus = paidTier.HasValue ? SubscriptionStatus.Active : SubscriptionStatus.None,
+                CommercialPaymentConfirmed = paidTier.HasValue,
+                CommercialPaidAddonsJson = paidTier.HasValue
+                    ? System.Text.Json.JsonSerializer.Serialize(CommercialAddon.All.Select(module => module.Code))
+                    : null,
                 IsActive = true,
             };
             db.Orgs.Add(org);
@@ -490,4 +497,28 @@ internal sealed class InMemoryReferenceDataSeeder(IServiceProvider serviceProvid
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+/// <summary>Exercises the online check-in of workspaces that have purchased identification.</summary>
+public class CheckInWebApplicationFactory : CasazenWebApplicationFactory
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Features:CheckInIdentityVerification"] = "true",
+        }));
+        // These scenarios exercise form submission after the identity step. Keep the real token,
+        // workspace and add-on checks in GuestCheckInService, without requiring biometric inputs.
+        builder.ConfigureTestServices(services =>
+        {
+            var identity = new Mock<IIdentityVerificationFlowService>();
+            identity.Setup(flow => flow.GetStateAsync(It.IsAny<GuestCheckInSession>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new IdentityVerificationState(IdentityVerificationSteps.Done, "ok",
+                    BiometricOffered: false, ConsentRecorded: false, ConsentRefused: false, DocumentChecked: true,
+                    AttemptsRemaining: 0, OperatorRequested: false, DocumentNotArchived: true, VerifyingGuestPosition: 0));
+            services.AddSingleton(identity.Object);
+        });
+    }
 }

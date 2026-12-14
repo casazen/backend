@@ -493,7 +493,7 @@ public class BookingEmailsPostgresTests : IClassFixture<BookingEmailsPostgresTes
         return await db.PaymentRefunds.AsNoTracking().SingleAsync(r => r.Payment.BookingId == bookingId);
     }
 
-    public sealed class EmailsFactory : CasazenWebApplicationFactory
+    public sealed class EmailsFactory : CheckInWebApplicationFactory
     {
         internal RecordingEmailQueue Emails { get; } = new();
 

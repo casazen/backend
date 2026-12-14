@@ -26,7 +26,9 @@ public static class AgencyUsagePricing
     public static bool Available(IConfiguration configuration, string code) =>
         CommercialPricing.IsEnabled(configuration, code) && (Included.Contains(code) || (PriceId(configuration, code) != null && AddonAmount(configuration, code) > 0));
 
-    public static async Task ValidateAsync(StripeClient client, IConfiguration config, string code, CancellationToken ct)
+    // Resolving the configured price on Stripe before Checkout prevents accidentally using a licensed
+    // owner/legacy price or collecting a different amount from the estimate.
+    public static async Task ValidateAsync(IStripeClient client, IConfiguration config, string code, CancellationToken ct)
     {
         var id = PriceId(config, code) ?? throw Unavailable();
         Price price;

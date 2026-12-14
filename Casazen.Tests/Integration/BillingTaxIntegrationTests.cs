@@ -184,7 +184,7 @@ public class BillingTaxIntegrationTests(StaffConsoleFactory factory) : IClassFix
     private async Task<(HttpClient Client, OrgEntity Org)> NewBillingAdminAsync()
     {
         var userId = $"auth0|pl13-{Guid.NewGuid():N}";
-        var org = await factory.SeedOrgForOwnerAsync(userId);
+        var org = await factory.SeedOrgForOwnerAsync(userId, paidTier: null);
         return (factory.CreateAuthenticatedClient(userId: userId, roles: "PropertyOwner"), org);
     }
 

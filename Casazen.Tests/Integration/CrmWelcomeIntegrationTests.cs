@@ -9,7 +9,6 @@ using Casazen.Infrastructure.Email.Templates;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
-using PlanTierEnum = Casazen.Core.Entities.Enums.PlanTier;
 
 namespace Casazen.Tests.Integration;
 
@@ -24,6 +23,22 @@ public class CrmWelcomeIntegrationTests : IClassFixture<ConsentCollectionFactory
     private readonly ConsentCollectionFactory _factory;
 
     public CrmWelcomeIntegrationTests(ConsentCollectionFactory factory) => _factory = factory;
+
+    [Fact]
+    public async Task RemovingCrmStopsPrintedLinksAndConsentSubmissions()
+    {
+        var (orgId, _, token) = await SeedLinkAsync();
+        using var client = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/public/welcome/{token}")).StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var org = await db.Orgs.SingleAsync(o => o.Id == orgId);
+        org.CommercialPaidAddonsJson = "[]";
+        await db.SaveChangesAsync();
+
+        await AssertProblemAsync(await client.GetAsync($"/api/public/welcome/{token}"), HttpStatusCode.NotFound, "welcome_link_invalid");
+        await AssertProblemAsync(await PostConsentAsync(client, token, "guest@example.com"), HttpStatusCode.NotFound, "welcome_link_invalid");
+    }
 
     [Fact]
     public async Task WelcomeConsent_SameAnswerForKnownOrSuppressedAddress_Test()
@@ -276,10 +291,9 @@ public class CrmWelcomeIntegrationTests : IClassFixture<ConsentCollectionFactory
             Slug = $"wlc-{Guid.NewGuid():N}",
             DisplayName = "Villa Benvenuto",
             ContactEmail = "wlc@example.com",
-            PlanTier = PlanTierEnum.Starter,
             IsActive = true,
         };
-        db.Orgs.Add(org);
+        db.Orgs.Add(CommercialTestWorkspace.Activate(org, "crm"));
         var property = new Property
         {
             OwnerId = $"auth0|owner-{Guid.NewGuid():N}",

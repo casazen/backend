@@ -15,6 +15,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Octorate;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -58,7 +59,8 @@ public sealed class ScheduledMessageDispatcher(
     ICheckInLinkDeliveryService? linkDeliveries = null,
     AgencyDomainLinks? agencyLinks = null,
     ICrmContactIndex? contactIndex = null,
-    IOptions<CrmOptions>? crmOptions = null) : IScheduledMessageDispatcher
+    IOptions<CrmOptions>? crmOptions = null,
+    IConfiguration? configuration = null) : IScheduledMessageDispatcher
 {
     internal const string UnexpectedErrorCode = "scheduled_message_error";
 
@@ -227,7 +229,7 @@ public sealed class ScheduledMessageDispatcher(
             return await EndAsync(row, ScheduledMessageStatus.Cancelled, ScheduledMessageReasons.BookingCancelled, now, ct);
 
         var held = await ActionOfAsync(row, ct);
-        if (held is null)
+        if (held is null || !await CommercialModuleAccess.HasAsync(db, row.OrgId, CommercialAddon.Ai, configuration, ct))
             return await EndAsync(row, ScheduledMessageStatus.Cancelled, ScheduledMessageReasons.RoutineInactive, now, ct);
 
         if (mode != ScheduledMessageDispatchMode.SendNow
@@ -943,6 +945,8 @@ public sealed class ScheduledMessageDispatcher(
         var access = await GuestCheckInAccessRules.ReadAsync(
             db,
             row.BookingId,
+            row.OrgId,
+            configuration,
             facts.Status,
             facts.CheckInDate,
             facts.CheckOutDate,

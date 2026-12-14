@@ -6,6 +6,7 @@ using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Octorate;
+using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
@@ -35,7 +36,7 @@ public sealed class GuestPortalOverviewService(
     ILogger<GuestPortalOverviewService> logger,
     IHostEnvironment hostEnvironment,
     GuestSupplierOrders supplierOrders,
-    IConfiguration? configuration = null) : IGuestPortalOverviewService
+    IConfiguration configuration) : IGuestPortalOverviewService
 {
     public async Task<GuestPortalOverview?> GetAsync(PortalContext context, CancellationToken cancellationToken = default)
     {
@@ -66,14 +67,13 @@ public sealed class GuestPortalOverviewService(
 
         var views = await SectionsAsync(context, cancellationToken);
         var nextStep = await NextStepAsync(context, views, cancellationToken);
-        var paidServices = await CanShowPaidServicesAsync(context, cancellationToken);
+        var policyAllowsSales = await CanShowPaidServicesAsync(context, cancellationToken);
+        var workspace = CommercialEntitlements.Resolve(facts.Org, configuration);
         var features = new GuestPortalFeatures(
-            paidServices,
-            paidServices && featureFlags.IsEnabled(FeatureFlags.GuestPortalSupplierServices)
-                && (GuestSupplierCheckout.OrdersEnabled(configuration) ||
-                    await supplierOrders.PublishedTrustedServices(context.OrgId, context.PropertyId,
-                        await supplierOrders.AllowsRegionalSuppliersAsync(context.OrgId, context.PropertyId, cancellationToken)).AnyAsync(cancellationToken)),
-            featureFlags.IsEnabled(FeatureFlags.GuestPortalAutoReplies),
+            policyAllowsSales && workspace.Active,
+            policyAllowsSales && featureFlags.IsEnabled(FeatureFlags.GuestPortalSupplierServices) &&
+                await HasSupplierServicesAsync(context, workspace, cancellationToken),
+            featureFlags.IsEnabled(FeatureFlags.GuestPortalAutoReplies) && workspace.Modules.Contains(CommercialAddon.Ai),
             await HasSyncedChannelConversationAsync(context, cancellationToken));
 
         return new GuestPortalOverview(
@@ -98,6 +98,16 @@ public sealed class GuestPortalOverviewService(
         BookingStatus.Cancelled => "cancelled",
         _ => "pending",
     };
+
+    private async Task<bool> HasSupplierServicesAsync(PortalContext context, CommercialEntitlements workspace, CancellationToken ct)
+    {
+        var ordersEnabled = GuestSupplierCheckout.OrdersEnabled(configuration);
+        if (!workspace.Modules.Contains("operations"))
+            return ordersEnabled && await supplierOrders.ForStay(context).AnyAsync(ct);
+
+        return ordersEnabled || await supplierOrders.PublishedTrustedServices(context.OrgId, context.PropertyId,
+            await supplierOrders.AllowsRegionalSuppliersAsync(context.OrgId, context.PropertyId, ct)).AnyAsync(ct);
+    }
 
     private async Task<bool> HasSyncedChannelConversationAsync(PortalContext context, CancellationToken ct)
     {

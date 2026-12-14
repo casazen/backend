@@ -16,7 +16,7 @@ public sealed class MarketingWorkflowFactory : CasazenWebApplicationFactory
     {
         base.ConfigureWebHost(builder);
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-            new Dictionary<string, string?> { ["Features:CrmMarketing"] = "true" }));
+            new Dictionary<string, string?> { ["Features:CrmMarketing"] = "true", ["Features:MessageAssistant"] = "true" }));
     }
 }
 

@@ -9,14 +9,14 @@ using Xunit;
 
 namespace Casazen.Tests.Integration;
 
-public class LegacyCheckInPortalRemovedIntegrationTests : IClassFixture<CasazenWebApplicationFactory>
+public class LegacyCheckInPortalRemovedIntegrationTests : IClassFixture<CheckInWebApplicationFactory>
 {
     private static readonly byte[] PngBytes = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
 
-    private readonly CasazenWebApplicationFactory _factory;
+    private readonly CheckInWebApplicationFactory _factory;
 
-    public LegacyCheckInPortalRemovedIntegrationTests(CasazenWebApplicationFactory factory) => _factory = factory;
+    public LegacyCheckInPortalRemovedIntegrationTests(CheckInWebApplicationFactory factory) => _factory = factory;
 
     [Fact]
     public async Task LegacyCheckInRoutes_ConfirmedBooking_Return404AndChangeNothing()

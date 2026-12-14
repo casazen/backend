@@ -14,7 +14,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
-using PlanTierEnum = Casazen.Core.Entities.Enums.PlanTier;
 
 namespace Casazen.Tests.Integration;
 
@@ -84,7 +83,7 @@ public class ImportedContactConfirmationConcurrencyPostgresTests : IAsyncLifetim
             Mock.Of<IBackgroundJobClient>(),
             crm,
             TimeProvider.System,
-            NullLogger<ImportedContactConfirmationService>.Instance);
+            NullLogger<ImportedContactConfirmationService>.Instance, configuration: CommercialTestWorkspace.Configuration);
     }
 
     private async Task<(Guid OrgId, Guid[] First, Guid[] Second)> SeedAsync(int perList)
@@ -96,10 +95,9 @@ public class ImportedContactConfirmationConcurrencyPostgresTests : IAsyncLifetim
             Slug = $"lst-{Guid.NewGuid():N}",
             DisplayName = "Lists Org",
             ContactEmail = "lst@example.com",
-            PlanTier = PlanTierEnum.Starter,
             IsActive = true,
         };
-        db.Orgs.Add(org);
+        db.Orgs.Add(CommercialTestWorkspace.Activate(org, "crm"));
         var trullo = CrmProfileApiWorld.AddHouse(db, org.Id, "Trullo");
         var bianca = CrmProfileApiWorld.AddHouse(db, org.Id, "Casa Bianca");
 

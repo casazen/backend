@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
@@ -8,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Stripe;
 using Stripe.Checkout;
+using PlanTier = Casazen.Core.Entities.Enums.PlanTier;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -15,65 +15,72 @@ public sealed record FiscalOffer(decimal PriceMonthly, bool PerUnit, bool Includ
 
 /// <summary>Purchases change Stripe only. The subscription webhook is the sole writer of the entitlement.</summary>
 public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, IStripeBillingService billing,
-    IBillingEntryGate gate, PublicSiteLinks links) : IFiscalAddonService
+    IBillingEntryGate gate, PublicSiteLinks links, CommercialAddonPurchaseService purchases) : IFiscalAddonService
 {
     internal const string Code = "fiscal";
     internal static string StandaloneKey(string price) => "fiscal-only:" + price;
 
-    private static string[] Paid(Org org) => JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? [];
-    private static bool RequiresSdi(Org org) => org.OrgType == OrgType.Host && org.CommercialCatalog >= CommercialCatalogs.Addons2026;
+    private static string[] RequiredLines(Org org) => org.OrgType == OrgType.Host && org.CommercialCatalog >= CommercialCatalogs.Addons2026
+        ? [Code, CommercialAddon.Sdi] : [Code];
 
-    public static bool Active(Org org) =>
-        org.SubscriptionStatus is SubscriptionStatus.Active or SubscriptionStatus.Trialing &&
-        !string.IsNullOrEmpty(org.SubscriptionId) &&
-        (org.CommercialSignupJson is null || org.CommercialPaymentConfirmed) &&
-        Paid(org).Contains(Code) && (!RequiresSdi(org) || Paid(org).Contains(CommercialAddon.Sdi));
+    // The host's catalog governs SDI. The separate supplier contract grants delegated invoicing with one fiscal line.
+    public static bool Active(Org org, IConfiguration configuration) =>
+        org.OrgType == OrgType.Host
+            ? CommercialModuleAccess.Allows(org, CommercialAddon.Sdi, configuration)
+            : org.OrgType == OrgType.Supplier && org.IsActive && org.CommercialPaymentConfirmed &&
+                org.SubscriptionStatus is (SubscriptionStatus.Active or SubscriptionStatus.Trialing) &&
+                !string.IsNullOrWhiteSpace(org.SubscriptionId) && CommercialPricing.IsEnabled(configuration, Code) &&
+                CommercialEntitlements.ReadPaidModules(org.CommercialPaidAddonsJson).Contains(Code);
 
     public async Task<bool> IsActiveAsync(Guid orgId, CancellationToken ct = default) =>
-        await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId, ct) is { } org && Active(org);
+        await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId, ct) is { } org && Active(org, config);
 
-    private static bool Metered(Org org) => org.PlanTier == Casazen.Core.Entities.Enums.PlanTier.Agency &&
-        CommercialSignup.Read(org.CommercialSignupJson)?.Profile == "agency";
+    private static int Quantity(Org org) => org.OrgType == OrgType.Host && org.PlanTier == PlanTier.Agency ? org.CommercialRoomAllowance : 1;
 
     private sealed record Line(string Code, string Price, decimal Amount);
 
-    private List<Line> Lines(Org org)
+    private static List<Line> Lines(Org org, bool metered, IConfiguration config)
     {
         var lines = new List<Line>();
-        string[] required = RequiresSdi(org) ? [Code, CommercialAddon.Sdi] : [Code];
-        foreach (var code in required)
+        var paid = CommercialEntitlements.ReadPaidModules(org.CommercialPaidAddonsJson);
+        foreach (var code in RequiredLines(org))
         {
-            if (org.OrgType == OrgType.Host && Paid(org).Contains(code)) continue;
-            if (Metered(org) && AgencyUsagePricing.Included.Contains(code)) continue;
-            var price = Metered(org) ? AgencyUsagePricing.PriceId(config, code)
+            if (!CommercialPricing.IsEnabled(config, code)) return [];
+            if (org.OrgType == OrgType.Host && (CommercialPricing.IsIncluded(org.PlanTier, code, org.CommercialCatalog) || paid.Contains(code))) continue;
+            var price = metered ? AgencyUsagePricing.PriceId(config, code)
                 : CommercialPricing.Price(config, code, org.PlanTier);
-            var amount = Metered(org) ? AgencyUsagePricing.AddonAmount(config, code)
+            var amount = metered ? AgencyUsagePricing.AddonAmount(config, code)
                 : CommercialPricing.Offer(config, code, org.PlanTier).GetValue<decimal?>("PriceMonthly");
-            if (price is null || amount is not > 0 || !CommercialPricing.IsEnabled(config, code)) return [];
+            if (price is null || amount is not > 0 || BillingPrices.TierOf(config, price) is not null ||
+                CommercialAddon.For(org.CommercialCatalog).Any(other => other.Code != code &&
+                    (metered ? AgencyUsagePricing.MatchesPriceId(config, other.Code, price) : CommercialPricing.Price(config, other.Code, org.PlanTier) == price)))
+                return [];
             lines.Add(new Line(code, price, amount.Value));
         }
         return lines;
     }
 
-    public FiscalOffer? Offer(Org org)
+    internal static FiscalOffer? Offer(Org org, bool metered, IConfiguration config)
     {
-        if (Active(org)) return null;
+        if (!org.IsActive || Active(org, config)) return null;
+        if (org.OrgType == OrgType.Supplier && (org.CommercialSignupJson is not null || BillingSubscriptionPolicy.BlocksNewCheckout(org))) return null;
         if (org.OrgType == OrgType.Host && (org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing)
             || string.IsNullOrEmpty(org.SubscriptionId) || string.IsNullOrEmpty(org.StripeCustomerId)
-            || (org.CommercialSignupJson is not null && !org.CommercialPaymentConfirmed))) return null;
-        var lines = Lines(org);
+            || !CommercialEntitlements.HasConfirmedPlan(org))) return null;
+        var lines = Lines(org, metered, config);
         if (lines.Count == 0 || lines.Select(l => l.Price).Distinct().Count() != lines.Count) return null;
-        var perUnit = Metered(org);
-        var amount = lines.Sum(line => line.Amount);
+        var quantity = metered ? 1 : Quantity(org);
+        if (quantity < 1) return null;
+        var amount = lines.Sum(line => line.Amount) * quantity;
         var vat = config.GetValue<bool>("Billing:PricesIncludeVat");
         var prices = string.Join(",", lines.Select(l => l.Price));
-        var version = FormattableString.Invariant($"{org.Id}:{org.SubscriptionId}:{prices}:{amount}:{perUnit}:{vat}");
-        return new FiscalOffer(amount, perUnit, vat,
+        var version = FormattableString.Invariant($"{org.Id}:{org.SubscriptionId}:{prices}:{amount}:{metered}:{quantity}:{vat}");
+        return new FiscalOffer(amount, metered, vat,
             Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(version))));
     }
 
     public async Task<FiscalOffer?> GetOfferAsync(Guid id, OrgType type, CancellationToken ct) =>
-        await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id && o.OrgType == type, ct) is { } org ? Offer(org) : null;
+        await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id && o.OrgType == type, ct) is { } org ? Offer(org, await purchases.UsesMeteredAgencyBillingAsync(org, ct), config) : null;
 
     public async Task<string?> ActivateAsync(Guid id, OrgType type, string version, CancellationToken ct)
     {
@@ -82,10 +89,11 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
         var org = await db.Orgs.FirstOrDefaultAsync(o => o.Id == id && o.OrgType == type, ct);
         if (org is null) throw AgencyUsagePricing.Unavailable();
         await db.Entry(org).ReloadAsync(ct);
-        var offer = Offer(org);
+        var metered = await purchases.UsesMeteredAgencyBillingAsync(org, ct);
+        var offer = Offer(org, metered, config);
         if (offer is null || offer.Version != version || !links.IsConfigured) throw AgencyUsagePricing.Unavailable();
         await gate.AssertCanChargeAsync(ct);
-        var lines = Lines(org);
+        var lines = Lines(org, metered, config);
         var client = new StripeClient(config["Stripe:SecretKey"]);
         foreach (var line in lines)
         {
@@ -100,7 +108,7 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
                 item.Recurring is not { Interval: "month", IntervalCount: 1, UsageType: "licensed" })
                 throw AgencyUsagePricing.Unavailable();
         }
-        var result = type == OrgType.Supplier && !BillingSubscriptionPolicy.BlocksNewCheckout(org)
+        var result = type == OrgType.Supplier
             ? await SupplierCheckoutAsync(org, client, lines.Single().Price, ct)
             : await AddToPlanAsync(org, client, lines, offer, ct);
         if (tx is not null) await tx.CommitAsync(ct);
@@ -127,20 +135,33 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
     private async Task<string?> AddToPlanAsync(Org org, StripeClient client, List<Line> lines, FiscalOffer offer, CancellationToken ct)
     {
         var service = new SubscriptionService(client);
-        var current = await service.GetAsync(org.SubscriptionId, cancellationToken: ct);
+        var current = await StripeBillingService.ReadSubscriptionAsync(client, org.SubscriptionId!, new SubscriptionGetOptions(), ct);
+        var baseItems = current.Items.Data.Where(i => billing.MapPriceIdToTier(i.Price?.Id).HasValue).ToArray();
+        var quantity = Quantity(org);
         if (current.CustomerId != org.StripeCustomerId || current.Status is not ("active" or "trialing") ||
             current.CancelAtPeriodEnd || current.PendingUpdate is not null || current.Items.HasMore ||
             current.Items.Data.Any(i => lines.Any(l => l.Price == i.Price.Id)) ||
-            !current.Items.Data.Any(i => billing.MapPriceIdToTier(i.Price.Id) == org.PlanTier && (offer.PerUnit || i.Quantity == 1)))
+            baseItems.Length != 1 || billing.MapPriceIdToTier(baseItems[0].Price.Id) != org.PlanTier ||
+            (!offer.PerUnit && baseItems[0].Quantity != quantity))
             throw AgencyUsagePricing.Unavailable();
-        if (offer.PerUnit && current.Metadata?.GetValueOrDefault(AgencyUsagePricing.MetadataKey) != AgencyUsagePricing.Version)
+        if (offer.PerUnit != AgencyUsagePricing.MatchesPriceId(config, AgencyUsagePricing.Base, baseItems[0].Price.Id) ||
+            offer.PerUnit != (current.Metadata?.GetValueOrDefault(AgencyUsagePricing.MetadataKey) == AgencyUsagePricing.Version))
             throw AgencyUsagePricing.Unavailable();
+        foreach (var code in RequiredLines(org))
+        {
+            if (CommercialPricing.IsIncluded(org.PlanTier, code, org.CommercialCatalog) || lines.Any(l => l.Code == code)) continue;
+            var price = CommercialPricing.Price(config, code, org.PlanTier);
+            if (!current.Items.Data.Any(i => offer.PerUnit
+                ? AgencyUsagePricing.MatchesPriceId(config, code, i.Price?.Id)
+                : price is not null && i.Price?.Id == price && i.Quantity >= quantity))
+                throw AgencyUsagePricing.Unavailable();
+        }
         if (CommercialSignup.Read(org.CommercialSignupJson) is { } selection &&
             current.Metadata?.GetValueOrDefault("commercialConfiguration") != selection.Fingerprint)
             throw AgencyUsagePricing.Unavailable();
         var updated = await service.UpdateAsync(current.Id, new SubscriptionUpdateOptions
         {
-            Items = lines.Select(l => new SubscriptionItemOptions { Price = l.Price, Quantity = offer.PerUnit ? null : 1 }).ToList(),
+            Items = lines.Select(l => new SubscriptionItemOptions { Price = l.Price, Quantity = offer.PerUnit ? null : quantity }).ToList(),
             ProrationBehavior = "always_invoice",
             PaymentBehavior = "pending_if_incomplete",
             Expand = ["latest_invoice"],

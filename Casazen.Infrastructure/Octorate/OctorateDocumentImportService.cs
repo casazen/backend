@@ -5,6 +5,7 @@ using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -37,7 +38,8 @@ public sealed class OctorateDocumentImportService(
     IOptions<FiscalDocumentRulesOptions> options,
     IHostEnvironment hostEnvironment,
     TimeProvider timeProvider,
-    ILogger<OctorateDocumentImportService> logger) : IOctorateDocumentImportService
+    ILogger<OctorateDocumentImportService> logger,
+    IConfiguration? configuration = null) : IOctorateDocumentImportService
 {
     public async Task<IReadOnlyList<Guid>> OrgsToImportAsync(CancellationToken ct = default)
     {
@@ -63,7 +65,7 @@ public sealed class OctorateDocumentImportService(
 
     public async Task<OctorateDocumentImportResult> ImportAsync(Guid orgId, DateTime? since, CancellationToken ct = default)
     {
-        if (!Enabled)
+        if (!Enabled || !await CommercialModuleAccess.HasAsync(db, orgId, "fiscal", configuration, ct))
         {
             logger.LogInformation("Octorate documents of org {OrgId} not imported: the import is switched off", orgId);
             return new OctorateDocumentImportResult(0, 0, 0, 0);

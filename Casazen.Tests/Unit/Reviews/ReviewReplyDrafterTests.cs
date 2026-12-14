@@ -120,12 +120,29 @@ public class ReviewReplyDrafterTests
         public async Task<ReviewDraftOutcome> DraftAsync(MessageThreadKey key, Guid? orgId = null, ReviewDraftOptions? options = null)
         {
             await using var db = H.NewDb();
-            var drafter = new ReviewReplyDrafter(db, Rules.Object, Settings.Object, Ai, Queue, H.Service(db), Log);
+            var drafter = new ReviewReplyDrafter(db, Rules.Object, Settings.Object, Ai, Queue, H.Service(db), Log, configuration: CommercialTestWorkspace.Configuration);
             using (H.Scope.Use(orgId ?? H.Granted.OrgId))
                 return await drafter.DraftAsync(orgId ?? H.Granted.OrgId, key, options);
         }
 
         public ReviewDraftOptions AskedBy(HostScope scope) => new() { RequestedBy = scope, RequestedByUserId = User };
+    }
+
+    [Fact]
+    public async Task AutomaticReviewDraft_ChecksTheCurrentSubscriptionBeforeCallingTheProvider()
+    {
+        var rig = await Rig.CreateAsync();
+        var review = await PublishedAsync(rig);
+        await using var db = rig.H.NewDb();
+        var org = await db.Orgs.SingleAsync(o => o.Id == review.OrgId);
+        org.CommercialPaidAddonsJson = """["channels"]""";
+        await db.SaveChangesAsync();
+
+        var result = await rig.DraftAsync(KeyOf(review));
+
+        Assert.Equal(ReviewDraftReasons.AssistantDisabled, result.Reason);
+        Assert.Empty(rig.Ai.Calls);
+        Assert.Empty(rig.Queue.Submitted);
     }
 
     private static MessageThreadKey KeyOf(OtaReview review) => MessageThreadKey.ForOtaReview(review.Id);

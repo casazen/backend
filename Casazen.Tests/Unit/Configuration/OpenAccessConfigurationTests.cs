@@ -137,6 +137,15 @@ public class OpenAccessConfigurationTests
     }
 
     [Fact]
+    public void LogOpenAccess_ProductionWithLegacyOverrideReportsPaidLimits()
+    {
+        var logs = new CapturingLoggerProvider();
+        using var app = BuildApp(logs, new() { ["Entitlement:OpenAccess:Enabled"] = "true" }, "Production");
+        app.LogOpenAccess();
+        Assert.Contains("Production uses paid workspace limits", Assert.Single(logs.Entries).Message);
+    }
+
+    [Fact]
     public void LogOpenAccess_SwitchOnWithoutTier_LogsScale()
     {
         var logs = new CapturingLoggerProvider();
@@ -161,9 +170,9 @@ public class OpenAccessConfigurationTests
         Assert.Empty(logs.Entries);
     }
 
-    private static WebApplication BuildApp(CapturingLoggerProvider logs, Dictionary<string, string?> configuration)
+    private static WebApplication BuildApp(CapturingLoggerProvider logs, Dictionary<string, string?> configuration, string environment = "Testing")
     {
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
         builder.Configuration.Sources.Clear();
         builder.Configuration.AddInMemoryCollection(configuration);
         builder.Logging.ClearProviders();

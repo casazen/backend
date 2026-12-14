@@ -16,11 +16,11 @@ using Xunit;
 
 namespace Casazen.Tests.Integration;
 
-public class AlloggiatiCheckInIntegrationTests : IClassFixture<CasazenWebApplicationFactory>
+public class AlloggiatiCheckInIntegrationTests : IClassFixture<CheckInWebApplicationFactory>
 {
     private readonly CasazenWebApplicationFactory _factory;
 
-    public AlloggiatiCheckInIntegrationTests(CasazenWebApplicationFactory factory) => _factory = factory;
+    public AlloggiatiCheckInIntegrationTests(CheckInWebApplicationFactory factory) => _factory = factory;
 
     [Fact]
     public async Task AC3_GetStatus_ArrivalDayWithoutTransmission_IsToSendManuallyNeverSent()

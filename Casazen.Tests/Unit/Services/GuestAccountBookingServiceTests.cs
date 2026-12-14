@@ -502,7 +502,7 @@ public class GuestAccountBookingServiceTests
     private GuestSessionTokens Tokens() => new(TestDataProtection.Shared, _clock);
 
     private static IConfiguration Settings(Dictionary<string, string?>? values = null) =>
-        new ConfigurationBuilder().AddInMemoryCollection(values ?? []).Build();
+        new ConfigurationBuilder().AddConfiguration(CommercialTestWorkspace.Configuration).AddInMemoryCollection(values ?? []).Build();
 
     private (GuestAccountBookingService Service, AppDbContext Db) NewService(
         Guid? tenantOrg,
@@ -567,7 +567,7 @@ public class GuestAccountBookingServiceTests
             IsActive = active,
         };
         await using var db = NewDb();
-        db.Orgs.Add(org);
+        db.Orgs.Add(CommercialTestWorkspace.Activate(org, "identification"));
         await db.SaveChangesAsync();
         return org;
     }

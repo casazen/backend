@@ -11,10 +11,36 @@ using StripeCustomerService = Stripe.CustomerService;
 
 namespace Casazen.Infrastructure.Services;
 
-public class StripeBillingService(IConfiguration configuration) : IStripeBillingService
+/// <summary>Reads the applied items after Stripe has committed a subscription change.</summary>
+public interface IStripeSubscriptionSnapshotReader
+{
+    Task<Stripe.Subscription> GetSubscriptionAsync(string subscriptionId, CancellationToken ct = default);
+}
+
+public class StripeBillingService(IConfiguration configuration) : IStripeBillingService, IStripeSubscriptionSnapshotReader
 {
     private const string SubscriptionMode = "subscription";
     private const string PlanTierMetadataKey = "planTier";
+
+    public Task<Stripe.Subscription> GetSubscriptionAsync(string subscriptionId, CancellationToken ct = default) =>
+        ReadSubscriptionAsync(CreateClient(), subscriptionId, null, ct);
+
+    internal static async Task<Stripe.Subscription> ReadSubscriptionAsync(Stripe.IStripeClient client, string subscriptionId,
+        Stripe.SubscriptionGetOptions? options, CancellationToken ct)
+    {
+        var subscription = await new Stripe.SubscriptionService(client).GetAsync(subscriptionId, options, cancellationToken: ct);
+        if (subscription.Items.HasMore)
+        {
+            var items = new List<Stripe.SubscriptionItem>();
+            await foreach (var item in new Stripe.SubscriptionItemService(client).ListAutoPagingAsync(
+                new Stripe.SubscriptionItemListOptions { Subscription = subscription.Id, Limit = 100 }, cancellationToken: ct))
+                items.Add(item);
+
+            subscription.Items.Data = items;
+            subscription.Items.HasMore = false;
+        }
+        return subscription;
+    }
 
     public async Task ReportAgencyUnitsAsync(string customerId, string eventName, int units, DateTime timestamp, CancellationToken ct)
     {

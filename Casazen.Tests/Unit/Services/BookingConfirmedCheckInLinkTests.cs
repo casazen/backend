@@ -55,7 +55,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
 
     public BookingConfirmedCheckInLinkTests()
     {
-        _checkIn = new GuestCheckInService(_db, NullLogger<GuestCheckInService>.Instance, options: _options, timeProvider: _clock);
+        _checkIn = new GuestCheckInService(_db, NullLogger<GuestCheckInService>.Instance, options: _options, timeProvider: _clock, configuration: CommercialTestWorkspace.Configuration);
         _deliveries = new CheckInLinkDeliveryService(
             _db,
             Mock.Of<IGuestCheckInLinkEmailQueue>(),
@@ -66,7 +66,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
             new TestFeatureFlags(),
             EmailTestHelpers.Links(),
             _deliveryLog,
-            _clock);
+            _clock, configuration: CommercialTestWorkspace.Configuration);
     }
 
     public void Dispose() => _db.Dispose();
@@ -142,7 +142,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
         _db.ChangeTracker.Clear();
 
         await new BookingNotifier(
-                _db, _emails, EmailTestHelpers.Links(), _pushes, _notifierLog, _checkIn, _deliveries, _options, _clock, agencyLinks: AgencyLinksOverTheDb())
+                _db, _emails, EmailTestHelpers.Links(), _pushes, _notifierLog, _checkIn, _deliveries, _options, _clock, agencyLinks: AgencyLinksOverTheDb(), configuration: CommercialTestWorkspace.Configuration)
             .BookingConfirmedAsync(bookingId, BookingConfirmationKind.PaidOnline);
 
         var html = Assert.Single(_emails.Snapshot(), e => e.To == GuestEmail).Content.HtmlBody;
@@ -187,7 +187,8 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
         var last = await SeedAsync(daysUntilArrival: 3, clock: clock);
         var beyond = await SeedAsync(daysUntilArrival: 4, clock: clock);
         var notifier = new BookingNotifier(
-            _db, _emails, EmailTestHelpers.Links(), _pushes, NullLogger<BookingNotifier>.Instance, _checkIn, _deliveries, _options, clock);
+            _db, _emails, EmailTestHelpers.Links(), _pushes, NullLogger<BookingNotifier>.Instance, _checkIn, _deliveries, _options, clock,
+            configuration: CommercialTestWorkspace.Configuration);
 
         await notifier.BookingConfirmedAsync(last, BookingConfirmationKind.PaidOnline);
         await notifier.BookingConfirmedAsync(beyond, BookingConfirmationKind.PaidOnline);
@@ -463,7 +464,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
         var bookingId = await SeedAsync(daysUntilArrival: 2);
         using var cancellation = new CancellationTokenSource();
         var notifier = new BookingNotifier(
-            _db, new CancellingEmailQueue(_emails, cancellation, GuestEmail), EmailTestHelpers.Links(), _pushes, _notifierLog, _checkIn, _deliveries, _options, _clock);
+            _db, new CancellingEmailQueue(_emails, cancellation, GuestEmail), EmailTestHelpers.Links(), _pushes, _notifierLog, _checkIn, _deliveries, _options, _clock, configuration: CommercialTestWorkspace.Configuration);
 
         await notifier.BookingConfirmedAsync(bookingId, BookingConfirmationKind.PaidOnline, cancellation.Token);
 
@@ -498,7 +499,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
             new TestFeatureFlags(),
             EmailTestHelpers.Links(),
             _deliveryLog,
-            clock);
+            clock, configuration: CommercialTestWorkspace.Configuration);
 
     private AgencyDomainLinks AgencyLinksOverTheDb()
     {
@@ -510,7 +511,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
     }
 
     private BookingNotifier Notifier(IGuestCheckInService? checkIn = null) =>
-        new(_db, _emails, EmailTestHelpers.Links(), _pushes, _notifierLog, checkIn ?? _checkIn, _deliveries, _options, _clock);
+        new(_db, _emails, EmailTestHelpers.Links(), _pushes, _notifierLog, checkIn ?? _checkIn, _deliveries, _options, _clock, configuration: CommercialTestWorkspace.Configuration);
 
     private async Task RunConfirmationJobAsync(EmailSendResult result, int attempt = 1)
     {
@@ -534,7 +535,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
             _deliveries,
             _options,
             _clock,
-            emailBranding: new GuestEmailBrandingProvider(_db, new TestFeatureFlags(Casazen.Core.Features.FeatureFlags.GuestPortal), NullLogger<GuestEmailBrandingProvider>.Instance));
+            emailBranding: new GuestEmailBrandingProvider(_db, new TestFeatureFlags(Casazen.Core.Features.FeatureFlags.GuestPortal), NullLogger<GuestEmailBrandingProvider>.Instance), configuration: CommercialTestWorkspace.Configuration);
 
     /// <summary>
     /// What the Hangfire worker does with the confirmation of a host that carries its brand: the branded job runs it with the arguments the queue gave it (the name and the reply-to of the
@@ -558,14 +559,14 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
     private GuestCheckInSendJob Job(Mock<IGuestCheckInLinkEmailQueue> linkEmails, TimeProvider clock) =>
         new(
             _db,
-            new GuestCheckInService(_db, NullLogger<GuestCheckInService>.Instance, options: _options, timeProvider: clock),
+            new GuestCheckInService(_db, NullLogger<GuestCheckInService>.Instance, options: _options, timeProvider: clock, configuration: CommercialTestWorkspace.Configuration),
             linkEmails.Object,
             new StayGuestService(_db, new AlloggiatiCodeTableService(_db, NullLogger<AlloggiatiCodeTableService>.Instance)),
             EmailTestHelpers.Links(),
             _options,
             NullLogger<GuestCheckInSendJob>.Instance,
             clock,
-            _deliveries);
+            _deliveries, configuration: CommercialTestWorkspace.Configuration);
 
     private static Mock<IGuestCheckInLinkEmailQueue> QueuedLinkEmails()
     {
@@ -593,7 +594,7 @@ public sealed class BookingConfirmedCheckInLinkTests : IDisposable
     private async Task<Guid> SeedAsync(int daysUntilArrival, BookingStatus status = BookingStatus.Confirmed, TimeProvider? clock = null)
     {
         var today = (clock ?? _clock).TodayInRome();
-        var org = new OrgEntity { Name = "Villa Org", Slug = "villa-org", DisplayName = "Villa Org", ContactEmail = "host@example.com" };
+        var org = CommercialTestWorkspace.Activate(new OrgEntity { Name = "Villa Org", Slug = "villa-org", DisplayName = "Villa Org", ContactEmail = "host@example.com" }, "identification");
         var property = new Property { OrgId = org.Id, OwnerId = "auth0|host", Name = "Villa Rosa", Address = "Via Roma 1", City = "Roma" };
         var guest = new Guest { OrgId = org.Id, FirstName = "Anna", LastName = "Verdi", Email = GuestEmail };
         var booking = new Booking

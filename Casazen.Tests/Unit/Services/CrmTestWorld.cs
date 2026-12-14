@@ -31,6 +31,8 @@ internal static class CrmTestWorld
         string phone = "",
         DateTime? dateOfBirth = null)
     {
+        if (db.Orgs.Find(orgId) is null)
+            db.Orgs.Add(CommercialTestWorkspace.Create(orgId, "crm"));
         var guest = new Guest
         {
             OrgId = orgId,
@@ -107,6 +109,6 @@ internal static class CrmTestWorld
             index,
             flags ?? ModuleOn(),
             clock,
-            NullLogger<CrmProfileSyncService>.Instance);
+            NullLogger<CrmProfileSyncService>.Instance, configuration: CommercialTestWorkspace.Configuration);
     }
 }

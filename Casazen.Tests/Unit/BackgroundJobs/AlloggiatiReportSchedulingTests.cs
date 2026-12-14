@@ -185,6 +185,7 @@ public class AlloggiatiReportSchedulingTests
     private static async Task<Booking> SeedBookingAsync(AppDbContext db)
     {
         var orgId = Guid.NewGuid();
+        db.Orgs.Add(CommercialTestWorkspace.Create(orgId));
         var guest = new Guest { Id = Guid.NewGuid(), OrgId = orgId, FirstName = "Anna", LastName = "Bianchi", Email = "anna@example.com" };
         var property = new Property
         {

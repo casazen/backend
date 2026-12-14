@@ -1,3 +1,4 @@
+using Casazen.Core.Entities;
 using Casazen.Core.Authorization;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
@@ -66,8 +67,13 @@ public class BookingApprovalController(
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<BookingResponseDto>> Approve(Guid id, CancellationToken cancellationToken)
     {
-        if (!await CanWriteAsync(id, cancellationToken))
+        var booking = await FindWritableBookingAsync(id, cancellationToken);
+        if (booking is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "BookingNotFound");
+
+        // Confirming a manually entered booking belongs to the base plan. The same route accepts site requests.
+        if (booking.Source == BookingSource.Direct && CommercialAccessFilter.Denied(HttpContext, "direct-booking") is { } denied)
+            return denied;
 
         logger.LogInformation("Host confirming pending booking {BookingId}", id);
         await hostBookings.ConfirmAsync(id, cancellationToken);
@@ -88,7 +94,7 @@ public class BookingApprovalController(
         if (!ModelState.IsValid)
             return ValidationProblem(ModelState);
 
-        if (!await CanWriteAsync(id, cancellationToken))
+        if (await FindWritableBookingAsync(id, cancellationToken) is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "BookingNotFound");
 
         logger.LogInformation("Host declining on-site request {BookingId}", id);
@@ -96,22 +102,22 @@ public class BookingApprovalController(
         return Ok(await ResponseOfAsync(id));
     }
 
-    private async Task<bool> CanWriteAsync(Guid bookingId, CancellationToken cancellationToken)
+    private async Task<Booking?> FindWritableBookingAsync(Guid bookingId, CancellationToken cancellationToken)
     {
         var booking = await bookingService.GetBookingAsync(bookingId);
         if (booking is null)
-            return false;
+            return null;
 
         var property = await hostResources.ForPropertyAsync(booking.PropertyId, cancellationToken);
         if (property is null)
-            return false;
+            return null;
 
         var resource = property with { OrgId = booking.OrgId };
         if (await authorizationService.IsAuthorizedAsync(User, resource, BookingOperations.Write))
-            return true;
+            return booking;
 
         logger.LogWarning("User {UserId} denied booking.write on booking {BookingId}", User.GetUserId(), bookingId);
-        return false;
+        return null;
     }
 
     private async Task<BookingResponseDto?> ResponseOfAsync(Guid bookingId)

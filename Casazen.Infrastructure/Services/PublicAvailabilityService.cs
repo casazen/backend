@@ -41,6 +41,7 @@ public sealed class PublicAvailabilityService(
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .Where(p => p.Id == propertyId)
             .Where(PublicListing.IsPublished)
+            .OnBookingSites(db, configuration)
             .Select(p => new { p.MinNights })
             .FirstOrDefaultAsync(cancellationToken);
         if (published is null)

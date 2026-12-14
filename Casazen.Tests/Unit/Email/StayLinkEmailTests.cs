@@ -250,7 +250,7 @@ public sealed class StayLinkEmailTests : IDisposable
             NullLogger<BookingNotifier>.Instance,
             emailBranding: withBrandAndLanguage ? new GuestEmailBrandingProvider(_world.Db, flags, NullLogger<GuestEmailBrandingProvider>.Instance) : null,
             emailLanguage: withBrandAndLanguage ? new GuestEmailLanguageProvider(_world.Db, flags, NullLogger<GuestEmailLanguageProvider>.Instance) : null,
-            stayLinks: Provider(flags));
+            stayLinks: Provider(flags), configuration: CommercialTestWorkspace.Configuration);
 
     private GuestCheckInLinkEmailJob Job(CapturingEmailService email, TestFeatureFlags flags, bool withBrandAndLanguage = false) =>
         new(
@@ -262,21 +262,23 @@ public sealed class StayLinkEmailTests : IDisposable
             _world.Clock,
             emailBranding: withBrandAndLanguage ? new GuestEmailBrandingProvider(_world.Db, flags, NullLogger<GuestEmailBrandingProvider>.Instance) : null,
             emailLanguage: withBrandAndLanguage ? new GuestEmailLanguageProvider(_world.Db, flags, NullLogger<GuestEmailLanguageProvider>.Instance) : null,
-            stayLinks: Provider(flags));
+            stayLinks: Provider(flags), configuration: CommercialTestWorkspace.Configuration);
 
     private GuestCheckInLinkEmailJob PlainJob(CapturingEmailService email) =>
-        new(_world.Db, email, _world.SiteLinks, Mock.Of<IBackgroundJobClient>(), NullLogger<GuestCheckInLinkEmailJob>.Instance, _world.Clock);
+        new(_world.Db, email, _world.SiteLinks, Mock.Of<IBackgroundJobClient>(), NullLogger<GuestCheckInLinkEmailJob>.Instance, _world.Clock, configuration: CommercialTestWorkspace.Configuration);
 
     private GuestStayLinkProvider Provider(TestFeatureFlags flags) =>
         new(flags, _world.LinkService(), _world.SiteLinks, NullLogger<GuestStayLinkProvider>.Instance);
 
     private async Task<IssuedCheckInLink> IssueCheckInLinkAsync(bool reminder = false)
     {
+        CommercialTestWorkspace.Activate(await _world.Db.Orgs.SingleAsync(org => org.Id == _world.Org.Id), "identification");
+        await _world.Db.SaveChangesAsync();
         var checkIn = new GuestCheckInService(
             _world.Db,
             NullLogger<GuestCheckInService>.Instance,
             options: Microsoft.Extensions.Options.Options.Create(new GuestCheckInOptions { SessionLifetimeDays = 7 }),
-            timeProvider: _world.Clock);
+            timeProvider: _world.Clock, configuration: CommercialTestWorkspace.Configuration);
         var issued = await checkIn.IssueLinkAsync(_world.Booking.Id, _world.Org.Id);
         if (reminder)
         {

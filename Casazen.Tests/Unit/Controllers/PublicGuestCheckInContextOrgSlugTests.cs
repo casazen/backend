@@ -35,7 +35,7 @@ public class PublicGuestCheckInContextOrgSlugTests
     public async Task GetContext_OpenLinkOfAnOrgWithNoPrivacyNotice_AnswersTheOrgSlugAndNoNoticeSlug()
     {
         await using var seed = await SeedAsync(publishedPrivacyNotice: false);
-        var token = await new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance).CreateSessionAsync(seed.BookingId, seed.OrgId);
+        var token = await new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration).CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var json = await ContextAsync(seed.Db, token);
 
@@ -48,7 +48,7 @@ public class PublicGuestCheckInContextOrgSlugTests
     public async Task GetContext_OpenLinkWithAPublishedPrivacyNotice_AnswersBothSlugs()
     {
         await using var seed = await SeedAsync(publishedPrivacyNotice: true);
-        var token = await new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance).CreateSessionAsync(seed.BookingId, seed.OrgId);
+        var token = await new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration).CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var json = await ContextAsync(seed.Db, token);
 
@@ -60,7 +60,7 @@ public class PublicGuestCheckInContextOrgSlugTests
     public async Task GetContext_CompletedLink_AnswersOnlyCompletedStatusAndTheOrgSlug()
     {
         await using var seed = await SeedAsync(publishedPrivacyNotice: true);
-        var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await service.CreateSessionAsync(seed.BookingId, seed.OrgId);
         Assert.True((await service.SubmitAsync(token, ValidGuests())).Success);
 
@@ -75,7 +75,7 @@ public class PublicGuestCheckInContextOrgSlugTests
 
     private static async Task<JsonElement> ContextAsync(AppDbContext db, string token)
     {
-        var controller = Controller(new GuestCheckInService(db, NullLogger<GuestCheckInService>.Instance));
+        var controller = Controller(new GuestCheckInService(db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration));
 
         var ok = Assert.IsType<OkObjectResult>((await controller.GetContext(token)).Result);
 
@@ -92,7 +92,7 @@ public class PublicGuestCheckInContextOrgSlugTests
         var bookingId = Guid.NewGuid();
         var propertyId = Guid.NewGuid();
 
-        db.Orgs.Add(org);
+        db.Orgs.Add(CommercialTestWorkspace.Activate(org, "identification"));
         if (publishedPrivacyNotice)
             db.OrgSiteDocuments.Add(new OrgSiteDocument { Org = org, Kind = OrgSiteDocumentKind.Privacy, Version = 1 });
 

@@ -24,11 +24,17 @@ public static class OpenAccessConfiguration
     public static WebApplication LogOpenAccess(this WebApplication app)
     {
         var setting = OpenAccess.Read(app.Configuration);
-        if (setting.Enabled)
+        if (setting.Enabled && app.Environment.IsProduction())
         {
             app.Logger.LogWarning(
-                "Open access is ON ({EnabledVariable}): every org is served as {Tier} at least, whatever its subscription. " +
-                "Prices, stored plans and Stripe are not touched. Set it to false to go back to the paid plans ({Runbook}).",
+                "Production uses paid workspace limits. Remove the obsolete {EnabledVariable} override. See {Runbook}.",
+                OpenAccess.EnabledVariable, OpenAccess.Runbook);
+        }
+        else if (setting.Enabled)
+        {
+            app.Logger.LogWarning(
+                "Open access is ON ({EnabledVariable}): workspace tier limits are raised to {Tier} for testing. " +
+                "Workspace access and optional modules still require their subscription. Set it to false to go back to the paid plans ({Runbook}).",
                 OpenAccess.EnabledVariable, setting.Tier, OpenAccess.Runbook);
         }
 

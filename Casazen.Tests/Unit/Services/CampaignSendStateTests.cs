@@ -31,7 +31,7 @@ public class CampaignSendStateTests
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         await using var db = new AppDbContext(options);
-        var org = new OrgEntity { Name = "Casa Test", Slug = "casa-" + Guid.NewGuid().ToString("N")[..6] };
+        var org = CommercialTestWorkspace.Activate(new OrgEntity { Name = "Casa Test", Slug = "casa-" + Guid.NewGuid().ToString("N")[..6] }, "crm");
         configureOrg?.Invoke(org);
         var segment = new GuestSegment
         {
@@ -70,6 +70,7 @@ public class CampaignSendStateTests
             new TestFeatureFlags(FeatureFlags.CrmMarketing),
             TimeProvider.System,
             NullLogger<CampaignService>.Instance,
+            configuration: CommercialTestWorkspace.Configuration,
             push: push,
             notificationPreferences: preferences ?? ApproverChose(NotificationChannels.MobilePush).Object);
 

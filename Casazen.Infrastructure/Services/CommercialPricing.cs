@@ -7,6 +7,7 @@ namespace Casazen.Infrastructure.Services;
 public static class CommercialPricing
 {
     public static bool IsIncluded(PlanTier tier, string code, int catalog = CommercialCatalogs.Current) =>
+        tier == PlanTier.Agency ? AgencyUsagePricing.Included.Contains(code) :
         catalog >= CommercialCatalogs.Addons2026
             ? (tier is PlanTier.Pro or PlanTier.Scale && code is "direct-booking" or "compliance" or "operations") ||
               (tier == PlanTier.Scale && code == CommercialAddon.Ai)

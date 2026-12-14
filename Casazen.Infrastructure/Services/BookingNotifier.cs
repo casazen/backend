@@ -7,6 +7,7 @@ using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.GuestPortal;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -51,7 +52,8 @@ public sealed class BookingNotifier(
     AgencyDomainLinks? agencyLinks = null,
     IGuestEmailBrandingProvider? emailBranding = null,
     IGuestEmailLanguageProvider? emailLanguage = null,
-    IGuestStayLinkProvider? stayLinks = null)
+    IGuestStayLinkProvider? stayLinks = null,
+    IConfiguration? configuration = null)
 {
     internal bool IssuesCheckInLinks => checkIn is not null && linkDeliveries is not null && checkInOptions is not null && timeProvider is not null;
 
@@ -163,6 +165,8 @@ public sealed class BookingNotifier(
             var access = await GuestCheckInAccessRules.ReadAsync(
                 db,
                 data.BookingId,
+                data.OrgId,
+                configuration,
                 data.Status,
                 data.Summary.CheckInDate,
                 data.Summary.CheckOutDate,

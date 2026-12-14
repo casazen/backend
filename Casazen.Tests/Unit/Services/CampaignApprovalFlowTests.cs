@@ -37,6 +37,7 @@ public class CampaignApprovalFlowTests : IDisposable
     private async Task<(CampaignService Campaigns, ApprovalQueueService Queue)> BuildAsync()
     {
         await _rig.SeedAsync();
+        CommercialTestWorkspace.Activate(await _rig.Db.Orgs.SingleAsync(o => o.Id == _rig.OrgId), "crm");
         _segmentId = Guid.NewGuid();
         _rig.Db.GuestSegments.Add(new GuestSegment
         {
@@ -68,7 +69,7 @@ public class CampaignApprovalFlowTests : IDisposable
             _flags,
             _rig.Clock,
             NullLogger<CampaignService>.Instance,
-            queue);
+            queue, configuration: CommercialTestWorkspace.Configuration);
         return (campaigns, queue);
     }
 
@@ -302,7 +303,7 @@ public class CampaignApprovalFlowTests : IDisposable
     }
     private MarketingStudio StudioOver(CampaignService campaigns, ApprovalQueueService queue)
     {
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["App:ApiBaseUrl"] = "https://api.casazen.test" }).Build();
+        var config = new ConfigurationBuilder().AddConfiguration(CommercialTestWorkspace.Configuration).AddInMemoryCollection(new Dictionary<string, string?> { ["App:ApiBaseUrl"] = "https://api.casazen.test" }).Build();
         return new MarketingStudio(_rig.Db, Mock.Of<IAiProvider>(), Mock.Of<IWebSearchClient>(), null!, new MarketingAiQuota(_rig.Db, config, TimeProvider.System),
             config, campaigns, _rig.Clock, null!, new TestFeatureFlags(FeatureFlags.CrmMarketing, FeatureFlags.MarketingContentStudio), approvals: queue);
     }

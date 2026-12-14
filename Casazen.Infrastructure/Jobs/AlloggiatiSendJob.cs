@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -14,7 +15,8 @@ namespace Casazen.Infrastructure.Jobs;
 public class AlloggiatiSendJob(
     AppDbContext db,
     AlloggiatiWebClient client,
-    ILogger<AlloggiatiSendJob> logger)
+    ILogger<AlloggiatiSendJob> logger,
+    IConfiguration? configuration = null)
 {
     public async Task ProcessBookingAsync(Guid bookingId, CancellationToken ct = default)
     {
@@ -32,6 +34,9 @@ public class AlloggiatiSendJob(
         }
 
         var property = reports[0].Booking.Property;
+        if (!await CommercialModuleAccess.HasAsync(db, property.OrgId, "compliance", configuration, ct))
+            return;
+
         var credential = await db.PropertyQuesturaCredentials
             .FirstOrDefaultAsync(c => c.PropertyId == property.Id, ct);
 

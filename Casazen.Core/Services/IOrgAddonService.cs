@@ -36,13 +36,4 @@ public interface IOrgAddonService
     /// that never went through the commercial signup: it has no add-ons to buy.
     /// </summary>
     Task<IReadOnlyList<OrgAddonOffer>> ListAsync(Guid orgId, CancellationToken ct = default);
-
-    /// <summary>
-    /// Adds <paramref name="code"/> to the org's subscription: the monthly price joins the subscription (prorated for the rest of the current period, and
-    /// charged with the next invoice), or, for an add-on the plan already carries, only turns it on. Returns the add-ons the org uses afterwards.
-    /// </summary>
-    /// <exception cref="Casazen.Core.Exceptions.NotFoundException"><c>addon_unknown</c>.</exception>
-    /// <exception cref="Casazen.Core.Exceptions.DomainConflictException"><c>addon_already_active</c>, <c>addon_no_subscription</c>.</exception>
-    /// <exception cref="Casazen.Core.Exceptions.DomainRuleException"><c>addon_plan_too_low</c>, <c>addon_not_self_service</c>, <c>addon_not_offered</c>, <c>addon_requires_other</c>.</exception>
-    Task<IReadOnlyList<string>> PurchaseAsync(Guid orgId, string code, CancellationToken ct = default);
 }

@@ -40,7 +40,8 @@ public class ReviewRequestRoutineTests
     private static async Task SeedOrgAsync(RoutineRig rig, Guid orgId, string slug)
     {
         await using var db = rig.NewDb();
-        db.Orgs.Add(new OrgEntity { Id = orgId, Name = slug, DisplayName = slug, Slug = slug });
+        db.Orgs.Add(CommercialTestWorkspace.Activate(
+            new OrgEntity { Id = orgId, Name = slug, DisplayName = slug, Slug = slug }, "ai"));
         await db.SaveChangesAsync();
     }
 

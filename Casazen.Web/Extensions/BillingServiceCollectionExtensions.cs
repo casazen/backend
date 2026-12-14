@@ -16,6 +16,8 @@ public static class BillingServiceCollectionExtensions
     {
         services.AddScoped<IEntitlementService, EntitlementService>();
         services.AddScoped<IStripeBillingService, StripeBillingService>();
+        services.AddScoped<IStripeSubscriptionSnapshotReader, StripeBillingService>();
+        services.AddScoped<CommercialAddonPurchaseService>();
         services.AddScoped<FiscalAddonService>();
         services.AddScoped<IFiscalAddonService>(sp => sp.GetRequiredService<FiscalAddonService>());
         services.AddScoped<IBillingCheckoutService, BillingCheckoutService>();

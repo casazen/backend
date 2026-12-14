@@ -278,6 +278,8 @@ internal sealed partial class AcceptanceScenarioBuilder : IAsyncDisposable
                 ContactEmail = "agenzia.quokka@example.com",
                 OrgType = OrgType.Host,
                 PlanTier = PlanTier.Agency,
+                CommercialPaymentConfirmed = true,
+                SubscriptionStatus = SubscriptionStatus.Active,
                 DefaultLanguage = "it",
             });
 
@@ -454,6 +456,8 @@ internal sealed partial class AcceptanceScenarioBuilder : IAsyncDisposable
                 ContactEmail = "agenzia.como@example.com",
                 OrgType = OrgType.Host,
                 PlanTier = PlanTier.Agency,
+                CommercialPaymentConfirmed = true,
+                SubscriptionStatus = SubscriptionStatus.Active,
                 DefaultLanguage = "it",
                 HasPartitaIva = true,
                 PartitaIvaNumber = ItalianAgencyVat,
@@ -1888,7 +1892,8 @@ internal sealed class AcceptanceScope : IAsyncDisposable
             Mock.Of<IPushNotificationService>(),
             flags,
             billingSetup: null,
-            ownerAccounting: Accounting);
+            ownerAccounting: Accounting,
+            configuration: CommercialTestWorkspace.Configuration);
         OwnerInvoices = new OwnerInvoiceService(db, Documents, Issuers, rules, holders, texts, clock, NullLogger<OwnerInvoiceService>.Instance);
         OwnerIssuers = new OwnerIssuerProfileService(db, flags, rules, clock, NullLogger<OwnerIssuerProfileService>.Instance);
 

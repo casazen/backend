@@ -31,7 +31,7 @@ public class EntitlementServiceOpenAccessTests
 
     private static IConfiguration Config(Dictionary<string, string?>? values = null, params (string Key, string? Value)[] more)
     {
-        var all = new Dictionary<string, string?>(values ?? []);
+        var all = new Dictionary<string, string?>(values ?? []) { [Microsoft.Extensions.Hosting.HostDefaults.EnvironmentKey] = "Testing" };
         foreach (var (key, value) in more)
             all[key] = value;
         return new ConfigurationBuilder().AddInMemoryCollection(all).Build();
@@ -72,6 +72,22 @@ public class EntitlementServiceOpenAccessTests
         Assert.Equal(before.PastDueSince, stored.PastDueSince);
         Assert.Equal(before.CurrentPeriodEnd, stored.CurrentPeriodEnd);
     }
+
+    [Fact]
+    public async Task ProductionAlwaysEnforcesThePaidStarterLimits()
+    {
+        await using var db = NewDb();
+        var org = await SeedAsync(db, OrgWith(PlanTier.Starter, SubscriptionStatus.Active), properties: 3);
+        var host = Moq.Mock.Of<Microsoft.Extensions.Hosting.IHostEnvironment>(env => env.EnvironmentName == "Production");
+        var service = new EntitlementService(db, Config(ScaleOpen), environment: host);
+        var result = await service.GetEntitlementAsync(org.Id);
+        Assert.False(result.OpenAccess);
+        Assert.False(result.CanAddProperty);
+        Assert.Equal(3, result.MaxProperties);
+        Assert.Equal(2, service.ResolveMaxSeats(service.ResolveEffectiveTier(org)));
+    }
+
+    // ─── Off (the default): nothing changes ──────────────────────────────────────
 
     [Fact]
     public async Task GetEntitlementAsync_DefaultConfiguration_OrgWithoutSubscriptionIsStarter()

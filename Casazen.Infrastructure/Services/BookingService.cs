@@ -152,10 +152,8 @@ public class BookingService(
         if (!ArrivalTimeRules.TryNormalize(input.ExpectedArrivalTime, out var expectedArrivalTime))
             throw new DomainRuleException(DirectBookingErrorCodes.ArrivalTimeInvalid, "DirectBookingArrivalTimeInvalid");
 
-        var property = await GetBookablePropertyAsync(input.PropertyId);
-
-        var org = await orgService.GetByIdAsync(property.OrgId);
-        if (org is null || !org.CanTakeDirectPayments)
+        var (property, org) = await GetBookablePropertyAsync(input.PropertyId);
+        if (!org.CanTakeDirectPayments)
         {
             throw new DomainConflictException(DirectBookingErrorCodes.PaymentsNotReady, "DirectBookingPaymentsNotReady");
         }
@@ -376,7 +374,7 @@ public class BookingService(
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        var property = await GetBookablePropertyAsync(input.PropertyId);
+        var (property, _) = await GetBookablePropertyAsync(input.PropertyId);
 
         var (checkIn, checkOut) = await ValidateStayAsync(
             property, input.CheckInDate, input.CheckOutDate, input.NumberOfAdults + input.NumberOfChildren, cancellationToken);
@@ -396,7 +394,7 @@ public class BookingService(
     /// long-term mode (PM-01) is answered with the reason, 422 <c>property_not_bookable_in_long_mode</c>, whatever its
     /// other state: the public pages never lead to it, so this is a stale page or a hand-made request.
     /// </summary>
-    private async Task<Property> GetBookablePropertyAsync(Guid propertyId)
+    private async Task<(Property, Org)> GetBookablePropertyAsync(Guid propertyId)
     {
         var property = await propertyRepository.GetByIdAsync(propertyId);
         if (property is null)
@@ -407,7 +405,11 @@ public class BookingService(
         if (!PublicListing.Includes(property))
             throw new NotFoundException("Property not bookable") { MessageKey = "PropertyNotFound" };
 
-        return property;
+        var org = await orgService.GetByIdAsync(property.OrgId);
+        if (org is null || !CommercialModuleAccess.Allows(org, "direct-booking", configuration))
+            throw new NotFoundException("Property not bookable") { MessageKey = "PropertyNotFound" };
+
+        return (property, org);
     }
 
     public async Task<DirectBookingQuote> PriceHostStayAsync(

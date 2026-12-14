@@ -43,7 +43,7 @@ public class TenantBoundaryIntegrationTests : IClassFixture<CasazenWebApplicatio
     public async Task AC9_GetMe_ReturnsCallerOrg()
     {
         var owner = NewOwner();
-        await _factory.SeedPropertyAsync(ownerId: owner);
+        await _factory.SeedPropertyAsync(ownerId: owner, paidTier: PlanTier.Starter);
         var client = _factory.CreateAuthenticatedClient(userId: owner);
 
         var response = await client.GetAsync("/api/users/me");
@@ -62,7 +62,7 @@ public class TenantBoundaryIntegrationTests : IClassFixture<CasazenWebApplicatio
     public async Task AC8_GetEntitlement_ReturnsTierLimitsAndUsage()
     {
         var owner = NewOwner();
-        await _factory.SeedPropertyAsync(ownerId: owner);
+        await _factory.SeedPropertyAsync(ownerId: owner, paidTier: PlanTier.Starter);
         var client = _factory.CreateAuthenticatedClient(userId: owner, roles: "PropertyOwner");
 
         var response = await client.GetAsync("/api/orgs/me/entitlement");
@@ -80,9 +80,9 @@ public class TenantBoundaryIntegrationTests : IClassFixture<CasazenWebApplicatio
     public async Task AC8_CreateProperty_OverStarterLimit_Returns403PlanLimitReached()
     {
         var owner = NewOwner();
-        await _factory.SeedPropertyAsync(ownerId: owner);
-        await _factory.SeedPropertyAsync(ownerId: owner);
-        await _factory.SeedPropertyAsync(ownerId: owner);
+        await _factory.SeedPropertyAsync(ownerId: owner, paidTier: PlanTier.Starter);
+        await _factory.SeedPropertyAsync(ownerId: owner, paidTier: PlanTier.Starter);
+        await _factory.SeedPropertyAsync(ownerId: owner, paidTier: PlanTier.Starter);
         var client = _factory.CreateAuthenticatedClient(userId: owner, roles: "PropertyOwner");
 
         var response = await client.PostAsJsonAsync("/api/properties", ValidPropertyBody());
@@ -266,7 +266,7 @@ public class TenantBoundaryIntegrationTests : IClassFixture<CasazenWebApplicatio
     public async Task UpdateMyPlan_UpgradeWithoutSubscription_Returns403SubscriptionRequired()
     {
         var owner = NewOwner();
-        var property = await _factory.SeedPropertyAsync(ownerId: owner);
+        var property = await _factory.SeedPropertyAsync(ownerId: owner, paidTier: null);
         var client = _factory.CreateAuthenticatedClient(userId: owner, roles: "PropertyOwner");
 
         var response = await client.PutAsJsonAsync("/api/orgs/me/plan", new { planTier = "Scale" });
@@ -370,7 +370,7 @@ public class TenantBoundaryIntegrationTests : IClassFixture<CasazenWebApplicatio
     {
         // Without a subscription a paid tier would not take effect: refuse instead of reporting a no-op success.
         var owner = NewOwner();
-        var property = await _factory.SeedPropertyAsync(ownerId: owner);
+        var property = await _factory.SeedPropertyAsync(ownerId: owner, paidTier: null);
         var orgId = property.OrgId;
         var adminClient = _factory.CreateAuthenticatedClient(userId: "auth0|admin", roles: "Admin");
 

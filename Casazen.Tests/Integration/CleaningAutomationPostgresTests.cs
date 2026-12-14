@@ -35,6 +35,7 @@ public class CleaningAutomationPostgresTests : IAsyncLifetime
         _database = await PostgresTestDatabase.CreateMigratedAsync();
         await using var db = _database.CreateContext();
         _world = await HostScopeScenario.SeedAsync(db);
+        CommercialTestWorkspace.Activate(await db.Orgs.SingleAsync(o => o.Id == _world.OrgId));
 
         _bookingId = (await db.Bookings.AsNoTracking().SingleAsync(b => b.PropertyId == _world.Granted.Id && b.Status == BookingStatus.CheckedOut)).Id;
         db.SupplierProfiles.Add(new SupplierProfile

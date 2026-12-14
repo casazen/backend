@@ -37,7 +37,7 @@ public class CampaignDeliveryConcurrencyPostgresTests
         }).ToArray();
         await using (var db = database.CreateContext())
         {
-            db.Orgs.Add(org);
+            db.Orgs.Add(CommercialTestWorkspace.Activate(org, "crm"));
             db.GuestSegments.Add(segment);
             db.Campaigns.AddRange(campaigns);
             db.Set<MarketingStudioSettings>().Add(new() { OrgId = org.Id, MonthlyEmailLimit = 1 });

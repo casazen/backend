@@ -8,6 +8,7 @@ using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -41,7 +42,8 @@ public sealed class AccountantPackageDelivery(
     AccountantPackageLinks links,
     IFeatureFlags featureFlags,
     ILogger<AccountantPackageDelivery> logger,
-    TimeProvider? timeProvider = null) : IAccountantPackageDeliveryService
+    TimeProvider? timeProvider = null,
+    IConfiguration? configuration = null) : IAccountantPackageDeliveryService
 {
     private const string ZipContentType = "application/zip";
 
@@ -74,7 +76,8 @@ public sealed class AccountantPackageDelivery(
 
         var period = PreviousMonth(today);
         var row = await db.AccountantPackageSettings.AsNoTracking().FirstOrDefaultAsync(s => s.OrgId == orgId, cancellationToken);
-        if (row is not { MonthlySendEnabled: true, AccountantEmail.Length: > 0 })
+        if (row is not { MonthlySendEnabled: true, AccountantEmail.Length: > 0 } ||
+            !await CommercialModuleAccess.HasAsync(db, orgId, "fiscal", configuration, cancellationToken))
             return AccountantPackageMonthlyOutcome.NotConfigured;
 
         if (row.SendDayOfMonth > today.Day)

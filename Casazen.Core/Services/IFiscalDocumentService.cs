@@ -137,6 +137,9 @@ public enum EnsureDraftOutcome
     Created = 1,
 
     AlreadyHasDocument = 2,
+
+    /// <summary>The workspace no longer has fiscal documents enabled.</summary>
+    ModuleUnavailable = 3,
 }
 
 /// <summary>What the daily run of one organization did: counts only, nothing personal.</summary>

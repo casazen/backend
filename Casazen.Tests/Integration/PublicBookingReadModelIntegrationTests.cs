@@ -163,7 +163,9 @@ public class PublicBookingReadModelIntegrationTests : IClassFixture<CasazenWebAp
             Slug = $"org-{Guid.NewGuid():N}",
             DisplayName = "Public Test Org",
             ContactEmail = "public@example.com",
-            PlanTier = PlanTier.Starter,
+            PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
         };
         db.Orgs.Add(org);

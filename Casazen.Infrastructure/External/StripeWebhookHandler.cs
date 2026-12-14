@@ -13,10 +13,12 @@ using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using PlanTier = Casazen.Core.Entities.Enums.PlanTier;
 
 namespace Casazen.Infrastructure.External;
 
@@ -47,7 +49,8 @@ public class StripeWebhookHandler(
     Microsoft.Extensions.Configuration.IConfiguration? commercialConfiguration = null,
     GuestHostExtraService? hostExtras = null,
     IOrgAiCredit? aiCredit = null,
-    OnSiteCardGuarantee? onSiteCards = null)
+    OnSiteCardGuarantee? onSiteCards = null,
+    IStripeSubscriptionSnapshotReader? subscriptionSnapshots = null)
 {
     private const string DirectBookingKind = "direct-booking";
 
@@ -279,6 +282,8 @@ public class StripeWebhookHandler(
                     break;
                 case "customer.subscription.created":
                 case "customer.subscription.updated":
+                case "customer.subscription.pending_update_applied":
+                case "customer.subscription.pending_update_expired":
                 case "customer.subscription.deleted":
                     if (source == WebhookSource.Platform)
                         await HandleSubscriptionChangedAsync(stripeEvent.Data.Object as Subscription, stripeEvent.Type, stripeEvent.Id);
@@ -426,6 +431,26 @@ public class StripeWebhookHandler(
             return;
         }
 
+        await ApplySubscriptionAsync(org, subscription.Id, eventType, eventId, subscription);
+    }
+
+    private async Task ApplySubscriptionAsync(Org org, string subscriptionId, string eventType, string eventId, Subscription? eventSnapshot = null)
+    {
+        // Hangfire may run two deliveries in either order. Read Stripe's applied items under the
+        // same workspace lock used by checkout. Pending updates never appear in those items.
+        await PostgresAdvisoryLocks.BeginLockedTransactionAsync(dbContext, CancellationToken.None,
+            (PostgresAdvisoryLocks.Scope.OrgBillingCheckout, org.Id.ToString("N")));
+        await dbContext.Entry(org).ReloadAsync();
+        var subscription = subscriptionSnapshots is null
+            ? eventSnapshot ?? throw new InvalidOperationException("A subscription snapshot is required.")
+            : await subscriptionSnapshots.GetSubscriptionAsync(subscriptionId);
+
+        if (!string.IsNullOrWhiteSpace(org.StripeCustomerId) && org.StripeCustomerId != subscription.CustomerId)
+        {
+            logger.LogWarning("Ignoring subscription {SubscriptionId} of a different customer for org {OrgId}", subscription.Id, org.Id);
+            return;
+        }
+
         var status = eventType == "customer.subscription.deleted"
             ? SubscriptionStatus.Canceled
             : BillingSubscriptionPolicy.MapStripeStatus(subscription.Status);
@@ -434,8 +459,12 @@ public class StripeWebhookHandler(
             return;
 
         if (!string.Equals(org.SubscriptionId, subscription.Id, StringComparison.Ordinal))
+        {
             org.PastDueSince = null;
+            ClearCommercialAccess(org);
+        }
 
+        var previouslyConfirmed = CommercialEntitlements.HasConfirmedPlan(org);
         org.SubscriptionId = subscription.Id;
         org.SubscriptionStatus = status;
         org.CurrentPeriodEnd = subscription.Items?.Data?.FirstOrDefault()?.CurrentPeriodEnd;
@@ -448,13 +477,38 @@ public class StripeWebhookHandler(
         // A1-11: the tier of the price is granted only once Stripe reports the subscription active or trialing. An
         // incomplete (first payment not succeeded), unpaid or paused subscription never sets the tier it has not
         // paid for; past due keeps the tier already paid (grace period, see EntitlementService).
-        if (status is SubscriptionStatus.Active or SubscriptionStatus.Trialing)
+        var baseItems = subscription.Items?.Data?.Where(i => stripeBillingService.MapPriceIdToTier(i.Price?.Id).HasValue).ToArray();
+        var baseItem = baseItems is { Length: 1 } ? baseItems[0] : null;
+        var tier = stripeBillingService.MapPriceIdToTier(baseItem?.Price?.Id);
+        var inGrace = status == SubscriptionStatus.PastDue && previouslyConfirmed;
+        if (org.OrgType == OrgType.Supplier)
         {
-            var priceId = subscription.Items?.Data?.FirstOrDefault(i => stripeBillingService.MapPriceIdToTier(i.Price?.Id).HasValue)?.Price?.Id;
-            var tier = stripeBillingService.MapPriceIdToTier(priceId);
-            if (tier.HasValue)
+            // The supplier fiscal-only Checkout has its own recurring price and no host plan item.
+            ClearCommercialAccess(org);
+            if (commercialConfiguration is not null && org.CommercialSignupJson is null &&
+                status is SubscriptionStatus.Active or SubscriptionStatus.Trialing &&
+                !string.IsNullOrEmpty(org.StripeCustomerId) && subscription.CustomerId == org.StripeCustomerId &&
+                CommercialPricing.Price(commercialConfiguration, CommercialAddon.Fiscal, org.PlanTier) is { } fiscalPrice &&
+                subscription.Metadata?.GetValueOrDefault("commercialConfiguration") == FiscalAddonService.StandaloneKey(fiscalPrice) &&
+                subscription.Items is { HasMore: false, Data: [{ Quantity: 1 } item] } && item.Price?.Id == fiscalPrice)
             {
-                if (org.PlanTier != tier.Value)
+                org.CommercialPaymentConfirmed = true;
+                org.CommercialPaidAddonsJson = System.Text.Json.JsonSerializer.Serialize(new[] { CommercialAddon.Fiscal });
+            }
+        }
+        else if (status is SubscriptionStatus.Active or SubscriptionStatus.Trialing || inGrace)
+        {
+            var commercial = CommercialSignup.Read(org.CommercialSignupJson);
+            if (baseItem is null || !tier.HasValue ||
+                (commercial is not null && subscription.Metadata?.GetValueOrDefault("commercialConfiguration") != commercial.Fingerprint))
+            {
+                logger.LogWarning("Subscription {SubscriptionId} (event {EventId}) has no matching base plan or checkout configuration",
+                    subscription.Id, eventId);
+                ClearCommercialAccess(org);
+            }
+            else
+            {
+                if (org.PlanTier != tier.Value && (!inGrace || PlanCatalog.Rank(tier.Value) < PlanCatalog.Rank(org.PlanTier)))
                 {
                     activityLog?.Record(OrgActivity.Of(
                         org.Id,
@@ -464,80 +518,19 @@ public class StripeWebhookHandler(
                         (OrgActivityDetailKeys.FromTier, org.PlanTier.ToString()),
                         (OrgActivityDetailKeys.ToTier, tier.Value.ToString()),
                         (OrgActivityDetailKeys.Source, PlanChangeSource.Subscription.Code())));
+                    org.PlanTier = tier.Value;
                 }
 
-                org.PlanTier = tier.Value;
-            }
-            else
-            {
-                logger.LogWarning(
-                    "Subscription {SubscriptionId} (event {EventId}) has price {PriceId} not mapped to a plan tier: tier unchanged",
-                    subscription.Id,
-                    eventId,
-                    priceId);
+                if (commercialConfiguration is not null)
+                    await ApplyCommercialItemsAsync(org, subscription, baseItem, tier.Value, inGrace, commercialConfiguration);
             }
         }
+        else
+            ClearCommercialAccess(org);
 
         if (!string.IsNullOrWhiteSpace(subscription.CustomerId))
             org.StripeCustomerId ??= subscription.CustomerId;
 
-        var commercial = CommercialSignup.Read(org.CommercialSignupJson);
-        if (commercial is null && commercialConfiguration is not null && status is SubscriptionStatus.Active or SubscriptionStatus.Trialing)
-        {
-            var codes = new[] { CommercialAddon.Fiscal, CommercialAddon.Sdi };
-            var modules = (System.Text.Json.JsonSerializer.Deserialize<string[]>(org.CommercialPaidAddonsJson ?? "[]") ?? [])
-                .Where(c => !codes.Contains(c)).ToList();
-            foreach (var code in codes)
-            {
-                var price = CommercialPricing.Price(commercialConfiguration, code, org.PlanTier);
-                if (price is null || subscription.CustomerId != org.StripeCustomerId ||
-                    subscription.Items?.Data?.Any(i => i.Price?.Id == price && i.Quantity == 1) != true) continue;
-                if (org.OrgType == OrgType.Supplier
-                    ? code == CommercialAddon.Fiscal && subscription.Metadata?.GetValueOrDefault("commercialConfiguration") == FiscalAddonService.StandaloneKey(price)
-                    : subscription.Items.Data.Any(i => stripeBillingService.MapPriceIdToTier(i.Price?.Id) == org.PlanTier))
-                    modules.Add(code);
-            }
-            org.CommercialPaidAddonsJson = System.Text.Json.JsonSerializer.Serialize(modules);
-        }
-        if (commercial is not null && commercialConfiguration is not null && status is SubscriptionStatus.Active or SubscriptionStatus.Trialing)
-        {
-            var baseItem = subscription.Items?.Data?.FirstOrDefault(i => stripeBillingService.MapPriceIdToTier(i.Price?.Id).HasValue);
-            if (baseItem is not null && subscription.Metadata?.GetValueOrDefault("commercialConfiguration") == commercial.Fingerprint)
-            {
-                org.CommercialPaymentConfirmed = true;
-                var metered = commercial.Profile == "agency" && subscription.Metadata?.GetValueOrDefault(AgencyUsagePricing.MetadataKey) == AgencyUsagePricing.Version &&
-                    AgencyUsagePricing.MatchesPriceId(commercialConfiguration, AgencyUsagePricing.Base, baseItem.Price?.Id);
-                if (!metered) org.CommercialRoomAllowance = commercial.Profile == "agency" ? checked((int)baseItem.Quantity) : 0;
-                var paidTier = stripeBillingService.MapPriceIdToTier(baseItem.Price.Id)!.Value;
-                var paidAddons = CommercialAddon.For(org.CommercialCatalog).Where(a =>
-                {
-                    if (!metered && commercial.Addons.Contains(a.Code) && CommercialPricing.IsIncluded(paidTier, a.Code, org.CommercialCatalog) && CommercialPricing.IsEnabled(commercialConfiguration, a.Code))
-                        return true;
-                    if (metered)
-                        return subscription.Items!.Data.Any(i => AgencyUsagePricing.MatchesPriceId(commercialConfiguration, a.Code, i.Price?.Id));
-                    var priceId = CommercialPricing.Price(commercialConfiguration, a.Code, paidTier);
-                    return priceId is not null && subscription.Items!.Data.Any(i => i.Price?.Id == priceId && i.Quantity >= baseItem.Quantity);
-                })
-                    .Select(a => a.Code).ToArray();
-                if (metered)
-                {
-                    var events = paidAddons.Prepend(AgencyUsagePricing.Base).Select(AgencyUsagePricing.EventName).ToArray();
-                    await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
-                        INSERT INTO "AgencyUsageContracts" ("SubscriptionId","OrgId","CustomerId","Events","StartedAt")
-                        VALUES ({subscription.Id},{org.Id},{subscription.CustomerId},{events},{subscription.StartDate})
-                        ON CONFLICT ("SubscriptionId") DO UPDATE SET "Events" = EXCLUDED."Events", "ReportedUnits" = NULL
-                        WHERE "AgencyUsageContracts"."Events" IS DISTINCT FROM EXCLUDED."Events"
-                        """);
-                    paidAddons = [.. paidAddons.Union(AgencyUsagePricing.Included.Where(c => commercial.Addons.Contains(c) || (c == CommercialAddon.Fiscal && paidAddons.Contains(CommercialAddon.Sdi))))];
-                }
-                org.CommercialPaidAddonsJson = System.Text.Json.JsonSerializer.Serialize(paidAddons);
-                if (!metered && org.CommercialCatalog >= CommercialCatalogs.Addons2026 &&
-                    !paidAddons.Contains(CommercialAddon.Channels, StringComparer.Ordinal) &&
-                    CommercialPricing.PerPropertyPrice(commercialConfiguration, CommercialAddon.Channels, paidTier) is { } perProperty &&
-                    subscription.Items?.Data?.Any(i => i.Price?.Id == perProperty) == true)
-                    await stripeBillingService.SetSubscriptionItemQuantityAsync(subscription.Id, perProperty, 0, CancellationToken.None);
-            }
-        }
         if (status == SubscriptionStatus.Canceled && subscription.Metadata?.GetValueOrDefault(AgencyUsagePricing.MetadataKey) == AgencyUsagePricing.Version)
         {
             var ended = subscription.EndedAt ?? DateTime.UtcNow;
@@ -549,19 +542,70 @@ public class StripeWebhookHandler(
         await dbContext.SaveChangesAsync();
         await entitlementService.SyncFromSubscriptionAsync(org.Id);
 
-        if (eventType == "customer.subscription.created" && concordatoFacileGiftService is not null)
+        // The creation event may precede the first successful payment. Assign the one-time gift on confirmation.
+        if (concordatoFacileGiftService is not null && org.CommercialPaymentConfirmed &&
+            status is SubscriptionStatus.Active or SubscriptionStatus.Trialing &&
+            (!previouslyConfirmed || eventType == "customer.subscription.created") &&
+            baseItem?.Price.Id is string priceId && IsBiennialSubscriptionPrice(priceId))
+            await concordatoFacileGiftService.GrantGiftAsync(org.Id, subscription.Id);
+    }
+
+    private async Task ApplyCommercialItemsAsync(Org org, Subscription subscription, SubscriptionItem baseItem,
+        PlanTier tier, bool inGrace, IConfiguration configuration)
+    {
+        var metered = tier == PlanTier.Agency && AgencyUsagePricing.MatchesPriceId(configuration, AgencyUsagePricing.Base, baseItem.Price.Id);
+        if (metered != (subscription.Metadata?.GetValueOrDefault(AgencyUsagePricing.MetadataKey) == AgencyUsagePricing.Version))
         {
-            var priceId = subscription.Items?.Data?.FirstOrDefault(i => stripeBillingService.MapPriceIdToTier(i.Price?.Id).HasValue)?.Price?.Id;
-            if (!string.IsNullOrWhiteSpace(priceId) && IsBiennialSubscriptionPrice(priceId))
-            {
-                logger.LogInformation(
-                    "Biennial subscription {SubscriptionId} detected for org {OrgId} with price {PriceId}; granting ConcordatoFacile gift",
-                    subscription.Id,
-                    org.Id,
-                    priceId);
-                await concordatoFacileGiftService.GrantGiftAsync(org.Id, subscription.Id);
-            }
+            logger.LogWarning("Subscription {SubscriptionId} has inconsistent agency pricing and metadata", subscription.Id);
+            ClearCommercialAccess(org);
+            return;
         }
+        if (!metered)
+            org.CommercialRoomAllowance = tier == PlanTier.Agency ? checked((int)baseItem.Quantity) : 0;
+
+        var purchased = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in subscription.Items.Data)
+        {
+            if (item == baseItem || (!metered && item.Quantity < Math.Max(1L, baseItem.Quantity)))
+                continue;
+
+            var matched = CommercialAddon.For(org.CommercialCatalog).Where(a => metered
+                ? AgencyUsagePricing.MatchesPriceId(configuration, a.Code, item.Price?.Id)
+                : item.Price?.Id is string price && CommercialPricing.Price(configuration, a.Code, tier) == price).ToArray();
+            // A price accidentally assigned to two add-ons identifies neither purchase.
+            if (matched is { Length: 1 })
+                purchased.Add(matched[0].Code);
+        }
+
+        if (metered)
+        {
+            var events = purchased.Prepend(AgencyUsagePricing.Base).Select(AgencyUsagePricing.EventName).Order().ToArray();
+            await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "AgencyUsageContracts" ("SubscriptionId","OrgId","CustomerId","Events","StartedAt")
+                VALUES ({subscription.Id},{org.Id},{subscription.CustomerId},{events},{subscription.StartDate})
+                ON CONFLICT ("SubscriptionId") DO UPDATE SET "Events" = EXCLUDED."Events", "ReportedUnits" = NULL
+                WHERE "AgencyUsageContracts"."Events" IS DISTINCT FROM EXCLUDED."Events"
+                """);
+        }
+
+        if (!metered && tier != PlanTier.Agency && org.CommercialCatalog >= CommercialCatalogs.Addons2026 &&
+            !purchased.Contains(CommercialAddon.Channels) &&
+            CommercialPricing.PerPropertyPrice(configuration, CommercialAddon.Channels, tier) is { } perProperty &&
+            subscription.Items.Data.Any(i => i.Price?.Id == perProperty))
+            await stripeBillingService.SetSubscriptionItemQuantityAsync(subscription.Id, perProperty, 0, CancellationToken.None);
+
+        // During renewal grace retain only items already granted; a removed item stops immediately.
+        if (inGrace)
+            purchased.IntersectWith(CommercialEntitlements.ReadPaidModules(org.CommercialPaidAddonsJson));
+        org.CommercialPaymentConfirmed = true;
+        org.CommercialPaidAddonsJson = System.Text.Json.JsonSerializer.Serialize(purchased.Order(StringComparer.Ordinal));
+    }
+
+    private static void ClearCommercialAccess(Org org)
+    {
+        org.CommercialPaymentConfirmed = false;
+        org.CommercialPaidAddonsJson = "[]";
+        org.CommercialRoomAllowance = 0;
     }
 
     /// <summary>
@@ -659,7 +703,12 @@ public class StripeWebhookHandler(
 
         var subscriptionId = invoice.Parent?.SubscriptionDetails?.SubscriptionId;
         if (!string.IsNullOrWhiteSpace(subscriptionId))
-            MarkSubscriptionPaid(org, subscriptionId, invoice.Id, eventId);
+        {
+            if (subscriptionSnapshots is not null)
+                await ApplySubscriptionAsync(org, subscriptionId, "invoice.paid", eventId);
+            else
+                MarkSubscriptionPaid(org, subscriptionId, invoice.Id, eventId);
+        }
 
         var platformInvoice = await platformInvoices.RecordPaidInvoiceAsync(invoice, org);
         await dbContext.SaveChangesAsync();
@@ -729,6 +778,12 @@ public class StripeWebhookHandler(
         if (org is null)
         {
             logger.LogError("No org resolved for failed invoice {InvoiceId} (event {EventId})", invoice.Id, eventId);
+            return;
+        }
+
+        if (subscriptionSnapshots is not null)
+        {
+            await ApplySubscriptionAsync(org, subscriptionId, "invoice.payment_failed", eventId);
             return;
         }
 

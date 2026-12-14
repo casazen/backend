@@ -29,7 +29,7 @@ public class MarketingTemplatesTests
 
     private static MarketingStudio Studio(MarketingContentStudioTests.Seed seed, IAiProvider ai, TimeProvider? clock = null, string[]? flags = null)
     {
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["App:ApiBaseUrl"] = "https://api.example" }).Build();
+        var config = new ConfigurationBuilder().AddConfiguration(CommercialTestWorkspace.Configuration).AddInMemoryCollection(new Dictionary<string, string?> { ["App:ApiBaseUrl"] = "https://api.example" }).Build();
         var campaigns = Casazen.Tests.Unit.Services.CampaignServiceTests.NewService(seed.Db, Mock.Of<Casazen.Infrastructure.External.IEmailService>(),
             Casazen.Tests.Unit.Services.CampaignServiceTests.Links());
         var sites = new PublicOrgSiteUrls(new PublicSiteLinks(Options.Create(new PublicSiteOptions { PublicSiteBaseUrl = PublicSite })),

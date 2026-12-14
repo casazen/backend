@@ -7,6 +7,7 @@ using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -24,7 +25,8 @@ public sealed class PublicReviewService(
     ReviewLinkTokens tokens,
     ILogger<PublicReviewService> logger,
     TimeProvider? timeProvider = null,
-    IDomainEventRecorder? domainEvents = null) : IPublicReviewService
+    IDomainEventRecorder? domainEvents = null,
+    IConfiguration? configuration = null) : IPublicReviewService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -175,7 +177,8 @@ public sealed class PublicReviewService(
         var query = db.Properties
             .AsNoTracking()
             .Where(PublicListing.IsPublished)
-            .Where(p => p.OrgId == orgId && p.Org.IsActive);
+            .Where(p => p.OrgId == orgId)
+            .OnBookingSites(db, configuration);
         query = Guid.TryParse(propertySlugOrId, out var id)
             ? query.Where(p => p.Id == id)
             : query.Where(p => p.Slug == propertySlugOrId);
@@ -188,9 +191,10 @@ public sealed class PublicReviewService(
         if (!tokens.TryRead(token, out var tokenBookingId) || tokenBookingId != bookingId)
             throw InvalidLink();
 
+        var sites = CommercialModuleAccess.WithBookingSites(db.Orgs, configuration).Select(org => org.Id);
         var booking = await db.Bookings
             .AsNoTracking()
-            .Where(b => b.Id == bookingId && b.Org.IsActive)
+            .Where(b => b.Id == bookingId && sites.Contains(b.OrgId))
             .Select(b => new LinkBooking(
                 b.Id, b.OrgId, b.PropertyId, b.Property.Name, b.CheckInDate, b.CheckOutDate, b.Status, b.Source, b.Guest.FirstName))
             .FirstOrDefaultAsync(cancellationToken);

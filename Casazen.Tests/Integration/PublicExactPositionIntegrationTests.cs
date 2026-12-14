@@ -95,7 +95,9 @@ public class PublicExactPositionIntegrationTests(PublicExactPositionEnabledFacto
             Slug = $"pin-{Guid.NewGuid():N}",
             DisplayName = "Pin Org",
             ContactEmail = "pin@example.com",
-            PlanTier = PlanTierEnum.Starter,
+            PlanTier = PlanTierEnum.Pro,
+            SubscriptionId = $"sub_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
         };
         db.Orgs.Add(org);

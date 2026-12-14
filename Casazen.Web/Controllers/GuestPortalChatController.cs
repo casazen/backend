@@ -1,4 +1,5 @@
 using Casazen.Infrastructure.GuestPortal;
+using Casazen.Infrastructure.Services;
 using Casazen.Core.Assistant;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Entities;
@@ -22,7 +23,8 @@ public sealed class GuestPortalChatController(
     GuestHouseGuideStorage guides,
     IAssistantRulesService assistantRules,
     IAssistantSituationService situations,
-    TimeProvider clock) : GuestPortalControllerBase
+    TimeProvider clock,
+    IConfiguration configuration) : GuestPortalControllerBase
 {
     [HttpGet("chat")]
     public async Task<ActionResult<GuestThreadDto>> Get(CancellationToken ct)
@@ -46,7 +48,8 @@ public sealed class GuestPortalChatController(
 
     private async Task<(string? Answer, string? Draft)> GuideAnswerAsync(Booking booking, SendPortalMessageRequest request, CancellationToken ct)
     {
-        if (request.RequestHost || !flags.IsEnabled(FeatureFlags.GuestPortalAutoReplies))
+        if (request.RequestHost || !flags.IsEnabled(FeatureFlags.GuestPortalAutoReplies) ||
+            !CommercialModuleAccess.Allows(booking.Org, CommercialAddon.Ai, configuration))
             return default;
 
         var language = GuestLanguages.Normalize(request.Language) ?? Portal.Language;

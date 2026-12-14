@@ -137,7 +137,7 @@ public sealed class PublicCalendarService(
             .AsNoTracking()
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .Where(PublicListing.IsPublished)
-            .Where(p => p.Org.IsActive);
+            .OnBookingSites(db, configuration);
 
     private static readonly System.Linq.Expressions.Expression<Func<Property, PropertyRow>> Project =
         p => new PropertyRow(p.Id, p.NightlyRate, p.WeekendSurchargePercent, p.MinNights, p.Currency);

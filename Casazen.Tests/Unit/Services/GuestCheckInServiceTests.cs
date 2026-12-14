@@ -37,6 +37,7 @@ public class GuestCheckInServiceTests
         var bookingId = Guid.NewGuid();
         var propertyId = Guid.NewGuid();
 
+        db.Orgs.Add(CommercialTestWorkspace.Create(orgId, "identification"));
         db.Guests.Add(new Guest
         {
             Id = guestId,
@@ -76,13 +77,30 @@ public class GuestCheckInServiceTests
     }
 
     [Fact]
+    public async Task RemovingIdentificationClosesAnExistingGuestLink()
+    {
+        await using var seed = await SeedAsync();
+        var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance,
+            configuration: CommercialTestWorkspace.Configuration);
+        var token = await service.CreateSessionAsync(seed.BookingId, seed.OrgId);
+        Assert.NotNull(await service.GetPublicViewAsync(token));
+
+        var org = await seed.Db.Orgs.SingleAsync();
+        org.CommercialPaidAddonsJson = "[]";
+        await seed.Db.SaveChangesAsync();
+
+        Assert.Null(await service.GetPublicViewAsync(token));
+        Assert.Null(await service.GetSessionByTokenAsync(token));
+    }
+
+    [Fact]
     public async Task PublicView_LinksOnlyTheCurrentlyPublishedPropertyPrivacyNotice()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
-        var org = new Casazen.Core.Entities.Org { Id = seed.OrgId, Slug = "test-property", Name = "Test Property" };
-        seed.Db.Orgs.Add(org);
+        var org = await seed.Db.Orgs.SingleAsync(o => o.Id == seed.OrgId);
+        org.Slug = "test-property";
         seed.Db.OrgSiteDocuments.Add(new OrgSiteDocument { Org = org, Kind = OrgSiteDocumentKind.Privacy, Version = 1 });
         await seed.Db.SaveChangesAsync();
 
@@ -101,8 +119,8 @@ public class GuestCheckInServiceTests
 
     private static async Task<Casazen.Core.Entities.Org> AddOrgAsync(Seed seed, string slug)
     {
-        var org = new Casazen.Core.Entities.Org { Id = seed.OrgId, Slug = slug, Name = slug, DisplayName = slug };
-        seed.Db.Orgs.Add(org);
+        var org = await seed.Db.Orgs.SingleAsync(o => o.Id == seed.OrgId);
+        org.Slug = org.Name = org.DisplayName = slug;
         await seed.Db.SaveChangesAsync();
         return org;
     }
@@ -114,7 +132,7 @@ public class GuestCheckInServiceTests
         var propertyId = Guid.NewGuid();
         var bookingId = Guid.NewGuid();
 
-        db.Orgs.Add(new Casazen.Core.Entities.Org { Id = orgId, Slug = slug, Name = slug, DisplayName = slug });
+        db.Orgs.Add(CommercialTestWorkspace.Activate(new Casazen.Core.Entities.Org { Id = orgId, Slug = slug, Name = slug, DisplayName = slug }, "identification"));
         db.Guests.Add(new Guest { Id = guestId, FirstName = "Anna", LastName = "Bianchi", Email = "anna@example.com" });
         db.Properties.Add(new Property
         {
@@ -152,7 +170,7 @@ public class GuestCheckInServiceTests
         var org = await AddOrgAsync(seed, "agenzia-uno");
         seed.Db.OrgSiteDocuments.Add(new OrgSiteDocument { Org = org, Kind = OrgSiteDocumentKind.Privacy, Version = 1 });
         await seed.Db.SaveChangesAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var view = await svc.GetPublicViewAsync(token);
@@ -175,7 +193,7 @@ public class GuestCheckInServiceTests
             WithdrawnAt = DateTime.UtcNow,
         });
         await seed.Db.SaveChangesAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var view = await svc.GetPublicViewAsync(token);
@@ -190,7 +208,7 @@ public class GuestCheckInServiceTests
     {
         await using var seed = await SeedAsync();
         await AddOrgAsync(seed, "agenzia-uno");
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var view = await svc.GetPublicViewAsync(token);
@@ -208,7 +226,7 @@ public class GuestCheckInServiceTests
         var org = await AddOrgAsync(seed, "agenzia-uno");
         seed.Db.OrgSiteDocuments.Add(new OrgSiteDocument { Org = org, Kind = OrgSiteDocumentKind.Privacy, Version = 1 });
         await seed.Db.SaveChangesAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         Assert.True((await svc.SubmitAsync(token, BuildValidSubmitRequest())).Success);
 
@@ -231,7 +249,7 @@ public class GuestCheckInServiceTests
         await using var seed = await SeedAsync();
         await AddOrgAsync(seed, "agenzia-uno");
         var other = await AddStayOfAnotherOrgAsync(seed.Db, "agenzia-due");
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var ownToken = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var otherToken = await svc.CreateSessionAsync(other.BookingId, other.OrgId);
 
@@ -243,7 +261,7 @@ public class GuestCheckInServiceTests
     public async Task CreateSession_StoresHashedToken_ReturnsRawToken()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
 
         var rawToken = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
@@ -259,7 +277,7 @@ public class GuestCheckInServiceTests
     public async Task CreateSession_WhenUnopenedSessionExists_PreservesPreviousTokenAndCreatesReplacement()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var firstToken = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var replacementToken = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
@@ -281,7 +299,7 @@ public class GuestCheckInServiceTests
     public async Task GetSessionByToken_ValidToken_TransitionsToInCompilazione()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var session = await svc.GetSessionByTokenAsync(token);
@@ -294,7 +312,7 @@ public class GuestCheckInServiceTests
     public async Task GetSessionByToken_ExpiredToken_ReturnsNull()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var sess = await seed.Db.GuestCheckInSessions.FirstAsync();
@@ -309,7 +327,7 @@ public class GuestCheckInServiceTests
     public async Task GetSessionByToken_CancelledBooking_ReturnsNull()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var booking = await seed.Db.Bookings.FindAsync(seed.BookingId);
@@ -327,7 +345,7 @@ public class GuestCheckInServiceTests
     public async Task GetSessionByToken_InvalidToken_ReturnsNull()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
 
         var result = await svc.GetSessionByTokenAsync("000000000000000000000000000000000000000000000000000000000000abcd");
         Assert.Null(result);
@@ -341,7 +359,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_RejectsInconsistentRegistrationBeforeSaving(string reason)
     {
         await using var seed = await SeedAsync();
-        var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await service.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var request = BuildValidSubmitRequest(documentNumber: reason == "CheckInDocumentNumberInvalid" ? "ASDFGH" : "AB1234567");
         if (reason == "CheckInPrivacyAcknowledgementRequired")
@@ -365,7 +383,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_PartialGroup_RequiresEveryoneBeforeCompleting(bool includeOneMember)
     {
         await using var seed = await SeedAsync(capacity: 3);
-        var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await service.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var request = BuildValidSubmitRequest(type: "HeadOfGroup");
         if (includeOneMember)
@@ -382,7 +400,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_ValidDataWithConsent_ReturnsSuccess()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var pending = (await svc.GetSessionByTokenAsync(token))!;
         pending.EncryptedCheckInDocumentFront = [1, 2, 3];
@@ -421,7 +439,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_PartyOfThree_SavesOneRowPerGuestInOrderAndDocumentOnlyForTheHead(string headType, string memberType)
     {
         await using var seed = await SeedAsync(capacity: 3);
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var request = BuildValidSubmitRequest(type: headType);
         request.Guests =
@@ -453,7 +471,7 @@ public class GuestCheckInServiceTests
     {
         await using var seed = await SeedAsync(capacity: 2);
         var booking = (await seed.Db.Bookings.FindAsync(seed.BookingId))!;
-        var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await service.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var request = BuildValidSubmitRequest(type: "HeadOfGroup", dateOfBirth: booking.CheckInDate.AddYears(-18).AddDays(1));
         request.Guests = [request.Guests[0], Member("Anna", type: "GroupMember")];
@@ -469,7 +487,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_HeadOfFamilyWithoutDocument_ReturnsDocumentErrorsOnTheHeadOnly()
     {
         await using var seed = await SeedAsync(capacity: 2);
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var request = BuildValidSubmitRequest(type: "HeadOfFamily", documentType: "", documentNumber: "");
         request.Guests = [request.Guests[0], Member("Anna")];
@@ -487,7 +505,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_MemberWithoutHead_ReturnsCompositionError()
     {
         await using var seed = await SeedAsync(capacity: 2);
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var request = BuildValidSubmitRequest();
         request.Guests = [request.Guests[0], Member("Anna")];
@@ -504,7 +522,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_InvalidDocumentType_ReturnsValidationFailureWithoutCompletingSession()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         _ = await svc.GetSessionByTokenAsync(token);
 
@@ -528,7 +546,7 @@ public class GuestCheckInServiceTests
     {
         await using var seed = await SeedAsync();
         var sharedBookingId = await AddBookingSharingGuestAsync(seed.Db, seed.GuestId);
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         _ = await svc.GetSessionByTokenAsync(token);
 
@@ -558,7 +576,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_CancelledBooking_ReturnsFailureWithoutUpdatingGuest()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var booking = await seed.Db.Bookings.FindAsync(seed.BookingId);
@@ -580,7 +598,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_DuplicateSubmit_ReturnsDuplicate()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         _ = await svc.GetSessionByTokenAsync(token);
 
@@ -614,7 +632,7 @@ public class GuestCheckInServiceTests
     {
         await using var seed = await SeedAsync();
         var push = new RecordingPush();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, pushNotifications: push);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, pushNotifications: push, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var result = await svc.SubmitAsync(token, BuildValidSubmitRequest());
@@ -637,7 +655,7 @@ public class GuestCheckInServiceTests
     {
         await using var seed = await SeedAsync();
         var push = new RecordingPush();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, pushNotifications: push);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, pushNotifications: push, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var result = await svc.SubmitAsync(token, BuildValidSubmitRequest(gender: null));
@@ -651,7 +669,7 @@ public class GuestCheckInServiceTests
     {
         await using var seed = await SeedAsync();
         var push = new RecordingPush();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, pushNotifications: push);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, pushNotifications: push, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         _ = await svc.SubmitAsync(token, BuildValidSubmitRequest());
@@ -666,7 +684,7 @@ public class GuestCheckInServiceTests
     {
         await using var seed = await SeedAsync();
         var push = new RecordingPush { Throws = new InvalidOperationException("hangfire is down") };
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, pushNotifications: push);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, pushNotifications: push, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var result = await svc.SubmitAsync(token, BuildValidSubmitRequest());
@@ -679,7 +697,7 @@ public class GuestCheckInServiceTests
     public async Task GetSessionByToken_CompletedSession_ReturnsNullButSubmitReturnsDuplicate()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         _ = await svc.GetSessionByTokenAsync(token);
         _ = await svc.SubmitAsync(token, BuildValidSubmitRequest());
@@ -696,7 +714,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_NoConsentTicked_CompletesTheCheckInBecauseAlloggiatiIsALegalObligation()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var result = await svc.SubmitAsync(token, BuildValidSubmitRequest());
@@ -712,7 +730,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_MarketingConsentWithoutConfiguredVersion_ReturnsMarketingUnavailableAndSavesNothing()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var request = BuildValidSubmitRequest();
         request.MarketingConsent = true;
@@ -885,7 +903,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_ChannelsTickedWithoutAVersionedText_ReturnsUnavailableOnEachTickedFieldAndSavesNothing()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var request = BuildValidSubmitRequest();
         request.MarketingConsentEmail = true;
@@ -972,13 +990,14 @@ public class GuestCheckInServiceTests
             db,
             NullLogger<GuestCheckInService>.Instance,
             timeProvider: new FixedTimeProvider(now),
+            configuration: CommercialTestWorkspace.Configuration,
             gdprOptions: Options.Create(new GdprOptions { PrivacyNoticeVersion = " notice-v3 ", MarketingConsentVersion = "marketing-v2" }));
 
     [Fact]
     public async Task Submit_MissingGender_ReturnsFieldRequiredForGender()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var request = BuildValidSubmitRequest(gender: null);
 
@@ -992,7 +1011,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_GenderOther_ReturnsGenderInvalidWithoutCompletingSession()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var request = BuildValidSubmitRequest(gender: Gender.Other);
 
@@ -1014,7 +1033,7 @@ public class GuestCheckInServiceTests
         guest!.DocumentNumber = "YA1234567";
         guest.Gender = Gender.Female;
         await seed.Db.SaveChangesAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var view = await svc.GetPublicViewAsync(token);
@@ -1038,7 +1057,7 @@ public class GuestCheckInServiceTests
     public async Task GetPublicView_CompletedSession_ReturnsOnlyCompletedStatus()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var submit = await svc.SubmitAsync(token, BuildValidSubmitRequest());
         Assert.True(submit.Success);
@@ -1059,7 +1078,7 @@ public class GuestCheckInServiceTests
     public async Task GetPublicView_ExpiredToken_ReturnsNull()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var session = await seed.Db.GuestCheckInSessions.FirstAsync();
         session.ExpiresAt = DateTime.UtcNow.AddMinutes(-1);
@@ -1087,7 +1106,7 @@ public class GuestCheckInServiceTests
     public async Task RegenerateToken_ExpiresPreviousSession_ReturnsNewToken()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var firstToken = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var newToken = await svc.RegenerateTokenAsync(seed.BookingId, seed.OrgId);
@@ -1103,7 +1122,7 @@ public class GuestCheckInServiceTests
     public async Task ExpireToken_ValidToken_MarksSessionExpired()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var pending = (await svc.GetSessionByTokenAsync(token))!;
@@ -1121,7 +1140,7 @@ public class GuestCheckInServiceTests
     public async Task ExpireOtherActiveSessions_KeepsReplacementTokenActive()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         _ = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var replacementToken = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
@@ -1139,7 +1158,7 @@ public class GuestCheckInServiceTests
     public async Task ExpireOtherActiveSessions_DoesNotExpireCompletedSession()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var completedToken = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         _ = await svc.GetSessionByTokenAsync(completedToken);
         var submit = await svc.SubmitAsync(completedToken, BuildValidSubmitRequest());
@@ -1158,8 +1177,8 @@ public class GuestCheckInServiceTests
     {
         await using var ticino = await SeedTicinoAsync(capacity: 2);
         await using var rome = await SeedAsync(capacity: 2);
-        var ticinoService = new GuestCheckInService(ticino.Db, NullLogger<GuestCheckInService>.Instance);
-        var romeService = new GuestCheckInService(rome.Db, NullLogger<GuestCheckInService>.Instance);
+        var ticinoService = new GuestCheckInService(ticino.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
+        var romeService = new GuestCheckInService(rome.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
 
         var ticinoView = await ticinoService.GetPublicViewAsync(await ticinoService.CreateSessionAsync(ticino.BookingId, ticino.OrgId));
         var romeView = await romeService.GetPublicViewAsync(await romeService.CreateSessionAsync(rome.BookingId, rome.OrgId));
@@ -1176,7 +1195,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_Ticino_TheSecondAdultNeedsADocument_ThenTheDocumentTheHomeAndThePlateAreSaved()
     {
         await using var seed = await SeedTicinoAsync(capacity: 3);
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var child = Member("Luca", dateOfBirth: new DateTime(2019, 6, 1, 0, 0, 0, DateTimeKind.Utc));
 
@@ -1207,7 +1226,7 @@ public class GuestCheckInServiceTests
     public async Task GetPublicView_SwissPropertyOutsideTicino_AsksTheHomeOfTheGuestsAndNoPlate()
     {
         await using var seed = await SeedSwissAsync(capacity: 2);
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
 
         var view = await svc.GetPublicViewAsync(await svc.CreateSessionAsync(seed.BookingId, seed.OrgId));
 
@@ -1220,7 +1239,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_SwissStay_NeedsNeitherSexNorPlaceOfBirthNorPlaceOfIssue()
     {
         await using var seed = await SeedSwissAsync(capacity: 1);
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var result = await svc.SubmitAsync(token, new GuestCheckInSubmitRequest { Guests = [SwissGuest()] });
@@ -1236,7 +1255,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_ItalianStay_StillNeedsSexPlaceOfBirthAndPlaceOfIssue()
     {
         await using var seed = await SeedAsync();
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var result = await svc.SubmitAsync(token, new GuestCheckInSubmitRequest { Guests = [SwissGuest()] });
@@ -1251,7 +1270,7 @@ public class GuestCheckInServiceTests
     public async Task Submit_AnInvalidPlate_IsAFieldErrorAndNothingIsSaved()
     {
         await using var seed = await SeedTicinoAsync(capacity: 1);
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var request = BuildValidSubmitRequest();
         request.VehiclePlate = "TI 12/34";
@@ -1268,7 +1287,7 @@ public class GuestCheckInServiceTests
     {
         await using var seed = await SeedTicinoAsync(capacity: 2);
         var logger = new CapturingLogger<GuestCheckInService>();
-        var svc = new GuestCheckInService(seed.Db, logger);
+        var svc = new GuestCheckInService(seed.Db, logger, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var result = await svc.SubmitAsync(token, new GuestCheckInSubmitRequest

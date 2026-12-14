@@ -260,7 +260,12 @@ builder.Services.AddHostedService<AiSettingsWarmupHostedService>();
 if (hangfireStorage is not null)
     builder.Services.AddHostedService<MarketplacePortalBootstrapHostedService>();
 
-builder.Services.AddControllers(options => options.Filters.Add<ProblemDetailsResultFilter>())
+// API
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add<CommercialAccessFilter>(-3000);
+    options.Filters.Add<ProblemDetailsResultFilter>();
+})
     .AddJsonOptions(o =>
     {
         o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
@@ -398,7 +403,6 @@ app.UseFeatureGates();
 app.UseAuthentication();
 app.UseTenantResolution();
 app.UseInactiveAccountBlock();
-app.UseMiddleware<Casazen.Web.Middleware.CommercialAccessMiddleware>();
 app.UseAuthorization();
 app.UseRateLimiter();
 

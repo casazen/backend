@@ -6,6 +6,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Services;
 using Casazen.Tests.Unit.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.Controllers;
@@ -180,9 +181,9 @@ public class MessageHubProofTests : IAsyncLifetime
         var threadJson = JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(thread.Result).Value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Contains("\"contentType\":\"image/jpeg\"", threadJson, StringComparison.Ordinal);
         AssertNoAddress(threadJson);
-        var page = await new HostMessagesController(Mock.Of<IGuestMessageService>(), Orgs(), Scopes(_world.Scope.OrgWide), service)
-            .WithUser()
-            .List(null, null, includeOta: true);
+        var inbox = new HostMessagesController(Mock.Of<IGuestMessageService>(), Orgs(), Scopes(_world.Scope.OrgWide), service).WithUser();
+        inbox.HttpContext.Features.Set(new CommercialEntitlements(true, ["channels"]));
+        var page = await inbox.List(null, null, includeOta: true);
         AssertNoAddress(JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(page.Result).Value, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
 
         fetcher.Setup(f => f.FetchAsync(MessageHubWorld.SecretAddress, It.IsAny<CancellationToken>())).ReturnsAsync((OtaAttachmentContent?)null);

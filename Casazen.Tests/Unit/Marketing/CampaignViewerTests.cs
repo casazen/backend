@@ -48,13 +48,13 @@ public class CampaignViewerTests
     private static async Task<Rig> RigAsync(params string[] flags)
     {
         var seed = await MarketingContentStudioTests.SeedAsync();
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["App:ApiBaseUrl"] = "https://api.example" }).Build();
+        var config = new ConfigurationBuilder().AddConfiguration(CommercialTestWorkspace.Configuration).AddInMemoryCollection(new Dictionary<string, string?> { ["App:ApiBaseUrl"] = "https://api.example" }).Build();
         var jobs = new Mock<IBackgroundJobClient>();
         jobs.Setup(j => j.Create(It.IsAny<Job>(), It.IsAny<IState>())).Returns("job");
         var campaigns = new CampaignService(seed.Db, new ConditionEvaluator(NullLogger<ConditionEvaluator>.Instance),
             new SuppressionService(seed.Db, CrmTestIndex.Create(), NullLogger<SuppressionService>.Instance), Mock.Of<IEmailService>(),
             CampaignServiceTests.Links(), jobs.Object, new TestFeatureFlags(FeatureFlags.CrmMarketing), TimeProvider.System,
-            NullLogger<CampaignService>.Instance);
+            NullLogger<CampaignService>.Instance, configuration: config);
         var sites = new PublicOrgSiteUrls(new PublicSiteLinks(Options.Create(new PublicSiteOptions { PublicSiteBaseUrl = PublicSite })),
             Options.Create(new PublicHostOptions()), Mock.Of<IEntitlementService>());
         var studio = new MarketingStudio(seed.Db, Mock.Of<IAiProvider>(), Mock.Of<IWebSearchClient>(), sites,
@@ -65,7 +65,7 @@ public class CampaignViewerTests
             .ReturnsAsync(EmailSendResult.Sent());
         var approvals = new Mock<IApprovalQueueService>();
         var viewer = new CampaignViewerService(seed.Db, campaigns, studio, approvals.Object, jobs.Object, email.Object, TimeProvider.System,
-            NullLogger<CampaignViewerService>.Instance);
+            NullLogger<CampaignViewerService>.Instance, configuration: config);
         return new Rig { Seed = seed, Studio = studio, Viewer = viewer, Email = email, Jobs = jobs, Approvals = approvals };
     }
 

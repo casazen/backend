@@ -22,6 +22,8 @@ public static class PlanCatalog
 
     public static IReadOnlyList<Entry> All => Entries;
 
+    public static bool IncludesCustomDomain(PlanTier tier) => tier is PlanTier.Pro or PlanTier.Scale or PlanTier.Agency;
+
     public static int MaxPropertiesFor(PlanTier tier) =>
         Entries.First(e => e.Tier == tier).MaxProperties;
 

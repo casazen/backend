@@ -1,5 +1,6 @@
 using Casazen.Core.Bookings;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Repositories;
@@ -121,6 +122,9 @@ public class BookingServiceTests
         _mockPropertyRepository.Setup(x => x.GetByIdAsync(property.Id)).ReturnsAsync(property);
         _mockOrgService.Setup(x => x.GetByIdAsync(property.OrgId)).ReturnsAsync(new OrgEntity
         {
+            PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             Id = property.OrgId,
             StripeConnectedAccountId = "acct_onsite",
             ConnectChargesEnabled = true,
@@ -152,6 +156,9 @@ public class BookingServiceTests
         };
         var org = new OrgEntity
         {
+            PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             Id = property.OrgId,
             Slug = "villa-rosa",
             StripeConnectedAccountId = "acct_onsite",
@@ -889,6 +896,9 @@ public class BookingServiceTests
         _mockPropertyRepository.Setup(x => x.GetByIdAsync(property.Id)).ReturnsAsync(property);
         _mockOrgService.Setup(x => x.GetByIdAsync(property.OrgId)).ReturnsAsync(new OrgEntity
         {
+            PlanTier = PlanTier.Pro,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             Id = property.OrgId,
             StripeConnectedAccountId = "acct_deferred",
             ConnectChargesEnabled = true,

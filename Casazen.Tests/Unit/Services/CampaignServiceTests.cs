@@ -337,7 +337,7 @@ public class CampaignServiceTests
         Assert.Equal((0, 0), (campaign.SentCount, campaign.ErrorCount));
 
         var warning = Assert.Single(log.Entries, entry => entry.Level == LogLevel.Warning);
-        Assert.Contains("Features:CrmMarketing is off", warning.Message);
+        Assert.Contains("CRM is unavailable", warning.Message);
         Assert.Equal(campaignId, Assert.IsType<Guid>(warning.Values["CampaignId"]));
         Assert.Equal(orgId, Assert.IsType<Guid>(warning.Values["OrgId"]));
         Assert.DoesNotContain(GuestDomain, log.AllOutput, StringComparison.OrdinalIgnoreCase);
@@ -353,7 +353,24 @@ public class CampaignServiceTests
             Mock.Of<IBackgroundJobClient>(),
             ModuleOn(),
             TimeProvider.System,
-            Mock.Of<ILogger<CampaignService>>());
+            Mock.Of<ILogger<CampaignService>>(), configuration: CommercialTestWorkspace.Configuration);
+
+    [Fact]
+    public async Task ScheduledCampaignAfterCrmRemovalFailsWithoutSendingEmail()
+    {
+        var (options, orgId, campaignId) = await SeedApprovedCampaignAsync("guest@example.com");
+        await using var db = new AppDbContext(options);
+        var campaign = await db.Campaigns.SingleAsync(c => c.Id == campaignId);
+        campaign.Status = CampaignStatus.Scheduled;
+        var org = await db.Orgs.SingleAsync(o => o.Id == orgId);
+        org.CommercialPaidAddonsJson = "[]";
+        await db.SaveChangesAsync();
+
+        var email = new Mock<IEmailService>(MockBehavior.Strict);
+        await NewService(db, email.Object, Links()).SendCampaignAsync(campaignId);
+        Assert.Equal((CampaignStatus.Failed, CampaignSendErrors.CrmUnavailable), (campaign.Status, campaign.LastError));
+        email.VerifyNoOtherCalls();
+    }
 
     private static IFeatureFlags ModuleOn() => new TestFeatureFlags(FeatureFlags.CrmMarketing);
 
@@ -385,7 +402,7 @@ public class CampaignServiceTests
         var campaignId = Guid.NewGuid();
 
         await using var context = new AppDbContext(options);
-        var org = new OrgEntity { Id = orgId };
+        var org = CommercialTestWorkspace.Create(orgId, "crm");
         configureOrg?.Invoke(org);
         context.Orgs.Add(org);
         AddContact(context, orgId, guestEmail);

@@ -218,7 +218,7 @@ public class OrgDomainIntegrationTests : IClassFixture<CasazenWebApplicationFact
     }
 
     [Fact]
-    public async Task ResolveHost_SubdomainOfStoredProWithoutSubscription_UsesEffectiveStarterTier()
+    public async Task ResolveHost_SubdomainOfStoredProWithoutSubscription_Returns404()
     {
         var ownerId = $"auth0|resolve-unpaid-{Guid.NewGuid():N}";
         var org = await _factory.SeedOrgForOwnerAsync(ownerId);
@@ -230,11 +230,7 @@ public class OrgDomainIntegrationTests : IClassFixture<CasazenWebApplicationFact
         using var client = _factory.CreateClient();
         var response = await client.GetAsync($"/api/public/resolve-host?host={slug}.casazen.it");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var json = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
-        Assert.Equal(org.Id, json.GetProperty("orgId").GetGuid());
-        Assert.Equal("Starter", json.GetProperty("planTier").GetString());
-        Assert.True(json.GetProperty("branding").GetProperty("showPoweredBy").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
@@ -312,7 +308,7 @@ public class OrgDomainIntegrationTests : IClassFixture<CasazenWebApplicationFact
         var verify = await client.PostAsJsonAsync($"/api/orgs/{org.Id}/domain/verify", new { });
 
         Assert.Equal(HttpStatusCode.Forbidden, verify.StatusCode);
-        Assert.Equal("plan_required", (await verify.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal("commercial_module_required", (await verify.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("code").GetString());
     }
 
     /// <summary>
@@ -324,10 +320,9 @@ public class OrgDomainIntegrationTests : IClassFixture<CasazenWebApplicationFact
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var org = await db.Orgs.FindAsync(orgId);
-        var paid = tier != PlanTier.Starter && withActiveSubscription;
         org!.PlanTier = tier;
-        org.SubscriptionId = paid ? $"sub_test_{orgId:N}" : null;
-        org.SubscriptionStatus = paid ? SubscriptionStatus.Active : SubscriptionStatus.None;
+        org.SubscriptionId = withActiveSubscription ? $"sub_test_{orgId:N}" : null;
+        org.SubscriptionStatus = withActiveSubscription ? SubscriptionStatus.Active : SubscriptionStatus.None;
         await db.SaveChangesAsync();
     }
 

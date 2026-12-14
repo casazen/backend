@@ -19,6 +19,9 @@ public sealed partial class FiscalDocumentService
     public async Task<EnsureDraftOutcome> EnsureDraftAsync(Guid bookingId, string? userId, CancellationToken ct = default)
     {
         var booking = await BookingOfAsync(bookingId, ct);
+        if (!await CommercialModuleAccess.HasAsync(db, booking.OrgId, "fiscal", configuration, ct))
+            return EnsureDraftOutcome.ModuleUnavailable;
+
         if (IsActive(booking) && !await HasLiveDocumentAsync(bookingId, ct))
             await RequirePlanAsync(booking, ct);
 
@@ -48,7 +51,8 @@ public sealed partial class FiscalDocumentService
 
     public async Task<FiscalDocumentsDueResult> ProcessDueDocumentsAsync(Guid orgId, int limit, int lookbackDays, CancellationToken ct = default)
     {
-        if (featureFlags is null || !featureFlags.IsEnabled(FeatureFlags.FiscalDocumentIssuance))
+        if (featureFlags is null || !featureFlags.IsEnabled(FeatureFlags.FiscalDocumentIssuance) ||
+            !await CommercialModuleAccess.HasAsync(db, orgId, "fiscal", configuration, ct))
             return FiscalDocumentsDueResult.NotRun(FiscalDocumentsDueSkipReasons.IssuanceOff);
 
         // The setup of the issuer is the one of the other writes: a profile that misses an item the documents need makes nothing (the host is told by the setup, not by a run).
@@ -116,6 +120,9 @@ public sealed partial class FiscalDocumentService
             try
             {
                 var outcome = await EnsureDraftAsync(candidate.Id, null, ct);
+                if (outcome == EnsureDraftOutcome.ModuleUnavailable)
+                    break;
+
                 if (outcome == EnsureDraftOutcome.Created)
                     created++;
 

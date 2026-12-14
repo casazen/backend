@@ -94,7 +94,8 @@ public sealed record HostSearchAccess(
     bool Bookings,
     bool Guests,
     bool Leases,
-    bool FiscalDocuments = false);
+    bool FiscalDocuments = false,
+    bool Operations = true);
 
 /// <summary>A search to run: the term, the most results per group and what the caller may search.</summary>
 /// <param name="Query">The term, parsed (<see cref="SearchText.Parse"/>).</param>

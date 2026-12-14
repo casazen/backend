@@ -137,7 +137,7 @@ internal sealed class AssistantDraftRig : IDisposable
             HostAlerts(),
             Microsoft.Extensions.Options.Options.Create(options ?? new AssistantOptions()),
             NullLogger<AssistantDraftService>.Instance,
-            Clock);
+            Clock, configuration: CommercialTestWorkspace.Configuration);
 
     /// <summary>
     /// The org with the host's name, Giulia Verdi's booking from Airbnb on the given house, its conversation, a conversation on the hidden house, a fact of the parking that names the
@@ -147,6 +147,7 @@ internal sealed class AssistantDraftRig : IDisposable
     {
         World = await HostScopeScenario.SeedAsync(Db);
         var org = await Db.Orgs.FirstAsync(o => o.Id == World.OrgId);
+        CommercialTestWorkspace.Activate(org, "ai");
         org.HostName = HostName;
 
         Guest = new Guest { OrgId = OrgId, FirstName = GuestFirst, LastName = GuestLast, Email = GuestEmail, Country = "IT" };

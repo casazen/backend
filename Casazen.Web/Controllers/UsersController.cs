@@ -5,6 +5,8 @@ using Casazen.Core.Models;
 using Casazen.Core.Services;
 using Casazen.Core.Validation;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Services;
+using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
 using Casazen.Web.DTOs.Users;
 using Casazen.Web.Infrastructure;
@@ -28,6 +30,8 @@ public class UsersController(
     IEntitlementService entitlementService,
     IHostOnboardingGate hostOnboardingGate,
     PublicSiteLinks publicSiteLinks,
+    IConfiguration configuration,
+    IAuthorizationService authorization,
     Casazen.Infrastructure.Data.AppDbContext? commercialDb = null) : ControllerBase
 {
     public const string ConsentsRequiredCode = "consents_required";
@@ -354,8 +358,7 @@ public class UsersController(
             hadHostOrg = existingOrg?.OrgType != OrgType.Supplier;
             if (existingOrg?.CommercialSignupJson is not null && (!requireConsents || dto.RentalType != existingUser.RentalType?.ToString()))
             {
-                var authorization = HttpContext.RequestServices.GetRequiredService<IAuthorizationService>();
-                var allowed = await authorization.AuthorizeAsync(User, null, Casazen.Web.Authorization.CasazenPolicies.OrgBillingAdmin);
+                var allowed = await authorization.AuthorizeAsync(User, CasazenPolicies.OrgBillingAdmin);
                 if (!allowed.Succeeded) return Forbid();
             }
         }
@@ -504,12 +507,14 @@ public class UsersController(
         detail.ConsentsAccepted = onboarding.ConsentsAccepted;
         if (user.OrgId is Guid orgId && org?.OrgType != OrgType.Supplier)
             detail.HasProperties = await onboardingService.OrgHasPropertiesAsync(orgId, HttpContext.RequestAborted);
-        detail.CommercialEnabledAddons = CommercialAddon.EnabledModules(
-            System.Text.Json.JsonSerializer.Deserialize<string[]>(org?.CommercialPaidAddonsJson ?? "[]") ?? [], org?.CommercialCatalog ?? CommercialCatalogs.Current);
+        var access = CommercialEntitlements.Resolve(org, configuration);
+        detail.CommercialCatalog = org?.CommercialCatalog ?? CommercialCatalogs.Current;
+        detail.WorkspaceSubscriptionActive = access.Active;
+        detail.CommercialEnabledAddons = access.Modules;
         detail.CommercialSignup = CommercialSignup.Read(org?.CommercialSignupJson);
-        detail.CommercialSetupRequired = detail.CommercialSignup is not null &&
-            (org?.CommercialPaymentConfirmed != true ||
-             org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing or SubscriptionStatus.PastDue));
+        detail.CommercialSetupRequired = detail.CommercialSignup is not null && !access.Active &&
+            string.IsNullOrWhiteSpace(org?.SubscriptionId) &&
+            (await authorization.AuthorizeAsync(User, CasazenPolicies.OrgBillingAdmin)).Succeeded;
         detail.EmailVerified = (await accountEmails.ResolveAsync(User, user.Id, cancellationToken)).EmailVerified;
         return detail;
     }

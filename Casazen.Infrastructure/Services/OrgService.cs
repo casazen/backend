@@ -6,12 +6,13 @@ using Casazen.Core.OrgTeam;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace Casazen.Infrastructure.Services;
 
-public partial class OrgService(AppDbContext dbContext, IActivityLog? activityLog = null) : IOrgService
+public partial class OrgService(AppDbContext dbContext, IActivityLog? activityLog = null, IConfiguration? configuration = null) : IOrgService
 {
     public Task<Org?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         dbContext.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
@@ -19,9 +20,8 @@ public partial class OrgService(AppDbContext dbContext, IActivityLog? activityLo
     public async Task<Org?> GetPublicBySlugAsync(string slug, CancellationToken cancellationToken = default)
     {
         var orgId = await ResolveOrgIdBySlugAsync(dbContext, slug, cancellationToken);
-        return orgId is null
-            ? null
-            : await dbContext.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId && o.IsActive, cancellationToken);
+        return orgId is null ? null : await CommercialModuleAccess.WithBookingSites(dbContext.Orgs.AsNoTracking(), configuration)
+            .FirstOrDefaultAsync(o => o.Id == orgId.Value, cancellationToken);
     }
 
     internal static async Task<Guid?> ResolveOrgIdBySlugAsync(
@@ -43,7 +43,7 @@ public partial class OrgService(AppDbContext dbContext, IActivityLog? activityLo
     }
 
     public Task<Org?> GetByVerifiedCustomDomainAsync(string host, CancellationToken cancellationToken = default) =>
-        dbContext.Orgs.AsNoTracking().FirstOrDefaultAsync(o =>
+        CommercialModuleAccess.WithBookingSites(dbContext.Orgs.AsNoTracking(), configuration).FirstOrDefaultAsync(o =>
             o.CustomDomain == host &&
             o.DomainVerificationStatus == DomainVerificationStatus.Verified &&
             o.PublicHostMode == PublicHostMode.CustomDomain &&
@@ -52,12 +52,12 @@ public partial class OrgService(AppDbContext dbContext, IActivityLog? activityLo
 
     public async Task<Org?> GetBySubdomainOrSlugAsync(string label, CancellationToken cancellationToken = default)
     {
-        var bySubdomain = await dbContext.Orgs.AsNoTracking()
+        var bySubdomain = await CommercialModuleAccess.WithBookingSites(dbContext.Orgs.AsNoTracking(), configuration)
             .FirstOrDefaultAsync(o => o.Subdomain == label && o.IsActive, cancellationToken);
         if (bySubdomain is not null)
             return bySubdomain;
 
-        return await dbContext.Orgs.AsNoTracking()
+        return await CommercialModuleAccess.WithBookingSites(dbContext.Orgs.AsNoTracking(), configuration)
             .FirstOrDefaultAsync(o => o.Subdomain == null && o.Slug == label && o.IsActive, cancellationToken);
     }
 

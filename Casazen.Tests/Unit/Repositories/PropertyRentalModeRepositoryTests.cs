@@ -153,7 +153,7 @@ public class PropertyRentalModeRepositoryTests
     public async Task GetEntitlementAsync_CountsThePropertiesOfEveryMode()
     {
         await using var db = NewDb();
-        var org = AddOrg(db);
+        var org = AddOrg(db, PlanTier.Starter);
         AddProperty(db, org, "A breve", RentalMode.Short, "auth0|x");
         AddProperty(db, org, "B lungo", RentalMode.Long, "auth0|x");
         AddProperty(db, org, "C lungo", RentalMode.Long, "auth0|x");
@@ -171,7 +171,7 @@ public class PropertyRentalModeRepositoryTests
     public async Task CreatePropertyWithinLimitAsync_LongTermPropertiesTakeTheLastSlots()
     {
         await using var db = NewDb();
-        var org = AddOrg(db);
+        var org = AddOrg(db, PlanTier.Starter);
         AddProperty(db, org, "A breve", RentalMode.Short, "auth0|x");
         AddProperty(db, org, "B lungo", RentalMode.Long, "auth0|x");
         AddProperty(db, org, "C lungo", RentalMode.Long, "auth0|x");
@@ -196,7 +196,7 @@ public class PropertyRentalModeRepositoryTests
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .Options);
 
-    private static OrgEntity AddOrg(AppDbContext db)
+    private static OrgEntity AddOrg(AppDbContext db, PlanTier tier = PlanTier.Pro)
     {
         var org = new OrgEntity
         {
@@ -204,7 +204,9 @@ public class PropertyRentalModeRepositoryTests
             Slug = $"org-{Guid.NewGuid():N}",
             DisplayName = "Org",
             ContactEmail = "host@org.test",
-            PlanTier = PlanTier.Starter,
+            PlanTier = tier,
+            SubscriptionId = $"sub_test_{Guid.NewGuid():N}",
+            SubscriptionStatus = SubscriptionStatus.Active,
             IsActive = true,
         };
         db.Orgs.Add(org);

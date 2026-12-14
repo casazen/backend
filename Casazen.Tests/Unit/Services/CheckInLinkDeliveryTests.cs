@@ -32,7 +32,12 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
     private readonly FakeTimeProvider _clock = new(MessageHubTestKit.Now);
     private MessageHubWorld _world = null!;
 
-    public async Task InitializeAsync() => _world = await MessageHubTestKit.SeedAsync(_db);
+    public async Task InitializeAsync()
+    {
+        _world = await MessageHubTestKit.SeedAsync(_db);
+        CommercialTestWorkspace.Activate(await _db.Orgs.SingleAsync(o => o.Id == _world.Scope.OrgId), "identification");
+        await _db.SaveChangesAsync();
+    }
 
     public Task DisposeAsync() => _db.DisposeAsync().AsTask();
 
@@ -111,7 +116,7 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
             NullLogger<CheckInLinkDeliveryService>.Instance,
             _clock,
             rig.Push.Object,
-            new AgencyDomainLinks(_db, platform, siteUrls, rig.Messages.Flags, NullLogger<AgencyDomainLinks>.Instance));
+            new AgencyDomainLinks(_db, platform, siteUrls, rig.Messages.Flags, NullLogger<AgencyDomainLinks>.Instance), configuration: CommercialTestWorkspace.Configuration);
 
         var view = await service.DeliverAsync(stay.Booking.Id, stay.Link);
 
@@ -152,7 +157,7 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
             NullLogger<CheckInLinkDeliveryService>.Instance,
             _clock,
             rig.Push.Object,
-            stayLinks: stayLinks);
+            stayLinks: stayLinks, configuration: CommercialTestWorkspace.Configuration);
 
         var on = await service.DeliverAsync(withPortal.Booking.Id, withPortal.Link);
 
@@ -762,7 +767,7 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
             Options.Create(new GuestCheckInOptions { SendWindowDays = 3, ReminderDaysBefore = 3 }),
             NullLogger<GuestCheckInSendJob>.Instance,
             _clock,
-            rig.Service);
+            rig.Service, configuration: CommercialTestWorkspace.Configuration);
 
         await job.ExecuteAsync();
 
@@ -833,7 +838,7 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
             Options.Create(new GuestCheckInOptions { SendWindowDays = 3, ReminderDaysBefore = 3 }),
             NullLogger<GuestCheckInSendJob>.Instance,
             _clock,
-            rig.Service);
+            rig.Service, configuration: CommercialTestWorkspace.Configuration);
 
         await job.ExecuteAsync();
 
@@ -1039,7 +1044,7 @@ public class CheckInLinkDeliveryTests : IAsyncLifetime
                 EmailTestHelpers.Links("https://public.test"),
                 NullLogger<CheckInLinkDeliveryService>.Instance,
                 clock,
-                Push.Object);
+                Push.Object, configuration: CommercialTestWorkspace.Configuration);
         }
 
         public MessageReplyRig Messages { get; }

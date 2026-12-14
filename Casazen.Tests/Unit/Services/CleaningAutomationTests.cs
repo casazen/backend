@@ -37,6 +37,8 @@ public class CleaningAutomationTests
         public static async Task<Rig> CreateAsync(bool routines = true)
         {
             var scenario = await ServiceRequestScenario.CreateAsync(recordEvents: true);
+            CommercialTestWorkspace.Activate(await scenario.Db.Orgs.SingleAsync(o => o.Id == scenario.HostOrgId));
+            await scenario.Db.SaveChangesAsync();
             scenario.Flags.Set(FeatureFlags.Routines, routines);
             var rig = new Rig(scenario);
             rig.Activities = new InternalActivityService(scenario.Db, NullLogger<InternalActivityService>.Instance, scenario.Clock);
@@ -371,7 +373,10 @@ public class CleaningAutomationTests
     {
         using var rig = await Rig.CreateAsync();
         await rig.SupplierSetupAsync();
-        var otherOrg = rig.Scenario.SupplierOrgId;
+        // Both hosts have operations so this exercises isolation even after the module check succeeds.
+        var otherOrg = Guid.NewGuid();
+        rig.Scenario.Db.Orgs.Add(CommercialTestWorkspace.Create(otherOrg));
+        await rig.Scenario.Db.SaveChangesAsync();
 
         var foreign = await rig.Automation.CreateForStayAsync(otherOrg, rig.BookingId);
         Assert.Equal((CleaningAutomationOutcome.Failed, CleaningAutomationCodes.StayNotFound), (foreign.Outcome, foreign.Code));

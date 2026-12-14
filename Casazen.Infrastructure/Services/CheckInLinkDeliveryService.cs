@@ -13,6 +13,7 @@ using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.Octorate;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -60,7 +61,8 @@ public sealed class CheckInLinkDeliveryService(
     TimeProvider? timeProvider = null,
     IPushNotificationService? push = null,
     AgencyDomainLinks? agencyLinks = null,
-    IGuestStayLinkProvider? stayLinks = null) : ICheckInLinkDeliveryService
+    IGuestStayLinkProvider? stayLinks = null,
+    IConfiguration? configuration = null) : ICheckInLinkDeliveryService
 {
     /// <summary>
     /// The codes of a failure worth a retry: the channel manager used up the calls of the org (<c>octorate_rate_limited</c>), or did not answer or answered something
@@ -667,6 +669,9 @@ public sealed class CheckInLinkDeliveryService(
     {
         var delivery = await db.CheckInLinkDeliveries.FirstOrDefaultAsync(d => d.Id == id, ct);
         if (delivery is null || delivery.EndedAt is not null || delivery.State == CheckInLinkDeliveryState.Sent)
+            return false;
+
+        if (!await CommercialModuleAccess.HasAsync(db, delivery.OrgId, "identification", configuration, ct))
             return false;
 
         var booking = await LoadBookingAsync(delivery.BookingId, delivery.OrgId, ct);

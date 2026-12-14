@@ -16,14 +16,14 @@ namespace Casazen.Tests.Integration;
 /// with short-term stays in the tax year, one 21% cedolare unit per taxpayer (several per org: the old unique index per org
 /// is gone), IRPEF ordinaria selectable, and OTA withholding only outside the business (impresa) regime.
 /// </summary>
-public class FiscalRulesPostgresTests : IClassFixture<CasazenWebApplicationFactory>
+public class FiscalRulesPostgresTests : IClassFixture<FiscalReportingFactory>
 {
     private const int TaxYear = 2026;
     private static readonly string[] OwnerCodes = ["RSSMRA80A01H501U", "VRDLGU85B02F205C", "VRDGLI85B42F205E"];
 
     private readonly CasazenWebApplicationFactory _factory;
 
-    public FiscalRulesPostgresTests(CasazenWebApplicationFactory factory) => _factory = factory;
+    public FiscalRulesPostgresTests(FiscalReportingFactory factory) => _factory = factory;
 
     [PostgresFact]
     public async Task AssignRegime_PropertyManagerWithThreeOwnersOneApartmentEach_NoPartitaIvaAndCedolare21ForEach()

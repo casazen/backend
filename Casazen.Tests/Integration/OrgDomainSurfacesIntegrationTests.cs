@@ -64,17 +64,17 @@ public class OrgDomainSurfacesIntegrationTests(CasazenWebApplicationFactory flag
     }
 
     [Fact]
-    public async Task PutSurfaces_WithoutPlan_PlanRequired()
+    public async Task PutSurfaces_WithoutSubscription_SubscriptionRequired()
     {
         var ownerId = $"auth0|surfaces-starter-{Guid.NewGuid():N}";
         var org = await flagsOn.SeedOrgForOwnerAsync(ownerId);
-        await SetPlanAsync(flagsOn, org.Id, PlanTier.Starter);
+        await SetPlanAsync(flagsOn, org.Id, PlanTier.Starter, active: false);
 
         using var client = flagsOn.CreateAuthenticatedClient(ownerId, "PropertyOwner");
         var response = await client.PutAsJsonAsync($"/api/orgs/{org.Id}/domain/surfaces", AllOn);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Equal("plan_required", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal("subscription_required", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
         Assert.False((await ReadOrgAsync(flagsOn, org.Id)).GuestAreaOnOwnDomain);
     }
 
@@ -196,13 +196,12 @@ public class OrgDomainSurfacesIntegrationTests(CasazenWebApplicationFactory flag
         Assert.True(stored.OwnerPortalOnOwnDomain);
     }
 
-    internal static Task SetPlanAsync(CasazenWebApplicationFactory factory, Guid orgId, PlanTier tier) =>
+    internal static Task SetPlanAsync(CasazenWebApplicationFactory factory, Guid orgId, PlanTier tier, bool active = true) =>
         UpdateOrgAsync(factory, orgId, org =>
         {
-            var paid = tier != PlanTier.Starter;
             org.PlanTier = tier;
-            org.SubscriptionId = paid ? $"sub_test_{orgId:N}" : null;
-            org.SubscriptionStatus = paid ? SubscriptionStatus.Active : SubscriptionStatus.None;
+            org.SubscriptionId = active ? $"sub_test_{orgId:N}" : null;
+            org.SubscriptionStatus = active ? SubscriptionStatus.Active : SubscriptionStatus.None;
         });
 
     internal static Task SetVerifiedDomainAsync(CasazenWebApplicationFactory factory, Guid orgId, string domain) =>
@@ -242,6 +241,7 @@ public sealed class SiteIntegrationFlagsFactory : CasazenWebApplicationFactory
             {
                 ["Features:WhiteLabelHost"] = "true",
                 ["Features:SiteEmbed"] = "true",
+                ["Features:CheckInIdentityVerification"] = "true",
             }));
     }
 }

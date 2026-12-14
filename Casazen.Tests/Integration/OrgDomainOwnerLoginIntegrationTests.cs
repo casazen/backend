@@ -54,11 +54,11 @@ public class OrgDomainOwnerLoginIntegrationTests(CasazenWebApplicationFactory fl
     }
 
     [Fact]
-    public async Task Retry_WithoutPlan_PlanRequired()
+    public async Task Retry_WithoutSubscription_SubscriptionRequired()
     {
         var ownerId = $"auth0|owner-login-starter-{Guid.NewGuid():N}";
         var org = await flagsOn.SeedOrgForOwnerAsync(ownerId);
-        await SetPlanAsync(flagsOn, org.Id, PlanTier.Starter);
+        await SetPlanAsync(flagsOn, org.Id, PlanTier.Starter, active: false);
         await SetVerifiedDomainAsync(flagsOn, org.Id, $"starter-{Guid.NewGuid():N}.example.it");
         await UpdateOrgAsync(flagsOn, org.Id, o => o.OwnerLoginHostState = OwnerLoginHostState.Failed);
 
@@ -66,22 +66,22 @@ public class OrgDomainOwnerLoginIntegrationTests(CasazenWebApplicationFactory fl
         var response = await client.PostAsync($"/api/orgs/{org.Id}/domain/owner-login", content: null);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Equal("plan_required", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal("subscription_required", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
         Assert.Equal(OwnerLoginHostState.Failed, (await ReadOrgAsync(flagsOn, org.Id)).OwnerLoginHostState);
     }
 
     [Fact]
-    public async Task Retry_NoCustomDomain_WithoutPlan_IsConflict_NotForbidden()
+    public async Task Retry_NoCustomDomain_WithoutSubscription_SubscriptionRequired()
     {
         var ownerId = $"auth0|owner-login-nodomain-{Guid.NewGuid():N}";
         var org = await flagsOn.SeedOrgForOwnerAsync(ownerId);
-        await SetPlanAsync(flagsOn, org.Id, PlanTier.Starter);
+        await SetPlanAsync(flagsOn, org.Id, PlanTier.Starter, active: false);
 
         using var client = flagsOn.CreateAuthenticatedClient(ownerId, "PropertyOwner");
         var response = await client.PostAsync($"/api/orgs/{org.Id}/domain/owner-login", content: null);
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("org_domain_not_verified", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("subscription_required", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
     }
 
     [Fact]

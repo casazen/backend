@@ -13,11 +13,11 @@ using Xunit;
 
 namespace Casazen.Tests.Integration;
 
-public class GuestCheckInNotificationIntegrationTests : IClassFixture<CasazenWebApplicationFactory>
+public class GuestCheckInNotificationIntegrationTests : IClassFixture<CheckInWebApplicationFactory>
 {
     private readonly CasazenWebApplicationFactory _factory;
 
-    public GuestCheckInNotificationIntegrationTests(CasazenWebApplicationFactory factory) => _factory = factory;
+    public GuestCheckInNotificationIntegrationTests(CheckInWebApplicationFactory factory) => _factory = factory;
 
     [Fact]
     public async Task GuestSubmitsTheCheckIn_TheHostGetsOneEntryOfTheBell_ForThatBooking()

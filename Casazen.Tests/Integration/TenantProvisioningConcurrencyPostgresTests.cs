@@ -141,7 +141,7 @@ public class TenantProvisioningConcurrencyPostgresTests : IClassFixture<CasazenW
     public async Task CreateProperty_TwoParallelRequestsWithOneSlotLeft_OneCreatedAndOne403PlanLimitReached()
     {
         var owner = NewSub();
-        var seeded = await _factory.SeedPropertyAsync(ownerId: owner);
+        var seeded = await _factory.SeedPropertyAsync(ownerId: owner, paidTier: Casazen.Core.Entities.Enums.PlanTier.Starter);
         await _factory.SeedPropertyAsync(ownerId: owner);
         var client = _factory.CreateAuthenticatedClient(userId: owner, roles: "PropertyOwner");
 

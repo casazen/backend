@@ -464,7 +464,7 @@ public sealed class CheckInHostFallbackPostgresTests : IClassFixture<CheckInHost
     private static StringContent Json(object body) =>
         new(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
 
-    public sealed class FallbackFactory : CasazenWebApplicationFactory
+    public sealed class FallbackFactory : CheckInWebApplicationFactory
     {
         internal ControllableEmailService Email { get; } = new();
 

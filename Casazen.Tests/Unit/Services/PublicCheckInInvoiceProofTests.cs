@@ -67,7 +67,7 @@ public class PublicCheckInInvoiceProofTests
             "auth0|host");
         await invoices.MarkRequestedAsync(seed.BookingId, needInvoice: true);
 
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, invoiceDataService: invoices);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, invoiceDataService: invoices, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
         var controller = Controller(svc);
 
@@ -87,7 +87,7 @@ public class PublicCheckInInvoiceProofTests
         var noData = await SeedAsync();
         await using (noData)
         {
-            var blank = new GuestCheckInService(noData.Db, NullLogger<GuestCheckInService>.Instance);
+            var blank = new GuestCheckInService(noData.Db, NullLogger<GuestCheckInService>.Instance, configuration: CommercialTestWorkspace.Configuration);
             var blankToken = await blank.CreateSessionAsync(noData.BookingId, noData.OrgId);
             var blankJson = JsonSerializer.Serialize(
                 Assert.IsType<OkObjectResult>((await Controller(blank).GetContext(blankToken)).Result).Value,
@@ -109,7 +109,7 @@ public class PublicCheckInInvoiceProofTests
     {
         await using var seed = await SeedAsync();
         var invoices = new InvoiceDataService(seed.Db, new DomainEventRecorder(seed.Db, NullTenantContext.Instance, TimeProvider.System));
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, invoiceDataService: invoices);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, invoiceDataService: invoices, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var request = ValidGuests();
@@ -152,7 +152,7 @@ public class PublicCheckInInvoiceProofTests
     {
         await using var seed = await SeedAsync();
         var invoices = new InvoiceDataService(seed.Db, new DomainEventRecorder(seed.Db, NullTenantContext.Instance, TimeProvider.System));
-        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, invoiceDataService: invoices);
+        var svc = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance, invoiceDataService: invoices, configuration: CommercialTestWorkspace.Configuration);
         var token = await svc.CreateSessionAsync(seed.BookingId, seed.OrgId);
 
         var no = new PublicCheckInInvoiceDto { NeedInvoice = false, RecipientKind = "not a kind", FiscalCode = "not a code", Pec = "not an address" };
@@ -185,6 +185,7 @@ public class PublicCheckInInvoiceProofTests
         var bookingId = Guid.NewGuid();
         var propertyId = Guid.NewGuid();
 
+        db.Orgs.Add(CommercialTestWorkspace.Create(orgId, "identification"));
         db.Guests.Add(new Guest { Id = guestId, FirstName = "Luigi", LastName = "Verdi", Email = "mario@example.com" });
         db.Properties.Add(new Property
         {

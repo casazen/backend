@@ -10,6 +10,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Jobs;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -34,7 +35,8 @@ public sealed class ImportedContactConfirmationService(
     IOptions<CrmOptions> options,
     TimeProvider timeProvider,
     ILogger<ImportedContactConfirmationService> logger,
-    IFeatureFlags? featureFlags = null)
+    IFeatureFlags? featureFlags = null,
+    IConfiguration? configuration = null)
 {
     public async Task<ImportedConfirmationRequest> RequestAsync(HostScope scope, Guid? propertyId, CancellationToken cancellationToken)
     {
@@ -71,6 +73,7 @@ public sealed class ImportedContactConfirmationService(
         ArgumentNullException.ThrowIfNull(contactIds);
 
         await using var orgLock = await OrgSendLock.AcquireAsync(db, orgId, cancellationToken);
+        if (!await CommercialModuleAccess.HasAsync(db, orgId, "crm", configuration, cancellationToken)) return 0;
         var limit = options.Value.ImportConfirmationDailyLimit;
         var sentToday = await SentTodayAsync(orgId, cancellationToken);
         var queued = 0;

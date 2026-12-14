@@ -96,7 +96,7 @@ internal sealed class AccountantPackageDeliveryWorld : IDisposable
     }
 
     public AccountantPackageDelivery Delivery(IOptions<EmailOptions>? email = null, IFileStorage? storage = null) =>
-        new(Db, Packages.Object, storage ?? Storage, Emails, email ?? EmailTestHelpers.ConfiguredEmail(), Links, Flags.Object, NullLogger<AccountantPackageDelivery>.Instance, Clock);
+        new(Db, Packages.Object, storage ?? Storage, Emails, email ?? EmailTestHelpers.ConfiguredEmail(), Links, Flags.Object, NullLogger<AccountantPackageDelivery>.Instance, Clock, configuration: CommercialTestWorkspace.Configuration);
 
     public async Task<Guid> SeedAsync(
         string? email = Accountant,
@@ -110,6 +110,7 @@ internal sealed class AccountantPackageDeliveryWorld : IDisposable
         bool downgraded = false)
     {
         var org = OrgTeamTestData.AddOrg(Db);
+        CommercialTestWorkspace.Activate(org, "fiscal");
         org.PlanTier = plan;
         org.IsAgencyTierDowngraded = downgraded;
         org.Name = name;
@@ -720,7 +721,7 @@ public class AccountantPackageDeliveryTests : IDisposable
         var org = Guid.NewGuid();
         var log = new CapturingLogger<AccountantPackageDelivery>();
         var delivery = new AccountantPackageDelivery(
-            _world.Db, _world.Packages.Object, _world.Storage, _world.Emails, EmailTestHelpers.ConfiguredEmail(), _world.Links, _world.Flags.Object, log, _world.Clock);
+            _world.Db, _world.Packages.Object, _world.Storage, _world.Emails, EmailTestHelpers.ConfiguredEmail(), _world.Links, _world.Flags.Object, log, _world.Clock, configuration: CommercialTestWorkspace.Configuration);
         var (_, _, expiresAt, signature) = LinkOf(_world.Links.Create(org, "2026-10").Url);
 
         Assert.Null(await delivery.OpenAsync(org, "2026-10", expiresAt, signature));
@@ -736,7 +737,7 @@ public class AccountantPackageDeliveryTests : IDisposable
         var org = await _world.SeedAsync();
         var log = new CapturingLogger<AccountantPackageDelivery>();
         var delivery = new AccountantPackageDelivery(
-            _world.Db, _world.Packages.Object, _world.Storage, _world.Emails, EmailTestHelpers.ConfiguredEmail(), _world.Links, _world.Flags.Object, log, _world.Clock);
+            _world.Db, _world.Packages.Object, _world.Storage, _world.Emails, EmailTestHelpers.ConfiguredEmail(), _world.Links, _world.Flags.Object, log, _world.Clock, configuration: CommercialTestWorkspace.Configuration);
 
         await delivery.SendMonthlyAsync(org, Today);
 

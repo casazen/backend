@@ -870,6 +870,7 @@ public class AlloggiatiWebServiceTests
         bool completeGuest = true)
     {
         var orgId = Guid.NewGuid();
+        db.Orgs.Add(CommercialTestWorkspace.Create(orgId));
         var guest = completeGuest
             ? CompleteGuest(orgId)
             : new Guest { Id = Guid.NewGuid(), OrgId = orgId, FirstName = "Anna", LastName = "Bianchi", Email = "anna@example.com" };

@@ -303,7 +303,7 @@ public class OrgInvitationsHttpIntegrationTests(OrgInvitationsFactory factory) :
     [Fact]
     public async Task Invite_AgencyOnStarter_HasUnlimitedInvitations()
     {
-        var (ownerId, _) = await OwnerOnPlanAsync(PlanTier.Starter, SubscriptionStatus.None);
+        var (ownerId, _) = await OwnerOnPlanAsync(PlanTier.Starter, SubscriptionStatus.Active);
         using var owner = OwnerClient(ownerId);
         var (firstId, _) = await InviteAsync(owner, NewEmail("first"));
         var second = NewEmail("second");

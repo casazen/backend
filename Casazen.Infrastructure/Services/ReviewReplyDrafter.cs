@@ -7,6 +7,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Services;
@@ -34,7 +35,8 @@ public sealed class ReviewReplyDrafter(
     IAiProvider ai,
     IApprovalQueueService approvals,
     IOtaReviewReader otaReviews,
-    ILogger<ReviewReplyDrafter> logger) : IReviewReplyDrafter
+    ILogger<ReviewReplyDrafter> logger,
+    IConfiguration? configuration = null) : IReviewReplyDrafter
 {
     public const string DraftTooLongReason = "draft_too_long";
 
@@ -46,6 +48,12 @@ public sealed class ReviewReplyDrafter(
 
         var scope = options.RequestedBy ?? new HostScope(orgId);
         if (scope.OrgId != orgId)
+            return ReviewDraftOutcome.NotFound;
+
+        var access = await CommercialModuleAccess.ResolveAsync(db, orgId, configuration, ct);
+        if (!access.Modules.Contains(CommercialAddon.Ai))
+            return NoDraft(reviewKey, orgId, ReviewDraftReasons.AssistantDisabled);
+        if (!access.Modules.Contains(reviewKey.Source == MessageThreadSource.OtaReview ? "channels" : "direct-booking"))
             return ReviewDraftOutcome.NotFound;
 
         var facts = reviewKey.Source == MessageThreadSource.OtaReview
@@ -74,6 +82,7 @@ public sealed class ReviewReplyDrafter(
         var room = Math.Max(200, ReviewRules.ReplyMaxLength - (string.IsNullOrEmpty(signature) ? 0 : signature.Length + 2));
         var request = ReviewReplyPromptBuilder.Build(facts.Rating, minimized, effective, room);
 
+        using var credit = AiCreditScope.Enter(orgId);
         var (content, failure) = await CallAsync(request, facts.ReviewId, ct);
         if (failure is not null)
             return NoDraft(reviewKey, orgId, failure);

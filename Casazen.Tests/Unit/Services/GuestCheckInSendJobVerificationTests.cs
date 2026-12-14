@@ -21,7 +21,7 @@ public class GuestCheckInSendJobVerificationTests
     public async Task GuestCheckInSendJob_StayWithTheOperator_GetsNoNewLink_Test()
     {
         using var db = OrgTeamTestData.NewDb();
-        var org = OrgTeamTestData.AddOrg(db);
+        var org = CommercialTestWorkspace.Activate(OrgTeamTestData.AddOrg(db), "identification");
         var property = new Property
         {
             Id = Guid.NewGuid(),
@@ -68,7 +68,7 @@ public class GuestCheckInSendJobVerificationTests
             new PublicSiteLinks(Options.Create(new PublicSiteOptions { PublicSiteBaseUrl = "https://site.example.test" })),
             Options.Create(new GuestCheckInOptions()),
             NullLogger<GuestCheckInSendJob>.Instance,
-            new FixedTimeProvider(Today));
+            new FixedTimeProvider(Today), configuration: CommercialTestWorkspace.Configuration);
 
         await job.ExecuteAsync();
 

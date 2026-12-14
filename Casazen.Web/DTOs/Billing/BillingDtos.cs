@@ -62,6 +62,9 @@ public class PortalSessionResponse
 public class SubscriptionDto
 {
     public int RoomQuantity { get; set; }
+    public int CommercialCatalog { get; set; }
+    public int BillablePropertyCount { get; set; }
+    public bool UsesMeteredAgencyBilling { get; set; }
     public string[] EnabledAddons { get; set; } = [];
     public string PlanTier { get; set; } = string.Empty;
     public string Status { get; set; } = "none";

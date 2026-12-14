@@ -55,6 +55,16 @@ public class MessageHubServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task List_BaseSubscriptionCountsAndPagesOnlyDirectThreads()
+    {
+        var filter = new MessageHubFilter { IncludeOta = false, IncludeStorefront = false };
+        var page = await Service().ListAsync(OrgWide, filter, page: 2, pageSize: 1);
+
+        Assert.Equal(2, page.TotalCount);
+        Assert.Equal(MessageThreadKey.ForDirect(_world.HiddenDirectBooking.Id), Assert.Single(page.Items).Key);
+    }
+
+    [Fact]
     public async Task List_IsPaged()
     {
         var service = Service();
