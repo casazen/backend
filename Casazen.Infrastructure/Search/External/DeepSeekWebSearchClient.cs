@@ -69,7 +69,7 @@ public class DeepSeekWebSearchClient(
         // An HttpClient timeout is an OperationCanceledException too: only a cancellation by the caller propagates.
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Web search failed for query {Query}", query);
+            logger.LogWarning("Web search failed ({ErrorType})", ex.GetType().Name);
             return null;
         }
         finally
@@ -129,7 +129,7 @@ public class DeepSeekWebSearchClient(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Could not settle an AI budget reservation of {ReservedTokens} tokens", reservation.ReservedTokens);
+            logger.LogWarning("AI budget settlement failed ({ErrorType})", ex.GetType().Name);
         }
     }
 
