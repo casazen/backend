@@ -1,86 +1,158 @@
 # Business plan CasaZen
 
-**Edizione 3.0 · 14 dicembre 2026 · Riservato**
+**Versione 3.1 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
 
-CasaZen parte con un modello autofinanziato e un primo cliente Agency. La firma di Quokka 360 e l’incasso del primo canone sono le condizioni di avvio dello scenario base. Con nove agenzie aggiuntive in tre anni, CasaZen prevede **63.233,76 € di ricavi nel terzo anno**, **6.111,88 € di ricavi mensili ricorrenti al mese 36** e **111.818,31 € di risultato operativo cumulato** prima di imposte e spese non incluse.
+## 1. Sintesi
 
-## Prodotto e mercato
+CasaZen è una piattaforma per la gestione immobiliare di affitti brevi e lunghi. Riunisce in un solo prodotto il gestionale operativo (PMS), la distribuzione ai portali (Channel Manager), le prenotazioni dirette (Booking Engine) e il lavoro su soggiorni, immobili e proprietari. Il primo mercato sono le agenzie con un portafoglio già operativo. La prima verifica commerciale è il pilota con Quokka 360. L’avvio dello scenario base presuppone la firma del contratto e l’incasso del primo canone.
 
-CasaZen riunisce gestione di affitti brevi e lunghi, distribuzione sui canali, prenotazioni dirette, check-in, adempimenti supportati e operatività degli immobili. Offre alle agenzie un portale proprietari e rendiconti, oltre al coordinamento di team e fornitori. L’adozione iniziale si concentra su gestori con un portafoglio esistente, perché da un’unica organizzazione si attivano più immobili e si possono misurare tempi di avvio, assistenza e costi d’uso.
+Il modello prevede **nove agenzie aggiuntive in tre anni** e chiude il mese 36 con **485 appartamenti** e **6.111,88 € di ricavi mensili ricorrenti**. Nel terzo anno i ricavi sono stimati in **63.233,76 €**. Nei 36 mesi, a fronte di **143.434,08 € di ricavi** e **31.615,77 € di costi dei servizi e dell’infrastruttura**, il contributo stimato è **111.818,31 €**, prima di imposte e delle altre spese effettive non incluse. Lo scenario non prevede assunzioni, compenso del founder o nuovi costi per l’app mobile.
 
-CasaZen mette l’intelligenza artificiale al centro del prodotto e del modo in cui viene sviluppato. La piattaforma segue un ciclo di sviluppo strutturato (SDLC), dai requisiti al rilascio, con test per verificare che ogni modifica preservi i flussi già in uso. Moduli, regole e routine configurabili permettono di adattare CasaZen alle esigenze di ciascuna agenzia e di evolverla nel tempo, con interventi circoscritti e senza dover mantenere un team di sviluppo dedicato.
+Il risultato da dimostrare con il pilota è la capacità di avviare un portafoglio e gestirlo con meno lavoro manuale. L’obiettivo è **automatizzare fino all’80% delle operazioni ripetitive nei flussi selezionati**, come messaggi agli ospiti, coordinamento di check-in e interventi e preparazione dei rendiconti. La percentuale è un obiettivo di prova, da misurare sul perimetro concordato.
 
-Per il cliente, l’obiettivo è **automatizzare fino all’80% delle operazioni ripetitive** nei flussi gestiti da CasaZen, dai messaggi agli ospiti al coordinamento di check-in e interventi, fino alla preparazione dei rendiconti. Il pilota con Quokka misurerà la quota di operazioni completate senza intervento manuale e le ore risparmiate rispetto al processo attuale, così da stimare il risparmio mensile per l’agenzia.
+## 2. Problema, utenti e proposta di valore
 
-## Modello commerciale
+Una prenotazione attraversa più ruoli e sistemi. L’agenzia deve aggiornare disponibilità e tariffe, rispondere all’ospite, verificare gli adempimenti, coordinare interventi, associare gli incassi e rendicontare al proprietario. Ogni passaggio manuale tra calendario, messaggistica, banca e fogli di lavoro richiede tempo e può lasciare informazioni discordanti. Nelle locazioni lunghe gli stessi operatori devono seguire contratti, scadenze, incassi e manutenzione.
 
-CasaZen ricava entrate dai canoni Host e Agency e dai moduli facoltativi. Le agenzie possono usare il gestionale e mantenere il servizio di fatturazione elettronica che già utilizzano. Il modulo SDI CasaZen è destinato a chi desidera gestire anche la trasmissione e la conservazione dalla piattaforma. Gli host singoli rappresentano un’opportunità di adozione e il piano attribuisce loro zero ricavi. Ricariche oltre le quote modellate, RLI a gettone, ricavi dai fornitori e commissioni sulle transazioni sono esclusi dalla previsione. [Listino prezzi CasaZen](listino-prezzi.md)
+| Segmento | Valore offerto | Ruolo nel piano |
+|---|---|---|
+| Agenzie e property manager | Un’unica vista per disponibilità, prenotazioni, team, operatività, incassi e rendiconti su più immobili. | Segmento prioritario e unica fonte di ricavi nel modello base. |
+| Host professionali e singoli | Distribuzione sui canali, prenotazione diretta, calendario, check-in e operatività senza un’organizzazione complessa. | Canale di adozione. Ricavi pari a zero nel modello base. |
+| Proprietari | Visibilità su soggiorni, documenti, rendiconti e interventi attraverso il portale dell’agenzia. | Utenti serviti tramite l’agenzia. |
+| Ospiti, conduttori e fornitori | Flussi più chiari per prenotazione, richieste, pagamenti, check-in e stato degli interventi. | Partecipanti alla gestione dell’immobile. Nessun ricavo specifico modellato. |
 
-I costi Stripe e Connect degli incassi dei clienti sono a carico del beneficiario. CasaZen sostiene le commissioni sui propri incassi. Il Booking Engine prevede zero commissioni CasaZen sulle prenotazioni dirette. Il modello assume che il SEPA sia allineato alla stessa politica prima dell’attivazione commerciale. [Tariffe Stripe](https://stripe.com/it/pricing) · [Stripe Connect](https://stripe.com/it/connect/pricing)
+Il perimetro commerciale iniziale è italiano. Le funzionalità tecniche per altri mercati si abilitano dopo verifica di adempimenti, fornitori e contratti. Il piano non dipende da una stima del mercato totale. Misura il mercato raggiungibile attraverso portafogli qualificati, immobili attivabili e capacità del founder di portarli in esercizio.
 
-### Programma design partner
+## 3. Perché la piattaforma può ridurre il lavoro operativo
 
-Il programma parte con un pilota con Quokka 360 per misurare la riduzione del lavoro manuale e i tempi di avvio delle agenzie. Le condizioni individuali e i relativi dettagli economici sono nel documento riservato. [Partnership design partner CasaZen](partnership-design-partner.md)
+| Flusso | Cosa cambia per l’operatore | Cosa verificare nel pilota |
+|---|---|---|
+| Distribuzione e Revenue Manager | Disponibilità, tariffe effettive e restrizioni vengono coordinate dal PMS. Il Price Adapter propone modifiche tariffarie che l’operatore può valutare. | Aggiornamenti senza doppio inserimento, anomalie di sincronizzazione e tempo di rettifica. |
+| Prenotazioni dirette e soggiorno | Il Booking Engine gestisce preventivo e prenotazione. Il team segue ospite, check-in, messaggi e adempimenti dal flusso del soggiorno. | Tempo di gestione per prenotazione e interventi manuali per eccezione. |
+| Interventi e fornitori | Richiesta, preventivo, agenda e stato dell’intervento sono consultabili nello stesso contesto operativo. | Tempo dal problema all’assegnazione e richieste che richiedono un sollecito del team. |
+| Rendicontazione e portale proprietari | L’agenzia può preparare i rendiconti, associare le voci operative e rendere disponibili documenti e aggiornamenti. | Ore di lavoro per preparare il rendiconto e numero di rettifiche. |
+| Affitti lunghi | Contratti, scadenze, richieste di manutenzione e incassi sono associati all’immobile e al contratto. | Scadenze seguite senza passaggi manuali e qualità della riconciliazione. |
 
-## Acquisizione e capacità operativa
+CasaZen applica un ciclo di sviluppo software strutturato (SDLC), dai requisiti al rilascio, con test sui flussi esistenti. Regole, configurazioni e routine sono pensate per riusare i flussi tra agenzie, limitando la necessità di sviluppi su misura. L’AI supporta messaggi, traduzioni, suggerimenti tariffari e routine. Dati di soggiorno, importi, autorizzazioni e applicazione delle modifiche restano governati dalle regole del prodotto. Le funzionalità soggette a feature flag, verifica contrattuale o collaudo operativo si attivano per perimetro. [Documentazione tecnica](documentazione-tecnica.md)
 
-| Periodo | Nuovi avvii | Portafoglio a fine anno | Ricavi ricorrenti a fine anno |
-|---|---|---:|---:|
-| Anno 1 | Quokka al mese 1. Due agenzie ai mesi 8 e 12 | 310 appartamenti | 3.390,28 €/mese |
-| Anno 2 | Tre agenzie ai mesi 16, 20 e 24 | 385 appartamenti | 4.556,68 €/mese |
-| Anno 3 | Quattro agenzie ai mesi 27, 30, 33 e 36 | 485 appartamenti | 6.111,88 €/mese |
+### Riscontro delle capacità nel codice
 
-Il founder presidia vendite, importazione dati, formazione e assistenza per tutto l’orizzonte, senza compenso né personale. Il pilota misura ore di onboarding, richieste nei primi trenta giorni, uso dei moduli e costi per struttura. Gli avvii successivi si basano sulla capacità effettivamente osservata. Il modello assume 25 appartamenti per agenzia media e continuità degli abbonamenti. La previsione centrale include i ricavi dei due moduli facoltativi. L’analisi di sensibilità mostra l’effetto di un’adozione inferiore. Il target storico di 100.000 € annui resta uno scenario di crescita successivo, da sostenere con maggiore capacità commerciale e operativa.
+La baseline del prodotto è il backend `10cba42f2`. La tabella collega le capacità usate nel piano alle relative implementazioni. L’attivazione per cliente dipende da configurazione, abilitazioni e collaudo del perimetro.
 
-A fine mese 36, il valore annualizzato è **73.342,56 €**. Con altre sei agenzie medie allo stesso canone supererebbe 100.000 € annualizzati, a parità di Quokka. Il ricavo effettivo dell’anno dipende dalle date di ingresso. Il valore annualizzato serve a misurare il livello raggiunto a fine periodo.
+| Capacità del prodotto | Riscontro tecnico |
+|---|---|
+| Preventivo e prenotazione diretta | [API pubblica del Booking Engine](../Casazen.Web/Controllers/PublicBookingsController.cs). |
+| Pubblicazione su OTA e gestione tariffe | [Pubblicazione ARI Octorate](../Casazen.Infrastructure/Octorate/CalendarPushService.cs) e [Price Adapter](../Casazen.Infrastructure/Services/PricingAdapterService.cs). |
+| Automazione della gestione del soggiorno | [Runtime delle routine](../Casazen.Infrastructure/Services/RoutineService.cs). |
+| Rendicontazione e affitti lunghi | [Liquidazioni proprietari](../Casazen.Infrastructure/Services/OwnerAccountingService.Settlement.cs) e [scadenzario e canoni](../Casazen.Web/Controllers/LongRentRentsController.cs). |
+| Catalogo, moduli e pagamenti | [Catalogo applicativo](../Casazen.Web/Controllers/CommercialCatalogController.cs) e [gateway SEPA](../Casazen.Infrastructure/External/StripeRentSepaGateway.cs). Il listino di progetto e le condizioni Stripe previste dal piano richiedono l’allineamento della configurazione. |
 
-## Conto economico a 36 mesi
+### Misurazione del pilota
 
-| Periodo | Ricavi | Costi dei servizi e infrastruttura | Risultato prima di imposte e altre spese effettive |
-|---|---:|---:|---:|
-| Anno 1 | 33.684,96 € | 7.628,79 € | 26.056,17 € |
-| Anno 2 | 46.515,36 € | 10.300,76 € | 36.214,60 € |
-| Anno 3 | 63.233,76 € | 13.686,21 € | 49.547,55 € |
-| **36 mesi** | **143.434,08 €** | **31.615,77 €** | **111.818,31 €** |
+Per ogni flusso si definiscono unità osservata, operazioni ripetitive eleggibili e criteri di esito. Si registra la situazione di partenza e poi si raccolgono gli stessi dati durante il pilota, distinguendo operazioni completate senza intervento, eccezioni risolte a mano e correzioni di risultati automatici. Il rapporto tra operazioni eleggibili completate correttamente senza intervento e operazioni eleggibili totali misura il tasso di automazione. Il confronto dei tempi per operazione e dei volumi osservati misura le ore risparmiate. Esiti e motivi di errore vanno riportati insieme alla percentuale, per distinguere automazione utile e trasferimento del lavoro alla correzione.
+
+## 4. Modello commerciale e struttura economica
+
+La base del ricavo è l’abbonamento. Host è pensato per singoli gestori. Agency copre il lavoro su più immobili, con accessi al portafoglio, gestione del team e portale proprietari. **Channel Manager e Booking Engine rientrano nel piano base**. AI operativa e SDI con conservazione sono moduli facoltativi. Le agenzie possono mantenere il fornitore di fatturazione elettronica già in uso. Ricariche oltre il consumo modellato, RLI a gettone, ricavi da fornitori e ricavi Host sono esclusi dalla previsione. I prezzi standard sono nel [listino](listino-prezzi.md). Le condizioni individuali del design partner sono nella [scheda partnership](partnership-design-partner.md).
+
+Il Booking Engine prevede zero commissioni proprie sulle prenotazioni dirette. Il beneficiario sostiene i costi Stripe e Connect relativi ai propri incassi. CasaZen sostiene le commissioni sugli abbonamenti e sugli acquisti di servizi CasaZen. L’allineamento del flusso SEPA a questa regola è una condizione operativa per abilitarlo. [Stripe](https://stripe.com/it/pricing) · [Stripe Connect](https://stripe.com/it/connect/pricing)
+
+Per ogni agenzia, il contributo incrementale è dato dal canone e dai moduli acquistati, meno il costo delle strutture collegate, il consumo attribuibile dei moduli, le commissioni sui canoni e ogni eventuale aumento di capacità. Il fisso Octorate è un costo unico di piattaforma. Si attribuisce una sola volta nel conto aggregato. Infrastruttura, AI e SDI vanno rivisti confrontando i budget con i consumi effettivi. Per quotare un portafoglio servono inoltre il mapping tra appartamenti e strutture fatturabili e il numero di partite IVA da gestire. [Costi e assunzioni](costi-servizi-esterni.md)
+
+## 5. Acquisizione, onboarding e capacità operativa
+
+L’acquisizione iniziale è guidata dal founder. La priorità sono agenzie che possono avviare un gruppo di immobili reali e hanno un referente per dati, processi e riconciliazione. La dimostrazione parte dai loro flussi operativi e dal tempo oggi dedicato a completarli. A chiusura del pilota, risultati misurati, configurazione riusabile e checklist di avvio sostengono le successive trattative.
+
+| Fase | Attività | Condizione per avanzare |
+|---|---|---|
+| Qualificazione | Rilevare numero di immobili, sistemi in uso, eventuali moduli richiesti, attività manuali e referente operativo. | Un perimetro che si può avviare con i flussi supportati e un referente autorizzato. |
+| Pilota e configurazione | Importare e riconciliare inventario e prenotazioni, verificare i mapping OTA, configurare ruoli, pagamenti e adempimenti richiesti. | Dati riconciliati, connettori verificati e scenari di errore gestibili dall’operatore. |
+| Avvio del cliente | Formare il team sui flussi essenziali, verificare il primo ciclo di prenotazione e raccogliere le richieste di assistenza. | Il portafoglio può operare senza supervisione continua del founder. |
+| Consolidamento | Confrontare tempi, uso dei moduli e costi effettivi. Riutilizzare la configurazione nei clienti compatibili. | Carico di onboarding e supporto compatibile con le ore disponibili. |
+
+Il founder segue vendite, importazione, formazione e assistenza. Si misurano le ore di onboarding per portafoglio, il tempo di ripristino delle integrazioni, i ticket nei primi trenta giorni, il volume di eccezioni e la capacità residua settimanale. Se il supporto assorbe la capacità prevista, si ritardano gli avvii o si restringe il perimetro. L’eventuale supporto esterno deve essere approvato a budget. Il modello non considera come già disponibili ore di personale futuro.
+
+### Roadmap dei 36 mesi
+
+| Anno | Avvii a modello | Portafoglio a fine anno | Priorità |
+|---|---|---:|---|
+| 1 | Design partner al mese 1. Due agenzie ai mesi 8 e 12. | 310 appartamenti | Firma e attivazione, verifica IP e mapping Octorate, primi cicli operativi e misurazione del pilota. |
+| 2 | Tre agenzie ai mesi 16, 20 e 24. | 385 appartamenti | Rendere l’onboarding ripetibile, consolidare la riconciliazione e misurare uso e costi dei moduli. |
+| 3 | Quattro agenzie ai mesi 27, 30, 33 e 36. | 485 appartamenti | Controllare capacità, continuità, costo per struttura e redditività del portafoglio. |
+
+Il lancio è **web-first**. Nuovi costi per infrastruttura o distribuzione mobile sono fuori dal piano base. L’agenda di prodotto segue i risultati del pilota e i vincoli di attivazione, con priorità ai flussi che consentono di erogare e riconciliare il servizio venduto.
+
+## 6. Piano finanziario
+
+### Ipotesi
+
+- Il mese 1 decorre dal go-live. La proiezione non ha una data di calendario indipendente dalla firma e dall’avvio del design partner.
+- Ogni agenzia aggiuntiva porta in media **25 appartamenti** e rimane attiva. Le date della roadmap sono ipotesi e non un portafoglio già contrattualizzato. I ricavi decorrono dal mese di avvio.
+- Lo scenario centrale assume che le nuove agenzie acquistino entrambi i moduli facoltativi nelle quote modellate. Le commissioni Stripe sugli incassi CasaZen sono stimate con una parte percentuale e una per organizzazione. Gli incassi di terzi e le rispettive commissioni restano fuori dal modello.
+- Il costo Octorate usa un collegamento per appartamento e un solo fisso di piattaforma. Lo SDI assume una partita IVA per agenzia. Il budget infrastrutturale essenziale cresce da **60 a 145 €/mese**, con fasce intermedie da **85 e 110 €/mese**.
+- L’IP fisso in uscita si prevede alla firma con Quokka, sul backend Railway. La configurazione Railway Pro è a budget. L’add-on Vercel non è incluso. Il piano resta sui servizi essenziali e passa a piani più capaci solo per necessità di consumo, affidabilità o ripristino verificata.
+- OpenRouter Business con Mistral Small 4 è il percorso AI previsto per il pilota, subordinato alla prova dei flussi, alla verifica del perimetro dati e alle condizioni del fornitore. I costi AI inclusi nel piano sono budget, da aggiornare a consumo osservato.
+
+### Conto economico aggregato
+
+| Periodo | Ricavi | Costi dei servizi e infrastruttura | Contributo prima di imposte e altre spese | Contributo sui ricavi |
+|---|---:|---:|---:|---:|
+| Anno 1 | 33.684,96 € | 7.628,79 € | 26.056,17 € | 77,4% |
+| Anno 2 | 46.515,36 € | 10.300,76 € | 36.214,60 € | 77,9% |
+| Anno 3 | 63.233,76 € | 13.686,21 € | 49.547,55 € | 78,4% |
+| **36 mesi** | **143.434,08 €** | **31.615,77 €** | **111.818,31 €** | **78,0%** |
 
 ![Ricavi e costi del piano essenziale nei primi tre anni](assets/ricavi-costi.svg)
 
-Il calcolo centrale attribuisce zero al costo del lavoro del founder, alle assunzioni e all’assistenza esterna. Il prospetto include Octorate, infrastruttura, AI, SDI e incasso degli abbonamenti. Gli abbonamenti sono contabilizzati dal mese di avvio. Gli importi annuali e cumulati sono arrotondati separatamente. Il costo AI attuale è 0 €. Il pilota prevede OpenRouter Business e Mistral Small 4 sul percorso europeo. I budget AI del modello restano prudenziali fino alla misurazione dei consumi. [Costi dei servizi esterni](costi-servizi-esterni.md)
-
-### Prospetto dei costi voce per voce
-
-| Voce | Anno 1 | Anno 2 | Anno 3 | Totale 36 mesi |
+| Voce di costo | Anno 1 | Anno 2 | Anno 3 | Totale 36 mesi |
 |---|---:|---:|---:|---:|
-| Octorate · fisso unico | 1.560,00 € | 1.560,00 € | 1.560,00 € | 4.680,00 € |
-| Octorate · strutture collegate | 3.270,00 € | 4.095,00 € | 5.170,00 € | 12.535,00 € |
+| Octorate, fisso unico | 1.560,00 € | 1.560,00 € | 1.560,00 € | 4.680,00 € |
+| Octorate, strutture collegate | 3.270,00 € | 4.095,00 € | 5.170,00 € | 12.535,00 € |
 | Infrastruttura e servizi condivisi | 845,00 € | 1.245,00 € | 1.670,00 € | 3.760,00 € |
 | AI | 288,00 € | 552,00 € | 896,00 € | 1.736,00 € |
 | SDI e conservazione | 750,00 € | 1.575,00 € | 2.650,00 € | 4.975,00 € |
 | Stripe sugli incassi CasaZen | 915,79 € | 1.273,76 € | 1.740,21 € | 3.929,77 € |
-| **Totale del modello** | 7.628,79 € | 10.300,76 € | 13.686,21 € | 31.615,77 € |
 
-Octorate comprende 130 € al mese per l’intera piattaforma e 1 € per struttura collegata. Il budget infrastrutturale del piano essenziale parte da **60 €/mese** al go-live e sale per fasce a **85, 110 e 145 €/mese**. Parte commerciale su Vercel Pro e Railway Pro, piani attuali per Auth0 e Resend e Supabase gratuito finché ne reggono limiti e continuità. Le spese mobile sono escluse. **L’IP fisso in uscita è previsto alla firma con Quokka**, incluso in Railway Pro se l’indirizzo è accettato da Octorate. L’add-on Vercel da circa 92,60 €/mese più traffico rimane condizionato alla necessità di far partire le chiamate da Vercel. Il costo operativo totale stimato è **590,89 €/mese al go-live** e **1.295,52 € al mese 36**. Il vecchio tetto di 289 €/mese porta il costo dei 36 mesi a **38.259,77 €** come scenario prudenziale, contro **31.615,77 €** del piano essenziale. [Prospetto mensile e soglie](costi-servizi-esterni.md)
+Gli importi annuali e cumulati sono arrotondati separatamente. Il dettaglio delle fasce di consumo e delle spese documentate è nel [prospetto dei costi](costi-servizi-esterni.md). I dati mensili che mostrano le condizioni economiche del design partner restano nella [scheda partnership](partnership-design-partner.md).
 
-La simulazione assume un collegamento Octorate per appartamento e una partita IVA SDI per agenzia. Il contributo stimato dipende dall’adozione dei moduli, dal volume di utilizzo e da eventuali aumenti dei costi comuni.
+### Progressione dei costi operativi
 
-### Cassa e sensibilità
+| Fase | Appartamenti | Infrastruttura al mese | Costi operativi stimati al mese |
+|---|---:|---:|---:|
+| Go-live | 260 | 60,00 € | 590,89 € |
+| Fine anno 1 | 310 | 85,00 € | 753,59 € |
+| Fine anno 2 | 385 | 110,00 € | 985,13 € |
+| Fine anno 3 | 485 | 145,00 € | 1.295,52 € |
 
-Il prospetto è economico. Per verificare il capitale iniziale servono date di incasso, spese societarie e legali, oneri fiscali ed eventuali anticipi ai fornitori. Il piano assume che Quokka firmi prima degli impegni di avvio e propone fatturazione anticipata. Il design partner rappresenta la maggior parte dei ricavi ricorrenti del primo anno. Lo slittamento della firma sposta l’avvio del piano.
+La tabella fotografa i costi del mese indicato. Non rappresenta il totale annuale. La crescita dei costi segue strutture collegate e consumo previsto. Le fasce infrastrutturali sono tetti di budget e non passaggi di piano automatici. [Dettaglio mensile](costi-servizi-esterni.md)
 
-Se le nuove agenzie mantenessero il proprio servizio di fatturazione elettronica e acquistassero Base e AI, i ricavi dell’anno 3 sarebbero **61.282,16 €**, rispetto ai **63.233,76 €** della proiezione centrale. Se acquistassero soltanto il Base, sarebbero **60.052,16 €**. Il perimetro del pilota resta invariato. L’eventuale copertura esterna di onboarding o assistenza entra in conto quando necessaria. La scelta di mantenere il founder senza compenso deve essere sostenibile per tutta la durata del piano.
+### Sensitività e cassa
 
-## Condizioni operative prima dell’avvio
+| Fattore | Effetto previsto | Decisione operativa |
+|---|---|---|
+| Adozione dei moduli inferiore al piano | Se solo le nove nuove agenzie tengono il proprio SDI e acquistano Base e AI, ricavi anno 3 **61.282,16 €**. Se acquistano soltanto il Base, **60.052,16 €**. | Misurare separatamente adozione, ricavo incrementale e costo realmente evitato. Le cifre indicate riguardano il ricavo e lasciano invariato il perimetro del pilota. |
+| Infrastruttura più costosa | Con un massimo di 289 €/mese fin dall’avvio, costi aggregati di **38.259,77 €** sui 36 mesi, **6.644,00 €** sopra il piano essenziale. | Adeguare il budget a CPU, storage, backup, posta e livelli di servizio osservati. |
+| Firma o incasso del design partner in ritardo | Slitta l’avvio del piano. Il primo anno ha una forte concentrazione sul design partner. | Evitare nuovi impegni ricorrenti prima della firma, salvo quelli indispensabili per la verifica. Confermare la fatturazione anticipata e la data di incasso. |
+| Volumi inferiori o tempi di avvio più lunghi | I ricavi slittano mentre i costi comuni possono essere già attivi. Le attività di onboarding competono con assistenza e sviluppo per le ore del founder. | Ripianificare gli avvii e aggiornare mensilmente ricavi, ore di onboarding e costi impegnati. |
 
-- **Avvio del pilota.** Confermare la data di avvio e formalizzare le condizioni nel documento di partnership.
+A fine mese 36 il portafoglio esprime **73.342,56 € annualizzati** alle condizioni del modello. Superare **100.000 € annualizzati** richiederebbe, a parità di design partner, altre sei agenzie medie e una maggiore capacità commerciale o operativa. I ricavi incassabili in un anno dipendono dalle effettive date di ingresso e incasso. I 100.000 € sono quindi uno scenario di crescita condizionato, distinto dal caso base.
 
-- **Octorate e catalogo.** Verificare l’unità fatturata e adeguare prezzi, quote, cataloghi e checkout. Il nuovo listino costituisce la base commerciale per quella configurazione.
+Il contributo operativo aggregato non rappresenta utile netto o disponibilità sul conto. Il prospetto di cassa deve partire da saldo iniziale e impegni prima del go-live e distinguere date di emissione fattura, incasso, accredito Stripe e pagamento dei fornitori. Include inoltre imposte, spese societarie e consulenze, eventuali anticipi e spese del founder da documentare. Fino a quando questi dati e la prima fattura non sono confermati, il capitale iniziale richiesto resta da determinare.
 
-- **Pagamenti.** Confermare con Stripe l’attribuzione di tutti i costi di incasso e Connect al beneficiario. Rimuovere l’euro CasaZen nel flusso SEPA e provare il nuovo addebito prima dell’attivazione.
+## 7. Rischi e condizioni del lancio
 
-- **Modulo SDI facoltativo.** Per chi sceglie di usarlo, provare invio, ricezione, scarti, notifiche, deleghe e conservazione ed esportazione. Openapi pubblica un costo di 30 €/anno per partita IVA dal 2027, più le operazioni di conservazione. Aruba Partner resta un termine di confronto a preventivo. [Openapi](https://openapi.it/prodotti/fatturazione-elettronica) · [Aruba Partner](https://www.pec.it/partner-fatturazione-elettronica.aspx)
+| Rischio | Verifica e risposta |
+|---|---|
+| Dipendenza dal design partner | Firma, incasso e perimetro di attivazione precedono l’estensione dei costi. Il pilota produce evidenze riusabili nelle nuove trattative. |
+| Mapping Octorate e sincronizzazione | Verificare che gli immobili corrispondano alle strutture fatturate e provare aggiornamenti, import e riconciliazione con IP autorizzato. |
+| Pagamenti e SEPA | Confermare con Stripe costi e responsabilità di Connect. Rimuovere la commissione CasaZen esistente sul SEPA prima di abilitarlo secondo il nuovo modello. |
+| Fatturazione elettronica | Verificare ciclo di trasmissione, ricezione, scarti, esportazione e conservazione prima di attivare il modulo SDI. Il cliente può mantenere il proprio fornitore. |
+| AI e dati personali | Provare qualità, costi e segregazione dei dati per funzione. Verificare instradamento SEE, DPA e retention prima dell’impiego di dati reali. |
+| Adempimenti fiscali, legali e operativi | Formalizzare responsabilità contrattuali, deleghe, trattamento dei dati degli ospiti, condizioni di servizio, IVA e gestione delle ricariche con i professionisti. |
+| Continuità del founder | Misurare il carico per cliente, mantenere procedure ripetibili e contenere il numero di attivazioni simultanee. Il caso base presuppone sostenibilità personale senza compenso per 36 mesi. |
 
-- **Fiscalità, dati e contratti.** Verificare con i professionisti IVA e ricariche, condizioni e responsabilità dei flussi di pagamento, trattamento di documenti degli ospiti e perimetro dati, DPA e retention del percorso OpenRouter scelto per il pilota. L’espansione internazionale e l’offerta ai fornitori senza prezzo approvato restano fuori dalle previsioni.
+Prima di passare dal pilota alla vendita ripetibile servono quattro evidenze. Il design partner deve essere contrattualizzato e operativo sul perimetro concordato. La catena prenotazione, operatività e rendiconto deve essere riconciliabile. I flussi ad alto impatto devono rispettare i criteri tecnici e di conformità. Infine il founder deve poter sostenere le ore richieste dagli avvii e dal supporto, con costi e consumi rilevati. [Questionario per il commercialista](questionario-commercialista.md) · [Questionario per l’avvocato](questionario-avvocato.md)
 
-## Dettaglio riservato della previsione
+## Fonti e lettura delle cifre
 
-Il prospetto mensile, che comprende i mesi in cui è attivo il solo design partner, è nel documento riservato. Le tabelle del Business plan riportano i risultati aggregati. [Partnership design partner CasaZen](partnership-design-partner.md)
+Le stime commerciali arrivano dal calendario di acquisizione del piano. Le ipotesi di spesa arrivano dal [prospetto dei costi](costi-servizi-esterni.md). Il [listino](listino-prezzi.md) documenta l’offerta standard, la [scheda partnership](partnership-design-partner.md) le condizioni individuali e la [documentazione tecnica](documentazione-tecnica.md) l’architettura e le condizioni di attivazione. I risultati qui riportati sono una proiezione a 36 mesi, distinta da contratti firmati e consuntivi.
