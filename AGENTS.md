@@ -1,6 +1,6 @@
 # AGENTS.md — CasaZen backend
 
-> Verificato il 2026-11-27 su `develop@232b21fb`. Letto da tutti gli agenti (Claude Code tramite `CLAUDE.md`, Cursor, Codex).
+> Regole comuni per tutti gli agenti. Claude Code le importa da `CLAUDE.md`, Cursor da `.cursor/rules/backend-layout.mdc`.
 > **Questo repository è PUBBLICO** (`casazen/backend`): niente segreti, niente documenti riservati (business plan, listino, pareri legali o fiscali, contratti, dati personali o di clienti).
 
 ## Il progetto in breve
@@ -15,6 +15,49 @@ API **.NET 10** + **PostgreSQL 16** per CasaZen: immobili, prenotazioni, ospiti,
 | `Casazen.Tests` | test unitari, di integrazione (PostgreSQL reale) e vincoli architetturali |
 
 Il flusso delle dipendenze è Web → Core/Infrastructure; il dominio resta in Core. L'organizzazione (`OrgId`) e l'ambito sugli immobili sono controlli di accesso ai dati, non filtri opzionali: usa lo scope e le policy esistenti e non accettare un `OrgId` del client come autorità. Stack: Auth0 (JWT su ogni `/api`), Stripe (webhook con firma verificata), Resend (email in coda su Hangfire), Hangfire (uno schema per ambiente). Ogni funzione nuova va dietro un **feature flag** spento di default (`Features:<Nome>`, variabile `Features__<Nome>`; elenco e regole in `docs/03-documenti-ai/runbook/backend/feature-flags.md`).
+
+## Struttura obbligatoria per tutti gli agenti
+
+Prima di creare un file, individua il caso d'uso e cerca il suo contratto, l'implementazione e i test in tutti e quattro i progetti. Il primo livello identifica l'area responsabile. Il secondo distingue il ruolo tecnico o un sottoambito già presente. Conserva lo stesso nome di area tra progetti e singolare/plurale come nel registro. Crea solo le cartelle che servono.
+
+### Registro delle aree
+
+<!-- areas:start -->
+| Ambito | Cartelle ammesse |
+|---|---|
+| Immobili e disponibilità | `Properties`, `Photos`, `Calendar`, `Pricing`, `Bookings`, `Channels`, `OTA`, `Octorate` |
+| Soggiorno e ospiti | `Guests`, `GuestPortal`, `CheckIn`, `Identity`, `Regulatory`, `Ross1000`, `TouristTax`, `Reviews` |
+| Gestione immobiliare | `Owners`, `Leases`, `Concordato`, `Condominium`, `Documents`, `Legal`, `OfficialData` |
+| Fornitori e interventi | `Suppliers`, `Marketplace`, `ServiceRequests`, `SupplierPayments`, `Cleaning` |
+| Contabilità | `Billing`, `Payments`, `Settlement`, `BankStatements`, `Fiscal` |
+| Account e accessi | `Users`, `Authorization`, `Organizations`, `OrgTeam`, `HostInvites`, `Onboarding`, `Multitenancy` |
+| Comunicazioni e acquisizione | `Messages`, `WhatsApp`, `Email`, `Notifications`, `Push`, `Crm`, `Marketing` |
+| Siti e ricerca | `SiteConnections`, `SiteDocuments`, `SiteProfile`, `Branding`, `Seo`, `Search` |
+| Operatività | `Dashboard`, `Operations`, `Scheduling`, `Approvals`, `Routines`, `Assistant`, `Demo` |
+| Componenti tecnici condivisi | `Platform`, `Data`, `Features`, `HealthChecks`, `Http`, `Middleware`, `Resources`, `Storage`, `Exceptions`, `Utilities`, `Validation` |
+<!-- areas:end -->
+
+- L'area è quella che decide la regola di business. Per esempio, un addebito per un intervento appartiene a `SupplierPayments`, la richiesta a `ServiceRequests`, il profilo del fornitore a `Suppliers`. `Billing` gestisce l'abbonamento a CasaZen. In caso di dubbio confronta prima i casi d'uso adiacenti.
+- Un componente tecnico condiviso deve servire più aree o l'avvio dell'applicazione. Evita contenitori generici come `Common`, `Misc` e `Helpers`. Se manca davvero un'area, aggiungila qui nella stessa PR e spiega quale responsabilità distinta ha.
+- I modelli, le regole pure e i componenti specifici di un'area possono stare direttamente nell'area. Per famiglie estese usa un sottoambito esplicito, per esempio `Octorate/Inventory`. Non creare una seconda gerarchia per distinguere host, admin o fornitore quando cambia solo il chiamante.
+
+### Percorsi per progetto
+
+| Progetto | Posizione e responsabilità |
+|---|---|
+| Casazen.Core | `<Area>/Contracts` per contratti applicativi, `Entities`, `Enums`, `Events`, `Options`, `Repositories` per le relative definizioni. Regole pure senza dipendenze da EF, HTTP o provider. |
+| Casazen.Infrastructure | `<Area>/Services` per implementazioni, `Repositories` e `Configurations` per persistenza e mapping EF, `External` per adattatori, `Jobs` per lavori asincroni. `Data` ospita il contesto, la cifratura e i seed condivisi. Le migrazioni e lo snapshot restano in `Migrations`. |
+| Casazen.Web | `<Area>/Controllers`, `DTOs`, `Mapping`, `DependencyInjection`, `Configuration`, `HostedServices`, `Jobs` e `Hubs`. Controller sottili per autorizzazione, input e risposta. In `Program.cs` componi le registrazioni. |
+| Casazen.Tests | `Unit/<Area>` e `Integration/<Area>`, con lo stesso sottoambito quando utile. Vincoli trasversali in `Unit/Architecture` e `Integration/Architecture`. Supporto condiviso in `Fixtures`, test di qualificazione in `Qualification`, infrastruttura di integrazione in `Integration/Postgres`, `Integration/Fakes` e `Integration/Acceptance`. |
+
+Segui, ad esempio, il percorso di una prenotazione da `Casazen.Web/Bookings/Controllers/BookingController.cs` a `Casazen.Core/Bookings/Contracts/IBookingService.cs`, `Casazen.Infrastructure/Bookings/Services/BookingService.cs` e `Casazen.Tests/Unit/Bookings/Services/BookingServiceTests.cs`.
+
+### Convenzioni e verifiche
+
+1. Usa PascalCase e il nome del tipo principale come nome del file. Una responsabilità per file. Tieni le parti `Tipo.Aspetto.cs` accanto a `Tipo.cs`. Usa il prefisso `I` per le interfacce e il suffisso `Tests` per le classi di test.
+2. Per i tipi nuovi usa il namespace del progetto seguito dal percorso della cartella. Per un tipo esistente conserva il namespace, anche se storico, e quello di tutte le sue parti. Cambiarlo può invalidare contratti pubblici, risorse localizzate, nomi EF e job Hangfire persistiti. Un cambio di identità richiede una migrazione verificata a parte.
+3. Prima di spostare cerca i percorsi letterali nei test, nelle regole degli agenti, nei file di progetto e negli script. Preserva nomi logici di risorse, template e file pubblicati. Verifica che le scansioni architetturali trovino effettivamente i file attesi.
+4. Separa gli spostamenti da modifiche funzionali. Dopo aver aggiunto i nuovi file all'indice Git esegui `python3 scripts/ci/check_layout.py`, poi i controlli di consegna sotto. La CI legge il registro qui sopra e verifica i percorsi versionati.
 
 ## Ambiente locale (e Cursor Cloud)
 

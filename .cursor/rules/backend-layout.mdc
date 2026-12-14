@@ -1,0 +1,7 @@
+---
+description: Struttura dei progetti e dei test del backend CasaZen
+alwaysApply: true
+---
+
+Leggi e applica il file `AGENTS.md` nella radice di questo repository prima di modificare il backend.
+Il registro delle aree e i percorsi per progetto sono definiti in quel file. Prima della consegna esegui `python3 scripts/ci/check_layout.py` sui file aggiunti all'indice Git.

@@ -1,0 +1,92 @@
+"""Check the tracked backend sources against the area registry in AGENTS.md."""
+
+from collections import defaultdict
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+PROJECTS = {"Casazen.Core", "Casazen.Infrastructure", "Casazen.Web", "Casazen.Tests"}
+TEST_KINDS = {"Unit", "Integration"}
+TEST_SUPPORT = {"Fixtures", "Qualification"}
+TEST_AREAS = {"Unit": {"Architecture"}, "Integration": {"Acceptance", "Architecture", "Fakes", "Postgres"}}
+
+
+def registered_areas():
+    guide = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    registry = guide.partition("<!-- areas:start -->")[2].partition("<!-- areas:end -->")
+    areas = set(re.findall(r"`([A-Z][A-Za-z0-9]*)`", registry[0]))
+    if not registry[1] or not areas:
+        raise ValueError("Registro delle aree mancante in AGENTS.md")
+    return areas
+
+
+def check(paths, areas):
+    errors = []
+    seen = {}
+    siblings = defaultdict(set)
+    parts = set()
+    for path in paths:
+        if len(path.parts) < 2:
+            continue
+        project, *folders, name = path.parts
+        if project not in PROJECTS:
+            continue
+        key = str(path).casefold()
+        if key in seen:
+            errors.append(f"{path}: collisione con {seen[key]}")
+        seen[key] = path
+
+        if project == "Casazen.Tests":
+            if folders and folders[0] in TEST_SUPPORT:
+                continue
+            if len(folders) < 2 or folders[0] not in TEST_KINDS:
+                errors.append(f"{path}: usare Unit/<Area> o Integration/<Area>")
+                continue
+            kind, area = folders[:2]
+            if area not in areas | TEST_AREAS[kind]:
+                errors.append(f"{path}: area di test non registrata")
+        else:
+            if str(path) == "Casazen.Web/Program.cs":
+                continue
+            if project == "Casazen.Infrastructure" and folders[:1] == ["Migrations"]:
+                continue
+            if not folders or folders[0] not in areas:
+                errors.append(f"{path}: scegliere un'area registrata in AGENTS.md")
+                continue
+            if project == "Casazen.Web":
+                for suffix, role in (("Controller", "Controllers"),
+                                     ("ServiceCollectionExtensions", "DependencyInjection"),
+                                     ("HostedService", "HostedServices")):
+                    if name.split(".")[0].endswith(suffix) and folders[1:2] != [role]:
+                        errors.append(f"{path}: usare {folders[0]}/{role}/")
+            if name.endswith("Repository.cs") and folders[1:2] != ["Repositories"]:
+                errors.append(f"{path}: usare {folders[0]}/Repositories/")
+
+        # A plain filename can occur in two namespaces. Only inspect multipart families.
+        family = (project, name.split(".")[0])
+        siblings[family].add(path.parent)
+        if "." in path.stem:
+            parts.add(family)
+
+    for project, stem in sorted(parts):
+        parents = siblings[project, stem]
+        if len(parents) > 1:
+            errors.append(f"{project}: verificare le parti di {stem} in {', '.join(sorted(map(str, parents)))}")
+    return errors
+
+
+def main():
+    files = subprocess.check_output(["git", "ls-files", "-z", "--", "*.cs"], cwd=ROOT)
+    paths = [PurePosixPath(name) for name in files.decode().split("\0") if name]
+    errors = check(paths, registered_areas())
+    if errors:
+        print("\n".join(errors), file=sys.stderr)
+        return 1
+    print(f"Struttura verificata per {len(paths)} sorgenti C#.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
