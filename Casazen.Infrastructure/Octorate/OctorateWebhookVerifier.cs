@@ -27,9 +27,7 @@ public sealed class OctorateWebhookVerifier(IConfiguration configuration)
 
     public const int MinHmacKeyLength = 16;
 
-    private const string HmacKeyPrefix = "whsec_";
-
-    private const int MaxSignatureLength = 128;
+    private const int HmacSha1Length = 20;
 
     public const int MinSecretLength = 32;
 
@@ -53,61 +51,31 @@ public sealed class OctorateWebhookVerifier(IConfiguration configuration)
             SHA256.HashData(Encoding.UTF8.GetBytes(configured)));
     }
 
-    public bool HasHmacKey => HmacKeys().Count > 0;
+    public bool HasHmacKey => HmacKey() is not null;
 
-    public OctorateWebhookSignatureCheck CheckSignature(string? body, string? contentType)
+    public OctorateWebhookSignature CheckSignature(string? body, string? contentType)
     {
-        var keys = HmacKeys();
-        if (keys.Count == 0)
-            return new OctorateWebhookSignatureCheck(OctorateWebhookSignature.NoKey);
+        if (HmacKey() is not { } key)
+            return OctorateWebhookSignature.NoKey;
 
         if (!TryReadSignedContent(body, contentType, out var content, out var signature))
-            return new OctorateWebhookSignatureCheck(OctorateWebhookSignature.Missing);
+            return OctorateWebhookSignature.Missing;
 
-        if (content is null || signature.Length > MaxSignatureLength || !TryHex(signature, out var presented))
-            return new OctorateWebhookSignatureCheck(OctorateWebhookSignature.Invalid);
+        if (content is null || !TryHex(signature, out var presented))
+            return OctorateWebhookSignature.Invalid;
 
-        // The OpenAPI names HMAC-SHA1; a 32-byte signature is read as HMAC-SHA256, in case the sandbox and the documentation differ.
-        var (algorithm, sign) = presented.Length switch
-        {
-            20 => ("sha1", (Func<byte[], byte[], byte[]>)HMACSHA1.HashData),
-            32 => ("sha256", HMACSHA256.HashData),
-            _ => (null, null),
-        };
-        if (sign is null)
-            return new OctorateWebhookSignatureCheck(OctorateWebhookSignature.Invalid);
-
-        var signed = Encoding.UTF8.GetBytes(content);
-        foreach (var (form, key) in keys)
-        {
-            if (CryptographicOperations.FixedTimeEquals(sign(key, signed), presented))
-                return new OctorateWebhookSignatureCheck(OctorateWebhookSignature.Valid, $"{algorithm}/{form}");
-        }
-
-        return new OctorateWebhookSignatureCheck(OctorateWebhookSignature.Invalid);
+        return CryptographicOperations.FixedTimeEquals(HMACSHA1.HashData(key, Encoding.UTF8.GetBytes(content)), presented)
+            ? OctorateWebhookSignature.Valid
+            : OctorateWebhookSignature.Invalid;
     }
 
-    // The key Octorate issued starts with "whsec_" and nothing says whether the prefix is part of it, nor whether the rest is text or base64:
-    // each reading is tried, and the one that matched is logged so the others can be dropped once a real delivery has shown it.
-    private List<(string Form, byte[] Key)> HmacKeys()
+    // The key is the whole string Octorate issued, its "whsec_" prefix included, as UTF-8: so the real deliveries matched on 2026-12-10.
+    private byte[]? HmacKey()
     {
-        var keys = new List<(string, byte[])>();
         var configured = configuration[HmacKeyKey]?.Trim();
-        if (ConfigurationPlaceholder.IsMissing(configured) || configured!.Length < MinHmacKeyLength)
-            return keys;
-
-        keys.Add(("key", Encoding.UTF8.GetBytes(configured)));
-        if (!configured.StartsWith(HmacKeyPrefix, StringComparison.Ordinal))
-            return keys;
-
-        var rest = configured[HmacKeyPrefix.Length..];
-        keys.Add(("key-without-prefix", Encoding.UTF8.GetBytes(rest)));
-
-        var decoded = new byte[rest.Length];
-        if (Convert.TryFromBase64String(rest, decoded, out var written) && written > 0)
-            keys.Add(("key-base64", decoded[..written]));
-
-        return keys;
+        return ConfigurationPlaceholder.IsMissing(configured) || configured!.Length < MinHmacKeyLength
+            ? null
+            : Encoding.UTF8.GetBytes(configured);
     }
 
     private static bool TryReadSignedContent(string? body, string? contentType, out string? content, out string signature)
@@ -150,7 +118,7 @@ public sealed class OctorateWebhookVerifier(IConfiguration configuration)
     private static bool TryHex(string text, out byte[] bytes)
     {
         bytes = [];
-        if (text.Length == 0 || text.Length % 2 != 0)
+        if (text.Length != HmacSha1Length * 2)
             return false;
 
         try
@@ -172,9 +140,6 @@ public enum OctorateWebhookSignature
     Invalid,
     Valid,
 }
-
-/// <param name="Match">How the signature matched (<c>sha1/key</c>, <c>sha1/key-without-prefix</c>, ...), never the key; <c>null</c> unless valid.</param>
-public sealed record OctorateWebhookSignatureCheck(OctorateWebhookSignature Outcome, string? Match = null);
 
 /// <summary>
 /// The routing keys of an Octorate notification, and nothing else of its body (ADR-022-R21): the event name, the accommodation code and

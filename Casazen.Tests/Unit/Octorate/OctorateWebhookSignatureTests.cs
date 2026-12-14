@@ -25,39 +25,35 @@ public class OctorateWebhookSignatureTests
     {
         var verifier = Verifier(PlainKey);
 
-        var lower = verifier.CheckSignature(Delivery(Content, ContentSignedWithPlainKey), "application/json");
-        var upper = verifier.CheckSignature(Delivery(Content, ContentSignedWithPlainKey.ToUpperInvariant()), "application/json");
-
-        Assert.Equal(new OctorateWebhookSignatureCheck(OctorateWebhookSignature.Valid, "sha1/key"), lower);
-        Assert.Equal(OctorateWebhookSignature.Valid, upper.Outcome);
-    }
-
-    [Theory]
-    [InlineData("key")]
-    [InlineData("key-without-prefix")]
-    [InlineData("key-base64")]
-    public void CheckSignature_PrefixedKey_EachReadingOfTheKeyIsTried_AndTheOneThatMatchedIsNamed(string form)
-    {
-        var key = form switch
-        {
-            "key" => Encoding.UTF8.GetBytes(PrefixedKey),
-            "key-without-prefix" => Encoding.UTF8.GetBytes(PrefixedKey["whsec_".Length..]),
-            _ => PrefixedKeyBytes,
-        };
-
-        var check = Verifier(PrefixedKey).CheckSignature(Delivery(Content, Hex(HMACSHA1.HashData(key, Encoding.UTF8.GetBytes(Content)))), null);
-
-        Assert.Equal(new OctorateWebhookSignatureCheck(OctorateWebhookSignature.Valid, $"sha1/{form}"), check);
+        Assert.Equal(OctorateWebhookSignature.Valid, verifier.CheckSignature(Delivery(Content, ContentSignedWithPlainKey), "application/json"));
+        Assert.Equal(
+            OctorateWebhookSignature.Valid,
+            verifier.CheckSignature(Delivery(Content, ContentSignedWithPlainKey.ToUpperInvariant()), "application/json"));
     }
 
     [Fact]
-    public void CheckSignature_Sha256Signature_IsValid()
+    public void CheckSignature_PrefixedKey_IsUsedWhole()
     {
-        var signature = Hex(HMACSHA256.HashData(Encoding.UTF8.GetBytes(PlainKey), Encoding.UTF8.GetBytes(Content)));
+        var signature = Hex(HMACSHA1.HashData(Encoding.UTF8.GetBytes(PrefixedKey), Encoding.UTF8.GetBytes(Content)));
 
-        var check = Verifier(PlainKey).CheckSignature(Delivery(Content, signature), "application/json");
+        Assert.Equal(OctorateWebhookSignature.Valid, Verifier(PrefixedKey).CheckSignature(Delivery(Content, signature), null));
+    }
 
-        Assert.Equal(new OctorateWebhookSignatureCheck(OctorateWebhookSignature.Valid, "sha256/key"), check);
+    [Theory]
+    [InlineData("key-without-prefix")]
+    [InlineData("key-base64")]
+    [InlineData("sha256")]
+    public void CheckSignature_AnyOtherReadingOfTheKeyOrAlgorithm_IsInvalid(string form)
+    {
+        var content = Encoding.UTF8.GetBytes(Content);
+        var signature = form switch
+        {
+            "key-without-prefix" => HMACSHA1.HashData(Encoding.UTF8.GetBytes(PrefixedKey["whsec_".Length..]), content),
+            "key-base64" => HMACSHA1.HashData(PrefixedKeyBytes, content),
+            _ => HMACSHA256.HashData(Encoding.UTF8.GetBytes(PrefixedKey), content),
+        };
+
+        Assert.Equal(OctorateWebhookSignature.Invalid, Verifier(PrefixedKey).CheckSignature(Delivery(Content, Hex(signature)), null));
     }
 
     [Theory]
@@ -68,9 +64,7 @@ public class OctorateWebhookSignatureTests
     [InlineData(Content, "6afc71fdb540b6b017f0059bbd1c0ea20d29056")]
     public void CheckSignature_ChangedContentOrSignature_IsInvalid(string content, string signature)
     {
-        var check = Verifier(PlainKey).CheckSignature(Delivery(content, signature), "application/json");
-
-        Assert.Equal(new OctorateWebhookSignatureCheck(OctorateWebhookSignature.Invalid), check);
+        Assert.Equal(OctorateWebhookSignature.Invalid, Verifier(PlainKey).CheckSignature(Delivery(content, signature), "application/json"));
     }
 
     [Fact]
@@ -78,7 +72,7 @@ public class OctorateWebhookSignatureTests
     {
         var body = $$"""{"hmac":"{{ContentSignedWithPlainKey}}","type":"RESERVATION_CREATED"}""";
 
-        Assert.Equal(OctorateWebhookSignature.Invalid, Verifier(PlainKey).CheckSignature(body, "application/json").Outcome);
+        Assert.Equal(OctorateWebhookSignature.Invalid, Verifier(PlainKey).CheckSignature(body, "application/json"));
     }
 
     [Theory]
@@ -91,7 +85,7 @@ public class OctorateWebhookSignatureTests
     [InlineData("content=%7B%7D&hmac=6afc71fdb540b6b017f0059bbd1c0ea20d290566", "application/x-www-form-urlencoded")]
     public void CheckSignature_NoSignatureInTheBody_IsMissing(string body, string contentType)
     {
-        Assert.Equal(OctorateWebhookSignature.Missing, Verifier(PlainKey).CheckSignature(body, contentType).Outcome);
+        Assert.Equal(OctorateWebhookSignature.Missing, Verifier(PlainKey).CheckSignature(body, contentType));
     }
 
     [Theory]
@@ -104,7 +98,7 @@ public class OctorateWebhookSignatureTests
         var verifier = Verifier(key);
 
         Assert.False(verifier.HasHmacKey);
-        Assert.Equal(OctorateWebhookSignature.NoKey, verifier.CheckSignature(Delivery(Content, ContentSignedWithPlainKey), null).Outcome);
+        Assert.Equal(OctorateWebhookSignature.NoKey, verifier.CheckSignature(Delivery(Content, ContentSignedWithPlainKey), null));
     }
 
     private static OctorateWebhookVerifier Verifier(string? hmacKey) =>
