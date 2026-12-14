@@ -92,6 +92,29 @@ public class BatchPricingUpdateTests
     }
 
     [Fact]
+    public async Task Airbnb_requires_credentials_and_keeps_its_calendar_payload()
+    {
+        var handler = new Responses(HttpStatusCode.OK, HttpStatusCode.OK);
+        using var client = new HttpClient(handler);
+        var adapter = new AirbnbAdapter(client, NullLogger<AirbnbAdapter>.Instance, CreateLimiter());
+        var date = new DateOnly(2026, 2, 1);
+        var prices = new Dictionary<DateOnly, decimal> { [date] = 123.45m };
+
+        Assert.False((await adapter.UpdatePricingBatchAsync("unit", prices))[date]);
+        Assert.Empty(handler.Calls);
+        Assert.True(await adapter.ValidateCredentialsAsync("key"));
+        Assert.True((await adapter.UpdatePricingBatchAsync("unit", prices))[date]);
+        var call = handler.Calls.Last();
+        Assert.Equal("https://api.airbnb.com/v2/calendar/pricing", call.Url);
+        Assert.Equal("Bearer key", call.Auth);
+        using var json = JsonDocument.Parse(call.Body);
+        Assert.Equal("unit", json.RootElement.GetProperty("listingId").GetString());
+        Assert.Equal("EUR", json.RootElement.GetProperty("currency").GetString());
+        Assert.Equal(123.45m, json.RootElement.GetProperty("price").GetDecimal());
+        Assert.Equal(date.ToDateTime(TimeOnly.MinValue), json.RootElement.GetProperty("date").GetDateTime());
+    }
+
+    [Fact]
     public async Task Retry_releases_the_only_concurrent_permit()
     {
         var handler = new Responses(HttpStatusCode.ServiceUnavailable, HttpStatusCode.OK);
