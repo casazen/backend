@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Casazen.Core.Entities;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Casazen.Tests.Integration.Postgres;
@@ -20,20 +21,31 @@ public class PublicGuestCheckInIntegrationTests : IClassFixture<CheckInWebApplic
     public PublicGuestCheckInIntegrationTests(CheckInWebApplicationFactory factory) =>
         _factory = factory;
 
-    [Fact]
-    public async Task RemovingIdentificationStopsAnExistingGuestLink()
+    [Theory]
+    [InlineData(CommercialCatalogs.Addons2026, false)]
+    [InlineData(CommercialCatalogs.NativeIdentification, true)]
+    public async Task ExistingGuestLinkRequiresIdentificationAndActivePlan(int catalog, bool native)
     {
         var (token, sessionId, _) = await SeedSessionAsync();
         using var client = _factory.CreateClient();
         var path = $"/api/public/checkin/{token}";
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(path)).StatusCode);
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var orgId = await db.GuestCheckInSessions.Where(s => s.Id == sessionId).Select(s => s.OrgId).SingleAsync();
         var org = await db.Orgs.SingleAsync(o => o.Id == orgId);
+        org.CommercialCatalog = catalog;
+        org.CommercialPaidAddonsJson = "[\"identification\"]";
+        await db.SaveChangesAsync();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(path)).StatusCode);
+
         org.CommercialPaidAddonsJson = "[]";
         await db.SaveChangesAsync();
-
+        if (native)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(path)).StatusCode);
+            org.CommercialPaymentConfirmed = false;
+            await db.SaveChangesAsync();
+        }
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync(path, BuildSubmitContent(gender: "Female"))).StatusCode);
     }

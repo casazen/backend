@@ -76,19 +76,30 @@ public class GuestCheckInServiceTests
         return new Seed(db, bookingId, guestId, orgId);
     }
 
-    [Fact]
-    public async Task RemovingIdentificationClosesAnExistingGuestLink()
+    [Theory]
+    [InlineData(CommercialCatalogs.Addons2026, false)]
+    [InlineData(CommercialCatalogs.NativeIdentification, true)]
+    public async Task ExistingGuestLinkRequiresIdentificationAndActivePlan(int catalog, bool native)
     {
         await using var seed = await SeedAsync();
+        var org = await seed.Db.Orgs.SingleAsync();
+        org.CommercialCatalog = catalog;
+        await seed.Db.SaveChangesAsync();
         var service = new GuestCheckInService(seed.Db, NullLogger<GuestCheckInService>.Instance,
             configuration: CommercialTestWorkspace.Configuration);
         var token = await service.CreateSessionAsync(seed.BookingId, seed.OrgId);
         Assert.NotNull(await service.GetPublicViewAsync(token));
 
-        var org = await seed.Db.Orgs.SingleAsync();
         org.CommercialPaidAddonsJson = "[]";
         await seed.Db.SaveChangesAsync();
 
+        if (native)
+        {
+            Assert.NotNull(await service.GetPublicViewAsync(token));
+            Assert.NotNull(await service.GetSessionByTokenAsync(token));
+            org.CommercialPaymentConfirmed = false;
+            await seed.Db.SaveChangesAsync();
+        }
         Assert.Null(await service.GetPublicViewAsync(token));
         Assert.Null(await service.GetSessionByTokenAsync(token));
     }
