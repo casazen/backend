@@ -61,6 +61,19 @@ Segui, ad esempio, il percorso di una prenotazione da `Casazen.Web/Bookings/Cont
 4. Prima di spostare cerca i percorsi letterali nei test, nelle regole degli agenti, nei file di progetto e negli script. Preserva nomi logici di risorse, template e file pubblicati. Verifica che le scansioni architetturali trovino effettivamente i file attesi.
 5. Separa gli spostamenti da modifiche funzionali. Dopo aver aggiunto i nuovi file all'indice Git esegui `python3 scripts/ci/check_layout.py`, poi i controlli di consegna sotto. La CI legge il registro qui sopra e verifica i percorsi versionati.
 
+### Come scegliere un refactor
+
+Prima scrivi o individua i test che descrivono il comportamento, inclusi errori e isolamento tra organizzazioni. Confronta i casi e separa le regole comuni dalle differenze. Usa il cambiamento più semplice che elimina la duplicazione.
+
+| Situazione | Tecnica di riferimento (Refactoring.Guru) | Esempio locale |
+|---|---|---|
+| Dati e operazioni ricorrono insieme in più servizi | [Extract Class](https://refactoring.guru/extract-class) | `EmailDeliverySlot` limita le scritture a organizzazione, destinatario e chiave |
+| L'ordine dei passi è fisso e cambia un passaggio | [Template Method](https://refactoring.guru/design-patterns/template-method) | `PartitionRateLimitFilter` chiede al filtro la chiave e gestisce la risposta 429. `OctorateBookingPushHandler` verifica gli eventi prima dell'invio |
+| Cambia l'algoritmo da eseguire nello stesso processo | [Strategy](https://refactoring.guru/design-patterns/strategy) | `OtaPricingBatch` riceve un delegato per l'invio della richiesta al canale |
+| Un fornitore espone un contratto diverso da quello del dominio | [Adapter](https://refactoring.guru/design-patterns/adapter) | `AirbnbAdapter` traduce le richieste di `IChannelAdapter` nel formato del fornitore |
+
+Se basta un [metodo estratto](https://refactoring.guru/extract-method), evita nuove gerarchie. Nella PR cita i punti di utilizzo, le differenze preservate e i test delle varianti.
+
 ## Ambiente locale (e Cursor Cloud)
 
 | Servizio | Note |
