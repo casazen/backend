@@ -1,4 +1,5 @@
 using Casazen.Web.Extensions;
+using Casazen.Web.Platform.Support;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -54,13 +55,6 @@ public sealed class GuestPortalIpRateLimitFilter(
             return;
         }
 
-        logger.LogWarning(
-            "Rate limit exceeded: policy {Policy} on {Method} {Route}. TraceId={TraceId}",
-            limiter.PolicyName,
-            httpContext.Request.Method,
-            (httpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "(no route)",
-            ApiProblemDetails.GetTraceId(httpContext));
-
-        context.Result = SupplierBookingEmailRateLimitFilter.RateLimitedResult(httpContext, retryAfter);
+        context.Result = RateLimitResponse.Reject(httpContext, limiter, logger, retryAfter);
     }
 }

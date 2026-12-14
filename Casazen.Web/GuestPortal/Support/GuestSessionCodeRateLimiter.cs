@@ -1,6 +1,7 @@
 using Casazen.Core.Services;
 using Casazen.Web.DTOs;
 using Casazen.Web.Extensions;
+using Casazen.Web.Platform.Support;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -36,28 +37,11 @@ public sealed class GuestSessionCodeRateLimitAttribute() : TypeFilterAttribute(t
 
 public sealed class GuestSessionCodeRateLimitFilter(
     GuestSessionCodeRateLimiter limiter,
-    ILogger<GuestSessionCodeRateLimitFilter> logger) : IAsyncActionFilter
+    ILogger<GuestSessionCodeRateLimitFilter> logger) : PartitionRateLimitFilter(limiter, logger)
 {
-    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    protected override (string? Scope, string Key)? Partition(ActionExecutingContext context)
     {
-        var request = context.ActionArguments.Values.OfType<IGuestBookingCodeRequest>().FirstOrDefault();
-        if (request is null
-            || string.IsNullOrWhiteSpace(request.BookingCode)
-            || limiter.TryAcquire(null, request.BookingCode, out var retryAfter))
-        {
-            await next();
-            return;
-        }
-
-        var httpContext = context.HttpContext;
-
-        logger.LogWarning(
-            "Rate limit exceeded: policy {Policy} on {Method} {Route}. TraceId={TraceId}",
-            limiter.PolicyName,
-            httpContext.Request.Method,
-            (httpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "(no route)",
-            ApiProblemDetails.GetTraceId(httpContext));
-
-        context.Result = SupplierBookingEmailRateLimitFilter.RateLimitedResult(httpContext, retryAfter);
+        var code = context.ActionArguments.Values.OfType<IGuestBookingCodeRequest>().FirstOrDefault()?.BookingCode;
+        return string.IsNullOrWhiteSpace(code) ? null : (null, code);
     }
 }

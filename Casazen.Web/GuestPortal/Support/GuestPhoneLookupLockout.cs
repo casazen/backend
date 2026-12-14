@@ -3,6 +3,7 @@ using System.Text;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Web.DTOs;
+using Casazen.Web.Platform.Support;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.Caching.Memory;
@@ -190,7 +191,7 @@ public sealed class GuestPhoneLookupLockoutFilter(
                 httpContext.Request.Method,
                 (httpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "(no route)",
                 ApiProblemDetails.GetTraceId(httpContext));
-            context.Result = SupplierBookingEmailRateLimitFilter.RateLimitedResult(httpContext, lockout.Window);
+            context.Result = RateLimitResponse.Create(httpContext, lockout.Window);
             return;
         }
 

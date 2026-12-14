@@ -1,6 +1,7 @@
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.Extensions;
+using Casazen.Web.Platform.Support;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -31,33 +32,16 @@ public sealed class GuestMessageSessionRateLimitAttribute() : TypeFilterAttribut
 
 public sealed class GuestMessageSessionRateLimitFilter(
     GuestMessageSessionRateLimiter limiter,
-    ILogger<GuestMessageSessionRateLimitFilter> logger) : IAsyncActionFilter
+    ILogger<GuestMessageSessionRateLimitFilter> logger) : PartitionRateLimitFilter(limiter, logger)
 {
-    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    protected override (string? Scope, string Key)? Partition(ActionExecutingContext context)
     {
-        var httpContext = context.HttpContext;
-        var ticket = httpContext.User.GetGuestSessionTicket();
+        var ticket = context.HttpContext.User.GetGuestSessionTicket();
         var code = context.RouteData.Values["code"]?.ToString();
         if (ticket is null || string.IsNullOrWhiteSpace(code))
-        {
-            await next();
-            return;
-        }
+            return null;
 
         var normalized = BookingCodes.TryNormalize(code, out var stored) ? stored : code.Trim().ToUpperInvariant();
-        if (limiter.TryAcquire($"{ticket.OrgId:N}|{normalized}", ticket.EmailHash, out var retryAfter))
-        {
-            await next();
-            return;
-        }
-
-        logger.LogWarning(
-            "Rate limit exceeded: policy {Policy} on {Method} {Route}. TraceId={TraceId}",
-            limiter.PolicyName,
-            httpContext.Request.Method,
-            (httpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "(no route)",
-            ApiProblemDetails.GetTraceId(httpContext));
-
-        context.Result = SupplierBookingEmailRateLimitFilter.RateLimitedResult(httpContext, retryAfter);
+        return ($"{ticket.OrgId:N}|{normalized}", ticket.EmailHash);
     }
 }

@@ -125,6 +125,7 @@ public class ShowcaseBookingManagementArchitectureTests
             "Casazen.Infrastructure/ServiceRequests/Services/ServiceRequestService.Thread.cs",
             "Casazen.Web/Suppliers/Controllers/PublicSupplierBookingManagementController.cs",
             "Casazen.Web/Email/Support/PerEmailRateLimiter.cs",
+            "Casazen.Web/Platform/Support/PartitionRateLimitFilter.cs",
             "Casazen.Web/Suppliers/Support/SupplierBookingManageEmailRateLimiter.cs",
         };
         var logStatement = new Regex(@"\blogger\s*\.\s*Log\w+\s*\((?<args>[^;]*)\)\s*;", RegexOptions.Compiled | RegexOptions.Singleline);

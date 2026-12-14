@@ -1,4 +1,5 @@
 using Casazen.Web.Extensions;
+using Casazen.Web.Platform.Support;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -28,24 +29,10 @@ public sealed class DoorCheckInIpRateLimitAttribute() : TypeFilterAttribute(type
 
 public sealed class DoorCheckInIpRateLimitFilter(
     DoorCheckInIpRateLimiter limiter,
-    ILogger<DoorCheckInIpRateLimitFilter> logger) : IAsyncActionFilter
+    ILogger<DoorCheckInIpRateLimitFilter> logger) : PartitionRateLimitFilter(limiter, logger)
 {
-    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    protected override (string? Scope, string Key)? Partition(ActionExecutingContext context)
     {
-        var httpContext = context.HttpContext;
-        if (limiter.TryAcquire(null, ClientIp.GetRateLimitKey(httpContext), out var retryAfter))
-        {
-            await next();
-            return;
-        }
-
-        logger.LogWarning(
-            "Rate limit exceeded: policy {Policy} on {Method} {Route}. TraceId={TraceId}",
-            limiter.PolicyName,
-            httpContext.Request.Method,
-            (httpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "(no route)",
-            ApiProblemDetails.GetTraceId(httpContext));
-
-        context.Result = SupplierBookingEmailRateLimitFilter.RateLimitedResult(httpContext, retryAfter);
+        return (null, ClientIp.GetRateLimitKey(context.HttpContext));
     }
 }

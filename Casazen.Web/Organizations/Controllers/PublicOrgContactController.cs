@@ -3,6 +3,7 @@ using System.Net.Mail;
 using Casazen.Core.Services;
 using Casazen.Web.DTOs;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.Platform.Support;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -78,7 +79,7 @@ public class PublicOrgContactController(
         if (!emailLimiter.TryAcquire(org.Id.ToString("N"), email, out _))
         {
             logger.LogWarning("Contact message to org {OrgId} refused: the address wrote too often", org.Id);
-            return SupplierBookingEmailRateLimitFilter.RateLimitedResult(HttpContext, emailLimiter.Window);
+            return RateLimitResponse.Create(HttpContext, emailLimiter.Window);
         }
 
         var name = string.IsNullOrWhiteSpace(request.Name) ? null : string.Join(' ', request.Name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

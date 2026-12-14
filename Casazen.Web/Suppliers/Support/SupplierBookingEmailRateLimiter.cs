@@ -1,10 +1,7 @@
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
-using System.Threading.RateLimiting;
 using Casazen.Core.Suppliers;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Extensions;
+using Casazen.Web.Platform.Support;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -22,42 +19,17 @@ namespace Casazen.Web.Infrastructure;
 /// never the address. Counters live in memory, per replica; the durable cap (three bookings of one address waiting for the
 /// check, counted in the database) is in the booking service.
 /// </remarks>
-public sealed class SupplierBookingEmailRateLimiter : IDisposable
+public sealed class SupplierBookingEmailRateLimiter(IConfiguration configuration) : PerEmailRateLimiter(Policy, configuration)
 {
     public static RateLimitPolicyDefinition Policy { get; } = new("SupplierBookingCreatePerEmail", 3, TimeSpan.FromHours(1));
 
-    private readonly PartitionedRateLimiter<string> _emails;
-    private readonly TimeSpan _window;
+    protected override string NormalizeEmail(string email) => ShowcaseBookingRules.NormalizeEmail(email);
 
-    public SupplierBookingEmailRateLimiter(IConfiguration configuration)
-    {
-        var options = RateLimitingServiceCollectionExtensions.ResolveOptions(Policy, configuration);
-        _window = options.Window;
-        _emails = PartitionedRateLimiter.Create<string, string>(key => RateLimitPartition.GetFixedWindowLimiter(key, _ => options));
-    }
-
-    /// <summary>
-    /// The window of the limit, which is the <c>Retry-After</c> it answers with. The cap of unchecked bookings of one address answers
-    /// with the same value (never with the exact time its oldest booking lapses, which would tell when someone booked with that
-    /// address), so the two cannot be told apart.
-    /// </summary>
-    public TimeSpan Window => _window;
-
-    public bool TryAcquire(string supplierSlug, string email, out TimeSpan retryAfter)
+    public override bool TryAcquire(string? supplierSlug, string email, out TimeSpan retryAfter)
     {
         ArgumentNullException.ThrowIfNull(supplierSlug);
-        ArgumentNullException.ThrowIfNull(email);
-        var normalized = $"{supplierSlug.Trim().ToLowerInvariant()}|{ShowcaseBookingRules.NormalizeEmail(email)}";
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)), 0, 16);
-
-        using var lease = _emails.AttemptAcquire(key);
-        retryAfter = lease.IsAcquired
-            ? TimeSpan.Zero
-            : lease.TryGetMetadata(MetadataName.RetryAfter, out var wait) ? wait : _window;
-        return lease.IsAcquired;
+        return base.TryAcquire(supplierSlug, email, out retryAfter);
     }
-
-    public void Dispose() => _emails.Dispose();
 }
 
 /// <summary>
@@ -72,51 +44,13 @@ public sealed class SupplierBookingEmailRateLimitAttribute() : TypeFilterAttribu
 
 public sealed class SupplierBookingEmailRateLimitFilter(
     SupplierBookingEmailRateLimiter limiter,
-    ILogger<SupplierBookingEmailRateLimitFilter> logger) : IAsyncActionFilter
+    ILogger<SupplierBookingEmailRateLimitFilter> logger) : PartitionRateLimitFilter(limiter, logger)
 {
-    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    protected override (string? Scope, string Key)? Partition(ActionExecutingContext context)
     {
         var email = context.ActionArguments.Values.OfType<CreatePublicSupplierBookingRequest>().FirstOrDefault()?.Email
                     ?? context.ActionArguments.Values.OfType<CreatePublicSupplierInquiryRequest>().FirstOrDefault()?.Email;
         var slug = context.RouteData.Values["slug"]?.ToString();
-        if (string.IsNullOrWhiteSpace(email)
-            || string.IsNullOrWhiteSpace(slug)
-            || limiter.TryAcquire(slug, email, out var retryAfter))
-        {
-            await next();
-            return;
-        }
-
-        context.Result = RateLimitedResult(context.HttpContext, retryAfter);
-        logger.LogWarning(
-            "Rate limit exceeded: policy {Policy} on {Method} {Route}. TraceId={TraceId}",
-            SupplierBookingEmailRateLimiter.Policy.Name,
-            context.HttpContext.Request.Method,
-            (context.HttpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "(no route)",
-            ApiProblemDetails.GetTraceId(context.HttpContext));
-    }
-
-    /// <summary>
-    /// The 429 of every limit of the booking (per IP, per address, per supplier and address, and the cap of unverified bookings of
-    /// one address): <c>rate_limited</c> with <c>Retry-After</c>, so the four look alike and none says whether the address is known.
-    /// </summary>
-    internal static ObjectResult RateLimitedResult(HttpContext httpContext, TimeSpan retryAfter)
-    {
-        var retryAfterSeconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
-        httpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString(CultureInfo.InvariantCulture);
-
-        var problem = ApiProblemDetails.Create(
-            httpContext,
-            StatusCodes.Status429TooManyRequests,
-            ProblemCodes.RateLimited,
-            "RateLimitedDetail",
-            [retryAfterSeconds]);
-        problem.Extensions["retryAfterSeconds"] = retryAfterSeconds;
-
-        return new ObjectResult(problem)
-        {
-            StatusCode = StatusCodes.Status429TooManyRequests,
-            ContentTypes = { ApiProblemDetails.ContentType },
-        };
+        return string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(slug) ? null : (slug, email);
     }
 }

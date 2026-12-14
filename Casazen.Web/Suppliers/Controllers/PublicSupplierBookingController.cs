@@ -4,6 +4,7 @@ using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.Platform.Support;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -99,7 +100,7 @@ public class PublicSupplierBookingController(
         }
         catch (ShowcaseBookingTooManyHoldsException)
         {
-            return SupplierBookingEmailRateLimitFilter.RateLimitedResult(HttpContext, emailLimit.Window);
+            return RateLimitResponse.Create(HttpContext, emailLimit.Window);
         }
     }
 

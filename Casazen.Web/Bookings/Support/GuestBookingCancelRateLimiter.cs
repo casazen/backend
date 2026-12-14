@@ -1,6 +1,7 @@
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.Extensions;
+using Casazen.Web.Platform.Support;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -32,43 +33,19 @@ public sealed class GuestBookingCancelRateLimitAttribute() : TypeFilterAttribute
 
 public sealed class GuestBookingCancelRateLimitFilter(
     GuestBookingCancelRateLimiter limiter,
-    ILogger<GuestBookingCancelRateLimitFilter> logger) : IAsyncActionFilter
+    ILogger<GuestBookingCancelRateLimitFilter> logger) : PartitionRateLimitFilter(limiter, logger)
 {
-    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    protected override (string? Scope, string Key)? Partition(ActionExecutingContext context)
     {
-        var httpContext = context.HttpContext;
-        string scope;
-        string key;
         if (context.RouteData.Values["code"]?.ToString() is { Length: > 0 } code
-            && httpContext.User.GetGuestSessionTicket() is { } ticket)
+            && context.HttpContext.User.GetGuestSessionTicket() is { } ticket)
         {
-            scope = ticket.OrgId.ToString("N");
-            key = BookingCodes.TryNormalize(code, out var stored) ? stored : code.Trim().ToUpperInvariant();
-        }
-        else if (context.RouteData.Values["id"]?.ToString() is { Length: > 0 } id)
-        {
-            scope = "link";
-            key = id.Trim().ToLowerInvariant();
-        }
-        else
-        {
-            await next();
-            return;
+            var key = BookingCodes.TryNormalize(code, out var stored) ? stored : code.Trim().ToUpperInvariant();
+            return (ticket.OrgId.ToString("N"), key);
         }
 
-        if (limiter.TryAcquire(scope, key, out var retryAfter))
-        {
-            await next();
-            return;
-        }
-
-        logger.LogWarning(
-            "Rate limit exceeded: policy {Policy} on {Method} {Route}. TraceId={TraceId}",
-            limiter.PolicyName,
-            httpContext.Request.Method,
-            (httpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "(no route)",
-            ApiProblemDetails.GetTraceId(httpContext));
-
-        context.Result = SupplierBookingEmailRateLimitFilter.RateLimitedResult(httpContext, retryAfter);
+        return context.RouteData.Values["id"]?.ToString() is { Length: > 0 } id
+            ? ("link", id.Trim().ToLowerInvariant())
+            : null;
     }
 }

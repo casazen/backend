@@ -3,6 +3,7 @@ using System.Text;
 using System.Threading.RateLimiting;
 using Casazen.Web.DTOs;
 using Casazen.Web.Extensions;
+using Casazen.Web.Platform.Support;
 using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace Casazen.Web.Infrastructure;
@@ -45,7 +46,7 @@ public abstract class PerEmailRateLimiter : IDisposable
     /// </summary>
     public virtual bool NamesTheWholeWindow => false;
 
-    public bool TryAcquire(string? scope, string email, out TimeSpan retryAfter)
+    public virtual bool TryAcquire(string? scope, string email, out TimeSpan retryAfter)
     {
         ArgumentNullException.ThrowIfNull(email);
         var normalized = NormalizeEmail(email);
@@ -73,31 +74,12 @@ public abstract class PerEmailRateLimiter : IDisposable
 /// </summary>
 public sealed class PerEmailRateLimitFilter<TLimiter>(
     TLimiter limiter,
-    ILogger<PerEmailRateLimitFilter<TLimiter>> logger) : IAsyncActionFilter
+    ILogger<PerEmailRateLimitFilter<TLimiter>> logger) : PartitionRateLimitFilter(limiter, logger)
     where TLimiter : PerEmailRateLimiter
 {
-    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    protected override (string? Scope, string Key)? Partition(ActionExecutingContext context)
     {
         var request = context.ActionArguments.Values.OfType<IPerEmailRateLimitedRequest>().FirstOrDefault();
-        if (request is null
-            || string.IsNullOrWhiteSpace(request.Email)
-            || limiter.TryAcquire(request.RateLimitScope, request.Email, out var retryAfter))
-        {
-            await next();
-            return;
-        }
-
-        var httpContext = context.HttpContext;
-
-        logger.LogWarning(
-            "Rate limit exceeded: policy {Policy} on {Method} {Route}. TraceId={TraceId}",
-            limiter.PolicyName,
-            httpContext.Request.Method,
-            (httpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "(no route)",
-            ApiProblemDetails.GetTraceId(httpContext));
-
-        context.Result = SupplierBookingEmailRateLimitFilter.RateLimitedResult(
-            httpContext,
-            limiter.NamesTheWholeWindow ? limiter.Window : retryAfter);
+        return request is null || string.IsNullOrWhiteSpace(request.Email) ? null : (request.RateLimitScope, request.Email);
     }
 }
