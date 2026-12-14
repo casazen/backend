@@ -1,10 +1,7 @@
-using System.Security.Claims;
-using Casazen.Core.Authorization;
-using Casazen.Core.Entities;
 using Casazen.Core.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
-using Casazen.Web.Infrastructure;
+using Casazen.Web.Properties.Support;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -16,9 +13,7 @@ namespace Casazen.Web.Controllers;
 public class PropertyListingDataController(
     IPropertyRoomService rooms,
     IStayDiscountService discounts,
-    IPropertyService properties,
-    IAuthorizationService hostAuthorization,
-    IAdminAccessAuditService adminAccessAuditService,
+    PropertyAccess access,
     ILogger<PropertyListingDataController> logger) : ControllerBase
 {
     [HttpGet("rooms")]
@@ -27,7 +22,7 @@ public class PropertyListingDataController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<PropertyRoomView>>> GetRooms(Guid id, CancellationToken cancellationToken)
     {
-        var (_, denied) = await AuthorizeAsync(id, PropertyOperations.Read);
+        var (_, denied) = await access.CheckAsync(User, id, PropertyOperations.Read);
         if (denied is not null)
             return denied;
 
@@ -58,7 +53,7 @@ public class PropertyListingDataController(
         [FromBody] PropertyRoomsRequest request,
         CancellationToken cancellationToken)
     {
-        var (property, denied) = await AuthorizeAsync(id, PropertyOperations.Write, "PropertyListingData.Rooms");
+        var (property, denied) = await access.CheckAsync(User, id, PropertyOperations.Write, "PropertyListingData.Rooms");
         if (denied is not null)
             return denied;
 
@@ -76,7 +71,7 @@ public class PropertyListingDataController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<StayDiscountTier>>> GetStayDiscounts(Guid id, CancellationToken cancellationToken)
     {
-        var (_, denied) = await AuthorizeAsync(id, PropertyOperations.Read);
+        var (_, denied) = await access.CheckAsync(User, id, PropertyOperations.Read);
         if (denied is not null)
             return denied;
 
@@ -106,7 +101,7 @@ public class PropertyListingDataController(
         [FromBody] StayDiscountsRequest request,
         CancellationToken cancellationToken)
     {
-        var (property, denied) = await AuthorizeAsync(id, PropertyOperations.Write, "PropertyListingData.StayDiscounts");
+        var (property, denied) = await access.CheckAsync(User, id, PropertyOperations.Write, "PropertyListingData.StayDiscounts");
         if (denied is not null)
             return denied;
 
@@ -116,43 +111,5 @@ public class PropertyListingDataController(
 
         logger.LogInformation("Stay discounts of property {PropertyId} of org {OrgId} saved", id, property!.OrgId);
         return Ok(list);
-    }
-
-    private async Task<(Property? Property, ActionResult? Denied)> AuthorizeAsync(
-        Guid id,
-        HostOperationRequirement operation,
-        string? auditAction = null)
-    {
-        var userId = User.FindFirst("sub")?.Value
-            ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value
-            ?? User.FindFirst("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier")?.Value;
-        if (string.IsNullOrEmpty(userId))
-            return (null, Unauthorized());
-
-        var property = await properties.GetPropertyRecordAsync(id);
-        if (property is null)
-            return (null, NotFound());
-
-        if (!await hostAuthorization.IsAuthorizedAsync(User, HostResource.ForProperty(property), operation))
-        {
-            logger.LogWarning(
-                "User {UserId} denied {Permission} on the listing data of property {PropertyId}",
-                userId, operation.PermissionKey, id);
-            return (null, Forbid());
-        }
-
-        if (auditAction is not null && userId != property.OwnerId && IsOrgWide())
-            await adminAccessAuditService.LogPrivilegedPropertyAccessAsync(userId, id, property.OwnerId, auditAction);
-
-        return (property, null);
-    }
-
-    private bool IsOrgWide()
-    {
-        var roles = Auth0RolesClaimParser.Parse(User.FindAll("https://casazen.app/roles").Select(c => c.Value));
-        if (roles.Count == 0)
-            roles = [.. User.FindAll(ClaimTypes.Role).Select(c => c.Value)];
-
-        return roles.Any(HostRoles.OrgWide.Contains);
     }
 }

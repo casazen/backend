@@ -1,12 +1,9 @@
-using System.Security.Claims;
-using Casazen.Core.Authorization;
 using Casazen.Core.DTOs;
-using Casazen.Core.Entities;
 using Casazen.Core.Services;
 using Casazen.Core.SiteProfile;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
-using Casazen.Web.Infrastructure;
+using Casazen.Web.Properties.Support;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -28,9 +25,7 @@ public class PropertySiteProfileController(
     IPropertyPhotoAltService photoAlt,
     IPropertyFloorPlanService floorPlans,
     IPropertyPoiService pois,
-    IPropertyService properties,
-    IAuthorizationService hostAuthorization,
-    IAdminAccessAuditService adminAccessAuditService,
+    PropertyAccess access,
     ILogger<PropertySiteProfileController> logger) : ControllerBase
 {
     /// <summary>
@@ -46,7 +41,7 @@ public class PropertySiteProfileController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<SitePropertyProfileView>> Get(Guid id, CancellationToken cancellationToken)
     {
-        var (_, denied) = await AuthorizeAsync(id, PropertyOperations.Read);
+        var (_, denied) = await access.CheckAsync(User, id, PropertyOperations.Read);
         if (denied is not null)
             return denied;
 
@@ -86,7 +81,7 @@ public class PropertySiteProfileController(
         [FromBody] SitePropertyProfileRequest request,
         CancellationToken cancellationToken)
     {
-        var (property, denied) = await AuthorizeAsync(id, PropertyOperations.Write, "PropertySiteProfile.Update");
+        var (property, denied) = await access.CheckAsync(User, id, PropertyOperations.Write, "PropertySiteProfile.Update");
         if (denied is not null)
             return denied;
 
@@ -104,7 +99,7 @@ public class PropertySiteProfileController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<PublicPropertyPhotoDto>>> GetPhotos(Guid id, CancellationToken cancellationToken)
     {
-        var (_, denied) = await AuthorizeAsync(id, PropertyOperations.Read);
+        var (_, denied) = await access.CheckAsync(User, id, PropertyOperations.Read);
         if (denied is not null)
             return denied;
 
@@ -138,7 +133,7 @@ public class PropertySiteProfileController(
         [FromBody] PropertyPhotoAltRequest request,
         CancellationToken cancellationToken)
     {
-        var (_, denied) = await AuthorizeAsync(id, PropertyOperations.Write, "PropertySiteProfile.PhotoAlt");
+        var (_, denied) = await access.CheckAsync(User, id, PropertyOperations.Write, "PropertySiteProfile.PhotoAlt");
         if (denied is not null)
             return denied;
 
@@ -152,7 +147,7 @@ public class PropertySiteProfileController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<PublicFloorPlanDto>>> GetFloorPlans(Guid id, CancellationToken cancellationToken)
     {
-        var (_, denied) = await AuthorizeAsync(id, PropertyOperations.Read);
+        var (_, denied) = await access.CheckAsync(User, id, PropertyOperations.Read);
         if (denied is not null)
             return denied;
 
@@ -180,7 +175,7 @@ public class PropertySiteProfileController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<PublicFloorPlanDto>> AddFloorPlan(Guid id, [FromForm] FloorPlanForm form, CancellationToken cancellationToken)
     {
-        var (_, denied) = await AuthorizeAsync(id, PropertyOperations.Write, "PropertySiteProfile.FloorPlan");
+        var (_, denied) = await access.CheckAsync(User, id, PropertyOperations.Write, "PropertySiteProfile.FloorPlan");
         if (denied is not null)
             return denied;
 
@@ -200,7 +195,7 @@ public class PropertySiteProfileController(
         [FromBody] FloorPlanRequest request,
         CancellationToken cancellationToken)
     {
-        var (_, denied) = await AuthorizeAsync(id, PropertyOperations.Write, "PropertySiteProfile.FloorPlan");
+        var (_, denied) = await access.CheckAsync(User, id, PropertyOperations.Write, "PropertySiteProfile.FloorPlan");
         if (denied is not null)
             return denied;
 
@@ -215,7 +210,7 @@ public class PropertySiteProfileController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteFloorPlan(Guid id, Guid planId, CancellationToken cancellationToken)
     {
-        var (_, denied) = await AuthorizeAsync(id, PropertyOperations.Write, "PropertySiteProfile.FloorPlan");
+        var (_, denied) = await access.CheckAsync(User, id, PropertyOperations.Write, "PropertySiteProfile.FloorPlan");
         if (denied is not null)
             return denied;
 
@@ -232,7 +227,7 @@ public class PropertySiteProfileController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<PublicPoiDto>>> GetPois(Guid id, CancellationToken cancellationToken)
     {
-        var (_, denied) = await AuthorizeAsync(id, PropertyOperations.Read);
+        var (_, denied) = await access.CheckAsync(User, id, PropertyOperations.Read);
         if (denied is not null)
             return denied;
 
@@ -259,49 +254,11 @@ public class PropertySiteProfileController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<IReadOnlyList<PublicPoiDto>>> PutPois(Guid id, [FromBody] PoiListRequest request, CancellationToken cancellationToken)
     {
-        var (_, denied) = await AuthorizeAsync(id, PropertyOperations.Write, "PropertySiteProfile.Pois");
+        var (_, denied) = await access.CheckAsync(User, id, PropertyOperations.Write, "PropertySiteProfile.Pois");
         if (denied is not null)
             return denied;
 
         var list = await pois.ReplaceAsync(id, request.ToInput(), cancellationToken);
         return list is null ? NotFound() : Ok(list);
-    }
-
-    private async Task<(Property? Property, ActionResult? Denied)> AuthorizeAsync(
-        Guid id,
-        HostOperationRequirement operation,
-        string? auditAction = null)
-    {
-        var userId = User.FindFirst("sub")?.Value
-            ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value
-            ?? User.FindFirst("http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier")?.Value;
-        if (string.IsNullOrEmpty(userId))
-            return (null, Unauthorized());
-
-        var property = await properties.GetPropertyRecordAsync(id);
-        if (property is null)
-            return (null, NotFound());
-
-        if (!await hostAuthorization.IsAuthorizedAsync(User, HostResource.ForProperty(property), operation))
-        {
-            logger.LogWarning(
-                "User {UserId} denied {Permission} on the site profile of property {PropertyId}",
-                userId, operation.PermissionKey, id);
-            return (null, Forbid());
-        }
-
-        if (auditAction is not null && userId != property.OwnerId && IsOrgWide())
-            await adminAccessAuditService.LogPrivilegedPropertyAccessAsync(userId, id, property.OwnerId, auditAction);
-
-        return (property, null);
-    }
-
-    private bool IsOrgWide()
-    {
-        var roles = Auth0RolesClaimParser.Parse(User.FindAll("https://casazen.app/roles").Select(c => c.Value));
-        if (roles.Count == 0)
-            roles = [.. User.FindAll(ClaimTypes.Role).Select(c => c.Value)];
-
-        return roles.Any(HostRoles.OrgWide.Contains);
     }
 }

@@ -2,6 +2,7 @@ using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Services;
+using Casazen.Web.Properties.Support;
 
 namespace Casazen.Web.Extensions;
 
@@ -9,6 +10,7 @@ public static class PropertyServiceCollectionExtensions
 {
     public static IServiceCollection AddCasazenPropertyServices(this IServiceCollection services)
     {
+        services.AddScoped<PropertyAccess>();
         services.AddScoped<IOtaIntegrationService, OtaIntegrationService>();
         services.AddScoped<IPropertyDocumentService, PropertyDocumentService>();
         services.AddScoped<IPropertyPhotoService, PropertyPhotoService>();
