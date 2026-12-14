@@ -54,10 +54,11 @@ Segui, ad esempio, il percorso di una prenotazione da `Casazen.Web/Bookings/Cont
 
 ### Convenzioni e verifiche
 
-1. Usa PascalCase e il nome del tipo principale come nome del file. Una responsabilità per file. Tieni le parti `Tipo.Aspetto.cs` accanto a `Tipo.cs`. Usa il prefisso `I` per le interfacce e il suffisso `Tests` per le classi di test.
-2. Per i tipi nuovi usa il namespace del progetto seguito dal percorso della cartella. Per un tipo esistente conserva il namespace, anche se storico, e quello di tutte le sue parti. Cambiarlo può invalidare contratti pubblici, risorse localizzate, nomi EF e job Hangfire persistiti. Un cambio di identità richiede una migrazione verificata a parte.
-3. Prima di spostare cerca i percorsi letterali nei test, nelle regole degli agenti, nei file di progetto e negli script. Preserva nomi logici di risorse, template e file pubblicati. Verifica che le scansioni architetturali trovino effettivamente i file attesi.
-4. Separa gli spostamenti da modifiche funzionali. Dopo aver aggiunto i nuovi file all'indice Git esegui `python3 scripts/ci/check_layout.py`, poi i controlli di consegna sotto. La CI legge il registro qui sopra e verifica i percorsi versionati.
+1. Organizza i file per responsabilità. Prima di aggiungerne uno verifica se il concetto ha già un file. Raggruppa enum correlati, DTO della stessa operazione, piccoli contratti e configurazioni EF dello stesso aggregato quando condividono namespace e motivo di modifica. Esempi reali sono `CalendarChanges.cs`, `GuestBookingLookupDtos.cs` e `OrgInvitationConfigurations.cs`. Mantieni separati i servizi con cicli di vita diversi e i tipi con responsabilità indipendenti.
+2. Usa PascalCase e il nome del tipo principale o del concetto condiviso. Evita file omnibus come `Enums.cs` e `Dtos.cs`. Il prefisso delle interfacce è `I`, il suffisso delle classi di test è `Tests`. Tieni in un unico file le registrazioni brevi di uno stesso modulo. Suddividi una classe parziale solo per aspetti autonomi e tieni `Tipo.Aspetto.cs` accanto a `Tipo.cs`.
+3. Per i tipi nuovi usa il namespace del progetto seguito dal percorso della cartella. Per un tipo esistente conserva il namespace, anche se storico, e quello di tutte le sue parti. Cambiarlo può invalidare contratti pubblici, risorse localizzate, nomi EF e job Hangfire persistiti. Un cambio di identità richiede una migrazione verificata a parte.
+4. Prima di spostare cerca i percorsi letterali nei test, nelle regole degli agenti, nei file di progetto e negli script. Preserva nomi logici di risorse, template e file pubblicati. Verifica che le scansioni architetturali trovino effettivamente i file attesi.
+5. Separa gli spostamenti da modifiche funzionali. Dopo aver aggiunto i nuovi file all'indice Git esegui `python3 scripts/ci/check_layout.py`, poi i controlli di consegna sotto. La CI legge il registro qui sopra e verifica i percorsi versionati.
 
 ## Ambiente locale (e Cursor Cloud)
 
