@@ -69,6 +69,8 @@ public class OwnerMandate : ITenantOwned
     /// </summary>
     public CoOwnerTaxReporting CoOwnerTaxReporting { get; set; } = CoOwnerTaxReporting.Signatory;
 
+    public MandateRepresentation? Representation { get; set; }
+
     public int MonthlyFrequency { get; set; } = 1;
 
     [Required, MaxLength(DocumentMaxLength)]

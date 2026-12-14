@@ -31,7 +31,8 @@ public sealed record OwnerMandateDto(
     string? CreatedByUserId,
     CoOwnerTaxReporting CoOwnerTaxReporting,
     CleaningRechargeMode CleaningRechargeMode,
-    bool DocumentUploaded = false)
+    bool DocumentUploaded = false,
+    MandateRepresentation? Representation = null)
 {
     public static OwnerMandateDto From(OwnerMandate m) => new(
         m.Id,
@@ -52,7 +53,8 @@ public sealed record OwnerMandateDto(
         m.CreatedByUserId,
         m.CoOwnerTaxReporting,
         OwnerMandateRules.CleaningRechargeModeOf(m),
-        m.MandatePdfUrl?.StartsWith(StorageKeys.OwnerMandate(m.OrgId, m.PropertyOwnerId, string.Empty), StringComparison.Ordinal) == true);
+        m.MandatePdfUrl?.StartsWith(StorageKeys.OwnerMandate(m.OrgId, m.PropertyOwnerId, string.Empty), StringComparison.Ordinal) == true,
+        m.Representation);
 }
 
 public sealed record OwnerAddressDto(
