@@ -77,7 +77,9 @@ public class BatchPricingUpdateTests
         var day = new DateOnly(2026, 2, 1);
         var results = await adapter.UpdatePricingBatchAsync("unit", new()
         {
-            [day] = 0, [day.AddDays(1)] = 100, [day.AddDays(2)] = 123.456m
+            [day] = 0,
+            [day.AddDays(1)] = 100,
+            [day.AddDays(2)] = 123.456m
         });
         Assert.False(results[day]);
         Assert.False(results[day.AddDays(1)]);
