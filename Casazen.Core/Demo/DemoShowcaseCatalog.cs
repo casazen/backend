@@ -807,7 +807,8 @@ public static class DemoShowcaseCatalog
         new("luca-verdi", "Luca", "Verdi", "luca.proprietario@example.com", "+39 335 1122334",
             "VRDLCU80D15F205D", "IT35J0200805017000105432100", OwnerTaxRegime.Private, 50m, 12m, Scenario.OwnerShares),
         new("anna-ferrari", "Anna", "Ferrari", "anna.proprietario@example.com", "+39 336 5544332",
-            "FRRNNA85E50H501A", "IT07X0300203280284975071923", OwnerTaxRegime.VatHolder, 100m, 18m, Scenario.OwnerMandate),
+            "FRRNNA85E50H501A", "IT07X0300203280284975071923", OwnerTaxRegime.VatHolder, 100m, 18m, Scenario.OwnerMandate,
+            Representation: MandateRepresentation.WithRepresentation),
         new("paolo-gialli", "Paolo", "Gialli", "paolo.proprietario@example.com", null,
             "RSSMRA80A01H501U", "IT76Q0542811101000000654321", OwnerTaxRegime.Private, 100m, 15m, Scenario.OwnerOnboarding),
     ];
@@ -3031,7 +3032,8 @@ public sealed record DemoPropertyOwnerTemplate(
     string Scenario,
     OwnerEntityKind? EntityKind = null,
     string? TaxResidenceCountry = null,
-    string? SettlementCurrency = null);
+    string? SettlementCurrency = null,
+    MandateRepresentation? Representation = null);
 
 public sealed record DemoPropertyOwnershipTemplate(string OwnerKey, string PropertyKey, decimal SharePercent, string Scenario);
 

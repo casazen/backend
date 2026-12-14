@@ -11366,6 +11366,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<Guid?>("PropertyOwnershipId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("Representation")
+                        .HasColumnType("integer");
+
                     b.Property<DateOnly>("ValidFrom")
                         .HasColumnType("date");
 
@@ -18882,10 +18885,6 @@ namespace Casazen.Infrastructure.Migrations
 
             modelBuilder.Entity("Casazen.Core.Entities.SupplierProfile", b =>
                 {
-                    b.Property<string>("IcalExportTokenHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
 
@@ -18960,6 +18959,10 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<DateTime?>("GuestPortalMarketplaceFirstPublishedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IcalExportTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("IcalFeedUrl")
                         .HasMaxLength(2048)

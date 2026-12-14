@@ -590,6 +590,8 @@ public static class FeatureFlags
     /// </summary>
     public const string OwnerSettlementRules = "OwnerSettlementRules";
 
+    public const string OwnerMandateRepresentation = "OwnerMandateRepresentation";
+
     /// <summary>
     /// The soft opt-in at the check-in and the reachability of the guests who stayed (product owner, 2026-12-09), <b>off by default</b>. On: the
     /// check-in shows the guest who booked a purchase the soft opt-in notice (<c>Gdpr:SoftOptInNoticeVersion</c>) with an unticked box to object, and
@@ -678,6 +680,7 @@ public static class FeatureFlags
         PublicExactPosition,
         StaySupplements,
         OwnerSettlementRules,
+        OwnerMandateRepresentation,
         CheckInSoftOptIn,
         PaymentRecovery,
         StaffConsole,

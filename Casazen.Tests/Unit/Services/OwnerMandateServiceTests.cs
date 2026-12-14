@@ -3,6 +3,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
@@ -25,6 +26,30 @@ public class OwnerMandateServiceTests
 {
     private static readonly Guid OrgId = Guid.NewGuid();
     private static readonly HostScope OrgWide = new(OrgId);
+
+    [Theory]
+    [InlineData(MandateRepresentation.WithRepresentation)]
+    [InlineData(MandateRepresentation.WithoutRepresentation)]
+    public async Task Representation_BelongsOnlyToTheConfirmedVersion(MandateRepresentation representation)
+    {
+        var world = World.Create();
+        var owner = await world.OwnerAsync(new DateOnly(2025, 1, 1));
+        var terms = Command(new DateOnly(2026, 1, 1), 15m) with { Representation = representation };
+        await Assert.ThrowsAsync<DomainRuleException>(() => world.Service.CreateVersionAsync(OrgWide, owner, terms, null));
+
+        world.Flags.Setup(f => f.IsEnabled(FeatureFlags.OwnerMandateRepresentation)).Returns(true);
+        await Assert.ThrowsAsync<DomainRuleException>(() => world.Service.ApplyTemplateAsync(
+            OrgWide, new OwnerMandateTemplateCommand { Template = terms }, null));
+        await Assert.ThrowsAsync<DomainRuleException>(() => world.Service.CreateVersionAsync(
+            OrgWide, owner, terms with { Representation = (MandateRepresentation)99 }, null));
+        await world.Service.CreateVersionAsync(OrgWide, owner, terms, "auth0|admin");
+        await world.Service.CreateVersionAsync(OrgWide, owner, Command(new DateOnly(2026, 3, 1), 15m), "auth0|admin");
+
+        var versions = await world.Service.ListAsync(OrgWide, owner);
+        Assert.Equal(2, versions.Count);
+        Assert.Null(versions[0].Representation);
+        Assert.Equal(representation, Casazen.Web.DTOs.Owners.OwnerMandateDto.From(versions[1]).Representation);
+    }
 
     [Fact]
     public async Task Mandate_NewVersionClosesPrevious_NoOverlap_Test()
@@ -338,10 +363,13 @@ public class OwnerMandateServiceTests
                 db,
                 new FakeTimeProvider(new DateTimeOffset(2026, 11, 14, 10, 0, 0, TimeSpan.Zero)),
                 Microsoft.Extensions.Options.Options.Create(options),
-                NullLogger<OwnerMandateService>.Instance);
+                NullLogger<OwnerMandateService>.Instance,
+                Flags.Object);
         }
 
         public AppDbContext Db { get; }
+
+        public Mock<IFeatureFlags> Flags { get; } = new();
 
         public OwnerMandateService Service { get; }
 

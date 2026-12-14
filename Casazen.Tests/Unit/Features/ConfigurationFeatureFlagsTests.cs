@@ -134,6 +134,7 @@ public class ConfigurationFeatureFlagsTests
                 "PublicExactPosition",
                 "StaySupplements",
                 "OwnerSettlementRules",
+                "OwnerMandateRepresentation",
                 "CheckInSoftOptIn",
                 "PaymentRecovery",
                 "StaffConsole",

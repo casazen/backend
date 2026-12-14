@@ -3,6 +3,7 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
@@ -18,7 +19,8 @@ public sealed partial class OwnerMandateService(
     AppDbContext db,
     TimeProvider time,
     IOptions<OwnerAccountingOptions> options,
-    ILogger<OwnerMandateService> logger) : IOwnerMandateService
+    ILogger<OwnerMandateService> logger,
+    IFeatureFlags? flags = null) : IOwnerMandateService
 {
     private const decimal MaxFlatRate = 99_999_999.99m;
 
@@ -70,6 +72,9 @@ public sealed partial class OwnerMandateService(
         if (command.Template is null)
             throw MandateInvalid("template");
 
+        // A signed clause must be confirmed for each owner individually.
+        if (command.Template.Representation is not null)
+            throw MandateInvalid("representation");
         var terms = Validated(command.Template);
         if (command.OwnerIds is { Count: 0 })
             throw new DomainRuleException(OwnerMandateErrors.TemplateOwnersEmpty, "OwnerMandateOwnersEmpty");
@@ -361,13 +366,14 @@ public sealed partial class OwnerMandateService(
         LinenFlatRate = terms.LinenFlatRate,
         PassthroughPaymentFees = terms.PassthroughPaymentFees,
         WithholdingTreatment = terms.WithholdingTreatment,
+        Representation = terms.Representation,
         CoOwnerTaxReporting = terms.CoOwnerTaxReporting,
         MandatePdfUrl = terms.Document ?? string.Empty,
         CreatedAt = time.GetUtcNow().UtcDateTime,
         CreatedByUserId = userId,
     };
 
-    private static MandateTerms Validated(OwnerMandateCommand? command)
+    private MandateTerms Validated(OwnerMandateCommand? command)
     {
         if (command is null)
             throw MandateInvalid("template");
@@ -385,6 +391,9 @@ public sealed partial class OwnerMandateService(
             throw MandateInvalid("linenFlatRate");
         if (command.WithholdingTreatment is { } treatment && !Enum.IsDefined(treatment))
             throw MandateInvalid("withholdingTreatment");
+        if (command.Representation is { } representation &&
+            (!Enum.IsDefined(representation) || flags?.IsEnabled(FeatureFlags.OwnerMandateRepresentation) != true))
+            throw MandateInvalid("representation");
         if (command.CoOwnerTaxReporting is { } reporting && !Enum.IsDefined(reporting))
             throw MandateInvalid("coOwnerTaxReporting");
 
@@ -402,6 +411,7 @@ public sealed partial class OwnerMandateService(
             command.LinenFlatRate,
             command.PassthroughPaymentFees,
             command.WithholdingTreatment ?? CommissionTreatment.Deductible,
+            command.Representation,
             command.CoOwnerTaxReporting ?? CoOwnerTaxReporting.Signatory,
             document);
     }
@@ -466,6 +476,7 @@ public sealed partial class OwnerMandateService(
         decimal? LinenFlatRate,
         bool PassthroughPaymentFees,
         CommissionTreatment WithholdingTreatment,
+        MandateRepresentation? Representation,
         CoOwnerTaxReporting CoOwnerTaxReporting,
         string? Document);
 }

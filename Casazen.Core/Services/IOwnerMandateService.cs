@@ -74,6 +74,8 @@ public sealed record OwnerMandateCommand
 
     public CoOwnerTaxReporting? CoOwnerTaxReporting { get; init; }
 
+    public MandateRepresentation? Representation { get; init; }
+
     public string? DocumentReference { get; init; }
 }
 
