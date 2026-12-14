@@ -1,10 +1,10 @@
-using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Octorate.Bookings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -49,46 +49,13 @@ public sealed class OctorateBookingCancelHandler(
     IOctorateBookingTargets targets,
     IFeatureFlags featureFlags,
     TimeProvider timeProvider,
-    ILogger<OctorateBookingCancelHandler> logger) : IEventHandler<DomainEvent>
+    ILogger<OctorateBookingCancelHandler> logger)
+    : OctorateBookingPushHandler(DomainEventType.BookingCancelled, featureFlags, logger)
 {
-    private static readonly JsonSerializerOptions PayloadOptions = new() { PropertyNameCaseInsensitive = true };
-
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
-    public async Task HandleAsync(DomainEvent domainEvent, CancellationToken ct)
+    protected override async Task PushBookingAsync(DomainEvent domainEvent, BookingEventPayload payload, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(domainEvent);
-
-        if (domainEvent.Type is not (DomainEventType.BookingCancelled or DomainEventType.OctorateSyncRequested) || domainEvent.EntityId == Guid.Empty)
-            return;
-
-        if (!featureFlags.IsEnabled(FeatureFlags.OctorateConnector))
-            return;
-
-        BookingEventPayload? payload;
-        try
-        {
-            payload = JsonSerializer.Deserialize<BookingEventPayload>(domainEvent.PayloadJson, PayloadOptions);
-        }
-        catch (JsonException)
-        {
-            payload = null;
-        }
-
-        if (payload is null)
-        {
-            logger.LogWarning(
-                "Event {EventId} ({EventType}) of org {OrgId} has a payload that is not a booking event: nothing is sent to Octorate",
-                domainEvent.Id,
-                domainEvent.Type,
-                domainEvent.OrgId);
-            return;
-        }
-
-        // A change that came from Octorate is never sent back, and a booking of a channel is cancelled through the channel path, Octorate first.
-        if (payload.Origin == BookingEventOrigin.Octorate || FiscalCopy.IsOtaBookingSource(payload.Source))
-            return;
-
         await PushAsync(domainEvent.OrgId, domainEvent.EntityId, domainEvent.Type == DomainEventType.OctorateSyncRequested, ct);
     }
 
@@ -106,7 +73,7 @@ public sealed class OctorateBookingCancelHandler(
             .FirstOrDefaultAsync(ct);
         if (booking is null)
         {
-            logger.LogWarning("Octorate cancellation of booking {BookingId} of org {OrgId}: the booking is not found, nothing is sent", bookingId, orgId);
+            Logger.LogWarning("Octorate cancellation of booking {BookingId} of org {OrgId}: the booking is not found, nothing is sent", bookingId, orgId);
             return;
         }
 
@@ -135,7 +102,7 @@ public sealed class OctorateBookingCancelHandler(
             // The rooms of the accommodation are read on Octorate: a failed read leaves a visible row too, never a cancellation with no trace.
             var retry = ex is OctorateServerException or OctorateRateLimitException;
             await RecordAsync(booking, sync, OctorateSyncState.Failed, retry ? OctorateSyncErrorCodes.Unavailable : OctorateSyncErrorCodes.Rejected, ct);
-            logger.LogWarning(
+            Logger.LogWarning(
                 "Octorate cancellation of booking {BookingId}: the target could not be read ({Code}, HTTP {Status})", bookingId, ex.Code, ex.OctorateStatusCode);
             if (retry)
                 throw;
@@ -149,7 +116,7 @@ public sealed class OctorateBookingCancelHandler(
         if (lookup.Gap == OctorateTargetGap.NotMirrored)
         {
             await RecordAsync(booking, sync, OctorateSyncState.Failed, OctorateSyncErrorCodes.NotMirrored, ct);
-            logger.LogWarning(
+            Logger.LogWarning(
                 "Octorate cancellation of booking {BookingId} of org {OrgId}: its property is not mirrored now, nothing is sent; the host asks again", bookingId, orgId);
             return;
         }
@@ -170,33 +137,33 @@ public sealed class OctorateBookingCancelHandler(
         catch (OctorateConflictException)
         {
             await RecordAsync(booking, sync, OctorateSyncState.Conflict, OctorateSyncErrorCodes.ReservationChanged, ct);
-            logger.LogWarning("Octorate cancellation of booking {BookingId}: the reservation conflicts with its state on Octorate, not retried", bookingId);
+            Logger.LogWarning("Octorate cancellation of booking {BookingId}: the reservation conflicts with its state on Octorate, not retried", bookingId);
             return;
         }
         catch (OctorateException ex) when (ex is OctorateServerException or OctorateRateLimitException)
         {
             // No answer, a 429 or a 5xx: the cancellation may or may not have reached Octorate. The call is idempotent, so the event is delivered again.
             await RecordAsync(booking, sync, OctorateSyncState.Failed, OctorateSyncErrorCodes.Unavailable, ct);
-            logger.LogWarning(
+            Logger.LogWarning(
                 "Octorate cancellation of booking {BookingId}: no answer ({Code}, HTTP {Status}); the event is delivered again", bookingId, ex.Code, ex.OctorateStatusCode);
             throw;
         }
         catch (OctorateException ex)
         {
             await RecordAsync(booking, sync, OctorateSyncState.Failed, OctorateSyncErrorCodes.Rejected, ct);
-            logger.LogWarning(
+            Logger.LogWarning(
                 "Octorate cancellation of booking {BookingId}: refused by Octorate ({Code}, HTTP {Status}), not retried", bookingId, ex.Code, ex.OctorateStatusCode);
             return;
         }
         catch (ArgumentException ex)
         {
             await RecordAsync(booking, sync, OctorateSyncState.Failed, OctorateSyncErrorCodes.Rejected, ct);
-            logger.LogWarning(ex, "Octorate cancellation of booking {BookingId}: the request cannot be written, not sent", bookingId);
+            Logger.LogWarning(ex, "Octorate cancellation of booking {BookingId}: the request cannot be written, not sent", bookingId);
             return;
         }
 
         await RecordAsync(booking, sync, OctorateSyncState.Synced, null, ct);
-        logger.LogInformation("Octorate cancellation of booking {BookingId} of org {OrgId}: the reservation is cancelled on Octorate", bookingId, orgId);
+        Logger.LogInformation("Octorate cancellation of booking {BookingId} of org {OrgId}: the reservation is cancelled on Octorate", bookingId, orgId);
     }
 
     /// <summary>
@@ -215,7 +182,7 @@ public sealed class OctorateBookingCancelHandler(
         if (accommodation is null)
         {
             await RecordAsync(booking, sync, OctorateSyncState.Failed, OctorateSyncErrorCodes.NotMirrored, ct);
-            logger.LogWarning(
+            Logger.LogWarning(
                 "Octorate cancellation of booking {BookingId} of org {OrgId}: its property is not mirrored now, the reservation of the create is not looked up; the host asks again",
                 booking.Id,
                 booking.OrgId);
@@ -232,7 +199,7 @@ public sealed class OctorateBookingCancelHandler(
         {
             var retry = ex is OctorateServerException or OctorateRateLimitException;
             await RecordAsync(booking, sync, OctorateSyncState.Failed, retry ? OctorateSyncErrorCodes.Unavailable : OctorateSyncErrorCodes.Rejected, ct);
-            logger.LogWarning(
+            Logger.LogWarning(
                 "Octorate cancellation of booking {BookingId}: the reservation of the create could not be looked up ({Code}, HTTP {Status})",
                 booking.Id,
                 ex.Code,
@@ -245,13 +212,13 @@ public sealed class OctorateBookingCancelHandler(
         catch (ArgumentException ex)
         {
             await RecordAsync(booking, sync, OctorateSyncState.Failed, OctorateSyncErrorCodes.Rejected, ct);
-            logger.LogWarning(ex, "Octorate cancellation of booking {BookingId}: the reference cannot be written, the reservation is not looked up", booking.Id);
+            Logger.LogWarning(ex, "Octorate cancellation of booking {BookingId}: the reference cannot be written, the reservation is not looked up", booking.Id);
             return null;
         }
 
         if (found is null)
         {
-            logger.LogInformation("Octorate cancellation of booking {BookingId}: no reservation has its reference, the create never made one", booking.Id);
+            Logger.LogInformation("Octorate cancellation of booking {BookingId}: no reservation has its reference, the create never made one", booking.Id);
             return null;
         }
 
@@ -259,7 +226,7 @@ public sealed class OctorateBookingCancelHandler(
         tracked.OctorateReservationId = found.Id;
         tracked.OctorateUpdatedAt = found.UpdatedAt ?? tracked.OctorateUpdatedAt;
         await db.SaveChangesAsync(ct);
-        logger.LogInformation(
+        Logger.LogInformation(
             "Octorate cancellation of booking {BookingId} of org {OrgId}: reservation {ReservationId} of the create found by its reference and linked", booking.Id, booking.OrgId, found.Id);
         return found.Id;
     }
@@ -292,7 +259,7 @@ public sealed class OctorateBookingCancelHandler(
             sync.LastSyncedAt = now;
 
         await db.SaveChangesAsync(ct);
-        logger.LogInformation("Octorate cancellation of booking {BookingId}: {State} ({Code})", booking.Id, state, errorCode ?? "none");
+        Logger.LogInformation("Octorate cancellation of booking {BookingId}: {State} ({Code})", booking.Id, state, errorCode ?? "none");
     }
 
     private OctorateBookingSync NewSync(BookingFacts booking, DateTime now)

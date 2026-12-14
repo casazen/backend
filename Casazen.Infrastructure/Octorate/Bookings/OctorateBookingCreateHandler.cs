@@ -1,8 +1,8 @@
-using System.Text.Json;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Octorate.Bookings;
 using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Octorate;
@@ -23,46 +23,11 @@ namespace Casazen.Infrastructure.Octorate;
 public sealed class OctorateBookingCreateHandler(
     IBookingOctorateSyncService sync,
     IFeatureFlags featureFlags,
-    ILogger<OctorateBookingCreateHandler> logger) : IEventHandler<DomainEvent>
+    ILogger<OctorateBookingCreateHandler> logger)
+    : OctorateBookingPushHandler(DomainEventType.BookingConfirmed, featureFlags, logger)
 {
-    private static readonly JsonSerializerOptions PayloadOptions = new() { PropertyNameCaseInsensitive = true };
-
-    public async Task HandleAsync(DomainEvent domainEvent, CancellationToken ct)
+    protected override async Task PushBookingAsync(DomainEvent domainEvent, BookingEventPayload payload, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(domainEvent);
-
-        if (domainEvent.Type is not (DomainEventType.BookingConfirmed or DomainEventType.OctorateSyncRequested)
-            || domainEvent.EntityId == Guid.Empty)
-        {
-            return;
-        }
-
-        if (!featureFlags.IsEnabled(FeatureFlags.OctorateConnector))
-            return;
-
-        BookingEventPayload? payload;
-        try
-        {
-            payload = JsonSerializer.Deserialize<BookingEventPayload>(domainEvent.PayloadJson, PayloadOptions);
-        }
-        catch (JsonException)
-        {
-            payload = null;
-        }
-
-        if (payload is null)
-        {
-            logger.LogWarning(
-                "Event {EventId} ({EventType}) of org {OrgId} has a payload that is not a booking event: nothing is sent to Octorate",
-                domainEvent.Id,
-                domainEvent.Type,
-                domainEvent.OrgId);
-            return;
-        }
-
-        if (payload.Origin == BookingEventOrigin.Octorate || FiscalCopy.IsOtaBookingSource(payload.Source))
-            return;
-
         await sync.PushCreateAsync(domainEvent.EntityId, ct);
     }
 }
