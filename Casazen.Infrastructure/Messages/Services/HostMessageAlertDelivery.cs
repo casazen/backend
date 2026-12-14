@@ -7,6 +7,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.Jobs;
+using Casazen.Infrastructure.Notifications.Services;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -80,7 +81,6 @@ public sealed class HostMessageAlertDelivery(
 
     private const string Tenant = AppDbContext.TenantQueryFilter;
 
-    private static readonly TimeSpan SlotRetention = TimeSpan.FromDays(7);
 
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
 
@@ -203,7 +203,7 @@ public sealed class HostMessageAlertDelivery(
         var claimedEmail = false;
         if (deferred.HasFlag(NotificationChannels.Email))
         {
-            claimedEmail = await ClaimEmailSlotAsync(alert, recipient.UserId, due, ct);
+            claimedEmail = await SlotFor(alert, recipient.UserId).ClaimAsync(due, ct, TimeSpan.FromMinutes(GuestMessageRules.NotifyIntervalMinutes));
             if (!claimedEmail)
                 deferred &= ~NotificationChannels.Email;
         }
@@ -230,7 +230,7 @@ public sealed class HostMessageAlertDelivery(
         }
         catch (Exception) when (claimedEmail)
         {
-            await ReleaseEmailSlotAsync(alert, recipient.UserId, due, ct);
+            await SlotFor(alert, recipient.UserId).ReleaseAsync(ct, due);
             throw;
         }
     }
@@ -259,13 +259,13 @@ public sealed class HostMessageAlertDelivery(
             return;
 
         var slotAt = claimedAtUtc ?? alert.OccurredAtUtc;
-        if (claimedAtUtc is null && !await ClaimEmailSlotAsync(alert, userId, slotAt, ct))
+        if (claimedAtUtc is null && !await SlotFor(alert, userId).ClaimAsync(slotAt, ct, TimeSpan.FromMinutes(GuestMessageRules.NotifyIntervalMinutes)))
             return;
 
         var content = EmailOf(alert, subject);
         if (!emailQueue.Enqueue(email, content, TemplateOf(alert)))
         {
-            await ReleaseEmailSlotAsync(alert, userId, slotAt, ct);
+            await SlotFor(alert, userId).ReleaseAsync(ct, slotAt);
         }
     }
 
@@ -312,88 +312,8 @@ public sealed class HostMessageAlertDelivery(
         return true;
     }
 
-    private async Task<bool> ClaimEmailSlotAsync(HostMessageAlert alert, string userId, DateTime atUtc, CancellationToken ct)
-    {
-        var at = UtcDateTime.TruncateToMicroseconds(UtcDateTime.Normalize(atUtc));
-        var cutoff = at.AddMinutes(-GuestMessageRules.NotifyIntervalMinutes);
-        var threadKey = alert.ThreadKey;
-        var slots = db.NotificationEmailSlots.IgnoreQueryFilters([Tenant]);
-
-        bool claimed;
-        if (db.Database.IsRelational())
-        {
-            claimed = await slots
-                .Where(s => s.OrgId == alert.OrgId && s.UserId == userId && s.ThreadKey == threadKey && s.LastEmailAt <= cutoff)
-                .ExecuteUpdateAsync(set => set.SetProperty(s => s.LastEmailAt, at), ct) == 1;
-        }
-        else
-        {
-            var free = await slots
-                .Where(s => s.OrgId == alert.OrgId && s.UserId == userId && s.ThreadKey == threadKey && s.LastEmailAt <= cutoff)
-                .FirstOrDefaultAsync(ct);
-            if (free is not null)
-            {
-                free.LastEmailAt = at;
-                await db.SaveChangesAsync(ct);
-            }
-
-            claimed = free is not null;
-        }
-
-        if (!claimed)
-        {
-            if (await slots.AsNoTracking().AnyAsync(s => s.OrgId == alert.OrgId && s.UserId == userId && s.ThreadKey == threadKey, ct))
-                return false;
-
-            var created = new NotificationEmailSlot { OrgId = alert.OrgId, UserId = userId, ThreadKey = threadKey, LastEmailAt = at };
-            db.NotificationEmailSlots.Add(created);
-            try
-            {
-                await db.SaveChangesAsync(ct);
-            }
-            catch (DbUpdateException ex) when (OrgTeamAccess.IsUniqueViolation(ex, NotificationEmailSlot.OncePerUserAndThreadIndexName))
-            {
-                db.Entry(created).State = EntityState.Detached;
-                return false;
-            }
-        }
-
-        await PruneEmailSlotsAsync(alert.OrgId, userId, at, ct);
-        return true;
-    }
-
-    private async Task ReleaseEmailSlotAsync(HostMessageAlert alert, string userId, DateTime atUtc, CancellationToken ct)
-    {
-        var at = UtcDateTime.TruncateToMicroseconds(UtcDateTime.Normalize(atUtc));
-        var threadKey = alert.ThreadKey;
-        var claimed = db.NotificationEmailSlots
-            .IgnoreQueryFilters([Tenant])
-            .Where(s => s.OrgId == alert.OrgId && s.UserId == userId && s.ThreadKey == threadKey && s.LastEmailAt == at);
-        if (db.Database.IsRelational())
-        {
-            await claimed.ExecuteDeleteAsync(ct);
-            return;
-        }
-
-        db.NotificationEmailSlots.RemoveRange(await claimed.ToListAsync(ct));
-        await db.SaveChangesAsync(ct);
-    }
-
-    private async Task PruneEmailSlotsAsync(Guid orgId, string userId, DateTime atUtc, CancellationToken ct)
-    {
-        var limit = atUtc - SlotRetention;
-        var stale = db.NotificationEmailSlots
-            .IgnoreQueryFilters([Tenant])
-            .Where(s => s.OrgId == orgId && s.UserId == userId && s.LastEmailAt < limit);
-        if (db.Database.IsRelational())
-        {
-            await stale.ExecuteDeleteAsync(ct);
-            return;
-        }
-
-        db.NotificationEmailSlots.RemoveRange(await stale.ToListAsync(ct));
-        await db.SaveChangesAsync(ct);
-    }
+    private EmailDeliverySlot SlotFor(HostMessageAlert alert, string userId) =>
+        new(db, alert.OrgId, userId, alert.ThreadKey);
 
     private void Schedule(QueuedMessageAlert queued, DateTime dueUtc)
     {

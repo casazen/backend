@@ -7,6 +7,7 @@ using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
 using Casazen.Infrastructure.Jobs;
+using Casazen.Infrastructure.Notifications.Services;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -62,7 +63,6 @@ public sealed class ApprovalAlertDelivery(
 
     private const string Tenant = AppDbContext.TenantQueryFilter;
 
-    private static readonly TimeSpan SlotRetention = TimeSpan.FromDays(7);
 
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(30);
 
@@ -191,7 +191,7 @@ public sealed class ApprovalAlertDelivery(
         var claimedEmail = false;
         if (deferred.HasFlag(NotificationChannels.Email))
         {
-            claimedEmail = await ClaimEmailSlotAsync(item, alert.OccurredAtUtc, recipient.UserId, due, ct);
+            claimedEmail = await SlotFor(item, alert.OccurredAtUtc, recipient.UserId).ClaimAsync(due, ct);
             if (!claimedEmail)
                 deferred &= ~NotificationChannels.Email;
         }
@@ -215,7 +215,7 @@ public sealed class ApprovalAlertDelivery(
         }
         catch (Exception) when (claimedEmail)
         {
-            await ReleaseEmailSlotAsync(item, alert.OccurredAtUtc, recipient.UserId, CancellationToken.None);
+            await SlotFor(item, alert.OccurredAtUtc, recipient.UserId).ReleaseAsync(CancellationToken.None);
             throw;
         }
     }
@@ -251,7 +251,7 @@ public sealed class ApprovalAlertDelivery(
         if (!channels.HasFlag(NotificationChannels.Email))
             return;
 
-        if (claimedAtUtc is null && !await ClaimEmailSlotAsync(item, raisedAtUtc, userId, raisedAtUtc, ct))
+        if (claimedAtUtc is null && !await SlotFor(item, raisedAtUtc, userId).ClaimAsync(raisedAtUtc, ct))
             return;
 
         var content = EmailTemplates.HostApprovalToDecide(
@@ -260,7 +260,7 @@ public sealed class ApprovalAlertDelivery(
             links.IsConfigured ? links.HostApprovalQueue() : null);
         if (!emailQueue.Enqueue(email, content, EmailTemplates.Names.HostApprovalToDecide))
         {
-            await ReleaseEmailSlotAsync(item, raisedAtUtc, userId, ct);
+            await SlotFor(item, raisedAtUtc, userId).ReleaseAsync(ct);
         }
     }
 
@@ -312,73 +312,8 @@ public sealed class ApprovalAlertDelivery(
         return true;
     }
 
-    private async Task<bool> ClaimEmailSlotAsync(ApprovalQueueItem item, DateTime raisedAtUtc, string userId, DateTime atUtc, CancellationToken ct)
-    {
-        var key = EmailSlotKeyOf(item.Id, raisedAtUtc);
-        var at = UtcDateTime.TruncateToMicroseconds(UtcDateTime.Normalize(atUtc));
-        if (await db.NotificationEmailSlots
-                .IgnoreQueryFilters([Tenant])
-                .AsNoTracking()
-                .AnyAsync(s => s.OrgId == item.OrgId && s.UserId == userId && s.ThreadKey == key, ct))
-        {
-            return false;
-        }
-
-        var created = new NotificationEmailSlot { OrgId = item.OrgId, UserId = userId, ThreadKey = key, LastEmailAt = at };
-        db.NotificationEmailSlots.Add(created);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex) when (OrgTeamAccess.IsUniqueViolation(ex, NotificationEmailSlot.OncePerUserAndThreadIndexName))
-        {
-            db.Entry(created).State = EntityState.Detached;
-            return false;
-        }
-        catch (Exception)
-        {
-            db.Entry(created).State = EntityState.Detached;
-            throw;
-        }
-
-        await PruneEmailSlotsAsync(item.OrgId, userId, at, ct);
-        return true;
-    }
-
-    private async Task ReleaseEmailSlotAsync(ApprovalQueueItem item, DateTime raisedAtUtc, string userId, CancellationToken ct)
-    {
-        var key = EmailSlotKeyOf(item.Id, raisedAtUtc);
-        var claimed = db.NotificationEmailSlots
-            .IgnoreQueryFilters([Tenant])
-            .Where(s => s.OrgId == item.OrgId && s.UserId == userId && s.ThreadKey == key);
-        if (db.Database.IsRelational())
-        {
-            await claimed.ExecuteDeleteAsync(ct);
-            return;
-        }
-
-        db.NotificationEmailSlots.RemoveRange(await claimed.ToListAsync(ct));
-        await db.SaveChangesAsync(ct);
-    }
-
-    private async Task PruneEmailSlotsAsync(Guid orgId, string userId, DateTime atUtc, CancellationToken ct)
-    {
-        var limit = atUtc - SlotRetention;
-        var stale = db.NotificationEmailSlots
-            .IgnoreQueryFilters([Tenant])
-            .Where(s => s.OrgId == orgId && s.UserId == userId && s.LastEmailAt < limit);
-        if (db.Database.IsRelational())
-        {
-            await stale.ExecuteDeleteAsync(ct);
-            return;
-        }
-
-        db.NotificationEmailSlots.RemoveRange(await stale.ToListAsync(ct));
-        await db.SaveChangesAsync(ct);
-    }
-
-    private static string EmailSlotKeyOf(Guid itemId, DateTime raisedAtUtc) =>
-        $"approval:{itemId:N}:{ApprovalQueueRules.StampOf(raisedAtUtc)}";
+    private EmailDeliverySlot SlotFor(ApprovalQueueItem item, DateTime raisedAtUtc, string userId) =>
+        new(db, item.OrgId, userId, $"approval:{item.Id:N}:{ApprovalQueueRules.StampOf(raisedAtUtc)}");
 
     /// <summary>
     /// Raises the "To do" of the item once and keeps its id: an item that already has one is left alone (a "To do" the host closed by hand is not opened again by a retry), and
