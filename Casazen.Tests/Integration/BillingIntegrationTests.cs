@@ -45,7 +45,10 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
         Assert.True(revenue.GetProperty("ownerOffer").GetProperty("purchasable").GetBoolean());
         Assert.Equal(9m, revenue.GetProperty("ownerOffer").GetProperty("priceMonthly").GetDecimal());
         var channels = catalog!.Single(item => item.GetProperty("code").GetString() == "channels");
-        Assert.Empty(channels.GetProperty("includedInPlans").Deserialize<string[]>()!);
+        Assert.Equal(new[] { "Scale" }, channels.GetProperty("includedInPlans").Deserialize<string[]>());
+        var previous = await client.GetFromJsonAsync<JsonElement[]>($"/api/billing/commercial-catalog?catalog={CommercialCatalogs.Addons2026}");
+        var previousChannels = previous!.Single(item => item.GetProperty("code").GetString() == "channels");
+        Assert.Empty(previousChannels.GetProperty("includedInPlans").Deserialize<string[]>()!);
         Assert.Equal(3m, channels.GetProperty("pricePerPropertyMonthly").GetDecimal());
         var ai = catalog!.Single(item => item.GetProperty("code").GetString() == "ai");
         Assert.Equal(new[] { "Scale" }, ai.GetProperty("includedInPlans").Deserialize<string[]>());

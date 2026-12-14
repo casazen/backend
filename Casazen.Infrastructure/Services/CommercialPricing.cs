@@ -7,12 +7,17 @@ namespace Casazen.Infrastructure.Services;
 public static class CommercialPricing
 {
     public static bool IsIncluded(PlanTier tier, string code, int catalog = CommercialCatalogs.Current) =>
-        tier == PlanTier.Agency ? AgencyUsagePricing.Included.Contains(code) :
-        catalog >= CommercialCatalogs.Addons2026
-            ? (tier is PlanTier.Pro or PlanTier.Scale && code is "direct-booking" or "compliance" or "operations") ||
-              (tier == PlanTier.Scale && code == CommercialAddon.Ai)
-            : (tier is PlanTier.Pro or PlanTier.Scale && code is "channels" or "direct-booking" or "compliance" or "operations") ||
-              (tier == PlanTier.Scale && code == CommercialAddon.LegacyMessagesAi);
+        tier switch
+        {
+            PlanTier.Agency => AgencyUsagePricing.IncludedFor(catalog).Contains(code),
+            PlanTier.Starter => CommercialAddon.IsNative(code, catalog),
+            PlanTier.Pro or PlanTier.Scale => CommercialAddon.IsNative(code, catalog) ||
+                code is "direct-booking" or "compliance" or "operations" ||
+                (code == CommercialAddon.Channels && (catalog < CommercialCatalogs.Addons2026 ||
+                    (catalog >= CommercialCatalogs.NativeIdentification && tier == PlanTier.Scale))) ||
+                (tier == PlanTier.Scale && code == (catalog >= CommercialCatalogs.Addons2026 ? CommercialAddon.Ai : CommercialAddon.LegacyMessagesAi)),
+            _ => false,
+        };
 
     public static bool IsAvailable(IConfiguration configuration, string code, PlanTier? tier = null, int catalog = CommercialCatalogs.Current) =>
         IsEnabled(configuration, code) && (tier.HasValue && IsIncluded(tier.Value, code, catalog) || Price(configuration, code, tier) is not null);
@@ -30,7 +35,7 @@ public static class CommercialPricing
         CommercialAddon.LegacyMessagesAi => "MessageAssistant",
         CommercialAddon.Fiscal or CommercialAddon.Sdi => "FiscalDocumentIssuance",
         "crm" => "CrmMarketing",
-        "identification" => "CheckInIdentityVerification",
+        CommercialAddon.Identification => "CheckInIdentityVerification",
         _ => null,
     };
 

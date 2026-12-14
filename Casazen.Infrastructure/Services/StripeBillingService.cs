@@ -161,7 +161,7 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
 
         if (metered)
         {
-            foreach (var code in selection!.Addons.Except(AgencyUsagePricing.Included).Prepend(AgencyUsagePricing.Base))
+            foreach (var code in selection!.Addons.Except(AgencyUsagePricing.IncludedFor(org.CommercialCatalog)).Prepend(AgencyUsagePricing.Base))
                 await AgencyUsagePricing.ValidateAsync(CreateClient(), configuration, code, cancellationToken);
         }
         if (selection is not null) metadata["commercialConfiguration"] = selection.Fingerprint;
@@ -198,7 +198,7 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
         PlanCatalog.TryParseTier(selection?.PlanTier, out var selectedTier);
         foreach (var code in selection?.Addons ?? [])
         {
-            if ((agency && AgencyUsagePricing.Included.Contains(code)) || CommercialPricing.IsIncluded(selectedTier, code, catalog)) continue;
+            if (CommercialPricing.IsIncluded(selectedTier, code, catalog)) continue;
             var price = addonPrice(code)
                 ?? throw new DomainRuleException("commercial_addon_unavailable", BillingPrices.PlanUnavailableMessageKey);
             options.LineItems.Add(new SessionLineItemOptions { Price = price, Quantity = agency ? null : 1 });

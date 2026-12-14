@@ -10,26 +10,37 @@ namespace Casazen.Web.Controllers;
 public sealed class CommercialCatalogController(IConfiguration configuration) : ControllerBase
 {
     [HttpGet]
-    public IActionResult Get([FromQuery] int catalog = CommercialCatalogs.Current) => Ok(CommercialAddon.For(catalog).Select(a => new
+    public IActionResult Get([FromQuery] int catalog = CommercialCatalogs.Current) => Ok(CommercialAddon.For(catalog)
+        .Where(a => !CommercialAddon.IsNative(a.Code, catalog) || CommercialPricing.IsEnabled(configuration, a.Code))
+        .Select(a => Offer(a, catalog)));
+
+    private object Offer(CommercialAddon addon, int catalog)
     {
-        a.Code,
-        a.Context,
-        AgencyIncluded = AgencyUsagePricing.Included.Contains(a.Code),
-        AgencyPurchasable = AgencyUsagePricing.Available(configuration, a.Code),
-        AgencyPriceMonthly = AgencyUsagePricing.AddonAmount(configuration, a.Code),
-        PriceMonthly = configuration.GetValue<decimal?>($"Billing:Addons:{a.Code}:PriceMonthly"),
-        PricePerPropertyMonthly = configuration.GetValue<decimal?>($"Billing:Addons:{a.Code}:PricePerPropertyMonthly"),
-        OwnerOffer = new
+        var code = addon.Code;
+        var native = CommercialAddon.IsNative(code, catalog);
+        var enabled = CommercialPricing.IsEnabled(configuration, code);
+        var owner = CommercialPricing.Offer(configuration, code, PlanTier.Pro);
+        return new
         {
-            PriceMonthly = CommercialPricing.Offer(configuration, a.Code, PlanTier.Pro).GetValue<decimal?>("PriceMonthly"),
-            PricePerPropertyMonthly = CommercialPricing.Offer(configuration, a.Code, PlanTier.Pro).GetValue<decimal?>("PricePerPropertyMonthly"),
-            Purchasable = CommercialPricing.IsEnabled(configuration, a.Code) && CommercialPricing.Price(configuration, a.Code, PlanTier.Pro) is not null,
-        },
-        IncludedInPlans = PlanCatalog.All.Where(plan => plan.Tier != PlanTier.Agency && CommercialPricing.IsIncluded(plan.Tier, a.Code, catalog) && CommercialPricing.IsEnabled(configuration, a.Code))
-            .Select(plan => plan.Tier.ToString()),
-        Requires = a.Code == CommercialAddon.Sdi ? new[] { CommercialAddon.Fiscal } : [],
-        IncludedMonthlySends = a.Code == CommercialAddon.Sdi ? SdiSendUsage.IncludedMonthlySends(configuration) : (int?)null,
-        Currency = "EUR",
-        Purchasable = CommercialPricing.IsAvailable(configuration, a.Code),
-    }));
+            addon.Code,
+            addon.Context,
+            AgencyIncluded = CommercialPricing.IsIncluded(PlanTier.Agency, code, catalog),
+            AgencyPurchasable = AgencyUsagePricing.Available(configuration, code, catalog),
+            AgencyPriceMonthly = native ? null : AgencyUsagePricing.AddonAmount(configuration, code),
+            PriceMonthly = native ? null : configuration.GetValue<decimal?>($"Billing:Addons:{code}:PriceMonthly"),
+            PricePerPropertyMonthly = native ? null : configuration.GetValue<decimal?>($"Billing:Addons:{code}:PricePerPropertyMonthly"),
+            OwnerOffer = new
+            {
+                PriceMonthly = native ? null : owner.GetValue<decimal?>("PriceMonthly"),
+                PricePerPropertyMonthly = native ? null : owner.GetValue<decimal?>("PricePerPropertyMonthly"),
+                Purchasable = !native && enabled && CommercialPricing.Price(configuration, code, PlanTier.Pro) is not null,
+            },
+            IncludedInPlans = PlanCatalog.All.Where(plan => enabled && plan.Tier != PlanTier.Agency && CommercialPricing.IsIncluded(plan.Tier, code, catalog))
+                .Select(plan => plan.Tier.ToString()),
+            Requires = code == CommercialAddon.Sdi ? new[] { CommercialAddon.Fiscal } : [],
+            IncludedMonthlySends = code == CommercialAddon.Sdi ? SdiSendUsage.IncludedMonthlySends(configuration) : (int?)null,
+            Currency = "EUR",
+            Purchasable = !native && CommercialPricing.IsAvailable(configuration, code),
+        };
+    }
 }

@@ -93,12 +93,14 @@ public sealed class CommercialUsageJob(
                         (o.SubscriptionStatus == SubscriptionStatus.Active || o.SubscriptionStatus == SubscriptionStatus.Trialing || o.SubscriptionStatus == SubscriptionStatus.PastDue) &&
                         ((o.CommercialPaidAddonsJson != null && o.CommercialPaidAddonsJson.Contains(channels)) ||
                          (o.CommercialSignupJson != null && o.CommercialSignupJson.Contains(channels))))
-            .Select(o => new { o.Id, o.PlanTier, o.SubscriptionId, o.CommercialPaidAddonsJson })
+            .Select(o => new { o.Id, o.PlanTier, o.CommercialCatalog, o.SubscriptionId, o.CommercialPaidAddonsJson })
             .ToListAsync(ct);
 
         foreach (var org in orgs)
         {
-            if (CommercialPricing.PerPropertyPrice(configuration, CommercialAddon.Channels, org.PlanTier) is not { } price)
+            // Signup also records the included modules. They have no per-property item to sync.
+            if (CommercialPricing.IsIncluded(org.PlanTier, CommercialAddon.Channels, org.CommercialCatalog) ||
+                CommercialPricing.PerPropertyPrice(configuration, CommercialAddon.Channels, org.PlanTier) is not { } price)
                 continue;
             var paid = org.CommercialPaidAddonsJson?.Contains(channels, StringComparison.Ordinal) == true;
             try

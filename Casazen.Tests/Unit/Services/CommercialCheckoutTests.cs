@@ -83,14 +83,15 @@ public class CommercialCheckoutTests
     }
 
     [Theory]
-    [InlineData("Pro")]
-    [InlineData("Scale")]
-    public void ChannelManager_IsNoLongerIncluded_ChargesFeeAndOnePropertyUnit(string tier)
+    [InlineData("Pro", CommercialCatalogs.Current)]
+    [InlineData("Pro", CommercialCatalogs.Addons2026)]
+    [InlineData("Scale", CommercialCatalogs.Addons2026)]
+    public void ChannelManager_WhenOptional_ChargesFeeAndOnePropertyUnit(string tier, int catalog)
     {
         var options = StripeBillingService.BuildCommercialCheckoutOptions("cus_test", "price_base",
             "https://example.test", "https://example.test", [],
             new CommercialSignup { PlanTier = tier, Addons = ["channels"] },
-            code => "price_" + code, code => code == "channels" ? "price_channels_property" : null);
+            code => "price_" + code, code => code == "channels" ? "price_channels_property" : null, catalog);
         Assert.Equal(new[] { "price_base", "price_channels", "price_channels_property" }, options.LineItems.Select(i => i.Price));
         Assert.All(options.LineItems, item => Assert.Equal(1, item.Quantity));
     }

@@ -30,7 +30,7 @@ public sealed record CommercialSignup
         if (Profile == "agency" && (string.IsNullOrWhiteSpace(AgencyName) || AgencyName.Trim().Length > 200)) return "Agency name required";
         if (Rooms is < 1 or > 10000 || (Profile != "agency" && Rooms != 1)) return "Invalid room count";
         if (Addons is null || Addons.Length > 12 || Addons.Distinct(StringComparer.Ordinal).Count() != Addons.Length) return "Invalid add-ons";
-        if (Addons.Any(code => !CommercialAddon.AvailableOnTier(tier, code))) return "Only fiscal and SDI are available on Starter";
+        if (Addons.Any(code => !CommercialAddon.AvailableOnTier(tier, code, catalog))) return "Unavailable module on Starter";
         if (Addons.Any(code => !CommercialAddon.For(catalog).Any(a => a.Code == code && a.AppliesTo(RentalType)))) return "Unknown or incompatible add-on";
         if (tier != Entities.Enums.PlanTier.Agency && Addons.Contains(CommercialAddon.Sdi) && !Addons.Contains(CommercialAddon.Fiscal)) return "The SDI add-on requires fiscal documents";
         return null;
@@ -46,34 +46,40 @@ public static class CommercialCatalogs
 {
     public const int Legacy = 1;
     public const int Addons2026 = 2;
-    public const int Current = Addons2026;
+    // Only new subscriptions include identification on every tier and channel management on Scale.
+    public const int NativeIdentification = 3;
+    public const int Current = NativeIdentification;
     public const int AgencyMinimumProperties = 10;
 }
 
 public sealed record CommercialAddon(string Code, string Context)
 {
     public const string Channels = "channels";
+    public const string Identification = "identification";
     public const string Ai = "ai";
     public const string Fiscal = "fiscal";
     public const string Sdi = "sdi";
     public const string LegacyMessagesAi = "messages-ai";
     public const string LegacyAiAgents = "ai-agents";
 
-    public static bool AvailableOnTier(Entities.Enums.PlanTier tier, string code) =>
-        tier != Entities.Enums.PlanTier.Starter || code is Fiscal or Sdi;
+    public static bool IsNative(string code, int catalog) =>
+        catalog >= CommercialCatalogs.NativeIdentification && code == Identification;
+
+    public static bool AvailableOnTier(Entities.Enums.PlanTier tier, string code, int catalog) =>
+        tier != Entities.Enums.PlanTier.Starter || code is Fiscal or Sdi || IsNative(code, catalog);
 
     public bool AppliesTo(string rentalType) => rentalType == "Both" || Context == "all" || (rentalType == "LongTerm" ? Context == "long-rent" : Context == "short-rent");
 
     public static readonly CommercialAddon[] All = [
         new(Channels, "short-rent"), new("direct-booking", "short-rent"),
-        new("compliance", "short-rent"), new("identification", "short-rent"),
+        new("compliance", "short-rent"), new(Identification, "short-rent"),
         new(Ai, "short-rent"), new("operations", "all"),
         new(Fiscal, "all"), new(Sdi, "all"), new("revenue", "short-rent"), new("crm", "short-rent")
     ];
 
     public static readonly CommercialAddon[] Legacy = [
         new(Channels, "short-rent"), new("direct-booking", "short-rent"),
-        new("compliance", "short-rent"), new("identification", "short-rent"),
+        new("compliance", "short-rent"), new(Identification, "short-rent"),
         new(LegacyMessagesAi, "short-rent"), new(LegacyAiAgents, "short-rent"), new("operations", "all"),
         new(Fiscal, "all"), new("revenue", "short-rent"), new("crm", "short-rent")
     ];
