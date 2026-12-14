@@ -7,11 +7,10 @@ using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Marketplace.Services;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -169,7 +168,7 @@ public sealed class ShowcaseBookingService(
 
         ShowcaseBookingHoldResult result;
         ShowcaseBookingHold created;
-        await using (var transaction = await LockSupplierCalendarAsync(orgId, cancellationToken))
+        await using (var transaction = await db.LockSupplierCalendarAsync(orgId, cancellationToken))
         {
             var now = UtcDateTime.TruncateToMicroseconds(_clock.GetUtcNow().UtcDateTime);
 
@@ -188,7 +187,7 @@ public sealed class ShowcaseBookingService(
                 }
 
                 db.ShowcaseBookingHolds.Remove(existing);
-                await SaveAsync(cancellationToken);
+                await db.SaveShowcaseAsync(logger, SlotUnavailable, cancellationToken);
             }
 
             // At most three bookings of one address wait for the check at the same time: the fourth waits for one to be checked or
@@ -212,7 +211,7 @@ public sealed class ShowcaseBookingService(
                 throw SlotUnavailable();
             }
 
-            var publicCode = await NewPublicCodeAsync(orgId, cancellationToken);
+            var publicCode = await db.NewShowcaseCodeAsync(orgId, cancellationToken);
             payload = payload with { PrivacyAcceptedAt = now };
 
             var hold = new ShowcaseBookingHold
@@ -230,8 +229,8 @@ public sealed class ShowcaseBookingService(
                 CreatedAt = now,
             };
             db.ShowcaseBookingHolds.Add(hold);
-            await SaveAsync(cancellationToken);
-            await CommitAsync(transaction, cancellationToken);
+            await db.SaveShowcaseAsync(logger, SlotUnavailable, cancellationToken);
+            await ShowcaseWrites.CommitAsync(transaction, cancellationToken);
 
             created = hold;
             result = new ShowcaseBookingHoldResult(hold.Id, hold.ExpiresAt);
@@ -351,7 +350,7 @@ public sealed class ShowcaseBookingService(
 
         BornRequest born;
         ShowcaseBookingConfirmation result;
-        await using (var transaction = await LockSupplierCalendarAsync(orgId, cancellationToken))
+        await using (var transaction = await db.LockSupplierCalendarAsync(orgId, cancellationToken))
         {
             var hold = await HoldsOf(db, orgId).Where(h => h.Id == holdId).FirstOrDefaultAsync(cancellationToken);
 
@@ -389,8 +388,8 @@ public sealed class ShowcaseBookingService(
             hold.EmailVerifiedAt ??= now;
             if (hold.StripePaymentIntentId is not null && hold.PaymentAuthorizedAt is null)
             {
-                await SaveAsync(cancellationToken);
-                await CommitAsync(transaction, cancellationToken);
+                await db.SaveShowcaseAsync(logger, SlotUnavailable, cancellationToken);
+                await ShowcaseWrites.CommitAsync(transaction, cancellationToken);
 
                 logger.LogInformation("Showcase hold {HoldId} of supplier {OrgId}: the e-mail is checked, the request waits for the card block", holdId, orgId);
                 return new ShowcaseBookingConfirmation(
@@ -405,8 +404,8 @@ public sealed class ShowcaseBookingService(
             }
 
             born = await CreateRequestFromHoldAsync(orgId, hold, payload, now, cancellationToken);
-            await SaveAsync(cancellationToken);
-            await CommitAsync(transaction, cancellationToken);
+            await db.SaveShowcaseAsync(logger, SlotUnavailable, cancellationToken);
+            await ShowcaseWrites.CommitAsync(transaction, cancellationToken);
 
             result = new ShowcaseBookingConfirmation(
                 born.Request.PublicCode!,
@@ -434,7 +433,7 @@ public sealed class ShowcaseBookingService(
 
         BornRequest born;
         SupplierProfile supplier;
-        await using (var transaction = await LockSupplierCalendarAsync(orgId, cancellationToken))
+        await using (var transaction = await db.LockSupplierCalendarAsync(orgId, cancellationToken))
         {
             var hold = await HoldsOf(db, orgId).Where(h => h.Id == authorization.HoldId).FirstOrDefaultAsync(cancellationToken);
             if (hold is null
@@ -476,8 +475,8 @@ public sealed class ShowcaseBookingService(
 
             if (payload is null || hold.ExpiresAt <= now || status != SupplierStatus.Active)
             {
-                await SaveAsync(cancellationToken);
-                await CommitAsync(transaction, cancellationToken);
+                await db.SaveShowcaseAsync(logger, SlotUnavailable, cancellationToken);
+                await ShowcaseWrites.CommitAsync(transaction, cancellationToken);
                 logger.LogInformation(
                     "Showcase hold {HoldId} of supplier {OrgId}: the card is blocked, {Next}",
                     hold.Id, orgId, hold.EmailVerifiedAt is null ? "the request waits for the e-mail" : "no request is created");
@@ -485,8 +484,8 @@ public sealed class ShowcaseBookingService(
             }
 
             born = await CreateRequestFromHoldAsync(orgId, hold, payload, now, cancellationToken);
-            await SaveAsync(cancellationToken);
-            await CommitAsync(transaction, cancellationToken);
+            await db.SaveShowcaseAsync(logger, SlotUnavailable, cancellationToken);
+            await ShowcaseWrites.CommitAsync(transaction, cancellationToken);
 
             supplier = await db.SupplierProfiles.AsNoTracking().Where(sp => sp.OrgId == orgId).FirstAsync(cancellationToken);
         }
@@ -505,7 +504,7 @@ public sealed class ShowcaseBookingService(
 
     public async Task<bool> ReleaseExpiredHoldAsync(Guid supplierOrgId, Guid holdId, CancellationToken cancellationToken = default)
     {
-        await using var transaction = await LockSupplierCalendarAsync(supplierOrgId, cancellationToken);
+        await using var transaction = await db.LockSupplierCalendarAsync(supplierOrgId, cancellationToken);
 
         var hold = await HoldsOf(db, supplierOrgId).Where(h => h.Id == holdId).FirstOrDefaultAsync(cancellationToken);
         if (hold is null)
@@ -539,7 +538,7 @@ public sealed class ShowcaseBookingService(
         {
             db.ShowcaseBookingHolds.Remove(hold);
             await db.SaveChangesAsync(cancellationToken);
-            await CommitAsync(transaction, cancellationToken);
+            await ShowcaseWrites.CommitAsync(transaction, cancellationToken);
             return true;
         }
         catch (DbUpdateException ex)
@@ -742,67 +741,6 @@ public sealed class ShowcaseBookingService(
             request.ScheduledEndUtc ?? hold.EndUtc,
             request.Status == ServiceRequestStatus.Richiesto ? request.ResponseDueAt : null,
             AlreadyConfirmed: true);
-    }
-
-    private async Task<string> NewPublicCodeAsync(Guid orgId, CancellationToken cancellationToken)
-    {
-        for (var attempt = 0; attempt < ShowcaseBookingLimits.PublicCodeAttempts; attempt++)
-        {
-            var code = BookingCodes.New();
-            var taken = await HoldsOf(db, orgId).AnyAsync(h => h.PublicCode == code, cancellationToken)
-                        || await db.ServiceRequests.IgnoreQueryFilters()
-                            .AnyAsync(r => r.SupplierOrgId == orgId && r.PublicCode == code, cancellationToken);
-            if (!taken)
-                return code;
-        }
-
-        throw new InvalidOperationException("No free booking code found.");
-    }
-
-    /// <summary>
-    /// Saves, turning a lost race into a 409: the unique index of a booking, or a state that changed under a request. Under the
-    /// supplier's calendar lock neither should happen; this is the guarantee that it is never a 500 if it does.
-    /// </summary>
-    private async Task SaveAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new DomainConflictException(ServiceRequestErrorCodes.StateChanged, ServiceRequestErrorCodes.StateChangedMessageKey);
-        }
-        catch (DbUpdateException ex) when (IsConflict(ex))
-        {
-            logger.LogInformation("A showcase booking lost a race on the database: {SqlState}", PostgresError(ex)?.SqlState);
-            throw SlotUnavailable();
-        }
-    }
-
-    private static bool IsConflict(Exception ex) =>
-        PostgresError(ex)?.SqlState is PostgresErrorCodes.UniqueViolation
-            or PostgresErrorCodes.SerializationFailure
-            or PostgresErrorCodes.DeadlockDetected;
-
-    private static PostgresException? PostgresError(Exception? ex)
-    {
-        for (var current = ex; current is not null; current = current.InnerException)
-        {
-            if (current is PostgresException postgres)
-                return postgres;
-        }
-
-        return null;
-    }
-
-    private Task<IDbContextTransaction?> LockSupplierCalendarAsync(Guid orgId, CancellationToken cancellationToken) =>
-        PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, cancellationToken, CalendarSyncService.AvailabilityLock(orgId));
-
-    private static async Task CommitAsync(IDbContextTransaction? transaction, CancellationToken cancellationToken)
-    {
-        if (transaction is not null)
-            await transaction.CommitAsync(cancellationToken);
     }
 
     private static NotFoundException SupplierNotFound() =>

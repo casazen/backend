@@ -7,11 +7,10 @@ using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Marketplace.Services;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Npgsql;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -99,7 +98,7 @@ public sealed class ShowcaseInquiryService(
 
         ShowcaseInquiryResult result;
         ShowcaseInquiry created;
-        await using (var transaction = await LockSupplierCalendarAsync(orgId, cancellationToken))
+        await using (var transaction = await db.LockSupplierCalendarAsync(orgId, cancellationToken))
         {
             var now = UtcDateTime.TruncateToMicroseconds(_clock.GetUtcNow().UtcDateTime);
 
@@ -117,7 +116,7 @@ public sealed class ShowcaseInquiryService(
                 }
 
                 db.ShowcaseInquiries.Remove(existing);
-                await SaveAsync(cancellationToken);
+                await db.SaveShowcaseAsync(logger, ShowcaseWrites.StateChanged, cancellationToken);
             }
 
             // At most three requests of one address wait at the same time, for one supplier: the ones whose e-mail is not checked yet and
@@ -145,8 +144,8 @@ public sealed class ShowcaseInquiryService(
                 CreatedAt = now,
             };
             db.ShowcaseInquiries.Add(inquiry);
-            await SaveAsync(cancellationToken);
-            await CommitAsync(transaction, cancellationToken);
+            await db.SaveShowcaseAsync(logger, ShowcaseWrites.StateChanged, cancellationToken);
+            await ShowcaseWrites.CommitAsync(transaction, cancellationToken);
 
             created = inquiry;
             result = new ShowcaseInquiryResult(inquiry.Id, inquiry.ExpiresAt);
@@ -179,7 +178,7 @@ public sealed class ShowcaseInquiryService(
         ServiceRequest request;
         ServiceCustomer customer;
         ShowcaseInquiryConfirmation result;
-        await using (var transaction = await LockSupplierCalendarAsync(orgId, cancellationToken))
+        await using (var transaction = await db.LockSupplierCalendarAsync(orgId, cancellationToken))
         {
             var inquiry = await InquiriesOf(db, orgId).Where(i => i.Id == inquiryId).FirstOrDefaultAsync(cancellationToken);
 
@@ -211,7 +210,7 @@ public sealed class ShowcaseInquiryService(
             }
 
             customer = await UpsertCustomerAsync(orgId, inquiry, payload, now, cancellationToken);
-            var publicCode = await NewPublicCodeAsync(orgId, cancellationToken);
+            var publicCode = await db.NewShowcaseCodeAsync(orgId, cancellationToken);
 
             request = new ServiceRequest
             {
@@ -253,8 +252,8 @@ public sealed class ShowcaseInquiryService(
             inquiry.ServiceRequestId = request.Id;
             inquiry.Payload = null;
 
-            await SaveAsync(cancellationToken);
-            await CommitAsync(transaction, cancellationToken);
+            await db.SaveShowcaseAsync(logger, ShowcaseWrites.StateChanged, cancellationToken);
+            await ShowcaseWrites.CommitAsync(transaction, cancellationToken);
 
             result = new ShowcaseInquiryConfirmation(
                 request.PublicCode!,
@@ -379,67 +378,6 @@ public sealed class ShowcaseInquiryService(
             AlreadyConfirmed: true);
     }
 
-    private async Task<string> NewPublicCodeAsync(Guid orgId, CancellationToken cancellationToken)
-    {
-        for (var attempt = 0; attempt < ShowcaseBookingLimits.PublicCodeAttempts; attempt++)
-        {
-            var code = BookingCodes.New();
-            var taken = await ShowcaseBookingService.HoldsOf(db, orgId).AnyAsync(h => h.PublicCode == code, cancellationToken)
-                        || await db.ServiceRequests.IgnoreQueryFilters()
-                            .AnyAsync(r => r.SupplierOrgId == orgId && r.PublicCode == code, cancellationToken);
-            if (!taken)
-                return code;
-        }
-
-        throw new InvalidOperationException("No free booking code found.");
-    }
-
-    /// <summary>
-    /// Saves, turning a lost race into a 409: the unique index of an inquiry or of a code, or a state that changed under a request. Under
-    /// the supplier's calendar lock neither should happen; this is the guarantee that it is never a 500 if it does.
-    /// </summary>
-    private async Task SaveAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw StateChanged();
-        }
-        catch (DbUpdateException ex) when (IsConflict(ex))
-        {
-            logger.LogInformation("A showcase inquiry lost a race on the database: {SqlState}", PostgresError(ex)?.SqlState);
-            throw StateChanged();
-        }
-    }
-
-    private static bool IsConflict(Exception ex) =>
-        PostgresError(ex)?.SqlState is PostgresErrorCodes.UniqueViolation
-            or PostgresErrorCodes.SerializationFailure
-            or PostgresErrorCodes.DeadlockDetected;
-
-    private static PostgresException? PostgresError(Exception? ex)
-    {
-        for (var current = ex; current is not null; current = current.InnerException)
-        {
-            if (current is PostgresException postgres)
-                return postgres;
-        }
-
-        return null;
-    }
-
-    private Task<IDbContextTransaction?> LockSupplierCalendarAsync(Guid orgId, CancellationToken cancellationToken) =>
-        PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, cancellationToken, CalendarSyncService.AvailabilityLock(orgId));
-
-    private static async Task CommitAsync(IDbContextTransaction? transaction, CancellationToken cancellationToken)
-    {
-        if (transaction is not null)
-            await transaction.CommitAsync(cancellationToken);
-    }
-
     private static NotFoundException SupplierNotFound() =>
         new("Supplier showcase not found") { Code = ProblemNotFound, MessageKey = "SupplierShowcaseNotFound" };
 
@@ -449,9 +387,6 @@ public sealed class ShowcaseInquiryService(
             Code = SupplierServiceCatalogErrors.NotFound,
             MessageKey = "SupplierServiceNotFound",
         };
-
-    private static DomainConflictException StateChanged() =>
-        new(ServiceRequestErrorCodes.StateChanged, ServiceRequestErrorCodes.StateChangedMessageKey);
 
     private const string ProblemNotFound = "not_found";
 }
