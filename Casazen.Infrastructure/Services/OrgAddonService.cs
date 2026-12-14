@@ -28,6 +28,7 @@ public sealed class OrgAddonService(
         [
             .. CommercialAddon.For(org.CommercialCatalog)
                 .Where(addon => addon.AppliesTo(signup.RentalType))
+                .Where(addon => !CommercialAddon.IsNative(addon.Code, org.CommercialCatalog) || CommercialPricing.IsEnabled(configuration, addon.Code))
                 .Select(addon => OfferOf(org, tier, access, addon, metered)),
         ];
     }
@@ -46,9 +47,9 @@ public sealed class OrgAddonService(
 
             if (!access.Active || string.IsNullOrEmpty(org.SubscriptionId) || org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing))
                 return Blocked(OrgAddonReasons.NoSubscription, out reason);
-            if (!CommercialAddon.AvailableOnTier(tier, addon.Code))
+            if (!CommercialAddon.AvailableOnTier(tier, addon.Code, org.CommercialCatalog))
                 return Blocked(OrgAddonReasons.PlanTooLow, out reason);
-            if (!CommercialPricing.IsEnabled(configuration, addon.Code) || (!included && (metered ? !AgencyUsagePricing.Available(configuration, addon.Code) : CommercialPricing.Price(configuration, addon.Code, tier) is null)))
+            if (!CommercialPricing.IsEnabled(configuration, addon.Code) || (!included && (metered ? !AgencyUsagePricing.Available(configuration, addon.Code, org.CommercialCatalog) : CommercialPricing.Price(configuration, addon.Code, tier) is null)))
                 return Blocked(OrgAddonReasons.NotOffered, out reason);
             if (requires.Any(required => !access.Modules.Contains(required, StringComparer.Ordinal)))
                 return Blocked(OrgAddonReasons.RequiresOther, out reason);

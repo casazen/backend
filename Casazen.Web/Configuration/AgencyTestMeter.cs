@@ -9,7 +9,7 @@ internal static class AgencyTestMeter
 {
     internal static async Task EnsureAsync(string module)
     {
-        if (module != AgencyUsagePricing.Base && !CommercialAddon.All.Any(addon => addon.Code == module && !AgencyUsagePricing.Included.Contains(module)))
+        if (module != AgencyUsagePricing.Base && !CommercialAddon.All.Any(addon => addon.Code == module && !AgencyUsagePricing.IncludedFor(CommercialCatalogs.Current).Contains(module)))
             throw new ArgumentException("Unknown Agency usage module.", nameof(module));
 
         var eventName = AgencyUsagePricing.EventName(module);

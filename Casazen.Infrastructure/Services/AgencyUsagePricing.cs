@@ -1,3 +1,4 @@
+using Casazen.Core.Services;
 using Microsoft.Extensions.Configuration;
 using Stripe;
 
@@ -11,7 +12,12 @@ public static class AgencyUsagePricing
     public const int QuoteFrom = 400;
     public const decimal Minimum = 100m;
     public static readonly (int UpTo, decimal UnitPrice)[] Bands = [(49, 11m), (149, 9.90m), (399, 8.80m)];
-    public static readonly string[] Included = ["channels", "direct-booking", "compliance", "operations", "fiscal"];
+    private static readonly string[] OriginalIncluded = ["channels", "direct-booking", "compliance", "operations", "fiscal"];
+    private static readonly string[] NativeIncluded = [.. OriginalIncluded, CommercialAddon.Identification];
+
+    public static IReadOnlyList<string> IncludedFor(int catalog) =>
+        catalog >= CommercialCatalogs.NativeIdentification ? NativeIncluded : OriginalIncluded;
+
     public static string EventName(string code) => "casazen_agency_units_v1_" + code.Replace('-', '_');
     public static string? PriceId(IConfiguration configuration, string code)
     {
@@ -23,8 +29,8 @@ public static class AgencyUsagePricing
     public static bool MatchesPriceId(IConfiguration configuration, string code, string? id) =>
         BillingPrices.IsPriceId(id) && (id == PriceId(configuration, code) || id == configuration[$"Billing:AgencyUsage:PreviousPrices:{code}"]);
 
-    public static bool Available(IConfiguration configuration, string code) =>
-        CommercialPricing.IsEnabled(configuration, code) && (Included.Contains(code) || (PriceId(configuration, code) != null && AddonAmount(configuration, code) > 0));
+    public static bool Available(IConfiguration configuration, string code, int catalog) =>
+        CommercialPricing.IsEnabled(configuration, code) && (IncludedFor(catalog).Contains(code) || (PriceId(configuration, code) != null && AddonAmount(configuration, code) > 0));
 
     // Resolving the configured price on Stripe before Checkout prevents accidentally using a licensed
     // owner/legacy price or collecting a different amount from the estimate.

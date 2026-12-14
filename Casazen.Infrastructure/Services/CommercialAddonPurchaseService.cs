@@ -44,7 +44,7 @@ public sealed class CommercialAddonPurchaseService(AppDbContext db, IConfigurati
         var currentArea = await db.Users.Where(u => u.OrgId == org.Id && u.Id == userId)
             .Select(u => u.RentalType).SingleOrDefaultAsync(ct);
         var area = currentArea?.ToString() ?? CommercialSignup.Read(org.CommercialSignupJson)?.RentalType ?? "Both";
-        if (addon is null || !addon.AppliesTo(area) || !CommercialAddon.AvailableOnTier(org.PlanTier, code) || !CommercialPricing.IsEnabled(configuration, code))
+        if (addon is null || !addon.AppliesTo(area) || !CommercialAddon.AvailableOnTier(org.PlanTier, code, org.CommercialCatalog) || !CommercialPricing.IsEnabled(configuration, code))
             throw Unavailable();
 
         if (code == CommercialAddon.Sdi && !access.Modules.Contains(CommercialAddon.Fiscal))
@@ -146,7 +146,7 @@ public sealed class CommercialAddonPurchaseService(AppDbContext db, IConfigurati
         var baseItems = subscription.Items.Data.Where(item => BillingPrices.TierOf(config, item.Price?.Id) is not null).ToArray();
         if (baseItems.Length != 1) throw SubscriptionRequired();
         if (BillingPrices.TierOf(config, baseItems[0].Price.Id) != org.PlanTier) throw QuoteChanged();
-        if (!CommercialAddon.AvailableOnTier(org.PlanTier, code)) throw Unavailable();
+        if (!CommercialAddon.AvailableOnTier(org.PlanTier, code, org.CommercialCatalog)) throw Unavailable();
 
         var selection = CommercialSignup.Read(org.CommercialSignupJson);
         if (selection is not null && subscription.Metadata?.GetValueOrDefault("commercialConfiguration") != selection.Fingerprint)
@@ -166,7 +166,7 @@ public sealed class CommercialAddonPurchaseService(AppDbContext db, IConfigurati
             return new(Result: new("already_active"));
 
         var price = metered ? AgencyUsagePricing.PriceId(config, code) : CommercialPricing.Price(config, code, org.PlanTier);
-        if (price is null || (metered && !AgencyUsagePricing.Available(config, code))) throw Unavailable();
+        if (price is null || (metered && !AgencyUsagePricing.Available(config, code, org.CommercialCatalog))) throw Unavailable();
         // A price shared by multiple products cannot identify the paid add-on to the webhook.
         if (BillingPrices.TierOf(config, price) is not null || CommercialAddon.For(org.CommercialCatalog).Any(other => other.Code != code &&
             (metered ? AgencyUsagePricing.MatchesPriceId(config, other.Code, price) : CommercialPricing.Price(config, other.Code, org.PlanTier) == price)))
