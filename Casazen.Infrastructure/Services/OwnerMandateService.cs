@@ -27,6 +27,18 @@ public sealed partial class OwnerMandateService(
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9/_.-]*$", RegexOptions.CultureInvariant, 250)]
     private static partial Regex StorageKeyShape();
 
+    public async Task<IReadOnlyList<MandateOwnership>> ListOwnershipsAsync(HostScope scope, Guid ownerId, CancellationToken ct = default)
+    {
+        await RequireOwnerInReachAsync(scope, ownerId, ct);
+        var rows = await db.PropertyOwnerships.AsNoTracking()
+            .Where(o => o.OrgId == scope.OrgId && o.PropertyOwnerId == ownerId && o.Property.OrgId == scope.OrgId)
+            .OrderBy(o => o.Property.Name).ThenByDescending(o => o.OwnershipStart).ThenBy(o => o.Id)
+            .Select(o => new { o.Id, o.Property.Name, o.SharePercent, o.OwnershipStart, o.OwnershipEnd })
+            .ToListAsync(ct);
+        return rows.Select(o => new MandateOwnership(o.Id, o.Name, o.SharePercent, OwnershipCalendar.Start(o.OwnershipStart),
+            OwnershipCalendar.EndExclusive(o.OwnershipEnd))).ToList();
+    }
+
     public async Task<IReadOnlyList<OwnerMandate>> ListAsync(HostScope scope, Guid ownerId, CancellationToken ct = default)
     {
         await RequireOwnerInReachAsync(scope, ownerId, ct);
@@ -44,8 +56,23 @@ public sealed partial class OwnerMandateService(
         await RequireOwnerInReachAsync(scope, ownerId, ct);
 
         await using var tx = await LockAsync(scope.OrgId, ct);
+        DateOnly? last = null;
+        if (command.OwnershipId is { } ownershipId)
+        {
+            if (flags?.IsEnabled(FeatureFlags.OwnerMandateRepresentation) != true)
+                throw MandateInvalid("ownershipId");
+            if (terms.Document is null)
+                throw MandateInvalid("documentReference");
+            var ownership = (await ListOwnershipsAsync(scope, ownerId, ct)).SingleOrDefault(o => o.Id == ownershipId)
+                ?? throw OwnerNotFound(ownerId);
+            if (terms.ValidFrom < ownership.Start || terms.ValidFrom >= ownership.EndExclusive)
+                throw MandateInvalid("validFrom");
+            if (command.ValidTo is { } until && (until < terms.ValidFrom || until >= ownership.EndExclusive))
+                throw MandateInvalid("validTo");
+            last = command.ValidTo ?? ownership.EndExclusive?.AddDays(-1);
+        }
         var versions = await db.OwnerMandates
-            .Where(m => m.OrgId == scope.OrgId && m.PropertyOwnerId == ownerId && m.PropertyOwnershipId == null)
+            .Where(m => m.OrgId == scope.OrgId && m.PropertyOwnerId == ownerId && m.PropertyOwnershipId == command.OwnershipId)
             .ToListAsync(ct);
         if (versions.Any(v => v.ValidFrom >= terms.ValidFrom))
             throw new DomainConflictException(OwnerMandateErrors.MandateOverlap, "OwnerMandateOverlap");
@@ -54,6 +81,8 @@ public sealed partial class OwnerMandateService(
             open.ValidTo = terms.ValidFrom.AddDays(-1);
 
         var mandate = NewMandate(scope.OrgId, ownerId, terms, userId);
+        mandate.PropertyOwnershipId = command.OwnershipId;
+        mandate.ValidTo = last;
         db.OwnerMandates.Add(mandate);
         await db.SaveChangesAsync(ct);
         if (tx is not null)
@@ -73,6 +102,8 @@ public sealed partial class OwnerMandateService(
             throw MandateInvalid("template");
 
         // A signed clause must be confirmed for each owner individually.
+        if (command.Template.OwnershipId is not null)
+            throw MandateInvalid("ownershipId");
         if (command.Template.Representation is not null)
             throw MandateInvalid("representation");
         var terms = Validated(command.Template);
@@ -377,6 +408,8 @@ public sealed partial class OwnerMandateService(
     {
         if (command is null)
             throw MandateInvalid("template");
+        if (command.ValidTo is not null && command.OwnershipId is null)
+            throw MandateInvalid("validTo");
         if (command.ValidFrom == default)
             throw MandateInvalid("validFrom");
         if (command.CommissionPercent is not { } percent || !IsPercent(percent))

@@ -387,8 +387,7 @@ public sealed class OwnerTaxChecks(
             var day = DateOnly.FromDateTime(row.CheckOut);
             var onTheDay = ownerships
                 .Where(o => o.PropertyId == row.PropertyId
-                            && DateOnly.FromDateTime(o.OwnershipStart) <= day
-                            && (o.OwnershipEnd is not { } end || DateOnly.FromDateTime(end) > day))
+                            && OwnershipCalendar.Covers(o.OwnershipStart, o.OwnershipEnd, day))
                 .Select(o => o.PropertyOwnerId)
                 .Distinct()
                 .Where(owners.ContainsKey)

@@ -133,7 +133,7 @@ public sealed partial class OwnerAccountingService
                     cleaning.CompletedOn,
                     description,
                     supplierInvoice);
-                inputs.Builder.Add(source, share, -Split(total, shares)[i], context);
+                inputs.Builder.Add(WithMandate(source, mandate), share, -Split(total, shares)[i], context);
             }
 
             // Only a cleaning of a company has a VAT to state: a staff cleaning is the org's own rate. «Non lo so» is an answer (not asked again at the posting) but states nothing.

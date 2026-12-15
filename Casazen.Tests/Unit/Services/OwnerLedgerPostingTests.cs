@@ -1,3 +1,5 @@
+using Casazen.Core.Features;
+using Moq;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -22,6 +24,77 @@ public class OwnerLedgerPostingTests
 {
     private static readonly Guid OrgId = Guid.NewGuid();
     private static readonly HostScope OrgWide = new(OrgId);
+
+    [Theory]
+    [InlineData(false, 15, true)]
+    [InlineData(true, 15, true)]
+    [InlineData(false, 0, true)]
+    [InlineData(false, 15, false)]
+    public async Task SignedOwnership_OverridesOnlyItsManagementFee(bool collected, int percent, bool documented)
+    {
+        var world = await World.CreateAsync();
+        var owner = await world.OwnerAsync();
+        var second = await world.OwnerAsync();
+        var property = await world.PropertyAsync((owner, 60m), (second, 40m));
+        await world.MandateAsync(owner, 20m);
+        await world.MandateAsync(second, 20m);
+        var ownership = await world.Db.PropertyOwnerships.SingleAsync(o => o.PropertyOwnerId == owner);
+        var mandate = new OwnerMandate
+        {
+            OrgId = OrgId,
+            PropertyOwnerId = owner,
+            PropertyOwnershipId = ownership.Id,
+            ValidFrom = new DateOnly(2026, 1, 1),
+            CommissionPercent = percent,
+            MandatePdfUrl = documented ? "https://example.com/signed.pdf" : string.Empty,
+        };
+        world.Db.OwnerMandates.Add(mandate);
+        world.Db.PropertySettlementRules.Add(new PropertySettlementRule
+        {
+            OrgId = OrgId,
+            PropertyId = property,
+            Channels = collected ? "BookingEngine" : "BookingCom",
+            ValidFrom = new DateOnly(2026, 1, 1),
+            ManagerPercent = 18m,
+            DeductChannelCommission = false,
+            CommissionsBorneBy = SettlementParty.Owner,
+            WithholdingOnCommissions = SettlementTaxTreatment.Exclude,
+        });
+        var stay = await world.StayAsync(property, collected ? BookingSource.Direct : BookingSource.BookingCom,
+            1000m, 0m, 0m, Day(10, 4), Day(10, 7), otaCommission: collected ? null : 100m);
+        if (collected)
+        {
+            await world.PaymentAsync(stay, 400m, Day(10, 5));
+            await world.PaymentAsync(stay, 600m, Day(10, 6));
+        }
+        var flags = new Mock<IFeatureFlags>();
+        flags.Setup(f => f.IsEnabled(FeatureFlags.OwnerSettlementRules)).Returns(true);
+        var service = new OwnerAccountingService(world.Db, world.Fiscal, world.Clock, NullLogger<OwnerAccountingService>.Instance, featureFlags: flags.Object);
+        Task Post() => service.PostPeriodAsync(OrgId, 2026, 10, "test");
+        await Post();
+        await Post();
+        var lines = await world.LiveAsync();
+        var fees = lines.Where(l => l.EntryType == OwnerLedgerEntryType.AgencyCommission).ToList();
+        Assert.Equal(-72m, fees.Where(l => l.PropertyOwnerId == second).Sum(l => l.Amount));
+        Assert.Equal(documented ? -6m * percent : -108m, fees.Where(l => l.PropertyOwnerId == owner).Sum(l => l.Amount));
+        var revenues = lines.Where(l => l.EntryType == OwnerLedgerEntryType.BookingRevenue).ToList();
+        decimal Basis(Guid id) => revenues.Where(l => l.PropertyOwnerId == id).Sum(l => l.WithholdingBaseOriginalAmount ?? l.OriginalAmount);
+        Assert.Equal(400m - (collected ? 0m : 40m) - 72m, Basis(second));
+        Assert.Equal(600m - (collected ? 0m : 60m) - (documented ? 6m * percent : 108m), Basis(owner));
+        if (documented)
+            Assert.All(fees.Where(l => l.PropertyOwnerId == owner), l => Assert.Equal(mandate.Id, l.SourceDocumentId));
+        if (!collected)
+        {
+            var ota = lines.Where(l => l.EntryType == OwnerLedgerEntryType.ChannelFee).ToList();
+            Assert.Equal(-60m, Assert.Single(ota, l => l.PropertyOwnerId == owner).Amount);
+            Assert.Equal(-40m, Assert.Single(ota, l => l.PropertyOwnerId == second).Amount);
+        }
+        world.Db.OwnerClosePeriods.Add(new OwnerClosePeriod { OrgId = OrgId, PropertyOwnerId = owner, PeriodYear = 2026, PeriodMonth = 10, Status = OwnerClosePeriodStatus.Closed });
+        mandate.CommissionPercent = 25m;
+        await world.Db.SaveChangesAsync();
+        await Post();
+        Assert.Equal(lines.Select(l => l.Id).Order(), (await world.LiveAsync()).Select(l => l.Id).Order());
+    }
 
     [Fact]
     public async Task PreviewProperty_DraftOnAnActualBooking_IsScopedAndDoesNotPost()
