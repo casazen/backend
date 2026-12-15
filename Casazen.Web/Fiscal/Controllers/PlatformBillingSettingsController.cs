@@ -42,4 +42,22 @@ public sealed class PlatformBillingSettingsController(PlatformBillingSettingsSer
         if (User.GetUserId() is not { } actor) return Forbid();
         return await settings.ActivateAsync(request.Version, request.Email, request.Confirm, actor, ct);
     }
+
+    public sealed record StorageTestRequest(Guid Version);
+
+    [HttpPost("storage/test")]
+    [FeatureGate(FeatureFlags.SdiSubmission)]
+    public async Task<ActionResult<PlatformConnection>> TestStorage([FromBody] StorageTestRequest request, CancellationToken ct)
+    {
+        if (User.GetUserId() is not { } actor) return Forbid();
+        return await settings.TestStorageAsync(request.Version, actor, ct);
+    }
+
+    [HttpPost("storage/activate")]
+    [FeatureGate(FeatureFlags.SdiSubmission)]
+    public async Task<ActionResult<PlatformConnection>> ActivateStorage([FromBody] ActivationRequest request, CancellationToken ct)
+    {
+        if (User.GetUserId() is not { } actor) return Forbid();
+        return await settings.ActivateStorageAsync(request.Version, request.Email, request.Confirm, actor, ct);
+    }
 }

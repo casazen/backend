@@ -96,6 +96,8 @@ dotnet run --project Casazen.Web
 - Non esiste un `docker-compose.yml` alla radice (solo `observability/docker-compose.yml`). Vedi [dati e infrastruttura](docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura).
 - Le chiavi Auth0/Stripe/Resend dell'esempio sono segnaposto: i servizi esterni sono opzionali per gli smoke test locali.
 
+- Per la conservazione delle fatture emesse da CasaZen usa l’[API SDI di Openapi](https://console.openapi.com/oas/it/sdi.openapi.json) se selezionata in **Impostazioni → Fatturazione CasaZen**. Il token dell’emittente deve avere anche i permessi SDI. Verifica e attiva il servizio per partita IVA su conferma esplicita. Per un XML già emesso usa solo l’importazione in conservazione, senza un nuovo invio fiscale. Attendi una ricevuta con identificativo e data prima di registrare la conservazione a norma. La sandbox non produce evidenza fiscale.
+
 ## Prima di consegnare
 
 ```bash

@@ -74,7 +74,7 @@ public sealed partial class PlatformInvoiceDraftService
                 errors.Add("xml_invalid");
             }
         }
-        if (!setup.ChannelReady || !issuer.Enabled || (!setup.Sandbox && issuer.Preservation != "external"))
+        if (!setup.ChannelReady || !issuer.Enabled || (!setup.Sandbox && !setup.PreservationReady))
             errors.Add("channel_unavailable");
 
         var saved = bill is { DraftJson: not null, SdiStatus: PlatformInvoiceSdiStatuses.Review }

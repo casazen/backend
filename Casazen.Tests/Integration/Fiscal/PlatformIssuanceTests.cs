@@ -53,5 +53,10 @@ public class PlatformIssuanceTests(StaffConsoleFactory factory) : IClassFixture<
         var confirmation = new PlatformIssue(draft.Id, saved.Draft.Version, saved.PreviewHash!, true);
         Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync(Api + "/issue", confirmation)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(Api + "/issue", confirmation)).StatusCode);
+        var storage = $"{Api}/{draft.Id}/storage";
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync(storage)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync(storage, new { confirm = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync(storage + "/refresh", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(storage, new { confirm = true })).StatusCode);
     }
 }

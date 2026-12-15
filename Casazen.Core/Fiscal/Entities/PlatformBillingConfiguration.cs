@@ -13,5 +13,7 @@ public sealed class PlatformBillingConfiguration
     public DateTime UpdatedAt { get; set; }
     [MaxLength(255)] public string UpdatedBy { get; set; } = string.Empty;
     [MaxLength(128)] public string? LastCheck { get; set; }
+    [MaxLength(64)] public string? StorageCheck { get; set; }
+    public DateOnly? StoragePaidUntil { get; set; }
     public DateTime? CheckedAt { get; set; }
 }
