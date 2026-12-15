@@ -1,6 +1,6 @@
 # CasaZen · Incarico al legale per la redazione dei contratti e dei testi di piattaforma
 
-**Versione 2.2 · Mandato di redazione prima del pilota e della vendita**
+**Versione 2.3 · Mandato di redazione prima del pilota e della vendita**
 
 ## 1. Obiettivo dell’incarico
 
@@ -35,7 +35,7 @@ Per ogni riga consegni la clausola estesa, l’avviso breve da mostrare prima de
 
 ### Abbonamenti fornitori, prenotazioni dirette e AI
 
-Rediga le condizioni Free, Smart, Business e Pro e l’ordine per l’AI facoltativa da Smart. Dal piano Smart il fornitore può pubblicare un sito vetrina CasaZen e incorporare il Booking Engine nel proprio sito. Specifichi per entrambi i percorsi chi vende il servizio, chi riceve il pagamento, chi risponde di prezzi, disponibilità, esecuzione, cancellazioni e reclami. Predisponga i testi per preventivo, conferma, rimborso e assistenza, distinguendo gli ordini diretti a commissione CasaZen zero da quelli del marketplace.
+Rediga le condizioni Free, Smart, Business e Pro e l’ordine per l’AI facoltativa da Smart. Per Free disciplini i diritti sulle foto, la personalizzazione del catalogo, la vendita su CasaZen e le richieste dirette dal sito senza canone. Tuteli la continuità di queste funzioni dopo il ritorno a Free. Dal piano Smart il fornitore può pubblicare un sito vetrina CasaZen e incorporare il Booking Engine nel proprio sito. Specifichi per entrambi i percorsi chi vende il servizio, chi riceve il pagamento, chi risponde di prezzi, disponibilità, esecuzione, cancellazioni e reclami. Predisponga i testi per preventivo, conferma, rimborso e assistenza, distinguendo gli ordini diretti a commissione CasaZen zero da quelli del marketplace.
 
 Definisca le condizioni per dominio, contenuti, SEO, tracciamento, cookie e dati raccolti dal widget su un sito di terzi. Regoli rinnovo, disattivazione, prenotazioni aperte e conservazione delle fatture. Per l’AI disciplini trattamento delle richieste dei clienti, approvazione delle bozze, crediti e ricariche. Precisi come evitare che un abbonamento a pagamento suggerisca una certificazione del fornitore.
 

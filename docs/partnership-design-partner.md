@@ -1,6 +1,6 @@
 # CasaZen · Preaccordo di design partnership
 
-**Versione 2.4 · Modello pubblico da sottoporre a revisione legale prima della firma**
+**Versione 2.5 · Modello pubblico da sottoporre a revisione legale prima della firma**
 
 ## 1. Parti e scopo
 
@@ -25,7 +25,7 @@ Il presente preaccordo è concluso tra **[denominazione e dati del soggetto Casa
 
 Le integrazioni che comportano incassi, invii ufficiali o trattamento di dati personali si attivano dopo le verifiche di competenza e la sottoscrizione degli accordi applicabili. Deleghe, condizioni di trattamento, uso in produzione e ruoli operativi vanno documentati prima dell’accesso.
 
-**Pilota fornitori, se selezionato.** Le parti possono coinvolgere fornitori aderenti per provare il sito vetrina e il Booking Engine integrabile nel sito esistente, previsti da Smart in poi. Il test copre una prenotazione diretta, una modifica e una cancellazione. Se il fornitore attiva il pacchetto AI facoltativo, verifica anche la preparazione e l’approvazione di una bozza di preventivo. Il fornitore sottoscrive un proprio ordine per canone, quote e ricariche. Lo sconto Agency dell’articolo 4 si applica al solo perimetro del Partner.
+**Pilota fornitori, se selezionato.** Con Free i fornitori possono personalizzare galleria e catalogo, vendere su CasaZen e ricevere richieste dirette dal sito. Da Smart possono provare il sito autonomo e il Booking Engine integrabile. Il test copre una prenotazione diretta, una modifica e una cancellazione. Se il fornitore attiva il pacchetto AI facoltativo, verifica anche la preparazione e l’approvazione di una bozza di preventivo. Solo per le opzioni a pagamento il fornitore sottoscrive un ordine separato. Lo sconto Agency dell’articolo 4 si applica al solo perimetro del Partner.
 
 ## 4. Condizioni economiche riservate al Design Partner
 

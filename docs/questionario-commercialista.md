@@ -1,6 +1,6 @@
 # CasaZen · Avvio fiscale e societario
 
-**Versione 2.2 · Questionario per il commercialista**
+**Versione 2.3 · Questionario per il commercialista**
 
 L’obiettivo è un avvio autofinanziato e a bassa esposizione commerciale, con un pilota B2B, founder operativo senza compenso nello scenario base e personale assente. Vogliamo minimizzare esborsi iniziali, costi ricorrenti e carico fiscale nel rispetto degli obblighi di apertura, dichiarazione e fatturazione. Chiediamo di distinguere validazione privata, pilota gratuito e avvio a pagamento.
 
@@ -38,6 +38,8 @@ Per SRL e SRLS, verifichi la possibilità di iscrizione nella sezione speciale d
 - Verificare obblighi di fatturazione e conservazione propri di CasaZen, indipendenti dall’eventuale add-on SDI per agenzie. Definire chi presidia scarti, note di credito, archiviazione e riconciliazione.
 
 ### Canoni e servizi digitali per i fornitori
+
+Con Free, galleria, catalogo e richieste dirette dal sito sono gratuiti. Come documentare l’origine delle vendite per distinguere quelle dirette senza commissione dagli ordini del circuito soggetti a commissione?
 
 Come fatturare Smart, Business e Pro quando lo stesso canone comprende sito vetrina e Booking Engine incorporato nel sito esistente? Verificare territorialità IVA, decorrenza e classificazione delle componenti incluse, dell’AI facoltativa da Smart e delle ricariche. Per Business e Pro chiarire il trattamento del servizio SDI con conservazione compreso nel canone.
 

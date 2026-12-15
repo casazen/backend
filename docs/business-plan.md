@@ -1,6 +1,6 @@
 # Business plan CasaZen
 
-**Versione 3.6 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
+**Versione 3.7 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
 
 ## 1. Sintesi
 
@@ -78,7 +78,7 @@ Per un Host singolo bastano 10,33 € al mese di assistenza per assorbire il con
 
 ### Abbonamenti fornitori e pacchetto AI
 
-Il profilo gratuito alimenta il marketplace. Da **Smart** il professionista può acquisire clienti con un sito vetrina CasaZen oppure incorporare il Booking Engine nel sito esistente, anche usando entrambi. La vendita diretta è esente da commissioni CasaZen. Il modello remunera la presenza digitale con il canone e riserva le commissioni agli ordini idonei del circuito. Business e Pro aggiungono fatturazione e conservazione. L’AI opzionale assiste il fornitore nella scrittura di schede, risposte, traduzioni e preventivi.
+Con Free ogni fornitore personalizza la galleria fotografica, crea il catalogo, vende su CasaZen e riceve richieste dirette dal sito. Queste attività alimentano la rete senza generare canoni. Da **Smart** il professionista può acquisire clienti con un sito vetrina CasaZen oppure incorporare il Booking Engine nel sito esistente, anche usando entrambi. La vendita diretta è esente da commissioni CasaZen. Il modello remunera il sito autonomo e la prenotazione integrata con il canone e riserva le commissioni agli ordini idonei del circuito. Business e Pro aggiungono fatturazione e conservazione. L’AI opzionale assiste il fornitore nella scrittura di schede, risposte, traduzioni e preventivi.
 
 | Piano | Canone mensile | Contributo diretto | Margine |
 |---|---:|---:|---:|

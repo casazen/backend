@@ -1,6 +1,6 @@
 # Documentazione CasaZen
 
-**Versione 1.2 · Indice della documentazione di progetto**
+**Versione 1.3 · Indice della documentazione di progetto**
 
 Il repository è pubblico. Il preaccordo di design partnership è un modello da compilare e sottoporre a revisione legale. Le condizioni individuali sono negli accordi delle parti.
 
@@ -17,6 +17,6 @@ Il repository è pubblico. Il preaccordo di design partnership è un modello da 
 
 La documentazione di business descrive ruoli, regole e processi. Il Business plan presenta strategia e proiezioni aggregate. La documentazione tecnica descrive architettura, contratti applicativi, infrastruttura e operatività. Il prospetto dei costi distingue spese documentate e stime. I questionari raccolgono le verifiche da sottoporre ai professionisti.
 
-Per i fornitori, il [listino](listino-prezzi.md) riporta i piani da Free a Pro e il pacchetto AI opzionale. Il [flusso operativo](documentazione-business.md) e i [contratti tecnici](documentazione-tecnica.md) descrivono il sito vetrina e il Booking Engine integrabile da Smart in poi.
+Per i fornitori, il [listino](listino-prezzi.md) include in Free galleria fotografica, catalogo personalizzabile, vendita su CasaZen e richieste dirette dal sito. L’AI è opzionale da Smart. Il [flusso operativo](documentazione-business.md) e i [contratti tecnici](documentazione-tecnica.md) descrivono il sito autonomo e il Booking Engine integrabile da Smart in poi.
 
 Gli aggiornamenti ai documenti vanno applicati al Markdown e riportati nei PDF.

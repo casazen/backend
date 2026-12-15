@@ -1,6 +1,6 @@
 # CasaZen · Costi di esercizio
 
-**Versione 3.2 · Importi mensili in euro, salvo diversa indicazione**
+**Versione 3.3 · Importi mensili in euro, salvo diversa indicazione**
 
 ## Quanto spendiamo
 
@@ -40,7 +40,7 @@ Il passaggio a un piano a pagamento copre le funzionalità indicate. Contratti s
 
 ## Costi incrementali dei fornitori
 
-Scenario aggiuntivo rispetto al budget delle agenzie. Il sito vetrina e il Booking Engine integrabile da Smart condividono una riserva iniziale di **0,50 € al mese per fornitore pagante**, anche se usa entrambi. È un’ipotesi da misurare su traffico, media, email e prenotazioni. Dominio personalizzato e costi dei pagamenti ricevuti dal fornitore sono a suo carico.
+Scenario aggiuntivo rispetto al budget delle agenzie. Galleria, catalogo e richieste dirette dal sito sono inclusi in Free. Misurare spazio, traffico ed email dei profili gratuiti nei costi comuni. Il sito autonomo e il Booking Engine integrabile da Smart condividono una riserva iniziale di **0,50 € al mese per fornitore pagante**, anche se usa entrambi. È un’ipotesi da misurare su traffico, media, email e prenotazioni. Dominio personalizzato e costi dei pagamenti ricevuti dal fornitore sono a suo carico.
 
 | Piano | Ricavo mensile | Costo diretto | Stripe CasaZen | Contributo |
 |---|---:|---:|---:|---:|
