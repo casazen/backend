@@ -1,6 +1,6 @@
 # CasaZen · Preaccordo di design partnership
 
-**Versione 2.2 · Modello pubblico da sottoporre a revisione legale prima della firma**
+**Versione 2.3 · Modello pubblico da sottoporre a revisione legale prima della firma**
 
 ## 1. Parti e scopo
 
@@ -33,13 +33,13 @@ A fronte degli impegni di collaborazione dell’articolo 2, CasaZen riserva al P
 |---|---:|---:|
 | Agency Base con Channel Manager e Booking Engine, per appartamento attivo | 14,00 € | **9,80 €** |
 | AI operativa, 10 milioni di token per organizzazione | 33,00 € | **23,10 €** |
-| SDI e conservazione, 300 fatture emesse e ricevute per una partita IVA | 59,40 € | **41,58 €** |
+| SDI e conservazione, 300 fatture emesse e ricevute per una partita IVA | 81,40 € | **56,98 €** |
 
-**Esempio per 260 appartamenti.** Con entrambi i moduli alle quote indicate, il canone di listino è di 3.732,40 € al mese. Il Partner paga **2.612,68 € al mese** e risparmia **1.119,72 € al mese**, pari a **40.309,92 € in 36 mesi**.
+**Esempio per 260 appartamenti.** Con entrambi i moduli alle quote indicate, il canone di listino è di 3.754,40 € al mese. Il Partner paga **2.628,08 € al mese** e risparmia **1.126,32 € al mese**, pari a **40.547,52 € in 36 mesi**.
 
 **Condizioni da completare alla firma.** Appartamenti inclusi [numero] · Organizzazioni [numero] · Partite IVA [numero] · Canone mensile di listino [importo] € · Sconto 30% [importo] € · **Canone mensile riservato [importo] €** · Decorrenza [data]. Le parti concordano per iscritto eventuali variazioni del portafoglio o delle quote e il relativo adeguamento del canone.
 
-Le ricariche oltre quota si acquistano separatamente su richiesta a 3,00 € per milione di token AI e 8,90 € per 50 fatture aggiuntive. L’ordine precisa le condizioni di ricezione oltre quota e i requisiti di attivazione dei moduli. Le pratiche RLI si acquistano a gettone. Dal mese 37, in caso di prosecuzione, si applica il listino ordinario in vigore, salvo diverso accordo scritto.
+Le ricariche oltre quota si acquistano separatamente su richiesta a 3,00 € per milione di token AI e 12,90 € per 50 fatture aggiuntive. L’ordine precisa le condizioni di ricezione oltre quota e i requisiti di attivazione dei moduli. Le pratiche RLI si acquistano a gettone. Dal mese 37, in caso di prosecuzione, si applica il listino ordinario in vigore, salvo diverso accordo scritto.
 
 ## 5. Efficacia, durata e passaggio al SaaS
 

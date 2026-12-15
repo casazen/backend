@@ -1,6 +1,6 @@
 # CasaZen · Costi di esercizio
 
-**Versione 3.0 · Importi mensili in euro, salvo diversa indicazione**
+**Versione 3.1 · Importi mensili in euro, salvo diversa indicazione**
 
 ## Quanto spendiamo
 
@@ -40,20 +40,20 @@ Il passaggio a un piano a pagamento copre le funzionalità indicate. Contratti s
 
 ## Quanto costa crescere
 
-Ogni agenzia media in più porta **25 appartamenti**. L’incremento mensile stimato è **68,85 €** tra strutture (25 €), AI (8 €), SDI (25 €) e Stripe (circa 10,85 €). Si aggiunge l’eventuale incremento di capacità condivisa. La tabella raggruppa i mesi con la stessa spesa. La variazione è rispetto alla fascia precedente, rispetto a oggi per il primo mese.
+Ogni agenzia media in più porta **25 appartamenti**. L’incremento mensile stimato è **69,01 €** tra strutture (25 €), AI (8 €), SDI (25 €) e Stripe (circa 11,01 €). Si aggiunge l’eventuale incremento di capacità condivisa. La tabella raggruppa i mesi con la stessa spesa. La variazione è rispetto alla fascia precedente, rispetto a oggi per il primo mese.
 
 | Mesi | Appartamenti | Infrastruttura | Budget base | Aumento | Tutti Pro |
 |---|---:|---:|---:|---:|---:|
 | 1–7 | 260 | 60,00 | 590,89 | +447,51 | 858,50 |
-| 8–11 | 285 | 85,00 | 684,74 | +93,85 | 952,35 |
-| 12–15 | 310 | 85,00 | 753,59 | +68,85 | 1.021,20 |
-| 16–19 | 335 | 110,00 | 847,44 | +93,85 | 1.115,05 |
-| 20–23 | 360 | 110,00 | 916,28 | +68,84 | 1.183,89 |
-| 24–26 | 385 | 110,00 | 985,13 | +68,85 | 1.252,74 |
-| 27–29 | 410 | 145,00 | 1.088,98 | +103,85 | 1.356,59 |
-| 30–32 | 435 | 145,00 | 1.157,83 | +68,85 | 1.425,44 |
-| 33–35 | 460 | 145,00 | 1.226,67 | +68,84 | 1.494,28 |
-| 36 | 485 | 145,00 | 1.295,52 | +68,85 | 1.563,13 |
+| 8–11 | 285 | 85,00 | 684,90 | +94,01 | 952,51 |
+| 12–15 | 310 | 85,00 | 753,91 | +69,01 | 1.021,52 |
+| 16–19 | 335 | 110,00 | 847,92 | +94,01 | 1.115,53 |
+| 20–23 | 360 | 110,00 | 916,93 | +69,01 | 1.184,54 |
+| 24–26 | 385 | 110,00 | 985,94 | +69,01 | 1.253,55 |
+| 27–29 | 410 | 145,00 | 1.089,95 | +104,01 | 1.357,56 |
+| 30–32 | 435 | 145,00 | 1.158,96 | +69,01 | 1.426,57 |
+| 33–35 | 460 | 145,00 | 1.227,97 | +69,01 | 1.495,58 |
+| 36 | 485 | 145,00 | 1.296,98 | +69,01 | 1.564,59 |
 
 Le fasce di infrastruttura comprendono Railway, Vercel, dominio e riserva. I passaggi a 85 €, 110 € e 145 € sono stanziamenti per capacità e consumi da confermare sulle misure reali. Lo scenario Pro mantiene la stessa riserva per confrontare i due casi a parità di carico.
 
@@ -69,14 +69,14 @@ Le fasce di infrastruttura comprendono Railway, Vercel, dominio e riserva. I pas
 | GitHub Team, un utente | 4 | 3,70 | 3,70 |
 | **Totale licenze** | **329** | **304,65** | **267,61** |
 
-Auth0 è la voce più sensibile. Il prezzo Professional è un riferimento pubblico da quotare sul profilo effettivo B2B e sul numero di utenti. Con Essentials da 35 USD e gli altri upgrade, il budget iniziale sarebbe **668,67 €/mese**. Con tutti i Pro e anche l’IP Vercel si arriverebbe a **951,10 € al lancio** e **1.655,73 € al mese 36**, prima di traffico extra. I consumi superiori alle quote, altri progetti e utenti possono aumentare la spesa. Mobile escluso.
+Auth0 è la voce più sensibile. Il prezzo Professional è un riferimento pubblico da quotare sul profilo effettivo B2B e sul numero di utenti. Con Essentials da 35 USD e gli altri upgrade, il budget iniziale sarebbe **668,67 €/mese**. Con tutti i Pro e anche l’IP Vercel si arriverebbe a **951,10 € al lancio** e **1.657,19 € al mese 36**, prima di traffico extra. I consumi superiori alle quote, altri progetti e utenti possono aumentare la spesa. Mobile escluso.
 
 | Periodo | Budget base | Tutti Pro | Differenza |
 |---|---:|---:|---:|
-| Anno 1 | 7.628,79 | 10.840,11 | 3.211,32 |
-| Anno 2 | 10.300,76 | 13.512,08 | 3.211,32 |
-| Anno 3 | 13.686,21 | 16.897,53 | 3.211,32 |
-| 36 mesi | 31.615,77 | 41.249,73 | 9.633,96 |
+| Anno 1 | 7.629,77 | 10.841,09 | 3.211,32 |
+| Anno 2 | 10.307,08 | 13.518,40 | 3.211,32 |
+| Anno 3 | 13.699,50 | 16.910,82 | 3.211,32 |
+| 36 mesi | 31.636,34 | 41.270,30 | 9.633,96 |
 
 ### Ipotesi per i servizi a consumo
 

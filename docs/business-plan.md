@@ -1,12 +1,12 @@
 # Business plan CasaZen
 
-**Versione 3.3 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
+**Versione 3.4 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
 
 ## 1. Sintesi
 
 CasaZen è una piattaforma per la gestione immobiliare di affitti brevi e lunghi. Riunisce in un solo prodotto il gestionale operativo (PMS), la distribuzione ai portali (Channel Manager), le prenotazioni dirette (Booking Engine) e il lavoro su soggiorni, immobili e proprietari. Il primo mercato sono le agenzie con un portafoglio già operativo. La prima verifica commerciale è il pilota con Quokka 360. L’avvio dello scenario base presuppone la firma del contratto e l’incasso del primo canone.
 
-Il modello prevede **nove agenzie aggiuntive in tre anni** e chiude il mese 36 con **485 appartamenti** e **6.111,88 € di ricavi mensili ricorrenti**. Nel terzo anno i ricavi sono stimati in **63.233,76 €**. Nei 36 mesi, a fronte di **143.434,08 € di ricavi** e **31.615,77 € di costi dei servizi e dell’infrastruttura**, il contributo stimato è **111.818,31 €**, prima di imposte e delle altre spese effettive non incluse. Lo scenario non prevede assunzioni, compenso del founder o nuovi costi per l’app mobile.
+Il modello prevede **nove agenzie aggiuntive in tre anni** e chiude il mese 36 con **485 appartamenti** e **6.165,88 € di ricavi mensili ricorrenti**. Nel terzo anno i ricavi sono stimati in **63.725,76 €**. Nei 36 mesi, a fronte di **144.196,08 € di ricavi** e **31.636,34 € di costi dei servizi e dell’infrastruttura**, il contributo stimato è **112.559,74 €**, prima di imposte e delle altre spese effettive non incluse. Lo scenario non prevede assunzioni, compenso del founder o nuovi costi per l’app mobile.
 
 Il risultato da dimostrare con il pilota è la capacità di avviare un portafoglio e gestirlo con meno lavoro manuale. L’obiettivo è **automatizzare fino all’80% delle operazioni ripetitive nei flussi selezionati**, come messaggi agli ospiti, coordinamento di check-in e interventi e preparazione dei rendiconti. La percentuale è un obiettivo di prova, da misurare sul perimetro concordato.
 
@@ -108,7 +108,7 @@ Il lancio è **web-first**. Nuovi costi per infrastruttura o distribuzione mobil
 
 - Il mese 1 decorre dal go-live. La proiezione non ha una data di calendario indipendente dalla firma e dall’avvio del design partner.
 - Ogni agenzia aggiuntiva porta in media **25 appartamenti** e rimane attiva. Le date della roadmap sono ipotesi e non un portafoglio già contrattualizzato. I ricavi decorrono dal mese di avvio.
-- Lo scenario centrale assume che le nuove agenzie acquistino entrambi i moduli facoltativi nelle quote modellate. Le commissioni Stripe sugli incassi CasaZen sono stimate con una parte percentuale e una per organizzazione. Gli incassi di terzi e le rispettive commissioni restano fuori dal modello.
+- Lo scenario centrale assume che le nuove agenzie acquistino entrambi i moduli facoltativi nelle quote modellate. Ogni nuova agenzia acquista 4 milioni di token e 100 fatture mensili per una partita IVA. Il modulo SDI costa 16,90 € per 50 fatture più 12,90 € per il blocco successivo. Il pilota mantiene il canone fisso individuale per 36 mesi. Lo sconto del 30% sul listino aggiornato nel modello di preaccordo riguarda le nuove offerte. Stripe è stimato al 2,7% più 0,35 € per organizzazione al mese. Gli incassi di terzi e le rispettive commissioni restano fuori dal modello.
 - Il costo Octorate usa un collegamento per appartamento e un solo fisso di piattaforma. Lo SDI assume una partita IVA per agenzia. Il budget infrastrutturale essenziale cresce da **60 a 145 €/mese**, con fasce intermedie da **85 e 110 €/mese**.
 - L’IP fisso in uscita si prevede alla firma con Quokka, sul backend Railway. La configurazione Railway Pro è a budget. L’add-on Vercel non è incluso. Il piano resta sui servizi essenziali e passa a piani più capaci solo per necessità di consumo, affidabilità o ripristino verificata.
 - OpenRouter Business con Mistral Small 4 è il percorso AI previsto per il pilota, subordinato alla prova dei flussi, alla verifica del perimetro dati e alle condizioni del fornitore. I costi AI inclusi nel piano sono budget, da aggiornare a consumo osservato.
@@ -117,10 +117,10 @@ Il lancio è **web-first**. Nuovi costi per infrastruttura o distribuzione mobil
 
 | Periodo | Ricavi | Costi dei servizi e infrastruttura | Contributo prima di imposte e altre spese | Contributo sui ricavi |
 |---|---:|---:|---:|---:|
-| Anno 1 | 33.684,96 € | 7.628,79 € | 26.056,17 € | 77,4% |
-| Anno 2 | 46.515,36 € | 10.300,76 € | 36.214,60 € | 77,9% |
-| Anno 3 | 63.233,76 € | 13.686,21 € | 49.547,55 € | 78,4% |
-| **36 mesi** | **143.434,08 €** | **31.615,77 €** | **111.818,31 €** | **78,0%** |
+| Anno 1 | 33.720,96 € | 7.629,77 € | 26.091,19 € | 77,4% |
+| Anno 2 | 46.749,36 € | 10.307,08 € | 36.442,28 € | 78,0% |
+| Anno 3 | 63.725,76 € | 13.699,50 € | 50.026,26 € | 78,5% |
+| **36 mesi** | **144.196,08 €** | **31.636,34 €** | **112.559,74 €** | **78,1%** |
 
 ![Ricavi e costi del piano essenziale nei primi tre anni](assets/ricavi-costi.svg)
 
@@ -131,7 +131,7 @@ Il lancio è **web-first**. Nuovi costi per infrastruttura o distribuzione mobil
 | Infrastruttura e servizi condivisi | 845,00 € | 1.245,00 € | 1.670,00 € | 3.760,00 € |
 | AI | 288,00 € | 552,00 € | 896,00 € | 1.736,00 € |
 | SDI e conservazione | 750,00 € | 1.575,00 € | 2.650,00 € | 4.975,00 € |
-| Stripe sugli incassi CasaZen | 915,79 € | 1.273,76 € | 1.740,21 € | 3.929,77 € |
+| Stripe sugli incassi CasaZen | 916,77 € | 1.280,08 € | 1.753,50 € | 3.950,34 € |
 
 Gli importi annuali e cumulati sono arrotondati separatamente. Il dettaglio delle fasce di consumo e delle spese documentate è nel [prospetto dei costi](costi-servizi-esterni.md). Il dettaglio economico della singola partnership resta nel modello finanziario interno.
 
@@ -141,20 +141,20 @@ Il **margine di contribuzione** è il contributo diviso per i ricavi. Il **ritor
 
 | Periodo | Margine base | Margine Pro | Ritorno sulla spesa base | Ritorno sulla spesa Pro |
 |---|---:|---:|---:|---:|
-| Anno 1 | 77,4% | 67,8% | 341,6% | 210,7% |
-| Anno 2 | 77,9% | 71,0% | 351,6% | 244,3% |
-| Anno 3 | 78,4% | 73,3% | 362,0% | 274,2% |
-| 36 mesi | 78,0% | 71,2% | 353,7% | 247,7% |
+| Anno 1 | 77,4% | 67,9% | 342,0% | 211,0% |
+| Anno 2 | 78,0% | 71,1% | 353,6% | 245,8% |
+| Anno 3 | 78,5% | 73,5% | 365,2% | 276,8% |
+| 36 mesi | 78,1% | 71,4% | 355,8% | 249,4% |
 
-Con tutte le licenze professionali, i costi a 36 mesi salgono a **41.249,73 €** e il contributo scende a **102.184,35 €** a ricavi invariati. Ogni nuova agenzia media a regime genera 388,80 € al mese. Dopo circa 68,85 € di costi incrementali restano circa 319,95 € al mese, pari all’82,3%, prima degli eventuali aumenti di capacità condivisa. [Composizione dei costi](costi-servizi-esterni.md)
+Con tutte le licenze professionali, i costi a 36 mesi salgono a **41.270,30 €** e il contributo scende a **102.925,78 €** a ricavi invariati. Ogni nuova agenzia media a regime genera 394,80 € al mese. Dopo circa 69,01 € di costi incrementali restano circa 325,79 € al mese, pari all’82,5%, prima degli eventuali aumenti di capacità condivisa. [Composizione dei costi](costi-servizi-esterni.md)
 
 **ROI del progetto.** Per stimare il rendimento dell’investimento iniziale usiamo la formula (contributo cumulato − altre spese − investimento iniziale) / investimento iniziale. Il capitale iniziale effettivo è ancora da definire. Le simulazioni seguenti assumono un esborso iniziale una tantum, senza valore residuo e senza sovrapposizione con i costi operativi. Escludono imposte, compenso del fondatore e altre spese non quantificate. Con investimento nullo il ROI è indefinito.
 
 | Investimento ipotetico | ROI base a 36 mesi | ROI Pro a 36 mesi |
 |---|---:|---:|
-| 5.000,00 € | 2136,4% | 1943,7% |
-| 10.000,00 € | 1018,2% | 921,8% |
-| 20.000,00 € | 459,1% | 410,9% |
+| 5.000,00 € | 2151,2% | 1958,5% |
+| 10.000,00 € | 1025,6% | 929,3% |
+| 20.000,00 € | 462,8% | 414,6% |
 
 Con 10.000 € investiti, ogni ulteriore spesa di 1.000 € nel triennio riduce il ROI di 10 punti percentuali. Aggiornare la simulazione con i costi di avvio e gestione confermati dal commercialista.
 
@@ -163,9 +163,9 @@ Con 10.000 € investiti, ogni ulteriore spesa di 1.000 € nel triennio riduce 
 | Fase | Appartamenti | Infrastruttura al mese | Costi operativi stimati al mese |
 |---|---:|---:|---:|
 | Go-live | 260 | 60,00 € | 590,89 € |
-| Fine anno 1 | 310 | 85,00 € | 753,59 € |
-| Fine anno 2 | 385 | 110,00 € | 985,13 € |
-| Fine anno 3 | 485 | 145,00 € | 1.295,52 € |
+| Fine anno 1 | 310 | 85,00 € | 753,91 € |
+| Fine anno 2 | 385 | 110,00 € | 985,94 € |
+| Fine anno 3 | 485 | 145,00 € | 1.296,98 € |
 
 La tabella fotografa i costi del mese indicato. Non rappresenta il totale annuale. La crescita dei costi segue strutture collegate e consumo previsto. Le fasce infrastrutturali sono tetti di budget e non passaggi di piano automatici. [Dettaglio mensile](costi-servizi-esterni.md)
 
@@ -178,7 +178,7 @@ La tabella fotografa i costi del mese indicato. Non rappresenta il totale annual
 | Firma o incasso del design partner in ritardo | Slitta l’avvio del piano. Il primo anno ha una forte concentrazione sul design partner. | Evitare nuovi impegni ricorrenti prima della firma, salvo quelli indispensabili per la verifica. Confermare la fatturazione anticipata e la data di incasso. |
 | Volumi inferiori o tempi di avvio più lunghi | I ricavi slittano mentre i costi comuni possono essere già attivi. Le attività di onboarding competono con assistenza e sviluppo per le ore del founder. | Ripianificare gli avvii e aggiornare mensilmente ricavi, ore di onboarding e costi impegnati. |
 
-A fine mese 36 il portafoglio esprime **73.342,56 € annualizzati** alle condizioni del modello. Superare **100.000 € annualizzati** richiederebbe, a parità di design partner, altre sei agenzie medie e una maggiore capacità commerciale o operativa. I ricavi incassabili in un anno dipendono dalle effettive date di ingresso e incasso. I 100.000 € sono quindi uno scenario di crescita condizionato, distinto dal caso base.
+A fine mese 36 il portafoglio esprime **73.990,56 € annualizzati** alle condizioni del modello. Superare **100.000 € annualizzati** richiederebbe, a parità di design partner, altre sei agenzie medie e una maggiore capacità commerciale o operativa. I ricavi incassabili in un anno dipendono dalle effettive date di ingresso e incasso. I 100.000 € sono quindi uno scenario di crescita condizionato, distinto dal caso base.
 
 Il contributo operativo aggregato non rappresenta utile netto o disponibilità sul conto. Il prospetto di cassa deve partire da saldo iniziale e impegni prima del go-live e distinguere date di emissione fattura, incasso, accredito Stripe e pagamento dei fornitori. Include inoltre imposte, spese societarie e consulenze, eventuali anticipi e spese del founder da documentare. Fino a quando questi dati e la prima fattura non sono confermati, il capitale iniziale richiesto resta da determinare.
 
