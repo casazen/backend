@@ -32,7 +32,7 @@ public sealed class PlatformCommissionClosing(AppDbContext db, ISupplierPaymentA
         var end = RomeCalendar.StartOfDayUtc(month.AddMonths(1));
         var sandbox = environment != null && OpenapiSdiClient.IsSandbox(environment, config);
         var orders = await db.GuestSupplierOrders.AsNoTracking().Where(x => !x.HostOrigin && x.StripeReleasedAt >= start && x.StripeReleasedAt < end
-            && x.StripeSandbox == sandbox && x.StripePaymentIntentId != null && x.CommissionCents > 0).ToListAsync(ct);
+            && x.StripeSandbox == sandbox && x.StripeLive != sandbox && x.StripePaymentIntentId != null && x.CommissionCents > 0).ToListAsync(ct);
         var pending = new HashSet<(Guid Supplier, string Currency)>();
         foreach (var order in orders)
         {

@@ -169,6 +169,7 @@ public sealed class ShowcaseBookingService(
 
         ShowcaseBookingHoldResult result;
         ShowcaseBookingHold created;
+        await agenda.RefreshForReservationAsync(orgId, cancellationToken);
         await using (var transaction = await LockSupplierCalendarAsync(orgId, cancellationToken))
         {
             var now = UtcDateTime.TruncateToMicroseconds(_clock.GetUtcNow().UtcDateTime);

@@ -111,6 +111,9 @@ public sealed class PublicShowcaseWithHoldsFactory : PublicShowcaseFactory
 
     private sealed class HoldInjectingAgenda(ISupplierAgendaService inner, Dictionary<Guid, List<SupplierOccupancy>> holds) : ISupplierAgendaService
     {
+        public Task RefreshForReservationAsync(Guid supplierOrgId, CancellationToken cancellationToken) =>
+            inner.RefreshForReservationAsync(supplierOrgId, cancellationToken);
+
         public async Task<IReadOnlyList<SupplierDayPlan>> PlanAsync(
             Guid supplierOrgId, DateOnly from, DateOnly to, SupplierSlotQuery query, CancellationToken cancellationToken = default)
         {

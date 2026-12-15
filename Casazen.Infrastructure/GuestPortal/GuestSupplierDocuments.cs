@@ -16,7 +16,7 @@ public sealed class GuestSupplierDocuments(AppDbContext db, IFileStorage storage
     public sealed record OrderDocuments(Guid Id, string ServiceName, string SupplierName, List<Document> Documents);
 
     public IQueryable<GuestSupplierOrder> PaidOrders => db.GuestSupplierOrders.AsNoTracking()
-        .Where(o => o.StripeSandbox && o.StripePaymentIntentId != null && (o.State == GuestSupplierOrderState.Accepted ||
+        .Where(o => o.StripeSandbox != o.StripeLive && o.StripePaymentIntentId != null && (o.State == GuestSupplierOrderState.Accepted ||
             o.State == GuestSupplierOrderState.Completed || o.State == GuestSupplierOrderState.Disputed ||
             o.State == GuestSupplierOrderState.Resolved || o.State == GuestSupplierOrderState.Released));
 
@@ -82,12 +82,12 @@ public sealed class GuestSupplierDocuments(AppDbContext db, IFileStorage storage
     public async Task<string?> ReceiptAsync(IQueryable<GuestSupplierOrder> scope, Guid id, CancellationToken ct)
     {
         var order = await scope.SingleOrDefaultAsync(o => o.Id == id, ct);
-        var secret = config[$"{GuestSupplierCheckout.Section}:SecretKey"];
-        if (order == null || secret?.StartsWith("sk_test_", StringComparison.Ordinal) != true) return null;
+        if (order == null || !GuestSupplierCheckout.MatchesMode(order, config)) return null;
+        var secret = config[$"{GuestSupplierCheckout.ActiveSection(config)}:SecretKey"];
         var intent = await new PaymentIntentService(new StripeClient(secret)).GetAsync(order.StripePaymentIntentId!,
             new PaymentIntentGetOptions { Expand = ["latest_charge"] }, cancellationToken: ct);
         if (!GuestSupplierCheckout.Matches(order, intent) || intent.Status != "succeeded" ||
-            intent.LatestCharge is not { Livemode: false, Captured: true, Paid: true } charge ||
+            intent.LatestCharge is not { Captured: true, Paid: true } charge || charge.Livemode != order.StripeLive ||
             charge.PaymentIntentId != intent.Id || !Uri.TryCreate(charge.ReceiptUrl, UriKind.Absolute, out var url) ||
             url.Scheme != Uri.UriSchemeHttps || url.Host != "pay.stripe.com" || url.UserInfo.Length != 0) return null;
         return url.AbsoluteUri;

@@ -187,7 +187,7 @@ public class ConfigurationFeatureFlagsTests
     }
 
     private static readonly string[] OnByDefault = [FeatureFlags.CheckInAiDocumentReview, FeatureFlags.SupplierOnlinePayments,
-        FeatureFlags.FiscalDocumentIssuance, FeatureFlags.SdiSubmission, FeatureFlags.PlatformFiscalAutomation];
+        FeatureFlags.FiscalDocumentIssuance, FeatureFlags.SdiSubmission, FeatureFlags.PlatformFiscalAutomation, FeatureFlags.SdiSendMetering];
 
     [Fact]
     public void AppSettings_EveryFlagIsListedAndOffByDefault_ExceptTheOnesDecidedOn()

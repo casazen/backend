@@ -45,6 +45,11 @@ public sealed partial class SupplierPaymentService
                 throw PaymentNotFound();
             if (payment.FundsModel != ServiceFundsModel.PlatformHeld)
                 throw NotPayable();
+            var prepaymentStatus = payment is { PrepaidAtAcceptance: true, PayerKind: ServicePayerKind.Host }
+                ? await ReadRequestStatusAsync(requestId, cancellationToken)
+                : null;
+            if (prepaymentStatus is ServiceRequestStatus.Annullato or ServiceRequestStatus.Rifiutato)
+                throw NotPayable();
 
             switch (payment.Status)
             {
@@ -101,7 +106,8 @@ public sealed partial class SupplierPaymentService
             }
 
             if (refusal is null && intent is null)
-                intent = await CreateHeldIntentAsync(payment, now, cancellationToken);
+                intent = await CreateHeldIntentAsync(payment, now, cancellationToken,
+                    manualCapture: prepaymentStatus == ServiceRequestStatus.Richiesto);
 
             await SaveAsync(cancellationToken);
             await CommitAsync(transaction, cancellationToken);
@@ -124,7 +130,71 @@ public sealed partial class SupplierPaymentService
         return session!;
     }
 
-    private async Task<PlatformCharge> CreateHeldIntentAsync(ServiceRequestPayment payment, DateTime now, CancellationToken cancellationToken)
+    private async Task<ServiceRequestPayment> HostAuthorizationTermsAsync(ServiceRequest request, CancellationToken cancellationToken)
+    {
+        var quote = ServiceRequestQuoteRules.PendingOf(request);
+        var amount = quote?.TotalCents ?? ServiceRequestPricing.ReferenceAmount(request.QuotedAmountCents, request.EstimatedAmountCents);
+        if (amount is not { } price || price < options.Value.MinAmountCents)
+            throw new DomainRuleException(ServicePaymentErrors.AmountRequired, ServicePaymentErrors.AmountRequiredMessageKey);
+        if (!await CanAuthorizeAsync(request.SupplierOrgId, price, cancellationToken))
+            throw SupplierNotReady();
+
+        IReadOnlyList<ServiceRequestPriceLine> lines = quote is null
+            ? ServiceRequestJson.ReadPriceLines(request.PriceLinesJson)
+            : ServiceRequestQuoteRules.AsPriceLines(quote.Lines);
+        if (lines.Count == 0)
+            lines = [new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, request.ServiceNameSnapshot ?? request.Category, price)];
+        return await NewPaymentAsync(request, price, lines, Now(), cancellationToken, requireHeld: true);
+    }
+
+    private static bool MatchesHostAuthorization(ServiceRequestPayment payment, ServiceRequestPayment expected) =>
+        payment is { PayerKind: ServicePayerKind.Host, FundsModel: ServiceFundsModel.PlatformHeld, PrepaidAtAcceptance: true,
+            CommissionAddedToPrice: true, StripePaymentIntentId: not null, RefundedCents: 0 }
+        && payment.PayerOrgId == expected.PayerOrgId && payment.SupplierOrgId == expected.SupplierOrgId
+        && payment.AmountCents == expected.AmountCents && payment.Currency == expected.Currency
+        && payment.NetCents == expected.NetCents && payment.ApplicationFeeCents == expected.ApplicationFeeCents
+        && ServiceRequestJson.ReadPriceLines(payment.LineItemsJson).SequenceEqual(ServiceRequestJson.ReadPriceLines(expected.LineItemsJson));
+
+    private async Task PrepareHostAuthorizationAsync(Guid requestId, Guid hostOrgId, CancellationToken cancellationToken)
+    {
+        await using var transaction = await LockAsync(requestId, cancellationToken);
+        var request = await db.ServiceRequests.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.Id == requestId && r.OrgId == hostOrgId && r.HostSurchargePercent > 0
+                && r.RentalContext != ServiceRequestRentalContext.Showcase && r.Status == ServiceRequestStatus.Richiesto)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (request is null)
+            return;
+
+        var expected = await HostAuthorizationTermsAsync(request, cancellationToken);
+        var current = await db.ServiceRequestPayments
+            .Where(p => p.ServiceRequestId == requestId && p.PayerOrgId == hostOrgId && p.Status != ServicePaymentStatus.Canceled)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (current is not null)
+        {
+            await db.Entry(current).ReloadAsync(cancellationToken);
+            if (MatchesHostAuthorization(current, expected)
+                && !(current.Status == ServicePaymentStatus.Authorized && HeldPaymentRules.AuthorizationLapsed(current.AuthorizationExpiresAt, Now())))
+                return;
+            if (!current.PrepaidAtAcceptance || current.Status is not (ServicePaymentStatus.Requested or ServicePaymentStatus.Failed or ServicePaymentStatus.Authorized))
+                throw InFlight();
+            var outcome = current.StripePaymentIntentId is null
+                ? DropWithoutIntent(current, Now())
+                : await TryCancelAuthorizationAsync(current, Now(), cancellationToken);
+            await SaveAsync(cancellationToken);
+            if (outcome != AuthorizationOutcome.Canceled)
+            {
+                await CommitAsync(transaction, cancellationToken);
+                throw InFlight();
+            }
+        }
+
+        await CreateHeldIntentAsync(expected, Now(), cancellationToken, manualCapture: true);
+        db.ServiceRequestPayments.Add(expected);
+        await SaveAsync(cancellationToken);
+        await CommitAsync(transaction, cancellationToken);
+    }
+
+    private async Task<PlatformCharge> CreateHeldIntentAsync(ServiceRequestPayment payment, DateTime now, CancellationToken cancellationToken, bool manualCapture = false)
     {
         payment.PaymentIntentCount++;
         var group = payment.TransferGroup ?? ServiceCharges.TransferGroup(payment.ServiceRequestId);
@@ -132,7 +202,7 @@ public sealed partial class SupplierPaymentService
             new PlatformChargeRequest(
                 payment.AmountCents,
                 payment.Currency,
-                ManualCapture: false,
+                ManualCapture: manualCapture,
                 group,
                 new Dictionary<string, string>
                 {

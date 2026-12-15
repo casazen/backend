@@ -276,6 +276,11 @@ public class StripeWebhookHandler(
                         readySupplierOrgId = await HandleAccountUpdatedAsync(stripeEvent.Data.Object as Account);
                     break;
                 case "checkout.session.completed" or "checkout.session.async_payment_succeeded"
+                    when source == WebhookSource.Platform && stripeEvent.Data.Object is Stripe.Checkout.Session sdiTopUp
+                    && sdiTopUp.Metadata?.ContainsKey(SdiQuotaService.MetadataKey) == true:
+                    await SdiQuotaService.CreditAsync(dbContext, sdiTopUp, stripeEvent.Created, CancellationToken.None);
+                    break;
+                case "checkout.session.completed" or "checkout.session.async_payment_succeeded"
                     when source == WebhookSource.Platform && stripeEvent.Data.Object is Stripe.Checkout.Session topUp
                     && topUp.Metadata?.ContainsKey(StripeBillingService.AiCreditTopUpMetadataKey) == true:
                     await HandleAiCreditTopUpAsync(topUp);
@@ -488,9 +493,10 @@ public class StripeWebhookHandler(
             if (commercialConfiguration is not null && org.CommercialSignupJson is null &&
                 status is SubscriptionStatus.Active or SubscriptionStatus.Trialing &&
                 !string.IsNullOrEmpty(org.StripeCustomerId) && subscription.CustomerId == org.StripeCustomerId &&
-                CommercialPricing.Price(commercialConfiguration, CommercialAddon.Fiscal, org.PlanTier) is { } fiscalPrice &&
-                subscription.Metadata?.GetValueOrDefault("commercialConfiguration") == FiscalAddonService.StandaloneKey(fiscalPrice) &&
-                subscription.Items is { HasMore: false, Data: [{ Quantity: 1 } item] } && item.Price?.Id == fiscalPrice)
+                subscription.Items is { HasMore: false, Data: [{ Quantity: 1 } item] } && item.Price?.Id is { } fiscalPrice &&
+                (fiscalPrice == CommercialPricing.Price(commercialConfiguration, CommercialAddon.Fiscal, org.PlanTier) ||
+                    fiscalPrice == FiscalAddonService.VatPrice(commercialConfiguration)) &&
+                subscription.Metadata?.GetValueOrDefault("commercialConfiguration") == FiscalAddonService.StandaloneKey(fiscalPrice))
             {
                 org.CommercialPaymentConfirmed = true;
                 org.CommercialPaidAddonsJson = System.Text.Json.JsonSerializer.Serialize(new[] { CommercialAddon.Fiscal });
@@ -564,8 +570,18 @@ public class StripeWebhookHandler(
             org.CommercialRoomAllowance = tier == PlanTier.Agency ? checked((int)baseItem.Quantity) : 0;
 
         var purchased = new HashSet<string>(StringComparer.Ordinal);
+        var licensedSdi = false;
         foreach (var item in subscription.Items.Data)
         {
+            // The licensed VAT line is independent of the number of properties, even on a metered Agency plan.
+            if (item != baseItem && item.Quantity == 1 && item.Price?.Id is { } id &&
+                id == FiscalAddonService.VatPrice(configuration) &&
+                !CommercialAddon.All.Any(a => a.Code != CommercialAddon.Sdi && CommercialPricing.Price(configuration, a.Code, tier) == id))
+            {
+                purchased.Add(CommercialAddon.Sdi);
+                licensedSdi = true;
+                continue;
+            }
             if (item == baseItem || (!metered && item.Quantity < Math.Max(1L, baseItem.Quantity)))
                 continue;
 
@@ -579,7 +595,7 @@ public class StripeWebhookHandler(
 
         if (metered)
         {
-            var events = purchased.Prepend(AgencyUsagePricing.Base).Select(AgencyUsagePricing.EventName).Order().ToArray();
+            var events = purchased.Where(code => !licensedSdi || code != CommercialAddon.Sdi).Prepend(AgencyUsagePricing.Base).Select(AgencyUsagePricing.EventName).Order().ToArray();
             await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO "AgencyUsageContracts" ("SubscriptionId","OrgId","CustomerId","Events","StartedAt")
                 VALUES ({subscription.Id},{org.Id},{subscription.CustomerId},{events},{subscription.StartDate})

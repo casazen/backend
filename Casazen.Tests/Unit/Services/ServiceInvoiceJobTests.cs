@@ -1,3 +1,4 @@
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Suppliers;
@@ -15,7 +16,18 @@ namespace Casazen.Tests.Unit.Services;
 
 public class ServiceInvoiceJobTests
 {
+    [Fact]
+    public void LiveOrderRequiresRecipientAndCannotInvoiceAnotherSeller()
+    {
+        var order = new GuestSupplierOrder { ServiceName = "Tour", SupplierName = "Seller", StripeLive = true, StripePaymentIntentId = "pi_order", SupplierOrgId = Guid.NewGuid() };
+        Assert.False(GuestOrderBilling.Attach(order, "Mario Rossi", "guest@test.com", null));
+        Assert.True(GuestOrderBilling.Attach(order, "Mario Rossi", "guest@test.com",
+            new("RSSMRA85T10A562S", "Via Roma 1", "Milano", "20121", "MI", "IT")));
+        Assert.Throws<InvalidOperationException>(() => GuestOrderBilling.ForInvoice(order, new OrgEntity { Name = "Other", Id = Guid.NewGuid() }));
+    }
+
     [Theory]
+    [InlineData(5500, 1500, false, false, false, true)]
     [InlineData(0, 2000, false)]
     [InlineData(5500, 1500, false)]
     [InlineData(5000, 1545, false)]
@@ -23,7 +35,7 @@ public class ServiceInvoiceJobTests
     [InlineData(0, 2000, true)]
     [InlineData(0, 2000, false, true)]
     [InlineData(0, 2000, false, false, true)]
-    public async Task SellerInvoicesThePayer_MonthlyCommissionIsNeverInvoicedTwice(int refunded, int fee, bool missingLocation, bool emailFailure = false, bool direct = false)
+    public async Task SellerInvoicesThePayer_MonthlyCommissionIsNeverInvoicedTwice(int refunded, int fee, bool missingLocation, bool emailFailure = false, bool direct = false, bool guest = false)
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         var request = await s.SeedAsync(ServiceRequestStatus.Completato);
@@ -58,7 +70,19 @@ public class ServiceInvoiceJobTests
             payment.ConnectedAccountId = "acct_seller";
             seller.StripeConnectedAccountId = "acct_new";
         }
-        s.Db.ServiceRequestPayments.Add(payment);
+        if (guest)
+        {
+            var order = new GuestSupplierOrder
+            {
+                ServiceName = "Tour", SupplierName = "Seller", SupplierOrgId = seller.Id, StripeSandbox = true,
+                StripePaymentIntentId = "pi_order", CreatedAt = now, State = GuestSupplierOrderState.Accepted,
+                SupplierPriceCents = 20000, CommissionCents = 2000,
+            };
+            Assert.True(GuestOrderBilling.Attach(order, "Mario Rossi", "guest@test.com",
+                new("RSSMRA85T10A562S", "Via Roma 1", "Milano", "20121", "MI", "IT")));
+            s.Db.GuestSupplierOrders.Add(order);
+        }
+        else s.Db.ServiceRequestPayments.Add(payment);
         await s.Db.SaveChangesAsync();
 
         var client = new Mock<IStripeClient>();
@@ -126,8 +150,35 @@ public class ServiceInvoiceJobTests
         var electronic = new SellerElectronicInvoices(s.Db, delegation.Object, TaxRuleCatalogs.Resolver(),
             Mock.Of<IFatturaPaXmlBuilder>(), new Mock<ISdiEInvoiceProvider>(MockBehavior.Strict).Object,
             new EphemeralDataProtectionProvider(), new ConfigurationBuilder().Build(), s.Clock);
-        var job = new ServiceInvoiceJob(s.Db, s.Clock, NullLogger<ServiceInvoiceJob>.Instance, electronic, client.Object);
+        var section = GuestSupplierCheckout.Section;
+        client.SetupGet(c => c.ApiKey).Returns("sk_test_mock");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [$"{section}:Enabled"] = guest.ToString(), [$"{section}:SecretKey"] = "sk_test_mock",
+            [$"{section}:PublishableKey"] = "pk_test_mock", [$"{section}:WebhookSecret"] = "whsec_mock"
+        }).Build();
+        var job = new ServiceInvoiceJob(s.Db, s.Clock, NullLogger<ServiceInvoiceJob>.Instance, electronic, client.Object, configuration: config);
         await job.ExecuteAsync(default);
+        if (guest)
+        {
+            Assert.Equal(22000, lines["acct_seller"]);
+            Assert.Equal("guest@test.com", recipients["acct_seller"]);
+            var order = await s.Db.GuestSupplierOrders.SingleAsync();
+            Assert.Equal("manual", Assert.Single(ServiceBilling.Read(order.BillingJson)!.Documents).Status);
+            order.RefundStatus = "succeeded";
+            order.RefundCents = refunded;
+            order.StripeRefundAttempt = Guid.NewGuid();
+            order.State = GuestSupplierOrderState.Resolved;
+            await s.Db.SaveChangesAsync();
+            for (var i = 0; i < 2; i++)
+            {
+                s.Clock.Advance(TimeSpan.FromMinutes(16));
+                await job.ExecuteAsync(default);
+            }
+            Assert.Equal(refunded, Assert.Single(credits));
+            Assert.Empty(s.Db.ServiceRequestPayments);
+            return;
+        }
         if (missingLocation)
         {
             // PlatformCommissionClosing is the sole issuer of the monthly platform invoice.

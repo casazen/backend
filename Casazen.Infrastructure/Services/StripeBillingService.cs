@@ -148,6 +148,8 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
     {
 
         // The controller refuses the tier first (PL-11); this guard keeps a missing id a 422, never a Stripe call.
+        if (SdiSendUsage.Enabled(configuration) && selection?.Addons.Contains(CommercialAddon.Sdi) == true)
+            throw AgencyUsagePricing.Unavailable();
         var metered = selection?.Profile == "agency";
         var priceId = (metered ? AgencyUsagePricing.PriceId(configuration, AgencyUsagePricing.Base) : BillingPrices.Resolve(configuration, planTier))
             ?? throw new DomainRuleException(BillingPrices.PlanUnavailableCode, BillingPrices.PlanUnavailableMessageKey);
@@ -165,7 +167,8 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
                 await AgencyUsagePricing.ValidateAsync(CreateClient(), configuration, code, cancellationToken);
         }
         if (selection is not null) metadata["commercialConfiguration"] = selection.Fingerprint;
-        var options = BuildCommercialCheckoutOptions(org.StripeCustomerId, priceId, successUrl, cancelUrl, metadata, selection,
+        var options = BuildCommercialCheckoutOptions(org.StripeCustomerId, priceId, successUrl, cancelUrl, metadata, SdiSendUsage.Enabled(configuration) && selection != null
+                ? selection with { Addons = [.. selection.Addons.Where(code => code != CommercialAddon.Fiscal)] } : selection,
             code => metered ? AgencyUsagePricing.PriceId(configuration, code) : CommercialPricing.Price(configuration, code, planTier),
             code => metered ? null : CommercialPricing.PerPropertyPrice(configuration, code, planTier), org.CommercialCatalog);
         var service = new SessionService(CreateClient());

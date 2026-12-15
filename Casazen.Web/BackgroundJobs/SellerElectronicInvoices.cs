@@ -8,6 +8,7 @@ using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External.Sdi;
+using Casazen.Infrastructure.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
@@ -64,7 +65,10 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
                     d.ProtectedSubmission = Protector(p, d).Protect(JsonSerializer.Serialize(submission));
                     await save();
                 }
-                var answer = await channel.SubmitDocumentAsync(ReadSubmission(), ct);
+                var answer = SdiSendUsage.Enabled(configuration)
+                    ? await SdiSendUsage.SubmitAsync(db, channel, ReadSubmission(), clock.GetUtcNow().UtcDateTime,
+                        SdiSendUsage.IncludedMonthlySends(configuration), ct, supplier: true)
+                    : await channel.SubmitDocumentAsync(ReadSubmission(), ct);
                 if (!answer.Accepted || string.IsNullOrWhiteSpace(answer.TransmissionId))
                 {
                     d.ErrorCode = answer.Error ?? "sdi_unavailable";

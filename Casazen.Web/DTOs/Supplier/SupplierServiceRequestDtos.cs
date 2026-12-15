@@ -86,6 +86,8 @@ public class SupplierServiceRequestDto
 
     public IEnumerable<ServiceRequestWorkPhotoDto> WorkPhotos { get; set; } = [];
 
+    public bool RequiresPrepayment { get; set; }
+
     public string PaymentMode { get; set; } = nameof(Casazen.Core.Entities.Enums.ServiceRequestPaymentMode.Manual);
 
     public bool AutoAccepted { get; set; }
@@ -398,6 +400,7 @@ public static class SupplierServiceRequestMapper
         dto.CancellationReason = view.Cancellation?.Reason;
         dto.CompletionNotes = view.CompletionNotes;
         dto.WorkPhotos = ServiceRequestDtoParts.ToPhotoDtos(view.Id, view.WorkPhotos, ServiceRequestDtoParts.ShortRentBasePath);
+        dto.RequiresPrepayment = view.RequiresPrepayment;
         dto.PaymentMode = view.PaymentMode.ToString();
         dto.AutoAccepted = view.AutoAccepted;
         dto.Kind = view.Kind.ToString();

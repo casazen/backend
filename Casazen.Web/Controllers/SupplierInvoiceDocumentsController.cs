@@ -5,6 +5,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Web.Authorization;
 using Casazen.Web.BackgroundJobs;
 using Casazen.Web.Infrastructure;
@@ -25,6 +26,10 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
         .Where(p => p.SupplierOrgId == orgId && p.ServiceRequest.SupplierOrgId == orgId && p.BillingJson != null)
         .IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
 
+    private IQueryable<GuestSupplierOrder> GuestOrders(Guid orgId) => db.GuestSupplierOrders
+        .Where(o => o.SupplierOrgId == orgId && o.BillingJson != null && o.CustomerBillingJson != null
+            && o.StripeSandbox != o.StripeLive && o.StripePaymentIntentId != null);
+
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct, [FromQuery] int page = 1)
     {
@@ -34,8 +39,14 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
         if (db.Database.IsNpgsql())
             source = source.Where(p => EF.Functions.JsonExists(p.BillingJson!, "Documents")
                 && !EF.Functions.JsonContains(p.BillingJson!, "{\"Documents\":null}"));
-        var rows = await source.OrderByDescending(p => p.CapturedAt).ThenBy(p => p.Id)
-            .Skip((page - 1) * 100).Take(101).Select(p => new { p.ServiceRequestId, p.PayerKind, p.BillingJson }).ToListAsync(ct);
+        var orders = GuestOrders(orgId).AsNoTracking();
+        var rows = await source.Select(p => new { p.ServiceRequestId, p.PayerKind, p.BillingJson, At = p.CapturedAt ?? p.CreatedAt })
+            .Concat(orders.Select(o => new
+            {
+                ServiceRequestId = o.Id, PayerKind = ServicePayerKind.Private, o.BillingJson, At = o.CreatedAt,
+            }))
+            .OrderByDescending(p => p.At).ThenBy(p => p.ServiceRequestId)
+            .Skip((page - 1) * 100).Take(101).ToListAsync(ct);
         Response.Headers["X-Has-Next"] = rows.Count > 100 ? "true" : "false";
         return Ok(rows.Take(100).SelectMany(p => ServiceBilling.Read(p.BillingJson)!.Documents.Select(d => new
         {
@@ -52,15 +63,23 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
         })));
     }
 
-    private async Task<(ServiceRequestPayment Payment, ServiceBilling State, SellerDocument Document)?> Find(Guid id, CancellationToken ct)
+    private async Task<(ServiceRequestPayment Payment, ServiceBilling State, SellerDocument Document, GuestSupplierOrder? Guest)?> Find(Guid id, CancellationToken ct)
     {
         if (await suppliers.GetLinkedSupplierOrgIdAsync(ct) is not Guid orgId) return null;
         var payment = await Payments(orgId).Include(p => p.ServiceRequest).Include(p => p.SupplierOrg).Include(p => p.PayerOrg)
             .SingleOrDefaultAsync(p => p.Id == id || db.ServiceRequestPaymentRefunds.Any(r =>
                 r.Id == id && r.ServiceRequestPaymentId == p.Id), ct);
-        if (payment == null || ServiceBilling.Read(payment.BillingJson) is not { } state ||
+        GuestSupplierOrder? guest = null;
+        if (payment == null)
+        {
+            guest = await GuestOrders(orgId).SingleOrDefaultAsync(o => o.Id == id || o.StripeRefundAttempt == id, ct);
+            if (guest == null) return null;
+            var seller = await db.Orgs.AsNoTracking().SingleAsync(o => o.Id == orgId, ct);
+            payment = GuestOrderBilling.ForInvoice(guest, seller);
+        }
+        if (ServiceBilling.Read(payment.BillingJson) is not { } state ||
             state.Documents.SingleOrDefault(d => d.Id == id) is not { } doc) return null;
-        return (payment, state, doc);
+        return (payment, state, doc, guest);
     }
 
     [HttpGet("{id:guid}/xml")]
@@ -86,6 +105,11 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
         row.Document.Retry();
         row.Payment.BillingJson = JsonSerializer.Serialize(row.State);
         row.Payment.BillingNextAttemptAt = clock.GetUtcNow().UtcDateTime;
+        if (row.Guest is { } guest)
+        {
+            guest.BillingJson = row.Payment.BillingJson;
+            guest.BillingNextAttemptAt = row.Payment.BillingNextAttemptAt;
+        }
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return Conflict(); }
         return Accepted();

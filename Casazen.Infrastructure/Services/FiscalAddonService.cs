@@ -20,7 +20,11 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
     internal const string Code = "fiscal";
     internal static string StandaloneKey(string price) => "fiscal-only:" + price;
 
-    private static string[] RequiredLines(Org org) => org.OrgType == OrgType.Host && org.CommercialCatalog >= CommercialCatalogs.Addons2026
+    internal static string? VatPrice(IConfiguration config) =>
+        CommercialPricing.Price(config, CommercialAddon.Sdi);
+
+    private static string[] RequiredLines(Org org, IConfiguration config) => SdiSendUsage.Enabled(config)
+        ? [CommercialAddon.Sdi] : org.OrgType == OrgType.Host && org.CommercialCatalog >= CommercialCatalogs.Addons2026
         ? [Code, CommercialAddon.Sdi] : [Code];
 
     // The host's catalog governs SDI. The separate supplier contract grants delegated invoicing with one fiscal line.
@@ -41,9 +45,20 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
 
     private static List<Line> Lines(Org org, bool metered, IConfiguration config)
     {
+        if (SdiSendUsage.Enabled(config))
+        {
+            if (!org.HasPartitaIva || SdiSendUsage.VatHash(org.PartitaIvaNumber) == null ||
+                config.GetValue("Billing:Addons:sdi:PriceMonthly", SdiSendUsage.MonthlyPrice) != SdiSendUsage.MonthlyPrice ||
+                !CommercialPricing.IsEnabled(config, CommercialAddon.Sdi) || VatPrice(config) is not { } id ||
+                BillingPrices.TierOf(config, id) != null || CommercialAddon.All.Any(other =>
+                    other.Code != CommercialAddon.Sdi && CommercialPricing.Price(config, other.Code, org.PlanTier) == id ||
+                    AgencyUsagePricing.MatchesPriceId(config, other.Code, id)))
+                return [];
+            return [new Line(CommercialAddon.Sdi, id, SdiSendUsage.MonthlyPrice)];
+        }
         var lines = new List<Line>();
         var paid = CommercialEntitlements.ReadPaidModules(org.CommercialPaidAddonsJson);
-        foreach (var code in RequiredLines(org))
+        foreach (var code in RequiredLines(org, config))
         {
             if (!CommercialPricing.IsEnabled(config, code)) return [];
             if (org.OrgType == OrgType.Host && (CommercialPricing.IsIncluded(org.PlanTier, code, org.CommercialCatalog) || paid.Contains(code))) continue;
@@ -69,13 +84,13 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
             || !CommercialEntitlements.HasConfirmedPlan(org))) return null;
         var lines = Lines(org, metered, config);
         if (lines.Count == 0 || lines.Select(l => l.Price).Distinct().Count() != lines.Count) return null;
-        var quantity = metered ? 1 : Quantity(org);
+        var quantity = metered || SdiSendUsage.Enabled(config) ? 1 : Quantity(org);
         if (quantity < 1) return null;
         var amount = lines.Sum(line => line.Amount) * quantity;
         var vat = config.GetValue<bool>("Billing:PricesIncludeVat");
         var prices = string.Join(",", lines.Select(l => l.Price));
-        var version = FormattableString.Invariant($"{org.Id}:{org.SubscriptionId}:{prices}:{amount}:{metered}:{quantity}:{vat}");
-        return new FiscalOffer(amount, metered, vat,
+        var version = FormattableString.Invariant($"{org.Id}:{org.SubscriptionId}:{prices}:{amount}:{metered}:{quantity}:{vat}:{SdiSendUsage.VatHash(org.PartitaIvaNumber)}");
+        return new FiscalOffer(amount, metered && !SdiSendUsage.Enabled(config), vat,
             Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(version))));
     }
 
@@ -103,14 +118,14 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
                 continue;
             }
             var item = await new PriceService(client).GetAsync(line.Price, cancellationToken: ct);
-            if (!item.Active || item.Currency != "eur" || item.UnitAmountDecimal != line.Amount * 100 ||
+            if (!item.Active || item.BillingScheme != "per_unit" || item.Currency != "eur" || item.UnitAmountDecimal != line.Amount * 100 ||
                 item.TaxBehavior != (offer.IncludesVat ? "inclusive" : "exclusive") ||
                 item.Recurring is not { Interval: "month", IntervalCount: 1, UsageType: "licensed" })
                 throw AgencyUsagePricing.Unavailable();
         }
         var result = type == OrgType.Supplier
             ? await SupplierCheckoutAsync(org, client, lines.Single().Price, ct)
-            : await AddToPlanAsync(org, client, lines, offer, ct);
+            : await AddToPlanAsync(org, client, lines, offer, metered, ct);
         if (tx is not null) await tx.CommitAsync(ct);
         return result;
     }
@@ -132,7 +147,7 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
         return session.Url ?? throw AgencyUsagePricing.Unavailable();
     }
 
-    private async Task<string?> AddToPlanAsync(Org org, StripeClient client, List<Line> lines, FiscalOffer offer, CancellationToken ct)
+    private async Task<string?> AddToPlanAsync(Org org, StripeClient client, List<Line> lines, FiscalOffer offer, bool metered, CancellationToken ct)
     {
         var service = new SubscriptionService(client);
         var current = await StripeBillingService.ReadSubscriptionAsync(client, org.SubscriptionId!, new SubscriptionGetOptions(), ct);
@@ -142,12 +157,12 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
             current.CancelAtPeriodEnd || current.PendingUpdate is not null || current.Items.HasMore ||
             current.Items.Data.Any(i => lines.Any(l => l.Price == i.Price.Id)) ||
             baseItems.Length != 1 || billing.MapPriceIdToTier(baseItems[0].Price.Id) != org.PlanTier ||
-            (!offer.PerUnit && baseItems[0].Quantity != quantity))
+            (!metered && baseItems[0].Quantity != quantity))
             throw AgencyUsagePricing.Unavailable();
-        if (offer.PerUnit != AgencyUsagePricing.MatchesPriceId(config, AgencyUsagePricing.Base, baseItems[0].Price.Id) ||
-            offer.PerUnit != (current.Metadata?.GetValueOrDefault(AgencyUsagePricing.MetadataKey) == AgencyUsagePricing.Version))
+        if (metered != AgencyUsagePricing.MatchesPriceId(config, AgencyUsagePricing.Base, baseItems[0].Price.Id) ||
+            metered != (current.Metadata?.GetValueOrDefault(AgencyUsagePricing.MetadataKey) == AgencyUsagePricing.Version))
             throw AgencyUsagePricing.Unavailable();
-        foreach (var code in RequiredLines(org))
+        foreach (var code in RequiredLines(org, config))
         {
             if (CommercialPricing.IsIncluded(org.PlanTier, code, org.CommercialCatalog) || lines.Any(l => l.Code == code)) continue;
             var price = CommercialPricing.Price(config, code, org.PlanTier);
@@ -161,7 +176,7 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
             throw AgencyUsagePricing.Unavailable();
         var updated = await service.UpdateAsync(current.Id, new SubscriptionUpdateOptions
         {
-            Items = lines.Select(l => new SubscriptionItemOptions { Price = l.Price, Quantity = offer.PerUnit ? null : quantity }).ToList(),
+            Items = lines.Select(l => new SubscriptionItemOptions { Price = l.Price, Quantity = offer.PerUnit ? null : SdiSendUsage.Enabled(config) ? 1 : quantity }).ToList(),
             ProrationBehavior = "always_invoice",
             PaymentBehavior = "pending_if_incomplete",
             Expand = ["latest_invoice"],

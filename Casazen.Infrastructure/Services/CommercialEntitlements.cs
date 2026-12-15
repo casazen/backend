@@ -22,6 +22,14 @@ public sealed record CommercialEntitlements(bool Active, string[] Modules)
             .Select(module => module.Code)
             .ToArray();
         var enabled = CommercialAddon.EnabledModules(modules, org.CommercialCatalog);
+        if (SdiSendUsage.Enabled(configuration) && purchased.Contains(CommercialAddon.Sdi) &&
+            CommercialPricing.IsEnabled(configuration, CommercialAddon.Fiscal))
+        {
+            // The single SDI line includes the tools for automatic issuance. Basic manual issuance uses its own endpoints.
+            enabled = [.. enabled.Append(CommercialAddon.Fiscal).Distinct(StringComparer.Ordinal)];
+            if (!enabled.Contains(CommercialAddon.Sdi))
+                enabled = [.. enabled, CommercialAddon.Sdi];
+        }
         // SDI transmission uses the fiscal document service, including on the legacy bundled offer.
         if (!enabled.Contains(CommercialAddon.Fiscal))
             enabled = enabled.Where(module => module != CommercialAddon.Sdi).ToArray();

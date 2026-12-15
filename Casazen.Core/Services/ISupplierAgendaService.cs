@@ -131,6 +131,8 @@ public sealed record SupplierGuestOrderAppointment(Guid Id, DateTime RequestedFo
 /// </remarks>
 public interface ISupplierAgendaService
 {
+    Task RefreshForReservationAsync(Guid supplierOrgId, CancellationToken cancellationToken);
+
     Task<SupplierHours> GetHoursAsync(Guid supplierOrgId, CancellationToken cancellationToken = default);
 
     Task<SupplierHours> ReplaceHoursAsync(Guid supplierOrgId, SupplierHoursInput input, CancellationToken cancellationToken = default);

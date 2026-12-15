@@ -174,7 +174,8 @@ public sealed partial class SupplierPaymentService
             {
                 var payment = await LoadPaymentAsync(known.Id, cancellationToken);
 
-                if (payment is not { FundsModel: ServiceFundsModel.PlatformHeld, PayerKind: ServicePayerKind.Private }
+                if (payment is not { FundsModel: ServiceFundsModel.PlatformHeld }
+                    || !(payment.PayerKind == ServicePayerKind.Private || payment.PrepaidAtAcceptance)
                     || payment.Status is not (ServicePaymentStatus.Requested or ServicePaymentStatus.Failed or ServicePaymentStatus.Authorized))
                 {
                     return;

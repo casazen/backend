@@ -1,6 +1,7 @@
 using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
+using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External.Sdi;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Infrastructure;
@@ -21,7 +22,7 @@ namespace Casazen.Web.Controllers;
 /// template only; <c>docs/runbooks/fiscal-documents.md</c>).</item>
 /// <item><b>Retried by the provider.</b> A notification about a submission CasaZen does not know yet (the call may overtake the save of the submission) is 404 <c>sdi_transmission_unknown</c>, and a failure of
 /// the provider's API or of the database is 500: the provider delivers the call again, and the job <c>fiscal-sdi-status</c> reads the state anyway. What was recorded stays recorded (the outcomes are
-/// idempotent). An event that is not about a submission is acknowledged with 200 and recorded nowhere.</item>
+/// idempotent). Incoming invoice notifications are re-read from the tenant channel and counted once per SDI identifier.</item>
 /// <item>Behind <c>Features:SdiSubmission</c> and <c>Features:FiscalDocumentIssuance</c>: 404 while either is off, before anything is read.</item>
 /// </list>
 /// </remarks>
@@ -71,6 +72,18 @@ public sealed class SdiWebhookController(
         string body;
         using (var reader = new StreamReader(Request.Body))
             body = await reader.ReadToEndAsync(cancellationToken);
+
+        if (provider is RestSdiEInvoiceProvider tenant)
+        {
+            await using var reception = scopeFactory.CreateAsyncScope();
+            if (reception.ServiceProvider.GetRequiredService<IFeatureFlags>().IsEnabled(FeatureFlags.SdiSendMetering)
+                && await tenant.ReadReceiptAsync(body, cancellationToken) is { } receipt)
+            {
+                await SdiSendUsage.RecordReceiptAsync(reception.ServiceProvider.GetRequiredService<AppDbContext>(),
+                    receipt.Vat, receipt.Identifier, receipt.ReceivedAt, cancellationToken, receipt.Documents);
+                return Ok();
+            }
+        }
 
         var notifications = await provider.ReadNotificationAsync(body, cancellationToken);
         if (notifications.Count == 0)

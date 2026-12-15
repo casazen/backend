@@ -77,7 +77,7 @@ public interface ISupplierPaymentService
     /// <summary>Reject progress unless Stripe confirmed the full agreed amount for this job.</summary>
     Task RequireHeldAsync(ServiceRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Prepare the Stripe payment in the transaction accepting a job. Announce the link only after commit.</summary>
+    /// <summary>Capture the verified Stripe authorization in the transaction accepting a job.</summary>
     Task<ServicePaymentPlan> PlanTakeAsync(ServiceRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>

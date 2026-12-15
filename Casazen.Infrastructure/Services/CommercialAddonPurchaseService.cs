@@ -40,6 +40,8 @@ public sealed class CommercialAddonPurchaseService(AppDbContext db, IConfigurati
             org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing))
             throw SubscriptionRequired();
 
+        if (SdiSendUsage.Enabled(configuration) && code is CommercialAddon.Fiscal or CommercialAddon.Sdi)
+            throw Unavailable();
         var addon = CommercialAddon.For(org.CommercialCatalog).SingleOrDefault(a => a.Code == code);
         var currentArea = await db.Users.Where(u => u.OrgId == org.Id && u.Id == userId)
             .Select(u => u.RentalType).SingleOrDefaultAsync(ct);

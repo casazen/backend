@@ -10,12 +10,12 @@ namespace Casazen.Infrastructure.GuestPortal;
 public sealed class GuestSupplierPayouts(AppDbContext db, IConfiguration configuration, TimeProvider clock)
 {
     private IStripeClient? client;
-    private IStripeClient Client => client ??= new StripeClient(configuration[$"{GuestSupplierCheckout.Section}:SecretKey"]);
+    private IStripeClient Client => client ??= new StripeClient(configuration[$"{GuestSupplierCheckout.ActiveSection(configuration)}:SecretKey"]);
     internal GuestSupplierPayouts(AppDbContext db, IConfiguration config, TimeProvider clock, IStripeClient client)
         : this(db, config, clock) => this.client = client;
 
     public static bool Enabled(IConfiguration config) => GuestSupplierCheckout.Enabled(config) &&
-        config.GetValue<bool>($"{GuestSupplierCheckout.Section}:PayoutsEnabled");
+        config.GetValue<bool>($"{GuestSupplierCheckout.ActiveSection(config)}:PayoutsEnabled");
 
     internal sealed record Shares(int Supplier, int Host, int Platform);
 
@@ -35,8 +35,8 @@ public sealed class GuestSupplierPayouts(AppDbContext db, IConfiguration configu
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var cutoff = now - GuestSupplierOrders.DisputeWindow;
-        return db.GuestSupplierOrders.AsNoTracking()
-            .Where(o => o.StripeSandbox && o.StripePaymentIntentId != null && o.StripeReleasedAt == null &&
+        return GuestSupplierCheckout.ForMode(db.GuestSupplierOrders.AsNoTracking(), configuration)
+            .Where(o => o.StripePaymentIntentId != null && o.StripeReleasedAt == null &&
                 (o.StripePayoutAttemptAfter == null || o.StripePayoutAttemptAfter <= now) &&
                 (o.StripePayoutClaimedAt != null || o.CompletedAt <= cutoff &&
                     (o.State == GuestSupplierOrderState.Completed || o.State == GuestSupplierOrderState.Resolved) &&
@@ -52,7 +52,7 @@ public sealed class GuestSupplierPayouts(AppDbContext db, IConfiguration configu
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var order = await db.GuestSupplierOrders.FromSqlInterpolated(
                 $"SELECT *, xmin FROM \"GuestSupplierOrders\" WHERE \"Id\" = {id} FOR UPDATE").AsNoTracking().SingleOrDefaultAsync(ct);
-            if (order is null || !order.StripeSandbox || order.StripePaymentIntentId is null) return false;
+            if (order is null || !GuestSupplierCheckout.MatchesMode(order, configuration) || order.StripePaymentIntentId is null) return false;
             if (order.StripeReleasedAt.HasValue) return true;
             var now = clock.GetUtcNow().UtcDateTime;
             if (order.CompletedAt is not { } completed || now < completed + GuestSupplierOrders.DisputeWindow) return false;
@@ -88,8 +88,8 @@ public sealed class GuestSupplierPayouts(AppDbContext db, IConfiguration configu
         var intent = await new PaymentIntentService(Client).GetAsync(order.StripePaymentIntentId!,
             new PaymentIntentGetOptions { Expand = ["latest_charge.balance_transaction"] }, cancellationToken: ct);
         if (!GuestSupplierCheckout.Matches(order, intent) || intent.Status != "succeeded" || intent.AmountReceived != intent.Amount ||
-            intent.LatestCharge is not { Livemode: false, Captured: true, Paid: true, Currency: var chargeCurrency } charge ||
-            charge.PaymentIntentId != intent.Id || charge.AmountCaptured != intent.Amount)
+            intent.LatestCharge is not { Captured: true, Paid: true, Currency: var chargeCurrency } charge ||
+            charge.Livemode != order.StripeLive || charge.PaymentIntentId != intent.Id || charge.AmountCaptured != intent.Amount)
             return "charge_unverified";
         var currency = StayCurrency.ForStripe(order.Currency);
         if (charge.BalanceTransaction is not { } balance || chargeCurrency != currency || balance.Currency != currency || balance.Amount != charge.AmountCaptured ||
@@ -107,9 +107,8 @@ public sealed class GuestSupplierPayouts(AppDbContext db, IConfiguration configu
             refunds.Data.Where(r => r.Status == "succeeded").Sum(r => r.Amount) != order.RefundCents ||
             charge.AmountRefunded != order.RefundCents) return "refund_unreconciled";
 
-        // A guaranteed order whose supplier's price all went back has nothing for the supplier: CasaZen keeps its guarantee and nothing is transferred.
-        if (!order.StripePayoutClaimedAt.HasValue && (order.BankLossCents + order.RefundCents == intent.AmountReceived ||
-            order.Guaranteed && order.BankLossCents + order.RefundCents >= order.SupplierPriceCents))
+        // A partial refund leaves the supplier and commission shares proportional to the retained amount.
+        if (!order.StripePayoutClaimedAt.HasValue && order.BankLossCents + order.RefundCents == intent.AmountReceived)
         {
             order.StripeCardFeeCents = (int)balance.Fee;
             order.StripeReleasedAt = now;
@@ -186,7 +185,7 @@ public sealed class GuestSupplierPayouts(AppDbContext db, IConfiguration configu
     {
         var supplier = role == "supplier";
         var known = supplier ? order.StripeSupplierTransferId : order.StripeHostTransferId;
-        if (transfer.Livemode || string.IsNullOrEmpty(transfer.Id) || transfer.Currency != StayCurrency.ForStripe(order.Currency) ||
+        if (transfer.Livemode != order.StripeLive || string.IsNullOrEmpty(transfer.Id) || transfer.Currency != StayCurrency.ForStripe(order.Currency) ||
             transfer.SourceTransactionId != order.StripePayoutChargeId || transfer.TransferGroup != Group(order) ||
             transfer.Metadata?.GetValueOrDefault("orderId") != order.Id.ToString("D") ||
             transfer.Metadata.GetValueOrDefault("kind") != GuestSupplierCheckout.Kind || transfer.Metadata.GetValueOrDefault("role") != role ||

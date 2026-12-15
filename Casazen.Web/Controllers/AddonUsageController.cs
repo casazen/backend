@@ -26,7 +26,8 @@ public sealed class AddonUsageController(
     IStripeBillingService stripeBillingService,
     IFeatureFlags featureFlags,
     PublicSiteLinks publicSiteLinks,
-    IConfiguration configuration) : ControllerBase
+    IConfiguration configuration,
+    SdiQuotaService quotas) : ControllerBase
 {
     public const string TopUpUnavailableCode = "ai_credit_topup_unavailable";
 
@@ -47,12 +48,9 @@ public sealed class AddonUsageController(
                 OrgAiCreditService.TopUpTokens(configuration), TopUpPrice() is not null);
         }
 
-        SdiSendsDto? sdi = null;
-        if (featureFlags.IsEnabled(FeatureFlags.SdiSendMetering) && modules.Contains(CommercialAddon.Sdi))
-        {
-            var month = await SdiSendUsage.MonthAsync(db, configuration, org.Id, SdiSendUsage.PeriodOf(DateTime.UtcNow), ct);
-            sdi = new SdiSendsDto(month.Period, month.Sent, month.Included, month.Excess);
-        }
+        var sdi = featureFlags.IsEnabled(FeatureFlags.SdiSendMetering) && modules.Contains(CommercialAddon.Sdi)
+            ? await quotas.GetAsync(org.Id, Casazen.Core.Entities.Enums.OrgType.Host, ct)
+            : null;
 
         return Ok(new AddonUsageDto(ai, sdi));
     }

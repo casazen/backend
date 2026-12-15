@@ -176,7 +176,7 @@ public partial class ServiceRequestService(
         var supplierEmail = notifier.RenderCreatedEmail(request, supplier.LegalName, comune);
 
         IReadOnlyList<(ServiceRequest Request, SupplierProfile Supplier)> backups = [];
-        ServicePaymentPlan? plan = null;
+        await agenda.RefreshForReservationAsync(command.SupplierOrgId, cancellationToken);
         IDbContextTransaction? transaction = await LockSupplierCalendarAsync(command.SupplierOrgId, cancellationToken);
         await using (transaction)
         {
@@ -186,17 +186,20 @@ public partial class ServiceRequestService(
                 await EnsureNoOverlappingCommitmentAsync(
                     command.SupplierOrgId, request.Id, schedule.Start, schedule.End, cancellationToken);
 
-            await AcceptAutomaticallyIfRegularAsync(request, command, supplier, service, schedule, cancellationToken);
+            // Use one origin snapshot for auto-acceptance and all prices, including the backups.
+            var supplierIds = backupSuppliers.Select(b => b.OrgId).Prepend(request.SupplierOrgId).ToArray();
+            var privateIds = supplierPaymentOptions is null ? null
+                : await SupplierServiceCatalogService.HostOriginSupplierIds(db, request.OrgId)
+                    .Where(id => supplierIds.Contains(id)).ToHashSetAsync(cancellationToken);
+            if (privateIds is null || privateIds.Contains(request.SupplierOrgId))
+                await AcceptAutomaticallyIfRegularAsync(request, command, supplier, service, schedule, cancellationToken);
 
             if (!request.AutoAccepted && backupSuppliers.Count > 0)
                 backups = AttachBackupGroup(request, backupSuppliers, slotPlanned: command.DurationMinutes is null, now);
 
-            if (supplierPaymentOptions is not null)
+            if (supplierPaymentOptions is not null && privateIds is not null)
             {
-                var requests = backups.Select(b => b.Request).Prepend(request).ToArray();
-                var supplierIds = requests.Select(r => r.SupplierOrgId).ToArray();
-                var privateIds = await SupplierServiceCatalogService.HostOriginSupplierIds(db, request.OrgId)
-                    .Where(id => supplierIds.Contains(id)).ToHashSetAsync(cancellationToken);
+                var requests = backups.Select(b => b.Request).Prepend(request);
                 var marketplaceRate = supplierPaymentOptions.Value.RequireCommissionPercent();
                 foreach (var item in requests)
                 {
@@ -206,16 +209,10 @@ public partial class ServiceRequestService(
                 }
             }
 
-            if (request.AutoAccepted && request.HostSurchargePercent > 0)
-                plan = await payments.PlanTakeAsync(request, cancellationToken);
-
             RecordEvent(DomainEventType.ServiceRequestCreated, request, request.Status, ServiceRequestEventPayload.CreatedKeyPrefix);
             await repository.AddAsync(request, cancellationToken);
             await CommitAsync(transaction, cancellationToken);
         }
-
-        if (plan is not null)
-            await payments.AnnounceAsync(plan, request, CancellationToken.None);
 
         if (!request.AutoAccepted)
             await notifier.QueueCreatedAsync(request, supplier.Email, supplierEmail, comune, cancellationToken);
@@ -423,11 +420,14 @@ public partial class ServiceRequestService(
         var dueBeforeAnswer = await ReplyDeadlineAsync(request, cancellationToken);
         var answeredAsBackup = request.GroupRole == ServiceRequestGroupRole.Backup;
 
+        if (request.HostSurchargePercent > 0 && (request.QuoteSentAt is not null || request.ProposedStartUtc is not null))
+            throw new DomainRuleException(ServicePaymentErrors.AmountLocked, ServicePaymentErrors.AmountLockedMessageKey);
+
         if (command?.QuotedAmountCents is { } quote)
         {
             ServiceRequestPricing.EnsureValidAmount(quote);
 
-            if (IsPaidInsideCasaZen(request) && quote != request.EstimatedAmountCents)
+            if (RequiresPrepayment(request) && quote != request.EstimatedAmountCents)
                 throw new DomainRuleException(ServicePaymentErrors.AmountLocked, ServicePaymentErrors.AmountLockedMessageKey);
         }
 
@@ -438,6 +438,7 @@ public partial class ServiceRequestService(
         var paymentMode = await ResolvePaymentModeAsync(request, cancellationToken);
         ServicePaymentPlan? acceptance;
 
+        await agenda.RefreshForReservationAsync(supplierOrgId, cancellationToken);
         IDbContextTransaction? transaction = await LockSupplierCalendarAsync(supplierOrgId, request.GroupId, cancellationToken);
         GroupClosure? closure = null;
         await using (transaction)
@@ -784,15 +785,20 @@ public partial class ServiceRequestService(
         var from = request.Status;
         EnsureCan(request, to, refusedMessageKey);
 
+        // Capture before mutating the tracked entity. Stripe cancellation and review paths may save the payment.
+        var accepting = to == ServiceRequestStatus.PresoInCarico && RequiresPrepayment(request);
+        var plan = accepting && request.HostSurchargePercent > 0
+            ? await payments.PlanTakeAsync(request, cancellationToken)
+            : null;
+
         apply(request);
         request.Status = to;
 
         ClearQuote(request);
         request.UpdatedAt = Now();
 
-        var plan = to == ServiceRequestStatus.PresoInCarico && RequiresPrepayment(request)
-            ? await payments.PlanTakeAsync(request, cancellationToken)
-            : null;
+        if (accepting && plan is null)
+            plan = await payments.PlanTakeAsync(request, cancellationToken);
         try
         {
             await SaveAsync(request, $"transition {from} -> {to}", cancellationToken);

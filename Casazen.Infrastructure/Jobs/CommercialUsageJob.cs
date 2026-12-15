@@ -1,5 +1,4 @@
 using Casazen.Core.Entities.Enums;
-using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
@@ -10,76 +9,18 @@ using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Jobs;
 
-/// <summary>
-/// The usage the add-ons of the offer of 2026-12 bill on top of their monthly fee: the SDI sends beyond the ones included (DEC-GEN-91), reported to a Stripe meter,
-/// and the per-property part of the channel manager (DEC-GEN-89), kept at the number of properties of the org.
-/// </summary>
 public sealed class CommercialUsageJob(
     AppDbContext db,
     IStripeBillingService stripe,
     IConfiguration configuration,
-    IFeatureFlags featureFlags,
-    TimeProvider clock,
     ILogger<CommercialUsageJob> logger)
 {
-    public sealed class SdiMonthRow
-    {
-        public Guid OrgId { get; init; }
-        public DateOnly Period { get; init; }
-        public int Sent { get; init; }
-        public required string CustomerId { get; init; }
-        public int? ReportedExcess { get; init; }
-    }
-
     [DisableConcurrentExecution(300)]
     public async Task ExecuteAsync(CancellationToken ct)
     {
         List<Exception> failures = [];
-        await ReportSdiExcessAsync(failures, ct);
         await SyncChannelPropertiesAsync(failures, ct);
         if (failures.Count > 0) throw new AggregateException(failures);
-    }
-
-    public async Task ReportSdiExcessAsync(List<Exception> failures, CancellationToken ct)
-    {
-        var eventName = configuration["Billing:Sdi:ExcessMeterEvent"]?.Trim();
-        if (!featureFlags.IsEnabled(FeatureFlags.SdiSendMetering) || string.IsNullOrEmpty(eventName))
-            return;
-
-        var now = clock.GetUtcNow().UtcDateTime;
-        var current = SdiSendUsage.PeriodOf(now);
-        var previous = current.AddMonths(-1);
-        var included = SdiSendUsage.IncludedMonthlySends(configuration);
-        var rows = await db.Database.SqlQuery<SdiMonthRow>($"""
-            SELECT s."OrgId", s."Period", count(*)::integer AS "Sent", o."StripeCustomerId" AS "CustomerId", r."ReportedExcess"
-            FROM "SdiSends" s
-            JOIN "Orgs" o ON o."Id" = s."OrgId"
-            LEFT JOIN "SdiExcessReports" r ON r."OrgId" = s."OrgId" AND r."Period" = s."Period"
-            WHERE s."Period" IN ({current}, {previous}) AND o."StripeCustomerId" IS NOT NULL
-            GROUP BY s."OrgId", s."Period", o."StripeCustomerId", r."ReportedExcess"
-            """).ToListAsync(ct);
-
-        foreach (var row in rows)
-        {
-            var excess = Math.Max(0, row.Sent - included);
-            if (excess == (row.ReportedExcess ?? 0))
-                continue;
-            // The meter keeps the last value of the month, so a month already closed gets its final count stamped inside the month.
-            var stamp = row.Period == current ? now : row.Period.AddMonths(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddTicks(-1);
-            try
-            {
-                await stripe.ReportAgencyUnitsAsync(row.CustomerId, eventName, excess, stamp, ct);
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO "SdiExcessReports" ("OrgId", "Period", "ReportedExcess", "ReportedAt") VALUES ({row.OrgId}, {row.Period}, {excess}, {now})
-                    ON CONFLICT ("OrgId", "Period") DO UPDATE SET "ReportedExcess" = EXCLUDED."ReportedExcess", "ReportedAt" = EXCLUDED."ReportedAt"
-                    """, ct);
-            }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
-            {
-                logger.LogError(ex, "Could not report the SDI sends beyond the add-on of org {OrgId} for {Period:yyyy-MM}", row.OrgId, row.Period);
-                failures.Add(ex);
-            }
-        }
     }
 
     public async Task SyncChannelPropertiesAsync(List<Exception> failures, CancellationToken ct)

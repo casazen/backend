@@ -153,6 +153,28 @@ public class SupplierCalendarSyncHoursIntegrationTests(SupplierCalendarSyncPostg
         Assert.Equal(SupplierBusyWindowSource.Manual, Assert.Single(await WindowsAsync(orgId)).Source);
     }
 
+    [Fact]
+    public async Task BeforeReservation_RefreshesExternalEvents_WithoutReimportingForEachBooking()
+    {
+        var (userId, orgId, url) = await SeedSupplierWithFeedAsync();
+        await OpenEveryDayAsync(userId);
+        var day = Today.AddDays(12);
+        var downloads = 0;
+        factory.Feeds[url] = () =>
+        {
+            downloads++;
+            return Feed(Timed("outside", day, "100000", "110000"));
+        };
+        await using var scope = factory.Services.CreateAsyncScope();
+        var agenda = scope.ServiceProvider.GetRequiredService<ISupplierAgendaService>();
+        await agenda.RefreshForReservationAsync(orgId, default);
+        await agenda.RefreshForReservationAsync(orgId, default);
+        Assert.Equal(1, downloads);
+        var slots = Assert.Single(await PlanAsync(orgId, day, day)).Slots;
+        Assert.DoesNotContain(slots, slot => slot.StartUtc == RomeCalendar.ToUtc(day, new TimeOnly(10, 0)));
+        Assert.Contains(slots, slot => slot.StartUtc == RomeCalendar.ToUtc(day, new TimeOnly(11, 0)));
+    }
+
     private HttpClient SupplierClient(string userId) => factory.CreateAuthenticatedClient(userId, roles: "Supplier");
 
     private async Task<(string UserId, Guid OrgId, string Url)> SeedSupplierWithFeedAsync()

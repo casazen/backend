@@ -110,6 +110,14 @@ public class PlatformInvoiceDispatchTests
         var register = new PlatformFiscalRegister(db);
         Assert.Empty((await register.ListAsync(org.Id, null, null, 1, default)).Items);
         Assert.Equal(handler.Document, (await register.XmlAsync(bill.Id, null, null, default))!.Content);
+        using var key = System.Security.Cryptography.RSA.Create(2048);
+        var archive = new SdiPreservationClient(http, Microsoft.Extensions.Options.Options.Create(new SdiPreservationOptions
+        {
+            Enabled = true, BaseUrl = "https://archive.invalid", ApiKey = "mock", ReceiptPublicKeyPem = key.ExportSubjectPublicKeyInfoPem()
+        }));
+        Assert.True(archive.IsConfigured);
+        await dispatch.PreserveAsync(bill.Id, archive, default);
+        Assert.Null((await db.PlatformInvoices.AsNoTracking().SingleAsync()).SdiPreservationAttemptedAt);
         await Assert.ThrowsAsync<DomainConflictException>(() => dispatch.RecordPreservationAsync(bill.Id, "proof", "staff", default));
     }
 }

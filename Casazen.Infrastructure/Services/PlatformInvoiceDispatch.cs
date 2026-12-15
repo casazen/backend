@@ -219,6 +219,30 @@ public sealed class PlatformInvoiceDispatch(AppDbContext db, PlatformBillingSett
     public async Task<byte[]> ReportAsync(Guid id, CancellationToken ct) =>
         await Bills.AsNoTracking().Where(b => b.Id == id).Select(b => b.Receipt).SingleOrDefaultAsync(ct) ?? throw Conflict();
 
+    public async Task PreserveAsync(Guid id, SdiPreservationClient archive, CancellationToken ct)
+    {
+        if (!archive.IsConfigured || (await settings.GetAsync(ct)).Sandbox) return;
+        await using var tx = await LockAsync(id, ct);
+        var (bill, attempt) = await LoadAsync(id, ct);
+        if (bill.ApprovedSandbox != false || bill.SdiStatus != Delivered || bill.SdiPreservationReceipt != null
+            || bill.SdiTransmissionId is not { Length: > 0 } transmission || transmission != attempt.TransmissionId
+            || attempt.Status != Delivered || attempt.TransmittedXml is not { Length: > 0 } xml
+            || attempt.OutcomeReport is not { Length: > 0 } report) return;
+        var input = JsonSerializer.Deserialize<FatturaPaInput>(attempt.InputJson)!;
+        var document = new SdiDocumentSubmission(bill.OrgId, attempt.Id, attempt.IssuerProfileId, input.Transmitter.Code,
+            input.Issuer.Denomination!, SdiFileNames.Of(input.Transmitter.CountryCode, input.Transmitter.Code, attempt.Id), xml);
+        bill.SdiPreservationAttemptedAt = Now;
+        var receipt = await archive.PreserveAsync(document, transmission, _ => Task.FromResult(report), ct);
+        if (receipt is { Length: > 0 and <= 200 } && !string.IsNullOrWhiteSpace(receipt) && !receipt.Any(char.IsControl))
+        {
+            bill.SdiPreservationReceipt = receipt;
+            bill.SdiPreservedAt = Now;
+            PlatformInvoiceHistory.Append(bill, "preserved", null, Now);
+        }
+        await db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
+    }
+
     public async Task RecordPreservationAsync(Guid id, string reference, string actor, CancellationToken ct)
     {
         await using var tx = await LockAsync(id, ct);

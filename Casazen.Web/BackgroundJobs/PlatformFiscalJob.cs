@@ -1,3 +1,4 @@
+using Casazen.Infrastructure.External.Sdi;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
@@ -43,6 +44,29 @@ public sealed class PlatformFiscalJob(IServiceScopeFactory scopes, IFeatureFlags
                 await queue.Where(x => x.Id == item.Id && x.DispatchState == item.DispatchState)
                     .ExecuteUpdateAsync(set => set.SetProperty(x => x.SdiStatusUpdatedAt, clock.GetUtcNow().UtcDateTime), ct);
                 logger.LogError("Platform invoice {InvoiceId} processing failed ({Error})", item.Id, ex.GetType().Name);
+            }
+        }
+
+        var archive = listing.ServiceProvider.GetService<SdiPreservationClient>();
+        if (archive?.IsConfigured == true)
+        {
+            var pending = await queue.AsNoTracking().Where(x => x.ApprovedSandbox == false && x.ApprovedAt != null
+                && x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered && x.SdiTransmissionId != null
+                && x.SdiPreservationReceipt == null && (x.SdiPreservationAttemptedAt == null || x.SdiPreservationAttemptedAt < reconcileBefore))
+                .OrderBy(x => x.SdiPreservationAttemptedAt ?? x.SdiStatusUpdatedAt).Take(100).Select(x => x.Id).ToListAsync(ct);
+            foreach (var id in pending)
+            {
+                try
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    await scope.ServiceProvider.GetRequiredService<PlatformInvoiceDispatch>().PreserveAsync(id, archive, ct);
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    await queue.Where(x => x.Id == id && x.SdiPreservationReceipt == null)
+                        .ExecuteUpdateAsync(set => set.SetProperty(x => x.SdiPreservationAttemptedAt, now), ct);
+                    logger.LogError("Platform invoice {InvoiceId} preservation failed ({Error})", id, ex.GetType().Name);
+                }
             }
         }
 

@@ -16,7 +16,7 @@ public sealed class GuestSupplierAdjustmentJob(AppDbContext db, GuestSupplierChe
         Guid? after = null;
         while (!ct.IsCancellationRequested)
         {
-            var batch = await db.GuestSupplierOrders.Where(x => x.StripeSandbox &&
+            var batch = await GuestSupplierCheckout.ForMode(db.GuestSupplierOrders, configuration).Where(x =>
                     (x.RefundStatus == "processing" || x.RefundStatus == "retrying" || x.BankDisputeStatus == "recovery_pending") &&
                     (after == null || x.Id.CompareTo(after.Value) > 0))
                 .OrderBy(x => x.Id).Take(50).ToListAsync(ct);

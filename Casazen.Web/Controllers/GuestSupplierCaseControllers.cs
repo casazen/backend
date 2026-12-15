@@ -83,7 +83,7 @@ public sealed partial class SupplierGuestOrdersController
     {
         var org = await SupplierAsync(ct);
         if (org == null) return NotFound();
-        var order = await db.GuestSupplierOrders.SingleOrDefaultAsync(x => x.Id == id && x.SupplierOrgId == org, ct);
+        var order = await GuestSupplierCheckout.ForMode(db.GuestSupplierOrders, configuration).SingleOrDefaultAsync(x => x.Id == id && x.SupplierOrgId == org, ct);
         return order?.Complaint == null ? NotFound() : await action(order);
     }
 }
@@ -109,7 +109,7 @@ public sealed partial class AdminGuestSupplierOrdersController
     private async Task<IActionResult> WithCaseAsync(Guid id, Func<GuestSupplierOrder, Task<IActionResult>> action, CancellationToken ct)
     {
         if (!GuestSupplierCheckout.OrdersEnabled(configuration)) return NotFound();
-        var order = await db.GuestSupplierOrders.SingleOrDefaultAsync(x => x.Id == id && !x.HostOrigin, ct);
+        var order = await GuestSupplierCheckout.ForMode(db.GuestSupplierOrders, configuration).SingleOrDefaultAsync(x => x.Id == id && !x.HostOrigin, ct);
         return order?.Complaint == null ? NotFound() : await action(order);
     }
 }

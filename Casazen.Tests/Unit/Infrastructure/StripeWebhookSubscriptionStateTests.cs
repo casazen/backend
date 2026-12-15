@@ -372,16 +372,18 @@ public class StripeWebhookSubscriptionStateTests
     }
 
     [Theory]
-    [InlineData("active", "fiscal-only:price_base_fiscal", true)]
-    [InlineData("incomplete", "fiscal-only:price_base_fiscal", false)]
-    [InlineData("active", "unrelated", false)]
-    public async Task SupplierFiscal_RequiresConfirmedMatchingCheckout(string status, string key, bool expected)
+    [InlineData("active", "fiscal-only:price_base_fiscal", "price_base_fiscal", true)]
+    [InlineData("active", "fiscal-only:price_sdi", "price_sdi", true)]
+    [InlineData("active", "fiscal-only:price_sdi", "price_base_fiscal", false)]
+    [InlineData("incomplete", "fiscal-only:price_base_fiscal", "price_base_fiscal", false)]
+    [InlineData("active", "unrelated", "price_base_fiscal", false)]
+    public async Task SupplierFiscal_RequiresConfirmedMatchingCheckout(string status, string key, string price, bool expected)
     {
         var org = await SeedOrgAsync(SubscriptionStatus.None, PlanTier.Starter, null);
         var tracked = await _db.Orgs.FindAsync(org.Id);
         tracked!.OrgType = OrgType.Supplier;
         await _db.SaveChangesAsync();
-        var evt = Subscription("customer.subscription.created", "sub_fiscal", status, org, "price_base_fiscal");
+        var evt = Subscription("customer.subscription.created", "sub_fiscal", status, org, price);
         var subscription = (Stripe.Subscription)evt.Data.Object;
         subscription.Metadata["commercialConfiguration"] = key;
         subscription.Items.Data[0].Quantity = 1;
@@ -390,7 +392,7 @@ public class StripeWebhookSubscriptionStateTests
         Assert.Equal(expected, FiscalAddonService.Active(updated, Config));
         Assert.Equal(PlanTier.Starter, updated.PlanTier);
         if (!expected) return;
-        await HandleAsync(Subscription("customer.subscription.deleted", "sub_fiscal", "canceled", org, "price_base_fiscal"));
+        await HandleAsync(Subscription("customer.subscription.deleted", "sub_fiscal", "canceled", org, price));
         Assert.False(FiscalAddonService.Active(await ReloadAsync(org.Id), Config));
     }
 

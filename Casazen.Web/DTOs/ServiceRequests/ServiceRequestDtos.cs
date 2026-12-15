@@ -270,6 +270,8 @@ public class ServiceRequestDto
 
     public DateTime? LastRemindedAt { get; set; }
 
+    public bool RequiresPrepayment { get; set; }
+
     public string PaymentMode { get; set; } = nameof(ServiceRequestPaymentMode.Manual);
     public string? PaymentStatus { get; set; }
     public DateTime? ReleaseAtUtc { get; set; }

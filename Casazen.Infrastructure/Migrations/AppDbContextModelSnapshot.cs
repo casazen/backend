@@ -5010,6 +5010,12 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("BankLossCents")
                         .HasColumnType("integer");
 
+                    b.Property<string>("BillingJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime?>("BillingNextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("BookingId")
                         .HasColumnType("uuid");
 
@@ -5029,6 +5035,10 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("CompletionReport")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -5038,6 +5048,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)")
                         .HasDefaultValue("EUR");
+
+                    b.Property<string>("CustomerBillingJson")
+                        .HasColumnType("text");
 
                     b.Property<string>("Decision")
                         .HasMaxLength(2000)
@@ -5084,6 +5097,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime>("RequestedFor")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("ScheduledEndUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ServiceName")
                         .IsRequired()
                         .HasMaxLength(250)
@@ -5122,6 +5138,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("StripeHostTransferId")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
+
+                    b.Property<bool>("StripeLive")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("StripePaymentIntentId")
                         .HasMaxLength(255)
@@ -5201,6 +5220,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnName("xmin");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BillingNextAttemptAt")
+                        .HasFilter("\"BillingNextAttemptAt\" IS NOT NULL");
 
                     b.HasIndex("PropertyId");
 

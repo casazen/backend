@@ -14,12 +14,12 @@ public static class GuestSupplierRefunds
 
 public sealed partial class GuestSupplierCheckout
 {
-    private IStripeClient AdjustmentClient => client ??= new StripeClient(configuration[$"{Section}:SecretKey"]);
+    private IStripeClient AdjustmentClient => client ??= new StripeClient(configuration[$"{ActiveSection(configuration)}:SecretKey"]);
     private RefundService Refunds => new(AdjustmentClient);
 
     public async Task<bool> DecideRefundAsync(GuestSupplierOrder order, int cents, string text, bool retry, CancellationToken ct)
     {
-        if (!Enabled(configuration) || !order.StripeSandbox || string.IsNullOrWhiteSpace(text)) return false;
+        if (!MatchesMode(order, configuration) || string.IsNullOrWhiteSpace(text)) return false;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             await LockAsync(order, ct);
@@ -59,7 +59,7 @@ public sealed partial class GuestSupplierCheckout
 
     public async Task ReconcileRefundAsync(GuestSupplierOrder order, CancellationToken ct)
     {
-        if (!Enabled(configuration) || !order.StripeSandbox) return;
+        if (!MatchesMode(order, configuration)) return;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockAsync(order, ct);
         if (order.StripePaymentIntentId is null || order.StripeRefundAttempt is not { } attempt ||
@@ -107,6 +107,8 @@ public sealed partial class GuestSupplierCheckout
             }
             if (order.RefundStatus == "succeeded")
             {
+                if (order.RefundCents != order.RefundRequestedCents && order.CustomerBillingJson != null)
+                    order.BillingNextAttemptAt = Now;
                 order.RefundCents = order.RefundRequestedCents;
                 order.State = order.StripeReleasedAt != null && order.StripePayoutClaimedAt != null
                     ? GuestSupplierOrderState.Released : GuestSupplierOrderState.Resolved;

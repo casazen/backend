@@ -156,45 +156,49 @@ public class CommercialAddons2026PostgresTests
     }
 
     [PostgresFact]
-    public async Task SdiSends_CountOncePerDocument_AndBillOnlyWhatIsBeyondTheIncludedSends()
+    public async Task Sdi_SharedVatCountsReceiptsAndSendsOnce_OnlyPaidTopUpsUnlockSends()
     {
         await using var database = await PostgresTestDatabase.CreateMigratedAsync();
         await using var db = database.CreateContext();
         var org = await SeedOrgAsync(db);
-        var config = Config(("Features:SdiSendMetering", "true"), ("Billing:Sdi:IncludedMonthlySends", "2"), ("Billing:Sdi:ExcessMeterEvent", "casazen_sdi_excess"));
-        var documents = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToArray();
-        foreach (var document in documents)
-            await SdiSendUsage.RecordAsync(db, org.Id, document, January, default);
-        Assert.Equal(0, await SdiSendUsage.RecordAsync(db, org.Id, documents[0], January, default));
-
-        var month = await SdiSendUsage.MonthAsync(db, config, org.Id, new DateOnly(2027, 1, 1), default);
-        Assert.Equal((3, 2, 1), (month.Sent, month.Included, month.Excess));
-
+        var second = await SeedOrgAsync(db);
+        org.HasPartitaIva = second.HasPartitaIva = true;
+        org.PartitaIvaNumber = second.PartitaIvaNumber = "12345678901";
+        await db.SaveChangesAsync();
+        var config = Config(("Features:SdiSendMetering", "true"), ("Billing:Sdi:IncludedMonthlySends", "2"));
+        var channel = new Mock<ISdiEInvoiceProvider>();
+        channel.Setup(c => c.SubmitDocumentAsync(It.IsAny<SdiDocumentSubmission>(), default))
+            .ReturnsAsync(SdiSubmissionResult.Success("123"));
+        var first = new SdiDocumentSubmission(org.Id, Guid.NewGuid(), Guid.NewGuid(), "IT12345678901", "Seller", "file", "xml");
+        var next = first with { OrgId = second.Id, DocumentId = Guid.NewGuid() };
+        await SdiSendUsage.SubmitAsync(db, channel.Object, first, January, 2, default);
+        await SdiSendUsage.RecordReceiptAsync(db, "12345678901", "receive-1", January, default);
+        await SdiSendUsage.RecordReceiptAsync(db, "12345678901", "receive-1", January, default);
+        await SdiSendUsage.RecordReceiptAsync(db, "12345678901", "receive-2", January, default);
+        var month = await SdiSendUsage.MonthAsync(db, config, second.Id, new DateOnly(2027, 1, 1), default);
+        Assert.Equal((1, 2, 0, 1), (month.Sent, month.Received, month.Remaining, month.Excess));
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() => SdiSendUsage.SubmitAsync(db, channel.Object, next, January, 2, default));
+        Assert.Equal("sdi_quota_exhausted", error.Code);
+        channel.Verify(c => c.SubmitDocumentAsync(next, default), Times.Never);
+        await SdiSendUsage.SubmitAsync(db, channel.Object, first, January, 2, default);
+        var session = new Stripe.Checkout.Session
+        {
+            Mode = "payment", PaymentStatus = "unpaid", Id = "cs_sdi", AmountSubtotal = 1290, AmountTotal = 1574, Currency = "eur",
+            CustomerId = org.StripeCustomerId,
+            Metadata = new() { ["orgId"] = org.Id.ToString(), [SdiQuotaService.MetadataKey] = SdiSendUsage.VatHash(org.PartitaIvaNumber)! },
+        };
+        Assert.False(await SdiQuotaService.CreditAsync(db, session, January, default));
+        session.PaymentStatus = "paid";
+        session.CustomerId = second.StripeCustomerId;
+        Assert.False(await SdiQuotaService.CreditAsync(db, session, January, default));
+        session.CustomerId = org.StripeCustomerId;
+        Assert.True(await SdiQuotaService.CreditAsync(db, session, January, default));
+        Assert.False(await SdiQuotaService.CreditAsync(db, session, January, default));
+        await SdiSendUsage.SubmitAsync(db, channel.Object, next, January, 2, default);
+        var renewed = await SdiSendUsage.MonthAsync(db, config, org.Id, new DateOnly(2027, 2, 1), default);
+        Assert.Equal((0, 0, 48, 50), (renewed.Sent, renewed.Received, renewed.TopUpCredits, renewed.Remaining));
         var stripe = new Mock<IStripeBillingService>();
-        var clock = new FakeTimeProvider(January.AddDays(1));
-        var job = new CommercialUsageJob(db, stripe.Object, config, new ConfigurationFeatureFlags(config), clock, NullLogger<CommercialUsageJob>.Instance);
-        await job.ExecuteAsync(default);
-        await job.ExecuteAsync(default);
-        stripe.Verify(s => s.ReportAgencyUnitsAsync(org.StripeCustomerId!, "casazen_sdi_excess", 1, January.AddDays(1), It.IsAny<CancellationToken>()), Times.Once);
-
-        await SdiSendUsage.RecordAsync(db, org.Id, Guid.NewGuid(), January.AddDays(2), default);
-        clock.SetUtcNow(new DateTime(2027, 2, 1, 2, 40, 0, DateTimeKind.Utc));
-        await job.ExecuteAsync(default);
-        var endOfJanuary = new DateTime(2027, 2, 1, 0, 0, 0, DateTimeKind.Utc).AddTicks(-1);
-        stripe.Verify(s => s.ReportAgencyUnitsAsync(org.StripeCustomerId!, "casazen_sdi_excess", 2, endOfJanuary, It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [PostgresFact]
-    public async Task SdiSends_WithTheFlagOff_AreNotReported()
-    {
-        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
-        await using var db = database.CreateContext();
-        var org = await SeedOrgAsync(db);
-        var config = Config(("Billing:Sdi:IncludedMonthlySends", "0"), ("Billing:Sdi:ExcessMeterEvent", "casazen_sdi_excess"));
-        await SdiSendUsage.RecordAsync(db, org.Id, Guid.NewGuid(), January, default);
-        var stripe = new Mock<IStripeBillingService>();
-        await new CommercialUsageJob(db, stripe.Object, config, new ConfigurationFeatureFlags(config), new FakeTimeProvider(January), NullLogger<CommercialUsageJob>.Instance)
-            .ExecuteAsync(default);
+        await new CommercialUsageJob(db, stripe.Object, config, NullLogger<CommercialUsageJob>.Instance).ExecuteAsync(default);
         stripe.VerifyNoOtherCalls();
     }
 
@@ -213,7 +217,7 @@ public class CommercialAddons2026PostgresTests
 
         var config = Config(("Billing:OwnerAddons:channels:PriceId", "price_channels"), ("Billing:OwnerAddons:channels:PerPropertyPriceId", "price_channels_property"));
         var stripe = new Mock<IStripeBillingService>();
-        await new CommercialUsageJob(db, stripe.Object, config, new ConfigurationFeatureFlags(config), new FakeTimeProvider(January), NullLogger<CommercialUsageJob>.Instance)
+        await new CommercialUsageJob(db, stripe.Object, config, NullLogger<CommercialUsageJob>.Instance)
             .ExecuteAsync(default);
         stripe.Verify(s => s.SetSubscriptionItemQuantityAsync("sub_channels", "price_channels_property", 3, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -232,7 +236,7 @@ public class CommercialAddons2026PostgresTests
 
         var config = Config(("Billing:OwnerAddons:channels:PriceId", "price_channels"), ("Billing:OwnerAddons:channels:PerPropertyPriceId", "price_channels_property"));
         var stripe = new Mock<IStripeBillingService>();
-        await new CommercialUsageJob(db, stripe.Object, config, new ConfigurationFeatureFlags(config), new FakeTimeProvider(January), NullLogger<CommercialUsageJob>.Instance)
+        await new CommercialUsageJob(db, stripe.Object, config, NullLogger<CommercialUsageJob>.Instance)
             .ExecuteAsync(default);
         stripe.Verify(s => s.SetSubscriptionItemQuantityAsync("sub_channels_removed", "price_channels_property", 0, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -249,7 +253,7 @@ public class CommercialAddons2026PostgresTests
         await db.SaveChangesAsync();
         var config = Config(("Billing:OwnerAddons:channels:PerPropertyPriceId", "price_channels_property"));
         var stripe = new Mock<IStripeBillingService>();
-        await new CommercialUsageJob(db, stripe.Object, config, new ConfigurationFeatureFlags(config), new FakeTimeProvider(January), NullLogger<CommercialUsageJob>.Instance)
+        await new CommercialUsageJob(db, stripe.Object, config, NullLogger<CommercialUsageJob>.Instance)
             .ExecuteAsync(default);
         stripe.VerifyNoOtherCalls();
     }

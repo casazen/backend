@@ -32,7 +32,8 @@ public sealed class FiscalDocumentSdiService(
     TimeProvider timeProvider,
     ILogger<FiscalDocumentSdiService> logger,
     IFeatureFlags? featureFlags = null,
-    IFiscalDelegationService? delegation = null) : IFiscalDocumentSdiService
+    IFiscalDelegationService? delegation = null,
+    Microsoft.Extensions.Configuration.IConfiguration? configuration = null) : IFiscalDocumentSdiService
 {
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
@@ -101,7 +102,10 @@ public sealed class FiscalDocumentSdiService(
         if (!await CanSendAsync(document.OrgId, document.SdiDelegationGrantedAt, ct))
             throw new DomainRuleException("fiscal_delegation_required", "FiscalDelegationRequired");
         var submission = BuildSubmission(document);
-        var answer = await provider.SubmitDocumentAsync(submission, ct);
+        var answer = featureFlags?.IsEnabled(FeatureFlags.SdiSendMetering) == true
+            ? await SdiSendUsage.SubmitAsync(db, provider, submission, UtcNow,
+                configuration == null ? SdiSendUsage.DefaultIncludedMonthlySends : SdiSendUsage.IncludedMonthlySends(configuration), ct)
+            : await provider.SubmitDocumentAsync(submission, ct);
 
         var now = UtcNow;
         if (answer.Accepted && !string.IsNullOrWhiteSpace(answer.TransmissionId))
@@ -114,8 +118,6 @@ public sealed class FiscalDocumentSdiService(
             document.UpdatedAt = now;
             CountAttempt(document, now, errorCode: null);
             await db.SaveChangesAsync(ct);
-            if (featureFlags?.IsEnabled(FeatureFlags.SdiSendMetering) == true)
-                await SdiSendUsage.RecordAsync(db, document.OrgId, document.Id, now, ct);
             if (transaction is not null)
                 await transaction.CommitAsync(ct);
 

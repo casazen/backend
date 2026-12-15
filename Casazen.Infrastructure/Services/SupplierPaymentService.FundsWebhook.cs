@@ -82,7 +82,8 @@ public sealed partial class SupplierPaymentService
         ServicePaymentIntentEvent paymentEvent,
         DateTime now)
     {
-        if (payment is { Status: ServicePaymentStatus.Requested or ServicePaymentStatus.Failed, PayerKind: ServicePayerKind.Private })
+        if (payment is { Status: ServicePaymentStatus.Requested or ServicePaymentStatus.Failed or ServicePaymentStatus.Processing }
+            && (payment.PayerKind == ServicePayerKind.Private || payment.PrepaidAtAcceptance))
             return ApplyOfferBlockEvent(payment, observation, paymentEvent, now);
 
         if (payment.Status != ServicePaymentStatus.Authorized)
@@ -131,7 +132,9 @@ public sealed partial class SupplierPaymentService
         logger.LogInformation(
             "Held payment {PaymentId} of request {RequestId}: the card is blocked for the accepted offer (event {EventId})",
             payment.Id, payment.ServiceRequestId, paymentEvent.EventId);
-        return new ServicePaymentNotice(ServicePaymentNoticeKind.OfferBlocked, payment.Id, RequestId: payment.ServiceRequestId);
+        return payment.PayerKind == ServicePayerKind.Private
+            ? new ServicePaymentNotice(ServicePaymentNoticeKind.OfferBlocked, payment.Id, RequestId: payment.ServiceRequestId)
+            : null;
     }
 
     /// <summary>

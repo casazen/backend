@@ -9559,6 +9559,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="ServicePaymentRequired" xml:space="preserve">
     <value>Prima di iniziare o completare il lavoro, attendi la conferma del pagamento Stripe in CasaZen.</value>
   </data>
+  <data name="SdiQuotaExhausted" xml:space="preserve">
+    <value>Quota SDI esaurita. Ricarica per inviare altre fatture.</value>
+  </data>
   <data name="FiscalDelegationRequired" xml:space="preserve">
     <value>L’invio tramite CasaZen richiede l’add-on e una delega valida già all’emissione. Puoi inviare il file XML manualmente.</value>
   </data>

@@ -228,6 +228,16 @@ public class RestSdiEInvoiceProviderTests
     }
 
     [Fact]
+    public async Task Receipt_UsesOnlyVerifiedRecipientAndBatchSize_WithoutMarkingTheInvoiceRead()
+    {
+        var handler = new Handler(_ => Json(HttpStatusCode.OK, """{"id":9,"committente":"IT12345678901","identifier":"1234","created":"2026-11-20T10:00:00Z","documents":[{},{}]}"""));
+        var result = await Adapter(handler).ReadReceiptAsync("""{"Endpoint":"/v1/receive","Method":"POST","ResourceId":9,"Success":true,"committente":"forged"}""");
+        Assert.NotNull(result);
+        Assert.Equal(("IT12345678901", "1234", 2), (result.Vat, result.Identifier, result.Documents));
+        Assert.Equal("receive/9?include_payload=false", Assert.Single(handler.Requests).Target);
+    }
+
+    [Fact]
     public async Task Notification_TheBodyOnlyNamesTheUpdate_TheUpdateIsReadAgainFromTheApi()
     {
         var handler = new Handler(_ => Json(HttpStatusCode.OK, """{"id":9,"send_id":42,"state":"Scartato","last_update":"2026-11-20T10:00:00Z","errors":[{"code":"00311","description":"Codice destinatario non valido"}]}"""));

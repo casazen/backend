@@ -150,6 +150,39 @@ public sealed partial class RestSdiEInvoiceProvider(
         return latest.ValueKind == JsonValueKind.Object ? StatusOf(latest) : new SdiStatusResult(SdiOutcomeKind.Submitted);
     }
 
+    public sealed record Receipt(string Vat, string Identifier, DateTime ReceivedAt, int Documents);
+
+    public async Task<Receipt?> ReadReceiptAsync(string payload, CancellationToken ct = default)
+    {
+        long id;
+        try
+        {
+            using var body = JsonDocument.Parse(payload);
+            var root = body.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !string.Equals(StringOf(root, "Endpoint")?.TrimEnd('/'), "/v1/receive", StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(StringOf(root, "Method"), "POST", StringComparison.OrdinalIgnoreCase) ||
+                BooleanOf(root, "Success") != true || IntegerOf(root, "ResourceId") is not { } resource || resource <= 0)
+                return null;
+            id = resource;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        // Reading the payload would mark the customer's inbox item as read.
+        using var response = await SendAsync(HttpMethod.Get, FormattableString.Invariant($"receive/{id}?include_payload=false"), null, null, ct);
+        using var receipt = await ReadOrThrowAsync("receive", response, ct);
+        var item = receipt.RootElement;
+        if (IntegerOf(item, "id") != id || StringOf(item, "committente") is not { Length: > 0 } vat ||
+            StringOf(item, "identifier") is not { Length: > 0 and <= 100 } identifier ||
+            !DateTimeOffset.TryParse(StringOf(item, "created"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var created))
+            throw new SdiProviderException("receive", 502);
+        var count = FindProperty(item, "documents") is { ValueKind: JsonValueKind.Array } documents ? documents.GetArrayLength() : 1;
+        return new(vat, identifier, created.UtcDateTime, Math.Max(1, count));
+    }
+
     public async Task<IReadOnlyList<SdiNotification>> ReadNotificationAsync(string payload, CancellationToken cancellationToken = default)
     {
         long updateId;

@@ -557,11 +557,7 @@ public static class FeatureFlags
     /// </summary>
     public const string AiTokenCredit = "AiTokenCredit";
 
-    /// <summary>
-    /// The count of the SDI sends of the SDI add-on (DEC-GEN-91), <b>off by default</b>: on, every document the channel accepts counts once in the month of the org; the sends beyond
-    /// <c>Billing:Sdi:IncludedMonthlySends</c> (1,000 by default) are reported each day to the Stripe meter <c>Billing:Sdi:ExcessMeterEvent</c> when it is set, and billed with the
-    /// subscription. Off, nothing is counted. The frontend reads the key <c>sdiSendMetering</c>.
-    /// </summary>
+    // Shared monthly allowance per VAT number. Receipts and provider notifications remain open at zero.
     public const string SdiSendMetering = "SdiSendMetering";
 
     /// <summary>

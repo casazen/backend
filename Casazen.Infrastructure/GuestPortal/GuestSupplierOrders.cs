@@ -1,16 +1,24 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.GuestPortal;
+using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Options;
 
 namespace Casazen.Infrastructure.GuestPortal;
 
-public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
+public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock, ISupplierAgendaService? agenda = null,
+    IOptions<SupplierPaymentsOptions>? payments = null)
 {
+    // An offer may predate the current marketplace rate. Only orders already placed have a fixed commission.
+    private int? MarketplaceBasisPoints => payments is null ? null :
+        decimal.ToInt32(decimal.Round(payments.Value.RequireCommissionPercent() * 100m, 0, MidpointRounding.AwayFromZero));
+
     public Task<int?> ConfiguredResponseMinutesAsync(Guid supplierOrgId, CancellationToken ct) =>
         SupplierAgendaService.SettingsOf(db, supplierOrgId)
             .Select(settings => (int?)settings.RespondWithinMinutes).SingleOrDefaultAsync(ct);
@@ -122,7 +130,7 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
         if (order.State != GuestSupplierOrderState.PendingQuote || order.RequestedFor <= now || price is <= 0 or > MaxPriceCents)
             return false;
         var commission = Commission(price, order.CommissionBasisPoints);
-        if (order.StripeSandbox && price + commission < GuestSupplierCheckout.MinTotalCents) return false;
+        if (order.StripeManaged && price + commission < GuestSupplierCheckout.MinTotalCents) return false;
         order.SupplierPriceCents = price;
         order.CommissionCents = commission;
         order.State = GuestSupplierOrderState.Quoted;
@@ -132,6 +140,7 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
     public IQueryable<PublishedService> PublishedTrustedServices(Guid orgId, Guid propertyId, bool regional = false)
     {
         var approved = ApprovedTrustedServiceIds(orgId, propertyId);
+        var marketplace = MarketplaceBasisPoints;
         return
         from offer in db.GuestSupplierOffers.AsNoTracking()
         join listing in Listings(orgId, propertyId, regional)
@@ -140,7 +149,7 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
             (offer.HostOrigin ? approved.Contains(listing.Id) : regional && listing.PubliclyListed == true)
         orderby listing.SupplierProfile.LegalName, listing.SortOrder, listing.Name
         select new PublishedService(offer.Id, listing.Name, listing.SupplierProfile.LegalName, listing.Summary,
-            listing.PriceFromCents!.Value + Commission(listing.PriceFromCents.Value, offer.CommissionBasisPoints),
+            listing.PriceFromCents!.Value + Commission(listing.PriceFromCents.Value, offer.HostOrigin ? offer.CommissionBasisPoints : marketplace ?? offer.CommissionBasisPoints),
             listing.SupplierProfile.Currency, listing.Category, SupplierServiceListingJson.CoverPhoto(listing.PhotoUrlsJson));
     }
 
@@ -149,27 +158,45 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
     public IQueryable<CatalogEntry> Catalog(Guid orgId, Guid propertyId, bool allowsRegionalSuppliers, Guid? offerId = null, bool requireCheckoutMinimum = false)
     {
         var approved = ApprovedTrustedServiceIds(orgId, propertyId);
+        var marketplace = MarketplaceBasisPoints;
         var trusted = TrustedSupplierIds(orgId, propertyId);
         return
         from offer in db.GuestSupplierOffers.AsNoTracking()
         join listing in Listings(orgId, propertyId, allowsRegionalSuppliers) on offer.ServiceId equals listing.Id
         join supplier in db.SupplierProfiles.IgnoreQueryFilters() on offer.SupplierOrgId equals supplier.OrgId
+        let rate = offer.HostOrigin ? offer.CommissionBasisPoints : marketplace ?? offer.CommissionBasisPoints
         where (offerId == null || offer.Id == offerId) && offer.HostOrgId == orgId && offer.PropertyId == propertyId && offer.Enabled
               && (offer.HostOrigin ? trusted.Contains(offer.SupplierOrgId) && approved.Contains(listing.Id) : allowsRegionalSuppliers && (listing.PubliclyListed == true || listing.PubliclyListed == null && offer.Accepted && supplier.GuestPortalMarketplaceEnabled))
-              && (!requireCheckoutMinimum || (listing.PriceFromCents * (10_000L + offer.CommissionBasisPoints) + 5_000) / 10_000 >= GuestSupplierCheckout.MinTotalCents)
+              && (!requireCheckoutMinimum || (listing.PriceFromCents * (10_000L + rate) + 5_000) / 10_000 >= GuestSupplierCheckout.MinTotalCents)
               && listing.OrgId == supplier.OrgId
         orderby listing.SortOrder, listing.Name
         select new CatalogEntry(offer.Id, listing.Name, supplier.LegalName, listing.Category,
-            listing.Summary, listing.PriceFromCents!.Value, offer.CommissionBasisPoints, offer.HostOrigin, supplier.Currency, SupplierServiceListingJson.CoverPhoto(listing.PhotoUrlsJson));
+            listing.Summary, listing.PriceFromCents!.Value, rate, offer.HostOrigin, supplier.Currency, SupplierServiceListingJson.CoverPhoto(listing.PhotoUrlsJson),
+            listing.DurationMinutes ?? 60, listing.MinNoticeHours, listing.WeekdaysMask);
+    }
+
+    public async Task<IDbContextTransaction?> LockForReservationAsync(Guid supplierOrgId, CancellationToken ct)
+    {
+        if (agenda is null)
+            throw new InvalidOperationException("The supplier agenda is required for reservations.");
+        await agenda.RefreshForReservationAsync(supplierOrgId, ct);
+        return await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct, CalendarSyncService.AvailabilityLock(supplierOrgId));
+    }
+
+    public async Task<IReadOnlyList<SupplierSlot>> SlotsAsync(Guid supplierOrgId, DateOnly day, CatalogEntry entry, CancellationToken ct)
+    {
+        if (agenda is null)
+            return [];
+        var query = new SupplierSlotQuery(entry.DurationMinutes, entry.MinNoticeHours, entry.WeekdaysMask);
+        var plan = await agenda.PlanAsync(supplierOrgId, day, day, query, ct);
+        return plan.SelectMany(d => d.Slots).ToList();
     }
 
     public static int RefundCap(GuestSupplierOrder order) =>
-        order.Guaranteed ? order.SupplierPriceCents : order.SupplierPriceCents + order.CommissionCents;
+        checked(order.SupplierPriceCents + order.CommissionCents);
 
     public static int CommissionRefund(GuestSupplierOrder order, int returnedCents)
     {
-        if (order.Guaranteed)
-            return ServiceGuarantee.FeeRefundedCents(order.CommissionCents, order.SupplierPriceCents, returnedCents);
         var total = order.SupplierPriceCents + order.CommissionCents;
         return total == 0 ? 0 : (int)Math.Round(returnedCents * (decimal)order.CommissionCents / total, MidpointRounding.AwayFromZero);
     }
@@ -182,7 +209,7 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
     public GuestSupplierOrderView View(GuestSupplierOrder order, bool includeInternal = false)
     {
         var state = order.State;
-        if (!order.StripeSandbox && state == GuestSupplierOrderState.Completed && Now >= order.CompletedAt!.Value + DisputeWindow)
+        if (!order.StripeManaged && state == GuestSupplierOrderState.Completed && Now >= order.CompletedAt!.Value + DisputeWindow)
             state = GuestSupplierOrderState.Released;
 
         var total = order.SupplierPriceCents + order.CommissionCents;
@@ -196,13 +223,16 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
         {
             Currency = StayCurrency.Normalize(order.Currency),
             Guaranteed = order.Guaranteed,
+            StripeLive = order.StripeLive,
+            ScheduledEndUtc = order.ScheduledEndUtc,
+            CompletionReport = order.CompletionReport,
             MaxRefundCents = RefundCap(order),
             DocumentPlan = includeInternal && total > 0
                 ? new(order.SupplierOrgId, total, order.RefundCents,
                     order.CommissionCents == 0 ? null : new(order.HostOrigin ? "host" : "platform",
                         order.HostOrigin ? order.HostOrgId : null, order.SupplierOrgId, order.CommissionCents, commissionRefund))
                 : null,
-            Payout = includeInternal && order.StripeSandbox && (order.StripePayoutClaimedAt != null || order.StripePayoutFailureCode != null)
+            Payout = includeInternal && order.StripeManaged && (order.StripePayoutClaimedAt != null || order.StripePayoutFailureCode != null)
                 ? new(order.StripeCardFeeCents, order.StripeSupplierTransferCents, order.StripeHostTransferCents,
                     order.StripeSupplierTransferId != null, order.StripeHostTransferId != null, order.StripeReleasedAt, order.StripePayoutFailureCode)
                 : null
@@ -210,7 +240,8 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
     }
 
     public sealed record CatalogEntry(Guid Id, string ServiceName, string SupplierName, string Category,
-        string? Summary, int PriceCents, int CommissionBasisPoints, bool HostOrigin, string Currency = "EUR", string? PhotoUrl = null);
+        string? Summary, int PriceCents, int CommissionBasisPoints, bool HostOrigin, string Currency = "EUR", string? PhotoUrl = null,
+        int DurationMinutes = 60, int? MinNoticeHours = null, int? WeekdaysMask = null);
 
     public sealed record GuestSupplierOrderView(Guid Id, string ServiceName, string SupplierName, string State,
         DateTime RequestedFor, DateTime? CompletedAt, int SupplierPriceCents, int CommissionCents,
@@ -221,6 +252,9 @@ public sealed class GuestSupplierOrders(AppDbContext db, TimeProvider clock)
         public GuestSupplierPayoutView? Payout { get; init; }
         public string Currency { get; init; } = "EUR";
         public bool Guaranteed { get; init; }
+        public bool StripeLive { get; init; }
+        public DateTime? ScheduledEndUtc { get; init; }
+        public string? CompletionReport { get; init; }
         public int MaxRefundCents { get; init; }
     }
 
