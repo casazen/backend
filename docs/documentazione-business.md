@@ -1,6 +1,6 @@
 # CasaZen · Documentazione di business
 
-**Versione 1.0 · Modello operativo, ruoli e flussi**
+**Versione 1.1 · Modello operativo, ruoli e flussi**
 
 CasaZen supporta il lavoro di chi gestisce immobili in affitto breve e lungo. La piattaforma coordina inventario, distribuzione, soggiorni, adempimenti, incassi, fornitori e rendicontazione. L’unità organizzativa è il workspace. Ogni pratica ha un referente operativo, un perimetro di accesso e un esito verificabile.
 
@@ -66,6 +66,18 @@ Il fornitore entra con contatto diretto sul territorio, passaparola oppure invit
 Il gestore crea una richiesta per immobile con finestra e ambito. Il fornitore accetta o propone una variazione di importo o orario. L’operatore autorizza l’offerta, il fornitore esegue e documenta l’intervento, il committente controlla l’esito e viene riconciliato l’eventuale pagamento. Rifiuto, annullamento, ritardo e contestazione richiedono presa in carico e, quando possibile, riassegnazione. Se l’ordine è idoneo e pagato tramite il circuito CasaZen, l’eventuale commissione CasaZen è esposta prima della conferma e riconciliata separatamente dal compenso del fornitore, dai costi Stripe e dagli storni.
 
 L’obiettivo commerciale è **almeno 50 fornitori certificati attivi e distinti** nell’orizzonte del piano. Si monitora per zona e categoria la copertura effettiva, insieme a richieste accettate, tempi di risposta, completamenti e reclami. [Business plan](business-plan.md) · [Gestione fornitori fidati](../Casazen.Web/Controllers/TrustedSuppliersController.cs) · [Richieste di intervento](../Casazen.Web/Controllers/ServiceRequestsController.cs)
+
+### Dalla vetrina alla prenotazione diretta del fornitore
+
+Il profilo Free permette di ricevere richieste dal marketplace. Da **Smart**, anche in Business e Pro, il fornitore può usare il sito vetrina CasaZen, integrare il Booking Engine nel sito che possiede già oppure attivare entrambi. Le due superfici condividono catalogo, agenda e condizioni di prenotazione.
+
+1. **Configurazione.** Il fornitore indica servizi, prezzi o modalità di preventivo, zone, durata, orari e regole di cancellazione. Personalizza immagini e testi, verifica l’anteprima e prova una prenotazione sul canale prescelto.
+2. **Richiesta.** Il cliente seleziona servizio, luogo e disponibilità. Se il lavoro richiede valutazione invia una richiesta di preventivo. Altrimenti sceglie una fascia e conferma l’email. La conferma del recapito e l’accettazione dell’intervento sono passaggi distinti.
+3. **Esecuzione.** Il fornitore verifica la richiesta in agenda e gestisce proposte, modifiche o cancellazioni. Se una fascia è occupata, si offrono alternative. Prima del pagamento il cliente vede prezzi, fornitore e condizioni.
+4. **Incasso.** L’origine diretta dal sito ospitato o incorporato comporta zero commissioni CasaZen. I costi del circuito di pagamento restano al beneficiario. Un ordine originato nel marketplace mantiene le condizioni del circuito anche quando si conclude altrove.
+5. **Chiusura.** Business e Pro includono rispettivamente 20 e 50 fatture mensili con conservazione. Il fornitore può mantenere il proprio gestionale fiscale. Al passaggio a Free, interrompere le nuove prenotazioni dirette e garantire la gestione delle pratiche già aperte e dei documenti dovuti.
+
+**Pacchetto AI opzionale da Smart.** Il fornitore può preparare descrizioni, traduzioni, messaggi e preventivi partendo da catalogo e richiesta. Verifica e approva il contenuto prima di pubblicarlo o inviarlo. Il saldo è condiviso dall’organizzazione. A credito esaurito può ricaricare o continuare manualmente. [Piani e quote](listino-prezzi.md)
 
 ## 7. Comunicazione, routine e continuità
 

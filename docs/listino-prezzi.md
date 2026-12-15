@@ -1,6 +1,6 @@
 # Listino prezzi CasaZen
 
-**Versione 3.3 · Uso interno**
+**Versione 3.4 · Uso interno**
 
 Il listino separa **il canone pagato dal cliente** dai costi dei fornitori di CasaZen. Tutti gli importi sono IVA esclusa. Oggi il listino è il riferimento commerciale. Dal go-live si applica quando catalogo, checkout e moduli sono pronti. Il piano a 36 mesi usa gli stessi prezzi, senza aumenti automatici.
 
@@ -24,6 +24,23 @@ Per Agency il prezzo è **per appartamento attivo**. I prezzi dei moduli sono pe
 | **Agency** | Le funzioni Base più gestione del team, portale proprietari e rendicontazione su più immobili. |
 
 WhatsApp usa il numero del cliente e il relativo costo è pagato direttamente dal cliente a Meta o al suo fornitore. La pubblicazione diretta su Facebook e Instagram è inclusa dove supportata. Le funzioni legate a credenziali, deleghe e abilitazioni diventano disponibili quando questi requisiti sono soddisfatti.
+
+## Fornitori · Sito vetrina e Booking Engine
+
+Prezzi mensili per organizzazione fornitrice, IVA esclusa. Le quote SDI comprendono emissioni, ricezioni e conservazione per una partita IVA. Il pacchetto AI è facoltativo da Smart in poi.
+
+| Piano | Canone | Con AI | Funzioni comprese |
+|---|---:|---:|---|
+| Free | 0 € | — | Profilo nel marketplace, richieste, agenda, preventivi e recensioni. |
+| Smart | 6,90 € | 15,90 € | Free più sito vetrina personalizzabile, Booking Engine integrabile nel sito esistente e gestione clienti diretti. |
+| Business | 12,90 € | 21,90 € | Smart più 20 fatture al mese, scadenziario, solleciti e report per il commercialista. |
+| Pro | 18,90 € | 27,90 € | Business con 50 fatture totali al mese. |
+
+**Da Smart in su.** Il fornitore può pubblicare un sito CasaZen con galleria, catalogo, aree servite, disponibilità e SEO, incorporare il modulo di prenotazione nel proprio sito o usare entrambe le modalità allo stesso prezzo. L’acquisto e il rinnovo del dominio personale restano a suo carico. Per i clienti acquisiti direttamente attraverso questi canali la commissione CasaZen è zero. I costi di pagamento spettano al beneficiario. Gli ordini generati dal marketplace seguono le condizioni del circuito.
+
+**AI operativa fornitori.** 9 € al mese per 2 milioni di token condivisi dall’organizzazione. Ricarica facoltativa da 3 € per milione aggiuntivo. Comprende bozze per sito e schede servizio, traduzioni, risposte ai clienti e preparazione di preventivi da dati forniti. Il fornitore verifica prezzi e condizioni prima dell’invio. Senza credito restano attivi sito, prenotazioni e gestione manuale.
+
+I piani Fornitori costituiscono l’offerta prevista al lancio. La vendita richiede collaudo del widget, abilitazioni per piano, origine degli ordini, contatori e checkout. [Costi e margini](costi-servizi-esterni.md)
 
 ## Extra e consumi
 
