@@ -1,6 +1,6 @@
 # CasaZen · Avvio fiscale e societario
 
-**Versione 2.0 · Questionario per il commercialista**
+**Versione 2.1 · Questionario per il commercialista**
 
 L’obiettivo è un avvio autofinanziato e a bassa esposizione commerciale, con un pilota B2B, founder operativo senza compenso nello scenario base e personale assente. Vogliamo minimizzare esborsi iniziali, costi ricorrenti e carico fiscale nel rispetto degli obblighi di apertura, dichiarazione e fatturazione. Chiediamo di distinguere validazione privata, pilota gratuito e avvio a pagamento.
 
@@ -12,6 +12,16 @@ L’obiettivo è un avvio autofinanziato e a bassa esposizione commerciale, con 
 4. **Alternativa estera.** Valutare posizione individuale o società estera solo su giurisdizioni compatibili con residenza effettiva, operatività, clientela e sostanza economica. Se il founder opera e decide dall’Italia, come si accertano residenza fiscale, direzione effettiva, stabile organizzazione, obblighi contributivi e IVA italiani? Stimare sede e presenza locale, professionisti in due Stati, banca e Stripe, dichiarazioni, convenzioni, ritenute, doppia imposizione, monitoraggio fiscale, eventuale CFC e costi di chiusura. Quali condizioni concrete giustificano davvero il costo aggiuntivo?
 5. **Passaggio di forma.** Come migrare da attività individuale a società preservando contratti, fatturazione, crediti, IP, licenze provider e storico? Definire cessione o conferimento, imposte, tempi di voltura e soglie economiche o di rischio che giustificano il passaggio.
 6. **Costi pre-avvio.** Come trattare spese già sostenute personalmente per dominio, SaaS e sviluppo? Quali documenti servono per rimborso, conferimento, deduzione o detrazione IVA e come intestare le nuove fatture?
+
+### Startup innovativa · Verifica di accesso e convenienza per CasaZen
+
+Per SRL e SRLS, verifichi la possibilità di iscrizione nella sezione speciale del Registro delle imprese come startup innovativa. Confronti per ciascuna forma i costi e i benefici con e senza qualifica, applicando le disposizioni vigenti alla data di avvio. [Requisiti e agevolazioni secondo il MIMIT](https://www.mimit.gov.it/it/impresa/competitivita-e-nuove-imprese/start-up-innovative)
+
+1. **Attività prevalente.** Come documentare l’innovazione tecnologica del gestionale e delle routine AI nello statuto e nell’attività effettiva? Le commissioni del circuito fornitori, i controlli a pagamento e i servizi per contratti e RLI incidono sul requisito di prevalenza o sulla qualificazione come attività di agenzia o consulenza?
+2. **Software e titolarità.** Il codice è stato sviluppato dal fondatore prima della costituzione. Quali diritti deve acquisire la società e quali registrazioni e prove di originalità servono per usare il requisito del software registrato? Verificare con il legale licenze, contributi di terzi e modalità di trasferimento. Quanto costano i diversi percorsi?
+3. **Requisiti alternativi.** Quali spese di ricerca e sviluppo sono ammissibili e come si documentano nel primo esercizio? Come si tratta il lavoro del fondatore senza compenso? È praticabile il requisito del personale qualificato con un solo socio operativo e nessun dipendente? Indichi quale requisito possiamo dimostrare e da quando.
+4. **Tempi e mantenimento.** Quando presentare la domanda, quali attestazioni rinnovare e quali conseguenze comportano perdita dei requisiti o distribuzione di utili? Valutare la permanenza oltre il terzo anno e l’effetto di un eventuale avvio precedente in partita IVA seguito da trasferimento dell’attività.
+5. **Convenienza netta.** Quantifichi a 12 e 36 mesi esenzioni e risparmi effettivi per la società, al netto di registrazione del software, pratiche, consulenze e verifiche annuali. Indichi separatamente effetti su imposte e contributi del fondatore, benefici per investitori e misure subordinate a finanziamenti o bandi. Nel caso autofinanziato, conviene richiedere la qualifica subito, in seguito o restare nel regime ordinario?
 
 ## 2. Vendite, IVA e rapporti transfrontalieri
 
@@ -29,7 +39,7 @@ L’obiettivo è un avvio autofinanziato e a bassa esposizione commerciale, con 
 
 ## 4. Prospetto richiesto e decisione
 
-Preparare un confronto a parità di ipotesi tra partita IVA italiana, SRLS o SRL e ogni alternativa estera fattibile. Usare tre casi, zero ricavi, primo pilota e crescita a 12 e 36 mesi, esplicitando compenso founder e residenza. Per ogni caso chiediamo:
+Preparare un confronto a parità di ipotesi tra partita IVA italiana, SRLS e SRL con e senza qualifica di startup innovativa ove ammissibile e ogni alternativa estera fattibile. Usare tre casi, zero ricavi, primo pilota e crescita a 12 e 36 mesi, esplicitando compenso founder e residenza. Per ogni caso chiediamo:
 
 - Costo una tantum, costi fissi annuali, contributi minimi, costo contabile e amministrativo.
 - Imposte, contributi, recuperabilità IVA e netto disponibile. Separare competenza, cassa, saldo e acconti.
