@@ -16,7 +16,7 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>
 /// Admin repair <c>POST /api/admin/suppliers/fix-orphaned</c> (SU-14, A4-22): merges supplier profiles that share an email
 /// without ever losing their service requests or leaving accounts linked to a deleted org, and never links an account
-/// by email (A4-23). Runbook: <c>docs/runbooks/suppliers.md</c> section 9. The migration <c>SupplierProfileEmailUnique</c>
+/// by email (A4-23). Context: <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>. The migration <c>SupplierProfileEmailUnique</c>
 /// applies the same merge rules in SQL before creating the unique email index: keep the two in step. (The price catalog
 /// of SP-02 and the agenda of SP-03 are created by later migrations, so that SQL has nothing to move for them: only this
 /// code does, sections 19.7 and 20.8.)

@@ -98,7 +98,7 @@ public sealed class PlatformInvoiceService(
             CustomerVatIdVerification = tax.CustomerVatIdVerification,
             TaxReviewReason = tax.TaxReviewReason,
             // Every invoice goes through SDI (Italian customers: e-invoice; foreign customers: data transmission,
-            // fiscale.md P13). Without a provider it is issued by hand: never "sent" without an answer.
+            // Italian tax rules). Without a provider it is issued by hand: never "sent" without an answer.
             SdiStatus = sdiProvider.IsConfigured && !sdiProvider.RequiresPlatformInvoiceXml && tax.TaxReviewReason is null
                 ? PlatformInvoiceSdiStatuses.Pending
                 : PlatformInvoiceSdiStatuses.ManualRequired,

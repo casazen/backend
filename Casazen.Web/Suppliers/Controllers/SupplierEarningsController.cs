@@ -15,7 +15,7 @@ namespace Casazen.Web.Controllers;
 /// to be collected, what was paid this month, the commission, the late payments, eight months of net paid, the commission that applies now) and the same
 /// rows as a CSV for its accountant. Every route is scoped to the caller's own supplier org (its supplier link, never a value of the request, and never
 /// provisioned by a read of the money). <b>Not behind the flag <c>SupplierOnlinePayments</c></b> (with it off the list holds only jobs paid outside
-/// CasaZen; the console hides the page). The answers carry money: nothing is cached by the browser or a proxy. Runbook <c>docs/runbooks/suppliers.md</c>
+/// CasaZen; the console hides the page). The answers carry money: nothing is cached by the browser or a proxy. Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>
 /// section 30.
 /// </summary>
 /// <remarks>

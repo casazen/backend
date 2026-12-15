@@ -7,7 +7,7 @@ namespace Casazen.Core.Services;
 /// </summary>
 /// <remarks>
 /// Only external, paid providers go through the guard (<c>Ai:Provider=DeepSeek</c> with an API key): the stub provider
-/// makes no call and costs nothing. Runbook: <c>docs/runbooks/ai.md</c>.
+/// makes no call and costs nothing. Context: <c>docs/documentazione-tecnica.md#14-routine-ai-e-funzioni-generative</c>.
 /// </remarks>
 public interface IAiBudgetGuard
 {

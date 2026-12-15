@@ -182,7 +182,7 @@ public sealed partial class CheckInLegalTexts(
 
             fileSystemFailed |= transient;
             logger.LogError(
-                "Check-in legal text {Kind} {Version} is not served{Again}: {Problem} (docs/runbooks/legal-documents.md)",
+                "Check-in legal text {Kind} {Version} is not served{Again}: {Problem} (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura)",
                 entry.Kind,
                 entry.Version,
                 transient ? $", it is read again in {(int)TransientRetryInterval.TotalSeconds} seconds" : string.Empty,

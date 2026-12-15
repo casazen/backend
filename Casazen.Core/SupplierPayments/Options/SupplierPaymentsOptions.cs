@@ -5,8 +5,8 @@ namespace Casazen.Core.Options;
 
 /// <summary>
 /// Section <c>SupplierPayments</c> (SP-15a): the commission CasaZen keeps on the services paid inside CasaZen, and the times of
-/// the payment requests. Env vars <c>SupplierPayments__*</c>. Runbook <c>docs/runbooks/suppliers.md</c> section 26 and
-/// <c>docs/runbooks/stripe.md</c> § "Services of the suppliers (SP-15)".
+/// the payment requests. Env vars <c>SupplierPayments__*</c>. Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c> and
+/// <c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>.
 /// </summary>
 /// <remarks>
 /// <para><b>The commission is configuration, never code (decision D3).</b> There is no default of the percentage in this class:

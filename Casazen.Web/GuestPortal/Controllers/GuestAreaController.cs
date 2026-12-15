@@ -14,8 +14,8 @@ namespace Casazen.Web.Controllers;
 /// booking code and the email it was made with (or, with the flag <c>WhiteLabelHost</c> on, the last four digits of the phone, NF-143),
 /// gets a signed token with a short life (two hours by default, never more than 24) and reads the booking with it. The features that live
 /// in the area (messages, reviews…) add their actions here, behind the policy <see cref="CasazenPolicies.GuestSession"/>, and find the
-/// guest's booking with <see cref="IGuestSessionService.FindBookingAsync"/>. Never indexable and never cached. Runbook
-/// <c>docs/runbooks/direct-booking.md</c> § 8.4.
+/// guest's booking with <see cref="IGuestSessionService.FindBookingAsync"/>. Never indexable and never cached. Context
+/// <c>docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici</c>.
 /// </summary>
 /// <remarks>
 /// <para><b>The code and the proof (address or digits) are in the body, never in a URL.</b> Only the booking code is in the path of the

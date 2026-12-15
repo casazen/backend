@@ -8,7 +8,7 @@ namespace Casazen.Infrastructure.Services;
 /// The one place where the booking flow tells the hosts of a booking that CasaZen did a step of the stay in their place (casazen/backend#978): it registered the
 /// arrival or the departure, or declared the property ready once the cleaning was done. A push to the hosts of the booking that the decorator
 /// (<c>InAppNotificationPushDecorator</c>) turns into the entry of the bell and the live <c>notificationsChanged</c> message of the open sessions, so the bell, the
-/// pop-up and the page open on the booking show it without a reload (<c>docs/runbooks/in-app-notifications.md</c>).
+/// pop-up and the page open on the booking show it without a reload (<c>docs/documentazione-tecnica.md#15-applicazione-mobile-e-notifiche</c>).
 /// </summary>
 /// <remarks>
 /// The text names the property only, never the guest. Best effort, after the step is saved: whatever goes wrong here is logged with ids and never undoes the step. It is

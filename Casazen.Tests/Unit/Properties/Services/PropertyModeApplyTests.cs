@@ -445,7 +445,7 @@ public class PropertyModeApplyTests : IDisposable
     [Fact]
     public async Task ApplyDue_ThePropertyWasPutBackByHand_FailsTheChangeAndLeavesTheBlockAlone()
     {
-        // Programmed to long-term, but somebody set the mode with SQL since (the runbook way to correct a classification).
+        // Programmed to long-term, but somebody set the mode with SQL since.
         var property = await _h.SeedPropertyAsync(RentalMode.Long);
         var held = await _h.SeedManualBlockAsync(property, Day(-30), Day(700), CalendarBlockReason.ModeChange);
         var change = await _h.SeedChangeAsync(property, RentalMode.Long, Today, from: RentalMode.Short);

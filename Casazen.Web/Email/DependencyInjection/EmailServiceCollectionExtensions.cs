@@ -13,7 +13,7 @@ public static class EmailServiceCollectionExtensions
     /// The single email pipeline: typed <see cref="EmailOptions"/> (section <c>Email</c>), links from
     /// <c>App:PublicSiteBaseUrl</c>, the Resend sender and the Hangfire queue. Outside Development and Testing the
     /// configuration is validated at startup, so a missing sender, API key or public URL stops the deploy with a clear
-    /// error instead of losing every email (runbook <c>docs/03-documenti-ai/runbook/backend/email.md</c>).
+    /// error instead of losing every email (context <c>docs/documentazione-tecnica.md#13-inbox-crm-e-marketing</c>).
     /// </summary>
     public static IServiceCollection AddCasazenEmail(
         this IServiceCollection services,

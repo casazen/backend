@@ -10,7 +10,7 @@ public sealed record SeededRole(int Id, string ContextKey, string RoleKey, IRead
 /// What an <see cref="OrgRole"/> means in terms of context memberships and permissions (AM-01), and the role rows that
 /// carry them. The single place that says it: the membership service writes the projection from it, the reconcile
 /// command re-aligns the projection to it, the model seeds the roles from it and the tests check the three agree
-/// (<c>docs/runbooks/org-team.md</c>).
+/// (<c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>).
 /// </summary>
 /// <remarks>
 /// <para>A person gets <b>one membership per context</b> (unique <c>(UserId, ContextKey)</c>): the role of the context
@@ -114,7 +114,7 @@ public static class OrgRoleCatalog
     /// <remarks>
     /// They are not rows of the seeded roles: they follow the org role of the <see cref="Casazen.Core.Entities.OrgMember"/> row (the
     /// policy handler <c>AgencyPermissionAuthorizationHandler</c>), so they need no migration and stay out of the matrix of the roles
-    /// (AM-02c) until the product owner wants them there (<c>docs/runbooks/org-team.md</c> § 57).
+    /// (AM-02c) until the product owner wants them there (<c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>).
     /// </remarks>
     public static IReadOnlySet<string> AgencyPermissionsOf(OrgRole role) => role switch
     {

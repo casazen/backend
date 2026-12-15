@@ -5,7 +5,7 @@ namespace Casazen.Tests.Unit.Infrastructure;
 
 /// <summary>
 /// Supplier commissions are limited to the supplier gateway (SP-15a, D2). The contract-bound tenant SEPA gateway
-/// additionally retains the fixed EUR 1 transaction fee documented in docs/runbooks/tenant-rent-sepa.md.
+/// additionally retains the fixed EUR 1 transaction fee.
 /// Guest bookings and legacy rent charges remain fee-free. Refund fees stay limited to the supplier gateway.
 /// </summary>
 public class ApplicationFeeArchitectureTests

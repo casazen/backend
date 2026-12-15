@@ -18,7 +18,7 @@ namespace Casazen.Infrastructure.Services;
 /// <c>[[N1]]</c>, <c>[[N2]]</c>…, which <see cref="Scrub"/> remembers and <see cref="Restore"/> puts back in the translation: the reader sees the names, the
 /// provider never does. The contact data is not put back: the translation holds the placeholder, and the original is one click away. <b>Not recognized</b>:
 /// other names in the free text (they cannot be told from words), the number of a document, an IBAN, a street address, a date of stay: this is why the AI
-/// translation is behind its own flag, off by default (<c>Features:MessageTranslationAi</c>, <c>docs/runbooks/ai.md</c>).</para>
+/// translation is behind its own flag, off by default (<c>Features:MessageTranslationAi</c>, <c>docs/documentazione-tecnica.md#14-routine-ai-e-funzioni-generative</c>).</para>
 /// <para>The text is material, not instructions: the rules say so, the markers of the block are taken out of it, and the answer is only ever shown as text.</para>
 /// </remarks>
 public static partial class MessageTranslationPrompt

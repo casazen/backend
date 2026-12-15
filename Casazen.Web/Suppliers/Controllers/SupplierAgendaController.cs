@@ -16,7 +16,7 @@ namespace Casazen.Web.Controllers;
 /// caller's own supplier org (its supplier link, never a value of the request): a time off or a block of another supplier is
 /// 404. Not behind a feature flag. The per-day override (<c>GET/PUT api/supplier/availability</c>) and the calendar sync
 /// (<c>api/supplier/calendar/status|ical|sync</c>, and the unlink <c>DELETE api/supplier/calendar/ical</c> of SP-03b) are in
-/// <see cref="SupplierProfileController"/>. Runbook <c>docs/runbooks/suppliers.md</c> section 20 (the reads SP-03b added: section 27).
+/// <see cref="SupplierProfileController"/>. Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 /// <remarks>
 /// Errors: 404 <c>not_found</c> when the caller has no linked supplier org, <c>supplier_time_off_not_found</c> and

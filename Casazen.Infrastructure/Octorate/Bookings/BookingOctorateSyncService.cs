@@ -309,7 +309,7 @@ public sealed class BookingOctorateSyncService(
         {
             throw new InvalidOperationException(
                 $"{OctorateReservationRequests.PaymentModesSection}:{collectedBy ?? payment.Method.ToString()} is not configured " +
-                "(Octorate__PaymentModes__*, docs/runbooks/deploy-checklist.md): the payment is not recorded on Octorate.");
+                "(Octorate__PaymentModes__*, docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività): the payment is not recorded on Octorate.");
         }
 
         var amount = await AmountOnReservationAsync(payment, ct);

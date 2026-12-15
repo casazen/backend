@@ -4,8 +4,8 @@ using Microsoft.Extensions.Options;
 namespace Casazen.Core.Options;
 
 /// <summary>
-/// Section <c>Cin</c> (CO-20, A5-31): the CIN deadline shown to hosts and the alerts before it. Runbook
-/// <c>docs/runbooks/cin-format.md</c>, section "CIN deadline and host alerts".
+/// Section <c>Cin</c> (CO-20, A5-31): the CIN deadline shown to hosts and the alerts before it. Context
+/// <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
 /// </summary>
 public class CinOptions
 {
@@ -19,7 +19,7 @@ public class CinOptions
     /// Date (<c>yyyy-MM-dd</c>, Europe/Rome calendar) by which the hosts must have a CIN, e.g. <c>2026-03-01</c>; empty
     /// or missing = no date: the console and the alert show the obligation without a date. No default: the
     /// "01/03/2026 for existing operators" date was not found in any official source (RS-2,
-    /// <c>.claude/context/regulations/cin.md</c>), so it is never presented as a legal deadline unless the product owner
+    /// the CIN format), so it is never presented as a legal deadline unless the product owner
     /// sets it.
     /// </summary>
     public string? ExposureDeadline { get; set; }

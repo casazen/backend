@@ -25,7 +25,7 @@ public static class CheckoutHolds
     /// Session, no timer in the page and no expiry of the PaymentIntent on Stripe, so the hold is the only bound. 15 minutes
     /// did not cover 3-D Secure plus a banking app; 30 minutes is also the shortest lifetime Stripe allows for its own
     /// hosted Checkout Session (<c>expires_at</c>: 30 minutes to 24 hours). A payment that still arrives later is
-    /// reconfirmed or refunded by the payment webhook. See docs/runbooks/stripe.md "Late payments".
+    /// reconfirmed or refunded by the payment webhook. See docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti.
     /// </summary>
     public const int DefaultTtlMinutes = 30;
 

@@ -6,13 +6,12 @@ namespace Casazen.Core.Options;
 /// The <c>Octorate:ExistingInventory</c> section (E02/F01/US03): the import of listings that already exist on OTAs or in another channel
 /// manager (D6). It holds the evidence of the real-property pilot, channel by channel, and the pace of the check of the channel access.
 /// Nothing here is required and nothing fails the startup: with the defaults no D6 operation is called, every step that needs one stops with
-/// the code <c>d6_operation_unverified</c> and stays guided (docs/runbooks/octorate-existing-inventory-import.md).
+/// the code <c>d6_operation_unverified</c> and stays guided (docs/documentazione-tecnica.md#5-channel-manager-e-ota).
 /// </summary>
 /// <remarks>
 /// <para><b>Fail closed.</b> The four operations of the D6 sequence (<c>IMPORT_ROOMS</c>, <c>IMPORT_RESERVATIONS</c>, <c>IMPORT_CALENDAR</c>,
 /// <c>MARK_CONNECTED</c>) are documented by Octorate but were never run on a real property: their exact behaviour is a per-channel fact
-/// that only the pilot settles. A flag is turned on for one channel only after the pilot recorded that operation for that channel in the
-/// runbook; a channel or an operation that is not listed is not verified.</para>
+/// that only the pilot settles. A flag is turned on for one channel only after the pilot recorded that operation for that channel; a channel or an operation that is not listed is not verified.</para>
 /// </remarks>
 public sealed class OctorateExistingInventoryOptions
 {

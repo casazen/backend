@@ -6,7 +6,7 @@ public class ShortStayFiscalOptions
 
     /// <summary>
     /// Most apartments one taxpayer may let as short-term rentals in a tax year and keep the short-rental regime
-    /// (cedolare secca, OTA withholding). From the next one the activity is presumed to be a business (fiscale.md C3, C4).
+    /// (cedolare secca, OTA withholding). From the next one the activity is presumed to be a business.
     /// </summary>
     public int MaxApartmentsPerTaxpayer { get; set; } = 2;
 
@@ -19,7 +19,7 @@ public class ShortStayFiscalOptions
 
     public string ShortStaySource { get; set; } = "art. 4 c. 1 D.L. 50/2017";
 
-    /// <summary>General cedolare secca rate on short-term rental income, as a fraction (fiscale.md C2).</summary>
+    /// <summary>General cedolare secca rate on short-term rental income, as a fraction.</summary>
     public decimal CedolareRate { get; set; } = 0.26m;
 
     public decimal CedolareReducedRate { get; set; } = 0.21m;

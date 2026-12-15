@@ -16,7 +16,7 @@ public enum ManualPlanChangeOutcome
 /// Paid tiers are granted only by a Stripe subscription (#274). A manual plan change
 /// (<c>PUT /api/orgs/me/plan</c>, <c>PATCH /api/admin/orgs/{id}/plan</c>) never overwrites a plan that Stripe
 /// manages and, without a subscription, may only move to a tier not above the one the org pays for
-/// (a downgrade or back to Starter). The open access (BL-01) does not enter here: see <c>docs/runbooks/open-access.md</c>.
+/// (a downgrade or back to Starter). The open access (BL-01) does not enter here: see <c>docs/documentazione-tecnica.md#1-architettura-e-responsabilità</c>.
 /// </summary>
 public static class PlanChangePolicy
 {

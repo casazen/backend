@@ -11,7 +11,7 @@ namespace Casazen.Web.Controllers;
 /// <summary>
 /// Alloggiati Web (Questura) credentials of a property (CO-14, A5-30): <b>write-only</b>. The host sets or replaces
 /// username, password and WSKey, or removes them; every answer says only whether they are configured and since when,
-/// never a value. The values are encrypted at rest (<c>docs/runbooks/encryption.md</c>).
+/// never a value. The values are encrypted at rest (<c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>).
 /// </summary>
 /// <remarks>
 /// TN-3: the property is authorized as a <see cref="HostResource"/> (org, <c>property.*</c> permission, owner of the

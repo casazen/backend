@@ -11,7 +11,7 @@ namespace Casazen.Web.Controllers;
 /// The official directory of the Swiss localities and municipalities (swisstopo, E29/F01/US01/T01, NF-124) for the locality picker of the property
 /// form: the search by postal code or name and one municipality by its BFS number. Reference data with no personal data and no org scope, read by
 /// whoever may read properties (<see cref="CasazenPolicies.SharedPropertyRead"/>, as the property form): never public. Source and refresh of the
-/// directory: <c>docs/compliance/swiss-municipalities.md</c>.
+/// directory: <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
 /// </summary>
 [ApiController]
 [Route("api/swiss")]

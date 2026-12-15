@@ -9,7 +9,7 @@ namespace Casazen.Web.Extensions;
 /// <see cref="Infrastructure.ClientIp"/>) and the scheme is the one the client used.
 /// </summary>
 /// <remarks>
-/// Configuration (section <c>ForwardedHeaders</c>, runbook <c>docs/runbooks/proxy-ip.md</c>):
+/// Configuration (section <c>ForwardedHeaders</c>, context <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>):
 /// <list type="bullet">
 /// <item><c>KnownNetworks</c>: CIDR networks of the trusted proxies (array, or one string separated by commas);</item>
 /// <item><c>KnownProxies</c>: single IP addresses of trusted proxies (same format);</item>

@@ -18,7 +18,7 @@ using Microsoft.Extensions.Options;
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// Rights of the guests on their personal data (CO-15, docs/runbooks/gdpr.md): complete export, erasure and
+/// Rights of the guests on their personal data (CO-15, docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura): complete export, erasure and
 /// anonymization (<see cref="GuestDataEraser"/>), marketing consent that only the guest can give. Every operation is
 /// audited in <see cref="GuestPrivacyAuditEntry"/>, and the logs carry ids only, never personal data.
 /// </summary>

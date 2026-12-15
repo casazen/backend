@@ -10,8 +10,8 @@ namespace Casazen.Infrastructure.Migrations
     /// BK-03 (A3-02, A5-16, A8-23): one source for the tourist tax. Drops <c>TaxRates</c> (never written, it made every
     /// booking tax 0) and extends <c>TouristTaxRates</c> with ISTAT code, accommodation category, season, percentage
     /// with cap and reduced age band; then sets the ISTAT code of the CO-03 rows and loads the rows the model now
-    /// represents (<see cref="TouristTaxRateSeed.BuildCategoryAndSeasonRates"/>). Runbook:
-    /// <c>docs/runbooks/tourist-tax-rates.md</c>.
+    /// represents (<see cref="TouristTaxRateSeed.BuildCategoryAndSeasonRates"/>). Context:
+    /// <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
     /// </summary>
     public partial class UnifyTouristTaxOnTouristTaxRates : Migration
     {

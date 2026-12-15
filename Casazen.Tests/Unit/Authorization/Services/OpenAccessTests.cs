@@ -156,7 +156,7 @@ public class OpenAccessTests
 
         var error = Assert.Single(errors);
         Assert.Contains("Entitlement__OpenAccess__Enabled must be true or false", error);
-        Assert.Contains("docs/runbooks/open-access.md", error);
+        Assert.Contains("docs/documentazione-tecnica.md#1-architettura-e-responsabilità", error);
         Assert.DoesNotContain("Entitlement__OpenAccess__Tier", error);
     }
 
@@ -172,7 +172,7 @@ public class OpenAccessTests
         var error = Assert.Single(errors);
         Assert.Contains("Entitlement__OpenAccess__Tier must be the name of a plan (Starter, Pro, Scale, Agency)", error);
         Assert.Contains("which means Scale", error);
-        Assert.Contains("docs/runbooks/open-access.md", error);
+        Assert.Contains("docs/documentazione-tecnica.md#1-architettura-e-responsabilità", error);
         Assert.DoesNotContain("Entitlement__OpenAccess__Enabled", error);
     }
 

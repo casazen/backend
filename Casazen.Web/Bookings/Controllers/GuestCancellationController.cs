@@ -15,7 +15,7 @@ namespace Casazen.Web.Controllers;
 /// <see cref="CasazenPolicies.GuestSession"/>; the booking is the one <see cref="IGuestSessionService.FindBookingAsync"/> finds for the guest
 /// of the session, so a booking of another guest or another site answers the same uniform 404 <c>guest_booking_not_found</c> as everywhere in
 /// the area, whatever the body says. The preview and the cancellation use the same calculation of the refund, so the amount shown is the
-/// amount refunded. Never indexable and never cached. Runbook <c>docs/runbooks/direct-booking.md</c> § 8.5.
+/// amount refunded. Never indexable and never cached. Context <c>docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici</c>.
 /// </summary>
 [ApiController]
 [Route("api/public/guest/bookings/{code}")]

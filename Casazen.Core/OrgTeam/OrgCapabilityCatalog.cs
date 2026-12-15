@@ -44,7 +44,7 @@ public sealed record OrgCapabilityGrant(string Id, string Group, OrgCapabilityLe
 /// explain each capability are the client's (i18n); nothing here is a sentence. Not every permission has an endpoint that asks
 /// for it yet: <c>billing</c> (the endpoints ask for <c>OrgBillingAdmin</c>, owner and administrators), <c>suppliers</c> (AM-10)
 /// and <c>settings</c> report the permission rows and have no probe in the coherence test (AM-02c-FU4,
-/// <c>docs/runbooks/org-team.md</c> section 47).
+/// <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>).
 /// </summary>
 /// <remarks>
 /// <para>Expected values (analysis of the area, §2.3, decision D14: the collaborator reads the prices): the owner and the

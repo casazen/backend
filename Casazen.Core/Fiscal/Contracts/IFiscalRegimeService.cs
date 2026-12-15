@@ -26,7 +26,7 @@ public static class FiscalCopy
     public static decimal CalculateOtaWithholding(decimal gross, decimal rate) =>
         decimal.Round(gross * rate, 2, MidpointRounding.AwayFromZero);
 
-    /// <summary>Business (impresa) regimes: not short-term rentals, so no cedolare and no OTA withholding (fiscale.md C10).</summary>
+    /// <summary>Business (impresa) regimes: not short-term rentals, so no cedolare and no OTA withholding.</summary>
     public static bool IsImpresaRegime(StrFiscalRegime regime) =>
         regime is StrFiscalRegime.RegimeOrdinario or StrFiscalRegime.RegimeForfettario;
 
@@ -157,7 +157,7 @@ public interface IFiscalRegimeService
     /// <summary>
     /// Sets the withholding of an OTA payment. By default (<paramref name="applyOtaWithholding"/> null) the configured rate
     /// applies only to short-term rentals: not when the property's regime for the stay's tax year is impresa or its taxpayer
-    /// is over the threshold (fiscale.md C10). <c>true</c> records the withholding anyway (an OTA that applied it), <c>false</c>
+    /// is over the threshold. <c>true</c> records the withholding anyway (an OTA that applied it), <c>false</c>
     /// never computes it; <paramref name="manualWithholdingTax"/> records the amount actually withheld.
     /// </summary>
     Task ApplyWithholdingOnCreateAsync(Payment payment, Booking booking, bool? applyOtaWithholding, decimal? manualWithholdingTax);

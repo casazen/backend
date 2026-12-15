@@ -11,8 +11,8 @@ namespace Casazen.Web.BackgroundJobs;
 /// is suspended and its host gets one email, a suspended one whose requirements are complete again is reactivated. Safety net for what no request re-evaluates (a rule, required-document
 /// list or declaration text changed by a deploy, a row changed outside the API). Its first run after the CO-06 deploy is
 /// the recalculation of the historic properties. Also runnable once from the command line,
-/// <c>compliance:recalculate [--dry-run]</c>. Runbooks: <c>docs/runbooks/compliance.md</c>,
-/// <c>docs/runbooks/hangfire.md</c>.
+/// <c>compliance:recalculate [--dry-run]</c>. Context: <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>,
+/// <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public class PropertyComplianceCheckJob(IPropertyComplianceStatusService complianceStatus)
 {

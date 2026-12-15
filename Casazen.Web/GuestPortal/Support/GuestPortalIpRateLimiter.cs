@@ -13,7 +13,7 @@ namespace Casazen.Web.Infrastructure;
 /// the token opens, so the limit never tells whether a link exists. Counters live in memory, per replica.
 /// </summary>
 /// <remarks>
-/// Configuration (runbook <c>docs/runbooks/proxy-ip.md</c>): <c>RateLimiting:GuestPortalPerIp:PermitLimit</c> and <c>WindowSeconds</c>. The partition key is a hash
+/// Configuration (context <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>): <c>RateLimiting:GuestPortalPerIp:PermitLimit</c> and <c>WindowSeconds</c>. The partition key is a hash
 /// of the client key, never the address.
 /// </remarks>
 public sealed class GuestPortalIpRateLimiter(IConfiguration configuration) : PerEmailRateLimiter(Policy, configuration)

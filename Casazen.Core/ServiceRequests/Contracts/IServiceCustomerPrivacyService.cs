@@ -1,7 +1,7 @@
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// Personal data of the private customers of the suppliers (SP-10; runbook <c>docs/runbooks/gdpr.md</c>). The customers and the
+/// Personal data of the private customers of the suppliers (SP-10; context <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>). The customers and the
 /// place of their requests are anonymized by the nightly retention job (<c>GdprDataRetentionJob</c>) only when
 /// <c>Gdpr:Retention:SupplierCustomers</c> has a period <b>and its source</b>: no period is invented, so until the product owner
 /// and legal give one nothing is anonymized by retention (and every run says so in the log). Idempotent: an anonymized customer

@@ -13,7 +13,7 @@ namespace Casazen.Web.Controllers;
 /// <summary>
 /// The platform administrators' side of the owner sign-in on the agencies' own domains (E40/F01/US02/T01, NF-141, site integration plan §5.7). The Auth0 tenant
 /// belongs to CasaZen: while <c>Auth0HostSync</c> is off a platform administrator adds the three URLs of a verified domain to the SPA application of the
-/// environment by hand (runbook <c>docs/runbooks/auth0.md</c> § 13) and records it here; the agency reads «in attesa di abilitazione da parte di CasaZen» until
+/// environment by hand (context <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>) and records it here; the agency reads «in attesa di abilitazione da parte di CasaZen» until
 /// then. Nothing here calls Auth0. 404 while <c>WhiteLabelHost</c> is off, before authentication.
 /// </summary>
 [ApiController]

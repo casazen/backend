@@ -5,7 +5,7 @@ namespace Casazen.Infrastructure.Email;
 /// <summary>
 /// Public URL of the web app (section <c>App</c>, Railway variable <c>App__PublicSiteBaseUrl</c>): the single source of
 /// the public domain (decision D3: no domain written in code). Every link in an email, the SEO canonical URLs, the
-/// sitemap and the CORS origin of the web app are built from it (runbook <c>docs/runbooks/seo-domain.md</c>).
+/// sitemap and the CORS origin of the web app are built from it (context <c>docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici</c>).
 /// </summary>
 /// <remarks>
 /// <c>Seo:PublicBaseUrl</c> (<c>Seo__PublicBaseUrl</c>) is accepted as an alias, used only when

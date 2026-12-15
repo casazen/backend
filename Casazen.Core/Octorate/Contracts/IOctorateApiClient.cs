@@ -233,7 +233,7 @@ public interface IOctorateApiClient
     /// how the reconciliation finds the threads that had news, whatever the webhook missed. The operation is per accommodation in the OpenAPI
     /// (the sandbox call carries <c>property</c>), so it takes the accommodation. Without the <c>chat</c> module this operation does not answer 403
     /// like the others: the sandbox answers it with a 500 that is not an error of Octorate's API (no <c>type</c>), and that is "chat not available" as
-    /// well (<c>sandbox-run-results.md</c>): <c>OctorateAuthException</c> with the code <c>chat_not_licensed</c>; a 500 that carries a <c>type</c> is
+    /// well: <c>OctorateAuthException</c> with the code <c>chat_not_licensed</c>; a 500 that carries a <c>type</c> is
     /// <c>OctorateServerException</c>.
     /// </summary>
     Task<OctorateChatMessage[]> GetRecentChatMessagesAsync(string accommodationId, CancellationToken ct);

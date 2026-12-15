@@ -8,7 +8,7 @@ namespace Casazen.Infrastructure.Services;
 
 /// <summary>
 /// Content of the public iCal export of a property (<c>GET /api/public/ical/{token}</c>, #294, PC-12, A2-22), read by
-/// the OTAs to close the dates taken on CasaZen. See <c>docs/runbooks/ical.md</c> "Export feed".
+/// the OTAs to close the dates taken on CasaZen. See <c>docs/documentazione-tecnica.md#3-immobili-pms-e-calendario</c>.
 /// <list type="bullet">
 /// <item><b>Which bookings</b>: those that take their dates by the occupancy rule of the booking site (BK-05,
 /// <see cref="CheckoutHolds.OccupiesDates"/>: not cancelled, not an expired checkout hold), minus a pending "pay at the

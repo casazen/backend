@@ -122,7 +122,7 @@ public partial class ComuneCentroidsTests
 
         Assert.True(codes.Count > 7_800, $"only {codes.Count} comuni read from the official list");
         // A comune born of a merger is in the official list weeks before Wikidata has it: a few without a centre are no failure, many are a seed that
-        // has to be built again (scripts/build-comuni-centroidi.mjs, docs/runbooks/comuni-istat.md) after the official list was replaced.
+        // has to be built again (scripts/build-comuni-centroidi.mjs, docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio) after the official list was replaced.
         Assert.True(
             missing.Count <= codes.Count / 100,
             $"{missing.Count} of {codes.Count} comuni of the official list have no centre (first: {string.Join(' ', missing.Take(10))})");

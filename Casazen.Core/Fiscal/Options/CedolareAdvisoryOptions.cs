@@ -36,7 +36,7 @@ public sealed class RegistroTaxOptions
 }
 
 /// <summary>
-/// Stamp duty of the ordinary regime (fiscale.md L10): <see cref="EurPerUnit"/> every <see cref="PagesPerUnit"/> written
+/// Stamp duty of the ordinary regime: <see cref="EurPerUnit"/> every <see cref="PagesPerUnit"/> written
 /// pages, and in any case every <see cref="LinesPerUnit"/> lines, for each copy to register.
 /// </summary>
 /// <remarks>
@@ -56,7 +56,7 @@ public sealed class StampDutyOptions
 }
 
 /// <summary>
-/// IRPEF brackets for the comparison with the cedolare (fiscale.md C11-C12). Only the national gross tax is computed:
+/// IRPEF brackets for the comparison with the cedolare. Only the national gross tax is computed:
 /// regional and municipal surcharges and deductions are not documented and are left out.
 /// </summary>
 public sealed class IrpefComparisonOptions

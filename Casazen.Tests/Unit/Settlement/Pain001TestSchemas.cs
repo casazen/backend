@@ -6,7 +6,7 @@ namespace Casazen.Tests.Unit;
 
 /// <summary>
 /// Stand-ins for the official pain.001 schemas in the tests of the wire service (E06/F05/US01/T01, E16/F01/US01/T01, E16/F01/US02/T01). The official files are in the
-/// repository, embedded in the build and pinned by their SHA-256 in docs/runbooks/wire-transfers.md, and the proofs about the file validate against them. The tests that
+/// repository, embedded in the build, and the proofs about the file validate against them. The tests that
 /// are about what comes after the validation (the sums, the save, the owners, the debtor) do not need the shape of a real file, so they give the service a schema of
 /// their own, which also keeps them independent of the official files. These are not copies of the official schema and say nothing about the shape of a real file:
 /// <see cref="Accepting()"/> takes any content of a <c>Document</c> and <see cref="Rejecting"/> takes none of what the service writes. Both messages of the service

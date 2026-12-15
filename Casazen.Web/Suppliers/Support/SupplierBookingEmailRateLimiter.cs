@@ -14,7 +14,7 @@ namespace Casazen.Web.Infrastructure;
 /// whether the booking succeeds or not, so the limit never tells whether the address is known.
 /// </summary>
 /// <remarks>
-/// Configuration (runbook <c>docs/runbooks/proxy-ip.md</c>): <c>RateLimiting:SupplierBookingCreatePerEmail:PermitLimit</c> and
+/// Configuration (context <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>): <c>RateLimiting:SupplierBookingCreatePerEmail:PermitLimit</c> and
 /// <c>WindowSeconds</c> (default 3 per hour). The partition key is a hash of the supplier's slug and the normalized e-mail,
 /// never the address. Counters live in memory, per replica; the durable cap (three bookings of one address waiting for the
 /// check, counted in the database) is in the booking service.

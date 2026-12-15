@@ -13,7 +13,7 @@ namespace Casazen.Web.Controllers;
 /// <summary>
 /// The guest who has a CasaZen account (the mobile app, store rule: the guest searches for free, registers to book, sees «Le mie
 /// prenotazioni» and can delete the account from the app). Behind <see cref="CasazenPolicies.GuestAccount"/>: any signed-in account, with no
-/// host org and no supplier link needed. Never indexable and never cached. Runbook <c>docs/runbooks/direct-booking.md</c> § 8.6.
+/// host org and no supplier link needed. Never indexable and never cached. Context <c>docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici</c>.
 /// </summary>
 /// <remarks>
 /// <para><b>What ties a booking to the account is its email.</b> The bookings were made on a public site with no account, so they carry

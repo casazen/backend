@@ -53,7 +53,7 @@ public class SwissPlacesSeedHostedService(
             if (result.MunicipalitiesKept > 0)
             {
                 logger.LogWarning(
-                    "Swiss places seed on startup: {KeptMunicipalities} municipality number(s) the directory no longer has are kept because {Properties} property(ies) still carry them: to be confirmed by the hosts (docs/compliance/swiss-municipalities.md)",
+                    "Swiss places seed on startup: {KeptMunicipalities} municipality number(s) the directory no longer has are kept because {Properties} property(ies) still carry them: to be confirmed by the hosts (docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio)",
                     result.MunicipalitiesKept, result.PropertiesOnKept);
             }
         }

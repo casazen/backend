@@ -11,7 +11,7 @@ namespace Casazen.Infrastructure.External.Sdi;
 /// </summary>
 /// <remarks>
 /// A configured secret that is empty or shorter than <see cref="SdiProviderOptions.MinWebhookSecretLength"/> is a configuration error the controller answers with 500, never an accepted call.
-/// The secret is part of the path: the request logs must not print it (<c>docs/runbooks/fiscal-documents.md</c>).
+/// The secret is part of the path: the request logs must not print it (<c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>).
 /// </remarks>
 public sealed class SdiWebhookVerifier(IOptions<SdiProviderOptions> options)
 {

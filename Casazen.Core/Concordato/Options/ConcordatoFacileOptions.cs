@@ -128,8 +128,8 @@ public sealed class ConcordatoFacileOptionsValidator(IHostEnvironment environmen
 
     /// <summary>
     /// CF-SIM: the simulator of the module and of the status API stands in for ConcordatoFacile, so it must never run where the real one
-    /// has to be reached. The test environment of Railway runs as <c>Staging</c> and production as <c>Production</c> (docs/INFRA.md,
-    /// docs/runbooks/deploy-checklist.md), and the startup refuses a live Stripe key outside Production and a test one inside it
+    /// has to be reached. The test environment of Railway runs as <c>Staging</c> and production as <c>Production</c> (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura,
+    /// docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività), and the startup refuses a live Stripe key outside Production and a test one inside it
     /// (<c>BillingConfiguration</c>): <c>Simulated</c> under <c>Production</c> stops the startup here, and an environment renamed to get
     /// around this one could not run with the live keys of production.
     /// </summary>

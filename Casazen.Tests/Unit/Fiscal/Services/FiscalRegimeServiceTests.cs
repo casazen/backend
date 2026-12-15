@@ -486,7 +486,7 @@ public class FiscalRegimeServiceTests
     [Fact]
     public async Task ApplyWithholding_PartitaIvaButShortRentalRegime_StillWithholds()
     {
-        // fiscale.md C10: the criterion is the business regime of the rental, not holding a partita IVA for other work.
+        // Italian tax rules: the criterion is the business regime of the rental, not holding a partita IVA for other work.
         var orgId = Guid.NewGuid();
         await using var db = CreateDb();
         SeedOrg(db, orgId, hasPartitaIva: true);

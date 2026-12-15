@@ -15,7 +15,7 @@ namespace Casazen.Web.Controllers;
 /// The activity log of the caller's org (AM-02b): who did what, in a short list with ids and codes and no personal data, and
 /// the same list as a CSV. For the people who hold <c>org.activity.read</c> (the owner and the administrators, policy
 /// <see cref="CasazenPolicies.OrgActivityRead"/>). The org is always the caller's own (read from its account), never a value
-/// of the request. Runbook <c>docs/runbooks/org-team.md</c>.
+/// of the request. Context <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>.
 /// </summary>
 [ApiController]
 [Route("api/orgs/me")]

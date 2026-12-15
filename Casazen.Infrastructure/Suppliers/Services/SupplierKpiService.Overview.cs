@@ -10,7 +10,7 @@ namespace Casazen.Infrastructure.Services;
 
 /// <summary>
 /// The overview of the console home (SP-04e): the numbers of a period next to those of the period before it. The definitions are in
-/// <see cref="SupplierOverviewPeriod"/> and in <c>docs/runbooks/suppliers.md</c> § 27; the money comes from the payment records
+/// <see cref="SupplierOverviewPeriod"/> and in <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>; the money comes from the payment records
 /// (<see cref="ISupplierPaymentReadModels"/>), the rest from the requests, always with the supplier org as an explicit predicate.
 /// </summary>
 public partial class SupplierKpiService
@@ -95,7 +95,7 @@ public partial class SupplierKpiService
     /// What came in, was answered and was completed in each of the two periods, counted by the database in one pass over the requests of
     /// the supplier: arrived (by <c>CreatedAt</c>), taken (by <c>TakenAt</c>, whatever became of it after), refused (a final status: its
     /// last update is the refusal, like the KPIs of SU-11; the retention job of the customers' data also updates it, a limit of the
-    /// two, see <c>docs/runbooks/suppliers.md</c> § 27.2) and completed (<c>Completato</c> or <c>Pagato</c>, by <c>CompletedAt</c>).
+    /// two, see <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>) and completed (<c>Completato</c> or <c>Pagato</c>, by <c>CompletedAt</c>).
     /// </summary>
     /// <remarks>Static and internal so a test can read the SQL it becomes on the PostgreSQL provider without a server.</remarks>
     internal static IQueryable<OverviewCounts> OverviewCountsOf(

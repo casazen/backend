@@ -5,7 +5,7 @@ namespace Casazen.Web.BackgroundJobs;
 
 /// <summary>
 /// Nightly retention of the SEO funnel events (SE-04): deletes the events older than <c>Seo:Events:RetentionDays</c>
-/// (docs/runbooks/seo-funnel.md). The events hold no personal data; the retention keeps the table small and the report
+/// (docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici). The events hold no personal data; the retention keeps the table small and the report
 /// to a window that is still meaningful. Idempotent.
 /// </summary>
 public class SeoEventRetentionJob(ISeoEventService seoEventService, ILogger<SeoEventRetentionJob> logger)

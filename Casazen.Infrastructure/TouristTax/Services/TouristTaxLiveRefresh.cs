@@ -8,7 +8,7 @@ namespace Casazen.Infrastructure.Services;
 /// The one place where the tourist tax collection tells the hosts of a booking (E25/F01/US01/T01): the guest paid the tax online, so the bell, the pop-up
 /// and the pages open on the booking read it again without a reload. A push to the hosts of the booking that the decorator
 /// (<c>InAppNotificationPushDecorator</c>) turns into the entry of the bell and the live <c>notificationsChanged</c> message of the open sessions
-/// (<c>docs/runbooks/in-app-notifications.md</c>).
+/// (<c>docs/documentazione-tecnica.md#15-applicazione-mobile-e-notifiche</c>).
 /// </summary>
 /// <remarks>
 /// The text names no guest and no amount, only that the tax was paid. Best effort, after the event of the payment is committed: whatever goes wrong here is

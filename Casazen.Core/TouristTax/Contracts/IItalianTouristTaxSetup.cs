@@ -5,7 +5,7 @@ namespace Casazen.Core.Services;
 
 /// <summary>
 /// What the billing setup (<see cref="IBillingSetupService"/>) tells an Italian organization about the tourist tax of the portal bookings, besides its own answer (FIX/BE-IT-TOURISTTAX-DEFAULTS,
-/// decision 2 of <c>fatturazione/decisioni-fiscali-2026-11-20.md</c>, research R2): the proposals for the comuni of its properties, and a hint when the records of its stays contradict its rule.
+/// decision 2, research R2): the proposals for the comuni of its properties, and a hint when the records of its stays contradict its rule.
 /// Read only: nothing is saved by reading it, and nothing it says is applied to a document until the host confirms its own list of portals.
 /// </summary>
 public interface IItalianTouristTaxSetup

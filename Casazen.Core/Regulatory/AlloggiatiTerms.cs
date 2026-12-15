@@ -5,7 +5,7 @@ namespace Casazen.Core.Regulatory;
 
 /// <summary>
 /// Timing rules of the Alloggiati Web communication (CO-11, A5-03, A5-37). Sources:
-/// <c>.claude/context/regulations/alloggiati.md</c>, sections "Vincoli applicativi del portale" and
+/// Alloggiati Web, sections "Vincoli applicativi del portale" and
 /// "5. Tempistiche di legge" (verified by RS-1).
 /// </summary>
 /// <remarks>

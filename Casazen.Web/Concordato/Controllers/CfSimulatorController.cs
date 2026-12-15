@@ -11,7 +11,7 @@ namespace Casazen.Web.Controllers;
 /// <summary>
 /// The simulated module and status API of ConcordatoFacile (CF-SIM), for the test environment only. ConcordatoFacile has no environment of
 /// its own to try the whole round with, so the web app plays its module (the page <c>/guided-form</c>, which reads and writes through
-/// these endpoints) and the status client reads the practices it takes in (<c>docs/runbooks/concordatofacile-simulator.md</c>).
+/// these endpoints) and the status client reads the practices it takes in (<c>docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini</c>).
 /// </summary>
 /// <remarks>
 /// Every action answers 404 like a route that does not exist unless <c>ConcordatoFacile:FormMode</c> is <c>Simulated</c>

@@ -9,7 +9,7 @@ namespace Casazen.Web.Infrastructure;
 /// limit tells nothing about whether the org has a contact email or when somebody last wrote.
 /// </summary>
 /// <remarks>
-/// Configuration (runbook <c>docs/runbooks/proxy-ip.md</c>): <c>RateLimiting:HostContactPerEmail:PermitLimit</c> and
+/// Configuration (context <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>): <c>RateLimiting:HostContactPerEmail:PermitLimit</c> and
 /// <c>WindowSeconds</c> (default 3 per day). The partition key is a hash of the org and the normalized address, never the address.
 /// Counters live in memory, per replica.
 /// </remarks>

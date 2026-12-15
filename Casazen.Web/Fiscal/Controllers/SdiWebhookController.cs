@@ -18,7 +18,7 @@ namespace Casazen.Web.Controllers;
 /// <list type="bullet">
 /// <item><b>The secret and the body are never logged.</b> A wrong secret is 401 and a security event in the log (never the secret, never the body). A missing or short <c>Sdi:Provider:WebhookSecret</c>, or
 /// no provider configured, is 500: never an accepted call. The secret is part of the path: the request logs must not print the path of <c>/api/webhooks/sdi/*</c> (the error middleware logs the route
-/// template only; <c>docs/runbooks/fiscal-documents.md</c>).</item>
+/// template only; <c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>).</item>
 /// <item><b>Retried by the provider.</b> A notification about a submission CasaZen does not know yet (the call may overtake the save of the submission) is 404 <c>sdi_transmission_unknown</c>, and a failure of
 /// the provider's API or of the database is 500: the provider delivers the call again, and the job <c>fiscal-sdi-status</c> reads the state anyway. What was recorded stays recorded (the outcomes are
 /// idempotent). An event that is not about a submission is acknowledged with 200 and recorded nowhere.</item>

@@ -8,7 +8,7 @@ namespace Casazen.Web.HostedServices;
 /// Loads the official ISTAT comuni list from the seed file of the deploy (<c>Data/Seeds/comuni-istat.csv</c>) at startup, when
 /// the build has the file and the database has no list or an older one (SU-04). Registered before the SEO bootstrap, which
 /// needs the list: the import (one second) completes before the next hosted service starts. A failure is logged and never
-/// stops the API: the list can still be imported by an admin (<c>docs/runbooks/comuni-istat.md</c>). Replicas starting
+/// stops the API: the list can still be imported by an admin (<c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>). Replicas starting
 /// together import once (advisory lock inside the import, and the reference date check).
 /// </summary>
 public class ComuneSeedHostedService(
@@ -33,7 +33,7 @@ public class ComuneSeedHostedService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogError(ex, "Comuni seed on startup failed: import the official list as admin (docs/runbooks/comuni-istat.md)");
+            logger.LogError(ex, "Comuni seed on startup failed: import the official list as admin (docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio)");
         }
     }
 

@@ -9,7 +9,7 @@ namespace Casazen.Core.Services;
 /// <param name="Environment">Which environment the credentials belong to: <c>SANDBOX</c> or <c>PRODUCTION</c>.</param>
 /// <param name="QuotaLimit">The quota of calls of the application (it depends on the category Octorate assigned).</param>
 /// <param name="QuotaStatus">
-/// The units of the quota USED as Octorate counts them, per node, in the window of about five minutes (sandbox S25, <c>docs/requirements/octorate-helix.md</c> §10.5; the
+/// The units of the quota USED as Octorate counts them, per node, in the window of about five minutes (sandbox S25, <c>docs/documentazione-tecnica.md#5-channel-manager-e-ota</c>; the
 /// specification calls it «the calls left», which the sandbox contradicts). What is left is <paramref name="QuotaLimit"/> less this, never the other way round.
 /// </param>
 /// <param name="Category">The application category Octorate assigned (read-only for CasaZen), empty when none.</param>

@@ -200,8 +200,7 @@ public class SuppliersController(
     }
 
     /// <summary>
-    /// Email of the signed-in account and whether Auth0 verified it. Access token claims first (Auth0 Action, runbook
-    /// auth0.md §6); what they lack (Action not deployed yet) comes from Auth0 itself through the Management API, never
+    /// Email of the signed-in account and whether Auth0 verified it. Access token claims first (Auth0 Action); what they lack (Action not deployed yet) comes from Auth0 itself through the Management API, never
     /// from a stored copy, because these values bind invites and claims to the account. A verified flag read from Auth0
     /// counts only when Auth0 reports the same email as the token.
     /// </summary>

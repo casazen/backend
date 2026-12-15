@@ -4,7 +4,7 @@ using Casazen.Core.Features;
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// External RLI filing provider (LT-01, D15). The candidate is Openapi DocuEngine (docs/integrations/rli-esign.md §1),
+/// External RLI filing provider (LT-01, D15). The candidate is Openapi DocuEngine (docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini),
 /// but its lease-registration service id and input fields are not in the public specification: no real client exists
 /// yet and the default registration is an unconfigured provider. The provider is used only when
 /// <see cref="RliProviderFiling.IsAvailable"/>: <c>Features:RliProvider</c> on <b>and</b> <see cref="IsConfigured"/>.
@@ -34,7 +34,7 @@ public enum ProviderRegistrationState
 
 /// <summary>
 /// Provider status. <paramref name="RegistrationCode"/> is null when the provider does not return the registration
-/// number in a structured field (Openapi, rli-esign.md §1.4). <paramref name="FailureCode"/> is a stable code, never a
+/// number in a structured field (Openapi, the RLI integration). <paramref name="FailureCode"/> is a stable code, never a
 /// provider message (it may carry personal data).
 /// </summary>
 public sealed record ProviderRegistrationStatus(

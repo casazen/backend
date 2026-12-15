@@ -12,7 +12,7 @@ namespace Casazen.Web.Infrastructure;
 /// or not, so the limit never tells whether a stay exists. Counters live in memory, per replica.
 /// </summary>
 /// <remarks>
-/// Configuration (runbook <c>docs/runbooks/proxy-ip.md</c>): <c>RateLimiting:PublicDoorCheckInPerIp:PermitLimit</c> and <c>WindowSeconds</c>. The partition key is a hash of the client key,
+/// Configuration (context <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>): <c>RateLimiting:PublicDoorCheckInPerIp:PermitLimit</c> and <c>WindowSeconds</c>. The partition key is a hash of the client key,
 /// never the address.
 /// </remarks>
 public sealed class DoorCheckInIpRateLimiter(IConfiguration configuration) : PerEmailRateLimiter(Policy, configuration)

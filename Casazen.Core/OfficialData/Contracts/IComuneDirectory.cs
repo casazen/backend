@@ -5,7 +5,7 @@ namespace Casazen.Core.Services;
 /// <summary>
 /// Read side of the official ISTAT comuni list (SU-04): search for the pickers, validation of the code a property or a
 /// supplier profile stores, and resolution of the identifiers still stored by older data (cadastral code, name). Empty
-/// until the list is imported (<c>docs/runbooks/comuni-istat.md</c>): callers say so (<see cref="IsAvailableAsync"/>)
+/// until the list is imported (<c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>): callers say so (<see cref="IsAvailableAsync"/>)
 /// instead of treating an empty answer as "no such comune".
 /// </summary>
 public interface IComuneDirectory

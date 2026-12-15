@@ -8,7 +8,7 @@ namespace Casazen.Web.Configuration;
 /// Startup validation of the <c>Octorate</c> options (E02/F01/US02/T01). With <c>Features:OctorateConnector</c> off nothing is
 /// required: no endpoint of the connector answers. With the flag on, the life of a consent state must be 1 to 60 minutes and the
 /// addresses that are set must be absolute https; outside Development and Testing the application credentials, the API address, the
-/// consent page and the callback address are also required, or the service does not start (docs/runbooks/deploy-checklist.md).
+/// consent page and the callback address are also required, or the service does not start (docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività).
 /// </summary>
 public sealed class OctorateOptionsValidator(IFeatureFlags featureFlags, IHostEnvironment environment) : IValidateOptions<OctorateOptions>
 {
@@ -49,7 +49,7 @@ public sealed class OctorateOptionsValidator(IFeatureFlags featureFlags, IHostEn
     private static void Require(List<string> failures, string variable, string? value)
     {
         if (RequiredConfiguration.IsMissing(value))
-            failures.Add($"{variable} is missing: Features__OctorateConnector is on (docs/runbooks/deploy-checklist.md).");
+            failures.Add($"{variable} is missing: Features__OctorateConnector is on (docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività).");
     }
 
     private static void CheckAddress(List<string> failures, string variable, string? value)

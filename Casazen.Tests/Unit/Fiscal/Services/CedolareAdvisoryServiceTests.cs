@@ -14,7 +14,7 @@ using Xunit;
 namespace Casazen.Tests.Unit.Services;
 
 /// <summary>
-/// LT-08 (A7-09): the lease tax advisory with the parameters committed in appsettings.json (fiscale.md L5-L12, C11-C12)
+/// LT-08 (A7-09): the lease tax advisory with the parameters committed in appsettings.json
 /// and the cases of the audit: canone concordato in Seveso at 800 €/month with the ATA listing not verified, the 70%
 /// registration base, the 67 € minimum at 250 €/month, no registration tax with the cedolare, the stamp duty rule.
 /// </summary>

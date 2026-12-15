@@ -16,7 +16,7 @@ namespace Casazen.Infrastructure.Services;
 /// callback, logout and web-origin lists <see cref="Auth0HostRegistrar"/> changes. Not a secret: it is the client id the web app sends to every browser
 /// (<c>VITE_AUTH0_CLIENT_ID</c> of the same environment). Needed only with the flag <c>Auth0HostSync</c> on; without it the registrar answers
 /// <see cref="Auth0HostRegistrationResult.NotConfigured"/> and calls nothing, never a startup failure. The Management credentials stay in
-/// <c>Auth0:ManagementClientId</c> / <c>Auth0:ManagementClientSecret</c> (<see cref="IAuth0ManagementTokenProvider"/>). Runbook <c>docs/runbooks/auth0.md</c> § 13.
+/// <c>Auth0:ManagementClientId</c> / <c>Auth0:ManagementClientSecret</c> (<see cref="IAuth0ManagementTokenProvider"/>). Context <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>.
 /// </summary>
 public sealed class Auth0HostSyncOptions
 {
@@ -43,14 +43,14 @@ public sealed class Auth0HostRegistrationGate(TimeSpan? maxWait = null)
 }
 
 /// <summary>
-/// <see cref="IAuth0HostRegistrar"/> on the Auth0 Management API (E40/F01/US02/T01, NF-141, runbook <c>docs/runbooks/auth0.md</c> § 13): it reads the SPA
+/// <see cref="IAuth0HostRegistrar"/> on the Auth0 Management API (E40/F01/US02/T01, NF-141, context <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>): it reads the SPA
 /// application of the environment (<c>GET /clients/{id}</c>, the three lists only), writes the three lists back in <b>one</b> <c>PATCH /clients/{id}</c> and
 /// reads them again. The Management SDK client is made as <see cref="Auth0ManagementService"/> makes it (the cached client-credentials token of
 /// <see cref="IAuth0ManagementTokenProvider"/>, the named HTTP client, a new token once on a 401).
 /// </summary>
 /// <remarks>
 /// <para><b>Append only.</b> The origin of a host, <c>https://{host}</c> (the web app's <c>redirect_uri</c> and logout <c>returnTo</c> are the origin), is added at
-/// the end of each list that lacks it; no other entry is moved, changed or removed, so the first callback URL stays the platform origin (auth0.md § 1.2 rule 6).
+/// the end of each list that lacks it; no other entry is moved, changed or removed, so the first callback URL stays the platform origin (Auth0).
 /// A host that is in the three lists already writes nothing. A removal takes away exactly the strings equal to the origin of the host (no prefix, no
 /// wildcard), and never the first callback URL. An application with no callback URL at all is refused: the origin of an agency would become the first.</para>
 /// <para><b>One write or none.</b> The three lists travel in the same request, so Auth0 applies all of them or none; the application is read again after the

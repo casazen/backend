@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// <see cref="IOtaMessageRetentionService"/> (E05/F01/US01/T03, ADR-032-R13, docs/runbooks/gdpr.md): the copy of the OTA conversations is guest data
+/// <see cref="IOtaMessageRetentionService"/> (E05/F01/US01/T03, ADR-032-R13, docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura): the copy of the OTA conversations is guest data
 /// and follows the retention of the guest data of its stay. A system job over every org (the tenant filter is off, every query spans all orgs on
 /// purpose); the anonymization itself is <see cref="GuestDataEraser.AnonymizeOtaThreadsAsync"/>, the one place that knows which fields are personal.
 /// </summary>
@@ -45,7 +45,7 @@ public sealed class OtaMessageRetentionService(
         {
             logger.LogWarning(
                 "GDPR retention: the copy of the OTA conversations is not applied ({Problem}); nothing of it is anonymized until " +
-                "Gdpr:Retention:AlloggiatiData has a period and its source (docs/runbooks/gdpr.md)",
+                "Gdpr:Retention:AlloggiatiData has a period and its source (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura)",
                 period.ConfigurationProblem);
             return new OtaMessageRetentionResult(false, repaired.Threads, repaired.Messages);
         }

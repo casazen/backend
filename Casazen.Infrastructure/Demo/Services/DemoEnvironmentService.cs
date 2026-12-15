@@ -27,7 +27,7 @@ using Npgsql;
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// Demo environment of a non-production installation (docs/runbooks/demo-environment.md). Invented CIN, PDF documents
+/// Demo environment of a non-production installation (docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività). Invented CIN, PDF documents
 /// and checklists are valid for the activation rules and marked <see cref="Property.IsTestData"/>. The reset deletes
 /// only rows marked <see cref="TestDataOrigins.Showcase"/>.
 /// </summary>

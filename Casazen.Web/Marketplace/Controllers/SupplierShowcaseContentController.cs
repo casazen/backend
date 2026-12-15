@@ -15,8 +15,8 @@ namespace Casazen.Web.Controllers;
 /// The content of the supplier's showcase (SP-13a): the draft the editor autosaves, what is published, and the publication with its
 /// undo, the pause and the switch of the bookings. Every route is scoped to
 /// the caller's own supplier org (its supplier link, never a value of the request), so a supplier never reaches the content of another
-/// one. Not behind a feature flag: the content changes nothing that customers see until the supplier publishes it. Runbook
-/// <c>docs/runbooks/suppliers.md</c> section 33.
+/// one. Not behind a feature flag: the content changes nothing that customers see until the supplier publishes it. Context
+/// <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 /// <remarks>
 /// Errors: 404 <c>not_found</c> when the caller has no linked supplier org; 400 <c>validation_error</c> for a malformed or oversized body;

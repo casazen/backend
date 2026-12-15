@@ -8,7 +8,7 @@ namespace Casazen.Core.Options;
 /// <para>
 /// The language files are external model files with a pinned SHA-256, like the biometric models: a file that is missing, not pinned or
 /// different from its hash is not used, and the reading answers "nothing read" (the guided manual entry applies), never a guess. Nothing here
-/// is a secret. Operator steps: <c>docs/TECHNICAL.md</c> (Identity document reading).
+/// is a secret. Context: <c>docs/documentazione-tecnica.md</c>.
 /// </para>
 /// </summary>
 public class MrzOcrOptions

@@ -10,7 +10,7 @@ namespace Casazen.Infrastructure.Push;
 /// queues an <see cref="InAppNotificationJob"/> for the same event, with the same
 /// delivery key and audience, so the bell of the shell lists what the phone was told. The callers of
 /// <see cref="IPushNotificationService"/> (the booking, service request and showcase notifiers, the stay alerts) do not change and
-/// do not know it exists. Runbook: <c>docs/runbooks/in-app-notifications.md</c>.
+/// do not know it exists. Context: <c>docs/documentazione-tecnica.md#15-applicazione-mobile-e-notifiche</c>.
 /// </summary>
 /// <remarks>
 /// <para><b>The push is never touched.</b> The inner queue is called first, with the same arguments, and its answer is returned

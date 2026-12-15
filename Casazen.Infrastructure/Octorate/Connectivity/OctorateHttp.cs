@@ -44,7 +44,7 @@ public static class OctorateHttp
             || uri.Scheme != Uri.UriSchemeHttps)
         {
             throw new InvalidOperationException(
-                $"{ApiBaseUrlKey} must be the absolute https address of the Octorate API (Octorate__ApiBaseUrl, docs/runbooks/deploy-checklist.md).");
+                $"{ApiBaseUrlKey} must be the absolute https address of the Octorate API (Octorate__ApiBaseUrl, docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività).");
         }
 
         return value.TrimEnd('/');

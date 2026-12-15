@@ -15,7 +15,7 @@ namespace Casazen.Core.Entities;
 /// <para>The <see cref="UserContextMembership"/> rows stay the <b>projection</b> of the role into permissions: the
 /// authorization reads them, never this row. They are written in the same <c>SaveChanges</c> as this row by one service
 /// only (<c>IOrgMembershipService</c>), and re-aligned by its reconcile command when they drift
-/// (<c>docs/runbooks/org-team.md</c>).</para>
+/// (<c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>).</para>
 /// <para>Every owner of an org has one (<see cref="OrgRole.Owner"/>, all properties); it is written at the onboarding and
 /// backfilled for the owners that existed before it (migration <c>AddOrgMembership</c>).</para>
 /// </remarks>

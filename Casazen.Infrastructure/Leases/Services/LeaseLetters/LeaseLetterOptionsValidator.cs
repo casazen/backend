@@ -15,7 +15,7 @@ namespace Casazen.Infrastructure.Services.LeaseLetters;
 /// </summary>
 public sealed class LeaseLetterOptionsValidator(IHostEnvironment environment) : IValidateOptions<LeaseLetterOptions>
 {
-    public const string Runbook = "docs/runbooks/lease-operations.md";
+    public const string Runbook = "docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini";
 
     public ValidateOptionsResult Validate(string? name, LeaseLetterOptions options)
     {

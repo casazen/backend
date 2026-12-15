@@ -19,7 +19,7 @@ namespace Casazen.Infrastructure.Services;
 /// (<see cref="IAiResponseCache"/>, per organization, which holds the translation of the scrubbed text).</item>
 /// <item><b>The AI first, but only behind its own flag, and behind the platform budget.</b> With <see cref="FeatureFlags.MessageTranslationAi"/> <b>off (the
 /// default)</b> the AI provider is never asked and its memory of answers is not read: what a guest wrote does not leave CasaZen for a sub-processor until
-/// the product owner has decided that (<c>docs/runbooks/ai.md</c>). With it on: one call on the cheapest tier (<see cref="AiModelTier.Economy"/>) of
+/// the product owner has decided that (<c>docs/documentazione-tecnica.md#14-routine-ai-e-funzioni-generative</c>). With it on: one call on the cheapest tier (<see cref="AiModelTier.Economy"/>) of
 /// <see cref="IAiProvider"/>, which is wrapped by the monthly budget when an external provider is active: a call over the cap never leaves and throws
 /// <see cref="AiBudgetExceededException"/>. What the provider gets is the text after <see cref="MessageTranslationPrompt.Scrub"/>.</item>
 /// <item><b>The channel manager second (the only one with the flag off).</b> When the AI is off or cannot be used (no provider is configured, the budget is

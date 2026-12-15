@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// Retention of guest data per category (CO-15, A5-12, docs/runbooks/gdpr.md), run nightly by <c>GdprDataRetentionJob</c>
+/// Retention of guest data per category (CO-15, A5-12, docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura), run nightly by <c>GdprDataRetentionJob</c>
 /// over every org (a system job: the tenant filter is off, every query below spans all orgs on purpose). Each category
 /// has its own period in <c>Gdpr:Retention:{Category}</c> (<see cref="RetentionPeriodOptions"/>) and its own reference
 /// date; a period ends the calendar day (Europe/Rome) after reference date + period. <b>A category without a period and a
@@ -57,7 +57,7 @@ public sealed class GuestDataRetentionService(
             {
                 logger.LogWarning(
                     "GDPR retention: category {Category} not applied ({Problem}); nothing of it is deleted until " +
-                    "Gdpr:Retention:{Category} has a period and its source (docs/runbooks/gdpr.md)",
+                    "Gdpr:Retention:{Category} has a period and its source (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura)",
                     category, period.ConfigurationProblem, category);
                 results.Add(new GuestRetentionCategoryResult(category, false, 0, 0, 0));
                 continue;

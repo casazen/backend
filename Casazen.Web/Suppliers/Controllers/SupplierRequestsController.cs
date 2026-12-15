@@ -17,7 +17,7 @@ namespace Casazen.Web.Controllers;
 /// CasaZen (<c>requests/{id}/payment/offline</c>, not behind it). Every route is scoped to the caller's own supplier org (its supplier link, never a value of the
 /// request). Not behind a feature flag. The inbox (<c>GET api/supplier/inbox</c>) and the single transitions
 /// (<c>api/service-requests/{id}/take|start|complete|reject|cancel|propose-time</c>) are in <see cref="SupplierProfileController"/>
-/// and <see cref="ServiceRequestsController"/>. Runbook <c>docs/runbooks/suppliers.md</c> section 21.
+/// and <see cref="ServiceRequestsController"/>. Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 /// <remarks>
 /// Errors: 404 <c>not_found</c> when the caller has no supplier org; 400 <c>validation_error</c> for a batch with no id or with

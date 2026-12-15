@@ -6,7 +6,7 @@ namespace Casazen.Core.Services;
 /// The package of an accountant (E15/F01/US01/T01, NF-101, NF-87, NF-115, REP-06): one ZIP that hands an accountant a whole month or year in a fixed structure,
 /// so the same files arrive every time. It composes what exists and what the other epics of the invoicing plan build (the documents of the guests, the invoices
 /// of the agency to the owners, the statements, the withholding, the tourist tax, the collections) and never works a figure out a second time. Structure and
-/// rules: <c>docs/TECHNICAL.md</c>, section «Accountant package».
+/// rules: <c>docs/documentazione-tecnica.md</c>.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">

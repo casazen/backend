@@ -15,7 +15,7 @@ namespace Casazen.Web.Infrastructure;
 /// the org quota. The monthly cost cap is the budget guard (<c>IAiBudgetGuard</c>); this bounds the burst.
 /// </summary>
 /// <remarks>
-/// Configuration (runbook <c>docs/runbooks/ai.md</c>): <c>RateLimiting:AiPerUser:PermitLimit</c> /
+/// Configuration (context <c>docs/documentazione-tecnica.md#14-routine-ai-e-funzioni-generative</c>): <c>RateLimiting:AiPerUser:PermitLimit</c> /
 /// <c>WindowSeconds</c> (default 20 per hour) and <c>RateLimiting:AiPerOrg:*</c> (default 60 per hour).
 /// Counters live in memory, per replica.
 /// </remarks>

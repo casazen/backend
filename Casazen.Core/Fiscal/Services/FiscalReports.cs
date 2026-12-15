@@ -29,7 +29,7 @@ public sealed record FiscalReportRules(
 /// Payments completed in the period (payment date in Europe/Rome), refunds deducted. Tourist tax included when the guest
 /// paid it with the stay.
 /// </param>
-/// <param name="Withholding">OTA withholding recorded on those payments (a prepayment, fiscale.md C7).</param>
+/// <param name="Withholding">OTA withholding recorded on those payments (a prepayment).</param>
 /// <param name="Net">GrossIncome - Withholding: what the host received.</param>
 /// <param name="TouristTax">
 /// Tourist tax included in <paramref name="GrossIncome"/>: the amount recorded on the stay by the tourist tax engine
@@ -38,7 +38,7 @@ public sealed record FiscalReportRules(
 /// <param name="RentalIncome">GrossIncome - TouristTax: gross rent (canone lordo).</param>
 /// <param name="Commissions">OTA commissions and payment fees are not recorded in CasaZen: always null ("n.d.").</param>
 /// <param name="TaxableIncome">
-/// Cedolare secca only: the gross rent, no deduction (fiscale.md: expenses are deductible only in a business regime or for a
+/// Cedolare secca only: the gross rent, no deduction (expenses are deductible only in a business regime or for a
 /// sublessor). Null when not estimated (<paramref name="TaxNote"/> says why).
 /// </param>
 /// <param name="TaxRate">Cedolare rate from configuration (fraction); null when not estimated.</param>

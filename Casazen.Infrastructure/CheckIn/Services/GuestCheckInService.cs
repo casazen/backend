@@ -636,7 +636,7 @@ public class GuestCheckInService(
 
     /// <summary>
     /// Tells the hosts of the booking that the guest completed the online check-in: a push to their phones and, through the push
-    /// decorator, the entry of the bell and the live message of the open web sessions (<c>docs/runbooks/in-app-notifications.md</c>).
+    /// decorator, the entry of the bell and the live message of the open web sessions (<c>docs/documentazione-tecnica.md#15-applicazione-mobile-e-notifiche</c>).
     /// The text names the property only, never the guest or what was typed. Best effort after the check-in is saved: whatever goes
     /// wrong here is logged and never fails the guest's submit.
     /// </summary>

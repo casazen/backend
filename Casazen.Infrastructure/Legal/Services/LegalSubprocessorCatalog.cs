@@ -16,8 +16,8 @@ namespace Casazen.Infrastructure.Services;
 /// <c>Legal:Documents:Subprocessors:Providers:{Key}</c> and are never written by code: while one is missing the entry
 /// is marked <see cref="SubprocessorItem.DetailsPending"/>. The committed values are the providers' own public
 /// declarations, each with its <c>Source</c> (official URL and consultation date); what depends on a choice of the
-/// product owner (project, tenant or service region) is read from the configuration, never written. Runbook:
-/// <c>docs/runbooks/legal-documents.md</c>.
+/// product owner (project, tenant or service region) is read from the configuration, never written. Context:
+/// <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public static partial class LegalSubprocessorCatalog
 {

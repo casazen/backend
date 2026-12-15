@@ -5,7 +5,7 @@ namespace Casazen.Core.Services;
 /// <summary>
 /// Import of the official ISTAT comuni list (SU-04), the same path for the admin upload and for the seed file of the
 /// deploy. Atomic (one invalid line rejects the whole file), idempotent (the same file again changes nothing: upsert by
-/// ISTAT code) and logged with source, reference date and SHA-256. File format and steps: <c>docs/runbooks/comuni-istat.md</c>.
+/// ISTAT code) and logged with source, reference date and SHA-256. Context: <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
 /// </summary>
 public interface IComuneImportService
 {

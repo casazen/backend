@@ -6,12 +6,12 @@ namespace Casazen.Infrastructure.Data.Seeds;
 /// <summary>
 /// The rows of the ISTAT region table (E21/F01/US01/T01, decision O6), applied by the migration <c>AddIstatRegionRules</c> through <c>HasData</c>: one for each
 /// of the 19 regions that have a single portal and one for each of the two autonomous provinces of Trentino-Alto Adige, which have their own. They are
-/// read from the matrix of <c>docs/runbooks/istat-flussi-regionali.md</c> (research of 26 October 2026) and from <c>docs/runbooks/ross1000.md</c>.
+/// based on the regional sources reviewed on 26 October 2026.
 /// </summary>
 /// <remarks>
-/// <para><b>Nothing is guessed.</b> A value the runbook does not state stays «da verificare»: a deadline only where it names the day (Lombardia, Valle
+/// <para><b>Nothing is guessed.</b> A value the source does not state stays «da verificare»: a deadline only where it names the day (Lombardia, Valle
 /// d'Aosta and Umbria the 5th, Basilicata the 10th), a portal address only where it names the address, and the statistical fields the region requires
-/// not at all (the runbook says none: <c>RequiredGuestFields</c> null, so no guest is asked one). <b>Every row is <see cref="IstatCoverage.Unknown"/>:</b>
+/// not at all (<c>RequiredGuestFields</c> null, so no guest is asked one). <b>Every row is <see cref="IstatCoverage.Unknown"/>:</b>
 /// the list of the regions the channel manager covers is not public (D15) and no seed may say covered. <c>VerifiedAt</c> is empty: the staff sets it when
 /// it checks a row against its source.</para>
 /// <para>The ids are fixed so the migration never changes, and so are the dates. Staff edits live in the table: a later seed change would be a new migration.</para>

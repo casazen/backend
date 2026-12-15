@@ -12,7 +12,7 @@ namespace Casazen.Infrastructure.External;
 /// <remarks>
 /// Why no real Openapi client: the id and the input fields of the DocuEngine "lease registration" service are not in
 /// the public specification and can only be read with an account (<c>GET /documents</c>), see
-/// docs/integrations/rli-esign.md §1.7 and docs/runbooks/rli.md. Writing the mapping without them would invent the
+/// docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini. Writing the mapping without them would invent the
 /// payload. Every method refuses to run, so nothing can ever report a filing that did not happen.
 /// </remarks>
 public sealed class UnconfiguredLeaseRegistrationProvider : ILeaseRegistrationProvider

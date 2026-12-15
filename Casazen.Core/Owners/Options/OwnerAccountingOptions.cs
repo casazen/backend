@@ -8,8 +8,8 @@ namespace Casazen.Core.Options;
 /// Section <c>OwnerAccounting</c> (E13/F01/US01/T01, E18/F01/US01/T01): the settings of the owner ledger that are prudent defaults to be confirmed by an
 /// accountant (⚖): <see cref="ChannelCommissionDefaults"/> and the Italian short-let withholding rule seeded as a draft, <see cref="ItalianShortLetRule"/>. Nothing
 /// here is validated at startup: a value that is not a portal or not a percent is ignored, so the stays of that channel are held back by the readiness
-/// (<c>channel_commission_missing</c>) instead of being posted with a guessed commission; an incomplete rule seeds no draft. Runbook
-/// <c>docs/runbooks/owner-accounting.md</c>, <c>docs/runbooks/deploy-checklist.md</c> § 2.11.
+/// (<c>channel_commission_missing</c>) instead of being posted with a guessed commission; an incomplete rule seeds no draft. Context
+/// <c>docs/documentazione-tecnica.md#10-agency-e-proprietari</c>, <c>docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività</c>.
 /// </summary>
 public class OwnerAccountingOptions
 {

@@ -5,7 +5,7 @@ namespace Casazen.Web.DTOs;
 /// <summary>
 /// Performance of the Home for a period (NF-96, <c>GET /api/reports/performance</c>): occupancy, revenue, ADR and RevPAR for the whole
 /// scope, per property or per channel, and next to the same calendar days one year earlier when asked. Definitions in
-/// <see cref="IHostDashboardService"/> and <c>docs/TECHNICAL.md</c> ("Reports"). Every number is the Home's, worked out by the same
+/// <see cref="IHostDashboardService"/> and <c>docs/documentazione-tecnica.md</c>. Every number is the Home's, worked out by the same
 /// code, and the differences from the year before are worked out here on the server, never by the client from rounded numbers.
 /// </summary>
 public sealed class PerformanceReportDto

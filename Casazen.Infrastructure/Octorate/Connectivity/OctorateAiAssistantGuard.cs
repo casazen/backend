@@ -44,7 +44,7 @@ namespace Casazen.Infrastructure.Octorate;
 /// codes, never the name of the guest, a message or an address.</item>
 /// </list>
 /// The account-level message agent of Octorate has no operation in its API: it is a setting of the account that the host leaves off (see
-/// <c>docs/runbooks/message-assistant.md</c>); this handler does not pretend to control it.
+/// <c>docs/documentazione-tecnica.md#14-routine-ai-e-funzioni-generative</c>); this handler does not pretend to control it.
 /// </remarks>
 public sealed class OctorateAiAssistantGuard(
     AppDbContext db,

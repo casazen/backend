@@ -83,7 +83,7 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// CORS restricted to the configured origins (<c>Cors:AllowedOrigins</c>, optional <c>Cors:VercelPreviewPattern</c>)
     /// plus the origin of the public web app (<c>App:PublicSiteBaseUrl</c>), without credentials (FD-17, A3-29 / A9-28,
-    /// SE-02). No origin in code (decision D3): see <c>docs/runbooks/cors-security-headers.md</c>. Custom host domains
+    /// SE-02). No origin in code (decision D3): see <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>. Custom host domains
     /// plug in through <see cref="ICorsOriginSource"/>.
     /// </summary>
     public static IServiceCollection AddCasazenCors(this IServiceCollection services)

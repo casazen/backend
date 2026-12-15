@@ -10,7 +10,7 @@ namespace Casazen.Web.DTOs;
 /// <summary>
 /// A change of the calendar sent to the channel manager (E08/F05/US02/T02, T03, NF-36): the process, its state (derived from its chunks, never «published»: sent is
 /// «accepted by the channel manager») and the state of each property with its stable code. Dates are calendar dates (<c>yyyy-MM-dd</c>), instants are UTC, enums are
-/// names. A value that is not set is absent, never <c>null</c>. No personal data. Definitions in <c>docs/TECHNICAL.md</c> («Calendar changes»).
+/// names. A value that is not set is absent, never <c>null</c>. No personal data. Context in <c>docs/documentazione-tecnica.md</c>.
 /// </summary>
 public sealed class CalendarChangeDto
 {

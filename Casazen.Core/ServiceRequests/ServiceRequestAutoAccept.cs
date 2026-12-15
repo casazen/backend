@@ -4,8 +4,8 @@ using Casazen.Core.Utilities;
 namespace Casazen.Core.Suppliers;
 
 /// <summary>
-/// The automatic acceptance of a regular host's request (SP-04d, decision SP-D6), one place for the service and the runbook
-/// (<c>docs/runbooks/suppliers.md</c> § 21.14). The supplier turns it on in its settings
+/// The automatic acceptance of a regular host's request (SP-04d, decision SP-D6).
+/// The supplier turns it on in its settings
 /// (<see cref="Entities.SupplierSettings.AutoAcceptRegulars"/>, off for every supplier until it does); from then on a request that a
 /// host makes is <b>born taken</b> (<see cref="ServiceRequestStatus.PresoInCarico"/>, <see cref="Entities.ServiceRequest.AutoAccepted"/>)
 /// instead of <see cref="ServiceRequestStatus.Richiesto"/> when <b>all</b> of this holds, and otherwise stays exactly as it was:

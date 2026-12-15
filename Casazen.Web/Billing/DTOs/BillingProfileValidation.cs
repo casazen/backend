@@ -5,7 +5,7 @@ namespace Casazen.Web.DTOs.Billing;
 /// <summary>
 /// Shape checks of the billing profile (PL-13). They only reject values that cannot be right (wrong characters, too long
 /// for the column); the official formats of the SDI recipient code and of the codice fiscale are not encoded here
-/// (D14: no normative data without a verified source, see docs/runbooks/billing-tax.md). The VAT id is verified by
+/// (D14: no normative data without a verified source, see docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti). The VAT id is verified by
 /// Stripe (VIES) on the one entered at checkout.
 /// </summary>
 public static class BillingProfileValidation

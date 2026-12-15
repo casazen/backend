@@ -12,8 +12,8 @@ namespace Casazen.Web.Controllers;
 /// <summary>
 /// The scheduled change of rental mode of a property (PM-02, decisions D16 and D19): the owner programs the passage from
 /// short stays to long-term leases, or back, for a day, sees first what stands in the way, and can withdraw it until it
-/// happens. The property changes mode by itself at midnight of Rome (<c>property-mode-change</c> job). Runbook:
-/// <c>docs/runbooks/property-rental-mode.md</c>.
+/// happens. The property changes mode by itself at midnight of Rome (<c>property-mode-change</c> job). Context:
+/// <c>docs/documentazione-tecnica.md#3-immobili-pms-e-calendario</c>.
 /// </summary>
 /// <remarks>
 /// <para>TN-3. The property core is shared by short-rent hosts and long-term landlords (A7-06) and the change goes both

@@ -4,8 +4,7 @@ using Xunit;
 namespace Casazen.Tests.Unit.Architecture;
 
 /// <summary>
-/// The code of the CRM and of the marketing says why, never which planning item it came from, and points to no runbook path: the runbooks
-/// live outside the repository and a path in the code goes stale the day they move.
+/// CRM and marketing comments explain the reason for a decision without embedding planning codes or documentation paths.
 /// </summary>
 public class CrmCommentCodesArchitectureTests
 {
@@ -14,7 +13,7 @@ public class CrmCommentCodesArchitectureTests
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex PlanningCode = new(
-        @"\b(E[0-9]{2}/F[0-9]{2}|NF-[0-9]+|CRM-[0-9]+|PO-[0-9]+|AC-NF[0-9]+|ADR-[0-9]+|Q1-[0-9]+|DEB-[0-9]+)|docs/runbooks/",
+        @"\b(E[0-9]{2}/F[0-9]{2}|NF-[0-9]+|CRM-[0-9]+|PO-[0-9]+|AC-NF[0-9]+|ADR-[0-9]+|Q1-[0-9]+|DEB-[0-9]+)|docs/",
         RegexOptions.CultureInvariant);
 
     [Fact]
@@ -37,7 +36,7 @@ public class CrmCommentCodesArchitectureTests
             .Select(line => $"{line.Relative}:{line.Line}: {line.Text.Trim()}")
             .ToList();
 
-        Assert.True(offending.Count == 0, "Say why instead of naming the planning item or the runbook path:\n" + string.Join("\n", offending));
+        Assert.True(offending.Count == 0, "Say why instead of naming the planning item or the documentation path:\n" + string.Join("\n", offending));
     }
 
     private static bool IsExcluded(string relativePath) =>

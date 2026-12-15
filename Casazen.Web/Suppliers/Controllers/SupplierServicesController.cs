@@ -15,7 +15,7 @@ namespace Casazen.Web.Controllers;
 /// supplements, what is included and excluded, photos, weekdays and notice, as drafts, published or paused services.
 /// Every route is scoped to the caller's own supplier org (its supplier link, never a value of the request): a service of
 /// another supplier, or a deleted one, is 404 <c>supplier_service_not_found</c>. Not behind a feature flag: every supplier
-/// has a catalog. Runbook <c>docs/runbooks/suppliers.md</c> section 19.
+/// has a catalog. Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 /// <remarks>
 /// Errors: 404 <c>supplier_service_not_found</c> (and <c>not_found</c> when the caller has no linked supplier org);

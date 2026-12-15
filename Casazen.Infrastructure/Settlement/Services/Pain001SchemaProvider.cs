@@ -11,7 +11,7 @@ namespace Casazen.Infrastructure.Services;
 /// <c>Payments/Schemas/Iso</c>) and the schema of the Swiss Payment Standards of the Swiss file, <c>pain.001.001.09.ch.03.xsd</c> (CHF, <c>Payments/Schemas/Swiss</c>),
 /// each one in its own cached <see cref="XmlSchemaSet"/>. The two messages are written in the same target namespace (<see cref="IsoNamespace"/>, <see cref="SwissNamespace"/>:
 /// the Swiss schema restricts the ISO one and keeps its namespace) and are told apart by their schema, so the namespace of a file never says which schema it was
-/// validated against: the currency does. The files are the ones their publishers give, with their source and SHA-256 in <c>docs/runbooks/wire-transfers.md</c>: a
+/// validated against: the currency does. The files are the ones their publishers give: a
 /// schema is never written or rebuilt here.
 /// </summary>
 /// <remarks>

@@ -8,7 +8,7 @@ namespace Casazen.Tests.Unit.Infrastructure;
 /// a person's name more often than not and is never logged; the search never reads the fields of a person that the answer must not
 /// carry (phone, document, fiscal code, birth), and shows an e-mail address only masked; what the caller may search is decided by
 /// the permissions and the scope (<c>SearchAccessResolver</c>), never by a role check inside the search; and the search depends on
-/// no PostgreSQL extension (the environments share one database, <c>docs/runbooks/global-search.md</c> section 5).
+/// no PostgreSQL extension (the environments share one database, <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>).
 /// </summary>
 public class SearchArchitectureTests
 {
@@ -127,7 +127,7 @@ public class SearchArchitectureTests
 
         Assert.True(
             offending.Count == 0,
-            "The search depends on no PostgreSQL extension: the environments share one database (docs/runbooks/global-search.md section 5).\n"
+            "The search depends on no PostgreSQL extension: the environments share one database (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura).\n"
             + string.Join("\n", offending));
     }
 

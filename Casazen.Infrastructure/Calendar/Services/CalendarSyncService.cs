@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// iCal sync of the supplier calendars (runbook <c>docs/runbooks/ical.md</c>, "Supplier calendars"). The download and
+/// iCal sync of the supplier calendars (context <c>docs/documentazione-tecnica.md#3-immobili-pms-e-calendario</c>). The download and
 /// the reading are those of the property feeds: anti-SSRF client (FD-16) and <see cref="ICalImportService"/> (PC-10).
 /// The sync always runs in a Hangfire job (SU-15): the first sync after the URL is saved and "sync now" queue
 /// <c>IcalSupplierSyncJob.SyncSupplierAsync</c>, the 15-minute job runs <see cref="SyncAllIcalFeedsAsync"/>.

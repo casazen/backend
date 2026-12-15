@@ -17,7 +17,7 @@ namespace Casazen.Web.Extensions;
 /// A rejected request gets 429 ProblemDetails with <c>code</c> <c>rate_limited</c> and <c>Retry-After</c>.
 /// </summary>
 /// <remarks>
-/// Limits per client IP and window (runbook <c>docs/03-documenti-ai/runbook/backend/proxy-ip.md</c>): <c>RateLimiting:{Policy}:PermitLimit</c>
+/// Limits per client IP and window (context <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>): <c>RateLimiting:{Policy}:PermitLimit</c>
 /// and <c>RateLimiting:{Policy}:WindowSeconds</c>. The keys used before FD-10 (e.g.
 /// <c>DirectBooking:RateLimitPermitLimit</c>) still apply when the new one is not set.
 /// </remarks>

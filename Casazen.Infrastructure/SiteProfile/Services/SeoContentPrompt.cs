@@ -26,8 +26,8 @@ public static class SeoContentPrompt
     private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
 
     /// <summary>
-    /// Verified facts with their official sources, from <c>.claude/context/regulations/cin.md</c> (RS-2) and
-    /// <c>alloggiati.md</c> (RS-1). Never add a fact here without an official source verified there.
+    /// Verified facts with their official sources, from the CIN format (RS-2) and
+    /// Alloggiati Web (RS-1). Never add a fact here without an official source verified there.
     /// </summary>
     private static readonly string[] ComplianceFacts =
     [
@@ -50,8 +50,8 @@ public static class SeoContentPrompt
     ];
 
     /// <summary>
-    /// Lombardy rules, only the facts marked as official (U) in <c>.claude/context/regulations/cir-lombardia.md</c> and
-    /// <c>istat-flussi-turistici.md</c> (RS-9). The facts left open there (the CIR format, the article of the CIR sanction)
+    /// Lombardy rules, only the facts marked as official (U) in the Lombardy CIR rules and
+    /// the ISTAT reporting rules (RS-9). The facts left open there (the CIR format, the article of the CIR sanction)
     /// are not written. Never add a fact here without an official source verified there.
     /// </summary>
     private static readonly string[] LombardyFacts =

@@ -1219,7 +1219,7 @@ public sealed partial class FiscalDocumentService(
     /// Who transmits the file to the SDI (<c>IdTrasmittente</c>, E17/F01/US01/T03): the subject whose channel sends it, by its fiscal code (else its VAT number).
     /// It is the agency, for a document it issues in its own name as for one it issues on behalf of an owner (the agency, not the owner, sends the file). The XML is immutable
     /// once issued: the SDI channel of E17/F01/US02 sends the file as it was issued, so whether a provider needs its own code here is checked on its sandbox
-    /// (<c>docs/runbooks/fiscal-documents.md</c>, *Verifying the channel*) and, if it does, changes here for the files issued afterwards.
+    /// (<c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>, *Verifying the channel*) and, if it does, changes here for the files issued afterwards.
     /// </summary>
     internal static FatturaPaId TransmitterOf(FiscalIssuerSnapshot issuerSnapshot)
     {

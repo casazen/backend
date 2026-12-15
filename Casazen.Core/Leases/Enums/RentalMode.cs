@@ -10,8 +10,8 @@ namespace Casazen.Core.Entities.Enums;
 /// Before PM-01 the only marker of a long-term property was implicit: no guests and no nightly rate
 /// (<c>MaxGuests = 0</c> and <c>NightlyRate = 0</c>, audit A7-06). The rule that turns that marker into a mode when a
 /// property is created without one is <see cref="Casazen.Core.Services.PropertyRentalModeRules.ResolveForCreation"/>;
-/// the data migration <c>AddPropertyRentalMode</c> applies D19 to the existing rows. Runbook:
-/// <c>docs/runbooks/property-rental-mode.md</c>.
+/// the data migration <c>AddPropertyRentalMode</c> applies D19 to the existing rows. Context:
+/// <c>docs/documentazione-tecnica.md#3-immobili-pms-e-calendario</c>.
 /// </remarks>
 public enum RentalMode
 {

@@ -5,8 +5,8 @@ namespace Casazen.Web.BackgroundJobs;
 
 /// <summary>
 /// Reads the Expo receipts of the pushes sent at least 15 minutes ago, removes the devices Expo reports as
-/// <c>DeviceNotRegistered</c>, logs the other errors and purges the old delivery rows (MO-04, A6-29). Runbooks:
-/// <c>docs/runbooks/hangfire.md</c> § 11, <c>docs/runbooks/mobile-release.md</c> § 9.7.
+/// <c>DeviceNotRegistered</c>, logs the other errors and purges the old delivery rows (MO-04, A6-29). Context:
+/// <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>, <c>docs/documentazione-tecnica.md#15-applicazione-mobile-e-notifiche</c>.
 /// </summary>
 public class PushReceiptsJob(PushReceiptService receiptService)
 {

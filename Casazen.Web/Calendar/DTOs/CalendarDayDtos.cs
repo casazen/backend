@@ -5,7 +5,7 @@ namespace Casazen.Web.DTOs;
 
 /// <summary>
 /// The price and the rules of every night of the properties a caller reaches (E08/F05/US01/T02, NF-36, NF-78, <c>GET /api/calendar/days</c>): definitions
-/// in <see cref="IPropertyDayRuleService"/> and <c>docs/TECHNICAL.md</c> ("Host calendar"). Days are calendar dates of the property (<c>yyyy-MM-dd</c>,
+/// in <see cref="IPropertyDayRuleService"/> and <c>docs/documentazione-tecnica.md</c>. Days are calendar dates of the property (<c>yyyy-MM-dd</c>,
 /// never converted), money is in cents of the currency of the property, enums are names. A value that is not set is absent, never <c>null</c>.
 /// </summary>
 public sealed class CalendarDaysDto

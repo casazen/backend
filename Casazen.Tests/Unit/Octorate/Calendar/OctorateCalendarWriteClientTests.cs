@@ -84,7 +84,7 @@ public class OctorateCalendarWriteClientTests
     }
 
     /// <summary>
-    /// Any warning of the channel manager is a chunk that was not taken whole (octorate-integration-facts.md): ids together with a non-empty <c>warnings</c> are a refusal of the
+    /// Any warning of the channel manager is a chunk that was not taken whole: ids together with a non-empty <c>warnings</c> are a refusal of the
     /// request, never an acceptance; an empty list of warnings changes nothing.
     /// </summary>
     [Fact]

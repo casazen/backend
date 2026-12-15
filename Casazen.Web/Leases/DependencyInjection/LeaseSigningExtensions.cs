@@ -10,8 +10,8 @@ namespace Casazen.Web.Extensions;
 /// <summary>
 /// Lease signature (LT-02, A7-02, A7-20): offline signature by default; the provider path only with
 /// <c>Features:ESignProvider</c> on and a configured provider (none is written yet: <see cref="UnconfiguredLeaseESignService"/>).
-/// The <c>ESign</c> options are validated at startup (webhook secret required with the flag on). Runbook:
-/// docs/runbooks/rli.md § Contract signature (LT-02).
+/// The <c>ESign</c> options are validated at startup (webhook secret required with the flag on). Context:
+/// docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini (LT-02).
 /// </summary>
 public static class LeaseSigningExtensions
 {

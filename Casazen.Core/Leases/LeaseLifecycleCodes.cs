@@ -3,7 +3,7 @@ namespace Casazen.Core.Leases;
 /// <summary>
 /// Stable codes of what the landlord does to a lease in force (LR-14): the notice of non-renewal, the early termination. Each error is
 /// answered with its status and the localized text of the resource key written next to it; the client translates the code. A code is
-/// never renamed: add a new one. The runbook <c>docs/runbooks/long-rent-aggregates.md</c> (§ 10) lists them with their statuses.
+/// never renamed: add a new one.
 /// </summary>
 public static class LeaseLifecycleCodes
 {

@@ -21,7 +21,7 @@ namespace Casazen.Infrastructure.Services;
 /// code stay blank).</item>
 /// <item><b>Electronic bill.</b> The lines between the parts are drawn with «Da staccare prima del versamento» above the payment part, as the guidelines ask
 /// for a bill sent as a PDF. The font is the embedded DejaVu Sans of the documents: the guidelines name Arial, Frutiger, Helvetica or Liberation Sans
-/// (a known gap until one of them is committed, see the runbook).</item>
+/// (a known gap until one of them is committed).</item>
 /// </list>
 /// </remarks>
 internal static class SwissQrBillRenderer

@@ -25,8 +25,8 @@ public static class PropertyRentalModeErrorCodes
 /// <summary>
 /// The rules of <see cref="RentalMode"/> (PM-01, decisions D16 and D19), in one place: which mode a new property gets, and
 /// what "short rent" means for every predicate that must ignore the properties in long-term mode (the public listing,
-/// the bookings, the compliance status, the CIN alerts and summaries, the cockpit). Runbook:
-/// <c>docs/runbooks/property-rental-mode.md</c>.
+/// the bookings, the compliance status, the CIN alerts and summaries, the cockpit). Context:
+/// <c>docs/documentazione-tecnica.md#3-immobili-pms-e-calendario</c>.
 /// </summary>
 public static class PropertyRentalModeRules
 {

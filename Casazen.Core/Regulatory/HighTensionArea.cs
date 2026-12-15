@@ -16,7 +16,7 @@ public enum HighTensionAreaStatus
 /// the lease tax advisory so that the two never disagree (A7-09).
 /// </summary>
 /// <remarks>
-/// <c>.claude/context/regulations/fiscale.md</c> L8 and L11 (Agenzia delle Entrate, class U): the cedolare secca at 10%
+/// Italian tax rules (Agenzia delle Entrate, class U): the cedolare secca at 10%
 /// and the registration tax on 70% of the rent apply to canone concordato leases in ATA comuni. CasaZen applies them only
 /// when the ATA listing is <see cref="HighTensionAreaStatus.Verified"/>; an unverified or missing listing gets the
 /// ordinary values (21%, full base), with a note.

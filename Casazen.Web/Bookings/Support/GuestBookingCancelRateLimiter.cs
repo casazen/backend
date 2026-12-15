@@ -15,7 +15,7 @@ namespace Casazen.Web.Infrastructure;
 /// clear. Counters live in memory, per replica.
 /// </summary>
 /// <remarks>
-/// Configuration (runbook <c>docs/runbooks/direct-booking.md</c> § 8.5): <c>RateLimiting:GuestBookingCancelPerBooking:PermitLimit</c> and
+/// Configuration (context <c>docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici</c>): <c>RateLimiting:GuestBookingCancelPerBooking:PermitLimit</c> and
 /// <c>WindowSeconds</c>.
 /// </remarks>
 public sealed class GuestBookingCancelRateLimiter(IConfiguration configuration) : PerEmailRateLimiter(Policy, configuration)

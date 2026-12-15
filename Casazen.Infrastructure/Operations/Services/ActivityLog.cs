@@ -11,7 +11,7 @@ namespace Casazen.Infrastructure.Services;
 /// line goes to the database in the <c>SaveChanges</c> of the change it records, in its transaction, or not at all. It never
 /// saves and never opens a transaction of its own.</para>
 /// <para>The log is part of the org team (the wave's decision D17 and the privacy notice it needs are the legal advisor's,
-/// <c>docs/runbooks/org-team.md</c>). The event is checked against the catalog, so a mistake in a service shows up in its tests.</para>
+/// <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>). The event is checked against the catalog, so a mistake in a service shows up in its tests.</para>
 /// <para>The instant is the clock's, to the microsecond: PostgreSQL keeps no more, so what is read back equals what was
 /// written.</para>
 /// </remarks>

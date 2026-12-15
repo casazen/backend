@@ -7,7 +7,7 @@ namespace Casazen.Core.Services;
 /// The support vault (E20/F03/US01/T01, decision O5, PO-19, ONB-04, UX-15): the credentials CasaZen support needs to link the police and ISTAT
 /// in the channel manager panel for a host, kept encrypted and opened only on an open «Do it for me» request, with a reason, under a limit, and
 /// with an audit line that the host sees. The credentials of a structure CasaZen created arrive only at the CasaZen address of the org (PO-19):
-/// support copies them here and deletes the e-mail (<c>docs/runbooks/onboarding-assist.md</c>), so they never stay in a mailbox.
+/// support copies them here and deletes the e-mail (<c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>), so they never stay in a mailbox.
 /// </summary>
 /// <remarks>
 /// <para><b>Who.</b> Every operation is for the platform administrators only: the web layer decides (<c>CasazenPolicies.AdminOnly</c>), the

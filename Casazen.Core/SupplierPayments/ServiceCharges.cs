@@ -2,7 +2,7 @@ namespace Casazen.Core.Suppliers;
 
 /// <summary>
 /// Stripe markers of the payment of a service request (SP-15a): the metadata that routes the webhooks, the currency and the
-/// idempotency keys. Runbook: <c>docs/runbooks/stripe.md</c> § "Services of the suppliers (SP-15)".
+/// idempotency keys. Context: <c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>.
 /// </summary>
 public static class ServiceCharges
 {

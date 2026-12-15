@@ -8,7 +8,7 @@ namespace Casazen.Web.Configuration;
 /// A value that is not valid stops the startup with a message naming the variable: the container exits and Railway keeps
 /// the previous deployment, so a typo in <c>Entitlement__OpenAccess__Enabled</c> or <c>Entitlement__OpenAccess__Tier</c>
 /// never silently opens, nor silently closes, the access. With the settings missing (the default) the app starts as it did.
-/// Runbook: <c>docs/runbooks/open-access.md</c>.
+/// Context: <c>docs/documentazione-tecnica.md#1-architettura-e-responsabilità</c>.
 /// </summary>
 public static class OpenAccessConfiguration
 {

@@ -13,7 +13,7 @@ namespace Casazen.Infrastructure.Services.LeaseContracts;
 /// </summary>
 public sealed class LeaseTemplateOptionsValidator(IHostEnvironment environment) : IValidateOptions<LeaseTemplateOptions>
 {
-    public const string Runbook = "docs/runbooks/lease-contract-templates.md";
+    public const string Runbook = "docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini";
 
     public ValidateOptionsResult Validate(string? name, LeaseTemplateOptions options)
     {

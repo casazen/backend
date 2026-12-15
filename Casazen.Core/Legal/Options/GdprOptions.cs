@@ -3,7 +3,7 @@ using Casazen.Core.Entities;
 namespace Casazen.Core.Options;
 
 /// <summary>
-/// Section <c>Gdpr</c> (CO-15, runbook <c>docs/runbooks/gdpr.md</c>): versions of the guest-facing privacy texts and the
+/// Section <c>Gdpr</c> (CO-15, context <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>): versions of the guest-facing privacy texts and the
 /// retention period of each category of guest data. <b>Nothing has a default in code</b>: the texts and the periods are
 /// legal decisions of the product owner (D14), never invented.
 /// </summary>

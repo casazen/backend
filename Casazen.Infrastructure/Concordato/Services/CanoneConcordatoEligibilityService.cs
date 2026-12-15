@@ -13,7 +13,7 @@ namespace Casazen.Infrastructure.Services;
 /// Every value comes from the agreement row; nothing normative is written here.
 /// </summary>
 /// <remarks>
-/// Calculation (<c>.claude/context/regulations/canone_concordato.md</c>, "Cosa deve cambiare LT-10"; D = interpretation
+/// Calculation (the local rent agreement; D = interpretation
 /// to be confirmed by a signatory organization):
 /// <list type="number">
 /// <item>mq utili = surface + appurtenances at the agreement's percentages; the band is looked up on them rounded to the

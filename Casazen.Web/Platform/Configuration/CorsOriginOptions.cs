@@ -7,7 +7,7 @@ namespace Casazen.Web.Configuration;
 /// <summary>
 /// Browser origins allowed to call the API, from the <c>Cors</c> section (FD-17, A3-29 / A9-28). The public site domain
 /// is never written in code (decision D3). The Vercel project that serves the web app is recognized separately
-/// (<see cref="CorsOriginAllowList"/>): its hosts are not a wildcard. Runbook: <c>docs/runbooks/cors-security-headers.md</c>.
+/// (<see cref="CorsOriginAllowList"/>): its hosts are not a wildcard. Context: <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public sealed class CorsOriginOptions
 {

@@ -5,7 +5,7 @@ namespace Casazen.Core.Options;
 /// <summary>
 /// Section <c>SupplierRanking</c> (SP-REL, the weights SP-10c leaves to the product owner): how the suppliers are ranked for a request,
 /// that is who is recommended to a host, in which order the suppliers are listed when a host asks for a job and which suppliers are
-/// called as backups (SP-BKP). Every value has a default and is validated at startup. Runbook <c>docs/runbooks/suppliers.md</c>.
+/// called as backups (SP-BKP). Every value has a default and is validated at startup. Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 /// <remarks>
 /// <para>The first group of values is the score the platform always had (70, minus 8 for each request the supplier has open up to 40, plus

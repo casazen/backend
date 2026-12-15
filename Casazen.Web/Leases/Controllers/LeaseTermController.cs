@@ -20,7 +20,7 @@ namespace Casazen.Web.Controllers;
 /// the caller may not handle is 403. Each answers 200 with the lease detail (<see cref="LeaseDetailDto"/>), where
 /// <c>currentTermEndDate</c>, <c>noticeOn</c>, <c>noticeFrom</c>, <c>terminatedOn</c> and <c>noticeWarning</c> say where the lease stands.
 /// </summary>
-/// <remarks>Nothing is written to a tenant by any of them: no e-mail, no message. The runbook <c>docs/runbooks/long-rent-aggregates.md</c> (§ 10) has the rules.</remarks>
+/// <remarks>Nothing is written to a tenant by any of them: no e-mail, no message. The context <c>docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini</c> has the rules.</remarks>
 [ApiController]
 [Route("api/leases")]
 [Authorize(Policy = CasazenPolicies.LeaseCreate)]

@@ -4,8 +4,8 @@ namespace Casazen.Core.Services;
 /// The registry of the legal texts of the guest check-in (E22/F01/US02/T02, NF-24, NF-50, decision O9): the biometric consent and the Ticino notice, as files
 /// under <c>Casazen.Web/LegalDocuments/checkin/</c> with a <c>manifest.json</c> that says, for each text, its version, its status (<c>draft</c> or
 /// <c>approved</c>, with who approved it and when) and the SHA-256 of each file. The code never writes a text and never serves a file whose hash is not the
-/// one of the manifest. <b>Production serves only approved versions</b>; every other environment serves the drafts too, flagged as such. Runbook:
-/// <c>docs/runbooks/legal-documents.md</c>.
+/// one of the manifest. <b>Production serves only approved versions</b>; every other environment serves the drafts too, flagged as such. Context:
+/// <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public interface ICheckInLegalTexts
 {

@@ -36,7 +36,7 @@ namespace Casazen.Web.BackgroundJobs;
 /// and the rent notices: <b>never the tenant</b>. The email names the property, the day, the days left and when the period ends: no name
 /// of the tenant, no amount. It does not send the notice nor judge its validity (decision LR-D29).</para>
 /// <para>At most <see cref="MaxLeasesPerRun"/> leases a run, the nearest last day first. Logs carry ids and counts only. No setting and
-/// no flag: the job is always registered. Runbooks: <c>docs/runbooks/long-rent-aggregates.md</c> (§ 10.8), <c>docs/runbooks/hangfire.md</c>.</para>
+/// no flag: the job is always registered. Context: <c>docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini</c>, <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.</para>
 /// </remarks>
 public class LeaseNoticeReminderJob(
     AppDbContext db,

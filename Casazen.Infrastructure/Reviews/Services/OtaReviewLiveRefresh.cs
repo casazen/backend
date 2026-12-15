@@ -8,7 +8,7 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>
 /// The one place where the reviews of the channels tell the hosts of a booking (E05/F06/US01/T02, NF-69): a review appeared, or a reply or a host's review did not reach the
 /// channel. A push to the hosts of the booking that the decorator (<c>InAppNotificationPushDecorator</c>) turns into the entry of the bell, the pop-up and the live
-/// <c>notificationsChanged</c> message of the open sessions (<c>docs/runbooks/in-app-notifications.md</c>), so the booking and the hub read the reviews again without a reload.
+/// <c>notificationsChanged</c> message of the open sessions (<c>docs/documentazione-tecnica.md#15-applicazione-mobile-e-notifiche</c>), so the booking and the hub read the reviews again without a reload.
 /// </summary>
 /// <remarks>
 /// The text names the property only: never the guest, the mark or a word of the review. Best effort, after the read is saved: a failure is the caller's to log and never undoes

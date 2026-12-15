@@ -4,13 +4,13 @@ namespace Casazen.Core.Services;
 
 /// <summary>
 /// Status of the Italian electronic invoice (FatturaPA through the Sistema di Interscambio, SDI) of a
-/// <see cref="PlatformInvoice"/> (PL-13, A1-08). Stripe does not issue FatturaPA invoices (fiscale.md S6): either a
+/// <see cref="PlatformInvoice"/> (PL-13, A1-08). Stripe does not issue FatturaPA invoices: either a
 /// configured <see cref="ISdiEInvoiceProvider"/> submits them, or the product owner issues them by hand. A status never
 /// says "sent" without a provider's answer or an admin's declaration.
 /// </summary>
 public static class PlatformInvoiceSdiStatuses
 {
-    /// <summary>Staff must provide the XML or issue the e-invoice manually (runbook billing-tax.md).</summary>
+    /// <summary>Staff must provide the XML or issue the e-invoice manually (docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti).</summary>
     public const string ManualRequired = "manual_required";
 
     public const string Pending = "pending";
@@ -103,12 +103,12 @@ public sealed record SdiStatusResult(SdiOutcomeKind Status, string? ErrorCode = 
 public sealed record SdiNotification(string TransmissionId, SdiStatusResult Outcome);
 
 /// <summary>
-/// Provider of Italian electronic invoices (PL-13, decision D9: code plus runbook, configuration outside the code). It serves the CasaZen SaaS invoices
+/// Provider of Italian electronic invoices (PL-13, decision D9: configuration outside the code). It serves the CasaZen SaaS invoices
 /// (<see cref="SubmitAsync"/>) and, since E17/F01/US02, every fiscal document CasaZen issues, whoever the issuer is (<see cref="SubmitDocumentAsync"/>). The default
 /// implementation is not configured: nothing is ever submitted, every paid SaaS invoice is marked <see cref="PlatformInvoiceSdiStatuses.ManualRequired"/> and the health
 /// check <c>einvoicing</c> reports it, while a fiscal document stays «to send» with its XML downloadable (the issuer uploads it by hand and declares it). The adapter of
 /// a provider (<c>RestSdiEInvoiceProvider</c>) implements this interface; everything of the provider stays in it. Candidate providers with public API documentation are
-/// listed in <c>.claude/context/regulations/fiscale.md</c> (RS-5); the steps to add an adapter are in <c>docs/runbooks/fiscal-documents.md</c>.
+/// listed in Italian tax rules (RS-5); see the invoicing overview in <c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>.
 /// </summary>
 public interface ISdiEInvoiceProvider
 {

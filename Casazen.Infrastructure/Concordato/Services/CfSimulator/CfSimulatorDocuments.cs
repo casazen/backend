@@ -25,8 +25,7 @@ public sealed record CfSimulatorHouse(string Address, string City, string Postal
 /// and the receipt of the registration. Each one says, in plain sight, that it is a sample made by the test environment.
 /// </summary>
 /// <remarks>
-/// <para>The contract is written to be read by the local reading of the lease documents (<c>LeaseContractTextParser</c>, runbook
-/// <c>lease-document-extraction.md</c>), in the layout of a form with the people in labelled lines, and it is the first test of the whole way
+/// <para>The contract is written to be read by the local reading of the lease documents (<c>LeaseContractTextParser</c>), in the layout of a form with the people in labelled lines, and it is the first test of the whole way
 /// "real PDF to reading": it is signed today, starts on the first day of next month, is a canone concordato 3+2 with a monthly rent and a
 /// deposit of two months, between two invented people whose fiscal codes pass the check character (Mario Rossi, Giulia Verdi), and names the
 /// address and the municipality of the property of the lease, so the comparison with the property finds no conflict. It stays on one page,

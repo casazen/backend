@@ -13,7 +13,7 @@ public enum LeaseContractType
 
     /// <summary>
     /// Transitorio, L. 431/1998 art. 5 c. 1 and D.M. 16/01/2017 art. 2: from 1 to 18 months. Only the term is checked:
-    /// the transitory needs documented in the contract are not modelled (see <c>canone_concordato.md</c>).
+    /// the transitory needs documented in the contract are not modelled.
     /// </summary>
     Transitorio = 2,
 }

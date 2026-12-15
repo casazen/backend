@@ -8,7 +8,7 @@ namespace Casazen.Infrastructure.Data.Seeds;
 
 /// <summary>
 /// Tourist tax rates taken from <c>Data/Seeds/tourist-tax/rates.csv</c> as researched by task RS-7 on 2026-09-23
-/// (<c>.claude/context/regulations/imposta_soggiorno.md</c>, "Tariffe verificate (2026-09)"), in two migrations:
+/// (tourist tax rules, "Tariffe verificate (2026-09)"), in two migrations:
 /// <c>AddTouristTaxRateSourceAndSeed</c> (task CO-03, <see cref="BuildRates"/>) and <c>UnifyTouristTaxOnTouristTaxRates</c>
 /// (task BK-03, <see cref="BuildCategoryAndSeasonRates"/> and the ISTAT codes of <see cref="IstatCodes"/>).
 /// </summary>
@@ -24,7 +24,7 @@ namespace Casazen.Infrastructure.Data.Seeds;
 /// <item>Bologna: 10,5% of the night price, max 7,00 €, is official, but that the percentage applies to the price per
 /// person (price divided by the guests) comes from third parties only (T), and the start date is deduced (D). The
 /// model supports it (<see cref="TouristTaxCalculationMethod.PercentOfNightlyPrice"/>): the admin adds it once
-/// confirmed (docs/runbooks/tourist-tax-rates.md).</item>
+/// confirmed (docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio).</item>
 /// <item>Torino: amount from a third-party source (T); nights capped per year, not per stay.</item>
 /// <item>Seveso, Cesano Maderno: no rate found (an empty rate is not 0: the comune stays "without rate").</item>
 /// </list>

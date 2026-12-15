@@ -18,7 +18,7 @@ public static class SwissComplianceServiceCollectionExtensions
             .BindConfiguration(Casazen.Core.Options.GuestNotificationOptions.SectionName)
             .Validate(
                 options => Casazen.Core.Options.GuestNotificationOptions.TryParseTicinoCsvEncoding(options.TicinoCsvEncoding, out _),
-                "GuestNotifications:TicinoCsvEncoding must be windows-1252 or utf-8 (docs/runbooks/guest-notification-switzerland.md).")
+                "GuestNotifications:TicinoCsvEncoding must be windows-1252 or utf-8 (docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio).")
             .ValidateOnStart();
 
         return services;

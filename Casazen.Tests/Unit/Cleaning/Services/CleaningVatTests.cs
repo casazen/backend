@@ -27,7 +27,7 @@ using Xunit;
 namespace Casazen.Tests.Unit.Services;
 
 /// <summary>
-/// FIX/BE-CLEANING-VAT (decision 4 of <c>fatturazione/decisioni-fiscali-2026-11-20.md</c>, research R4): the agency answers «La ditta di pulizie ha applicato l'IVA su questa
+/// FIX/BE-CLEANING-VAT (decision 4, research R4): the agency answers «La ditta di pulizie ha applicato l'IVA su questa
 /// fattura?» for a cleaning recharged to the owner; the rates of «Sì» come from a dated table; the answer is stored on the request, remembered for the company when asked, closes
 /// the «Da fare» and comes back once at the close of the month when it was «Non lo so»; the line of the recharge on the invoice of the agency carries the company's VAT, contained
 /// in the gross, while the ledger and the statements stay gross; another organization's request is never reached.

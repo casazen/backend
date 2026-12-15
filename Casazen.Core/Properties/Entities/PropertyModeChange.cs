@@ -9,8 +9,8 @@ namespace Casazen.Core.Entities;
 /// A change of the <see cref="RentalMode"/> of a property, programmed for a day (PM-02, decisions D16 and D19; report
 /// <c>gap/06</c> §4.4): the property goes from <see cref="FromMode"/> to <see cref="ToMode"/> at midnight of Rome of
 /// <see cref="EffectiveDate"/>, applied by the hourly <c>property-mode-change</c> job. The row is also the history of the
-/// property's modes: it stays after it is applied, cancelled or failed. Runbook:
-/// <c>docs/runbooks/property-rental-mode.md</c>.
+/// property's modes: it stays after it is applied, cancelled or failed. Context:
+/// <c>docs/documentazione-tecnica.md#3-immobili-pms-e-calendario</c>.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">

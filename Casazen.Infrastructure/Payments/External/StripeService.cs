@@ -252,7 +252,7 @@ public class StripeService(ILogger<StripeService> logger, IStripeClient? stripeC
 
         // Direct charge on the connected account: the refund is created there (Stripe-Account header) and paid from
         // that account's balance. No reverse_transfer (there is no transfer to reverse) and no refund_application_fee
-        // (the checkout takes no application fee): see docs/runbooks/stripe.md "Refunds".
+        // (the checkout takes no application fee): see docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti.
         var options = new RefundCreateOptions
         {
             PaymentIntent = request.PaymentIntentId,
@@ -472,8 +472,7 @@ public class StripeService(ILogger<StripeService> logger, IStripeClient? stripeC
     }
 
     /// <remarks>
-    /// Parameters (Stripe.net 50.1, API 2025-12-15.clover; checked in the Stripe docs, see docs/runbooks/stripe.md
-    /// "Deferred charge"):
+    /// Parameters (Stripe.net 50.1, API 2025-12-15.clover; checked in the Stripe documentation):
     /// <list type="bullet">
     /// <item><c>off_session=true</c> with <c>confirm=true</c>: the guest is not in the checkout. When the issuer asks for
     /// authentication Stripe does not leave the PaymentIntent in <c>requires_action</c>: it fails the attempt (402,

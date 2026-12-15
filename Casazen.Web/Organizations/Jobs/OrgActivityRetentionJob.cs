@@ -7,7 +7,7 @@ namespace Casazen.Web.BackgroundJobs;
 /// Nightly retention of the activity log of the orgs (AM-02b, wave decision D17): the lines older than
 /// <c>OrgTeam:ActivityRetentionMonths</c> (12 months by default, to be confirmed with the legal advisor) are deleted, for every
 /// org. All the decisions and the lock are in <see cref="IOrgActivityRetentionService"/>; this only runs it. Idempotent.
-/// Runbooks: <c>docs/runbooks/org-team.md</c>, <c>docs/runbooks/hangfire.md</c>.
+/// Context: <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>, <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public class OrgActivityRetentionJob(IOrgActivityRetentionService retention)
 {

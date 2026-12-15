@@ -7,7 +7,7 @@ namespace Casazen.Core.Entities;
 /// <summary>
 /// A comune of the official ISTAT list ("Elenco dei comuni italiani", SU-04): platform reference data, the same for every
 /// org. It is loaded only from the file of the official list (admin import or the seed file of the deploy, never written
-/// by hand): <c>docs/runbooks/comuni-istat.md</c>. The ISTAT code is the key; properties and supplier profiles store it
+/// by hand): <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>. The ISTAT code is the key; properties and supplier profiles store it
 /// without a foreign key because a comune is never deleted, only deactivated (<see cref="IsActive"/>) when a later full
 /// list no longer has it (merger, suppression), so a stored code stays resolvable.
 /// </summary>

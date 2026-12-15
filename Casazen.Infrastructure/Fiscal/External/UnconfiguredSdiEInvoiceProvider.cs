@@ -12,7 +12,7 @@ namespace Casazen.Infrastructure.External;
 /// <remarks>
 /// A provider needs a contract, verifiable public documentation and its credentials (task constraint, decision D9): the adapter of one is
 /// <c>RestSdiEInvoiceProvider</c>, chosen only when <c>Sdi:Provider</c> is configured. The candidates and their documentation are in
-/// <c>.claude/context/regulations/fiscale.md</c> (RS-5); the steps to add an adapter are in <c>docs/runbooks/fiscal-documents.md</c>. Every method of the port
+/// Italian tax rules (RS-5); see the invoicing overview in <c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>. Every method of the port
 /// refuses to run: none is ever called while <see cref="IsConfigured"/> is false.
 /// </remarks>
 public sealed class UnconfiguredSdiEInvoiceProvider : ISdiEInvoiceProvider

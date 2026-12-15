@@ -16,8 +16,8 @@ namespace Casazen.Web.Extensions;
 /// </list>
 /// Without a certificate the keys would be stored in clear next to the data they protect: whoever reads the database
 /// could decrypt everything. The certificate is therefore <b>required</b> outside Development and Testing (CO-14): the
-/// startup fails without it (<see cref="RequiredConfiguration.IsEnforced"/>). Runbooks: docs/runbooks/encryption.md,
-/// docs/runbooks/storage.md.
+/// startup fails without it (<see cref="RequiredConfiguration.IsEnforced"/>). Context: docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura,
+/// docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura.
 /// </summary>
 public static class DataProtectionExtensions
 {
@@ -44,7 +44,7 @@ public static class DataProtectionExtensions
                     $"{CertificateVariable} is missing (environment {environment.EnvironmentName}): the Data Protection " +
                     "keys, which encrypt the guest identity data, the Questura credentials and the other encrypted " +
                     "columns, would be stored in clear in the same database. Set " + CertificateVariable + " and " +
-                    CertificatePasswordVariable + ", see docs/runbooks/encryption.md.");
+                    CertificatePasswordVariable + ", see docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura.");
             }
 
             return services;
@@ -70,7 +70,7 @@ public static class DataProtectionExtensions
             app.Logger.LogWarning(
                 "Data Protection keys are persisted in the database WITHOUT at-rest encryption (allowed only in " +
                 "Development and Testing). Set " + CertificateVariable + " and " + CertificatePasswordVariable +
-                " (docs/runbooks/encryption.md).");
+                " (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura).");
         }
 
         return app;

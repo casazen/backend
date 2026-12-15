@@ -18,7 +18,7 @@ namespace Casazen.Core.Services;
 /// override on read: the stored tier (<c>Org.PlanTier</c>), the Stripe data, the plan change rules
 /// (<see cref="PlanChangePolicy"/>) and the billing pages are not touched. A value that is not valid stops the startup
 /// (<see cref="GetErrors"/>); a host that skipped that check reads it as <b>off</b> (<see cref="Read"/>), so a typo never opens
-/// the access. Runbook: <see cref="Runbook"/>.
+/// the access. Documentation: <see cref="Runbook"/>.
 /// </summary>
 public static class OpenAccess
 {
@@ -30,7 +30,7 @@ public static class OpenAccess
 
     public const string TierVariable = "Entitlement__OpenAccess__Tier";
 
-    public const string Runbook = "docs/runbooks/open-access.md";
+    public const string Runbook = "docs/documentazione-tecnica.md#1-architettura-e-responsabilità";
 
     public const PlanTier DefaultTier = PlanTier.Scale;
 

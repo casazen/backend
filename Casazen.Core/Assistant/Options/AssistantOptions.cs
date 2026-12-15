@@ -4,7 +4,7 @@ namespace Casazen.Core.Options;
 
 /// <summary>
 /// How the assistant of the guests' messages works over time (section <c>Assistant</c>, Railway <c>Assistant__*</c>, E05/F05/US02/T01, NF-67): how old a message may be to wake
-/// it, how soon a person must answer an escalated message, and the trust measure the later stories read. Runbook: <c>docs/runbooks/message-assistant.md</c>. A value out of its
+/// it, how soon a person must answer an escalated message, and the trust measure the later stories read. Context: <c>docs/documentazione-tecnica.md#14-routine-ai-e-funzioni-generative</c>. A value out of its
 /// range is brought within it (nothing fails the startup).
 /// </summary>
 public sealed class AssistantOptions

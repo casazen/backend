@@ -18,7 +18,7 @@ namespace Casazen.Infrastructure.Services;
 
 /// <summary>
 /// Signature of a lease contract (LT-02: A7-02, A7-16, A7-20; decision D15). See <see cref="ILeaseSigningService"/>
-/// and docs/runbooks/rli.md § Contract signature (LT-02).
+/// and docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini (LT-02).
 /// </summary>
 /// <remarks>
 /// <para>Offline (default): the final contract exists only from an approved template (LT-03); the PDF signed by every

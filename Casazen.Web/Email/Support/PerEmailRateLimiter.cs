@@ -18,7 +18,7 @@ namespace Casazen.Web.Infrastructure;
 /// </summary>
 /// <remarks>
 /// The partition key is a hash of the scope and the normalized address, never the address. Limit and window come from
-/// <c>RateLimiting:{Policy}:PermitLimit</c> and <c>:WindowSeconds</c> (runbook <c>docs/runbooks/proxy-ip.md</c>).
+/// <c>RateLimiting:{Policy}:PermitLimit</c> and <c>:WindowSeconds</c> (context <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>).
 /// </remarks>
 public abstract class PerEmailRateLimiter : IDisposable
 {

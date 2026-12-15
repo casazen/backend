@@ -15,7 +15,7 @@ namespace Casazen.Infrastructure.Services;
 /// idempotent: give an <see cref="OrgMember"/> owner row to the host orgs that have none (the same rule as the backfill
 /// of the migration <c>AddOrgMembership</c>: <c>OrgMembershipBackfill</c>), then re-align the memberships with the org
 /// roles. It decides nothing that is a decision: ambiguous orgs and inconsistencies are reported and left alone.
-/// Runbook: <c>docs/runbooks/org-team.md</c>.
+/// Context: <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>.
 /// </summary>
 public sealed partial class OrgMembershipService
 {

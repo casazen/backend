@@ -662,7 +662,7 @@ public sealed partial class OctorateApiClient(
 
         var channelId = request.ChannelId ?? OctorateReservationRequests.DirectChannelIdOf(configuration)
             ?? throw new InvalidOperationException(
-                $"{OctorateReservationRequests.DirectChannelIdKey} must be the channel id of the direct bookings (Octorate__DirectChannelId, docs/runbooks/deploy-checklist.md).");
+                $"{OctorateReservationRequests.DirectChannelIdKey} must be the channel id of the direct bookings (Octorate__DirectChannelId, docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività).");
         var json = OctorateReservationRequests.CreateBody(target, request, channelId, timeProvider.GetUtcNow().UtcDateTime);
 
         // availability=true: the night is taken off every channel (the default of Octorate, written so it never depends on it).
@@ -1228,7 +1228,7 @@ public sealed partial class OctorateApiClient(
     /// <summary>
     /// The refusals of <c>recentMessages</c>: those of <see cref="ChatErrorOf"/>, and a 500 that is not an error of Octorate's API either (no <c>type</c>).
     /// Where the other chat reads answer 403, the sandbox answers this one with a 500 when the <c>chat</c> module is not in the license
-    /// (<c>sandbox-run-results.md</c>, <c>octorate-integration-facts.md</c>: "chat not available"), and it is the first call of every pass of the
+    /// (the sandbox results, the Octorate sandbox observations: "chat not available"), and it is the first call of every pass of the
     /// reconciliation. A 500 that carries a <c>type</c> is a failure of Octorate and keeps its common meaning; <c>null</c> for every other answer.
     /// Decided by the status and the shape of the answer, never by its text.
     /// </summary>

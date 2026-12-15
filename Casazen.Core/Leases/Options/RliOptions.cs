@@ -14,7 +14,7 @@ public class RliOptions
 /// Lease contract templates (LT-03, A7-03). The clause texts are files provided by the product owner, one per
 /// fiscal regime and version: <c>{TemplatesDirectory}/{FiscalRegime}/{VersionId}.md</c>. A regime produces the final
 /// contract (signature, registration) only when its template is complete and approved; otherwise only a preview
-/// marked BOZZA. Format and approval steps: <c>docs/runbooks/lease-contract-templates.md</c>.
+/// marked BOZZA. Context: <c>docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini</c>.
 /// </summary>
 public class LeaseTemplateOptions
 {

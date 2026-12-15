@@ -11,7 +11,7 @@ namespace Casazen.Web.Controllers;
 
 /// <summary>
 /// The global search of the palette, server side (UI-13a, F13 of the redesign): <c>GET /api/search?q=&amp;limit=</c> finds, among the
-/// objects of the caller, the ones whose words begin with the words of the term. Runbook: <c>docs/runbooks/global-search.md</c>.
+/// objects of the caller, the ones whose words begin with the words of the term. Context: <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 /// <remarks>
 /// <para>TN-3. There is no single policy for it: the palette searches every area of the caller, and a group is there only when the

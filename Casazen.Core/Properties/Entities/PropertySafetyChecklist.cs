@@ -8,7 +8,7 @@ namespace Casazen.Core.Entities;
 /// Safety checklist of a short-stay property under D.L. 145/2023 art. 13-ter, c. 7 (CO-07, A5-21), one per property.
 /// It records what the host declares: CasaZen neither checks the unit nor certifies it. The facts of the unit
 /// (<see cref="Entrepreneurial"/>, gas and combustion, floors) decide which items apply; the rules are in
-/// <c>Casazen.Core.Regulatory.SafetyChecklistRules</c>. Source: <c>.claude/context/regulations/sicurezza.md</c>,
+/// <c>Casazen.Core.Regulatory.SafetyChecklistRules</c>. Source: the safety checklist,
 /// «Proposta di checklist per CO-07».
 /// </summary>
 [Table("PropertySafetyChecklists")]

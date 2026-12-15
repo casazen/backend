@@ -2,7 +2,7 @@ namespace Casazen.Core.Options;
 
 /// <summary>
 /// Guest check-in links (US-020, CO-09), section <c>CheckIn</c> (on Railway <c>CheckIn__SendWindowDays</c>,
-/// <c>CheckIn__SessionLifetimeDays</c>). Runbook <c>docs/runbooks/alloggiati.md</c>.
+/// <c>CheckIn__SessionLifetimeDays</c>). Context <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
 /// </summary>
 public class GuestCheckInOptions
 {

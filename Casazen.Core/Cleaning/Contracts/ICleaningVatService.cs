@@ -6,7 +6,7 @@ using FiscalDocumentKind = Casazen.Core.Options.FiscalDocumentKind;
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// The question of the VAT of a cleaning recharged to the owner (FIX/BE-CLEANING-VAT, decision 4 of <c>fatturazione/decisioni-fiscali-2026-11-20.md</c>): «La ditta di
+/// The question of the VAT of a cleaning recharged to the owner (FIX/BE-CLEANING-VAT, decision 4): «La ditta di
 /// pulizie ha applicato l'IVA su questa fattura?» — Sì (the standard rate of the country of the cleaning on its day, <see cref="Regulatory.VatRates"/>), No, Non lo so — with
 /// «Ricorda per questa ditta». The answer is stored on the cleaning request and closes its «Da fare» (<see cref="ActivityType.CleaningVatToState"/>); the owner invoice reads it
 /// for the line of the recharge (<see cref="CleaningVatRules.RechargeVatOf"/>).

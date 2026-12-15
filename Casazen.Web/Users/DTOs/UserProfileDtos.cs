@@ -72,7 +72,7 @@ public class UserSummaryDto
 
     /// <summary>
     /// Effective plan tier of the user's org: Starter unless a subscription pays for it, or the open access raises it
-    /// (<c>Entitlement:OpenAccess</c>, BL-01, <c>docs/runbooks/open-access.md</c>).
+    /// (<c>Entitlement:OpenAccess</c>, BL-01, <c>docs/documentazione-tecnica.md#1-architettura-e-responsabilità</c>).
     /// </summary>
     public string? PlanTier { get; set; }
 }

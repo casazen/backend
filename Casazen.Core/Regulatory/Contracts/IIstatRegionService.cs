@@ -17,7 +17,7 @@ namespace Casazen.Core.Services;
 /// <c>Compliance:IstatDeadlineDays</c> overrides it.</para>
 /// <para><b>The statistical fields.</b> The row says which of them the region requires and the guest page asks only those. No member of the channel
 /// manager for them was proven in its sandbox, so CasaZen collects them and does not pass them on (an open point of
-/// <c>docs/runbooks/istat-flussi-regionali.md</c>).</para>
+/// <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>).</para>
 /// </remarks>
 public interface IIstatRegionService
 {

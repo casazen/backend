@@ -10,7 +10,7 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>
 /// PDF content and CSV of the fiscal reports (CO-19, A5-23), in Italian. The PDF is laid out by
 /// <see cref="IPdfDocumentRenderer"/> (A4, tables with the header repeated on every page); legal references come from
-/// configuration (<see cref="FiscalReportRules"/>), never written here, because they change number in 2027 (fiscale.md).
+/// configuration (<see cref="FiscalReportRules"/>), never written here, because they change number in 2027.
 /// The CSV is for spreadsheets set to Italian: UTF-8 with BOM, <c>;</c> separator, decimal comma, one table per file.
 /// Column widths keep a 6-digit amount, a date and a booking code on one line at the renderer's table font.
 /// </summary>

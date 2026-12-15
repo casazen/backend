@@ -13,7 +13,7 @@ namespace Casazen.Web.Controllers;
 /// requests, with what they did together and, in the detail, their latest requests. Every route is scoped to the caller's own supplier org (its supplier
 /// link, never a value of the request, and never provisioned by a read of the customers): a customer of another supplier answers 404 like one that does not
 /// exist. Not behind a feature flag. The answers carry personal data, so nothing is cached by the browser or a proxy, and <b>there is no export</b>
-/// (decision SP-D25). Runbook <c>docs/runbooks/suppliers.md</c> section 31.
+/// (decision SP-D25). Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 /// <remarks>
 /// Errors: 404 <c>not_found</c> when the caller has no linked supplier org, <c>supplier_client_not_found</c> for a customer that is not the caller's; 400

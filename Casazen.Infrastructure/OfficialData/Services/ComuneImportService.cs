@@ -14,7 +14,7 @@ namespace Casazen.Infrastructure.Services;
 
 /// <summary>
 /// Import of the official ISTAT comuni list (SU-04). The same code loads the file an admin uploads and the seed file of the
-/// deploy. File format (<c>docs/runbooks/comuni-istat.md</c>): the "Elenco dei comuni italiani" CSV of ISTAT, with its own
+/// deploy. File format (<c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>): the "Elenco dei comuni italiani" CSV of ISTAT, with its own
 /// headers, separator <c>;</c> (also <c>,</c>, tab, <c>|</c>), UTF-8 or Windows-1252; a header that differs in wording or order is
 /// found by its synonyms (a variant of the same official list, e.g. the ANPR archive), a column that cannot be found is
 /// refused by name, never guessed.
@@ -232,7 +232,7 @@ public class ComuneImportService(
         await using var csv = assembly.GetManifestResourceStream(SeedResourceName);
         if (csv is null)
         {
-            logger.LogInformation("Comuni seed file is not part of this build: the list is imported by an admin (docs/runbooks/comuni-istat.md)");
+            logger.LogInformation("Comuni seed file is not part of this build: the list is imported by an admin (docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio)");
             return ComuneSeedOutcome.NoSeedFile;
         }
 

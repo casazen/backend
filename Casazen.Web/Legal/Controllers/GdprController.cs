@@ -15,7 +15,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Casazen.Web.Controllers;
 
 /// <summary>
-/// Rights of the guests on their data, exercised by the host for them (CO-15, docs/runbooks/gdpr.md), and the org's
+/// Rights of the guests on their data, exercised by the host for them (CO-15, docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura), and the org's
 /// fiscal data. Guest actions: guest of the caller's org only (another org's guest answers 404, TN-1) and, for a caller limited to
 /// some properties, only a guest that has a stay at one of them (any other answers 404 too, SR-04b), then the
 /// <c>guest.read</c> permission on that org to read, <c>guest.manage</c> (AM-03) to erase, anonymize or change the consents of

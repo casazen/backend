@@ -10,7 +10,7 @@ namespace Casazen.Infrastructure.BackgroundJobs;
 /// <summary>
 /// Hangfire job that extracts data from lease contract documents using OCR (ADR-009).
 /// Processes PDF documents to extract parties, rent, dates, and other contract details.
-/// Runbook: docs/runbooks/lease-document-extraction.md
+/// Context: docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini
 /// </summary>
 public sealed class ExtractLeaseDocumentDataJob(
     AppDbContext db,

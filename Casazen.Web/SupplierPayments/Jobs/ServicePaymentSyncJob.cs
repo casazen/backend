@@ -8,7 +8,7 @@ namespace Casazen.Web.BackgroundJobs;
 /// PaymentIntents of the payments Stripe is processing (e.g. a SEPA debit) are read again and applied as the webhook would, in case
 /// an event was lost; the refunds that never got Stripe's answer are looked for on Stripe and sent again with the same idempotency
 /// key; the refunds Stripe has not completed are read again. See <see cref="ISupplierPaymentJobService"/> and
-/// <c>docs/runbooks/hangfire.md</c>.
+/// <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 /// <remarks>
 /// Always scheduled, whatever the state of the feature flag <c>SupplierOnlinePayments</c>: it follows money that is already in

@@ -18,7 +18,7 @@ namespace Casazen.Web.Controllers;
 /// <remarks>
 /// The decision is audited (<c>SupplierAdminAuditAction.ServiceDisputeResolved</c>) and moves money only through the refund machinery of the payments
 /// service, under the payment lock. Answers carry ids, names of the supplier, amounts and the words of the two parties (the detail only); never an e-mail,
-/// a phone or an address. Runbook <c>docs/runbooks/suppliers.md</c> section 38.10.
+/// a phone or an address. Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </remarks>
 [ApiController]
 [Route("api/admin/service-payment-disputes")]

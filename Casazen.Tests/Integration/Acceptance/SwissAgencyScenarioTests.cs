@@ -30,7 +30,7 @@ namespace Casazen.Tests.Integration.Acceptance;
 /// payout. Every amount is asserted to the cent. The changes of a booking (B12: a date change, a cancellation with a refund, a no-show) produce their corrections.
 /// </summary>
 /// <remarks>
-/// The trait <c>Scenario</c> of each test lists the steps of the scenario it covers (A, B, C of <c>pilota-flusso-completo-2026-11-14.md</c>; <c>--filter Scenario~C4</c>
+/// The trait <c>Scenario</c> of each test lists the steps of the scenario it covers (A, B, C of the pilot scenario; <c>--filter Scenario~C4</c>
 /// selects them). No test has a display name of its own: the planner of the test shards of the CI (<c>scripts/ci/test_shards.py</c>) reads the default name,
 /// <c>Namespace.Class.Method</c>, to place each test in its class. The main path runs on the in-memory database and, as a <see cref="PostgresFactAttribute"/> twin,
 /// on PostgreSQL in CI.
@@ -1058,7 +1058,7 @@ public sealed class SwissWireSchemaFactAttribute : FactAttribute
         if (!Pain001SchemaProvider.HasOfficialSchema(WireTransferErrors.SwissCurrency))
         {
             Skip = "The official schema pain.001.001.09.ch.03.xsd is not in this build (Casazen.Infrastructure/Payments/Schemas/Swiss): "
-                + "the wire file is validated against the stand-in schema of the tests only; see docs/runbooks/wire-transfers.md to restore it.";
+                + "the wire file is validated against the stand-in schema of the tests only; restore the official schema in Casazen.Infrastructure/Payments/Schemas.";
         }
     }
 }

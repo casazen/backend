@@ -6,7 +6,7 @@ namespace Casazen.Web.Configuration;
 /// Auth0 settings (section <c>Auth0</c>, Railway <c>Auth0__*</c>). <see cref="Domain"/> and <see cref="Audience"/>
 /// validate every JWT: without them no authenticated request can succeed, so they are checked at startup outside
 /// Development and Testing (<see cref="Auth0OptionsValidator"/>). The Management API client (M2M) is optional: without
-/// it only the role sync is off, reported as <c>degraded</c> by the health check. Runbook <c>docs/runbooks/auth0.md</c>.
+/// it only the role sync is off, reported as <c>degraded</c> by the health check. Context <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>.
 /// </summary>
 public sealed class Auth0Options
 {

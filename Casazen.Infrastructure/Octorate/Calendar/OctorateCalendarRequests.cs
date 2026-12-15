@@ -125,7 +125,7 @@ internal static class OctorateCalendarRequests
                 }
             }
 
-            // Any warning of the channel manager is a chunk that was not taken whole (octorate-integration-facts.md): with no id the push says nothing was written; with ids
+            // Any warning of the channel manager is a chunk that was not taken whole: with no id the push says nothing was written; with ids
             // and a warning the answer is not an acceptance either, it is a refusal of the request.
             if (ids.Count > 0 && HasWarnings(root))
                 throw new OctorateRequestRejectedException(status);

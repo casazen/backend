@@ -156,7 +156,7 @@ public class CasazenWebApplicationFactory : WebApplicationFactory<Program>
             // One Data Protection provider for every test host of the process (PC-11): the EF model is cached per
             // provider (DataProtectionModelCacheKeyFactory), so the hosts share one model instead of building one each,
             // and a value encrypted by one host can be read by another. Production has a single host, so a single
-            // provider (docs/runbooks/ical.md).
+            // provider (docs/documentazione-tecnica.md#3-immobili-pms-e-calendario).
             RemoveAllOf<IDataProtectionProvider>(services);
             services.AddSingleton<IDataProtectionProvider>(SharedDataProtectionProvider);
 

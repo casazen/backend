@@ -17,7 +17,7 @@ using Npgsql;
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// RLI registration (LT-01: A7-01, A7-21; decision D15). See <see cref="IRliRegistrationService"/> and docs/runbooks/rli.md.
+/// RLI registration (LT-01: A7-01, A7-21; decision D15). See <see cref="IRliRegistrationService"/> and docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini.
 /// </summary>
 /// <remarks>
 /// <para>Atomicity (A7-21): each state change is one transaction under a row lock on the lease

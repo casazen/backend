@@ -27,7 +27,7 @@ public sealed record CedolareAdvisoryInput(
 
 /// <summary>
 /// Non-binding comparison of the cedolare secca with the ordinary regime for a lease (LT-08, A7-09). Figures come from
-/// the configured parameters (<c>CedolareAdvisoryOptions</c>) and the rules of <c>fiscale.md</c>; what CasaZen cannot
+/// the configured parameters (<c>CedolareAdvisoryOptions</c>); what CasaZen cannot
 /// compute has a status, never an invented amount. The texts are localized by the client from the codes.
 /// </summary>
 /// <param name="LeaseRegime">Legacy combined value of the lease.</param>
@@ -49,7 +49,7 @@ public sealed record CedolareAdvisoryResult(
 
 /// <summary>
 /// The cedolare secca option: the substitute tax on the annual rent. Registration tax and stamp duty are not due
-/// (<paramref name="RegistroEur"/> and <paramref name="BolloEur"/> are 0, fiscale.md L4 and L10); the contract must be
+/// (<paramref name="RegistroEur"/> and <paramref name="BolloEur"/> are 0); the contract must be
 /// registered within the deadline all the same.
 /// </summary>
 public sealed record CedolareEstimate(
@@ -73,7 +73,7 @@ public sealed record OrdinaryRegimeEstimate(
     IrpefEstimate Irpef);
 
 /// <summary>
-/// Registration tax of the first annuity: <c>max(minimum, annual rent × base share × rate)</c> (fiscale.md L5-L8). The
+/// Registration tax of the first annuity: <c>max(minimum, annual rent × base share × rate)</c>. The
 /// later annuities are due on the rent of each annuity, without minimum.
 /// </summary>
 /// <param name="BaseShare">1, or the configured share (70%) with <see cref="CedolareAdvisoryResult.ConcordatoAtaReliefs"/>.</param>
@@ -103,7 +103,7 @@ public sealed record BolloEstimate(
 
 /// <summary>
 /// Additional gross IRPEF on the rent: <c>tax(other income + rent × (1 − flat reduction)) − tax(other income)</c> with the
-/// configured brackets (fiscale.md C11-C12). Regional and municipal surcharges and deductions are not included.
+/// configured brackets. Regional and municipal surcharges and deductions are not included.
 /// </summary>
 /// <param name="ReasonCode">Why it is not computed (<see cref="IrpefNotComputedReasons"/>); null otherwise.</param>
 /// <param name="TaxableRentEur">Annual rent reduced by the flat reduction.</param>

@@ -16,7 +16,7 @@ namespace Casazen.Core.Entities;
 /// database only holds the payload. Nothing here is searched: the address is compared with <see cref="EmailHash"/>, an HMAC-SHA256
 /// of the normalized address keyed by <c>Suppliers:CustomerIndexKey</c> (a key that is not in the database), and, to be sure of
 /// a customer, with the decrypted address in constant time. It differs on purpose from the guests of the hosts, whose name,
-/// e-mail and phone are in clear for the guest list search (<c>docs/runbooks/encryption.md</c>).</para>
+/// e-mail and phone are in clear for the guest list search (<c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>).</para>
 /// <para><b>Keyed by the supplier org</b>, not tenant-filtered, like the other tables of the supplier side (a supplier-only account
 /// has no <c>User.OrgId</c>): every statement carries the explicit <see cref="OrgId"/> predicate
 /// (<c>ShowcaseBookingTenancyTests</c>). A customer is never visible to a host.</para>

@@ -36,7 +36,7 @@ namespace Casazen.Infrastructure.Migrations
             // Idempotent: step 1 only touches rows with NULL OrgId, step 2 only rows whose booking or
             // report org differs from the guest org, step 3 only rows still NULL. The column list of the
             // copy is read from the catalog so that every Guests column is duplicated. Counts are logged
-            // with RAISE NOTICE. Runbook: docs/runbooks/guest-tenant-migration.md.
+            // with RAISE NOTICE. Context: docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura.
             migrationBuilder.Sql(@"
 DO $$
 DECLARE

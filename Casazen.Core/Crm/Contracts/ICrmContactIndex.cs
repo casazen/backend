@@ -19,7 +19,7 @@ public interface ICrmContactIndex
     /// <summary>
     /// The index of <paramref name="normalizedValue"/>: 64 lowercase hex characters, the same for the same value and key. <b>The value is
     /// normalized by the caller</b> (an address with <c>ShowcaseBookingRules.NormalizeEmail</c>, a phone number with the CRM normalizer): the
-    /// index is only as stable as the form it is given. A key that changes makes every earlier value unfindable (runbook: do not rotate it).
+    /// index is only as stable as the form it is given. A key that changes makes every earlier value unfindable (do not rotate it).
     /// </summary>
     /// <exception cref="InvalidOperationException">The key is not configured outside Development and Testing (<see cref="IsConfigured"/> is false): never an HMAC with an empty key.</exception>
     string Hash(string normalizedValue);

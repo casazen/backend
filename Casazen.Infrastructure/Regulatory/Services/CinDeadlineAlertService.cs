@@ -12,7 +12,7 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>
 /// Daily alert to the hosts of properties without a valid CIN (CO-20, A5-31), run by the <c>cin-deadline-alert</c> job in
 /// place of the old one, which only wrote a log line every day and whose "days left" stayed at 0 for ever after the
-/// deadline. Runbook: <c>docs/runbooks/cin-format.md</c>, section "CIN deadline and host alerts".
+/// deadline. Context: <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">

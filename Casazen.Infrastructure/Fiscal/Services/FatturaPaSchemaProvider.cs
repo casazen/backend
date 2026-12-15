@@ -9,7 +9,7 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>
 /// The official schemas of FatturaPA (format FPR12) and of the XML signature it imports, loaded once from the resources embedded in this assembly
 /// (<c>Fiscal/Schemas/*.xsd</c>, NF-83, NF-87, E06/F01/US02/T03, E17/F01/US01/T03) into one cached <see cref="XmlSchemaSet"/>. The files are the ones their publishers
-/// give, byte for byte (<see cref="OfficialFiles"/>: the source, the version and the SHA-256, also in <c>docs/runbooks/fiscal-documents.md</c>); a schema is
+/// give, byte for byte (<see cref="OfficialFiles"/>: the source, the version and the SHA-256); a schema is
 /// never written or rebuilt here.
 /// </summary>
 /// <remarks>

@@ -37,7 +37,7 @@ public sealed class OctorateConnectService(
 
     /// <summary>
     /// What is left of the quota and whether that is <see cref="QuotaWarningShare"/> of the limit or less. <c>quotaStatus</c> counts the units USED (per node, in the window of
-    /// about five minutes: the sandbox runs S25, <c>docs/requirements/octorate-helix.md</c> §10.5, although the specification calls it «the calls left»), so what is left is the
+    /// about five minutes: the sandbox runs S25, <c>docs/documentazione-tecnica.md#5-channel-manager-e-ota</c>, although the specification calls it «the calls left»), so what is left is the
     /// limit less the units used, never below zero. Nothing is known, and no warning, when the limit is not a positive number or the count is missing or negative.
     /// </summary>
     public static (int? Remaining, bool Warning) QuotaLeftOf(int? limit, int? used)
@@ -265,7 +265,7 @@ public sealed class OctorateConnectService(
         {
             throw new InvalidOperationException(
                 "The Octorate consent is not configured: Octorate__ClientId, Octorate__ClientSecret, Octorate__ApiBaseUrl, "
-                + "Octorate__AuthorizationEndpoint and Octorate__RedirectUri are required (docs/runbooks/deploy-checklist.md).");
+                + "Octorate__AuthorizationEndpoint and Octorate__RedirectUri are required (docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività).");
         }
 
         return new ConnectSettings(clientId, clientSecret, endpoint!, redirect!, apiBaseUrl!);

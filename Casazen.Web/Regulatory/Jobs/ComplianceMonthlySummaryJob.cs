@@ -8,7 +8,7 @@ namespace Casazen.Web.BackgroundJobs;
 /// The monthly compliance summary (E03/F02/US02/T02, NF-52, CHK-12 point 6): on the first of every month at 07:00 Europe/Rome each active short-rent
 /// organization gets one email about the month that has just ended, «October: 42 stays, all compliant» or the list of what is missing. It only calls
 /// <see cref="IComplianceMonthlySummaryService"/>, which decides, deduplicates (one row of <c>ComplianceMonthlySummaryLogs</c> per organization and month) and does
-/// nothing while <c>Features:ComplianceTrafficLight</c> is off. Runbooks: <c>docs/runbooks/hangfire.md</c>, <c>docs/runbooks/email.md</c>.
+/// nothing while <c>Features:ComplianceTrafficLight</c> is off. Context: <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>, <c>docs/documentazione-tecnica.md#13-inbox-crm-e-marketing</c>.
 /// </summary>
 public class ComplianceMonthlySummaryJob(IComplianceMonthlySummaryService summaryService, TimeProvider? timeProvider = null)
 {

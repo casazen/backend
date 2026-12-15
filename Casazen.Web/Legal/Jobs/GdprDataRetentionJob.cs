@@ -4,7 +4,7 @@ using Hangfire;
 namespace Casazen.Web.BackgroundJobs;
 
 /// <summary>
-/// Nightly retention of personal data (docs/runbooks/gdpr.md): <see cref="IGuestDataRetentionService"/> applies each
+/// Nightly retention of personal data (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura): <see cref="IGuestDataRetentionService"/> applies each
 /// configured <c>Gdpr:Retention:*</c> guest period to every org (CO-15), then <see cref="ILeasePartyPrivacyService"/>
 /// anonymizes the parties of the ended leases with an erasure request or past <c>Gdpr:Retention:LeaseParties</c> (LT-12), and
 /// <see cref="IServiceCustomerPrivacyService"/> the private customers of the suppliers (and the place of their requests) past

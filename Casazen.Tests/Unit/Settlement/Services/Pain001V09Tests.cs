@@ -30,9 +30,8 @@ namespace Casazen.Tests.Unit.Services;
 /// <b>confirmed payouts</b> of the owners (the net after the withholding), validated against the official schema before anything is saved, encrypted at rest,
 /// and its endpoints check the organization. E16/F01/US02/T01 (NF-25): the EUR wire file is the ISO 20022 <c>pain.001.001.09</c> message with the rules of the SEPA
 /// credit transfer of the EPC (service level <c>SEPA</c>, charge bearer <c>SLEV</c>, no BIC, structured addresses), validated the same way. The official schemas are
-/// in the repository, embedded in the build and pinned by their SHA-256 in docs/runbooks/wire-transfers.md
-/// (<c>Pain001ValidationProofTests.EmbeddedSchemas_HaveTheChecksumsOfTheRunbook_Test</c>), so the proofs that validate against them run. The skip of
-/// <see cref="OfficialPain001SchemaFactAttribute"/> is the exception, for a build that lacks a file (no longer the normal state: that same test fails then). The
+/// embedded in the build, so the proofs that validate against them run. The skip of
+/// <see cref="OfficialPain001SchemaFactAttribute"/> is the exception, for a build that lacks a file. The
 /// other tests are about the rules of the service and give it a schema of their own (<see cref="Pain001TestSchemas"/>).
 /// </summary>
 public class Pain001V09Tests
@@ -43,7 +42,7 @@ public class Pain001V09Tests
     /// <summary>
     /// Money and data rule (AC-NF113-3): a CHF batch built from confirmed payouts is a <c>pain.001.001.09.ch.03</c> file that validates against the OFFICIAL schema of
     /// the Swiss Payment Standards, with the schema of the build (no stand-in), and an altered file does not validate. The official file is in
-    /// <c>Payments/Schemas/Swiss</c> (pinned by its SHA-256 in the runbook), so this proof runs; it is skipped, with its reason, only in a build that lacks the file
+    /// <c>Payments/Schemas/Swiss</c>, so this proof runs; it is skipped, with its reason, only in a build that lacks the file
     /// (no longer the normal state): nothing is claimed valid that was not checked (the service answers 422 <c>wire_batch_schema_unavailable</c> then, never a
     /// made-up success). The altered file (no <c>MsgId</c>) fails on any schema: that the schema is the Swiss one is proved by
     /// <see cref="SwissSchema_RejectsTheOtherShapeOfTheDebtorAgent_Test"/> and by the checksum of the embedded files.
@@ -80,7 +79,7 @@ public class Pain001V09Tests
     /// Money and data rule (E16/F01/US02/T01, NF-25): a EUR batch built from confirmed payouts is a <c>pain.001.001.09</c> file that validates against the OFFICIAL ISO
     /// 20022 schema <c>pain.001.001.09.xsd</c> of the message catalogue, with the schema of the build (no stand-in), and follows the SEPA rules the schema leaves open
     /// (the service has just checked them: <see cref="Pain001Checks"/>); an altered file does not validate. The official file is in <c>Payments/Schemas/Iso</c>
-    /// (pinned by its SHA-256 in the runbook), so this proof runs; it is skipped, with its reason, only in a build that lacks the file (no longer the normal state):
+    ///, so this proof runs; it is skipped, with its reason, only in a build that lacks the file (no longer the normal state):
     /// nothing is claimed valid that was not checked (the service answers 422 <c>wire_batch_schema_unavailable</c> then, never a made-up success).
     /// </summary>
     [OfficialPain001SchemaFact(WireTransferErrors.SepaCurrency)]
@@ -1284,9 +1283,8 @@ public class Pain001V09Tests
 }
 
 /// <summary>
-/// A <c>[Fact]</c> that needs the official schema of one or more wire currencies in the build. Both official files are in the repository, embedded and pinned by
-/// their SHA-256 (docs/runbooks/wire-transfers.md), so the proof runs; the skip, with the reason, is for a build that lacks a file or whose file does not compile,
-/// which is no longer the normal state (<c>Pain001ValidationProofTests.EmbeddedSchemas_HaveTheChecksumsOfTheRunbook_Test</c> fails then). Never a pass that checked
+/// A <c>[Fact]</c> that needs the official schema of one or more wire currencies in the build. Both official files are in the repository, embedded, so the proof runs; the skip, with the reason, is for a build that lacks a file or whose file does not compile,
+/// which is no longer the normal state. Never a pass that checked
 /// nothing.
 /// </summary>
 public sealed class OfficialPain001SchemaFactAttribute : FactAttribute
@@ -1295,7 +1293,7 @@ public sealed class OfficialPain001SchemaFactAttribute : FactAttribute
     {
         foreach (var currency in currencies.Where(c => !Pain001SchemaProvider.HasOfficialSchema(c)))
         {
-            Skip = $"The official {currency} wire schema is not in this build (Casazen.Infrastructure/Payments/Schemas): restore it as docs/runbooks/wire-transfers.md says, "
+            Skip = $"The official {currency} wire schema is not in this build (Casazen.Infrastructure/Payments/Schemas): restore the official schema for that currency, "
                    + $"and this proof validates the {currency} file against it. {Pain001SchemaProvider.LoadProblem(currency)}";
             return;
         }

@@ -14,7 +14,7 @@ namespace Casazen.Infrastructure.Data.Encryption;
 /// (<see cref="DataProtectionModelCacheKeyFactory"/>). Every encrypted column is declared here and nowhere else:
 /// <see cref="AppDbContext"/> gives each one its converter, <see cref="EncryptLegacyPlaintextAsync"/> rewrites the values
 /// still in clear at startup. Code reads and writes the clear value through EF; the database only holds the payload.
-/// Runbook: <c>docs/runbooks/encryption.md</c>.
+/// Context: <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 /// <remarks>
 /// A Data Protection payload carries the id of the key that produced it: after a key rotation (automatic every 90 days,
@@ -498,7 +498,7 @@ public static class EncryptedColumns
         {
             throw new InvalidOperationException(
                 "The encrypted columns are not encrypted: AppDbContext was built without Data Protection " +
-                "(docs/runbooks/encryption.md).");
+                "(docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura).");
         }
 
         var options = (DbContextOptions<AppDbContext>)db.GetService<IDbContextOptions>();

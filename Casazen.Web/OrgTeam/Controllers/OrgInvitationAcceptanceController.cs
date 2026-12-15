@@ -12,7 +12,7 @@ namespace Casazen.Web.Controllers;
 
 /// <summary>
 /// The two calls of the person who was invited (AM-02): what the link is for, and the acceptance. Both take the secret
-/// token <b>in the body</b>, never in a URL (URLs end up in logs and history). Runbook <c>docs/runbooks/org-team.md</c>.
+/// token <b>in the body</b>, never in a URL (URLs end up in logs and history). Context <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>.
 /// </summary>
 [ApiController]
 [Route("api/org-invitations")]

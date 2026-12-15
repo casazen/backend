@@ -14,7 +14,7 @@ namespace Casazen.Web.Infrastructure;
 /// one of them in the clear. Counters live in memory, per replica.
 /// </summary>
 /// <remarks>
-/// Configuration (runbook <c>docs/runbooks/guest-messages.md</c>): <c>RateLimiting:GuestMessagePerSession:PermitLimit</c> and
+/// Configuration (context <c>docs/documentazione-tecnica.md#13-inbox-crm-e-marketing</c>): <c>RateLimiting:GuestMessagePerSession:PermitLimit</c> and
 /// <c>WindowSeconds</c>.
 /// </remarks>
 public sealed class GuestMessageSessionRateLimiter(IConfiguration configuration) : PerEmailRateLimiter(Policy, configuration)

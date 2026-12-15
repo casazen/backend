@@ -14,8 +14,8 @@ namespace Casazen.Web.Controllers;
 /// The customer's own area of a booking made from a supplier's public showcase (SP-11, decision D34 revised), for the customer who
 /// booked with no account: with the code of the booking and the e-mail address it was made with, find the booking again, cancel it,
 /// move it to another time while the supplier has not answered, and answer a time the supplier proposed. Anonymous, behind the
-/// feature flag <c>SupplierShowcaseBooking</c> (404 while it is off), never indexable and never cached. Runbook
-/// <c>docs/runbooks/suppliers.md</c> section 24.
+/// feature flag <c>SupplierShowcaseBooking</c> (404 while it is off), never indexable and never cached. Context
+/// <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 /// <remarks>
 /// <para><b>The code and the address are in the body, never in the URL</b> (so they are in no access log), as the slug of the

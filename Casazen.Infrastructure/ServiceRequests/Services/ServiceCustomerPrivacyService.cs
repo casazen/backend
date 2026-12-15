@@ -59,7 +59,7 @@ public sealed class ServiceCustomerPrivacyService(
         {
             logger.LogWarning(
                 "GDPR retention: supplier customers not applied ({Problem}); nothing is anonymized until " +
-                "Gdpr:Retention:SupplierCustomers has a period and its source (docs/runbooks/gdpr.md)",
+                "Gdpr:Retention:SupplierCustomers has a period and its source (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura)",
                 period.ConfigurationProblem);
             return new ServiceCustomerRetentionRun(false, 0, 0);
         }

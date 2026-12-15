@@ -7,7 +7,7 @@ namespace Casazen.Core.Options;
 /// Nothing here is a secret. The three models are loaded once, in the background, at startup of an environment where
 /// <c>Features:CheckInIdentityVerification</c> is on; a model whose file is missing, whose hash is not pinned or does not match is not used and
 /// the verification endpoints answer with the operator path (<c>Escalate</c>), never with a "live" or a "match". Operator steps, sources and
-/// licences: <c>docs/TECHNICAL.md</c> (Identity verification models) and <c>Casazen.Web/MlModels/README.md</c>.
+/// licences: <c>docs/documentazione-tecnica.md</c> and <c>Casazen.Web/MlModels/README.md</c>.
 /// </para>
 /// </summary>
 public class BiometricModelOptions

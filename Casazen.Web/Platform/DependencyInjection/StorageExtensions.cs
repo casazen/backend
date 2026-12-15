@@ -80,7 +80,7 @@ public static class StorageExtensions
 
         app.Logger.LogWarning(
             "STORAGE: local filesystem provider in use ({Environment} only). Files are written to {RootPath} and are NOT durable; " +
-            "deployed environments must use Supabase Storage (Storage:Provider=S3, see docs/runbooks/storage.md).",
+            "deployed environments must use Supabase Storage (Storage:Provider=S3, see docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura).",
             app.Environment.EnvironmentName,
             storage.RootPath);
         return app;

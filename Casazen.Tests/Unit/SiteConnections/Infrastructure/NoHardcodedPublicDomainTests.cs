@@ -9,7 +9,7 @@ public class NoHardcodedPublicDomainTests
 
     /// <summary>
     /// Names that contain the domain but are not addresses of a site: the namespace of the custom claims that the Auth0
-    /// Action adds to the tokens (runbook auth0.md). They must match the Action, whatever domain the web app is on.
+    /// Action adds to the tokens (docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding). They must match the Action, whatever domain the web app is on.
     /// </summary>
     private static readonly string[] ClaimNamespaces =
     [

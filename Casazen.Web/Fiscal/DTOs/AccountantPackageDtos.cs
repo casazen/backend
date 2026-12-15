@@ -7,7 +7,7 @@ namespace Casazen.Web.DTOs.Fiscal;
 /// The agency summary of a period (<c>GET /api/accountant-package/agency-summary</c>, E15/F01/US01/T01): the same figures the ZIP holds in <c>riepilogo-agenzia/</c>, because
 /// both are made from the one <see cref="AgencySummary"/>. Amounts are numbers to the cent in the currency named beside them (credit notes are negative, a figure nobody reported is
 /// <c>null</c>); every word is a key (the kinds, the channels, the states), never a text to show. The fields of the owner accounting are empty arrays, and
-/// <c>ownerAccountingIncluded</c> is false, for a caller who may not read it. Definitions: <c>docs/TECHNICAL.md</c>, section «Accountant package».
+/// <c>ownerAccountingIncluded</c> is false, for a caller who may not read it. Context: <c>docs/documentazione-tecnica.md</c>.
 /// </summary>
 public sealed class AgencySummaryDto
 {

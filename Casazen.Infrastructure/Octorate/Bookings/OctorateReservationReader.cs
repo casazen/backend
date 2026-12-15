@@ -8,7 +8,7 @@ namespace Casazen.Infrastructure.Octorate;
 
 /// <summary>
 /// Reads a reservation (<c>ApiReservationRespDTO</c>) and the list that holds it from the answer of Octorate (E02/F02/US01/T01). The names
-/// are those the sandbox runs recorded (<c>kb/plan/octorate-integration-facts.md</c>): <c>id</c>, <c>refer</c>, <c>channelId</c>, <c>channelName</c>,
+/// are those the sandbox runs recorded: <c>id</c>, <c>refer</c>, <c>channelId</c>, <c>channelName</c>,
 /// <c>channelRefer</c>, <c>otaId</c>, <c>status</c>, <c>checkin</c>, <c>checkout</c>, <c>roomGross</c>, <c>totalGross</c>, <c>touristTax</c>,
 /// <c>totalGuest</c>, <c>paymentStatus</c>, <c>product</c>, <c>pmsProduct</c>, <c>firstName</c>, <c>lastName</c>, <c>updateTime</c> and, in the
 /// single read, <c>totalPaid</c> and <c>priceBreakdown</c>; the <c>currency</c> is, in the OpenAPI, an object with a <c>currencyCode</c>.

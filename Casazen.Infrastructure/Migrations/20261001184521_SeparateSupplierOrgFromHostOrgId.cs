@@ -31,8 +31,8 @@ namespace Casazen.Infrastructure.Migrations
     /// identity links (<c>SupplierProfiles.OrgId</c>, <c>ServiceRequests.SupplierOrgId</c>, <c>Users.OrgId</c>,
     /// <c>DeviceRegistrations.OrgId</c>). The foreign keys are read from the catalog, so a host table added later counts
     /// too. Counts and the split org ids are logged with <c>RAISE NOTICE</c> (no email, no name). Idempotent: a second run
-    /// finds no supplier org with host data and no account to detach. Runbooks: <c>docs/runbooks/suppliers.md</c> §13 and
-    /// <c>docs/runbooks/tenant-child-orgid-migration.md</c>. Down is a logical no-op: restoring the old links would bring
+    /// finds no supplier org with host data and no account to detach. Context: <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c> and
+    /// <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>. Down is a logical no-op: restoring the old links would bring
     /// the bug back.</para>
     /// </remarks>
     public partial class SeparateSupplierOrgFromHostOrgId : Migration

@@ -3,7 +3,7 @@ namespace Casazen.Core.Services;
 /// <summary>
 /// Alloggiati Web (Questura) credentials of a property (CO-14, A5-30). Write-only towards clients: they can be set,
 /// replaced or removed, and the only thing ever read back is whether they are configured and since when. The values are
-/// encrypted at rest (<c>docs/runbooks/encryption.md</c>). Callers authorize the property first (TN-3): the service never
+/// encrypted at rest (<c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>). Callers authorize the property first (TN-3): the service never
 /// checks roles.
 /// </summary>
 public interface IQuesturaCredentialsService

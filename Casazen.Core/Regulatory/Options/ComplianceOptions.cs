@@ -5,7 +5,7 @@ public class ComplianceOptions
     public const string SectionName = "Compliance";
 
     /// <summary>
-    /// Official BDSR portal page of the Ministero del Turismo (see <c>.claude/context/regulations/cin.md</c>).
+    /// Official BDSR portal page of the Ministero del Turismo (see the CIN format).
     /// </summary>
     public const string DefaultCinGuidanceUrl = "https://www.ministeroturismo.gov.it/banca-dati-strutture-ricettive/";
 

@@ -18,7 +18,7 @@ using Microsoft.Extensions.Options;
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// STR fiscal area (issue #3, CO-18). Rules and sources: <c>.claude/context/regulations/fiscale.md</c> § CO-18, values in
+/// STR fiscal area (issue #3, CO-18). Rules and sources: Italian tax rules, values in
 /// <see cref="ShortStayFiscalOptions"/>. The short-rental threshold and the one 21% cedolare unit are per taxpayer (titolare
 /// fiscale: <see cref="Property.TaxpayerFiscalCode"/>, else the org tax profile) and per tax year, counting only the
 /// apartments with short-term stays in that year. Over the threshold the activity is presumed a business: cedolare and
@@ -89,7 +89,7 @@ public partial class FiscalService(
 
         if (FiscalCopy.IsShortRentalRegime(regime) && view.WouldExceedThreshold(property))
         {
-            // fiscale.md C3: beyond the threshold the short-rental regime (and IRPEF without partita IVA) is not available.
+            // Italian tax rules: beyond the threshold the short-rental regime (and IRPEF without partita IVA) is not available.
             throw new DomainConflictException(
                 "fiscal_short_stay_threshold_exceeded",
                 "FiscalShortStayThresholdExceeded",
@@ -376,7 +376,7 @@ public partial class FiscalService(
     /// <summary>
     /// The org's properties for <paramref name="taxYear"/>, grouped by taxpayer. Candidates are the properties shown in the
     /// fiscal area: active ones not only let long-term in the year, plus any property with short-term stays in the year.
-    /// Only the latter count toward the threshold (fiscale.md C4: apartments let short-term in the tax year).
+    /// Only the latter count toward the threshold.
     /// </summary>
     /// <param name="scope">
     /// The caller's reach (AM-03): it only marks which properties the caller may see (<c>YearProperty.InScope</c>), the

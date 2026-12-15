@@ -7,7 +7,7 @@ namespace Casazen.Web.BackgroundJobs;
 /// Daily alert to the hosts of properties without a valid CIN (CO-20, A5-31), each stage at most once per property
 /// (<see cref="ICinDeadlineAlertService"/>). Runs after the nightly compliance check (<see cref="PropertyComplianceCheckJob"/>,
 /// 04:00), so a published property that lost its CIN is already suspended and its host has the CO-06 email only.
-/// Runbooks: <c>docs/runbooks/cin-format.md</c>, <c>docs/runbooks/hangfire.md</c>.
+/// Context: <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>, <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public class CinDeadlineAlertJob(ICinDeadlineAlertService cinDeadlineAlertService)
 {

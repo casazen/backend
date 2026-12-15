@@ -14,7 +14,7 @@ namespace Casazen.Infrastructure.External.Sdi;
 
 /// <summary>
 /// The adapter of the SDI channel for an intermediary with a public REST API, a sandbox and the transmission on behalf of many VAT numbers (E17/F01/US02/T02, NF-116, ⚖ T1): the API v1 of
-/// Invoicetronic, read on its official documentation (<c>docs/runbooks/fiscal-documents.md</c> says which pages, which version and when). Everything provider-specific is here: another
+/// Invoicetronic, read on its official documentation (<c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c> says which pages, which version and when). Everything provider-specific is here: another
 /// provider is another adapter, chosen by <see cref="SdiProviderOptions.Name"/>.
 /// </summary>
 /// <remarks>

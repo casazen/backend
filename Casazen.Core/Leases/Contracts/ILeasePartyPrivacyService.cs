@@ -1,7 +1,7 @@
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// Personal data of the parties of a long-term lease (LT-12, A7-18, #179; runbook <c>docs/runbooks/gdpr.md</c> § 7).
+/// Personal data of the parties of a long-term lease (LT-12, A7-18, #179; context <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>).
 /// The parties of a lease are anonymized only once the lease has ended (the day after its end date, Europe/Rome):
 /// <list type="bullet">
 /// <item>on an erasure request (art. 17 GDPR), from the day after the end date;</item>

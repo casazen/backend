@@ -9,7 +9,7 @@ public static class Auth0ManagementServiceCollectionExtensions
     /// <summary>
     /// Registers the Auth0 Management API integration: a singleton client-credentials token provider
     /// (token cached until expiry − 60 s) and the role-sync service. Configuration and Railway
-    /// variables are documented in <c>docs/runbooks/auth0.md</c>.
+    /// variables are validated below. Context: <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>.
     /// </summary>
     public static IServiceCollection AddCasazenAuth0Management(this IServiceCollection services)
     {

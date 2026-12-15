@@ -8,7 +8,7 @@ namespace Casazen.Web.DTOs;
 /// bookings, pro rata per night; for the direct stays the cost is the fees of their card payments. <b>A cost nobody reported is null, never zero</b>: the page says
 /// "not available", and the stays without one are counted apart in <c>staysWithoutCommission</c>. Amounts are in <c>currency</c> to the cent and also in cents (exact):
 /// the stays of the properties of one currency, never two added up (<c>currencies</c> lists the ones of the scope).
-/// Definitions in <see cref="IChannelCostsReportService"/> and <c>docs/TECHNICAL.md</c> ("Money reports").
+/// Definitions in <see cref="IChannelCostsReportService"/> and <c>docs/documentazione-tecnica.md</c>.
 /// </summary>
 public sealed class ChannelCostsReportDto
 {

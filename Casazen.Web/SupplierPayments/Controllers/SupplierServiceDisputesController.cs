@@ -12,8 +12,8 @@ namespace Casazen.Web.Controllers;
 /// The supplier's side of the complaint about a job it did and is paid for through CasaZen (SP-15c-c, decision VT-D16): read the complaint against it and
 /// reply to it, once, in its own words. Every route is scoped to the caller's own supplier org (its supplier link, never a value of the request): a request
 /// of another supplier is a 404, as one without a complaint. The supplier has <c>SupplierPayments:DisputeSupplierReplyHours</c> (48) to reply; a reply that
-/// comes later is still taken while the dispute is open. Not behind a feature flag: the money it concerns is already held. Runbook
-/// <c>docs/runbooks/suppliers.md</c> section 38.10.
+/// comes later is still taken while the dispute is open. Not behind a feature flag: the money it concerns is already held. Context
+/// <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 /// <remarks>
 /// What the supplier reads is the payer's text and its own reply, the state and the decision — never the admin's note (<see cref="ServiceDisputeSupplierDto"/>).

@@ -13,7 +13,7 @@ namespace Casazen.Web.Controllers;
 /// reads the thread of that booking and writes to the host. Behind the policy <see cref="CasazenPolicies.GuestSession"/>; the booking is the
 /// one <see cref="IGuestSessionService.FindBookingAsync"/> finds for the guest of the session, so a booking of another guest or another
 /// site answers the same uniform 404 <c>guest_booking_not_found</c> as everywhere in the area, and so does a booking that was cancelled
-/// or never confirmed (it has no thread). Never indexable and never cached. Runbook <c>docs/runbooks/guest-messages.md</c>.
+/// or never confirmed (it has no thread). Never indexable and never cached. Context <c>docs/documentazione-tecnica.md#13-inbox-crm-e-marketing</c>.
 /// </summary>
 [ApiController]
 [Route("api/public/guest/bookings/{code}/messages")]

@@ -11,7 +11,7 @@ namespace Casazen.Web.Controllers;
 /// The invitations of the caller's org (AM-02): invite a person with a role, list the invitations still open, send one
 /// again, withdraw it, copy its link. For the owner and the administrators (policy <see cref="CasazenPolicies.OrgMembersManage"/>,
 /// the permission <c>org.members.manage</c> of the <c>account</c> context); only the owner invites an administrator. The org
-/// is the caller's own, never taken from the request. Runbook <c>docs/runbooks/org-team.md</c>.
+/// is the caller's own, never taken from the request. Context <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>.
 /// </summary>
 [ApiController]
 [Route("api/orgs/me/invitations")]

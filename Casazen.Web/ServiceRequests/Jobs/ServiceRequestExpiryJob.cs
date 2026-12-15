@@ -9,7 +9,7 @@ namespace Casazen.Web.BackgroundJobs;
 /// with the customer and the supplier told (<see cref="IServiceRequestExpiryService"/>). <b>Registered whatever the feature flags
 /// say</b>: a booking made while <c>SupplierShowcaseBooking</c> was on has to lapse even if the flag is turned off afterwards, and
 /// with the flag off a run only finds nothing. It does not duplicate <see cref="ServiceRequestAutoCancelJob"/>, which stays behind
-/// its own flag for the requests of the hosts. Runbooks: <c>docs/runbooks/suppliers.md</c> section 23, <c>docs/runbooks/hangfire.md</c>.
+/// its own flag for the requests of the hosts. Context: <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>, <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public class ServiceRequestExpiryJob(IServiceRequestExpiryService expiryService, ILogger<ServiceRequestExpiryJob> logger)
 {

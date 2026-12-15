@@ -33,7 +33,7 @@ public record AlloggiatiSummaryInfo(
 
 /// <summary>
 /// Data of one guest of the stay (<see cref="StayGuest"/>, CO-12) in the order of the Alloggiati Web record
-/// (<c>.claude/context/regulations/alloggiati.md</c>, "Tracciato record"): kind, arrival date, days of stay, surname,
+/// (Alloggiati Web, "Tracciato record"): kind, arrival date, days of stay, surname,
 /// name, sex, date of birth, comune and province of birth (born in Italy), state of birth, citizenship, and for a single
 /// guest or a head of family or group the document type, number and place of issue. Values are the text stored in
 /// CasaZen; <see cref="Codes"/> holds the official codes found in the imported tables, never invented ones.

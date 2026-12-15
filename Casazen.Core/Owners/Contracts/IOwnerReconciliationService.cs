@@ -3,7 +3,7 @@ using Casazen.Core.Entities;
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// The reconciliation of a month of an agency before it is closed (E13/F01/US03/T02, NF-110, NF-115; acceptance step C1 of <c>pilota-flusso-completo-2026-11-14.md</c>): per
+/// The reconciliation of a month of an agency before it is closed (E13/F01/US03/T02, NF-110, NF-115; acceptance step C1 of the pilot scenario): per
 /// channel, what the owner ledgers posted for the stays of the month, what the portals kept as commission and where that figure comes from, what the portal is expected to
 /// have paid out and what the payment ledger records as paid, and the published statements against the ledger, with every difference named by its stay or its entry.
 /// </summary>

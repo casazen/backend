@@ -9,7 +9,7 @@ namespace Casazen.Core.Entities;
 /// chooses it; every other reason is chosen by the host for one guest of one stay.
 /// </summary>
 /// <remarks>
-/// <para>The reasons are the categories the regulation context lists as typically exempt (<c>.claude/context/regulations/imposta_soggiorno.md</c>,
+/// <para>The reasons are the categories the regulation context lists as typically exempt (tourist tax rules,
 /// "Esenzioni Comuni"); whether a comune grants them is the comune's rule, which the host knows and declares.</para>
 /// <para><see cref="OctorateExemptionCode"/> is null until an administrator sets it: the 30 reasons of Octorate (<c>cityTaxExemption</c>)
 /// are not in the repository, so no mapping is invented (Q-004).</para>

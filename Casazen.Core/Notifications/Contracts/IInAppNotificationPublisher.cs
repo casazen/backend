@@ -8,7 +8,7 @@ namespace Casazen.Core.Services;
 /// </summary>
 /// <remarks>
 /// Best effort: an implementation never throws (it logs and swallows), because the notification is already stored and the client
-/// reads it on the next poll or reconnect. Runbook: <c>docs/runbooks/in-app-notifications.md</c>.
+/// reads it on the next poll or reconnect. Context: <c>docs/documentazione-tecnica.md#15-applicazione-mobile-e-notifiche</c>.
 /// </remarks>
 public interface IInAppNotificationPublisher
 {

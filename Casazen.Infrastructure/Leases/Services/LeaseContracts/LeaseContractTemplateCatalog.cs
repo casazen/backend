@@ -143,7 +143,7 @@ public sealed class LeaseContractTemplateCatalog(
             {
                 logger.LogWarning(
                     "Lease contract template {Variant} is declared approved but is {Status} (version {VersionId}): {Problems}. " +
-                    "Final contracts are blocked; see docs/runbooks/lease-contract-templates.md",
+                    "Final contracts are blocked; see docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini",
                     state.Variant, state.Status, state.VersionId, string.Join("; ", state.Problems));
             }
             else

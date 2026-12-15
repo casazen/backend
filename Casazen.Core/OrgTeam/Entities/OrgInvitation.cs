@@ -8,7 +8,7 @@ namespace Casazen.Core.Entities;
 /// <summary>
 /// An invitation to join an org with a role (AM-02): the owner or an administrator invites a person by email, the person
 /// accepts with the account that has that email and becomes an <see cref="OrgMember"/>
-/// (<c>IOrgInvitationService</c>, runbook <c>docs/runbooks/org-team.md</c>).
+/// (<c>IOrgInvitationService</c>, context <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>).
 /// </summary>
 /// <remarks>
 /// <para><b>The secret is never stored.</b> The link carries a random 256-bit token

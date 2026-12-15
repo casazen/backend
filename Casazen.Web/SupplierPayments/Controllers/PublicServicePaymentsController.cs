@@ -16,8 +16,7 @@ namespace Casazen.Web.Controllers;
 /// <remarks>
 /// <b>Not behind the feature flag <c>SupplierOnlinePayments</c></b>: the flag stops the creation of payment requests, while the
 /// payments that exist (money in flight) stay payable. The payment itself is a direct charge on the supplier's Stripe account
-/// (the payer's browser talks to Stripe.js; CasaZen only creates the PaymentIntent). Runbook <c>docs/runbooks/stripe.md</c> §
-/// "Services of the suppliers (SP-15)".
+/// (the payer's browser talks to Stripe.js; CasaZen only creates the PaymentIntent). Context <c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>.
 /// </remarks>
 [ApiController]
 [Route("api/public/service-payments")]

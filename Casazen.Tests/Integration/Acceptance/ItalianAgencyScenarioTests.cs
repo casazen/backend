@@ -36,7 +36,7 @@ namespace Casazen.Tests.Integration.Acceptance;
 /// Every amount is asserted to the cent.
 /// </summary>
 /// <remarks>
-/// The trait <c>Scenario</c> of each test lists the steps of the scenario it covers (A, B, C, D of <c>pilota-flusso-completo-2026-11-14.md</c>; <c>--filter Scenario~C5</c>
+/// The trait <c>Scenario</c> of each test lists the steps of the scenario it covers (A, B, C, D of the pilot scenario; <c>--filter Scenario~C5</c>
 /// selects them). No test has a display name of its own: the planner of the test shards of the CI (<c>scripts/ci/test_shards.py</c>) reads the default name,
 /// <c>Namespace.Class.Method</c>. The main path runs on the in-memory database and, as a <see cref="PostgresFactAttribute"/> twin, on PostgreSQL in CI. Flat B's stay ends a day
 /// after flat A's in every origin and the daily run of each day makes the documents of its own flat, so the numbers of the documents of the agency, which both flats share, are

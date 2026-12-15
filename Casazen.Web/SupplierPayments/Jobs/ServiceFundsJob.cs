@@ -9,7 +9,7 @@ namespace Casazen.Web.BackgroundJobs;
 /// done) and tries again the transfers that failed, with a growing delay (Stripe does not retry a failed transfer); it settles the money of the
 /// requests that were refused, cancelled or lapsed; it drops the card blocks that outlived <c>SupplierPayments:AuthorizationValidityHours</c>;
 /// and it warns the admins about money held for nearly <c>SupplierPayments:MaxHoldDays</c>. See <see cref="ISupplierFundsJobService"/> and
-/// <c>docs/runbooks/hangfire.md</c>. Since SP-15c-c the same run follows the complaints about the jobs (<see cref="IServiceDisputeJobService"/>): it sends
+/// <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>. Since SP-15c-c the same run follows the complaints about the jobs (<see cref="IServiceDisputeJobService"/>): it sends
 /// to the admins the disputes whose supplier did not reply in time, tells them when their target passed or when the refund of a decision did not go
 /// through, and opens the complaint for a job nobody marked completed once the time agreed for it ended.
 /// </summary>

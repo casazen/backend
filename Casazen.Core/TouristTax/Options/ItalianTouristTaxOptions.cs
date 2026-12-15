@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 namespace Casazen.Core.Options;
 
 /// <summary>
-/// The tourist tax of Italy and who collects it by default (FIX/BE-IT-TOURISTTAX-DEFAULTS, decision 2 of <c>fatturazione/decisioni-fiscali-2026-11-20.md</c>, research R2), bound from
+/// The tourist tax of Italy and who collects it by default (FIX/BE-IT-TOURISTTAX-DEFAULTS, decision 2, research R2), bound from
 /// <c>ItalianTouristTax</c>: the Italian counterpart of <see cref="SwissTouristTaxOptions.PlatformCollected"/>, kept apart so that an Italian organization never inherits the Swiss list.
 /// </summary>
 /// <remarks>

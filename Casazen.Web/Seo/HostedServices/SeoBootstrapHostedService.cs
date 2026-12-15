@@ -14,8 +14,8 @@ namespace Casazen.Web.HostedServices;
 /// published automatically). The generation is queued <b>once per
 /// environment</b> (A8-26): under a Hangfire distributed lock, so several replicas starting together queue it once,
 /// and with a marker in the Hangfire storage of this environment, so a failed or empty generation is not queued
-/// (and paid) again at every deploy. Rerun it from the admin SEO dashboard ("Genera"); runbook
-/// <c>docs/runbooks/ai.md</c>.
+/// (and paid) again at every deploy. Rerun it from the admin SEO dashboard ("Genera"); context
+/// <c>docs/documentazione-tecnica.md#14-routine-ai-e-funzioni-generative</c>.
 /// </summary>
 public class SeoBootstrapHostedService(
     IServiceProvider serviceProvider,
@@ -66,12 +66,12 @@ public class SeoBootstrapHostedService(
             }
 
             // The pilot comuni come from the official ISTAT list: without it there is nothing to generate, and no marker
-            // is written, so the next start tries again once the list is imported (docs/runbooks/comuni-istat.md).
+            // is written, so the next start tries again once the list is imported (docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio).
             var comuneCatalog = scope.ServiceProvider.GetRequiredService<ISeoComuneCatalog>();
             IReadOnlyList<string> codes = (await comuneCatalog.GetPilotsAsync(cancellationToken)).Select(c => c.Code).ToList();
             if (codes.Count == 0)
             {
-                logger.LogWarning("SEO bootstrap skipped: the official ISTAT comuni list is not imported (docs/runbooks/comuni-istat.md)");
+                logger.LogWarning("SEO bootstrap skipped: the official ISTAT comuni list is not imported (docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio)");
                 return;
             }
 

@@ -14,7 +14,7 @@ namespace Casazen.Tests.Unit.Services;
 
 /// <summary>
 /// LT-15 (A7-29): the matrix of the concordato rent range over band x sub-fascia x zone x term, against an oracle typed
-/// by hand from the verified tables of <c>.claude/context/regulations/canone_concordato.md</c> (agreement MB, F1 allegati
+/// by hand from the verified tables of the local rent agreement (agreement MB, F1 allegati
 /// 1/U and 2/S, class U). It is deliberately independent of <see cref="CanoneConcordatoMbSeed"/>: a typo in the seed or a
 /// change of the formula breaks a cell. Seveso and Cesano Maderno stay <c>Partial</c> (see "Esito" in the context file),
 /// so every numeric range is indicative.

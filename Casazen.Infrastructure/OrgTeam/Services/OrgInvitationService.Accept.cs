@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// The acceptance of an invitation (AM-02, <c>docs/runbooks/org-team.md</c> § 4). Order of the checks, and why:
+/// The acceptance of an invitation (AM-02, <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>). Order of the checks, and why:
 /// the link first (an old or foreign link says nothing but "invalid"); then the account (never staff; a verified email that
 /// is the invited one); then the state of the invitation, so an old link says why it no longer works; then the org of the
 /// account; and only then, under the locks, the writes.
@@ -305,7 +305,7 @@ public sealed partial class OrgInvitationService
             if (!sync.Succeeded)
             {
                 logger.LogWarning(
-                    "Auth0 owner roles of user {UserId} not removed after it left its empty org ({ErrorCode}): an operator removes PropertyOwner and LongTermLandlord in Auth0 (runbook org-team.md)",
+                    "Auth0 owner roles of user {UserId} not removed after it left its empty org ({ErrorCode}): an operator removes PropertyOwner and LongTermLandlord in Auth0 (docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding)",
                     userId, sync.ErrorCode);
             }
         }
@@ -313,7 +313,7 @@ public sealed partial class OrgInvitationService
         {
             logger.LogWarning(
                 ex,
-                "Auth0 owner roles of user {UserId} not removed after it left its empty org: an operator removes PropertyOwner and LongTermLandlord in Auth0 (runbook org-team.md)",
+                "Auth0 owner roles of user {UserId} not removed after it left its empty org: an operator removes PropertyOwner and LongTermLandlord in Auth0 (docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding)",
                 userId);
         }
     }

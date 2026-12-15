@@ -19,7 +19,7 @@ namespace Casazen.Infrastructure.Services;
 /// needs is configured; otherwise the clients show "in preparation" (never a placeholder), the health check
 /// <c>legal</c> is degraded and the startup log says what to set (D9). The consent always refers to the configured
 /// version: publishing a new text means changing the version (re-acceptance by the hosts, PL-02), a value of the
-/// controller's data does not. Runbook: <c>docs/runbooks/legal-documents.md</c>.
+/// controller's data does not. Context: <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </para>
 /// </summary>
 public partial class LegalDocumentService(
@@ -153,7 +153,7 @@ public partial class LegalDocumentService(
                 // Fail-closed: no text is better than a text with a placeholder (names only, never values).
                 logger.LogWarning(
                     "Legal document {Kind} ({Language}) is not published: missing or invalid {Missing}; problems: {Problems}. " +
-                    "The public page stays 'in preparation' (docs/runbooks/legal-documents.md)",
+                    "The public page stays 'in preparation' (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura)",
                     kind, language, string.Join(", ", rendered.MissingConfiguration), string.Join("; ", rendered.Problems));
                 return new TextEntry(FileFound: true, Text: null, rendered.MissingConfiguration, rendered.Problems);
             }

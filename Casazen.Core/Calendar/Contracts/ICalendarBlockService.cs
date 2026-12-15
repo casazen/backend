@@ -26,8 +26,8 @@ public sealed record ManualBlockChange(CalendarBlock Block, Guid? ChangeProcessI
 /// <summary>
 /// Manual calendar blocks (<see cref="CalendarBlockSource.Manual"/>, PC-09). A manual block is an ordinary
 /// <see cref="CalendarBlock"/>: its nights are taken for the booking site, the booking checks and the export to the OTAs
-/// through <see cref="PropertyOccupancy"/>, nothing else counts them. Rules: <see cref="ManualBlocks"/>; runbook
-/// docs/runbooks/ical.md "Manual blocks (PC-09)". The caller authorizes the property (TN-3); the tenant filter hides
+/// through <see cref="PropertyOccupancy"/>, nothing else counts them. Rules: <see cref="ManualBlocks"/>; context
+/// docs/documentazione-tecnica.md#3-immobili-pms-e-calendario. The caller authorizes the property (TN-3); the tenant filter hides
 /// another org's rows.
 /// </summary>
 public interface ICalendarBlockService

@@ -9,8 +9,8 @@ namespace Casazen.Core.Options;
 /// Section <c>SelfBilling</c> (E17/F01/US03/T01, NF-116, D4): the settings of the self-billed invoices (TD17) CasaZen prepares for the commissions that foreign portals
 /// charge an Italian account holder. Every value is a prudent default to be confirmed by an accountant (⚖) and is never written in the code. Nothing here stops the
 /// application at startup: a portal entry that is incomplete or not a portal is ignored, and the commissions of that portal are listed as «portal not configured» by the
-/// generation of the drafts (never invoiced with a guessed supplier); an invalid VAT rate makes the generation refuse with 422 <c>self_billing_not_configured</c>. Runbook
-/// <c>docs/runbooks/fiscal-documents.md</c> § Self-billed invoices (TD17), <c>docs/runbooks/deploy-checklist.md</c> § 2.
+/// generation of the drafts (never invoiced with a guessed supplier); an invalid VAT rate makes the generation refuse with 422 <c>self_billing_not_configured</c>. Context
+/// <c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>-billed invoices (TD17), <c>docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività</c>.
 /// </summary>
 public class SelfBillingOptions
 {
@@ -80,7 +80,7 @@ public class SelfBillingOptions
 /// <summary>
 /// The section <c>SelfBilling:MonthlyDrafts</c> (FIX/BE-TD17-ALERTS, FIX/BE-TD17-JOB-EXIT, ⚖): the Hangfire job <c>self-billing-monthly-drafts</c> makes, for every agency with commissions in the owner ledger of the
 /// month that ended, the same drafts as <c>POST api/fiscal/self-billing/drafts</c> (only the missing ones) and raises the «Da fare» to check and issue them, every day from the 5th to the 14th. It never
-/// issues: the issue stays a person's action, behind <c>agency.invoice.manage</c> and <c>Features:FiscalDocumentIssuance</c>. Documented in <c>docs/runbooks/deploy-checklist.md</c> § 2.
+/// issues: the issue stays a person's action, behind <c>agency.invoice.manage</c> and <c>Features:FiscalDocumentIssuance</c>. Documented in <c>docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività</c>.
 /// </summary>
 public class SelfBillingMonthlyDraftsOptions
 {

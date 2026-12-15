@@ -9,7 +9,7 @@ namespace Casazen.Infrastructure.Migrations
     /// (null = no minimum) and <c>Properties.WeekendSurchargePercent</c> (0 = no surcharge) with a CHECK each;
     /// <c>Orgs.Subtitle</c>, <c>Orgs.HostName</c> and <c>Orgs.PublicPhone</c> (all null = nothing published). Every existing
     /// row gets the value that changes nothing, so the price of a stay and the public pages are what they were; no data
-    /// is rewritten. Runbook: <c>docs/runbooks/direct-booking.md</c> § 11.
+    /// is rewritten. Context: <c>docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici</c>.
     /// </summary>
     public partial class AddDirectBookingPublicData : Migration
     {

@@ -11,7 +11,7 @@ namespace Casazen.Web.Controllers;
 /// Dates the host closes by hand on a property: owner stay, maintenance, other (PC-09, A2-25). A manual block takes its
 /// nights everywhere a booking would (booking site, host and public bookings, export to the OTAs) through the single
 /// occupancy rule (<see cref="PropertyOccupancy"/>); the host calendar (<c>GET /api/bookings/calendar</c>) shows it as an
-/// <c>ical-block</c> item with <c>blockSource: "Manual"</c> and its <c>blockReason</c>. Runbook: docs/runbooks/ical.md
+/// <c>ical-block</c> item with <c>blockSource: "Manual"</c> and its <c>blockReason</c>. Context: docs/documentazione-tecnica.md#3-immobili-pms-e-calendario
 /// "Manual blocks (PC-09)".
 /// </summary>
 /// <remarks>

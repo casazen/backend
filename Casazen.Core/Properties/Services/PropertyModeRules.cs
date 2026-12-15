@@ -31,7 +31,7 @@ public static class PropertyModeRules
     /// <summary>
     /// Length of the calendar block of a property that goes long-term, in years from the day of the change (the "about two
     /// years" of the task): iCal has no event without an end, and the portals read the export, so the dates are closed for a
-    /// long time instead of for ever. The block is not renewed by itself (runbook).
+    /// long time instead of for ever. The block is not renewed by itself.
     /// </summary>
     public const int CalendarBlockYears = 2;
 

@@ -14,7 +14,7 @@ namespace Casazen.Web.Infrastructure;
 /// found or not, so the limit never tells whether a booking exists.
 /// </summary>
 /// <remarks>
-/// Configuration (runbook <c>docs/runbooks/direct-booking.md</c> § 8.4): <c>RateLimiting:GuestSessionPerCode:PermitLimit</c> and
+/// Configuration (context <c>docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici</c>): <c>RateLimiting:GuestSessionPerCode:PermitLimit</c> and
 /// <c>WindowSeconds</c> (default 10 per 15 minutes). The partition key is a hash of the code in its stored form, whatever the org
 /// (a code is random, 50 bits), never the code itself. Counters live in memory, per replica.
 /// </remarks>

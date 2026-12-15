@@ -10,7 +10,7 @@ namespace Casazen.Infrastructure.External;
 /// <summary>
 /// Sends email through the Resend HTTP API (HTTPS 443, works on every Railway plan) with the sender configured in
 /// <see cref="EmailOptions"/>: the sender is never rewritten. Setup, domain verification (SPF/DKIM) and Railway
-/// variables: <c>docs/03-documenti-ai/runbook/backend/email.md</c>.
+/// variables: <c>docs/documentazione-tecnica.md#13-inbox-crm-e-marketing</c>.
 /// </summary>
 public sealed class ResendEmailService(
     IResend resend,

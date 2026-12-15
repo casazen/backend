@@ -10,7 +10,7 @@ public readonly record struct ComuneCentre(decimal Latitude, decimal Longitude);
 /// The centre of every comune of Italy, by ISTAT code: where the public maps put a property whose host never gave a position
 /// (<c>0, 0</c> = "not set", see <see cref="PublicPropertyPosition"/>). Reference data of the product, not of an org: the seed
 /// <c>Data/Seeds/comuni-centroidi.csv</c> (Wikidata, CC0, built by <c>scripts/build-comuni-centroidi.mjs</c>; source and how to update it
-/// in <c>docs/runbooks/comuni-istat.md</c>), compiled into the assembly and read once, never fetched at run time. It is the middle of the
+/// in <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>), compiled into the assembly and read once, never fetched at run time. It is the middle of the
 /// comune, not of a house: it can be kilometres from it, which is why the public sees it rounded to about a kilometre and as indicative.
 /// Every code of the official list (<c>comuni-istat.csv</c>) is in it, and so are the new codes of the comuni of Sardinia (its provinces
 /// changed in 2025): a property that holds the old code or the new one is found either way.

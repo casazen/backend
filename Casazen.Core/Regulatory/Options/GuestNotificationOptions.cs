@@ -5,7 +5,7 @@ namespace Casazen.Core.Options;
 /// <summary>
 /// The notification of the guests to the police outside Italy (casazen/backend#979, NF-126), bound from the section <c>GuestNotifications</c> and
 /// validated at startup: a value that is not one of the accepted ones stops the application with a clear message, never a file in a character set
-/// nobody chose. Runbook: <c>docs/runbooks/guest-notification-switzerland.md</c>.
+/// nobody chose. Context: <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
 /// </summary>
 public sealed class GuestNotificationOptions
 {

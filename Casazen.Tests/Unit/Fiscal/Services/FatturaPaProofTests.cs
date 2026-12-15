@@ -102,7 +102,7 @@ public class FatturaPaProofTests
     }
 
     /// <summary>
-    /// The embedded schemas are the files the publishers give, byte for byte: the SHA-256 recorded in the runbook (docs/runbooks/fiscal-documents.md), the FatturaPA
+    /// The embedded schemas are the files the publishers give, byte for byte: the SHA-256 recorded in FatturaPaSchemaProvider.OfficialFiles, the FatturaPA
     /// target namespace compiled with the signature schema it imports, nothing fetched.
     /// </summary>
     [Fact]

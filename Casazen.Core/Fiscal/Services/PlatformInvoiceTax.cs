@@ -39,7 +39,7 @@ public static class PlatformInvoiceTaxReviewReasons
 
     /// <summary>
     /// Reverse charge without a VAT id verified by VIES on the Stripe customer: art. 18 Reg. UE 282/2011 wants the
-    /// validity confirmed (fiscale.md P10, S4). The policy for pending/unverified ids is an open question (RS-5).
+    /// validity confirmed. The policy for pending/unverified ids is an open question (RS-5).
     /// </summary>
     public const string ReverseChargeVatIdNotVerified = "reverse_charge_vat_id_not_verified";
 

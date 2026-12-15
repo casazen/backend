@@ -22,7 +22,7 @@ namespace Casazen.Infrastructure.Services;
 /// (<see cref="IAuth0HostRegistrar.UnregisterAsync"/>, after the Vercel removal): the row of the queue stays, and is tried again at the next run, until
 /// <b>both</b> removals succeeded, so nothing is left half registered; its <c>LastError</c> then says <c>auth0_…</c>. With the flag off (or without
 /// <paramref name="auth0HostRegistrar"/>, a test) Auth0 is never called and the Vercel removal alone decides, as before; the entries a platform administrator
-/// added by hand are removed by hand (runbook <c>auth0.md</c> § 13).</para>
+/// added by hand are removed by hand.</para>
 /// </remarks>
 public sealed class DomainRecheckService(
     AppDbContext dbContext,

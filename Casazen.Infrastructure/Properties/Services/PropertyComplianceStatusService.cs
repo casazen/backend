@@ -21,7 +21,7 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>
 /// Single evaluation of the activation blockers and of the compliance status of a property (CO-06, A5-20, A5-36); rules
 /// and transitions in <see cref="IPropertyComplianceStatusService"/>, operations in
-/// <c>docs/runbooks/compliance.md</c>.
+/// <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">

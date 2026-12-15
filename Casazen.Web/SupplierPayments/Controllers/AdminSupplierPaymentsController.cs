@@ -21,8 +21,7 @@ namespace Casazen.Web.Controllers;
 /// </summary>
 /// <remarks>
 /// These are the only admin writes on the money of the services; the payers and the suppliers never reach them. Answers carry ids,
-/// names, amounts and Stripe's codes, never an email, a phone or an address. Runbook <c>docs/runbooks/stripe.md</c> §
-/// "Services of the suppliers (SP-15)".
+/// names, amounts and Stripe's codes, never an email, a phone or an address. Context <c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>.
 /// </remarks>
 [ApiController]
 [Route("api/admin")]

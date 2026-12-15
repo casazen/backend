@@ -8,7 +8,7 @@ namespace Casazen.Web.BackgroundJobs;
 /// be made is reminded at +2 and +7 days from its first request (<c>SupplierPayments:ReminderDays</c>), at most three emails with a
 /// link in all and never two in a day, and it is flagged late <c>SupplierPayments:LateAfterDays</c> (7) days after it was asked for.
 /// The payments that were pending (the supplier was not ready) and can go out now are sent too. See
-/// <see cref="ISupplierPaymentJobService"/> and <c>docs/runbooks/hangfire.md</c>.
+/// <see cref="ISupplierPaymentJobService"/> and <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 /// <remarks>
 /// Always scheduled. With the feature flag <c>SupplierOnlinePayments</c> off the run only flags the late payments: no request and no

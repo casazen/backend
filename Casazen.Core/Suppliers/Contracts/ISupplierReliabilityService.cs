@@ -5,7 +5,7 @@ namespace Casazen.Core.Services;
 /// <summary>
 /// The reliability of the suppliers (SP-REL): writes the events that weigh on it and reads what they add up to for the ranking
 /// (<c>SupplierRanking</c>). It is a record, not a judge: nothing here refuses or blocks a supplier, and a failure to record an event is
-/// logged and never reaches the caller, whose own work is already done. Runbook <c>docs/runbooks/suppliers.md</c>.
+/// logged and never reaches the caller, whose own work is already done. Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 public interface ISupplierReliabilityService
 {

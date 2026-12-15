@@ -33,7 +33,7 @@ public static class DemoShowcaseCatalog
     /// <summary>
     /// The email of the demo guest of the mobile app: the account the store reviewers sign in with. The bookings of
     /// <see cref="Scenario.GuestAppAccount"/> carry this address, so «Le mie prenotazioni» of the app shows them. The account itself
-    /// is created by hand in Auth0, with this email and the email marked as verified (docs/runbooks/auth0.md § 12): CasaZen never creates one.
+    /// is created by hand in Auth0, with this email and the email marked as verified (docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding): CasaZen never creates one.
     /// </summary>
     public const string GuestAppEmail = "ospite.app.demo@example.com";
 

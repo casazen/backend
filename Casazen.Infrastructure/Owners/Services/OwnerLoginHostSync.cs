@@ -19,7 +19,7 @@ namespace Casazen.Infrastructure.Services;
 /// agency's retry: Ready for Registered or AlreadyRegistered, Failed for Rejected or Unavailable, Pending for NotConfigured (<see cref="StateAfter"/>). With
 /// either flag off nothing here calls Auth0.</para>
 /// <para><b>By hand, with <c>Auth0HostSync</c> off.</b> The state waits in Pending (saving the owner portal, the retry) and a platform administrator sets it
-/// (<see cref="ApplyAsync"/> through <c>PUT api/admin/orgs/{orgId}/owner-login-state</c>) once the three URLs are in Auth0 (<c>docs/runbooks/auth0.md</c> § 13).</para>
+/// (<see cref="ApplyAsync"/> through <c>PUT api/admin/orgs/{orgId}/owner-login-state</c>) once the three URLs are in Auth0 (<c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>).</para>
 /// <para><b>Notices</b>, only with <c>WhiteLabelHost</c> on: <see cref="PushTypes.DomainVerified"/> once per verification, <see cref="PushTypes.OwnerLoginReady"/> and
 /// <see cref="PushTypes.OwnerLoginFailed"/> on each change of the state to Ready or Failed, whoever made it, to <see cref="PushAudience.OrgAdmins"/>: through the
 /// decorator of the push they are the bell entry, the pop-up and the live refresh of the open domain settings, never a push on a phone. No domain name and nothing

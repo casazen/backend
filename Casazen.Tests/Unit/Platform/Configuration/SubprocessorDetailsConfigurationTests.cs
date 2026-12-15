@@ -11,7 +11,7 @@ namespace Casazen.Tests.Unit.Configuration;
 /// detail carries its <c>Source</c> (official URL and consultation date); what depends on a choice of the product owner
 /// (Supabase project region, Auth0 tenant region, Railway region) is never written here but read from the running
 /// configuration (<see cref="LegalSubprocessorCatalog"/>), and the AI provider's transfer basis stays undecided.
-/// Runbook: <c>docs/runbooks/legal-documents.md</c> § 3.
+/// Context: <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public class SubprocessorDetailsConfigurationTests
 {

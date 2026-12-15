@@ -9,7 +9,7 @@ namespace Casazen.Tests.Integration;
 /// AM-01 on a real PostgreSQL database, on the schema as it is now (a copy of the migrated template): the roles that the
 /// <c>AddOrgMembership</c> migration seeded (4 to 12) have the permissions of the catalog, the "account" context exists, and the
 /// identity sequence of the roles moved beyond the seeded ids. What the migration did to the owners that existed (their org member and
-/// their account membership), the rerun of its backfill, the pre-deploy queries of the runbook and its revert ran when the release
+/// their account membership), the rerun of its backfill, the pre-deploy queries and its revert ran when the release
 /// that carried it went to production: they are not replayed any more.
 /// </summary>
 public class AddOrgMembershipMigrationPostgresTests : IAsyncLifetime

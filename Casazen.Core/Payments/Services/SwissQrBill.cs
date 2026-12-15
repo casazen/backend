@@ -9,7 +9,7 @@ namespace Casazen.Core.Services;
 
 /// <summary>
 /// The Swiss QR-bill of an owner invoice (E14/F01/US01/T02, NF-113): the text of the Swiss QR Code and what its payment part prints, as the Swiss Implementation
-/// Guidelines for the QR-bill of SIX prescribe (version <see cref="GuidelinesVersion"/>, <see cref="GuidelinesUrl"/>; the runbook <c>owner-accounting.md</c>
+/// Guidelines for the QR-bill of SIX prescribe (version <see cref="GuidelinesVersion"/>, <see cref="GuidelinesUrl"/>; the owner accounting rules
 /// records them).
 /// </summary>
 /// <remarks>

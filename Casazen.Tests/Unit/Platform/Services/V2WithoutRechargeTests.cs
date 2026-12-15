@@ -22,7 +22,7 @@ using Xunit;
 namespace Casazen.Tests.Unit.Services;
 
 /// <summary>
-/// FIX/BE-V2-NO-RECHARGE (decision 1 of <c>fatturazione/decisioni-fiscali-2026-11-20.md</c>, research R1): when the agency holds the portal account of a listing (V2) and does not recharge the
+/// FIX/BE-V2-NO-RECHARGE (decision 1, research R1): when the agency holds the portal account of a listing (V2) and does not recharge the
 /// commissions of the accounts it holds, the commission of the portal is a cost of the agency and the owner is not charged it. The Swiss month of the acceptance scenario (a Booking.com stay of
 /// 450.00 with a commission of 67.50, the commission of the agency at 20%, the cleaning at 80.00, the invoice of the property manager at 8.1%) closes at 266.23 instead of 198.73; V1 and V2 with
 /// the recharge are what they were; a statement published before the change is never rewritten; turning the recharge off is a waiver that needs an explicit acknowledgement, recorded with

@@ -3,7 +3,7 @@ namespace Casazen.Core.Options;
 /// <summary>
 /// Limits of the in-memory cache of AI answers (section <c>Ai:Cache</c>, Railway <c>Ai__Cache__*</c>, A8-25). The cache
 /// only saves a paid call that was just made: it never grows without bound and never outlives <see cref="TtlHours"/>.
-/// Runbook: <c>docs/runbooks/ai.md</c>.
+/// Context: <c>docs/documentazione-tecnica.md#14-routine-ai-e-funzioni-generative</c>.
 /// </summary>
 public class AiCacheOptions
 {

@@ -17,7 +17,7 @@ namespace Casazen.Infrastructure.Octorate;
 /// <c>PUT /rest/v1/guests/{acc}/{guestId}</c>, whose operations declare neither a body nor an answer: the schema is the only description there is), and
 /// the record a reservation belongs to is the <c>invoiceHolderId</c> of the reservation (<see cref="OctorateReservation.InvoiceHolderId"/>). This
 /// build could not reach the Octorate sandbox, so no member was read from a real answer: check them with one real read and write, then fix this
-/// class and raise <see cref="ContractVersion"/> (<c>docs/runbooks/feature-flags.md</c>, «Before turning <c>OctorateBillingSync</c> on») before
+/// class and raise <see cref="ContractVersion"/> (<c>docs/documentazione-tecnica.md#1-architettura-e-responsabilità</c>) before
 /// <c>Features:OctorateBillingSync</c> is turned on.</item>
 /// <item><b>Written</b> (<see cref="WrittenMembers"/>), the writable members of <c>GuestDTO</c> that are billing data: <c>fiscalCode</c>, <c>vatCode</c>,
 /// <c>address</c> (one line), <c>zip</c>, <c>city</c>, <c>country</c> and <c>legalMail</c>, the PEC (write-only: Octorate never returns it).

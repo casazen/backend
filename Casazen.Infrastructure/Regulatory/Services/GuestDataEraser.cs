@@ -17,9 +17,9 @@ namespace Casazen.Infrastructure.Services;
 /// saves, so a failure of the storage leaves the reference in place and the operation can be retried.
 /// </summary>
 /// <remarks>
-/// What stays after a full anonymization, and why (docs/runbooks/gdpr.md): the guest row with placeholders (bookings and
+/// What stays after a full anonymization, and why (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura): the guest row with placeholders (bookings and
 /// Alloggiati reports keep a foreign key to it); bookings with dates, amounts and payments (fiscal and accounting records,
-/// <c>.claude/context/regulations/gdpr.md</c> § 5); the kind and position of the guests of each stay; the consent events
+/// data protection rules); the kind and position of the guests of each stay; the consent events
 /// without IP and note, and the per-channel marketing consents without e-mail and IP (proof of consent, art. 7.1 GDPR); the
 /// Alloggiati communication status and receipt reference; of the CRM (E07/F06/US02/T01), only the keyed hash of a contact that
 /// carries a suppression, with the flag and its date (the opt-out survives like the entry of the suppression list), the
@@ -356,7 +356,7 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
         {
             logger.LogWarning(
                 "Document scan reference of guest {GuestId} is not a private storage key (legacy path): reference cleared, " +
-                "nothing deleted from the storage (docs/runbooks/gdpr.md)",
+                "nothing deleted from the storage (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura)",
                 guest.Id);
             return 0;
         }
@@ -477,10 +477,10 @@ public sealed class GuestDataEraser(AppDbContext db, IFileStorage fileStorage, I
     }
 
     /// <summary>
-    /// CO-12 rule, per category of guest (docs/runbooks/gdpr.md): the booker's anonymization takes with it every guest of
+    /// CO-12 rule, per category of guest (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura): the booker's anonymization takes with it every guest of
     /// the booker's stays, family and group members included, and any row linked to the booker. They exist in CasaZen only
     /// as part of the booker's Alloggiati registration, have no contact data of their own and no documented obligation
-    /// keeps them once the communication is done (the Police receipt is the proof, alloggiati.md § 4).
+    /// keeps them once the communication is done (the Police receipt is the proof, Alloggiati Web § 4).
     /// </summary>
     private async Task<int> AnonymizeStayGuestsOfBookerAsync(Guid guestId, DateTime now, CancellationToken cancellationToken)
     {

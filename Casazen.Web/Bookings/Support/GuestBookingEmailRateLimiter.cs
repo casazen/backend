@@ -10,7 +10,7 @@ namespace Casazen.Web.Infrastructure;
 /// is the general <see cref="PerEmailRateLimiter"/>; this is its instance for the guests.
 /// </summary>
 /// <remarks>
-/// Configuration (runbook <c>docs/runbooks/direct-booking.md</c>): <c>RateLimiting:GuestBookingLookupPerEmail:PermitLimit</c>
+/// Configuration (context <c>docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici</c>): <c>RateLimiting:GuestBookingLookupPerEmail:PermitLimit</c>
 /// and <c>WindowSeconds</c> (default 5 per 15 minutes). The partition key is a hash of the normalized email, never the
 /// address. Counters live in memory, per replica.
 /// </remarks>

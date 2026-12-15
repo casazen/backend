@@ -12,7 +12,7 @@ namespace Casazen.Web.Infrastructure;
 /// tells nothing about whether the address has a booking, or when somebody last looked for one.
 /// </summary>
 /// <remarks>
-/// Configuration (runbook <c>docs/runbooks/proxy-ip.md</c>): <c>RateLimiting:SupplierBookingManagePerEmail:PermitLimit</c> and
+/// Configuration (context <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>): <c>RateLimiting:SupplierBookingManagePerEmail:PermitLimit</c> and
 /// <c>WindowSeconds</c> (default 10 per 15 minutes: finding the booking, a time that is not free, then the right one). The partition key
 /// is a hash of the supplier's slug and the normalized address, never the address. Counters live in memory, per replica.
 /// </remarks>

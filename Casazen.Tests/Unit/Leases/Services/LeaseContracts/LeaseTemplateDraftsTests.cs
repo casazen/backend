@@ -131,7 +131,7 @@ public sealed partial class LeaseTemplateDraftsTests
                 Assert.True(
                     string.IsNullOrWhiteSpace(variant.VersionId),
                     $"{Path.GetFileName(file)}: {regime} names version '{variant.VersionId}'. A draft is switched on per environment with " +
-                    $"LeaseTemplates__Variants__{regime}__VersionId (runbook lease-contract-templates.md, section Bozze 2026-11).");
+                    $"LeaseTemplates__Variants__{regime}__VersionId (docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini).");
             }
         }
     }

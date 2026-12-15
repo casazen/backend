@@ -4,7 +4,7 @@
 //
 // <wikidata.csv> is the answer of https://query.wikidata.org/sparql to scripts/comuni-centroidi.rq asked as text/csv (columns istat,coord,label).
 // <comuni-istat.csv> is the official list of the comuni of the repo (Data/Seeds/comuni-istat.csv). Both are data of a third party: nothing
-// in them is executed, every row is checked, and the build stops (exit 1) at the first thing that looks wrong. Runbook: docs/runbooks/comuni-istat.md.
+// in them is executed, every row is checked, and the build stops (exit 1) at the first thing that looks wrong. Context: docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -158,7 +158,7 @@ for (const comune of comuni) {
 }
 // The codes of Wikidata that match no comune of the list are comuni that no longer exist (merged or suppressed: Wikidata keeps them) or that
 // ISTAT has not listed yet. They are left out, so that the seed holds only comuni that a host can choose today; a new comune gets its centre
-// when the seed is built again (see the runbook).
+// when the seed is built again.
 const ignored = spare.filter(([code]) => !seed.has(code));
 
 /* ----- checks ----- */

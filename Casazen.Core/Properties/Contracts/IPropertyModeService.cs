@@ -129,7 +129,7 @@ public sealed record PropertyModeRunResult(bool Skipped, int Examined, int Appli
 /// programs the passage from short stays to long-term leases, or back, for a day; the property changes mode by itself at
 /// midnight of Rome, never over a stay or a lease. This service is, after the creation of the property, <b>the only writer
 /// of <see cref="Property.RentalMode"/></b>. The caller authorizes the property (TN-3); the tenant filter hides another
-/// org's rows. Runbook: <c>docs/runbooks/property-rental-mode.md</c>.
+/// org's rows. Context: <c>docs/documentazione-tecnica.md#3-immobili-pms-e-calendario</c>.
 /// </summary>
 /// <remarks>
 /// The rules, in <see cref="PropertyModeRules"/>: to long-term, the first day is the day after the last departure of the

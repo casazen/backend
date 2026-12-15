@@ -10,7 +10,7 @@ namespace Casazen.Web.HealthChecks;
 /// process (<c>Database:MaxPoolSize</c> + <c>Database:HangfireMaxPoolSize</c>) can exceed the connections the database
 /// grants (Supabase session pooler: about 15). The transaction pooler also stops the startup outside Development and
 /// Testing, so there <c>degraded</c> only shows for the pool budget. The description names settings, never hosts or
-/// credentials. Runbook: <c>docs/runbooks/free-hosting-analysis.md</c> § Connection budget.
+/// credentials. Context: <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public sealed class DatabaseConnectionsHealthCheck(IConfiguration configuration, IServiceProvider services) : IHealthCheck
 {

@@ -12,7 +12,7 @@ namespace Casazen.Infrastructure.External;
 /// <inheritdoc cref="IVercelDomainsClient"/>
 /// <remarks>
 /// Endpoints and fields are those of the Vercel REST API as documented for projects (checked against the public reference;
-/// the runbook says to confirm them against the current reference before the first activation, because the provider
+/// confirm them against the current reference before the first activation, because the provider
 /// versions its paths): <c>POST /v10/projects/{idOrName}/domains</c> (body <c>{"name": …}</c>),
 /// <c>GET /v9/projects/{idOrName}/domains/{domain}</c>, <c>POST /v9/projects/{idOrName}/domains/{domain}/verify</c> and
 /// <c>DELETE /v9/projects/{idOrName}/domains/{domain}</c>, all with <c>Authorization: Bearer {token}</c> and the optional

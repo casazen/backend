@@ -14,7 +14,7 @@ namespace Casazen.Web.Controllers;
 /// Search of the official ISTAT comuni list for the comune pickers (SU-04): the property form, the supplier profile, the admin
 /// invite. Public and rate limited: the list is open data (ISTAT) with no personal data and no org scope, and the signup of a
 /// supplier is anonymous. Nothing is invented while the list is not imported: the answer says so
-/// (<see cref="ComuneSearchResponse.DatasetAvailable"/>), it is not an empty list. Runbook: <c>docs/runbooks/comuni-istat.md</c>.
+/// (<see cref="ComuneSearchResponse.DatasetAvailable"/>), it is not an empty list. Context: <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
 /// </summary>
 [ApiController]
 [Route("api/comuni")]

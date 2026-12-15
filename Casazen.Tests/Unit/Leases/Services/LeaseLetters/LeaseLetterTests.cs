@@ -48,7 +48,7 @@ public class LeaseLetterTests
                 Assert.False(variant.Approved, $"{Path.GetFileName(file)}: {kind} is approved");
                 Assert.True(
                     string.IsNullOrWhiteSpace(variant.VersionId),
-                    $"{Path.GetFileName(file)}: {kind} names version '{variant.VersionId}'. A letter is approved per environment with LeaseLetters__Variants__{kind}__* (runbook lease-operations.md).");
+                    $"{Path.GetFileName(file)}: {kind} names version '{variant.VersionId}'. A letter is approved per environment with LeaseLetters__Variants__{kind}__* (docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini).");
             }
         }
     }

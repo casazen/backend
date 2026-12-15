@@ -184,7 +184,7 @@ public class StayGuest : ITenantOwned
 
 /// <summary>
 /// Kind of guest ("tipo alloggiato"): the five official categories of Alloggiati Web
-/// (<c>.claude/context/regulations/alloggiati.md</c>, "Tipi alloggiato", verified U). The integer values are CasaZen's
+/// (Alloggiati Web, "Tipi alloggiato", verified U). The integer values are CasaZen's
 /// own and must never be renumbered; the official numeric codes are NOT verified and come only from the imported
 /// "Tipi alloggiato" table.
 /// </summary>

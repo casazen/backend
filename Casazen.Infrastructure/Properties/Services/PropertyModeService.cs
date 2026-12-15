@@ -23,7 +23,7 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>
 /// The scheduled change of rental mode of a property (PM-02, decisions D16 and D19; <c>gap/06</c> §4.4): preview, creation,
 /// cancellation and the hourly application. See <see cref="IPropertyModeService"/> for the contract and
-/// <see cref="PropertyModeRules"/> for the rules; operations in <c>docs/runbooks/property-rental-mode.md</c>.
+/// <see cref="PropertyModeRules"/> for the rules; operations in <c>docs/documentazione-tecnica.md#3-immobili-pms-e-calendario</c>.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
@@ -332,7 +332,7 @@ public sealed class PropertyModeService(
             }
             else if (property.RentalMode != change.FromMode)
             {
-                // Put back by hand since it was programmed (runbook): the change does not describe the property any more.
+                // Put back by hand since it was programmed: the change does not describe the property any more.
                 // The calendar block is left as it is: it belongs to whatever mode the property has now.
                 Fail(change, PropertyModeErrorCodes.PropertyChanged, now);
                 notice = new PropertyModeNotice(change.Id, PropertyModeNoticeKind.Failed);

@@ -3,7 +3,7 @@ using Casazen.Core.Models;
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// Rights of the guests on their personal data (CO-15, runbook <c>docs/runbooks/gdpr.md</c>). Guest operations act only
+/// Rights of the guests on their personal data (CO-15, context <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>). Guest operations act only
 /// on a guest of <c>orgId</c> (TN-1): any other guest, including the guest of another org, raises
 /// <c>NotFoundException</c> (<c>guest_not_found</c>). <c>actorUserId</c> is the host who asked, recorded in the audit
 /// (<c>GuestPrivacyAuditEntry</c>, never personal data of the guest).

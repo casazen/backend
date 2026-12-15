@@ -538,7 +538,7 @@ public class SupplierProfileController(
     /// <c>last-30-days</c>, <c>last-3-months</c>; Europe/Rome days) and for the same number of days just before it. A figure that
     /// does not exist is <c>null</c>, never 0. The money counts only when <c>onlinePayments</c> is true (the flag
     /// <c>SupplierOnlinePayments</c> is on and the supplier has payments); otherwise it is 0 and the console talks about the jobs
-    /// completed. Definitions: <c>docs/runbooks/suppliers.md</c> § 27. 400 <c>validation_error</c> for another period.
+    /// completed. Context: <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>. 400 <c>validation_error</c> for another period.
     /// </summary>
     [HttpGet("dashboard/overview")]
     [ProducesResponseType(typeof(SupplierOverviewDto), StatusCodes.Status200OK)]

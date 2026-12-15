@@ -346,7 +346,7 @@ public class Property : ITenantOwned
 
     /// <summary>
     /// Codice fiscale of the taxpayer who lets this apartment (titolare fiscale, CO-18): the short-rental threshold and the
-    /// one 21% cedolare unit are per taxpayer, not per org (fiscale.md C4). Null: the org's own tax profile. Normalized
+    /// one 21% cedolare unit are per taxpayer, not per org. Null: the org's own tax profile. Normalized
     /// (16 characters, upper case). Personal data: never serialized with the property, only masked by the fiscal API.
     /// </summary>
     [MaxLength(16)]

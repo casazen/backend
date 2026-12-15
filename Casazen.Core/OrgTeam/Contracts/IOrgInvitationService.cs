@@ -122,7 +122,7 @@ public static class OrgInvitationErrors
 }
 
 /// <summary>
-/// Invitations to an org and the acceptance of them (AM-02, runbook <c>docs/runbooks/org-team.md</c>). The owner or an
+/// Invitations to an org and the acceptance of them (AM-02, context <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>). The owner or an
 /// administrator invites a person by email with a role; the person opens the link, signs in with the invited address and
 /// accepts; the org member and its memberships are written by <see cref="IOrgMembershipService"/>.
 /// </summary>

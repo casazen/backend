@@ -15,8 +15,8 @@ namespace Casazen.Web.Controllers;
 /// <summary>
 /// Public showcase of an active supplier, behind <c>/fornitori/{slug}</c> of the web app (SU-13, A4-16), and, since SP-09, its
 /// published services, free slots and price estimate. Anonymous, rate limited, JSON never indexed (the showcase page is), no cookie, and nothing about a
-/// person or about the supplier's private calendar: only what the supplier published. Runbook
-/// <c>docs/runbooks/suppliers.md</c> sections 18 and 22.
+/// person or about the supplier's private calendar: only what the supplier published. Context
+/// <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c> and 22.
 /// </summary>
 /// <remarks>
 /// <para><b>One 404.</b> An unknown slug and a supplier that is not active (pending or suspended) answer the same on every

@@ -17,8 +17,8 @@ namespace Casazen.Infrastructure.Services;
 /// can run (<see cref="ShowcaseBookingOptionsValidator"/> stops the startup without it); in Development and Testing a fixed
 /// key that protects nothing stands in, and the log says so once.</para>
 /// <para><b>The key must not change</b> while customers exist: every index made with the old key would stop matching (the same
-/// person would become a new customer and the cap of unverified bookings would forget the old ones). Runbook
-/// <c>docs/runbooks/suppliers.md</c>, section 23.</para>
+/// person would become a new customer and the cap of unverified bookings would forget the old ones). Context
+/// <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.</para>
 /// </remarks>
 public sealed class ServiceCustomerIndex : IServiceCustomerIndex
 {

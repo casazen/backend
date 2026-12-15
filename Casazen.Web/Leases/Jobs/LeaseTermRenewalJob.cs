@@ -10,7 +10,7 @@ namespace Casazen.Web.BackgroundJobs;
 /// is extended to the new end. All the decisions, the row lock of each lease and the lock of the run are in <see cref="ILeaseTermService"/>;
 /// this only runs it. Idempotent: a lease that was renewed is no longer due, so a second run, a retry or a manual trigger changes nothing, and a
 /// lease that ended before the renewal was introduced was recorded as concluded by the migration and is never renewed. It writes to nobody:
-/// no e-mail goes to a tenant. Always registered. Runbooks: <c>docs/runbooks/long-rent-aggregates.md</c> (§ 10), <c>docs/runbooks/hangfire.md</c>.
+/// no e-mail goes to a tenant. Always registered. Context: <c>docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini</c>, <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public class LeaseTermRenewalJob(ILeaseTermService leaseTerms)
 {

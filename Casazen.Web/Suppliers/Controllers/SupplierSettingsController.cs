@@ -12,7 +12,7 @@ namespace Casazen.Web.Controllers;
 /// The supplier's own settings (SP-16a): the three notification switches, the automatic acceptance of regular hosts and the time a customer
 /// of the public showcase waits for an answer; and, <b>read-only</b>, whether the showcase takes bookings. Every route is scoped to the
 /// caller's own supplier org (its supplier link, never a value of the request, and never provisioned by a settings call). Not behind a
-/// feature flag. Runbook <c>docs/runbooks/suppliers.md</c> section 29.
+/// feature flag. Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 /// <remarks>
 /// Errors: 404 <c>not_found</c> when the caller has no linked supplier org; 400 <c>validation_error</c> for a malformed body; 422

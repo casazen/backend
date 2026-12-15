@@ -13,7 +13,7 @@ namespace Casazen.Web.Controllers;
 /// invitations, the requests for access, the trusted suppliers, the Alloggiati credentials and the latest activity of people, in
 /// one answer, so the page does not compose six requests and repeat the permissions of each. For the owner and the
 /// administrators (policy <see cref="CasazenPolicies.OrgMembersManage"/>); a section whose own permission the caller lacks is
-/// left out. Runbook <c>docs/runbooks/org-team.md</c> part 6.
+/// left out. Context <c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c> part 6.
 /// </summary>
 [ApiController]
 [Route("api/orgs/me/overview")]

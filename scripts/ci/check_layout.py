@@ -95,12 +95,46 @@ def check_document_links(tracked):
                     yield f"{path}:{number}: destinazione non versionata {raw}"
 
 
+def check_project_references(tracked):
+    # Include source comments, configuration, CI output and instructions, not just Markdown links.
+    result = subprocess.run(
+        ["git", "grep", "-nI", "-F", "docs/", "--", ".", ":!*.pdf"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    if result.returncode not in (0, 1):
+        raise RuntimeError(result.stderr)
+    reference = re.compile(r"(?<![\w/])(?P<file>docs/[\w./-]+\.md)\b(?:#(?P<anchor>[\w-]+))?")
+    index = PurePosixPath("docs/README.md")
+    if index not in tracked:
+        yield f"{index}: indice mancante"
+        return
+    links = re.findall(r"\]\(([^)#]+\.md)(?:#[^)]*)?\)", (ROOT / index).read_text(encoding="utf-8"))
+    indexed = {index} | {index.parent / link for link in links}
+    headings = {}
+    for line in result.stdout.splitlines():
+        path, number, content = line.split(":", 2)
+        for match in reference.finditer(content):
+            target = PurePosixPath(match["file"])
+            if target not in tracked or target not in indexed:
+                yield f"{path}:{number}: riferimento esterno all'indice di progetto {target}"
+            elif match["anchor"]:
+                if target not in headings:
+                    text = (ROOT / target).read_text(encoding="utf-8")
+                    headings[target] = {
+                        re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-")
+                        for title in re.findall(r"^#+ (.+)$", text, re.MULTILINE)
+                    }
+                if match["anchor"] not in headings[target]:
+                    yield f"{path}:{number}: sezione inesistente {match[0]}"
+
+
 def main():
     files = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
     tracked = {PurePosixPath(name) for name in files.decode().split("\0") if name}
     paths = sorted(path for path in tracked if path.suffix == ".cs")
     errors = check(paths, registered_areas())
     errors.extend(check_document_links(tracked))
+    errors.extend(check_project_references(tracked))
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1

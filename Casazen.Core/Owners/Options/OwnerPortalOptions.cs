@@ -7,7 +7,7 @@ namespace Casazen.Core.Options;
 /// <summary>
 /// Section <c>OwnerPortal</c> (E07/F07/US01/T02, NF-111): the settings of the owner portal operations. Today one, the secret of the keyed index of the delegated
 /// contacts of an owner (<see cref="ContactIndexKey"/>), which finds and keeps unique an address while the address is encrypted at rest. Validated at startup
-/// (<see cref="OwnerPortalOptionsValidator"/>). Runbook <c>docs/runbooks/deploy-checklist.md</c>, <c>docs/runbooks/encryption.md</c>.
+/// (<see cref="OwnerPortalOptionsValidator"/>). Context <c>docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività</c>, <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public class OwnerPortalOptions
 {
@@ -46,7 +46,7 @@ public sealed class OwnerPortalOptionsValidator(IFeatureFlags featureFlags, IHos
                 {
                     failures.Add(
                         "OwnerPortal__ContactIndexKey is missing: Features__AgencyTier is on, and the delegated contacts of the owners are found by an HMAC keyed by it "
-                        + "(docs/runbooks/deploy-checklist.md).");
+                        + "(docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività).");
                 }
             }
             else if (key.Length < OwnerPortalOptions.MinContactIndexKeyLength)

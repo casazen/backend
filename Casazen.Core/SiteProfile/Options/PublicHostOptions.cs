@@ -8,7 +8,7 @@ public class PublicHostOptions
     /// Base domain of the org subdomains (<c>{label}.{BaseDomain}</c>), Railway variable <c>PublicHost__BaseDomain</c>.
     /// No default (decision D3, SE-03): it is not the public domain of the web app (<c>App__PublicSiteBaseUrl</c>) but
     /// the domain whose wildcard DNS record points to the web app. When empty, the subdomain publication mode is
-    /// unavailable (runbook <c>docs/runbooks/seo-domain.md</c>).
+    /// unavailable (context <c>docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici</c>).
     /// </summary>
     public string? BaseDomain { get; set; }
 

@@ -297,7 +297,7 @@ public class PublicSeoIntegrationTests : IClassFixture<CasazenWebApplicationFact
 
         var html = await GetHtmlAsync($"/api/public/seo/orgs/{org.Slug}/properties/{property.Slug}");
 
-        // The old, wrong CIN format is never shown to guests (compliance.md) and carries no country.
+        // The old, wrong CIN format is never shown to guests (the compliance rules) and carries no country.
         Assert.DoesNotContain("IT-12345", html);
         Assert.DoesNotContain("Codice CIN", html);
         var rental = JsonLdBlocks(html).Single(b => b.GetProperty("@type").GetString() == "VacationRental");

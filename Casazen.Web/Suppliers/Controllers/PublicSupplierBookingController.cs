@@ -17,7 +17,7 @@ namespace Casazen.Web.Controllers;
 /// The booking of a supplier from its public showcase, by a customer with no account (SP-10, decision D34 revised): a hold on a
 /// free slot, then the check of the customer's e-mail, then — only then — the request the supplier answers. Anonymous, behind the
 /// feature flag <c>SupplierShowcaseBooking</c> (off by default: 404 while it is off), rate limited, never indexable and never
-/// cached. Runbook <c>docs/runbooks/suppliers.md</c> section 23.
+/// cached. Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 /// <remarks>
 /// <para><b>Nothing personal comes back.</b> The answers carry the id of the hold, when it lapses and, after the check, the code and

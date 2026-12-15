@@ -15,7 +15,7 @@ namespace Casazen.Web.Hubs;
 /// WebSocket or server-sent events request, so for paths under <c>/hubs</c> the token is also read from <c>?access_token=</c>
 /// (<c>JwtBearerEvents.OnMessageReceived</c>). The user is the token's <c>sub</c>, the same id as <c>api/me/notifications</c>.</para>
 /// <para><b>Scale.</b> Connections live in the memory of this process; a message is delivered only to the sessions connected to the
-/// instance that publishes it. The app runs as one instance (Railway); a second one needs a backplane (see the runbook).</para>
+/// instance that publishes it. The app runs as one instance (Railway); a second one needs a backplane.</para>
 /// </remarks>
 [Authorize(Policy = CasazenPolicies.Authenticated)]
 public sealed class NotificationsHub : Hub

@@ -4,7 +4,7 @@ namespace Casazen.Core.Options;
 
 /// <summary>
 /// Section <c>OfficialReferenceData</c>: official public URLs of the ISTAT comuni list, the Alloggiati Web code
-/// tables and the tourist-tax pages of the pilot comuni. No paid API. Runbook <c>docs/runbooks/comuni-istat.md</c>.
+/// tables and the tourist-tax pages of the pilot comuni. No paid API. Context <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
 /// </summary>
 public class OfficialReferenceDataOptions
 {

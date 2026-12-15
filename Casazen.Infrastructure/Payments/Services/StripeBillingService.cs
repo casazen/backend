@@ -212,7 +212,7 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
     /// <summary>
     /// Checkout Session of a plan with Stripe Tax (PL-13, A1-08). CasaZen applies no rate of its own: Stripe Tax computes
     /// the VAT from the customer's billing address and tax id and from the tax registrations of the Stripe account
-    /// (Italian VAT, OSS, reverse charge for a non-domestic EU VAT id; fiscale.md S1-S4). Parameters (Stripe API
+    /// (Italian VAT, OSS, reverse charge for a non-domestic EU VAT id; Italian tax rules). Parameters (Stripe API
     /// reference in the Stripe.net 50.1.0 docs, API 2025-12-15.clover):
     /// <list type="bullet">
     ///   <item><c>automatic_tax[enabled]</c>: tax computed for the session and for the resulting subscription and

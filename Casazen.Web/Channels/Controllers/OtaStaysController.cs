@@ -13,7 +13,7 @@ namespace Casazen.Web.Controllers;
 /// host gives the guest's name and email and the block becomes a confirmed stay with the OTA source of its feed. From it
 /// the check-in link (<c>/api/bookings/{id}/checkin/*</c>), Alloggiati Web, the cockpit, the arrival and the check-out
 /// work as for any stay. A later sync never changes the stay: it marks it "da verificare" and the host clears the mark
-/// here. Rules: <see cref="OtaStays"/>; runbook docs/runbooks/ical.md.
+/// here. Rules: <see cref="OtaStays"/>; context docs/documentazione-tecnica.md#3-immobili-pms-e-calendario.
 /// </summary>
 /// <remarks>
 /// TN-3: a block or booking of another org is invisible (404); on a visible one the caller needs <c>booking.write</c> on

@@ -173,7 +173,7 @@ public class AdminSuppliersController(
     /// unlinks accounts from deleted
     /// supplier orgs and reports the profiles no account holds. Nothing is ever linked by email (A4-23).
     /// <paramref name="dryRun"/> defaults to true: the report shows what would change and nothing is saved; send
-    /// <c>dryRun=false</c> to apply. Idempotent. Runbook <c>docs/runbooks/suppliers.md</c> section 9.
+    /// <c>dryRun=false</c> to apply. Idempotent. Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
     /// </summary>
     [HttpPost("fix-orphaned")]
     [ProducesResponseType(typeof(FixOrphanedSupplierOrgsResponse), StatusCodes.Status200OK)]

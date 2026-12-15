@@ -9,7 +9,7 @@ namespace Casazen.Core.Services;
 /// </summary>
 /// <remarks>
 /// <para><b>Who translates.</b> CasaZen's own AI first, <b>but only with <see cref="Casazen.Core.Features.FeatureFlags.MessageTranslationAi"/> on, which is off by
-/// default</b>: what a guest wrote is personal data and the AI provider is an external sub-processor (<c>docs/runbooks/ai.md</c>), so with the flag off
+/// default</b>: what a guest wrote is personal data and the AI provider is an external sub-processor (<c>docs/documentazione-tecnica.md#14-routine-ai-e-funzioni-generative</c>), so with the flag off
 /// the provider is never asked. With it on: <see cref="IAiProvider"/> on the cheapest tier, behind the platform budget (the provider is
 /// wrapped by the guard of <see cref="IAiBudgetGuard"/>, so a call that would pass the monthly cap never leaves). The channel manager's translation of
 /// the message (<see cref="IOctorateApiClient.TranslateChatMessageAsync"/>) is the fallback when the AI is off or cannot be used (no provider is

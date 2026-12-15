@@ -14,7 +14,7 @@ namespace Casazen.Infrastructure.Services;
 /// Official Alloggiati code tables (CO-12). The files come from the public "Area Download Tabelle" of the Alloggiati
 /// portal (no login): the seed of the deploy, the scheduled job, or an admin upload. CasaZen never invents a code.
 /// File format (documented in
-/// <c>docs/runbooks/alloggiati.md</c>): delimited text (<c>;</c>, tab, <c>|</c> or <c>,</c>, detected from the header),
+/// <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>): delimited text (<c>;</c>, tab, <c>|</c> or <c>,</c>, detected from the header),
 /// UTF-8 or Windows-1252, a header row naming the columns <c>Codice</c> and <c>Descrizione</c> (also <c>Code</c>,
 /// <c>Description</c>) and, for comuni, optionally <c>Provincia</c> (<c>Province</c>, <c>SiglaProvincia</c>). Other
 /// columns are ignored.

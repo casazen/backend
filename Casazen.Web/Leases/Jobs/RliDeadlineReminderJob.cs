@@ -69,7 +69,7 @@ public class RliDeadlineReminderJob(
 
     /// <summary>
     /// Questura communication (LT-07): every lease with an extra-EU tenant, in any status but Rejected (registered
-    /// included: the RLI does not replace it, fiscale.md L14), not ended yet (the end of the period it is in, LR-14) and whose
+    /// included: the RLI does not replace it), not ended yet (the end of the period it is in, LR-14) and whose
     /// communication was not declared.
     /// </summary>
     private async Task RemindQuesturaCommunicationsAsync(DateTime today)

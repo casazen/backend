@@ -228,7 +228,7 @@ namespace Casazen.Infrastructure.Migrations
 
             // The version before knows one profile, one counter per series and one issuer row per booking: the owners' counters and profiles go, and a booking
             // keeps its first issuer row. A number an owner gave in a series of its organization makes the old unique index of the documents fail: roll back
-            // before any owner document is issued (docs/runbooks/fiscal-documents.md).
+            // before any owner document is issued (docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti).
             migrationBuilder.Sql(
                 """
                 DELETE FROM "FiscalNumberSequences" AS s USING "OrgFiscalIssuerProfiles" AS p
@@ -295,7 +295,7 @@ namespace Casazen.Infrastructure.Migrations
                 table: "FiscalDocuments");
 
             // The personal columns of the profiles stay text: once the new version started they hold encrypted payloads, longer than the old lengths (a
-            // shorter type would refuse them). The owners' profiles, their counters and the extra issuer rows of a booking must be gone first (see the runbook).
+            // shorter type would refuse them). The owners' profiles, their counters and the extra issuer rows of a booking must be gone first.
             migrationBuilder.CreateIndex(
                 name: "UIX_OrgFiscalIssuerProfiles_OrgId",
                 table: "OrgFiscalIssuerProfiles",

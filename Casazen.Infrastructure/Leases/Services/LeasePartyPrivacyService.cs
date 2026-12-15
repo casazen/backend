@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// Anonymization of the parties of long-term leases (LT-12, A7-18, #179; docs/runbooks/gdpr.md § 7). The reference date
+/// Anonymization of the parties of long-term leases (LT-12, A7-18, #179; docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura). The reference date
 /// is the end of the period the lease is in, <see cref="LeaseContract.CurrentTermEndDate"/> (not the start date: a lease is in force
 /// until it ends; not the end the contract states either: a lease that renewed by itself goes on, LR-14), and a lease
 /// has ended the calendar day (Europe/Rome) after it. The retention period comes from <c>Gdpr:Retention:LeaseParties</c>
@@ -27,7 +27,7 @@ namespace Casazen.Infrastructure.Services;
 /// party (LR-12), the values the landlord typed in the wizard and kept in the draft (<see cref="LeaseContract.DraftData"/>),
 /// and the provider signing link and signer id of its signature. What stays: role and extra-EU flag (shape of the lease, Questura history), dates and amounts of
 /// the lease, the events (no personal data), and the stored documents (signed contract, RLI and Questura receipts): their
-/// deletion is a decision of the product owner (runbook § 7).</para>
+/// deletion is a decision of the product owner.</para>
 /// <para>The nightly run is a system job: the tenant filter is off, the queries span every org on purpose; the request
 /// path runs with the caller's org filter. Every query on other leases is restricted explicitly to the lease's org.</para>
 /// </remarks>
@@ -102,7 +102,7 @@ public sealed class LeasePartyPrivacyService(
         {
             logger.LogWarning(
                 "GDPR retention: lease parties not applied ({Problem}); only the ended leases with an erasure request are " +
-                "anonymized until Gdpr:Retention:LeaseParties has a period and its source (docs/runbooks/gdpr.md)",
+                "anonymized until Gdpr:Retention:LeaseParties has a period and its source (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura)",
                 period.ConfigurationProblem);
         }
 

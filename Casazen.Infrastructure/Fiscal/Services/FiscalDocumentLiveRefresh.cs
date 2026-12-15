@@ -8,7 +8,7 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>
 /// The one place where the fiscal documents tell the hosts of a booking (E12/F01/US01/T02): a document was issued, so the pages open on the list of the documents and on the booking
 /// read them again without a reload. A push to the hosts of the booking that the decorator (<c>InAppNotificationPushDecorator</c>) turns into the entry of the bell and the live
-/// <c>notificationsChanged</c> message of the open sessions (<c>docs/runbooks/in-app-notifications.md</c> § 9-10).
+/// <c>notificationsChanged</c> message of the open sessions (<c>docs/documentazione-tecnica.md#15-applicazione-mobile-e-notifiche</c>-10).
 /// </summary>
 /// <remarks>
 /// The text names no guest and no amount, only that a document was issued. Best effort, after the issue is committed: whatever goes wrong here is logged with ids and never fails the

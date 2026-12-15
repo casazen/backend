@@ -80,7 +80,7 @@ public class OpenAccessConfigurationTests
 
         var failure = Assert.Single(ex.Failures);
         Assert.Contains("Entitlement__OpenAccess__Enabled must be true or false", failure);
-        Assert.Contains("docs/runbooks/open-access.md", failure);
+        Assert.Contains("docs/documentazione-tecnica.md#1-architettura-e-responsabilità", failure);
     }
 
     [Theory]
@@ -99,7 +99,7 @@ public class OpenAccessConfigurationTests
 
         var failure = Assert.Single(ex.Failures);
         Assert.Contains("Entitlement__OpenAccess__Tier must be the name of a plan (Starter, Pro, Scale, Agency)", failure);
-        Assert.Contains("docs/runbooks/open-access.md", failure);
+        Assert.Contains("docs/documentazione-tecnica.md#1-architettura-e-responsabilità", failure);
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public class OpenAccessConfigurationTests
         Assert.Contains("Open access is ON", entry.Message);
         Assert.Contains("Entitlement__OpenAccess__Enabled", entry.Message);
         Assert.Contains("Pro", entry.Message);
-        Assert.Contains("docs/runbooks/open-access.md", entry.Message);
+        Assert.Contains("docs/documentazione-tecnica.md#1-architettura-e-responsabilità", entry.Message);
     }
 
     [Fact]

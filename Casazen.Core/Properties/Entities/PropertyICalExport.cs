@@ -20,7 +20,7 @@ public class PropertyICalExport : ITenantOwned
     /// Secret of the public link, created with <see cref="NewExportToken"/>. Replaced by the host with
     /// <c>POST /api/properties/{id}/ical/export-url/regenerate</c> (PC-12): the old link then answers 404. Stored as it
     /// is, not hashed: the host can copy the link again at any time, and the feed only publishes busy dates the
-    /// database already holds (see docs/runbooks/ical.md "Export link token").
+    /// database already holds (see docs/documentazione-tecnica.md#3-immobili-pms-e-calendario).
     /// </summary>
     public Guid ExportToken { get; set; } = NewExportToken();
 

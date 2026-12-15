@@ -32,7 +32,7 @@ public sealed record ItalianTouristTaxDecision(TouristTaxCollector Collector, It
 }
 
 /// <summary>
-/// Who collects the tourist tax of an Italian stay, for the document of the guest (FIX/BE-IT-TOURISTTAX-DEFAULTS, decision 2 of <c>fatturazione/decisioni-fiscali-2026-11-20.md</c>, research R2),
+/// Who collects the tourist tax of an Italian stay, for the document of the guest (FIX/BE-IT-TOURISTTAX-DEFAULTS, decision 2, research R2),
 /// pure. <b>The document says «incassata dal portale» only if for that booking it is recorded as collected; otherwise «da pagare in struttura».</b> Why: in the short lettings the subject that
 /// collects the rent or intervenes in the payment is responsible for the tax (art. 4 c. 5-ter DL 50/2017), the host in the other cases (art. 4 c. 1-ter D.Lgs. 23/2011); Airbnb collects only where
 /// the municipality is registered with it, and no official page says that Booking.com, Expedia or Vrbo collect it in Italy. Writing «incassata» wrongly leaves the host responsible towards the

@@ -10,8 +10,8 @@ namespace Casazen.Infrastructure.Services;
 /// environment has its own ids (test mode on Staging, live mode on Production) and no id is written in code or in
 /// <c>appsettings.json</c>. A tier without a valid id cannot be bought: <c>GET /api/billing/plans</c> reports it as not
 /// purchasable and the checkout answers 422 <see cref="PlanUnavailableCode"/>. In Production, once the Stripe secret key
-/// is set, a missing id stops the startup instead (<c>Casazen.Web.Configuration.BillingConfiguration</c>). Runbook:
-/// <c>docs/runbooks/stripe.md</c> § Environments.
+/// is set, a missing id stops the startup instead (<c>Casazen.Web.Configuration.BillingConfiguration</c>). Context:
+/// <c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>.
 /// </summary>
 public static class BillingPrices
 {

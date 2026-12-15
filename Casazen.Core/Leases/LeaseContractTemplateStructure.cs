@@ -86,7 +86,7 @@ public sealed record LeaseContractSectionDefinition(
 /// <summary>
 /// Checklist of the sections a lease contract template must contain for each fiscal regime (LT-03, A7-03).
 /// Only the structure: the clause texts come from the files of the product owner and are never written here.
-/// Sources of each section: <c>docs/runbooks/lease-contract-templates.md</c>.
+/// Sources of each section: <c>docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini</c>.
 /// </summary>
 /// <remarks>
 /// <see cref="LeaseTemplateVariant.CedolareSecca"/> and <see cref="LeaseTemplateVariant.RegimeOrdinario"/> are free-rent leases

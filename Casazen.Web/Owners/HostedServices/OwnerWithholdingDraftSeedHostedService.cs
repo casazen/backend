@@ -45,7 +45,7 @@ public class OwnerWithholdingDraftSeedHostedService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogError(ex, "Italian short-let withholding draft on startup failed: the rule sets of the agencies are unchanged (docs/runbooks/owner-accounting.md)");
+            logger.LogError(ex, "Italian short-let withholding draft on startup failed: the rule sets of the agencies are unchanged (docs/documentazione-tecnica.md#10-agency-e-proprietari)");
         }
     }
 

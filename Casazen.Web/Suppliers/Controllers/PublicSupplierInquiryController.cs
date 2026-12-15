@@ -18,7 +18,7 @@ namespace Casazen.Web.Controllers;
 /// or is but with variations: the customer describes it, then checks its e-mail and — only then — the request exists for the supplier to
 /// answer, in a conversation inside CasaZen. The twin of <see cref="PublicSupplierBookingController"/> without a slot to hold: anonymous,
 /// behind the feature flag <c>SupplierShowcaseBooking</c> (off by default: 404 while it is off), rate limited, never indexable and never
-/// cached. Runbook <c>docs/runbooks/suppliers.md</c> section 34.
+/// cached. Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 /// <remarks>
 /// <para><b>Nothing personal comes back.</b> The answers carry the id of the inquiry, when it lapses and, after the check, the code and

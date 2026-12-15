@@ -72,7 +72,7 @@ public class OctorateChatClientTests
     }
 
     /// <summary>
-    /// PROOF TEST: trust rule (ADR-023-R6, AC1 of T02; <c>sandbox-run-results.md</c>: "E05/F01 must treat non-JSON 403 and 500 as chat not available").
+    /// PROOF TEST: trust rule (ADR-023-R6, AC1 of T02; the sandbox results: "E05/F01 must treat non-JSON 403 and 500 as chat not available").
     /// Without the chat module the sandbox answers <c>recentMessages</c>, the first call of every pass of the reconciliation, with a 500 that is not
     /// an error of Octorate's API: that is <c>chat_not_licensed</c> (the listing is kept as a state and rests), not a failure tried again every ten
     /// minutes. A 500 that carries a <c>type</c> of the API, another 5xx and a 500 on the other chat reads keep their common meaning.

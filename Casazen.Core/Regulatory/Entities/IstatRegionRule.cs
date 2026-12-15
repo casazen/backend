@@ -8,7 +8,7 @@ namespace Casazen.Core.Entities;
 /// What the portal of a region wants for the ISTAT communication of its tourist flows (E21/F01/US01/T01, decision O6, NF-44, NF-52): the system, the
 /// deadline, the statistical fields of the guest it requires and whether the channel manager covers the region. Platform reference data, the same for
 /// every org and not tenant-owned (like <see cref="TouristTaxChannelRule"/>): one row for each region and one for each of the two autonomous provinces
-/// of Trentino-Alto Adige, seeded from the matrix of <c>docs/runbooks/istat-flussi-regionali.md</c> and edited only by the platform staff, each change
+/// of Trentino-Alto Adige, seeded from the regional sources and edited only by the platform staff, each change
 /// leaving a line in <see cref="RegulatoryDataAuditEntry"/>.
 /// </summary>
 /// <remarks>

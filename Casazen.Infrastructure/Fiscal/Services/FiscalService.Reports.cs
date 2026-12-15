@@ -14,7 +14,7 @@ namespace Casazen.Infrastructure.Services;
 
 /// <summary>
 /// Reports of the fiscal area for the accountant (CO-19, A5-23): summary per property and taxpayer with the tax estimated
-/// only where fiscale.md documents the computation (cedolare secca), OTA withholding detail, tourist tax per comune and
+/// only where Italian tax rules specify the computation (cedolare secca), OTA withholding detail, tourist tax per comune and
 /// month from the amounts recorded by the tourist tax engine (BK-03). Documents in <see cref="FiscalReportDocuments"/>.
 /// </summary>
 /// <remarks>
@@ -339,7 +339,7 @@ public partial class FiscalService
     public byte[] ToPdf(TouristTaxReport report) => pdfRenderer.Render(FiscalReportDocuments.Pdf(report));
 
     /// <summary>
-    /// One property of the summary. The tax is estimated only for the cedolare secca (fiscale.md C2): gross rent (tourist
+    /// One property of the summary. The tax is estimated only for the cedolare secca: gross rent (tourist
     /// tax excluded, no deduction) times the configured rate. Not for IRPEF ordinaria (C11: depends on other income and
     /// on the cadastral income), the impresa regimes, no regime, or a taxpayer over the threshold (C3).
     /// </summary>

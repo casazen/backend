@@ -8,7 +8,7 @@ namespace Casazen.Web.BackgroundJobs;
 /// <see cref="Casazen.Core.Entities.InAppNotificationLimits.RetentionDays"/> days, read or not, of every user and org. A row holds
 /// a user id, a kind of event and the id of a booking or service request, no text and no name, but it is still data about a
 /// person, so it does not outlive the feed it serves. Idempotent (one indexed delete).
-/// Runbooks: <c>docs/runbooks/in-app-notifications.md</c>, <c>docs/runbooks/hangfire.md</c> § 15.
+/// Context: <c>docs/documentazione-tecnica.md#15-applicazione-mobile-e-notifiche</c>, <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public class InAppNotificationRetentionJob(IInAppNotificationService notifications, ILogger<InAppNotificationRetentionJob> logger)
 {

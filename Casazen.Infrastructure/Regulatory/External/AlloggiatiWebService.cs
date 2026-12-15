@@ -340,7 +340,7 @@ public class AlloggiatiWebService(
         if (!AlloggiatiTerms.IsArrivalDayReached(booking.CheckInDate, _clock.TodayInRome()))
             return AlloggiatiProcessOutcome.NotYetDue;
 
-        // CasaZen does not transmit (no web service client, see docs/runbooks/alloggiati.md): the host uploads the record
+        // CasaZen does not transmit (no web service client, see docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio): the host uploads the record
         // file (CO-13) or types the schedine on the portal. Honest state, nothing is reported as sent.
         report.Status = AlloggiatiWebStatus.DaInviareManualmente;
         report.ErrorMessage = null;

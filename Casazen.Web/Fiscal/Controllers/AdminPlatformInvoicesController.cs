@@ -13,7 +13,7 @@ namespace Casazen.Web.Controllers;
 
 /// <summary>
 /// E-invoicing queue of the CasaZen SaaS invoices (PL-13, A1-08), for the platform admin. Without an SDI provider every
-/// paid invoice is <c>manual_required</c>: the admin issues the e-invoice by hand (runbook billing-tax.md) and records
+/// paid invoice is <c>manual_required</c>: the admin issues the e-invoice by hand (docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti) and records
 /// it here. Invoices flagged by <c>taxReviewReason</c> need a check before issuing.
 /// </summary>
 [ApiController]

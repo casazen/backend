@@ -7,7 +7,7 @@ namespace Casazen.Infrastructure.Octorate;
 
 /// <summary>
 /// The bodies CasaZen writes to the content operations of Octorate and the reading of what it answers (E02/F03/US01/T02, T06, T07). The members of
-/// the bodies are the ones the sandbox accepted on 2026-11-04 (<c>kb/plan/octorate-integration-facts.md</c>): no field is invented, and a part whose
+/// the bodies are the ones the sandbox accepted on 2026-11-04: no field is invented, and a part whose
 /// members were not proven (amenities, cancellation policy) is sent only behind its option. Nothing here logs: a body may hold personal data.
 /// </summary>
 internal static class OctorateContentRequests

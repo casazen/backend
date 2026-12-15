@@ -14,7 +14,7 @@ using Xunit;
 namespace Casazen.Tests.Unit.Services;
 
 /// <summary>
-/// E13/F01/US01/T02 (NF-110, NF-115, fatturazione/analisi-tecnica.md §5bis): the posting of a month covers every booking flow (portal, the agency's own
+/// E13/F01/US01/T02 (NF-110, NF-115, agency invoicing): the posting of a month covers every booking flow (portal, the agency's own
 /// site, the CasaZen showcase, a booking entered by hand), keeps the tourist tax out of the revenue and of the commission base, posts the channel commission
 /// with its source, the flat fees of the mandate once per stay, the card fees only when the mandate passes them through, and never a commission of zero.
 /// </summary>

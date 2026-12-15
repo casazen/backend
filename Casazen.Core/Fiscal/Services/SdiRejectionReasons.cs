@@ -12,7 +12,7 @@ namespace Casazen.Core.Services;
 /// <remarks>
 /// <para><b>Source.</b> The 63 codes of the official list «Elenco dei controlli effettuati sul file fattura del Sistema di Interscambio», versione 2.0 (31/01/2025, valid from
 /// 15/05/2026), Agenzia delle Entrate, fatturapa.gov.it, page «Documentazione Sistema d'Interscambio»; the file, its address and its SHA-256 are in
-/// <c>docs/runbooks/fiscal-documents.md</c>. The map is the list, family by family: several codes share a text where the cause and what to do about it are the same.</para>
+/// <c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>. The map is the list, family by family: several codes share a text where the cause and what to do about it are the same.</para>
 /// <para><b>Never personal data.</b> What an SDI notification says is kept only after <see cref="Clean"/> (no e-mail address, fiscal code or long number, at most
 /// <see cref="FiscalDocument.SdiErrorDetailMaxLength"/> characters).</para>
 /// </remarks>

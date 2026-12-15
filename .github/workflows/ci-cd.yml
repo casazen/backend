@@ -3,7 +3,7 @@ name: CI/CD Pipeline
 # Backend gates: NuGet vulnerability gate, build, tests on PostgreSQL, format.
 # Deploy verification after a green push is verify-railway-deploy.yml (not this suite).
 # The former `echo`-only e2e-golden-journey.yml was removed (FD-02, A9-24); the real end-to-end gate (UI, ephemeral stack)
-# is now e2e-golden-journey.yml (FN-03, docs/runbooks/golden-journey-l3.md). Runbook: docs/runbooks/ci-backend.md.
+# is now e2e-golden-journey.yml (FN-03, docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività). Context: docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività.
 #
 # Shape (CI speed-up): the solution is compiled ONCE (job `build`), then the ~19,000 tests run in TEST_SHARDS parallel jobs
 # (job `test`) on that build's output, and the check `Build & Test` is the job that waits for both. Every test still runs:
@@ -53,7 +53,7 @@ jobs:
         run: dotnet restore
 
       # Explicit gate + full report. Runs even when restore failed on NU1903/NU1904: NuGet still writes
-      # project.assets.json, so the report lists every vulnerable package. Runbook: docs/runbooks/ci-backend.md.
+      # project.assets.json, so the report lists every vulnerable package. Context: docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività.
       - name: Vulnerable packages (fails on High/Critical, including transitive)
         if: ${{ !cancelled() }}
         run: bash scripts/check-vulnerable-packages.sh Casazen.sln
@@ -181,7 +181,7 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  # The required check. It keeps the name the delivery tooling and the runbooks know: green only when the build and every
+  # The required check. It keeps the name the delivery tooling and the project documentation uses: green only when the build and every
   # shard are green (a skipped or cancelled job is not a pass).
   build-and-test:
     name: Build & Test

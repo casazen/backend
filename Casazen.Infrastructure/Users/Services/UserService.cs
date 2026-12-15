@@ -204,7 +204,7 @@ public class UserService(
         authorizationCache.Invalidate(userId);
 
         // The audit line of the erasure (GDPR art. 17): ids and time only. Bookings and guest records of the hosts are not touched, and
-        // there is no table that ties them to the account (they carry the email typed at the checkout), docs/runbooks/gdpr.md section 11.
+        // there is no table that ties them to the account (they carry the email typed at the checkout), docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura.
         logger.LogInformation(
             "GDPR erasure of the account by its owner: userId={UserId} at={AtUtc:o} auth0Deleted=true bookingsAndGuestRecordsKept=true",
             userId, DateTime.UtcNow);

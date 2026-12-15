@@ -4,7 +4,7 @@ name: E2E Golden Journey
 # UI (Playwright, frontend repo) against THIS backend, a throw-away PostgreSQL, a mock IdP and a mock mail catcher.
 # Four distinct actors: platform admin, host, supplier (phone viewport, F1-F2) and anonymous guest. Stripe test mode
 # runs when the secrets exist; without them that variant is SKIPPED loudly (annotation + job summary), never silently.
-# Runbook: docs/runbooks/golden-journey-l3.md. No `continue-on-error`, no `echo` placeholder.
+# Context: docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività. No `continue-on-error`, no `echo` placeholder.
 
 on:
   pull_request:
@@ -58,7 +58,7 @@ jobs:
       - name: Frontend repository token present
         if: ${{ env.FRONTEND_REPO_TOKEN == '' }}
         run: |
-          echo "::error title=Golden Journey L3 cannot run::Secret FRONTEND_REPO_TOKEN (read access to casazen/frontend) is not set or not available to this run (fork PR?). This gate is NOT skipped silently: it fails. See docs/runbooks/golden-journey-l3.md section 3."
+          echo "::error title=Golden Journey L3 cannot run::Secret FRONTEND_REPO_TOKEN (read access to casazen/frontend) is not set or not available to this run (fork PR?). This gate is NOT skipped silently: it fails. See docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività."
           exit 1
       - uses: actions/checkout@v4
         with:

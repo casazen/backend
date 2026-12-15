@@ -13,7 +13,7 @@ namespace Casazen.Web.Controllers;
 /// The images of the supplier's showcase (SP-13b): the logo, the cover and the photos of the jobs, uploaded from the editor. Every route is
 /// scoped to the caller's own supplier org (its supplier link, never a value of the request), so a supplier never reaches the images of another
 /// one. Not behind a feature flag, like the content (<see cref="SupplierShowcaseContentController"/>): a file changes nothing that customers see until
-/// the supplier puts it in the content and publishes it. Runbook <c>docs/runbooks/suppliers.md</c> section 33b.
+/// the supplier puts it in the content and publishes it. Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>b.
 /// </summary>
 /// <remarks>
 /// Errors: 404 <c>not_found</c> when the caller has no linked supplier org; 413 <c>showcase_media_too_large</c> (a logo over 200 KB, a photo over

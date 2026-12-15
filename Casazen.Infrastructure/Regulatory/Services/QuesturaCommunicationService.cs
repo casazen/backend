@@ -15,7 +15,7 @@ namespace Casazen.Infrastructure.Services;
 
 /// <summary>
 /// Questura communication for an extra-EU tenant (LT-07, A7-08). See <see cref="IQuesturaCommunicationService"/> and
-/// <see cref="QuesturaCommunicationDeadline"/>; runbook docs/runbooks/rli.md, "Questura communication (LT-07)".
+/// <see cref="QuesturaCommunicationDeadline"/>; context docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini.
 /// </summary>
 /// <remarks>
 /// The declaration is one transaction under a row lock on the lease (<c>SELECT … FOR UPDATE</c>): two concurrent

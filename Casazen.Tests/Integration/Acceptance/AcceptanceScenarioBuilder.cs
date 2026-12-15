@@ -35,7 +35,7 @@ using Moq;
 namespace Casazen.Tests.Integration.Acceptance;
 
 /// <summary>
-/// The Swiss agency of the acceptance scenario (E19/F01/US01/T01, fatturazione/analisi-tecnica.md §5bis, decisions of the PO of 2026-11-14): an agency of Lugano on the
+/// The Swiss agency of the acceptance scenario (E19/F01/US01/T01, agency invoicing, decisions of the PO of 2026-11-14): an agency of Lugano on the
 /// plan Agency whose issuer is CasaZen (registered for the VAT, with its UID, its IBAN and its QR-IBAN, Airbnb collecting the tourist tax of Ticino), one flat in
 /// Lugano in francs owned by a private owner with a mandate (commission 20% «+ IVA», cleaning flat fee CHF 80), the rule of the agency for Booking.com (15%) and the
 /// listing mapped on the channel manager. Every invoicing setting is saved the way the wizard «Fatturazione» saves it (<see cref="IDocumentIssuerService.SaveSettingsAsync"/>,

@@ -63,7 +63,7 @@ public enum OctorateContactReadOutcome
     /// Octorate answered, but CasaZen does not understand the answer: the contact of the guest has none of the members that hold an address or a
     /// number (another wrapper, other names), or it is empty while the reservation says Octorate holds an address or a number. It is not "the guest
     /// has no contact": recorded for the booking, logged with the code <c>octorate_contact_info_unrecognized</c> only, and not asked again for a
-    /// while. The answer is to be seen once in the sandbox (runbook § 5).
+    /// while. The answer is to be seen once in the sandbox.
     /// </summary>
     Unrecognized = 12,
 

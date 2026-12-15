@@ -14,7 +14,7 @@ namespace Casazen.Web.Controllers;
 /// it down inside CasaZen. It is the quote of SP-04b under the vocabulary of the conversation (decision SP-D30: one engine, not a second
 /// mechanism). Every route is scoped to the caller's own supplier org (its supplier link, never a value of the request), for the requests of the kind
 /// <c>Custom</c> only: any other id — a host's request, a booking, one of another supplier, one that does not exist — is the same 404. Not behind a
-/// feature flag (only the showcase flag can make such a request exist). Runbook <c>docs/runbooks/suppliers.md</c> section 34.
+/// feature flag (only the showcase flag can make such a request exist). Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 [ApiController]
 [Route("api/supplier/requests")]

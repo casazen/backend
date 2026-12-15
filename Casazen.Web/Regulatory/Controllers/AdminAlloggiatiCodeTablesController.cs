@@ -14,7 +14,7 @@ namespace Casazen.Web.Controllers;
 /// <summary>
 /// Import of the official Alloggiati Web code tables (CO-12). The admin downloads each table from the "Area Download
 /// Tabelle" of the Alloggiati portal and uploads it here; the import replaces the whole table (all or nothing).
-/// File format and steps: <c>docs/runbooks/alloggiati.md</c>, "Tabelle codici".
+/// Context: <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
 /// </summary>
 [ApiController]
 [Route("api/admin/alloggiati/code-tables")]

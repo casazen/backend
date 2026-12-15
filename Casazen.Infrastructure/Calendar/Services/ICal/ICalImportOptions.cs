@@ -4,7 +4,7 @@ namespace Casazen.Infrastructure.Services.ICal;
 /// Window in which recurring feed events (<c>RRULE</c>/<c>RDATE</c>) are expanded, and how many import feeds a
 /// property may have, bound from the optional <c>ICalImport</c> configuration section (Railway:
 /// <c>ICalImport__RecurrenceMonthsAhead</c>, ...). Single events are imported whatever their dates. See
-/// <c>docs/runbooks/ical.md</c>.
+/// <c>docs/documentazione-tecnica.md#3-immobili-pms-e-calendario</c>.
 /// </summary>
 public sealed class ICalImportOptions
 {

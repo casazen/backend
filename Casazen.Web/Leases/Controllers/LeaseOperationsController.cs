@@ -19,8 +19,8 @@ namespace Casazen.Web.Controllers;
 /// <remarks>
 /// Nothing is written to the tenant by any of them: no e-mail, no PEC, no registered mail. A letter is a draft the person signs and sends; it is
 /// printed with the watermark «BOZZA — testo non ancora approvato» until the product owner approves its text on the host. The withdrawal of the
-/// tenant, which ends the lease, is <c>POST api/leases/{id}/withdrawal</c> of <see cref="LeaseTermController"/>. The runbook
-/// <c>docs/runbooks/lease-operations.md</c> has the rules.
+/// tenant, which ends the lease, is <c>POST api/leases/{id}/withdrawal</c> of <see cref="LeaseTermController"/>. The context
+/// <c>docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini</c> has the rules.
 /// </remarks>
 [ApiController]
 [Route("api/leases")]

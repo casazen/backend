@@ -10,7 +10,7 @@ namespace Casazen.Core.Services;
 /// </summary>
 /// <remarks>
 /// The provider of the channel may name the file itself (it is the one that holds the accredited channel and its progressives): the adapter says whether it uses this name
-/// (<c>docs/runbooks/fiscal-documents.md</c>). The progressive is five characters of base 36 taken from the id of the document: 60 million values, so two documents of one
+/// (<c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>). The progressive is five characters of base 36 taken from the id of the document: 60 million values, so two documents of one
 /// transmitter share one only by chance.
 /// </remarks>
 public static partial class SdiFileNames

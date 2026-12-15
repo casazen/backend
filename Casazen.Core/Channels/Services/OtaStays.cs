@@ -14,7 +14,7 @@ namespace Casazen.Core.Services;
 /// (check-out today or later, Europe/Rome) and that overlaps no other booking. No price is made up: the amount is the
 /// host's, when given, otherwise zero. A later sync never changes nor cancels the stay: a block gone from the feed, or
 /// with other dates, marks it "da verificare" (<see cref="OtaStayReviewReason"/>) and alerts the host once
-/// (docs/runbooks/ical.md, "OTA stays from iCal blocks").
+/// (docs/documentazione-tecnica.md#3-immobili-pms-e-calendario).
 /// </para>
 /// </summary>
 public static class OtaStays

@@ -15,7 +15,7 @@ namespace Casazen.Web.Controllers;
 /// <summary>
 /// Import of the official ISTAT comuni list (SU-04, "Elenco dei comuni italiani"), the same pattern as the Alloggiati code
 /// tables (CO-12): the admin uploads the file; nothing is written by hand and nothing ships with the code except the seed
-/// file of the deploy. File format and steps: <c>docs/runbooks/comuni-istat.md</c>.
+/// file of the deploy. Context: <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
 /// </summary>
 [ApiController]
 [Route("api/admin/comuni")]

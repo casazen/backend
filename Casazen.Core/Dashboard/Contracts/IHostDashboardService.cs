@@ -10,7 +10,7 @@ namespace Casazen.Core.Services;
 /// properties unless org-wide), in SQL.
 /// </summary>
 /// <remarks>
-/// Definitions (also in <c>docs/TECHNICAL.md</c>, "Host dashboard"):
+/// Definitions (also in <c>docs/documentazione-tecnica.md</c>):
 /// <list type="bullet">
 /// <item><b>Properties</b>: the active short-rent properties of the scope (as <c>GET /api/properties</c> lists them, minus
 /// the ones in long-term mode: <see cref="PropertyRentalModeRules.IsShortRent"/>, SR-03).</item>

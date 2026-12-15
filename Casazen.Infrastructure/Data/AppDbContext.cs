@@ -622,7 +622,7 @@ public class AppDbContext(
 
         // Every encrypted column (OTA secrets, iCal import URLs, guest identity documents, Questura credentials) is
         // declared and configured in one place, EncryptedColumns, with the Data Protection value converter
-        // (PC-11, CO-14, docs/runbooks/encryption.md).
+        // (PC-11, CO-14, docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura).
         if (EncryptionProvider is not null)
             EncryptedColumns.Configure(modelBuilder, EncryptionProvider);
 

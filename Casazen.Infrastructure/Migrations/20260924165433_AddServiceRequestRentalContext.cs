@@ -17,7 +17,7 @@ namespace Casazen.Infrastructure.Migrations
     /// between stays, or on a turnover day shared by two stays, is left on its property (<c>BookingId</c> null): it is
     /// listed with the property (<c>GET /api/service-requests?propertyId=</c>) and in no stay. <c>UpdatedAt</c> is not
     /// touched. The counts are logged with <c>RAISE NOTICE</c>. Idempotent. Down drops the column and keeps the links
-    /// (they are valid for the old code too). Runbook: <c>docs/runbooks/suppliers.md</c> section 7.
+    /// (they are valid for the old code too). Context: <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
     /// </para>
     /// </remarks>
     public partial class AddServiceRequestRentalContext : Migration

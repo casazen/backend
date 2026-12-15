@@ -16,7 +16,7 @@ public sealed record LeaseTaxFacts(
 
 /// <summary>
 /// Long-term lease tax advisory (LT-08, A7-09): cedolare secca against the ordinary regime, with the rules verified by
-/// RS-5 in <c>.claude/context/regulations/fiscale.md</c> ("Conseguenze per LT-04 / LT-08") and every number from
+/// the RS-5 tax review and every number from
 /// <see cref="CedolareAdvisoryOptions"/>. Pure: the caller loads the lease and the ATA status.
 /// </summary>
 /// <remarks>
@@ -123,7 +123,7 @@ public static class LeaseTaxAdvisory
         if (cfg.TaxYear < currentTaxYear)
             return NotComputed(IrpefNotComputedReasons.BracketsOutdated, cfg, taxableRent);
 
-        // The IRPEF relief of the canone concordato in an ATA comune is not among the verified rules (fiscale.md): no
+        // The IRPEF relief of the canone concordato in an ATA comune is not among the verified rules: no
         // figure rather than one that ignores it.
         if (reliefs)
             return NotComputed(IrpefNotComputedReasons.ConcordatoAtaReliefNotVerified, cfg, taxableRent);

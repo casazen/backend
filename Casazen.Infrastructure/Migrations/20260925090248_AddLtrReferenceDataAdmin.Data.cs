@@ -33,7 +33,7 @@ namespace Casazen.Infrastructure.Migrations
             "Nessun accordo più recente reperito nelle ricerche (RS-8, agosto 2026) — verificare con le associazioni firmatarie o i Comuni prima di un uso vincolante.";
 
         private const string PilotVerificationSource =
-            "RS-8: research-canone-concordato-mb.md, confronto con il testo ufficiale dell'accordo (PDF)";
+            "RS-8: confronto con il testo ufficiale dell'accordo (PDF)";
 
         private static readonly string[] PilotComuni = ["Seveso", "Cesano Maderno"];
 

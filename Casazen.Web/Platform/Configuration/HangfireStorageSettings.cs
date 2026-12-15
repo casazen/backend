@@ -17,7 +17,7 @@ namespace Casazen.Web.Configuration;
 ///   <item>otherwise, outside Production, <c>hangfire_&lt;environment&gt;</c>, e.g. <c>hangfire_development</c>;</item>
 ///   <item>otherwise (Production with neither) startup fails: the schema would be ambiguous.</item>
 /// </list>
-/// Runbook: <c>docs/runbooks/hangfire.md</c>.
+/// Context: <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public sealed partial record HangfireStorageSettings(string Schema, TimeSpan DistributedLockTimeout)
 {
@@ -85,7 +85,7 @@ public sealed partial record HangfireStorageSettings(string Schema, TimeSpan Dis
             throw new InvalidOperationException(
                 $"Hangfire schema is ambiguous: the environment is Production, the connection string has no SearchPath " +
                 $"and {SchemaKey} is not set. Set Hangfire__Schema (e.g. 'hangfire_casazen_prod'), different for test " +
-                "and production. See docs/runbooks/hangfire.md.");
+                "and production. See docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura.");
         }
 
         var fromEnvironment = DerivedSchemaPrefix + NonIdentifierChars().Replace(environmentName.Trim().ToLowerInvariant(), "_");

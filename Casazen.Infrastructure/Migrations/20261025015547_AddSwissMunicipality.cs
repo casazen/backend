@@ -12,7 +12,7 @@ namespace Casazen.Infrastructure.Migrations
     /// to Property for Swiss properties (Country = 'CH'). Ref: ADR-001-R9, NF-02.
     /// </summary>
     /// <remarks>
-    /// Documentation: docs/compliance/swiss-municipalities.md
+    /// Documentation: docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio
     /// </remarks>
     public partial class AddSwissMunicipality : Migration
     {

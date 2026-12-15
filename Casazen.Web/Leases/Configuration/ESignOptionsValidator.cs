@@ -12,7 +12,7 @@ namespace Casazen.Web.Configuration;
 /// </summary>
 public sealed class ESignOptionsValidator(IFeatureFlags featureFlags) : IValidateOptions<ESignOptions>
 {
-    public const string Runbook = "docs/runbooks/rli.md";
+    public const string Runbook = "docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini";
 
     public const int MinimumSecretLength = 16;
 

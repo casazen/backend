@@ -11,7 +11,7 @@ namespace Casazen.Web.Controllers;
 /// <summary>
 /// The support vault as CasaZen support fills it (E20/F03/US01/T01, decision O5, PO-19): the user of the channel manager panel of a structure CasaZen
 /// created arrives by e-mail at the CasaZen address of the org only; support copies it here, encrypted, and deletes the e-mail
-/// (<c>docs/runbooks/onboarding-assist.md</c>). This controller stores, lists and removes credentials: it never answers a value. The values are
+/// (<c>docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding</c>). This controller stores, lists and removes credentials: it never answers a value. The values are
 /// opened only on an open «Do it for me» request (<see cref="AdminOnboardingAssistController.Reveal"/>).
 /// </summary>
 /// <remarks>

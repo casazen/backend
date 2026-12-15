@@ -12,7 +12,7 @@ public interface IOwnerContactIndex
 
     /// <summary>
     /// The index of an address: 64 lowercase hex characters, the same for the same address (trimmed, lowercase) and key. A key that changes makes every earlier
-    /// address unfindable (runbook: do not rotate it).
+    /// address unfindable (do not rotate it).
     /// </summary>
     /// <exception cref="InvalidOperationException">The key is not configured outside Development and Testing: never an HMAC with an empty key.</exception>
     string HashEmail(string email);

@@ -90,7 +90,7 @@ public sealed class Auth0ManagementTokenProvider(
                 logger.LogWarning(
                     "Auth0 Management API: using the deprecated static Auth0:ManagementApiToken. " +
                     "It expires and cannot be renewed; configure Auth0:ManagementClientId and " +
-                    "Auth0:ManagementClientSecret (see docs/runbooks/auth0.md).");
+                    "Auth0:ManagementClientSecret (see docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding).");
             }
 
             return legacy;

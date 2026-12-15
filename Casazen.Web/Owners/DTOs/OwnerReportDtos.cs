@@ -6,7 +6,7 @@ namespace Casazen.Web.DTOs;
 /// The performance of an agency's properties cut by property owner (NF-96, <c>GET /api/reports/by-owner</c>): each owner counts the
 /// share it holds of each property in the days of the report, so a co-owned property counts once in the total and the owners together
 /// with the properties nobody owns add up to the total the Home gives for the same days. Definitions in
-/// <see cref="IOwnerReportService"/> and <c>docs/TECHNICAL.md</c> ("Reports"). Nothing personal about an owner but its name: never a
+/// <see cref="IOwnerReportService"/> and <c>docs/documentazione-tecnica.md</c>. Nothing personal about an owner but its name: never a
 /// fiscal code, an IBAN, an e-mail or a phone.
 /// </summary>
 public sealed class OwnerReportDto

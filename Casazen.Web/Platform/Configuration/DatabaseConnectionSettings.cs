@@ -22,8 +22,8 @@ namespace Casazen.Web.Configuration;
 /// </list>
 /// Advisory locks (<see cref="Casazen.Infrastructure.Data.PostgresAdvisoryLocks"/>) and Hangfire's locks need a
 /// <b>session</b> connection: a transaction pooler (Supabase port 6543) silently breaks them, so the startup is refused
-/// outside Development and Testing and the readiness check is <c>degraded</c> there. Runbook:
-/// <c>docs/runbooks/free-hosting-analysis.md</c>, <c>docs/runbooks/hangfire.md</c>.
+/// outside Development and Testing and the readiness check is <c>degraded</c> there. Context:
+/// <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>, <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public sealed record DatabaseConnectionSettings(
     string ConnectionString,
@@ -94,7 +94,7 @@ public sealed record DatabaseConnectionSettings(
                 Severity.Error,
                 $"The connection string points to the transaction pooler (port {TransactionPoolerPort}): PostgreSQL advisory " +
                 "locks and Hangfire's locks need a session connection and silently stop working. Use the session pooler " +
-                "(port 5432, host *.pooler.supabase.com, user postgres.<project-ref>) or the direct host. See docs/runbooks/free-hosting-analysis.md."));
+                "(port 5432, host *.pooler.supabase.com, user postgres.<project-ref>) or the direct host. See docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura."));
         }
 
         if (HangfireRegistered && HangfireMaxPoolSizeEffective < WorkerCount + 2)

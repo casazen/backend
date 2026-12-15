@@ -9,7 +9,7 @@ namespace Casazen.Core.Options;
 /// Section <c>Suppliers:Showcase</c> (SP-10): the booking from a supplier's public showcase. Every value has a default except the
 /// version of the privacy notice, which is a legal decision of the product owner and is never invented (as the
 /// <c>Gdpr</c> versions, D14): with the flag <c>SupplierShowcaseBooking</c> on it has to be set, or the application does not
-/// start. Validated at startup (<see cref="ShowcaseBookingOptionsValidator"/>). Runbook <c>docs/runbooks/suppliers.md</c>, section 23.
+/// start. Validated at startup (<see cref="ShowcaseBookingOptionsValidator"/>). Context <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 public class ShowcaseBookingOptions
 {
@@ -74,7 +74,7 @@ public class ShowcaseBookingOptions
         {
             failures.Add(
                 "Suppliers__Showcase__PrivacyNoticeVersion is missing: Features__SupplierShowcaseBooking is on, and a booking records "
-                + "the version of the privacy notice the customer accepted (docs/runbooks/suppliers.md, section 23).");
+                + "the version of the privacy notice the customer accepted (docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi).");
         }
 
         return failures;
@@ -125,7 +125,7 @@ public sealed class ShowcaseBookingOptionsValidator(IFeatureFlags featureFlags, 
         {
             return ValidateOptionsResult.Fail(
                 "Suppliers__CustomerIndexKey is missing: Features__SupplierShowcaseBooking is on, and the customers of the suppliers are "
-                + "indexed by an HMAC of their e-mail keyed by it (docs/runbooks/suppliers.md, section 23).");
+                + "indexed by an HMAC of their e-mail keyed by it (docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi).");
         }
 
         return ValidateOptionsResult.Success;

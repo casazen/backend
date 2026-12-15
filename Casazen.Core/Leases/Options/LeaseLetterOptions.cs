@@ -6,7 +6,7 @@ namespace Casazen.Core.Options;
 /// texts are files, <c>{LettersDirectory}/{Kind}/{VersionId}.md</c>, a letter is <b>not approved by default</b> and the PDF of a letter that is not
 /// approved carries the watermark «BOZZA — testo non ancora approvato». The approval is a deliberate act of the product owner on the host
 /// (environment variables <c>LeaseLetters__Variants__{Kind}__{VersionId,Approved,ApprovalReference,ApprovedAt}</c>): the repository never
-/// approves a letter. Runbook: <c>docs/runbooks/lease-operations.md</c>.
+/// approves a letter. Context: <c>docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini</c>.
 /// </summary>
 public class LeaseLetterOptions
 {

@@ -6,7 +6,7 @@ namespace Casazen.Core.Regulatory;
 
 /// <summary>
 /// Communication to the local public-security authority ("Questura") for a lease with an extra-EU tenant (LT-07, A7-08).
-/// Single source of the rule, verified by RS-5 (<c>.claude/context/regulations/fiscale.md</c> L13-L14, Polizia di Stato,
+/// Single source of the rule, verified by RS-5 (the rules for non-EU guests, Polizia di Stato,
 /// class U): whoever lets a property to a foreign citizen or stateless person must communicate it in writing within
 /// 48 hours of the delivery of the property (art. 7 D.Lgs. 286/1998). The RLI registration does not replace it.
 /// </summary>

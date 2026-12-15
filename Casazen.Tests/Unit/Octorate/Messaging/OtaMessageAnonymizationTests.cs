@@ -13,7 +13,7 @@ using Xunit;
 namespace Casazen.Tests.Unit.Octorate;
 
 /// <summary>
-/// The copy of the OTA conversations leaves with the guest (E05/F01/US01/T03, ADR-032-R13, docs/runbooks/gdpr.md): the erasure or the anonymization
+/// The copy of the OTA conversations leaves with the guest (E05/F01/US01/T03, ADR-032-R13, docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura): the erasure or the anonymization
 /// of a guest empties the words and the names of the threads of its bookings, a later read of the channel manager brings none of it back, and the
 /// retention anonymizes the copy when the data of its stay expires, and only then.
 /// </summary>
@@ -364,7 +364,7 @@ public class OtaMessageAnonymizationTests
     }
 
     /// <summary>
-    /// PROOF TEST: privacy rule (E05/F04/US01, gdpr.md § 14). The approval queue keeps a second copy of the words of the draft replies to a guest: the erasure of the guest empties the text, the
+    /// PROOF TEST: privacy rule (E05/F04/US01, guest data erasure). The approval queue keeps a second copy of the words of the draft replies to a guest: the erasure of the guest empties the text, the
     /// host's edit and the reason of a rejection of the items of its conversations (an OTA thread of its bookings and the direct conversation of a booking), an item that still waited is
     /// closed as expired, and what the decision was stays; the items of another guest's conversation and an item of the org are not touched; a second erasure changes nothing.
     /// </summary>

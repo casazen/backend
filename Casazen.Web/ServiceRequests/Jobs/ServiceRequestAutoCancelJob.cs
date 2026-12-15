@@ -8,7 +8,7 @@ namespace Casazen.Web.BackgroundJobs;
 /// their <c>ResponseDueAt</c> move to <c>Annullato</c> (reason <c>NoResponse</c>) and the host and the supplier are told
 /// (<see cref="IServiceRequestAutoCancelService"/>). Scheduled only while the feature flag
 /// <c>SupplierRequestAutoCancel</c> is on (off by default); the service checks the flag again, so a run that is triggered anyway
-/// does nothing. Runbooks: <c>docs/runbooks/suppliers.md</c> section 21, <c>docs/runbooks/hangfire.md</c>.
+/// does nothing. Context: <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>, <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public class ServiceRequestAutoCancelJob(IServiceRequestAutoCancelService autoCancelService, ILogger<ServiceRequestAutoCancelJob> logger)
 {

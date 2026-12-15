@@ -100,7 +100,7 @@ WHERE NOT EXISTS (SELECT 1 FROM ""PropertyICalExports"" e WHERE e.""PropertyId""
             //   updates them in place.
             // - Rows without URL existed only for the export link (moved above): removed when no block points to them.
             // Imported blocks of a property without any feed row keep FeedId NULL (counted in the notice): they are
-            // still occupancy, no sync touches them (docs/runbooks/ical.md).
+            // still occupancy, no sync touches them (docs/documentazione-tecnica.md#3-immobili-pms-e-calendario).
             migrationBuilder.Sql(@"
 DO $$
 DECLARE
@@ -198,7 +198,7 @@ END $$;
             // Back to one feed per property: the oldest feed of each property stays (with the export token of the
             // property), the other feeds and their blocks are removed. The URLs stay encrypted: the code before PC-11
             // cannot read them and marks those feeds as failed until the host saves the URL again
-            // (docs/runbooks/ical.md, "Rollback").
+            // (docs/documentazione-tecnica.md#3-immobili-pms-e-calendario).
             migrationBuilder.DropForeignKey(
                 name: "FK_CalendarBlocks_PropertyICalFeeds_FeedId",
                 table: "CalendarBlocks");

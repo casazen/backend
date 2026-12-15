@@ -16,7 +16,7 @@ namespace Casazen.Web.Extensions;
 ///   <item><c>/api/health</c>: same as ready (kept for CI and the existing smoke scripts).</item>
 /// </list>
 /// Every body carries the commit of the build (<see cref="BuildInfo"/>) so CI can check which deployment answered.
-/// Runbook: <c>docs/runbooks/health-checks.md</c>.
+/// Context: <c>docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività</c>.
 /// </summary>
 public static class HealthCheckExtensions
 {

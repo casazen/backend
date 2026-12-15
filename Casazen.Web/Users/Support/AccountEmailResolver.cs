@@ -9,8 +9,7 @@ public interface IAccountEmailResolver
 }
 
 /// <summary>
-/// Access token claims first (the Auth0 Action claims <c>https://casazen.app/email</c> and <c>…/email_verified</c>, runbook
-/// <c>auth0.md</c> § 6, then the standard <c>email</c> and <c>email_verified</c>); what they lack (Action not deployed yet)
+/// Access token claims first (the Auth0 Action claims <c>https://casazen.app/email</c> and <c>…/email_verified</c>, then the standard <c>email</c> and <c>email_verified</c>); what they lack (Action not deployed yet)
 /// comes from Auth0 itself through the Management API, never from a stored copy, because these values bind invitations to the
 /// account. A verified flag read from Auth0 counts only when Auth0 reports the same email as the token. The same rule as the
 /// supplier invitations (<c>SuppliersController</c>).
@@ -55,7 +54,7 @@ public sealed class AccountEmailResolver(IAuth0ManagementService auth0Management
 
     /// <summary>
     /// Email and name to store on the account. The access token carries them as Auth0 Action claims
-    /// (<c>https://casazen.app/email</c> and <c>https://casazen.app/name</c>, runbook <c>auth0.md</c> §6);
+    /// (<c>https://casazen.app/email</c> and <c>https://casazen.app/name</c>, Auth0);
     /// <c>email</c>, <c>given_name</c> and <c>family_name</c> are the fallback. Without this, a first login
     /// stores an empty email and the admin list shows a dash.
     /// </summary>

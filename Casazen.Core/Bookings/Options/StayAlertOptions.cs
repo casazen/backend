@@ -2,7 +2,7 @@ namespace Casazen.Core.Options;
 
 /// <summary>
 /// Stages of the host alerts about a stay (CO-10), section <c>StayAlerts</c>. Every hour of day is Europe/Rome; the
-/// sequence and the resulting maximum of messages are documented in <c>docs/runbooks/alloggiati.md</c>.
+/// sequence and the resulting maximum of messages are determined by these options. Context: <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
 /// </summary>
 public class StayAlertOptions
 {

@@ -12,7 +12,7 @@ namespace Casazen.Infrastructure.External;
 /// <remarks>
 /// Why no real client: a lease signed electronically needs at least the FEA (CAD art. 20), which no provider offers
 /// self-serve; the candidate (Yousign/Youtrust API v3, AES) needs an annual plan and a legal opinion on the FEA
-/// obligations (DPCM 22/02/2013 art. 57), see docs/integrations/rli-esign.md §3 and docs/runbooks/rli.md. Every method
+/// obligations (DPCM 22/02/2013 art. 57), see docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini. Every method
 /// refuses to run, so nothing can ever report a signature that did not happen.
 /// </remarks>
 public sealed class UnconfiguredLeaseESignService : ILeaseESignService

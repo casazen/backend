@@ -22,7 +22,7 @@ namespace Casazen.Infrastructure.Migrations
     /// Guest check-in sessions set to <c>AlloggiatiInviato</c> (3) on queueing go back to <c>Completo</c> (2) unless
     /// their booking has a report with a receipt.</para>
     /// <para>Down restores the old schema; data best effort (4 → 0 pending, 5 → 3 failed, 6 → 1 submitted, missing
-    /// <c>ReportedAt</c> ← <c>UpdatedAt</c>). Merged duplicates are not restored. Runbook: <c>docs/runbooks/alloggiati.md</c>.</para>
+    /// <c>ReportedAt</c> ← <c>UpdatedAt</c>). Merged duplicates are not restored. Context: <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.</para>
     /// </remarks>
     public partial class AlloggiatiHonestStatus : Migration
     {

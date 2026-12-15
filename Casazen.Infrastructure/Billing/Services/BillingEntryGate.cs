@@ -11,7 +11,7 @@ namespace Casazen.Infrastructure.Services;
 /// Opens the plan checkout only when CasaZen can invoice it (spec-saas-billing AC9). Live keys need the CasaZen VAT
 /// number (<c>Billing:VatNumber</c>) and a decision on the Italian e-invoice (PL-13): a configured
 /// <see cref="ISdiEInvoiceProvider"/>, or <c>Sdi:ManualIssuanceAccepted=true</c>, the product owner's explicit choice to
-/// issue the e-invoices by hand from the admin queue (<c>docs/runbooks/billing-tax.md</c>). The VAT itself is computed by
+/// issue the e-invoices by hand from the admin queue (<c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>). The VAT itself is computed by
 /// Stripe Tax on the checkout.
 /// </summary>
 public class BillingEntryGate(

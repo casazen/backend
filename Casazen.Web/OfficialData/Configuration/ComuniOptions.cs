@@ -1,6 +1,6 @@
 namespace Casazen.Web.Configuration;
 
-/// <summary>Section <c>Comuni</c> (SU-04): the official ISTAT comuni list. Runbook <c>docs/runbooks/comuni-istat.md</c>.</summary>
+/// <summary>Section <c>Comuni</c> (SU-04): the official ISTAT comuni list. Context <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.</summary>
 public class ComuniOptions
 {
     public const string SectionName = "Comuni";

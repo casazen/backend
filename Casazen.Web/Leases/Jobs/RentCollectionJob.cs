@@ -8,7 +8,7 @@ namespace Casazen.Web.BackgroundJobs;
 /// Daily rent collection of long-term leases (recurring job <c>rent-collection</c>, 07:00 UTC), task LT-06 (#269, A7-07):
 /// the payment link of each installment coming due is emailed to the tenants, and installments Stripe reported in flight
 /// are read again in case their webhook was lost. See <see cref="IRentBillingService"/> and
-/// <c>docs/runbooks/hangfire.md</c> § 12.
+/// <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 /// <remarks>
 /// Each installment is handled under the PostgreSQL lock of its lease and requested once (the request is recorded with

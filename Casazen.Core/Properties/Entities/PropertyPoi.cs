@@ -11,7 +11,7 @@ namespace Casazen.Core.Entities;
 /// points of interest, which is every property that existed before the table.
 /// </summary>
 /// <remarks>
-/// <para><b>Privacy.</b> The position of a house is private (§ 11.7 of the direct booking runbook): the public page never shows its
+/// <para><b>Privacy.</b> The position of a house is private: the public page never shows its
 /// address or exact coordinates. So a point of interest is not placed by coordinates, and nothing here is worked out from the
 /// exact position of the property: the host states the minutes, the side of the compass and the distance, and the server stores
 /// the side as one of eight <see cref="CompassPoint"/> and the distance <b>rounded</b> (<c>PoiDistance.Round</c>: to 100 m below

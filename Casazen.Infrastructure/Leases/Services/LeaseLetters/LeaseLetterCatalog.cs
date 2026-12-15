@@ -139,7 +139,7 @@ public sealed class LeaseLetterCatalog(
             {
                 logger.LogWarning(
                     "Lease letter {Kind} is {Status} (version {VersionId}, declared approved: {Declared}): {Problems}. " +
-                    "It is printed as a draft or not at all; see docs/runbooks/lease-operations.md",
+                    "It is printed as a draft or not at all; see docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini",
                     state.Kind, state.Status, state.VersionId, state.DeclaredApproved, string.Join("; ", state.Problems));
             }
             else

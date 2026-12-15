@@ -25,7 +25,7 @@ public sealed class LegalDocumentsStartupCheck(
 
             logger.LogWarning(
                 "Legal document not published, the public page stays 'in preparation': {Description}. " +
-                "See docs/runbooks/legal-documents.md",
+                "See docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura",
                 publication.Describe());
         }
 

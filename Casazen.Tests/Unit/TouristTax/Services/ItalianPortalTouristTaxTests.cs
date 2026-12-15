@@ -35,7 +35,7 @@ using Xunit;
 namespace Casazen.Tests.Unit.Services;
 
 /// <summary>
-/// FIX/BE-IT-TOURISTTAX-DEFAULTS (decision 2 of <c>fatturazione/decisioni-fiscali-2026-11-20.md</c>, research R2): the guest document of an Italian portal booking says «incassata dal portale» only if
+/// FIX/BE-IT-TOURISTTAX-DEFAULTS (decision 2, research R2): the guest document of an Italian portal booking says «incassata dal portale» only if
 /// for that booking the tax is recorded as collected, otherwise «da pagare in struttura»; no channel is taken to collect it by default; the setup proposes «Airbnb incassa, da confermare» for Milano and
 /// Firenze only, never saving or applying it; and the Swiss behaviour is what it was.
 /// </summary>

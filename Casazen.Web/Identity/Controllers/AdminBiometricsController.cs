@@ -13,7 +13,7 @@ namespace Casazen.Web.Controllers;
 
 /// <summary>
 /// The identity verification, for the platform administrators: which model file is missing and why, before and after the flag goes on (E22/F01/US01/T01,
-/// <c>docs/runbooks/biometric-models.md</c>), and the calibration of the thresholds of an organization (E22/F01/US01/T03).
+/// <c>docs/documentazione-tecnica.md#7-portale-ospite-check-in-e-accesso</c>), and the calibration of the thresholds of an organization (E22/F01/US01/T03).
 /// </summary>
 /// <remarks>
 /// <para><b>Policy.</b> <see cref="CasazenPolicies.AdminOnly"/>, the platform administrators; no host policy opens these routes, and the owner of an

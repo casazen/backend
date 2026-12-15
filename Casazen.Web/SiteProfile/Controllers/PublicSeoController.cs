@@ -12,11 +12,11 @@ namespace Casazen.Web.Controllers;
 /// pages themselves; the frontend Vercel function <c>api/seo.ts</c> is the only caller, which adds the Host of the request.
 /// </summary>
 /// <remarks>
-/// Deliberately without a rate limiter, like the other crawler endpoints (runbook <c>proxy-ip.md</c>): every request
+/// Deliberately without a rate limiter, like the other crawler endpoints: every request
 /// comes from the same few Vercel addresses, so a per-IP bucket would only let one flood cut crawlers off. The reads are
 /// indexed lookups of published data. Not found is a real 404 (never a 200 "not found" screen), an old slug or a property
 /// reached by id is a 301 to the canonical path on the same host, and a page that must not be indexed says so in its
-/// <c>robots</c>. Runbook: <c>docs/runbooks/seo-domain.md</c>.
+/// <c>robots</c>. Context: <c>docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici</c>.
 /// </remarks>
 [ApiController]
 [Route("api/public/seo")]

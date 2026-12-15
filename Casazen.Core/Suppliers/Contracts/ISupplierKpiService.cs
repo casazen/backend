@@ -44,7 +44,7 @@ public interface ISupplierKpiService
 
 /// <summary>
 /// The overview of the console home for a period and the one before it (SP-04e). The definitions of each figure are in
-/// <see cref="SupplierOverviewPeriod"/> and in <c>docs/runbooks/suppliers.md</c> § 27.
+/// <see cref="SupplierOverviewPeriod"/> and in <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
 /// </summary>
 /// <param name="Period">The period asked for.</param>
 /// <param name="OnlinePayments">

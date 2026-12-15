@@ -109,7 +109,7 @@ public class GuestService(
         }
 
         // Bookings and Alloggiati reports keep their Restrict FK to the guest: the row stays, marked
-        // deleted and anonymized like a GDPR erasure (CO-15, docs/runbooks/gdpr.md).
+        // deleted and anonymized like a GDPR erasure (CO-15, docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura).
         await gdprService.EraseGuestDataAsync(orgId, id, HostDeletionReason, actorUserId, cancellationToken);
         logger.LogInformation("Guest {GuestId} soft-deleted and anonymized: it is referenced by bookings", id);
         return GuestDeletionResult.Anonymized;

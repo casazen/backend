@@ -13,7 +13,7 @@ namespace Casazen.Infrastructure.Migrations
     /// Data only, no schema change. CINs that still do not match the official format (for example the old
     /// invented <c>IT-12345-0123456789</c>) are NOT deleted: the CIN status is computed on read, so they show up
     /// as "invalid" to the host and in the admin report. Down is a no-op: the original spacing and case are
-    /// not kept and are not needed. Runbook: <c>docs/runbooks/cin-format.md</c>.
+    /// not kept and are not needed. Context: <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
     /// </remarks>
     public partial class NormalizeCinCodes : Migration
     {

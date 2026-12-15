@@ -22,7 +22,7 @@ public interface IAlloggiatiCodeTableService
 
     /// <summary>
     /// Replaces the codes of <paramref name="table"/> with the content of an official file (format in
-    /// <c>docs/runbooks/alloggiati.md</c>). All or nothing: any invalid line rejects the whole file.
+    /// <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>). All or nothing: any invalid line rejects the whole file.
     /// </summary>
     Task<AlloggiatiCodeImportResult> ImportAsync(
         AlloggiatiCodeTable table,

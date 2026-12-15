@@ -5,7 +5,7 @@ namespace Casazen.Core.Services;
 
 /// <summary>
 /// External e-signature provider (LT-02, A7-02, D15). The candidate for phase 2 is Yousign/Youtrust API v3 with AES
-/// (docs/integrations/rli-esign.md §3), but no client is written yet: a legally valid lease signature needs at least
+/// (docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini), but no client is written yet: a legally valid lease signature needs at least
 /// the FEA, which no provider offers self-serve, and the budget and the legal opinion on the FEA are open. The default
 /// registration is an unconfigured provider. The provider is used only when <see cref="ESignProviderSigning.IsAvailable"/>:
 /// <c>Features:ESignProvider</c> on <b>and</b> <see cref="IsConfigured"/>; otherwise the contract is signed offline.

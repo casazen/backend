@@ -4,7 +4,7 @@ using Hangfire;
 namespace Casazen.Web.BackgroundJobs;
 
 /// <summary>
-/// iCal sync of the supplier calendars (runbook <c>docs/runbooks/ical.md</c>). The download never runs inside a
+/// iCal sync of the supplier calendars (context <c>docs/documentazione-tecnica.md#3-immobili-pms-e-calendario</c>). The download never runs inside a
 /// request (FD-16, SU-15): the recurring <c>ical-supplier-sync</c> job syncs every feed, <see cref="SyncSupplierAsync"/>
 /// is queued when the supplier saves the URL or asks "sync now".
 /// </summary>

@@ -14,7 +14,7 @@ namespace Casazen.Web.Controllers;
 /// SE-02 (A8-02): crawlers never call this host. The web app serves <c>/sitemap.xml</c> on its own domain through a
 /// Vercel function that proxies this endpoint (frontend <c>api/sitemap.ts</c>), and every URL inside is on
 /// <c>App:PublicSiteBaseUrl</c>. The old <c>/sitemap-compliance.xml</c> on the API host listed URLs of another host and
-/// is gone. Runbook: <c>docs/runbooks/seo-domain.md</c>.
+/// is gone. Context: <c>docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici</c>.
 /// </remarks>
 [ApiController]
 [AllowAnonymous]

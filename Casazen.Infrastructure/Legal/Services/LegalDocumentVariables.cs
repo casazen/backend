@@ -15,12 +15,12 @@ namespace Casazen.Infrastructure.Services;
 ///   <item>the data of the controller (<c>Controller.*</c>, <c>Terms.GoverningCourt</c>): no default, a missing value
 ///   keeps every document that uses it unpublished (fail-closed, see <see cref="LegalDocumentTemplate"/>);</item>
 ///   <item>the negotiable terms (<c>Terms.*Days</c>, <c>Dpa.*</c>): a proposed default sits in <c>appsettings.json</c>
-///   and is marked "to be confirmed by a lawyer" in the runbook;</item>
+///   and is marked "to be confirmed by a lawyer";</item>
 ///   <item>the real catalogue (<c>Plans.*</c>, from <see cref="PlanCatalog"/> and <c>Billing:Display</c>), the grace period
 ///   of the billing (<c>Billing.PastDueGraceDays</c>) and the retention periods in force (<c>Retention.*</c>, from
 ///   <c>Gdpr:Retention</c>: absent when no period is applied, so the text can say so honestly).</item>
 /// </list>
-/// Text values are HTML-encoded here: the templates are HTML fragments. Runbook: <c>docs/runbooks/legal-documents.md</c>.
+/// Text values are HTML-encoded here: the templates are HTML fragments. Context: <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public sealed partial class LegalVariables
 {

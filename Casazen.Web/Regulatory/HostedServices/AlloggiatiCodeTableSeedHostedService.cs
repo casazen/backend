@@ -36,7 +36,7 @@ public class AlloggiatiCodeTableSeedHostedService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogError(ex, "Alloggiati code-table seed on startup failed: import the official tables as admin (docs/runbooks/alloggiati.md)");
+            logger.LogError(ex, "Alloggiati code-table seed on startup failed: import the official tables as admin (docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio)");
         }
     }
 

@@ -11,7 +11,7 @@ namespace Casazen.Web.BackgroundJobs;
 /// (<c>Booking.RequestExpiresAt</c>: email not confirmed in time, or no answer from the host) are cancelled by the same
 /// routine, and the guest of an unanswered request gets an email. After the expiry, the payments a booking cancelled elsewhere
 /// left <c>Pending</c> or <c>Failed</c> become <c>Canceled</c> (their intents released the same way; the booking is not touched).
-/// Runbooks: <c>docs/runbooks/hangfire.md</c>, <c>docs/runbooks/direct-booking.md</c>.
+/// Context: <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>, <c>docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici</c>.
 /// </summary>
 public class CheckoutHoldExpiryJob(
     ICheckoutHoldExpiryService expiryService,

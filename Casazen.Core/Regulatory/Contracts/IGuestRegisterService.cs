@@ -1,7 +1,7 @@
 namespace Casazen.Core.Services;
 
 /// <summary>
-/// The guest register of a Swiss property for a period (E31/F01/US01/T01, NF-130, decision D12b of <c>alloggiati-ch/analisi-tecnica.md</c>): the table of the guests of the stays that
+/// The guest register of a Swiss property for a period (E31/F01/US01/T01, NF-130, decision D12b of the Swiss registration analysis): the table of the guests of the stays that
 /// arrived in it, which the host keeps and shows to the police where its canton only asks for a register, and copies from where its canton notifies on a portal. It is the same table for
 /// every Swiss regime, Ticino included; an Italian property has none (its register is the Alloggiati file). CasaZen writes a table and gives no legal advice: the retention it says is the
 /// hint of the regime (<see cref="Casazen.Core.Regulatory.GuestRegistration.GuestRegistrationRegime.RetentionYears"/>).

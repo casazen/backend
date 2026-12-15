@@ -18,7 +18,7 @@ namespace Casazen.Core.Options;
 /// a line type without a rate, an Italian rate of 0 without a nature code, and the other errors listed there stop the application with a clear message,
 /// instead of a document issued with a rate nobody approved. An empty catalog is valid: nothing is issued (<c>document_rule_not_configured</c>).</item>
 /// <item><b>A published version never changes.</b> A new rate is a new rule set from its first day, the old one closed the day before
-/// (<c>docs/runbooks/fiscal-documents.md</c> § Tax rules).</item>
+/// (<c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>).</item>
 /// <item>The values marked ⚖ in <c>appsettings.json</c> are prudent defaults to be confirmed by an accountant.</item>
 /// </list>
 /// </remarks>
