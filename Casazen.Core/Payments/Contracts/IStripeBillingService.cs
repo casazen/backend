@@ -13,6 +13,8 @@ public sealed record StripeCustomerTaxId(string Type, string Value, string? Veri
 
 public interface IStripeBillingService
 {
+    Task<long> CollectedInvoiceAmountAsync(string invoiceId, CancellationToken ct = default);
+
     Task ReportAgencyUnitsAsync(string customerId, string eventName, int units, DateTime timestamp, CancellationToken ct) => throw new NotSupportedException();
 
     /// <summary>Sets the quantity of the item of <paramref name="priceId"/> on the subscription, adding the item when it is missing. A quantity of zero removes it.</summary>

@@ -8,6 +8,8 @@ namespace Casazen.Tests.Integration;
 
 public sealed class FakeStripeBillingService(IConfiguration configuration) : IStripeBillingService
 {
+    public Task<long> CollectedInvoiceAmountAsync(string invoiceId, CancellationToken ct = default) => Task.FromResult(2900L);
+
     private readonly ConcurrentDictionary<string, FakeSession> _sessions = new();
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, string>> _subscriptionsByCustomer = new();
     private int _customersCreated;

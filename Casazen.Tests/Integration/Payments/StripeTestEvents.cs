@@ -57,6 +57,8 @@ internal static class StripeTestEvents
                     CustomerId = customerId,
                     Metadata = new Dictionary<string, string>(),
                     BillingReason = billingReason,
+                    Status = type == "invoice.paid" ? "paid" : "open",
+                    AmountPaid = type == "invoice.paid" ? 2900 : 0,
                     Subtotal = 2900,
                     Total = 2900,
                     Parent = new InvoiceParent

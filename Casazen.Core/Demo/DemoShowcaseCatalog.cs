@@ -700,7 +700,7 @@ public static class DemoShowcaseCatalog
 
     public static IReadOnlyList<DemoStaffWorkspaceTemplate> StaffWorkspaces { get; } =
     [
-        new("TEST Agenzia Lago", PlanTier.Agency, SubscriptionStatus.Active, Scenario.StaffConsole),
+        new("TEST Agenzia Lago", PlanTier.Agency, SubscriptionStatus.Active, Scenario.StaffConsole, ActiveMembers: 0),
         new("TEST Fornitore Lago", PlanTier.Starter, SubscriptionStatus.None, Scenario.StaffConsole),
     ];
 
@@ -2855,7 +2855,7 @@ public sealed record DemoDeclaredTouristTaxRate(
 
 public sealed record DemoStaffCheck(string Name, string Status, string? Description, string Scenario);
 
-public sealed record DemoStaffWorkspaceTemplate(string Name, PlanTier Plan, SubscriptionStatus Subscription, string Scenario);
+public sealed record DemoStaffWorkspaceTemplate(string Name, PlanTier Plan, SubscriptionStatus Subscription, string Scenario, int ActiveMembers = 1);
 
 public sealed record DemoPlatformInvoiceTemplate(string Kind, string Customer, string Number, string Status, int Revision, string? ErrorCode, string Scenario);
 

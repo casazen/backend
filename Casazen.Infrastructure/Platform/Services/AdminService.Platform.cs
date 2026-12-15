@@ -112,6 +112,7 @@ public partial class AdminService
                     Name = o.Name,
                     Slug = o.Slug,
                     OrgType = o.OrgType,
+                    IsAgency = o.IsAgency,
                     IsActive = o.IsActive,
                     ContactEmail = o.ContactEmail,
                     CreatedAt = o.CreatedAt,

@@ -69,6 +69,9 @@
   <data name="UserCannotDeleteLastAdmin" xml:space="preserve">
     <value>You cannot remove the last active administrator: appoint another administrator first.</value>
   </data>
+  <data name="SubscribedOwnerDeleteBlocked" xml:space="preserve">
+    <value>Transfer workspace ownership or wait for the subscription to end before deleting this owner.</value>
+  </data>
   <data name="UserDeleteBlocked" xml:space="preserve">
     <value>This user cannot be removed: related data still points at the account. Deactivate it instead.</value>
   </data>

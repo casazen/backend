@@ -56,12 +56,10 @@ public class UsersController(
         var (users, total) = await userService.GetPagedAsync(search, role, isActive, page, pageSize, orgId);
         var userList = users.ToList();
         await userService.EnrichUsersFromAuth0Async(userList);
-        var orgIds = userList.Where(u => u.OrgId.HasValue).Select(u => u.OrgId!.Value);
-        var orgMap = await orgService.GetByIdsAsync(orgIds, HttpContext.RequestAborted);
 
         return Ok(new PagedResultDto<UserSummaryDto>
         {
-            Items = userList.Select(u => ToSummary(u, u.OrgId is Guid id && orgMap.TryGetValue(id, out var org) ? org : null)),
+            Items = userList.Select(u => ToSummary(u, u.Org)),
             TotalCount = total,
             Page = page,
             PageSize = pageSize
@@ -513,6 +511,7 @@ public class UsersController(
 
     private UserSummaryDto ToSummary(User u, Org? org = null) => new()
     {
+        DirectoryRoles = StaffDirectoryRoles.For(u),
         Id = u.Id,
         Email = u.Email,
         FirstName = u.FirstName,

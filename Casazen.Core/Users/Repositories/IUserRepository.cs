@@ -19,6 +19,7 @@ public interface IUserRepository
     Task<(User User, bool Created)> AddIfAbsentAsync(User user);
     Task UpdateAsync(User user);
 
+    Task<bool> IsSubscribedOwnerAsync(string id, CancellationToken cancellationToken);
     Task DeleteAsync(string id, CancellationToken cancellationToken = default);
 
     /// <summary>

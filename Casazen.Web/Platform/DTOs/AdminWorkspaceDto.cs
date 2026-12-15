@@ -19,7 +19,8 @@ public sealed record AdminWorkspaceDto(
     string SubscriptionStatus,
     DateTime? CurrentPeriodEnd,
     string? BillingCountry,
-    int InvoiceCount)
+    int InvoiceCount,
+    bool IsAgency = false)
 {
     public static AdminWorkspaceDto From(AdminWorkspace item, IEntitlementService entitlements)
     {
@@ -36,6 +37,6 @@ public sealed record AdminWorkspaceDto(
             org.Id, org.Name, org.Slug, org.OrgType.ToString(), org.IsActive, org.ContactEmail, org.CreatedAt,
             item.ActiveMembers, org.PlanTier.ToString(), paidTier.ToString(), entitlements.ResolveEffectiveTier(org).ToString(),
             PlanChangePolicy.HasActiveSubscription(org), available, org.SubscriptionStatus.ToString(),
-            org.CurrentPeriodEnd, org.BillingCountry, item.InvoiceCount);
+            org.CurrentPeriodEnd, org.BillingCountry, item.InvoiceCount, org.IsAgency);
     }
 }

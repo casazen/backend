@@ -1,9 +1,11 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Repositories;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Validation;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Casazen.Infrastructure.Services;
 
 namespace Casazen.Infrastructure.Repositories;
 
@@ -53,6 +55,14 @@ public class UserRepository(AppDbContext context) : IUserRepository
         }
     }
 
+    public Task<bool> IsSubscribedOwnerAsync(string id, CancellationToken cancellationToken) =>
+        context.OrgMembers.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
+            .Where(m => m.UserId == id && m.Role == OrgRole.Owner)
+            .Join(context.Orgs, m => m.OrgId, o => o.Id, (_, o) => o)
+            .AnyAsync(o => o.SubscriptionId != null && o.SubscriptionId != "" &&
+                (o.SubscriptionStatus == SubscriptionStatus.Active || o.SubscriptionStatus == SubscriptionStatus.Trialing ||
+                 o.SubscriptionStatus == SubscriptionStatus.PastDue), cancellationToken);
+
     public async Task DeleteAsync(string id, CancellationToken cancellationToken = default)
     {
         await context.DeviceRegistrations
@@ -101,7 +111,9 @@ public class UserRepository(AppDbContext context) : IUserRepository
 
         // Enum.TryParse alone also accepts a numeric string with no declared member (e.g. "99"): filtering by it
         // would silently match nothing instead of leaving the filter unapplied like any other unknown value (PL-07).
-        if (EnumNames.TryParseDefined<UserRole>(role, out var parsedRole))
+        if (StaffDirectoryRoles.Filter(role) is { } filter)
+            query = query.Where(filter);
+        else if (EnumNames.TryParseDefined<UserRole>(role, out var parsedRole))
         {
             query = query.Where(u => u.Role == parsedRole);
         }
@@ -117,6 +129,8 @@ public class UserRepository(AppDbContext context) : IUserRepository
             return ([], totalCount);
 
         var users = await query
+            .Include(u => u.Org)
+            .Include(u => u.ContextMemberships).ThenInclude(m => m.Role)
             .OrderByDescending(u => u.CreatedAt)
             .ThenBy(u => u.Id)
             .Skip((int)offset)

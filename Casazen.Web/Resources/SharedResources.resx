@@ -69,6 +69,9 @@
   <data name="UserCannotDeleteLastAdmin" xml:space="preserve">
     <value>Non puoi rimuovere l'ultimo amministratore attivo: nomina prima un altro amministratore.</value>
   </data>
+  <data name="SubscribedOwnerDeleteBlocked" xml:space="preserve">
+    <value>Prima di eliminare questo proprietario, trasferisci la titolarità del workspace o attendi la fine dell’abbonamento.</value>
+  </data>
   <data name="UserDeleteBlocked" xml:space="preserve">
     <value>Questo utente non si può rimuovere: ha ancora dati collegati. Disattivalo.</value>
   </data>

@@ -336,6 +336,35 @@ public class UserServiceTests
     }
 
     [Fact]
+    public async Task DeletingSubscribedOwnerStopsBeforeAuth0()
+    {
+        var user = new User { Id = "owner" };
+        _repoMock.Setup(r => r.GetByIdAsync(user.Id)).ReturnsAsync(user);
+        _repoMock.Setup(r => r.IsSubscribedOwnerAsync(user.Id, default)).ReturnsAsync(true);
+
+        await Assert.ThrowsAsync<DomainConflictException>(() => _service.DeleteRegisteredUserAsync(user.Id, "admin"));
+
+        _auth0Mock.Verify(a => a.DeleteUserAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void DirectorySeparatesWorkspaceAdminsFromPlatformAdmins()
+    {
+        var user = new User
+        {
+            Role = UserRole.None,
+            SupplierOrgId = Guid.NewGuid(),
+            Org = new Casazen.Core.Entities.Org { IsAgency = true },
+            ContextMemberships = [new UserContextMembership { ContextKey = "account", Role = new Role { RoleKey = "org_admin" } }],
+        };
+        Assert.Equal(["WorkspaceAdmin", "Supplier", "Agency"], StaffDirectoryRoles.For(user));
+        user.Org.IsAgency = false;
+        user.Role = UserRole.Admin;
+        user.ContextMemberships.Single().Role.RoleKey = "org_owner";
+        Assert.Equal(["SuperAdmin", "Supplier", "Host", "WorkspaceOwner"], StaffDirectoryRoles.For(user));
+    }
+
+    [Fact]
     public async Task DeleteRegisteredUserAsync_Auth0Deleted_RemovesTheLocalAccount()
     {
         var user = new User { Id = "auth0|target", Role = UserRole.PropertyOwner, IsActive = true };
