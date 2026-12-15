@@ -1,6 +1,6 @@
 # Listino prezzi CasaZen
 
-**Versione 3.3 · Uso interno**
+**Versione 3.5 · Uso interno**
 
 Il listino separa **il canone pagato dal cliente** dai costi dei fornitori di CasaZen. Tutti gli importi sono IVA esclusa. Oggi il listino è il riferimento commerciale. Dal go-live si applica quando catalogo, checkout e moduli sono pronti. Il piano a 36 mesi usa gli stessi prezzi, senza aumenti automatici.
 
@@ -24,6 +24,33 @@ Per Agency il prezzo è **per appartamento attivo**. I prezzi dei moduli sono pe
 | **Agency** | Le funzioni Base più gestione del team, portale proprietari e rendicontazione su più immobili. |
 
 WhatsApp usa il numero del cliente e il relativo costo è pagato direttamente dal cliente a Meta o al suo fornitore. La pubblicazione diretta su Facebook e Instagram è inclusa dove supportata. Le funzioni legate a credenziali, deleghe e abilitazioni diventano disponibili quando questi requisiti sono soddisfatti.
+
+## Fornitori · Sito vetrina e Booking Engine
+
+Prezzi mensili per organizzazione fornitrice, IVA esclusa. Le quote SDI comprendono emissioni, ricezioni e conservazione per una partita IVA. Il pacchetto AI è facoltativo da Smart in poi.
+
+| Piano | Canone | Con AI | Funzioni comprese |
+|---|---:|---:|---|
+| Free | 0 € | — | Profilo personalizzabile, galleria fotografica, catalogo servizi, richieste dirette dal sito, agenda, preventivi e recensioni. |
+| Smart | 6,90 € | 15,90 € | Free più sito autonomo personalizzabile con SEO e Booking Engine integrabile nel sito esistente. |
+| Business | 12,90 € | 21,90 € | Smart più 20 fatture al mese, scadenziario, solleciti e report per il commercialista. |
+| Pro | 18,90 € | 27,90 € | Business con 50 fatture totali al mese. |
+
+**Vendere con Free.** Il fornitore crea, personalizza, pubblica e vende servizi su CasaZen. Può aggiungere foto, descrizioni, prezzi e disponibilità. Il cliente può inviare una richiesta o chiedere un preventivo dalla pagina pubblica, raggiungibile anche tramite link dal sito del fornitore.
+
+| Funzione | Free | Smart | Business | Pro |
+|---|---|---|---|---|
+| Galleria fotografica | Sì | Sì | Sì | Sì |
+| Catalogo servizi personalizzabile | Sì | Sì | Sì | Sì |
+| Richieste dirette dal sito | Sì | Sì | Sì | Sì |
+| Sito autonomo con SEO | — | Sì | Sì | Sì |
+| Booking Engine integrabile | — | Sì | Sì | Sì |
+
+**Da Smart in su.** Il sito autonomo riutilizza il catalogo e la galleria. Il fornitore può anche integrare la prenotazione di una fascia oraria nel sito esistente allo stesso prezzo. L’acquisto e il rinnovo del dominio personale restano a suo carico. La commissione CasaZen sui clienti acquisiti direttamente è zero in tutti i piani, incluso Free. I costi di pagamento spettano al beneficiario. Gli ordini generati dal marketplace seguono le condizioni del circuito.
+
+**AI operativa fornitori.** 9 € al mese per 2 milioni di token condivisi dall’organizzazione. Ricarica facoltativa da 3 € per milione aggiuntivo. Comprende bozze per sito e schede servizio, traduzioni, risposte ai clienti e preparazione di preventivi da dati forniti. Il fornitore verifica prezzi e condizioni prima dell’invio. Senza credito restano attivi sito, prenotazioni e gestione manuale.
+
+I piani Fornitori costituiscono l’offerta prevista al lancio. La vendita richiede collaudo del widget, abilitazioni per piano, origine degli ordini, contatori e checkout. [Costi e margini](costi-servizi-esterni.md)
 
 ## Extra e consumi
 

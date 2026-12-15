@@ -1,6 +1,6 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.1 · Riferimento di ingegneria**
+**Versione 2.3 · Riferimento di ingegneria**
 
 **Baseline verificata** · backend `develop@4b97fc5bd`, frontend `0ca27ec3`, mobile `def1aff`. Lo stato dei servizi esterni è condizionato dalla configurazione dell’ambiente. Le regole di lavoro e i ruoli operativi sono nella [documentazione di business](documentazione-business.md).
 
@@ -128,6 +128,25 @@ Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicati
 **Collaudo.** Provare in sandbox una bozza su dati fittizi, conferma ripetuta, scarto, correzione, recupero dopo interruzione e nota di credito. Prima dell’attivazione live verificare con l’amministrazione anagrafiche, serie, calendario, trattamento IVA, eventuali arretrati e conservazione. Verificare anche la disponibilità degli esiti e il comportamento del provider sul contratto effettivo. Non trasferire dati di test nella numerazione reale.
 
 [API di emissione](../Casazen.Web/Controllers/PlatformIssuanceController.cs) · [Impostazioni](../Casazen.Web/Controllers/PlatformBillingSettingsController.cs) · [Canale Openapi](../Casazen.Infrastructure/External/Sdi/OpenapiSdiClient.cs)
+
+### Sito vetrina e Booking Engine fornitori
+
+**API presenti.** La pagina pubblica usa lo slug del fornitore. Il flag `Features:SupplierShowcaseBooking`, disattivato nella configurazione di base, governa la superficie di prenotazione. Il flag operativo va separato dalle autorizzazioni commerciali per organizzazione.
+
+| Contratto | Effetto |
+|---|---|
+| `GET /api/public/suppliers/{slug}` | Profilo pubblico e contenuti della vetrina secondo configurazione. |
+| `GET .../{slug}/services` e `GET .../{slug}/slots` | Servizi pubblicati e disponibilità. Riverificare lo slot al momento della richiesta. |
+| `POST .../{slug}/bookings` o `.../{slug}/inquiries` | Crea una prenotazione temporanea o una richiesta. HTTP 201 e successivo POST sul percorso relativo `{id}/confirm-email`. |
+| `POST /api/public/supplier-bookings/` con suffisso `lookup`, `cancel`, `reschedule` o `quote/accept` | Operazioni successive con credenziali della pratica e controlli di stato. |
+
+**Contratto da completare prima della vendita.** Con Free consentire personalizzazione del profilo, caricamento della galleria, creazione, modifica, pubblicazione e vendita dei servizi. Verificare che lettura del profilo e del catalogo, POST su `inquiries` e conferma email funzionino senza abbonamento anche dopo downgrade. Riservare il controllo del piano per questi canali alla pubblicazione del sito autonomo e alle nuove prenotazioni tramite Booking Engine. Smart, Business e Pro devono abilitare sia il sito sia il widget incorporabile nel dominio del fornitore. Entrambi usano gli stessi servizi, disponibilità e identificativi di prenotazione. Verificare domini autorizzati, compatibilità mobile, conferma email, pagamenti, gestione degli errori e ritorno al sito ospitato se il browser impedisce l’incorporamento. Il widget esterno e le abilitazioni commerciali richiedono collaudo dedicato.
+
+**Attribuzione e fatturazione.** Conservare lato server origine dell’ordine e condizioni applicate alla creazione. Verificare zero commissioni CasaZen sui canali diretti, incluse le richieste dal profilo Free, mantenere le regole del marketplace per gli ordini da esso generati ed evitare doppi addebiti dopo retry. Il contesto `Showcase` identifica un pagatore privato. Verificare anche la commissione effettiva nella sessione Stripe e nel ledger. Controllare le quote SDI di 20 e 50 documenti e la gestione delle pratiche aperte dopo downgrade.
+
+**AI fornitori.** Prevedere un diritto di accesso indipendente dal piano, acquistabile da Smart, con saldo per organizzazione e ricariche. Limitare il contesto ai servizi e alle richieste autorizzate. L’output è una bozza da approvare. Provare isolamento fra fornitori, consumo concorrente, credito esaurito, disattivazione e continuità del Booking Engine durante indisponibilità AI.
+
+[Profilo e slot](../Casazen.Web/Controllers/PublicSupplierController.cs) · [Prenotazione](../Casazen.Web/Controllers/PublicSupplierBookingController.cs) · [Preventivo](../Casazen.Web/Controllers/PublicSupplierInquiryController.cs) · [Gestione pratica](../Casazen.Web/Controllers/PublicSupplierBookingManagementController.cs) · [Pagamenti](../Casazen.Infrastructure/Services/SupplierPaymentService.cs) · [Test di integrazione](../Casazen.Tests/Integration/PublicSupplierBookingIntegrationTests.cs)
 
 ### Routine AI e adapter generativi
 
