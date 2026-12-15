@@ -19,6 +19,19 @@ public interface IStripeSubscriptionSnapshotReader
 
 public class StripeBillingService(IConfiguration configuration) : IStripeBillingService, IStripeSubscriptionSnapshotReader
 {
+    public async Task<long> CollectedInvoiceAmountAsync(string invoiceId, CancellationToken ct = default)
+    {
+        // A paid invoice can also be settled out of band or with credits.
+        long collected = 0;
+        await foreach (var payment in new Stripe.InvoicePaymentService(CreateClient()).ListAutoPagingAsync(
+            new Stripe.InvoicePaymentListOptions { Invoice = invoiceId, Status = "paid", Limit = 100 }, cancellationToken: ct))
+        {
+            if (payment.Payment?.PaymentIntentId is not null || payment.Payment?.ChargeId is not null)
+                collected += payment.AmountPaid ?? 0;
+        }
+        return collected;
+    }
+
     private const string SubscriptionMode = "subscription";
     private const string PlanTierMetadataKey = "planTier";
     internal const string QuoteKey = "commercialQuote";

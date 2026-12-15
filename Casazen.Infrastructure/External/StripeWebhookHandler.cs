@@ -754,6 +754,13 @@ public class StripeWebhookHandler(
         if (await dbContext.PlatformInvoices.AnyAsync(i => i.StripeInvoiceId == invoice.Id))
             return null;
 
+        if (invoice.Status != "paid" || invoice.Total <= 0 || invoice.AmountRemaining != 0 ||
+            invoice.AmountPaid < invoice.Total || await stripeBillingService.CollectedInvoiceAmountAsync(invoice.Id) < invoice.Total)
+        {
+            logger.LogWarning("Invoice {InvoiceId} without full Stripe collection, reconcile before issuance (event {EventId})", invoice.Id, eventId);
+            return null;
+        }
+
         var org = await ResolveOrgForInvoiceAsync(invoice);
         if (org is null)
         {

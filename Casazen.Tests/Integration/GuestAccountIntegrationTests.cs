@@ -752,6 +752,9 @@ public class GuestAccountIntegrationTests(GuestAccountIntegrationTests.GuestAcco
     {
         private readonly UserRepository _inner = new(db);
 
+        public Task<bool> IsSubscribedOwnerAsync(string id, CancellationToken cancellationToken) =>
+            _inner.IsSubscribedOwnerAsync(id, cancellationToken);
+
         public Task<User?> GetByIdAsync(string id) => _inner.GetByIdAsync(id);
 
         public Task<User?> GetByEmailAsync(string email) => _inner.GetByEmailAsync(email);

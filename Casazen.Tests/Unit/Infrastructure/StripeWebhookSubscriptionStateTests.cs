@@ -164,6 +164,24 @@ public class StripeWebhookSubscriptionStateTests
         Assert.Equal(SubscriptionStatus.Unpaid, stored.SubscriptionStatus);
     }
 
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(2900, 0)]
+    [InlineData(3000, 3000)]
+    public async Task InvoiceWithoutFullCollectionDoesNotIssueOrReactivate(long total, long paid)
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.PastDue, PlanTier.Pro, subscriptionId: "sub_current");
+        var evt = Invoice("invoice.paid", "sub_current", org, "subscription_cycle");
+        var invoice = Assert.IsType<Stripe.Invoice>(evt.Data.Object);
+        invoice.AmountPaid = paid;
+        invoice.Total = total;
+
+        await HandleAsync(evt);
+
+        Assert.Equal(SubscriptionStatus.PastDue, (await ReloadAsync(org.Id)).SubscriptionStatus);
+        Assert.False(await _db.PlatformInvoices.AnyAsync(i => i.OrgId == org.Id));
+    }
+
     [Fact]
     public async Task HandleEventAsync_InvoicePaidAfterPastDue_ReactivatesSubscription()
     {

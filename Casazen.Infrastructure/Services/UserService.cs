@@ -141,6 +141,9 @@ public class UserService(
             !await repository.HasOtherActiveAdminAsync(id, cancellationToken))
             throw new DomainRuleException(UserActivationErrors.CannotDeleteLastAdmin, "UserCannotDeleteLastAdmin");
 
+        if (await repository.IsSubscribedOwnerAsync(id, cancellationToken))
+            throw new DomainConflictException(UserActivationErrors.DeleteBlocked, "SubscribedOwnerDeleteBlocked");
+
         var sync = await auth0Management.DeleteUserAsync(id, cancellationToken);
         if (!sync.Succeeded)
         {
