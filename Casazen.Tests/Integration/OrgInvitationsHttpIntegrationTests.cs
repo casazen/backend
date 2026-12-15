@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
@@ -87,14 +88,21 @@ public class OrgInvitationsHttpIntegrationTests(OrgInvitationsFactory factory) :
 
     private static string NewUserId(string name) => $"auth0|am02-{name}-{Guid.NewGuid():N}";
 
-    private async Task<(string OwnerId, Guid OrgId)> OwnerOnPlanAsync(PlanTier tier, SubscriptionStatus status)
+    private async Task<(string OwnerId, Guid OrgId)> OwnerOnPlanAsync(
+        PlanTier tier, SubscriptionStatus status, bool agency = true, int catalog = CommercialCatalogs.NativeIdentification)
     {
         await EnsureSeedsAsync();
         var (ownerId, orgId) = await OrgTeamHttp.SeedOwnerWithTeamRowsAsync(factory);
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var org = await db.Orgs.SingleAsync(o => o.Id == orgId);
-        org.IsAgency = true;
+        org.IsAgency = agency;
+        org.CommercialCatalog = catalog;
+        if (catalog == CommercialCatalogs.Base31)
+        {
+            org.CommercialPaymentConfirmed = status == SubscriptionStatus.Active;
+            org.CommercialRoomAllowance = 1;
+        }
         org.PlanTier = tier;
         org.SubscriptionStatus = status;
         org.SubscriptionId = status == SubscriptionStatus.None ? null : $"sub_{Guid.NewGuid():N}";
@@ -310,6 +318,34 @@ public class OrgInvitationsHttpIntegrationTests(OrgInvitationsFactory factory) :
         Assert.Equal(HttpStatusCode.Created, (await owner.PostAsJsonAsync("/api/orgs/me/invitations", InvitationBody(second))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync($"/api/orgs/me/invitations/{firstId}/revoke", null)).StatusCode);
         await OrgTeamHttp.AssertProblemAsync(await owner.PostAsJsonAsync("/api/orgs/me/invitations", InvitationBody(second)), HttpStatusCode.Conflict, "org_invitation_already_pending");
+    }
+
+    [Theory]
+    [InlineData(false, CommercialCatalogs.NativeIdentification)]
+    [InlineData(false, CommercialCatalogs.Base31)]
+    [InlineData(true, CommercialCatalogs.Base31)]
+    public async Task Invite_IndividualPlan_AcceptanceReusesTheReservedSeatAndDoesNotGrantAgencyAccess(bool agency, int catalog)
+    {
+        var (ownerId, orgId) = await OwnerOnPlanAsync(PlanTier.Starter, SubscriptionStatus.Active, agency, catalog);
+        using var owner = OwnerClient(ownerId);
+        var (first, _) = await InviteAsync(owner, NewEmail("first"));
+        var second = NewEmail("second");
+        await OrgTeamHttp.AssertProblemAsync(await owner.PostAsJsonAsync("/api/orgs/me/invitations", InvitationBody(second)),
+            HttpStatusCode.Conflict, OrgSeatErrors.LimitReached);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync($"/api/orgs/me/invitations/{first}/revoke", null)).StatusCode);
+        var (_, token) = await InviteAsync(owner, second);
+        using var invited = InviteeClient(NewUserId("invited"), second);
+        var accepted = await invited.PostAsJsonAsync("/api/org-invitations/accept", AcceptBody(token));
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        Assert.Equal(orgId, (await accepted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("orgId").GetGuid());
+        Assert.Equal(["short-rent"], await OrgTeamHttp.ContextKeysAsync(invited));
+        Assert.Equal(HttpStatusCode.Forbidden, (await invited.GetAsync("/api/orgs/me/members")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync("/api/owners")).StatusCode);
+        var seats = (await owner.GetFromJsonAsync<JsonElement>("/api/orgs/me/members")).GetProperty("seats");
+        Assert.Equal((2, 2, 0, false), (seats.GetProperty("max").GetInt32(), seats.GetProperty("activeMembers").GetInt32(),
+            seats.GetProperty("pendingInvitations").GetInt32(), seats.GetProperty("canInvite").GetBoolean()));
+        await OrgTeamHttp.AssertProblemAsync(await owner.PostAsJsonAsync("/api/orgs/me/invitations", InvitationBody(NewEmail("third"))),
+            HttpStatusCode.Conflict, OrgSeatErrors.LimitReached);
     }
 
     [Fact]

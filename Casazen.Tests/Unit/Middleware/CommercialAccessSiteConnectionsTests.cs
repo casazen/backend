@@ -137,6 +137,19 @@ public sealed class CommercialAccessSiteConnectionsTests : IDisposable
         Assert.True(nextCalled);
     }
 
+    [Fact]
+    public async Task PaidStarter_FiscalSetup_DoesNotOpenThePaidDocumentsFlow()
+    {
+        var orgId = SeedCommercialOrg([]);
+        var (_, allowed) = await InvokeAsync(typeof(OnboardingPlanController), nameof(OnboardingPlanController.Resume),
+            orgId, new Dictionary<string, object?> { ["key"] = "fiscalDocuments" });
+        var (context, documents) = await InvokeAsync(typeof(OnboardingFlowsController), nameof(OnboardingFlowsController.ListProperties),
+            orgId, new Dictionary<string, object?> { ["flow"] = "Documents" });
+        Assert.True(allowed);
+        Assert.False(documents);
+        Assert.Equal("fiscal", (await ReadAsync(context)).GetProperty("module").GetString());
+    }
+
     private Guid SeedCommercialOrg(string[] paidAddons)
     {
         var org = new OrgEntity
@@ -156,7 +169,8 @@ public sealed class CommercialAccessSiteConnectionsTests : IDisposable
         return org.Id;
     }
 
-    private async Task<(DefaultHttpContext Context, bool NextCalled)> InvokeAsync(Type controller, string action, Guid orgId)
+    private async Task<(DefaultHttpContext Context, bool NextCalled)> InvokeAsync(Type controller, string action, Guid orgId,
+        IDictionary<string, object?>? arguments = null)
     {
         var method = controller.GetMethod(action, BindingFlags.Public | BindingFlags.Instance)!;
         var descriptor = new ControllerActionDescriptor
@@ -179,17 +193,18 @@ public sealed class CommercialAccessSiteConnectionsTests : IDisposable
         var tenant = new Mock<IRequestTenantContext>();
         tenant.SetupGet(t => t.OrgId).Returns(orgId);
 
-        return await ExerciseAsync(context, descriptor, tenant.Object, _db);
+        return await ExerciseAsync(context, descriptor, tenant.Object, _db, arguments);
     }
 
     internal static async Task<(DefaultHttpContext Context, bool NextCalled)> ExerciseAsync(
-        DefaultHttpContext context, ControllerActionDescriptor descriptor, IRequestTenantContext tenant, AppDbContext db)
+        DefaultHttpContext context, ControllerActionDescriptor descriptor, IRequestTenantContext tenant, AppDbContext db,
+        IDictionary<string, object?>? arguments = null)
     {
         var nextCalled = false;
         var actionContext = new ActionContext(context, new RouteData(), descriptor, new ModelStateDictionary());
         var filters = new List<IFilterMetadata>();
         var controller = new object();
-        var executing = new ActionExecutingContext(actionContext, filters, new Dictionary<string, object?>(), controller);
+        var executing = new ActionExecutingContext(actionContext, filters, arguments ?? new Dictionary<string, object?>(), controller);
         var filter = new CommercialAccessFilter(tenant, db, CommercialTestWorkspace.Configuration, Mock.Of<IHostScopeResolver>());
         await filter.OnActionExecutionAsync(executing, () =>
         {

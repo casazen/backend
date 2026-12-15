@@ -3,7 +3,9 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Jobs;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Services;
@@ -17,7 +19,8 @@ namespace Casazen.Infrastructure.Services;
 public sealed class BillingCheckoutService(
     AppDbContext dbContext,
     IStripeBillingService stripeBillingService,
-    ILogger<BillingCheckoutService> logger) : IBillingCheckoutService
+    ILogger<BillingCheckoutService> logger,
+    IConfiguration configuration) : IBillingCheckoutService
 {
     public Task<string> StartCheckoutAsync(Guid orgId, PlanTier planTier, string successUrl, string cancelUrl, CancellationToken cancellationToken = default) =>
         StartCheckoutCoreAsync(orgId, planTier, successUrl, cancelUrl, cancellationToken, null);
@@ -32,6 +35,7 @@ public sealed class BillingCheckoutService(
         await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
             dbContext,
             cancellationToken,
+            (PostgresAdvisoryLocks.Scope.OrgPropertySlot, orgId.ToString("N")),
             (PostgresAdvisoryLocks.Scope.OrgBillingCheckout, orgId.ToString("N")));
 
         var org = await dbContext.Orgs.FirstOrDefaultAsync(o => o.Id == orgId, cancellationToken)
@@ -48,6 +52,15 @@ public sealed class BillingCheckoutService(
             throw AlreadySubscribed();
         }
 
+        if (org.CommercialCatalog == CommercialCatalogs.Base31)
+        {
+            if (selection is null || !Base31Offer.CanSell(configuration, selection) ||
+                planTier.ToString() != selection.PlanTier ||
+                !Base31Offer.SameProfile(CommercialSignup.Read(org.CommercialSignupJson), selection) ||
+                selection.Rooms < await CommercialUsageJob.BilledPropertiesAsync(dbContext, orgId, cancellationToken))
+                throw new DomainConflictException("commercial_quote_changed", "CommercialQuoteChanged");
+        }
+
         StripeCheckoutSession? reusable = null;
         if (string.IsNullOrWhiteSpace(org.StripeCustomerId))
         {
@@ -58,12 +71,20 @@ public sealed class BillingCheckoutService(
         else
         {
             await EnsureNoSubscriptionOnStripeAsync(org, cancellationToken);
-            reusable = await SettleOpenSessionsAsync(org, planTier, successUrl, selection, cancellationToken);
+            reusable = await SettleOpenSessionsAsync(org, planTier, successUrl, cancelUrl, selection, cancellationToken);
         }
 
         var session = reusable ?? (selection is null
             ? await stripeBillingService.CreateCheckoutSessionAsync(org, planTier, successUrl, cancelUrl, cancellationToken)
             : await stripeBillingService.CreateCommercialCheckoutSessionAsync(org, planTier, successUrl, cancelUrl, selection, cancellationToken));
+
+        // The signed subscription must match the final choice. Only replace a draft after settling
+        // earlier Stripe sessions and ruling out a payment still awaiting its webhook.
+        if (org.CommercialCatalog == CommercialCatalogs.Base31)
+        {
+            org.CommercialSignupJson = selection!.Serialize();
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
 
         if (transaction is not null)
             await transaction.CommitAsync(cancellationToken);
@@ -97,11 +118,15 @@ public sealed class BillingCheckoutService(
     /// Returns an open session for <paramref name="planTier"/> to reuse, and expires every other open session of the
     /// customer so that at most one checkout can be completed.
     /// </summary>
-    private async Task<StripeCheckoutSession?> SettleOpenSessionsAsync(Org org, PlanTier planTier, string successUrl, CommercialSignup? selection, CancellationToken cancellationToken)
+    private async Task<StripeCheckoutSession?> SettleOpenSessionsAsync(Org org, PlanTier planTier, string successUrl, string cancelUrl, CommercialSignup? selection, CancellationToken cancellationToken)
     {
         var open = await stripeBillingService.ListOpenCheckoutSessionsAsync(org.StripeCustomerId!, cancellationToken);
-        var reusable = open.FirstOrDefault(s => s.PlanTier == planTier && s.ConfigurationKey == selection?.Fingerprint && (selection is null || s.ReturnUrl == successUrl) &&
-            (selection?.Profile != "agency" || s.AgencyBilling == AgencyUsagePricing.Version));
+        if (open.Count == 0) return null;
+        var quote = selection is null ? null : StripeBillingService.Quote(configuration, org, planTier, successUrl, cancelUrl, selection);
+        var reusable = open.FirstOrDefault(s => s.PlanTier == planTier &&
+            s.ConfigurationKey == quote?.Metadata[StripeBillingService.QuoteKey] &&
+            (selection is null || s.ReturnUrl == successUrl) &&
+            s.AgencyBilling == quote?.Metadata.GetValueOrDefault(AgencyUsagePricing.MetadataKey));
 
         foreach (var session in open.Where(s => !ReferenceEquals(s, reusable)))
         {

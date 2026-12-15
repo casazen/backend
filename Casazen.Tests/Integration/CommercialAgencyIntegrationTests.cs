@@ -44,6 +44,7 @@ public class CommercialAgencyIntegrationTests(CasazenWebApplicationFactory facto
     {
         var userId = $"auth0|agency-founder-{Guid.NewGuid():N}";
         using var client = factory.CreateAuthenticatedClient(userId, roles: string.Empty);
+        client.DefaultRequestHeaders.Add("X-Test-Previous-Offer", "true");
         var response = await client.PostAsJsonAsync("/api/users/onboarding", new
         {
             rentalType = area,

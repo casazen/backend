@@ -26,6 +26,16 @@ namespace Casazen.Tests.Unit.Demo;
 public class DemoShowcaseTests
 {
     [Fact]
+    public void WorkspacePlans_HostAndAgencyUseValidatedBaseSelections()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.WorkspacePlans, DemoShowcaseCatalog.Scenarios);
+        var selections = DemoShowcaseCatalog.WorkspacePlans;
+        Assert.All(selections, s => Assert.Null(s.Validate(CommercialCatalogs.Base31)));
+        Assert.Empty(Assert.Single(selections, s => s.Profile == "owner").Addons);
+        Assert.Contains("ai", Assert.Single(selections, s => s.Profile == "agency").Addons);
+    }
+
+    [Fact]
     public void GuidedCheckoutHistory_ShowsAStayThatStartedTheWizardBeforeDeparture()
     {
         var house = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.GuidedCheckoutHistory));
@@ -383,6 +393,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.PlatformInvoices.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffWorkspaces.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffChecks.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.WorkspacePlans.Select(_ => DemoShowcaseCatalog.Scenario.WorkspacePlans))
             .Concat(DemoShowcaseCatalog.ServiceGuaranteeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingCorrectionExamples.Select(example => example.Scenario))

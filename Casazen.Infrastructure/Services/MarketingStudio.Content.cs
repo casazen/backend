@@ -155,6 +155,32 @@ public sealed partial class MarketingStudio
         _ => 1,
     };
 
+    public async Task<MarketingAsset> CreateSocialPostAsync(HostScope scope, SocialPostDraft draft, string userId, CancellationToken ct)
+    {
+        if (!MarketingChannels.IsMeta(draft.Channel)) throw Invalid("marketing_social_platform_invalid");
+        var subject = await SubjectAsync(scope, draft.PropertyId, draft.SubjectKind, ct);
+        var creative = MarketingChannelRules.Normalize(new MarketingCreative(Body: draft.Brief));
+        var title = Truncate(creative.Body.Replace('\r', ' '), MarketingChannelRules.SubjectMax);
+        if (MarketingChannelRules.Validate(draft.Channel, title, creative, _ => false) is { } error)
+            throw Invalid(error);
+        var asset = new MarketingAsset
+        {
+            OrgId = scope.OrgId,
+            PropertyId = subject.Property?.Id,
+            SubjectKind = subject.Kind,
+            Channel = draft.Channel,
+            Subject = title,
+            Body = creative.Body,
+            ContentJson = JsonSerializer.Serialize(creative, Json),
+            CreatedAt = clock.GetUtcNow().UtcDateTime,
+        };
+        await SetDestinationAsync(asset, await SettingsAsync(scope, ct), subject.Property, ct);
+        db.MarketingAssets.Add(asset);
+        AddRevision(asset, RevisionSources.Manual, null, userId);
+        await db.SaveChangesAsync(ct);
+        return asset;
+    }
+
     private async Task<MarketingAsset> GenerateCreativeAsync(HostScope scope, StudioBrief brief, MarketingSubject subject, StudioSettings settings,
         GuestSegment? segment, string? occurrence, CancellationToken ct)
     {

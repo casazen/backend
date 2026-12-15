@@ -61,6 +61,7 @@ public class PortalSessionResponse
 
 public class SubscriptionDto
 {
+    public int VatCount { get; set; }
     public int RoomQuantity { get; set; }
     public int CommercialCatalog { get; set; }
     public int BillablePropertyCount { get; set; }
@@ -112,8 +113,12 @@ public class BillingProfileDto
     public string? FiscalCode { get; set; }
 }
 
-public sealed record AiCreditDto(DateOnly Period, long IncludedTokens, long TopUpTokens, long UsedTokens, long RemainingTokens, long TopUpSize, bool TopUpAvailable);
+public sealed record AiCreditDto(DateOnly Period, long IncludedTokens, long TopUpTokens, long UsedTokens, long RemainingTokens, long TopUpSize, bool TopUpAvailable, long? TopUpEurCents = null);
 
 public sealed record SdiSendsDto(DateOnly Period, int Sent, int Included, int Excess);
 
-public sealed record AddonUsageDto(AiCreditDto? Ai, SdiSendsDto? Sdi);
+public sealed record SdiQuotaDto(string VatNumber, DateOnly Period, int Sent, int Received, int Included, int TopUpDocuments, int Remaining, bool TopUpAvailable, int TopUpSize, long TopUpEurCents);
+
+public sealed record SdiCreditRequest(string VatNumber, string? ReturnPath = null);
+
+public sealed record AddonUsageDto(AiCreditDto? Ai, SdiSendsDto? Sdi, SdiQuotaDto[]? SdiQuotas = null);

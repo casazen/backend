@@ -37,6 +37,7 @@ public class LongRentBillingAccessPostgresTests(CasazenWebApplicationFactory fac
     {
         var (landlord, org) = await NewLongTermLandlordAsync();
         using var client = factory.CreateAuthenticatedClient(landlord, "LongTermLandlord");
+        client.DefaultRequestHeaders.Add("X-Test-Previous-Offer", "true");
 
         var entitlement = await client.GetAsync("/api/orgs/me/entitlement");
         Assert.Equal(HttpStatusCode.OK, entitlement.StatusCode);
@@ -154,6 +155,7 @@ public class LongRentBillingAccessPostgresTests(CasazenWebApplicationFactory fac
     {
         var (landlord, org) = await NewLongTermLandlordAsync();
         using var client = factory.CreateAuthenticatedClient(landlord, jwtRoles);
+        client.DefaultRequestHeaders.Add("X-Test-Previous-Offer", "true");
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/orgs/me/entitlement")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/billing/subscription")).StatusCode);
@@ -169,6 +171,7 @@ public class LongRentBillingAccessPostgresTests(CasazenWebApplicationFactory fac
     {
         var (landlord, _) = await NewLongTermLandlordAsync();
         using var client = factory.CreateAuthenticatedClient(landlord, "LongTermLandlord");
+        client.DefaultRequestHeaders.Add("X-Test-Previous-Offer", "true");
 
         var response = await client.PostAsJsonAsync(
             "/api/billing/checkout-session",

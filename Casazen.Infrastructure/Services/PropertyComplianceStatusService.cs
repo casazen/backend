@@ -461,6 +461,13 @@ public class PropertyComplianceStatusService(
             {
                 if (activate || previous == PropertyComplianceStatus.Suspended)
                 {
+                    var activatingImport = host is not null && !property.IsActive && await db.OctorateListingMappings.AnyAsync(
+                        m => m.OrgId == property.OrgId && m.PropertyId == property.Id &&
+                            m.Status == OctorateMappingStatus.Confirmed, cancellationToken);
+                    // This joins the surrounding compliance transaction. Its locks last until the commit below.
+                    await using var slot = activatingImport ? await PropertyActivationCapacity.ReserveAsync(
+                        db, property.OrgId, property.Id, unpausing: false, cancellationToken) : null;
+
                     if (host is not null && reminders.Count > 0 && previous != PropertyComplianceStatus.Active)
                     {
                         activityLog.Record(OrgActivity.Of(
@@ -472,9 +479,7 @@ public class PropertyComplianceStatusService(
                     }
 
                     property.ComplianceStatus = PropertyComplianceStatus.Active;
-                    if (host is not null && !property.IsActive && await db.OctorateListingMappings.AnyAsync(
-                            m => m.OrgId == property.OrgId && m.PropertyId == property.Id &&
-                                 m.Status == OctorateMappingStatus.Confirmed, cancellationToken))
+                    if (activatingImport)
                         property.IsActive = true;
                     property.ComplianceCompletedAt = now;
                     property.ComplianceSuspendedAt = null;

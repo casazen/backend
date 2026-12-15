@@ -23,6 +23,14 @@ public sealed class FakeStripeBillingService(IConfiguration configuration) : ISt
         return Task.FromResult(CustomerIdFor(org.Id));
     }
 
+    public Task<StripeCheckoutSession> CreateCommercialCheckoutSessionAsync(
+        OrgEntity org, PlanTier planTier, string successUrl, string cancelUrl, CommercialSignup selection,
+        CancellationToken cancellationToken = default)
+    {
+        _ = StripeBillingService.Quote(configuration, org, planTier, successUrl, cancelUrl, selection);
+        return CreateCheckoutSessionAsync(org, planTier, successUrl, cancelUrl, cancellationToken);
+    }
+
     public async Task<StripeCheckoutSession> CreateCheckoutSessionAsync(
         OrgEntity org,
         PlanTier planTier,

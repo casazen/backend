@@ -4,6 +4,12 @@ namespace Casazen.Core.Services;
 
 public sealed record CommercialSignup
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Catalog { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int VatCount { get; init; }
+
     public string Profile { get; init; } = "owner";
     public string PlanTier { get; init; } = "Starter";
     public int Rooms { get; init; } = 1;
@@ -28,6 +34,16 @@ public sealed record CommercialSignup
         if (!PlanCatalog.TryParseTier(PlanTier, out var tier)) return "Unknown plan";
         if ((Profile == "agency") != (tier == Entities.Enums.PlanTier.Agency)) return "Agency requires the Agency plan";
         if (Profile == "agency" && (string.IsNullOrWhiteSpace(AgencyName) || AgencyName.Trim().Length > 200)) return "Agency name required";
+        if (catalog == CommercialCatalogs.Base31)
+        {
+            if (Catalog != catalog || tier is not (Entities.Enums.PlanTier.Starter or Entities.Enums.PlanTier.Agency)) return "Invalid Base plan";
+            if (Rooms is < 1 or > 10000) return "Invalid property count";
+            if (Addons is null || Addons.Length > 2 || Addons.Distinct(StringComparer.Ordinal).Count() != Addons.Length ||
+                Addons.Any(code => code is not (CommercialAddon.Ai or CommercialAddon.Sdi))) return "Invalid Base extras";
+            if (Addons.Contains(CommercialAddon.Sdi) ? VatCount is < 1 or > 10000 : VatCount != 0) return "Invalid VAT count";
+            return null;
+        }
+        if (Catalog is not null || VatCount != 0) return "Invalid offer";
         if (Rooms is < 1 or > 10000 || (Profile != "agency" && Rooms != 1)) return "Invalid room count";
         if (Addons is null || Addons.Length > 12 || Addons.Distinct(StringComparer.Ordinal).Count() != Addons.Length) return "Invalid add-ons";
         if (Addons.Any(code => !CommercialAddon.AvailableOnTier(tier, code, catalog))) return "Unavailable module on Starter";
@@ -48,6 +64,7 @@ public static class CommercialCatalogs
     public const int Addons2026 = 2;
     // Only new subscriptions include identification on every tier and channel management on Scale.
     public const int NativeIdentification = 3;
+    public const int Base31 = 4;
     public const int Current = NativeIdentification;
     public const int AgencyMinimumProperties = 10;
 }
@@ -66,7 +83,8 @@ public sealed record CommercialAddon(string Code, string Context)
         catalog >= CommercialCatalogs.NativeIdentification && code == Identification;
 
     public static bool AvailableOnTier(Entities.Enums.PlanTier tier, string code, int catalog) =>
-        tier != Entities.Enums.PlanTier.Starter || code is Fiscal or Sdi || IsNative(code, catalog);
+        catalog == CommercialCatalogs.Base31 ? code is Ai or Sdi :
+            tier != Entities.Enums.PlanTier.Starter || code is Fiscal or Sdi || IsNative(code, catalog);
 
     public bool AppliesTo(string rentalType) => rentalType == "Both" || Context == "all" || (rentalType == "LongTerm" ? Context == "long-rent" : Context == "short-rent");
 
@@ -84,7 +102,13 @@ public sealed record CommercialAddon(string Code, string Context)
         new(Fiscal, "all"), new("revenue", "short-rent"), new("crm", "short-rent")
     ];
 
-    public static IReadOnlyList<CommercialAddon> For(int catalog) => catalog >= CommercialCatalogs.Addons2026 ? All : Legacy;
+    private static readonly CommercialAddon[] BaseModules = [
+        new(Channels, "short-rent"), new("direct-booking", "short-rent"), new("compliance", "short-rent"),
+        new(Identification, "short-rent"), new("operations", "all"), new(Fiscal, "all"), new(Ai, "all"), new(Sdi, "all")
+    ];
+
+    public static IReadOnlyList<CommercialAddon> For(int catalog) =>
+        catalog == CommercialCatalogs.Base31 ? BaseModules : catalog >= CommercialCatalogs.Addons2026 ? All : Legacy;
 
     /// <summary>
     /// Whether the paid add-ons open a module. The two AI add-ons of the legacy offer each open the merged AI module, and on the

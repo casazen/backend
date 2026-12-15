@@ -8911,6 +8911,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("CommercialSignupJson")
                         .HasColumnType("text");
 
+                    b.Property<int>("CommercialVatAllowance")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("ConnectChargesEnabled")
                         .HasColumnType("boolean");
 

@@ -39,6 +39,38 @@ public sealed class AssistantDraftPipelineTests : IDisposable
 
     public void Dispose() => _rig.Dispose();
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Draft_OnOtaThread_RechecksTheSourceAfterChannelCancellation(bool requested)
+    {
+        await _rig.SeedAsync();
+        var message = await _rig.GuestWritesAsync(GuestQuestion);
+        var org = await _rig.Db.Orgs.SingleAsync(o => o.Id == _rig.OrgId);
+        CommercialTestWorkspace.Activate(org, "ai");
+        await _rig.Db.SaveChangesAsync();
+
+        var outcome = requested
+            ? await _rig.Service().DraftNowAsync(new HostScope(_rig.OrgId), _rig.Key, "user")
+            : await _rig.Service().ProcessInboundAsync(_rig.OrgId, _rig.Key, message.Id, AssistantProcessOptions.Automatic);
+
+        Assert.Equal(AssistantDecision.NotHandled, outcome.Decision);
+        Assert.Empty(_rig.Ai.Calls);
+        Assert.Empty(await _rig.Db.ApprovalQueueItems.ToListAsync());
+    }
+
+    [Fact]
+    public async Task AutomaticDraft_ChargesBothCallsToTheWorkspaceAndRestoresThePreviousScope()
+    {
+        await _rig.SeedAsync();
+        var message = await _rig.GuestWritesAsync(GuestQuestion);
+        var previous = Guid.NewGuid();
+        using var outer = AiCreditScope.Enter(previous);
+        await _rig.Service().ProcessInboundAsync(_rig.OrgId, _rig.Key, message.Id, AssistantProcessOptions.Automatic);
+        Assert.Equal(new Guid?[] { _rig.OrgId, _rig.OrgId }, _rig.Ai.CreditOrgs);
+        Assert.Equal(previous, AiCreditScope.Current);
+    }
+
     [Fact]
     public async Task AssistantPrompt_NamesContactsCodes_ReplacedByPlaceholders_Test()
     {
