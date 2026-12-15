@@ -1,6 +1,6 @@
 # Business plan CasaZen
 
-**Versione 3.4 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
+**Versione 3.5 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
 
 ## 1. Sintesi
 
@@ -59,6 +59,22 @@ Il Booking Engine prevede zero commissioni proprie sulle prenotazioni dirette. I
 
 Per ogni agenzia, il contributo incrementale è dato dal canone e dai moduli acquistati, meno il costo delle strutture collegate, il consumo attribuibile dei moduli, le commissioni sui canoni e ogni eventuale aumento di capacità. Il fisso Octorate è un costo unico di piattaforma. Si attribuisce una sola volta nel conto aggregato. Infrastruttura, AI e SDI vanno rivisti confrontando i budget con i consumi effettivi. Per quotare un portafoglio servono inoltre il mapping tra appartamenti e strutture fatturabili e il numero di partite IVA da gestire. [Costi e assunzioni](costi-servizi-esterni.md)
 
+### Marginalità e sostenibilità degli abbonamenti
+
+La sostenibilità del piano dipende dai canoni. Per ogni incasso mensile il modello stima Stripe al 2,7% più 0,35 €. I contributi sotto riportati precedono il fisso Octorate, la capacità condivisa e il lavoro di assistenza.
+
+| Abbonamento mensile | Ricavo | Costi incrementali | Contributo | Margine |
+|---|---:|---:|---:|---:|
+| Host, un immobile | 12,00 € | 1,67 € | 10,33 € | 86,1% |
+| Agency Base, 25 appartamenti | 350,00 € | 34,80 € | 315,20 € | 90,1% |
+| Agency con AI e SDI, 25 appartamenti | 394,80 € | 69,01 € | 325,79 € | 82,5% |
+
+Per un Host singolo bastano 10,33 € al mese di assistenza per assorbire il contributo. Conviene privilegiare configurazione autonoma e supporto riutilizzabile. L’Agency completa aggiunge 10,59 € di contributo mensile rispetto alla Base con le riserve di consumo del piano. Le quote AI e SDI proteggono il margine solo se reinvii, ricezioni e costi effettivi vengono misurati. Con 100 fatture a 29,80 €, il modulo SDI raggiunge il 43% sul canone aggregato fino a 16,18 € di costo diretto. Se si spendono tutti i 25 € a budget, il margine del modulo scende al 13,4%.
+
+**Pareggio senza il design partner.** Ai costi condivisi di lancio, 130 € di Octorate più 60 € di infrastruttura, una sola Agency completa copre i 190 € mensili. Due permettono di superare il 43%. Con tutte le licenze Pro, i costi condivisi salgono a 457,61 € e occorrono due Agency per il pareggio e tre per il 43%. La simulazione mantiene costante la capacità di lancio e considera solo i servizi esterni.
+
+**Tenuta a fine primo anno.** Se il pilota cessasse e le due agenzie medie restassero, su 789,60 € mensili rimarrebbero 436,58 € (55,3%) con infrastruttura da 85 € e 168,97 € (21,4%) con tutti i Pro. La perdita del pilota renderebbe prioritario rinviare gli upgrade facoltativi. Il costo del lavoro e le spese societarie riducono ulteriormente questi importi. [Listino e margini per modulo](listino-prezzi.md)
+
 ### Ricavi transazionali aggiuntivi
 
 | Fonte di ricavo | Cosa paga il cliente | Come entra nel modello | Condizione per contabilizzarla |
@@ -67,7 +83,22 @@ Per ogni agenzia, il contributo incrementale è dato dal canone e dai moduli acq
 | Registrazione RLI | Pratica a gettone su richiesta. | Pratiche a pagamento × corrispettivo CasaZen. Il contributo deduce costo del provider e supporto. Tributi e bolli di spettanza del cliente vanno separati. | Validare deleghe, costo unitario, scarti, rimborsi e momento di fatturazione. RLI resta fuori dal canone e dal listino pubblico per ora. |
 | Commissioni circuito fornitori CasaZen | Commissione CasaZen sugli interventi o ordini idonei pagati tramite il circuito, esposta prima della conferma. | Valore delle prestazioni idonee × aliquota contrattuale, al netto delle commissioni stornate. Il pagamento della prestazione spetta al fornitore. Il contributo deduce costi direttamente a carico di CasaZen e gestione di assistenza e contestazioni. | Definire base e aliquota, pagatore, trattamento IVA, ruoli e configurazione Stripe effettiva. Distinguere commissione CasaZen e costi del prestatore di pagamento. |
 
-Come sensibilità, ogni 100 pratiche genera 100 volte il ricavo unitario CasaZen verificato. Ogni 10.000 € di prestazioni idonee genera 100 € di ricavo lordo di commissione per ogni punto percentuale di aliquota, prima di storni e costi. Per il circuito fornitori si stimano separatamente fornitori attivi, ordini al mese per fornitore, importo medio e quota pagata nel circuito. I 50 profili certificati misurano la costruzione della rete. I ricavi dipenderanno dagli ordini effettivi. Le tre fonti entrano come scenario incrementale con prezzo, volumi, costi e incassi verificati. Le tabelle dello scenario base a 36 mesi mantengono le ipotesi ricorrenti.
+### Margine e sostenibilità dei servizi aggiuntivi
+
+Per valutare ogni servizio usiamo il **43% di margine sul ricavo di competenza CasaZen** come soglia di confronto. Gli esempi sono simulazioni economiche, IVA esclusa. Prima di introdurre un prezzo occorre verificare la quota trattenuta, i costi del partner, le commissioni di pagamento, il tempo di assistenza e gli storni. Le proiezioni di base attribuiscono zero ricavi aggiuntivi a queste attività.
+
+| Servizio | Esempio per operazione | Condizione per raggiungere il 43% |
+|---|---|---|
+| Canone concordato | Se il partner riconoscesse 30 € netti a CasaZen per contratto e le spese residue fossero 12 €, resterebbero 18 € (60%). | Su 30 € di ricavo, spesa massima 17,10 €. Verificare chi sostiene attestazione, assistenza e pratiche respinte. Se CasaZen vende direttamente, rifare il calcolo sul prezzo fatturato e sul costo del partner. |
+| RLI a gettone | Con 12,90 € per richiesta al provider e un incasso separato al 2,7% più 0,35 €, servono almeno 24,41 € per pratica prima di assistenza e reinvii. | Con altri 3 € di costo medio per pratica, la soglia sale a 29,93 €. Verificare gli scarti a pagamento. Imposte e bolli a carico del cliente restano fuori dal calcolo. |
+| Commissioni fornitori | Su 100 € di prestazione, un’aliquota ipotetica del 10% produce 10 € per CasaZen. Con 4 € di costi attribuibili restano 6 € (60%). | Restare entro 5,70 € di costi per ordine, compresi rimborsi di commissione, gestione reclami e oneri di pagamento a carico della piattaforma. Se il costo sale a 7 €, il margine scende al 30%. |
+| Controllo a pagamento dei fornitori | È una prestazione distinta dalla commissione. Con 15 € di verifiche e lavoro per controllo, e lo stesso costo di incasso della RLI, servono almeno 28,27 € di ricavo unitario. | Includere il riesame delle prove e le eventuali ripetizioni. Confermare con il legale oggetto, durata e responsabilità prima di vendere il controllo. |
+
+Per un incasso separato la soglia di prezzo si ottiene dividendo il costo diretto più 0,35 € per 0,543 e arrotondando al centesimo superiore. Per il circuito fornitori il costo dell’incasso dipende dal tipo di addebito e dal beneficiario. [Riferimento RLI](https://openapi.com/products/lease-contract-services-italy) · [Regole di commissione](../Casazen.Core/Suppliers/SupplierCommission.cs)
+
+**Quanti ordini rendono sostenibile la rete?** Con 50 fornitori certificati, il 40% attivo e due ordini idonei al mese per fornitore attivo si ottengono 40 ordini. Nell’esempio sopra, su 4.000 € di prestazioni CasaZen ricava 400 € e trattiene 240 € prima dei costi fissi della rete. Con 150 € mensili di gestione dedicata, il pareggio richiede 25 ordini e il margine residuo su 40 ordini scende al 22,5%. Per mantenere il 43% dopo quei costi servono almeno 89 ordini al mese. Queste ipotesi vanno verificate nel pilota.
+
+Ogni mese misurare pratiche pagate e concluse, costo per esito utile, quota di ordini pagati nel circuito, minuti di assistenza e storni. Per ciascuna linea, dividere i costi fissi dedicati per il contributo unitario positivo e arrotondare in alto per ottenere il volume di pareggio. Se il contributo è nullo o negativo, occorre rivedere prezzo o costo prima di aumentare i volumi.
 
 Il codice contiene il percorso contratto e pratica per ConcordatoFacile, il servizio di registrazione RLI e il calcolo della commissione fornitori. Le decisioni su disponibilità commerciale e condizioni economiche vanno formalizzate prima di aprire ciascun servizio. [Canone concordato](../Casazen.Web/Controllers/ConcordatoFacileController.cs) · [Registrazione RLI](../Casazen.Infrastructure/Services/RliRegistrationService.cs) · [Pagamenti del circuito fornitori](../Casazen.Infrastructure/Services/SupplierPaymentService.cs)
 
