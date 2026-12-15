@@ -48,7 +48,8 @@ public sealed class PlatformFiscalJob(IServiceScopeFactory scopes, IFeatureFlags
         }
 
         var archive = listing.ServiceProvider.GetService<SdiPreservationClient>();
-        if (archive?.IsConfigured == true)
+        if (archive?.IsConfigured == true &&
+            (await listing.ServiceProvider.GetRequiredService<PlatformBillingSettingsService>().GetAsync(ct)).Settings.Preservation == "external")
         {
             var pending = await queue.AsNoTracking().Where(x => x.ApprovedSandbox == false && x.ApprovedAt != null
                 && x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered && x.SdiTransmissionId != null

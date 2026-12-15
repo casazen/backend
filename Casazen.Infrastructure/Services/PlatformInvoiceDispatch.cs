@@ -226,10 +226,13 @@ public sealed partial class PlatformInvoiceDispatch(AppDbContext db, PlatformBil
 
     public async Task PreserveAsync(Guid id, SdiPreservationClient archive, CancellationToken ct)
     {
-        if (!archive.IsConfigured || (await settings.GetAsync(ct)).Sandbox) return;
+        if (!archive.IsConfigured) return;
+        var setup = await settings.GetAsync(ct);
+        if (setup.Sandbox || setup.Settings.Preservation != "external") return;
         await using var tx = await LockAsync(id, ct);
         var (bill, attempt) = await LoadAsync(id, ct);
-        if (bill.ApprovedSandbox != false || bill.SdiStatus != Delivered || bill.SdiPreservationReceipt != null
+        if (attempt.StorageId != null || attempt.StorageState is not (null or "failed") || bill.SdiPreservedAt != null
+            || bill.ApprovedSandbox != false || bill.SdiStatus != Delivered || bill.SdiPreservationReceipt != null
             || bill.SdiTransmissionId is not { Length: > 0 } transmission || transmission != attempt.TransmissionId
             || attempt.Status != Delivered || attempt.TransmittedXml is not { Length: > 0 } xml
             || attempt.OutcomeReport is not { Length: > 0 } report) return;
