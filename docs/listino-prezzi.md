@@ -1,10 +1,22 @@
 # Listino prezzi CasaZen
 
-**Edizione 3.1 · 14 dicembre 2026 · Uso interno**
+**Versione 3.2 · Uso interno**
 
 Il listino separa **il canone pagato dal cliente** dai costi dei fornitori di CasaZen. Tutti gli importi sono IVA esclusa. Oggi il listino è il riferimento commerciale. Dal go-live si applica quando catalogo, checkout e moduli sono pronti. Il piano a 36 mesi usa gli stessi prezzi, senza aumenti automatici.
 
-## Prezzi previsti nelle cinque fasi
+## Decisione sui prezzi
+
+**Confermare Host, Agency e AI.** Il pacchetto Agency completo supera il margine obiettivo del 43% anche con tutte le licenze Pro nello scenario di lancio. **Proposta per i nuovi ordini SDI** da approvare dopo la verifica della fattura del provider e del numero di operazioni per documento.
+
+| Voce SDI | Prezzo di riferimento | Proposta | Variazione |
+|---|---:|---:|---:|
+| 50 fatture al mese con conservazione per partita IVA | 14,90 € | **16,90 €** | +2,00 € |
+| Blocco aggiuntivo di 50 fatture | 8,90 € | **12,90 €** | +4,00 € |
+| Totale per 100 fatture | 23,80 € | **29,80 €** | +6,00 € |
+
+Il Business plan e il preaccordo Design Partner usano i prezzi di riferimento. Prima dell’adozione, allineare catalogo, checkout, condizioni commerciali e simulazioni. Le condizioni individuali già concordate seguono il relativo ordine.
+
+## Prezzi di riferimento nelle cinque fasi
 
 | Prezzo | Oggi · riferimento | Go-live | Fine anno 1 | Fine anno 2 | Fine anno 3 |
 |---|---|---:|---:|---:|---:|
@@ -45,6 +57,36 @@ Gli esempi di consumo SDI contano i documenti emessi e ricevuti. CasaZen misura 
 | 260 appartamenti, con 10 milioni di token e 300 fatture | 3.640 € | 33 € | 59,40 € | 3.732,40 € |
 
 Gli esempi SDI assumono una sola partita IVA per agenzia.
+
+## Marginalità per piano e modulo
+
+Il contributo unitario è il prezzo al netto dell’IVA meno costo diretto e commissione stimata sugli incassi CasaZen. Il margine è il contributo diviso per il prezzo. Il modello applica il 2,7% e 0,35 € per incasso. La quota fissa si paga una sola volta sul canone e su ciascuna ricarica acquistata separatamente. La tabella usa un collegamento Octorate per immobile e quote interamente consumate.
+
+| Voce | Prezzo | Costo diretto prima di Stripe | Contributo | Margine |
+|---|---:|---:|---:|---:|
+| Host, primo immobile | 12,00 € | 1,00 € | 10,33 € | 86,1% |
+| Host, immobile aggiuntivo | 4,00 € | 1,00 € | 2,89 € | 72,3% |
+| Agency, per appartamento | 14,00 € | 1,00 € | 12,62 € | 90,2% |
+| AI, 2 milioni di token | 9,00 € | 1,32 € | 7,44 € | 82,6% |
+| AI, ricarica separata | 3,00 € | 0,66 € | 1,91 € | 63,6% |
+| SDI, 50 fatture | 14,90 € | 8,75 € | 5,75 € | 38,6% |
+| SDI, blocco separato | 8,90 € | 6,25 € | 2,06 € | 23,1% |
+| SDI, 50 fatture proposte | 16,90 € | 8,75 € | 7,69 € | 45,5% |
+| SDI, blocco proposto | 12,90 € | 6,25 € | 5,95 € | 46,1% |
+
+La riga Agency rappresenta il contributo di un appartamento in un ordine collettivo. Sottrarre 0,35 € per l’intero incasso dell’agenzia. Il fisso Octorate di 130 € e l’infrastruttura si pagano una volta per piattaforma. La redditività complessiva comprende queste voci. I margini unitari precedono assistenza, imposte e compensi.
+
+**AI.** Il costo prudenziale usa Mistral Small 4 con tutti i token in uscita e la commissione sui crediti già inclusa. Per mantenere il 43%, il costo massimo del modulo da 9 € è 4,89 € circa e quello della ricarica da 3 € è 1,28 €. Se si attivano modelli più costosi, ricerca o tentativi ripetuti, misurare il costo complessivo per credito prima di estendere l’offerta.
+
+**SDI.** Per il caso più oneroso stimiamo 0,125 € per operazione con firma e conservazione, una operazione per documento e 30 € annui per partita IVA ripartiti in 12 mesi. Il primo blocco costa quindi 8,75 €, i successivi 6,25 € ciascuno. Considerare anche 1 € per chiamata di configurazione dove applicabile. Al prezzo proposto, il 43% regge fino a circa 9,18 € di costo mensile e 6,65 € per ricarica separata. Il costo iniziale o richieste aggiuntive possono superare queste soglie. [Tariffe Openapi](https://openapi.it/prodotti/fatturazione-elettronica)
+
+### Verifica sull’agenzia media
+
+Per 25 appartamenti, 4 milioni di token e 100 fatture al mese il piano prudenziale stanzia 25 € per i collegamenti, 8 € per AI e 25 € per SDI. Con un unico incasso mensile il canone attuale di 388,80 € produce **319,95 € di contributo incrementale (82,3%)**. Con la proposta SDI il canone sale a 394,80 € e il contributo a **325,79 € (82,5%)**.
+
+**Quando rinegoziare il costo SDI.** Il budget di 25 € per 100 documenti comprende una riserva rispetto ai 15 € stimati a tariffa per operazione. Se il fornitore assorbisse tutti i 25 €, il solo modulo da 23,80 € perderebbe 1,84 € al mese. A 29,80 € resterebbero 4,00 € (13,4%). Per raggiungere il 43% sul modulo da 29,80 € con un unico incasso insieme al canone, il costo effettivo deve restare entro 16,18 €. Oltre questa soglia conviene rinegoziare il costo o rivedere la quota prima di estendere il servizio.
+
+Nel primo mese del piano con 260 appartamenti, il margine dopo i costi condivisi è **77,4%** con infrastruttura essenziale e **67,1%** nello scenario Pro. Il [Business plan](business-plan.md) riporta i margini aggregati e il ROI per diversi investimenti iniziali.
 
 ## Pagamenti con Stripe
 
