@@ -14,7 +14,7 @@ API **.NET 10** + **PostgreSQL 16** per CasaZen: immobili, prenotazioni, ospiti,
 | `Casazen.Web` | controller, DTO, autenticazione e policy, middleware, DI, job Hangfire |
 | `Casazen.Tests` | test unitari, di integrazione (PostgreSQL reale) e vincoli architetturali |
 
-Il flusso delle dipendenze è Web → Core/Infrastructure; il dominio resta in Core. L'organizzazione (`OrgId`) e l'ambito sugli immobili sono controlli di accesso ai dati, non filtri opzionali: usa lo scope e le policy esistenti e non accettare un `OrgId` del client come autorità. Stack: Auth0 (JWT su ogni `/api`), Stripe (webhook con firma verificata), Resend (email in coda su Hangfire), Hangfire (uno schema per ambiente). Ogni funzione nuova va dietro un **feature flag** spento di default (`Features:<Nome>`, variabile `Features__<Nome>`; elenco e regole in `docs/03-documenti-ai/runbook/backend/feature-flags.md`).
+Il flusso delle dipendenze è Web → Core/Infrastructure; il dominio resta in Core. L'organizzazione (`OrgId`) e l'ambito sugli immobili sono controlli di accesso ai dati, non filtri opzionali: usa lo scope e le policy esistenti e non accettare un `OrgId` del client come autorità. Stack: Auth0 (JWT su ogni `/api`), Stripe (webhook con firma verificata), Resend (email in coda su Hangfire), Hangfire (uno schema per ambiente). Ogni funzione nuova va dietro un **feature flag** spento di default (`Features:<Nome>`, variabile `Features__<Nome>`, dichiarate in `Casazen.Core/Features/FeatureFlags.cs`).
 
 ## Struttura obbligatoria per tutti gli agenti
 
@@ -80,7 +80,7 @@ Se basta un [metodo estratto](https://refactoring.guru/extract-method), evita nu
 |---|---|
 | PostgreSQL 16 | database locale `casazen_dev` sulla porta 5432; stringa d'esempio in `Casazen.Web/appsettings.Development.example.json` (il file `appsettings.Development.json` non si committa) |
 | API `Casazen.Web` | `http://localhost:5000`, `https://localhost:5001`; Swagger solo in sviluppo su `/swagger` |
-| Hangfire | incluso; schema `Hangfire:Schema` o `hangfire_<SearchPath>` (`docs/03-documenti-ai/runbook/backend/hangfire.md`) |
+| Hangfire | incluso; schema `Hangfire:Schema` o `hangfire_<SearchPath>` |
 
 Su una VM Cursor Cloud .NET sta in `~/.dotnet` (`export DOTNET_ROOT="$HOME/.dotnet"; export PATH="$HOME/.dotnet:$HOME/.dotnet/tools:$PATH"`) e PostgreSQL può non partire da solo: `sudo pg_ctlcluster 16 main start`.
 
@@ -92,8 +92,8 @@ dotnet ef database update --project Casazen.Infrastructure --startup-project Cas
 dotnet run --project Casazen.Web
 ```
 
-- Health: `GET /api/health/live` → 200; `/api/health/ready` e `/api/health` → 200 `degraded` se Stripe, email o Auth0 M2M non sono configurati in locale, 503 se database o Hangfire sono giù (`docs/03-documenti-ai/runbook/backend/health-checks.md`). `GET /api/properties` senza bearer → 401.
-- Non esiste un `docker-compose.yml` alla radice (solo `observability/docker-compose.yml`). Database e hosting: `docs/03-documenti-ai/runbook/backend/INFRA.md` (da rivedere, vedi `docs/README.md`).
+- Health: `GET /api/health/live` → 200; `/api/health/ready` e `/api/health` → 200 `degraded` se Stripe, email o Auth0 M2M non sono configurati in locale, 503 se database o Hangfire sono giù. `GET /api/properties` senza bearer → 401.
+- Non esiste un `docker-compose.yml` alla radice (solo `observability/docker-compose.yml`). Vedi [dati e infrastruttura](docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura).
 - Le chiavi Auth0/Stripe/Resend dell'esempio sono segnaposto: i servizi esterni sono opzionali per gli smoke test locali.
 
 ## Prima di consegnare
@@ -124,17 +124,12 @@ Il codice funge da commento: nomi chiari, funzioni piccole. Un commento che non 
 - **Mai push o merge diretto su `develop` o `main`.** Apri una PR verso `develop` (`gh pr create --base develop`): corpo con Riepilogo, Piano di prova e `Closes #N`; si ferma lì. `main` solo con una PR di rilascio e solo su richiesta esplicita dell'utente. Non si fa force-push su rami condivisi.
 - Le regole dettagliate per zona stanno in `.claude/rules/*.md` (stile del codice, conformità italiana e CIN, demo, git, GitHub Flow, infrastruttura, integrazioni, sicurezza, insidie): leggi quelle della zona che tocchi. Non contraddicono questo file; se lo fanno, vale il più restrittivo e va segnalato.
 
-## Documentazione: tienila pulita e aggiornata
+## Documentazione di progetto
 
-Le edizioni approvate per il repository sono indicizzate in [`docs/README.md`](docs/README.md). Nel workspace CasaZen, accanto a `backend/`, `frontend/` e `mobile/`, `docs/01-documenti-ufficiali/` raccoglie il materiale approvato dall'utente o dai professionisti e `docs/03-documenti-ai/` raccoglie requisiti, punti aperti, decisioni, revisioni, integrazioni, ADR e consegne.
+Per tutti gli agenti, l’unica fonte di documentazione di progetto è la cartella `docs/` alla radice di questo repository. Parti dall’[indice](docs/README.md) e consulta solo i documenti pertinenti elencati lì.
 
-1. **Usa le cartelle documentali.** Tieni analisi, requisiti, punti aperti, decisioni, revisioni legali e fiscali, ADR, specifiche e report nelle rispettive cartelle del workspace. I runbook, `TECHNICAL.md` e le guide di infrastruttura stanno in `docs/03-documenti-ai/runbook/backend/` del workspace. Tieni fuori da Git log, JSON di stato, cartelle «attempt» e appunti di sessione.
-2. **Aggiorna i documenti nella stessa PR della modifica che li riguarda.** Verifica i flussi, l'architettura, le API, le integrazioni e la sicurezza in [`docs/documentazione-tecnica.md`](docs/documentazione-tecnica.md). Verifica il perimetro dell'offerta, il modello commerciale, i costi e le proiezioni in [`docs/business-plan.md`](docs/business-plan.md) e negli altri documenti pertinenti indicizzati in `docs/README.md`. Per ogni documento aggiornato, incrementa il numero di versione esposto nel Markdown, rigenera il PDF dalla stessa sorgente e committa entrambi con la stessa versione. Per modifiche al comportamento, aggiorna anche i requisiti, i punti aperti, i runbook e la guida utente interessati. La guida utente comprende `frontend/guida/**`, le pagine generate in `frontend/public/guida/**` con `npm run guida:build` e i testi `productGuide` in `frontend/src/i18n/locales/{it,en}.json`.
-3. **Una sola fonte per argomento**: collega, non copiare. Se trovi due versioni dello stesso documento, tieni la corrente e togli l'altra.
-4. **Date assolute** (AAAA-MM-GG) e, in testa a ogni documento vivo, l'ultima verifica: `Verificato il AAAA-MM-GG su develop@<sha>` solo se hai davvero controllato i fatti contro codice o `gh`; altrimenti `Stato: NON verificato — fonte: <file>`. Non scrivere «consegnato» ciò che è specifica o placeholder.
-5. **A fine lavoro rimuovi i file temporanei** che hai creato (script, log, patch, bozze).
-6. **Verifica il perimetro della pubblicazione.** L'approvazione del pacchetto indicizzato in `docs/README.md` riguarda quei documenti. Mantieni i nuovi allegati e i dettagli riservati nel workspace fino all'autorizzazione alla pubblicazione.
-7. Richiedi l'indicazione dell'utente per riscrivere gli altri **documenti ufficiali** del workspace (`01-documenti-ufficiali/`). Applica la regola 2 alle edizioni approvate presenti in questo repository.
-8. Se una regola di questa sezione confligge con quanto trovi nel repository, **segnalalo** (nella PR o nel report) invece di scegliere in silenzio.
-
-Senza accesso al workspace (per esempio in una sandbox cloud) non inventare né ricreare documenti qui: scrivi nella PR cosa andrebbe aggiornato in `docs/`.
+1. Per architettura, flussi, API, integrazioni, sicurezza e rilascio usa la [documentazione tecnica](docs/documentazione-tecnica.md). Per le decisioni commerciali usa il [business plan](docs/business-plan.md), il [listino](docs/listino-prezzi.md) e i documenti pertinenti dell’indice.
+2. Aggiorna il Markdown esistente nella stessa PR della modifica. Per i documenti con edizione PDF incrementa la versione e rigenera il PDF corrispondente dalla stessa sorgente. Verifica contenuto e collegamenti. Per gli indici e i README aggiorna il solo Markdown.
+3. I README spiegano come usare la cartella in cui si trovano. Collega l’indice o una sezione esistente con un percorso relativo. Evita copie e raccolte parallele, anche fuori dal repository. Se manca un’informazione, verificala sul codice e nei test. Segnala nella PR i punti che restano da confermare.
+4. Usa date assolute e distingui il comportamento verificato dalle ipotesi. Prima di pubblicare nuovi documenti o allegati verifica l’autorizzazione. Mantieni fuori dal repository segreti, dati personali, materiali riservati, log e appunti di sessione. Rimuovi i file temporanei creati durante il lavoro.
+5. Esegui `python3 scripts/ci/check_layout.py` e verifica i rimandi interessati anche quando sposti o rinomini codice. Se un’istruzione contraddice questa regola documentale, applica questa regola e segnala il conflitto.

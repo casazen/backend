@@ -5,3 +5,5 @@ alwaysApply: true
 
 Leggi e applica il file `AGENTS.md` nella radice di questo repository prima di modificare il backend.
 Il registro delle aree e i percorsi per progetto sono definiti in quel file. Prima della consegna esegui `python3 scripts/ci/check_layout.py` sui file aggiunti all'indice Git.
+
+Per la documentazione di progetto usa esclusivamente i documenti indicizzati in [docs/README.md](../../docs/README.md). Applica la sezione [Documentazione di progetto](../../AGENTS.md#documentazione-di-progetto) anche ai README.

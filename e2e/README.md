@@ -1,7 +1,5 @@
-# E2E path anchors (backend repo)
+# Backend end-to-end checks
 
-Stage 02 `check-ac-matrix.ps1` requires L2/L3 path tokens to exist on disk.
-Canonical Playwright specs live in `casazen/frontend`. Files here are scaffolds /
-mirrors for G9 path-exists during delivery ticks on the backend checkout.
+The files here mirror paths used by the delivery checks. The executable Playwright tests live in `casazen/frontend`. The [Golden Journey workflow](../.github/workflows/e2e-golden-journey.yml) runs them against the backend.
 
-Do not treat these as the FE source of truth — Stage 03 FE PRs own the real specs.
+[CasaZen project documentation](../docs/README.md)

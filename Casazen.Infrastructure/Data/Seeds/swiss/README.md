@@ -58,3 +58,5 @@ does not parse, only logs a warning or an error: the API starts anyway.
 4. Update the table above (edition, dates, SHA-256, counts) and commit the seed with it. The next deploy loads it.
 
 `.gitattributes` keeps the bytes of the seed (`-text`): the SHA-256 recorded at load time is the one of exactly this file.
+
+[CasaZen project documentation](../../../../docs/README.md)

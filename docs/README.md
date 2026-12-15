@@ -1,6 +1,16 @@
 # Documentazione CasaZen
 
-Snapshot del 14 dicembre 2026. Il repository è pubblico. Le condizioni commerciali del design partner sono raccolte nel documento di partnership. Le diciture di riservatezza nei documenti indicano il destinatario originario delle Pagine.
+Questa cartella raccoglie tutta la documentazione di progetto di CasaZen. Per orientarti nel backend parti dalla [documentazione tecnica](documentazione-tecnica.md). Per installazione e comandi di sviluppo consulta il [README del backend](../README.md).
+
+## Percorsi di lettura
+
+- [Architettura e responsabilità](documentazione-tecnica.md#1-architettura-e-responsabilità) e [inventario delle interfacce](documentazione-tecnica.md#19-inventario-delle-interfacce)
+- [Dati, sicurezza e infrastruttura](documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura) e [collaudo e rilascio](documentazione-tecnica.md#18-collaudo-rilascio-e-operatività)
+- [Mappa della guida operativa](documentazione-tecnica.md#20-mappa-della-guida-operativa)
+
+## Edizioni pubblicate
+
+Il repository è pubblico. Le diciture di riservatezza nei documenti indicano il destinatario originario.
 
 | Documento | Sorgente | PDF |
 |---|---|---|
@@ -14,4 +24,6 @@ Snapshot del 14 dicembre 2026. Il repository è pubblico. Le condizioni commerci
 
 Il Business plan presenta i risultati aggregati. Il canone, le quote e il prospetto mensile della partnership sono nel documento riservato dedicato. Il prospetto dei costi distingue spese documentate e stime. I questionari preparano il confronto con avvocato e commercialista e restano in attesa dei relativi pareri.
 
-Gli aggiornamenti ai documenti vanno applicati al Markdown e riportati nei PDF.
+## Aggiornamenti
+
+Modifica la sorgente Markdown indicizzata qui e aggiorna la relativa edizione PDF con la stessa versione. Segui le [istruzioni per la documentazione](../AGENTS.md#documentazione-di-progetto). Mantieni nei README locali solo le indicazioni specifiche del modulo e un rimando a questo indice.

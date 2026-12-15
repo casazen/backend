@@ -41,8 +41,7 @@ imported.
   has no list or an older one (by reference date), with `comuni-istat.source.json` giving the source and the reference date.
   Nothing is invented: a seed file without that metadata is refused and logged. It never replaces a list that is as recent
   or more recent (for example one an admin imported later). `Comuni__SeedOnStartup=false` turns it off.
-- **By an admin**: `POST /api/admin/comuni/import` with the same file layout, any later official file: see
-  `docs/runbooks/comuni-istat.md`.
+- **By an admin**: `POST /api/admin/comuni/import` with the same file layout, using a newer official file.
 - The import is atomic, idempotent (upsert by ISTAT code) and recorded in `ComuneImports` (file name, SHA-256, version, reference
   date, counts).
 
@@ -103,3 +102,5 @@ Tourist tax rates researched by task RS-7 (see `TouristTaxRateSeed`). There is *
 ## `alloggiati/`
 
 Official Alloggiati Web code tables (CO-12), public download 2026-10-09, no login. See `alloggiati/source.json` for URLs and SHA-256. Loaded at startup when a table is empty; the same daily job refreshes them when the portal file changed.
+
+[CasaZen project documentation](../../../docs/README.md)
