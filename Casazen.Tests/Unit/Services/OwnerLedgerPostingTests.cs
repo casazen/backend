@@ -41,14 +41,23 @@ public class OwnerLedgerPostingTests
         var ownership = await world.Db.PropertyOwnerships.SingleAsync(o => o.PropertyOwnerId == owner);
         var mandate = new OwnerMandate
         {
-            OrgId = OrgId, PropertyOwnerId = owner, PropertyOwnershipId = ownership.Id, ValidFrom = new DateOnly(2026, 1, 1),
-            CommissionPercent = percent, MandatePdfUrl = documented ? "https://example.com/signed.pdf" : string.Empty,
+            OrgId = OrgId,
+            PropertyOwnerId = owner,
+            PropertyOwnershipId = ownership.Id,
+            ValidFrom = new DateOnly(2026, 1, 1),
+            CommissionPercent = percent,
+            MandatePdfUrl = documented ? "https://example.com/signed.pdf" : string.Empty,
         };
         world.Db.OwnerMandates.Add(mandate);
         world.Db.PropertySettlementRules.Add(new PropertySettlementRule
         {
-            OrgId = OrgId, PropertyId = property, Channels = collected ? "BookingEngine" : "BookingCom",
-            ValidFrom = new DateOnly(2026, 1, 1), ManagerPercent = 18m, DeductChannelCommission = false, CommissionsBorneBy = SettlementParty.Owner,
+            OrgId = OrgId,
+            PropertyId = property,
+            Channels = collected ? "BookingEngine" : "BookingCom",
+            ValidFrom = new DateOnly(2026, 1, 1),
+            ManagerPercent = 18m,
+            DeductChannelCommission = false,
+            CommissionsBorneBy = SettlementParty.Owner,
             WithholdingOnCommissions = SettlementTaxTreatment.Exclude,
         });
         var stay = await world.StayAsync(property, collected ? BookingSource.Direct : BookingSource.BookingCom,

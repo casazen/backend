@@ -77,7 +77,8 @@ public sealed class OwnerMandateDocumentsTests
         reader.Setup(r => r.ReadAsync(It.IsAny<byte[]>(), It.IsAny<CancellationToken>())).ReturnsAsync(new ContractText(text, 2, 1, false));
         var json = System.Text.Json.JsonSerializer.Serialize(new
         {
-            commissionPercent = 15, representation = answer,
+            commissionPercent = 15,
+            representation = answer,
             clause = new { status = "suggested", suggestion = "WithRepresentation", page = 99, excerpt = "forged" },
         });
         ai.Setup(a => a.GenerateAsync(It.IsAny<AiRequest>(), AiModelTier.Standard, It.IsAny<string>(), It.IsAny<CancellationToken>()))

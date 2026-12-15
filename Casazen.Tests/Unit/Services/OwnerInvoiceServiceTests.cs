@@ -102,8 +102,12 @@ public class OwnerInvoiceServiceTests
         await using var rig = await OwnerInvoiceRig.SwissAsync();
         var mandate = new OwnerMandate
         {
-            OrgId = rig.OrgId, PropertyOwnerId = rig.OwnerId, PropertyOwnershipId = Guid.NewGuid(),
-            ValidFrom = new DateOnly(2026, 1, 1), CommissionIncludesVat = true, MandatePdfUrl = "https://example.com/signed.pdf",
+            OrgId = rig.OrgId,
+            PropertyOwnerId = rig.OwnerId,
+            PropertyOwnershipId = Guid.NewGuid(),
+            ValidFrom = new DateOnly(2026, 1, 1),
+            CommissionIncludesVat = true,
+            MandatePdfUrl = "https://example.com/signed.pdf",
         };
         rig.Db.OwnerMandates.Add(mandate);
         var entry = rig.Line(OwnerLedgerEntryType.AgencyCommission, -1000m, rig.LakeHouse);
@@ -126,8 +130,12 @@ public class OwnerInvoiceServiceTests
         {
             var mandate = new OwnerMandate
             {
-                OrgId = rig.OrgId, PropertyOwnerId = rig.OwnerId, PropertyOwnershipId = Guid.NewGuid(),
-                ValidFrom = new DateOnly(2026, 1, 1), CommissionIncludesVat = includesVat, MandatePdfUrl = "https://example.com/signed.pdf",
+                OrgId = rig.OrgId,
+                PropertyOwnerId = rig.OwnerId,
+                PropertyOwnershipId = Guid.NewGuid(),
+                ValidFrom = new DateOnly(2026, 1, 1),
+                CommissionIncludesVat = includesVat,
+                MandatePdfUrl = "https://example.com/signed.pdf",
             };
             rig.Db.OwnerMandates.Add(mandate);
             entry.PropertyOwnershipId = mandate.PropertyOwnershipId;
