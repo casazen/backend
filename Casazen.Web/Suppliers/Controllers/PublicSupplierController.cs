@@ -69,7 +69,7 @@ public class PublicSupplierController(
         var profile = await showcase.FindActiveSupplierAsync(slug, ct);
         if (profile is null || await sites.GetAsync(profile.OrgId, ct) is not { Smart: true } site ||
             !new SupplierSite(site.Enabled, site.Domains).Allows(origin))
-            return SupplierNotFound();
+            return this.SupplierNotFound();
         return Ok(new { allowed = true });
     }
 
@@ -84,7 +84,7 @@ public class PublicSupplierController(
 
         var site = await sites.GetAsync(profile.OrgId, ct);
         if (standalone && site?.Enabled != true)
-            return SupplierNotFound();
+            return this.SupplierNotFound();
 
         var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.LookupCodes(profile), ct);
         var today = TimeProvider.System.TodayInRomeAsDateOnly();
