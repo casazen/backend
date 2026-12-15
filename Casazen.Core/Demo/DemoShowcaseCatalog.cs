@@ -273,6 +273,7 @@ public static class DemoShowcaseCatalog
         /// <c>Features:SdiChannelChoice</c>) and the demo has no channel.
         /// </summary>
         public const string SdiChannelChoice = "sdi-channel-choice";
+        public const string SupplierCalendarRead = "supplier-calendar-read";
         public const string SupplierPaidInvoice = "supplier-paid-invoice";
 
         public const string PlatformFiscalAutomation = "platform-fiscal-automation";
@@ -548,6 +549,7 @@ public static class DemoShowcaseCatalog
         Scenario.OwnerIssuerDocuments,
         Scenario.SdiRejectedInvoice,
         Scenario.SdiChannelChoice,
+        Scenario.SupplierCalendarRead,
         Scenario.SupplierPaidInvoice,
         Scenario.PlatformFiscalAutomation,
         Scenario.StaffConsole,
@@ -688,6 +690,13 @@ public static class DemoShowcaseCatalog
     [
         new("TEST-REQ-01", "TEST-FT-01", 22000, "manual", Scenario.SupplierPaidInvoice),
         new("TEST-REQ-02", "TEST-FT-02", 12200, "rejected", Scenario.SupplierPaidInvoice),
+    ];
+
+    public static IReadOnlyList<DemoCalendarReadTemplate> SupplierCalendarReads { get; } =
+    [
+        new("TEST Pulizie Lago", ExportEnabled: true, MinutesSinceRead: null, Scenario.SupplierCalendarRead),
+        new("TEST Trasporti", ExportEnabled: true, MinutesSinceRead: 12, Scenario.SupplierCalendarRead),
+        new("TEST Impianti", ExportEnabled: false, MinutesSinceRead: null, Scenario.SupplierCalendarRead),
     ];
 
     public static IReadOnlyList<DemoSupplierInvoicingTemplate> SupplierInvoicingExamples { get; } =
@@ -2769,6 +2778,8 @@ public sealed record DemoSdiChannelTemplate(
     int Attempts,
     int Accepted,
     string Scenario);
+
+public sealed record DemoCalendarReadTemplate(string Supplier, bool ExportEnabled, int? MinutesSinceRead, string Scenario);
 
 public sealed record DemoPaidInvoiceTemplate(string Request, string Number, int AmountCents, string Status, string Scenario);
 

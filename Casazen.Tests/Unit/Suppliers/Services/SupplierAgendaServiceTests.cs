@@ -748,6 +748,29 @@ public class SupplierAgendaServiceTests
         Assert.Equal(1, (await export.ReadAsync(token, "Busy", default))!.Split("BEGIN:VEVENT").Length - 1);
     }
 
+    [Fact]
+    public async Task PrivateSubscription_ExportsOnlyLocalBusyPeriodsOfTheOwner()
+    {
+        await SeedDayAsync(OrgA, Today, false, SupplierAvailabilitySource.Manual);
+        await SeedDayAsync(OrgA, Today.AddDays(1), false, SupplierAvailabilitySource.ICalFeed);
+        await SeedDayAsync(OrgB, Today.AddDays(2), false, SupplierAvailabilitySource.Manual);
+        await SeedWindowAsync(OrgA, "2026-10-13T08:00:00Z", "2026-10-13T09:00:00Z", SupplierBusyWindowKind.Block);
+        await SeedWindowAsync(OrgA, "2026-10-17T08:00:00Z", "2026-10-17T10:00:00Z", SupplierBusyWindowKind.ExtraOpening);
+        await SeedWindowAsync(OrgA, "2026-10-13T12:00:00Z", "2026-10-13T13:00:00Z", SupplierBusyWindowKind.External, SupplierBusyWindowSource.ICalFeed);
+        await Service().AddTimeOffAsync(OrgA, new SupplierTimeOffInput(Today.AddDays(5), Today.AddDays(6), null, "Private"));
+        await using var db = CreateDb();
+        db.SupplierProfiles.Add(new SupplierProfile { OrgId = OrgA, Status = SupplierStatus.Active });
+        await db.SaveChangesAsync();
+        var export = new SupplierCalendarExportService(db, new SupplierServiceRequestReader(db), _clock);
+        var token = await export.RotateAsync(OrgA, default);
+        var feed = await export.ReadAsync(token, "Busy", default);
+        Assert.NotNull(feed);
+        Assert.Equal(3, feed.Split("BEGIN:VEVENT").Length - 1);
+        Assert.Contains("DTSTART:20261013T080000Z", feed);
+        Assert.Contains($"DTEND;VALUE=DATE:{Today.AddDays(7):yyyyMMdd}", feed);
+        Assert.DoesNotContain("Private", feed);
+    }
+
     private SupplierAgendaService Service()
     {
         var db = CreateDb();

@@ -259,10 +259,16 @@ public class SupplierCalendarSyncHoursIntegrationTests(SupplierCalendarSyncPostg
         const string feed = "/api/public/ical/supplier.ics?token=";
         var issued = await ReadAsync(await owner.PostAsync(endpoint, null));
         var path = feed + issued.GetProperty("token").GetString();
+        const string status = "/api/supplier/calendar/status";
+        var before = await ReadAsync(await owner.GetAsync(status));
+        Assert.True(before.GetProperty("exportEnabled").GetBoolean());
+        Assert.False(before.TryGetProperty("exportReadAt", out var previous) && previous.ValueKind == JsonValueKind.String);
         var response = await anonymous.GetAsync(path);
         response.EnsureSuccessStatusCode();
         Assert.Equal("text/calendar", response.Content.Headers.ContentType?.MediaType);
         var content = await response.Content.ReadAsStringAsync();
+        var read = await ReadAsync(await owner.GetAsync(status));
+        Assert.Equal(JsonValueKind.String, read.GetProperty("exportReadAt").ValueKind);
         Assert.DoesNotContain(job.Address, content);
         Assert.DoesNotContain(job.GuestName, content);
         Assert.DoesNotContain(request.Id.ToString(), content);
@@ -286,6 +292,8 @@ public class SupplierCalendarSyncHoursIntegrationTests(SupplierCalendarSyncPostg
 
         var next = await ReadAsync(await owner.PostAsync(endpoint, null));
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(path)).StatusCode);
+        var rotated = await ReadAsync(await owner.GetAsync(status));
+        Assert.False(rotated.TryGetProperty("exportReadAt", out var oldRead) && oldRead.ValueKind == JsonValueKind.String);
         var nextPath = feed + next.GetProperty("token").GetString();
         Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync(nextPath)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync(endpoint)).StatusCode);
