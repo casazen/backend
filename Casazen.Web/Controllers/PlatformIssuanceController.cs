@@ -68,6 +68,28 @@ public sealed class PlatformIssuanceController(PlatformInvoiceDraftService draft
     public async Task<IActionResult> Report(Guid id, CancellationToken ct) =>
         File(await dispatch.ReportAsync(id, ct), "application/json", $"openapi-{id:N}.json");
 
+    public sealed record StorageConfirmation(bool Confirm);
+    public sealed record StorageRefresh(Guid? Id = null);
+
+    [HttpGet("{id:guid}/storage")]
+    public Task<PlatformStorageView> Storage(Guid id, CancellationToken ct) =>
+        dispatch.StorageAsync(id, ct);
+
+    [HttpPost("{id:guid}/storage")]
+    [FeatureGate(FeatureFlags.SdiSubmission)]
+    public async Task<ActionResult<PlatformStorageView>> Deposit(Guid id, [FromBody] StorageConfirmation request, CancellationToken ct)
+    {
+        if (User.GetUserId() is not { } actor) return Forbid();
+        return await dispatch.DepositAsync(id, request.Confirm, actor, ct);
+    }
+
+    [HttpPost("{id:guid}/storage/refresh")]
+    public async Task<ActionResult<PlatformStorageView>> RefreshStorage(Guid id, [FromBody] StorageRefresh? request, CancellationToken ct)
+    {
+        if (User.GetUserId() is not { } actor) return Forbid();
+        return await dispatch.RefreshStorageAsync(id, request?.Id, actor, ct);
+    }
+
     public sealed record ExternalPreservation([Required, MaxLength(200)] string Reference);
 
     [HttpPost("{id:guid}/preservation")]

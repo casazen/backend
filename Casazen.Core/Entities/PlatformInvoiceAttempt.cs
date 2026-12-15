@@ -18,6 +18,14 @@ public sealed class PlatformInvoiceAttempt : ITenantOwned
     [MaxLength(255)] public string? TransmissionId { get; set; }
     [MaxLength(32)] public string Status { get; set; } = "ready";
     [MaxLength(64)] public string? ErrorCode { get; set; }
+    [MaxLength(128)] public string? SdiFileName { get; set; }
+    [MaxLength(64)] public string? SdiId { get; set; }
+    [MaxLength(64)] public string? StorageId { get; set; }
+    [MaxLength(24)] public string? StorageState { get; set; }
+    [MaxLength(64)] public string? StorageError { get; set; }
+    [MaxLength(200)] public string? StorageReference { get; set; }
+    public DateTime? StorageStartedAt { get; set; }
+    public DateTime? StoredAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? SubmittedAt { get; set; }
     public DateTime? OutcomeAt { get; set; }

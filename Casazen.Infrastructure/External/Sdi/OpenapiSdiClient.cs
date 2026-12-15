@@ -20,7 +20,7 @@ public sealed record OpenapiSdiResult(
     bool Success, string? Error = null, bool Uncertain = false, string? Id = null, string? State = null,
     string? SdiStatus = null, string? SdiId = null, string? RejectCode = null, string? Xml = null,
     string? Number = null, DateOnly? Day = null, string? Vat = null, string? DocumentType = null,
-    decimal? Amount = null, string? Currency = null, string? XmlHash = null)
+    decimal? Amount = null, string? Currency = null, string? XmlHash = null, string? SdiFileName = null)
 {
     public override string ToString() => nameof(OpenapiSdiResult);
 }
@@ -49,9 +49,13 @@ public sealed partial class OpenapiSdiClient(HttpClient http, IHostEnvironment e
         {
             if (PlatformInvoiceXml.IssuerVat(Text(data, "fiscal_id")) != fiscalId) return Invalid();
             if (Property(data, "active").ValueKind == JsonValueKind.False) return new(false, "openapi_issuer_inactive");
-            if (Property(data, "customer_invoice").ValueKind == JsonValueKind.False) return new(false, "openapi_customer_invoice_disabled");
-            return Property(data, "active").ValueKind == JsonValueKind.True && Property(data, "customer_invoice").ValueKind == JsonValueKind.True
-                ? new(true) : Invalid();
+            if (Property(data, "active").ValueKind != JsonValueKind.True) return Invalid();
+            return Property(data, "customer_invoice").ValueKind switch
+            {
+                JsonValueKind.True => new(true),
+                JsonValueKind.False or JsonValueKind.Undefined => new(false, "openapi_customer_invoice_disabled"),
+                _ => Invalid(),
+            };
         }, ct);
     }
 
@@ -198,12 +202,14 @@ public sealed partial class OpenapiSdiClient(HttpClient http, IHostEnvironment e
             status = null;
         var rejection = state == "ERROR" ? RejectionCode().Match(Text(details, "sdi_message") ?? "").Value : null;
         var sdiId = Text(details, "sdi_id");
+        var fileName = Text(details, "sdi_filename");
         var issueDate = Text(data, "issue_date") ?? Text(details, "invoice_date");
         var party = Text(data, "type") == "TD17" ? "recipient" : "sender";
         var vat = Text(data, "fiscal_id") ?? Text(Property(data, party), "vat_id");
         var amount = Property(data, "total_amount_including_tax");
         if (amount.ValueKind != JsonValueKind.Number) amount = Property(data, "total_gross_amount");
-        return new(true, Id: id, State: state, SdiStatus: status, SdiId: SafeId(sdiId) ? sdiId : null,
+        return new(true, Id: id, State: state, SdiStatus: status, SdiId: sdiId is { Length: <= 64 } && SafeId(sdiId) ? sdiId : null,
+            SdiFileName: fileName is { Length: <= 128 } && SdiFileName().IsMatch(fileName) ? fileName : null,
             RejectCode: rejection is { Length: 5 } ? rejection : null, Number: Text(data, "document_number"),
             Day: DateOnly.TryParseExact(issueDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null,
             Vat: PlatformInvoiceXml.IssuerVat(vat), DocumentType: Text(data, "type"),
@@ -271,4 +277,7 @@ public sealed partial class OpenapiSdiClient(HttpClient http, IHostEnvironment e
 
     [GeneratedRegex(@"\b[0-9]{5}\b", RegexOptions.CultureInvariant)]
     private static partial Regex RejectionCode();
+
+    [GeneratedRegex(@"\A[A-Z]{2}[A-Z0-9]{1,28}_[A-Z0-9]{1,5}\.xml(?:\.p7m)?\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex SdiFileName();
 }

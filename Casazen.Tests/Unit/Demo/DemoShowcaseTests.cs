@@ -392,6 +392,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.SupplierInvoicingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PlatformInvoices.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffWorkspaces.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.StaffChecks.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.WorkspacePlans.Select(_ => DemoShowcaseCatalog.Scenario.WorkspacePlans))
             .Concat(DemoShowcaseCatalog.ServiceGuaranteeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))
@@ -1652,6 +1653,17 @@ public class DemoShowcaseTests
         Assert.True(example.Total > 0m);
         Assert.Equal(example.ErrorCode, Casazen.Core.Services.SdiRejectionReasons.Normalize(example.ErrorCode));
         Assert.NotEqual(Casazen.Core.Services.SdiRejectionReasons.GenericKey, Casazen.Core.Services.SdiRejectionReasons.KeyOf(example.ErrorCode));
+    }
+
+    [Fact]
+    public void StaffIntegrations_ShowHealthyAndActionableChecks()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.StaffIntegrations, DemoShowcaseCatalog.Scenarios);
+        var checks = DemoShowcaseCatalog.StaffChecks;
+        Assert.All(checks, c => Assert.Equal(DemoShowcaseCatalog.Scenario.StaffIntegrations, c.Scenario));
+        Assert.Contains(checks, c => c.Status == "healthy" && c.Description is null);
+        Assert.Contains(checks, c => c.Status == "degraded" && c.Name == "einvoicing" && c.Description is not null);
+        Assert.Equal(checks.Count, checks.Select(c => c.Name).Distinct().Count());
     }
 
     [Fact]

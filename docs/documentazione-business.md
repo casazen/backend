@@ -1,6 +1,6 @@
 # CasaZen · Documentazione di business
 
-**Versione 1.4 · Modello operativo, ruoli e flussi**
+**Versione 1.5 · Modello operativo, ruoli e flussi**
 
 Verificato il 2026-12-15 su backend `develop@d1e29459c`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -50,6 +50,12 @@ Il [Business plan](business-plan.md) contiene strategia e proiezioni. Il [listin
 - **Imposta di soggiorno.** Rilevare regole territoriali, esenzioni e numero di notti. Verificare chi ha incassato l’imposta, le rettifiche e quanto versare. Tenere distinti incasso e versamento.
 - **Documenti fiscali.** Definire chi emette, qual è l’operazione di origine e quale regime applicare. Verificare dati e importi prima dell’emissione. Il Base comprende la preparazione dei documenti. Chi usa un proprio fornitore può continuare a usarlo. Con il modulo SDI verificare esito, scarto, correzione e disponibilità del documento conservato. A quota esaurita gli invii volontari attendono la ricarica. Prosegue la verifica degli esiti. Per il canale Openapi dei workspace occorre verificare separatamente ricezione e conservazione esterna prima della vendita.
 - **Archiviazione e accesso.** Conservare per categoria e periodo le evidenze necessarie. Concedere accesso al commercialista o al soggetto delegato secondo incarico e perimetro. Fare riferimento alle regole validate dagli incaricati.
+
+### Conservazione delle fatture emesse da CasaZen
+
+In **Console staff → Impostazioni → Fatturazione CasaZen**, il super admin può indicare un servizio esterno già attivo oppure scegliere **Openapi**, verificare la partita IVA e confermare costi e attivazione. Il [canone di Openapi](https://openapi.it/prodotti/fatturazione-elettronica) decorre dal 2027-01-01 ed è di **30 € + IVA all’anno per partita IVA**, con rinnovo automatico a gennaio. Si aggiunge il costo di ogni importazione. Cambiare modalità non disdice il servizio. Le offerte per host, gestori e fornitori restano separate.
+
+Con Openapi il super admin apre il dettaglio di una fattura emessa, anche se non recapitata, e conferma il costo per conservare l’XML originale senza un nuovo invio allo SdI. In caso di dubbio verifica l’esito prima di riprovare. La sandbox non ha valore fiscale. Prima dell’uso reale occorre validare il servizio e verificare la ricevuta di conservazione.
 
 ## 4. Incassi e rendicontazione Agency
 
@@ -102,3 +108,9 @@ Con il servizio Openapi, Host e Agency acquistano il modulo SdI per singolo emit
 Messaggi di servizio, campagne e recensioni hanno regole distinte. Per campagne e canali di marketing vanno controllati consenso, preferenze, opt-out e mittente. WhatsApp, dove abilitato, usa l’account del cliente. Il Base include la pubblicazione diretta su Facebook e Instagram dove supportata e con account collegato. Le routine configurano quando e come inviare promemoria, proporre azioni o aprire attività. Il gestore può lavorare manualmente quando la generazione AI non è attiva, il credito è esaurito o il caso richiede verifica.
 
 Per monitorare l’operatività si usano ore per immobile e periodo, eccezioni e attese per processo, tempi di risposta e riconciliazioni aperte. Le modifiche commerciali passano attraverso simulazione e accettazione sul perimetro interessato, formazione e misurazione dopo l’avvio.
+
+### Verifica delle integrazioni
+
+In **Console staff → Impostazioni → Integrazioni**, il super admin può aprire con un clic o da tastiera la descrizione di ogni voce di **Funzioni attive**. Le informazioni sono in sola lettura.
+
+Quando lo stato di un servizio è **Da completare** o **Non funziona**, il super admin seleziona **Come risolvere** per aprire la finestra dei suggerimenti. CasaZen verifica di nuovo il servizio e consulta l’IA solo se il problema persiste. Se l’IA non è disponibile, appare un avviso. Il super admin decide come intervenire e può ripetere la verifica. CasaZen non applica modifiche automatiche e non consuma i crediti dei clienti.

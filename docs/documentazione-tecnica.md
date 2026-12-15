@@ -1,6 +1,6 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.6 · Riferimento di ingegneria**
+**Versione 2.7 · Riferimento di ingegneria**
 
 Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -149,11 +149,15 @@ Con `OwnerMandateRepresentation` attivo, gli amministratori dell’agenzia con a
 
 **Openapi e recupero.** Le API amministrative sono sotto `/api/admin/platform-issuance`. I controlli di accesso richiedono il ruolo amministrativo della piattaforma. La verifica dell’impresa usa `IT-configurations`. Il processo periodico convalida il documento, lo affida a `IT-invoices` e interroga Openapi per conoscerne l’esito. Dopo un timeout con esito incerto cerca la trasmissione per partita IVA, numero e data. Una corrispondenza ambigua richiede controllo. Non ripetere l’invio alla cieca.
 
-**Rettifiche e archivio.** Distinguere presa in carico, consegna, impossibilità di recapito e scarto. Per uno scarto correggere la pratica e approvare una nuova revisione dello stesso documento. Per un documento emesso valutare una nota di credito TD04 collegata. Per il mancato recapito seguire la procedura di avviso al destinatario. Il registro consente di recuperare XML e resoconto dell’esito. Il resoconto JSON del provider non costituisce una ricevuta SdI firmata. La specifica 1.9.1 indica che l’opzione `legal_storage` è ancora indisponibile. Per la produzione definire il servizio esterno di conservazione a norma, verificare il deposito e registrarne il riferimento. Le stime commerciali del modulo facoltativo per i clienti non dimostrano l’attivazione della conservazione di CasaZen.
+**Rettifiche e archivio.** Distinguere presa in carico, consegna, impossibilità di recapito e scarto. Per uno scarto correggere la pratica e approvare una nuova revisione dello stesso documento. Per un documento emesso valutare una nota di credito TD04 collegata. Per il mancato recapito seguire la procedura di avviso al destinatario. Il registro consente di recuperare XML e resoconto dell’esito. Il resoconto JSON del provider non costituisce una ricevuta SdI firmata.
 
-**Collaudo.** Provare in sandbox una bozza su dati fittizi, conferma ripetuta, scarto, correzione, recupero dopo interruzione e nota di credito. Prima dell’attivazione live verificare con l’amministrazione anagrafiche, serie, calendario, trattamento IVA, eventuali arretrati e conservazione. Verificare anche la disponibilità degli esiti e il comportamento del provider sul contratto effettivo. Non trasferire dati di test nella numerazione reale.
+**Conservazione delle fatture CasaZen.** L’invio fiscale resta su Invoice Italia. La modalità Openapi usa l’[API SDI](https://console.openapi.com/oas/it/sdi.openapi.json) con lo stesso token cifrato di CasaZen e permessi SDI specifici. Verificare la partita IVA con `GET /business_registry_configurations/{fiscal_id}`. Dopo la conferma esplicita dei costi, impostare `apply_legal_storage` a `true` con `PATCH` sulla configurazione esistente o `POST /business_registry_configurations` se manca. Scegliere un servizio esterno già attivo non disdice Openapi.
 
-[API di emissione](../Casazen.Web/Controllers/PlatformIssuanceController.cs) · [Impostazioni](../Casazen.Web/Controllers/PlatformBillingSettingsController.cs) · [Canale Openapi](../Casazen.Infrastructure/External/Sdi/OpenapiSdiClient.cs)
+**Deposito e verifica.** Per una fattura emessa, anche in caso di mancato recapito, il super admin conferma il costo dell’importazione. `POST /customer_invoice_imports_legal_storage` deposita l’XML originale con `invoice_file_name` e `sdi_id` senza ritrasmetterlo allo SdI. Con `GET /invoices/{uuid}` il server confronta emittente, nome del file e identificativo SdI. Conferma la conservazione solo se `preserved_document` riporta `status` uguale a `stored`, l’identificativo `preserved_object_id` e la data della ricevuta `receipt_received_at`. Se l’esito è incerto, verificare la pratica senza ripetere automaticamente l’importazione.
+
+**Collaudo.** La sandbox non ha valore fiscale. Usare dati fittizi e una numerazione separata per provare conferma ripetuta, scarto, correzione, recupero, nota di credito e deposito. Prima dell’uso reale verificare con l’amministrazione anagrafiche, serie, calendario, IVA e arretrati. Validare il servizio di conservazione sul contratto effettivo, compresi gli esiti e la disponibilità delle ricevute.
+
+[API di emissione](../Casazen.Web/Controllers/PlatformIssuanceController.cs) · [Impostazioni](../Casazen.Web/Controllers/PlatformBillingSettingsController.cs) · [Invio Openapi](../Casazen.Infrastructure/External/Sdi/OpenapiSdiClient.cs) · [Conservazione Openapi](../Casazen.Infrastructure/External/Sdi/OpenapiStorageClient.cs)
 
 ### Sito vetrina e Booking Engine fornitori
 
@@ -228,6 +232,8 @@ Gli esempi versionati descrivono i nomi delle chiavi. Le credenziali reali risie
 ## 6. Deploy, osservabilità e recupero
 
 La CI esegue build Release, controlli formato, test a shard in PostgreSQL e Golden Journey. Il workflow Railway parte dall’evento di deploy riuscito del provider e verifica che la revisione attesa sia pronta. La liveness misura il processo. La readiness verifica dipendenze, può restituire uno stato degradato per configurazioni esterne mancanti e fallisce quando database o Hangfire sono indisponibili secondo i controlli implementati.
+
+**Diagnosi su richiesta.** `POST /api/admin/health/{name}/guidance` richiede la policy `AdminOnly` e la funzione `StaffConsole`, con un limite di frequenza. Il browser indica il controllo senza inviare prompt. Il server ripete solo la verifica richiesta e consulta il provider IA configurato solo se lo stato resta `degraded` o `unhealthy`. Seleziona le possibili cause da un elenco predefinito ed esclude log, messaggi grezzi e segreti. La generazione usa il budget IA della piattaforma. Gli aggiornamenti automatici non attivano l’IA.
 
 | Evento | Sequenza di triage |
 |---|---|

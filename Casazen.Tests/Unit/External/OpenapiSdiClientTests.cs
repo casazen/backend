@@ -87,6 +87,7 @@ public sealed class OpenapiSdiClientTests
     [Theory]
     [InlineData(404, "{}", "POST")]
     [InlineData(200, """{"data":{"fiscal_id":"01234567897","active":true,"customer_invoice":false}}""", "PATCH")]
+    [InlineData(200, """{"data":{"fiscal_id":"01234567897","active":true}}""", "PATCH")]
     public async Task ActivateAsync_MissingOrDisabled_EnablesOnlySalesAndVerifies(int status, string initial, string method)
     {
         var handler = new Handler(() => Json(initial, status), () => Json("""{"success":true}"""), () => Json(Company));
@@ -202,15 +203,33 @@ public sealed class OpenapiSdiClientTests
             {
                 id = "id-1",
                 state,
-                details = new { sdi_status = status, sdi_id = "123456", sdi_message = "Errore 00311: private" },
+                details = new { sdi_status = status, sdi_id = "123456", sdi_filename = "IT01234567897_aB01Z.xml.p7m", sdi_message = "Errore 00311: private" },
             },
         })));
         var result = await Client(handler).StatusAsync(Token, true, "id-1", default);
 
         Assert.True(result.Success);
         Assert.Equal((state, status, expectedCode, "123456"), (result.State, result.SdiStatus, result.RejectCode, result.SdiId));
+        Assert.Equal("IT01234567897_aB01Z.xml.p7m", result.SdiFileName);
         Assert.DoesNotContain("private", result.ToString());
         Assert.Equal("https://test.invoice.openapi.com/IT-invoices/id-1", Assert.Single(handler.Calls).Url);
+    }
+
+    [Theory]
+    [InlineData("../IT01234567897_00001.xml")]
+    [InlineData("IT01234567897_00001.xml.exe")]
+    [InlineData("IT01234567897_00001.xml\n")]
+    public async Task StatusAsync_UnsafeStorageIdentifiersAreNotPersisted(string filename)
+    {
+        var handler = new Handler(() => Json(JsonSerializer.Serialize(new
+        {
+            data = new { id = "id-1", state = "DONE", details = new { sdi_status = "DELIVERED", sdi_filename = filename, sdi_id = new string('1', 65) } },
+        })));
+        var result = await Client(handler).StatusAsync(Token, true, "id-1", default);
+        Assert.True(result.Success);
+        Assert.Null(result.SdiFileName);
+        Assert.Null(result.SdiId);
+        Assert.Equal("DELIVERED", result.SdiStatus);
     }
 
     [Fact]

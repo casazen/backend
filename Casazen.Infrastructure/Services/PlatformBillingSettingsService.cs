@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Regulatory;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External.Sdi;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,8 @@ using Microsoft.Extensions.Hosting;
 namespace Casazen.Infrastructure.Services;
 
 public sealed class PlatformBillingSettingsService(
-    AppDbContext db, IHostEnvironment environment, IConfiguration configuration, TimeProvider clock, OpenapiSdiClient client, IFeatureFlags flags)
+    AppDbContext db, IHostEnvironment environment, IConfiguration configuration, TimeProvider clock, OpenapiSdiClient client, IFeatureFlags flags,
+    OpenapiStorageClient? storage = null)
 {
     private static readonly PlatformSettings Defaults = new(
         Guid.Empty, "", "", "", "RF01", "", "", "", "", "", "CZ", 0, null, null, false, "none");
@@ -45,6 +47,13 @@ public sealed class PlatformBillingSettingsService(
         var issuerReady = settings.LegalName.Length > 0 && settings.VatNumber.Length > 0 && settings.Regime.Length > 0
             && settings.Street.Length > 0 && settings.Postal.Length > 0 && settings.City.Length > 0 && settings.Province.Length > 0;
         var channelReady = hasToken && row?.LastCheck == "ok" && ChannelEnabled;
+        var showStorage = hasToken && settings.Preservation == "openapi";
+        var paidUntil = showStorage ? row?.StoragePaidUntil : null;
+        var storageCheck = showStorage ? row?.StorageCheck : null;
+        if (storageCheck == "ok" && !StorageCurrent(paidUntil)) storageCheck = "storage_credit";
+        var setup = new PlatformSetup(settings, sandbox, hasToken, issuerReady, channelReady, [], paidUntil, storageCheck);
+        if (moved || !sandbox && !setup.PreservationReady)
+            setup = setup with { Settings = settings with { Enabled = false } };
         var problems = new List<string>();
         if (moved) problems.Add("environment_changed");
         if (!issuerReady) problems.Add("issuer_incomplete");
@@ -52,9 +61,9 @@ public sealed class PlatformBillingSettingsService(
         else if (!hasToken) problems.Add("token_missing");
         else if (!channelReady) problems.Add("connection_required");
         if (settings.CommissionIncludesVat is null || settings.CommissionVatPercent is null) problems.Add("commission_incomplete");
-        if (settings.Preservation != "external") problems.Add("preservation_missing");
-        if (!settings.Enabled || moved) problems.Add("sending_disabled");
-        return new PlatformSetup(moved ? settings with { Enabled = false } : settings, sandbox, hasToken, issuerReady, channelReady, [.. problems]);
+        if (!setup.PreservationReady) problems.Add("preservation_missing");
+        if (!setup.Settings.Enabled) problems.Add("sending_disabled");
+        return setup with { Problems = [.. problems] };
     }
 
     public async Task<PlatformSetup> SaveAsync(PlatformSettingsUpdate input, string actor, CancellationToken ct)
@@ -75,16 +84,19 @@ public sealed class PlatformBillingSettingsService(
         // A database copied across deployments must never carry an active live credential into the sandbox.
         var retainCheck = previous.HasToken && !input.ClearToken && string.IsNullOrEmpty(token)
             && updated.VatNumber == previous.Settings.VatNumber;
+        var retainStorage = retainCheck && previous.Settings.Preservation == "openapi" && updated.Preservation == "openapi";
         var pending = new PlatformBillingConfiguration
         {
             Sandbox = Sandbox,
             OpenapiToken = !string.IsNullOrEmpty(token) ? token : previous.HasToken && !input.ClearToken ? row?.OpenapiToken : null,
             LastCheck = retainCheck ? row?.LastCheck : null,
             CheckedAt = retainCheck ? row?.CheckedAt : null,
+            StorageCheck = retainStorage ? row?.StorageCheck : null,
+            StoragePaidUntil = retainStorage ? row?.StoragePaidUntil : null,
         };
         Update(pending, updated, actor);
         var next = Describe(pending);
-        if (updated.Enabled && (!next.IssuerReady || !next.ChannelReady || (!next.Sandbox && updated.Preservation != "external")))
+        if (updated.Enabled && (!next.IssuerReady || !next.ChannelReady || (!next.Sandbox && !next.PreservationReady)))
             throw Invalid("enabled");
 
         if (row is null)
@@ -101,10 +113,15 @@ public sealed class PlatformBillingSettingsService(
 
     public Task<PlatformConnection> ActivateAsync(Guid version, string email, bool confirm, string actor, CancellationToken ct)
     {
+        return ConnectAsync(actor, version, ConfirmedEmail(email, confirm), ct);
+    }
+
+    private static string ConfirmedEmail(string email, bool confirm)
+    {
         if (!confirm) throw Invalid("confirm");
         if (string.IsNullOrWhiteSpace(email) || email.Length > 254 || !InvoiceDataFormats.IsValidPec(email.Trim()))
             throw Invalid("email");
-        return ConnectAsync(actor, version, email.Trim(), ct);
+        return email.Trim();
     }
 
     private async Task<PlatformConnection> ConnectAsync(string actor, Guid? version, string? email, CancellationToken ct)
@@ -132,6 +149,49 @@ public sealed class PlatformBillingSettingsService(
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
         return new(result.Success, code);
+    }
+
+    public Task<PlatformConnection> TestStorageAsync(Guid version, string actor, CancellationToken ct) =>
+        StorageAsync(version, null, actor, ct);
+
+    public Task<PlatformConnection> ActivateStorageAsync(Guid version, string email, bool confirm, string actor, CancellationToken ct) =>
+        StorageAsync(version, ConfirmedEmail(email, confirm), actor, ct);
+
+    private bool StorageCurrent(DateOnly? paidUntil) =>
+        OpenapiStorageClient.StorageCurrent(paidUntil, clock.TodayInRomeAsDateOnly().Year);
+
+    private async Task<PlatformConnection> StorageAsync(Guid version, string? email, string actor, CancellationToken ct)
+    {
+        // The annual fee may be charged. Serialize with issuance and consume each confirmation exactly once.
+        await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
+            (PostgresAdvisoryLocks.Scope.PlatformFiscalNumber, "CZ"));
+        var row = await Current.SingleOrDefaultAsync(ct);
+        var setup = Describe(row);
+        if (version != setup.Settings.Version) throw Outdated();
+        if (!ChannelEnabled) return new(false, "channel_disabled");
+        if (setup.Settings.Preservation != "openapi") return new(false, "storage_not_selected");
+        if (row is null || !setup.HasToken) return new(false, "token_missing");
+        if (!setup.IssuerReady) return new(false, "issuer_incomplete");
+        if (!setup.ChannelReady) return new(false, "connection_required");
+        if (storage is null) return new(false, "storage_unconfigured");
+        if (email is not null && setup.StorageCheck is not ("storage_issuer_missing" or "storage_disabled" or "storage_credit"))
+            throw Invalid("confirm");
+
+        var result = email is null
+            ? await storage.CheckAsync(row.OpenapiToken!, setup.Sandbox, setup.Settings.VatNumber, ct)
+            : await storage.ActivateAsync(row.OpenapiToken!, setup.Sandbox, setup.Settings.VatNumber, setup.Settings.LegalName, email, ct);
+        var code = result.Uncertain ? "storage_uncertain" :
+            !result.Success ? result.Error ?? "storage_unavailable" :
+            StorageCurrent(result.PaidUntil) ? "ok" : "storage_credit";
+        row.StorageCheck = code;
+        row.StoragePaidUntil = result.PaidUntil;
+        var enabled = setup.Settings.Enabled && (setup.Sandbox || code == "ok");
+        Update(row, setup.Settings with { Enabled = enabled }, actor);
+        // Persist the provider's response even if the caller disconnects during a billable activation.
+        var save = email is null ? ct : CancellationToken.None;
+        await db.SaveChangesAsync(save);
+        if (tx is not null) await tx.CommitAsync(save);
+        return new(code == "ok", code);
     }
 
     private void Update(PlatformBillingConfiguration row, PlatformSettings settings, string actor)
@@ -164,7 +224,7 @@ public sealed class PlatformBillingSettingsService(
         var series = Text(input.Series, "series", 6).ToUpperInvariant();
         if (series.Length == 0 || !series.All(char.IsAsciiLetterOrDigit)) throw Invalid("series");
         if (input.LastNumber is < 0 or > 999999) throw Invalid("lastNumber");
-        if (input.Preservation is not ("none" or "external")) throw Invalid("preservation");
+        if (input.Preservation is not ("none" or "external" or "openapi")) throw Invalid("preservation");
         if (input.CommissionVatPercent is { } rate && (rate is <= 0 or > 100 || decimal.Round(rate, 2) != rate))
             throw Invalid("commissionVatPercent");
 
