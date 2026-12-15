@@ -8,11 +8,16 @@ using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Events;
 using Casazen.Infrastructure.External;
+using Casazen.Infrastructure.External.Sdi;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
 
@@ -170,7 +175,7 @@ public class FiscalDocumentSdiTests
         document.SdiDelegationGrantedAt = Now.UtcDateTime;
         await db.SaveChangesAsync();
         var auth = new Mock<IFiscalDelegationService>();
-        auth.Setup(d => d.GetAsync(OrgId, It.IsAny<CancellationToken>()))
+        auth.Setup(d => d.GetIssuerAsync(OrgId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new FiscalDelegationState(addon, true, sameGrant ? Now.UtcDateTime : Now.UtcDateTime.AddDays(1), null));
         provider.Setup(p => p.PreserveAsync(It.Is<SdiDocumentSubmission>(s => s.DocumentId == document.Id && s.Xml == Xml), "42", It.IsAny<CancellationToken>()))
             .ReturnsAsync("verified-receipt");
@@ -486,6 +491,181 @@ public class FiscalDocumentSdiTests
             (state?.CanSubmit ?? false, state?.CanDeclare ?? false, state?.CanCorrect ?? false, state is not null);
     }
 
+    [Theory]
+    [InlineData("sending", true)]
+    [InlineData("uncertain", true)]
+    [InlineData("accepted", true)]
+    [InlineData("failed", false)]
+    public async Task WorkspaceReservation_OnlyAnUnambiguousFailureAllowsManualFiling(string status, bool pending)
+    {
+        await using var db = NewDb();
+        var doc = await SeedAsync(db);
+        var issuerId = doc.IssuerProfileId!.Value;
+        var access = new Mock<IWorkspaceSdiAccess>();
+        access.Setup(x => x.IsIssuerActiveAsync(OrgId, issuerId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        access.Setup(x => x.HasQuotaAsync(OrgId, issuerId, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        var clock = new FakeTimeProvider(Now);
+        var service = new FiscalDocumentSdiService(db, Configured().Object, new DomainEventRecorder(db, new SdiTenant(), clock),
+            clock, NullLogger<FiscalDocumentSdiService>.Instance, delegation: Delegation(db, true), workspaceSdi: access.Object);
+        Assert.False((await service.GetStateAsync(doc.Id))!.CanSubmit);
+
+        db.WorkspaceSdiOperations.Add(new WorkspaceSdiOperation
+        {
+            DocumentId = doc.Id,
+            OrgId = OrgId,
+            IssuerProfileId = issuerId,
+            Status = status,
+            VatHash = "vat",
+            XmlHash = "xml",
+            CreatedAt = Now.UtcDateTime,
+            UpdatedAt = Now.UtcDateTime,
+        });
+        await db.SaveChangesAsync();
+        var state = await service.GetStateAsync(doc.Id);
+        Assert.Equal(pending, state!.CanSubmit);
+        Assert.Equal(!pending, state.CanDeclare);
+        var declaration = new SdiDeclaration(SdiDeclarationKind.Sent, new DateOnly(2026, 11, 19), "file.xml");
+        if (pending)
+        {
+            var conflict = await Assert.ThrowsAsync<DomainConflictException>(() => service.DeclareManuallyAsync(doc.Id, declaration));
+            Assert.Equal(FiscalDocumentSdiErrors.NotToSend, conflict.Code);
+            await Assert.ThrowsAsync<DomainConflictException>(() => service.DeclareManuallyAsync(doc.Id,
+                new SdiDeclaration(SdiDeclarationKind.Rejected, ErrorCode: "00417")));
+        }
+        else
+        {
+            Assert.Equal(FiscalDocumentSdiStatuses.ManualDeclared, (await service.DeclareManuallyAsync(doc.Id, declaration)).Status);
+        }
+    }
+
+    [Fact]
+    public async Task WorkspaceDocument_RequiresActivationOfTheExactIssuerEvenWithAvailableQuota()
+    {
+        await using var db = NewDb();
+        var doc = await SeedAsync(db);
+        var issuerId = doc.IssuerProfileId!.Value;
+        var access = new Mock<IWorkspaceSdiAccess>();
+        access.SetupGet(x => x.Sandbox).Returns(true);
+        access.Setup(x => x.HasQuotaAsync(OrgId, issuerId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var provider = Configured();
+        var clock = new FakeTimeProvider(Now);
+        var service = new FiscalDocumentSdiService(db, provider.Object, new DomainEventRecorder(db, new SdiTenant(), clock),
+            clock, NullLogger<FiscalDocumentSdiService>.Instance, delegation: Delegation(db, true), workspaceSdi: access.Object);
+
+        var state = await service.GetStateAsync(doc.Id);
+        Assert.True(state!.Sandbox);
+        Assert.False(state.CanSubmit);
+        await Assert.ThrowsAsync<DomainRuleException>(() => service.SubmitAsync(doc.Id));
+        provider.Verify(p => p.SubmitDocumentAsync(It.IsAny<SdiDocumentSubmission>(), It.IsAny<CancellationToken>()), Times.Never);
+        access.Setup(x => x.IsIssuerActiveAsync(OrgId, issuerId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        Assert.True((await service.GetStateAsync(doc.Id))!.CanSubmit);
+    }
+
+    [Fact]
+    public async Task WorkspaceDelegation_OwnerHasSeparateEntitlementMandateAndRevocation()
+    {
+        await using var db = NewDb();
+        await SeedAsync(db);
+        const string vat = "12345678903";
+        var profileId = await SeedOwnerProfileAsync(db, vat);
+        var owner = await db.OrgFiscalIssuerProfiles.SingleAsync(p => p.Id == profileId);
+        owner.AddressStreet = "Via Roma";
+        owner.PostalCode = "00100";
+        owner.City = "Roma";
+        owner.Province = "RM";
+        var org = await db.Orgs.SingleAsync(o => o.Id == OrgId);
+        org.CommercialPaymentConfirmed = true;
+        org.SubscriptionStatus = SubscriptionStatus.Active;
+        org.StripeCustomerId = "cus_test";
+        await db.SaveChangesAsync();
+
+        var legacy = Delegation(db, true);
+        Assert.True((await legacy.GetAsync(OrgId)).CanSubmit);
+        Assert.False((await legacy.GetIssuerAsync(OrgId, profileId)).CanSubmit);
+        await Assert.ThrowsAsync<DomainRuleException>(() => legacy.SetIssuerAsync(OrgId, profileId, true, "actor"));
+
+        var clock = new FakeTimeProvider(Now);
+        var config = new ConfigurationBuilder().Build();
+        var env = Mock.Of<IHostEnvironment>(e => e.EnvironmentName == "Test");
+        var flags = new TestFeatureFlags();
+        using var http = new HttpClient();
+        var client = new OpenapiSdiClient(http, env, config, NullLogger<OpenapiSdiClient>.Instance);
+        var platform = new PlatformBillingSettingsService(db, env, config, clock, client, flags);
+        var access = new WorkspaceSdiAccess(db, platform, client, env, config, clock, flags, Mock.Of<IServiceProvider>());
+        var billing = new WorkspaceSdiBillingService(db, config, Mock.Of<IStripeBillingService>(), Mock.Of<IBillingEntryGate>(),
+            new PublicSiteLinks(Options.Create(new PublicSiteOptions())), access, clock);
+        var delegation = new FiscalDelegationService(db, Mock.Of<IFiscalAddonService>(), clock, billing);
+        db.WorkspaceSdiPurchases.Add(new WorkspaceSdiPurchase
+        {
+            OrgId = OrgId,
+            IssuerProfileId = profileId,
+            Sandbox = true,
+            VatHash = WorkspaceSdiAccess.VatHash(vat),
+            Kind = "subscription",
+            PriceId = "price_test",
+            SessionId = "cs_test",
+            Status = "active",
+            CustomerId = "cus_test",
+            SubscriptionId = "sub_test",
+            PaidAt = Now.UtcDateTime,
+            CurrentPeriodEnd = Now.AddDays(30).UtcDateTime,
+        });
+        await db.SaveChangesAsync();
+
+        var initial = await delegation.GetIssuerAsync(OrgId, profileId);
+        Assert.True(initial.AddonActive);
+        Assert.False(initial.Delegated);
+        var grant = await delegation.SetIssuerAsync(OrgId, profileId, true, "actor");
+        Assert.True(grant.CanSubmit);
+        Assert.Equal(vat, owner.SdiDelegationVatNumber);
+        Assert.False((await delegation.GetIssuerAsync(Guid.NewGuid(), profileId)).CanSubmit);
+        await Assert.ThrowsAsync<DomainRuleException>(() => delegation.SetIssuerAsync(Guid.NewGuid(), profileId, false, "actor"));
+        Assert.True((await delegation.GetIssuerAsync(OrgId, profileId)).CanSubmit);
+
+        Assert.False((await delegation.SetIssuerAsync(OrgId, profileId, false, "actor")).CanSubmit);
+        Assert.True((await legacy.GetAsync(OrgId)).CanSubmit);
+        var second = await delegation.SetIssuerAsync(OrgId, profileId, true, "actor");
+        Assert.NotEqual(grant.GrantedAt, second.GrantedAt);
+        var registration = new WorkspaceSdiIssuer
+        {
+            Id = Guid.NewGuid(),
+            OrgId = OrgId,
+            IssuerProfileId = profileId,
+            VatHash = WorkspaceSdiAccess.VatHash(vat),
+            GrantedAt = second.GrantedAt!.Value,
+            ActivatedBy = "actor",
+            ActivatedAt = Now.UtcDateTime,
+        };
+        db.WorkspaceSdiIssuers.Add(registration);
+        await db.SaveChangesAsync();
+        var profiles = new OwnerIssuerProfileService(db, new TestFeatureFlags(FeatureFlags.FiscalDocumentIssuance),
+            TaxRuleCatalogs.Resolver(), clock, NullLogger<OwnerIssuerProfileService>.Instance);
+        await profiles.SaveAsync(OrgId, owner.PropertyOwnerId!.Value, new SaveOwnerIssuerProfileCommand
+        {
+            Regime = DocumentRegime.VatOrdinary,
+            VatNumber = "09876543217",
+            CountryCode = "IT",
+        }, "actor");
+        Assert.NotNull(owner.SdiDelegationRevokedAt);
+        Assert.NotNull(registration.RevokedAt);
+        Assert.Equal("actor", registration.RevokedBy);
+        Assert.False((await delegation.GetIssuerAsync(OrgId, profileId)).CanSubmit);
+    }
+
+    [Fact]
+    public async Task WorkspaceOpenapiTransmission_NeverGoesToLegacyPreservation()
+    {
+        await using var db = NewDb();
+        var provider = Configured();
+        provider.SetupGet(p => p.IsPreservationConfigured).Returns(true);
+        var doc = await SeedAsync(db, sdiStatus: FiscalDocumentSdiStatuses.Delivered, transmissionId: "openapi:accepted");
+        var service = Service(db, provider.Object);
+        Assert.Null(await service.FindByTransmissionAsync("openapi:accepted"));
+        Assert.Empty(await service.PendingPreservationAsync(20));
+        Assert.False(await service.PreserveAsync(doc.Id));
+        provider.Verify(p => p.PreserveAsync(It.IsAny<SdiDocumentSubmission>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task PaidAddonAndSameMandateAreRequired_ManualFilingStaysAvailable()
     {
@@ -568,6 +748,8 @@ public class FiscalDocumentSdiTests
         Assert.Equal("01234567897", saved.VatNumber);
         Assert.True(saved.VirtualStampConfirmed);
         Assert.Equal("RM", saved.Province);
+        var ordinary = await unpaid.SaveSupplierProfileAsync(OrgId, input with { FatturaPaRegimeCode = "RF01" }, "auth0|supplier");
+        Assert.True(ordinary.VirtualStampConfirmed);
         var active = Delegation(db, true);
         Assert.False((await active.GetAsync(OrgId)).CanSubmit);
         Assert.True((await active.SetAsync(OrgId, true, "auth0|supplier")).CanSubmit);

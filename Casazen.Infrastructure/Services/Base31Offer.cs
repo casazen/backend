@@ -50,7 +50,7 @@ public static class Base31Offer
 
     public static bool Purchasable(IConfiguration config, string code) =>
         config.GetValue<bool>("Features:Base31Checkout") && !config.GetValue<bool>("Billing:PricesIncludeVat") &&
-        Enabled(config, code) && Base31StripePricing.PriceId(config, code) is not null;
+        !CommercialPricing.SeparateFiscalModule(config, code) && Enabled(config, code) && Base31StripePricing.PriceId(config, code) is not null;
 
     public static bool SameProfile(CommercialSignup? saved, CommercialSignup? requested) =>
         saved is { Catalog: CommercialCatalogs.Base31 } && requested is { Catalog: CommercialCatalogs.Base31 } &&

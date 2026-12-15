@@ -15,7 +15,8 @@ namespace Casazen.Web.Infrastructure;
 
 /// <summary>Checks the requesting workspace after authorization, using the same bound arguments the action will receive.</summary>
 public sealed class CommercialAccessFilter(
-    IRequestTenantContext tenant, AppDbContext db, IConfiguration config, IHostScopeResolver scopes) : IAsyncActionFilter
+    IRequestTenantContext tenant, AppDbContext db, IConfiguration config, IHostScopeResolver scopes,
+    WorkspaceSdiBillingService? workspaceSdi = null) : IAsyncActionFilter
 {
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
@@ -53,6 +54,13 @@ public sealed class CommercialAccessFilter(
         var access = orgId is { } workspaceId
             ? await CommercialModuleAccess.ResolveAsync(db, workspaceId, config, http.RequestAborted)
             : CommercialEntitlements.Resolve(null, config);
+        if (modules.Contains(CommercialAddon.Sdi) && CommercialPricing.SeparateSdi(config))
+        {
+            // Users may switch back to their own provider even when their contract has ended.
+            if (controller == "SdiChannel" && name == "Put") modules = [CommercialAddon.Fiscal];
+            else if (orgId != null && workspaceSdi != null)
+                access = await workspaceSdi.WithSdiAsync(access, orgId.Value, http.RequestAborted);
+        }
         http.Features.Set(access);
 
         if (policies.Contains(CasazenPolicies.Marketing))
@@ -134,6 +142,6 @@ public sealed class CommercialAccessFilter(
         controller == "SiteConnections" && action is ("Revoke" or "List") ||
         controller == "OrgAddons" && action == "List" ||
         controller == "FiscalDelegation" && action == "Get" ||
-        controller is "Billing" or "FiscalAddon" or "CommercialCatalog" or "Users" or "Gdpr" ||
+        controller is "Billing" or "FiscalAddon" or "WorkspaceSdiModule" or "CommercialCatalog" or "Users" or "Gdpr" ||
         controller == "Orgs" && action is "GetMyEntitlement" or "UpdateMyPlan";
 }

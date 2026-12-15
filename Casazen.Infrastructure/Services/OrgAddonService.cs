@@ -27,6 +27,7 @@ public sealed class OrgAddonService(
         return
         [
             .. CommercialAddon.For(org.CommercialCatalog)
+                .Where(addon => !CommercialPricing.SeparateFiscalModule(configuration, addon.Code))
                 .Where(addon => addon.AppliesTo(signup.RentalType))
                 .Where(addon => !CommercialAddon.IsNative(addon.Code, org.CommercialCatalog) || CommercialPricing.IsEnabled(configuration, addon.Code))
                 .Select(addon => OfferOf(org, tier, access, addon, metered)),

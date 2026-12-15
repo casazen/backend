@@ -41,7 +41,7 @@ public class SdiChannelController(
         if (orgId is null)
             return Unauthorized();
 
-        return Ok(SdiChannelDto.From(await channels.GetAsync(orgId.Value, cancellationToken), provider.IsConfigured));
+        return Ok(SdiChannelDto.From(await channels.GetAsync(orgId.Value, cancellationToken), await provider.WorkspaceReadyAsync(orgId.Value, cancellationToken)));
     }
 
     /// <summary>
@@ -78,6 +78,6 @@ public class SdiChannelController(
         }
 
         var saved = await channels.SetAsync(orgId.Value, channel, User.GetUserId(), cancellationToken);
-        return Ok(SdiChannelDto.From(saved, provider.IsConfigured));
+        return Ok(SdiChannelDto.From(saved, await provider.WorkspaceReadyAsync(orgId.Value, cancellationToken)));
     }
 }

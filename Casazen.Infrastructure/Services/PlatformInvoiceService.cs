@@ -211,7 +211,7 @@ public sealed class PlatformInvoiceService(
         {
             result = document is null
                 ? await sdiProvider.SubmitAsync(invoice, invoice.Org, CancellationToken.None)
-                : await sdiProvider.SubmitDocumentAsync(document, CancellationToken.None);
+                : await sdiProvider.PlatformChannel().SubmitDocumentAsync(document, CancellationToken.None);
         }
         catch (Exception ex)
         {

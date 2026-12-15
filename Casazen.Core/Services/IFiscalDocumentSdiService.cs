@@ -153,9 +153,10 @@ public sealed record SdiSubmittedDocument(Guid OrgId, Guid DocumentId, string Tr
 /// <param name="ErrorDetail">The text kept with it (no personal data).</param>
 /// <param name="StatusUpdatedAt">When the state is of (UTC); the declared day for a document declared by hand.</param>
 /// <param name="ProviderConfigured">A provider is configured: a submission is attempted (otherwise it answers «not configured»).</param>
-/// <param name="CanSubmit">The document is «to send»: it can be submitted, or declared.</param>
+/// <param name="CanSubmit">The original mandate, issuer registration and channel allow sending or receipt reconciliation.</param>
 /// <param name="CanDeclare">The state accepts a declaration (to send, declared by hand).</param>
 /// <param name="CanCorrect">The document was rejected: its correction can be started (E17/F01/US02/T03).</param>
+/// <param name="Sandbox">The configured workspace channel uses the Openapi sandbox.</param>
 public sealed record FiscalDocumentSdiState(
     Guid DocumentId,
     string Status,
@@ -167,7 +168,8 @@ public sealed record FiscalDocumentSdiState(
     bool CanDeclare,
     bool CanCorrect,
     string? PreservationReceipt = null,
-    DateTime? PreservedAt = null);
+    DateTime? PreservedAt = null,
+    bool Sandbox = false);
 
 public static class SdiIssuerRegistrationStates
 {

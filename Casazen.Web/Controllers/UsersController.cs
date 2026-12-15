@@ -33,7 +33,8 @@ public class UsersController(
     PublicSiteLinks publicSiteLinks,
     IConfiguration configuration,
     IAuthorizationService authorization,
-    Casazen.Infrastructure.Data.AppDbContext? commercialDb = null) : ControllerBase
+    Casazen.Infrastructure.Data.AppDbContext? commercialDb = null,
+    WorkspaceSdiBillingService? workspaceSdi = null) : ControllerBase
 {
     public const string ConsentsRequiredCode = "consents_required";
     public const string ConsentsIncompleteCode = "consents_incomplete";
@@ -541,10 +542,13 @@ public class UsersController(
         if (user.OrgId is Guid orgId && org?.OrgType != OrgType.Supplier)
             detail.HasProperties = await onboardingService.OrgHasPropertiesAsync(orgId, HttpContext.RequestAborted);
         var access = CommercialEntitlements.Resolve(org, configuration);
+        if (workspaceSdi != null && org != null)
+            access = await workspaceSdi.WithSdiAsync(access, org.Id, cancellationToken);
         detail.CommercialCatalog = org?.CommercialCatalog ?? CommercialCatalogs.Current;
         detail.WorkspaceSubscriptionActive = access.Active;
         detail.CommercialEnabledAddons = access.Modules;
         detail.PreviousOfferEligible = PreviousOffer.Allowed(User, configuration, org);
+        detail.SeparateSdi = CommercialPricing.SeparateSdi(configuration);
         detail.Base31Purchasable = new[] { "host", "extra-home", "agency", "ai", "sdi" }
             .Where(code => Base31Offer.Purchasable(configuration, code)).ToArray();
         detail.CommercialSignup = org?.CommercialCatalog == CommercialCatalogs.Base31 || detail.PreviousOfferEligible

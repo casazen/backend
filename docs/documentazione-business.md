@@ -1,8 +1,8 @@
 # CasaZen · Documentazione di business
 
-**Versione 1.1 · Modello operativo, ruoli e flussi**
+**Versione 1.4 · Modello operativo, ruoli e flussi**
 
-Verificato il 2026-12-15 su develop@fa8e624bf e sulle modifiche agli abbonamenti in corso di integrazione. La vendita della nuova offerta richiede la verifica del catalogo, del pagamento e dei moduli disponibili.
+Verificato il 2026-12-15 su backend `develop@d1e29459c`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
 CasaZen supporta il lavoro di chi gestisce immobili in affitto breve e lungo. La piattaforma coordina inventario, distribuzione, soggiorni, adempimenti, incassi, fornitori e rendicontazione. L’unità organizzativa è il workspace. Ogni pratica ha un referente operativo, un perimetro di accesso e un esito verificabile.
 
@@ -48,7 +48,7 @@ Il [Business plan](business-plan.md) contiene strategia e proiezioni. Il [listin
 
 - **Presenze.** I dati del check-in alimentano il processo di adempimento. Il gestore verifica completezza, soggetto trasmittente e ricevute. Il flusso può essere diretto, in export o manuale secondo territorio e copertura. Uno scarto resta aperto fino a gestione e riscontro.
 - **Imposta di soggiorno.** Rilevare regole territoriali, esenzioni e numero di notti. Verificare chi ha incassato l’imposta, le rettifiche e quanto versare. Tenere distinti incasso e versamento.
-- **Documenti fiscali.** Definire chi emette, qual è l’operazione di origine e quale regime applicare. Verificare dati e importi prima dell’emissione. Il Base comprende la preparazione dei documenti. Chi usa un proprio fornitore può continuare a usarlo. Con il modulo SDI verificare esito, scarto, correzione e disponibilità del documento conservato. A quota esaurita gli invii volontari attendono la ricarica. Ricezione ed esiti proseguono.
+- **Documenti fiscali.** Definire chi emette, qual è l’operazione di origine e quale regime applicare. Verificare dati e importi prima dell’emissione. Il Base comprende la preparazione dei documenti. Chi usa un proprio fornitore può continuare a usarlo. Con il modulo SDI verificare esito, scarto, correzione e disponibilità del documento conservato. A quota esaurita gli invii volontari attendono la ricarica. Prosegue la verifica degli esiti. Per il canale Openapi dei workspace occorre verificare separatamente ricezione e conservazione esterna prima della vendita.
 - **Archiviazione e accesso.** Conservare per categoria e periodo le evidenze necessarie. Concedere accesso al commercialista o al soggetto delegato secondo incarico e perimetro. Fare riferimento alle regole validate dagli incaricati.
 
 ## 4. Incassi e rendicontazione Agency
@@ -76,6 +76,26 @@ Il fornitore entra con contatto diretto sul territorio, passaparola oppure invit
 Il gestore crea una richiesta per immobile con finestra e ambito. Il fornitore accetta o propone una variazione di importo o orario. L’operatore autorizza l’offerta, il fornitore esegue e documenta l’intervento, il committente controlla l’esito e viene riconciliato l’eventuale pagamento. Rifiuto, annullamento, ritardo e contestazione richiedono presa in carico e, quando possibile, riassegnazione. Se l’ordine è idoneo e pagato tramite il circuito CasaZen, l’eventuale commissione CasaZen è esposta prima della conferma e riconciliata separatamente dal compenso del fornitore, dai costi Stripe e dagli storni.
 
 L’obiettivo commerciale è **almeno 50 fornitori certificati attivi e distinti** nell’orizzonte del piano. Si monitora per zona e categoria la copertura effettiva, insieme a richieste accettate, tempi di risposta, completamenti e reclami. [Business plan](business-plan.md) · [Gestione fornitori fidati](../Casazen.Web/Controllers/TrustedSuppliersController.cs) · [Richieste di intervento](../Casazen.Web/Controllers/ServiceRequestsController.cs)
+
+### Dalla vetrina alla prenotazione diretta del fornitore
+
+Con Free il fornitore personalizza il profilo e la galleria fotografica, crea il catalogo e vende i servizi su CasaZen. Dalla pagina pubblica il cliente invia richieste dirette o domande di preventivo. Il fornitore può collegare questa pagina al proprio sito. Da **Smart**, anche in Business e Pro, il fornitore può usare il sito vetrina CasaZen, integrare il Booking Engine nel sito che possiede già oppure attivare entrambi. Le due superfici condividono catalogo, agenda e condizioni di prenotazione.
+
+1. **Configurazione.** Il fornitore indica servizi, prezzi o modalità di preventivo, zone, durata, orari e regole di cancellazione. Personalizza immagini e testi, verifica l’anteprima e prova una richiesta dal sito.
+2. **Richiesta.** Il cliente seleziona servizio, luogo e disponibilità. In tutti i piani può chiedere un preventivo e confermare l’email. Con il Booking Engine attivo può anche prenotare una fascia. La conferma del recapito e l’accettazione dell’intervento sono passaggi distinti.
+3. **Esecuzione.** Il fornitore verifica la richiesta in agenda e gestisce proposte, modifiche o cancellazioni. Se una fascia è occupata, si offrono alternative. Prima del pagamento il cliente vede prezzi, fornitore e condizioni.
+4. **Incasso.** L’acquisizione diretta, anche tramite la pagina Free, comporta zero commissioni CasaZen. I costi del circuito di pagamento restano al beneficiario. Un ordine originato nel marketplace mantiene le condizioni del circuito anche quando si conclude altrove.
+5. **Chiusura.** Business e Pro includono rispettivamente 20 e 50 fatture mensili con conservazione. Il fornitore può mantenere il proprio gestionale fiscale. Al ritorno a Free si disattivano il sito autonomo e le nuove prenotazioni tramite Booking Engine. Restano galleria, catalogo, vendite, richieste dirette, pratiche aperte e accesso ai documenti dovuti.
+
+**Pacchetto AI opzionale da Smart.** Il fornitore può preparare descrizioni, traduzioni, messaggi e preventivi partendo da catalogo e richiesta. Verifica e approva il contenuto prima di pubblicarlo o inviarlo. Il saldo è condiviso dall’organizzazione. A credito esaurito può ricaricare o continuare manualmente. [Piani e quote](listino-prezzi.md)
+
+### Fatturazione dei fornitori
+
+Il fornitore sceglie in fase di avvio se configurare la fatturazione elettronica o continuare con il proprio gestionale. Può cambiare scelta da Impostazioni. La registrazione non comporta addebiti per il modulo. Senza abbonamento attivo può esportare gli XML disponibili, compresi quelli delle prestazioni già fatturate.
+
+Con Free e Smart il fornitore esporta gli XML. Business e Pro includono l’invio per una partita IVA, con quote e ricariche riportate nel [listino](listino-prezzi.md). In dev si collaudano le fatture in uscita. La conservazione resta esterna fino alla verifica del servizio a norma. Stripe conferma il pagamento prima dell’accesso al pannello. Per l’invio si richiedono anche un profilo italiano, una delega valida e il collegamento a Openapi. Il fornitore emette per il cliente della prestazione. CasaZen fattura separatamente i propri servizi al fornitore. Il fornitore può emettere una fattura libera e, quando necessario, una nota di credito collegata.
+
+Con il servizio Openapi, Host e Agency acquistano il modulo SdI per singolo emittente dopo il pagamento del piano. Il checkout Base esclude la voce SdI e le sue ricariche. Chi gestisce più proprietari deve verificare titolo e autorizzazione per ciascuna partita IVA. Il credito di un altro emittente non è trasferibile. Il super admin gestisce il servizio da Impostazioni e può revocare il collegamento di una singola partita IVA.
 
 ## 7. Comunicazione, routine e continuità
 

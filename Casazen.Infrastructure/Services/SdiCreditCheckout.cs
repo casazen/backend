@@ -12,7 +12,7 @@ public static class SdiCreditCheckout
     private const string Code = "sdi-topup";
 
     public static bool Available(Org org, IConfiguration configuration) =>
-        org.CommercialCatalog == CommercialCatalogs.Base31 &&
+        !CommercialPricing.SeparateSdi(configuration) && org.CommercialCatalog == CommercialCatalogs.Base31 &&
         org.SubscriptionStatus is SubscriptionStatus.Active or SubscriptionStatus.Trialing &&
         CommercialModuleAccess.Allows(org, CommercialAddon.Sdi, configuration) &&
         !string.IsNullOrWhiteSpace(org.StripeCustomerId) &&

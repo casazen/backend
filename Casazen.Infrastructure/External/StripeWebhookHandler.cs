@@ -50,7 +50,8 @@ public class StripeWebhookHandler(
     GuestHostExtraService? hostExtras = null,
     IOrgAiCredit? aiCredit = null,
     OnSiteCardGuarantee? onSiteCards = null,
-    IStripeSubscriptionSnapshotReader? subscriptionSnapshots = null)
+    IStripeSubscriptionSnapshotReader? subscriptionSnapshots = null,
+    WorkspaceSdiBillingService? workspaceSdi = null)
 {
     private const string DirectBookingKind = "direct-booking";
 
@@ -229,6 +230,10 @@ public class StripeWebhookHandler(
                             checkoutSettlement = await HandleSetupIntentSucceededAsync(setup);
                     }
                     break;
+                case "charge.refunded" when source == WebhookSource.Platform && string.IsNullOrEmpty(stripeEvent.Account)
+                    && stripeEvent.Data.Object is Charge sdiCharge && sdiCharge.Metadata?.ContainsKey(WorkspaceSdiBillingService.OrderKey) == true:
+                    if (workspaceSdi != null) await workspaceSdi.HandleRefundAsync(sdiCharge, CancellationToken.None);
+                    break;
                 case "charge.refunded":
                     {
                         var charge = stripeEvent.Data.Object as Charge;
@@ -276,9 +281,17 @@ public class StripeWebhookHandler(
                         readySupplierOrgId = await HandleAccountUpdatedAsync(stripeEvent.Data.Object as Account);
                     break;
                 case "checkout.session.completed" or "checkout.session.async_payment_succeeded"
-                    when source == WebhookSource.Platform && stripeEvent.Data.Object is Stripe.Checkout.Session sdiTopUp
+                    when source == WebhookSource.Platform && string.IsNullOrEmpty(stripeEvent.Account) && stripeEvent.Data.Object is Stripe.Checkout.Session sdiTopUp
                     && sdiTopUp.Metadata?.ContainsKey(SdiDocumentQuota.TopUpKey) == true:
                     await SdiDocumentQuota.ApplyTopUpAsync(dbContext, sdiTopUp, CancellationToken.None);
+                    break;
+                case "checkout.session.completed" or "checkout.session.async_payment_succeeded"
+                    or "checkout.session.expired" or "checkout.session.async_payment_failed"
+                    when source == WebhookSource.Platform && string.IsNullOrEmpty(stripeEvent.Account)
+                    && stripeEvent.Data.Object is Stripe.Checkout.Session sdiCheckout
+                    && sdiCheckout.Metadata?.ContainsKey(WorkspaceSdiBillingService.OrderKey) == true:
+                    if (workspaceSdi != null)
+                        await workspaceSdi.HandleCheckoutAsync(sdiCheckout, stripeEvent.Type == "checkout.session.async_payment_failed", CancellationToken.None);
                     break;
                 case "checkout.session.completed" or "checkout.session.async_payment_succeeded"
                     when source == WebhookSource.Platform && stripeEvent.Data.Object is Stripe.Checkout.Session topUp
@@ -290,15 +303,15 @@ public class StripeWebhookHandler(
                 case "customer.subscription.pending_update_applied":
                 case "customer.subscription.pending_update_expired":
                 case "customer.subscription.deleted":
-                    if (source == WebhookSource.Platform)
+                    if (source == WebhookSource.Platform && string.IsNullOrEmpty(stripeEvent.Account))
                         await HandleSubscriptionChangedAsync(stripeEvent.Data.Object as Subscription, stripeEvent.Type, stripeEvent.Id);
                     break;
                 case "invoice.paid":
-                    if (source == WebhookSource.Platform)
+                    if (source == WebhookSource.Platform && string.IsNullOrEmpty(stripeEvent.Account))
                         sdiSubmission = await HandleInvoicePaidAsync(stripeEvent.Data.Object as Invoice, stripeEvent.Id);
                     break;
                 case "invoice.payment_failed":
-                    if (source == WebhookSource.Platform)
+                    if (source == WebhookSource.Platform && string.IsNullOrEmpty(stripeEvent.Account))
                         await HandleInvoicePaymentFailedAsync(stripeEvent.Data.Object as Invoice, stripeEvent.Id);
                     break;
                 default:
@@ -456,6 +469,11 @@ public class StripeWebhookHandler(
             logger.LogWarning("Ignoring mismatched subscription {SubscriptionId} for org {OrgId}", subscription.Id, org.Id);
             return;
         }
+
+        if (workspaceSdi != null && await workspaceSdi.HandleSubscriptionAsync(org.Id, subscription, CancellationToken.None) ||
+            subscription.Metadata?.ContainsKey(WorkspaceSdiBillingService.OrderKey) == true ||
+            eventSnapshot?.Metadata?.ContainsKey(WorkspaceSdiBillingService.OrderKey) == true)
+            return;
 
         var status = eventType == "customer.subscription.deleted"
             ? SubscriptionStatus.Canceled

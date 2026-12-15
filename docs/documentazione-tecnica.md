@@ -1,8 +1,8 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.2 · Riferimento di ingegneria**
+**Versione 2.5 · Riferimento di ingegneria**
 
-Verificato il 2026-12-15 su develop@fa8e624bf e sulle modifiche agli abbonamenti in corso di integrazione. I riferimenti di partenza per i client sono frontend `0ca27ec3` e mobile `def1aff`. Lo stato dei servizi esterni dipende dalla configurazione dell’ambiente. La [documentazione di business](documentazione-business.md) descrive ruoli e regole operative.
+Verificato il 2026-12-15 su backend `develop@d1e29459c`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
 ## 1. Componenti e direzione delle dipendenze
 
@@ -105,7 +105,7 @@ Il prezzo per notte risolve override giornaliero, prezzo stagionale applicato e 
 `GET /api/billing/commercial-catalog` espone il catalogo autorizzato. `POST /api/billing/checkout-session` crea la sessione SaaS. `BillingEntryGate` controlla la possibilità di addebitare. Il ritorno dal checkout non concede accesso. Il backend riconcilia la sottoscrizione e le righe confermate da Stripe. Prima di aprire le vendite, verificare prezzi e quantità del catalogo e di Stripe rispetto al [listino](listino-prezzi.md), inclusi rinnovi e ricariche.
 
 - **Modifiche.** `POST /api/billing/addons/{code}` e `POST /api/billing/base31/properties` richiedono `OrgBillingAdmin` e un preventivo valido. Il cambio di quantità verifica il limite precedente e gli immobili conteggiati sotto lock. Un aumento attende il webhook. Una riduzione confermata da Stripe si applica subito. Creazione e riattivazione verificano `CommercialRoomAllowance`.
-- **Consumi.** `GET /api/billing/addon-usage` restituisce le quote applicabili. Le ricariche sono pagamenti singoli con accredito idempotente. Il catalogo 4 conta per partita IVA e mese invii SDI accettati e fatture ricevute. La transazione riserva la quota prima dell’invio volontario. Un rifiuto del provider libera la riserva. I cataloghi precedenti contano gli invii accettati.
+- **Consumi.** `GET /api/billing/addon-usage` restituisce le quote applicabili. Le ricariche sono pagamenti singoli con accredito idempotente. Nel percorso SDI a quantità, il catalogo 4 conta per partita IVA e mese invii accettati e fatture ricevute. Con `Features:SdiChannelChoice` il preventivo Base esclude il modulo, la risposta utente indica `separateSdi` e acquisto, ricariche e conteggio passano al servizio per emittente descritto sotto. Un invio Openapi usa solo il registro di quel servizio. La transazione riserva la quota prima dell’invio volontario. Un rifiuto del provider libera la riserva. I cataloghi precedenti contano gli invii accettati.
 
 [Offerta](../Casazen.Infrastructure/Services/Base31Offer.cs) · [Righe Stripe](../Casazen.Infrastructure/Services/Base31StripePricing.cs) · [Modifiche](../Casazen.Web/Controllers/CommercialAddonsController.cs) · [Quantità](../Casazen.Infrastructure/Services/CommercialAddonPurchaseService.Properties.cs) · [Riattivazione](../Casazen.Infrastructure/Services/PropertyActivationCapacity.cs) · [Consumi](../Casazen.Web/Controllers/AddonUsageController.cs) · [Quota SDI](../Casazen.Infrastructure/Services/SdiDocumentQuota.cs)
 
@@ -146,6 +146,43 @@ Nel catalogo 4 il permesso [social](../Casazen.Web/Controllers/MarketingSocialCo
 
 [API di emissione](../Casazen.Web/Controllers/PlatformIssuanceController.cs) · [Impostazioni](../Casazen.Web/Controllers/PlatformBillingSettingsController.cs) · [Canale Openapi](../Casazen.Infrastructure/External/Sdi/OpenapiSdiClient.cs)
 
+### Sito vetrina e Booking Engine fornitori
+
+**API presenti.** La pagina pubblica usa lo slug del fornitore. Il flag `Features:SupplierShowcaseBooking`, disattivato nella configurazione di base, governa la superficie di prenotazione. Il flag operativo va separato dalle autorizzazioni commerciali per organizzazione.
+
+| Contratto | Effetto |
+|---|---|
+| `GET /api/public/suppliers/{slug}` | Profilo pubblico e contenuti della vetrina secondo configurazione. |
+| `GET .../{slug}/services` e `GET .../{slug}/slots` | Servizi pubblicati e disponibilità. Riverificare lo slot al momento della richiesta. |
+| `POST .../{slug}/bookings` o `.../{slug}/inquiries` | Crea una prenotazione temporanea o una richiesta. HTTP 201 e successivo POST sul percorso relativo `{id}/confirm-email`. |
+| `POST /api/public/supplier-bookings/` con suffisso `lookup`, `cancel`, `reschedule` o `quote/accept` | Operazioni successive con credenziali della pratica e controlli di stato. |
+
+**Contratto da completare prima della vendita.** Con Free consentire personalizzazione del profilo, caricamento della galleria, creazione, modifica, pubblicazione e vendita dei servizi. Verificare che lettura del profilo e del catalogo, POST su `inquiries` e conferma email funzionino senza abbonamento anche dopo downgrade. Riservare il controllo del piano per questi canali alla pubblicazione del sito autonomo e alle nuove prenotazioni tramite Booking Engine. Smart, Business e Pro devono abilitare sia il sito sia il widget incorporabile nel dominio del fornitore. Entrambi usano gli stessi servizi, disponibilità e identificativi di prenotazione. Verificare domini autorizzati, compatibilità mobile, conferma email, pagamenti, gestione degli errori e ritorno al sito ospitato se il browser impedisce l’incorporamento. Il widget esterno e le abilitazioni commerciali richiedono collaudo dedicato.
+
+**Attribuzione e fatturazione.** Conservare lato server origine dell’ordine e condizioni applicate alla creazione. Verificare zero commissioni CasaZen sui canali diretti, incluse le richieste dal profilo Free, mantenere le regole del marketplace per gli ordini da esso generati ed evitare doppi addebiti dopo retry. Il contesto `Showcase` identifica un pagatore privato. Verificare anche la commissione effettiva nella sessione Stripe e nel ledger. Controllare le quote SDI di 20 e 50 documenti e la gestione delle pratiche aperte dopo downgrade.
+
+**AI fornitori.** Prevedere un diritto di accesso indipendente dal piano, acquistabile da Smart, con saldo per organizzazione e ricariche. Limitare il contesto ai servizi e alle richieste autorizzate. L’output è una bozza da approvare. Provare isolamento fra fornitori, consumo concorrente, credito esaurito, disattivazione e continuità del Booking Engine durante indisponibilità AI.
+
+[Profilo e slot](../Casazen.Web/Controllers/PublicSupplierController.cs) · [Prenotazione](../Casazen.Web/Controllers/PublicSupplierBookingController.cs) · [Preventivo](../Casazen.Web/Controllers/PublicSupplierInquiryController.cs) · [Gestione pratica](../Casazen.Web/Controllers/PublicSupplierBookingManagementController.cs) · [Pagamenti](../Casazen.Infrastructure/Services/SupplierPaymentService.cs) · [Test di integrazione](../Casazen.Tests/Integration/PublicSupplierBookingIntegrationTests.cs)
+
+### Openapi per Host, property manager e fornitori
+
+**Configurazione.** In Impostazioni staff, Servizio fatturazione elettronica gestisce un account dedicato ai workspace. Le API sotto `/api/admin/workspace-sdi` espongono configurazione, test della connessione, indicatori mensili, emittenti e revoca. Il token è cifrato, separato da quello di CasaZen e visibile in lettura solo come indicatore di presenza. `GET /IT-configurations` verifica il collegamento senza creare imprese. Una rotazione richiede un nuovo controllo e la verifica di ogni emittente. In dev si usa soltanto la sandbox. Prima di abilitare il servizio reale definire il contratto per conto terzi, la verifica delle autorizzazioni e il servizio di conservazione esterna.
+
+**Acquisto.** Con scelta del canale attiva, `/api/billing/sdi-module` e `/api/supplier/billing/sdi-module` espongono il preventivo per profilo. Il checkout usa un abbonamento mensile a quantità uno per partita IVA e, per la ricarica, un acquisto singolo. Controlla valuta, prezzo, periodicità, tipo IVA, ambiente, cliente e revisione del preventivo. Il webhook Stripe verifica la sessione e aggiorna l’ordine dedicato. Il ritorno alla pagina del cliente non concede accesso. Rimangono validi gli abbonamenti storici idonei del profilo principale.
+
+**Piani e prezzi.** In Impostazioni si configurano tre prezzi Stripe mensili distinti per Host e PM, Business fornitori e Pro fornitori. Il quarto prezzo è una ricarica una tantum. Tutti i prezzi sono in EUR, IVA esclusa. In dev gli ID devono appartenere al catalogo Stripe di test. Per un nuovo abbonamento fornitore il preventivo espone `plans` e la conferma richiede `plan` uguale a `business` o `pro`. Il server salva il piano, il prezzo e la quota confermati. I limiti iniziali sono 20 e 50 documenti al mese. Free e Smart permettono di esportare gli XML disponibili. La configurazione di un canone SdI per Host e PM non abilita la vendita ai fornitori.
+
+**Attivazione.** La verifica dell’identità usa il profilo dell’organizzazione autenticata o del fornitore collegato. Gli endpoint `/api/fiscal/openapi` e `/api/supplier/fiscal/openapi` espongono stato, disponibilità e quantità residue. I comandi `activate` e `revoke` agiscono sul singolo profilo. Ogni registrazione è vincolata al workspace, alla partita IVA, alla versione delle credenziali, alla delega e all’ambiente. L’attivazione per un proprietario gestito richiede una conferma distinta. L’intermediario non riceve richieste di abilitazione dal semplice acquisto.
+
+**Documenti.** Il pannello fornitore richiede un modulo attivo. I documenti disponibili per le prestazioni e le fatture libere rimangono esportabili in XML. La compilazione di una fattura libera, la conferma, la correzione e la nota di credito passano dalle API `/api/supplier/invoicing/documents`. Per Host e PM il canale proprio mantiene l’esportazione. Il super admin non approva i documenti dei clienti dal registro di CasaZen.
+
+**Trasmissione e riconciliazione.** Il provider salva in una transazione indipendente la prenotazione del credito e l’impronta del documento. Prima dell’invio controlla profilo, autorizzazioni, ambiente e quota. Dopo un’interruzione cerca l’operazione e confronta l’XML prima di associare l’identificativo. Se la risposta resta ambigua, il documento resta in verifica senza un secondo invio automatico. Gli esiti delle precedenti trasmissioni restano sul canale originario. Il conteggio mensile segue il calendario italiano. Una trasmissione incerta occupa un credito. Le ricariche confermate valgono per la partita IVA e il mese di acquisto. Il costo esposto è una stima delle operazioni registrate e della quota annua ripartita sui mesi. Il margine esclude commissioni Stripe, fatturazione storica e costi non registrati. La ricezione delle fatture passive e il deposito automatico a norma richiedono integrazioni ulteriori.
+
+**Prova di rilascio.** Usare almeno due organizzazioni e un profilo gestito. Verificare che un cliente senza modulo possa esportare XML ma non emettere dal pannello. Provare pagamento confermato, annullato e duplicato, esaurimento della quota, ricarica, revoca, esito incerto e riapertura dello stesso documento. Verificare che il numero di appartamenti non aumenti il canone SdI e che la partita IVA di CasaZen resti separata.
+
+[Servizio](../Casazen.Web/Controllers/WorkspaceSdiController.cs) · [Checkout](../Casazen.Web/Controllers/WorkspaceSdiModuleController.cs) · [Invio](../Casazen.Infrastructure/External/Sdi/WorkspaceSdiProvider.cs) · [Documenti fornitore](../Casazen.Web/Controllers/SupplierInvoiceDocumentsController.cs)
+
 ### Routine AI e adapter generativi
 
 Il [controllo del credito](../Casazen.Infrastructure/Services/OrgAiCreditBudgetGuard.cs) applica la quota mensile del workspace. Le [bozze](../Casazen.Web/Controllers/AssistantDraftsController.cs) automatiche e su richiesta consumano credito anche per la classificazione. Per i thread OTA serve anche il permesso del canale di origine. Alla scadenza mensile decade il credito residuo, comprese le ricariche.
@@ -175,7 +212,7 @@ Il percorso di lancio prevede OpenRouter Business con routing regionale europeo 
 | Identità e provider | `Auth0__Domain`, `Auth0__Audience`, `Stripe__SecretKey`, sezioni `Storage` e `Octorate` | Allineare audience e credenziali agli endpoint dell’ambiente. Verificare che ogni provider lavori con il tenant e la modalità attesi. |
 | Attivazione | `Features__<Nome>` e configurazione commerciale del workspace | Verificare feature flag, entitlement, configurazione dei connettori e quote come controlli distinti. |
 | Vendita Base | `Features:Base31Checkout`, `Billing:Base31:Prices` | Vendita disattivata per impostazione iniziale. Distinguere prezzi mensili e ricariche una tantum in euro, IVA esclusa. |
-| Moduli Base | `Features:AiTokenCredit`, `Features:SdiSubmission`, `Features:SdiQuota31` | Verificare il credito AI. Per SDI controllare anche `Sdi:Quota:IndexKey`, credenziali e segreto del webhook del provider. |
+| Moduli Base | `Features:AiTokenCredit`, `Features:SdiSubmission`, `Features:SdiQuota31` | Verificare il credito AI. La quota SDI a quantità è alternativa al checkout per emittente. Per il percorso a quantità controllare anche `Sdi:Quota:IndexKey`, credenziali e segreto del webhook del provider. |
 
 Gli esempi versionati descrivono i nomi delle chiavi. Le credenziali reali risiedono nelle variabili protette degli ambienti. La configurazione frontend esposta a client contiene soltanto informazioni pubblicabili. [Configurazione base](../Casazen.Web/appsettings.json) · [Configurazione locale di esempio](../Casazen.Web/appsettings.Development.example.json) · [Feature flag](../Casazen.Core/Features/FeatureFlags.cs)
 

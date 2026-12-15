@@ -11,6 +11,12 @@ public static partial class RecurringJobsRegistration
     /// </summary>
     private static void RegisterFiscalJobs(IRecurringJobManager recurringJobManager, IFeatureFlags featureFlags)
     {
+        if (featureFlags.IsEnabled(FeatureFlags.FiscalDocumentIssuance))
+            recurringJobManager.AddOrUpdate<SupplierFreeInvoiceJob>("supplier-free-invoices", job => job.ExecuteAsync(CancellationToken.None),
+                "*/2 * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+        else
+            recurringJobManager.RemoveIfExists("supplier-free-invoices");
+
         if (featureFlags.IsEnabled(FeatureFlags.PlatformFiscalAutomation))
         {
             recurringJobManager.AddOrUpdate<PlatformFiscalJob>("platform-invoices-process", j => j.RunAsync(CancellationToken.None), "* * * * *", new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });

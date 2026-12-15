@@ -20,7 +20,7 @@ public class BillingController(
     IBillingCheckoutService billingCheckoutService,
     IBillingEntryGate billingEntryGate,
     PublicSiteLinks publicSiteLinks,
-    IConfiguration configuration) : ControllerBase
+    IConfiguration configuration, WorkspaceSdiBillingService? workspaceSdi = null) : ControllerBase
 {
     private const string ReturnUrlNotConfiguredCode = "billing_return_url_not_configured";
     private const string NoStripeCustomerCode = "billing_no_customer";
@@ -148,6 +148,9 @@ public class BillingController(
         // The selection is priced under the offer stored on the org. A legacy signup stays valid there, inclusions included.
         if (request.CommercialSignup is { } signup && signup.Validate(org.CommercialCatalog) is not null)
             return BadRequest(new { code = "commercial_selection_invalid" });
+        if (request.CommercialSignup?.Addons.Any(code => CommercialPricing.SeparateFiscalModule(configuration, code) &&
+            !CommercialPricing.IsIncluded(planTier, code, org.CommercialCatalog)) == true)
+            return UnprocessableEntity(new { code = "commercial_addon_unavailable" });
         if (org.CommercialCatalog == CommercialCatalogs.Base31)
         {
             if (request.CommercialSignup is null || org.CommercialSignupJson is null ||
@@ -252,6 +255,8 @@ public class BillingController(
         if (org is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "NoOrganizationAssigned");
         var subscription = Map(org);
+        if (workspaceSdi != null)
+            subscription.EnabledAddons = (await workspaceSdi.WithSdiAsync(CommercialEntitlements.Resolve(org, configuration), org.Id, ct)).Modules;
         subscription.CommercialCatalog = org.CommercialCatalog;
         subscription.BillablePropertyCount = await purchases.BillablePropertyCountAsync(org.Id, ct);
         subscription.UsesMeteredAgencyBilling = await purchases.UsesMeteredAgencyBillingAsync(org, ct);

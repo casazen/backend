@@ -1,6 +1,6 @@
 # Business plan CasaZen
 
-**Versione 3.5 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
+**Versione 3.8 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
 
 ## 1. Sintesi
 
@@ -19,7 +19,8 @@ Una prenotazione attraversa più ruoli e sistemi. L’agenzia deve aggiornare di
 | Agenzie e property manager | Un’unica vista per disponibilità, prenotazioni, team, operatività, incassi e rendiconti su più immobili. | Segmento prioritario e unica fonte di ricavi nel modello base. |
 | Host professionali e singoli | Distribuzione sui canali, prenotazione diretta, calendario, check-in e operatività senza un’organizzazione complessa. | Canale di adozione. Ricavi pari a zero nel modello base. |
 | Proprietari | Visibilità su soggiorni, documenti, rendiconti e interventi attraverso il portale dell’agenzia. | Utenti serviti tramite l’agenzia. |
-| Ospiti, conduttori e fornitori | Flussi più chiari per prenotazione, richieste, pagamenti, check-in e stato degli interventi. | Partecipanti alla gestione dell’immobile. Nessun ricavo specifico modellato. |
+| Fornitori | Sito vetrina, Booking Engine integrabile e AI opzionale da Smart. | Ricavi ricorrenti nello scenario aggiuntivo della rete. |
+| Ospiti e conduttori | Flussi più chiari per prenotazione, richieste, pagamenti, check-in e stato degli interventi. | Partecipanti alla gestione dell’immobile. Nessun ricavo specifico modellato. |
 
 Il perimetro commerciale iniziale è italiano. Le funzionalità tecniche per altri mercati si abilitano dopo verifica di adempimenti, fornitori e contratti. Il piano non dipende da una stima del mercato totale. Misura il mercato raggiungibile attraverso portafogli qualificati, immobili attivabili e capacità del founder di portarli in esercizio.
 
@@ -59,6 +60,12 @@ Il Booking Engine prevede zero commissioni proprie sulle prenotazioni dirette. I
 
 Per ogni agenzia, il contributo incrementale è dato dal canone e dai moduli acquistati, meno il costo delle strutture collegate, il consumo attribuibile dei moduli, le commissioni sui canoni e ogni eventuale aumento di capacità. Il fisso Octorate è un costo unico di piattaforma. Si attribuisce una sola volta nel conto aggregato. Infrastruttura, AI e SDI vanno rivisti confrontando i budget con i consumi effettivi. Per quotare un portafoglio servono inoltre il mapping tra appartamenti e strutture fatturabili e il numero di partite IVA da gestire. [Costi e assunzioni](costi-servizi-esterni.md)
 
+### Fornitori e fatturazione elettronica
+
+I piani Business e Pro includono la fatturazione elettronica per una partita IVA. Il canone del piano assorbe la quota fiscale. Conteggiare una sola volta il ricavo dell’abbonamento. Il [listino](listino-prezzi.md#offerta-per-i-fornitori) distingue i documenti inclusi dalle ricariche. Durante l’iscrizione il fornitore può configurare il servizio e conferma l’acquisto separatamente. Chi mantiene il proprio gestionale può scaricare gli XML disponibili con tutti i piani.
+
+I ricavi incrementali dipendono da partite IVA paganti, rinnovi e ricariche. Il costo variabile comprende attivazione, operazioni dell’intermediario, eventuali reinvii, conservazione esterna e commissioni d’incasso. Misurare separatamente richiesta di attivazione, pagamento confermato, delega, primo invio ed esito. Lo scenario di base a 36 mesi rimane invariato in attesa di dati osservati sulle adesioni dei fornitori.
+
 ### Marginalità e sostenibilità degli abbonamenti
 
 La sostenibilità del piano dipende dai canoni. Per ogni incasso mensile il modello stima Stripe al 2,7% più 0,35 €. I contributi sotto riportati precedono il fisso Octorate, la capacità condivisa e il lavoro di assistenza.
@@ -74,6 +81,21 @@ Per un Host singolo bastano 10,33 € al mese di assistenza per assorbire il con
 **Pareggio senza il design partner.** Ai costi condivisi di lancio, 130 € di Octorate più 60 € di infrastruttura, una sola Agency completa copre i 190 € mensili. Due permettono di superare il 43%. Con tutte le licenze Pro, i costi condivisi salgono a 457,61 € e occorrono due Agency per il pareggio e tre per il 43%. La simulazione mantiene costante la capacità di lancio e considera solo i servizi esterni.
 
 **Tenuta a fine primo anno.** Se il pilota cessasse e le due agenzie medie restassero, su 789,60 € mensili rimarrebbero 436,58 € (55,3%) con infrastruttura da 85 € e 168,97 € (21,4%) con tutti i Pro. La perdita del pilota renderebbe prioritario rinviare gli upgrade facoltativi. Il costo del lavoro e le spese societarie riducono ulteriormente questi importi. [Listino e margini per modulo](listino-prezzi.md)
+
+### Abbonamenti fornitori e pacchetto AI
+
+Con Free ogni fornitore personalizza la galleria fotografica, crea il catalogo, vende su CasaZen e riceve richieste dirette dal sito. Queste attività alimentano la rete senza generare canoni. Da **Smart** il professionista può acquisire clienti con un sito vetrina CasaZen oppure incorporare il Booking Engine nel sito esistente, anche usando entrambi. La vendita diretta è esente da commissioni CasaZen. Il modello remunera il sito autonomo e la prenotazione integrata con il canone e riserva le commissioni agli ordini idonei del circuito. Business e Pro aggiungono fatturazione e conservazione. L’AI opzionale assiste il fornitore nella scrittura di schede, risposte, traduzioni e preventivi.
+
+| Piano | Canone mensile | Contributo diretto | Margine |
+|---|---:|---:|---:|
+| Smart | 6,90 € | 5,86 € | 85,0% |
+| Business, 20 fatture | 12,90 € | 6,70 € | 52,0% |
+| Pro, 50 fatture | 18,90 € | 8,79 € | 46,5% |
+| AI opzionale da Smart, 2 milioni di token | 9,00 € | 7,44 € | 82,6% |
+
+**Scenario a regime.** Su 50 fornitori ipotizziamo 20 Free, 10 Smart, 15 Business e 5 Pro. Se 6 dei 30 paganti acquistano anche l’AI, i canoni generano 357 € e l’AI 54 € al mese. Su **411 € di ricavi mensili**, dopo 163,27 € di costi incrementali, restano **247,73 € al mese (60,3%)**. A composizione costante per dodici mesi sono 4.932 € di ricavi e 2.972,80 € di contributo, prima di assistenza e costi comuni. L’esempio esclude ricariche, certificazioni e commissioni sugli interventi. La proiezione base a 36 mesi resta finanziata dagli abbonamenti Agency.
+
+**Sostenibilità.** Per conservare il 43% sul portafoglio dell’esempio restano circa 71 € al mese per ulteriori costi attribuibili alla rete. Sul singolo Pro bastano circa 0,66 € di costo aggiuntivo per scendere sotto la soglia. Monitorare ore di supporto, consumo SDI, costo del sito e conversione da Free a pagamento prima di aumentare la spesa commerciale. [Ipotesi di costo](costi-servizi-esterni.md) · [Listino fornitori](listino-prezzi.md)
 
 ### Ricavi transazionali aggiuntivi
 

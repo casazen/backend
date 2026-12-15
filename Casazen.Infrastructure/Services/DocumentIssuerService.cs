@@ -115,6 +115,8 @@ public sealed class DocumentIssuerService(
 
         for (var attempt = 1; ; attempt++)
         {
+            await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+                db, ct, (PostgresAdvisoryLocks.Scope.OrgFiscalRegime, orgId.ToString("N")));
             var profile = await db.OrgFiscalIssuerProfiles.OfOrganization(orgId).FirstOrDefaultAsync(ct);
             var created = profile is null;
             var now = UtcNow;
@@ -124,6 +126,8 @@ public sealed class DocumentIssuerService(
                 db.OrgFiscalIssuerProfiles.Add(profile);
             }
 
+            if (profile.CountryCode != data.CountryCode)
+                await FiscalDelegationService.RevokeAsync(db, profile, updatedByUserId ?? "system", now, vatChanged: true, ct);
             profile.IssuerMode = DocumentIssuerMode.CasaZen;
             profile.DocumentRegime = command.Regime;
             Apply(profile, data);
@@ -140,6 +144,8 @@ public sealed class DocumentIssuerService(
             try
             {
                 await db.SaveChangesAsync(ct);
+                if (tx is not null)
+                    await tx.CommitAsync(ct);
                 logger.LogInformation(
                     "Issuer setting of org {OrgId} saved: regime {Regime}, {MissingCount} fields missing", orgId, command.Regime, missing.Count);
                 return ViewOf(profile, identity, await IsOctorateConnectedAsync(orgId, ct));

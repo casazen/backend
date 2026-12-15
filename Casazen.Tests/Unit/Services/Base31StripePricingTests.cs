@@ -68,6 +68,17 @@ public sealed class Base31StripePricingTests
     };
 
     [Fact]
+    public void Quote_SeparateSdi_RequiresIssuerCheckoutAndKeepsBaseAndAi()
+    {
+        _config["Features:SdiChannelChoice"] = "true";
+        Assert.False(Base31Offer.Purchasable(_config, CommercialAddon.Sdi));
+        Assert.False(Base31Offer.CanSell(_config, Agency with { Addons = ["sdi"], VatCount = 1 }));
+        Assert.Throws<DomainRuleException>(() => StripeBillingService.Quote(_config, Workspace(), PlanTier.Agency,
+            "success", "cancel", Agency with { Addons = ["sdi"], VatCount = 1 }));
+        Assert.True(Base31Offer.CanSell(_config, Agency with { Addons = ["ai"] }));
+    }
+
+    [Fact]
     public void Quote_Agency_PricesExtrasByOrganizationAndVat()
     {
         var signup = Agency with { Addons = ["ai", "sdi"], VatCount = 3 };

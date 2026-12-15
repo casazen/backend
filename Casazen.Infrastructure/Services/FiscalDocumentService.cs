@@ -65,7 +65,8 @@ public sealed partial class FiscalDocumentService(
     IDocumentPlanService? documentPlans = null,
     DocumentLogoReader? logos = null,
     IFiscalDelegationService? delegation = null,
-    IConfiguration? configuration = null) : IFiscalDocumentService
+    IConfiguration? configuration = null,
+    IWorkspaceSdiAccess? workspaceSdi = null) : IFiscalDocumentService
 {
     /// <summary>The description of the lines of a credit note: fixed words of the document, never personal data.</summary>
     private const string CreditKey = "FiscalDocLineCredit";
@@ -1075,10 +1076,11 @@ public sealed partial class FiscalDocumentService(
         // The electronic invoice is Italian: a Swiss document has no XML and nothing to send to the SDI, nor has a receipt or the credit note of a receipt.
         if (IsElectronicInvoice(rule, document.Kind, credited?.Kind))
         {
-            document.FatturaPaXml = xmlBuilder.Build(FatturaPaInputOf(document, issuer, rule, credited));
+            var input = FatturaPaInputOf(document, issuer, rule, credited);
+            var (file, grant) = await TransmissionAsync(input, org, profile.Id, ct);
+            document.FatturaPaXml = xmlBuilder.Build(file);
             document.SdiStatus = FiscalDocumentSdiStatuses.ToSend;
-            var grant = delegation is null || profile.IsOwnerProfile ? null : await delegation.GetAsync(document.OrgId, ct);
-            document.SdiDelegationGrantedAt = grant is { CanSubmit: true } ? grant.GrantedAt : null;
+            document.SdiDelegationGrantedAt = grant;
         }
         else
         {
@@ -1215,12 +1217,31 @@ public sealed partial class FiscalDocumentService(
         };
     }
 
-    /// <summary>
-    /// Who transmits the file to the SDI (<c>IdTrasmittente</c>, E17/F01/US01/T03): the subject whose channel sends it, by its fiscal code (else its VAT number).
-    /// It is the agency, for a document it issues in its own name as for one it issues on behalf of an owner (the agency, not the owner, sends the file). The XML is immutable
-    /// once issued: the SDI channel of E17/F01/US02 sends the file as it was issued, so whether a provider needs its own code here is checked on its sandbox
-    /// (<c>docs/runbooks/fiscal-documents.md</c>, *Verifying the channel*) and, if it does, changes here for the files issued afterwards.
-    /// </summary>
+    // Decide once on issue. A later purchase or re-grant must not enqueue an XML already exported by the user.
+    private async Task<(FatturaPaInput Input, DateTime? Grant)> TransmissionAsync(
+        FatturaPaInput input, Org org, Guid issuerProfileId, CancellationToken ct)
+    {
+        if (delegation is null || featureFlags?.IsEnabled(FeatureFlags.SdiSubmission) == false
+            || (featureFlags?.IsEnabled(FeatureFlags.SdiChannelChoice) == true && org.SdiChannel != SdiChannel.CasaZen))
+            return (input, null);
+
+        var grant = await delegation.GetIssuerAsync(org.Id, issuerProfileId, ct);
+        if (!grant.CanSubmit)
+            return (input, null);
+        if (workspaceSdi is null)
+            return (input, grant.GrantedAt);
+        if (!await workspaceSdi.IsIssuerActiveAsync(org.Id, issuerProfileId, ct)
+            || await workspaceSdi.ThirdPartyAsync(ct) is not { VatId: { } transmitter } third)
+            return (input, null);
+
+        // A PM remains the existing third-party issuer for its owner. TD17 remains issued by the recipient.
+        var delegated = input.IssuedBy == FatturaPaIssuedBy.Issuer
+            ? input with { IssuedBy = FatturaPaIssuedBy.ThirdParty, ThirdPartyIssuer = third }
+            : input;
+        return (delegated with { Transmitter = transmitter }, grant.GrantedAt);
+    }
+
+    /// <summary>Default for manual XML export. The configured transmitter replaces this only for delegated documents.</summary>
     internal static FatturaPaId TransmitterOf(FiscalIssuerSnapshot issuerSnapshot)
     {
         ArgumentNullException.ThrowIfNull(issuerSnapshot);

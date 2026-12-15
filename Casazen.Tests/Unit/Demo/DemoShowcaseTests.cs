@@ -389,6 +389,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.OwnerIssuerDocumentExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SdiRejectedInvoiceExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SdiChannelExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.SupplierInvoicingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PlatformInvoices.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffWorkspaces.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.WorkspacePlans.Select(_ => DemoShowcaseCatalog.Scenario.WorkspacePlans))
@@ -1688,6 +1689,19 @@ public class DemoShowcaseTests
         Assert.All(examples, example => Assert.InRange(example.Accepted, 0, example.Attempts));
         Assert.True(examples.Single(example => example.Channel == SdiChannel.CasaZen).Attempts > 0);
         Assert.Equal(0, examples.Single(example => example.Channel == SdiChannel.Own).Attempts);
+    }
+
+    [Fact]
+    public void SupplierInvoicing_OnlyBusinessAndProIncludeDelegatedSending()
+    {
+        var examples = DemoShowcaseCatalog.SupplierInvoicingExamples;
+        var defaults = new Casazen.Core.Entities.WorkspaceSdiConfiguration();
+        Assert.All(examples, example => Assert.StartsWith("TEST", example.OrgName, StringComparison.Ordinal));
+        Assert.Equal(
+            [("free", SdiChannel.Own, 0), ("smart", SdiChannel.Own, 0),
+                ("business", SdiChannel.CasaZen, defaults.SupplierBusinessDocuments),
+                ("pro", SdiChannel.CasaZen, defaults.SupplierProDocuments)],
+            examples.Select(example => (example.Plan, example.Channel, example.MonthlyDocuments)).ToArray());
     }
 
     [Fact]

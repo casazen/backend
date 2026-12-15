@@ -421,6 +421,10 @@ internal static class PostgresAdvisoryLocks
         /// </summary>
         FiscalDocumentSdi = 1_620,
         SdiDocumentQuota = 1_621,
+        WorkspaceSdiOperation = 2_851,
+        WorkspaceSdiSettings = 2_852,
+        WorkspaceSdiQuota = 2_853,
+        WorkspaceSdiIssuer = 2_854,
         PlatformFiscalInvoice = 2_810,
         PlatformFiscalNumber = 2_811,
         PlatformCommissionMonth = 2_812,

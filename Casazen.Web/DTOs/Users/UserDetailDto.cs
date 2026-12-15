@@ -28,6 +28,7 @@ public class UserDetailDto : UserSummaryDto
     /// </summary>
     public bool? HasProperties { get; set; }
     public bool PreviousOfferEligible { get; set; }
+    public bool SeparateSdi { get; set; }
     public string[] Base31Purchasable { get; set; } = [];
     public int CommercialCatalog { get; set; }
     public bool WorkspaceSubscriptionActive { get; set; }

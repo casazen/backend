@@ -167,6 +167,7 @@ public class EncryptedColumnsTests
                 "WireBatch.DebitAccount:Casazen.WireBatch.File",
                 "WireBatch.XmlContent:Casazen.WireBatch.File",
                 "WizardDraft.EncryptedFieldsJson:Casazen.WizardDraft.PII",
+                "WorkspaceSdiConfiguration.Token:Casazen.WorkspaceSdi.Token",
             },
             columns);
     }

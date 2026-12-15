@@ -1,6 +1,6 @@
 # CasaZen · Avvio fiscale e societario
 
-**Versione 2.1 · Questionario per il commercialista**
+**Versione 2.3 · Questionario per il commercialista**
 
 L’obiettivo è un avvio autofinanziato e a bassa esposizione commerciale, con un pilota B2B, founder operativo senza compenso nello scenario base e personale assente. Vogliamo minimizzare esborsi iniziali, costi ricorrenti e carico fiscale nel rispetto degli obblighi di apertura, dichiarazione e fatturazione. Chiediamo di distinguere validazione privata, pilota gratuito e avvio a pagamento.
 
@@ -36,6 +36,14 @@ Per SRL e SRLS, verifichi la possibilità di iscrizione nella sezione speciale d
 - Identificare chi sostiene costi Stripe, rimborsi, chargeback e saldi negativi in base al flusso effettivamente attivato. Come riconciliare lordo, commissioni, netto, valuta e storni senza trattare gli incassi di terzi come ricavi CasaZen?
 - Stabilire trattamento di commissioni per servizi del circuito fornitori, anticipazioni a fornitori o proprietari e rendiconti Agency. Definire fattura, trattamento IVA e registrazione della sola commissione CasaZen, con storni e contestazioni. Per contratti a canone concordato e pratiche RLI distinguere corrispettivo, quota del partner, tributi e anticipazioni. Chiarire quando occorre fattura, nota di credito o semplice documento gestionale. Coordinare col legale la qualificazione dell’intermediazione.
 - Verificare obblighi di fatturazione e conservazione propri di CasaZen, indipendenti dall’eventuale add-on SDI per agenzie. Definire chi presidia scarti, note di credito, archiviazione e riconciliazione.
+
+### Canoni e servizi digitali per i fornitori
+
+Con Free, galleria, catalogo e richieste dirette dal sito sono gratuiti. Come documentare l’origine delle vendite per distinguere quelle dirette senza commissione dagli ordini del circuito soggetti a commissione?
+
+Come fatturare Smart, Business e Pro quando lo stesso canone comprende sito vetrina e Booking Engine incorporato nel sito esistente? Verificare territorialità IVA, decorrenza e classificazione delle componenti incluse, dell’AI facoltativa da Smart e delle ricariche. Per Business e Pro chiarire il trattamento del servizio SDI con conservazione compreso nel canone.
+
+Predisporre un esempio di riconciliazione per una prenotazione diretta senza commissione CasaZen e uno per un ordine marketplace con commissione. Distinguere incasso del fornitore, ricavo da abbonamento, verifica professionale a pagamento, costi Stripe, storni e note di credito. Quali evidenze occorre conservare per provare l’origine dell’ordine?
 
 ## 4. Prospetto richiesto e decisione
 
