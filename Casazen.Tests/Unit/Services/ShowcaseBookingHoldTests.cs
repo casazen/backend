@@ -41,6 +41,7 @@ public class ShowcaseBookingHoldTests
         Assert.Equal(s.Kit.CustomerIndex.HashEmail(ShowcaseScenario.CustomerEmail), saved.EmailHash);
 
         var payload = ShowcaseBookingPayload.FromJson(saved.Payload)!;
+        Assert.Equal(0m, payload.CommissionPercent);
         Assert.Equal(ShowcaseScenario.CustomerName, payload.FullName);
         Assert.Equal(ShowcaseScenario.CustomerEmail, payload.Email);
         Assert.Equal("+393331234567", payload.Phone);

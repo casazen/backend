@@ -1,13 +1,16 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Features;
+using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Services;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 namespace Casazen.Web.Controllers;
 
@@ -35,6 +38,8 @@ public class PublicSupplierController(
     IComuneDirectory comuneDirectory,
     ISupplierService supplierService,
     IFeatureFlags featureFlags,
+    SupplierSiteService sites,
+    IOptions<ShowcaseBookingOptions> bookingOptions,
     ISupplierFundsService? funds = null) : ControllerBase
 {
     /// <summary>
@@ -47,12 +52,37 @@ public class PublicSupplierController(
     [HttpGet("{slug}")]
     [ProducesResponseType(typeof(SupplierShowcaseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<SupplierShowcaseDto>> GetBySlug(string slug, CancellationToken ct)
+    public Task<ActionResult<SupplierShowcaseDto>> GetBySlug(string slug, CancellationToken ct) =>
+        PageAsync(slug, standalone: false, ct);
+
+    [HttpGet("{slug}/site")]
+    public Task<ActionResult<SupplierShowcaseDto>> GetSite(string slug, CancellationToken ct) =>
+        PageAsync(slug, standalone: true, ct);
+
+    [HttpGet("{slug}/widget")]
+    [FeatureGate(FeatureFlags.SupplierShowcaseBooking)]
+    public async Task<IActionResult> Widget(string slug, [FromQuery] string? origin, CancellationToken ct)
     {
+        MarkNotIndexable();
+        Response.Headers.CacheControl = "no-store";
+        var profile = await showcase.FindActiveSupplierAsync(slug, ct);
+        if (profile is null || await sites.GetAsync(profile.OrgId, ct) is not { Smart: true } site ||
+            !new SupplierSite(site.Enabled, site.Domains).Allows(origin))
+            return SupplierNotFound();
+        return Ok(new { allowed = true });
+    }
+
+    private async Task<ActionResult<SupplierShowcaseDto>> PageAsync(string slug, bool standalone, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
         MarkNotIndexable();
 
         var profile = await showcase.FindActiveSupplierAsync(slug, ct);
         if (profile is null)
+            return SupplierNotFound();
+
+        var site = await sites.GetAsync(profile.OrgId, ct);
+        if (standalone && site?.Enabled != true)
             return SupplierNotFound();
 
         var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.LookupCodes(profile), ct);
@@ -61,12 +91,18 @@ public class PublicSupplierController(
 
         var dto = SupplierShowcaseMapper.ToDto(profile, listed, availability);
 
+        if (site?.Enabled == true || featureFlags.IsEnabled(FeatureFlags.SupplierShowcaseBooking))
+            dto.SiteEnabled = site?.Enabled == true;
+
         var page = await showcase.GetPublishedPageAsync(profile, ct);
         if (page is not null)
             PublicShowcaseMapper.Apply(dto, page);
 
         if (featureFlags.IsEnabled(FeatureFlags.SupplierShowcaseBooking))
         {
+            dto.BookingEnabled = site?.Smart == true;
+            // The profile can accept an inquiry even before the supplier publishes a custom site.
+            dto.PrivacyNoticeVersion ??= bookingOptions.Value.CurrentPrivacyNoticeVersion;
             var extension = await showcase.GetExtensionAsync(profile, ct);
             var nextSlots = page is { BookingsOpen: true }
                 ? await showcase.GetNextSlotsAsync(profile, extension.Services, ct)
@@ -211,10 +247,9 @@ public class PublicSupplierController(
 
             var dto = PublicSupplierMapper.ToDto(quote);
             if (funds is not null && quote.Quote is { IsEstimate: true, TotalCents: { } price }
-                && funds.GuaranteeCentsFor(price) is > 0 and var guarantee
-                && await funds.CanAuthorizeAsync(supplier.OrgId, price + guarantee, ct))
+                && await funds.CanAuthorizeAsync(supplier.OrgId, price, ct))
             {
-                dto.GuaranteeCents = guarantee;
+                dto.GuaranteeCents = 0;
             }
 
             return Ok(dto);

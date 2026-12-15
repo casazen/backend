@@ -42,7 +42,9 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
         if (p.ServiceRequest.SupplierOrgId != p.SupplierOrgId || d.GrantedAt == null)
             throw new InvalidOperationException("Inconsistent seller");
         var grant = await delegation.GetAsync(p.SupplierOrgId, ct);
-        if (!grant.CanSubmit || grant.GrantedAt != d.GrantedAt)
+        // An accepted invoice still needs its SDI outcome and deposit after a downgrade.
+        // Revocation and a change of issuer remain binding even for work in progress.
+        if (!grant.Delegated || grant.GrantedAt != d.GrantedAt || (!grant.AddonActive && d.TransmissionId == null))
         {
             d.ErrorCode = "authorization_expired";
             if (d.TransmissionId == null) d.Status = "manual";
@@ -67,7 +69,7 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
                 }
                 var answer = SdiSendUsage.Enabled(configuration)
                     ? await SdiSendUsage.SubmitAsync(db, channel, ReadSubmission(), clock.GetUtcNow().UtcDateTime,
-                        SdiSendUsage.IncludedMonthlySends(configuration), ct, supplier: true)
+                        FiscalAddonService.SupplierLimit(p.SupplierOrg), ct, supplier: true, documentId: d.Id)
                     : await channel.SubmitDocumentAsync(ReadSubmission(), ct);
                 if (!answer.Accepted || string.IsNullOrWhiteSpace(answer.TransmissionId))
                 {
@@ -119,7 +121,7 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
             JsonSerializer.Deserialize<SdiDocumentSubmission>(Protector(p, d).Unprotect(d.ProtectedSubmission!))!;
     }
 
-    public async Task<SdiDocumentSubmission> BuildAsync(ServiceRequestPayment p, ServiceBilling state, SellerDocument d, CancellationToken ct)
+    public async Task<SdiDocumentSubmission> BuildAsync(ServiceRequestPayment p, ServiceBilling state, SellerDocument d, CancellationToken ct, bool manualExport = false)
     {
         if (p.SupplierOrgId != p.ServiceRequest.SupplierOrgId || p.SupplierOrg.Id != p.SupplierOrgId)
             throw new InvalidOperationException();
@@ -165,13 +167,14 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
         }
         else throw new InvalidOperationException();
 
-        var automatic = d.Status != "manual";
+        var automatic = !manualExport && d.Status != "manual";
+        var fileId = manualExport && d.Status is "blocked" or "rejected" ? d.Id : d.AttemptId;
         var third = automatic ? configuration.GetSection("PlatformIssuer").Get<PlatformIssuerOptions>()?.ToParty()
             ?? throw new InvalidOperationException() : null;
         var transmitter = third?.VatId ?? seller.VatId!;
         var credit = d.Kind == "credit";
         var related = credit ? state.Documents.Single(x => x.Kind == "invoice") : null;
-        var input = new FatturaPaInput(transmitter, SdiFileNames.Progressive(d.AttemptId), seller, buyer, code, pec,
+        var input = new FatturaPaInput(transmitter, SdiFileNames.Progressive(fileId), seller, buyer, code, pec,
             credit ? rule.CreditNoteTypeCode : rule.InvoiceTypeCode, Required(d.Number), date, p.Currency.ToUpperInvariant(),
             amounts.Lines, amounts.Summary, amounts.StampDuty, amounts.Total,
             related == null ? null : new(Required(related.Number), RomeCalendar.DateInRome(related.IssuedAt)))
@@ -179,8 +182,8 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
             IssuedBy = automatic ? FatturaPaIssuedBy.ThirdParty : FatturaPaIssuedBy.Issuer,
             ThirdPartyIssuer = third,
         };
-        return new(p.SupplierOrgId, d.AttemptId, profile.Id, vat, name,
-            SdiFileNames.Of("IT", transmitter.Code, d.AttemptId), xml.Build(input));
+        return new(p.SupplierOrgId, fileId, profile.Id, vat, name,
+            SdiFileNames.Of("IT", transmitter.Code, fileId), xml.Build(input));
     }
 
     private Task<OrgFiscalIssuerProfile?> Profile(Guid id, CancellationToken ct) =>

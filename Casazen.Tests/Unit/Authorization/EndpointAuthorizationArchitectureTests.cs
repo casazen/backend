@@ -93,6 +93,8 @@ public class EndpointAuthorizationArchitectureTests
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> PublicSupplierShowcase = new Dictionary<string, string>
     {
+        ["PublicSupplierController.GetSite"] = "The standalone supplier site exposes only an active supplier's public profile after publication on Smart or above.",
+        ["PublicSupplierController.Widget"] = "An affirmative response for a single authorized HTTPS embedding origin without exposing the supplier's allowlist.",
         ["PublicSupplierController.GetBySlug"] = "The public page of an active supplier (SU-13): the supplier's choice to be found by a customer without an account; unknown, pending and suspended answer the same 404.",
         ["PublicSupplierController.ListServices"] = "The published services and prices of an active supplier: the price list the supplier chose to show (SP-09, behind SupplierShowcaseBooking).",
         ["PublicSupplierController.GetService"] = "One published service with its supplements: what the customer needs to price a booking (SP-09, behind SupplierShowcaseBooking).",
@@ -372,7 +374,7 @@ public class EndpointAuthorizationArchitectureTests
         foreach (var action in PublicSupplierActions())
         {
             var gates = action.GetCustomAttributes<FeatureGateAttribute>(inherit: true).Select(g => g.Flag).ToList();
-            if (action.Name == nameof(PublicSupplierController.GetBySlug))
+            if (action.Name is nameof(PublicSupplierController.GetBySlug) or nameof(PublicSupplierController.GetSite))
                 Assert.Empty(gates);
             else
                 Assert.Equal(new[] { FeatureFlags.SupplierShowcaseBooking }, gates);

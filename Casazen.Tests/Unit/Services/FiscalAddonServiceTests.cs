@@ -81,12 +81,27 @@ public class FiscalAddonServiceTests
         Assert.Null(FiscalAddonService.Offer(org, metered, config));
     }
 
+    [Theory]
+    [InlineData("supplier_smart", 0)]
+    [InlineData("supplier_business", 20)]
+    [InlineData("supplier_pro", 50)]
+    public void SupplierSdi_IncludedByPlanWithoutASecondPurchase(string module, int limit)
+    {
+        var org = CommercialTestWorkspace.Create(Guid.NewGuid(), module);
+        org.OrgType = OrgType.Supplier;
+        org.SubscriptionId = "sub_seller";
+        Assert.Null(FiscalAddonService.Offer(org, false, Config));
+        Assert.Equal(limit, FiscalAddonService.SupplierLimit(org));
+        Assert.Equal(limit > 0, FiscalAddonService.Active(org, Config));
+        org.CommercialPaidAddonsJson = "[]";
+        Assert.Equal(0, FiscalAddonService.SupplierLimit(org));
+    }
+
     [Fact]
-    public void SupplierFiscalRequiresItsOwnConfirmedSubscription()
+    public void LegacySupplierFiscal_OnlyExistingConfirmedSubscriptionsRemainActive()
     {
         var supplier = new OrgEntity { Slug = "supplier", OrgType = OrgType.Supplier, PlanTier = PlanTier.Starter };
-        var offer = Assert.IsType<FiscalOffer>(FiscalAddonService.Offer(supplier, false, Config));
-        Assert.Equal(12m, offer.PriceMonthly);
+        Assert.Null(FiscalAddonService.Offer(supplier, false, Config));
 
         supplier.SubscriptionStatus = SubscriptionStatus.Active;
         supplier.SubscriptionId = "sub_supplier";

@@ -9156,6 +9156,9 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
+                    b.Property<string>("SupplierSiteDomainsJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("Tagline")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");

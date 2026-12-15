@@ -580,6 +580,12 @@ public class SupplierPhotoUploadResponse
 /// </summary>
 public class SupplierShowcaseDto
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? SiteEnabled { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? BookingEnabled { get; set; }
+
     public string? Slug { get; set; }
 
     public string LegalName { get; set; } = string.Empty;

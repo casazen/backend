@@ -68,7 +68,7 @@ public class ShowcaseBookingManagerProposalTests
         var toCustomer = Assert.Single(s.Emails.Snapshot(), e => e.To == ShowcaseScenario.CustomerEmail);
         Assert.Equal(EmailTemplates.Names.SupplierBookingAccepted, toCustomer.Template);
         Assert.Contains("09/10/2026 14:00", toCustomer.Content.HtmlBody);
-        Assert.Contains("Abbiamo addebitato <strong>66,00 €</strong>", toCustomer.Content.HtmlBody);
+        Assert.Contains("Abbiamo addebitato <strong>60,00 €</strong>", toCustomer.Content.HtmlBody);
         Assert.Equal(2, s.Emails.Snapshot().Count);
     }
 

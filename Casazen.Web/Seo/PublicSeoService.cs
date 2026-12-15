@@ -301,15 +301,18 @@ public sealed class PublicSeoService(
         if (profile is null)
             return NotFound();
 
+        var org = await SupplierSiteService.SiteOrgs(db).SingleOrDefaultAsync(o => o.Id == profile.OrgId, cancellationToken);
+        var published = SupplierSite.Read(org).Enabled;
+        var path = PublicSitePaths.SupplierShowcase(normalized) + (published ? "/sito" : "");
         if (!string.Equals(slug, normalized, StringComparison.Ordinal))
-            return Moved(PublicSitePaths.SupplierShowcase(normalized));
+            return Moved(path);
 
         var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.LookupCodes(profile), cancellationToken);
         var name = SeoHtml.Collapse(profile.LegalName);
         var categories = ReadStrings(profile.CategoriesJson).Select(SupplierCategoryLabel).ToList();
         var comuni = SupplierComuniView.Names(profile, listed);
         var photos = ReadStrings(profile.PhotoUrlsJson).Select(SeoHtml.TryHttpsUrl).OfType<string>().Take(MaxImages).ToList();
-        var canonical = links.TryPublicPage(PublicSitePaths.SupplierShowcase(normalized));
+        var canonical = links.TryPublicPage(path);
         var bio = SeoHtml.Collapse(profile.Bio);
 
         var body = new StringBuilder();
@@ -344,7 +347,7 @@ public sealed class PublicSeoService(
             Title = T("SeoSupplierTitle", name),
             Description = SeoHtml.Truncate(string.IsNullOrEmpty(bio) ? SupplierDescription(name, categories, comuni) : bio),
             CanonicalUrl = canonical,
-            Indexable = SupplierHasContent(profile),
+            Indexable = published && SupplierHasContent(profile),
             SiteName = PlatformName,
             ImageUrl = photos.FirstOrDefault(),
             JsonLd =
@@ -360,16 +363,18 @@ public sealed class PublicSeoService(
     {
         links.EnsureConfigured();
 
-        var rows = await db.SupplierProfiles.AsNoTracking()
-            .Where(p => p.Status == SupplierStatus.Active && p.ShowcaseSlug != null && p.ShowcaseSlug != "")
-            .OrderBy(p => p.ShowcaseSlug)
+        var rows = await (from p in db.SupplierProfiles.AsNoTracking()
+                          join org in SupplierSiteService.SiteOrgs(db) on p.OrgId equals org.Id
+                          where p.Status == SupplierStatus.Active && p.ShowcaseSlug != null && p.ShowcaseSlug != ""
+                              && org.IsActive && org.CommercialPaymentConfirmed && org.SupplierSiteDomainsJson != null
+                          orderby p.ShowcaseSlug
+                          select new { p.ShowcaseSlug, p.CategoriesJson, p.Bio, p.UpdatedAt, Org = org })
             .Take(SeoSitemaps.MaxEntries)
-            .Select(p => new { p.ShowcaseSlug, p.CategoriesJson, p.Bio, p.UpdatedAt })
             .ToListAsync(cancellationToken);
 
         return SeoSitemaps.UrlSet(rows
-            .Where(r => ReadStrings(r.CategoriesJson).Count > 0 || !string.IsNullOrWhiteSpace(r.Bio))
-            .Select(r => (links.PublicPage(PublicSitePaths.SupplierShowcase(r.ShowcaseSlug!)), r.UpdatedAt)));
+            .Where(r => SupplierSite.Read(r.Org).Enabled && (ReadStrings(r.CategoriesJson).Count > 0 || !string.IsNullOrWhiteSpace(r.Bio)))
+            .Select(r => (links.PublicPage(PublicSitePaths.SupplierShowcase(r.ShowcaseSlug!) + "/sito"), r.UpdatedAt)));
     }
 
     private static bool SupplierHasContent(Casazen.Core.Entities.SupplierProfile profile) =>

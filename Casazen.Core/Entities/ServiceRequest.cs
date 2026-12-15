@@ -65,6 +65,8 @@ public class ServiceRequest
 
     public DateTime? PaidAt { get; set; }
 
+    /// <summary>Server-side snapshot of the acquisition terms. Zero for supplier-direct bookings and
+    /// inquiries, or host-invited suppliers. Null keeps the former rules for pre-existing orders.</summary>
     public decimal? HostSurchargePercent { get; set; }
 
     public bool ChargeToGuest { get; set; }

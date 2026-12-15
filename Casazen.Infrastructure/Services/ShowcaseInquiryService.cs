@@ -93,7 +93,8 @@ public sealed class ShowcaseInquiryService(
             content.PrivacyNoticeVersion,
             DateTime.MinValue,
             content.ConsentIp,
-            content.Billing);
+            content.Billing,
+            CommissionPercent: 0m);
 
         var verification = notifier.RenderInquiryVerification(supplier, payload, inquiryId, token, validMinutes);
 
@@ -220,6 +221,7 @@ public sealed class ShowcaseInquiryService(
                 Currency = StayCurrency.Normalize(supplierNow.Currency),
                 RentalContext = ServiceRequestRentalContext.Showcase,
                 Source = ServiceRequestSource.Showcase,
+                HostSurchargePercent = payload.CommissionPercent,
                 Kind = ServiceRequestKind.Custom,
                 PropertyId = null,
                 BookingId = null,

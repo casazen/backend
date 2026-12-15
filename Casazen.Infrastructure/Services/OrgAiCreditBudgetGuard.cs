@@ -1,4 +1,6 @@
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Suppliers;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -42,9 +44,16 @@ public sealed class OrgAiCreditBudgetGuard(
     {
         if (!featureFlags.IsEnabled(FeatureFlags.AiTokenCredit) || AiCreditScope.Current is not { } orgId)
             return null;
-        var commercial = await db.Orgs.IgnoreQueryFilters().AsNoTracking()
-            .AnyAsync(o => o.Id == orgId && o.CommercialSignupJson != null, cancellationToken);
-        if (!commercial)
+        // Linked supplier workspaces can predate commercial signup. Recheck the paid module
+        // immediately before reserving, even if a concurrent cancellation just took effect.
+        var org = await db.Orgs.IgnoreQueryFilters().AsNoTracking()
+            .SingleOrDefaultAsync(o => o.Id == orgId, cancellationToken);
+        if (org?.OrgType == OrgType.Supplier)
+        {
+            if (!SupplierPlans.For(org).Ai)
+                throw new AiCreditExhaustedException();
+        }
+        else if (org?.CommercialSignupJson is null)
             return null;
         var period = credit.CurrentPeriod();
         if (!await credit.TryReserveAsync(orgId, period, tokens, cancellationToken))

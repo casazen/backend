@@ -1,12 +1,12 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
+using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Stripe;
-using Stripe.Checkout;
 using PlanTier = Casazen.Core.Entities.Enums.PlanTier;
 
 namespace Casazen.Infrastructure.Services;
@@ -27,14 +27,23 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
         ? [CommercialAddon.Sdi] : org.OrgType == OrgType.Host && org.CommercialCatalog >= CommercialCatalogs.Addons2026
         ? [Code, CommercialAddon.Sdi] : [Code];
 
-    // The host's catalog governs SDI. The separate supplier contract grants delegated invoicing with one fiscal line.
     public static bool Active(Org org, IConfiguration configuration) =>
         org.OrgType == OrgType.Host
             ? CommercialModuleAccess.Allows(org, CommercialAddon.Sdi, configuration)
-            : org.OrgType == OrgType.Supplier && org.IsActive && org.CommercialPaymentConfirmed &&
-                org.SubscriptionStatus is (SubscriptionStatus.Active or SubscriptionStatus.Trialing) &&
-                !string.IsNullOrWhiteSpace(org.SubscriptionId) && CommercialPricing.IsEnabled(configuration, Code) &&
-                CommercialEntitlements.ReadPaidModules(org.CommercialPaidAddonsJson).Contains(Code);
+            : org.OrgType == OrgType.Supplier && CommercialPricing.IsEnabled(configuration, Code)
+                && SupplierLimit(org) > 0;
+
+    public static int SupplierLimit(Org org)
+    {
+        if (org.OrgType != OrgType.Supplier || !org.IsActive) return 0;
+        var included = SupplierPlans.For(org).SdiLimit;
+        if (included > 0) return included;
+        // Keep already paid standalone subscriptions until they end. No new supplier fiscal checkout.
+        return org.CommercialPaymentConfirmed && org.SubscriptionStatus is (SubscriptionStatus.Active or SubscriptionStatus.Trialing)
+            && !string.IsNullOrWhiteSpace(org.SubscriptionId)
+            && CommercialEntitlements.ReadPaidModules(org.CommercialPaidAddonsJson).Contains(Code)
+            ? SdiSendUsage.DefaultIncludedMonthlySends : 0;
+    }
 
     public async Task<bool> IsActiveAsync(Guid orgId, CancellationToken ct = default) =>
         await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId, ct) is { } org && Active(org, config);
@@ -77,8 +86,7 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
 
     internal static FiscalOffer? Offer(Org org, bool metered, IConfiguration config)
     {
-        if (!org.IsActive || Active(org, config)) return null;
-        if (org.OrgType == OrgType.Supplier && (org.CommercialSignupJson is not null || BillingSubscriptionPolicy.BlocksNewCheckout(org))) return null;
+        if (org.OrgType != OrgType.Host || !org.IsActive || Active(org, config)) return null;
         if (org.OrgType == OrgType.Host && (org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing)
             || string.IsNullOrEmpty(org.SubscriptionId) || string.IsNullOrEmpty(org.StripeCustomerId)
             || !CommercialEntitlements.HasConfirmedPlan(org))) return null;
@@ -123,28 +131,9 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
                 item.Recurring is not { Interval: "month", IntervalCount: 1, UsageType: "licensed" })
                 throw AgencyUsagePricing.Unavailable();
         }
-        var result = type == OrgType.Supplier
-            ? await SupplierCheckoutAsync(org, client, lines.Single().Price, ct)
-            : await AddToPlanAsync(org, client, lines, offer, metered, ct);
+        var result = await AddToPlanAsync(org, client, lines, offer, metered, ct);
         if (tx is not null) await tx.CommitAsync(ct);
         return result;
-    }
-
-    private async Task<string> SupplierCheckoutAsync(Org org, StripeClient client, string price, CancellationToken ct)
-    {
-        var customer = org.StripeCustomerId = await billing.EnsureCustomerAsync(org, ct);
-        await db.SaveChangesAsync(ct);
-        if ((await billing.ListSubscriptionsAsync(customer, ct)).Any(s => BillingSubscriptionPolicy.BlocksNewCheckout(s.Status)))
-            throw AgencyUsagePricing.Unavailable();
-        var key = StandaloneKey(price);
-        var success = links.SupplierFiscalReturn(true);
-        var open = await billing.ListOpenCheckoutSessionsAsync(customer, ct);
-        if (open.Any(s => s.ConfigurationKey != key || s.ReturnUrl != success)) throw AgencyUsagePricing.Unavailable();
-        if (open.FirstOrDefault() is { } existing) return existing.Url;
-        var options = StripeBillingService.BuildCheckoutSessionOptions(customer, price, success, links.SupplierFiscalReturn(false),
-            new() { ["orgId"] = org.Id.ToString(), ["commercialConfiguration"] = key });
-        var session = await new SessionService(client).CreateAsync(options, cancellationToken: ct);
-        return session.Url ?? throw AgencyUsagePricing.Unavailable();
     }
 
     private async Task<string?> AddToPlanAsync(Org org, StripeClient client, List<Line> lines, FiscalOffer offer, bool metered, CancellationToken ct)

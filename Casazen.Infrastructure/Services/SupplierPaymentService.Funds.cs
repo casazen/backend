@@ -146,8 +146,10 @@ public sealed partial class SupplierPaymentService
         ArgumentOutOfRangeException.ThrowIfNegative(input.GuaranteeCents);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(input.GuaranteeCents, input.AmountCents);
 
-        var percent = options.Value.RequireCommissionPercent();
+        var percent = request.HostSurchargePercent ?? options.Value.RequireCommissionPercent();
         var fee = input.GuaranteeCents;
+        if (request.HostSurchargePercent is not null && fee != SupplierCommission.SurchargeCents(input.AmountCents - fee, percent))
+            throw new DomainRuleException(ServicePaymentErrors.AmountLocked, ServicePaymentErrors.AmountLockedMessageKey);
         var (payerKind, payerOrgId) = PayerOf(request);
         var now = Now();
 

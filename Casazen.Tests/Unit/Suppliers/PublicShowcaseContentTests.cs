@@ -1,3 +1,7 @@
+using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Services;
+using Casazen.Core.Options;
+using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -102,7 +106,9 @@ public class PublicShowcaseContentTests
         var showcase = new Mock<IPublicSupplierShowcaseService>();
         showcase.Setup(s => s.FindActiveSupplierAsync("fornitore", It.IsAny<CancellationToken>())).ReturnsAsync(supplier);
         showcase.Setup(s => s.IsPausedAsync(supplier, It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        var controller = Controller(showcase.Object);
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var controller = Controller(showcase.Object, db);
 
         var slots = await Assert.ThrowsAsync<DomainRuleException>(
             () => controller.GetSlots("fornitore", "pulizia", null, null, null, CancellationToken.None));
@@ -120,8 +126,9 @@ public class PublicShowcaseContentTests
         Assert.IsType<OkObjectResult>(result.Result);
     }
 
-    private static PublicSupplierController Controller(IPublicSupplierShowcaseService showcase) =>
-        new(showcase, Mock.Of<IComuneDirectory>(), Mock.Of<ISupplierService>(), Mock.Of<IFeatureFlags>())
+    private static PublicSupplierController Controller(IPublicSupplierShowcaseService showcase, AppDbContext db) =>
+        new(showcase, Mock.Of<IComuneDirectory>(), Mock.Of<ISupplierService>(), Mock.Of<IFeatureFlags>(),
+            new SupplierSiteService(db), Microsoft.Extensions.Options.Options.Create(new ShowcaseBookingOptions()))
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };

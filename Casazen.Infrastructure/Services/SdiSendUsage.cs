@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
@@ -43,9 +44,9 @@ public static class SdiSendUsage
 
     public static async Task<Month> MonthAsync(AppDbContext db, IConfiguration configuration, Guid orgId, DateOnly period, CancellationToken ct)
     {
-        var vat = await db.Orgs.AsNoTracking().Where(o => o.Id == orgId && o.HasPartitaIva).Select(o => o.PartitaIvaNumber).SingleOrDefaultAsync(ct);
-        var included = IncludedMonthlySends(configuration);
-        return VatHash(vat) is { } hash ? await ReadAsync(db, hash, period, included, ct) : new(period, 0, 0, included, 0);
+        var org = await db.Orgs.AsNoTracking().SingleOrDefaultAsync(o => o.Id == orgId, ct);
+        var included = org?.OrgType == OrgType.Supplier ? FiscalAddonService.SupplierLimit(org) : IncludedMonthlySends(configuration);
+        return VatHash(org?.HasPartitaIva == true ? org.PartitaIvaNumber : null) is { } hash ? await ReadAsync(db, hash, period, included, ct) : new(period, 0, 0, included, 0);
     }
 
     private sealed class Usage
@@ -55,6 +56,7 @@ public static class SdiSendUsage
         public int Sent { get; set; }
         public int Received { get; set; }
         public int Credits { get; set; }
+        public int? Allowance { get; set; }
     }
 
     internal static async Task<Month> ReadAsync(AppDbContext db, string hash, DateOnly period, int included, CancellationToken ct)
@@ -70,7 +72,8 @@ public static class SdiSendUsage
         var months = await db.Database.SqlQuery<Usage>($"""
             SELECT "VatHash", "Period", count(*) FILTER (WHERE "Kind"='sent')::int AS "Sent",
               COALESCE(sum("Units") FILTER (WHERE "Kind"='received'),0)::int AS "Received",
-              COALESCE(sum("Units") FILTER (WHERE "Kind"='topup'),0)::int AS "Credits"
+              COALESCE(sum("Units") FILTER (WHERE "Kind"='topup'),0)::int AS "Credits",
+              max("Units") FILTER (WHERE "Kind"='allowance') AS "Allowance"
             FROM "SdiQuotaEvents" WHERE "VatHash" = ANY({hashes}) AND "Period" <= {period}
             GROUP BY "VatHash", "Period" ORDER BY "Period"
             """).ToListAsync(ct);
@@ -85,16 +88,16 @@ public static class SdiSendUsage
         {
             credits += row.Credits;
             if (row.Period == period) return new(period, row.Sent, row.Received, included, credits);
-            credits = Math.Max(0, credits - Math.Max(0, row.Sent + row.Received - included));
+            credits = Math.Max(0, credits - Math.Max(0, row.Sent + row.Received - (row.Allowance ?? included)));
         }
         return new(period, 0, 0, included, credits);
     }
 
     public static async Task<SdiSubmissionResult> SubmitAsync(AppDbContext db, ISdiEInvoiceProvider channel,
-        SdiDocumentSubmission submission, DateTime now, int included, CancellationToken ct, bool supplier = false)
+        SdiDocumentSubmission submission, DateTime now, int included, CancellationToken ct, bool supplier = false, Guid? documentId = null)
     {
         var hash = VatHash(submission.IssuerFiscalId) ?? throw new DomainRuleException("fiscal_delegation_required", "FiscalDelegationRequired");
-        var key = $"sent:{submission.DocumentId:N}";
+        var key = $"sent:{documentId ?? submission.DocumentId:N}";
         await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct, (PostgresAdvisoryLocks.Scope.SdiQuota, hash));
         var month = await ReadAsync(db, hash, PeriodOf(now), included, ct);
         if (month.Remaining == 0 && !await db.Database.SqlQuery<int>($"""
@@ -107,10 +110,17 @@ public static class SdiSendUsage
         if (supplier)
             await RecordAsync(db, submission.OrgId, hash, $"attempt:{Guid.NewGuid():N}", accepted ? "attempt_ok" : "attempt_failed", 1, now, ct);
         if (accepted)
+        {
             await RecordAsync(db, submission.OrgId, hash, key, "sent", 1, now, ct);
+            await RecordAllowanceAsync(db, submission.OrgId, hash, included, now, ct);
+        }
         if (tx is not null) await tx.CommitAsync(ct);
         return answer;
     }
+
+    // A later plan change must not reprice last month's use of purchased credits.
+    private static Task<int> RecordAllowanceAsync(AppDbContext db, Guid orgId, string hash, int included, DateTime now, CancellationToken ct) =>
+        RecordAsync(db, orgId, hash, $"allowance:{hash}:{PeriodOf(now):yyyyMM}:{included}", "allowance", included, now, ct);
 
     internal static Task<int> RecordAsync(AppDbContext db, Guid orgId, string hash, string key, string kind, int units,
         DateTime now, CancellationToken ct) =>
@@ -125,12 +135,14 @@ public static class SdiSendUsage
         if (documents < 1 || VatHash(vat) is not { } hash) return;
         var normalized = vat.Trim().ToUpperInvariant();
         if (normalized.StartsWith("IT", StringComparison.Ordinal)) normalized = normalized[2..];
-        var orgId = await db.Orgs.AsNoTracking().Where(o => o.HasPartitaIva &&
+        var org = await db.Orgs.AsNoTracking().Where(o => o.HasPartitaIva &&
             (o.PartitaIvaNumber == normalized || o.PartitaIvaNumber == "IT" + normalized))
-            .OrderBy(o => o.Id).Select(o => (Guid?)o.Id).FirstOrDefaultAsync(ct);
-        if (orgId is null) return;
+            .OrderBy(o => o.Id).FirstOrDefaultAsync(ct);
+        if (org is null) return;
         await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct, (PostgresAdvisoryLocks.Scope.SdiQuota, hash));
-        await RecordAsync(db, orgId.Value, hash, $"received:{hash}:{providerId}", "received", documents, receivedAt, ct);
+        if (org.OrgType == OrgType.Supplier && FiscalAddonService.SupplierLimit(org) is > 0 and var included)
+            await RecordAllowanceAsync(db, org.Id, hash, included, receivedAt, ct);
+        await RecordAsync(db, org.Id, hash, $"received:{hash}:{providerId}", "received", documents, receivedAt, ct);
         if (tx is not null) await tx.CommitAsync(ct);
     }
 }

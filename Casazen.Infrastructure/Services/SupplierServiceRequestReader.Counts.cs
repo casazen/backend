@@ -50,7 +50,8 @@ public partial class SupplierServiceRequestReader
             return new Dictionary<Guid, SupplierJobPayment>();
 
         var inputs = rows
-            .Where(r => r.RequiresPrepayment || r.Status is ServiceRequestStatus.Completato or ServiceRequestStatus.Pagato)
+            .Where(r => r.RequiresPrepayment || r.RentalContext == ServiceRequestRentalContext.Showcase
+                || r.Status is ServiceRequestStatus.Completato or ServiceRequestStatus.Pagato)
             .Select(r => new SupplierPaymentSummaryInput(
                 r.Id,
                 r.Status,

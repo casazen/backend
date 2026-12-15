@@ -556,7 +556,7 @@ public static class PublicSupplierBookingViewMapper
                 : null,
             Negotiation = view.Negotiation,
             Offer = view.Offer is { } offer
-                ? ServiceRequestOfferMapper.ToDto(offer, view.OfferPaymentRequired, view.OfferGuaranteeCents > 0 ? view.OfferGuaranteeCents : null)
+                ? ServiceRequestOfferMapper.ToDto(offer, view.OfferPaymentRequired, view.OfferPaymentRequired == true ? view.OfferGuaranteeCents : null)
                 : null,
             PaymentSession = view.PaymentSession is { } session
                 ? new PublicSupplierBookingPaymentSessionDto

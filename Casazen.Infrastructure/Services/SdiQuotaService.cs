@@ -1,3 +1,4 @@
+using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -18,20 +19,28 @@ public sealed class SdiQuotaService(AppDbContext db, IConfiguration config, IBil
     private DateOnly Current => SdiSendUsage.PeriodOf(clock.GetUtcNow().UtcDateTime);
     private string? Price => CommercialPricing.Valid(config["Billing:Sdi:TopUpPriceId"]);
 
+    private int Limit(Org org) => org.OrgType == OrgType.Supplier
+        ? FiscalAddonService.SupplierLimit(org) : SdiSendUsage.IncludedMonthlySends(config);
+
+    private static decimal PriceMonthly(Org org) => org.OrgType == OrgType.Supplier ? 0m : SdiSendUsage.MonthlyPrice;
+
     public async Task<Dictionary<Guid, SdiQuota>> StaffAsync(Guid[] ids, DateOnly period, CancellationToken ct)
     {
         if (!SdiSendUsage.Enabled(config) || !db.Database.IsNpgsql()) return [];
         var orgs = await db.Orgs.AsNoTracking().Where(o => ids.Contains(o.Id) && o.HasPartitaIva).ToListAsync(ct);
         var hashes = orgs.Select(o => SdiSendUsage.VatHash(o.PartitaIvaNumber)).OfType<string>().Distinct().ToArray();
-        var included = SdiSendUsage.IncludedMonthlySends(config);
-        var balances = await SdiSendUsage.ReadManyAsync(db, hashes, period, included, ct);
+        var balances = new Dictionary<(string Hash, int Limit), SdiSendUsage.Month>();
+        foreach (var limit in orgs.Select(Limit).Distinct())
+            foreach (var row in await SdiSendUsage.ReadManyAsync(db, hashes, period, limit, ct))
+                balances[(row.Key, limit)] = row.Value;
         var result = new Dictionary<Guid, SdiQuota>();
         foreach (var org in orgs)
         {
             if (SdiSendUsage.VatHash(org.PartitaIvaNumber) is not { } hash) continue;
-            var balance = balances.GetValueOrDefault(hash) ?? new SdiSendUsage.Month(period, 0, 0, included, 0);
+            var included = Limit(org);
+            var balance = balances.GetValueOrDefault((hash, included)) ?? new SdiSendUsage.Month(period, 0, 0, included, 0);
             result.Add(org.Id, new(period, balance.Sent, balance.Received, included, balance.TopUpCredits, balance.Remaining, balance.Excess,
-                SdiSendUsage.TopUpCents, SdiSendUsage.TopUpSize, SdiSendUsage.MonthlyPrice, config.GetValue<bool>("Billing:PricesIncludeVat"),
+                SdiSendUsage.TopUpCents, SdiSendUsage.TopUpSize, PriceMonthly(org), config.GetValue<bool>("Billing:PricesIncludeVat"),
                 false, FiscalAddonService.Active(org, config)));
         }
         return result;
@@ -45,12 +54,12 @@ public sealed class SdiQuotaService(AppDbContext db, IConfiguration config, IBil
         var hash = org.HasPartitaIva ? SdiSendUsage.VatHash(org.PartitaIvaNumber) : null;
         var active = FiscalAddonService.Active(org, config);
         var period = Current;
-        var included = SdiSendUsage.IncludedMonthlySends(config);
+        var included = Limit(org);
         var balance = hash != null && active
             ? await SdiSendUsage.ReadAsync(db, hash, period, included, ct)
             : new SdiSendUsage.Month(period, 0, 0, 0, 0);
         return new(period, balance.Sent, balance.Received, included, balance.TopUpCredits, balance.Remaining, balance.Excess,
-            SdiSendUsage.TopUpCents, SdiSendUsage.TopUpSize, SdiSendUsage.MonthlyPrice, config.GetValue<bool>("Billing:PricesIncludeVat"),
+            SdiSendUsage.TopUpCents, SdiSendUsage.TopUpSize, PriceMonthly(org), config.GetValue<bool>("Billing:PricesIncludeVat"),
             active && hash != null && Price != null && links.IsConfigured && !string.IsNullOrEmpty(org.StripeCustomerId), active);
     }
 

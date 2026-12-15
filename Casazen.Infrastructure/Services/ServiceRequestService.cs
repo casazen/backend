@@ -787,7 +787,7 @@ public partial class ServiceRequestService(
 
         // Capture before mutating the tracked entity. Stripe cancellation and review paths may save the payment.
         var accepting = to == ServiceRequestStatus.PresoInCarico && RequiresPrepayment(request);
-        var plan = accepting && request.HostSurchargePercent > 0
+        var plan = accepting && request.RentalContext != ServiceRequestRentalContext.Showcase
             ? await payments.PlanTakeAsync(request, cancellationToken)
             : null;
 

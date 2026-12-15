@@ -1,6 +1,8 @@
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Email;
+using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Infrastructure;
@@ -150,13 +152,19 @@ public class SupplierShowcaseContentController(
     [HttpGet("texts/suggestion/status")]
     [ProducesResponseType(typeof(ShowcaseTextSuggestionStatusDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<ShowcaseTextSuggestionStatusDto>> GetTextSuggestionStatus(CancellationToken cancellationToken)
+    public async Task<ActionResult<ShowcaseTextSuggestionStatusDto>> GetTextSuggestionStatus(
+        [FromServices] SupplierPlanService plans, [FromServices] IFeatureFlags flags,
+        [FromServices] IOrgAiCredit credit, CancellationToken cancellationToken)
     {
         var orgId = await supplierOrgContextResolver.GetLinkedSupplierOrgIdAsync(cancellationToken);
         if (orgId is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierProfileNotFound");
 
-        return Ok(new ShowcaseTextSuggestionStatusDto { Available = await textSuggestions.IsAvailableAsync(cancellationToken) });
+        var available = flags.IsEnabled(FeatureFlags.AiTokenCredit) &&
+            await plans.GetAsync(orgId.Value, cancellationToken) is { Ai: true } &&
+            (await credit.GetAsync(orgId.Value, cancellationToken)).RemainingTokens > 0 &&
+            await textSuggestions.IsAvailableAsync(cancellationToken);
+        return Ok(new ShowcaseTextSuggestionStatusDto { Available = available });
     }
 
     /// <summary>
@@ -179,12 +187,19 @@ public class SupplierShowcaseContentController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<ShowcaseTextSuggestionResponse>> SuggestTexts(
         [FromBody] SuggestShowcaseTextsRequest request,
-        CancellationToken cancellationToken)
+        [FromServices] SupplierPlanService plans, [FromServices] IFeatureFlags flags,
+        [FromServices] IOrgAiCredit credit, CancellationToken cancellationToken)
     {
         var orgId = await supplierOrgContextResolver.GetLinkedSupplierOrgIdAsync(cancellationToken);
         if (orgId is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierProfileNotFound");
 
+        if (!flags.IsEnabled(FeatureFlags.AiTokenCredit) ||
+            await plans.GetAsync(orgId.Value, cancellationToken) is not { Ai: true })
+            return NotFound();
+        if ((await credit.GetAsync(orgId.Value, cancellationToken)).RemainingTokens <= 0)
+            return UnprocessableEntity(new { code = Casazen.Core.Exceptions.AiCreditExhaustedException.CreditErrorCode });
+        using var scope = AiCreditScope.Enter(orgId.Value);
         var suggestion = await textSuggestions.SuggestAsync(orgId.Value, request.ToCommand(), cancellationToken);
         return Ok(ShowcaseTextSuggestionMapper.ToResponse(suggestion));
     }

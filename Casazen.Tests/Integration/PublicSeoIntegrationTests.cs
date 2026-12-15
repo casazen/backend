@@ -7,6 +7,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
+using Casazen.Tests.Unit.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -648,21 +649,35 @@ public class PublicSeoIntegrationTests : IClassFixture<CasazenWebApplicationFact
         Assert.All(locations, loc => Assert.StartsWith(PublicSite + "/book/", loc));
     }
 
+    private async Task PublishSiteAsync(Guid orgId)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var org = await db.Orgs.FindAsync(orgId);
+        Assert.NotNull(org);
+        org.EnableSmart();
+        org.SupplierSiteDomainsJson = """{"Enabled":true,"Domains":[]}""";
+        await db.SaveChangesAsync();
+    }
+
     [Fact]
-    public async Task GetSupplier_ActiveSupplier_ServesIndexableHtmlWithoutAnyPrivateData()
+    public async Task GetSupplier_PublishedSmartSite_ServesIndexableHtmlWithoutAnyPrivateData()
     {
         var supplier = await PublicShowcaseTestData.SeedSupplierAsync(_factory);
 
+        var free = await GetAsync($"/api/public/seo/suppliers/{supplier.Slug}");
+        Assert.Contains("content=\"noindex,nofollow\"", await free.Content.ReadAsStringAsync());
+        await PublishSiteAsync(supplier.OrgId);
         var response = await GetAsync($"/api/public/seo/suppliers/{supplier.Slug}");
         var html = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("content=\"index,follow", html);
-        Assert.Contains($"<link rel=\"canonical\" href=\"{PublicSite}/fornitori/{supplier.Slug}\">", html);
+        Assert.Contains($"<link rel=\"canonical\" href=\"{PublicSite}/fornitori/{supplier.Slug}/sito\">", html);
         Assert.Contains("Pulizie professionali per case vacanza.", html);
         Assert.Contains("<li>Pulizie</li>", html);
         var block = JsonLdBlocks(html).Single(b => b.GetProperty("@type").GetString() == "ProfessionalService");
-        Assert.Equal($"{PublicSite}/fornitori/{supplier.Slug}", block.GetProperty("url").GetString());
+        Assert.Equal($"{PublicSite}/fornitori/{supplier.Slug}/sito", block.GetProperty("url").GetString());
         // Phone, email and VAT number never reach a crawler.
         Assert.All(supplier.Secrets, secret => Assert.DoesNotContain(secret, html));
     }
@@ -689,12 +704,15 @@ public class PublicSeoIntegrationTests : IClassFixture<CasazenWebApplicationFact
         var pending = await PublicShowcaseTestData.SeedSupplierAsync(_factory, SupplierStatus.Pending);
         var suspended = await PublicShowcaseTestData.SeedSupplierAsync(_factory, SupplierStatus.Suspended);
 
+        await PublishSiteAsync(active.OrgId);
+        var free = await PublicShowcaseTestData.SeedSupplierAsync(_factory);
         var response = await GetAsync("/api/public/sitemap-supplier.xml");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/xml", response.Content.Headers.ContentType?.MediaType);
         var locations = Locations(await response.Content.ReadAsStringAsync(), "url");
-        Assert.Contains($"{PublicSite}/fornitori/{active.Slug}", locations);
+        Assert.Contains($"{PublicSite}/fornitori/{active.Slug}/sito", locations);
+        Assert.DoesNotContain($"{PublicSite}/fornitori/{free.Slug}/sito", locations);
         Assert.DoesNotContain($"{PublicSite}/fornitori/{pending.Slug}", locations);
         Assert.DoesNotContain($"{PublicSite}/fornitori/{suspended.Slug}", locations);
         Assert.All(locations, loc => Assert.StartsWith(PublicSite + "/fornitori/", loc));

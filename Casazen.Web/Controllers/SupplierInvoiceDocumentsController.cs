@@ -35,6 +35,7 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
     {
         if (await suppliers.GetLinkedSupplierOrgIdAsync(ct) is not Guid orgId) return NotFound();
         if (page is < 1 or > 100000) return BadRequest();
+        var grant = await delegation.GetAsync(orgId, ct);
         var source = Payments(orgId).AsNoTracking();
         if (db.Database.IsNpgsql())
             source = source.Where(p => EF.Functions.JsonExists(p.BillingJson!, "Documents")
@@ -58,6 +59,7 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
             d.ErrorCode,
             d.PreservationReceipt,
             d.IssuedAt,
+            CanDownloadXml = CanDownload(d, grant),
             RequestId = p.ServiceRequestId,
             CanCorrectCustomer = p.PayerKind == ServicePayerKind.Private && d.Kind == "invoice" && d.Status is "blocked" or "rejected",
         })));
@@ -82,14 +84,18 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
         return (payment, state, doc, guest);
     }
 
+    private static bool CanDownload(SellerDocument doc, FiscalDelegationState grant) =>
+        doc.Status == "manual" || (doc.Status is "blocked" or "rejected" &&
+            (!grant.CanSubmit || grant.GrantedAt != doc.GrantedAt));
+
     [HttpGet("{id:guid}/xml")]
     public async Task<IActionResult> Download(Guid id, CancellationToken ct)
     {
         if (await Find(id, ct) is not { } row) return NotFound();
-        if (row.Document.Status != "manual") return Conflict();
+        if (!CanDownload(row.Document, await delegation.GetAsync(row.Payment.SupplierOrgId, ct))) return Conflict();
         try
         {
-            var file = await invoices.BuildAsync(row.Payment, row.State, row.Document, ct);
+            var file = await invoices.BuildAsync(row.Payment, row.State, row.Document, ct, manualExport: true);
             return File(Encoding.UTF8.GetBytes(file.Xml), "application/xml", file.FileName);
         }
         catch (InvalidOperationException) { return UnprocessableEntity(new { code = "verify_fiscal_data" }); }

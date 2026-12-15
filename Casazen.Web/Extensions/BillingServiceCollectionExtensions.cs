@@ -20,6 +20,7 @@ public static class BillingServiceCollectionExtensions
         services.AddScoped<IStripeSubscriptionSnapshotReader, StripeBillingService>();
         services.AddScoped<CommercialAddonPurchaseService>();
         services.AddScoped<FiscalAddonService>();
+        services.AddScoped<SupplierPlanService>();
         services.AddScoped<SdiQuotaService>();
         services.AddScoped<IFiscalAddonService>(sp => sp.GetRequiredService<FiscalAddonService>());
         services.AddScoped<IBillingCheckoutService, BillingCheckoutService>();

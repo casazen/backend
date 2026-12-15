@@ -103,14 +103,14 @@ public sealed partial class SupplierPaymentService
             }
         }
 
-        var guarantee = GuaranteeCentsFor(offer.TotalCents);
+        // A private payer does not identify the acquisition channel. Honor the saved terms even after a plan change.
+        var percent = request.HostSurchargePercent ?? options.Value.RequireCommissionPercent();
+        var guarantee = SupplierCommission.SurchargeCents(offer.TotalCents, percent);
         var total = checked(offer.TotalCents + guarantee);
         ServiceRequestPricing.EnsureValidAmount(total);
-        IReadOnlyList<ServiceRequestPriceLine> lines =
-        [
-            .. ServiceRequestQuoteRules.AsPriceLines(offer.Lines),
-            new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.PlatformFee, "Garanzia CasaZen", guarantee),
-        ];
+        var lines = ServiceRequestQuoteRules.AsPriceLines(offer.Lines);
+        if (guarantee > 0)
+            lines = [.. lines, new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.PlatformFee, "Garanzia CasaZen", guarantee)];
         var created = new ServiceRequestPayment
         {
             ServiceRequestId = request.Id,
@@ -122,7 +122,7 @@ public sealed partial class SupplierPaymentService
             CommissionAddedToPrice = true,
             Guaranteed = true,
             Currency = StayCurrency.ForStripe(request.Currency),
-            CommissionPercent = options.Value.RequireCommissionPercent(),
+            CommissionPercent = percent,
             ApplicationFeeCents = guarantee,
             NetCents = offer.TotalCents,
             Status = ServicePaymentStatus.Requested,

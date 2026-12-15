@@ -101,6 +101,39 @@ public class CommercialAddons2026PostgresTests
     }
 
     [PostgresFact]
+    public async Task SupplierCredit_ConcurrentReservationsShareOneAllowance_AndCancellationBlocksNewCalls()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        await using var db = database.CreateContext();
+        var supplier = await SeedOrgAsync(db, commercial: false);
+        supplier.OrgType = OrgType.Supplier;
+        supplier.IsActive = true;
+        supplier.CommercialPaymentConfirmed = true;
+        supplier.CommercialPaidAddonsJson = """["supplier_smart","supplier_ai"]""";
+        await db.SaveChangesAsync();
+        var clock = new FakeTimeProvider(January);
+        var config = Config(("Features:AiTokenCredit", "true"));
+        var credit = new OrgAiCreditService(db, config, clock);
+        var platform = new PlatformAiBudgetGuard(db, clock, NullLogger<PlatformAiBudgetGuard>.Instance);
+        var guard = new OrgAiCreditBudgetGuard(platform, credit, db, new ConfigurationFeatureFlags(config));
+        using var scope = AiCreditScope.Enter(supplier.Id);
+        var reserved = await guard.ReserveAsync(1000);
+        Assert.Equal(supplier.Id, reserved.Credit?.OrgId);
+        await guard.SettleAsync(reserved, 500);
+        async Task<bool> ReserveAsync()
+        {
+            await using var other = database.CreateContext();
+            return await new OrgAiCreditService(other, config, clock).TryReserveAsync(supplier.Id, credit.CurrentPeriod(), 1_000_000);
+        }
+        var results = await Task.WhenAll(ReserveAsync(), ReserveAsync());
+        Assert.Single(results, success => success);
+        Assert.Equal(999_500, (await credit.GetAsync(supplier.Id)).RemainingTokens);
+        supplier.SubscriptionStatus = SubscriptionStatus.Canceled;
+        await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<AiCreditExhaustedException>(() => guard.ReserveAsync(10));
+    }
+
+    [PostgresFact]
     public async Task Guard_AiAddonCall_UsesTheOrgCredit_AndRefusesWhenItIsUsedUp()
     {
         await using var database = await PostgresTestDatabase.CreateMigratedAsync();
