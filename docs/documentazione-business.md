@@ -1,6 +1,6 @@
 # CasaZen · Documentazione di business
 
-**Versione 1.2 · Modello operativo, ruoli e flussi**
+**Versione 1.3 · Modello operativo, ruoli e flussi**
 
 CasaZen supporta il lavoro di chi gestisce immobili in affitto breve e lungo. La piattaforma coordina inventario, distribuzione, soggiorni, adempimenti, incassi, fornitori e rendicontazione. L’unità organizzativa è il workspace. Ogni pratica ha un referente operativo, un perimetro di accesso e un esito verificabile.
 
@@ -78,6 +78,14 @@ Con Free il fornitore personalizza il profilo e la galleria fotografica, crea il
 5. **Chiusura.** Business e Pro includono rispettivamente 20 e 50 fatture mensili con conservazione. Il fornitore può mantenere il proprio gestionale fiscale. Al ritorno a Free si disattivano il sito autonomo e le nuove prenotazioni tramite Booking Engine. Restano galleria, catalogo, vendite, richieste dirette, pratiche aperte e accesso ai documenti dovuti.
 
 **Pacchetto AI opzionale da Smart.** Il fornitore può preparare descrizioni, traduzioni, messaggi e preventivi partendo da catalogo e richiesta. Verifica e approva il contenuto prima di pubblicarlo o inviarlo. Il saldo è condiviso dall’organizzazione. A credito esaurito può ricaricare o continuare manualmente. [Piani e quote](listino-prezzi.md)
+
+### Fatturazione dei fornitori
+
+Il fornitore sceglie in fase di avvio se configurare la fatturazione elettronica o continuare con il proprio gestionale. Può cambiare scelta da Impostazioni. La registrazione non comporta addebiti per il modulo. Senza abbonamento attivo può esportare gli XML disponibili, compresi quelli delle prestazioni già fatturate.
+
+Con Free e Smart il fornitore esporta gli XML. Business e Pro includono l’invio per una partita IVA, con quote e ricariche riportate nel [listino](listino-prezzi.md). In dev si collaudano le fatture in uscita. La conservazione resta esterna fino alla verifica del servizio a norma. Stripe conferma il pagamento prima dell’accesso al pannello. Per l’invio si richiedono anche un profilo italiano, una delega valida e il collegamento a Openapi. Il fornitore emette per il cliente della prestazione. CasaZen fattura separatamente i propri servizi al fornitore. Il fornitore può emettere una fattura libera e, quando necessario, una nota di credito collegata.
+
+Host e Agency acquistano il modulo SdI per singolo emittente. Chi gestisce più proprietari deve verificare titolo e autorizzazione per ciascuna partita IVA. Il credito di un altro emittente non è trasferibile. Il super admin gestisce il servizio da Impostazioni e può revocare il collegamento di una singola partita IVA.
 
 ## 7. Comunicazione, routine e continuità
 

@@ -187,7 +187,8 @@ public sealed class ServiceInvoiceJob(AppDbContext db, TimeProvider clock, ILogg
         var retryBilling = state.RequiresAttention;
         state.RequiresAttention |= state.Documents.Any(d => d.Status is "rejected" or "blocked" || d.ErrorCode != null);
         p.BillingNextAttemptAt = retryBilling ? now.AddMinutes(30)
-            : state.Documents.Any(d => d.Status is "pending" or "submitted" or "delivered") ? now.AddMinutes(5)
+            : state.Documents.Any(d => d.Status is "pending" or "submitted"
+                || (d.Status == "delivered" && SellerElectronicInvoices.NeedsPreservation(d))) ? now.AddMinutes(5)
             : p.FundsModel == ServiceFundsModel.DirectCharge || p.ReleasedAt != null || p.RefundedCents == p.AmountCents ? null : now.AddMinutes(15);
         if (guest != null)
             guest.BillingNextAttemptAt = p.BillingNextAttemptAt;

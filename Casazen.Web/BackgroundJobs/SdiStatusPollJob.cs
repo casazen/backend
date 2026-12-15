@@ -42,7 +42,7 @@ public class SdiStatusPollJob(
         IReadOnlyList<SdiSubmittedDocument> submitted;
         await using (var listing = scopeFactory.CreateAsyncScope())
         {
-            if (!listing.ServiceProvider.GetRequiredService<ISdiEInvoiceProvider>().IsConfigured)
+            if (!listing.ServiceProvider.GetRequiredService<ISdiEInvoiceProvider>().CanPollWorkspace())
             {
                 logger.LogInformation("SDI status poll: no provider is configured, nothing is done");
                 return;

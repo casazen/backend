@@ -26,6 +26,7 @@ using Hangfire;
 using Hangfire.Common;
 using Hangfire.States;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
@@ -211,7 +212,7 @@ internal sealed partial class OperationsScenarioBuilder : IAsyncDisposable
             .AddInMemoryCollection(_settings)
             .Build();
 
-        var environment = new Mock<IHostEnvironment>();
+        var environment = new Mock<IWebHostEnvironment>();
         environment.SetupGet(e => e.EnvironmentName).Returns("Testing");
         environment.SetupGet(e => e.ApplicationName).Returns("Casazen.Web");
 
@@ -223,6 +224,7 @@ internal sealed partial class OperationsScenarioBuilder : IAsyncDisposable
         services.AddLocalization();
         services.AddSingleton(Configuration);
         services.AddSingleton(environment.Object);
+        services.AddSingleton<IHostEnvironment>(environment.Object);
         services.AddSingleton<TimeProvider>(Clock);
         services.AddSingleton(SharedKeys);
         services.AddDbContext<AppDbContext>(options =>

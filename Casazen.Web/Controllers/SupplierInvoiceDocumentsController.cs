@@ -2,10 +2,12 @@ using System.Text;
 using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.GuestPortal;
+using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.BackgroundJobs;
 using Casazen.Web.Infrastructure;
@@ -20,7 +22,8 @@ namespace Casazen.Web.Controllers;
 [Authorize(Policy = CasazenPolicies.Supplier)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplierOrgContextResolver suppliers,
-    SellerElectronicInvoices invoices, IFiscalDelegationService delegation, TimeProvider clock) : ControllerBase
+    SellerElectronicInvoices invoices, IFiscalDelegationService delegation, TimeProvider clock,
+    SupplierFreeInvoiceService freeInvoices) : ControllerBase
 {
     private IQueryable<ServiceRequestPayment> Payments(Guid orgId) => db.ServiceRequestPayments
         .Where(p => p.SupplierOrgId == orgId && p.ServiceRequest.SupplierOrgId == orgId && p.BillingJson != null)
@@ -59,7 +62,7 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
             d.ErrorCode,
             d.PreservationReceipt,
             d.IssuedAt,
-            CanDownloadXml = CanDownload(d, grant),
+            CanDownloadXml = CanDownload(d, grant) || d.ProtectedSubmission != null,
             RequestId = p.ServiceRequestId,
             CanCorrectCustomer = p.PayerKind == ServicePayerKind.Private && d.Kind == "invoice" && d.Status is "blocked" or "rejected",
         })));
@@ -91,23 +94,33 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
     [HttpGet("{id:guid}/xml")]
     public async Task<IActionResult> Download(Guid id, CancellationToken ct)
     {
-        if (await Find(id, ct) is not { } row) return NotFound();
-        if (!CanDownload(row.Document, await delegation.GetAsync(row.Payment.SupplierOrgId, ct))) return Conflict();
+        if (await Find(id, ct) is not { } row)
+        {
+            if (await suppliers.GetLinkedSupplierOrgIdAsync(ct) is not Guid orgId ||
+                await freeInvoices.DownloadAsync(orgId, id, ct) is not { } archive) return NotFound();
+            return File(Encoding.UTF8.GetBytes(archive.Xml), "application/xml", archive.FileName);
+        }
+        var manual = CanDownload(row.Document, await delegation.GetAsync(row.Payment.SupplierOrgId, ct));
+        if (!manual && row.Document.ProtectedSubmission == null) return Conflict();
         try
         {
-            var file = await invoices.BuildAsync(row.Payment, row.State, row.Document, ct, manualExport: true);
+            var file = manual ? await invoices.BuildAsync(row.Payment, row.State, row.Document, ct, manualExport: true)
+                : invoices.Stored(row.Payment, row.Document);
             return File(Encoding.UTF8.GetBytes(file.Xml), "application/xml", file.FileName);
         }
         catch (InvalidOperationException) { return UnprocessableEntity(new { code = "verify_fiscal_data" }); }
     }
 
     [HttpPost("{id:guid}/retry")]
+    [FeatureGate(FeatureFlags.FiscalDocumentIssuance)]
+    [FeatureGate(FeatureFlags.SdiSubmission)]
     public async Task<IActionResult> Retry(Guid id, CancellationToken ct)
     {
         if (await Find(id, ct) is not { } row) return NotFound();
         if (row.Document.Status is not ("blocked" or "rejected")) return Conflict();
         var grant = await delegation.GetAsync(row.Payment.SupplierOrgId, ct);
-        if (!grant.CanSubmit || grant.GrantedAt != row.Document.GrantedAt) return Forbid();
+        if (!grant.CanSubmit || grant.GrantedAt != row.Document.GrantedAt
+            || !await invoices.IsActiveAsync(row.Payment.SupplierOrgId, ct)) return Forbid();
         row.Document.Retry();
         row.Payment.BillingJson = JsonSerializer.Serialize(row.State);
         row.Payment.BillingNextAttemptAt = clock.GetUtcNow().UtcDateTime;
@@ -118,6 +131,48 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
         }
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return Conflict(); }
+        return Accepted();
+    }
+
+    [HttpGet("free")]
+    public async Task<IActionResult> Free(CancellationToken ct, [FromQuery] int page = 1)
+    {
+        if (await suppliers.GetLinkedSupplierOrgIdAsync(ct) is not Guid orgId) return NotFound();
+        if (page is < 1 or > 100000) return BadRequest();
+        var (rows, hasNext) = await freeInvoices.ListAsync(orgId, page, ct);
+        Response.Headers["X-Has-Next"] = hasNext ? "true" : "false";
+        return Ok(rows);
+    }
+
+    [HttpGet("free/{id:guid}")]
+    [FeatureGate(FeatureFlags.FiscalDocumentIssuance)]
+    [FeatureGate(FeatureFlags.SdiSubmission)]
+    public async Task<IActionResult> FreeDraft(Guid id, CancellationToken ct)
+    {
+        if (await suppliers.GetLinkedSupplierOrgIdAsync(ct) is not Guid orgId) return NotFound();
+        var draft = await freeInvoices.DraftAsync(orgId, id, ct);
+        return draft is null ? NotFound() : Ok(draft);
+    }
+
+    [HttpPost("free/preview")]
+    [FeatureGate(FeatureFlags.FiscalDocumentIssuance)]
+    [FeatureGate(FeatureFlags.SdiSubmission)]
+    [RequestSizeLimit(256 * 1024)]
+    public async Task<IActionResult> Preview([FromBody] SupplierInvoiceDraft draft, CancellationToken ct)
+    {
+        if (await suppliers.GetLinkedSupplierOrgIdAsync(ct) is not Guid orgId) return NotFound();
+        return Ok(await freeInvoices.PreviewAsync(orgId, draft, ct));
+    }
+
+    [HttpPost("free/issue")]
+    [FeatureGate(FeatureFlags.FiscalDocumentIssuance)]
+    [FeatureGate(FeatureFlags.SdiSubmission)]
+    [RequestSizeLimit(256 * 1024)]
+    public async Task<IActionResult> Issue([FromBody] SupplierInvoiceIssue issue, CancellationToken ct)
+    {
+        if (await suppliers.GetLinkedSupplierOrgIdAsync(ct) is not Guid orgId || User.GetUserId() is not { } actor)
+            return NotFound();
+        await freeInvoices.IssueAsync(orgId, issue, actor, ct);
         return Accepted();
     }
 }

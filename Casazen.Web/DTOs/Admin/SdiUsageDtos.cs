@@ -20,8 +20,7 @@ public sealed record SdiUsageDto(int Year, int Month, int Attempts, int Accepted
 /// <param name="Attempts">The files sent in the month.</param>
 /// <param name="Accepted">The files accepted.</param>
 /// <param name="Refused">The files refused, billed all the same.</param>
-/// <param name="Quota">Shared VAT balance, including incoming documents and top-ups.</param>
-public sealed record SdiOrgUsageDto(Guid OrgId, string OrgName, string Channel, int Attempts, int Accepted, int Refused, Casazen.Infrastructure.Services.SdiQuota? Quota = null)
+public sealed record SdiOrgUsageDto(Guid OrgId, string OrgName, string Channel, int Attempts, int Accepted, int Refused)
 {
     public static SdiOrgUsageDto From(SdiOrgUsage row) => new(row.OrgId, row.OrgName, row.Channel.ToString(), row.Attempts, row.Accepted, row.Refused);
 }

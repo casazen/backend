@@ -25,19 +25,6 @@ public sealed class CompleteSupplierFlows : Migration
                 JOIN "SupplierServiceListings" l ON l."Id" = f."ServiceId"
                 WHERE f."Id" = o."OfferId" AND f."SupplierOrgId" = o."SupplierOrgId"
             ), 60));
-
-            CREATE TABLE "SdiQuotaEvents" (
-                "EventKey" text PRIMARY KEY, "VatHash" text NOT NULL, "OrgId" uuid NOT NULL,
-                "Period" date NOT NULL, "Kind" text NOT NULL, "Units" integer NOT NULL,
-                "OccurredAt" timestamptz NOT NULL
-            );
-            CREATE INDEX "IX_SdiQuotaEvents_VatHash_Period" ON "SdiQuotaEvents" ("VatHash", "Period");
-            INSERT INTO "SdiQuotaEvents"
-            SELECT 'sent:' || replace(s."DocumentId"::text, '-', ''),
-                upper(encode(sha256(convert_to('IT' || regexp_replace(upper(trim(o."PartitaIvaNumber")), '^IT', ''), 'UTF8')), 'hex')),
-                s."OrgId", date_trunc('month', s."SentAt" AT TIME ZONE 'Europe/Rome')::date, 'sent', 1, s."SentAt"
-            FROM "SdiSends" s JOIN "Orgs" o ON o."Id" = s."OrgId"
-            WHERE upper(trim(o."PartitaIvaNumber")) ~ '^(IT)?[0-9]{11}$' ON CONFLICT DO NOTHING;
             """);
     }
 
@@ -46,6 +33,5 @@ public sealed class CompleteSupplierFlows : Migration
         migrationBuilder.DropIndex("IX_GuestSupplierOrders_BillingNextAttemptAt", "GuestSupplierOrders");
         foreach (var column in new[] { "BillingJson", "BillingNextAttemptAt", "CustomerBillingJson", "CompletionReport", "ScheduledEndUtc", "StripeLive" })
             migrationBuilder.DropColumn(column, "GuestSupplierOrders");
-        migrationBuilder.Sql("""DROP TABLE "SdiQuotaEvents";""");
     }
 }

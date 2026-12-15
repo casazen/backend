@@ -188,7 +188,7 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
         else if (bill.SdiStatus == Ready)
         {
             var submission = Submission(bill, attempt);
-            var response = await provider.SubmitDocumentAsync(submission, ct);
+            var response = await provider.PlatformChannel().SubmitDocumentAsync(submission, ct);
             if (response.Accepted && !string.IsNullOrWhiteSpace(response.TransmissionId))
             {
                 bill.SdiTransmissionId = attempt.TransmissionId = response.TransmissionId;

@@ -41,6 +41,25 @@ public class StripeWebhookSubscriptionStateTests
         .UseInMemoryDatabase($"stripe-subscription-state-{Guid.NewGuid()}")
         .Options);
 
+    [Theory]
+    [InlineData("customer.subscription.created", "active")]
+    [InlineData("customer.subscription.updated", "past_due")]
+    [InlineData("customer.subscription.deleted", "canceled")]
+    public async Task StandaloneSdiEventsNeverBecomeTheWorkspaceSubscription(string type, string status)
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.None, PlanTier.Starter, subscriptionId: null);
+        var payment = Subscription(type, "sub_sdi", status, org, "price_sdi");
+        var snapshot = Assert.IsType<Stripe.Subscription>(payment.Data.Object);
+        snapshot.Metadata[WorkspaceSdiBillingService.OrderKey] = Guid.NewGuid().ToString("N");
+
+        await HandleAsync(payment);
+
+        var stored = await ReloadAsync(org.Id);
+        Assert.Null(stored.SubscriptionId);
+        Assert.Equal(SubscriptionStatus.None, stored.SubscriptionStatus);
+        Assert.False(stored.CommercialPaymentConfirmed);
+    }
+
     [Fact]
     public async Task HandleEventAsync_IncompleteSubscriptionCreated_KeepsStarter()
     {
@@ -372,18 +391,16 @@ public class StripeWebhookSubscriptionStateTests
     }
 
     [Theory]
-    [InlineData("active", "fiscal-only:price_base_fiscal", "price_base_fiscal", true)]
-    [InlineData("active", "fiscal-only:price_sdi", "price_sdi", true)]
-    [InlineData("active", "fiscal-only:price_sdi", "price_base_fiscal", false)]
-    [InlineData("incomplete", "fiscal-only:price_base_fiscal", "price_base_fiscal", false)]
-    [InlineData("active", "unrelated", "price_base_fiscal", false)]
-    public async Task SupplierFiscal_RequiresConfirmedMatchingCheckout(string status, string key, string price, bool expected)
+    [InlineData("active", "fiscal-only:price_base_fiscal", true)]
+    [InlineData("incomplete", "fiscal-only:price_base_fiscal", false)]
+    [InlineData("active", "unrelated", false)]
+    public async Task SupplierFiscal_RequiresConfirmedMatchingCheckout(string status, string key, bool expected)
     {
         var org = await SeedOrgAsync(SubscriptionStatus.None, PlanTier.Starter, null);
         var tracked = await _db.Orgs.FindAsync(org.Id);
         tracked!.OrgType = OrgType.Supplier;
         await _db.SaveChangesAsync();
-        var evt = Subscription("customer.subscription.created", "sub_fiscal", status, org, price);
+        var evt = Subscription("customer.subscription.created", "sub_fiscal", status, org, "price_base_fiscal");
         var subscription = (Stripe.Subscription)evt.Data.Object;
         subscription.Metadata["commercialConfiguration"] = key;
         subscription.Items.Data[0].Quantity = 1;
@@ -392,7 +409,7 @@ public class StripeWebhookSubscriptionStateTests
         Assert.Equal(expected, FiscalAddonService.Active(updated, Config));
         Assert.Equal(PlanTier.Starter, updated.PlanTier);
         if (!expected) return;
-        await HandleAsync(Subscription("customer.subscription.deleted", "sub_fiscal", "canceled", org, price));
+        await HandleAsync(Subscription("customer.subscription.deleted", "sub_fiscal", "canceled", org, "price_base_fiscal"));
         Assert.False(FiscalAddonService.Active(await ReloadAsync(org.Id), Config));
     }
 

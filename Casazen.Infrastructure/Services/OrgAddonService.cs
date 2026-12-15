@@ -27,6 +27,7 @@ public sealed class OrgAddonService(
         return
         [
             .. CommercialAddon.For(org.CommercialCatalog)
+                .Where(addon => !CommercialPricing.SeparateFiscalModule(configuration, addon.Code))
                 .Where(addon => addon.AppliesTo(signup.RentalType))
                 .Where(addon => !CommercialAddon.IsNative(addon.Code, org.CommercialCatalog) || CommercialPricing.IsEnabled(configuration, addon.Code))
                 .Select(addon => OfferOf(org, tier, access, addon, metered)),
@@ -35,14 +36,6 @@ public sealed class OrgAddonService(
 
     private OrgAddonOffer OfferOf(Org org, PlanTier tier, CommercialEntitlements access, CommercialAddon addon, bool metered)
     {
-        if (SdiSendUsage.Enabled(configuration) && addon.Code is CommercialAddon.Sdi or CommercialAddon.Fiscal)
-        {
-            var active = access.Modules.Contains(addon.Code);
-            var manual = addon.Code == CommercialAddon.Fiscal;
-            return new OrgAddonOffer(addon.Code, addon.Context, active ? OrgAddonStates.Active : OrgAddonStates.Unavailable,
-                active ? null : OrgAddonReasons.NotOffered, manual, manual ? null : SdiSendUsage.MonthlyPrice,
-                null, [], manual ? null : SdiSendUsage.IncludedMonthlySends(configuration));
-        }
         var included = CommercialPricing.IsIncluded(tier, addon.Code, org.CommercialCatalog);
         var section = CommercialPricing.Offer(configuration, addon.Code, tier);
         var requires = addon.Code == CommercialAddon.Sdi ? new[] { CommercialAddon.Fiscal } : [];

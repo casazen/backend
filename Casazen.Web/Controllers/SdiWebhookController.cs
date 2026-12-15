@@ -1,7 +1,6 @@
 using Casazen.Core.Features;
 using Casazen.Core.Multitenancy;
 using Casazen.Core.Services;
-using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External.Sdi;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Infrastructure;
@@ -73,14 +72,14 @@ public sealed class SdiWebhookController(
         using (var reader = new StreamReader(Request.Body))
             body = await reader.ReadToEndAsync(cancellationToken);
 
-        if (provider is RestSdiEInvoiceProvider tenant)
+        if (provider.PlatformChannel() is RestSdiEInvoiceProvider tenant)
         {
             await using var reception = scopeFactory.CreateAsyncScope();
-            if (reception.ServiceProvider.GetRequiredService<IFeatureFlags>().IsEnabled(FeatureFlags.SdiSendMetering)
+            if (reception.ServiceProvider.GetRequiredService<IFeatureFlags>().IsEnabled(FeatureFlags.SdiChannelChoice)
                 && await tenant.ReadReceiptAsync(body, cancellationToken) is { } receipt)
             {
-                await SdiSendUsage.RecordReceiptAsync(reception.ServiceProvider.GetRequiredService<AppDbContext>(),
-                    receipt.Vat, receipt.Identifier, receipt.ReceivedAt, cancellationToken, receipt.Documents);
+                await reception.ServiceProvider.GetRequiredService<WorkspaceSdiAccess>()
+                    .RecordReceiptAsync(receipt.Vat, receipt.Identifier, receipt.ReceivedAt, receipt.Documents, cancellationToken);
                 return Ok();
             }
         }

@@ -6,6 +6,11 @@ namespace Casazen.Infrastructure.Services;
 
 public static class CommercialPricing
 {
+    // Existing subscriptions keep their catalog. New SDI contracts are bought per issuer in Settings.
+    public static bool SeparateSdi(IConfiguration configuration) => configuration.GetValue<bool>("Features:SdiChannelChoice");
+    public static bool SeparateFiscalModule(IConfiguration configuration, string code) =>
+        code is CommercialAddon.Fiscal or CommercialAddon.Sdi && SeparateSdi(configuration);
+
     public static bool IsIncluded(PlanTier tier, string code, int catalog = CommercialCatalogs.Current) =>
         tier switch
         {

@@ -17,7 +17,7 @@ namespace Casazen.Web.Controllers;
 [Route("api/admin/sdi-usage")]
 [Authorize(Policy = CasazenPolicies.AdminOnly)]
 [FeatureGate(FeatureFlags.SdiChannelChoice)]
-public class AdminSdiUsageController(ISdiChannelService channels, TimeProvider timeProvider, Casazen.Infrastructure.Services.SdiQuotaService? quotas = null) : ControllerBase
+public class AdminSdiUsageController(ISdiChannelService channels, TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>
     /// The month <paramref name="year"/>-<paramref name="month"/> (Europe/Rome; both absent: the current month): <c>{ year, month, attempts, accepted, organizations: [{ orgId, orgName,
@@ -35,9 +35,6 @@ public class AdminSdiUsageController(ISdiChannelService channels, TimeProvider t
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "SdiUsageMonthInvalid");
 
         var rows = await channels.UsageAsync(y, m, cancellationToken);
-        var usage = SdiUsageDto.From(y, m, rows);
-        if (quotas == null) return Ok(usage);
-        var balances = await quotas.StaffAsync(rows.Select(r => r.OrgId).ToArray(), new DateOnly(y, m, 1), cancellationToken);
-        return Ok(usage with { Organizations = usage.Organizations.Select(row => row with { Quota = balances.GetValueOrDefault(row.OrgId) }).ToArray() });
+        return Ok(SdiUsageDto.From(y, m, rows));
     }
 }

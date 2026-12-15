@@ -114,4 +114,6 @@ public class BillingProfileDto
 
 public sealed record AiCreditDto(DateOnly Period, long IncludedTokens, long TopUpTokens, long UsedTokens, long RemainingTokens, long TopUpSize, bool TopUpAvailable);
 
-public sealed record AddonUsageDto(AiCreditDto? Ai, Casazen.Infrastructure.Services.SdiQuota? Sdi);
+public sealed record SdiSendsDto(DateOnly Period, int Sent, int Included, int Excess);
+
+public sealed record AddonUsageDto(AiCreditDto? Ai, SdiSendsDto? Sdi);

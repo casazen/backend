@@ -5,7 +5,6 @@ using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Services;
@@ -15,8 +14,7 @@ public sealed class SdiChannelService(
     AppDbContext db,
     TimeProvider timeProvider,
     ILogger<SdiChannelService> logger,
-    IActivityLog? activityLog = null,
-    IConfiguration? configuration = null) : ISdiChannelService
+    IActivityLog? activityLog = null) : ISdiChannelService
 {
     public const string ActivityPart = "sdiChannel";
 
@@ -51,13 +49,6 @@ public sealed class SdiChannelService(
         return new SdiChannelSetting(org.SdiChannel, org.SdiChannelChangedAt);
     }
 
-    private sealed class Usage
-    {
-        public Guid OrgId { get; set; }
-        public int Attempts { get; set; }
-        public int Accepted { get; set; }
-    }
-
     public async Task<IReadOnlyList<SdiOrgUsage>> UsageAsync(int year, int month, CancellationToken ct = default)
     {
         var first = new DateOnly(year, month, 1);
@@ -73,24 +64,12 @@ public sealed class SdiChannelService(
             .ToListAsync(ct);
         var sent = counts.Select(c => c.OrgId).ToList();
 
-        if (configuration != null && SdiSendUsage.Enabled(configuration) && db.Database.IsNpgsql())
-        {
-            var activity = await db.Database.SqlQuery<Usage>($"""
-                SELECT "OrgId", count(*) FILTER (WHERE "Kind" IN ('attempt_ok','attempt_failed'))::int AS "Attempts",
-                    count(*) FILTER (WHERE "Kind"='attempt_ok')::int AS "Accepted"
-                FROM "SdiQuotaEvents" WHERE "Period" = {first} GROUP BY "OrgId"
-                """).ToListAsync(ct);
-            sent.AddRange(activity.Select(a => a.OrgId));
-            counts.AddRange(activity.Select(a => new { a.OrgId, a.Attempts, a.Accepted }));
-        }
-
         var orgs = await db.Orgs.AsNoTracking()
             .Where(o => sent.Contains(o.Id) || o.SdiChannel == SdiChannel.CasaZen)
             .Select(o => new { o.Id, o.Name, o.SdiChannel })
             .ToListAsync(ct);
 
-        var byOrg = counts.GroupBy(c => c.OrgId).ToDictionary(g => g.Key,
-            g => new { Attempts = g.Sum(c => c.Attempts), Accepted = g.Sum(c => c.Accepted) });
+        var byOrg = counts.ToDictionary(c => c.OrgId);
         return orgs
             .Select(o => byOrg.TryGetValue(o.Id, out var c)
                 ? new SdiOrgUsage(o.Id, o.Name, o.SdiChannel, c.Attempts, c.Accepted)

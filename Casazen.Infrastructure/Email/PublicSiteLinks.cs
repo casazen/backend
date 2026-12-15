@@ -378,8 +378,10 @@ public sealed class PublicSiteLinks(IOptions<PublicSiteOptions> options)
         return string.Equals(PublicSiteHosts.Normalize(host), PublicSiteHosts.Normalize(baseUri.IdnHost), StringComparison.Ordinal);
     }
 
-    public string SdiTopUpReturn(bool supplier, bool success) =>
-        Build((supplier ? "/app/supplier/settings?tab=fatturazione&" : "/app/account/billing?") + "sdi_topup=" + (success ? "success" : "cancel"));
+    public string HostSdiReturn(bool success, Guid issuerProfileId) =>
+        Build("/app/short-rent/settings/billing?sdiCheckout=" + (success ? "success" : "cancel") + $"&issuerProfileId={issuerProfileId:D}");
+
+    public string SupplierBillingPortalReturn() => Build("/app/supplier/settings?tab=fatturazione");
 
     public string SupplierFiscalReturn(bool success) =>
         Build("/app/supplier/settings?tab=fatturazione&checkout=" + (success ? "success" : "cancel"));

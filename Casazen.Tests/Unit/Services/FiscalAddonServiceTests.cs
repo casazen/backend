@@ -49,36 +49,22 @@ public class FiscalAddonServiceTests
     }
 
     [Theory]
-    [InlineData(PlanTier.Starter, false)]
-    [InlineData(PlanTier.Pro, false)]
-    [InlineData(PlanTier.Agency, false)]
-    [InlineData(PlanTier.Agency, true)]
-    public void VatPlan_OneMonthlyFeeRegardlessOfUnits_ManualToolsDoNotActivateSdi(PlanTier tier, bool metered)
+    [InlineData(PlanTier.Starter)]
+    [InlineData(PlanTier.Pro)]
+    [InlineData(PlanTier.Agency)]
+    public void SeparateSdi_XmlIsIncluded_TheOldCheckoutCannotSellAnotherSubscription(PlanTier tier)
     {
         var config = new ConfigurationBuilder().AddConfiguration(Config)
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Features:SdiSendMetering"] = "true",
-                ["Billing:Addons:sdi:PriceMonthly"] = "16.90",
-            }).Build();
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Features:SdiChannelChoice"] = "true" }).Build();
         var org = CommercialTestWorkspace.Create(Guid.NewGuid());
         org.PlanTier = tier;
-        org.CommercialRoomAllowance = 85;
         org.SubscriptionId = "sub_vat";
         org.StripeCustomerId = "cus_vat";
-        org.HasPartitaIva = true;
-        org.PartitaIvaNumber = "12345678901";
-        org.CommercialPaidAddonsJson = "[]";
-        if (tier != PlanTier.Agency) Assert.DoesNotContain("fiscal", CommercialEntitlements.Resolve(org, config).Modules);
-        Assert.False(FiscalAddonService.Active(org, config));
-        var offer = Assert.IsType<FiscalOffer>(FiscalAddonService.Offer(org, metered, config));
-        Assert.False(offer.PerUnit);
-        Assert.Equal(16.90m, offer.PriceMonthly);
-        Assert.Equal(50, SdiSendUsage.IncludedMonthlySends(config));
-        org.CommercialPaidAddonsJson = """["sdi"]""";
         Assert.Contains("fiscal", CommercialEntitlements.Resolve(org, config).Modules);
+        Assert.False(FiscalAddonService.Active(org, config));
+        Assert.Null(FiscalAddonService.Offer(org, false, config));
+        org.CommercialPaidAddonsJson = """["fiscal","sdi"]""";
         Assert.True(FiscalAddonService.Active(org, config));
-        Assert.Null(FiscalAddonService.Offer(org, metered, config));
     }
 
     [Theory]

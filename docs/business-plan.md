@@ -1,6 +1,6 @@
 # Business plan CasaZen
 
-**Versione 3.7 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
+**Versione 3.8 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
 
 ## 1. Sintesi
 
@@ -59,6 +59,12 @@ La base del ricavo è l’abbonamento. Host è pensato per singoli gestori. Agen
 Il Booking Engine prevede zero commissioni proprie sulle prenotazioni dirette. Il beneficiario sostiene i costi Stripe e Connect relativi ai propri incassi. CasaZen sostiene le commissioni sugli abbonamenti e sugli acquisti di servizi CasaZen. L’allineamento del flusso SEPA a questa regola è una condizione operativa per abilitarlo. [Stripe](https://stripe.com/it/pricing) · [Stripe Connect](https://stripe.com/it/connect/pricing)
 
 Per ogni agenzia, il contributo incrementale è dato dal canone e dai moduli acquistati, meno il costo delle strutture collegate, il consumo attribuibile dei moduli, le commissioni sui canoni e ogni eventuale aumento di capacità. Il fisso Octorate è un costo unico di piattaforma. Si attribuisce una sola volta nel conto aggregato. Infrastruttura, AI e SDI vanno rivisti confrontando i budget con i consumi effettivi. Per quotare un portafoglio servono inoltre il mapping tra appartamenti e strutture fatturabili e il numero di partite IVA da gestire. [Costi e assunzioni](costi-servizi-esterni.md)
+
+### Fornitori e fatturazione elettronica
+
+I piani Business e Pro includono la fatturazione elettronica per una partita IVA. Il canone del piano assorbe la quota fiscale. Conteggiare una sola volta il ricavo dell’abbonamento. Il [listino](listino-prezzi.md#offerta-per-i-fornitori) distingue i documenti inclusi dalle ricariche. Durante l’iscrizione il fornitore può configurare il servizio e conferma l’acquisto separatamente. Chi mantiene il proprio gestionale può scaricare gli XML disponibili con tutti i piani.
+
+I ricavi incrementali dipendono da partite IVA paganti, rinnovi e ricariche. Il costo variabile comprende attivazione, operazioni dell’intermediario, eventuali reinvii, conservazione esterna e commissioni d’incasso. Misurare separatamente richiesta di attivazione, pagamento confermato, delega, primo invio ed esito. Lo scenario di base a 36 mesi rimane invariato in attesa di dati osservati sulle adesioni dei fornitori.
 
 ### Marginalità e sostenibilità degli abbonamenti
 

@@ -25,6 +25,8 @@ public interface IFiscalDelegationService
 {
     Task<FiscalDelegationState> GetAsync(Guid orgId, CancellationToken ct = default);
     Task<FiscalDelegationState> SetAsync(Guid orgId, bool delegated, string userId, CancellationToken ct = default);
+    Task<FiscalDelegationState> GetIssuerAsync(Guid orgId, Guid issuerProfileId, CancellationToken ct = default);
+    Task<FiscalDelegationState> SetIssuerAsync(Guid orgId, Guid issuerProfileId, bool delegated, string userId, CancellationToken ct = default);
     Task<SupplierFiscalProfile> GetSupplierProfileAsync(Guid orgId, CancellationToken ct = default);
     Task<SupplierFiscalProfile> SaveSupplierProfileAsync(Guid orgId, SupplierFiscalProfile input, string userId, CancellationToken ct = default);
 }

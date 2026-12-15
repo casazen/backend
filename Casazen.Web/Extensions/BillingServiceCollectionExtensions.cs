@@ -21,7 +21,6 @@ public static class BillingServiceCollectionExtensions
         services.AddScoped<CommercialAddonPurchaseService>();
         services.AddScoped<FiscalAddonService>();
         services.AddScoped<SupplierPlanService>();
-        services.AddScoped<SdiQuotaService>();
         services.AddScoped<IFiscalAddonService>(sp => sp.GetRequiredService<FiscalAddonService>());
         services.AddScoped<IBillingCheckoutService, BillingCheckoutService>();
         services.AddScoped<IOrgAddonService, OrgAddonService>();
@@ -34,6 +33,9 @@ public static class BillingServiceCollectionExtensions
             AllowAutoRedirect = false,
             UseCookies = false,
         });
+        services.AddScoped<WorkspaceSdiAccess>();
+        services.AddScoped<IWorkspaceSdiAccess>(sp => sp.GetRequiredService<WorkspaceSdiAccess>());
+        services.AddScoped<WorkspaceSdiBillingService>();
         services.AddScoped<PlatformBillingSettingsService>();
         services.AddScoped<PlatformInvoiceDraftService>();
         services.AddScoped<PlatformInvoiceDispatch>();

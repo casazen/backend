@@ -32,6 +32,7 @@ public sealed class CommercialAddonPurchaseService(AppDbContext db, IConfigurati
 
     public async Task<CommercialAddonPurchaseResult> PurchaseAsync(Guid orgId, string userId, string code, CommercialAddonQuote quote, CancellationToken ct)
     {
+        if (CommercialPricing.SeparateFiscalModule(configuration, code)) throw Unavailable();
         await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
             (PostgresAdvisoryLocks.Scope.OrgBillingCheckout, orgId.ToString("N")));
         var org = await db.Orgs.AsNoTracking().SingleOrDefaultAsync(o => o.Id == orgId, ct);
@@ -40,8 +41,6 @@ public sealed class CommercialAddonPurchaseService(AppDbContext db, IConfigurati
             org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing))
             throw SubscriptionRequired();
 
-        if (SdiSendUsage.Enabled(configuration) && code is CommercialAddon.Fiscal or CommercialAddon.Sdi)
-            throw Unavailable();
         var addon = CommercialAddon.For(org.CommercialCatalog).SingleOrDefault(a => a.Code == code);
         var currentArea = await db.Users.Where(u => u.OrgId == org.Id && u.Id == userId)
             .Select(u => u.RentalType).SingleOrDefaultAsync(ct);
@@ -139,6 +138,7 @@ public sealed class CommercialAddonPurchaseService(AppDbContext db, IConfigurati
 
     internal static Purchase Prepare(IConfiguration config, Org org, string code, Subscription subscription, bool meteredContract = false)
     {
+        if (CommercialPricing.SeparateFiscalModule(config, code)) throw Unavailable();
         if (subscription.Id != org.SubscriptionId || subscription.CustomerId != org.StripeCustomerId ||
             subscription.Status is not ("active" or "trialing") ||
             (subscription.Metadata?.TryGetValue("orgId", out var workspace) == true && workspace != org.Id.ToString()) ||

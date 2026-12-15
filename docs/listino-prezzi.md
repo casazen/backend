@@ -1,6 +1,6 @@
 # Listino prezzi CasaZen
 
-**Versione 3.5 · Uso interno**
+**Versione 3.6 · Uso interno**
 
 Il listino separa **il canone pagato dal cliente** dai costi dei fornitori di CasaZen. Tutti gli importi sono IVA esclusa. Oggi il listino è il riferimento commerciale. Dal go-live si applica quando catalogo, checkout e moduli sono pronti. Il piano a 36 mesi usa gli stessi prezzi, senza aumenti automatici.
 
@@ -61,6 +61,22 @@ I piani Fornitori costituiscono l’offerta prevista al lancio. La vendita richi
 | Registrazione RLI | A gettone, per pratica | Fuori dal canone e dalla previsione ricorrente. Imposte e bollo separati. |
 
 Gli esempi di consumo SDI contano i documenti emessi e ricevuti. CasaZen misura a parte le operazioni fatturate dal provider, compresi i reinvii. Le condizioni delle eccedenze in ricezione e della conservazione vanno validate prima di vendere il modulo. Chi usa già un altro servizio può continuare a usarlo con CasaZen Base.
+
+### Offerta per i fornitori
+
+Il fornitore può completare l’iscrizione senza acquistare il modulo. Nelle impostazioni fiscali può preparare i dati dell’emittente e scaricare l’XML dei documenti disponibili per le prestazioni gestite su CasaZen. Chi usa un altro intermediario conserva questa possibilità anche dopo la scadenza del modulo.
+
+| Voce | Unità e prezzo, IVA esclusa | Contenuto |
+|---|---|---|
+| Profilo e archivio XML | Inclusi nell’accesso fornitore | Dati fiscali ed esportazione dei file disponibili |
+| Free e Smart | Inclusa esportazione XML | Invio tramite il proprio gestionale |
+| Business | Incluso nel canone di 12,90 € | 20 documenti mensili, pannello fatture, prestazioni aggiuntive, note di credito, invio delegato ed esiti |
+| Pro | Incluso nel canone di 18,90 € | Stesse funzioni di Business con 50 documenti mensili totali |
+| Ricarica | 12,90 € per 50 documenti | Crediti aggiuntivi per la stessa partita IVA fino a fine mese, ora italiana |
+
+Il canone comprende una partita IVA. Il modulo da 16,90 € si applica solo a Host e gestori. Il numero di strutture servite dal fornitore non modifica il canone. La conferma del pagamento abilita il pannello. La trasmissione richiede anche dati fiscali completi, delega e abilitazione dell’emittente. Alla revoca della delega si fermano i nuovi invii. La disdetta dell’abbonamento è separata.
+
+**Disponibilità.** In dev il collaudo del checkout richiede canale attivo e prezzi di test Stripe coerenti con il piano. I requisiti di lancio restano quelli indicati nella sezione sui piani fornitori. La versione per il collaudo contabilizza i documenti in uscita. Prima di proporre la ricezione e la conservazione automatica occorre verificare le condizioni e la copertura effettiva del contratto. Nel frattempo il deposito a norma richiede un servizio esterno.
 
 ## Esempi di canone al mese
 

@@ -1,5 +1,3 @@
-using System.Xml;
-using System.Xml.Linq;
 using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
@@ -33,7 +31,7 @@ public sealed class FiscalDocumentSdiService(
     ILogger<FiscalDocumentSdiService> logger,
     IFeatureFlags? featureFlags = null,
     IFiscalDelegationService? delegation = null,
-    Microsoft.Extensions.Configuration.IConfiguration? configuration = null) : IFiscalDocumentSdiService
+    IWorkspaceSdiAccess? workspaceSdi = null) : IFiscalDocumentSdiService
 {
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
@@ -45,6 +43,7 @@ public sealed class FiscalDocumentSdiService(
             .Select(d => new
             {
                 d.OrgId,
+                d.IssuerProfileId,
                 d.SdiDelegationGrantedAt,
                 d.SdiPreservationReceipt,
                 d.SdiPreservedAt,
@@ -54,20 +53,36 @@ public sealed class FiscalDocumentSdiService(
         if (document is null)
             return null;
         var state = await StateOfAsync(documentId, document.State with { Credited = await HasIssuedCreditNoteAsync(documentId, ct) }, ct);
+        var pending = state.CanDeclare && await HasReservationAsync(document.OrgId, documentId, ct);
         return state with
         {
-            CanSubmit = state.CanSubmit && await CanSendAsync(document.OrgId, document.SdiDelegationGrantedAt, ct),
+            // Retrying a pending operation reconciles its receipt, without spending another credit.
+            CanSubmit = state.CanSubmit && state.ProviderConfigured && document.IssuerProfileId is Guid issuerId
+                && await MandateValidAsync(document.OrgId, issuerId, document.SdiDelegationGrantedAt, ct)
+                && (workspaceSdi is null || pending || await workspaceSdi.HasQuotaAsync(document.OrgId, issuerId, ct)),
+            CanDeclare = state.CanDeclare && !pending,
             PreservationReceipt = document.SdiPreservationReceipt,
             PreservedAt = document.SdiPreservedAt,
         };
     }
 
-    private async Task<bool> CanSendAsync(Guid orgId, DateTime? grantAtIssue, CancellationToken ct)
+    private Task<bool> HasReservationAsync(Guid orgId, Guid documentId, CancellationToken ct) =>
+        db.WorkspaceSdiOperations.AsNoTracking().AnyAsync(x =>
+            x.OrgId == orgId && x.DocumentId == documentId && x.Status != "failed", ct);
+
+    private async Task<bool> MandateValidAsync(Guid orgId, Guid? issuerProfileId, DateTime? grantAtIssue, CancellationToken ct,
+        bool requireWorkspace = true)
     {
-        if (grantAtIssue is null || delegation is null)
+        if (grantAtIssue is null || issuerProfileId is not Guid issuerId || delegation is null)
             return false;
-        var current = await delegation.GetAsync(orgId, ct);
-        return current.CanSubmit && current.GrantedAt == grantAtIssue && await ChannelIsOpenAsync(orgId, ct);
+        var current = await delegation.GetIssuerAsync(orgId, issuerId, ct);
+        if (!current.CanSubmit || current.GrantedAt != grantAtIssue)
+            return false;
+        if (!requireWorkspace)
+            return true;
+        return workspaceSdi is null
+            ? provider is not IWorkspaceSdiProvider
+            : await workspaceSdi.IsIssuerActiveAsync(orgId, issuerId, ct);
     }
 
     public async Task<SdiSubmitResult> SubmitAsync(Guid documentId, CancellationToken ct = default)
@@ -99,13 +114,11 @@ public sealed class FiscalDocumentSdiService(
         if (document.SdiStatus != FiscalDocumentSdiStatuses.ToSend)
             throw new DomainConflictException(FiscalDocumentSdiErrors.NotToSend, FiscalDocumentSdiErrors.MessageKeyOf(FiscalDocumentSdiErrors.NotToSend));
 
-        if (!await CanSendAsync(document.OrgId, document.SdiDelegationGrantedAt, ct))
+        if (!await MandateValidAsync(document.OrgId, document.IssuerProfileId, document.SdiDelegationGrantedAt, ct)
+            || !await ChannelIsOpenAsync(document.OrgId, ct))
             throw new DomainRuleException("fiscal_delegation_required", "FiscalDelegationRequired");
         var submission = BuildSubmission(document);
-        var answer = featureFlags?.IsEnabled(FeatureFlags.SdiSendMetering) == true
-            ? await SdiSendUsage.SubmitAsync(db, provider, submission, UtcNow,
-                configuration == null ? SdiSendUsage.DefaultIncludedMonthlySends : SdiSendUsage.IncludedMonthlySends(configuration), ct)
-            : await provider.SubmitDocumentAsync(submission, ct);
+        var answer = await provider.SubmitDocumentAsync(submission, ct);
 
         var now = UtcNow;
         if (answer.Accepted && !string.IsNullOrWhiteSpace(answer.TransmissionId))
@@ -118,6 +131,9 @@ public sealed class FiscalDocumentSdiService(
             document.UpdatedAt = now;
             CountAttempt(document, now, errorCode: null);
             await db.SaveChangesAsync(ct);
+            // Workspace Openapi operations have already reserved a subscription credit.
+            if (provider is not IWorkspaceSdiProvider && featureFlags?.IsEnabled(FeatureFlags.SdiSendMetering) == true)
+                await SdiSendUsage.RecordAsync(db, document.OrgId, document.Id, now, ct);
             if (transaction is not null)
                 await transaction.CommitAsync(ct);
 
@@ -150,7 +166,8 @@ public sealed class FiscalDocumentSdiService(
         if (outcome.Kind == SdiOutcomeKind.Delivered && document.SdiStatus == FiscalDocumentSdiStatuses.Delivered
             && document.SdiPreservationReceipt is null && document.SdiTransmissionId is not null
             && IsReceipt(outcome.PreservationReceipt)
-            && await CanSendAsync(document.OrgId, document.SdiDelegationGrantedAt, ct))
+            && await MandateValidAsync(document.OrgId, document.IssuerProfileId, document.SdiDelegationGrantedAt, ct, requireWorkspace: false)
+            && await UsesCasaZenChannelAsync(document.OrgId, ct))
         {
             document.SdiPreservationReceipt = outcome.PreservationReceipt;
             document.SdiPreservedAt = document.UpdatedAt = UtcNow;
@@ -180,6 +197,9 @@ public sealed class FiscalDocumentSdiService(
                 Extensions = new Dictionary<string, object?> { ["fields"] = invalid },
             };
         }
+
+        if (await HasReservationAsync(document.OrgId, document.Id, ct))
+            throw new DomainConflictException(FiscalDocumentSdiErrors.NotToSend, FiscalDocumentSdiErrors.MessageKeyOf(FiscalDocumentSdiErrors.NotToSend));
 
         if (declaration.Kind == SdiDeclarationKind.Rejected)
         {
@@ -229,13 +249,13 @@ public sealed class FiscalDocumentSdiService(
 
     public async Task<IReadOnlyList<SdiSubmittedDocument>> PendingPreservationAsync(int limit, CancellationToken ct = default)
     {
-        if (!ChannelIsOpen || !provider.IsPreservationConfigured || delegation is null)
+        if (!SubmissionEnabled || !provider.PlatformChannel().IsPreservationConfigured || delegation is null)
             return [];
 
         var before = UtcNow.AddMinutes(-25);
         return await db.FiscalDocuments.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
             .Where(d => d.Source == FiscalDocumentSource.CasaZen && d.Status == FiscalDocumentStatus.Issued
-                && d.SdiStatus == FiscalDocumentSdiStatuses.Delivered && d.SdiTransmissionId != null
+                && d.SdiStatus == FiscalDocumentSdiStatuses.Delivered && d.SdiTransmissionId != null && !d.SdiTransmissionId.StartsWith("openapi:")
                 && d.SdiDelegationGrantedAt != null && d.SdiPreservationReceipt == null
                 && (d.SdiPreservationAttemptedAt == null || d.SdiPreservationAttemptedAt < before))
             .OrderBy(d => d.SdiPreservationAttemptedAt ?? d.SdiStatusUpdatedAt)
@@ -247,22 +267,24 @@ public sealed class FiscalDocumentSdiService(
 
     public async Task<bool> PreserveAsync(Guid documentId, CancellationToken ct = default)
     {
-        if (!ChannelIsOpen || !provider.IsPreservationConfigured || delegation is null)
+        if (!SubmissionEnabled || !provider.PlatformChannel().IsPreservationConfigured || delegation is null)
             return false;
 
         var document = await db.FiscalDocuments.FirstOrDefaultAsync(d => d.Id == documentId, ct) ?? throw NotFound(documentId);
         if (document.Source != FiscalDocumentSource.CasaZen || document.Status != FiscalDocumentStatus.Issued
             || document.SdiStatus != FiscalDocumentSdiStatuses.Delivered || document.SdiTransmissionId is not { Length: > 0 } transmissionId
+            || transmissionId.StartsWith("openapi:", StringComparison.Ordinal)
             || document.SdiPreservationReceipt is not null || document.SdiDelegationGrantedAt is null)
             return false;
 
         // Advance the queue even on a timeout or inactive grant. The gateway is idempotent on this document ID.
         document.SdiPreservationAttemptedAt = UtcNow;
         await db.SaveChangesAsync(ct);
-        if (!await CanSendAsync(document.OrgId, document.SdiDelegationGrantedAt, ct))
+        if (!await MandateValidAsync(document.OrgId, document.IssuerProfileId, document.SdiDelegationGrantedAt, ct, requireWorkspace: false)
+            || !await UsesCasaZenChannelAsync(document.OrgId, ct))
             return false;
 
-        var receipt = await provider.PreserveAsync(BuildSubmission(document), transmissionId, ct);
+        var receipt = await provider.PlatformChannel().PreserveAsync(BuildSubmission(document), transmissionId, ct);
         if (!IsReceipt(receipt))
             return false;
 
@@ -280,6 +302,9 @@ public sealed class FiscalDocumentSdiService(
             return null;
 
         var id = transmissionId.Trim();
+        // This lookup serves the legacy signed webhook. Openapi outcomes are linked through verified operations only.
+        if (id.StartsWith("openapi:", StringComparison.Ordinal))
+            return null;
 
         return await db.FiscalDocuments
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
@@ -301,12 +326,12 @@ public sealed class FiscalDocumentSdiService(
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
             .Where(p => p.OrgId == orgId && p.CountryCode == OrgFiscalIssuerProfile.DefaultCountryCode)
-            .Select(p => new { p.Id, p.PropertyOwnerId, p.VatNumber })
+            .Select(p => new { p.Id, p.PropertyOwnerId, p.IsAdditionalEntity, p.VatNumber })
             .ToListAsync(ct);
 
         // Only the issuers with a VAT number send electronic invoices to the SDI: the organization (its number is on its tax profile) and the owners that have one.
         var issuers = profiles
-            .Where(p => !string.IsNullOrWhiteSpace(p.PropertyOwnerId is null ? organizationVat : p.VatNumber))
+            .Where(p => !string.IsNullOrWhiteSpace(p.PropertyOwnerId is null && !p.IsAdditionalEntity ? organizationVat : p.VatNumber))
             .ToList();
 
         if (!scope.IsOrgWide && issuers.Count > 0)
@@ -425,7 +450,7 @@ public sealed class FiscalDocumentSdiService(
 
     public async Task<bool> ChannelIsOpenAsync(Guid orgId, CancellationToken ct = default) => await ChannelOfAsync(orgId, ct) == Channel.Open;
 
-    private bool ChannelIsOpen => provider.IsConfigured && (featureFlags is null || featureFlags.IsEnabled(FeatureFlags.SdiSubmission));
+    private bool SubmissionEnabled => featureFlags is null || featureFlags.IsEnabled(FeatureFlags.SdiSubmission);
 
     private enum Channel
     {
@@ -437,13 +462,16 @@ public sealed class FiscalDocumentSdiService(
     // CasaZen pays the intermediary for every file it sends (a refused one too), so it sends only for the organizations that chose its channel (decision of 2026-12-04).
     private async Task<Channel> ChannelOfAsync(Guid orgId, CancellationToken ct)
     {
-        if (!ChannelIsOpen)
+        if (!SubmissionEnabled || !await provider.WorkspaceReadyAsync(orgId, ct))
             return Channel.Closed;
-        if (featureFlags is null || !featureFlags.IsEnabled(FeatureFlags.SdiChannelChoice))
-            return Channel.Open;
+        return await UsesCasaZenChannelAsync(orgId, ct) ? Channel.Open : Channel.OrgOwn;
+    }
 
-        var chosen = await db.Orgs.AsNoTracking().Where(o => o.Id == orgId).Select(o => o.SdiChannel).FirstOrDefaultAsync(ct);
-        return chosen == SdiChannel.CasaZen ? Channel.Open : Channel.OrgOwn;
+    private async Task<bool> UsesCasaZenChannelAsync(Guid orgId, CancellationToken ct)
+    {
+        if (featureFlags is null || !featureFlags.IsEnabled(FeatureFlags.SdiChannelChoice))
+            return true;
+        return await db.Orgs.AsNoTracking().AnyAsync(o => o.Id == orgId && o.SdiChannel == SdiChannel.CasaZen, ct);
     }
 
     private void CountAttempt(FiscalDocument document, DateTime at, string? errorCode) =>
@@ -454,7 +482,7 @@ public sealed class FiscalDocumentSdiService(
             AttemptedAt = at,
             Accepted = errorCode is null,
             ErrorCode = errorCode is null ? null : Truncate(errorCode, SdiSubmissionAttempt.ErrorCodeMaxLength),
-            Provider = Truncate(string.IsNullOrWhiteSpace(provider.Name) ? "unknown" : provider.Name, SdiSubmissionAttempt.ProviderMaxLength),
+            Provider = Truncate(string.IsNullOrWhiteSpace(provider.WorkspaceName()) ? "unknown" : provider.WorkspaceName(), SdiSubmissionAttempt.ProviderMaxLength),
         });
 
     /// <summary>Only an issued electronic invoice of CasaZen goes to the SDI: an imported document is read-only, a receipt, a Swiss document and a draft are no electronic invoice.</summary>
@@ -513,7 +541,6 @@ public sealed class FiscalDocumentSdiService(
             throw new DomainRuleException(FiscalDocumentSdiErrors.NotElectronic, FiscalDocumentSdiErrors.MessageKeyOf(FiscalDocumentSdiErrors.NotElectronic));
 
         var country = string.IsNullOrWhiteSpace(issuer.CountryCode) ? OrgFiscalIssuerProfile.DefaultCountryCode : issuer.CountryCode.Trim().ToUpperInvariant();
-        var (transmitterCountry, transmitterId) = TransmitterOf(document.FatturaPaXml) ?? (country, fiscalId);
         var name = issuer.LegalName ?? issuer.OrgName ?? fiscalId;
         return new SdiDocumentSubmission(
             document.OrgId,
@@ -521,7 +548,7 @@ public sealed class FiscalDocumentSdiService(
             profileId,
             fiscalId,
             name,
-            SdiFileNames.Of(transmitterCountry, transmitterId, document.Id),
+            SdiFileNames.FromXml(document.FatturaPaXml, document.Id) ?? SdiFileNames.Of(country, fiscalId, document.Id),
             document.FatturaPaXml);
     }
 
@@ -538,21 +565,6 @@ public sealed class FiscalDocumentSdiService(
         return string.IsNullOrWhiteSpace(issuer.FiscalCode) ? null : issuer.FiscalCode.Trim().ToUpperInvariant();
     }
 
-    internal static (string Country, string Code)? TransmitterOf(string xml)
-    {
-        try
-        {
-            var node = XDocument.Parse(xml).Descendants().FirstOrDefault(e => e.Name.LocalName == "IdTrasmittente");
-            var country = node?.Elements().FirstOrDefault(e => e.Name.LocalName == "IdPaese")?.Value.Trim();
-            var code = node?.Elements().FirstOrDefault(e => e.Name.LocalName == "IdCodice")?.Value.Trim();
-            return string.IsNullOrEmpty(country) || string.IsNullOrEmpty(code) ? null : (country, code);
-        }
-        catch (XmlException)
-        {
-            return null;
-        }
-    }
-
     private async Task<FiscalDocumentSdiState> StateOfAsync(Guid documentId, StateSource d, CancellationToken ct)
     {
         var channelOpen = await ChannelIsOpenAsync(d.OrgId, ct);
@@ -567,7 +579,8 @@ public sealed class FiscalDocumentSdiService(
             channelOpen,
             CanSubmit: electronic && d.SdiStatus == FiscalDocumentSdiStatuses.ToSend,
             CanDeclare: electronic && d.SdiStatus is FiscalDocumentSdiStatuses.ToSend or FiscalDocumentSdiStatuses.ManualDeclared,
-            CanCorrect: electronic && d.SdiStatus == FiscalDocumentSdiStatuses.Rejected && d.Purpose == FiscalDocumentPurpose.GuestStay && !d.Credited);
+            CanCorrect: electronic && d.SdiStatus == FiscalDocumentSdiStatuses.Rejected && d.Purpose == FiscalDocumentPurpose.GuestStay && !d.Credited,
+            Sandbox: workspaceSdi?.Sandbox == true);
     }
 
     private Task<bool> HasIssuedCreditNoteAsync(Guid documentId, CancellationToken ct) =>
