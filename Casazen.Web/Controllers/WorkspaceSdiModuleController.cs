@@ -18,7 +18,7 @@ namespace Casazen.Web.Controllers;
 public sealed class WorkspaceSdiModuleController(
     IOrgContextResolver host, ISupplierOrgContextResolver supplier, WorkspaceSdiBillingService billing) : ControllerBase
 {
-    public sealed record Confirmation(Guid IssuerProfileId, string Kind, string Version);
+    public sealed record Confirmation(Guid IssuerProfileId, string Kind, string Version, string? Plan = null);
 
     [HttpGet("api/billing/sdi-module")]
     [Authorize(Policy = CasazenPolicies.OrgBillingAdmin)]
@@ -57,7 +57,7 @@ public sealed class WorkspaceSdiModuleController(
         if (id is null) return NotFound();
         try
         {
-            var url = await billing.StartAsync(id.Value, type, confirmation.IssuerProfileId, confirmation.Kind, confirmation.Version, ct);
+            var url = await billing.StartAsync(id.Value, type, confirmation.IssuerProfileId, confirmation.Kind, confirmation.Version, ct, confirmation.Plan);
             return Ok(new { url });
         }
         catch (BillingGateClosedException) { return Conflict(new { code = "billing_gate_closed" }); }

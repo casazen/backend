@@ -22,6 +22,12 @@ public sealed class WorkspaceSdiConfiguration
     public decimal TopUpPrice { get; set; } = 12.90m;
     [MaxLength(255)] public string MonthlyPriceId { get; set; } = "";
     [MaxLength(255)] public string TopUpPriceId { get; set; } = "";
+    public int SupplierBusinessDocuments { get; set; } = 20;
+    public int SupplierProDocuments { get; set; } = 50;
+    public decimal SupplierBusinessPrice { get; set; } = 12.90m;
+    public decimal SupplierProPrice { get; set; } = 18.90m;
+    [MaxLength(255)] public string SupplierBusinessPriceId { get; set; } = "";
+    [MaxLength(255)] public string SupplierProPriceId { get; set; } = "";
     public decimal OperationCost { get; set; } = 0.125m;
     public decimal AnnualCost { get; set; } = 30m;
 }

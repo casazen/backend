@@ -63,7 +63,9 @@ public sealed partial class WorkspaceSdiBillingService
     }
 
     private static bool Matches(WorkspaceSdiPurchase order, Dictionary<string, string>? metadata) =>
-        metadata != null && Metadata(order).All(pair => metadata.GetValueOrDefault(pair.Key) == pair.Value);
+        metadata != null && (order.Plan == null || order.Kind == Monthly && order.Plan is Business or Pro) &&
+        metadata.GetValueOrDefault("sdiPlan") == order.Plan &&
+        Metadata(order).All(pair => metadata.GetValueOrDefault(pair.Key) == pair.Value);
 
     internal static void ApplyPayment(WorkspaceSdiPurchase order, Session session, bool failed, DateTime now)
     {

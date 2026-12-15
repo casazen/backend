@@ -24,6 +24,10 @@ public sealed class WorkspaceSdiSettingsTests(StaffConsoleFactory factory) : ICl
         Assert.DoesNotContain(key, await saved.Content.ReadAsStringAsync());
         var setup = (await saved.Content.ReadFromJsonAsync<WorkspaceSdiSettings>())!;
         Assert.True(setup.Sandbox);
+        Assert.Equal((12.9m, 20, 18.9m, 50), (setup.SupplierBusinessPrice, setup.SupplierBusinessDocuments,
+            setup.SupplierProPrice, setup.SupplierProDocuments));
+        var invalid = update with { Version = setup.Version, Token = null, SupplierBusinessPriceId = "price_same", SupplierProPriceId = "price_same" };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.PutAsJsonAsync(Api + "/settings", invalid)).StatusCode);
         Assert.True(setup.HasToken);
         Assert.False(setup.Checked);
         Assert.False(setup.Enabled);

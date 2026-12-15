@@ -47,12 +47,12 @@ public sealed class WorkspaceSdiBillingTests : IDisposable
     {
         Active = true,
         Id = "price_" + kind,
-        Type = kind == "subscription" ? "recurring" : "one_time",
+        Type = kind == "topup" ? "one_time" : "recurring",
         Currency = "eur",
         TaxBehavior = "exclusive",
         BillingScheme = "per_unit",
-        UnitAmountDecimal = kind == "subscription" ? 1690 : 1290,
-        Recurring = kind == "subscription" ? new() { Interval = "month", IntervalCount = 1, UsageType = "licensed" } : null,
+        UnitAmountDecimal = kind switch { "subscription" => 1690, "pro" => 1890, _ => 1290 },
+        Recurring = kind != "topup" ? new() { Interval = "month", IntervalCount = 1, UsageType = "licensed" } : null,
     };
 
     private WorkspaceSdiBillingService Service()
@@ -66,7 +66,7 @@ public sealed class WorkspaceSdiBillingTests : IDisposable
         var billing = new Mock<IStripeBillingService>();
         billing.Setup(b => b.EnsureCustomerAsync(It.IsAny<OrgEntity>(), It.IsAny<CancellationToken>())).ReturnsAsync("cus_org");
         stripe.SetupGet(c => c.ApiBase).Returns("https://api.stripe.com");
-        foreach (var kind in new[] { "subscription", "topup" })
+        foreach (var kind in new[] { "subscription", "topup", "business", "pro" })
             stripe.Setup(c => c.RequestAsync<Price>(HttpMethod.Get, "/v1/prices/price_" + kind,
                 It.IsAny<BaseOptions>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync(PriceOf(kind));
         return new(db, config, billing.Object, Mock.Of<IBillingEntryGate>(), links, access, clock, stripe.Object);
@@ -96,6 +96,8 @@ public sealed class WorkspaceSdiBillingTests : IDisposable
             Token = "sample",
             MonthlyPriceId = "price_subscription",
             TopUpPriceId = "price_topup",
+            SupplierBusinessPriceId = "price_business",
+            SupplierProPriceId = "price_pro",
         });
         db.PlatformBillingConfigurations.Add(new PlatformBillingConfiguration
         {
@@ -151,24 +153,64 @@ public sealed class WorkspaceSdiBillingTests : IDisposable
         Assert.True((await service.OfferAsync(org.Id, org.OrgType, id, default)).Available);
     }
 
+    [Fact]
+    public async Task SupplierNeedsAnExplicitSellablePlanAndCannotUseHostPrice()
+    {
+        var (org, id) = await SeedAsync(OrgType.Supplier);
+        var service = Service();
+        var offer = await service.OfferAsync(org.Id, org.OrgType, id, default);
+        foreach (var invalid in new string?[] { null, "free", "smart", "subscription", "price_subscription", "unknown" })
+            await Assert.ThrowsAsync<DomainConflictException>(() =>
+                service.StartAsync(org.Id, org.OrgType, id, "subscription", offer.Version, default, invalid));
+        var settings = await db.WorkspaceSdiConfigurations.SingleAsync();
+        settings.SupplierBusinessPriceId = settings.MonthlyPriceId;
+        await db.SaveChangesAsync();
+        var revised = await service.OfferAsync(org.Id, org.OrgType, id, default);
+        Assert.True(revised.Available);
+        Assert.False(revised.Plans!.Single(p => p.Code == "business").Available);
+        Assert.NotEqual(offer.Version, revised.Version);
+        await Assert.ThrowsAsync<DomainConflictException>(() =>
+            service.StartAsync(org.Id, org.OrgType, id, "subscription", revised.Version, default, "business"));
+        settings.SupplierProPriceId = "";
+        await db.SaveChangesAsync();
+        Assert.False((await service.OfferAsync(org.Id, org.OrgType, id, default)).Available);
+        Assert.Empty(await db.WorkspaceSdiPurchases.ToListAsync());
+    }
+
     [Theory]
-    [InlineData(OrgType.Supplier)]
-    [InlineData(OrgType.Host)]
-    public async Task IndependentMonthlyCheckoutAndTopupArePaidOncePerIssuer(OrgType type)
+    [InlineData(OrgType.Supplier, "business", 1290, 20)]
+    [InlineData(OrgType.Supplier, "pro", 1890, 50)]
+    [InlineData(OrgType.Host, null, 1690, 50)]
+    public async Task IndependentMonthlyCheckoutAndTopupArePaidOncePerIssuer(OrgType type, string? plan, int amount, int documents)
     {
         var (org, profileId) = await SeedAsync(type);
         var service = Service();
         var offer = await service.OfferAsync(org.Id, type, null, default);
         Assert.True(offer.Available, offer.Reason);
         Assert.False(offer.Active);
-        Assert.Equal(16.90m, offer.MonthlyPrice);
-        Assert.Equal(50, offer.MonthlyDocuments);
+        if (type == OrgType.Supplier)
+        {
+            Assert.Equal(new[]
+            {
+                new WorkspaceSdiPlan("business", 12.90m, 20, true),
+                new WorkspaceSdiPlan("pro", 18.90m, 50, true),
+            }, offer.Plans);
+        }
+        else
+        {
+            Assert.Null(offer.Plans);
+            Assert.Equal(16.90m, offer.MonthlyPrice);
+            Assert.Equal(50, offer.MonthlyDocuments);
+            await Assert.ThrowsAsync<DomainConflictException>(() =>
+                service.StartAsync(org.Id, type, profileId, "subscription", offer.Version, default, "business"));
+        }
         Assert.Equal(profileId, offer.IssuerProfileId);
         Assert.Equal("issuer_required", (await service.OfferAsync(org.Id, type, Guid.NewGuid(), default)).Reason);
         await Assert.ThrowsAsync<DomainConflictException>(() => service.StartAsync(org.Id, type, profileId, "topup", offer.Version, default));
         await Assert.ThrowsAsync<DomainConflictException>(() => service.StartAsync(org.Id, type, profileId, "subscription", "stale", default));
         foreach (var kind in new[] { "subscription", "topup" })
         {
+            var choice = kind == "subscription" ? plan : null;
             SessionCreateOptions? options = null;
             var session = new Session { Id = "cs_" + kind, CustomerId = "cus_org", Status = "open", Url = "https://checkout.stripe.com/" };
             stripe.Setup(c => c.RequestAsync<Session>(HttpMethod.Post, "/v1/checkout/sessions", It.IsAny<BaseOptions>(),
@@ -177,17 +219,28 @@ public sealed class WorkspaceSdiBillingTests : IDisposable
                     options = (SessionCreateOptions)o).ReturnsAsync(session);
             stripe.Setup(c => c.RequestAsync<Session>(HttpMethod.Get, "/v1/checkout/sessions/" + session.Id, It.IsAny<BaseOptions>(),
                 It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync(session);
-            Assert.Equal(session.Url, await service.StartAsync(org.Id, type, profileId, kind, offer.Version, default));
+            Assert.Equal(session.Url, await service.StartAsync(org.Id, type, profileId, kind, offer.Version, default, choice));
             Assert.NotNull(options);
             Assert.Equal(1L, Assert.Single(options.LineItems).Quantity);
-            Assert.Equal("price_" + kind, options.LineItems[0].Price);
+            Assert.Equal("price_" + (choice ?? kind), options.LineItems[0].Price);
+            Assert.Equal(choice, options.Metadata.GetValueOrDefault("sdiPlan"));
             Assert.Equal(kind == "subscription" ? "subscription" : "payment", options.Mode);
             Assert.Contains(type == OrgType.Supplier ? "/app/supplier/settings" : "/app/short-rent/settings/billing", options.SuccessUrl);
             Assert.Equal(profileId.ToString("N"), options.Metadata["issuerProfileId"]);
             session.Metadata = options.Metadata;
-            Assert.Equal(session.Url, await service.StartAsync(org.Id, type, profileId, kind, offer.Version, default));
+            Assert.Equal(session.Url, await service.StartAsync(org.Id, type, profileId, kind, offer.Version, default, choice));
             var order = await db.WorkspaceSdiPurchases.SingleAsync(p => p.Kind == kind);
             Assert.Equal("open", order.Status);
+            Assert.Equal(choice, order.Plan);
+            Assert.Equal(kind == "subscription" ? documents : 50, order.Documents);
+            Assert.Equal(kind == "subscription" ? amount : 1290, order.UnitAmount);
+            if (choice != null)
+            {
+                var swapped = Paid(order);
+                swapped.Subscription.Metadata["sdiPlan"] = choice == "business" ? "pro" : "business";
+                WorkspaceSdiBillingService.ApplyPayment(order, swapped, false, clock.GetUtcNow().UtcDateTime);
+                Assert.Null(order.PaidAt);
+            }
             var paid = Paid(order);
             stripe.Setup(c => c.RequestAsync<Session>(HttpMethod.Get, "/v1/checkout/sessions/" + session.Id,
                 It.IsAny<BaseOptions>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync(paid);
@@ -198,6 +251,11 @@ public sealed class WorkspaceSdiBillingTests : IDisposable
             Assert.Equal(type == OrgType.Host ? "sub_main" : null, org.SubscriptionId);
             offer = await service.OfferAsync(org.Id, type, null, default);
             Assert.True(offer.Active);
+            Assert.Equal(plan, offer.ActivePlan);
+            Assert.Equal(documents, offer.MonthlyDocuments);
+            Assert.Equal(amount / 100m, offer.MonthlyPrice);
+            await Assert.ThrowsAsync<DomainConflictException>(() =>
+                service.StartAsync(org.Id, type, profileId, "subscription", offer.Version, default, plan));
             Assert.Equal(12.90m, offer.TopUpPrice);
             Assert.Equal(kind == "subscription" ? 0 : 50, offer.ExtraDocuments);
         }
@@ -210,7 +268,7 @@ public sealed class WorkspaceSdiBillingTests : IDisposable
 
     private static Session Paid(WorkspaceSdiPurchase order)
     {
-        var price = PriceOf(order.Kind);
+        var price = PriceOf(order.Plan ?? order.Kind);
         var session = new Session
         {
             Id = order.SessionId,

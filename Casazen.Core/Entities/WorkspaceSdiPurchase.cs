@@ -14,6 +14,7 @@ public sealed class WorkspaceSdiPurchase : ITenantOwned
     public bool Sandbox { get; set; }
     [MaxLength(64)] public required string VatHash { get; set; }
     [MaxLength(15)] public required string Kind { get; set; }
+    [MaxLength(15)] public string? Plan { get; set; }
     [MaxLength(255)] public required string PriceId { get; set; }
     [MaxLength(255)] public required string CustomerId { get; set; }
     [MaxLength(255)] public required string SessionId { get; set; }

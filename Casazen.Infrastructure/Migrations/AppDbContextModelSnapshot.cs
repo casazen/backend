@@ -21714,6 +21714,28 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<bool>("Sandbox")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("SupplierBusinessDocuments")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("SupplierBusinessPrice")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("SupplierBusinessPriceId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<int>("SupplierProDocuments")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("SupplierProPrice")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("SupplierProPriceId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
                     b.Property<string>("Token")
                         .HasColumnType("text");
 
@@ -21893,6 +21915,10 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("PaymentIntentId")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Plan")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
 
                     b.Property<string>("PriceId")
                         .IsRequired()

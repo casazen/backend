@@ -16,12 +16,18 @@ public sealed record WorkspaceSdiSettings(
     Guid Version, bool Sandbox, bool HasToken, bool Enabled, bool PreservationExternal, bool PlatformIssuerReady, bool Checked,
     int MonthlyDocuments, int TopUpDocuments, decimal MonthlyPrice, decimal TopUpPrice,
     string MonthlyPriceId, string TopUpPriceId, decimal OperationCost, decimal AnnualCost,
-    int ActiveIssuers, int Used, decimal EstimatedCost, decimal EstimatedRevenue, decimal EstimatedMargin);
+    int ActiveIssuers, int Used, decimal EstimatedCost, decimal EstimatedRevenue, decimal EstimatedMargin,
+    decimal SupplierBusinessPrice = 12.90m, decimal SupplierProPrice = 18.90m,
+    int SupplierBusinessDocuments = 20, int SupplierProDocuments = 50,
+    string SupplierBusinessPriceId = "", string SupplierProPriceId = "");
 
 public sealed record WorkspaceSdiUpdate(
     Guid Version, bool Enabled, bool PreservationExternal, int MonthlyDocuments, int TopUpDocuments,
     decimal MonthlyPrice, decimal TopUpPrice, string MonthlyPriceId, string TopUpPriceId,
-    decimal OperationCost, decimal AnnualCost, string? Token = null, bool ClearToken = false)
+    decimal OperationCost, decimal AnnualCost, string? Token = null, bool ClearToken = false,
+    decimal SupplierBusinessPrice = 12.90m, decimal SupplierProPrice = 18.90m,
+    int SupplierBusinessDocuments = 20, int SupplierProDocuments = 50,
+    string SupplierBusinessPriceId = "", string SupplierProPriceId = "")
 {
     public override string ToString() => nameof(WorkspaceSdiUpdate);
 }
@@ -67,7 +73,8 @@ public sealed partial class WorkspaceSdiAccess(
         return new(row.Version, Sandbox, !string.IsNullOrEmpty(row.Token), row.Enabled, row.PreservationExternal,
             setup.IssuerReady, row.VerifiedAt.HasValue, row.MonthlyDocuments, row.TopUpDocuments,
             row.MonthlyPrice, row.TopUpPrice, row.MonthlyPriceId, row.TopUpPriceId, row.OperationCost, row.AnnualCost,
-            0, 0, 0, 0, 0);
+            0, 0, 0, 0, 0, row.SupplierBusinessPrice, row.SupplierProPrice,
+            row.SupplierBusinessDocuments, row.SupplierProDocuments, row.SupplierBusinessPriceId, row.SupplierProPriceId);
     }
 
     public async Task<WorkspaceSdiSettings> DashboardAsync(CancellationToken ct)
@@ -105,6 +112,13 @@ public sealed partial class WorkspaceSdiAccess(
         if (input.TopUpDocuments is < 1 or > 100000) throw Invalid("topUpDocuments");
         if (input.MonthlyPrice is <= 0 or > 100000 || decimal.Round(input.MonthlyPrice, 2) != input.MonthlyPrice) throw Invalid("monthlyPrice");
         if (input.TopUpPrice is <= 0 or > 100000 || decimal.Round(input.TopUpPrice, 2) != input.TopUpPrice) throw Invalid("topUpPrice");
+        if (input.SupplierBusinessDocuments is < 1 or > 100000) throw Invalid("supplierBusinessDocuments");
+        if (input.SupplierProDocuments is < 1 or > 100000 || input.SupplierProDocuments <= input.SupplierBusinessDocuments)
+            throw Invalid("supplierProDocuments");
+        if (input.SupplierBusinessPrice is <= 0 or > 100000 || decimal.Round(input.SupplierBusinessPrice, 2) != input.SupplierBusinessPrice)
+            throw Invalid("supplierBusinessPrice");
+        if (input.SupplierProPrice <= input.SupplierBusinessPrice || input.SupplierProPrice > 100000 || decimal.Round(input.SupplierProPrice, 2) != input.SupplierProPrice)
+            throw Invalid("supplierProPrice");
         if (input.OperationCost is < 0 or > 100000 || decimal.Round(input.OperationCost, 4) != input.OperationCost) throw Invalid("operationCost");
         if (input.AnnualCost is < 0 or > 100000 || decimal.Round(input.AnnualCost, 2) != input.AnnualCost) throw Invalid("annualCost");
         if (!string.IsNullOrWhiteSpace(input.Token) && (input.ClearToken || !OpenapiSdiClient.IsValidToken(input.Token.Trim())))
@@ -141,6 +155,16 @@ public sealed partial class WorkspaceSdiAccess(
         row.MonthlyPriceId = PriceId(input.MonthlyPriceId, "monthlyPriceId");
         row.TopUpPriceId = PriceId(input.TopUpPriceId, "topUpPriceId");
         if (row.MonthlyPriceId.Length > 0 && row.MonthlyPriceId == row.TopUpPriceId) throw Invalid("topUpPriceId");
+        row.SupplierBusinessPrice = input.SupplierBusinessPrice;
+        row.SupplierProPrice = input.SupplierProPrice;
+        row.SupplierBusinessDocuments = input.SupplierBusinessDocuments;
+        row.SupplierProDocuments = input.SupplierProDocuments;
+        row.SupplierBusinessPriceId = PriceId(input.SupplierBusinessPriceId, "supplierBusinessPriceId");
+        row.SupplierProPriceId = PriceId(input.SupplierProPriceId, "supplierProPriceId");
+        if (row.SupplierBusinessPriceId.Length > 0 && (row.SupplierBusinessPriceId == row.MonthlyPriceId || row.SupplierBusinessPriceId == row.TopUpPriceId))
+            throw Invalid("supplierBusinessPriceId");
+        if (row.SupplierProPriceId.Length > 0 && (row.SupplierProPriceId == row.MonthlyPriceId || row.SupplierProPriceId == row.TopUpPriceId ||
+            row.SupplierProPriceId == row.SupplierBusinessPriceId)) throw Invalid("supplierProPriceId");
         row.OperationCost = input.OperationCost;
         row.AnnualCost = input.AnnualCost;
         await SaveSettingsAsync(row, actor, ct);

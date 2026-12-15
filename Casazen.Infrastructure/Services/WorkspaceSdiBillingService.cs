@@ -15,9 +15,12 @@ using SessionService = Stripe.Checkout.SessionService;
 
 namespace Casazen.Infrastructure.Services;
 
+public sealed record WorkspaceSdiPlan(string Code, decimal MonthlyPrice, int MonthlyDocuments, bool Available);
+
 public sealed record WorkspaceSdiOffer(bool Active, bool Available, bool Sandbox, Guid? IssuerProfileId,
     int MonthlyDocuments, int TopUpDocuments, decimal MonthlyPrice, decimal TopUpPrice,
-    int ExtraDocuments, string Version, string? Reason);
+    int ExtraDocuments, string Version, string? Reason, IReadOnlyList<WorkspaceSdiPlan>? Plans = null,
+    string? ActivePlan = null);
 
 public sealed partial class WorkspaceSdiAccess
 {
@@ -61,6 +64,8 @@ public sealed partial class WorkspaceSdiBillingService(
     internal const string OrderKey = "workspaceSdiOrder";
     private const string Monthly = "subscription";
     private const string TopUp = "topup";
+    private const string Business = "business";
+    private const string Pro = "pro";
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private IStripeClient Client => stripe ?? new StripeClient(config["Stripe:SecretKey"]);
     private bool StripeModeMatches(bool sandbox) => StripeKeyModes.Of(config["Stripe:SecretKey"])
@@ -83,10 +88,18 @@ public sealed partial class WorkspaceSdiBillingService(
     {
         if (!Subscribed(scope.Org)) return false;
         if (scope.Primary && FiscalAddonService.Active(scope.Org, config)) return true;
+        return await CurrentSubscriptionAsync(scope, ct) != null;
+    }
+
+    private Task<WorkspaceSdiPurchase?> CurrentSubscriptionAsync(WorkspaceBillingIdentity scope, CancellationToken ct)
+    {
         var now = Now;
-        return await Purchases(scope.Org.Id, scope.ProfileId, scope.Hash, access.Sandbox)
-            .AnyAsync(p => p.Kind == Monthly && p.SubscriptionId != null && p.PaidAt != null && p.Status == "active"
-                && p.CurrentPeriodEnd > now && p.CustomerId == scope.Org.StripeCustomerId, ct);
+        var supplier = scope.Org.OrgType == OrgType.Supplier;
+        return Purchases(scope.Org.Id, scope.ProfileId, scope.Hash, access.Sandbox).AsNoTracking()
+            .Where(p => p.Kind == Monthly && p.SubscriptionId != null && p.PaidAt != null && p.Status == "active"
+                && p.CurrentPeriodEnd > now && p.CustomerId == scope.Org.StripeCustomerId &&
+                (p.Plan == null || supplier && (p.Plan == Business || p.Plan == Pro)))
+            .OrderByDescending(p => p.PaidAt).FirstOrDefaultAsync(ct);
     }
 
     // For navigation and broad commercial gates only. The actual send always checks its own issuer.
@@ -124,13 +137,26 @@ public sealed partial class WorkspaceSdiBillingService(
 
     private async Task<WorkspaceSdiOffer> OfferAsync(Guid orgId, OrgType type, WorkspaceBillingIdentity? scope, WorkspaceSdiSettings settings, CancellationToken ct)
     {
-        WorkspaceSdiOffer Quote(bool active, string? reason = null, int extras = 0, string version = "") =>
-            new(active, reason == null, settings.Sandbox, scope?.ProfileId, settings.MonthlyDocuments,
-                settings.TopUpDocuments, settings.MonthlyPrice, settings.TopUpPrice, extras, version, reason);
+        var supplier = type == OrgType.Supplier;
+        WorkspaceSdiPurchase? current = null;
+        WorkspaceSdiPlan[]? plans = supplier ?
+        [
+            new(Business, settings.SupplierBusinessPrice, settings.SupplierBusinessDocuments, false),
+            new(Pro, settings.SupplierProPrice, settings.SupplierProDocuments, false),
+        ] : null;
+        WorkspaceSdiOffer Quote(bool active, string? reason = null, int extras = 0, string version = "")
+        {
+            var first = plans?.FirstOrDefault(p => p.Available) ?? plans?.FirstOrDefault();
+            return new(active, reason == null, settings.Sandbox, scope?.ProfileId,
+                current?.Documents ?? first?.MonthlyDocuments ?? settings.MonthlyDocuments, settings.TopUpDocuments,
+                current?.UnitAmount / 100m ?? first?.MonthlyPrice ?? settings.MonthlyPrice, settings.TopUpPrice, extras,
+                version, reason, plans, current?.Plan);
+        }
 
         if (scope == null || scope.Org.OrgType != type) return Quote(false, "issuer_required");
         if (!Subscribed(scope.Org)) return Quote(false, "subscription_required");
-        var active = await ActiveAsync(scope, ct);
+        current = await CurrentSubscriptionAsync(scope, ct);
+        var active = current != null || scope.Primary && FiscalAddonService.Active(scope.Org, config);
         var extras = active ? await ExtrasAsync(orgId, scope.ProfileId, ct) : 0;
         if (!StripeModeMatches(settings.Sandbox) || !links.IsConfigured || !await access.IsSaleAvailableAsync(scope, ct))
             return Quote(active, "configuration_missing", extras);
@@ -141,7 +167,7 @@ public sealed partial class WorkspaceSdiBillingService(
             return Quote(false, "already_subscribed");
 
         var related = Orders.AsNoTracking().Where(p => p.OrgId == orgId && p.Sandbox == settings.Sandbox
-            && (p.IssuerProfileId == scope.ProfileId || p.VatHash == scope.Hash));
+            && (supplier || p.IssuerProfileId == scope.ProfileId || p.VatHash == scope.Hash));
         if (!active && await related.AnyAsync(p => p.Kind == Monthly && p.Status != "expired" && p.Status != "canceled"
             && p.Status != "incomplete_expired" && p.Status != "open", ct))
             return Quote(false, "already_subscribed");
@@ -149,15 +175,49 @@ public sealed partial class WorkspaceSdiBillingService(
         if (await related.AnyAsync(p => p.Kind == kind && (p.Status == "processing" ||
             p.Status == "open" && (p.VatHash != scope.Hash || p.IssuerProfileId != scope.ProfileId)), ct))
             return Quote(active, "payment_pending", extras);
-        var key = CommercialPricing.Valid(active ? settings.TopUpPriceId : settings.MonthlyPriceId);
-        var amount = active ? settings.TopUpPrice : settings.MonthlyPrice;
-        if (key == null || settings.MonthlyPriceId == settings.TopUpPriceId || amount <= 0 ||
-            BillingPrices.TierOf(config, key) is not null || !await ValidPriceAsync(key, amount, kind, settings.Sandbox, ct))
-            return Quote(active, "price_unavailable", extras);
         var count = await related.CountAsync(p => p.Kind == kind && p.Status != "open", ct);
         var signature = FormattableString.Invariant(
-            $"{orgId:N}|{scope.ProfileId:N}|{scope.Hash}|{settings.Sandbox}|{key}|{amount}|{kind}|{settings.MonthlyDocuments}|{settings.TopUpDocuments}|{count}");
-        return Quote(active, null, extras, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signature))));
+            $"{orgId:N}|{scope.ProfileId:N}|{scope.Hash}|{settings.Sandbox}|{kind}|{count}");
+        if (!active && plans != null)
+        {
+            for (var i = 0; i < plans.Length; i++)
+            {
+                var plan = plans[i];
+                var priceId = SupplierPriceId(settings, plan.Code);
+                var available = plan.MonthlyDocuments > 0 &&
+                    await SellablePriceAsync(settings, priceId, plan.MonthlyPrice, Monthly, ct);
+                plans[i] = plan with { Available = available };
+                signature += FormattableString.Invariant(
+                    $"|{plan.Code}|{priceId}|{plan.MonthlyPrice}|{plan.MonthlyDocuments}|{available}");
+            }
+            if (!plans.Any(p => p.Available)) return Quote(false, "price_unavailable");
+        }
+        else
+        {
+            var key = active ? settings.TopUpPriceId : settings.MonthlyPriceId;
+            var amount = active ? settings.TopUpPrice : settings.MonthlyPrice;
+            if (!await SellablePriceAsync(settings, key, amount, kind, ct))
+                return Quote(active, "price_unavailable", extras);
+            signature += FormattableString.Invariant($"|{key}|{amount}|{settings.MonthlyDocuments}|{settings.TopUpDocuments}");
+        }
+        return Quote(active, null, extras, Hash(signature));
+    }
+
+    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    private static string SupplierPriceId(WorkspaceSdiSettings settings, string plan) => plan switch
+    {
+        Business => settings.SupplierBusinessPriceId,
+        Pro => settings.SupplierProPriceId,
+        _ => throw Changed(),
+    };
+
+    private Task<bool> SellablePriceAsync(WorkspaceSdiSettings settings, string key, decimal amount, string kind, CancellationToken ct)
+    {
+        string[] prices = [settings.MonthlyPriceId, settings.TopUpPriceId, settings.SupplierBusinessPriceId, settings.SupplierProPriceId];
+        if (CommercialPricing.Valid(key) != key || string.IsNullOrEmpty(key) || amount <= 0 ||
+            prices.Count(p => p == key) != 1 || BillingPrices.TierOf(config, key) is not null) return Task.FromResult(false);
+        return ValidPriceAsync(key, amount, kind, settings.Sandbox, ct);
     }
 
     private async Task<bool> ValidPriceAsync(string key, decimal amount, string kind, bool sandbox, CancellationToken ct)
@@ -191,7 +251,7 @@ public sealed partial class WorkspaceSdiBillingService(
         return await billing.CreatePortalSessionAsync(org, links.SupplierBillingPortalReturn(), ct);
     }
 
-    public async Task<string> StartAsync(Guid orgId, OrgType type, Guid profileId, string kind, string version, CancellationToken ct)
+    public async Task<string> StartAsync(Guid orgId, OrgType type, Guid profileId, string kind, string version, CancellationToken ct, string? plan = null)
     {
         await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
             (PostgresAdvisoryLocks.Scope.OrgBillingCheckout, orgId.ToString("N")),
@@ -203,11 +263,23 @@ public sealed partial class WorkspaceSdiBillingService(
         if (!offer.Available || offer.Version != version || kind != (offer.Active ? TopUp : Monthly))
             throw Changed();
 
+        var price = offer.Active ? settings.TopUpPriceId : settings.MonthlyPriceId;
+        var amount = offer.Active ? settings.TopUpPrice : settings.MonthlyPrice;
+        var documents = offer.Active ? settings.TopUpDocuments : settings.MonthlyDocuments;
+        if (type == OrgType.Supplier && kind == Monthly)
+        {
+            var chosen = offer.Plans?.SingleOrDefault(p => p.Code == plan && p.Available) ?? throw Changed();
+            price = SupplierPriceId(settings, chosen.Code);
+            amount = chosen.MonthlyPrice;
+            documents = chosen.MonthlyDocuments;
+            version = Hash($"{version}|{chosen.Code}");
+        }
+        else if (plan != null) throw Changed();
+
         var org = await db.Orgs.SingleAsync(o => o.Id == orgId, ct);
         await db.Entry(org).ReloadAsync(ct);
         var customer = org.StripeCustomerId = await billing.EnsureCustomerAsync(org, ct);
         var sessions = new SessionService(Client);
-        var price = offer.Active ? settings.TopUpPriceId : settings.MonthlyPriceId;
         var pending = await Purchases(orgId, profileId, scope.Hash, settings.Sandbox)
             .SingleOrDefaultAsync(p => p.Status == "open" && p.Kind == kind, ct);
         if (pending != null)
@@ -216,8 +288,8 @@ public sealed partial class WorkspaceSdiBillingService(
             if (prior.Status == "open" && prior.Url != null && pending.CustomerId == customer && prior.CustomerId == customer
                 && prior.Livemode != settings.Sandbox && Matches(pending, prior.Metadata))
             {
-                if (pending.PriceId == price && pending.Documents == (offer.Active ? settings.TopUpDocuments : settings.MonthlyDocuments)
-                    && pending.UnitAmount == (offer.Active ? settings.TopUpPrice : settings.MonthlyPrice) * 100)
+                if (pending.PriceId == price && pending.Plan == plan && pending.Documents == documents &&
+                    pending.UnitAmount == amount * 100)
                     return prior.Url;
                 prior = await sessions.ExpireAsync(pending.SessionId, cancellationToken: ct);
             }
@@ -243,8 +315,9 @@ public sealed partial class WorkspaceSdiBillingService(
             SessionId = "",
             Kind = kind,
             CreatedAt = Now,
-            UnitAmount = checked((long)((offer.Active ? settings.TopUpPrice : settings.MonthlyPrice) * 100)),
-            Documents = offer.Active ? settings.TopUpDocuments : settings.MonthlyDocuments,
+            Plan = plan,
+            UnitAmount = checked((long)(amount * 100)),
+            Documents = documents,
         };
         string Return(bool success) => type == OrgType.Supplier ? links.SupplierFiscalReturn(success) : links.HostSdiReturn(success, profileId);
         var metadata = Metadata(order);
@@ -268,13 +341,22 @@ public sealed partial class WorkspaceSdiBillingService(
 
     private static DomainConflictException Changed() => new("commercial_quote_changed", "CommercialQuoteChanged");
 
-    internal static Dictionary<string, string> Metadata(WorkspaceSdiPurchase order) => new()
+    internal static Dictionary<string, string> Metadata(WorkspaceSdiPurchase order)
     {
-        [OrderKey] = order.Id.ToString("N"),
-        ["orgId"] = order.OrgId.ToString(),
-        ["issuerProfileId"] = order.IssuerProfileId.ToString("N"),
-        ["sdiKind"] = order.Kind,
-        ["sdiPrice"] = order.PriceId,
-        ["sdiMode"] = order.Sandbox ? "test" : "live",
-    };
+        var metadata = new Dictionary<string, string>
+        {
+            [OrderKey] = order.Id.ToString("N"),
+            ["orgId"] = order.OrgId.ToString(),
+            ["issuerProfileId"] = order.IssuerProfileId.ToString("N"),
+            ["sdiKind"] = order.Kind,
+            ["sdiPrice"] = order.PriceId,
+            ["sdiMode"] = order.Sandbox ? "test" : "live",
+        };
+        if (order.Plan != null)
+        {
+            metadata["sdiPlan"] = order.Plan;
+            metadata["sdiDocuments"] = order.Documents.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        return metadata;
+    }
 }
