@@ -9559,9 +9559,6 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="ServicePaymentRequired" xml:space="preserve">
     <value>Wait for Stripe to confirm the payment in CasaZen before starting or completing the work.</value>
   </data>
-  <data name="SdiQuotaExhausted" xml:space="preserve">
-    <value>SDI quota exhausted. Top up to send more invoices.</value>
-  </data>
   <data name="FiscalDelegationRequired" xml:space="preserve">
     <value>CasaZen transmission requires the add-on and authorization valid at issuance. You can submit the XML file yourself.</value>
   </data>

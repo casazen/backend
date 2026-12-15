@@ -15,6 +15,7 @@ public sealed record SupplierPlan(string Plan, bool Ai)
 
 public static class SupplierPlans
 {
+    public const string StripeCurrency = "eur";
     public static readonly SupplierPlan Free = new("Free", false);
     public static IReadOnlyList<SupplierPlan> Offers { get; } =
         (from plan in new[] { "Smart", "Business", "Pro" }

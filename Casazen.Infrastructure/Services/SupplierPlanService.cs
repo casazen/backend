@@ -25,7 +25,7 @@ public sealed class SupplierPlanService(AppDbContext db, IConfiguration config, 
     private static bool ValidPrice(Price? price, SupplierPlan plan) =>
         price is
         {
-            Active: true, Currency: "eur", BillingScheme: "per_unit", TaxBehavior: "exclusive",
+            Active: true, Currency: SupplierPlans.StripeCurrency, BillingScheme: "per_unit", TaxBehavior: "exclusive",
             Recurring: { Interval: "month", IntervalCount: 1, UsageType: "licensed" }
         } &&
         price.UnitAmountDecimal == plan.MonthlyCents;

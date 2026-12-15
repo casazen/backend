@@ -1183,7 +1183,10 @@ public class ServiceDisputeTests
 
         await s.Payments.ResolveDisputeAsync(disputeId, new ResolveServiceDisputeRequest("for_customer", null, null), Admin);
 
-        Assert.Equal(Amount, Assert.Single(s.Kit.PlatformGateway.RefundRequests).AmountCents);
+        // A direct showcase booking has no marketplace commission. Refund exactly the amount collected.
+        var payment = Assert.Single(await s.PaymentsOfAsync(request.Id));
+        Assert.Equal(Price, payment.AmountCents);
+        Assert.Equal(payment.AmountCents, Assert.Single(s.Kit.PlatformGateway.RefundRequests).AmountCents);
         Assert.Equal(ServicePaymentStatus.Refunded, Assert.Single(await s.PaymentsOfAsync(request.Id)).Status);
         var penalty = Assert.Single(s.Kit.Penalties.Recorded);
         Assert.Equal(SupplierDisputePenaltyKind.NoShow, penalty.Kind);

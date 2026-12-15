@@ -640,7 +640,7 @@ public class StripeWebhookHandler(
             return;
         var org = await dbContext.Orgs.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId);
         if (org is null || (org.OrgType == OrgType.Supplier && (tokens != 1_000_000 || session.AmountSubtotal != 300 ||
-            session.Currency != "eur" || string.IsNullOrEmpty(org.StripeCustomerId) || org.StripeCustomerId != session.CustomerId)) || (org.StripeCustomerId is not null && session.CustomerId is not null && org.StripeCustomerId != session.CustomerId))
+            session.Currency != SupplierPlans.StripeCurrency || string.IsNullOrEmpty(org.StripeCustomerId) || org.StripeCustomerId != session.CustomerId)) || (org.StripeCustomerId is not null && session.CustomerId is not null && org.StripeCustomerId != session.CustomerId))
         {
             logger.LogWarning("AI credit top-up {SessionId} names org {OrgId}, which does not match its customer: nothing added", session.Id, orgId);
             return;
