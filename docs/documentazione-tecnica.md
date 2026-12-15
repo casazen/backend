@@ -1,8 +1,8 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.0 · Riferimento di ingegneria**
+**Versione 2.1 · Riferimento di ingegneria**
 
-**Baseline verificata** · backend `develop@40b2b1bff`, frontend `0ca27ec3`, mobile `def1aff`. Lo stato dei servizi esterni è condizionato dalla configurazione dell’ambiente. Le regole di lavoro e i ruoli operativi sono nella [documentazione di business](documentazione-business.md).
+**Baseline verificata** · backend `develop@4b97fc5bd`, frontend `0ca27ec3`, mobile `def1aff`. Lo stato dei servizi esterni è condizionato dalla configurazione dell’ambiente. Le regole di lavoro e i ruoli operativi sono nella [documentazione di business](documentazione-business.md).
 
 ## 1. Componenti e direzione delle dipendenze
 
@@ -110,6 +110,24 @@ Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicati
 | Messaggi, social e CRM | Thread, coda invii, acquisizione webhook WhatsApp e campagne con criteri di eleggibilità. | Destinatario, opt-out, account, esito di consegna e impostazioni di pubblicazione. |
 
 [SDI](../Casazen.Web/Controllers/FiscalDocumentSdiController.cs) · [Callback SDI](../Casazen.Web/Controllers/SdiWebhookController.cs) · [Conservazione](../Casazen.Infrastructure/External/Sdi/SdiPreservationClient.cs) · [Rendiconti](../Casazen.Web/Controllers/OwnerReportsController.cs) · [Regolamento](../Casazen.Web/Controllers/OwnerSettlementController.cs) · [Canone concordato](../Casazen.Web/Controllers/ConcordatoFacileController.cs) · [Registrazione RLI](../Casazen.Infrastructure/Services/RliRegistrationService.cs) · [Polling registrazione](../Casazen.Web/BackgroundJobs/LeaseRegistrationStatusPollingJob.cs) · [Check-in](../Casazen.Web/Controllers/PublicGuestCheckInController.cs) · [Ricevuta Alloggiati](../Casazen.Infrastructure/Jobs/AlloggiatiReceiptJob.cs) · [Copertura ISTAT](../Casazen.Web/Controllers/PropertyIstatCoverageController.cs) · [Campagne](../Casazen.Web/Controllers/CampaignsController.cs)
+
+### Fatturazione della piattaforma e invio allo SdI
+
+**Ambito.** Il super admin di CasaZen usa **Console staff → Fatturazione e SdI** per le fatture di CasaZen ai clienti e ai fornitori. Il canale dedicato è [Openapi Invoice Italia](https://console.openapi.com/oas/it/invoice.openapi.json), versione di riferimento 1.9.1. I documenti emessi dai workspace per conto proprio mantengono configurazioni, permessi, credenziali e consumi distinti.
+
+**Impostazioni → Fatturazione CasaZen.** Inserire l’identità fiscale di CasaZen, la sede italiana, il regime, la serie, l’ultimo numero già usato e le regole IVA delle commissioni. Salvare il token dedicato e verificare la connessione. Il server conserva il token cifrato. Dopo il salvataggio il pannello ne segnala la presenza. Se l’azienda è assente o il servizio di emissione è spento, controllare le condizioni di Openapi e confermare l’attivazione per la partita IVA corretta. Ripetere il test prima di abilitare l’invio. In dev si usa il dominio di prova. La configurazione dell’ambiente e le autorizzazioni della chiave devono coincidere.
+
+**Flusso di emissione.** Per un abbonamento già pagato, verificare che la fattura non sia stata emessa con un altro gestionale. In quel caso registrare il riferimento esterno. Altrimenti usare la riga esistente e verificare i dati recuperati da Stripe e dal workspace. Per le commissioni partire dalla chiusura del mese. Per prestazioni aggiuntive creare una fattura libera e scegliere il workspace. Ogni bozza mantiene il riferimento di origine. Completare il destinatario, le righe, l’IVA, la natura e l’eventuale bollo. Una verifica IVA richiede una motivazione e la coerenza con l’incasso. I casi OSS non supportati restano bloccati.
+
+**Conferma.** Controllare l’anteprima e il riepilogo, salvare e confermare la revisione corrente. Il numero fiscale è distinto dal riferimento Stripe. Solo la conferma consente di assegnare numero e data, produrre l’XML definitivo e autorizzare il processo di trasmissione. Le bozze restano preparabili anche senza credenziali. Il canale spento blocca le nuove trasmissioni. Gli esiti delle pratiche già inviate restano consultabili.
+
+**Openapi e recupero.** Le API amministrative sono sotto `/api/admin/platform-issuance`. I controlli di accesso richiedono il ruolo amministrativo della piattaforma. La verifica dell’impresa usa `IT-configurations`. Il processo periodico convalida il documento, lo affida a `IT-invoices` e interroga Openapi per conoscerne l’esito. Dopo un timeout con esito incerto cerca la trasmissione per partita IVA, numero e data. Una corrispondenza ambigua richiede controllo. Non ripetere l’invio alla cieca.
+
+**Rettifiche e archivio.** Distinguere presa in carico, consegna, impossibilità di recapito e scarto. Per uno scarto correggere la pratica e approvare una nuova revisione dello stesso documento. Per un documento emesso valutare una nota di credito TD04 collegata. Per il mancato recapito seguire la procedura di avviso al destinatario. Il registro consente di recuperare XML e resoconto dell’esito. Il resoconto JSON del provider non costituisce una ricevuta SdI firmata. La specifica 1.9.1 indica che l’opzione `legal_storage` è ancora indisponibile. Per la produzione definire il servizio esterno di conservazione a norma, verificare il deposito e registrarne il riferimento. Le stime commerciali del modulo facoltativo per i clienti non dimostrano l’attivazione della conservazione di CasaZen.
+
+**Collaudo.** Provare in sandbox una bozza su dati fittizi, conferma ripetuta, scarto, correzione, recupero dopo interruzione e nota di credito. Prima dell’attivazione live verificare con l’amministrazione anagrafiche, serie, calendario, trattamento IVA, eventuali arretrati e conservazione. Verificare anche la disponibilità degli esiti e il comportamento del provider sul contratto effettivo. Non trasferire dati di test nella numerazione reale.
+
+[API di emissione](../Casazen.Web/Controllers/PlatformIssuanceController.cs) · [Impostazioni](../Casazen.Web/Controllers/PlatformBillingSettingsController.cs) · [Canale Openapi](../Casazen.Infrastructure/External/Sdi/OpenapiSdiClient.cs)
 
 ### Routine AI e adapter generativi
 

@@ -3,6 +3,13 @@
 > Verificato il 2026-11-27 su `develop@232b21fb`. Letto da tutti gli agenti (Claude Code tramite `CLAUDE.md`, Cursor, Codex).
 > **Questo repository è PUBBLICO** (`casazen/backend`). Pubblica sotto `docs/` solo la documentazione approvata per il repository. Mantieni fuori segreti, dati personali o di clienti e materiale riservato privo di autorizzazione alla pubblicazione.
 
+## Console staff e fatturazione CasaZen
+
+- La console staff è riservata al super admin della piattaforma. Separa i documenti emessi da CasaZen dalle attività e dalle fatture dei workspace cliente.
+- Per le fatture elettroniche di CasaZen usa **Openapi Invoice Italia**. Verifica il contratto su [Openapi](https://console.openapi.com/oas/it/invoice.openapi.json). In dev usa esclusivamente la sandbox. Tieni dati di prova e destinatari fiscali reali separati.
+- **Tutte le configurazioni applicative si gestiscono da Impostazioni** dell’area competente. Nella pagina operativa mostra lo stato e un collegamento. Per la piattaforma usa **Impostazioni → Fatturazione CasaZen** per emittente, serie, IVA, credenziali, verifiche del canale, interruttore degli invii e conservazione. Mantieni credenziali cifrate sul server, senza mai restituire il valore salvato.
+- Quando intervieni su pannelli e moduli, usa UI UX Pro Max in continuità con i componenti CasaZen. Verifica tastiera, schermi stretti, errori inline e conferma delle operazioni fiscali. Aggiorna guida, documentazione tecnica e test insieme al codice.
+
 ## Il progetto in breve
 
 API **.NET 10** + **PostgreSQL 16** per CasaZen: immobili, prenotazioni, ospiti, organizzazioni, affitti lunghi, adempimenti (Alloggiati, ISTAT, Svizzera), fatturazione, fornitori. Webapp e app mobile sono repository separati: `casazen/frontend` (pubblico) e `casazen/mobile` (privato).

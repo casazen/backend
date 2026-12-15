@@ -12563,6 +12563,46 @@ namespace Casazen.Infrastructure.Migrations
                     b.ToTable("PlatformAiSettings");
                 });
 
+            modelBuilder.Entity("Casazen.Core.Entities.PlatformBillingConfiguration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LastCheck")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("OpenapiToken")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Sandbox")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PlatformBillingConfigurations");
+                });
+
             modelBuilder.Entity("Casazen.Core.Entities.PlatformInvoice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -12572,6 +12612,16 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<decimal>("AmountExVat")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<bool?>("ApprovedSandbox")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTime?>("AssignedAt")
                         .HasColumnType("timestamp with time zone");
@@ -12595,6 +12645,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("CreditForId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Currency")
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
@@ -12606,6 +12659,27 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("CustomerVatIdVerification")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
+
+                    b.Property<string>("DispatchState")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("DraftJson")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("DraftUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DraftUpdatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid>("DraftVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EventHistory")
+                        .HasColumnType("text");
 
                     b.Property<string>("FatturaPaXmlUrl")
                         .HasMaxLength(1000)
@@ -12626,6 +12700,17 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<bool>("OssApplied")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("PreservationRecordedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<byte[]>("Receipt")
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ReceiptMimeType")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("RecipientSnapshot")
                         .HasColumnType("text");
@@ -12700,6 +12785,8 @@ namespace Casazen.Infrastructure.Migrations
                     b.HasIndex("CommissionKey")
                         .IsUnique();
 
+                    b.HasIndex("CreditForId");
+
                     b.HasIndex("FiscalNumber")
                         .IsUnique();
 
@@ -12746,6 +12833,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime?>("OutcomeAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<byte[]>("OutcomeReport")
+                        .HasColumnType("bytea");
+
                     b.Property<int>("Revision")
                         .HasColumnType("integer");
 
@@ -12761,9 +12851,16 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<string>("TransmittedXml")
+                        .HasColumnType("text");
+
                     b.Property<string>("Xml")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("XmlHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.HasKey("Id");
 
@@ -23974,6 +24071,11 @@ namespace Casazen.Infrastructure.Migrations
                         .HasForeignKey("OrgId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Casazen.Core.Entities.PlatformInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("CreditForId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Org");
                 });

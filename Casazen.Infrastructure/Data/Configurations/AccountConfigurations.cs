@@ -81,6 +81,7 @@ internal sealed class PlatformInvoiceConfiguration : IEntityTypeConfiguration<Pl
             .HasForeignKey(i => i.OrgId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        entity.HasOne<PlatformInvoice>().WithMany().HasForeignKey(i => i.CreditForId).OnDelete(DeleteBehavior.Restrict);
         entity.HasIndex(i => i.CommissionKey).IsUnique();
         entity.HasIndex(i => i.FiscalNumber).IsUnique();
         entity.Property(i => i.CommissionAmount).HasPrecision(18, 2);

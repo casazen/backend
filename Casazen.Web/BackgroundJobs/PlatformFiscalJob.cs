@@ -16,34 +16,50 @@ public sealed class PlatformFiscalJob(IServiceScopeFactory scopes, IFeatureFlags
         if (!flags.IsEnabled(FeatureFlags.PlatformFiscalAutomation)) return;
         await using var listing = scopes.CreateAsyncScope();
         var db = listing.ServiceProvider.GetRequiredService<AppDbContext>();
-        var before = clock.GetUtcNow().UtcDateTime.AddMinutes(-1);
-        var ids = await db.PlatformInvoices.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]).AsNoTracking()
-            .Where(x => x.AutomationKind != null && (x.SdiStatus == PlatformInvoiceSdiStatuses.Queued
-                || ((x.SdiStatus == PlatformInvoiceSdiStatuses.Ready || x.SdiStatus == PlatformInvoiceSdiStatuses.Submitted) && x.SdiStatusUpdatedAt < before)))
-            .OrderBy(x => x.SdiStatusUpdatedAt).ThenBy(x => x.Id).Select(x => x.Id).Take(100).ToListAsync(ct);
-        foreach (var id in ids)
+        var now = clock.GetUtcNow().UtcDateTime;
+        var before = now.AddMinutes(-3);
+        var reconcileBefore = now.AddMinutes(-30);
+        var sending = flags.IsEnabled(FeatureFlags.StaffConsole) && flags.IsEnabled(FeatureFlags.SdiSubmission);
+        // Unapproved imports and drafts stay out of the network queue, even when a token is added later.
+        var queue = db.PlatformInvoices.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
+        var ids = await queue.AsNoTracking().Where(x => x.ApprovedSandbox != null && x.ApprovedAt != null &&
+            ((sending && x.DispatchState == "approved" && x.SdiStatus == PlatformInvoiceSdiStatuses.Ready)
+                || (x.SdiStatus == PlatformInvoiceSdiStatuses.Submitted && x.SdiStatusUpdatedAt < before)
+                || (x.DispatchState == "sending" && x.SdiStatusUpdatedAt < before)
+                || (x.DispatchState == "uncertain" && x.SdiStatusUpdatedAt < reconcileBefore)))
+            .OrderBy(x => x.SdiStatusUpdatedAt).ThenBy(x => x.Id).Take(100)
+            .Select(x => new { x.Id, x.DispatchState }).ToListAsync(ct);
+        foreach (var item in ids)
         {
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                var automation = scope.ServiceProvider.GetRequiredService<PlatformFiscalAutomation>();
-                await automation.ProcessAsync(id, ct);
-                // Read under the new transaction: a webhook or staff action can run between preparation and dispatch.
-                scope.ServiceProvider.GetRequiredService<AppDbContext>().ChangeTracker.Clear();
-                await automation.DispatchAsync(id, ct);
+                var dispatch = scope.ServiceProvider.GetRequiredService<PlatformInvoiceDispatch>();
+                if (item.DispatchState == "approved") await dispatch.SendApprovedAsync(item.Id, ct);
+                else await dispatch.RefreshAsync(item.Id, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                await db.PlatformInvoices.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-                    .Where(x => x.Id == id && (x.SdiStatus == PlatformInvoiceSdiStatuses.Queued || x.SdiStatus == PlatformInvoiceSdiStatuses.Ready || x.SdiStatus == PlatformInvoiceSdiStatuses.Submitted))
+                await queue.Where(x => x.Id == item.Id && x.DispatchState == item.DispatchState)
                     .ExecuteUpdateAsync(set => set.SetProperty(x => x.SdiStatusUpdatedAt, clock.GetUtcNow().UtcDateTime), ct);
-                logger.LogError("Platform invoice {InvoiceId} processing failed ({Error})", id, ex.GetType().Name);
+                logger.LogError("Platform invoice {InvoiceId} processing failed ({Error})", item.Id, ex.GetType().Name);
             }
+        }
+
+        // Continue reading outcomes for documents already submitted through the old channel.
+        if (!listing.ServiceProvider.GetRequiredService<ISdiEInvoiceProvider>().IsConfigured) return;
+        var previous = await queue.AsNoTracking().Where(x => x.ApprovedSandbox == null && x.AutomationKind != null
+            && x.SdiStatus == PlatformInvoiceSdiStatuses.Submitted && x.SdiStatusUpdatedAt < before)
+            .OrderBy(x => x.SdiStatusUpdatedAt).Select(x => x.Id).Take(100).ToListAsync(ct);
+        foreach (var id in previous)
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<PlatformFiscalAutomation>().DispatchAsync(id, ct, pollOnly: true);
         }
         if (!listing.ServiceProvider.GetRequiredService<ISdiEInvoiceProvider>().IsPreservationConfigured) return;
         var retryBefore = clock.GetUtcNow().UtcDateTime.AddMinutes(-30);
         var delivered = db.PlatformInvoices.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-            .Where(x => x.AutomationKind != null && x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered &&
+            .Where(x => x.ApprovedSandbox == null && x.AutomationKind != null && x.SdiStatus == PlatformInvoiceSdiStatuses.Delivered &&
                 x.SdiTransmissionId != null && x.SdiPreservationReceipt == null);
         var deposits = await delivered.AsNoTracking()
             .Where(x => x.SdiPreservationAttemptedAt == null || x.SdiPreservationAttemptedAt < retryBefore)

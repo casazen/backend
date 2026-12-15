@@ -39,7 +39,7 @@ public static class HealthCheckExtensions
             .AddCheck<EmailConfigurationHealthCheck>("email", tags: [ReadyTag])
             .AddCheck<StorageConfigurationHealthCheck>("storage", tags: [ReadyTag])
             .AddCheck<StripeConfigurationHealthCheck>("stripe", tags: [ReadyTag])
-            .AddCheck<EInvoicingConfigurationHealthCheck>("einvoicing", tags: [ReadyTag])
+            .AddCheck<EInvoicingConfigurationHealthCheck>("einvoicing", failureStatus: HealthStatus.Degraded, tags: [ReadyTag], timeout: DependencyTimeout)
             // E22/F01/US01/T01: the models of the identity verification. Non-blocking by construction: an exception of the check itself is
             // degraded too, never unhealthy, because without the models the operator path keeps working.
             .AddCheck<BiometricsHealthCheck>("biometrics", failureStatus: HealthStatus.Degraded, tags: [ReadyTag])
