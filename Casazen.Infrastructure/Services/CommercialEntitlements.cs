@@ -18,6 +18,8 @@ public sealed record CommercialEntitlements(bool Active, string[] Modules)
         var purchased = ReadPaidModules(org.CommercialPaidAddonsJson);
         var modules = CommercialAddon.For(org.CommercialCatalog)
             .Where(module => CommercialPricing.IsEnabled(configuration, module.Code))
+            .Where(module => org.CommercialCatalog != CommercialCatalogs.Base31 ||
+                Base31Offer.Enabled(configuration, module.Code) && (module.Code != CommercialAddon.Sdi || org.CommercialVatAllowance > 0))
             .Where(module => ContractIncludes(org, module.Code, purchased))
             .Select(module => module.Code)
             .ToArray();
@@ -25,6 +27,8 @@ public sealed record CommercialEntitlements(bool Active, string[] Modules)
         // SDI transmission uses the fiscal document service, including on the legacy bundled offer.
         if (!enabled.Contains(CommercialAddon.Fiscal))
             enabled = enabled.Where(module => module != CommercialAddon.Sdi).ToArray();
+        if (org.CommercialCatalog == CommercialCatalogs.Base31 && Base31Offer.Enabled(configuration, "social"))
+            enabled = [.. enabled, "social"];
         // The base offer includes preparation and XML export. Append it after resolving old bundles:
         // a free fiscal module must never imply a paid SDI entitlement.
         if (CommercialPricing.SeparateSdi(configuration) && CommercialPricing.IsEnabled(configuration, CommercialAddon.Fiscal) &&
@@ -68,6 +72,9 @@ public sealed record CommercialEntitlements(bool Active, string[] Modules)
 
     private static readonly Expression<Func<Org, DateTime, bool>> CurrentHostSince = (org, since) =>
         org.IsActive && org.OrgType == OrgType.Host &&
+        (org.CommercialCatalog != CommercialCatalogs.Base31 ||
+            (org.CommercialPaymentConfirmed && !string.IsNullOrWhiteSpace(org.SubscriptionId) && org.CommercialRoomAllowance > 0 &&
+             (org.PlanTier == PlanTier.Starter || org.PlanTier == PlanTier.Agency))) &&
         (org.SubscriptionStatus == SubscriptionStatus.Active || org.SubscriptionStatus == SubscriptionStatus.Trialing ||
             (org.SubscriptionStatus == SubscriptionStatus.PastDue && org.PastDueSince >= since));
 

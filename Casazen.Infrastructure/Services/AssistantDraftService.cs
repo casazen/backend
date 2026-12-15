@@ -68,7 +68,9 @@ public sealed class AssistantDraftService(
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        if (!await CommercialModuleAccess.HasAsync(db, orgId, CommercialAddon.Ai, configuration, ct))
+        var access = await CommercialModuleAccess.ResolveAsync(db, orgId, configuration, ct);
+        if (!access.Modules.Contains(CommercialAddon.Ai) ||
+            CommercialModuleAccess.ThreadModule(threadKey.Source) is { } source && !access.Modules.Contains(source))
             return new AssistantDraftOutcome(inboundMessageId, AssistantDecision.NotHandled, AssistantDecisionCodes.AssistantDisabled,
                 null, null, null, null, null, AlreadyProcessed: false);
 
@@ -141,9 +143,11 @@ public sealed class AssistantDraftService(
 
         var names = await NamesOfAsync(orgId, conversation, ct);
         var transcript = await TranscriptAsync(orgId, thread, names, ct);
-        var composed = await ComposeAsync(
-            new Composing(orgId, propertyId, transcript, names, effective, ValuesOf(conversation), text => RefusalOf(thread, text), null, inboundMessageId),
-            ct);
+        Composition composed;
+        using (AiCreditScope.Enter(orgId))
+            composed = await ComposeAsync(
+                new Composing(orgId, propertyId, transcript, names, effective, ValuesOf(conversation), text => RefusalOf(thread, text), null, inboundMessageId),
+                ct);
 
         var model = Bounded(aiOptions.Model);
         var version = composed.LastTier is { } tier ? Bounded($"{aiOptions.Provider}/{tier}") : null;

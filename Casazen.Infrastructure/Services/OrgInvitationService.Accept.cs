@@ -60,7 +60,6 @@ public sealed partial class OrgInvitationService
         var targetOrg = await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == seen.OrgId, cancellationToken);
         if (targetOrg is not { IsActive: true, OrgType: OrgType.Host })
             throw Gone(OrgInvitationErrors.Invalid, "InvitationInvalid");
-        await RequireAgencyAsync(seen.OrgId, cancellationToken);
 
         AcceptPlan plan;
         try

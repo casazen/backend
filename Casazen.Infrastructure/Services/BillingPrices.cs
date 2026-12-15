@@ -1,17 +1,13 @@
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Microsoft.Extensions.Configuration;
 
 namespace Casazen.Infrastructure.Services;
 
 /// <summary>
-/// Stripe Price ids of the plans (PL-11, A1-31): one per tier of <see cref="PlanCatalog"/>, read from
-/// <c>Billing:Prices:&lt;Tier&gt;</c> (Railway <c>Billing__Prices__Starter</c>, <c>__Pro</c>, <c>__Scale</c>). Every
-/// environment has its own ids (test mode on Staging, live mode on Production) and no id is written in code or in
-/// <c>appsettings.json</c>. A tier without a valid id cannot be bought: <c>GET /api/billing/plans</c> reports it as not
-/// purchasable and the checkout answers 422 <see cref="PlanUnavailableCode"/>. In Production, once the Stripe secret key
-/// is set, a missing id stops the startup instead (<c>Casazen.Web.Configuration.BillingConfiguration</c>). Runbook:
-/// <c>docs/runbooks/stripe.md</c> § Environments.
+/// A retired checkout price can still identify a live subscription during webhook reconciliation.
+/// Keep its mapping even when new customers can only purchase Base 3.3.
 /// </summary>
 public static class BillingPrices
 {
@@ -50,9 +46,15 @@ public static class BillingPrices
     public static IReadOnlyList<string> GetProblems(IConfiguration configuration)
     {
         var problems = new List<string>();
+        var base31 = configuration.GetValue<bool>($"Features:{FeatureFlags.Base31Checkout}");
+        if (base31) ValidateBase31(configuration, problems);
 
+        var offerPrevious = !base31 || configuration.GetSection("Billing:PreviousOfferSubjects").GetChildren()
+            .Any(subject => !string.IsNullOrWhiteSpace(subject.Value));
         var missing = PlanCatalog.All
             .Where(e => e.Tier != PlanTier.Agency)
+            .Where(e => offerPrevious || !string.IsNullOrWhiteSpace(configuration[$"Billing:CheckoutPrices:{e.Tier}"]) ||
+                !string.IsNullOrWhiteSpace(configuration[$"{SectionName}:{e.Tier}"]))
             .Where(e => Resolve(configuration, e.Tier) is null)
             .Select(e => VariableName(e.Tier))
             .ToList();
@@ -73,6 +75,23 @@ public static class BillingPrices
         problems.AddRange(shared.Select(tiers => $"{tiers} have the same Stripe Price id: every plan needs its own price."));
 
         return problems;
+    }
+
+    private static void ValidateBase31(IConfiguration configuration, List<string> problems)
+    {
+        if (Base31Offer.PricesIncludeVat(configuration))
+            problems.Add("Set Billing__Base31__PricesIncludeVat to false for Base 3.6 when Billing__PricesIncludeVat is true.");
+        var required = new[] { Base31StripePricing.Host, Base31StripePricing.ExtraHome, Base31StripePricing.Agency };
+        var optional = new[] { CommercialAddon.Ai, CommercialAddon.Sdi, "ai-topup", "sdi-topup" };
+        var prices = configuration.GetSection("Billing:Base31:Prices");
+        foreach (var code in required.Concat(optional.Where(code => !string.IsNullOrWhiteSpace(prices[code]))))
+        {
+            var price = code is "ai-topup" or "sdi-topup"
+                ? Base31Offer.TopUpPrice(configuration, code)
+                : Base31StripePricing.PriceId(configuration, code);
+            if (price is null)
+                problems.Add($"Missing, invalid or ambiguous Stripe Price id in Billing__Base31__Prices__{code}.");
+        }
     }
 
     internal static bool IsPriceId(string? value) =>

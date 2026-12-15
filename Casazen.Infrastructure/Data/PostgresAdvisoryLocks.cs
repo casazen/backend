@@ -420,6 +420,7 @@ internal static class PostgresAdvisoryLocks
         /// time, so a double click never submits a document twice and two outcomes never apply at once. Taken <b>before</b> the numbering lock (<see cref="FiscalNumbering"/>) when both are needed.
         /// </summary>
         FiscalDocumentSdi = 1_620,
+        SdiDocumentQuota = 1_621,
         WorkspaceSdiOperation = 2_851,
         WorkspaceSdiSettings = 2_852,
         WorkspaceSdiQuota = 2_853,

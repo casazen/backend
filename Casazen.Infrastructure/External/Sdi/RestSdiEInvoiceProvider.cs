@@ -150,6 +150,36 @@ public sealed partial class RestSdiEInvoiceProvider(
         return latest.ValueKind == JsonValueKind.Object ? StatusOf(latest) : new SdiStatusResult(SdiOutcomeKind.Submitted);
     }
 
+    public async Task<SdiReceipt?> ReadReceiptAsync(string payload, CancellationToken ct = default)
+    {
+        long receiptId;
+        try
+        {
+            using var body = JsonDocument.Parse(payload);
+            var root = body.RootElement;
+            if (!string.Equals(StringOf(root, "Endpoint")?.Trim('/').Split('/').Last(), "receive", StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(StringOf(root, "Method"), "POST", StringComparison.OrdinalIgnoreCase) ||
+                BooleanOf(root, "Success") != true || IntegerOf(root, "ResourceId") is not { } id || id <= 0)
+                return null;
+            receiptId = id;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        // A notification only identifies a receipt. Fetch the trusted metadata without marking the invoice as read.
+        var endpoint = FormattableString.Invariant($"receive/{receiptId}?include_payload=false");
+        using var response = await SendAsync(HttpMethod.Get, endpoint, null, null, ct);
+        using var result = await ReadOrThrowAsync("receive", response, ct);
+        var invoice = result.RootElement;
+        if (IntegerOf(invoice, "id") != receiptId || StringOf(invoice, "committente") is not { } vat ||
+            !DateTimeOffset.TryParse(StringOf(invoice, "created"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var created))
+            throw new SdiProviderException("receive", (int)response.StatusCode);
+        var count = FindProperty(invoice, "documents") is { ValueKind: JsonValueKind.Array } docs ? docs.GetArrayLength() : 0;
+        return new SdiReceipt(FormattableString.Invariant($"invoicetronic:{receiptId}"), vat, created.UtcDateTime, Math.Max(1, count));
+    }
+
     public async Task<IReadOnlyList<SdiNotification>> ReadNotificationAsync(string payload, CancellationToken cancellationToken = default)
     {
         long updateId;

@@ -41,8 +41,6 @@ public sealed class CommercialAccessFilter(
         }
 
         var modules = CommercialEndpointModules.Required(controller, name, context.ActionArguments).ToArray();
-        if (policies.Contains(CasazenPolicies.Marketing))
-            modules = [.. modules, "crm"];
         var hostOperation = modules.Length != 0 || policies.Any(IsHostPolicy) ||
             controller is "OrgMembers" or "OrgInvitations" or "Search" or "Activities" or "Alerts" or "WizardDrafts" or "OrgRoles" ||
             controller == "AskNavigation" && tenant.OrgId.HasValue;
@@ -64,6 +62,14 @@ public sealed class CommercialAccessFilter(
                 access = await workspaceSdi.WithSdiAsync(access, orgId.Value, http.RequestAborted);
         }
         http.Features.Set(access);
+
+        if (policies.Contains(CasazenPolicies.Marketing))
+        {
+            var directPublishing = controller == "MarketingSocial" || controller == "MarketingStudio" &&
+                name is ("CreateSocialPost" or "Assets" or "Asset" or "Approve" or "Dismiss" or "Media" or
+                    "UpdateContent" or "Revisions" or "Restore");
+            modules = [.. modules, directPublishing && access.Modules.Contains("social") ? "social" : "crm"];
+        }
 
         // The same URL also serves suppliers. Each action checks its linked supplier before falling back to its host scope.
         if (controller == "Search" || controller == "ServiceRequests" && name is ("GetById" or "GetPhoto" or "Cancel"))

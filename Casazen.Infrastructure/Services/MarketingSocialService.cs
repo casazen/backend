@@ -236,7 +236,8 @@ public sealed partial class MarketingSocialService(
 
         var platforms = (request.Platforms is { Count: > 0 } chosen ? chosen : [asset.Channel])
             .Select(p => p.Trim().ToLowerInvariant()).Distinct().ToList();
-        if (platforms.Any(p => !MarketingChannels.IsSocial(p) || !publisher.Platforms.Contains(p))) throw Invalid("marketing_social_platform_invalid");
+        if (platforms.Any(p => !MarketingChannels.IsSocial(p) || !publisher.Platforms.Contains(p) ||
+            studio.DirectPublishingOnly && !MarketingChannels.IsMeta(p))) throw Invalid("marketing_social_platform_invalid");
         if (linked is not null && platforms.Any(p => linked.All(a => a.Platform != p))) throw Invalid("marketing_social_not_linked");
 
         var creative = MarketingStudio.CreativeOf(asset);
@@ -344,8 +345,12 @@ public sealed partial class MarketingSocialService(
         if (post is null || post.Status is not (SocialPostStatus.Scheduled or SocialPostStatus.Publishing)) return SocialRunOutcome.Done;
         if (post.ScheduledAt is { } at && at > Now.AddMinutes(1)) return SocialRunOutcome.Done;
 
+        var platforms = post.Platforms.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        var access = await CommercialModuleAccess.ResolveAsync(db, post.OrgId, configuration, ct);
+        var entitled = access.Modules.Contains("crm") ||
+            access.Modules.Contains("social") && platforms.Length > 0 && platforms.All(MarketingChannels.IsMeta);
         if (!flags.IsEnabled(FeatureFlags.CrmMarketing) || !flags.IsEnabled(FeatureFlags.MarketingContentStudio) ||
-            !flags.IsEnabled(FeatureFlags.MarketingSocialPublishing) || !await CommercialModuleAccess.HasAsync(db, post.OrgId, "crm", configuration, ct))
+            !flags.IsEnabled(FeatureFlags.MarketingSocialPublishing) || !entitled)
         {
             Fail(post, "marketing_social_disabled");
             await db.SaveChangesAsync(ct);
@@ -376,7 +381,6 @@ public sealed partial class MarketingSocialService(
             return SocialRunOutcome.Done;
         }
 
-        var platforms = post.Platforms.Split(',', StringSplitOptions.RemoveEmptyEntries);
         var known = ResultsOf(post).ToDictionary(r => r.Platform);
         var remaining = platforms.Where(p => !known.ContainsKey(p)).ToList();
         var photos = JsonSerializer.Deserialize<List<string>>(post.MediaUrlsJson, Json) ?? [];

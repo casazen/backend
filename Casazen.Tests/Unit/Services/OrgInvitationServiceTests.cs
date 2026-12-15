@@ -365,14 +365,41 @@ public class OrgInvitationServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_PrivateOwner_CannotInviteCollaborators()
+    public async Task CreateAsync_Host_ReservesTheLastSeatUntilRevocationOrExpiry()
+    {
+        _kit.SeedAsAgency = false;
+        var (org, _) = await _kit.SeedOwnerOrgAsync(tier: PlanTier.Starter, catalog: CommercialCatalogs.Base31);
+        var first = await CreateAsync(Request(org.Id));
+        var second = Request(org.Id, email: "second@example.com");
+        var full = await Assert.ThrowsAsync<DomainConflictException>(() => CreateAsync(second));
+        Assert.Equal(OrgSeatErrors.LimitReached, full.Code);
+        Assert.Single(_kit.Emails.Snapshot());
+
+        await using (var db = _kit.NewDb())
+            await _kit.Invitations(db).RevokeAsync(org.Id, first.Invitation.Id, "auth0|owner");
+        var expired = await CreateAsync(second);
+        _kit.Clock.Advance(OrgInvitationRules.Validity);
+        await CreateAsync(Request(org.Id, email: "third@example.com"));
+        await using var after = _kit.NewDb();
+        var resend = await Assert.ThrowsAsync<DomainConflictException>(() =>
+            _kit.Invitations(after).ResendAsync(org.Id, expired.Invitation.Id, "auth0|owner"));
+        Assert.Equal(OrgSeatErrors.LimitReached, resend.Code);
+        Assert.Equal(1, (await _kit.Seats(after).GetUsageAsync(org.Id)).PendingInvitations);
+    }
+
+    [Theory]
+    [InlineData(OrgType.Host, false)]
+    [InlineData(OrgType.Supplier, true)]
+    public async Task CreateAsync_WorkspaceIsNotAnActiveHost_RefusesInvitations(OrgType type, bool active)
     {
         var (org, _) = await _kit.SeedOwnerOrgAsync();
         await using var db = _kit.NewDb();
-        (await db.Orgs.SingleAsync(o => o.Id == org.Id)).IsAgency = false;
+        var workspace = await db.Orgs.SingleAsync(o => o.Id == org.Id);
+        workspace.OrgType = type;
+        workspace.IsActive = active;
         await db.SaveChangesAsync();
         var error = await Assert.ThrowsAsync<DomainForbiddenException>(() => CreateAsync(Request(org.Id)));
-        Assert.Equal("org_agency_required", error.Code);
+        Assert.Equal("org_active_host_required", error.Code);
         Assert.Empty(_kit.Emails.Snapshot());
     }
 

@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Tests.Integration.Postgres;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +22,35 @@ public class PropertyPausePostgresTests : IClassFixture<CasazenWebApplicationFac
     private readonly CasazenWebApplicationFactory _factory;
 
     public PropertyPausePostgresTests(CasazenWebApplicationFactory factory) => _factory = factory;
+
+    [PostgresTheory]
+    [InlineData(PlanTier.Starter)]
+    [InlineData(PlanTier.Agency)]
+    public async Task Activate_Base31AtCapacity_RequiresAnAvailablePropertySlot(PlanTier tier)
+    {
+        var owner = $"auth0|base31-{Guid.NewGuid():N}";
+        var paused = await _factory.SeedPropertyAsync(owner, paidTier: tier);
+        var active = await _factory.SeedPropertyAsync(owner, paidTier: tier);
+        using var host = _factory.CreateAuthenticatedClient(owner, "PropertyOwner");
+        Assert.Equal(HttpStatusCode.OK, (await host.PostAsync($"/api/properties/{paused.Id}/pause", null)).StatusCode);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var org = await db.Orgs.SingleAsync(o => o.Id == paused.OrgId);
+            org.CommercialCatalog = CommercialCatalogs.Base31;
+            org.CommercialRoomAllowance = 1;
+            await db.SaveChangesAsync();
+        }
+
+        var denied = await host.PostAsync($"/api/properties/{paused.Id}/activate", null);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Equal("plan_limit_reached", (await ReadJsonAsync(denied)).GetProperty("code").GetString());
+        Assert.True((await ReadStoredAsync(paused.Id)).IsPaused);
+        Assert.Equal(HttpStatusCode.OK, (await host.PostAsync($"/api/properties/{active.Id}/pause", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await host.PostAsync($"/api/properties/{paused.Id}/activate", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await host.PostAsync($"/api/properties/{paused.Id}/activate", null)).StatusCode);
+        Assert.False((await ReadStoredAsync(paused.Id)).IsPaused);
+    }
 
     [PostgresFact]
     public async Task Pause_PublishedProperty_HidesItFromThePublicAndKeepsItInTheHostListAndDetail()

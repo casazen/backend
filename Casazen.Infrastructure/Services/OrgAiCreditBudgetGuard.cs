@@ -40,11 +40,18 @@ public sealed class OrgAiCreditBudgetGuard(
 
     private async Task<AiCreditReservation?> ReserveCreditAsync(long tokens, CancellationToken cancellationToken)
     {
-        if (!featureFlags.IsEnabled(FeatureFlags.AiTokenCredit) || AiCreditScope.Current is not { } orgId)
+        if (AiCreditScope.Current is not { } orgId)
             return null;
-        var commercial = await db.Orgs.IgnoreQueryFilters().AsNoTracking()
-            .AnyAsync(o => o.Id == orgId && o.CommercialSignupJson != null, cancellationToken);
-        if (!commercial)
+        var org = await db.Orgs.IgnoreQueryFilters().AsNoTracking()
+            .Where(o => o.Id == orgId)
+            .Select(o => new { o.CommercialCatalog, Commercial = o.CommercialSignupJson != null })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (org is null)
+            throw new AiCreditExhaustedException();
+        var enabled = featureFlags.IsEnabled(FeatureFlags.AiTokenCredit);
+        if (org.CommercialCatalog >= CommercialCatalogs.Base31 && !enabled)
+            throw new AiCreditExhaustedException();
+        if (!enabled || (!org.Commercial && org.CommercialCatalog < CommercialCatalogs.Base31))
             return null;
         var period = credit.CurrentPeriod();
         if (!await credit.TryReserveAsync(orgId, period, tokens, cancellationToken))

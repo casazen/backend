@@ -210,6 +210,28 @@ public class PlgOnboardingIntegrationTests : IClassFixture<CasazenWebApplication
     }
 
     [Fact]
+    public async Task GetOnboardingStatus_ActivePlanWithoutDirectBookings_CompletesOnlyApplicableSteps()
+    {
+        var (client, userId, orgId) = await OnboardAsync("no-site");
+        await UpdateOrgAsync(orgId, org =>
+        {
+            CommercialTestWorkspace.Activate(org);
+            org.PlanTier = PlanTier.Starter;
+            org.Name = "Villa Parco Rentals";
+            org.Slug = $"villa-parco-{Guid.NewGuid():N}"[..30];
+        });
+        var pending = await GetStatusAsync(client);
+        Assert.Equal(["account", "organization", "property", "cin"],
+            pending.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("key").GetString()!).ToArray());
+        Assert.False(pending.GetProperty("activated").GetBoolean());
+        await SeedPropertyAsync(userId, orgId);
+        var completed = await GetStatusAsync(client);
+        Assert.True(completed.GetProperty("activated").GetBoolean());
+        Assert.False(completed.GetProperty("sitePublished").GetBoolean());
+        Assert.False(completed.GetProperty("firstBookingTaken").GetBoolean());
+    }
+
+    [Fact]
     public async Task GetOnboardingStatus_OrgNameAndSlugChosenInSettings_OrganizationStepIsDone()
     {
         var (client, _, orgId) = await OnboardAsync("org-settings");
