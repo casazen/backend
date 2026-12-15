@@ -1,6 +1,6 @@
 # Business plan CasaZen
 
-**Versione 3.1 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
+**Versione 3.2 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
 
 ## 1. Sintesi
 
@@ -37,15 +37,15 @@ CasaZen applica un ciclo di sviluppo software strutturato (SDLC), dai requisiti 
 
 ### Riscontro delle capacità nel codice
 
-La baseline del prodotto è il backend `10cba42f2`. La tabella collega le capacità usate nel piano alle relative implementazioni. L’attivazione per cliente dipende da configurazione, abilitazioni e collaudo del perimetro.
+La baseline del prodotto è il backend `10cba42f2`. I collegamenti seguono la struttura del codice in `3ca67e431`. La tabella collega le capacità usate nel piano alle relative implementazioni. L’attivazione per cliente dipende da configurazione, abilitazioni e collaudo del perimetro.
 
 | Capacità del prodotto | Riscontro tecnico |
 |---|---|
-| Preventivo e prenotazione diretta | [API pubblica del Booking Engine](../Casazen.Web/Controllers/PublicBookingsController.cs). |
-| Pubblicazione su OTA e gestione tariffe | [Pubblicazione ARI Octorate](../Casazen.Infrastructure/Octorate/CalendarPushService.cs) e [Price Adapter](../Casazen.Infrastructure/Services/PricingAdapterService.cs). |
-| Automazione della gestione del soggiorno | [Runtime delle routine](../Casazen.Infrastructure/Services/RoutineService.cs). |
-| Rendicontazione e affitti lunghi | [Liquidazioni proprietari](../Casazen.Infrastructure/Services/OwnerAccountingService.Settlement.cs) e [scadenzario e canoni](../Casazen.Web/Controllers/LongRentRentsController.cs). |
-| Catalogo, moduli e pagamenti | [Catalogo applicativo](../Casazen.Web/Controllers/CommercialCatalogController.cs) e [gateway SEPA](../Casazen.Infrastructure/External/StripeRentSepaGateway.cs). Il listino di progetto e le condizioni Stripe previste dal piano richiedono l’allineamento della configurazione. |
+| Preventivo e prenotazione diretta | [API pubblica del Booking Engine](../Casazen.Web/Bookings/Controllers/PublicBookingsController.cs). |
+| Pubblicazione su OTA e gestione tariffe | [Pubblicazione ARI Octorate](../Casazen.Infrastructure/Octorate/Calendar/CalendarPushService.cs) e [Price Adapter](../Casazen.Infrastructure/Pricing/Services/PricingAdapterService.cs). |
+| Automazione della gestione del soggiorno | [Runtime delle routine](../Casazen.Infrastructure/Routines/Services/RoutineService.cs). |
+| Rendicontazione e affitti lunghi | [Liquidazioni proprietari](../Casazen.Infrastructure/Owners/Services/OwnerAccountingService.Settlement.cs) e [scadenzario e canoni](../Casazen.Web/Leases/Controllers/LongRentRentsController.cs). |
+| Catalogo, moduli e pagamenti | [Catalogo applicativo](../Casazen.Web/Billing/Controllers/CommercialCatalogController.cs) e [gateway SEPA](../Casazen.Infrastructure/Payments/External/StripeRentSepaGateway.cs). Il listino di progetto e le condizioni Stripe previste dal piano richiedono l’allineamento della configurazione. |
 
 ### Misurazione del pilota
 

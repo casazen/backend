@@ -2,9 +2,11 @@
 
 from collections import defaultdict
 from pathlib import Path, PurePosixPath
+import posixpath
 import re
 import subprocess
 import sys
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECTS = {"Casazen.Core", "Casazen.Infrastructure", "Casazen.Web", "Casazen.Tests"}
@@ -77,14 +79,32 @@ def check(paths, areas):
     return errors
 
 
+def check_document_links(tracked):
+    # A local checkout can retain empty directories after a move. Only Git paths count.
+    targets = tracked | {parent for path in tracked for parent in path.parents}
+    for path in sorted(tracked):
+        if path.suffix != ".md":
+            continue
+        for number, line in enumerate((ROOT / path).read_text(encoding="utf-8").splitlines(), 1):
+            for raw in re.findall(r"\]\((<[^>]+>|[^\s)]+)", line):
+                url = urlsplit(raw.strip("<>"))
+                if url.scheme or url.netloc or not url.path:
+                    continue
+                target = path.parent / unquote(url.path)
+                if PurePosixPath(posixpath.normpath(target)) not in targets:
+                    yield f"{path}:{number}: destinazione non versionata {raw}"
+
+
 def main():
-    files = subprocess.check_output(["git", "ls-files", "-z", "--", "*.cs"], cwd=ROOT)
-    paths = [PurePosixPath(name) for name in files.decode().split("\0") if name]
+    files = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
+    tracked = {PurePosixPath(name) for name in files.decode().split("\0") if name}
+    paths = sorted(path for path in tracked if path.suffix == ".cs")
     errors = check(paths, registered_areas())
+    errors.extend(check_document_links(tracked))
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
-    print(f"Struttura verificata per {len(paths)} sorgenti C#.")
+    print(f"Struttura verificata per {len(paths)} sorgenti C# e collegamenti Markdown locali.")
     return 0
 
 
