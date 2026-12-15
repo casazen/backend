@@ -15,7 +15,7 @@ public sealed record FiscalOffer(decimal PriceMonthly, bool PerUnit, bool Includ
 
 /// <summary>Purchases change Stripe only. The subscription webhook is the sole writer of the entitlement.</summary>
 public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, IStripeBillingService billing,
-    IBillingEntryGate gate, PublicSiteLinks links, CommercialAddonPurchaseService purchases) : IFiscalAddonService
+    IBillingEntryGate gate, PublicSiteLinks links, CommercialAddonPurchaseService purchases, WorkspaceSdiBillingService? workspace = null) : IFiscalAddonService
 {
     internal const string Code = "fiscal";
     internal static string StandaloneKey(string price) => "fiscal-only:" + price;
@@ -33,7 +33,8 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
                 CommercialEntitlements.ReadPaidModules(org.CommercialPaidAddonsJson).Contains(Code);
 
     public async Task<bool> IsActiveAsync(Guid orgId, CancellationToken ct = default) =>
-        await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId, ct) is { } org && Active(org, config);
+        await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId, ct) is { } org &&
+        (Active(org, config) || workspace != null && CommercialPricing.SeparateSdi(config) && await workspace.IsPrimaryActiveAsync(orgId, ct));
 
     private static int Quantity(Org org) => org.OrgType == OrgType.Host && org.PlanTier == PlanTier.Agency ? org.CommercialRoomAllowance : 1;
 
@@ -62,7 +63,7 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
 
     internal static FiscalOffer? Offer(Org org, bool metered, IConfiguration config)
     {
-        if (!org.IsActive || Active(org, config)) return null;
+        if (CommercialPricing.SeparateSdi(config) || !org.IsActive || Active(org, config)) return null;
         if (org.OrgType == OrgType.Supplier && (org.CommercialSignupJson is not null || BillingSubscriptionPolicy.BlocksNewCheckout(org))) return null;
         if (org.OrgType == OrgType.Host && (org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing)
             || string.IsNullOrEmpty(org.SubscriptionId) || string.IsNullOrEmpty(org.StripeCustomerId)
@@ -80,10 +81,11 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
     }
 
     public async Task<FiscalOffer?> GetOfferAsync(Guid id, OrgType type, CancellationToken ct) =>
-        await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id && o.OrgType == type, ct) is { } org ? Offer(org, await purchases.UsesMeteredAgencyBillingAsync(org, ct), config) : null;
+        !CommercialPricing.SeparateSdi(config) && await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id && o.OrgType == type, ct) is { } org ? Offer(org, await purchases.UsesMeteredAgencyBillingAsync(org, ct), config) : null;
 
     public async Task<string?> ActivateAsync(Guid id, OrgType type, string version, CancellationToken ct)
     {
+        if (CommercialPricing.SeparateSdi(config)) throw AgencyUsagePricing.Unavailable();
         await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
             (PostgresAdvisoryLocks.Scope.OrgBillingCheckout, id.ToString("N")));
         var org = await db.Orgs.FirstOrDefaultAsync(o => o.Id == id && o.OrgType == type, ct);

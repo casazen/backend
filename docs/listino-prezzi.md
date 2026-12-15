@@ -1,6 +1,6 @@
 # Listino prezzi CasaZen
 
-**Versione 3.3 · Uso interno**
+**Versione 3.4 · Uso interno**
 
 Il listino separa **il canone pagato dal cliente** dai costi dei fornitori di CasaZen. Tutti gli importi sono IVA esclusa. Oggi il listino è il riferimento commerciale. Dal go-live si applica quando catalogo, checkout e moduli sono pronti. Il piano a 36 mesi usa gli stessi prezzi, senza aumenti automatici.
 
@@ -34,6 +34,20 @@ WhatsApp usa il numero del cliente e il relativo costo è pagato direttamente da
 | Registrazione RLI | A gettone, per pratica | Fuori dal canone e dalla previsione ricorrente. Imposte e bollo separati. |
 
 Gli esempi di consumo SDI contano i documenti emessi e ricevuti. CasaZen misura a parte le operazioni fatturate dal provider, compresi i reinvii. Le condizioni delle eccedenze in ricezione e della conservazione vanno validate prima di vendere il modulo. Chi usa già un altro servizio può continuare a usarlo con CasaZen Base.
+
+### Offerta per i fornitori
+
+Il fornitore può completare l’iscrizione senza acquistare il modulo. Nelle impostazioni fiscali può preparare i dati dell’emittente e scaricare l’XML dei documenti disponibili per le prestazioni gestite su CasaZen. Chi usa un altro intermediario conserva questa possibilità anche dopo la scadenza del modulo.
+
+| Voce | Unità e prezzo, IVA esclusa | Contenuto |
+|---|---|---|
+| Profilo e archivio XML | Inclusi nell’accesso fornitore | Dati fiscali ed esportazione dei file disponibili |
+| Fatturazione elettronica | 16,90 € al mese per partita IVA | 50 documenti, pannello fatture, prestazioni aggiuntive, note di credito, invio delegato ed esiti |
+| Ricarica | 12,90 € per 50 documenti | Crediti aggiuntivi per la stessa partita IVA fino a fine mese, ora italiana |
+
+L’adesione al modulo è facoltativa. Il numero di strutture servite dal fornitore non modifica il canone. La conferma del pagamento abilita il pannello. La trasmissione richiede anche dati fiscali completi, delega e abilitazione dell’emittente. Alla revoca della delega si fermano i nuovi invii. La disdetta dell’abbonamento è separata.
+
+**Disponibilità.** Il servizio si può acquistare quando il canale è attivo e i prezzi Stripe coincidono con l’offerta. La versione per il collaudo contabilizza i documenti in uscita. Prima di proporre la ricezione e la conservazione automatica occorre verificare le condizioni e la copertura effettiva del contratto. Nel frattempo il deposito a norma richiede un servizio esterno.
 
 ## Esempi di canone al mese
 

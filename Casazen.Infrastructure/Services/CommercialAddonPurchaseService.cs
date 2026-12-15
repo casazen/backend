@@ -32,6 +32,7 @@ public sealed class CommercialAddonPurchaseService(AppDbContext db, IConfigurati
 
     public async Task<CommercialAddonPurchaseResult> PurchaseAsync(Guid orgId, string userId, string code, CommercialAddonQuote quote, CancellationToken ct)
     {
+        if (CommercialPricing.SeparateFiscalModule(configuration, code)) throw Unavailable();
         await using var transaction = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
             (PostgresAdvisoryLocks.Scope.OrgBillingCheckout, orgId.ToString("N")));
         var org = await db.Orgs.AsNoTracking().SingleOrDefaultAsync(o => o.Id == orgId, ct);
@@ -137,6 +138,7 @@ public sealed class CommercialAddonPurchaseService(AppDbContext db, IConfigurati
 
     internal static Purchase Prepare(IConfiguration config, Org org, string code, Subscription subscription, bool meteredContract = false)
     {
+        if (CommercialPricing.SeparateFiscalModule(config, code)) throw Unavailable();
         if (subscription.Id != org.SubscriptionId || subscription.CustomerId != org.StripeCustomerId ||
             subscription.Status is not ("active" or "trialing") ||
             (subscription.Metadata?.TryGetValue("orgId", out var workspace) == true && workspace != org.Id.ToString()) ||

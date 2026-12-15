@@ -1,12 +1,16 @@
+using System.Text;
+using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.BackgroundJobs;
+using Casazen.Web.Controllers;
+using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
@@ -51,23 +55,17 @@ public class SellerElectronicInvoiceTests
             PayerOrgId = host.Id,
             AmountCents = 22000,
         };
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["PlatformIssuer:VatNumber"] = "12345678903",
-            ["PlatformIssuer:LegalName"] = "CasaZen",
-            ["PlatformIssuer:RegimeCode"] = "RF01",
-            ["PlatformIssuer:Street"] = "Via Milano",
-            ["PlatformIssuer:PostalCode"] = "20100",
-            ["PlatformIssuer:City"] = "Milano",
-            ["PlatformIssuer:Province"] = "MI",
-        }).Build();
+        var access = new Mock<IWorkspaceSdiAccess>();
+        access.Setup(a => a.IsIssuerActiveAsync(seller.Id, It.IsAny<Guid>(), default)).ReturnsAsync(true);
+        access.Setup(a => a.ThirdPartyAsync(default)).ReturnsAsync(new FatturaPaParty(new("IT", "01114601006"), null,
+            "CasaZen", null, null, new("Via Milano", null, "20100", "Milano", "MI", "IT"), "RF01"));
         var grant = new Mock<IFiscalDelegationService>();
         var auth = new FiscalDelegationState(paid, delegated, now.AddDays(-1), null);
         grant.Setup(g => g.GetAsync(seller.Id, default)).ReturnsAsync(() => auth);
         var channel = new Mock<ISdiEInvoiceProvider>(MockBehavior.Strict);
         var service = new SellerElectronicInvoices(s.Db, grant.Object, TaxRuleCatalogs.Resolver(),
             new FatturaPaXmlBuilder(new FatturaPaSchemaProvider(), NullLogger<FatturaPaXmlBuilder>.Instance),
-            channel.Object, new EphemeralDataProtectionProvider(), config, s.Clock);
+            channel.Object, new EphemeralDataProtectionProvider(), access.Object, s.Clock);
         var state = new ServiceBilling();
         var d = new SellerDocument { Id = p.Id, Number = "CZ-001", IssuedAt = now, AmountCents = 22000, VatCents = 3967 };
         await service.EnqueueAsync(p, state, d, default);
@@ -79,6 +77,22 @@ public class SellerElectronicInvoiceTests
             Assert.Equal("manual", d.Status);
             Assert.Null(d.ProtectedSubmission);
             Assert.DoesNotContain("SoggettoEmittente", (await service.BuildAsync(p, state, d, default)).Xml);
+            p.BillingJson = JsonSerializer.Serialize(state);
+            s.Db.Attach(request);
+            s.Db.ServiceRequestPayments.Add(p);
+            await s.Db.SaveChangesAsync();
+            s.Db.ChangeTracker.Clear();
+            var linked = new Mock<ISupplierOrgContextResolver>();
+            linked.Setup(x => x.GetLinkedSupplierOrgIdAsync(default)).ReturnsAsync(seller.Id);
+            var archive = new SupplierFreeInvoiceService(s.Db, grant.Object, access.Object, TaxRuleCatalogs.Resolver(),
+                Mock.Of<IFatturaPaXmlBuilder>(), channel.Object, new EphemeralDataProtectionProvider(), s.Clock);
+            var controller = new SupplierInvoiceDocumentsController(s.Db, linked.Object, service, grant.Object, s.Clock, archive);
+            auth = new(false, false, null, now);
+            var download = Assert.IsType<FileContentResult>(await controller.Download(d.Id, default));
+            Assert.Contains("CZ-001", Encoding.UTF8.GetString(download.FileContents));
+            Assert.IsType<ConflictResult>(await controller.Retry(d.Id, default));
+            linked.Setup(x => x.GetLinkedSupplierOrgIdAsync(default)).ReturnsAsync(host.Id);
+            Assert.IsType<NotFoundResult>(await controller.Download(d.Id, default));
             channel.VerifyNoOtherCalls();
             return;
         }
@@ -109,7 +123,7 @@ public class SellerElectronicInvoiceTests
         await Tick();
         Assert.Equal("preserved", d.Status);
         Assert.Equal("receipt", d.PreservationReceipt);
-        Assert.Null(d.ProtectedSubmission);
+        Assert.Equal(files[1], service.Stored(p, d));
         var credit = new SellerDocument
         {
             Id = Guid.NewGuid(),

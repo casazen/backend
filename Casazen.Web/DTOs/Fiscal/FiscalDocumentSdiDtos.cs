@@ -32,7 +32,8 @@ public sealed record FiscalDocumentSdiDto(
     bool CanDeclare,
     bool CanCorrect,
     string? PreservationReceipt = null,
-    DateTime? PreservedAt = null)
+    DateTime? PreservedAt = null,
+    bool Sandbox = false)
 {
     public static FiscalDocumentSdiDto From(FiscalDocumentSdiState state, IDocumentTexts texts, string language)
     {
@@ -51,7 +52,8 @@ public sealed record FiscalDocumentSdiDto(
             state.CanDeclare,
             state.CanCorrect,
             state.PreservationReceipt,
-            state.PreservedAt);
+            state.PreservedAt,
+            state.Sandbox);
     }
 }
 

@@ -216,7 +216,8 @@ public class FiscalDocumentsController(
             return DocumentNotFound();
 
         var xml = await documents.GetXmlAsync(id, HttpContext.RequestAborted);
-        return File(System.Text.Encoding.UTF8.GetBytes(xml), "application/xml", $"{FileNameOf(document)}.xml");
+        var fileName = SdiFileNames.FromXml(xml, id) ?? $"{FileNameOf(document)}.xml";
+        return File(System.Text.Encoding.UTF8.GetBytes(xml), "application/xml", fileName);
     }
 
     [HttpGet("{id:guid}/pdf")]

@@ -25,6 +25,11 @@ public sealed record CommercialEntitlements(bool Active, string[] Modules)
         // SDI transmission uses the fiscal document service, including on the legacy bundled offer.
         if (!enabled.Contains(CommercialAddon.Fiscal))
             enabled = enabled.Where(module => module != CommercialAddon.Sdi).ToArray();
+        // The base offer includes preparation and XML export. Append it after resolving old bundles:
+        // a free fiscal module must never imply a paid SDI entitlement.
+        if (CommercialPricing.SeparateSdi(configuration) && CommercialPricing.IsEnabled(configuration, CommercialAddon.Fiscal) &&
+            !enabled.Contains(CommercialAddon.Fiscal))
+            enabled = [.. enabled, CommercialAddon.Fiscal];
         return new(true, enabled);
     }
 

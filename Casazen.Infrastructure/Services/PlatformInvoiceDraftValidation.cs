@@ -2,9 +2,9 @@ using System.Text.Json;
 using System.Xml;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
-using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Microsoft.EntityFrameworkCore;
+using static Casazen.Infrastructure.Services.InvoiceDraftRules;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -14,13 +14,8 @@ public sealed partial class PlatformInvoiceDraftService
 
     private static void EnsureShape(PlatformDraft draft)
     {
-        if (draft.Id == Guid.Empty || draft.Recipient is null || draft.Lines is null || draft.Lines.Length > 100
-            || draft.TaxReviewNote is null or { Length: > 1000 }
-            || draft.Lines.Any(l => l is null || l.Description is null or { Length: > 1000 } || l.Nature is null or { Length: > 10 }))
-            throw Invalid();
-        var r = draft.Recipient;
-        string?[] fields = [r.Name, r.Vat, r.FiscalCode, r.Street, r.Civic, r.Postal, r.City, r.Province, r.Country, r.Code, r.Pec];
-        if (fields.Any(field => field is null or { Length: > 254 })) throw Invalid();
+        if (draft.TaxReviewNote is null or { Length: > 1000 }
+            || !InvoiceDraftRules.ValidShape(draft.Id, draft.Recipient, draft.Lines)) throw Invalid();
     }
 
     private async Task<Prepared> PrepareAsync(PlatformDraft draft, Source source, PlatformSetup setup, CancellationToken ct)
@@ -101,44 +96,15 @@ public sealed partial class PlatformInvoiceDraftService
 
     private static FiscalDocumentAmounts? Calculate(PlatformDraft draft, Source source, PlatformSettings issuer, HashSet<string> errors)
     {
-        var lines = new List<FiscalDocumentNetLine>();
         var lineType = source.Kind == "commission" ? FiscalLineType.Commission : FiscalLineType.Other;
-        foreach (var line in draft.Lines)
-        {
-            if (string.IsNullOrWhiteSpace(line.Description) || line.Description.Any(char.IsControl)
-                || line.Quantity is <= 0m or >= 1_000_000_000_000m || decimal.Round(line.Quantity, 8) != line.Quantity
-                || line.UnitPrice is <= 0m or >= 100_000_000_000m || decimal.Round(line.UnitPrice, 8) != line.UnitPrice
-                || line.VatRate is < 0 or > 100 || decimal.Round(line.VatRate, 2) != line.VatRate)
-            {
-                errors.Add("lines_invalid");
-                return null;
-            }
-            var net = Money(line.Quantity * line.UnitPrice);
-            if (net is <= 0m or >= 100_000_000_000m)
-            {
-                errors.Add("lines_invalid");
-                return null;
-            }
-            var nature = Text(line.Nature)?.ToUpperInvariant();
-            if (line.VatRate > 0 ? nature is not null : nature is not ("N1" or "N2.1" or "N2.2" or
-                "N3.1" or "N3.2" or "N3.3" or "N3.4" or "N3.5" or "N3.6" or "N4" or "N5" or
-                "N6.1" or "N6.2" or "N6.3" or "N6.4" or "N6.5" or "N6.6" or "N6.7" or "N6.8" or "N6.9" or "N7"))
-                errors.Add("vat_nature");
-            lines.Add(new FiscalDocumentNetLine(line.Description.Trim(), line.Quantity, net, line.VatRate, nature, lineType));
-        }
-        if (lines.Count == 0)
-        {
-            errors.Add("lines_invalid");
-            return null;
-        }
-        var result = MatchCollectedVat(FiscalDocumentTotals.FromNet(lines, null), source, issuer);
-        // Keep the unit price entered by the operator. Recomputing it from a rounded net can lose precision.
-        var details = result.Lines.Select((line, n) => line with { UnitPrice = draft.Lines[n].UnitPrice }).ToArray();
+        var parsed = InvoiceDraftRules.Calculate(draft.Lines, lineType, null, errors);
+        if (parsed is null) return null;
+        var result = MatchCollectedVat(parsed, source, issuer);
         // An existing payment cannot be increased by a stamp. A credit follows the allocation on the invoice being credited.
         var chargeStamp = source.Kind == "manual" || (source.Credited is { } original && original.Total > original.Summary.Sum(x => x.TaxableAmount + x.Tax));
         var stamp = draft.Stamp == 2m ? 2m : 0m;
         if (result.Total + stamp >= 100_000_000_000m) errors.Add("lines_invalid");
-        return result with { Lines = details, StampDuty = stamp, Total = result.Total + (chargeStamp ? stamp : 0m) };
+        return result with { StampDuty = stamp, Total = result.Total + (chargeStamp ? stamp : 0m) };
     }
 
     private static FiscalDocumentAmounts MatchCollectedVat(FiscalDocumentAmounts calculated, Source source, PlatformSettings issuer)
@@ -215,47 +181,7 @@ public sealed partial class PlatformInvoiceDraftService
             .Select(a => new { a.InvoiceId, a.Revision, a.InputJson }).ToListAsync(ct);
         var used = revisions.GroupBy(a => a.InvoiceId).Select(g =>
             JsonSerializer.Deserialize<FatturaPaInput>(g.MaxBy(r => r.Revision)!.InputJson)!).ToList();
-        if (used.Count != otherCredits.Length || used.Sum(x => x.Total) + amounts.Total > original.Total
-            || used.Sum(x => x.StampDuty) + amounts.StampDuty > original.StampDuty) return false;
-        foreach (var row in amounts.Summary)
-        {
-            bool SameRate(FiscalDocumentVatSummary s) => row.VatRatePercent == s.VatRatePercent && row.NatureCode == s.NatureCode;
-            var originalGroup = original.Summary.SingleOrDefault(SameRate);
-            var prior = used.SelectMany(c => c.Summary).Where(SameRate).ToList();
-            if (originalGroup is null || row.TaxableAmount + prior.Sum(s => s.TaxableAmount) > originalGroup.TaxableAmount
-                || row.Tax + prior.Sum(s => s.Tax) > originalGroup.Tax) return false;
-        }
-        return true;
-    }
-
-    private static decimal Money(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
-    private static string? Text(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static FatturaPaParty BuyerParty(PlatformRecipient buyer, HashSet<string> errors)
-    {
-        var country = buyer.Country.Trim().ToUpperInvariant();
-        var italian = country == "IT";
-        var vat = InvoiceDataFormats.NormalizeVatNumber(buyer.Vat, country);
-        var fiscalCode = ItalianFiscalCode.Normalize(buyer.FiscalCode);
-        if (string.IsNullOrWhiteSpace(buyer.Name) || buyer.Name.Length > 80 || (italian && vat.Length == 0 && fiscalCode.Length == 0))
-            errors.Add("buyer_incomplete");
-        if (vat.Length > 0 && (vat == "IT00000000000" || !InvoiceDataFormats.IsValidVatNumber(vat)
-            || (italian && !vat.StartsWith("IT", StringComparison.Ordinal)))) errors.Add("buyer_vat");
-        if (fiscalCode.Length > 0 && (fiscalCode == "00000000000" || !ItalianFiscalCode.IsValid(fiscalCode))) errors.Add("buyer_fiscal_code");
-        var province = Text(buyer.Province)?.ToUpperInvariant();
-        if (country.Length != 2 || !country.All(char.IsAsciiLetter) || string.IsNullOrWhiteSpace(buyer.Street)
-            || buyer.Street.Length > 60 || buyer.Civic.Length > 8 || string.IsNullOrWhiteSpace(buyer.City) || buyer.City.Length > 60
-            || (italian && (buyer.Postal.Length != 5 || !buyer.Postal.All(char.IsAsciiDigit)
-                || (province != null && (province.Length != 2 || !province.All(char.IsAsciiLetter))))))
-            errors.Add("buyer_address");
-        var code = InvoiceDataFormats.NormalizeRecipientCode(buyer.Code);
-        if (italian && code.Length > 0 && (!InvoiceDataFormats.IsValidRecipientCode(code) || code == FatturaPaXmlBuilder.ForeignRecipientCode))
-            errors.Add("recipient_code");
-        if (italian && Text(buyer.Pec) is { } pec && !InvoiceDataFormats.IsValidPec(pec)) errors.Add("recipient_pec");
-        FatturaPaId? id = vat.Length > 2 ? new(vat[..2], vat[2..]) : italian ? null : new(country, FatturaPaParties.ForeignPrivateCode);
-        return new FatturaPaParty(id, Text(fiscalCode), buyer.Name.Trim(), null, null,
-            new(buyer.Street.Trim(), Text(buyer.Civic), italian ? buyer.Postal : FatturaPaParties.ForeignPostalCode,
-                buyer.City.Trim(), italian ? province : null, country));
+        return used.Count == otherCredits.Length && InvoiceDraftRules.CreditFits(original, amounts, used);
     }
 
     private static FatturaPaInput Compose(PlatformDraft draft, Source source, PlatformSettings issuer,

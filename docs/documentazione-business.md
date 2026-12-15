@@ -1,6 +1,6 @@
 # CasaZen · Documentazione di business
 
-**Versione 1.0 · Modello operativo, ruoli e flussi**
+**Versione 1.1 · Modello operativo, ruoli e flussi**
 
 CasaZen supporta il lavoro di chi gestisce immobili in affitto breve e lungo. La piattaforma coordina inventario, distribuzione, soggiorni, adempimenti, incassi, fornitori e rendicontazione. L’unità organizzativa è il workspace. Ogni pratica ha un referente operativo, un perimetro di accesso e un esito verificabile.
 
@@ -66,6 +66,14 @@ Il fornitore entra con contatto diretto sul territorio, passaparola oppure invit
 Il gestore crea una richiesta per immobile con finestra e ambito. Il fornitore accetta o propone una variazione di importo o orario. L’operatore autorizza l’offerta, il fornitore esegue e documenta l’intervento, il committente controlla l’esito e viene riconciliato l’eventuale pagamento. Rifiuto, annullamento, ritardo e contestazione richiedono presa in carico e, quando possibile, riassegnazione. Se l’ordine è idoneo e pagato tramite il circuito CasaZen, l’eventuale commissione CasaZen è esposta prima della conferma e riconciliata separatamente dal compenso del fornitore, dai costi Stripe e dagli storni.
 
 L’obiettivo commerciale è **almeno 50 fornitori certificati attivi e distinti** nell’orizzonte del piano. Si monitora per zona e categoria la copertura effettiva, insieme a richieste accettate, tempi di risposta, completamenti e reclami. [Business plan](business-plan.md) · [Gestione fornitori fidati](../Casazen.Web/Controllers/TrustedSuppliersController.cs) · [Richieste di intervento](../Casazen.Web/Controllers/ServiceRequestsController.cs)
+
+### Fatturazione dei fornitori
+
+Il fornitore sceglie in fase di avvio se configurare la fatturazione elettronica o continuare con il proprio gestionale. Può cambiare scelta da Impostazioni. La registrazione non comporta addebiti per il modulo. Senza abbonamento attivo può esportare gli XML disponibili, compresi quelli delle prestazioni già fatturate.
+
+L’offerta è per partita IVA, con quote e ricariche riportate nel [listino](listino-prezzi.md). Stripe conferma il pagamento prima dell’accesso al pannello. Per l’invio si richiedono anche un profilo italiano, una delega valida e il collegamento a Openapi. Il fornitore emette per il cliente della prestazione. CasaZen fattura separatamente i propri servizi al fornitore. Il fornitore può emettere una fattura libera e, quando necessario, una nota di credito collegata.
+
+Per Host e Agency la stessa unità commerciale si applica al singolo emittente. Chi gestisce più proprietari deve verificare titolo e autorizzazione per ciascuna partita IVA. Il credito di un altro emittente non è trasferibile. Il super admin gestisce il servizio da Impostazioni e può revocare il collegamento di una singola partita IVA.
 
 ## 7. Comunicazione, routine e continuità
 

@@ -1,10 +1,12 @@
 using System.Text.Json;
+using System.Xml.Linq;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
+using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Documents;
 using Casazen.Infrastructure.Events;
@@ -27,6 +29,44 @@ public class FiscalDocumentCorrectionTests
 {
     private static readonly Guid OrgId = Guid.NewGuid();
     private static readonly DateTimeOffset Now = new(2026, 11, 12, 10, 0, 0, TimeSpan.Zero);
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task WorkspaceXml_ExportAlwaysAvailable_OnlyConfirmedDelegatedChannelUsesConfiguredTransmitter(
+        bool chooseCasaZen, bool registered)
+    {
+        await using var db = NewDb();
+        var booking = await SeedBookingAsync(db, seedOrg: true);
+        var org = await db.Orgs.SingleAsync(o => o.Id == OrgId);
+        org.SdiChannel = chooseCasaZen ? SdiChannel.CasaZen : SdiChannel.Own;
+        await db.SaveChangesAsync();
+        var profile = await db.OrgFiscalIssuerProfiles.SingleAsync(p => p.OrgId == OrgId);
+        var access = new Mock<IWorkspaceSdiAccess>();
+        access.Setup(x => x.IsIssuerActiveAsync(OrgId, profile.Id, It.IsAny<CancellationToken>())).ReturnsAsync(registered);
+        access.Setup(x => x.HasQuotaAsync(OrgId, profile.Id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var third = new FatturaPaParty(new FatturaPaId("IT", "12345678903"), null, "TEST Trasmettitore", null, null,
+            new FatturaPaAddress("Via Roma", "1", "00100", "Roma", "RM", "IT"));
+        access.Setup(x => x.ThirdPartyAsync(It.IsAny<CancellationToken>())).ReturnsAsync(third);
+        var rig = Rig(db, Mock.Of<IDomainEventRecorder>(), workspaceSdi: access.Object);
+        var draft = await rig.Documents.CreateDraftAsync(booking, null);
+        var issued = await rig.Documents.IssueAsync(draft.Id, confirm: true);
+
+        var xml = await rig.Documents.GetXmlAsync(issued.Id);
+        Assert.Empty(XsdValidator.Validate(xml, new FatturaPaSchemaProvider().GetSchemas()));
+        var header = XDocument.Parse(xml).Descendants("FatturaElettronicaHeader").Single();
+        var delegated = chooseCasaZen && registered;
+        Assert.Equal("01234567897", header.Element("CedentePrestatore")!.Descendants("IdCodice").Single().Value);
+        Assert.Equal(delegated ? "12345678903" : "01234567897", header.Descendants("IdTrasmittente").Single().Element("IdCodice")!.Value);
+        Assert.Equal(SdiFileNames.Of("IT", delegated ? "12345678903" : "01234567897", issued.Id), SdiFileNames.FromXml(xml, issued.Id));
+        Assert.Equal(delegated ? "TZ" : null, header.Element("SoggettoEmittente")?.Value);
+        Assert.Equal(delegated, issued.SdiDelegationGrantedAt.HasValue);
+        var state = await rig.Sdi.GetStateAsync(issued.Id);
+        Assert.Equal(delegated, state!.CanSubmit);
+        Assert.True(state.CanDeclare);
+    }
 
     /// <summary>
     /// PROOF TEST: data rule. The number of a rejected invoice is reused only by the replacement of that invoice, and only because it never was delivered: the replacement holds the series and the
@@ -532,9 +572,11 @@ public class FiscalDocumentCorrectionTests
         FiscalDocumentCorrectionService Corrections,
         Mock<ISdiEInvoiceProvider> Provider);
 
-    private static TestRig Rig(AppDbContext db, IDomainEventRecorder recorder, IInternalActivityService? activities = null)
+    private static TestRig Rig(AppDbContext db, IDomainEventRecorder recorder, IInternalActivityService? activities = null,
+        IWorkspaceSdiAccess? workspaceSdi = null)
     {
         var flags = new TestFeatureFlags(FeatureFlags.FiscalDocumentIssuance, FeatureFlags.SdiSubmission);
+        flags.Set(FeatureFlags.SdiChannelChoice, workspaceSdi is not null);
         var rules = TaxRuleCatalogs.Resolver();
         var environment = new Mock<IHostEnvironment>();
         environment.SetupGet(e => e.EnvironmentName).Returns("Test");
@@ -548,27 +590,27 @@ public class FiscalDocumentCorrectionTests
         var xml = new Mock<IFatturaPaXmlBuilder>();
         xml.Setup(x => x.Build(It.IsAny<FatturaPaInput>())).Returns("<p:FatturaElettronica/>");
         var delegation = new Mock<IFiscalDelegationService>();
-        delegation.Setup(d => d.GetAsync(OrgId, It.IsAny<CancellationToken>()))
+        delegation.Setup(d => d.GetIssuerAsync(OrgId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new FiscalDelegationState(true, true, Now.UtcDateTime, null));
         var documents = new FiscalDocumentService(
             db,
             issuers,
             invoiceData.Object,
             new FiscalNumberingService(db, time, NullLogger<FiscalNumberingService>.Instance),
-            xml.Object,
+            workspaceSdi is null ? xml.Object : new FatturaPaXmlBuilder(new(), NullLogger<FatturaPaXmlBuilder>.Instance),
             recorder,
             new MigraDocPdfDocumentRenderer(),
             new ResxDocumentTexts(),
             rules,
             time,
             NullLogger<FiscalDocumentService>.Instance,
-            activities: activities, delegation: delegation.Object);
+            activities: activities, featureFlags: flags, delegation: delegation.Object, workspaceSdi: workspaceSdi);
         var provider = new Mock<ISdiEInvoiceProvider>();
         provider.SetupGet(p => p.IsConfigured).Returns(true);
         provider.SetupGet(p => p.Name).Returns("test");
         return new TestRig(
             documents,
-            new FiscalDocumentSdiService(db, provider.Object, recorder, time, NullLogger<FiscalDocumentSdiService>.Instance, flags, delegation: delegation.Object),
+            new FiscalDocumentSdiService(db, provider.Object, recorder, time, NullLogger<FiscalDocumentSdiService>.Instance, flags, delegation: delegation.Object, workspaceSdi: workspaceSdi),
             new FiscalDocumentCorrectionService(db, recorder, time, NullLogger<FiscalDocumentCorrectionService>.Instance, activities, documents),
             provider);
     }

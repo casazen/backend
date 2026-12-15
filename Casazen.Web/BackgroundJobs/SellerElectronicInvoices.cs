@@ -16,14 +16,17 @@ namespace Casazen.Web.BackgroundJobs;
 /// <summary>SDI is a separate obligation from collecting a payment or issuing a Stripe invoice.</summary>
 public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationService delegation,
     IFiscalTaxRuleResolver taxRules, IFatturaPaXmlBuilder xml, ISdiEInvoiceProvider channel,
-    IDataProtectionProvider protection, IConfiguration configuration, TimeProvider clock)
+    IDataProtectionProvider protection, IWorkspaceSdiAccess access, TimeProvider clock)
 {
+    public async Task<bool> IsActiveAsync(Guid orgId, CancellationToken ct) =>
+        await Profile(orgId, ct) is { } profile && await access.IsIssuerActiveAsync(orgId, profile.Id, ct);
+
     public async Task EnqueueAsync(ServiceRequestPayment p, ServiceBilling state, SellerDocument doc, CancellationToken ct)
     {
         if (state.Documents.Any(d => d.Id == doc.Id)) return;
         var grant = await delegation.GetAsync(p.SupplierOrgId, ct);
         // No subsequent subscription may opt an old invoice into automatic processing.
-        if (grant.CanSubmit && grant.GrantedAt <= doc.IssuedAt &&
+        if (grant.CanSubmit && grant.GrantedAt <= doc.IssuedAt && await IsActiveAsync(p.SupplierOrgId, ct) &&
             (doc.Kind == "invoice" || state.Documents.Any(d => d.Kind == "invoice" && d.GrantedAt == grant.GrantedAt)))
         {
             doc.GrantedAt = grant.GrantedAt;
@@ -35,16 +38,21 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
     private IDataProtector Protector(ServiceRequestPayment p, SellerDocument d) =>
         protection.CreateProtector("SellerSdi.v1", p.SupplierOrgId.ToString("N"), p.Id.ToString("N"), d.Id.ToString("N"));
 
+    public SdiDocumentSubmission Stored(ServiceRequestPayment p, SellerDocument d) =>
+        JsonSerializer.Deserialize<SdiDocumentSubmission>(Protector(p, d).Unprotect(d.ProtectedSubmission!))!;
+
     public async Task AdvanceAsync(ServiceRequestPayment p, ServiceBilling state, SellerDocument d, Func<Task> save, CancellationToken ct)
     {
         if (d.Status is "manual" or "preserved" or "rejected" or "blocked") return;
         if (p.ServiceRequest.SupplierOrgId != p.SupplierOrgId || d.GrantedAt == null)
             throw new InvalidOperationException("Inconsistent seller");
         var grant = await delegation.GetAsync(p.SupplierOrgId, ct);
-        if (!grant.CanSubmit || grant.GrantedAt != d.GrantedAt)
+        var authorized = grant.CanSubmit && grant.GrantedAt == d.GrantedAt && await IsActiveAsync(p.SupplierOrgId, ct);
+        // Continue reading outcomes after expiry. Only a file that has never been attempted can switch to manual.
+        if (!authorized && d.Status != "submitted")
         {
             d.ErrorCode = "authorization_expired";
-            if (d.TransmissionId == null) d.Status = "manual";
+            if (d.TransmissionId == null && d.ProtectedSubmission is null) d.Status = "manual";
             return;
         }
         if (d.Kind == "credit" && !state.Documents.Any(x => x.Kind == "invoice" && x.Status is "delivered" or "preserved"))
@@ -57,18 +65,19 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
             d.ErrorCode = null;
             if (d.Status == "pending")
             {
-                if (!channel.IsConfigured) { d.ErrorCode = "sdi_unavailable"; return; }
+                if (!await channel.WorkspaceReadyAsync(p.SupplierOrgId, ct)) { d.ErrorCode = "sdi_unavailable"; return; }
                 if (d.ProtectedSubmission == null)
                 {
                     var submission = await BuildAsync(p, state, d, ct);
                     d.ProtectedSubmission = Protector(p, d).Protect(JsonSerializer.Serialize(submission));
                     await save();
                 }
-                var answer = await channel.SubmitDocumentAsync(ReadSubmission(), ct);
+                var answer = await channel.SubmitDocumentAsync(Stored(p, d), ct);
                 if (!answer.Accepted || string.IsNullOrWhiteSpace(answer.TransmissionId))
                 {
-                    d.ErrorCode = answer.Error ?? "sdi_unavailable";
-                    if (answer.Error == SdiSubmissionErrors.ProviderRefused) d.Status = "blocked";
+                    d.ErrorCode = answer.Detail == "quota_exhausted" ? "sdi_quota_exhausted" : answer.Error ?? "sdi_unavailable";
+                    if (answer.Error == SdiSubmissionErrors.ProviderRefused && answer.Detail is null or "openapi_invalid_xml")
+                        d.Status = "blocked";
                     return;
                 }
                 d.TransmissionId = answer.TransmissionId;
@@ -78,7 +87,7 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
             }
             if (d.Status == "submitted")
             {
-                if (!channel.IsConfigured) { d.ErrorCode = "sdi_unavailable"; return; }
+                if (!channel.CanPollWorkspace()) { d.ErrorCode = "sdi_unavailable"; return; }
                 var result = await channel.GetStatusAsync(d.TransmissionId!, ct);
                 if (result.Status == SdiOutcomeKind.Rejected)
                 {
@@ -88,16 +97,21 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
                     return;
                 }
                 if (result.Status != SdiOutcomeKind.Delivered) return;
+                if (!string.IsNullOrWhiteSpace(result.PreservationReceipt))
+                {
+                    d.PreservationReceipt = result.PreservationReceipt;
+                    d.Status = "preserved";
+                    return;
+                }
                 d.Status = "delivered";
                 await save();
             }
-            if (d.Status == "delivered")
+            if (d.Status == "delivered" && authorized && NeedsPreservation(d))
             {
-                var receipt = await channel.PreserveAsync(ReadSubmission(), d.TransmissionId!, ct);
+                var receipt = await channel.PreserveAsync(Stored(p, d), d.TransmissionId!, ct);
                 if (string.IsNullOrWhiteSpace(receipt)) { d.ErrorCode = "preservation_pending"; return; }
                 d.PreservationReceipt = receipt;
                 d.Status = "preserved";
-                d.ProtectedSubmission = null;
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or SdiProviderException or CryptographicException ||
@@ -110,10 +124,11 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
             d.ErrorCode = ex is DomainException domain ? domain.Code : "verify_fiscal_data";
             if (d.Status == "pending" && d.ProtectedSubmission == null) d.Status = "blocked";
         }
-
-        SdiDocumentSubmission ReadSubmission() =>
-            JsonSerializer.Deserialize<SdiDocumentSubmission>(Protector(p, d).Unprotect(d.ProtectedSubmission!))!;
     }
+
+    // The OpenAPI channel currently requires external preservation. Do not indefinitely retry an unavailable service.
+    public static bool NeedsPreservation(SellerDocument d) =>
+        d.TransmissionId?.StartsWith("openapi:", StringComparison.Ordinal) != true;
 
     public async Task<SdiDocumentSubmission> BuildAsync(ServiceRequestPayment p, ServiceBilling state, SellerDocument d, CancellationToken ct)
     {
@@ -162,7 +177,7 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
         else throw new InvalidOperationException();
 
         var automatic = d.Status != "manual";
-        var third = automatic ? configuration.GetSection("PlatformIssuer").Get<PlatformIssuerOptions>()?.ToParty()
+        var third = automatic ? await access.ThirdPartyAsync(ct)
             ?? throw new InvalidOperationException() : null;
         var transmitter = third?.VatId ?? seller.VatId!;
         var credit = d.Kind == "credit";
@@ -181,7 +196,7 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
 
     private Task<OrgFiscalIssuerProfile?> Profile(Guid id, CancellationToken ct) =>
         db.OrgFiscalIssuerProfiles.AsNoTracking().IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-            .SingleOrDefaultAsync(x => x.OrgId == id && x.PropertyOwnerId == null, ct);
+            .OfOrganization(id).SingleOrDefaultAsync(ct);
 
     private static FatturaPaAddress Address(OrgFiscalIssuerProfile p) =>
         new(Required(p.AddressStreet), p.AddressCivic, Required(p.PostalCode), Required(p.City), p.Province, p.CountryCode);

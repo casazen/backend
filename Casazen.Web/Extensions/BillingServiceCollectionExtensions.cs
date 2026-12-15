@@ -32,6 +32,9 @@ public static class BillingServiceCollectionExtensions
             AllowAutoRedirect = false,
             UseCookies = false,
         });
+        services.AddScoped<WorkspaceSdiAccess>();
+        services.AddScoped<IWorkspaceSdiAccess>(sp => sp.GetRequiredService<WorkspaceSdiAccess>());
+        services.AddScoped<WorkspaceSdiBillingService>();
         services.AddScoped<PlatformBillingSettingsService>();
         services.AddScoped<PlatformInvoiceDraftService>();
         services.AddScoped<PlatformInvoiceDispatch>();

@@ -147,6 +147,9 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
     private async Task<StripeCheckoutSession> CreateCheckoutCoreAsync(Org org, PlanTier planTier, string successUrl, string cancelUrl, CancellationToken cancellationToken, CommercialSignup? selection)
     {
 
+        if (selection?.Addons.Any(code => CommercialPricing.SeparateFiscalModule(configuration, code) &&
+            !CommercialPricing.IsIncluded(planTier, code, org.CommercialCatalog)) == true)
+            throw new DomainRuleException("commercial_addon_unavailable", BillingPrices.PlanUnavailableMessageKey);
         // The controller refuses the tier first (PL-11); this guard keeps a missing id a 422, never a Stripe call.
         var metered = selection?.Profile == "agency";
         var priceId = (metered ? AgencyUsagePricing.PriceId(configuration, AgencyUsagePricing.Base) : BillingPrices.Resolve(configuration, planTier))
@@ -257,7 +260,8 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
                            new SessionListOptions { Customer = customerId, Status = "open", Limit = 100 },
                            cancellationToken: cancellationToken))
         {
-            if (!string.Equals(session.Mode, SubscriptionMode, StringComparison.Ordinal) || string.IsNullOrEmpty(session.Url))
+            if (session.Metadata?.ContainsKey(WorkspaceSdiBillingService.OrderKey) == true ||
+                !string.Equals(session.Mode, SubscriptionMode, StringComparison.Ordinal) || string.IsNullOrEmpty(session.Url))
                 continue;
 
             PlanTier? tier = session.Metadata is not null &&
@@ -294,6 +298,7 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
                            new Stripe.SubscriptionListOptions { Customer = customerId, Status = "all", Limit = 100 },
                            cancellationToken: cancellationToken))
         {
+            if (subscription.Metadata?.ContainsKey(WorkspaceSdiBillingService.OrderKey) == true) continue;
             subscriptions.Add(new StripeSubscriptionSummary(subscription.Id, subscription.Status));
         }
 
@@ -311,7 +316,7 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
 
         ArgumentException.ThrowIfNullOrWhiteSpace(returnUrl);
 
-        var service = new Stripe.BillingPortal.SessionService();
+        var service = new Stripe.BillingPortal.SessionService(CreateClient());
         var session = await service.CreateAsync(new Stripe.BillingPortal.SessionCreateOptions
         {
             Customer = org.StripeCustomerId,

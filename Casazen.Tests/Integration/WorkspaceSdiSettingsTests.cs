@@ -1,0 +1,40 @@
+using System.Net;
+using System.Net.Http.Json;
+using Casazen.Infrastructure.Services;
+using Xunit;
+
+namespace Casazen.Tests.Integration;
+
+public sealed class WorkspaceSdiSettingsTests(StaffConsoleFactory factory) : IClassFixture<StaffConsoleFactory>
+{
+    private const string Api = "/api/admin/workspace-sdi";
+
+    [Fact]
+    public async Task IsolatedFromPlatform_WriteOnlyToken_StaleWritesAndUnverifiedActivationRejected()
+    {
+        using var admin = factory.CreateAuthenticatedClient("auth0|platform-admin", "Admin");
+        using var host = factory.CreateAuthenticatedClient("auth0|workspace-owner", "PropertyOwner");
+        const string key = "test-opaque-key";
+        var update = new WorkspaceSdiUpdate(Guid.Empty, false, false, 50, 50, 16.90m, 12.90m, "", "", .125m, 30, key);
+        Assert.Equal(HttpStatusCode.Forbidden, (await host.GetAsync(Api + "/settings")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await host.GetAsync(Api + "/issuers")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await host.PutAsJsonAsync(Api + "/settings", update)).StatusCode);
+        var saved = await admin.PutAsJsonAsync(Api + "/settings", update);
+        saved.EnsureSuccessStatusCode();
+        Assert.DoesNotContain(key, await saved.Content.ReadAsStringAsync());
+        var setup = (await saved.Content.ReadFromJsonAsync<WorkspaceSdiSettings>())!;
+        Assert.True(setup.Sandbox);
+        Assert.True(setup.HasToken);
+        Assert.False(setup.Checked);
+        Assert.False(setup.Enabled);
+        Assert.Equal(0, setup.ActiveIssuers);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync(Api + "/settings", update)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await admin.PutAsJsonAsync(Api + "/settings", update with { Enabled = true, Version = setup.Version, Token = null })).StatusCode);
+        var platform = await admin.GetFromJsonAsync<PlatformSetup>("/api/admin/platform-issuance/settings");
+        Assert.False(platform!.HasToken);
+        var clear = await admin.PutAsJsonAsync(Api + "/settings", update with { Version = setup.Version, Token = null, ClearToken = true });
+        clear.EnsureSuccessStatusCode();
+        Assert.False((await clear.Content.ReadFromJsonAsync<WorkspaceSdiSettings>())!.HasToken);
+    }
+}

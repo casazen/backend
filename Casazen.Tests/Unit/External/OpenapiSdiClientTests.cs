@@ -44,6 +44,22 @@ public sealed class OpenapiSdiClientTests
         Assert.Empty(handler.Calls);
     }
 
+    [Theory]
+    [InlineData("""{"data":[]}""", true)]
+    [InlineData("""{"success":true,"data":[{"fiscal_id":"01234567897","name":"private"}]}""", true)]
+    [InlineData("""{"success":false,"data":[]}""", false)]
+    [InlineData("""{"data":{}}""", false)]
+    public async Task CheckAccountAsync_ProbesReadOnlyAndNeverReturnsCompanyData(string json, bool valid)
+    {
+        var handler = new Handler(() => Json(json));
+        var result = await Client(handler).CheckAccountAsync(Token, true, default);
+        Assert.Equal(valid, result.Success);
+        var call = Assert.Single(handler.Calls);
+        Assert.Equal(("GET", "https://test.invoice.openapi.com/IT-configurations"), (call.Method, call.Url));
+        Assert.DoesNotContain("private", result.ToString());
+        Assert.DoesNotContain(Vat, result.ToString());
+    }
+
     [Fact]
     public async Task CheckAsync_Production_UsesDedicatedAccountAndPinnedHost()
     {

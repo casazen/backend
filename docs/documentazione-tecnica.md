@@ -1,8 +1,8 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.1 · Riferimento di ingegneria**
+**Versione 2.2 · Riferimento di ingegneria**
 
-**Baseline verificata** · backend `develop@4b97fc5bd`, frontend `0ca27ec3`, mobile `def1aff`. Lo stato dei servizi esterni è condizionato dalla configurazione dell’ambiente. Le regole di lavoro e i ruoli operativi sono nella [documentazione di business](documentazione-business.md).
+**Baseline verificata** · backend `develop@fa8e624bf`, frontend `develop@639e4fc7`, mobile `def1aff`. Lo stato dei servizi esterni è condizionato dalla configurazione dell’ambiente. Le regole di lavoro e i ruoli operativi sono nella [documentazione di business](documentazione-business.md).
 
 ## 1. Componenti e direzione delle dipendenze
 
@@ -128,6 +128,22 @@ Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicati
 **Collaudo.** Provare in sandbox una bozza su dati fittizi, conferma ripetuta, scarto, correzione, recupero dopo interruzione e nota di credito. Prima dell’attivazione live verificare con l’amministrazione anagrafiche, serie, calendario, trattamento IVA, eventuali arretrati e conservazione. Verificare anche la disponibilità degli esiti e il comportamento del provider sul contratto effettivo. Non trasferire dati di test nella numerazione reale.
 
 [API di emissione](../Casazen.Web/Controllers/PlatformIssuanceController.cs) · [Impostazioni](../Casazen.Web/Controllers/PlatformBillingSettingsController.cs) · [Canale Openapi](../Casazen.Infrastructure/External/Sdi/OpenapiSdiClient.cs)
+
+### Openapi per Host, property manager e fornitori
+
+**Configurazione.** In Impostazioni staff, Servizio fatturazione elettronica gestisce un account dedicato ai workspace. Le API sotto `/api/admin/workspace-sdi` espongono configurazione, test della connessione, indicatori mensili, emittenti e revoca. Il token è cifrato, separato da quello di CasaZen e visibile in lettura solo come indicatore di presenza. `GET /IT-configurations` verifica il collegamento senza creare imprese. Una rotazione richiede un nuovo controllo e la verifica di ogni emittente. In dev si usa soltanto la sandbox. Prima di abilitare il servizio reale definire il contratto per conto terzi, la verifica delle autorizzazioni e il servizio di conservazione esterna.
+
+**Acquisto.** Con scelta del canale attiva, `/api/billing/sdi-module` e `/api/supplier/billing/sdi-module` espongono il preventivo per profilo. Il checkout usa un abbonamento mensile a quantità uno per partita IVA e, per la ricarica, un acquisto singolo. Controlla valuta, prezzo, periodicità, tipo IVA, ambiente, cliente e revisione del preventivo. Il webhook Stripe verifica la sessione e aggiorna l’ordine dedicato. Il ritorno alla pagina del cliente non concede accesso. Rimangono validi gli abbonamenti storici idonei del profilo principale.
+
+**Attivazione.** La verifica dell’identità usa il profilo dell’organizzazione autenticata o del fornitore collegato. Gli endpoint `/api/fiscal/openapi` e `/api/supplier/fiscal/openapi` espongono stato, disponibilità e quantità residue. I comandi `activate` e `revoke` agiscono sul singolo profilo. Ogni registrazione è vincolata al workspace, alla partita IVA, alla versione delle credenziali, alla delega e all’ambiente. L’attivazione per un proprietario gestito richiede una conferma distinta. L’intermediario non riceve richieste di abilitazione dal semplice acquisto.
+
+**Documenti.** Il pannello fornitore richiede un modulo attivo. I documenti disponibili per le prestazioni e le fatture libere rimangono esportabili in XML. La compilazione di una fattura libera, la conferma, la correzione e la nota di credito passano dalle API `/api/supplier/invoicing/documents`. Per Host e PM il canale proprio mantiene l’esportazione. Il super admin non approva i documenti dei clienti dal registro di CasaZen.
+
+**Trasmissione e riconciliazione.** Il provider salva in una transazione indipendente la prenotazione del credito e l’impronta del documento. Prima dell’invio controlla profilo, autorizzazioni, ambiente e quota. Dopo un’interruzione cerca l’operazione e confronta l’XML prima di associare l’identificativo. Se la risposta resta ambigua, il documento resta in verifica senza un secondo invio automatico. Gli esiti delle precedenti trasmissioni restano sul canale originario. Il conteggio mensile segue il calendario italiano. Una trasmissione incerta occupa un credito. Le ricariche confermate valgono per la partita IVA e il mese di acquisto. Il costo esposto è una stima delle operazioni registrate e della quota annua ripartita sui mesi. Il margine esclude commissioni Stripe, fatturazione storica e costi non registrati. La ricezione delle fatture passive e il deposito automatico a norma richiedono integrazioni ulteriori.
+
+**Prova di rilascio.** Usare almeno due organizzazioni e un profilo gestito. Verificare che un cliente senza modulo possa esportare XML ma non emettere dal pannello. Provare pagamento confermato, annullato e duplicato, esaurimento della quota, ricarica, revoca, esito incerto e riapertura dello stesso documento. Verificare che il numero di appartamenti non aumenti il canone SdI e che la partita IVA di CasaZen resti separata.
+
+[Servizio](../Casazen.Web/Controllers/WorkspaceSdiController.cs) · [Checkout](../Casazen.Web/Controllers/WorkspaceSdiModuleController.cs) · [Invio](../Casazen.Infrastructure/External/Sdi/WorkspaceSdiProvider.cs) · [Documenti fornitore](../Casazen.Web/Controllers/SupplierInvoiceDocumentsController.cs)
 
 ### Routine AI e adapter generativi
 

@@ -37,5 +37,5 @@ public sealed class SdiIssuerRegistrationContributor(
     }
 
     private async Task<bool> ChannelIsOpenAsync(Guid orgId, CancellationToken ct) =>
-        provider.IsConfigured && featureFlags.IsEnabled(FeatureFlags.SdiSubmission) && await sdi.ChannelIsOpenAsync(orgId, ct);
+        featureFlags.IsEnabled(FeatureFlags.SdiSubmission) && await provider.WorkspaceReadyAsync(orgId, ct) && await sdi.ChannelIsOpenAsync(orgId, ct);
 }
