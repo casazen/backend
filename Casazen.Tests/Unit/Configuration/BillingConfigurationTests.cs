@@ -31,6 +31,25 @@ public class BillingConfigurationTests
         ["Billing:Base31:Prices:agency"] = "price_base_agency",
     };
 
+    [Theory]
+    [InlineData("Production", "test", true, TestSecretKey, false)]
+    [InlineData("Staging", "production", true, TestSecretKey, false)]
+    [InlineData("Staging", "test", true, LiveSecretKey, false)]
+    [InlineData("Staging", "test", false, TestSecretKey, false)]
+    [InlineData("Staging", "test", true, TestSecretKey, true)]
+    public void SandboxPreparation_RequiresExplicitTestEnvironment(string environment, string railway, bool enabled, string key, bool expected)
+    {
+        var host = new Mock<IHostEnvironment>();
+        host.SetupGet(h => h.EnvironmentName).Returns(environment);
+        var config = With(new Dictionary<string, string?>
+        {
+            ["RAILWAY_ENVIRONMENT_NAME"] = railway,
+            ["Billing:Base31:PrepareSandbox"] = enabled.ToString(),
+            ["Stripe:SecretKey"] = key,
+        });
+        Assert.Equal(expected, Casazen.Web.HostedServices.BaseSandboxCatalog.Requested(host.Object, config));
+    }
+
     [Fact]
     public void Startup_Base31Only_DoesNotRequireRetiredPlansOrOptionalExtras()
     {
