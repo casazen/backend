@@ -1,6 +1,6 @@
 # CasaZen · Costi di esercizio
 
-**Versione 3.1 · Importi mensili in euro, salvo diversa indicazione**
+**Versione 3.3 · Importi mensili in euro, salvo diversa indicazione**
 
 ## Quanto spendiamo
 
@@ -37,6 +37,21 @@ Oggi la spesa ricorrente stimata è **143,38 € al mese** al netto dell’IVA. 
 | GitHub | Mantenere il piano attuale entro le quote CI e i requisiti di collaborazione. [Piani](https://github.com/pricing) |
 
 Il passaggio a un piano a pagamento copre le funzionalità indicate. Contratti sul trattamento dati, sicurezza e localizzazione dei dati vanno verificati separatamente. Per l’IP basta il backend Railway se è il punto di uscita verso Octorate. Un IP aggiuntivo su Vercel costerebbe **92,60 €/mese per progetto** più traffico. [IP Vercel](https://vercel.com/pricing)
+
+## Costi incrementali dei fornitori
+
+Scenario aggiuntivo rispetto al budget delle agenzie. Galleria, catalogo e richieste dirette dal sito sono inclusi in Free. Misurare spazio, traffico ed email dei profili gratuiti nei costi comuni. Il sito autonomo e il Booking Engine integrabile da Smart condividono una riserva iniziale di **0,50 € al mese per fornitore pagante**, anche se usa entrambi. È un’ipotesi da misurare su traffico, media, email e prenotazioni. Dominio personalizzato e costi dei pagamenti ricevuti dal fornitore sono a suo carico.
+
+| Piano | Ricavo mensile | Costo diretto | Stripe CasaZen | Contributo |
+|---|---:|---:|---:|---:|
+| Smart | 6,90 € | 0,50 € | 0,54 € | 5,86 € |
+| Business | 12,90 € | 5,50 € | 0,70 € | 6,70 € |
+| Pro | 18,90 € | 9,25 € | 0,86 € | 8,79 € |
+| AI aggiunta al canone | 9,00 € | 1,32 € | 0,24 € | 7,44 € |
+
+Per SDI assumiamo 2,50 € mensili per partita IVA più 0,125 € a documento, 20 per Business e 50 per Pro. L’AI opzionale include 2 milioni di token al costo prudenziale del modello di riferimento. Una ricarica separata da 3 € costa circa 0,66 € in token e 0,43 € in commissioni. Per ogni incasso CasaZen si applica la stima del 2,7% più 0,35 € una sola volta.
+
+Con 10 Smart, 15 Business, 5 Pro e 6 opzioni AI, il costo incrementale mensile stimato è **163,27 €**, inclusi 15 € per siti e prenotazioni, 118,75 € per SDI, 7,92 € per AI e 21,60 € per Stripe. Le spese comuni, i profili gratuiti e il supporto richiedono monitoraggio separato. [Scenario fornitori](business-plan.md)
 
 ## Quanto costa crescere
 

@@ -1,6 +1,6 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.2 · Riferimento di ingegneria**
+**Versione 2.4 · Riferimento di ingegneria**
 
 **Baseline verificata** · backend `develop@fa8e624bf`, frontend `develop@639e4fc7`, mobile `def1aff`. Lo stato dei servizi esterni è condizionato dalla configurazione dell’ambiente. Le regole di lavoro e i ruoli operativi sono nella [documentazione di business](documentazione-business.md).
 
@@ -129,11 +129,32 @@ Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicati
 
 [API di emissione](../Casazen.Web/Controllers/PlatformIssuanceController.cs) · [Impostazioni](../Casazen.Web/Controllers/PlatformBillingSettingsController.cs) · [Canale Openapi](../Casazen.Infrastructure/External/Sdi/OpenapiSdiClient.cs)
 
+### Sito vetrina e Booking Engine fornitori
+
+**API presenti.** La pagina pubblica usa lo slug del fornitore. Il flag `Features:SupplierShowcaseBooking`, disattivato nella configurazione di base, governa la superficie di prenotazione. Il flag operativo va separato dalle autorizzazioni commerciali per organizzazione.
+
+| Contratto | Effetto |
+|---|---|
+| `GET /api/public/suppliers/{slug}` | Profilo pubblico e contenuti della vetrina secondo configurazione. |
+| `GET .../{slug}/services` e `GET .../{slug}/slots` | Servizi pubblicati e disponibilità. Riverificare lo slot al momento della richiesta. |
+| `POST .../{slug}/bookings` o `.../{slug}/inquiries` | Crea una prenotazione temporanea o una richiesta. HTTP 201 e successivo POST sul percorso relativo `{id}/confirm-email`. |
+| `POST /api/public/supplier-bookings/` con suffisso `lookup`, `cancel`, `reschedule` o `quote/accept` | Operazioni successive con credenziali della pratica e controlli di stato. |
+
+**Contratto da completare prima della vendita.** Con Free consentire personalizzazione del profilo, caricamento della galleria, creazione, modifica, pubblicazione e vendita dei servizi. Verificare che lettura del profilo e del catalogo, POST su `inquiries` e conferma email funzionino senza abbonamento anche dopo downgrade. Riservare il controllo del piano per questi canali alla pubblicazione del sito autonomo e alle nuove prenotazioni tramite Booking Engine. Smart, Business e Pro devono abilitare sia il sito sia il widget incorporabile nel dominio del fornitore. Entrambi usano gli stessi servizi, disponibilità e identificativi di prenotazione. Verificare domini autorizzati, compatibilità mobile, conferma email, pagamenti, gestione degli errori e ritorno al sito ospitato se il browser impedisce l’incorporamento. Il widget esterno e le abilitazioni commerciali richiedono collaudo dedicato.
+
+**Attribuzione e fatturazione.** Conservare lato server origine dell’ordine e condizioni applicate alla creazione. Verificare zero commissioni CasaZen sui canali diretti, incluse le richieste dal profilo Free, mantenere le regole del marketplace per gli ordini da esso generati ed evitare doppi addebiti dopo retry. Il contesto `Showcase` identifica un pagatore privato. Verificare anche la commissione effettiva nella sessione Stripe e nel ledger. Controllare le quote SDI di 20 e 50 documenti e la gestione delle pratiche aperte dopo downgrade.
+
+**AI fornitori.** Prevedere un diritto di accesso indipendente dal piano, acquistabile da Smart, con saldo per organizzazione e ricariche. Limitare il contesto ai servizi e alle richieste autorizzate. L’output è una bozza da approvare. Provare isolamento fra fornitori, consumo concorrente, credito esaurito, disattivazione e continuità del Booking Engine durante indisponibilità AI.
+
+[Profilo e slot](../Casazen.Web/Controllers/PublicSupplierController.cs) · [Prenotazione](../Casazen.Web/Controllers/PublicSupplierBookingController.cs) · [Preventivo](../Casazen.Web/Controllers/PublicSupplierInquiryController.cs) · [Gestione pratica](../Casazen.Web/Controllers/PublicSupplierBookingManagementController.cs) · [Pagamenti](../Casazen.Infrastructure/Services/SupplierPaymentService.cs) · [Test di integrazione](../Casazen.Tests/Integration/PublicSupplierBookingIntegrationTests.cs)
+
 ### Openapi per Host, property manager e fornitori
 
 **Configurazione.** In Impostazioni staff, Servizio fatturazione elettronica gestisce un account dedicato ai workspace. Le API sotto `/api/admin/workspace-sdi` espongono configurazione, test della connessione, indicatori mensili, emittenti e revoca. Il token è cifrato, separato da quello di CasaZen e visibile in lettura solo come indicatore di presenza. `GET /IT-configurations` verifica il collegamento senza creare imprese. Una rotazione richiede un nuovo controllo e la verifica di ogni emittente. In dev si usa soltanto la sandbox. Prima di abilitare il servizio reale definire il contratto per conto terzi, la verifica delle autorizzazioni e il servizio di conservazione esterna.
 
 **Acquisto.** Con scelta del canale attiva, `/api/billing/sdi-module` e `/api/supplier/billing/sdi-module` espongono il preventivo per profilo. Il checkout usa un abbonamento mensile a quantità uno per partita IVA e, per la ricarica, un acquisto singolo. Controlla valuta, prezzo, periodicità, tipo IVA, ambiente, cliente e revisione del preventivo. Il webhook Stripe verifica la sessione e aggiorna l’ordine dedicato. Il ritorno alla pagina del cliente non concede accesso. Rimangono validi gli abbonamenti storici idonei del profilo principale.
+
+**Piani e prezzi.** In Impostazioni si configurano tre prezzi Stripe mensili distinti per Host e PM, Business fornitori e Pro fornitori. Il quarto prezzo è una ricarica una tantum. Tutti i prezzi sono in EUR, IVA esclusa. In dev gli ID devono appartenere al catalogo Stripe di test. Per un nuovo abbonamento fornitore il preventivo espone `plans` e la conferma richiede `plan` uguale a `business` o `pro`. Il server salva il piano, il prezzo e la quota confermati. I limiti iniziali sono 20 e 50 documenti al mese. Free e Smart permettono di esportare gli XML disponibili. La configurazione di un canone SdI per Host e PM non abilita la vendita ai fornitori.
 
 **Attivazione.** La verifica dell’identità usa il profilo dell’organizzazione autenticata o del fornitore collegato. Gli endpoint `/api/fiscal/openapi` e `/api/supplier/fiscal/openapi` espongono stato, disponibilità e quantità residue. I comandi `activate` e `revoke` agiscono sul singolo profilo. Ogni registrazione è vincolata al workspace, alla partita IVA, alla versione delle credenziali, alla delega e all’ambiente. L’attivazione per un proprietario gestito richiede una conferma distinta. L’intermediario non riceve richieste di abilitazione dal semplice acquisto.
 
