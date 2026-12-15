@@ -1,5 +1,4 @@
-using System.Security.Cryptography;
-using System.Text;
+using Casazen.Core.Authorization;
 
 namespace Casazen.Core.Suppliers;
 
@@ -11,26 +10,18 @@ namespace Casazen.Core.Suppliers;
 /// </summary>
 public static class ShowcaseBookingTokens
 {
-    public static string New() =>
-        Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    public static string New() => LinkToken.New();
 
     public static string Hash(string token)
     {
         ArgumentNullException.ThrowIfNull(token);
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+        return LinkToken.Hash(token);
     }
 
     /// <summary>
     /// True when <paramref name="token"/>, as it arrived (trimmed), is the one whose hash is <paramref name="storedHash"/>.
     /// Constant time; a missing, empty or over-long value never matches.
     /// </summary>
-    public static bool Matches(string? storedHash, string? token)
-    {
-        if (string.IsNullOrEmpty(storedHash) || string.IsNullOrWhiteSpace(token) || token.Length > ShowcaseBookingLimits.TokenMaxLength)
-            return false;
-
-        var actual = Encoding.ASCII.GetBytes(Hash(token.Trim()));
-        var expected = Encoding.ASCII.GetBytes(storedHash);
-        return CryptographicOperations.FixedTimeEquals(actual, expected);
-    }
+    public static bool Matches(string? storedHash, string? token) =>
+        LinkToken.Matches(storedHash, token, ShowcaseBookingLimits.TokenMaxLength);
 }

@@ -1,5 +1,4 @@
-using System.Security.Cryptography;
-using System.Text;
+using Casazen.Core.Authorization;
 using Microsoft.Extensions.Configuration;
 
 namespace Casazen.Core.Services;
@@ -18,22 +17,9 @@ public static class GuestCancellationTokens
     public static int GetTokenExpiryHours(IConfiguration configuration) =>
         Math.Max(1, configuration.GetValue(TokenExpiryHoursSetting, ProvisionalTokenExpiryHours));
 
-    public static string NewToken() =>
-        Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
-            .TrimEnd('=')
-            .Replace('+', '-')
-            .Replace('/', '_');
+    public static string NewToken() => LinkToken.New();
 
-    public static string HashToken(string token) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+    public static string HashToken(string token) => LinkToken.Hash(token);
 
-    public static bool TokenMatches(string? storedHash, string? token)
-    {
-        if (string.IsNullOrEmpty(storedHash) || string.IsNullOrWhiteSpace(token) || token.Length > 128)
-            return false;
-
-        var actual = Encoding.ASCII.GetBytes(HashToken(token.Trim()));
-        var expected = Encoding.ASCII.GetBytes(storedHash);
-        return CryptographicOperations.FixedTimeEquals(actual, expected);
-    }
+    public static bool TokenMatches(string? storedHash, string? token) => LinkToken.Matches(storedHash, token);
 }

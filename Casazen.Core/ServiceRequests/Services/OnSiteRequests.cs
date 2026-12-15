@@ -1,6 +1,5 @@
 using System.Linq.Expressions;
-using System.Security.Cryptography;
-using System.Text;
+using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Microsoft.Extensions.Configuration;
 
@@ -80,24 +79,11 @@ public static class OnSiteRequests
             ? BookingCancellationReason.OnSiteEmailNotConfirmed
             : BookingCancellationReason.OnSiteRequestExpired;
 
-    public static string NewEmailVerificationToken() =>
-        Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
-            .TrimEnd('=')
-            .Replace('+', '-')
-            .Replace('/', '_');
+    public static string NewEmailVerificationToken() => LinkToken.New();
 
-    public static string HashEmailVerificationToken(string token) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+    public static string HashEmailVerificationToken(string token) => LinkToken.Hash(token);
 
-    public static bool EmailVerificationTokenMatches(string? storedHash, string? token)
-    {
-        if (string.IsNullOrEmpty(storedHash) || string.IsNullOrWhiteSpace(token) || token.Length > 128)
-            return false;
-
-        var actual = Encoding.ASCII.GetBytes(HashEmailVerificationToken(token.Trim()));
-        var expected = Encoding.ASCII.GetBytes(storedHash);
-        return CryptographicOperations.FixedTimeEquals(actual, expected);
-    }
+    public static bool EmailVerificationTokenMatches(string? storedHash, string? token) => LinkToken.Matches(storedHash, token);
 }
 
 public enum OnSiteRequestState
