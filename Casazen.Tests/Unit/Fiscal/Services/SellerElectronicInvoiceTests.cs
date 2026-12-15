@@ -88,10 +88,19 @@ public class SellerElectronicInvoiceTests
                 Mock.Of<IFatturaPaXmlBuilder>(), channel.Object, new EphemeralDataProtectionProvider(), s.Clock);
             var controller = new SupplierInvoiceDocumentsController(s.Db, linked.Object, service, grant.Object, s.Clock, archive);
             auth = new(false, false, null, now);
+            controller.ControllerContext.HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            async Task<JsonElement> ForRequest(Guid id)
+            {
+                var response = Assert.IsType<OkObjectResult>(await controller.List(default, requestId: id));
+                return JsonSerializer.SerializeToElement(response.Value);
+            }
+            Assert.Equal(d.Id, (await ForRequest(request.Id))[0].GetProperty("Id").GetGuid());
+            Assert.Equal(0, (await ForRequest(Guid.NewGuid())).GetArrayLength());
             var download = Assert.IsType<FileContentResult>(await controller.Download(d.Id, default));
             Assert.Contains("CZ-001", Encoding.UTF8.GetString(download.FileContents));
             Assert.IsType<ConflictResult>(await controller.Retry(d.Id, default));
             linked.Setup(x => x.GetLinkedSupplierOrgIdAsync(default)).ReturnsAsync(host.Id);
+            Assert.Equal(0, (await ForRequest(request.Id)).GetArrayLength());
             Assert.IsType<NotFoundResult>(await controller.Download(d.Id, default));
             channel.VerifyNoOtherCalls();
             return;
