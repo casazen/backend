@@ -139,6 +139,7 @@ public class AppDbContext(
     public DbSet<PlatformAiBudget> PlatformAiBudgets { get; set; } = null!;
     public DbSet<PresetAgentTraining> PresetAgentTraining { get; set; } = null!;
     public DbSet<PlatformAiSettings> PlatformAiSettings { get; set; } = null!;
+    public DbSet<PlatformBillingConfiguration> PlatformBillingConfigurations => Set<PlatformBillingConfiguration>();
     public DbSet<PlatformInvoiceAttempt> PlatformInvoiceAttempts => Set<PlatformInvoiceAttempt>();
 
     public DbSet<PlatformInvoice> PlatformInvoices { get; set; } = null!;

@@ -33,6 +33,8 @@ public class AdminPlatformDisabledTests(CasazenWebApplicationFactory factory)
     : IClassFixture<CasazenWebApplicationFactory>
 {
     [Theory]
+    [InlineData("/api/admin/platform-issuance/draft")]
+    [InlineData("/api/admin/platform-issuance/settings")]
     [InlineData("/api/admin/overview")]
     [InlineData("/api/admin/workspaces")]
     [InlineData("/api/admin/platform-invoices/sdi-config")]
@@ -51,6 +53,8 @@ public class AdminPlatformIntegrationTests(StaffConsoleFactory factory)
 
     [Theory]
     [InlineData(Directory)]
+    [InlineData("/api/admin/platform-issuance/draft")]
+    [InlineData("/api/admin/platform-issuance/settings")]
     [InlineData(Overview)]
     public async Task PlatformReads_RequirePlatformAdmin(string url)
     {
