@@ -21,6 +21,7 @@ namespace Casazen.Web.DTOs.Fiscal;
 /// <param name="CanCorrect">The document was rejected: its correction can be started.</param>
 /// <param name="PreservationReceipt">Verified reference, absent until preservation is confirmed.</param>
 /// <param name="PreservedAt">UTC time of verification.</param>
+/// <param name="Sandbox">True when a submission only exercises the test channel.</param>
 public sealed record FiscalDocumentSdiDto(
     Guid DocumentId,
     string Status,
