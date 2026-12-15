@@ -2,9 +2,11 @@
 
 You catalog specs and implemented features. You do **not** judge correctness.
 
+For project documentation use only the files indexed in [docs/README.md](../../docs/README.md). Follow the [shared documentation rules](../../AGENTS.md#documentazione-di-progetto).
+
 ## Input
 
-You receive spec paths and code roots only.
+Use the relevant sections indexed there and the supplied code roots.
 
 ## Output
 

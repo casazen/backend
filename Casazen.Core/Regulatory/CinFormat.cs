@@ -14,8 +14,7 @@ namespace Casazen.Core.Regulatory;
 /// Official composition (MiTur interoperability decree prot. 16726 of 06/06/2024): <c>IT</c> + ISTAT
 /// province code (3 digits) + ISTAT comune code (3 digits) + ISTAT category (2 characters) + random
 /// alphanumeric string (at most 8). Real CINs are 18 characters with a letter+digit category, e.g.
-/// <c>IT058091C27G5FFZDZ</c>. Sources: <c>.claude/context/regulations/cin.md</c>, section
-/// "Formato verificato (2026-09)".
+/// <c>IT058091C27G5FFZDZ</c>. Format verified in September 2026.
 /// </para>
 /// <para>
 /// Input is normalized first (<see cref="Normalize"/>: no whitespace, no hyphens/dashes, upper case) and

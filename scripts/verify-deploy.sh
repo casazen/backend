@@ -8,7 +8,7 @@
 # exposes as RAILWAY_GIT_COMMIT_SHA) and answers 200 (healthy or degraded). A newer commit of the same branch that
 # already contains the expected one is accepted too (Railway deploys the head of the branch). Fails when the URL is
 # not configured, when the deployment never shows up or never becomes ready before the timeout, or when the new
-# deployment stays unhealthy (503). Runbook: docs/runbooks/health-checks.md.
+# deployment stays unhealthy (503). Context: docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività.
 set -uo pipefail
 
 BASE_URL="${1:-}"
@@ -19,7 +19,7 @@ INTERVAL_SECONDS="${VERIFY_INTERVAL_SECONDS:-15}"
 MAX_UNHEALTHY_POLLS="${VERIFY_MAX_UNHEALTHY_POLLS:-8}"
 
 if [ -z "$BASE_URL" ]; then
-  echo "::error::API URL not configured: set the GitHub Actions variable (RAILWAY_TEST_URL / RAILWAY_PROD_URL) to the public Railway URL. See docs/runbooks/health-checks.md."
+  echo "::error::API URL not configured: set the GitHub Actions variable (RAILWAY_TEST_URL / RAILWAY_PROD_URL) to the public Railway URL. See docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività."
   exit 1
 fi
 if [ -z "$EXPECTED" ]; then
@@ -65,7 +65,7 @@ while :; do
     if [ "$code" = "200" ]; then
       echo "Deployment $served is ready ($status):"
       print_checks
-      jq -r '.checks[]? | select(.status != "healthy") | "::warning::Readiness check \(.name) is \(.status) (optional configuration missing): see docs/runbooks/health-checks.md"' "$BODY" 2>/dev/null || true
+      jq -r '.checks[]? | select(.status != "healthy") | "::warning::Readiness check \(.name) is \(.status) (optional configuration missing): see docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività"' "$BODY" 2>/dev/null || true
       exit 0
     fi
 
@@ -73,7 +73,7 @@ while :; do
     if [ "$unhealthy_polls" -ge "$MAX_UNHEALTHY_POLLS" ]; then
       echo "::error::Deployment $served is running but not ready (HTTP $code, status ${status:-unknown}). Checks:"
       print_checks
-      echo "Unhealthy database = unreachable or EF migrations not applied; hangfire = no server running. Details in the Railway logs (docs/runbooks/health-checks.md)."
+      echo "Unhealthy database = unreachable or EF migrations not applied; hangfire = no server running. Details in the Railway logs (docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività)."
       exit 1
     fi
   else
@@ -82,7 +82,7 @@ while :; do
 
   if [ "$SECONDS" -ge "$deadline" ]; then
     if [ -z "$served" ]; then
-      echo "::error::$READY_URL (HTTP $code) does not expose the commit of the running build. Either the deployment still runs a build older than FD-12, or RAILWAY_GIT_COMMIT_SHA is not set (deployment not triggered from GitHub): see docs/runbooks/health-checks.md."
+      echo "::error::$READY_URL (HTTP $code) does not expose the commit of the running build. Either the deployment still runs a build older than FD-12, or RAILWAY_GIT_COMMIT_SHA is not set (deployment not triggered from GitHub): see docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività."
     else
       echo "::error::Railway still serves commit $served instead of $EXPECTED after ${TIMEOUT_SECONDS}s: the deployment failed, was skipped or is still building (Railway dashboard > Deployments)."
     fi

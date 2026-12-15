@@ -1,6 +1,6 @@
 # Business plan CasaZen
 
-**Versione 3.8 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
+**Versione 3.9 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
 
 ## 1. Sintesi
 
@@ -42,11 +42,11 @@ La baseline del prodotto è il backend `10cba42f2`. La tabella collega le capaci
 
 | Capacità del prodotto | Riscontro tecnico |
 |---|---|
-| Preventivo e prenotazione diretta | [API pubblica del Booking Engine](../Casazen.Web/Controllers/PublicBookingsController.cs). |
-| Pubblicazione su OTA e gestione tariffe | [Pubblicazione ARI Octorate](../Casazen.Infrastructure/Octorate/CalendarPushService.cs) e [Price Adapter](../Casazen.Infrastructure/Services/PricingAdapterService.cs). |
-| Automazione della gestione del soggiorno | [Runtime delle routine](../Casazen.Infrastructure/Services/RoutineService.cs). |
-| Rendicontazione e affitti lunghi | [Liquidazioni proprietari](../Casazen.Infrastructure/Services/OwnerAccountingService.Settlement.cs) e [scadenzario e canoni](../Casazen.Web/Controllers/LongRentRentsController.cs). |
-| Catalogo, moduli e pagamenti | [Catalogo applicativo](../Casazen.Web/Controllers/CommercialCatalogController.cs) e [gateway SEPA](../Casazen.Infrastructure/External/StripeRentSepaGateway.cs). Il listino di progetto e le condizioni Stripe previste dal piano richiedono l’allineamento della configurazione. |
+| Preventivo e prenotazione diretta | [API pubblica del Booking Engine](../Casazen.Web/Bookings/Controllers/PublicBookingsController.cs). |
+| Pubblicazione su OTA e gestione tariffe | [Pubblicazione ARI Octorate](../Casazen.Infrastructure/Octorate/Calendar/CalendarPushService.cs) e [Price Adapter](../Casazen.Infrastructure/Pricing/Services/PricingAdapterService.cs). |
+| Automazione della gestione del soggiorno | [Runtime delle routine](../Casazen.Infrastructure/Routines/Services/RoutineService.cs). |
+| Rendicontazione e affitti lunghi | [Liquidazioni proprietari](../Casazen.Infrastructure/Owners/Services/OwnerAccountingService.Settlement.cs) e [scadenzario e canoni](../Casazen.Web/Leases/Controllers/LongRentRentsController.cs). |
+| Catalogo, moduli e pagamenti | [Catalogo applicativo](../Casazen.Web/Billing/Controllers/CommercialCatalogController.cs) e [gateway SEPA](../Casazen.Infrastructure/Payments/External/StripeRentSepaGateway.cs). Il listino di progetto e le condizioni Stripe previste dal piano richiedono l’allineamento della configurazione. |
 
 ### Misurazione del pilota
 
@@ -116,13 +116,13 @@ Per valutare ogni servizio usiamo il **43% di margine sul ricavo di competenza C
 | Commissioni fornitori | Su 100 € di prestazione, un’aliquota ipotetica del 10% produce 10 € per CasaZen. Con 4 € di costi attribuibili restano 6 € (60%). | Restare entro 5,70 € di costi per ordine, compresi rimborsi di commissione, gestione reclami e oneri di pagamento a carico della piattaforma. Se il costo sale a 7 €, il margine scende al 30%. |
 | Controllo a pagamento dei fornitori | È una prestazione distinta dalla commissione. Con 15 € di verifiche e lavoro per controllo, e lo stesso costo di incasso della RLI, servono almeno 28,27 € di ricavo unitario. | Includere il riesame delle prove e le eventuali ripetizioni. Confermare con il legale oggetto, durata e responsabilità prima di vendere il controllo. |
 
-Per un incasso separato la soglia di prezzo si ottiene dividendo il costo diretto più 0,35 € per 0,543 e arrotondando al centesimo superiore. Per il circuito fornitori il costo dell’incasso dipende dal tipo di addebito e dal beneficiario. [Riferimento RLI](https://openapi.com/products/lease-contract-services-italy) · [Regole di commissione](../Casazen.Core/Suppliers/SupplierCommission.cs)
+Per un incasso separato la soglia di prezzo si ottiene dividendo il costo diretto più 0,35 € per 0,543 e arrotondando al centesimo superiore. Per il circuito fornitori il costo dell’incasso dipende dal tipo di addebito e dal beneficiario. [Riferimento RLI](https://openapi.com/products/lease-contract-services-italy) · [Regole di commissione](../Casazen.Core/SupplierPayments/SupplierCommission.cs)
 
 **Quanti ordini rendono sostenibile la rete?** Con 50 fornitori certificati, il 40% attivo e due ordini idonei al mese per fornitore attivo si ottengono 40 ordini. Nell’esempio sopra, su 4.000 € di prestazioni CasaZen ricava 400 € e trattiene 240 € prima dei costi fissi della rete. Con 150 € mensili di gestione dedicata, il pareggio richiede 25 ordini e il margine residuo su 40 ordini scende al 22,5%. Per mantenere il 43% dopo quei costi servono almeno 89 ordini al mese. Queste ipotesi vanno verificate nel pilota.
 
 Ogni mese misurare pratiche pagate e concluse, costo per esito utile, quota di ordini pagati nel circuito, minuti di assistenza e storni. Per ciascuna linea, dividere i costi fissi dedicati per il contributo unitario positivo e arrotondare in alto per ottenere il volume di pareggio. Se il contributo è nullo o negativo, occorre rivedere prezzo o costo prima di aumentare i volumi.
 
-Il codice contiene il percorso contratto e pratica per ConcordatoFacile, il servizio di registrazione RLI e il calcolo della commissione fornitori. Le decisioni su disponibilità commerciale e condizioni economiche vanno formalizzate prima di aprire ciascun servizio. [Canone concordato](../Casazen.Web/Controllers/ConcordatoFacileController.cs) · [Registrazione RLI](../Casazen.Infrastructure/Services/RliRegistrationService.cs) · [Pagamenti del circuito fornitori](../Casazen.Infrastructure/Services/SupplierPaymentService.cs)
+Il codice contiene il percorso contratto e pratica per ConcordatoFacile, il servizio di registrazione RLI e il calcolo della commissione fornitori. Le decisioni su disponibilità commerciale e condizioni economiche vanno formalizzate prima di aprire ciascun servizio. [Canone concordato](../Casazen.Web/Concordato/Controllers/ConcordatoFacileController.cs) · [Registrazione RLI](../Casazen.Infrastructure/Leases/Services/RliRegistrationService.cs) · [Pagamenti del circuito fornitori](../Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.cs)
 
 ## 5. Acquisizione, onboarding e capacità operativa
 

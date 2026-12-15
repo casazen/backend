@@ -146,8 +146,7 @@ public sealed record OrgActivityTypeInfo(
 
 /// <summary>
 /// The perimeter of the activity log (AM-02b, wave decision D17): every event it can record, with its area, the thing its id
-/// points to and the few details it may carry; and the rules that keep the log free of personal data. The runbook
-/// (<c>docs/runbooks/org-team.md</c>) lists the same events, and a test fails if it does not.
+/// points to and the few details it may carry; and the rules that keep the log free of personal data.
 /// </summary>
 /// <remarks>
 /// <para><b>Why a catalog.</b> The log is read by people other than the one who acted, and kept for 12 months: whatever gets in

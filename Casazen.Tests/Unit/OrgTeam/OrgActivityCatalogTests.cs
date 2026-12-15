@@ -85,7 +85,7 @@ public class OrgActivityCatalogTests
         // AM-D18: the catalog is closed and grows one row at a time. The cap was twenty-five events; the Octorate plan adds six more
         // (the compliance handoff, the sender and delegation of E03/F01/US05 and the two of «Do it for me» of E10/F01/US03), so it is
         // thirty until the PO decides otherwise; the owner portfolio of an agency (E10/F02/US02: the import and the invitations, ADR-011-R11) adds two
-        // more, thirty-two, which the PO is asked to confirm (docs/runbooks/org-team.md section 30). The owner portal operations (E07/F07/US01) take the
+        // more, thirty-two, which the PO is asked to confirm (docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding). The owner portal operations (E07/F07/US01) take the
         // thirty-second with ONE event for the whole feature (its part and status say what changed). The read of the evidence of an identity verification
         // (E73/F01/US02/T02, NF-195, decision D9: every access to the evidence is audited) is the thirty-third, decided by the plan and to be confirmed by the PO.
         Assert.InRange(described.Count, 1, 33);

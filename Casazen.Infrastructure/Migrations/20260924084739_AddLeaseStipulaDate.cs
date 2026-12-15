@@ -7,7 +7,7 @@ namespace Casazen.Infrastructure.Migrations
 {
     /// <summary>
     /// LT-04 (A7-04): the RLI deadline was <c>StartDate + 30</c>; the rule is <c>min(stipula, start) + 30</c> days
-    /// (<c>RliRegistrationDeadline</c>, fiscale.md L1).
+    /// (<c>RliRegistrationDeadline</c>).
     /// </summary>
     /// <remarks>
     /// <para>Schema: <c>StipulaDate</c> (nullable) and <c>RegistrationDeadline</c> nullable (unknown without a stipula).</para>
@@ -23,7 +23,7 @@ namespace Casazen.Infrastructure.Migrations
     /// stipula is known, null otherwise (the API resolves it for a lease not signed yet whose start date has come).</item>
     /// </list>
     /// <para>Down puts back <c>StartDate + 30</c> where the deadline is null and the old reminder payloads.
-    /// Runbook: <c>docs/runbooks/rli.md</c>.</para>
+    /// Context: <c>docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini</c>.</para>
     /// </remarks>
     public partial class AddLeaseStipulaDate : Migration
     {

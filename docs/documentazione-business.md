@@ -1,6 +1,6 @@
 # CasaZen · Documentazione di business
 
-**Versione 1.5 · Modello operativo, ruoli e flussi**
+**Versione 1.6 · Modello operativo, ruoli e flussi**
 
 Verificato il 2026-12-15 su backend `develop@d1e29459c`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -81,7 +81,7 @@ Il fornitore entra con contatto diretto sul territorio, passaparola oppure invit
 
 Il gestore crea una richiesta per immobile con finestra e ambito. Il fornitore accetta o propone una variazione di importo o orario. L’operatore autorizza l’offerta, il fornitore esegue e documenta l’intervento, il committente controlla l’esito e viene riconciliato l’eventuale pagamento. Rifiuto, annullamento, ritardo e contestazione richiedono presa in carico e, quando possibile, riassegnazione. Se l’ordine è idoneo e pagato tramite il circuito CasaZen, l’eventuale commissione CasaZen è esposta prima della conferma e riconciliata separatamente dal compenso del fornitore, dai costi Stripe e dagli storni.
 
-L’obiettivo commerciale è **almeno 50 fornitori certificati attivi e distinti** nell’orizzonte del piano. Si monitora per zona e categoria la copertura effettiva, insieme a richieste accettate, tempi di risposta, completamenti e reclami. [Business plan](business-plan.md) · [Gestione fornitori fidati](../Casazen.Web/Controllers/TrustedSuppliersController.cs) · [Richieste di intervento](../Casazen.Web/Controllers/ServiceRequestsController.cs)
+L’obiettivo commerciale è **almeno 50 fornitori certificati attivi e distinti** nell’orizzonte del piano. Si monitora per zona e categoria la copertura effettiva, insieme a richieste accettate, tempi di risposta, completamenti e reclami. [Business plan](business-plan.md) · [Gestione fornitori fidati](../Casazen.Web/Suppliers/Controllers/TrustedSuppliersController.cs) · [Richieste di intervento](../Casazen.Web/ServiceRequests/Controllers/ServiceRequestsController.cs)
 
 ### Dalla vetrina alla prenotazione diretta del fornitore
 

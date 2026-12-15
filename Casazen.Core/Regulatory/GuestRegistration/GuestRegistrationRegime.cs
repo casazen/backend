@@ -83,7 +83,7 @@ public sealed record GuestRegistrationSource(string Url, string Title);
 /// </summary>
 /// <remarks>
 /// <para><b>One entry, copied from its source.</b> The cantons are filled from the research of 20 November 2026 (<c>alloggiati-ch/out/ricerca-*.md</c> and
-/// <c>specifica-ticino.md</c>) and from nothing else: the obligation, the channel, the deadline, the retention, the certainty and the sources are what the
+/// the Ticino requirements) and from nothing else: the obligation, the channel, the deadline, the retention, the certainty and the sources are what the
 /// research says, with its doubts. What it calls «non verificato» is <see cref="GuestRegistrationCertainty.Unverified"/>, <see cref="GuestRegistrationObligation.Unknown"/>
 /// or <see cref="GuestRegistrationPrivateRentals.Unknown"/> here, never a guess. An article number is never invented.</para>
 /// <para><b>Certainty.</b> It is the certainty of the facts that make the entry (the obligation, who must comply, the channel, the deadline): it is

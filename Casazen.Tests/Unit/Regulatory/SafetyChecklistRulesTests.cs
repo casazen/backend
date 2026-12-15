@@ -6,7 +6,7 @@ namespace Casazen.Tests.Unit.Regulatory;
 
 /// <summary>
 /// CO-07 (A5-21): rules of the D.L. 145/2023 art. 13-ter safety checklist as verified by RS-3 in
-/// <c>.claude/context/regulations/sicurezza.md</c>.
+/// the safety checklist.
 /// </summary>
 public class SafetyChecklistRulesTests
 {

@@ -28,13 +28,13 @@ public sealed class Auth0ConfigurationHealthCheck(IOptions<Auth0Options> options
         {
             return Task.FromResult(HealthCheckResult.Degraded(
                 "Auth0 Management API uses the deprecated static Auth0__ManagementApiToken, which expires: set " +
-                "Auth0__ManagementClientId and Auth0__ManagementClientSecret (docs/runbooks/auth0.md)."));
+                "Auth0__ManagementClientId and Auth0__ManagementClientSecret (docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding)."));
         }
 
         return Task.FromResult(auth0.HasManagementClient
             ? HealthCheckResult.Healthy("JWT validation and Auth0 Management API client configured.")
             : HealthCheckResult.Degraded(
                 "Auth0 Management API client missing (Auth0__ManagementClientId, Auth0__ManagementClientSecret): " +
-                "roles are not synchronized to Auth0 (docs/runbooks/auth0.md)."));
+                "roles are not synchronized to Auth0 (docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding)."));
     }
 }

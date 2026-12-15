@@ -17,7 +17,7 @@ $env:ConnectionStrings__DefaultConnection = ""
 $env:ASPNETCORE_ENVIRONMENT = "Development"
 
 # JWT validation must match the Auth0 tenant of the SPA you log in with (development/test tenant, never production:
-# docs/runbooks/auth0.md section 1). No default tenant: set Auth0__Domain before running this script.
+# docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding). No default tenant: set Auth0__Domain before running this script.
 if (-not $env:Auth0__Domain) {
   throw 'Set Auth0__Domain to the login domain of your development/test Auth0 tenant (same as VITE_AUTH0_DOMAIN of the web app).'
 }

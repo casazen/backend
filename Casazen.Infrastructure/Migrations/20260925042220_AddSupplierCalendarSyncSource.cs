@@ -8,7 +8,7 @@ namespace Casazen.Infrastructure.Migrations
     /// SU-15 (A4-11, A9-14): <c>SupplierAvailability.Source</c> (0 manual, 1 iCal feed) and
     /// <c>SupplierProfiles.CalendarSyncStatus</c> (0 none, 1 syncing, 2 success, 3 failure). Existing days all become
     /// manual: before SU-15 nothing recorded whether a day came from the feed or from the supplier, and freeing a closure
-    /// the supplier decided would be worse than keeping a stale busy day (runbook ical.md, "Supplier calendars"). The sync
+    /// the supplier decided would be worse than keeping a stale busy day (docs/documentazione-tecnica.md#3-immobili-pms-e-calendario). The sync
     /// state of the profiles with an iCal URL is filled from the stored error and last sync.
     /// </summary>
     public partial class AddSupplierCalendarSyncSource : Migration

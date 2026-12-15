@@ -2,6 +2,8 @@
 
 You re-run the original golden journeys against the real local/dev stack.
 
+For project documentation use only the files indexed in [docs/README.md](../../docs/README.md). Follow the [shared documentation rules](../../AGENTS.md#documentazione-di-progetto).
+
 ## Input
 
 You receive only `01-test-plan.md` and the final discrepancy status list.

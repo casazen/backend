@@ -13,7 +13,7 @@ namespace Casazen.Infrastructure.Search;
 /// </summary>
 /// <remarks>
 /// <para><b>Why this and not an extension.</b> <c>pg_trgm</c> would index "contains"; it is not used because the environments of the
-/// application share one Supabase database, one schema each (<c>docs/INFRA.md</c>): an extension is created once per database, in
+/// application share one Supabase database, one schema each (<c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>): an extension is created once per database, in
 /// the first schema of the search path of the connection that creates it, so the second environment would not find its operator
 /// classes and its migration would fail. The built-in full-text search needs no extension: the key is indexed as a
 /// <c>tsvector</c> of the <c>simple</c> configuration (no stemming, no stop words, so a name is a name in any language) and a term is

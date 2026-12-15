@@ -2,10 +2,10 @@
 """Export MiniFASNetV2 of Silent-Face-Anti-Spoofing from its PyTorch release to ONNX (E22/F01/US01/T01, ADR-013-R8).
 
 THE RECIPE ONLY. Nobody runs it automatically: it is not part of the build, of the tests or of the CI, and no model file is exported,
-downloaded or committed without the permission of the product owner (decision O7, docs/runbooks/biometric-models.md). The exported file is
+downloaded or committed without the permission of the product owner (decision O7, docs/documentazione-tecnica.md#7-portale-ospite-check-in-e-accesso). The exported file is
 then measured and hashed by scripts/biometrics/fetch-models.mjs (--only minifasnet), which prints the Railway variable to set.
 
-What the application expects of the file (Casazen.Infrastructure/Services/AntiSpoofingService.cs, appsettings.json Biometrics:AntiSpoofing):
+What the application expects of the file (Casazen.Infrastructure/Identity/Services/AntiSpoofingService.cs, appsettings.json Biometrics:AntiSpoofing):
   - input  1x3x80x80, float, the face cut at 2.7 times its box, channels in BGR order, values 0..255 (the release does not normalise);
   - output 1x3: class 0 = print attack, class 1 = real face, class 2 = screen attack (logits are fine: the application applies the softmax).
 

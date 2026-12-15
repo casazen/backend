@@ -19,7 +19,7 @@ namespace Casazen.Infrastructure.Migrations
     /// <c>RegistrationFailed</c> (6) timeline event. Leases "in progress" or "registered" (4, 5, 6) without a live or
     /// registered registration go back to Signed (3), so the landlord sees "to register" and can register manually.</para>
     /// <para>Down drops the columns and the constraint; the data changes are not reverted (the old statuses were false).
-    /// Runbook: <c>docs/runbooks/rli.md</c>.</para>
+    /// Context: <c>docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini</c>.</para>
     /// </remarks>
     public partial class RliHonestRegistration : Migration
     {

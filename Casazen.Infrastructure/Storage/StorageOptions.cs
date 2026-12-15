@@ -93,7 +93,7 @@ public sealed class StorageOptionsValidator(IHostEnvironment environment) : IVal
             {
                 failures.Add(
                     $"Storage:Provider=FileSystem is allowed only in Development and Testing (current environment: {environment.EnvironmentName}). " +
-                    "Configure Supabase Storage (Storage:Provider=S3), see docs/runbooks/storage.md.");
+                    "Configure Supabase Storage (Storage:Provider=S3), see docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura.");
             }
 
             if (!IsAbsoluteHttpUrl(options.PublicBaseUrl, requireHttps: false))

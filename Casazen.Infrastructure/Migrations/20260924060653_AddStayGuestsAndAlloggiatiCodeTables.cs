@@ -17,7 +17,7 @@ namespace Casazen.Infrastructure.Migrations
     /// are copied as text; the old free-text place of birth goes to <c>BirthComuneName</c> with <c>BornInItaly</c>
     /// unknown (the guest or the host completes it). Sex "Other" (2) and document kind "Other" (3) have no Alloggiati
     /// value: they become NULL, i.e. a missing field. Same mapping as <c>StayGuest.FromBooker</c>. Down drops the tables.
-    /// Runbook: <c>docs/runbooks/alloggiati.md</c>.
+    /// Context: <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>.
     /// </remarks>
     public partial class AddStayGuestsAndAlloggiatiCodeTables : Migration
     {

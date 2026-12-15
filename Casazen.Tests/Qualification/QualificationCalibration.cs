@@ -12,7 +12,7 @@ namespace Casazen.Tests.Qualification;
 
 // E74/F01/US02/T02 (NF-198, D12): the calibration output. From the results of a run on the CALIBRATION split the toolkit proposes the thresholds the policy freezes: the acceptance of the
 // similarity at the target false match rate of qualification-targets.json, the floor of the review under it, and the least liveness at the target rate of attacks accepted. The proposal is a
-// NEW policy file, identity-policy-<yyyy.MM>-<n>.json, not provisional, written in the output folder: a person reviews it, commits it and pins its canonical hash (the runbook), and only
+// NEW policy file, identity-policy-<yyyy.MM>-<n>.json, not provisional, written in the output folder: a person reviews it, commits it and pins its canonical hash, and only
 // then is the configuration frozen and the final test run. The toolkit NEVER edits a committed policy file: a qualified file is never changed, a new calibration is a new file.
 // Nothing here reads a picture or a document: the inputs are the scores and the codes of anonymous cases.
 

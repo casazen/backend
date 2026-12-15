@@ -1,7 +1,10 @@
-# E2E path anchors (backend repo)
+# Backend end-to-end checks
 
-Stage 02 `check-ac-matrix.ps1` requires L2/L3 path tokens to exist on disk.
-Canonical Playwright specs live in `casazen/frontend`. Files here are scaffolds /
-mirrors for G9 path-exists during delivery ticks on the backend checkout.
+The onboarding examples cover two Playwright scenarios.
 
-Do not treat these as the FE source of truth — Stage 03 FE PRs own the real specs.
+- [L2](onboarding-plg.spec.ts) intercepts onboarding requests and uses the frontend demo helpers.
+- [L3](l3/onboarding-plg-l3.spec.ts) uses the real API. It skips unless `E2E_LOCAL` or `E2E_STAGING` is set.
+
+The [Golden Journey workflow](../.github/workflows/e2e-golden-journey.yml) builds `Casazen.Web` in Release and runs `bash e2e/stack/ci-run.sh` from the separate [frontend checkout](https://github.com/casazen/frontend). It selects the matching frontend branch when available and falls back to the base branch. Changes to these backend examples alone do not update the suite run by CI.
+
+[CasaZen project documentation](../docs/README.md)

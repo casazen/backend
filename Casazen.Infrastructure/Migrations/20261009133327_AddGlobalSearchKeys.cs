@@ -8,7 +8,7 @@ namespace Casazen.Infrastructure.Migrations
     /// UI-13a, global search: a stored generated column <c>SearchKey</c> (the folded words of the main texts of a row) with a GIN
     /// full-text index on five tables, and the index of the beginning of the booking code. No extension; adding a stored generated
     /// column rewrites its table, so every row that exists gets its key. Reverting drops the indexes and the columns and keeps the rows.
-    /// Runbook: <c>docs/runbooks/global-search.md</c> (section 6).
+    /// Context: <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
     /// </summary>
     public partial class AddGlobalSearchKeys : Migration
     {

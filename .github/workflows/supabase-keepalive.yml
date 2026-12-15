@@ -3,7 +3,7 @@ name: Supabase Keep-Alive
 # Weekly ping so the Supabase free tier does not pause the project after 7 days of inactivity.
 # Each probe runs only when its configuration exists and fails the run when the ping really fails
 # (FD-02: the former `|| echo …` kept every step green). Missing configuration is an explicit, visible skip,
-# not a failure. Runbook: docs/runbooks/ci-backend.md (section "Supabase keep-alive").
+# not a failure. Context: docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività.
 
 on:
   schedule:
@@ -33,7 +33,7 @@ jobs:
             -H "apikey: ${SUPABASE_ANON_KEY}" \
             -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
             "$URL"; then
-            echo "::error::Supabase REST ping failed ($URL). The project may be paused or the anon key is wrong: see docs/runbooks/ci-backend.md."
+            echo "::error::Supabase REST ping failed ($URL). The project may be paused or the anon key is wrong: see docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività."
             exit 1
           fi
           echo "Supabase REST ping OK ($URL)"
@@ -41,7 +41,7 @@ jobs:
       - name: REST ping skipped (SUPABASE_ANON_KEY not set)
         if: env.SUPABASE_PROJECT_URL != '' && env.SUPABASE_ANON_KEY == ''
         run: |
-          echo "::warning::REST ping skipped: SUPABASE_PROJECT_URL is set but the secret SUPABASE_ANON_KEY is not. See docs/runbooks/ci-backend.md."
+          echo "::warning::REST ping skipped: SUPABASE_PROJECT_URL is set but the secret SUPABASE_ANON_KEY is not. See docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività."
 
       - name: TCP reachability
         if: env.SUPABASE_DB_HOST != ''
@@ -53,10 +53,10 @@ jobs:
             fi
             sleep 5
           done
-          echo "::error::Supabase database not reachable at $SUPABASE_DB_HOST:5432 after 3 attempts. See docs/runbooks/ci-backend.md."
+          echo "::error::Supabase database not reachable at $SUPABASE_DB_HOST:5432 after 3 attempts. See docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività."
           exit 1
 
       - name: Nothing configured (no ping sent)
         if: env.SUPABASE_PROJECT_URL == '' && env.SUPABASE_DB_HOST == ''
         run: |
-          echo "::warning::No keep-alive ping sent: set the variable SUPABASE_PROJECT_URL (with the secret SUPABASE_ANON_KEY) and/or SUPABASE_DB_HOST. See docs/runbooks/ci-backend.md."
+          echo "::warning::No keep-alive ping sent: set the variable SUPABASE_PROJECT_URL (with the secret SUPABASE_ANON_KEY) and/or SUPABASE_DB_HOST. See docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività."

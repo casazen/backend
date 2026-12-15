@@ -5,8 +5,7 @@ using Xunit;
 namespace Casazen.Tests.Unit.Regulatory;
 
 /// <summary>
-/// CIN format (A5-05, R-02). Real CINs come from <c>.claude/context/regulations/cin.md</c>, section
-/// "Formato verificato (2026-09)".
+/// CIN format (A5-05, R-02). Examples verified in September 2026.
 /// </summary>
 public class CinFormatTests
 {

@@ -19,7 +19,7 @@ namespace Casazen.Infrastructure.Migrations
     /// <para>Users who completed the onboarding before <c>OnboardingCompletedAt</c> existed (16 June 2026) have a rental
     /// type, written only by the onboarding, and no timestamp: they get one (their first consent, else the account
     /// creation, an approximation), so that the gate asks them only for the current consents instead of the whole
-    /// onboarding. The timestamp grants nothing by itself. See docs/runbooks/onboarding-consents.md.</para>
+    /// onboarding. The timestamp grants nothing by itself. See docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding.</para>
     /// </remarks>
     public partial class AssignNoneRoleToUsersWithoutOnboarding : Migration
     {

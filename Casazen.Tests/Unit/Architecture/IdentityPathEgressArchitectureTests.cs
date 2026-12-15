@@ -39,7 +39,7 @@ public class IdentityPathEgressArchitectureTests
     /// <c>BiometricModelStore</c>, and only where a download address is configured (none by default), like the weights of the models. For these two, and for
     /// nothing else, the factory of that client and the client it makes are allowed (<see cref="ModelFileDownloadClient"/>); the picture goes to
     /// <c>ReadLineAsync</c> and <c>ReadPageAsync</c>, which run the library in the process, and never reaches that client. Every other rule holds for them too.
-    /// The exception is written in ADR-013-R21 and in docs/runbooks/ai.md, and test D proves that it stays narrow.
+    /// The exception is written in ADR-013-R21 and test D proves that it stays narrow.
     /// </summary>
     private static readonly Type[] ModelFileDownloaders = [typeof(TesseractMrzTextReader), typeof(TesseractPageTextReader)];
 

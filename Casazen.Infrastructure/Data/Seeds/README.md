@@ -1,5 +1,13 @@
 # Seeds
 
+For Swiss postal codes and municipalities, follow the [swisstopo refresh procedure](swiss/README.md). For Italy, check the [import service](../../OfficialData/Services/ComuneImportService.cs) and the [ISTAT metadata](comuni-istat.source.json) before replacing the CSV. The centroid builder records the input CSV hash as `istatListSha256` in [its metadata](comuni-centroidi.source.json).
+
+Run the import and coverage tests from the repository root after changing either Italian dataset.
+
+```bash
+dotnet test Casazen.Tests --filter "FullyQualifiedName~ComuneImportServiceTests|FullyQualifiedName~ComuneCentroidsTests"
+```
+
 ## `comuni-istat.csv`: official ISTAT list of the comuni (SU-04)
 
 The list of the Italian comuni that the comune pickers, the validation of `Property.ComuneIstatCode` and of the comuni of a
@@ -41,14 +49,13 @@ imported.
   has no list or an older one (by reference date), with `comuni-istat.source.json` giving the source and the reference date.
   Nothing is invented: a seed file without that metadata is refused and logged. It never replaces a list that is as recent
   or more recent (for example one an admin imported later). `Comuni__SeedOnStartup=false` turns it off.
-- **By an admin**: `POST /api/admin/comuni/import` with the same file layout, any later official file: see
-  `docs/runbooks/comuni-istat.md`.
+- **By an admin**: `POST /api/admin/comuni/import` with the same file layout, using a newer official file.
 - The import is atomic, idempotent (upsert by ISTAT code) and recorded in `ComuneImports` (file name, SHA-256, version, reference
   date, counts).
 
 ### Updating
 
-1. Download the new *Elenco dei comuni italiani* from ISTAT, open the sheet with the codes and save it as CSV, UTF-8, separator `;`.
+1. Download the official *Elenco dei comuni italiani* CSV directly from the ISTAT permalink. Preserve the downloaded bytes.
    Do not edit any cell. Header wording may differ slightly; the import finds the columns by synonyms and names any column it cannot find.
 2. Replace `comuni-istat.csv`, and update `comuni-istat.source.json` (`sourceVersion`, `referenceDate` as `yyyy-MM-dd`,
    `originalFileSha256`) and the table above. Commit them together.
@@ -103,3 +110,5 @@ Tourist tax rates researched by task RS-7 (see `TouristTaxRateSeed`). There is *
 ## `alloggiati/`
 
 Official Alloggiati Web code tables (CO-12), public download 2026-10-09, no login. See `alloggiati/source.json` for URLs and SHA-256. Loaded at startup when a table is empty; the same daily job refreshes them when the portal file changed.
+
+[CasaZen project documentation](../../../docs/README.md)

@@ -40,7 +40,7 @@ public sealed record GuestRegisterRow(
     bool? Minor);
 
 /// <summary>
-/// The guest register of a Swiss property for a period, as a clean table (E31/F01/US01/T01, NF-130, decision D12b of <c>alloggiati-ch/analisi-tecnica.md</c>): the host's own record for
+/// The guest register of a Swiss property for a period, as a clean table (E31/F01/US01/T01, NF-130, decision D12b of the Swiss registration analysis): the host's own record for
 /// the cantons that only ask for a register to be kept and shown to the police, and a source to copy from for the cantons that notify on a portal. CasaZen writes a table and gives no
 /// legal advice: how long the host keeps it is the hint of the regime (<see cref="GuestRegistrationRegime.RetentionYears"/>), not a rule of this file.
 /// </summary>

@@ -7,7 +7,7 @@
  * computes the SHA-256 and prints the Railway variable lines to set. With --write-manifest it also writes the hashes into the manifest.
  *
  * NOTHING RUNS BY ITSELF. It is not part of the build, of the tests or of the CI (it refuses to download when the CI variable is
- * set), and no model is downloaded or committed without the permission of the product owner (decision O7, docs/runbooks/biometric-models.md).
+ * set), and no model is downloaded or committed without the permission of the product owner (decision O7, docs/documentazione-tecnica.md#7-portale-ospite-check-in-e-accesso).
  * Node 20 or later, no dependency.
  *
  * Usage:
@@ -279,7 +279,7 @@ async function main(argv, environment) {
   const options = parseArgs(argv);
   if (options.help) {
     console.log('Usage: node scripts/biometrics/fetch-models.mjs [--list] [--dry-run] [--only ids] [--dir folder] [--revision id=rev] [--write-manifest] [--force]');
-    console.log('See the header of this file and docs/runbooks/biometric-models.md.');
+    console.log('See the header of this file and docs/documentazione-tecnica.md#7-portale-ospite-check-in-e-accesso.');
     return 0;
   }
 
