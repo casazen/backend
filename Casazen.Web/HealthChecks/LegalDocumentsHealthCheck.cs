@@ -10,7 +10,7 @@ namespace Casazen.Web.HealthChecks;
 /// controller's data, the governing court) is configured: otherwise the public page stays "in preparation". Nothing
 /// here stops the API, so every gap is <c>degraded</c>: a document not published, no date in force, subprocessors with
 /// details still "in definizione" or without a date in force. The description (visible to platform admins only) names
-/// the configuration keys and the version, never a value. Runbook: <c>docs/runbooks/legal-documents.md</c>.
+/// the configuration keys and the version, never a value. Context: <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>.
 /// </summary>
 public sealed class LegalDocumentsHealthCheck(ILegalDocumentService legalDocuments) : IHealthCheck
 {

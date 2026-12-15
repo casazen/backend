@@ -12,7 +12,7 @@ namespace Casazen.Core.Regulatory;
 /// </summary>
 /// <remarks>
 /// Sources, both official documents of the Polizia di Stato (Centro Elettronico Nazionale), read in full on 2026-10-01
-/// (see <c>docs/runbooks/alloggiati.md</c>, "Record file (CO-13)", for where the copies come from and their checksums):
+/// (see <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>):
 /// <c>MANUALEALBERGHI.pdf</c> ("Guida servizio Alloggiati Web", paragraph 12 "File tracciato record" and the tables at pages
 /// 34-35) and <c>MANUALEWS.pdf</c> ("WS_ALLOGGIATI Documento di Descrizione" Rev. 01 of 24/01/2022, chapter 4 "Tracciati
 /// record", pages 19-20). Both give the same table, reproduced by <see cref="Layout"/>.
@@ -118,7 +118,7 @@ public static class AlloggiatiRecordFile
     /// <remarks>
     /// The manuals say only "UTF-8" and no allowed characters. The restriction to A-Z, space and apostrophe is what a
     /// third-party client that sends to the real portal reports it rejects otherwise ("Cognome con caratteri non validi"):
-    /// level T in <c>.claude/context/regulations/alloggiati.md</c>, to be confirmed with the first <c>Test</c> call on a
+    /// level T in Alloggiati Web, to be confirmed with the first <c>Test</c> call on a
     /// real account.
     /// </remarks>
     public static string? ToRecordName(string? value, int maxLength)

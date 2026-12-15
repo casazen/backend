@@ -2,18 +2,18 @@ namespace Casazen.Core.Regulatory.GuestRegistration;
 
 /// <summary>
 /// The catalog of the regimes of the registration of the guests (E29/F02/US01/T01, NF-125, decisions D3, D5, D6, D12 and D14 of
-/// <c>alloggiati-ch/analisi-tecnica.md</c>): Italy, the 26 cantons and the Swiss place nobody knows. Static data in the code, read by the one resolver
+/// the Swiss registration analysis): Italy, the 26 cantons and the Swiss place nobody knows. Static data in the code, read by the one resolver
 /// (<see cref="Services.IGuestRegistrationRegimeResolver"/>); nothing here reads a property or the host's setting.
 /// </summary>
 /// <remarks>
-/// <para><b>Source.</b> The cantons are filled from the research of 20 November 2026 (<c>alloggiati-ch/out/ricerca-ovest.md</c>, <c>ricerca-centro.md</c>,
-/// <c>ricerca-nordest.md</c>, <c>ricerca-federale-integratori.md</c>) and from <c>alloggiati-ch/specifica-ticino.md</c> (Ticino), and from nothing else:
+/// <para><b>Source.</b> The cantons are filled from the research of 20 November 2026 (western Switzerland, central Switzerland,
+/// north-eastern Switzerland, federal integration requirements) and from the Ticino requirements (Ticino), and from nothing else:
 /// every obligation, channel, deadline, retention, certainty and source is what those files say, with their doubts. What they leave «non verificato»
 /// is <see cref="GuestRegistrationCertainty.Unverified"/>, <see cref="GuestRegistrationObligation.Unknown"/> or
 /// <see cref="GuestRegistrationPrivateRentals.Unknown"/>; an article number the research did not give is not written. Italy is the existing Alloggiati
-/// flows (<c>.claude/context/regulations/alloggiati.md</c>), unchanged.</para>
+/// flows (Alloggiati Web), unchanged.</para>
 /// <para><b>Updating it.</b> Change the entry and its sentence in <c>SharedResources.resx</c> and <c>.en.resx</c> together, move <c>VerifiedOn</c> to the day
-/// the source was read again, and say what changed in <c>docs/compliance/guest-registration-switzerland.md</c>; the tests refuse an entry with no
+/// the source was read again, and say what changed in <c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>; the tests refuse an entry with no
 /// source, no date or a sentence missing in one of the two languages. The effective duty (<see cref="GuestRegistrationDutyRules"/>) follows by itself:
 /// it is <c>Required</c> by default only for a regime verified as applying to private rentals.</para>
 /// <para><b>Texts.</b> The sentences are resource keys named after the code (<c>GuestRegime_CH_TI_Summary</c>); no supplier of software or of a cantonal

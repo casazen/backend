@@ -6,7 +6,7 @@
 // Perimeter», open government data, source credit «swisstopo»), extracted from ortschaftenverzeichnis_plz_2056.csv.zip of the STAC API of
 // data.geo.admin.ch. It is data of a third party: nothing in it is executed, every row is checked, and the build stops (exit 1) at the first thing that
 // looks wrong. Run it from the repository, never from the folder of the download. Provenance and refresh: Data/Seeds/swiss/README.md and
-// docs/compliance/swiss-municipalities.md.
+// docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

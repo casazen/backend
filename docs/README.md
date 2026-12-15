@@ -1,6 +1,16 @@
 # Documentazione CasaZen
 
-**Versione 1.3 · Indice della documentazione di progetto**
+**Versione 1.5 · Indice della documentazione di progetto**
+
+## Percorsi di lettura
+
+- Per avviare l’API consulta il [README del backend](../README.md). Per trovare servizi, controller e test usa la [mappa del codice](documentazione-tecnica.md#appendice--mappa-del-codice-per-area).
+- Per seguire una richiesta parti dalla [pipeline HTTP](documentazione-tecnica.md#2-pipeline-http-e-isolamento-dei-tenant) e dai [contratti applicativi](documentazione-tecnica.md#4-contratti-http-e-automi-principali).
+- Per verificare i diritti del piano consulta l’[accesso commerciale del workspace](documentazione-tecnica.md#accesso-commerciale-del-workspace). Per la gestione dei comproprietari consulta [mandati e provvigioni per quota](documentazione-tecnica.md#mandati-agency-e-provvigioni-per-quota).
+- Per la fatturazione distingui l’[emissione CasaZen](documentazione-tecnica.md#fatturazione-della-piattaforma-e-invio-allo-sdi) dall’[attivazione Openapi per partita IVA](documentazione-tecnica.md#openapi-per-host-property-manager-e-fornitori).
+- Per il rilascio verifica [ambienti e configurazione](documentazione-tecnica.md#5-infrastruttura-e-ambienti) e [deploy e recupero](documentazione-tecnica.md#6-deploy-osservabilità-e-recupero).
+
+## Edizioni pubblicate
 
 Il repository è pubblico. Il preaccordo di design partnership è un modello da compilare e sottoporre a revisione legale. Le condizioni individuali sono negli accordi delle parti.
 
@@ -19,4 +29,6 @@ La documentazione di business descrive ruoli, regole e processi. Il Business pla
 
 Per i fornitori, il [listino](listino-prezzi.md) include in Free galleria fotografica, catalogo personalizzabile, vendita su CasaZen e richieste dirette dal sito. L’AI è opzionale da Smart. Il [flusso operativo](documentazione-business.md) e i [contratti tecnici](documentazione-tecnica.md) descrivono il sito autonomo e il Booking Engine integrabile da Smart in poi.
 
-Gli aggiornamenti ai documenti vanno applicati al Markdown e riportati nei PDF.
+## Aggiornamenti
+
+Modifica la sorgente Markdown indicizzata qui e aggiorna la relativa edizione PDF con la stessa versione. Segui le [istruzioni per la documentazione](../AGENTS.md#documentazione-di-progetto). Mantieni nei README locali solo le indicazioni specifiche del modulo e un rimando a questo indice.

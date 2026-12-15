@@ -6,7 +6,7 @@ namespace Casazen.Core.Features;
 /// A missing or non-boolean value means <b>off</b>: a flag is on only when explicitly set to <c>true</c>.
 /// </summary>
 /// <remarks>
-/// Adding a flag (docs/runbooks/feature-flags.md): a constant here, listed in <see cref="All"/> (the frontend reads it
+/// Adding a flag (docs/documentazione-tecnica.md#1-architettura-e-responsabilità): a constant here, listed in <see cref="All"/> (the frontend reads it
 /// from <c>GET /api/public/features</c> as a camelCase key), <c>[FeatureGate(FeatureFlags.X)]</c> on the endpoints,
 /// <see cref="IFeatureFlags"/> in background jobs and services.
 /// </remarks>
@@ -26,7 +26,7 @@ public static class FeatureFlags
     public const string RliProvider = "RliProvider";
 
     /// <summary>
-    /// D15 / LT-02: contract signature through an external e-signature provider (docs/integrations/rli-esign.md §3), off
+    /// D15 / LT-02: contract signature through an external e-signature provider (docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini), off
     /// until the budget and the legal opinion on the FEA exist and a real provider client is written. Off:
     /// <c>POST api/leases/{id}/signing</c> and <c>POST webhooks/esign</c> answer 404, the <c>lease-sign-status-poll</c>
     /// job is not registered and no call reaches a provider. The offline signature (download the contract, have it
@@ -86,7 +86,7 @@ public static class FeatureFlags
     /// not defined yet. Off (the default): the public SEO pages carry no call to action to sign up ("Pubblica la tua casa"):
     /// <c>cta</c> is <c>null</c> in <c>GET api/public/content/…</c> and the crawler page has no link to <c>/signup</c>. The
     /// registration itself is closed outside the code: Auth0 "Disable Sign Ups" on every connection, and
-    /// <c>Suppliers__AnyComune=false</c> with no pilot comuni (docs/runbooks/feature-flags.md).
+    /// <c>Suppliers__AnyComune=false</c> with no pilot comuni (docs/documentazione-tecnica.md#1-architettura-e-responsabilità).
     /// </summary>
     public const string SeoSignupCta = "SeoSignupCta";
 
@@ -108,7 +108,7 @@ public static class FeatureFlags
     /// <c>…/selfie-challenge</c> and <c>…/selfie</c>) and the request for a person. <b>Off by default</b>. The models run in the web process (ONNX Runtime on the
     /// CPU: YuNet, MiniFASNetV2, SFace, and the Tesseract data of the MRZ and of the printed fields); they are bundled with the application and pinned by SHA-256
     /// (<c>Biometrics:*:Sha256</c>, <c>MrzOcr:*:Sha256</c>): a file that is missing or has another hash is not used and every verification goes to a person
-    /// (<c>docs/runbooks/biometric-models.md</c>). Off, those endpoints answer 404 before anything of the request is read, so no image reaches the application;
+    /// (<c>docs/documentazione-tecnica.md#7-portale-ospite-check-in-e-accesso</c>). Off, those endpoints answer 404 before anything of the request is read, so no image reaches the application;
     /// the guest's data is entered by hand (<c>POST api/public/checkin/{token}</c>, not behind this flag). Turn it on only once the thresholds are calibrated on
     /// real data, the legal texts are approved and the assessment of the biometric data (art. 9 GDPR) is done. The self-hosted flow of E70-E74
     /// (<see cref="CheckInIdentitySelfHosted"/>) works only together with it.
@@ -295,7 +295,7 @@ public static class FeatureFlags
     /// <summary>
     /// E05/F02/US02/T02 (NF-63, AI-06, FD-21): the translation of a message by CasaZen's AI, <b>off by default</b>. What a guest wrote is personal data,
     /// and the AI provider is an external sub-processor (DeepSeek, with its seat and its archives in China, the basis of the transfer being a decision
-    /// of the product owner: <c>docs/runbooks/ai.md</c>). Off, <c>POST api/messages/translate</c> never asks the AI provider anything, not even for the text
+    /// of the product owner: <c>docs/documentazione-tecnica.md#14-routine-ai-e-funzioni-generative</c>). Off, <c>POST api/messages/translate</c> never asks the AI provider anything, not even for the text
     /// the host is writing: it asks the channel manager to translate the message it holds (the id of its message, no word of CasaZen's leaves) and,
     /// when that cannot be done either, answers 422 <c>translation_unavailable</c>. The endpoint itself, the templates and the reply are not behind it.
     /// On, the text goes to the provider after the scrub of <c>MessageTranslationPrompt</c> (e-mail addresses, phone numbers, fiscal codes and the names of
@@ -454,7 +454,7 @@ public static class FeatureFlags
     /// <summary>
     /// E40 (NF-141, site integration plan §5.7): the automatic registration of the callback, logout and web-origin URLs of each verified domain in the shared Auth0 tenant through
     /// the Management API, <b>off by default</b>: it needs Management credentials with <c>update:clients</c>. Off, the owner sign-in on an agency domain waits for CasaZen (the state
-    /// <c>Pending</c>, shown as <c>ownerLoginAutomatic: false</c> in the domain settings) and the step is done by hand following the runbook. It works only with
+    /// <c>Pending</c>, shown as <c>ownerLoginAutomatic: false</c> in the domain settings) and the step is done by hand. It works only with
     /// <see cref="WhiteLabelHost"/> on. The frontend reads the key <c>auth0HostSync</c>.
     /// </summary>
     public const string Auth0HostSync = "Auth0HostSync";

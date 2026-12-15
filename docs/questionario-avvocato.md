@@ -1,6 +1,6 @@
 # CasaZen · Incarico al legale per la redazione dei contratti e dei testi di piattaforma
 
-**Versione 2.3 · Mandato di redazione prima del pilota e della vendita**
+**Versione 2.4 · Mandato di redazione prima del pilota e della vendita**
 
 ## 1. Obiettivo dell’incarico
 
@@ -60,7 +60,7 @@ Rediga un contratto specifico per il controllo acquistato e le relative condizio
 | L’OTA invia un aggiornamento tardivo oppure il connettore CasaZen omette di elaborarlo | Definire prova temporale, obblighi del gestore verso l’ospite, intervento tecnico e azioni verso il canale. |
 | Un fornitore esegue male il lavoro oppure CasaZen omette un controllo acquistato | Definire due percorsi di reclamo e il trattamento dei casi in cui le cause concorrono. |
 
-**Verifica del circuito fornitori.** Il software contempla la voce «Garanzia CasaZen» e la possibilità per lo staff di risolvere alcune dispute di pagamento. Valuti se tali funzioni comportino obblighi ulteriori rispetto al controllo acquistato. Indichi cosa cambiare nella denominazione, nell’ordine, nella gestione dei fondi e nei poteri dello staff per mantenere il ruolo di aggregatore. Predisponga le condizioni applicabili alle operazioni già accettate e a quelle future. [Calcolo delle commissioni](../Casazen.Infrastructure/Services/SupplierPaymentService.cs) · [Gestione delle dispute](../Casazen.Web/Controllers/AdminServiceDisputesController.cs)
+**Verifica del circuito fornitori.** Il software contempla la voce «Garanzia CasaZen» e la possibilità per lo staff di risolvere alcune dispute di pagamento. Valuti se tali funzioni comportino obblighi ulteriori rispetto al controllo acquistato. Indichi cosa cambiare nella denominazione, nell’ordine, nella gestione dei fondi e nei poteri dello staff per mantenere il ruolo di aggregatore. Predisponga le condizioni applicabili alle operazioni già accettate e a quelle future. [Calcolo delle commissioni](../Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.cs) · [Gestione delle dispute](../Casazen.Web/SupplierPayments/Controllers/AdminServiceDisputesController.cs)
 
 ## 6. Dati personali e consegna dei testi
 

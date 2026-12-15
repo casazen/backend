@@ -22,7 +22,7 @@ namespace Casazen.Infrastructure.Migrations
     /// <para>
     /// A group the rules do not decide alone (a suspended profile, or profiles held by different accounts) is not
     /// merged: the migration then <b>fails with a clear error</b> listing those org ids, nothing is changed (one
-    /// transaction) and the previous deployment keeps running. Runbook: <c>docs/runbooks/suppliers.md</c> section 9.
+    /// transaction) and the previous deployment keeps running. Context: <c>docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi</c>.
     /// Down drops the index only: merged profiles are not split again.
     /// </para>
     /// </remarks>
@@ -190,7 +190,7 @@ namespace Casazen.Infrastructure.Migrations
                     v_groups, v_merged, v_requests, v_kept_orgs;
 
                 IF cardinality(v_blocked) > 0 THEN
-                    RAISE NOTICE 'SupplierProfileEmailUnique: % supplier email group(s) need a manual decision and were not merged: %. Deploy continues; unique index is skipped until an admin report is resolved (PO 2026-10-08). See docs/runbooks/suppliers.md section 9. Groups: %',
+                    RAISE NOTICE 'SupplierProfileEmailUnique: % supplier email group(s) need a manual decision and were not merged: %. Deploy continues; unique index is skipped until an admin report is resolved (PO 2026-10-08). See docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi. Groups: %',
                         cardinality(v_blocked), cardinality(v_blocked), array_to_string(v_blocked, '; ');
                 END IF;
             END $$;

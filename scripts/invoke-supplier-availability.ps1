@@ -8,7 +8,7 @@ param(
 
     [bool[]]$Available,
     [string]$ApiBase = 'https://casazen-api-test.up.railway.app/api',
-    # Auth0 tenant of the API called (test tenant for Railway test, docs/runbooks/auth0.md section 1): no default.
+    # Auth0 tenant of the API called (test tenant for Railway test, docs/documentazione-tecnica.md#2-workspace-identità-e-onboarding): no default.
     [string]$Auth0Domain = $env:E2E_AUTH0_DOMAIN,
     [string]$Auth0ClientId = $env:E2E_AUTH0_CLIENT_ID,
     [string]$Auth0Audience = 'https://casazen-api',

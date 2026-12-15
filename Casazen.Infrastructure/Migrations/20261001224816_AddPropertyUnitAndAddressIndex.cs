@@ -16,7 +16,7 @@ namespace Casazen.Infrastructure.Migrations
 
             // PC-06 (A2-33): numeric(9,6) cannot hold a latitude or longitude that cannot exist (the old API accepted any
             // number). Reset those pairs to "not set" so that narrowing the columns can never fail the deploy; the original
-            // values are not kept, runbook docs/runbooks/property-address.md says how to list them BEFORE the deploy.
+            // values are not kept, context docs/documentazione-tecnica.md#3-immobili-pms-e-calendario says how to list them BEFORE the deploy.
             migrationBuilder.Sql(
                 """
                 UPDATE "Properties"
@@ -67,7 +67,7 @@ namespace Casazen.Infrastructure.Migrations
             // addresses differ only by case or spaces exist and would collide in the new per-org index. The oldest of each
             // group is left as it is; every later one gets a visible, distinct unit ("dup-" + 8 hex characters of its Id) so
             // the index can be created, nothing is deleted or hidden, and the rows can be found and resolved with the host
-            // (runbook docs/runbooks/property-address.md). "AddressKey" is the generated column added above.
+            // (context docs/documentazione-tecnica.md#3-immobili-pms-e-calendario). "AddressKey" is the generated column added above.
             migrationBuilder.Sql(
                 """
                 UPDATE "Properties" AS p

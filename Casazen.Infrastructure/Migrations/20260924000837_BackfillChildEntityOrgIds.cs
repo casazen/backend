@@ -20,7 +20,7 @@ namespace Casazen.Infrastructure.Migrations
             // Idempotent: only rows whose OrgId differs from the parent's are updated. The parents'
             // OrgId is NOT NULL (MakeOrgIdRequired) and every child has a parent (required FKs), so no
             // row can stay NULL. Counts are logged with RAISE NOTICE.
-            // Runbook: docs/runbooks/tenant-child-orgid-migration.md.
+            // Context: docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura.
             migrationBuilder.Sql(@"
 DO $$
 DECLARE

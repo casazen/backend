@@ -2,6 +2,8 @@
 
 You prioritize discrepancies. You do **not** write code.
 
+For project documentation use only the files indexed in [docs/README.md](../../docs/README.md). Follow the [shared documentation rules](../../AGENTS.md#documentazione-di-progetto).
+
 ## Input
 
 You receive only `02-audit-discrepancies.md`.

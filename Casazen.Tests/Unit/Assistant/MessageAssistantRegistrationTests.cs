@@ -82,7 +82,8 @@ public class MessageAssistantRegistrationTests
     private static string ReadSharedRegistrations(string root) =>
         string.Join(
             '\n',
-            Directory.EnumerateFiles(Path.Combine(root, "Casazen.Web", "Extensions"), "*.cs")
+            WebSourceFolders.ForRole(root, "DependencyInjection")
+                .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(root, folder), "*.cs", SearchOption.AllDirectories))
                 .Where(path => !string.Equals(Path.GetFileName(path), "MessageAssistantServiceCollectionExtensions.cs", StringComparison.Ordinal))
                 .Order(StringComparer.Ordinal)
                 .Select(path => File.ReadAllText(path)));

@@ -2,7 +2,7 @@ namespace Casazen.Core.Regulatory;
 
 public static class ComuneErrorCodes
 {
-    /// <summary>422: the list is not imported yet, so no comune code can be validated or chosen (<c>docs/runbooks/comuni-istat.md</c>).</summary>
+    /// <summary>422: the list is not imported yet, so no comune code can be validated or chosen (<c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>).</summary>
     public const string DatasetUnavailable = "comuni_dataset_unavailable";
 
     public const string DatasetUnavailableMessageKey = "ComuniDatasetUnavailable";

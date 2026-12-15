@@ -28,13 +28,13 @@
     <PackageReference Include="Ical.Net" Version="4.3.1" />
     <!-- Identity verification (E03/F04/US01, ADR-013): ONNX Runtime runs the face detector, the anti-spoofing and the face recognition models in
          process, in memory only (MIT). StbImageSharp decodes the JPEG/PNG of the guest in memory (public domain, fully managed, no native code):
-         ImageSharp has a revenue-threshold licence and SkiaSharp brings native binaries (docs/runbooks/suppliers.md § 33b.3). -->
+         ImageSharp has a revenue-threshold licence and SkiaSharp brings native binaries (docs/documentazione-tecnica.md#12-marketplace-fornitori-e-interventi). -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" />
     <PackageReference Include="StbImageSharp" Version="2.30.16" />
     <!-- The JPEG copy of a gallery photo that Instagram cannot take as it is (PNG, a ratio outside 4:5–1.91:1, wider than 1440 px): public domain,
          fully managed, the encoder that goes with StbImageSharp. -->
     <PackageReference Include="StbImageWriteSharp" Version="1.16.7" />
-    <!-- PDF rendering (LT-09): MIT, fully managed. Licence and font notes in docs/runbooks/lease-contract-templates.md. -->
+    <!-- PDF rendering (LT-09): MIT, fully managed. Context in docs/documentazione-tecnica.md#11-affitti-lunghi-e-inquilini. -->
     <PackageReference Include="PDFsharp-MigraDoc" Version="6.2.4" />
     <!-- Official tourist-tax PDF text extraction (RS-7): Apache-2.0, same package the tests already use. -->
     <PackageReference Include="PdfPig" Version="0.1.16" />
@@ -58,7 +58,7 @@
   <!--
     The official FatturaPA schema and the XML signature schema it imports (E06/F01/US02/T03, E17/F01/US01/T03, ADR-019-R6): Schema_VFPR12_v1.2.3.xsd of the
     Agenzia delle Entrate and xmldsig-core-schema.xsd of the W3C, committed unchanged in Fiscal\Schemas (binary in .gitattributes) with their source and SHA-256 in
-    docs/runbooks/fiscal-documents.md and FatturaPaSchemaProvider.OfficialFiles, compiled into the assembly (FatturaPaSchemaProvider). A build without them
+    FatturaPaSchemaProvider.OfficialFiles, compiled into the assembly (FatturaPaSchemaProvider). A build without them
     validates nothing and issues no electronic invoice (fatturapa_schema_unavailable).
   -->
   <ItemGroup>
@@ -68,8 +68,8 @@
   <!--
     The official schemas of the wire files (E06/F05/US01/T01, E16/F01/US01/T01, E16/F01/US02/T01, NF-25, NF-113, ADR-017): the ISO 20022 pain.001.001.09.xsd
     schema of the SEPA file (EUR), from the ISO 20022 message catalogue, in Payments\Schemas\Iso and the schema of the Swiss Payment Standards of the Swiss file
-    (CHF), pain.001.001.09.ch.03.xsd, in Payments\Schemas\Swiss, the files their publishers give, committed unchanged with their source and SHA-256 in
-    docs/runbooks/wire-transfers.md and compiled into the assembly (Pain001SchemaProvider). The two messages share their target namespace, so each currency has
+    (CHF), pain.001.001.09.ch.03.xsd, in Payments\Schemas\Swiss, the files their publishers give, committed unchanged
+    and compiled into the assembly (Pain001SchemaProvider). The two messages share their target namespace, so each currency has
     its own folder and its own set. A build without the schema of a currency validates nothing and produces no wire file of that currency
     (wire_batch_schema_unavailable).
   -->
@@ -87,7 +87,7 @@
   <!--
     Official ISTAT comuni list (SU-04): the file the product owner supplied and its source and date, compiled into the assembly and loaded at
     startup when the database has no list or an older one (ComuneImportService.ImportSeedIfNewerAsync). A build without the file simply has
-    no seed. Format, source and how to update it: Data/Seeds/README.md and docs/runbooks/comuni-istat.md.
+    no seed. Format, source and how to update it: Data/Seeds/README.md and docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio.
   -->
   <ItemGroup>
     <EmbeddedResource Include="Data\Seeds\comuni-istat.csv" LogicalName="Casazen.Infrastructure.Data.Seeds.comuni-istat.csv" Condition="Exists('Data\Seeds\comuni-istat.csv')" />
@@ -101,7 +101,7 @@
   <!--
     Centres of the comuni, by ISTAT code: where a map puts a property whose host gave no position (ComuneCentroids). Built from Wikidata (CC0) by
     scripts/build-comuni-centroidi.mjs and compiled into the assembly, read once, never fetched at run time. Source, query and how to build it
-    again: Data/Seeds/README.md and docs/runbooks/comuni-istat.md.
+    again: Data/Seeds/README.md and docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio.
   -->
   <ItemGroup>
     <EmbeddedResource Include="Data\Seeds\comuni-centroidi.csv" LogicalName="Casazen.Infrastructure.Data.Seeds.comuni-centroidi.csv" />

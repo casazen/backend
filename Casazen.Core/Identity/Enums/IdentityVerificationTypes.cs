@@ -1,0 +1,44 @@
+namespace Casazen.Core.Entities.Enums;
+
+/// <summary>
+/// Face comparison outcome (NF-11, ADR-013-R5). The three levels come from the two configurable thresholds:
+/// Accept (high confidence), Escalate (uncertain - operator verification), Reject (retry, then operator).
+/// </summary>
+public enum BiometricOutcome
+{
+    Accept,
+    Escalate,
+    Reject,
+}
+
+public enum IdentityDecisionMode
+{
+    Legacy = 0,
+
+    Observation = 1,
+
+    Automatic = 2,
+}
+
+public enum IdentityEvidenceKind
+{
+    DocumentPortrait = 0,
+
+    Frame = 1,
+}
+
+public enum IdentitySegmentMode
+{
+    Observation = 0,
+
+    Automatic = 1,
+
+    Suspended = 2,
+}
+
+public enum VerificationMethod
+{
+    Biometric = 1,
+
+    Operator = 2,
+}

@@ -5,7 +5,7 @@ namespace Casazen.Web.HealthChecks;
 
 /// <summary>
 /// The official ISTAT comuni list (SU-04, D9). It is a configuration of the platform that the product owner applies
-/// (<c>docs/runbooks/comuni-istat.md</c>), so a missing list is <c>degraded</c>, not <c>unhealthy</c>: the API works, the comune
+/// (<c>docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio</c>), so a missing list is <c>degraded</c>, not <c>unhealthy</c>: the API works, the comune
 /// pickers say "list not available" and nothing is validated against it. Also degraded when a pilot comune of the supplier
 /// registration (<c>Suppliers:PilotComuni</c>) is not in the list. The database is checked by <see cref="DatabaseHealthCheck"/>.
 /// </summary>
@@ -22,7 +22,7 @@ public sealed class ComuniDatasetHealthCheck(
             if (!status.Available)
             {
                 return HealthCheckResult.Degraded(
-                    "The official ISTAT comuni list is not imported: comune pickers and validation are unavailable (docs/runbooks/comuni-istat.md).");
+                    "The official ISTAT comuni list is not imported: comune pickers and validation are unavailable (docs/documentazione-tecnica.md#8-adempimenti-imposta-e-archivio).");
             }
 
             var invalidPilots = await pilotComuni.GetInvalidConfiguredCodesAsync(cancellationToken);

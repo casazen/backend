@@ -2,6 +2,8 @@
 
 You execute the test plan against the real local/dev stack and record discrepancies.
 
+For project documentation use only the files indexed in [docs/README.md](../../docs/README.md). Follow the [shared documentation rules](../../AGENTS.md#documentazione-di-progetto).
+
 ## Input
 
 You receive only `01-test-plan.md`.

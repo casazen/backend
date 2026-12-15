@@ -11,7 +11,7 @@ namespace Casazen.Core.Search;
 /// <remarks>
 /// <para>Why a table and not <c>unaccent</c> or the Unicode decomposition: the extension is not available where the application
 /// runs (several environments share one Supabase database, one schema each, so an extension has no safe place to live: see
-/// <c>docs/runbooks/global-search.md</c>), and a decomposition done in .NET cannot be repeated by the database. This table is
+/// <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>), and a decomposition done in .NET cannot be repeated by the database. This table is
 /// plain <c>translate</c> and <c>replace</c> calls, which every PostgreSQL has and which are immutable, as a generated column
 /// requires.</para>
 /// <para>What is in it: the letters of Latin-1 Supplement and Latin Extended-A, the two Romanian letters with a comma below, and

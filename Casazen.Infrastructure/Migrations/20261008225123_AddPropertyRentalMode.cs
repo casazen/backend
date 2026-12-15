@@ -8,8 +8,8 @@ namespace Casazen.Infrastructure.Migrations
     /// PM-01 (decision D19): <c>Properties.RentalMode</c> (0 = short stays, 1 = long-term leases; append only) with the
     /// index <c>(OrgId, RentalMode)</c> of the lists. Every existing row gets 0, then the backfill of
     /// <c>AddPropertyRentalMode.Data.cs</c> sets 1 on the properties with lease contracts, no booking and the A7-06 marker
-    /// (no guests, no nightly rate); the ambiguous ones stay short. Runbook, dry run and rollback:
-    /// <c>docs/runbooks/property-rental-mode.md</c>.
+    /// (no guests, no nightly rate); the ambiguous ones stay short. Context:
+    /// <c>docs/documentazione-tecnica.md#3-immobili-pms-e-calendario</c>.
     /// </summary>
     public partial class AddPropertyRentalMode : Migration
     {

@@ -1,0 +1,36 @@
+namespace Casazen.Core.Options;
+
+/// <summary>
+/// Access to the Vercel REST API for the custom domains of the hosts' booking sites (BK-17, A3-25): the platform adds a
+/// verified custom domain to the Vercel project (so Vercel serves it and issues its certificate), reads whether Vercel
+/// accepts it, and removes it when the host drops it. Section <c>Vercel</c>, Railway variables <c>Vercel__ApiToken</c>,
+/// <c>Vercel__ProjectId</c>, <c>Vercel__TeamId</c>. The values are the product owner's (decision D9, context
+/// <c>docs/documentazione-tecnica.md#4-booking-engine-e-siti-pubblici</c>); nothing here is a secret or a default domain.
+/// </summary>
+public sealed class VercelDomainsOptions
+{
+    public const string SectionName = "Vercel";
+
+    /// <summary>
+    /// Vercel access token. The narrowest one that works: a token scoped to the single web app project.
+    /// Secret: only ever read from the environment, never logged, never returned.
+    /// </summary>
+    public string? ApiToken { get; set; }
+
+    public string? ProjectId { get; set; }
+
+    public string? TeamId { get; set; }
+
+    public string ApiBaseUrl { get; set; } = "https://api.vercel.com";
+
+    public int TimeoutSeconds { get; set; } = 10;
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiToken) && !string.IsNullOrWhiteSpace(ProjectId);
+
+    /// <summary>Names of the Railway variables that are missing (never their values).</summary>
+    public IReadOnlyList<string> MissingVariables() =>
+    [
+        .. string.IsNullOrWhiteSpace(ApiToken) ? new[] { "Vercel__ApiToken" } : [],
+        .. string.IsNullOrWhiteSpace(ProjectId) ? new[] { "Vercel__ProjectId" } : [],
+    ];
+}

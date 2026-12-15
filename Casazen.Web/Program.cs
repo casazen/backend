@@ -50,7 +50,7 @@ if (!string.IsNullOrEmpty(connectionString) && RequiredConfiguration.IsEnforced(
 }
 
 // Hangfire (skipped when no connection string, e.g. in CI/test), in a schema dedicated to this environment:
-// test and production share the database, never the queue (FD-11, docs/runbooks/hangfire.md).
+// test and production share the database, never the queue (FD-11, docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura).
 var hangfireStorage = builder.Services.AddCasazenHangfire(builder.Configuration, builder.Environment, connectionString);
 
 builder.Services.AddCasazenRepositories();
@@ -351,7 +351,7 @@ if (!string.IsNullOrEmpty(connectionString) && !app.Environment.IsEnvironment("T
 
     // Values stored in clear before their column was encrypted (iCal import URLs PC-11, guest documents CO-14) are
     // rewritten encrypted; a no-op once done. Stops the startup when Data Protection is missing
-    // (docs/runbooks/encryption.md).
+    // (docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura).
     await EncryptedColumns.EncryptLegacyPlaintextAsync(
         db, migrateScope.ServiceProvider.GetRequiredService<ILogger<Program>>());
 }

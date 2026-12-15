@@ -443,7 +443,7 @@ internal sealed partial class OperationsScenarioBuilder
     /// The host confirms the tourist tax of the stay: the amount the guests registered owe. It is the tax step of the wizard of the check-in, in the order the wizard makes it
     /// (<c>CheckInWizardService.ConfirmTaxAsync</c>: confirm, then reconcile the collection), <b>made here call by call</b>. The step is private to the wizard, and the public door of the wizard,
     /// <c>ConfirmAsync</c>, also runs the whole readiness check and sends the guests again through the in-house Alloggiati machinery, which the world replaces on purpose (CasaZen sends nothing to
-    /// the police). <see cref="TheWizardTaxStepMakesTheCallsOfTheWorld"/> reads the wizard and tells when it stops making these two calls; it is declared in docs/runbooks/operations-scenario.md § 4.
+    /// the police). <see cref="TheWizardTaxStepMakesTheCallsOfTheWorld"/> reads the wizard and tells when it stops making these two calls; it is declared in docs/documentazione-tecnica.md#18-collaudo-rilascio-e-operatività.
     /// </summary>
     public async Task<StayTouristTaxView> ConfirmTouristTaxAsync(Guid bookingId)
     {
@@ -460,7 +460,7 @@ internal sealed partial class OperationsScenarioBuilder
     /// </summary>
     public static bool TheWizardTaxStepMakesTheCallsOfTheWorld()
     {
-        var source = File.ReadAllText(Path.Combine(SolutionRoot(), "Casazen.Infrastructure", "Services", "CheckInWizardService.cs"));
+        var source = File.ReadAllText(Path.Combine(SolutionRoot(), "Casazen.Infrastructure", "CheckIn", "Services", "CheckInWizardService.cs"));
         var step = source.IndexOf("Task<CheckInTaxOutcome> ConfirmTaxAsync(", StringComparison.Ordinal);
         var confirm = step < 0 ? -1 : source.IndexOf("stayTouristTax.ConfirmAsync(", step, StringComparison.Ordinal);
         var reconcile = confirm < 0 ? -1 : source.IndexOf("touristTaxCollection.ReconcileAfterChangeAsync(", confirm, StringComparison.Ordinal);

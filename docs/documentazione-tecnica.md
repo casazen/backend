@@ -1,6 +1,6 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.7 · Riferimento di ingegneria**
+**Versione 2.8 · Riferimento di ingegneria**
 
 Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -43,10 +43,10 @@ Il runtime applica forwarded headers, policy CORS, localizzazione, error handlin
 
 | Controllo | Dove verificare |
 |---|---|
-| Validità del token, API audience e policy applicative | [Registrazione autenticazione](../Casazen.Web/Extensions/AuthenticationServiceCollectionExtensions.cs) · [Policy](../Casazen.Web/Extensions/AuthorizationPoliciesServiceCollectionExtensions.cs) |
-| Workspace e scope immobili | [OrgContextResolver](../Casazen.Web/Infrastructure/OrgContextResolver.cs) · [OrgPropertyAccessService](../Casazen.Infrastructure/Services/OrgPropertyAccessService.cs) |
+| Validità del token, API audience e policy applicative | [Registrazione autenticazione](../Casazen.Web/Users/DependencyInjection/AuthenticationServiceCollectionExtensions.cs) · [Policy](../Casazen.Web/Authorization/DependencyInjection/AuthorizationPoliciesServiceCollectionExtensions.cs) |
+| Workspace e scope immobili | [OrgContextResolver](../Casazen.Web/Organizations/Support/OrgContextResolver.cs) · [OrgPropertyAccessService](../Casazen.Infrastructure/Organizations/Services/OrgPropertyAccessService.cs) |
 | Filtro EF e cancellazione logica | [AppDbContext](../Casazen.Infrastructure/Data/AppDbContext.cs) |
-| Origin, limiti e risposte errore | [CORS](../Casazen.Web/Infrastructure/CasazenCorsPolicyProvider.cs) · [Rate limiting](../Casazen.Web/Extensions/RateLimitingServiceCollectionExtensions.cs) · [Problem Details](../Casazen.Web/Infrastructure/ApiProblemDetails.cs) |
+| Origin, limiti e risposte errore | [CORS](../Casazen.Web/Authorization/Support/CasazenCorsPolicyProvider.cs) · [Rate limiting](../Casazen.Web/Platform/DependencyInjection/RateLimitingServiceCollectionExtensions.cs) · [Problem Details](../Casazen.Web/Platform/Support/ApiProblemDetails.cs) |
 
 L’API produce errori applicativi con Problem Details nei percorsi che adottano il relativo helper. I client devono trattare errori di validazione, autenticazione, autorizzazione, conflitto o indisponibilità secondo il contratto del controller. La configurazione e gli esiti di dominio restano distinti dallo status HTTP.
 
@@ -58,7 +58,7 @@ L’API produce errori applicativi con Problem Details nei percorsi che adottano
 
 **Mobile.** Dopo Auth0 l’app legge `GET /api/users/me`. La sola cache locale non abilita le schermate del gestore. Se l’API nega l’accesso commerciale, il client aggiorna i permessi e rilegge il profilo. L’account resta raggiungibile. Attivazione, consensi e fatturazione rimandano al web. Fornitori e inquilini seguono percorsi distinti.
 
-[Selezione](../Casazen.Core/Services/CommercialSignup.cs) · [Profilo e consensi](../Casazen.Web/Controllers/UsersController.cs) · [Offerta precedente](../Casazen.Web/Infrastructure/PreviousOffer.cs) · [Posti](../Casazen.Infrastructure/Services/OrgSeatService.cs) · [Accesso mobile](https://github.com/casazen/mobile/blob/develop/src/auth/HostAccessGate.tsx) · [Profilo mobile](https://github.com/casazen/mobile/blob/develop/src/auth/HostAccessProvider.tsx)
+[Selezione](../Casazen.Core/Billing/Services/CommercialSignup.cs) · [Profilo e consensi](../Casazen.Web/Users/Controllers/UsersController.cs) · [Offerta precedente](../Casazen.Web/Billing/Support/PreviousOffer.cs) · [Posti](../Casazen.Infrastructure/Organizations/Services/OrgSeatService.cs) · [Accesso mobile](https://github.com/casazen/mobile/blob/develop/src/auth/HostAccessGate.tsx) · [Profilo mobile](https://github.com/casazen/mobile/blob/develop/src/auth/HostAccessProvider.tsx)
 
 ## 3. Persistenza, transazioni e asincronia
 
@@ -73,7 +73,7 @@ L’outbox persistente separa la registrazione degli eventi dalla consegna ai co
 
 Per gli import si conserva la correlazione col provider. Per una chiamata esterna con esito incerto, verificare l’esito persistito e lo stato remoto prima di ripetere l’effetto. Verificare sempre se il recupero corretto è un retry della richiesta, un replay dell’evento o una riconciliazione applicativa.
 
-[Modello dati](../Casazen.Infrastructure/Data/AppDbContext.cs) · [Migrazioni EF](../Casazen.Infrastructure/Migrations/) · [Dispatcher](../Casazen.Infrastructure/Jobs/OutboxDispatcherJob.cs) · [Runtime routine](../Casazen.Infrastructure/Services/RoutineService.cs)
+[Modello dati](../Casazen.Infrastructure/Data/AppDbContext.cs) · [Migrazioni EF](../Casazen.Infrastructure/Migrations/) · [Dispatcher](../Casazen.Infrastructure/Notifications/Jobs/OutboxDispatcherJob.cs) · [Runtime routine](../Casazen.Infrastructure/Routines/Services/RoutineService.cs)
 
 ## 4. Contratti HTTP e automi principali
 
@@ -88,7 +88,7 @@ Per gli import si conserva la correlazione col provider. Per una chiamata estern
 | `POST /api/public/bookings/{bookingId}/payment-session` | Booking ID e token checkout. | Ripresa della sessione quando consentita dallo stato. |
 | `POST /api/public/bookings/{bookingId}/confirm-email` | Booking ID e token di conferma. | Nel percorso applicabile conferma del recapito, seguita dalla decisione del gestore. |
 
-Il prezzo per notte risolve override giornaliero, prezzo stagionale applicato e tariffa base con eventuale supplemento weekend, in quest’ordine. Le modifiche PMS transitano nei flussi dedicati di modifica o cancellazione. Lo stato del pagamento proviene dall’integrazione o dalla registrazione autorizzata e va riconciliato con lo stato del soggiorno. I test possono simulare concorrenza sulla disponibilità, token errato, rifiuto, disponibilità cambiata e callback duplicate. [Controller Booking Engine](../Casazen.Web/Controllers/PublicBookingsController.cs) · [DTO creazione](../Casazen.Web/DTOs/CreateDirectBookingRequest.cs) · [DTO esito](../Casazen.Web/DTOs/DirectBookingResponse.cs) · [Regole per giorno](../Casazen.Core/Services/DayRules.cs) · [Modifica prenotazione](../Casazen.Web/Controllers/BookingLifecycleController.cs)
+Il prezzo per notte risolve override giornaliero, prezzo stagionale applicato e tariffa base con eventuale supplemento weekend, in quest’ordine. Le modifiche PMS transitano nei flussi dedicati di modifica o cancellazione. Lo stato del pagamento proviene dall’integrazione o dalla registrazione autorizzata e va riconciliato con lo stato del soggiorno. I test possono simulare concorrenza sulla disponibilità, token errato, rifiuto, disponibilità cambiata e callback duplicate. [Controller Booking Engine](../Casazen.Web/Bookings/Controllers/PublicBookingsController.cs) · [DTO creazione](../Casazen.Web/Bookings/DTOs/CreateDirectBookingRequest.cs) · [DTO esito](../Casazen.Web/Bookings/DTOs/DirectBookingResponse.cs) · [Regole per giorno](../Casazen.Core/Calendar/Services/DayRules.cs) · [Modifica prenotazione](../Casazen.Web/Bookings/Controllers/BookingLifecycleController.cs)
 
 ### Channel Manager e Revenue Manager
 
@@ -96,7 +96,7 @@ Il prezzo per notte risolve override giornaliero, prezzo stagionale applicato e 
 - **Outbound ARI.** La modifica del calendario alimenta il job di elaborazione. `CalendarChangeProcessJob` protegge dalla concorrenza le esecuzioni previste. `CalendarPushService` costruisce e invia disponibilità, prezzi e restrizioni secondo mapping e regole. Separare aggiornamento locale e prova di esecuzione remota. Un’unità senza mapping valido richiede correzione prima del push.
 - **Price Adapter.** `GET /api/pricing-adapter/suggestions/{propertyId}` legge le proposte. `POST .../recalculate/{propertyId}` rigenera e `POST .../suggestions/{propertyId}/apply` applica quelle autorizzate. Il preventivo e l’ARI consumano prezzi applicati. Il suggerimento AI di partenza è una superficie separata.
 
-[Webhook Octorate](../Casazen.Web/Controllers/OctorateWebhookController.cs) · [Import](../Casazen.Infrastructure/Jobs/OctorateBookingImportJob.cs) · [iCal](../Casazen.Infrastructure/Jobs/CalendarSyncJob.cs) · [Job calendario](../Casazen.Infrastructure/Jobs/CalendarChangeProcessJob.cs) · [Push ARI](../Casazen.Infrastructure/Octorate/CalendarPushService.cs) · [Contratto Price Adapter](../Casazen.Web/Controllers/PricingAdapterController.cs)
+[Webhook Octorate](../Casazen.Web/Octorate/Controllers/OctorateWebhookController.cs) · [Import](../Casazen.Infrastructure/Octorate/Jobs/OctorateBookingImportJob.cs) · [iCal](../Casazen.Infrastructure/Calendar/Jobs/CalendarSyncJob.cs) · [Job calendario](../Casazen.Infrastructure/Calendar/Jobs/CalendarChangeProcessJob.cs) · [Push ARI](../Casazen.Infrastructure/Octorate/Calendar/CalendarPushService.cs) · [Contratto Price Adapter](../Casazen.Web/Pricing/Controllers/PricingAdapterController.cs)
 
 ### Stripe, ledger e abbonamenti
 
@@ -108,11 +108,11 @@ Il prezzo per notte risolve override giornaliero, prezzo stagionale applicato e 
 - **Modifiche.** `POST /api/billing/addons/{code}` e `POST /api/billing/base31/properties` richiedono `OrgBillingAdmin` e un preventivo valido. Il cambio di quantità verifica il limite precedente e gli immobili conteggiati sotto lock. Un aumento attende il webhook. Una riduzione confermata da Stripe si applica subito. Creazione e riattivazione verificano `CommercialRoomAllowance`.
 - **Consumi.** `GET /api/billing/addon-usage` restituisce le quote applicabili. Le ricariche sono pagamenti singoli con accredito idempotente. Nel percorso SDI a quantità, il catalogo 4 conta per partita IVA e mese invii accettati e fatture ricevute. Con `Features:SdiChannelChoice` il preventivo Base esclude il modulo, la risposta utente indica `separateSdi` e acquisto, ricariche e conteggio passano al servizio per emittente descritto sotto. Un invio Openapi usa solo il registro di quel servizio. La transazione riserva la quota prima dell’invio volontario. Un rifiuto del provider libera la riserva. I cataloghi precedenti contano gli invii accettati.
 
-[Offerta](../Casazen.Infrastructure/Services/Base31Offer.cs) · [Righe Stripe](../Casazen.Infrastructure/Services/Base31StripePricing.cs) · [Modifiche](../Casazen.Web/Controllers/CommercialAddonsController.cs) · [Quantità](../Casazen.Infrastructure/Services/CommercialAddonPurchaseService.Properties.cs) · [Riattivazione](../Casazen.Infrastructure/Services/PropertyActivationCapacity.cs) · [Consumi](../Casazen.Web/Controllers/AddonUsageController.cs) · [Quota SDI](../Casazen.Infrastructure/Services/SdiDocumentQuota.cs)
+[Offerta](../Casazen.Infrastructure/Billing/Services/Base31Offer.cs) · [Righe Stripe](../Casazen.Infrastructure/Billing/Services/Base31StripePricing.cs) · [Modifiche](../Casazen.Web/Billing/Controllers/CommercialAddonsController.cs) · [Quantità](../Casazen.Infrastructure/Billing/Services/CommercialAddonPurchaseService.Properties.cs) · [Riattivazione](../Casazen.Infrastructure/Billing/Services/PropertyActivationCapacity.cs) · [Consumi](../Casazen.Web/Billing/Controllers/AddonUsageController.cs) · [Quota SDI](../Casazen.Infrastructure/Fiscal/Services/SdiDocumentQuota.cs)
 
 Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicativa. La rimozione è un prerequisito per attivare quel percorso secondo il modello commerciale. Il circuito fornitori ha una contabilità dedicata con importo, commissione, netto, account, rimborsi e dispute. Il codice contempla percorsi con fondi sul conto del fornitore e percorsi con gestione fondi di piattaforma. Selezione, costi e responsabilità vanno validati sul percorso che si attiva.
 
-[Webhook Stripe](../Casazen.Web/Controllers/WebhooksController.cs) · [Job Stripe](../Casazen.Web/BackgroundJobs/StripeWebhookJob.cs) · [Ledger](../Casazen.Web/Controllers/PaymentLedgerController.cs) · [Gateway SEPA](../Casazen.Infrastructure/External/StripeRentSepaGateway.cs) · [Catalogo](../Casazen.Web/Controllers/CommercialCatalogController.cs) · [Entitlement](../Casazen.Infrastructure/Services/CommercialEntitlements.cs) · [Fondi fornitori](../Casazen.Infrastructure/Services/SupplierPaymentService.Funds.cs) · [Rimborsi fornitori](../Casazen.Infrastructure/Services/SupplierPaymentService.Refunds.cs)
+[Webhook Stripe](../Casazen.Web/Platform/Controllers/WebhooksController.cs) · [Job Stripe](../Casazen.Web/Payments/Jobs/StripeWebhookJob.cs) · [Ledger](../Casazen.Web/Payments/Controllers/PaymentLedgerController.cs) · [Gateway SEPA](../Casazen.Infrastructure/Payments/External/StripeRentSepaGateway.cs) · [Catalogo](../Casazen.Web/Billing/Controllers/CommercialCatalogController.cs) · [Entitlement](../Casazen.Infrastructure/Billing/Services/CommercialEntitlements.cs) · [Fondi fornitori](../Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Funds.cs) · [Rimborsi fornitori](../Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Refunds.cs)
 
 ### Fiscalità, locazioni, adempimenti e consensi
 
@@ -125,9 +125,9 @@ Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicati
 | Adempimenti di soggiorno | Job Alloggiati per invio e ricevuta. Copertura ISTAT per immobile. Flussi Swiss, imposta e archivio separati. | Credenziali e deleghe, territorio, prova/esito, gestione manuale fuori copertura. |
 | Messaggi, social e CRM | Thread, coda invii, acquisizione webhook WhatsApp e campagne con criteri di eleggibilità. | Destinatario, opt-out, account, esito di consegna e impostazioni di pubblicazione. |
 
-Nel catalogo 4 il permesso [social](../Casazen.Web/Controllers/MarketingSocialController.cs) abilita la pubblicazione diretta dove configurata. Il job verifica di nuovo l’accesso prima della pubblicazione. Campagne, segmenti, inserzioni e generazione di contenuti tramite Studio mantengono i controlli CRM.
+Nel catalogo 4 il permesso [social](../Casazen.Web/Marketing/Controllers/MarketingSocialController.cs) abilita la pubblicazione diretta dove configurata. Il job verifica di nuovo l’accesso prima della pubblicazione. Campagne, segmenti, inserzioni e generazione di contenuti tramite Studio mantengono i controlli CRM.
 
-[SDI](../Casazen.Web/Controllers/FiscalDocumentSdiController.cs) · [Callback SDI](../Casazen.Web/Controllers/SdiWebhookController.cs) · [Conservazione](../Casazen.Infrastructure/External/Sdi/SdiPreservationClient.cs) · [Rendiconti](../Casazen.Web/Controllers/OwnerReportsController.cs) · [Regolamento](../Casazen.Web/Controllers/OwnerSettlementController.cs) · [Canone concordato](../Casazen.Web/Controllers/ConcordatoFacileController.cs) · [Registrazione RLI](../Casazen.Infrastructure/Services/RliRegistrationService.cs) · [Polling registrazione](../Casazen.Web/BackgroundJobs/LeaseRegistrationStatusPollingJob.cs) · [Check-in](../Casazen.Web/Controllers/PublicGuestCheckInController.cs) · [Ricevuta Alloggiati](../Casazen.Infrastructure/Jobs/AlloggiatiReceiptJob.cs) · [Copertura ISTAT](../Casazen.Web/Controllers/PropertyIstatCoverageController.cs) · [Campagne](../Casazen.Web/Controllers/CampaignsController.cs)
+[SDI](../Casazen.Web/Fiscal/Controllers/FiscalDocumentSdiController.cs) · [Callback SDI](../Casazen.Web/Fiscal/Controllers/SdiWebhookController.cs) · [Conservazione](../Casazen.Infrastructure/Fiscal/External/Sdi/SdiPreservationClient.cs) · [Rendiconti](../Casazen.Web/Owners/Controllers/OwnerReportsController.cs) · [Regolamento](../Casazen.Web/Owners/Controllers/OwnerSettlementController.cs) · [Canone concordato](../Casazen.Web/Concordato/Controllers/ConcordatoFacileController.cs) · [Registrazione RLI](../Casazen.Infrastructure/Leases/Services/RliRegistrationService.cs) · [Polling registrazione](../Casazen.Web/Leases/Jobs/LeaseRegistrationStatusPollingJob.cs) · [Check-in](../Casazen.Web/CheckIn/Controllers/PublicGuestCheckInController.cs) · [Ricevuta Alloggiati](../Casazen.Infrastructure/Regulatory/Jobs/AlloggiatiReceiptJob.cs) · [Copertura ISTAT](../Casazen.Web/Properties/Controllers/PropertyIstatCoverageController.cs) · [Campagne](../Casazen.Web/Marketing/Controllers/CampaignsController.cs)
 
 ### Mandati Agency e provvigioni per quota
 
@@ -157,7 +157,7 @@ Con `OwnerMandateRepresentation` attivo, gli amministratori dell’agenzia con a
 
 **Collaudo.** La sandbox non ha valore fiscale. Usare dati fittizi e una numerazione separata per provare conferma ripetuta, scarto, correzione, recupero, nota di credito e deposito. Prima dell’uso reale verificare con l’amministrazione anagrafiche, serie, calendario, IVA e arretrati. Validare il servizio di conservazione sul contratto effettivo, compresi gli esiti e la disponibilità delle ricevute.
 
-[API di emissione](../Casazen.Web/Controllers/PlatformIssuanceController.cs) · [Impostazioni](../Casazen.Web/Controllers/PlatformBillingSettingsController.cs) · [Invio Openapi](../Casazen.Infrastructure/External/Sdi/OpenapiSdiClient.cs) · [Conservazione Openapi](../Casazen.Infrastructure/External/Sdi/OpenapiStorageClient.cs)
+[API di emissione](../Casazen.Web/Fiscal/Controllers/PlatformIssuanceController.cs) · [Impostazioni](../Casazen.Web/Fiscal/Controllers/PlatformBillingSettingsController.cs) · [Invio Openapi](../Casazen.Infrastructure/Fiscal/External/Sdi/OpenapiSdiClient.cs) · [Conservazione Openapi](../Casazen.Infrastructure/Fiscal/External/Sdi/OpenapiStorageClient.cs)
 
 ### Sito vetrina e Booking Engine fornitori
 
@@ -176,7 +176,7 @@ Con `OwnerMandateRepresentation` attivo, gli amministratori dell’agenzia con a
 
 **AI fornitori.** Prevedere un diritto di accesso indipendente dal piano, acquistabile da Smart, con saldo per organizzazione e ricariche. Limitare il contesto ai servizi e alle richieste autorizzate. L’output è una bozza da approvare. Provare isolamento fra fornitori, consumo concorrente, credito esaurito, disattivazione e continuità del Booking Engine durante indisponibilità AI.
 
-[Profilo e slot](../Casazen.Web/Controllers/PublicSupplierController.cs) · [Prenotazione](../Casazen.Web/Controllers/PublicSupplierBookingController.cs) · [Preventivo](../Casazen.Web/Controllers/PublicSupplierInquiryController.cs) · [Gestione pratica](../Casazen.Web/Controllers/PublicSupplierBookingManagementController.cs) · [Pagamenti](../Casazen.Infrastructure/Services/SupplierPaymentService.cs) · [Test di integrazione](../Casazen.Tests/Integration/PublicSupplierBookingIntegrationTests.cs)
+[Profilo e slot](../Casazen.Web/Suppliers/Controllers/PublicSupplierController.cs) · [Prenotazione](../Casazen.Web/Suppliers/Controllers/PublicSupplierBookingController.cs) · [Preventivo](../Casazen.Web/Suppliers/Controllers/PublicSupplierInquiryController.cs) · [Gestione pratica](../Casazen.Web/Suppliers/Controllers/PublicSupplierBookingManagementController.cs) · [Pagamenti](../Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.cs) · [Test di integrazione](../Casazen.Tests/Integration/Suppliers/PublicSupplierBookingIntegrationTests.cs)
 
 ### Openapi per Host, property manager e fornitori
 
@@ -194,15 +194,15 @@ Con `OwnerMandateRepresentation` attivo, gli amministratori dell’agenzia con a
 
 **Prova di rilascio.** Usare almeno due organizzazioni e un profilo gestito. Verificare che un cliente senza modulo possa esportare XML ma non emettere dal pannello. Provare pagamento confermato, annullato e duplicato, esaurimento della quota, ricarica, revoca, esito incerto e riapertura dello stesso documento. Verificare che il numero di appartamenti non aumenti il canone SdI e che la partita IVA di CasaZen resti separata.
 
-[Servizio](../Casazen.Web/Controllers/WorkspaceSdiController.cs) · [Checkout](../Casazen.Web/Controllers/WorkspaceSdiModuleController.cs) · [Invio](../Casazen.Infrastructure/External/Sdi/WorkspaceSdiProvider.cs) · [Documenti fornitore](../Casazen.Web/Controllers/SupplierInvoiceDocumentsController.cs)
+[Servizio](../Casazen.Web/Fiscal/Controllers/WorkspaceSdiController.cs) · [Checkout](../Casazen.Web/Fiscal/Controllers/WorkspaceSdiModuleController.cs) · [Invio](../Casazen.Infrastructure/Fiscal/External/Sdi/WorkspaceSdiProvider.cs) · [Documenti fornitore](../Casazen.Web/Suppliers/Controllers/SupplierInvoiceDocumentsController.cs)
 
 ### Routine AI e adapter generativi
 
-Il [controllo del credito](../Casazen.Infrastructure/Services/OrgAiCreditBudgetGuard.cs) applica la quota mensile del workspace. Le [bozze](../Casazen.Web/Controllers/AssistantDraftsController.cs) automatiche e su richiesta consumano credito anche per la classificazione. Per i thread OTA serve anche il permesso del canale di origine. Alla scadenza mensile decade il credito residuo, comprese le ricariche.
+Il [controllo del credito](../Casazen.Infrastructure/Billing/Services/OrgAiCreditBudgetGuard.cs) applica la quota mensile del workspace. Le [bozze](../Casazen.Web/Assistant/Controllers/AssistantDraftsController.cs) automatiche e su richiesta consumano credito anche per la classificazione. Per i thread OTA serve anche il permesso del canale di origine. Alla scadenza mensile decade il credito residuo, comprese le ricariche.
 
 `POST /api/routines/{id}/simulate` esegue la simulazione. `GET /api/routines/{id}/executions` restituisce le esecuzioni. Il runtime seleziona routine attive per evento e workspace, applica condizioni di esecuzione e gate del modulo AI. In modalità agente il planner riceve un insieme finito di azioni candidate. Gli indici restituiti dal modello sono validati prima di eseguire le azioni configurate. Un ritardo usa un job di ripresa e la traccia dell’esecuzione. Le bozze, i suggerimenti tariffari e gli altri generatori usano contratti distinti.
 
-Il percorso di lancio prevede OpenRouter Business con routing regionale europeo e Mistral Small 4 come candidato. Verificare modello effettivo, provider, perimetro SEE, fallback, DPA e retention prima del traffico reale. Configurare prove ripetibili per rubriche, bozze, lingue e routine, con errori critici pari a zero. OCR e biometria del pilota restano locali. Dati da inviare, eventi autorizzati e quote di modulo vanno verificati prima di attivare un nuovo consumer. [API](../Casazen.Web/Controllers/RoutinesController.cs) · [Planner](../Casazen.Infrastructure/Services/RoutineAgentPlanner.cs) · [Runtime](../Casazen.Infrastructure/Services/RoutineService.cs) · [Ripresa](../Casazen.Infrastructure/Jobs/RoutineDelayJob.cs)
+Il percorso di lancio prevede OpenRouter Business con routing regionale europeo e Mistral Small 4 come candidato. Verificare modello effettivo, provider, perimetro SEE, fallback, DPA e retention prima del traffico reale. Configurare prove ripetibili per rubriche, bozze, lingue e routine, con errori critici pari a zero. OCR e biometria del pilota restano locali. Dati da inviare, eventi autorizzati e quote di modulo vanno verificati prima di attivare un nuovo consumer. [API](../Casazen.Web/Routines/Controllers/RoutinesController.cs) · [Planner](../Casazen.Infrastructure/Routines/Services/RoutineAgentPlanner.cs) · [Runtime](../Casazen.Infrastructure/Routines/Services/RoutineService.cs) · [Ripresa](../Casazen.Infrastructure/Routines/Jobs/RoutineDelayJob.cs)
 
 ## 5. Infrastruttura e ambienti
 
@@ -215,7 +215,7 @@ Il percorso di lancio prevede OpenRouter Business con routing regionale europeo 
 | Storage e chiavi | Storage file e Data Protection hanno configurazioni proprie. Separare credenziali per ambiente, verificare continuità del key ring e accessibilità degli oggetti dopo ripristino. Le immagini d’identità e le prove hanno processi di eliminazione distinti. |
 | Identità e comunicazioni | Auth0 per accesso, Resend per invio email configurato, Expo per push dove abilitato. Ambiente, domini, callback e credenziali dei provider vanno validati prima del traffico. |
 
-[Dockerfile](../Dockerfile) · [Connessioni DB](../Casazen.Web/Configuration/DatabaseConnectionSettings.cs) · [Hangfire](../Casazen.Web/Extensions/HangfireServiceCollectionExtensions.cs) · [Data Protection](../Casazen.Web/Extensions/DataProtectionExtensions.cs) · [Storage](../Casazen.Web/Extensions/StorageExtensions.cs) · [Eliminazione documenti](../Casazen.Infrastructure/Jobs/GuestDocumentPurgeJob.cs) · [Retention identità](../Casazen.Infrastructure/Jobs/IdentityEvidencePurgeJob.cs)
+[Dockerfile](../Dockerfile) · [Connessioni DB](../Casazen.Web/Platform/Configuration/DatabaseConnectionSettings.cs) · [Hangfire](../Casazen.Web/Platform/DependencyInjection/HangfireServiceCollectionExtensions.cs) · [Data Protection](../Casazen.Web/Platform/DependencyInjection/DataProtectionExtensions.cs) · [Storage](../Casazen.Web/Platform/DependencyInjection/StorageExtensions.cs) · [Eliminazione documenti](../Casazen.Infrastructure/Legal/Jobs/GuestDocumentPurgeJob.cs) · [Retention identità](../Casazen.Infrastructure/Identity/Jobs/IdentityEvidencePurgeJob.cs)
 
 ### Contratto di configurazione
 
@@ -243,4 +243,88 @@ La CI esegue build Release, controlli formato, test a shard in PostgreSQL e Gold
 | Connettore OTA o SDI in anomalia | Verificare mapping, autorizzazione e ultimo esito esterno. Isolare i record sospetti prima di tentare un nuovo invio. |
 | Perdita o ripristino di un ambiente | Validare backup di database e file, chiavi Data Protection, migrazioni compatibili, credenziali e callback. Verificare conteggi e operazioni pendenti prima di riattivare le code. |
 
-Prima di ampliare il traffico occorrono evidenze di isolamento tenant, flussi principali e casi di errore, restore provato e configurazioni di produzione verificate. Soglie di allarme, obiettivi di ripristino e capacità vanno fissati e misurati sul perimetro attivato. [Health check](../Casazen.Web/Extensions/HealthCheckExtensions.cs) · [CI/CD](../.github/workflows/ci-cd.yml) · [Golden Journey](../.github/workflows/e2e-golden-journey.yml) · [Verify Railway](../.github/workflows/verify-railway-deploy.yml) · [Test backend](../Casazen.Tests/)
+Prima di ampliare il traffico occorrono evidenze di isolamento tenant, flussi principali e casi di errore, restore provato e configurazioni di produzione verificate. Soglie di allarme, obiettivi di ripristino e capacità vanno fissati e misurati sul perimetro attivato. [Health check](../Casazen.Web/Platform/DependencyInjection/HealthCheckExtensions.cs) · [CI/CD](../.github/workflows/ci-cd.yml) · [Golden Journey](../.github/workflows/e2e-golden-journey.yml) · [Verify Railway](../.github/workflows/verify-railway-deploy.yml) · [Test backend](../Casazen.Tests/)
+
+## Appendice · Mappa del codice per area
+
+I numeri preceduti da § rimandano ai capitoli tecnici sopra. Le voci seguenti conservano i riferimenti per area usati nei sorgenti.
+
+### 1. Architettura e responsabilità
+
+Segui una prenotazione dal [controller](../Casazen.Web/Bookings/Controllers/BookingController.cs) al [contratto](../Casazen.Core/Bookings/Contracts/IBookingService.cs) e al [servizio](../Casazen.Infrastructure/Bookings/Services/BookingService.cs). Il [registro delle aree](../AGENTS.md) definisce i percorsi condivisi dai quattro progetti.
+
+### 2. Workspace, identità e onboarding
+
+Per ricostruire i permessi di un utente, verifica la risoluzione del workspace e poi il [perimetro sugli immobili](../Casazen.Infrastructure/Organizations/Services/OrgPropertyAccessService.cs). Le tappe di attivazione sono in [Onboarding](../Casazen.Web/Onboarding/Controllers/OnboardingController.cs).
+
+### 3. Immobili, PMS e calendario
+
+Properties gestisce la scheda, Bookings il soggiorno e Calendar la disponibilità. Per un evento esterno controlla il [parser iCal](../Casazen.Infrastructure/Calendar/Services/ICal/ICalFeedParser.cs) e il risultato dell’importazione.
+
+### 4. Booking Engine e siti pubblici
+
+Il [controller pubblico](../Casazen.Web/Bookings/Controllers/PublicBookingsController.cs) riceve le prenotazioni dirette. Per le differenze tra sito dell’immobile e sito del fornitore consulta i contratti HTTP al §4.
+
+### 5. Channel Manager e OTA
+
+Distingui la [configurazione dei canali](../Casazen.Web/Channels/Controllers/OtaIntegrationsController.cs) dalla sincronizzazione Octorate. Per ricostruire un aggiornamento segui webhook, importazione e propagazione del calendario al §4.
+
+### 6. Revenue Manager e Price Adapter
+
+Il [servizio prezzi](../Casazen.Infrastructure/Pricing/Services/PricingAdapterService.cs) coordina gli aggiornamenti. Verifica separatamente le regole di prezzo e la traduzione della richiesta per ciascun canale.
+
+### 7. Portale ospite, check-in e accesso
+
+GuestPortal gestisce l’accesso dell’ospite, CheckIn la procedura e Identity le verifiche. Per i modelli locali e le licenze consulta la [guida ai modelli](../Casazen.Web/MlModels/README.md).
+
+### 8. Adempimenti, imposta e archivio
+
+Regulatory raccoglie gli adempimenti, TouristTax le regole di imposta e OfficialData i dati di riferimento. Le [istruzioni di aggiornamento](../Casazen.Infrastructure/Data/Seeds/README.md) distinguono i dati incorporati dagli aggiornamenti periodici.
+
+### 9. Pagamenti, fiscalità e abbonamenti
+
+Billing gestisce il piano CasaZen. In Fiscal distingui l’[emissione della piattaforma](../Casazen.Web/Fiscal/Controllers/PlatformIssuanceController.cs) dal [canale del workspace](../Casazen.Web/Fiscal/Controllers/WorkspaceSdiController.cs). Per le condizioni di delega e invio consulta il §4.
+
+### 10. Agency e proprietari
+
+Per riconciliare il saldo del proprietario parti dal [rendiconto](../Casazen.Infrastructure/Owners/Services/OwnerAccountingService.Settlement.cs). I flussi degli incassi Agency sono descritti nel §4 della documentazione di business.
+
+### 11. Affitti lunghi e inquilini
+
+Leases gestisce contratti e canoni. Per verificare la lettura di un attestato energetico usa i [facsimili APE](../Casazen.Tests/Fixtures/ape/README.md) con i test di conformità.
+
+### 12. Marketplace, fornitori e interventi
+
+Segui la richiesta in ServiceRequests e l’addebito nel [servizio pagamenti fornitori](../Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.cs). Le regole dell’offerta sono nel listino.
+
+### 13. Inbox, CRM e marketing
+
+Per un messaggio verifica la conversazione in Messages e il canale di consegna in Email o WhatsApp. Crm e Marketing gestiscono rispettivamente i contatti e le campagne.
+
+### 14. Routine AI e funzioni generative
+
+Il [servizio delle routine](../Casazen.Infrastructure/Routines/Services/RoutineService.cs) coordina le esecuzioni. Il §4 descrive il ruolo del pianificatore e dei fornitori generativi.
+
+### 15. Applicazione mobile e notifiche
+
+Per le notifiche verifica le preferenze e il [contratto push](../Casazen.Core/Notifications/Contracts/IPushNotificationService.cs). Il client mobile ha un repository separato.
+
+### 16. Amministrazione e supporto
+
+Le operazioni amministrative restano nell’area competente. Per esempio, confronta l’[assistenza all’attivazione](../Casazen.Web/Onboarding/Controllers/AdminOnboardingAssistController.cs) con le operazioni fiscali della piattaforma.
+
+### 17. Dati, sicurezza e infrastruttura
+
+Consulta il §2 per l’isolamento dei tenant, il §3 per transazioni e processi asincroni e il §5 per la configurazione. Il [file di esempio](../Casazen.Web/appsettings.Development.example.json) elenca le impostazioni locali.
+
+### 18. Collaudo, rilascio e operatività
+
+Il [README del backend](../README.md) riporta i comandi locali. La [pipeline](../.github/workflows/ci-cd.yml) esegue i controlli di build e test. Per il percorso tra backend e frontend consulta [Golden Journey](../e2e/README.md).
+
+### 19. Inventario delle interfacce
+
+Il §4 descrive i contratti principali. Per verificare le rotte della build locale avvia il profilo HTTP in Development e apri `/swagger`.
+
+### 20. Mappa della guida operativa
+
+Per passare dai contratti tecnici ai flussi per ruolo consulta la [documentazione di business](documentazione-business.md). L’[indice](README.md) raccoglie le edizioni disponibili.

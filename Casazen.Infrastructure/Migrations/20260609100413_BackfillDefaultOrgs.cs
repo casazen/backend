@@ -111,7 +111,7 @@ END $$;
         {
             // Logical no-op (AC10b). A data backfill is not auto-reverted on rollback: nulling OrgId
             // blindly could orphan rows the app already depends on. The documented reversal lives in
-            // the release runbook and is run manually only when a full rollback is required:
+            // the release procedure and is run manually only when a full rollback is required:
             //
             //   UPDATE "Bookings"       SET "OrgId" = NULL WHERE "OrgId" IN (SELECT "Id" FROM "Orgs" WHERE "Slug" LIKE 'org-%' OR "Slug" = 'casazen-unassigned');
             //   UPDATE "Payments"       SET "OrgId" = NULL WHERE "OrgId" IN (SELECT "Id" FROM "Orgs" WHERE "Slug" LIKE 'org-%' OR "Slug" = 'casazen-unassigned');

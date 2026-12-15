@@ -7,8 +7,7 @@ namespace Casazen.Infrastructure.Data.Seeds;
 
 /// <summary>
 /// Current Monza e Brianza territorial-agreement reference data: the Accordo locale "Quadro" signed on 15/03/2024, checked
-/// against its official text by RS-8 on 2026-09-23 (<c>.claude/context/regulations/canone_concordato.md</c>, section
-/// "Accordi verificati (2026-09)"). Only the values that section marks as verified (class U) are here; the
+/// against its official text by RS-8 on 2026-09-23. Only verified values (class U) are here; the
 /// interpretative points (class D) are marked where they are used.
 /// </summary>
 /// <remarks>
@@ -46,7 +45,7 @@ public static class CanoneConcordatoMbSeed
     public static readonly DateTime PilotTablesVerifiedAt = new(2026, 9, 23, 0, 0, 0, DateTimeKind.Utc);
 
     public const string PilotVerificationSource =
-        "RS-8: research-canone-concordato-mb.md, confronto con il testo ufficiale dell'accordo (PDF)";
+        "RS-8: confronto con il testo ufficiale dell'accordo (PDF)";
 
     public static readonly string[] ProvinceComuni =
     [

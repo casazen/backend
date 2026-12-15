@@ -22,8 +22,8 @@ public enum VatRateKind
 public sealed record VatRate(string Country, VatRateKind Kind, decimal Percent, DateOnly ValidFrom, DateOnly? ValidTo, string Source);
 
 /// <summary>
-/// The VAT rates of Switzerland and Italy with their validity (FIX/BE-CLEANING-VAT, decision 4 of <c>fatturazione/decisioni-fiscali-2026-11-20.md</c>, research
-/// <c>fatturazione/ricerche/R4-iva-pulizie.md</c>): the one place a rate is written. The question of a cleaning recharged to the owner («La ditta di pulizie ha
+/// The VAT rates of Switzerland and Italy with their validity (FIX/BE-CLEANING-VAT, decision 4, research
+/// the VAT analysis for cleaning fees): the one place a rate is written. The question of a cleaning recharged to the owner («La ditta di pulizie ha
 /// applicato l'IVA su questa fattura?») reads the standard rate of the country of the cleaning on its day from here, never from a constant.
 /// </summary>
 /// <remarks>
@@ -34,7 +34,7 @@ public sealed record VatRate(string Country, VatRateKind Kind, decimal Percent, 
 /// 29/11/2026 (8.5 and 4 from 2028 at the earliest) and the extension of the 3.8 (message of the Federal Council of 15/4/2026) are not decided: they are not in the
 /// table.</item>
 /// <item>A default of the product read on official sources on 20/11/2026, not tax advice: the rates from 2028 and the 3.8 of the final cleaning are for the fiduciary
-/// and the accountant (runbook <c>owner-accounting.md</c>, «The VAT of the cleaning company»).</item>
+/// and the accountant.</item>
 /// </list>
 /// </remarks>
 public static class VatRates
