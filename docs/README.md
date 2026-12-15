@@ -1,11 +1,12 @@
 # Documentazione CasaZen
 
-**Versione 1.4 · Indice della documentazione di progetto**
+**Versione 1.5 · Indice della documentazione di progetto**
 
 ## Percorsi di lettura
 
 - Per avviare l’API consulta il [README del backend](../README.md). Per trovare servizi, controller e test usa la [mappa del codice](documentazione-tecnica.md#appendice--mappa-del-codice-per-area).
 - Per seguire una richiesta parti dalla [pipeline HTTP](documentazione-tecnica.md#2-pipeline-http-e-isolamento-dei-tenant) e dai [contratti applicativi](documentazione-tecnica.md#4-contratti-http-e-automi-principali).
+- Per verificare i diritti del piano consulta l’[accesso commerciale del workspace](documentazione-tecnica.md#accesso-commerciale-del-workspace). Per la gestione dei comproprietari consulta [mandati e provvigioni per quota](documentazione-tecnica.md#mandati-agency-e-provvigioni-per-quota).
 - Per la fatturazione distingui l’[emissione CasaZen](documentazione-tecnica.md#fatturazione-della-piattaforma-e-invio-allo-sdi) dall’[attivazione Openapi per partita IVA](documentazione-tecnica.md#openapi-per-host-property-manager-e-fornitori).
 - Per il rilascio verifica [ambienti e configurazione](documentazione-tecnica.md#5-infrastruttura-e-ambienti) e [deploy e recupero](documentazione-tecnica.md#6-deploy-osservabilità-e-recupero).
 

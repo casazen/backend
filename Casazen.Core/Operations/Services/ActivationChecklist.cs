@@ -83,7 +83,8 @@ public sealed record ActivationFacts(
     Org? Org,
     ActivationPropertyFacts Properties,
     bool FirstBookingTaken,
-    bool OnboardingCompleted);
+    bool OnboardingCompleted,
+    bool DirectBooking = true);
 
 /// <summary>
 /// Rules of the host activation checklist (PL-15, A1-37, A3-26, PLG-AC10). Every step is derived from stored state and
@@ -95,8 +96,7 @@ public sealed record ActivationFacts(
 /// when at least one property is active, not paused and compliance-activated (<see cref="PublicListing.IsPublished"/>,
 /// the rule the public search, the property page and the checkout use) <b>and</b> the org can take payments
 /// (<see cref="Org.CanTakeDirectPayments"/>, the rule of the checkout): a link that every guest answers with a 409 is
-/// not a published site. <c>Activated</c> keeps its meaning (role, org, consents, property, published site, first
-/// direct booking); the organization and CIN steps are guidance on top of it.
+/// not a published site. A workspace without direct booking can complete the checklist without publishing a site.
 /// </remarks>
 public static class ActivationChecklist
 {
@@ -111,16 +111,8 @@ public static class ActivationChecklist
         var organization = OrganizationStep(org);
         var property = PropertyStep(org, properties);
         var cin = CinStep(org, properties);
-        var payments = PaymentsStep(org);
-        var site = SiteStep(org, properties);
-        var firstBooking = FirstBookingStep(org, facts.FirstBookingTaken, site.State == ActivationStepStates.Done);
-
         var propertyCreated = properties.Total > 0;
-        var sitePublished = site.State == ActivationStepStates.Done;
-
-        var activated = accountDone && propertyCreated && sitePublished && facts.FirstBookingTaken;
-
-        var steps = new[]
+        var steps = new List<ActivationChecklistStep>
         {
             accountDone
                 ? new ActivationChecklistStep(ActivationStepKeys.Account, ActivationStepStates.Done)
@@ -129,10 +121,19 @@ public static class ActivationChecklist
             organization,
             property,
             cin,
-            payments,
-            site,
-            firstBooking,
         };
+
+        var sitePublished = false;
+        var activated = steps.All(step => step.State == ActivationStepStates.Done);
+        if (facts.DirectBooking)
+        {
+            var site = SiteStep(org, properties);
+            sitePublished = site.State == ActivationStepStates.Done;
+            steps.Add(PaymentsStep(org));
+            steps.Add(site);
+            steps.Add(FirstBookingStep(org, facts.FirstBookingTaken, sitePublished));
+            activated = accountDone && propertyCreated && sitePublished && facts.FirstBookingTaken;
+        }
 
         return new OnboardingActivationStatus(
             facts.RoleChosen,

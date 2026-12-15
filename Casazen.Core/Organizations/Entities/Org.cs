@@ -34,6 +34,7 @@ public class Org
     public string? CommercialSignupJson { get; set; }
     public bool CommercialPaymentConfirmed { get; set; }
     public string? CommercialPaidAddonsJson { get; set; }
+    public int CommercialVatAllowance { get; set; }
     public int CommercialRoomAllowance { get; set; }
     public int CommercialCatalog { get; set; } = Services.CommercialCatalogs.Current;
 

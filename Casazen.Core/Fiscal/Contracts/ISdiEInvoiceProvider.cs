@@ -102,6 +102,8 @@ public sealed record SdiStatusResult(SdiOutcomeKind Status, string? ErrorCode = 
 
 public sealed record SdiNotification(string TransmissionId, SdiStatusResult Outcome);
 
+public sealed record SdiReceipt(string Reference, string RecipientVat, DateTime ReceivedAt, int Documents);
+
 /// <summary>
 /// Provider of Italian electronic invoices (PL-13, decision D9: configuration outside the code). It serves the CasaZen SaaS invoices
 /// (<see cref="SubmitAsync"/>) and, since E17/F01/US02, every fiscal document CasaZen issues, whoever the issuer is (<see cref="SubmitDocumentAsync"/>). The default
@@ -142,4 +144,6 @@ public interface ISdiEInvoiceProvider
     Task<SdiStatusResult> GetStatusAsync(string transmissionId, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<SdiNotification>> ReadNotificationAsync(string payload, CancellationToken cancellationToken = default);
+
+    Task<SdiReceipt?> ReadReceiptAsync(string payload, CancellationToken ct = default) => Task.FromResult<SdiReceipt?>(null);
 }

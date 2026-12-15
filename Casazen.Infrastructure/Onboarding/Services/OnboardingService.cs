@@ -6,6 +6,7 @@ using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Casazen.Infrastructure.Services;
 
@@ -14,7 +15,8 @@ public class OnboardingService(
     ILegalDocumentService legalDocumentService,
     IUserAuthorizationCache authorizationCache,
     IHostOnboardingGate hostOnboardingGate,
-    PublicSiteLinks publicSiteLinks) : IOnboardingService
+    PublicSiteLinks publicSiteLinks,
+    IConfiguration? configuration = null) : IOnboardingService
 {
     public (bool Success, ConsentValidationError? Error) ValidateConsents(
         OnboardingConsentsInput? consents,
@@ -117,9 +119,10 @@ public class OnboardingService(
                      && b.Source == BookingSource.Direct,
                 cancellationToken);
 
+        var access = CommercialEntitlements.Resolve(org, configuration ?? new ConfigurationBuilder().Build());
         var status = ActivationChecklist.Build(new ActivationFacts(
             roleChosen, orgProvisioned, consentsAccepted, org, properties, firstBookingTaken,
-            onboarding.OnboardingCompleted));
+            onboarding.OnboardingCompleted, DirectBooking: !access.Active || access.Modules.Contains("direct-booking")));
 
         if (status.SitePublished && org is not null && !string.IsNullOrWhiteSpace(org.Slug))
             return status with { PublicBookingUrl = publicSiteLinks.TryPublicPage($"/book/{Uri.EscapeDataString(org.Slug)}") };

@@ -7,10 +7,8 @@ namespace Casazen.Web.HealthChecks;
 /// <summary>
 /// Stripe keys (A3-24). Payments are optional, so an incomplete configuration is <c>degraded</c>, never a startup
 /// failure. Without <c>Stripe__ConnectWebhookSecret</c> the Connect webhook rejects every event and no direct booking
-/// is ever confirmed; without <c>Stripe__PublishableKey</c> the checkout cannot load Stripe. With a secret key, a plan
-/// without its Stripe Price id (<c>Billing__Prices__&lt;Tier&gt;</c>, PL-11) cannot be bought: degraded outside Production,
-/// where the startup already refuses it (<see cref="BillingConfiguration"/>). Context: <c>docs/documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura</c>. The
-/// description names variables, never values.
+/// is ever confirmed; without <c>Stripe__PublishableKey</c> the checkout cannot load Stripe.
+/// Price validation follows the same catalogue as <see cref="BillingConfiguration"/>. Only variable names may be reported.
 /// </summary>
 public sealed class StripeConfigurationHealthCheck(IConfiguration configuration) : IHealthCheck
 {

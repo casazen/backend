@@ -55,7 +55,7 @@ public sealed partial class OrgInvitationService(
     public async Task<OrgInvitationSent> CreateAsync(CreateOrgInvitation request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await RequireAgencyAsync(request.OrgId, cancellationToken);
+        await RequireActiveHostAsync(request.OrgId, cancellationToken);
 
         if (request.Role == OrgRole.Owner)
             throw new DomainRuleException(OrgMembershipErrors.OwnerNotAssignable, "OrgMemberOwnerNotAssignable");
@@ -184,7 +184,7 @@ public sealed partial class OrgInvitationService(
         string actorUserId,
         CancellationToken cancellationToken = default)
     {
-        await RequireAgencyAsync(orgId, cancellationToken);
+        await RequireActiveHostAsync(orgId, cancellationToken);
         var actor = await OrgTeamAccess.RequireManagerAsync(db, orgId, actorUserId, cancellationToken);
         publicSiteLinks.EnsureConfigured();
 
@@ -250,7 +250,7 @@ public sealed partial class OrgInvitationService(
         string actorUserId,
         CancellationToken cancellationToken = default)
     {
-        await RequireAgencyAsync(orgId, cancellationToken);
+        await RequireActiveHostAsync(orgId, cancellationToken);
         var actor = await OrgTeamAccess.RequireManagerAsync(db, orgId, actorUserId, cancellationToken);
 
         var now = Now;
@@ -291,7 +291,7 @@ public sealed partial class OrgInvitationService(
         string actorUserId,
         CancellationToken cancellationToken = default)
     {
-        await RequireAgencyAsync(orgId, cancellationToken);
+        await RequireActiveHostAsync(orgId, cancellationToken);
         var actor = await OrgTeamAccess.RequireManagerAsync(db, orgId, actorUserId, cancellationToken);
         publicSiteLinks.EnsureConfigured();
 
@@ -506,11 +506,10 @@ public sealed partial class OrgInvitationService(
         invitation.SendLog = [.. invitation.SendLog.Where(sent => sent > cutoff), now];
     }
 
-    private async Task RequireAgencyAsync(Guid orgId, CancellationToken cancellationToken)
+    private async Task RequireActiveHostAsync(Guid orgId, CancellationToken cancellationToken)
     {
-        if (!await db.Orgs.AsNoTracking().AnyAsync(o => o.Id == orgId && o.IsActive
-                && o.OrgType == OrgType.Host && (o.IsAgency || o.PlanTier == PlanTier.Agency), cancellationToken))
-            throw new DomainForbiddenException("org_agency_required", "OrgAgencyRequired");
+        if (!await db.Orgs.AsNoTracking().AnyAsync(o => o.Id == orgId && o.IsActive && o.OrgType == OrgType.Host, cancellationToken))
+            throw new DomainForbiddenException("org_active_host_required", "OrgActiveHostRequired");
     }
 
     /// <summary>429 <see cref="OrgInvitationErrors.ResendTooSoon"/> while <c>OrgTeam:ResendMinutes</c> have not passed since the last email of the invitation; says how many minutes are left.</summary>

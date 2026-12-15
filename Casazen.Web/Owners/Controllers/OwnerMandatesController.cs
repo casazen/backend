@@ -22,6 +22,14 @@ public class OwnerMandatesController(
     IOrgContextResolver orgContextResolver,
     IHostScopeResolver hostScopeResolver) : ControllerBase
 {
+    [HttpGet("api/owners/{ownerId:guid}/mandates/ownerships")]
+    public async Task<ActionResult<IReadOnlyList<MandateOwnership>>> Ownerships(Guid ownerId)
+    {
+        if (await ScopeAsync() is not { } scope)
+            return Forbid();
+        return Ok(await mandates.ListOwnershipsAsync(scope, ownerId, HttpContext.RequestAborted));
+    }
+
     [HttpGet("api/owners/{ownerId:guid}/mandates")]
     [ProducesResponseType(typeof(List<OwnerMandateDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

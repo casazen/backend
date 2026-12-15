@@ -5,6 +5,7 @@ using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Multitenancy;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External.Meta;
 using Casazen.Infrastructure.Services;
@@ -55,6 +56,33 @@ public sealed class SocialHubFactory : CasazenWebApplicationFactory
 public class MarketingSocialHubHttpTests(SocialHubFactory factory) : IClassFixture<SocialHubFactory>
 {
     private const string ReturnPath = "/app/short-rent/crm/social";
+
+    [PostgresFact]
+    public async Task BasePublishesAManualFacebookPostButCannotUseCampaignsOrLinkedIn()
+    {
+        var (owner, org, client) = await ConnectedOwnerAsync(directOnly: true);
+        var privateAsset = await AssetAsync(org, owner, "email");
+        var draft = new { propertyId = privateAsset.PropertyId, channel = "facebook", brief = "Vendemmia in villa" };
+        var created = await client.PostAsJsonAsync("/api/campaigns/studio/social", draft);
+        created.EnsureSuccessStatusCode();
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var assets = await client.GetFromJsonAsync<JsonElement>("/api/campaigns/studio/assets");
+        Assert.Equal(id, Assert.Single(assets.EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/campaigns/studio/assets/{privateAsset.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/campaigns/studio/settings")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/campaigns/studio/generate", draft)).StatusCode);
+        var invalid = await client.PostAsJsonAsync("/api/campaigns/studio/social",
+            new { propertyId = privateAsset.PropertyId, channel = "linkedin", brief = "Vendemmia" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+
+        var published = await client.PostAsJsonAsync($"/api/campaigns/social/assets/{id}/publish",
+            new { platforms = new[] { "facebook" }, returnPath = ReturnPath });
+        published.EnsureSuccessStatusCode();
+        var postId = (await published.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("post").GetProperty("id").GetGuid();
+        await RunJobAsync(org, postId);
+        var post = await InDbAsync(db => db.MarketingSocialPosts.AsNoTracking().SingleAsync(p => p.Id == postId));
+        Assert.Equal(SocialPostStatus.Published, post.Status);
+    }
 
     [PostgresFact]
     public async Task FailedPost_IsListed_TheRetryGoesThroughTheSameMetaLogin_AndPublishesOnlyTheFailedPlatforms()
@@ -173,10 +201,24 @@ public class MarketingSocialHubHttpTests(SocialHubFactory factory) : IClassFixtu
         Assert.Contains("marketing_social_filter_invalid", await response.Content.ReadAsStringAsync());
     }
 
-    private async Task<(string Owner, Guid Org, HttpClient Client)> ConnectedOwnerAsync()
+    private async Task<(string Owner, Guid Org, HttpClient Client)> ConnectedOwnerAsync(bool directOnly = false)
     {
         factory.Graph.MetaUserId = RandomNumberGenerator.GetInt32(100_000, int.MaxValue).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var (owner, org) = await OrgTeamHttp.SeedOwnerWithTeamRowsAsync(factory);
+        if (directOnly)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var workspace = await db.Orgs.SingleAsync(o => o.Id == org);
+            workspace.CommercialCatalog = CommercialCatalogs.Base31;
+            workspace.CommercialRoomAllowance = 1;
+            workspace.PlanTier = PlanTier.Starter;
+            workspace.CommercialPaymentConfirmed = true;
+            workspace.SubscriptionId = $"sub_{Guid.NewGuid():N}";
+            workspace.SubscriptionStatus = SubscriptionStatus.Active;
+            workspace.CommercialPaidAddonsJson = "[]";
+            await db.SaveChangesAsync();
+        }
         var client = factory.CreateAuthenticatedClient(owner, roles: "PropertyOwner");
         var connect = await client.PostAsJsonAsync("/api/campaigns/social/connect", new { returnPath = ReturnPath });
         connect.EnsureSuccessStatusCode();

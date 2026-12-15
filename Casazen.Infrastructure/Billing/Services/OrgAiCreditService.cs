@@ -9,12 +9,24 @@ public sealed class OrgAiCreditService(AppDbContext db, IConfiguration configura
 {
     public const long DefaultMonthlyTokens = 2_000_000;
     public const long DefaultTopUpTokens = 1_000_000;
+    public static long BaseTopUpCents => (long)(100 * Base31Offer.Monthly("ai-topup"));
+
+    public static string? BaseTopUpPrice(IConfiguration configuration) => Base31Offer.TopUpPrice(configuration, "ai-topup");
 
     public static long MonthlyTokens(IConfiguration configuration) =>
         configuration.GetValue<long?>("Billing:AiCredit:MonthlyTokens") is long v and > 0 ? v : DefaultMonthlyTokens;
 
-    public static long TopUpTokens(IConfiguration configuration) =>
-        configuration.GetValue<long?>("Billing:AiCredit:TopUpTokens") is long v and > 0 ? v : DefaultTopUpTokens;
+    public static long TopUpTokens(IConfiguration configuration, int catalog = CommercialCatalogs.Legacy) =>
+        catalog < CommercialCatalogs.Base31 && configuration.GetValue<long?>("Billing:AiCredit:TopUpTokens") is long v and > 0 ? v : DefaultTopUpTokens;
+
+    private async Task<long> IncludedAsync(Guid orgId, CancellationToken ct)
+    {
+        var configured = MonthlyTokens(configuration);
+        if (configured == DefaultMonthlyTokens) return configured;
+        var fixedCredit = await db.Orgs.IgnoreQueryFilters().AsNoTracking()
+            .AnyAsync(o => o.Id == orgId && o.CommercialCatalog >= CommercialCatalogs.Base31, ct);
+        return fixedCredit ? DefaultMonthlyTokens : configured;
+    }
 
     public DateOnly CurrentPeriod()
     {
@@ -52,7 +64,7 @@ public sealed class OrgAiCreditService(AppDbContext db, IConfiguration configura
         ArgumentException.ThrowIfNullOrWhiteSpace(checkoutSessionId);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tokens);
         var period = CurrentPeriod();
-        var included = MonthlyTokens(configuration);
+        var included = await IncludedAsync(orgId, cancellationToken);
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
             WITH topup AS (
                 INSERT INTO "OrgAiCreditTopUps" ("CheckoutSessionId", "OrgId", "Period", "Tokens", "CreatedAt")
@@ -65,10 +77,13 @@ public sealed class OrgAiCreditService(AppDbContext db, IConfiguration configura
             """, cancellationToken) == 1;
     }
 
-    private Task EnsureAsync(Guid orgId, DateOnly period, CancellationToken cancellationToken) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
+    private async Task EnsureAsync(Guid orgId, DateOnly period, CancellationToken cancellationToken)
+    {
+        var included = await IncludedAsync(orgId, cancellationToken);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "OrgAiCredits" ("OrgId", "Period", "IncludedTokens", "TopUpTokens", "UsedTokens", "UpdatedAt")
-            VALUES ({orgId}, {period}, {MonthlyTokens(configuration)}, 0, 0, now())
+            VALUES ({orgId}, {period}, {included}, 0, 0, now())
             ON CONFLICT ("OrgId", "Period") DO NOTHING
             """, cancellationToken);
+    }
 }

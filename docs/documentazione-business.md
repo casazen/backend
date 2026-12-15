@@ -1,6 +1,8 @@
 # CasaZen · Documentazione di business
 
-**Versione 1.4 · Modello operativo, ruoli e flussi**
+**Versione 1.5 · Modello operativo, ruoli e flussi**
+
+Verificato il 2026-12-15 su backend `develop@d1e29459c`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
 CasaZen supporta il lavoro di chi gestisce immobili in affitto breve e lungo. La piattaforma coordina inventario, distribuzione, soggiorni, adempimenti, incassi, fornitori e rendicontazione. L’unità organizzativa è il workspace. Ogni pratica ha un referente operativo, un perimetro di accesso e un esito verificabile.
 
@@ -19,10 +21,18 @@ Il [Business plan](business-plan.md) contiene strategia e proiezioni. Il [listin
 ## 1. Dalla vendita all’avvio operativo
 
 1. **Qualificazione.** Raccogliere portafoglio, tipi di gestione, canali OTA, mandato sui singoli immobili, strumenti da mantenere e problemi da risolvere. Identificare i soggetti che incassano e i responsabili degli adempimenti.
-2. **Ordine e accessi.** Definire piano, quote, ruoli, perimetro e add-on. Per un pilota, fissare obiettivi e referenti nel [preaccordo](partnership-design-partner.md). Il workspace si configura con ruoli, immobili e autorizzazioni.
+2. **Ordine e accessi.** Il titolare sceglie Host o Agency, indica tipo di affitto, immobili e moduli, accetta i consensi e completa il pagamento. L’agenzia indica anche la propria denominazione. Per un pilota, fissare obiettivi e referenti nel [preaccordo](partnership-design-partner.md).
 3. **Migrazione controllata.** Importare immobili, prenotazioni e regole. Riconciliare disponibilità, anagrafiche necessarie, mapping OTA, estratti e saldi iniziali. Identificare fonte e responsabile per ogni dato pregresso.
 4. **Attivazione.** Provare una prenotazione, una variazione, un check-in e, se coinvolti, incasso, invio ufficiale e rendiconto. Usare integrazioni verificate e mantenere una procedura manuale per i casi fuori copertura.
 5. **Accettazione e supporto.** Il referente cliente valida la checklist e prende in carico le procedure. Segnalazioni su dati, provider o software seguono il canale competente con periodo, identificativo ed esito atteso.
+
+### Abbonamento e accessi
+
+**Attivazione.** Alla conferma dell’abbonamento il workspace riceve le funzioni Base del [listino](listino-prezzi.md). AI operativa e SDI si possono aggiungere anche in seguito e richiedono conferma separata dell’acquisto. I contratti precedenti conservano le condizioni concordate. Per i nuovi clienti le condizioni precedenti sono riservate ai soggetti autorizzati. Se l’accesso operativo è sospeso, chi gestisce l’abbonamento può ancora regolarizzarlo. Il rinnovo dei soli consensi lascia invariati piano, ruolo e tipo di affitto.
+
+**Team.** Host Base prevede di norma due posti, compreso il titolare. Agency Base prevede posti illimitati, portale proprietari e rendicontazione. L’amministratore assegna ruolo e immobili. Un invito valido riserva un posto fino ad accettazione, revoca o scadenza. Chi accetta opera nell’abbonamento del workspace e nei limiti del proprio incarico.
+
+**Immobili.** Contano gli immobili attivi, esclusi quelli in pausa, eliminati o di prova. La pausa libera capacità e lascia invariato il canone. Per modificarlo, con abbonamento attivo o in prova e acquisti abilitati, aprire **Amministrazione › Fatturazione e piano › Immobili in abbonamento**. Indicare almeno un immobile e coprire tutti quelli conteggiati. Verificare il nuovo canone Base e selezionare **Aggiorna immobili**. Stripe calcola il conguaglio. I moduli restano invariati. Per creare o riattivare altri immobili attendere la conferma dell’aumento.
 
 ## 2. Affitti brevi · Vendita e soggiorno
 
@@ -38,7 +48,7 @@ Il [Business plan](business-plan.md) contiene strategia e proiezioni. Il [listin
 
 - **Presenze.** I dati del check-in alimentano il processo di adempimento. Il gestore verifica completezza, soggetto trasmittente e ricevute. Il flusso può essere diretto, in export o manuale secondo territorio e copertura. Uno scarto resta aperto fino a gestione e riscontro.
 - **Imposta di soggiorno.** Rilevare regole territoriali, esenzioni e numero di notti. Verificare chi ha incassato l’imposta, le rettifiche e quanto versare. Tenere distinti incasso e versamento.
-- **Documenti fiscali.** Definire chi emette, qual è l’operazione di origine e quale regime applicare. Verificare dati e importi prima dell’emissione. Chi usa un proprio fornitore può continuare a usarlo. Con il modulo SDI verificare esito, scarto, correzione e disponibilità del documento conservato.
+- **Documenti fiscali.** Definire chi emette, qual è l’operazione di origine e quale regime applicare. Verificare dati e importi prima dell’emissione. Il Base comprende la preparazione dei documenti. Chi usa un proprio fornitore può continuare a usarlo. Con il modulo SDI verificare esito, scarto, correzione e disponibilità del documento conservato. A quota esaurita gli invii volontari attendono la ricarica. Prosegue la verifica degli esiti. Per il canale Openapi dei workspace occorre verificare separatamente ricezione e conservazione esterna prima della vendita.
 - **Archiviazione e accesso.** Conservare per categoria e periodo le evidenze necessarie. Concedere accesso al commercialista o al soggetto delegato secondo incarico e perimetro. Fare riferimento alle regole validate dagli incaricati.
 
 ## 4. Incassi e rendicontazione Agency
@@ -85,10 +95,10 @@ Il fornitore sceglie in fase di avvio se configurare la fatturazione elettronica
 
 Con Free e Smart il fornitore esporta gli XML. Business e Pro includono l’invio per una partita IVA, con quote e ricariche riportate nel [listino](listino-prezzi.md). In dev si collaudano le fatture in uscita. La conservazione resta esterna fino alla verifica del servizio a norma. Stripe conferma il pagamento prima dell’accesso al pannello. Per l’invio si richiedono anche un profilo italiano, una delega valida e il collegamento a Openapi. Il fornitore emette per il cliente della prestazione. CasaZen fattura separatamente i propri servizi al fornitore. Il fornitore può emettere una fattura libera e, quando necessario, una nota di credito collegata.
 
-Host e Agency acquistano il modulo SdI per singolo emittente. Chi gestisce più proprietari deve verificare titolo e autorizzazione per ciascuna partita IVA. Il credito di un altro emittente non è trasferibile. Il super admin gestisce il servizio da Impostazioni e può revocare il collegamento di una singola partita IVA.
+Con il servizio Openapi, Host e Agency acquistano il modulo SdI per singolo emittente dopo il pagamento del piano. Il checkout Base esclude la voce SdI e le sue ricariche. Chi gestisce più proprietari deve verificare titolo e autorizzazione per ciascuna partita IVA. Il credito di un altro emittente non è trasferibile. Il super admin gestisce il servizio da Impostazioni e può revocare il collegamento di una singola partita IVA.
 
 ## 7. Comunicazione, routine e continuità
 
-Messaggi di servizio, campagne e recensioni hanno regole distinte. Per campagne e canali di marketing vanno controllati consenso, preferenze, opt-out e mittente. WhatsApp, dove abilitato, usa l’account del cliente. Le routine configurano quando e come inviare promemoria, proporre azioni o aprire attività. Il gestore può lavorare manualmente quando la generazione AI non è attiva, il credito è esaurito o il caso richiede verifica.
+Messaggi di servizio, campagne e recensioni hanno regole distinte. Per campagne e canali di marketing vanno controllati consenso, preferenze, opt-out e mittente. WhatsApp, dove abilitato, usa l’account del cliente. Il Base include la pubblicazione diretta su Facebook e Instagram dove supportata e con account collegato. Le routine configurano quando e come inviare promemoria, proporre azioni o aprire attività. Il gestore può lavorare manualmente quando la generazione AI non è attiva, il credito è esaurito o il caso richiede verifica.
 
 Per monitorare l’operatività si usano ore per immobile e periodo, eccezioni e attese per processo, tempi di risposta e riconciliazioni aperte. Le modifiche commerciali passano attraverso simulazione e accettazione sul perimetro interessato, formazione e misurazione dopo l’avvio.

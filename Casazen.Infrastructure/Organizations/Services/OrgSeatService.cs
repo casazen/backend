@@ -33,7 +33,11 @@ public sealed class OrgSeatService(
 
         var org = await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId, cancellationToken);
         var tier = org is null ? PlanTier.Starter : entitlement.ResolveEffectiveTier(org);
-        var max = org is { IsAgency: true } || org?.PlanTier == PlanTier.Agency ? int.MaxValue : entitlement.ResolveMaxSeats(tier);
+        // Earlier contracts granted unlimited seats to agency profiles even on an individual tier.
+        var legacyAgency = org is { IsAgency: true, CommercialCatalog: < CommercialCatalogs.Base31 };
+        var max = legacyAgency || org?.PlanTier == PlanTier.Agency
+            ? int.MaxValue
+            : entitlement.ResolveMaxSeats(tier, org?.CommercialCatalog ?? CommercialCatalogs.Legacy);
 
         var activeMembers = await db.OrgMembers.IgnoreQueryFilters().AsNoTracking()
             .CountAsync(m => m.OrgId == orgId && m.Status == OrgMemberStatus.Active, cancellationToken);

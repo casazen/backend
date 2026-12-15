@@ -1,5 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Exceptions;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Repositories;
 using Casazen.Infrastructure.Services;
@@ -58,6 +60,42 @@ public class PlanLimitAndOrgProvisioningPostgresTests : IAsyncLifetime
         Assert.Null(await second);
         await using var check = NewContext();
         Assert.Equal(3, await check.Properties.CountAsync(p => p.OrgId == orgId));
+    }
+
+    [PostgresFact]
+    public async Task ActivateProperty_Base31CreationTakesLastSlot_RefusesConcurrentUnpause()
+    {
+        var orgId = await SeedOrgWithPropertiesAsync(properties: 1);
+        await using var firstDb = NewContext();
+        var org = await firstDb.Orgs.SingleAsync(o => o.Id == orgId);
+        org.CommercialCatalog = CommercialCatalogs.Base31;
+        org.CommercialPaymentConfirmed = true;
+        org.SubscriptionStatus = SubscriptionStatus.Active;
+        org.CommercialRoomAllowance = 1;
+        var existing = await firstDb.Properties.SingleAsync(p => p.OrgId == orgId);
+        existing.IsPaused = true;
+        await firstDb.SaveChangesAsync();
+        await using var secondDb = NewContext();
+        var paused = await secondDb.Properties.SingleAsync(p => p.Id == existing.Id);
+        var firstInsideSlot = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = NewEntitlementService(firstDb).CreatePropertyWithinLimitAsync(orgId, async () =>
+        {
+            firstInsideSlot.SetResult();
+            await resume.Task;
+            return await InsertPropertyAsync(firstDb, orgId, "Via Attiva 2");
+        });
+        await firstInsideSlot.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        paused.IsPaused = false;
+        var second = new PropertyRepository(secondDb).UpdateAsync(paused);
+        resume.SetResult();
+        Assert.NotNull(await first);
+        var error = await Assert.ThrowsAsync<DomainForbiddenException>(() => second);
+        Assert.Equal("plan_limit_reached", error.Code);
+        Assert.True(paused.IsPaused);
+        Assert.False(secondDb.ChangeTracker.HasChanges());
+        await using var check = NewContext();
+        Assert.True(await check.Properties.AnyAsync(p => p.Id == paused.Id && p.IsPaused));
     }
 
     [PostgresFact]

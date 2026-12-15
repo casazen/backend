@@ -31,6 +31,9 @@ public class TestAuthHandler(
         var emailVerified = Request.Headers["X-Test-Email-Verified"].FirstOrDefault();
 
         var claims = new List<Claim> { new("sub", userId) };
+        if (Request.Headers["X-Test-Previous-Offer"] == "true")
+            claims.Add(new Claim("https://casazen.app/previous_offer", "true", ClaimValueTypes.Boolean));
+
         if (!string.IsNullOrWhiteSpace(email))
         {
             claims.Add(new Claim("email", email));

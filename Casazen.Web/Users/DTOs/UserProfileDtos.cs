@@ -41,6 +41,9 @@ public class UserDetailDto : UserSummaryDto
     /// <see cref="OnboardingRequired"/>: it never gates an endpoint.
     /// </summary>
     public bool? HasProperties { get; set; }
+    public bool PreviousOfferEligible { get; set; }
+    public bool SeparateSdi { get; set; }
+    public string[] Base31Purchasable { get; set; } = [];
     public int CommercialCatalog { get; set; }
     public bool WorkspaceSubscriptionActive { get; set; }
     public bool CommercialSetupRequired { get; set; }
