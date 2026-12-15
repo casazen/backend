@@ -1,6 +1,6 @@
 # CasaZen · Preaccordo di design partnership
 
-**Versione 2.1 · Modello pubblico da sottoporre a revisione legale prima della firma**
+**Versione 2.2 · Modello pubblico da sottoporre a revisione legale prima della firma**
 
 ## 1. Parti e scopo
 
@@ -35,7 +35,7 @@ A fronte degli impegni di collaborazione dell’articolo 2, CasaZen riserva al P
 | AI operativa, 10 milioni di token per organizzazione | 33,00 € | **23,10 €** |
 | SDI e conservazione, 300 fatture emesse e ricevute per una partita IVA | 59,40 € | **41,58 €** |
 
-**Esempio per 25 appartamenti.** Con entrambi i moduli alle quote indicate, il canone di listino è di 442,40 € al mese. Il Partner paga **309,68 € al mese** e risparmia **132,72 € al mese**, pari a **4.777,92 € in 36 mesi**.
+**Esempio per 260 appartamenti.** Con entrambi i moduli alle quote indicate, il canone di listino è di 3.732,40 € al mese. Il Partner paga **2.612,68 € al mese** e risparmia **1.119,72 € al mese**, pari a **40.309,92 € in 36 mesi**.
 
 **Condizioni da completare alla firma.** Appartamenti inclusi [numero] · Organizzazioni [numero] · Partite IVA [numero] · Canone mensile di listino [importo] € · Sconto 30% [importo] € · **Canone mensile riservato [importo] €** · Decorrenza [data]. Le parti concordano per iscritto eventuali variazioni del portafoglio o delle quote e il relativo adeguamento del canone.
 
