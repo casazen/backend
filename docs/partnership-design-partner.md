@@ -1,6 +1,6 @@
 # CasaZen · Preaccordo di design partnership
 
-**Versione 2.0 · Modello pubblico da sottoporre a revisione legale prima della firma**
+**Versione 2.1 · Modello pubblico da sottoporre a revisione legale prima della firma**
 
 ## 1. Parti e scopo
 
@@ -25,17 +25,33 @@ Il presente preaccordo è concluso tra **[denominazione e dati del soggetto Casa
 
 Le integrazioni che comportano incassi, invii ufficiali o trattamento di dati personali si attivano dopo le verifiche di competenza e la sottoscrizione degli accordi applicabili. Deleghe, condizioni di trattamento, uso in produzione e ruoli operativi vanno documentati prima dell’accesso.
 
-## 4. Efficacia, durata e passaggio al SaaS
+## 4. Condizioni economiche riservate al Design Partner
+
+A fronte degli impegni di collaborazione dell’articolo 2, CasaZen riserva al Partner uno **sconto del 30% sull’intero pacchetto mensile** se le parti sottoscrivono l’ordine SaaS entro il **[data]**. Il canone concordato resta fisso per **36 mesi dalla data di attivazione indicata nell’ordine**, a parità di perimetro. Tutti gli importi sono IVA esclusa.
+
+| Servizio e quota mensile | Listino | Design Partner |
+|---|---:|---:|
+| Agency Base con Channel Manager e Booking Engine, per appartamento attivo | 14,00 € | **9,80 €** |
+| AI operativa, 10 milioni di token per organizzazione | 33,00 € | **23,10 €** |
+| SDI e conservazione, 300 fatture emesse e ricevute per una partita IVA | 59,40 € | **41,58 €** |
+
+**Esempio per 25 appartamenti.** Con entrambi i moduli alle quote indicate, il canone di listino è di 442,40 € al mese. Il Partner paga **309,68 € al mese** e risparmia **132,72 € al mese**, pari a **4.777,92 € in 36 mesi**.
+
+**Condizioni da completare alla firma.** Appartamenti inclusi [numero] · Organizzazioni [numero] · Partite IVA [numero] · Canone mensile di listino [importo] € · Sconto 30% [importo] € · **Canone mensile riservato [importo] €** · Decorrenza [data]. Le parti concordano per iscritto eventuali variazioni del portafoglio o delle quote e il relativo adeguamento del canone.
+
+Le ricariche oltre quota si acquistano separatamente su richiesta a 3,00 € per milione di token AI e 8,90 € per 50 fatture aggiuntive. L’ordine precisa le condizioni di ricezione oltre quota e i requisiti di attivazione dei moduli. Le pratiche RLI si acquistano a gettone. Dal mese 37, in caso di prosecuzione, si applica il listino ordinario in vigore, salvo diverso accordo scritto.
+
+## 5. Efficacia, durata e passaggio al SaaS
 
 Gli impegni di collaborazione, coordinamento, riservatezza, uso dei dati e chiusura qui indicati diventano efficaci alla firma. Il pilota decorre dalla data approvata nel piano e termina il **[data]**, salvo proroga scritta. È ammesso il recesso con preavviso scritto di **[giorni]** e la sospensione dell’accesso quando necessaria per sicurezza, protezione dei dati o uso difforme, con informativa all’altra parte.
 
-L’acquisto, eventuali corrispettivi, durata dell’abbonamento, SLA e moduli a pagamento richiedono un distinto ordine o contratto firmato dai soggetti autorizzati. La fine del pilota comporta la disattivazione degli accessi e la gestione dei dati secondo gli accordi applicabili. Ogni parte sostiene le proprie spese preparatorie salvo accordo scritto.
+La firma del preaccordo riserva le condizioni dell’articolo 4. Il pagamento del canone decorre dall’attivazione prevista nell’ordine SaaS firmato dalle parti, che disciplina anche durata del rapporto, fatturazione, recesso e livelli di servizio. Se le parti chiudono il pilota senza procedere all’acquisto, la chiusura comporta la disattivazione degli accessi e la gestione dei dati secondo gli accordi applicabili. Ogni parte sostiene le proprie spese preparatorie salvo accordo scritto.
 
-## 5. Riservatezza, uso dei dati e proprietà
+## 6. Riservatezza, uso dei dati e proprietà
 
 Le parti usano le informazioni riservate ricevute soltanto per preparare e valutare il pilota. Possono condividerle con le persone autorizzate necessarie all’attività e soggette a obblighi adeguati, ferme le divulgazioni obbligatorie per legge. Alla chiusura si applicano i termini concordati per accesso, esportazione e cancellazione. Ciascuna parte conserva i diritti sui propri materiali. CasaZen può usare feedback generalizzato e privo di dati del Partner per migliorare il prodotto. Marchi, loghi, citazioni e case study richiedono consenso scritto separato.
 
-## 6. Firma
+## 7. Firma
 
 | CasaZen | Partner |
 |---|---|
