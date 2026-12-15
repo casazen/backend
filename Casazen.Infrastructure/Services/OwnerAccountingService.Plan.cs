@@ -224,10 +224,12 @@ public sealed partial class OwnerAccountingService
             if (!inputs.Period.Contains(recognized))
                 continue;
 
+            var mandate = OwnerMandateRules.InForce(inputs.Mandates, share.OwnerId, share.OwnershipId, recognized);
             var source = new Source(
                 OwnerLedgerEntryType.BookingRevenue, OwnerLedgerSourceType.Payment, payment.Id, reference, "pay:" + payment.Id.ToString("N"),
                 payment.PropertyId, currency, ownerRevenue, checkIn, recognized, paidOn, paidOn,
-                WithholdingBase: bases is null || bases[i] == revenue[i] ? null : bases[i]);
+                WithholdingBase: ShareWithholdingBase(settled, fraction, bases?[i], revenue[i], shares, i, mandate,
+                    revenueTotal, payment.StayGross, payment.StayCleaning));
             if (revenue[i] > 0m)
                 inputs.Builder.Add(source, share, revenue[i], context);
 
@@ -236,10 +238,9 @@ public sealed partial class OwnerAccountingService
                 var feeSource = fee is null
                     ? null
                     : source with { SourceType = OwnerLedgerSourceType.Booking, SourceId = payment.BookingId, WithholdingBase = null };
-                AddSettlementLines(inputs, source, shares, i, settled, fraction, fee, feeSource, context);
+                AddSettlementLines(inputs, source, shares, i, settled, fraction, fee, feeSource, context, mandate, revenueTotal, payment.StayGross, payment.StayCleaning);
             }
 
-            var mandate = OwnerMandateRules.InForce(inputs.Mandates, share.OwnerId, share.OwnershipId, recognized);
             if (mandate is null)
             {
                 if (settled is null)
@@ -255,7 +256,7 @@ public sealed partial class OwnerAccountingService
                     var expense = new Source(
                         OwnerLedgerEntryType.OwnerExpense, OwnerLedgerSourceType.Payment, payment.Id, reference, "payfee:" + payment.Id.ToString("N"),
                         payment.PropertyId, StayCurrency.Normalize(payment.ProviderCurrency ?? payment.Currency), -cardFee, checkIn, recognized, paidOn, paidOn);
-                    inputs.Builder.Add(expense, share, -cardFees[i], context);
+                    inputs.Builder.Add(WithMandate(expense, mandate), share, -cardFees[i], context);
                 }
             }
 
@@ -314,13 +315,15 @@ public sealed partial class OwnerAccountingService
             {
                 var share = shares[i];
                 var context = await ContextAsync(inputs.OrgId, share.OwnerId, inputs.Period, plan, inputs.Contexts, ct);
+                var mandate = OwnerMandateRules.InForce(inputs.Mandates, share.OwnerId, share.OwnershipId, checkOut);
                 var source = new Source(
                     OwnerLedgerEntryType.BookingRevenue, OwnerLedgerSourceType.Booking, stay.Id, reference, "stay:" + reference,
                     stay.PropertyId, currency, settled.OwnerGross, checkIn, checkOut, null, checkOut,
-                    WithholdingBase: bases[i] == revenue[i] ? null : bases[i]);
+                    WithholdingBase: ShareWithholdingBase(settled, 1m, bases[i], revenue[i], shares, i, mandate, gross, gross, stay.CleaningFee));
                 if (revenue[i] > 0m)
                     inputs.Builder.Add(source, share, revenue[i], context);
-                AddSettlementLines(inputs, source, shares, i, settled, 1m, fee ?? new ChannelFee(0m, ChannelFeeSources.Payload, "fee:" + reference), source, context);
+                AddSettlementLines(inputs, source, shares, i, settled, 1m, fee ?? new ChannelFee(0m, ChannelFeeSources.Payload, "fee:" + reference),
+                    source, context, mandate, gross, gross, stay.CleaningFee);
             }
         }
         else if (!stay.Collected && gross > 0m)
@@ -377,10 +380,19 @@ public sealed partial class OwnerAccountingService
                 var source = new Source(
                     OwnerLedgerEntryType.OwnerCharge, OwnerLedgerSourceType.MandateFlatFee, stay.Id, kind, "flat:" + reference + ":" + kind,
                     stay.PropertyId, context.Currency ?? currency, -amount, checkIn, checkOut, null, checkOut);
-                inputs.Builder.Add(source, share, -Split(amount, shares)[i], context);
+                inputs.Builder.Add(WithMandate(source, mandate), share, -Split(amount, shares)[i], context);
             }
         }
     }
+
+    // Link the immutable mandate version as the source document, leaving the fiscal rule intact.
+    // Replace the posting when the mandate changes even if the amount happens to be the same.
+    private static Source WithMandate(Source source, OwnerMandate mandate) =>
+        mandate.PropertyOwnershipId is null ? source : source with
+        {
+            Group = source.Group + ":m" + mandate.Id.ToString("N"),
+            DocumentId = mandate.Id,
+        };
 
     private static void AddCommission(
         PlanInputs inputs,
@@ -393,12 +405,17 @@ public sealed partial class OwnerAccountingService
         decimal stayCleaning,
         OwnerContext context)
     {
-        if (mandate.CommissionPercent <= 0m)
+        var fee = MandateFee(shares, index, mandate, amount, stayGross, stayCleaning);
+        if (fee <= 0m)
             return;
+        var commission = source with { Type = OwnerLedgerEntryType.AgencyCommission, WithholdingBase = null, SourceAmount = amount };
+        inputs.Builder.Add(WithMandate(commission, mandate), shares[index], -fee, context);
+    }
 
+    private static decimal MandateFee(IReadOnlyList<Share> shares, int index, OwnerMandate mandate, decimal amount, decimal stayGross, decimal stayCleaning)
+    {
         var basis = OwnerLedgerRules.CommissionBaseOf(mandate.CommissionBase, amount, stayGross, stayCleaning);
-        var part = Split(basis, shares)[index];
-        inputs.Builder.Add(source with { Type = OwnerLedgerEntryType.AgencyCommission }, shares[index], -Round(part * mandate.CommissionPercent / 100m), context);
+        return Round(Split(basis, shares)[index] * mandate.CommissionPercent / 100m);
     }
 
     /// <summary>
@@ -533,8 +550,7 @@ public sealed partial class OwnerAccountingService
 
     private static List<PropertyOwnership> ActiveOwnerships(IReadOnlyList<PropertyOwnership> ownerships, Guid propertyId, DateOnly day) =>
         ownerships
-            .Where(o => o.PropertyId == propertyId && DateOnly.FromDateTime(o.OwnershipStart) <= day
-                && (o.OwnershipEnd == null || DateOnly.FromDateTime(o.OwnershipEnd.Value) > day))
+            .Where(o => o.PropertyId == propertyId && OwnershipCalendar.Covers(o.OwnershipStart, o.OwnershipEnd, day))
             .OrderBy(o => o.PropertyOwnerId)
             .ToList();
 
@@ -629,6 +645,7 @@ public sealed partial class OwnerAccountingService
                 SourceType = source.SourceType,
                 SourceId = source.SourceId,
                 SourceReference = source.Reference,
+                SourceDocumentId = source.DocumentId,
                 AttachmentReference = source.Attachment,
                 IdempotencyKey = string.Create(
                     CultureInfo.InvariantCulture,
@@ -680,7 +697,8 @@ public sealed partial class OwnerAccountingService
         string? Description = null,
         string? Attachment = null,
         string? RuleVersion = null,
-        decimal? WithholdingBase = null);
+        decimal? WithholdingBase = null,
+        Guid? DocumentId = null);
 
     private sealed record PaymentSource(
         Guid Id,

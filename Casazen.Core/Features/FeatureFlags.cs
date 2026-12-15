@@ -555,10 +555,13 @@ public static class FeatureFlags
     /// used up (<c>ai_credit_exhausted</c>); a top-up is a one-off Stripe payment of <c>Billing:AiCredit:TopUpPriceId</c> that adds <c>Billing:AiCredit:TopUpTokens</c>. Off, the
     /// usage is not counted and only the platform budget applies. The frontend reads the key <c>aiTokenCredit</c>.
     /// </summary>
+    public const string Base31Checkout = "Base31Checkout";
     public const string AiTokenCredit = "AiTokenCredit";
 
     // Shared monthly allowance per VAT number. Receipts and provider notifications remain open at zero.
     public const string SdiSendMetering = "SdiSendMetering";
+
+    public const string SdiQuota31 = "SdiQuota31";
 
     /// <summary>
     /// The page of a house on the booking site shows the pin of the house on a street map, before any booking: the detail of a public property
@@ -671,8 +674,10 @@ public static class FeatureFlags
         OctorateTestScenarios,
         OctorateWebhookSubscriptions,
         OctorateWebhookHmac,
+        Base31Checkout,
         AiTokenCredit,
         SdiSendMetering,
+        SdiQuota31,
         PublicExactPosition,
         StaySupplements,
         OwnerSettlementRules,

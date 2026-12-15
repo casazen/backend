@@ -91,6 +91,9 @@ public sealed record SettlementOutcome(
     decimal WithholdingBase,
     IReadOnlyList<SettlementItemShare> Items)
 {
+    /// <summary>Present only when fees are excluded. Split before deducting the specific share's actual fee.</summary>
+    public decimal? BaseBeforeManagerFee { get; init; }
+
     public decimal OwnerShare => OwnerGross - OwnerChannelCommission - ManagerCommission;
 }
 
@@ -213,11 +216,14 @@ public static class OwnerSettlementRules
 
         var ownerGross = accommodation + (cleaningToOwner ? cleaning : 0m) + shares.Where(s => s.IncludeIn == SettlementParty.Owner).Sum(s => s.Amount);
         var outOfBase = shares.Where(s => s.IncludeIn == SettlementParty.Owner && !s.InWithholdingBase).Sum(s => s.Amount);
-        var withholdingBase = rule.WithholdingOnCommissions == SettlementTaxTreatment.Exclude
-            ? ownerGross - ownerCommission - managerPart - outOfBase
-            : ownerGross - outOfBase;
-
-        return new SettlementOutcome(rule.Id, ownerGross, ownerCommission, managerCommission, percentBase, managerPart, Math.Max(0m, withholdingBase), shares);
+        decimal? beforeFee = rule.WithholdingOnCommissions == SettlementTaxTreatment.Exclude
+            ? ownerGross - ownerCommission - outOfBase
+            : null;
+        var withholdingBase = beforeFee is { } basis ? basis - managerPart : ownerGross - outOfBase;
+        return new SettlementOutcome(rule.Id, ownerGross, ownerCommission, managerCommission, percentBase, managerPart, Math.Max(0m, withholdingBase), shares)
+        {
+            BaseBeforeManagerFee = beforeFee,
+        };
     }
 
     /// <summary>

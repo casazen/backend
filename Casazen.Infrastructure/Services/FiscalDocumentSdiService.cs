@@ -7,6 +7,7 @@ using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.Services;
@@ -31,7 +32,8 @@ public sealed class FiscalDocumentSdiService(
     ILogger<FiscalDocumentSdiService> logger,
     IFeatureFlags? featureFlags = null,
     IFiscalDelegationService? delegation = null,
-    IWorkspaceSdiAccess? workspaceSdi = null) : IFiscalDocumentSdiService
+    IWorkspaceSdiAccess? workspaceSdi = null,
+    IConfiguration? configuration = null) : IFiscalDocumentSdiService
 {
     private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 
@@ -118,6 +120,8 @@ public sealed class FiscalDocumentSdiService(
             || !await ChannelIsOpenAsync(document.OrgId, ct))
             throw new DomainRuleException("fiscal_delegation_required", "FiscalDelegationRequired");
         var submission = BuildSubmission(document);
+        var quota = provider is IWorkspaceSdiProvider ? null
+            : await SdiDocumentQuota.BeforeSubmissionAsync(db, configuration, submission, UtcNow, ct);
         var answer = await provider.SubmitDocumentAsync(submission, ct);
 
         var now = UtcNow;
@@ -131,8 +135,10 @@ public sealed class FiscalDocumentSdiService(
             document.UpdatedAt = now;
             CountAttempt(document, now, errorCode: null);
             await db.SaveChangesAsync(ct);
+            if (quota is not null)
+                await SdiDocumentQuota.RecordSendAsync(db, quota, ct);
             // Workspace Openapi operations have already reserved a subscription credit.
-            if (provider is not IWorkspaceSdiProvider && featureFlags?.IsEnabled(FeatureFlags.SdiSendMetering) == true)
+            else if (provider is not IWorkspaceSdiProvider && featureFlags?.IsEnabled(FeatureFlags.SdiSendMetering) == true)
                 await SdiSendUsage.RecordAsync(db, document.OrgId, document.Id, now, ct);
             if (transaction is not null)
                 await transaction.CommitAsync(ct);

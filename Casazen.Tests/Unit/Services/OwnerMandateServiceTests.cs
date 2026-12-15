@@ -9,6 +9,7 @@ using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Services;
+using Casazen.Tests.Integration.Postgres;
 using Casazen.Web.Authorization;
 using Casazen.Web.Controllers;
 using Casazen.Web.Infrastructure;
@@ -26,6 +27,113 @@ public class OwnerMandateServiceTests
 {
     private static readonly Guid OrgId = Guid.NewGuid();
     private static readonly HostScope OrgWide = new(OrgId);
+
+    [PostgresFact]
+    public async Task ConcurrentOwnershipVersions_SerializeAndKeepGeneralMandateOpen()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        var start = new DateOnly(2026, 1, 1);
+        Guid owner;
+        Guid ownershipId;
+        await using (var seed = database.CreateContext())
+        {
+            seed.Orgs.Add(new Casazen.Core.Entities.Org { Id = OrgId, Name = "TEST", Slug = "mandate-concurrency" });
+            await seed.SaveChangesAsync();
+            var world = World.Using(seed);
+            owner = await world.OwnerAsync(start);
+            await world.Service.CreateVersionAsync(OrgWide, owner, Command(start, 20m), null);
+            ownershipId = Assert.Single(await world.Service.ListOwnershipsAsync(OrgWide, owner)).Id;
+        }
+
+        async Task<bool> TrySave(decimal percent)
+        {
+            await using var db = database.CreateContext();
+            var world = World.Using(db);
+            world.Flags.Setup(f => f.IsEnabled(FeatureFlags.OwnerMandateRepresentation)).Returns(true);
+            var terms = Command(start, percent) with { OwnershipId = ownershipId, DocumentReference = "https://example.com/signed.pdf" };
+            try
+            {
+                await world.Service.CreateVersionAsync(OrgWide, owner, terms, null);
+                return true;
+            }
+            catch (DomainConflictException error) when (error.Code == OwnerMandateErrors.MandateOverlap)
+            {
+                return false;
+            }
+        }
+
+        var results = await Task.WhenAll(TrySave(15m), TrySave(16m));
+        Assert.Single(results, saved => saved);
+        await using var read = database.CreateContext();
+        var rows = await read.OwnerMandates.Where(m => m.PropertyOwnerId == owner).ToListAsync();
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, m => Assert.Null(m.ValidTo));
+        Assert.Equal(20m, Assert.Single(rows, m => m.PropertyOwnershipId is null).CommissionPercent);
+        Assert.Single(rows, m => m.PropertyOwnershipId == ownershipId);
+    }
+
+    [Theory]
+    [InlineData(3, 29)]
+    [InlineData(10, 25)]
+    public async Task ImportedOwnership_IncludesBothRomeDaysAndHonoursAnEarlierExpiry(int month, int day)
+    {
+        var world = World.Create();
+        var start = new DateOnly(2026, month, day);
+        var end = start.AddDays(3);
+        var owner = await world.OwnerAsync(start);
+        var share = await world.Db.PropertyOwnerships.SingleAsync();
+        share.OwnershipStart = OwnerOnboardingService.StartInstant(start);
+        share.OwnershipEnd = OwnerOnboardingService.EndInstant(end);
+        await world.Db.SaveChangesAsync();
+        var target = Assert.Single(await world.Service.ListOwnershipsAsync(OrgWide, owner));
+        Assert.Equal(start, target.Start);
+        Assert.Equal(end.AddDays(1), target.EndExclusive);
+        Assert.False(OwnershipCalendar.Covers(share.OwnershipStart, share.OwnershipEnd, start.AddDays(-1)));
+        Assert.True(OwnershipCalendar.Covers(share.OwnershipStart, share.OwnershipEnd, start));
+        Assert.True(OwnershipCalendar.Covers(share.OwnershipStart, share.OwnershipEnd, end));
+        Assert.False(OwnershipCalendar.Covers(share.OwnershipStart, share.OwnershipEnd, end.AddDays(1)));
+        world.Flags.Setup(f => f.IsEnabled(FeatureFlags.OwnerMandateRepresentation)).Returns(true);
+        var terms = Command(start, 15m) with { OwnershipId = share.Id, DocumentReference = "https://example.com/signed.pdf" };
+        Task<OwnerMandate> Save(DateOnly until) => world.Service.CreateVersionAsync(OrgWide, owner, terms with { ValidTo = until }, null);
+        await Assert.ThrowsAsync<DomainRuleException>(() => Save(start.AddDays(-1)));
+        await Assert.ThrowsAsync<DomainRuleException>(() => Save(end.AddDays(1)));
+        var general = await world.Service.CreateVersionAsync(OrgWide, owner, Command(start, 20m), null);
+        var specific = await Save(end.AddDays(-1));
+        var versions = await world.Service.ListAsync(OrgWide, owner);
+        Assert.Equal(specific.Id, OwnerMandateRules.InForce(versions, owner, share.Id, end.AddDays(-1))!.Id);
+        Assert.Equal(general.Id, OwnerMandateRules.InForce(versions, owner, share.Id, end)!.Id);
+    }
+
+    [Fact]
+    public async Task OwnershipVersions_AreDocumentedScopedAndDoNotCloseGeneralTerms()
+    {
+        var world = World.Create();
+        var start = new DateOnly(2026, 1, 1);
+        var end = new DateOnly(2026, 7, 1);
+        var owner = await world.OwnerAsync(start, end);
+        var other = await world.OwnerAsync(start);
+        var target = Assert.Single(await world.Service.ListOwnershipsAsync(OrgWide, owner));
+        var general = await world.Service.CreateVersionAsync(OrgWide, owner, Command(start, 20m), null);
+        var specific = Command(start, 15m) with { OwnershipId = target.Id, DocumentReference = "https://example.com/signed.pdf" };
+        Task<OwnerMandate> Save(OwnerMandateCommand command) => world.Service.CreateVersionAsync(OrgWide, owner, command, null);
+        await Assert.ThrowsAsync<DomainRuleException>(() => Save(specific));
+        world.Flags.Setup(f => f.IsEnabled(FeatureFlags.OwnerMandateRepresentation)).Returns(true);
+        await Assert.ThrowsAsync<DomainRuleException>(() => Save(specific with { DocumentReference = null }));
+        await Assert.ThrowsAsync<DomainRuleException>(() => Save(specific with { ValidFrom = start.AddDays(-1) }));
+        await Assert.ThrowsAsync<DomainRuleException>(() => Save(specific with { ValidFrom = end }));
+        await Assert.ThrowsAsync<NotFoundException>(() => world.Service.CreateVersionAsync(OrgWide, other, specific, null));
+        await Assert.ThrowsAsync<DomainRuleException>(() => world.Service.ApplyTemplateAsync(OrgWide, new() { Template = specific }, null));
+        var first = await Save(specific);
+        await Assert.ThrowsAsync<DomainConflictException>(() => Save(specific));
+        var second = await Save(specific with { ValidFrom = start.AddMonths(1), CommissionPercent = 16m });
+        Assert.Equal(start.AddMonths(1).AddDays(-1), first.ValidTo);
+        Assert.Equal(end.AddDays(-1), second.ValidTo);
+        Assert.Null(general.ValidTo);
+        var list = await world.Service.ListAsync(OrgWide, owner);
+        Assert.Equal(first.Id, OwnerMandateRules.InForce(list, owner, target.Id, start)!.Id);
+        Assert.Equal(general.Id, OwnerMandateRules.InForce(list, owner, Guid.NewGuid(), start)!.Id);
+        Assert.Equal(general.Id, OwnerMandateRules.InForce(list, owner, target.Id, end)!.Id);
+    }
 
     [Theory]
     [InlineData(MandateRepresentation.WithRepresentation)]
@@ -372,6 +480,8 @@ public class OwnerMandateServiceTests
         public Mock<IFeatureFlags> Flags { get; } = new();
 
         public OwnerMandateService Service { get; }
+
+        public static World Using(AppDbContext db) => new(db);
 
         public static World Create() => new(new AppDbContext(
             new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"OwnerMandates_{Guid.NewGuid()}").Options,

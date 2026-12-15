@@ -1,3 +1,4 @@
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
@@ -7,12 +8,21 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Casazen.Web.Controllers;
 
-[ApiController, Route("api/billing/addons"), Authorize(Policy = CasazenPolicies.OrgBillingAdmin)]
+[ApiController, Route("api/billing"), Authorize(Policy = CasazenPolicies.OrgBillingAdmin)]
 public sealed class CommercialAddonsController(IOrgContextResolver orgContext, IBillingEntryGate billingGate,
     CommercialAddonPurchaseService purchases) : ControllerBase
 {
-    [HttpPost("{code}")]
-    public async Task<ActionResult<CommercialAddonPurchaseResult>> Purchase(string code, [FromBody] CommercialAddonQuote quote, CancellationToken ct)
+    [HttpPost("addons/{code}")]
+    public Task<ActionResult<CommercialAddonPurchaseResult>> Purchase(string code, [FromBody] CommercialAddonQuote quote, CancellationToken ct) =>
+        ChangeAsync((orgId, userId) => purchases.PurchaseAsync(orgId, userId, code, quote, ct), ct);
+
+    [HttpPost("base31/properties")]
+    [FeatureGate(FeatureFlags.Base31Checkout)]
+    public Task<ActionResult<CommercialAddonPurchaseResult>> Properties([FromBody] Base31PropertiesQuote quote, CancellationToken ct) =>
+        ChangeAsync((orgId, _) => purchases.ChangePropertiesAsync(orgId, quote, ct), ct);
+
+    private async Task<ActionResult<CommercialAddonPurchaseResult>> ChangeAsync(
+        Func<Guid, string, Task<CommercialAddonPurchaseResult>> change, CancellationToken ct)
     {
         if (User.GetUserId() is not { Length: > 0 } userId) return Unauthorized();
         var orgId = await orgContext.GetOrProvisionOrgIdAsync(ct);
@@ -26,6 +36,6 @@ public sealed class CommercialAddonsController(IOrgContextResolver orgContext, I
             return this.ApiProblem(409, "billing_gate_closed", "BillingNotAvailable");
         }
 
-        return Ok(await purchases.PurchaseAsync(orgId.Value, userId, code, quote, ct));
+        return Ok(await change(orgId.Value, userId));
     }
 }

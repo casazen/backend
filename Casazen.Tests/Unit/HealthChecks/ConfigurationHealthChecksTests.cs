@@ -41,6 +41,28 @@ public class ConfigurationHealthChecksTests
     }
 
     [Fact]
+    public async Task StripeCheck_Base31Only_ReportsMissingBasePricesWithoutRequiringRetiredPlans()
+    {
+        var configuration = new Dictionary<string, string?>(CompleteStripe)
+        {
+            ["Features:Base31Checkout"] = "true",
+            ["Billing:Prices:Starter"] = "",
+            ["Billing:Prices:Pro"] = "",
+            ["Billing:Prices:Scale"] = "",
+            ["Billing:Base31:Prices:host"] = "price_host",
+            ["Billing:Base31:Prices:agency"] = "price_agency",
+        };
+        var missing = await CheckStripeAsync(configuration);
+        Assert.Equal(HealthStatus.Degraded, missing.Status);
+        Assert.Contains("Billing__Base31__Prices__extra-home", missing.Description);
+        Assert.DoesNotContain("Billing__Prices__Pro", missing.Description);
+        Assert.DoesNotContain(SecretValue, missing.Description);
+
+        configuration["Billing:Base31:Prices:extra-home"] = "price_extra";
+        Assert.Equal(HealthStatus.Healthy, (await CheckStripeAsync(configuration)).Status);
+    }
+
+    [Fact]
     public async Task StripeCheck_ConnectWebhookSecretAndPublishableKeyMissing_ReturnsDegradedNamingOnlyVariables()
     {
         var configuration = new Dictionary<string, string?>(CompleteStripe)

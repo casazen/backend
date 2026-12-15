@@ -233,8 +233,32 @@ public class RestSdiEInvoiceProviderTests
         var handler = new Handler(_ => Json(HttpStatusCode.OK, """{"id":9,"committente":"IT12345678901","identifier":"1234","created":"2026-11-20T10:00:00Z","documents":[{},{}]}"""));
         var result = await Adapter(handler).ReadReceiptAsync("""{"Endpoint":"/v1/receive","Method":"POST","ResourceId":9,"Success":true,"committente":"forged"}""");
         Assert.NotNull(result);
-        Assert.Equal(("IT12345678901", "1234", 2), (result.Vat, result.Identifier, result.Documents));
+        Assert.Equal(("IT12345678901", "invoicetronic:9", 2), (result.RecipientVat, result.Reference, result.Documents));
         Assert.Equal("receive/9?include_payload=false", Assert.Single(handler.Requests).Target);
+    }
+
+    [Fact]
+    public async Task ReadReceiptAsync_RefetchesTheRecipientAndBatchWithoutMarkingTheInvoiceRead()
+    {
+        var handler = new Handler(_ => Json(HttpStatusCode.OK, """
+            {"id":9,"committente":"IT01234567897","created":"2027-01-01T00:10:00+01:00","documents":[{},{}]}
+            """));
+        var result = await Adapter(handler).ReadReceiptAsync("""
+            {"Endpoint":"receive","Method":"POST","ResourceId":9,"Success":true,"committente":"IT00000000000","documents":[{}]}
+            """);
+        Assert.Equal(new SdiReceipt("invoicetronic:9", "IT01234567897", new DateTime(2026, 12, 31, 23, 10, 0, DateTimeKind.Utc), 2), result);
+        Assert.Equal("receive/9?include_payload=false", Assert.Single(handler.Requests).Target);
+    }
+
+    [Theory]
+    [InlineData("""{"Endpoint":"receive","Method":"POST","ResourceId":5,"Success":false}""")]
+    [InlineData("""{"Endpoint":"receive","Method":"DELETE","ResourceId":5,"Success":true}""")]
+    [InlineData("""{"Endpoint":"update","Method":"POST","ResourceId":5,"Success":true}""")]
+    public async Task ReadReceiptAsync_IgnoresOtherNotifications(string payload)
+    {
+        var handler = new Handler(_ => throw new InvalidOperationException());
+        Assert.Null(await Adapter(handler).ReadReceiptAsync(payload));
+        Assert.Empty(handler.Requests);
     }
 
     [Fact]

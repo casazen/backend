@@ -42,18 +42,23 @@ public sealed class OrgAiCreditBudgetGuard(
 
     private async Task<AiCreditReservation?> ReserveCreditAsync(long tokens, CancellationToken cancellationToken)
     {
-        if (!featureFlags.IsEnabled(FeatureFlags.AiTokenCredit) || AiCreditScope.Current is not { } orgId)
+        if (AiCreditScope.Current is not { } orgId)
             return null;
         // Linked supplier workspaces can predate commercial signup. Recheck the paid module
         // immediately before reserving, even if a concurrent cancellation just took effect.
         var org = await db.Orgs.IgnoreQueryFilters().AsNoTracking()
             .SingleOrDefaultAsync(o => o.Id == orgId, cancellationToken);
-        if (org?.OrgType == OrgType.Supplier)
+        if (org is null)
+            throw new AiCreditExhaustedException();
+        var enabled = featureFlags.IsEnabled(FeatureFlags.AiTokenCredit);
+        if (org.OrgType == OrgType.Supplier)
         {
-            if (!SupplierPlans.For(org).Ai)
+            if (!enabled || !SupplierPlans.For(org).Ai)
                 throw new AiCreditExhaustedException();
         }
-        else if (org?.CommercialSignupJson is null)
+        else if (org.CommercialCatalog >= CommercialCatalogs.Base31 && !enabled)
+            throw new AiCreditExhaustedException();
+        else if (!enabled || (org.CommercialSignupJson is null && org.CommercialCatalog < CommercialCatalogs.Base31))
             return null;
         var period = credit.CurrentPeriod();
         if (!await credit.TryReserveAsync(orgId, period, tokens, cancellationToken))

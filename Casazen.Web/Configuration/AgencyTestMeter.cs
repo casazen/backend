@@ -7,13 +7,8 @@ namespace Casazen.Web.Configuration;
 
 internal static class AgencyTestMeter
 {
-    internal static async Task EnsureAsync(string module)
+    internal static async Task<StripeClient> CasaZenSandboxAsync(string? key)
     {
-        if (module != AgencyUsagePricing.Base && !CommercialAddon.All.Any(addon => addon.Code == module && !AgencyUsagePricing.IncludedFor(CommercialCatalogs.Current).Contains(module)))
-            throw new ArgumentException("Unknown Agency usage module.", nameof(module));
-
-        var eventName = AgencyUsagePricing.EventName(module);
-        var key = Environment.GetEnvironmentVariable("Stripe__SecretKey");
         if (key is null || !(key.StartsWith("sk_test_", StringComparison.Ordinal) || key.StartsWith("rk_test_", StringComparison.Ordinal)))
             throw new InvalidOperationException("A sandbox Stripe key is required.");
 
@@ -21,6 +16,17 @@ internal static class AgencyTestMeter
         var account = await new AccountService(client).GetSelfAsync();
         if (account.Id != "acct_1TH7HQRPwlDgw3NT")
             throw new InvalidOperationException("Expected the CasaZen sandbox account.");
+        return client;
+    }
+
+    internal static async Task EnsureAsync(string module)
+    {
+        if (module != AgencyUsagePricing.Base && !CommercialAddon.All.Any(addon => addon.Code == module && !AgencyUsagePricing.IncludedFor(CommercialCatalogs.Current).Contains(module)))
+            throw new ArgumentException("Unknown Agency usage module.", nameof(module));
+
+        var eventName = AgencyUsagePricing.EventName(module);
+        var key = Environment.GetEnvironmentVariable("Stripe__SecretKey");
+        var client = await CasaZenSandboxAsync(key);
 
         var meters = new MeterService(client);
         Meter? found = null;

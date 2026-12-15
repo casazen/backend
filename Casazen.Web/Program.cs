@@ -255,6 +255,8 @@ builder.Services.AddHostedService<SeoBootstrapHostedService>();
 builder.Services.AddHostedService<LegalDocumentsStartupCheck>();
 builder.Services.AddHostedService<OwnerWithholdingDraftSeedHostedService>();
 builder.Services.AddHostedService<AiSettingsWarmupHostedService>();
+if (BaseSandboxCatalog.Requested(builder.Environment, builder.Configuration))
+    builder.Services.AddHostedService<BaseSandboxCatalog>();
 // E09/F01/US01/T02: with the connector on and the cache of the portal catalog still empty (a new environment), one run of the daily refresh is queued
 // at start, so the portal list does not wait for 03:30 UTC. Only where Hangfire is (it queues a job), and it never holds or stops the start.
 if (hangfireStorage is not null)

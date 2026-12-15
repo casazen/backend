@@ -44,6 +44,56 @@ public class CommercialAddons2026PostgresTests
         return org;
     }
 
+    [Fact]
+    public void BaseAiTopUp_RequiresADedicatedConfiguredOneOffPrice()
+    {
+        var config = Config(("Billing:Base31:Prices:ai-topup", "price_ai_credit"), ("Stripe:SecretKey", "test"));
+        Assert.Null(OrgAiCreditService.BaseTopUpPrice(config));
+        config["Features:Base31Checkout"] = "true";
+        Assert.Equal("price_ai_credit", OrgAiCreditService.BaseTopUpPrice(config));
+        config["Billing:Base31:Prices:sdi-topup"] = "price_ai_credit";
+        Assert.Null(OrgAiCreditService.BaseTopUpPrice(config));
+        var price = new Stripe.Price
+        {
+            Type = "one_time",
+            Currency = "eur",
+            UnitAmountDecimal = 300,
+            TaxBehavior = "exclusive",
+            BillingScheme = "per_unit",
+            Active = true,
+        };
+        Assert.True(StripeBillingService.ValidBaseAiTopUpPrice(price));
+        price.UnitAmountDecimal = 299;
+        Assert.False(StripeBillingService.ValidBaseAiTopUpPrice(price));
+        price.UnitAmountDecimal = 300;
+        price.Type = "recurring";
+        Assert.False(StripeBillingService.ValidBaseAiTopUpPrice(price));
+    }
+
+    [PostgresFact]
+    public async Task BaseAiCredit_RespectsTheFixedAllowanceAndRejectsAnUnmeteredCall()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        await using var db = database.CreateContext();
+        var org = await SeedOrgAsync(db, catalog: CommercialCatalogs.Base31);
+        org.PlanTier = PlanTier.Starter;
+        org.CommercialRoomAllowance = 1;
+        await db.SaveChangesAsync();
+        var clock = new FakeTimeProvider(January);
+        var config = Config(("Billing:AiCredit:MonthlyTokens", "111"), ("Billing:AiCredit:TopUpTokens", "22"));
+        var credit = new OrgAiCreditService(db, config, clock);
+        var guard = new OrgAiCreditBudgetGuard(new PlatformAiBudgetGuard(db, clock, NullLogger<PlatformAiBudgetGuard>.Instance), credit, db, new ConfigurationFeatureFlags(config));
+        using var scope = AiCreditScope.Enter(org.Id);
+        await Assert.ThrowsAsync<AiCreditExhaustedException>(() => guard.ReserveAsync(1));
+        Assert.Equal(1_000_000, OrgAiCreditService.TopUpTokens(config, org.CommercialCatalog));
+        Assert.Equal(22, OrgAiCreditService.TopUpTokens(config, CommercialCatalogs.NativeIdentification));
+        Assert.True(await credit.TryReserveAsync(org.Id, credit.CurrentPeriod(), 2_000_000));
+        Assert.False(await credit.TryReserveAsync(org.Id, credit.CurrentPeriod(), 1));
+        Assert.True(await credit.AddTopUpAsync(org.Id, "cs_base", 1_000_000));
+        Assert.False(await credit.AddTopUpAsync(org.Id, "cs_base", 1_000_000));
+        Assert.Equal(1_000_000, (await credit.GetAsync(org.Id)).RemainingTokens);
+    }
+
     [PostgresFact]
     public async Task AiCredit_RenewsEveryMonth_WithoutCarryingOverWhatIsLeft()
     {

@@ -8933,6 +8933,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<string>("CommercialSignupJson")
                         .HasColumnType("text");
 
+                    b.Property<int>("CommercialVatAllowance")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("ConnectChargesEnabled")
                         .HasColumnType("boolean");
 
@@ -12611,6 +12614,13 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<bool>("Sandbox")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("StorageCheck")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateOnly?>("StoragePaidUntil")
+                        .HasColumnType("date");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -12864,10 +12874,40 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<int>("Revision")
                         .HasColumnType("integer");
 
+                    b.Property<string>("SdiFileName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("SdiId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
+
+                    b.Property<string>("StorageError")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("StorageId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("StorageReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("StorageStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("StorageState")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateTime?>("StoredAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("SubmittedAt")
                         .HasColumnType("timestamp with time zone");
@@ -12888,6 +12928,10 @@ namespace Casazen.Infrastructure.Migrations
                         .HasColumnType("character varying(64)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("StorageId")
+                        .IsUnique()
+                        .HasFilter("\"StorageId\" IS NOT NULL");
 
                     b.HasIndex("TransmissionId")
                         .IsUnique();

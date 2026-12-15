@@ -40,21 +40,50 @@ public sealed class AddonUsageController(
 
         var modules = CommercialEntitlements.Resolve(org, configuration).Modules;
         AiCreditDto? ai = null;
-        if (featureFlags.IsEnabled(FeatureFlags.AiTokenCredit) && org.CommercialSignupJson is not null && modules.Contains(CommercialAddon.Ai))
+        if (featureFlags.IsEnabled(FeatureFlags.AiTokenCredit) && (org.CommercialSignupJson is not null || org.CommercialCatalog >= CommercialCatalogs.Base31) && modules.Contains(CommercialAddon.Ai))
         {
             var status = await aiCredit.GetAsync(org.Id, ct);
             ai = new AiCreditDto(status.Period, status.IncludedTokens, status.TopUpTokens, status.UsedTokens, status.RemainingTokens,
-                OrgAiCreditService.TopUpTokens(configuration), TopUpPrice() is not null);
+                OrgAiCreditService.TopUpTokens(configuration, org.CommercialCatalog), TopUpPrice(org) is not null && publicSiteLinks.IsConfigured,
+                org.CommercialCatalog >= CommercialCatalogs.Base31 ? OrgAiCreditService.BaseTopUpCents : null);
         }
 
         SdiSendsDto? sdi = null;
-        if (!CommercialPricing.SeparateSdi(configuration) && featureFlags.IsEnabled(FeatureFlags.SdiSendMetering) && modules.Contains(CommercialAddon.Sdi))
+        SdiQuotaDto[]? quotas = null;
+        if (!CommercialPricing.SeparateSdi(configuration) && org.CommercialCatalog == CommercialCatalogs.Base31 && modules.Contains(CommercialAddon.Sdi))
+        {
+            var month = await SdiDocumentQuota.MonthAsync(db, configuration, org, SdiSendUsage.PeriodOf(DateTime.UtcNow), ct);
+            var available = publicSiteLinks.IsConfigured && SdiCreditCheckout.Available(org, configuration);
+            quotas = month.Select(vat => new SdiQuotaDto(vat.VatNumber, vat.Period, vat.Sent, vat.Received, SdiDocumentQuota.Included,
+                vat.TopUpDocuments, vat.Remaining, available, SdiDocumentQuota.TopUpSize, (long)(Base31Offer.Monthly("sdi-topup") * 100))).ToArray();
+        }
+        else if (!CommercialPricing.SeparateSdi(configuration) && featureFlags.IsEnabled(FeatureFlags.SdiSendMetering) && modules.Contains(CommercialAddon.Sdi))
         {
             var month = await SdiSendUsage.MonthAsync(db, configuration, org.Id, SdiSendUsage.PeriodOf(DateTime.UtcNow), ct);
             sdi = new SdiSendsDto(month.Period, month.Sent, month.Included, month.Excess);
         }
 
-        return Ok(new AddonUsageDto(ai, sdi));
+        return Ok(new AddonUsageDto(ai, sdi, quotas));
+    }
+
+    [HttpPost("sdi-credit/top-up")]
+    [Authorize(Policy = CasazenPolicies.OrgBillingAdmin)]
+    public async Task<ActionResult<CheckoutSessionResponse>> TopUpSdi([FromBody] SdiCreditRequest request, CancellationToken ct)
+    {
+        if (!publicSiteLinks.IsConfigured)
+            return this.ApiProblem(StatusCodes.Status503ServiceUnavailable, "billing_return_url_not_configured", "BillingReturnUrlNotConfigured");
+        var returnPath = string.IsNullOrWhiteSpace(request.ReturnPath) ? null : request.ReturnPath.Trim();
+        if (returnPath is not null && !PublicSiteLinks.IsBillingReturnPagePath(returnPath))
+            return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "BillingReturnPathNotAllowed");
+
+        var org = await OrgAsync(ct);
+        if (org is null)
+            return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "NoOrganizationAssigned");
+        var url = await SdiCreditCheckout.CreateAsync(db, configuration, org, request.VatNumber,
+            publicSiteLinks.BillingCheckoutSuccess(returnPath), publicSiteLinks.BillingCheckoutCancel(returnPath), ct);
+        if (url is null)
+            return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, "sdi_credit_topup_unavailable", "SdiCreditTopUpUnavailable");
+        return Ok(new CheckoutSessionResponse { CheckoutUrl = url });
     }
 
     [HttpPost("ai-credit/top-up")]
@@ -72,16 +101,21 @@ public sealed class AddonUsageController(
         var org = await OrgAsync(ct);
         if (org is null)
             return this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "NoOrganizationAssigned");
-        if (!featureFlags.IsEnabled(FeatureFlags.AiTokenCredit) || TopUpPrice() is not { } price ||
-            org.CommercialSignupJson is null || !CommercialModuleAccess.Allows(org, CommercialAddon.Ai, configuration))
+        if (!featureFlags.IsEnabled(FeatureFlags.AiTokenCredit) || TopUpPrice(org) is not { } price ||
+            !CommercialModuleAccess.Allows(org, CommercialAddon.Ai, configuration))
             return this.ApiProblem(StatusCodes.Status422UnprocessableEntity, TopUpUnavailableCode, "AiCreditTopUpUnavailable");
 
-        var url = await stripeBillingService.CreateAiCreditTopUpCheckoutAsync(org, price, OrgAiCreditService.TopUpTokens(configuration),
+        var url = await stripeBillingService.CreateAiCreditTopUpCheckoutAsync(org, price, OrgAiCreditService.TopUpTokens(configuration, org.CommercialCatalog),
             publicSiteLinks.BillingCheckoutSuccess(returnPath), publicSiteLinks.BillingCheckoutCancel(returnPath), ct);
         return Ok(new CheckoutSessionResponse { CheckoutUrl = url });
     }
 
-    private string? TopUpPrice() => CommercialPricing.Valid(configuration["Billing:AiCredit:TopUpPriceId"]);
+    private string? TopUpPrice(Casazen.Core.Entities.Org org)
+    {
+        if (org.CommercialCatalog < CommercialCatalogs.Base31)
+            return org.CommercialSignupJson is null ? null : CommercialPricing.Valid(configuration["Billing:AiCredit:TopUpPriceId"]);
+        return string.IsNullOrWhiteSpace(org.StripeCustomerId) ? null : OrgAiCreditService.BaseTopUpPrice(configuration);
+    }
 
     private async Task<Casazen.Core.Entities.Org?> OrgAsync(CancellationToken ct) =>
         await orgContextResolver.GetOrProvisionOrgIdAsync(ct) is Guid orgId

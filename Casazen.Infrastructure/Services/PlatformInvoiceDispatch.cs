@@ -12,7 +12,8 @@ using static Casazen.Core.Services.PlatformInvoiceSdiStatuses;
 
 namespace Casazen.Infrastructure.Services;
 
-public sealed class PlatformInvoiceDispatch(AppDbContext db, PlatformBillingSettingsService settings, OpenapiSdiClient client, TimeProvider clock)
+public sealed partial class PlatformInvoiceDispatch(AppDbContext db, PlatformBillingSettingsService settings, OpenapiSdiClient client,
+    TimeProvider clock, OpenapiStorageClient? storage = null)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private IQueryable<PlatformInvoice> Bills => db.PlatformInvoices.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
@@ -57,6 +58,7 @@ public sealed class PlatformInvoiceDispatch(AppDbContext db, PlatformBillingSett
         var input = JsonSerializer.Deserialize<FatturaPaInput>(attempt.InputJson)!;
         if (attempt.XmlHash != Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(attempt.Xml)))
             || !setup.ChannelReady || !setup.Settings.Enabled || !setup.IssuerReady || setup.Sandbox != bill.ApprovedSandbox
+            || (!setup.Sandbox && !setup.PreservationReady)
             || PlatformInvoiceXml.IssuerVat(setup.Settings.VatNumber) != input.Issuer.VatId?.Code
             || input.Number != bill.FiscalNumber || input.IssueDate != bill.FiscalDate || input.Total != bill.TotalAmount)
             throw Conflict();
@@ -170,6 +172,8 @@ public sealed class PlatformInvoiceDispatch(AppDbContext db, PlatformBillingSett
                 bill.DispatchState = terminal;
                 bill.SdiError = attempt.ErrorCode = terminal == Rejected ? result.RejectCode ?? "sdi_rejected" : null;
                 attempt.OutcomeAt = Now;
+                attempt.SdiFileName = result.SdiFileName;
+                attempt.SdiId = result.SdiId;
                 bill.ReceiptMimeType = "application/json";
                 bill.Receipt = attempt.OutcomeReport = JsonSerializer.SerializeToUtf8Bytes(new
                 {
@@ -179,6 +183,7 @@ public sealed class PlatformInvoiceDispatch(AppDbContext db, PlatformBillingSett
                     result.State,
                     result.SdiStatus,
                     result.SdiId,
+                    result.SdiFileName,
                     result.RejectCode,
                     bill.FiscalNumber,
                     bill.FiscalDate,
@@ -246,8 +251,11 @@ public sealed class PlatformInvoiceDispatch(AppDbContext db, PlatformBillingSett
     public async Task RecordPreservationAsync(Guid id, string reference, string actor, CancellationToken ct)
     {
         await using var tx = await LockAsync(id, ct);
-        var (bill, _) = await LoadAsync(id, ct);
-        if (bill.ApprovedSandbox != false || bill.SdiStatus != Delivered || bill.SdiPreservationReceipt != null
+        var (bill, attempt) = await LoadAsync(id, ct);
+        var setup = await settings.GetAsync(ct);
+        if (setup.Sandbox || setup.Settings.Preservation == "openapi" || attempt.StorageId != null
+            || attempt.StorageState is not (null or "failed") || bill.SdiPreservedAt != null
+            || bill.ApprovedSandbox != false || bill.SdiStatus != Delivered || bill.SdiPreservationReceipt != null
             || string.IsNullOrWhiteSpace(reference) || reference.Length > 200 || reference.Any(char.IsControl))
             throw Conflict();
         bill.SdiPreservationReceipt = reference.Trim();

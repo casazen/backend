@@ -26,6 +26,8 @@ public sealed class MarketingSocialController(MarketingSocialService social, Mar
         var ct = HttpContext.RequestAborted;
         var org = await orgs.GetOrProvisionOrgIdAsync(ct);
         if (org is null) return Unauthorized();
+        if (HttpContext.Features.Get<CommercialEntitlements>()?.Modules.Contains("crm") == false)
+            studio.LimitToDirectPublishing();
         var scope = await scopes.ResolveHostScopeAsync(User, org.Value, ct);
         return scope is null ? Forbid() : await action(scope);
     }

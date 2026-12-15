@@ -127,7 +127,9 @@ public class BillingCheckoutPostgresTests(CasazenWebApplicationFactory factory) 
     {
         var userId = $"auth0|pl10-{Guid.NewGuid():N}";
         var org = await factory.SeedOrgForOwnerAsync(userId, paidTier: null);
-        return (factory.CreateAuthenticatedClient(userId: userId, roles: "PropertyOwner"), org);
+        var client = factory.CreateAuthenticatedClient(userId: userId, roles: "PropertyOwner");
+        client.DefaultRequestHeaders.Add("X-Test-Previous-Offer", "true");
+        return (client, org);
     }
 
     private static Task<HttpResponseMessage> StartCheckoutAsync(HttpClient client, string planTier) =>

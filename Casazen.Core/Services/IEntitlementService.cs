@@ -60,7 +60,7 @@ public interface IEntitlementService
     /// (<see cref="ResolveEffectiveTier"/>): with a subscription not in good standing it is Starter, so the members stay
     /// and the new invitations are blocked.
     /// </summary>
-    int ResolveMaxSeats(PlanTier tier);
+    int ResolveMaxSeats(PlanTier tier, int catalog = CommercialCatalogs.Legacy);
 
     Task<bool> CanUseCustomDomainAsync(Guid orgId, CancellationToken cancellationToken = default);
 

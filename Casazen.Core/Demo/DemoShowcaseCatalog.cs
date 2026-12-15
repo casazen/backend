@@ -20,7 +20,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-13.1";
+    public const string Version = "2026-12-15.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -47,6 +47,7 @@ public static class DemoShowcaseCatalog
 
     public static class Scenario
     {
+        public const string WorkspacePlans = "workspace-base-plans";
         public const string PublishedLombardia = "short-stay-published-lombardia";
         public const string GuestGuideSections = "guest-guide-sections";
         public const string PublishedLazio = "short-stay-published-lazio";
@@ -274,6 +275,7 @@ public static class DemoShowcaseCatalog
         public const string SdiChannelChoice = "sdi-channel-choice";
 
         public const string PlatformFiscalAutomation = "platform-fiscal-automation";
+        public const string StaffIntegrations = "staff-integrations";
         public const string StaffConsole = "staff-console";
 
         /// <summary>
@@ -437,8 +439,15 @@ public static class DemoShowcaseCatalog
         public const string PublicExactPosition = "public-exact-position";
     }
 
+    public static IReadOnlyList<CommercialSignup> WorkspacePlans { get; } =
+    [
+        new() { Catalog = CommercialCatalogs.Base31, Profile = "owner", RentalArea = "Both", Rooms = 2 },
+        new() { Catalog = CommercialCatalogs.Base31, Profile = "agency", AgencyName = "Agency TEST", PlanTier = "Agency", Rooms = 3, Addons = ["ai"] },
+    ];
+
     public static IReadOnlyList<string> Scenarios { get; } =
     [
+        Scenario.WorkspacePlans,
         Scenario.PublishedLombardia,
         Scenario.GuestGuideSections,
         Scenario.PublishedLazio,
@@ -540,6 +549,7 @@ public static class DemoShowcaseCatalog
         Scenario.SdiChannelChoice,
         Scenario.PlatformFiscalAutomation,
         Scenario.StaffConsole,
+        Scenario.StaffIntegrations,
         Scenario.SupplierServiceGuarantee,
         Scenario.SelfBilling,
         Scenario.SelfBillingCorrection,
@@ -681,6 +691,13 @@ public static class DemoShowcaseCatalog
     ];
 
     // Templates only. A showcase reset must never create a platform administrator or a live subscription.
+    public static IReadOnlyList<DemoStaffCheck> StaffChecks { get; } =
+    [
+        new("einvoicing", "degraded", "Complete invoice setup in staff settings.", Scenario.StaffIntegrations),
+        new("email", "degraded", "Campaigns are sent from the transactional Resend account.", Scenario.StaffIntegrations),
+        new("database", "healthy", null, Scenario.StaffIntegrations),
+    ];
+
     public static IReadOnlyList<DemoStaffWorkspaceTemplate> StaffWorkspaces { get; } =
     [
         new("TEST Agenzia Lago", PlanTier.Agency, SubscriptionStatus.Active, Scenario.StaffConsole),
@@ -2835,6 +2852,8 @@ public sealed record DemoDeclaredTouristTaxRate(
     int? MaxNights,
     int MinimumAge,
     string SourceNote);
+
+public sealed record DemoStaffCheck(string Name, string Status, string? Description, string Scenario);
 
 public sealed record DemoStaffWorkspaceTemplate(string Name, PlanTier Plan, SubscriptionStatus Subscription, string Scenario);
 

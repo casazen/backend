@@ -77,6 +77,8 @@ internal static class CommercialEndpointModules
             _ => null,
         };
         if (module is not null) yield return module;
+        if (controller == "AssistantDrafts" && ThreadModule(threadKey as string) is { } assistantSource)
+            yield return assistantSource;
         if (controller == "ReviewDrafts" && args.TryGetValue("reviewKey", out var review) && ThreadModule(review as string) is { } source)
             yield return source;
 
@@ -104,12 +106,8 @@ internal static class CommercialEndpointModules
     internal static string ActivationModule(string? service) =>
         service?.StartsWith("ota:", StringComparison.Ordinal) == true ? "channels" : "compliance";
 
-    private static string? ThreadModule(string? raw) => MessageThreadKey.TryParse(raw, out var key) ? key.Source switch
-    {
-        MessageThreadSource.Ota or MessageThreadSource.OtaReview => "channels",
-        MessageThreadSource.Storefront or MessageThreadSource.Review => "direct-booking",
-        _ => null,
-    } : null;
+    private static string? ThreadModule(string? raw) =>
+        MessageThreadKey.TryParse(raw, out var key) ? CommercialModuleAccess.ThreadModule(key.Source) : null;
 
     internal static IEnumerable<string> ApprovalModules(string? type, string? threadKey)
     {
@@ -133,7 +131,6 @@ internal static class CommercialEndpointModules
         OnboardingPartKey.Compliance => "compliance",
         OnboardingPartKey.Identification => "identification",
         OnboardingPartKey.MessagesAi => CommercialAddon.Ai,
-        OnboardingPartKey.FiscalDocuments => "fiscal",
         OnboardingPartKey.Partners => "operations",
         _ => null,
     };

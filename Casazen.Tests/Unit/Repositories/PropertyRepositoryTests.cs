@@ -42,6 +42,29 @@ public class PropertyRepositoryTests
     }
 
     [Fact]
+    public async Task UpdateAsync_StalePropertyEdit_CannotUndoAPause()
+    {
+        var saved = await _repository.AddAsync(new Property
+        {
+            Name = "Casa",
+            Address = "Via Roma 1",
+            City = "Roma",
+            OwnerId = "auth0|owner",
+        });
+        var stale = await _context.Properties.AsNoTracking().SingleAsync(p => p.Id == saved.Id);
+        saved.IsPaused = true;
+        saved.PausedAt = DateTime.UtcNow;
+        await _repository.UpdateAsync(saved);
+        _context.ChangeTracker.Clear();
+        stale.Name = "Casa nuova";
+        await _repository.UpdateAsync(stale);
+        var current = await _context.Properties.AsNoTracking().SingleAsync(p => p.Id == saved.Id);
+        Assert.Equal("Casa nuova", current.Name);
+        Assert.True(current.IsPaused);
+        Assert.Equal(saved.PausedAt, current.PausedAt);
+    }
+
+    [Fact]
     public async Task SearchAsync_WithCityFilter_ReturnsMatchingProperties()
     {
         var org = new OrgEntity

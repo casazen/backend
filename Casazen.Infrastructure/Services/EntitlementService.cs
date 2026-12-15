@@ -16,14 +16,18 @@ public class EntitlementService(AppDbContext dbContext, IConfiguration configura
     {
         var org = await dbContext.Orgs.AsNoTracking()
             .Where(o => o.Id == orgId)
-            .Select(o => new { o.PlanTier, o.SubscriptionStatus, o.PastDueSince })
+            .Select(o => new { o.PlanTier, o.SubscriptionStatus, o.PastDueSince, o.CommercialCatalog, o.CommercialRoomAllowance, o.CommercialPaymentConfirmed })
             .FirstOrDefaultAsync(cancellationToken);
 
         var storedTier = org?.PlanTier ?? PlanTier.Starter;
         var paidTier = ResolvePaidTier(storedTier, org?.SubscriptionStatus ?? SubscriptionStatus.None, org?.PastDueSince);
         var effectiveTier = org is null ? paidTier : ApplyOpenAccess(paidTier);
-        var maxProperties = ResolveMaxProperties(effectiveTier);
-        var propertyCount = await CountPropertiesAsync(orgId, cancellationToken);
+        var maxProperties = org?.CommercialCatalog == CommercialCatalogs.Base31
+            ? org.CommercialPaymentConfirmed ? org.CommercialRoomAllowance : 0
+            : ResolveMaxProperties(effectiveTier);
+        var propertyCount = org?.CommercialCatalog == CommercialCatalogs.Base31
+            ? await Jobs.CommercialUsageJob.BilledPropertiesAsync(dbContext, orgId, cancellationToken)
+            : await CountPropertiesAsync(orgId, cancellationToken);
 
         return new EntitlementResult(
             orgId, effectiveTier.ToString(), maxProperties, propertyCount, propertyCount < maxProperties,
@@ -163,8 +167,12 @@ public class EntitlementService(AppDbContext dbContext, IConfiguration configura
     /// <c>Entitlement:Tiers:{Tier}:MaxSeats</c> replaces it. A value that is missing, not a number or not positive is ignored
     /// (the default applies): a typo never locks an org out of inviting nor opens the plan to unlimited people.
     /// </remarks>
-    public int ResolveMaxSeats(PlanTier tier)
+    public int ResolveMaxSeats(PlanTier tier, int catalog = CommercialCatalogs.Legacy)
     {
+        if (catalog >= CommercialCatalogs.Base31 && tier == PlanTier.Starter &&
+            int.TryParse(configuration["Billing:Base31:HostSeats"], out var hostSeats) && hostSeats > 0)
+            return hostSeats;
+
         var configured = configuration[$"Entitlement:Tiers:{tier}:MaxSeats"];
         if (int.TryParse(configured, out var value) && value > 0)
             return value;

@@ -34,7 +34,8 @@ public sealed class SdiWebhookController(
     SdiWebhookVerifier verifier,
     ISdiEInvoiceProvider provider,
     IServiceScopeFactory scopeFactory,
-    ILogger<SdiWebhookController> logger) : ControllerBase
+    ILogger<SdiWebhookController> logger,
+    IConfiguration? configuration = null) : ControllerBase
 {
     public const long MaxBodyBytes = 64 * 1024;
 
@@ -79,9 +80,18 @@ public sealed class SdiWebhookController(
                 && await tenant.ReadReceiptAsync(body, cancellationToken) is { } receipt)
             {
                 await reception.ServiceProvider.GetRequiredService<WorkspaceSdiAccess>()
-                    .RecordReceiptAsync(receipt.Vat, receipt.Identifier, receipt.ReceivedAt, receipt.Documents, cancellationToken);
+                    .RecordReceiptAsync(receipt.RecipientVat, receipt.Reference, receipt.ReceivedAt, receipt.Documents, cancellationToken);
                 return Ok();
             }
+        }
+        if (configuration?.GetValue<bool>("Features:SdiQuota31") == true && !CommercialPricing.SeparateSdi(configuration) &&
+            await provider.ReadReceiptAsync(body, cancellationToken) is { } baseReceipt)
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<Casazen.Infrastructure.Data.AppDbContext>();
+            if (!await SdiDocumentQuota.RecordReceiptAsync(db, configuration, baseReceipt, cancellationToken))
+                logger.LogWarning("SDI receipt acknowledged without a unique eligible issuer");
+            return Ok();
         }
 
         var notifications = await provider.ReadNotificationAsync(body, cancellationToken);

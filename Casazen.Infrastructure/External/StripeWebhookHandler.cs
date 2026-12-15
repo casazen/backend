@@ -281,6 +281,11 @@ public class StripeWebhookHandler(
                         readySupplierOrgId = await HandleAccountUpdatedAsync(stripeEvent.Data.Object as Account);
                     break;
                 case "checkout.session.completed" or "checkout.session.async_payment_succeeded"
+                    when source == WebhookSource.Platform && string.IsNullOrEmpty(stripeEvent.Account) && stripeEvent.Data.Object is Stripe.Checkout.Session sdiTopUp
+                    && sdiTopUp.Metadata?.ContainsKey(SdiDocumentQuota.TopUpKey) == true:
+                    await SdiDocumentQuota.ApplyTopUpAsync(dbContext, sdiTopUp, CancellationToken.None);
+                    break;
+                case "checkout.session.completed" or "checkout.session.async_payment_succeeded"
                     or "checkout.session.expired" or "checkout.session.async_payment_failed"
                     when source == WebhookSource.Platform && string.IsNullOrEmpty(stripeEvent.Account)
                     && stripeEvent.Data.Object is Stripe.Checkout.Session sdiCheckout
@@ -458,9 +463,10 @@ public class StripeWebhookHandler(
             ? eventSnapshot ?? throw new InvalidOperationException("A subscription snapshot is required.")
             : await subscriptionSnapshots.GetSubscriptionAsync(subscriptionId);
 
-        if (!string.IsNullOrWhiteSpace(org.StripeCustomerId) && org.StripeCustomerId != subscription.CustomerId)
+        if (subscription.Id != subscriptionId ||
+            (!string.IsNullOrWhiteSpace(org.StripeCustomerId) && org.StripeCustomerId != subscription.CustomerId))
         {
-            logger.LogWarning("Ignoring subscription {SubscriptionId} of a different customer for org {OrgId}", subscription.Id, org.Id);
+            logger.LogWarning("Ignoring mismatched subscription {SubscriptionId} for org {OrgId}", subscription.Id, org.Id);
             return;
         }
 
@@ -507,9 +513,9 @@ public class StripeWebhookHandler(
                 org.CommercialSignupJson is null &&
                 status is SubscriptionStatus.Active or SubscriptionStatus.Trialing &&
                 !string.IsNullOrEmpty(org.StripeCustomerId) && subscription.CustomerId == org.StripeCustomerId &&
-                CommercialPricing.Price(commercialConfiguration, CommercialAddon.Fiscal, org.PlanTier) is { } fiscalPrice &&
-                subscription.Metadata?.GetValueOrDefault("commercialConfiguration") == FiscalAddonService.StandaloneKey(fiscalPrice) &&
-                subscription.Items is { HasMore: false, Data: [{ Quantity: 1 } item] } && item.Price?.Id == fiscalPrice)
+                subscription.Items is { HasMore: false, Data: [{ Quantity: 1 } item] } && item.Price?.Id is { } fiscalPrice &&
+                LicensedAddonPrices.Matches(commercialConfiguration, CommercialAddon.Fiscal, org.PlanTier, fiscalPrice) &&
+                subscription.Metadata?.GetValueOrDefault("commercialConfiguration") == FiscalAddonService.StandaloneKey(fiscalPrice))
             {
                 org.CommercialPaymentConfirmed = true;
                 org.CommercialPaidAddonsJson = System.Text.Json.JsonSerializer.Serialize(new[] { CommercialAddon.Fiscal });
@@ -518,7 +524,11 @@ public class StripeWebhookHandler(
         else if (status is SubscriptionStatus.Active or SubscriptionStatus.Trialing || inGrace)
         {
             var commercial = CommercialSignup.Read(org.CommercialSignupJson);
-            if (baseItem is null || !tier.HasValue ||
+            var base31 = org.CommercialCatalog == CommercialCatalogs.Base31;
+            var contract = base31 && commercialConfiguration is not null
+                ? Base31StripePricing.Read(commercialConfiguration, org, subscription) : null;
+            if (base31) tier = contract?.Tier;
+            if (!tier.HasValue || (!base31 && (baseItem is null || subscription.Metadata?.ContainsKey(Base31StripePricing.CatalogKey) == true)) ||
                 (commercial is not null && subscription.Metadata?.GetValueOrDefault("commercialConfiguration") != commercial.Fingerprint))
             {
                 logger.LogWarning("Subscription {SubscriptionId} (event {EventId}) has no matching base plan or checkout configuration",
@@ -540,7 +550,9 @@ public class StripeWebhookHandler(
                     org.PlanTier = tier.Value;
                 }
 
-                if (commercialConfiguration is not null)
+                if (contract is not null)
+                    ApplyBase31Items(org, contract, inGrace);
+                else if (commercialConfiguration is not null && baseItem is not null)
                     await ApplyCommercialItemsAsync(org, subscription, baseItem, tier.Value, inGrace, commercialConfiguration);
             }
         }
@@ -569,6 +581,25 @@ public class StripeWebhookHandler(
             await concordatoFacileGiftService.GrantGiftAsync(org.Id, subscription.Id);
     }
 
+    private static void ApplyBase31Items(Org org, Base31StripePricing.Contract contract, bool inGrace)
+    {
+        var purchased = new HashSet<string>(StringComparer.Ordinal);
+        if (contract.Ai is not null) purchased.Add(CommercialAddon.Ai);
+        if (contract.Sdi is not null) purchased.Add(CommercialAddon.Sdi);
+        var properties = contract.Properties;
+        var vats = (int)(contract.Sdi?.Quantity ?? 0);
+        if (inGrace)
+        {
+            purchased.IntersectWith(CommercialEntitlements.ReadPaidModules(org.CommercialPaidAddonsJson));
+            properties = Math.Min(org.CommercialRoomAllowance, properties);
+            vats = Math.Min(org.CommercialVatAllowance, vats);
+        }
+        org.CommercialRoomAllowance = properties;
+        org.CommercialVatAllowance = purchased.Contains(CommercialAddon.Sdi) ? vats : 0;
+        org.CommercialPaidAddonsJson = System.Text.Json.JsonSerializer.Serialize(purchased.Order(StringComparer.Ordinal));
+        org.CommercialPaymentConfirmed = true;
+    }
+
     private async Task ApplyCommercialItemsAsync(Org org, Subscription subscription, SubscriptionItem baseItem,
         PlanTier tier, bool inGrace, IConfiguration configuration)
     {
@@ -590,7 +621,7 @@ public class StripeWebhookHandler(
 
             var matched = CommercialAddon.For(org.CommercialCatalog).Where(a => metered
                 ? AgencyUsagePricing.MatchesPriceId(configuration, a.Code, item.Price?.Id)
-                : item.Price?.Id is string price && CommercialPricing.Price(configuration, a.Code, tier) == price).ToArray();
+                : LicensedAddonPrices.Matches(configuration, a.Code, tier, item.Price?.Id)).ToArray();
             // A price accidentally assigned to two add-ons identifies neither purchase.
             if (matched is { Length: 1 })
                 purchased.Add(matched[0].Code);
@@ -625,6 +656,7 @@ public class StripeWebhookHandler(
         org.CommercialPaymentConfirmed = false;
         org.CommercialPaidAddonsJson = "[]";
         org.CommercialRoomAllowance = 0;
+        org.CommercialVatAllowance = 0;
     }
 
     /// <summary>
@@ -643,6 +675,14 @@ public class StripeWebhookHandler(
             session.Currency != SupplierPlans.StripeCurrency || string.IsNullOrEmpty(org.StripeCustomerId) || org.StripeCustomerId != session.CustomerId)) || (org.StripeCustomerId is not null && session.CustomerId is not null && org.StripeCustomerId != session.CustomerId))
         {
             logger.LogWarning("AI credit top-up {SessionId} names org {OrgId}, which does not match its customer: nothing added", session.Id, orgId);
+            return;
+        }
+        if (org.CommercialCatalog >= CommercialCatalogs.Base31 &&
+            (session.Mode != "payment" || session.Currency != Base31Offer.StripeCurrency || session.AmountSubtotal != OrgAiCreditService.BaseTopUpCents ||
+             string.IsNullOrWhiteSpace(org.StripeCustomerId) || session.CustomerId != org.StripeCustomerId ||
+             tokens != OrgAiCreditService.DefaultTopUpTokens))
+        {
+            logger.LogWarning("AI top-up {SessionId} does not match the workspace's offer", session.Id);
             return;
         }
         if (await aiCredit.AddTopUpAsync(orgId, session.Id, tokens))
@@ -726,7 +766,7 @@ public class StripeWebhookHandler(
         {
             if (subscriptionSnapshots is not null)
                 await ApplySubscriptionAsync(org, subscriptionId, "invoice.paid", eventId);
-            else
+            else if (org.CommercialCatalog != CommercialCatalogs.Base31)
                 MarkSubscriptionPaid(org, subscriptionId, invoice.Id, eventId);
         }
 

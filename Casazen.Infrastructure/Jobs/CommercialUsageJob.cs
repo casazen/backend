@@ -29,7 +29,8 @@ public sealed class CommercialUsageJob(
         // and this job removes the line the subscription event did not already drop.
         const string channels = "\"" + CommercialAddon.Channels + "\"";
         var orgs = await db.Orgs.IgnoreQueryFilters().AsNoTracking()
-            .Where(o => o.CommercialCatalog >= CommercialCatalogs.Addons2026 && !o.IsAgency && o.CommercialPaymentConfirmed &&
+            .Where(o => o.CommercialCatalog >= CommercialCatalogs.Addons2026 && o.CommercialCatalog < CommercialCatalogs.Base31 &&
+                        !o.IsAgency && o.CommercialPaymentConfirmed &&
                         o.SubscriptionId != null &&
                         (o.SubscriptionStatus == SubscriptionStatus.Active || o.SubscriptionStatus == SubscriptionStatus.Trialing || o.SubscriptionStatus == SubscriptionStatus.PastDue) &&
                         ((o.CommercialPaidAddonsJson != null && o.CommercialPaidAddonsJson.Contains(channels)) ||

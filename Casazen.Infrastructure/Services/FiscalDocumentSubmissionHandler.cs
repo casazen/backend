@@ -27,7 +27,8 @@ public sealed class FiscalDocumentSubmissionHandler(
         {
             await sdi.SubmitAsync(domainEvent.EntityId, ct);
         }
-        catch (DomainException ex) when (ex.Code is "fiscal_delegation_required" or "sdi_quota_exhausted" or FiscalDocumentSdiErrors.NotToSend)
+        catch (DomainException ex) when (ex.Code is "fiscal_delegation_required" or FiscalDocumentSdiErrors.NotToSend
+            or SdiDocumentQuota.Exhausted or SdiDocumentQuota.Unlicensed)
         {
             // The issuer can resubmit manually after a top-up. Quota exhaustion is not a transport failure.
         }

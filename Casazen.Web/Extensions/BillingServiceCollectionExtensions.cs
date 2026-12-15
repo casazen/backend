@@ -24,15 +24,8 @@ public static class BillingServiceCollectionExtensions
         services.AddScoped<IFiscalAddonService>(sp => sp.GetRequiredService<FiscalAddonService>());
         services.AddScoped<IBillingCheckoutService, BillingCheckoutService>();
         services.AddScoped<IOrgAddonService, OrgAddonService>();
-        services.AddHttpClient<OpenapiSdiClient>(http =>
-        {
-            http.Timeout = TimeSpan.FromSeconds(30);
-            http.MaxResponseContentBufferSize = 4 * 1024 * 1024;
-        }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
-        {
-            AllowAutoRedirect = false,
-            UseCookies = false,
-        });
+        AddOpenapiClient<OpenapiSdiClient>(services);
+        AddOpenapiClient<OpenapiStorageClient>(services);
         services.AddScoped<WorkspaceSdiAccess>();
         services.AddScoped<IWorkspaceSdiAccess>(sp => sp.GetRequiredService<WorkspaceSdiAccess>());
         services.AddScoped<WorkspaceSdiBillingService>();
@@ -61,4 +54,15 @@ public static class BillingServiceCollectionExtensions
 
         return services;
     }
+
+    private static void AddOpenapiClient<TClient>(IServiceCollection services) where TClient : class =>
+        services.AddHttpClient<TClient>(http =>
+        {
+            http.Timeout = TimeSpan.FromSeconds(30);
+            http.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+        }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+        });
 }

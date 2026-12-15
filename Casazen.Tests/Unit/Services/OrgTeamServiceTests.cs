@@ -368,13 +368,11 @@ public class OrgTeamServiceTests
     [Fact]
     public async Task RemoveAsync_FreesTheSeat_AndTheRemovedPersonCanBeInvitedAgain()
     {
-        var (orgId, _) = await SeedOrgAsync(PlanTier.Starter, SubscriptionStatus.None);
+        var (orgId, _) = await SeedOrgAsync(PlanTier.Starter, SubscriptionStatus.Active);
         var memberId = await AddMemberAsync(orgId, "auth0|anna", OrgRole.Collaborator);
         await RunAsync(t => t.RemoveAsync(orgId, memberId, OwnerId));
 
         await using var db = _kit.NewDb();
-        (await db.Orgs.SingleAsync(o => o.Id == orgId)).IsAgency = true;
-        await db.SaveChangesAsync();
         var sent = await _kit.Invitations(db).CreateAsync(new CreateOrgInvitation(
             orgId, OwnerId, "anna@example.com", "Anna", OrgRole.Collaborator, ["short-rent"]));
 

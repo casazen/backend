@@ -1,8 +1,8 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.4 · Riferimento di ingegneria**
+**Versione 2.7 · Riferimento di ingegneria**
 
-**Baseline verificata** · backend `develop@fa8e624bf`, frontend `develop@639e4fc7`, mobile `def1aff`. Lo stato dei servizi esterni è condizionato dalla configurazione dell’ambiente. Le regole di lavoro e i ruoli operativi sono nella [documentazione di business](documentazione-business.md).
+Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
 ## 1. Componenti e direzione delle dipendenze
 
@@ -50,6 +50,16 @@ Il runtime applica forwarded headers, policy CORS, localizzazione, error handlin
 
 L’API produce errori applicativi con Problem Details nei percorsi che adottano il relativo helper. I client devono trattare errori di validazione, autenticazione, autorizzazione, conflitto o indisponibilità secondo il contratto del controller. La configurazione e gli esiti di dominio restano distinti dallo status HTTP.
 
+### Accesso commerciale del workspace
+
+**Onboarding.** Il catalogo 4 (`CommercialCatalogs.Base31`) associa Host a `Starter` e l’agenzia ad `Agency`. Il server valida profilo, tipo di affitto, nome dell’agenzia, immobili, moduli e numero di partite IVA per SDI. Per i contratti preesistenti conserva il catalogo acquistato. Per un nuovo account l’offerta precedente richiede il claim firmato `https://casazen.app/previous_offer` con valore `true` o il soggetto in `Billing:PreviousOfferSubjects`. Dopo l’onboarding, `POST /api/users/onboarding/consents` verifica l’appartenenza e rinnova solo i consensi.
+
+**Autorizzazione.** Per il catalogo 4, `CommercialEntitlements` richiede workspace attivo, conferma di pagamento, ID abbonamento, piano valido e quota immobili positiva. Ammette `Active`, `Trialing` e `PastDue` entro `Billing:PastDueGraceDays`. Le API incrociano moduli inclusi o confermati, abilitazioni, ruolo e immobili assegnati. Il limite di posti Host è configurabile in `Billing:Base31:HostSeats`. Gli inviti pendenti validi riservano un posto.
+
+**Mobile.** Dopo Auth0 l’app legge `GET /api/users/me`. La sola cache locale non abilita le schermate del gestore. Se l’API nega l’accesso commerciale, il client aggiorna i permessi e rilegge il profilo. L’account resta raggiungibile. Attivazione, consensi e fatturazione rimandano al web. Fornitori e inquilini seguono percorsi distinti.
+
+[Selezione](../Casazen.Core/Services/CommercialSignup.cs) · [Profilo e consensi](../Casazen.Web/Controllers/UsersController.cs) · [Offerta precedente](../Casazen.Web/Infrastructure/PreviousOffer.cs) · [Posti](../Casazen.Infrastructure/Services/OrgSeatService.cs) · [Accesso mobile](https://github.com/casazen/mobile/blob/develop/src/auth/HostAccessGate.tsx) · [Profilo mobile](https://github.com/casazen/mobile/blob/develop/src/auth/HostAccessProvider.tsx)
+
 ## 3. Persistenza, transazioni e asincronia
 
 | Contesto | Oggetti persistiti o adapter | Invariante da preservare |
@@ -92,7 +102,13 @@ Il prezzo per notte risolve override giornaliero, prezzo stagionale applicato e 
 
 `POST /webhooks/stripe` e `POST /webhooks/stripe/connect` validano la firma sul body originale con le configurazioni del rispettivo ingresso, distinguono `Platform` da `Connected` e accodano evento e origine a `StripeWebhookJob`. L’acknowledgement segue l’accodamento. Una risposta non 2xx permette il retry di Stripe. Il ramo per `invoice.created` relativo a un rinnovo di piattaforma esegue anche la propria verifica sincrona prima della coda. La riconciliazione usa l’identità dell’account oltre all’ID dell’evento o dell’operazione.
 
-`POST /api/billing/checkout-session` crea la sessione per i ricavi SaaS e `GET /api/billing/commercial-catalog` espone il catalogo autorizzato. `POST /api/billing/addons/{code}` richiede la policy di amministrazione billing. `BillingEntryGate` e `CommercialEntitlements` governano l’accesso applicativo, separato da credenziali e readiness del provider. Verificare in test quotazione, metering ed esito del rinnovo sul workspace corretto.
+`GET /api/billing/commercial-catalog` espone il catalogo autorizzato. `POST /api/billing/checkout-session` crea la sessione SaaS. `BillingEntryGate` controlla la possibilità di addebitare. Il ritorno dal checkout non concede accesso. Il backend riconcilia la sottoscrizione e le righe confermate da Stripe. Prima di aprire le vendite, verificare prezzi e quantità del catalogo e di Stripe rispetto al [listino](listino-prezzi.md), inclusi rinnovi e ricariche.
+
+- **Collaudo Stripe.** `Billing:Base31:PrepareSandbox` è un comando di avvio facoltativo per Railway test in Staging. Il servizio verifica sia la chiave di test sia l’account sandbox di CasaZen. Recupera o crea sette prezzi con chiavi di ricerca stabili, controlla il totale di quattro sessioni senza clienti e le fa scadere. Registra soltanto i codici e gli ID dei prezzi e l’esito. Disattivarlo dopo il collaudo. I prezzi SdI per emittente vanno nelle impostazioni del servizio dedicato.
+- **Modifiche.** `POST /api/billing/addons/{code}` e `POST /api/billing/base31/properties` richiedono `OrgBillingAdmin` e un preventivo valido. Il cambio di quantità verifica il limite precedente e gli immobili conteggiati sotto lock. Un aumento attende il webhook. Una riduzione confermata da Stripe si applica subito. Creazione e riattivazione verificano `CommercialRoomAllowance`.
+- **Consumi.** `GET /api/billing/addon-usage` restituisce le quote applicabili. Le ricariche sono pagamenti singoli con accredito idempotente. Nel percorso SDI a quantità, il catalogo 4 conta per partita IVA e mese invii accettati e fatture ricevute. Con `Features:SdiChannelChoice` il preventivo Base esclude il modulo, la risposta utente indica `separateSdi` e acquisto, ricariche e conteggio passano al servizio per emittente descritto sotto. Un invio Openapi usa solo il registro di quel servizio. La transazione riserva la quota prima dell’invio volontario. Un rifiuto del provider libera la riserva. I cataloghi precedenti contano gli invii accettati.
+
+[Offerta](../Casazen.Infrastructure/Services/Base31Offer.cs) · [Righe Stripe](../Casazen.Infrastructure/Services/Base31StripePricing.cs) · [Modifiche](../Casazen.Web/Controllers/CommercialAddonsController.cs) · [Quantità](../Casazen.Infrastructure/Services/CommercialAddonPurchaseService.Properties.cs) · [Riattivazione](../Casazen.Infrastructure/Services/PropertyActivationCapacity.cs) · [Consumi](../Casazen.Web/Controllers/AddonUsageController.cs) · [Quota SDI](../Casazen.Infrastructure/Services/SdiDocumentQuota.cs)
 
 Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicativa. La rimozione è un prerequisito per attivare quel percorso secondo il modello commerciale. Il circuito fornitori ha una contabilità dedicata con importo, commissione, netto, account, rimborsi e dispute. Il codice contempla percorsi con fondi sul conto del fornitore e percorsi con gestione fondi di piattaforma. Selezione, costi e responsabilità vanno validati sul percorso che si attiva.
 
@@ -109,7 +125,17 @@ Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicati
 | Adempimenti di soggiorno | Job Alloggiati per invio e ricevuta. Copertura ISTAT per immobile. Flussi Swiss, imposta e archivio separati. | Credenziali e deleghe, territorio, prova/esito, gestione manuale fuori copertura. |
 | Messaggi, social e CRM | Thread, coda invii, acquisizione webhook WhatsApp e campagne con criteri di eleggibilità. | Destinatario, opt-out, account, esito di consegna e impostazioni di pubblicazione. |
 
+Nel catalogo 4 il permesso [social](../Casazen.Web/Controllers/MarketingSocialController.cs) abilita la pubblicazione diretta dove configurata. Il job verifica di nuovo l’accesso prima della pubblicazione. Campagne, segmenti, inserzioni e generazione di contenuti tramite Studio mantengono i controlli CRM.
+
 [SDI](../Casazen.Web/Controllers/FiscalDocumentSdiController.cs) · [Callback SDI](../Casazen.Web/Controllers/SdiWebhookController.cs) · [Conservazione](../Casazen.Infrastructure/External/Sdi/SdiPreservationClient.cs) · [Rendiconti](../Casazen.Web/Controllers/OwnerReportsController.cs) · [Regolamento](../Casazen.Web/Controllers/OwnerSettlementController.cs) · [Canone concordato](../Casazen.Web/Controllers/ConcordatoFacileController.cs) · [Registrazione RLI](../Casazen.Infrastructure/Services/RliRegistrationService.cs) · [Polling registrazione](../Casazen.Web/BackgroundJobs/LeaseRegistrationStatusPollingJob.cs) · [Check-in](../Casazen.Web/Controllers/PublicGuestCheckInController.cs) · [Ricevuta Alloggiati](../Casazen.Infrastructure/Jobs/AlloggiatiReceiptJob.cs) · [Copertura ISTAT](../Casazen.Web/Controllers/PropertyIstatCoverageController.cs) · [Campagne](../Casazen.Web/Controllers/CampaignsController.cs)
+
+### Mandati Agency e provvigioni per quota
+
+Con `OwnerMandateRepresentation` attivo, gli amministratori dell’agenzia con accesso al profilo finanziario selezionano il proprietario in **Impostazioni → Mandati e rappresentanza**. Le impostazioni di piattaforma restano separate. La lettura del PDF restituisce il campo opzionale `clause`. Per lo stato `suggested` il server ricava dal testo la formula esplicita in italiano o inglese e la pagina, numerata da 1. Accetta la classificazione solo se concorda con quella del modello. Il modulo richiede conferma per mantenere il suggerimento. In caso di formula assente, ambigua, discordante o lettura indisponibile (`missing`, `ambiguous`, `conflict`, `unavailable`) l’utente può scegliere manualmente o lasciare «Da verificare». La lettura non salva dati. Solo il salvataggio della versione registra la scelta, senza effetti automatici su fatture o ritenute.
+
+**Mandati per quota.** In Impostazioni, l’agenzia può scegliere il mandato generale oppure un immobile con quota e periodo. `GET /api/owners/{ownerId}/mandates/ownerships` restituisce le quote accessibili. La creazione di una versione specifica usa `ownershipId`, un PDF o il riferimento al documento firmato e una scadenza facoltativa `validTo` inclusiva. La presenza del documento non certifica la firma. La versione successiva chiude solo la precedente dello stesso ambito. L’operazione massiva non accetta un ambito specifico. L’importazione conserva i giorni civili italiani, compreso l’ultimo giorno importato. I periodi storici che terminano alla mezzanotte UTC mantengono l’estremo finale esclusivo.
+
+**Calcolo della provvigione.** Per ciascuna quota si applicano in ordine il mandato specifico documentato e valido, la regola di liquidazione applicabile al canale e, in assenza della regola, il mandato in vigore. Un’aliquota contrattuale dello 0% è valida. La ripartizione delle commissioni del portale rimane quella della regola. Se la regola esclude le provvigioni dalla base della ritenuta, si sottrae il compenso effettivo della quota. La registrazione conserva il riferimento alla versione specifica e il trattamento IVA dei compensi e degli addebiti contrattuali. La fattura può così distinguere importi netti e lordi. I periodi chiusi restano immutati.
 
 ### Fatturazione della piattaforma e invio allo SdI
 
@@ -123,11 +149,15 @@ Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicati
 
 **Openapi e recupero.** Le API amministrative sono sotto `/api/admin/platform-issuance`. I controlli di accesso richiedono il ruolo amministrativo della piattaforma. La verifica dell’impresa usa `IT-configurations`. Il processo periodico convalida il documento, lo affida a `IT-invoices` e interroga Openapi per conoscerne l’esito. Dopo un timeout con esito incerto cerca la trasmissione per partita IVA, numero e data. Una corrispondenza ambigua richiede controllo. Non ripetere l’invio alla cieca.
 
-**Rettifiche e archivio.** Distinguere presa in carico, consegna, impossibilità di recapito e scarto. Per uno scarto correggere la pratica e approvare una nuova revisione dello stesso documento. Per un documento emesso valutare una nota di credito TD04 collegata. Per il mancato recapito seguire la procedura di avviso al destinatario. Il registro consente di recuperare XML e resoconto dell’esito. Il resoconto JSON del provider non costituisce una ricevuta SdI firmata. La specifica 1.9.1 indica che l’opzione `legal_storage` è ancora indisponibile. Per la produzione definire il servizio esterno di conservazione a norma, verificare il deposito e registrarne il riferimento. Le stime commerciali del modulo facoltativo per i clienti non dimostrano l’attivazione della conservazione di CasaZen.
+**Rettifiche e archivio.** Distinguere presa in carico, consegna, impossibilità di recapito e scarto. Per uno scarto correggere la pratica e approvare una nuova revisione dello stesso documento. Per un documento emesso valutare una nota di credito TD04 collegata. Per il mancato recapito seguire la procedura di avviso al destinatario. Il registro consente di recuperare XML e resoconto dell’esito. Il resoconto JSON del provider non costituisce una ricevuta SdI firmata.
 
-**Collaudo.** Provare in sandbox una bozza su dati fittizi, conferma ripetuta, scarto, correzione, recupero dopo interruzione e nota di credito. Prima dell’attivazione live verificare con l’amministrazione anagrafiche, serie, calendario, trattamento IVA, eventuali arretrati e conservazione. Verificare anche la disponibilità degli esiti e il comportamento del provider sul contratto effettivo. Non trasferire dati di test nella numerazione reale.
+**Conservazione delle fatture CasaZen.** L’invio fiscale resta su Invoice Italia. La modalità Openapi usa l’[API SDI](https://console.openapi.com/oas/it/sdi.openapi.json) con lo stesso token cifrato di CasaZen e permessi SDI specifici. Verificare la partita IVA con `GET /business_registry_configurations/{fiscal_id}`. Dopo la conferma esplicita dei costi, impostare `apply_legal_storage` a `true` con `PATCH` sulla configurazione esistente o `POST /business_registry_configurations` se manca. Scegliere un servizio esterno già attivo non disdice Openapi.
 
-[API di emissione](../Casazen.Web/Controllers/PlatformIssuanceController.cs) · [Impostazioni](../Casazen.Web/Controllers/PlatformBillingSettingsController.cs) · [Canale Openapi](../Casazen.Infrastructure/External/Sdi/OpenapiSdiClient.cs)
+**Deposito e verifica.** Per una fattura emessa, anche in caso di mancato recapito, il super admin conferma il costo dell’importazione. `POST /customer_invoice_imports_legal_storage` deposita l’XML originale con `invoice_file_name` e `sdi_id` senza ritrasmetterlo allo SdI. Con `GET /invoices/{uuid}` il server confronta emittente, nome del file e identificativo SdI. Conferma la conservazione solo se `preserved_document` riporta `status` uguale a `stored`, l’identificativo `preserved_object_id` e la data della ricevuta `receipt_received_at`. Se l’esito è incerto, verificare la pratica senza ripetere automaticamente l’importazione.
+
+**Collaudo.** La sandbox non ha valore fiscale. Usare dati fittizi e una numerazione separata per provare conferma ripetuta, scarto, correzione, recupero, nota di credito e deposito. Prima dell’uso reale verificare con l’amministrazione anagrafiche, serie, calendario, IVA e arretrati. Validare il servizio di conservazione sul contratto effettivo, compresi gli esiti e la disponibilità delle ricevute.
+
+[API di emissione](../Casazen.Web/Controllers/PlatformIssuanceController.cs) · [Impostazioni](../Casazen.Web/Controllers/PlatformBillingSettingsController.cs) · [Invio Openapi](../Casazen.Infrastructure/External/Sdi/OpenapiSdiClient.cs) · [Conservazione Openapi](../Casazen.Infrastructure/External/Sdi/OpenapiStorageClient.cs)
 
 ### Sito vetrina e Booking Engine fornitori
 
@@ -168,6 +198,8 @@ Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicati
 
 ### Routine AI e adapter generativi
 
+Il [controllo del credito](../Casazen.Infrastructure/Services/OrgAiCreditBudgetGuard.cs) applica la quota mensile del workspace. Le [bozze](../Casazen.Web/Controllers/AssistantDraftsController.cs) automatiche e su richiesta consumano credito anche per la classificazione. Per i thread OTA serve anche il permesso del canale di origine. Alla scadenza mensile decade il credito residuo, comprese le ricariche.
+
 `POST /api/routines/{id}/simulate` esegue la simulazione. `GET /api/routines/{id}/executions` restituisce le esecuzioni. Il runtime seleziona routine attive per evento e workspace, applica condizioni di esecuzione e gate del modulo AI. In modalità agente il planner riceve un insieme finito di azioni candidate. Gli indici restituiti dal modello sono validati prima di eseguire le azioni configurate. Un ritardo usa un job di ripresa e la traccia dell’esecuzione. Le bozze, i suggerimenti tariffari e gli altri generatori usano contratti distinti.
 
 Il percorso di lancio prevede OpenRouter Business con routing regionale europeo e Mistral Small 4 come candidato. Verificare modello effettivo, provider, perimetro SEE, fallback, DPA e retention prima del traffico reale. Configurare prove ripetibili per rubriche, bozze, lingue e routine, con errori critici pari a zero. OCR e biometria del pilota restano locali. Dati da inviare, eventi autorizzati e quote di modulo vanno verificati prima di attivare un nuovo consumer. [API](../Casazen.Web/Controllers/RoutinesController.cs) · [Planner](../Casazen.Infrastructure/Services/RoutineAgentPlanner.cs) · [Runtime](../Casazen.Infrastructure/Services/RoutineService.cs) · [Ripresa](../Casazen.Infrastructure/Jobs/RoutineDelayJob.cs)
@@ -192,12 +224,16 @@ Il percorso di lancio prevede OpenRouter Business con routing regionale europeo 
 | Persistenza | `ConnectionStrings__DefaultConnection`, `Hangfire__Schema` | L’API e il worker raggiungono il database e usano lo schema previsto. In readiness controllare anche la disponibilità di connessioni. |
 | Identità e provider | `Auth0__Domain`, `Auth0__Audience`, `Stripe__SecretKey`, sezioni `Storage` e `Octorate` | Allineare audience e credenziali agli endpoint dell’ambiente. Verificare che ogni provider lavori con il tenant e la modalità attesi. |
 | Attivazione | `Features__<Nome>` e configurazione commerciale del workspace | Verificare feature flag, entitlement, configurazione dei connettori e quote come controlli distinti. |
+| Vendita Base | `Features:Base31Checkout`, `Billing:Base31:Prices` | Vendita disattivata per impostazione iniziale. Distinguere prezzi mensili e ricariche una tantum in euro, IVA esclusa. Impostare `Billing:Base31:PricesIncludeVat` a `false` per mantenere separata la regola IVA dei prezzi storici. Se il valore manca si eredita `Billing:PricesIncludeVat`. |
+| Moduli Base | `Features:AiTokenCredit`, `Features:SdiSubmission`, `Features:SdiQuota31` | Verificare il credito AI. La quota SDI a quantità è alternativa al checkout per emittente. Per il percorso a quantità controllare anche `Sdi:Quota:IndexKey`, credenziali e segreto del webhook del provider. |
 
 Gli esempi versionati descrivono i nomi delle chiavi. Le credenziali reali risiedono nelle variabili protette degli ambienti. La configurazione frontend esposta a client contiene soltanto informazioni pubblicabili. [Configurazione base](../Casazen.Web/appsettings.json) · [Configurazione locale di esempio](../Casazen.Web/appsettings.Development.example.json) · [Feature flag](../Casazen.Core/Features/FeatureFlags.cs)
 
 ## 6. Deploy, osservabilità e recupero
 
 La CI esegue build Release, controlli formato, test a shard in PostgreSQL e Golden Journey. Il workflow Railway parte dall’evento di deploy riuscito del provider e verifica che la revisione attesa sia pronta. La liveness misura il processo. La readiness verifica dipendenze, può restituire uno stato degradato per configurazioni esterne mancanti e fallisce quando database o Hangfire sono indisponibili secondo i controlli implementati.
+
+**Diagnosi su richiesta.** `POST /api/admin/health/{name}/guidance` richiede la policy `AdminOnly` e la funzione `StaffConsole`, con un limite di frequenza. Il browser indica il controllo senza inviare prompt. Il server ripete solo la verifica richiesta e consulta il provider IA configurato solo se lo stato resta `degraded` o `unhealthy`. Seleziona le possibili cause da un elenco predefinito ed esclude log, messaggi grezzi e segreti. La generazione usa il budget IA della piattaforma. Gli aggiornamenti automatici non attivano l’IA.
 
 | Evento | Sequenza di triage |
 |---|---|

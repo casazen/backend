@@ -74,6 +74,7 @@ public sealed class FiscalAddonService(AppDbContext db, IConfiguration config, I
     internal static FiscalOffer? Offer(Org org, bool metered, IConfiguration config)
     {
         if (org.OrgType != OrgType.Host || CommercialPricing.SeparateSdi(config) || !org.IsActive || Active(org, config)) return null;
+        if (org.OrgType == OrgType.Host && org.CommercialCatalog == CommercialCatalogs.Base31) return null;
         if (org.OrgType == OrgType.Host && (org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing)
             || string.IsNullOrEmpty(org.SubscriptionId) || string.IsNullOrEmpty(org.StripeCustomerId)
             || !CommercialEntitlements.HasConfirmedPlan(org))) return null;

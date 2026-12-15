@@ -14,6 +14,7 @@ public class NoHardcodedPublicDomainTests
     private static readonly string[] ClaimNamespaces =
     [
         "https://casazen.app/roles",
+        "https://casazen.app/previous_offer",
         "https://casazen.app/email",
         "https://casazen.app/name",
         "https://casazen.app/context",
