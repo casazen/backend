@@ -43,11 +43,14 @@ public sealed partial class WorkspaceSdiAccess
             && x.CreatedAt >= from && x.CreatedAt < until, ct);
     }
 
-    private async Task<int> IncludedAsync(Guid orgId, Guid profileId, string hash, int defaultAmount, CancellationToken ct)
+    private async Task<int> IncludedAsync(Org org, Guid profileId, string hash, int defaultAmount, CancellationToken ct)
     {
+        var orgId = org.Id;
+        if (org.OrgType == OrgType.Supplier && FiscalAddonService.SupplierLimit(org) is > 0 and var included)
+            return included;
         var now = Now;
         return await Purchases.Where(x => x.OrgId == orgId && x.IssuerProfileId == profileId && x.VatHash == hash
-                && x.Kind == "subscription" && x.Status == "active" && x.CurrentPeriodEnd > now && x.PaidAt != null)
+                && x.CustomerId == org.StripeCustomerId && x.Kind == "subscription" && x.Status == "active" && x.CurrentPeriodEnd > now && x.PaidAt != null)
             .OrderByDescending(x => x.PaidAt).Select(x => (int?)x.Documents).FirstOrDefaultAsync(ct) ?? defaultAmount;
     }
 
@@ -74,7 +77,7 @@ public sealed partial class WorkspaceSdiAccess
             var active = available && vat != setup.Settings.VatNumber &&
                 await RegisteredAsync(orgId, profile.Id, hash, row.CredentialVersion, grant, ct);
             var used = await UsedAsync(orgId, hash, ct);
-            var included = grant.AddonActive ? await IncludedAsync(orgId, profile.Id, hash, row.MonthlyDocuments, ct) : 0;
+            var included = grant.AddonActive ? await IncludedAsync(org, profile.Id, hash, row.MonthlyDocuments, ct) : 0;
             var extra = grant.AddonActive ? await Billing.ExtrasAsync(orgId, profile.Id, ct) : 0;
             issuers.Add(new(profile.Id, profile.LegalName ?? org.Name, vat, profile.HasOwnTaxIds, grant.Delegated, active,
                 used, included, extra, Math.Max(0, included + extra - used)));
@@ -124,9 +127,42 @@ public sealed partial class WorkspaceSdiAccess
             return false;
         var hash = VatHash(vat);
         var monthly = await Account.Select(x => x.MonthlyDocuments).SingleOrDefaultAsync(ct);
-        var included = await IncludedAsync(orgId, issuerProfileId, hash, monthly, ct);
+        var included = await IncludedAsync(org, issuerProfileId, hash, monthly, ct);
         var extra = await Billing.ExtrasAsync(orgId, issuerProfileId, ct);
         return await UsedAsync(orgId, hash, ct) < included + extra;
+    }
+
+    // A verified legacy receipt consumes one unit per document, even at zero. Never count delivery notifications.
+    public async Task RecordReceiptAsync(string vat, string identifier, DateTime receivedAt, int documents, CancellationToken ct)
+    {
+        if (documents < 1 || string.IsNullOrWhiteSpace(identifier) || PlatformInvoiceXml.IssuerVat(vat) == null) return;
+        var hash = VatHash(vat);
+        await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
+            (PostgresAdvisoryLocks.Scope.WorkspaceSdiQuota, hash));
+        var issuer = await Registrations.SingleOrDefaultAsync(i => i.VatHash == hash && i.ActivatedAt <= receivedAt, ct);
+        if (issuer == null) return;
+        var fingerprint = SHA256.HashData(Encoding.UTF8.GetBytes($"sdi-receipt:{Sandbox}:{hash}:{identifier}"));
+        var digest = Convert.ToHexString(fingerprint);
+        var counted = await Operations.CountAsync(x => x.OrgId == issuer.OrgId && x.VatHash == hash &&
+            x.Status == "received" && x.XmlHash == digest, ct);
+        for (var index = counted; index < documents; index++)
+        {
+            var key = SHA256.HashData(Encoding.UTF8.GetBytes($"{digest}:{index}"));
+            db.WorkspaceSdiOperations.Add(new WorkspaceSdiOperation
+            {
+                DocumentId = new Guid(key.AsSpan(0, 16)),
+                OrgId = issuer.OrgId,
+                IssuerProfileId = issuer.IssuerProfileId,
+                Sandbox = Sandbox,
+                VatHash = hash,
+                XmlHash = digest,
+                Status = "received",
+                CreatedAt = receivedAt,
+                UpdatedAt = Now,
+            });
+        }
+        await db.SaveChangesAsync(ct);
+        if (tx != null) await tx.CommitAsync(ct);
     }
 
     public async Task<bool> ReserveAsync(SdiDocumentSubmission submission, CancellationToken ct)

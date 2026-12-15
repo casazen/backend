@@ -4,6 +4,7 @@ using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -687,6 +688,64 @@ public class SupplierAgendaServiceTests
         var dated = Assert.Single(calendar.Requests, request => request.Id == plain.Id);
         Assert.False(dated.HasHours);
         Assert.Equal(new DateOnly(2026, 10, 14), dated.Date);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GuestReservation_SharesCapacityWithHostAndShowcase_AndExportsOnlyBusyTime(bool sandbox)
+    {
+        var day = new DateOnly(2026, 10, 12);
+        var start = Utc("2026-10-12T08:00:00Z");
+        var world = await SeedStayAsync(day.AddDays(1));
+        var agenda = Service();
+        await agenda.ReplaceHoursAsync(OrgA, Hours(Day(day.DayOfWeek, new SupplierHoursBandInput(600, 720, 2))));
+        await SeedRequestAsync(world, OrgA, ServiceRequestStatus.Richiesto, start, start.AddHours(2));
+        await using var db = CreateDb();
+        var orders = new GuestSupplierOrders(db, _clock, agenda);
+        var entry = new GuestSupplierOrders.CatalogEntry(Guid.NewGuid(), "Excursion", "Operator", "tour",
+            null, 20000, 1000, false, DurationMinutes: 120);
+        var guest = new GuestSupplierOrder
+        {
+            PropertyId = world.PropertyId,
+            HostOrgId = world.HostOrgId,
+            BookingId = world.BookingId,
+            OfferId = entry.Id,
+            RequestId = Guid.NewGuid(),
+            SupplierOrgId = OrgA,
+            ServiceName = "Private excursion",
+            SupplierName = "Operator",
+            StripeSandbox = sandbox,
+            StripeLive = !sandbox,
+            RequestedFor = start,
+            ScheduledEndUtc = start.AddHours(2),
+            CreatedAt = Instant.UtcDateTime,
+            State = GuestSupplierOrderState.Quoted
+        };
+        db.SupplierProfiles.Add(new SupplierProfile { OrgId = OrgA, Status = SupplierStatus.Active });
+        db.GuestSupplierOrders.Add(guest);
+        await db.SaveChangesAsync();
+
+        Assert.Empty(await orders.SlotsAsync(OrgA, day, entry, default));
+        _clock.Advance(TimeSpan.FromMinutes(15));
+        Assert.Equal(1, Assert.Single(await orders.SlotsAsync(OrgA, day, entry, default)).RemainingCapacity);
+        guest.State = GuestSupplierOrderState.Accepted;
+        await db.SaveChangesAsync();
+        Assert.Empty(Assert.Single(await agenda.PlanAsync(OrgA, day, day, new SupplierSlotQuery(120))).Slots);
+        var input = await agenda.BuildPlanningInputAsync(OrgA, day, day, guest.Id);
+        Assert.True(SupplierSlotPlanner.CanFit(input, start, start.AddHours(2)));
+
+        var export = new SupplierCalendarExportService(db, new SupplierServiceRequestReader(db), _clock);
+        var token = await export.RotateAsync(OrgA, default);
+        var feed = await export.ReadAsync(token, "Busy", default);
+        Assert.NotNull(feed);
+        Assert.Equal(2, feed.Split("BEGIN:VEVENT").Length - 1);
+        Assert.DoesNotContain(guest.ServiceName, feed);
+        Assert.DoesNotContain(guest.Id.ToString(), feed);
+        guest.State = GuestSupplierOrderState.Declined;
+        await db.SaveChangesAsync();
+        Assert.Equal(1, Assert.Single(await orders.SlotsAsync(OrgA, day, entry, default)).RemainingCapacity);
+        Assert.Equal(1, (await export.ReadAsync(token, "Busy", default))!.Split("BEGIN:VEVENT").Length - 1);
     }
 
     private SupplierAgendaService Service()

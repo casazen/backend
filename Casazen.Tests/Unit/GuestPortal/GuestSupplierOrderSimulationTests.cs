@@ -216,7 +216,8 @@ public class GuestSupplierOrderSimulationTests
     [Fact]
     public async Task FixedPrice_Authorize_Accept_Complete_Dispute_AndRefundAreScopedToTheParticipants()
     {
-        using var world = new GuestPortalTestWorld();
+        var clock = new FakeTimeProvider(GuestPortalTestWorld.Now);
+        using var world = new GuestPortalTestWorld { Clock = clock };
         var context = await world.ContextAsync();
         var supplierId = Guid.NewGuid();
         var listing = new SupplierServiceListing
@@ -253,7 +254,8 @@ public class GuestSupplierOrderSimulationTests
         {
             [GuestSupplierOrders.SimulationSetting] = "true"
         }).Build();
-        var service = new GuestSupplierOrders(world.Db, world.Clock);
+        var service = new GuestSupplierOrders(world.Db, world.Clock,
+            payments: Microsoft.Extensions.Options.Options.Create(new Casazen.Core.Options.SupplierPaymentsOptions { CommissionPercent = 10m }));
         var guest = new GuestPortalSupplierOrdersController(world.Db, service, config, [new DefaultGuestPortalPolicy()]);
         var accessor = new TestPortalAccessor(context);
         using var services = new ServiceCollection().AddSingleton<IGuestPortalContextAccessor>(accessor).BuildServiceProvider();
@@ -280,6 +282,7 @@ public class GuestSupplierOrderSimulationTests
         listing.RequiresQuote = false;
         listing.PricesIncludeVat = true;
         listing.PriceFromCents = 12345;
+        offer.CommissionBasisPoints = 725; // An older marketplace offer cannot override the current rate on a new order.
         await world.Db.SaveChangesAsync(ct);
         var host = await world.Db.Orgs.SingleAsync(org => org.Id == context.OrgId, ct);
         host.PlanTier = PlanTier.Starter;
@@ -308,7 +311,7 @@ public class GuestSupplierOrderSimulationTests
         Assert.IsType<NotFoundResult>(await outsider.Transition(order.Id, new("accept", null, null), ct));
         Assert.Equal(13580, order.TotalCents);
         Assert.True(order.Guaranteed);
-        Assert.Equal(12345, order.MaxRefundCents);
+        Assert.Equal(order.TotalCents, order.MaxRefundCents);
         Assert.IsType<ConflictResult>(await guest.AuthorizeOrder(order.Id, new(order.TotalCents - 1), ct));
 
         accessor.Value = context with { BookingId = Guid.NewGuid() };
@@ -316,7 +319,13 @@ public class GuestSupplierOrderSimulationTests
         accessor.Value = context;
         Assert.Equal("Authorized", View(await guest.AuthorizeOrder(order.Id, new(order.TotalCents), ct)).State);
         Assert.Equal("Accepted", View(await supplier.Transition(order.Id, new("accept", null, null), ct)).State);
-        Assert.Equal("Completed", View(await supplier.Transition(order.Id, new("complete", null, null), ct)).State);
+        const string report = "Transfer effettuato fino alla stazione";
+        Assert.IsType<UnprocessableEntityObjectResult>(await supplier.Transition(order.Id, new("complete", null, report), ct));
+        clock.SetUtcNow(order.ScheduledEndUtc!.Value);
+        Assert.IsType<UnprocessableEntityObjectResult>(await supplier.Transition(order.Id, new("complete", null, "OK"), ct));
+        var completed = View(await supplier.Transition(order.Id, new("complete", null, report), ct));
+        Assert.Equal("Completed", completed.State);
+        Assert.Equal(report, completed.CompletionReport);
         Assert.Equal("Disputed", View(await guest.Dispute(order.Id, new("Service did not match the offer"), ct)).State);
         Assert.Equal("Supplier evidence", View(await supplier.Transition(order.Id, new("reply", null, "Supplier evidence"), ct)).SupplierReply);
 
@@ -329,11 +338,11 @@ public class GuestSupplierOrderSimulationTests
         var otherSupplier = new SupplierGuestOrdersController(world.Db, service, config, new SupplierOrg(Guid.NewGuid()));
         Assert.IsType<NotFoundResult>(await otherSupplier.CaseDetails(order.Id, cases, ct));
         var admin = new AdminGuestSupplierOrdersController(world.Db, service, config);
-        Assert.IsType<ConflictResult>(await admin.Resolve(order.Id, new(order.SupplierPriceCents + 1, "Invalid refund"), ct));
+        Assert.IsType<ConflictResult>(await admin.Resolve(order.Id, new(order.TotalCents + 1, "Invalid refund"), ct));
         var decision = View(await admin.Resolve(order.Id, new(6790, "Partial refund"), ct));
         Assert.Equal("Resolved", decision.State);
         Assert.Equal(6790, decision.RefundCents);
-        Assert.Equal(0, decision.CommissionRefundCents);
+        Assert.Equal(618, decision.CommissionRefundCents);
     }
 
     private static GuestSupplierOrders.GuestSupplierOrderView View(IActionResult result) =>

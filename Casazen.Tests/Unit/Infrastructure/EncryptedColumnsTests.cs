@@ -57,6 +57,7 @@ public class EncryptedColumnsTests
                 "Guest.DocumentNumber:Casazen.Guest.Document",
                 "GuestContact.DisplayName:Casazen.GuestContact",
                 "GuestContact.Value:Casazen.GuestContact",
+                "GuestSupplierOrder.CustomerBillingJson:Casazen.GuestSupplierOrder.Billing",
                 "LeaseContract.DraftData:Casazen.LeaseContract.Draft",
                 "LeaseContract.OpenapiRegistrationData:Casazen.LeaseContract.OpenapiRegistration",
                 "LeaseContract.TransitoryDocumentation:Casazen.LeaseContract.TransitoryNeed",

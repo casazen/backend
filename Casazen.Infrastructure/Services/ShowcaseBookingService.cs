@@ -77,6 +77,12 @@ public sealed class ShowcaseBookingService(
         var content = ShowcaseBookingRules.Normalize(input, privacyVersion);
         var orgId = supplier.OrgId;
 
+        // Downgrades stop new holds. The existing email, payment and management capabilities stay valid.
+        var org = await SupplierSiteService.SiteOrgs(db).SingleOrDefaultAsync(o => o.Id == orgId, cancellationToken);
+        if (!SupplierPlans.For(org).Smart && !await HoldsOf(db, orgId)
+            .AnyAsync(h => h.ClientRequestId == content.ClientRequestId, cancellationToken))
+            throw ShowcaseBookingErrors.OfflineSupplier();
+
         var bookable = await FindServiceAsync(orgId, content.ServiceSlug, cancellationToken);
         var service = bookable.Service;
 
@@ -98,8 +104,8 @@ public sealed class ShowcaseBookingService(
         // SP-15c-a: a booking with a total is paid inside CasaZen when the flag is on and the supplier can be paid: the customer's card is
         // blocked for that total, and the request exists only once the block succeeded as well. Decided here, once. A booking on quote has no
         // total to block and is made as it always was.
-        var guaranteeCents = quote.IsEstimate && quote.TotalCents is { } price && funds is not null ? funds.GuaranteeCentsFor(price) : 0;
-        var blockCents = quote.IsEstimate ? quote.TotalCents + guaranteeCents : null;
+        // This endpoint creates supplier-direct bookings. Marketplace orders keep their own origin and terms.
+        var blockCents = quote.IsEstimate ? quote.TotalCents : null;
         var paidInside = funds is not null && blockCents is { } total && await funds.CanAuthorizeAsync(orgId, total, cancellationToken);
 
         if (blockCents is not null && !paidInside)
@@ -149,7 +155,8 @@ public sealed class ShowcaseBookingService(
             DateTime.MinValue,
             content.ConsentIp,
             choices.Urgent,
-            content.Billing);
+            content.Billing,
+            CommissionPercent: 0m);
 
         var verification = notifier.RenderVerification(supplier, payload, start, holdId, token, validMinutes);
 
@@ -169,6 +176,7 @@ public sealed class ShowcaseBookingService(
 
         ShowcaseBookingHoldResult result;
         ShowcaseBookingHold created;
+        await agenda.RefreshForReservationAsync(orgId, cancellationToken);
         await using (var transaction = await LockSupplierCalendarAsync(orgId, cancellationToken))
         {
             var now = UtcDateTime.TruncateToMicroseconds(_clock.GetUtcNow().UtcDateTime);
@@ -176,17 +184,18 @@ public sealed class ShowcaseBookingService(
             var existing = await HoldsOf(db, orgId)
                 .Where(h => h.ClientRequestId == content.ClientRequestId)
                 .FirstOrDefaultAsync(cancellationToken);
+            // The same client request id is the same booking, including after a downgrade.
+            if (existing is not null && (existing.ExpiresAt > now || existing.ConsumedAt is not null))
+            {
+                logger.LogInformation("Showcase hold {HoldId} of supplier {OrgId}: replay of the same client request", existing.Id, orgId);
+                return new ShowcaseBookingHoldResult(existing.Id, existing.ExpiresAt, PaymentOf(existing, replayedBlock, SupplierCurrency.Of(supplier)));
+            }
+
+            // Recheck after remote calendar refresh and any wait on the supplier lock.
+            if (!SupplierPlans.For(await SupplierSiteService.SiteOrgs(db).SingleOrDefaultAsync(o => o.Id == orgId, cancellationToken)).Smart)
+                throw ShowcaseBookingErrors.OfflineSupplier();
             if (existing is not null)
             {
-                // The same client request id is the same booking: a retry after a lost answer takes no second slot and sends no
-                // second e-mail. A hold that lapsed (and is not yet deleted by the upkeep job) is out of the way instead: the
-                // unique index would refuse the new one, and it holds nothing anymore.
-                if (existing.ExpiresAt > now || existing.ConsumedAt is not null)
-                {
-                    logger.LogInformation("Showcase hold {HoldId} of supplier {OrgId}: replay of the same client request", existing.Id, orgId);
-                    return new ShowcaseBookingHoldResult(existing.Id, existing.ExpiresAt, PaymentOf(existing, replayedBlock, SupplierCurrency.Of(supplier)));
-                }
-
                 db.ShowcaseBookingHolds.Remove(existing);
                 await SaveAsync(cancellationToken);
             }
@@ -594,6 +603,7 @@ public sealed class ShowcaseBookingService(
             Currency = currency,
             RentalContext = ServiceRequestRentalContext.Showcase,
             Source = ServiceRequestSource.Showcase,
+            HostSurchargePercent = payload.CommissionPercent,
             Kind = payload.EstimatedAmountCents is null ? ServiceRequestKind.Custom : ServiceRequestKind.Standard,
             PropertyId = null,
             BookingId = null,

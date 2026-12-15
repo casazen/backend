@@ -30,7 +30,7 @@ public sealed class FiscalDocumentSubmissionHandler(
         catch (DomainException ex) when (ex.Code is "fiscal_delegation_required" or FiscalDocumentSdiErrors.NotToSend
             or SdiDocumentQuota.Exhausted or SdiDocumentQuota.Unlicensed)
         {
-            // The grant was revoked, the add-on ended, or another sender handled it first.
+            // The issuer can resubmit manually after a top-up. Quota exhaustion is not a transport failure.
         }
     }
 }

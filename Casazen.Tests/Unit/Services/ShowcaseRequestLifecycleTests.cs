@@ -31,13 +31,13 @@ public class ShowcaseRequestLifecycleTests
         Assert.Equal(EmailTemplates.Names.SupplierBookingAccepted, email.Template);
         Assert.Contains("Supplier Srl ha accettato la tua richiesta", email.Content.Subject);
         Assert.Contains("09/10/2026 10:00", email.Content.HtmlBody);
-        Assert.Contains("Abbiamo addebitato <strong>66,00 €</strong>", email.Content.HtmlBody);
+        Assert.Contains("Abbiamo addebitato <strong>60,00 €</strong>", email.Content.HtmlBody);
         Assert.Contains("promemoria il giorno prima, alle 18:00", email.Content.HtmlBody);
         Assert.Empty(s.Pushes);
     }
 
     [Fact]
-    public async Task Take_OnlyTheAuthorizedPriceCanBeConfirmed_TheEmailIncludesCommission()
+    public async Task Take_OnlyTheAuthorizedPriceCanBeConfirmed_TheEmailReportsTheDirectPrice()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
         await s.EnableBookingAsync();
@@ -52,8 +52,8 @@ public class ShowcaseRequestLifecycleTests
 
         Assert.Equal(6000, taken.QuotedAmountCents);
         var email = Assert.Single(s.Emails.Snapshot());
-        Assert.Contains("Abbiamo addebitato <strong>66,00 €</strong>", email.Content.HtmlBody);
-        Assert.DoesNotContain("60,00", email.Content.HtmlBody);
+        Assert.Contains("Abbiamo addebitato <strong>60,00 €</strong>", email.Content.HtmlBody);
+        Assert.DoesNotContain("66,00", email.Content.HtmlBody);
     }
 
     [Fact]

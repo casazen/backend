@@ -51,7 +51,11 @@ public sealed class SupplierCalendarExportService(
         var today = clock.TodayInRomeAsDateOnly();
         var jobs = await requests.ListForAgendaAsync(
             orgId, today.AddDays(-1), today.AddDays(SupplierAgendaLimits.MaxHorizonDays), ct);
-        return Write(orgId, jobs, busy);
+        var guestOrders = await SupplierAgendaService.GuestAppointmentsAsync(db, orgId, today.AddDays(-1),
+            today.AddDays(SupplierAgendaLimits.MaxHorizonDays), clock.GetUtcNow().UtcDateTime, ct);
+        var guestJobs = guestOrders.Select(o => new SupplierAgendaRequest(o.Id, RomeCalendar.DateInRome(o.Start),
+            o.Confirmed ? ServiceRequestStatus.PresoInCarico : ServiceRequestStatus.Richiesto, string.Empty, o.Start, o.End));
+        return Write(orgId, jobs.Concat(guestJobs), busy);
     }
 
     // Stable across rotations, different for two suppliers sharing a family or team calendar.

@@ -79,8 +79,10 @@ public class PlatformSupplierInvoiceTests
         resolver.Verify(x => x.GetOrProvisionSupplierOrgIdAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Fact]
-    public async Task Closing_OnlyReleasedPlatformShare_AfterRefund_WithoutTheHostShareOrOpenDisputes()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Closing_OnlyReleasedPlatformShare_AfterRefund_WithoutTheHostShareOrOpenDisputes(bool sandboxMode)
     {
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         var supplier = Guid.NewGuid();
@@ -92,6 +94,8 @@ public class PlatformSupplierInvoiceTests
             ServiceName = "Test",
             SupplierName = "Test",
             StripeReleasedAt = released,
+            StripeLive = !sandboxMode,
+            StripeSandbox = sandboxMode,
             StripePaymentIntentId = "pi_" + Guid.NewGuid(),
             SupplierPriceCents = 9000,
             CommissionCents = 1000,
@@ -104,11 +108,16 @@ public class PlatformSupplierInvoiceTests
         var blocked = Order();
         blocked.SupplierOrgId = Guid.NewGuid();
         blocked.BankDisputeStatus = "open";
-        var sandbox = Order();
-        sandbox.StripeSandbox = true;
+        var opposite = Order();
+        opposite.StripeLive = sandboxMode;
+        opposite.StripeSandbox = !sandboxMode;
+        var simulated = Order();
+        simulated.StripeLive = simulated.StripeSandbox = false;
+        var inconsistent = Order();
+        inconsistent.StripeLive = inconsistent.StripeSandbox = true;
         var held = Order();
         held.StripeReleasedAt = null;
-        db.GuestSupplierOrders.AddRange(market, host, blocked, sandbox, held);
+        db.GuestSupplierOrders.AddRange(market, host, blocked, opposite, held, simulated, inconsistent);
         await db.SaveChangesAsync();
         var payments = new Mock<ISupplierPaymentAdminService>();
         payments.Setup(p => p.ExportCommissionsAsync(2025, 11, It.IsAny<CancellationToken>())).ReturnsAsync(new CommissionExport(2025, 11, null, []));
@@ -116,13 +125,18 @@ public class PlatformSupplierInvoiceTests
         {
             [$"Features:{FeatureFlags.PlatformFiscalAutomation}"] = "true",
         }).Build();
-        var close = new PlatformCommissionClosing(db, payments.Object, TimeProvider.System, config, new ConfigurationFeatureFlags(config));
+        var environment = new Mock<Microsoft.Extensions.Hosting.IHostEnvironment>();
+        environment.SetupGet(e => e.EnvironmentName).Returns(sandboxMode ? "Development" : "Production");
+        var close = new PlatformCommissionClosing(db, payments.Object, TimeProvider.System, config, new ConfigurationFeatureFlags(config), environment.Object);
         Assert.Equal(1, await close.CloseAsync(month, default));
         var invoice = await db.PlatformInvoices.SingleAsync();
         Assert.Equal(supplier, invoice.OrgId);
         Assert.Equal(8m, invoice.CommissionAmount);
         Assert.Contains(market.Id.ToString(), invoice.SourceSnapshot);
         Assert.DoesNotContain(host.Id.ToString(), invoice.SourceSnapshot);
+        Assert.DoesNotContain(opposite.Id.ToString(), invoice.SourceSnapshot);
+        Assert.DoesNotContain(simulated.Id.ToString(), invoice.SourceSnapshot);
+        Assert.DoesNotContain(inconsistent.Id.ToString(), invoice.SourceSnapshot);
         Assert.Equal(0, await close.CloseAsync(month, default));
     }
 }

@@ -26,6 +26,7 @@ public static class ShowcaseBookingServiceCollectionExtensions
         services.AddScoped<IShowcaseHoldReader, ShowcaseHoldReader>();
         services.AddScoped<IServiceCustomerReader, ServiceCustomerReader>();
         services.AddScoped<ShowcaseBookingNotifier>();
+        services.AddScoped<SupplierSiteService>();
         services.AddScoped<IShowcaseBookingService, ShowcaseBookingService>();
         services.AddScoped<IShowcaseInquiryService, ShowcaseInquiryService>();
         services.AddScoped<IShowcaseBookingManager, ShowcaseBookingManager>();

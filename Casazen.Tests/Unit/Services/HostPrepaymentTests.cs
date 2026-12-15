@@ -9,15 +9,18 @@ namespace Casazen.Tests.Unit.Services;
 public class HostPrepaymentTests
 {
     [Fact]
-    public async Task TakeCreatesOneStripeIntent_WorkWaitsForVerifiedFunds_ReleaseWaitsForCompletion()
+    public async Task QuoteRequiresAuthorization_CaptureOnAcceptance_ReleaseWaitsForCompletion()
     {
         using var s = await ServiceRequestScenario.CreateAsync(snapshotMarketplaceTerms: true);
         await s.EnablePaymentsAsync();
         var request = await s.RequestAsync(durationMinutes: ServiceRequestScenario.ServiceMinutes);
         Assert.Equal(10m, request.HostSurchargePercent);
         Assert.Equal(ServiceRequestPaymentMode.Online, request.PaymentMode);
-        request = await s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId,
-            new TakeServiceRequestCommand(QuotedAmountCents: 20_000));
+        request = await s.Service.SendQuoteAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId,
+            new SendServiceRequestQuoteCommand([new("Escursione", 20_000)]));
+        var version = request.QuoteSentAt!.Value;
+        await Assert.ThrowsAsync<DomainConflictException>(() => s.Service.AcceptQuoteAsync(request.Id, s.HostOrgId, version));
+        await s.Payments.CreateHostSessionAsync(request.Id, s.HostOrgId);
         var payment = Assert.Single(await s.PaymentsOfAsync(request.Id));
         Assert.Equal(ServiceFundsModel.PlatformHeld, payment.FundsModel);
         Assert.Equal(ServicePaymentStatus.Requested, payment.Status);
@@ -32,16 +35,19 @@ public class HostPrepaymentTests
         Assert.NotNull(payment.StripePaymentIntentId);
         await s.Payments.CreateHostSessionAsync(request.Id, s.HostOrgId);
         Assert.Equal(22_000, Assert.Single(s.Kit.PlatformGateway.Created).AmountCents);
+        Assert.True(Assert.Single(s.Kit.PlatformGateway.Created).ManualCapture);
+        await Assert.ThrowsAsync<DomainConflictException>(() => s.Service.AcceptQuoteAsync(request.Id, s.HostOrgId, version));
+        await s.Payments.ApplyPaymentIntentEventAsync(ServiceRequestOfferPaymentTests.CardBlocked(s, payment));
+        Assert.Equal(ServicePaymentStatus.Authorized, Assert.Single(await s.PaymentsOfAsync(request.Id)).Status);
+        Assert.Equal(ServiceRequestStatus.Richiesto, (await s.ReadAsync(request.Id)).Status);
+        Assert.Empty(s.Kit.PlatformGateway.Captures);
+        await Assert.ThrowsAsync<DomainRuleException>(() => s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId));
+
+        request = await s.Service.AcceptQuoteAsync(request.Id, s.HostOrgId, version);
+        Assert.Equal(ServiceRequestStatus.PresoInCarico, request.Status);
+        Assert.Single(s.Kit.PlatformGateway.Captures);
         s.Clock.Advance(request.ScheduledEndUtc!.Value - s.Clock.GetUtcNow().UtcDateTime);
         var proof = new CompleteServiceRequestCommand(Notes: "Intervento eseguito come da accordi");
-        await Assert.ThrowsAsync<DomainConflictException>(() => s.Service.StartAsync(request.Id, s.SupplierOrgId));
-        await Assert.ThrowsAsync<DomainConflictException>(() => s.Service.CompleteAsync(request.Id, s.SupplierOrgId, proof));
-
-        var charge = s.Kit.PlatformGateway.SetStatus(payment.StripePaymentIntentId!, "succeeded");
-        await s.Payments.ApplyPaymentIntentEventAsync(new ServicePaymentIntentEvent(
-            "evt_prepay", "payment_intent.succeeded", charge.Id, null, payment.Id,
-            charge.AmountCents, charge.AmountReceivedCents, charge.Currency, charge.ApplicationFeeCents, null,
-            s.Clock.GetUtcNow().UtcDateTime, 0, charge.LatestChargeId));
         var held = Assert.Single(await s.PaymentsOfAsync(request.Id));
         Assert.Equal(ServicePaymentStatus.Held, held.Status);
         Assert.Null(held.ReleaseAt);
@@ -67,15 +73,20 @@ public class HostPrepaymentTests
     {
         using var s = await ServiceRequestScenario.CreateAsync(snapshotMarketplaceTerms: true);
         await s.EnablePaymentsAsync();
-        var request = await s.TakenAsync();
+        var request = await s.RequestAsync(durationMinutes: ServiceRequestScenario.ServiceMinutes);
+        await Assert.ThrowsAsync<DomainConflictException>(() => s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId));
+        await s.Payments.CreateHostSessionAsync(request.Id, s.HostOrgId);
         var initial = Assert.Single(await s.PaymentsOfAsync(request.Id));
+        await Assert.ThrowsAsync<DomainConflictException>(() => s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId));
+        Assert.Equal(ServiceRequestStatus.Richiesto, (await s.ReadAsync(request.Id)).Status);
+        await s.Payments.ApplyPaymentIntentEventAsync(ServiceRequestOfferPaymentTests.CardBlocked(s, initial));
+        await Assert.ThrowsAsync<DomainRuleException>(() => s.Service.TakeAsync(request.Id, s.SupplierOrgId,
+            ServiceRequestScenario.SupplierUserId, new TakeServiceRequestCommand(QuotedAmountCents: 20_000)));
+        Assert.Empty(s.Kit.PlatformGateway.Captures);
         if (paid)
         {
-            var charge = s.Kit.PlatformGateway.SetStatus(initial.StripePaymentIntentId!, "succeeded");
-            await s.Payments.ApplyPaymentIntentEventAsync(new ServicePaymentIntentEvent(
-                "evt_prepay", "payment_intent.succeeded", charge.Id, null, initial.Id,
-                charge.AmountCents, charge.AmountReceivedCents, charge.Currency, charge.ApplicationFeeCents, null,
-                s.Clock.GetUtcNow().UtcDateTime, 0, charge.LatestChargeId));
+            await s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId);
+            Assert.Single(s.Kit.PlatformGateway.Captures);
         }
 
         await s.Service.CancelAsHostAsync(request.Id, s.HostOrgId, "Soggiorno annullato");
@@ -86,6 +97,60 @@ public class HostPrepaymentTests
         if (paid)
             Assert.Equal(6_600, Assert.Single(s.Kit.PlatformGateway.RefundRequests).AmountCents);
         Assert.Empty(s.Kit.PlatformGateway.Transfers);
+    }
+
+    [Fact]
+    public async Task ProposalWaitsForVerifiedAuthorizationAndCapturesOnlyOnHostAcceptance()
+    {
+        using var s = await ServiceRequestScenario.CreateAsync(snapshotMarketplaceTerms: true);
+        await s.EnablePaymentsAsync();
+        var request = await s.RequestAsync();
+        await s.Service.ProposeTimeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId,
+            new ProposeServiceRequestTimeCommand(ServiceRequestScenario.FridayAt14));
+        await Assert.ThrowsAsync<DomainConflictException>(() => s.Service.AcceptProposalAsync(request.Id, s.HostOrgId));
+        await Assert.ThrowsAsync<NotFoundException>(() => s.Payments.CreateHostSessionAsync(request.Id, Guid.NewGuid()));
+        Assert.Empty(s.Kit.PlatformGateway.Created);
+        await s.Payments.CreateHostSessionAsync(request.Id, s.HostOrgId);
+        var payment = Assert.Single(await s.PaymentsOfAsync(request.Id));
+        await s.Payments.ApplyPaymentIntentEventAsync(ServiceRequestOfferPaymentTests.CardBlocked(s, payment));
+        Assert.Empty(s.Kit.PlatformGateway.Captures);
+        var taken = await s.Service.AcceptProposalAsync(request.Id, s.HostOrgId);
+        Assert.Equal(ServiceRequestStatus.PresoInCarico, taken.Status);
+        Assert.Single(s.Kit.PlatformGateway.Captures);
+        Assert.Equal(ServicePaymentStatus.Held, Assert.Single(await s.PaymentsOfAsync(request.Id)).Status);
+    }
+
+    [Fact]
+    public async Task NewQuoteReleasesPriorAuthorizationAndRequiresFreshConsent()
+    {
+        using var s = await ServiceRequestScenario.CreateAsync(snapshotMarketplaceTerms: true);
+        await s.EnablePaymentsAsync();
+        var request = await s.RequestAsync();
+        await s.Payments.CreateHostSessionAsync(request.Id, s.HostOrgId);
+        var payment = Assert.Single(await s.PaymentsOfAsync(request.Id));
+        await s.Payments.ApplyPaymentIntentEventAsync(ServiceRequestOfferPaymentTests.CardBlocked(s, payment));
+        request = await s.Service.SendQuoteAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId,
+            new SendServiceRequestQuoteCommand([new("Escursione", 20_000)]));
+        Assert.Equal(ServicePaymentStatus.Canceled, Assert.Single(await s.PaymentsOfAsync(request.Id)).Status);
+        await Assert.ThrowsAsync<DomainConflictException>(() => s.Service.AcceptQuoteAsync(request.Id, s.HostOrgId, request.QuoteSentAt!.Value));
+        var session = await s.Payments.CreateHostSessionAsync(request.Id, s.HostOrgId);
+        Assert.Equal(22_000, session.AmountCents);
+        Assert.Empty(s.Kit.PlatformGateway.Captures);
+    }
+
+    [Fact]
+    public async Task PartialAuthorizationCannotFundAnAcceptance()
+    {
+        using var s = await ServiceRequestScenario.CreateAsync(snapshotMarketplaceTerms: true);
+        await s.EnablePaymentsAsync();
+        var request = await s.RequestAsync();
+        await s.Payments.CreateHostSessionAsync(request.Id, s.HostOrgId);
+        var payment = Assert.Single(await s.PaymentsOfAsync(request.Id));
+        await s.Payments.ApplyPaymentIntentEventAsync(ServiceRequestOfferPaymentTests.CardBlocked(s, payment, payment.NetCents));
+        Assert.Equal(ServicePaymentStatus.NeedsReview, Assert.Single(await s.PaymentsOfAsync(request.Id)).Status);
+        await Assert.ThrowsAsync<DomainConflictException>(() => s.Service.TakeAsync(request.Id, s.SupplierOrgId, ServiceRequestScenario.SupplierUserId));
+        Assert.Empty(s.Kit.PlatformGateway.Captures);
+        Assert.Equal(ServiceRequestStatus.Richiesto, (await s.ReadAsync(request.Id)).Status);
     }
 
     [Fact]

@@ -4,10 +4,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace Casazen.Infrastructure.Services;
 
-/// <summary>
-/// The sends of the SDI add-on (DEC-GEN-91): each document the channel accepts counts once, in the UTC month of the send. The first
-/// <see cref="IncludedMonthlySends"/> of a month are in the add-on; the rest are billed apart.
-/// </summary>
+// Legacy channel only. Workspace operations have their own durable reservation per VAT.
 public static class SdiSendUsage
 {
     public const int DefaultIncludedMonthlySends = 1_000;

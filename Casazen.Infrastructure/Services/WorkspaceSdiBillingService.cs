@@ -5,6 +5,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Payments;
@@ -139,7 +140,9 @@ public sealed partial class WorkspaceSdiBillingService(
     {
         var supplier = type == OrgType.Supplier;
         WorkspaceSdiPurchase? current = null;
-        WorkspaceSdiPlan[]? plans = supplier ?
+        var included = supplier && scope is { Primary: true } ? FiscalAddonService.SupplierLimit(scope.Org) : 0;
+        var bundle = supplier && scope != null && included > 0 ? SupplierPlans.For(scope.Org) : null;
+        WorkspaceSdiPlan[]? plans = supplier && included == 0 ?
         [
             new(Business, settings.SupplierBusinessPrice, settings.SupplierBusinessDocuments, false),
             new(Pro, settings.SupplierProPrice, settings.SupplierProDocuments, false),
@@ -148,15 +151,18 @@ public sealed partial class WorkspaceSdiBillingService(
         {
             var first = plans?.FirstOrDefault(p => p.Available) ?? plans?.FirstOrDefault();
             return new(active, reason == null, settings.Sandbox, scope?.ProfileId,
-                current?.Documents ?? first?.MonthlyDocuments ?? settings.MonthlyDocuments, settings.TopUpDocuments,
-                current?.UnitAmount / 100m ?? first?.MonthlyPrice ?? settings.MonthlyPrice, settings.TopUpPrice, extras,
-                version, reason, plans, current?.Plan);
+                current?.Documents ?? first?.MonthlyDocuments ?? (supplier ? included : settings.MonthlyDocuments), settings.TopUpDocuments,
+                current?.UnitAmount / 100m ?? first?.MonthlyPrice ?? (supplier ? 0m : settings.MonthlyPrice), settings.TopUpPrice, extras,
+                version, reason, plans, current?.Plan ?? (bundle?.Business == true ? bundle.Plan.ToLowerInvariant() : null));
         }
 
         if (scope == null || scope.Org.OrgType != type) return Quote(false, "issuer_required");
         if (!Subscribed(scope.Org)) return Quote(false, "subscription_required");
         current = await CurrentSubscriptionAsync(scope, ct);
         var active = current != null || scope.Primary && FiscalAddonService.Active(scope.Org, config);
+        // A paid Smart subscriber changes plan in the existing subscription, never with a second subscription.
+        if (supplier && !active && BillingSubscriptionPolicy.BlocksNewCheckout(scope.Org))
+            return Quote(false, "supplier_plan_required");
         var extras = active ? await ExtrasAsync(orgId, scope.ProfileId, ct) : 0;
         if (!StripeModeMatches(settings.Sandbox) || !links.IsConfigured || !await access.IsSaleAvailableAsync(scope, ct))
             return Quote(active, "configuration_missing", extras);
@@ -301,6 +307,11 @@ public sealed partial class WorkspaceSdiBillingService(
             }
             throw Changed();
         }
+
+        if (type == OrgType.Supplier && kind == Monthly &&
+            ((await billing.ListSubscriptionsAsync(customer, ct)).Any(s => BillingSubscriptionPolicy.BlocksNewCheckout(s.Status)) ||
+             (await billing.ListOpenCheckoutSessionsAsync(customer, ct)).Any()))
+            throw Changed();
 
         // Stable key across a browser double click, two workers or a lost Stripe reply.
         var order = new WorkspaceSdiPurchase

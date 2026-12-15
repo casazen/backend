@@ -39,7 +39,8 @@ public readonly record struct HostRequestFacts(
     bool FinalAmountNeedsConfirmation,
     ServiceRequestPaymentMode PaymentMode,
     DateTime? LastRemindedAt,
-    ServicePaymentStatus? PaymentStatus = null);
+    ServicePaymentStatus? PaymentStatus = null,
+    bool RequiresAuthorization = false);
 
 /// <summary>
 /// What the host can do about a request (SR-08a), worked out here and nowhere else: the page of the interventions shows the action
@@ -67,6 +68,14 @@ public static class HostServiceRequestActions
 
         switch (HostServiceRequestTodoRules.ActionOf(facts.Status, facts.HasProposal, facts.FinalAmountNeedsConfirmation))
         {
+            case var _ when facts.Status == ServiceRequestStatus.Richiesto && facts.RequiresAuthorization
+                        && facts.PaymentStatus is null or ServicePaymentStatus.Requested or ServicePaymentStatus.Failed:
+                kind = HostRequestActionKinds.Pay;
+                available.Add(kind);
+                if (facts.HasProposal)
+                    available.Add(HostRequestActionKinds.RejectProposal);
+                break;
+
             case HostTodoAction.RespondToServiceRequest:
                 kind = HostRequestActionKinds.AcceptProposal;
                 available.Add(kind);

@@ -185,7 +185,7 @@ public sealed partial class HostGuestSupplierOrdersController(AppDbContext db, G
         db.GuestSupplierOffers.Where(x => x.HostOrgId == orgId && x.PropertyId == propertyId);
 
     private IQueryable<GuestSupplierOrder> Orders(Guid orgId, Guid propertyId) =>
-        db.GuestSupplierOrders.Where(x => x.HostOrgId == orgId && x.PropertyId == propertyId);
+        GuestSupplierCheckout.ForMode(db.GuestSupplierOrders, configuration).Where(x => x.HostOrgId == orgId && x.PropertyId == propertyId);
 
     private async Task<(Guid Org, ActionResult? Failure)> ScopeAsync(Guid propertyId, CancellationToken ct)
     {
@@ -217,7 +217,7 @@ public sealed partial class SupplierGuestOrdersController(AppDbContext db, Guest
 
         var offers = await orders.OfferViews(orders.LegacyMarketplaceOffers(id).Where(x => x.Enabled)).ToListAsync(ct);
         var history = GuestSupplierCheckout.OrdersEnabled(configuration)
-            ? await db.GuestSupplierOrders.AsNoTracking().Where(x => x.SupplierOrgId == id)
+            ? await GuestSupplierCheckout.ForMode(db.GuestSupplierOrders, configuration).AsNoTracking().Where(x => x.SupplierOrgId == id)
                 .OrderByDescending(x => x.CreatedAt).ToListAsync(ct) : [];
         return Ok(new { offers, orders = history.Select(x => orders.View(x, true)) });
     }
@@ -244,16 +244,16 @@ public sealed partial class SupplierGuestOrdersController(AppDbContext db, Guest
     {
         if (await SupplierAsync(ct) is not { } supplier)
             return NotFound();
-        var order = await db.GuestSupplierOrders.SingleOrDefaultAsync(x => x.Id == id && x.SupplierOrgId == supplier, ct);
+        var order = await GuestSupplierCheckout.ForMode(db.GuestSupplierOrders, configuration).SingleOrDefaultAsync(x => x.Id == id && x.SupplierOrgId == supplier, ct);
         if (order is null)
             return NotFound();
 
-        if (order.StripeSandbox && request.Action is "accept" or "decline")
+        if (order.StripeManaged && request.Action is "accept" or "decline")
         {
             if (!GuestSupplierCheckout.Enabled(configuration) || checkout is null) return NotFound();
             return await checkout.SupplierActionAsync(order, request.Action, ct) ? Ok(orders.View(order, true)) : Conflict();
         }
-        if (!order.StripeSandbox && !configuration.GetValue<bool>(GuestSupplierOrders.SimulationSetting)) return Conflict();
+        if (!order.StripeManaged && !GuestSupplierCheckout.SimulationEnabled(configuration)) return Conflict();
 
         switch (request.Action)
         {
@@ -268,6 +268,13 @@ public sealed partial class SupplierGuestOrdersController(AppDbContext db, Guest
                 order.State = GuestSupplierOrderState.Declined;
                 break;
             case "complete" when order.State == GuestSupplierOrderState.Accepted:
+                if (order.StripeManaged && string.IsNullOrWhiteSpace(order.StripePaymentIntentId))
+                    return Conflict();
+                if (orders.Now < (order.ScheduledEndUtc ?? order.RequestedFor))
+                    return UnprocessableEntity(new { code = "service_request_too_early" });
+                if (request.Text is null || request.Text.Count(char.IsLetterOrDigit) < 10)
+                    return UnprocessableEntity(new { code = "service_request_report_required" });
+                order.CompletionReport = request.Text.Trim();
                 order.CompletedAt = orders.Now;
                 order.State = GuestSupplierOrderState.Completed;
                 break;
@@ -308,7 +315,7 @@ public sealed partial class AdminGuestSupplierOrdersController(AppDbContext db, 
         if (!GuestSupplierCheckout.OrdersEnabled(configuration))
             return NotFound();
 
-        var open = await db.GuestSupplierOrders.AsNoTracking()
+        var open = await GuestSupplierCheckout.ForMode(db.GuestSupplierOrders, configuration).AsNoTracking()
             .Where(x => (!x.HostOrigin && (x.State == GuestSupplierOrderState.Disputed || x.HumanReviewPending)) ||
                 x.BankDisputeStatus == "open" || x.BankDisputeStatus == "recovery_pending")
             .OrderBy(x => x.CreatedAt).ToListAsync(ct);
@@ -320,7 +327,7 @@ public sealed partial class AdminGuestSupplierOrdersController(AppDbContext db, 
     {
         if (!GuestSupplierCheckout.OrdersEnabled(configuration))
             return NotFound();
-        var order = await db.GuestSupplierOrders.SingleOrDefaultAsync(x => x.Id == id && !x.HostOrigin, ct);
+        var order = await GuestSupplierCheckout.ForMode(db.GuestSupplierOrders, configuration).SingleOrDefaultAsync(x => x.Id == id && !x.HostOrigin, ct);
         if (order is null)
             return NotFound();
         return await GuestSupplierDecisions.ResolveAsync(db, orders, order, request, ct, checkout);
@@ -335,10 +342,10 @@ internal static class GuestSupplierDecisions
     internal static async Task<IActionResult> ResolveAsync(AppDbContext db, GuestSupplierOrders orders, GuestSupplierOrder order,
         GuestSupplierDecision request, CancellationToken ct, GuestSupplierCheckout? checkout)
     {
-        if (order.StripeSandbox)
+        if (order.StripeManaged)
             return checkout is not null && await checkout.DecideRefundAsync(order, request.RefundCents, request.Text, request.Retry, ct)
                 ? new OkObjectResult(orders.View(order, true)) : new ConflictResult();
-        if (order.State != GuestSupplierOrderState.Disputed || request.RefundCents > GuestSupplierOrders.RefundCap(order))
+        if (order.State != GuestSupplierOrderState.Disputed || request.RefundCents < 0 || request.RefundCents > GuestSupplierOrders.RefundCap(order))
             return new ConflictResult();
 
         order.RefundCents = request.RefundCents;

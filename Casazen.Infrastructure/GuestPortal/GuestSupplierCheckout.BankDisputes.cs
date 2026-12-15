@@ -25,13 +25,13 @@ public sealed partial class GuestSupplierCheckout
 
     public async Task<bool> ReconcileBankCaseAsync(GuestSupplierOrder order, string disputeId, CancellationToken ct)
     {
-        if (!Enabled(configuration) || !order.StripeSandbox || order.StripePaymentIntentId is null) return false;
+        if (!MatchesMode(order, configuration) || order.StripePaymentIntentId is null) return false;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             await LockAsync(order, ct);
             var dispute = await new DisputeService(AdjustmentClient).GetAsync(disputeId, cancellationToken: ct);
             var intent = await Intents.GetAsync(order.StripePaymentIntentId, cancellationToken: ct);
-            if (dispute.Livemode || dispute.Id != disputeId || dispute.Currency != StayCurrency.ForStripe(order.Currency) || dispute.Amount <= 0 ||
+            if (dispute.Livemode != order.StripeLive || dispute.Id != disputeId || dispute.Currency != StayCurrency.ForStripe(order.Currency) || dispute.Amount <= 0 ||
                 dispute.Amount > intent.Amount || !Matches(order, intent) || dispute.PaymentIntentId != intent.Id ||
                 string.IsNullOrEmpty(intent.LatestChargeId) || dispute.ChargeId != intent.LatestChargeId) return false;
 
@@ -81,7 +81,7 @@ public sealed partial class GuestSupplierCheckout
 
     public async Task RecoverTransfersAsync(GuestSupplierOrder order, CancellationToken ct)
     {
-        if (!Enabled(configuration) || !order.StripeSandbox) return;
+        if (!MatchesMode(order, configuration)) return;
         foreach (var supplier in new[] { true, false })
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);

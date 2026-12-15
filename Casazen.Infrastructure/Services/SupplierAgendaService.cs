@@ -33,9 +33,13 @@ public class SupplierAgendaService(
     ISupplierServiceRequestReader requests,
     IShowcaseHoldReader holds,
     ILogger<SupplierAgendaService> logger,
-    TimeProvider? timeProvider = null) : ISupplierAgendaService
+    TimeProvider? timeProvider = null,
+    CalendarSyncService? calendarSync = null) : ISupplierAgendaService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+
+    public Task RefreshForReservationAsync(Guid supplierOrgId, CancellationToken cancellationToken) =>
+        calendarSync?.RefreshForReservationAsync(supplierOrgId, cancellationToken) ?? Task.CompletedTask;
 
     public async Task<SupplierHours> GetHoursAsync(Guid supplierOrgId, CancellationToken cancellationToken = default)
     {
@@ -364,7 +368,7 @@ public class SupplierAgendaService(
         var agendaRequests = await requests.ListForCalendarAsync(supplierOrgId, from, to, cancellationToken);
 
         var guestOrders = await db.GuestSupplierOrders.AsNoTracking()
-            .Where(o => o.SupplierOrgId == supplierOrgId && o.StripeSandbox && o.StripePaymentIntentId != null &&
+            .Where(o => o.SupplierOrgId == supplierOrgId && (o.StripeSandbox || o.StripeLive) && o.StripePaymentIntentId != null &&
                 o.RequestedFor >= startUtc && o.RequestedFor < endUtc &&
                 (o.State == GuestSupplierOrderState.Accepted || o.State == GuestSupplierOrderState.Completed ||
                  o.State == GuestSupplierOrderState.Disputed || o.State == GuestSupplierOrderState.Resolved ||
@@ -381,6 +385,26 @@ public class SupplierAgendaService(
             windows,
             agendaRequests)
         { GuestOrders = guestOrders };
+    }
+
+    internal sealed record GuestAppointment(Guid Id, DateTime Start, DateTime End, bool Confirmed);
+
+    internal static Task<List<GuestAppointment>> GuestAppointmentsAsync(
+        AppDbContext db, Guid supplierOrgId, DateOnly from, DateOnly to, DateTime now, CancellationToken ct)
+    {
+        var startUtc = RomeCalendar.StartOfDayUtc(from);
+        var endUtc = RomeCalendar.StartOfDayUtc(to.AddDays(1));
+        var pendingSince = now.AddMinutes(-15);
+        return db.GuestSupplierOrders.AsNoTracking()
+            .Where(o => o.SupplierOrgId == supplierOrgId && (o.StripeSandbox || o.StripeLive)
+                && o.RequestedFor >= startUtc && o.RequestedFor < endUtc &&
+                (o.State == GuestSupplierOrderState.Authorized || o.State == GuestSupplierOrderState.CardSaved ||
+                 o.State == GuestSupplierOrderState.Accepted || o.State == GuestSupplierOrderState.PaymentProcessing ||
+                 o.State == GuestSupplierOrderState.PaymentActionRequired || o.State == GuestSupplierOrderState.PaymentFailed ||
+                 (o.State == GuestSupplierOrderState.Quoted && o.CreatedAt > pendingSince)))
+            .Select(o => new GuestAppointment(o.Id, o.RequestedFor, o.ScheduledEndUtc ?? o.RequestedFor.AddHours(1),
+                o.State == GuestSupplierOrderState.Accepted))
+            .ToListAsync(ct);
     }
 
     public Task<SupplierPlanningInput> BuildPlanningInputAsync(
@@ -442,6 +466,9 @@ public class SupplierAgendaService(
                 : SupplierOccupancy.DatedRequest(request.Date, request.Id, ServiceRequestStateMachine.IsTakenJob(request.Status))));
 
         var nowUtc = _clock.GetUtcNow().UtcDateTime;
+        var guests = await GuestAppointmentsAsync(db, supplierOrgId, from.AddDays(-1), to.AddDays(1), nowUtc, cancellationToken);
+        occupancies.AddRange(guests.Where(g => g.Id != exceptRequestId)
+            .Select(g => SupplierOccupancy.TimedRequest(g.Start, g.End, g.Id, g.Confirmed)));
         var liveHolds = await holds.ListLiveAsync(
             supplierOrgId,
             RomeCalendar.StartOfDayUtc(from.AddDays(-1)),

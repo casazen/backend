@@ -56,6 +56,7 @@ public sealed partial class SupplierPaymentService
         Guid hostOrgId,
         CancellationToken cancellationToken = default)
     {
+        await PrepareHostAuthorizationAsync(requestId, hostOrgId, cancellationToken);
         var found = await db.ServiceRequestPayments
             .AsNoTracking()
             .Where(p => p.ServiceRequestId == requestId && p.PayerOrgId == hostOrgId && p.Status != ServicePaymentStatus.Canceled)

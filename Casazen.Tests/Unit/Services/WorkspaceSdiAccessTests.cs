@@ -43,7 +43,7 @@ public sealed class WorkspaceSdiAccessTests : IDisposable
 
     public WorkspaceSdiAccessTests()
     {
-        var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var config = new ConfigurationBuilder().AddConfiguration(CommercialTestWorkspace.Configuration).Build();
         var env = Mock.Of<IHostEnvironment>(e => e.EnvironmentName == "Staging");
         var features = new TestFeatureFlags(FeatureFlags.StaffConsole, FeatureFlags.FiscalDocumentIssuance,
             FeatureFlags.SdiSubmission, FeatureFlags.SdiChannelChoice, FeatureFlags.PlatformFiscalAutomation);
@@ -164,6 +164,33 @@ public sealed class WorkspaceSdiAccessTests : IDisposable
         await _db.SaveChangesAsync();
         Assert.False(await _access.HasQuotaAsync(_org.Id, _profile.Id, default));
         Assert.Single((await _access.DescribeAsync(_org.Id, OrgType.Supplier, default)).Issuers, i => i.Remaining == 0);
+    }
+
+    [Theory]
+    [InlineData("business", 20)]
+    [InlineData("pro", 50)]
+    public async Task UnifiedSupplierPlan_UsesTheSameBalanceForReceiptsAndSends(string plan, int limit)
+    {
+        await EnableAsync();
+        _org.SubscriptionId = "sub_unified";
+        _org.SubscriptionStatus = SubscriptionStatus.Active;
+        _org.CommercialPaymentConfirmed = true;
+        _org.CommercialPaidAddonsJson = JsonSerializer.Serialize(new[] { $"supplier_{plan}" });
+        await _db.SaveChangesAsync();
+        await _delegation.SetAsync(_org.Id, true, Actor, default);
+        Assert.True((await ActivateAsync()).Ok);
+        var now = DateTime.UtcNow;
+        await _access.RecordReceiptAsync(Vat, "sdi-test", now, limit, default);
+        await _access.RecordReceiptAsync(Vat, "sdi-test", now, limit, default);
+        Assert.False(await _access.HasQuotaAsync(_org.Id, _profile.Id, default));
+        var state = Assert.Single((await _access.DescribeAsync(_org.Id, OrgType.Supplier, default)).Issuers);
+        Assert.Equal((limit, limit, 0), (state.Included, state.Used, state.Remaining));
+        await _access.RecordReceiptAsync(Vat, "sdi-late", now, 1, default);
+        Assert.Equal(limit + 1, Assert.Single((await _access.DescribeAsync(_org.Id, OrgType.Supplier, default)).Issuers).Used);
+        _org.CommercialPaidAddonsJson = """["supplier_smart"]""";
+        await _db.SaveChangesAsync();
+        Assert.False(await _access.HasQuotaAsync(_org.Id, _profile.Id, default));
+        Assert.NotNull(await _access.PollAsync(true, default));
     }
 
     [Fact]

@@ -117,6 +117,7 @@ public class SellerElectronicInvoiceTests
         d.Retry();
         await Tick();
         Assert.NotEqual(files[0].DocumentId, files[1].DocumentId);
+        auth = auth with { AddonActive = false };
         await Tick();
         Assert.Equal("delivered", d.Status);
         Assert.Null(d.PreservationReceipt);
@@ -124,6 +125,10 @@ public class SellerElectronicInvoiceTests
         Assert.Equal("preserved", d.Status);
         Assert.Equal("receipt", d.PreservationReceipt);
         Assert.Equal(files[1], service.Stored(p, d));
+        var afterDowngrade = new SellerDocument { Id = Guid.NewGuid(), IssuedAt = now };
+        await service.EnqueueAsync(p, new ServiceBilling(), afterDowngrade, default);
+        Assert.Equal("manual", afterDowngrade.Status);
+        auth = auth with { AddonActive = true };
         var credit = new SellerDocument
         {
             Id = Guid.NewGuid(),

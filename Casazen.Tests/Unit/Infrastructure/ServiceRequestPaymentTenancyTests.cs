@@ -22,6 +22,7 @@ public class ServiceRequestPaymentTenancyTests
     private static readonly IReadOnlyDictionary<string, string> AllowedFiles = new Dictionary<string, string>
     {
         ["Casazen.Web/BackgroundJobs/ServiceInvoiceJob.cs"] = "The background worker selects due captures, then loads each payment and its confirmed refunds by payment ID.",
+        ["Casazen.Web/Controllers/SupplierFiscalAgendaController.cs"] = "Only the linked supplier of both request and payment may read deadlines and export accounting documents.",
         ["Casazen.Web/Controllers/SupplierInvoiceDocumentsController.cs"] = "Access is limited to the supplier of both payment and request, including each associated refund.",
         ["Casazen.Web/Controllers/SupplierCustomerBillingController.cs"] = "Correct private invoice data only for a matching request, supplier and customer.",
         ["Casazen.Infrastructure/Data/AppDbContext.cs"] = "Declares the DbSet and the model.",
@@ -59,6 +60,7 @@ public class ServiceRequestPaymentTenancyTests
 
     private static readonly IReadOnlyDictionary<string, string[]> ExtraContinuations = new Dictionary<string, string[]>
     {
+        ["Casazen.Web/Controllers/SupplierFiscalAgendaController.cs"] = [".AsNoTracking().Where(p=>p.SupplierOrgId==orgId&&p.ServiceRequest.SupplierOrgId==orgId)"],
         ["Casazen.Web/Controllers/SupplierInvoiceDocumentsController.cs"] = [".Where(p=>p.SupplierOrgId==orgId&&p.ServiceRequest.SupplierOrgId==orgId"],
         ["Casazen.Web/BackgroundJobs/ServiceInvoiceJob.cs"] = [".AsNoTracking().Where(p=>p.BillingJson!=null&&p.BillingNextAttemptAt<=now"],
         ["Casazen.Infrastructure/Services/SupplierPaymentService.Jobs.cs"] = [".AsNoTracking().Where(p=>"],
@@ -217,6 +219,7 @@ public class ServiceRequestPaymentTenancyTests
 
     [Theory]
     [InlineData("Casazen.Web/BackgroundJobs/ServiceInvoiceJob.cs")]
+    [InlineData("Casazen.Web/Controllers/SupplierFiscalAgendaController.cs")]
     [InlineData("Casazen.Web/Controllers/SupplierInvoiceDocumentsController.cs")]
     [InlineData("Casazen.Web/Controllers/SupplierCustomerBillingController.cs")]
     [InlineData("Casazen.Infrastructure/Services/SupplierPaymentService.cs")]

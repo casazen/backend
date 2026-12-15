@@ -1,4 +1,6 @@
+using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Suppliers;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
@@ -42,16 +44,21 @@ public sealed class OrgAiCreditBudgetGuard(
     {
         if (AiCreditScope.Current is not { } orgId)
             return null;
+        // Linked supplier workspaces can predate commercial signup. Recheck the paid module
+        // immediately before reserving, even if a concurrent cancellation just took effect.
         var org = await db.Orgs.IgnoreQueryFilters().AsNoTracking()
-            .Where(o => o.Id == orgId)
-            .Select(o => new { o.CommercialCatalog, Commercial = o.CommercialSignupJson != null })
-            .SingleOrDefaultAsync(cancellationToken);
+            .SingleOrDefaultAsync(o => o.Id == orgId, cancellationToken);
         if (org is null)
             throw new AiCreditExhaustedException();
         var enabled = featureFlags.IsEnabled(FeatureFlags.AiTokenCredit);
-        if (org.CommercialCatalog >= CommercialCatalogs.Base31 && !enabled)
+        if (org.OrgType == OrgType.Supplier)
+        {
+            if (!enabled || !SupplierPlans.For(org).Ai)
+                throw new AiCreditExhaustedException();
+        }
+        else if (org.CommercialCatalog >= CommercialCatalogs.Base31 && !enabled)
             throw new AiCreditExhaustedException();
-        if (!enabled || (!org.Commercial && org.CommercialCatalog < CommercialCatalogs.Base31))
+        else if (!enabled || (org.CommercialSignupJson is null && org.CommercialCatalog < CommercialCatalogs.Base31))
             return null;
         var period = credit.CurrentPeriod();
         if (!await credit.TryReserveAsync(orgId, period, tokens, cancellationToken))

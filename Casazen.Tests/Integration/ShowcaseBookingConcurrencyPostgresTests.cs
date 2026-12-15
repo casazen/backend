@@ -348,6 +348,7 @@ public class ShowcaseBookingAndHostRequestPostgresTests(ShowcaseRealClockFactory
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var profile = await db.SupplierProfiles.SingleAsync(sp => sp.OrgId == world.SupplierOrgId);
         var org = await db.Orgs.SingleAsync(o => o.Id == world.SupplierOrgId);
+        org.EnableSmart();
         org.StripeConnectedAccountId = $"acct_{world.SupplierOrgId:N}";
         org.ConnectChargesEnabled = true;
         org.ConnectPayoutsEnabled = true;

@@ -679,6 +679,9 @@ public class PublicSupplierShowcaseServiceTests
 
     private sealed class AgendaProbe(ISupplierAgendaService inner) : ISupplierAgendaService
     {
+        public Task RefreshForReservationAsync(Guid supplierOrgId, CancellationToken cancellationToken) =>
+            inner.RefreshForReservationAsync(supplierOrgId, cancellationToken);
+
         public int PlanCalls { get; private set; }
 
         public IReadOnlyList<SupplierOccupancy> Extra { get; init; } = [];

@@ -211,7 +211,8 @@ public sealed class HostServiceRequestReader(
                 r.TakenAt is not null && contacts.TryGetValue(r.SupplierOrgId, out var contact) ? contact : null,
                 HostServiceRequestActions.Of(
                     new HostRequestFacts(r.Status, r.ProposedStartUtc != null, r.FinalAmountNeedsConfirmation, r.PaymentMode, r.LastRemindedAt,
-                        payments.GetValueOrDefault(r.Id)?.Status),
+                        payments.GetValueOrDefault(r.Id)?.Status,
+                        r.HostSurchargePercent > 0 && (r.QuoteTotalCents ?? r.QuotedAmountCents ?? r.EstimatedAmountCents) > 0),
                     now,
                     remindIntervalHours),
                 payments.GetValueOrDefault(r.Id)?.Status.ToString(),
