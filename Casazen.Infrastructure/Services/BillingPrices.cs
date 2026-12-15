@@ -7,7 +7,7 @@ namespace Casazen.Infrastructure.Services;
 
 /// <summary>
 /// A retired checkout price can still identify a live subscription during webhook reconciliation.
-/// Keep its mapping even when new customers can only purchase Base 3.1.
+/// Keep its mapping even when new customers can only purchase Base 3.3.
 /// </summary>
 public static class BillingPrices
 {
@@ -80,7 +80,7 @@ public static class BillingPrices
     private static void ValidateBase31(IConfiguration configuration, List<string> problems)
     {
         if (configuration.GetValue<bool>("Billing:PricesIncludeVat"))
-            problems.Add("Billing__PricesIncludeVat must be false for Base 3.1.");
+            problems.Add("Billing__PricesIncludeVat must be false for Base 3.3.");
         var required = new[] { Base31StripePricing.Host, Base31StripePricing.ExtraHome, Base31StripePricing.Agency };
         var optional = new[] { CommercialAddon.Ai, CommercialAddon.Sdi, "ai-topup", "sdi-topup" };
         var prices = configuration.GetSection("Billing:Base31:Prices");

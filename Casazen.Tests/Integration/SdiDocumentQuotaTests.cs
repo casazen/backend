@@ -144,7 +144,7 @@ public class SdiDocumentQuotaTests
             Currency = "eur",
             TaxBehavior = "exclusive",
             BillingScheme = "per_unit",
-            UnitAmountDecimal = 999,
+            UnitAmountDecimal = 890,
         };
         stripe.Setup(c => c.RequestAsync<Stripe.Price>(HttpMethod.Get, "/v1/prices/price_sditopup", It.IsAny<Stripe.BaseOptions>(),
             It.IsAny<Stripe.RequestOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync(price);
@@ -158,7 +158,7 @@ public class SdiDocumentQuotaTests
             "https://example.com/cancel", default, stripe.Object);
 
         Assert.Null(await BuyAsync(Vat));
-        price.UnitAmountDecimal = 890;
+        price.UnitAmountDecimal = 1290;
         Assert.Null(await BuyAsync(OwnerVat));
         Assert.Null(created);
         Assert.Equal("https://checkout.stripe.com/test", await BuyAsync(Vat));
@@ -183,8 +183,8 @@ public class SdiDocumentQuotaTests
             CustomerId = org.StripeCustomerId,
             Mode = "payment",
             Currency = "eur",
-            AmountSubtotal = 890,
-            AmountTotal = 1086,
+            AmountSubtotal = 1290,
+            AmountTotal = 1574,
             PaymentStatus = "unpaid",
             Metadata = new()
             {
@@ -200,7 +200,7 @@ public class SdiDocumentQuotaTests
         session.AmountSubtotal = 1;
         Assert.False(await SdiDocumentQuota.ApplyTopUpAsync(db, session, default));
         Assert.Equal(SdiDocumentQuota.Exhausted, await SendAsync(database, company, now));
-        session.AmountSubtotal = 890;
+        session.AmountSubtotal = 1290;
         Assert.True(await SdiDocumentQuota.ApplyTopUpAsync(db, session, default));
         Assert.False(await SdiDocumentQuota.ApplyTopUpAsync(db, session, default));
         Assert.Null(await SendAsync(database, company, now));

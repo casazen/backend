@@ -14,9 +14,9 @@ public static class Base31Offer
         "extra-home" => 4m,
         "agency" => 14m,
         CommercialAddon.Ai => 9m,
-        CommercialAddon.Sdi => 14.90m,
+        CommercialAddon.Sdi => 16.90m,
         "ai-topup" => 3m,
-        "sdi-topup" => 8.90m,
+        "sdi-topup" => 12.90m,
         _ => throw new ArgumentOutOfRangeException(nameof(code))
     };
 

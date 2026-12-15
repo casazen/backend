@@ -74,7 +74,7 @@ public sealed class Base31StripePricingTests
         var quote = StripeBillingService.Quote(_config, Workspace(), PlanTier.Agency, "success", "cancel", signup);
         Assert.Equal(new[] { "price_agency", "price_ai", "price_sdi" }, quote.LineItems.Select(line => line.Price));
         Assert.Equal(new long?[] { 25, 1, 3 }, quote.LineItems.Select(line => line.Quantity));
-        Assert.Equal(403.70m, Base31Offer.Total(signup));
+        Assert.Equal(409.70m, Base31Offer.Total(signup));
         Assert.DoesNotContain(AgencyUsagePricing.MetadataKey, quote.Metadata.Keys);
         Assert.Equal("4", quote.SubscriptionData.Metadata["commercialCatalog"]);
         Assert.Equal(signup.Fingerprint, quote.SubscriptionData.Metadata["commercialConfiguration"]);
@@ -161,11 +161,14 @@ public sealed class Base31StripePricingTests
             Currency = "eur",
             BillingScheme = "per_unit",
             TaxBehavior = "exclusive",
-            UnitAmountDecimal = 1490m,
+            UnitAmountDecimal = 1690m,
             Recurring = new PriceRecurring { UsageType = "licensed", Interval = "month", IntervalCount = 1 },
         };
         Assert.True(Base31StripePricing.MatchesTariff(price, "sdi"));
         Assert.False(Base31StripePricing.MatchesTariff(price, "agency"));
+        price.UnitAmountDecimal = 1490m;
+        Assert.False(Base31StripePricing.MatchesTariff(price, "sdi"));
+        price.UnitAmountDecimal = 1690m;
         price.Recurring.Interval = "year";
         Assert.False(Base31StripePricing.MatchesTariff(price, "sdi"));
         price.Recurring.Interval = "month";

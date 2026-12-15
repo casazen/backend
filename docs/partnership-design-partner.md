@@ -1,71 +1,59 @@
-# Partnership design partner CasaZen
+# CasaZen · Preaccordo di design partnership
 
-**Documento commerciale riservato · 14 dicembre 2026**
+**Versione 2.3 · Modello pubblico da sottoporre a revisione legale prima della firma**
 
-Le condizioni dei design partner sono registrate in questa scheda separata. Il programma prevede un pilota con verifiche periodiche sui flussi, sulle ore risparmiate e sulla capacità di onboarding. Ogni partner ha un proprio accordo. La scheda Quokka riporta condizioni concordate come base di lavoro, da formalizzare alla firma.
+## 1. Parti e scopo
 
-## Scheda Quokka 360
+Il presente preaccordo è concluso tra **[denominazione e dati del soggetto CasaZen]** («CasaZen») e **[denominazione e dati del Partner]** («Partner»), rappresentati dai rispettivi firmatari autorizzati. Le parti intendono valutare l’adozione di CasaZen mediante un pilota su processi condivisi, raccogliere evidenze operative e decidere se stipulare un contratto SaaS.
 
-| Condizione | Valore |
-|---|---:|
-| Perimetro iniziale | Circa 260 appartamenti |
-| Agency Base a listino | 14 €/appartamento attivo al mese · 3.640 €/mese sul perimetro iniziale |
-| AI operativa | 10 milioni di token al mese · 33 € a listino |
-| SDI e conservazione | 300 fatture mensili per una partita IVA · 59,40 € a listino |
-| Valore del pacchetto a listino | 3.732,40 €/mese |
-| Sconto design partner | 30% |
-| **Canone fisso** | **2.612,68 €/mese, IVA esclusa, per 36 mesi** |
-| Dal mese 37 | Listino ordinario in vigore, salvo rinegoziazione |
+## 2. Impegni di preparazione
 
-Il canone include il profilo Agency, il Channel Manager e i moduli AI e SDI entro le quote concordate. La registrazione RLI resta a gettone. Alla firma vanno confermati data di avvio e decorrenza, fatturazione, perimetro, gestione delle eccedenze, variazioni di portafoglio e condizioni di uscita ed esportazione. Alla firma CasaZen attiva l’IP fisso del servizio che chiama Octorate e concorda con il partner la verifica dell’accesso prima del go-live. Il costo è a carico di CasaZen e il canone Quokka rimane invariato. [Prospetto dei costi](costi-servizi-esterni.md)
+- Entro **[data]**, ciascuna parte nomina per iscritto un referente con potere di coordinare le attività. Entro **[data]**, i referenti approvano il piano del pilota indicando ambito, unità coinvolte, prerequisiti e calendario.
+- Il Partner si impegna a rendere disponibili le persone necessarie per onboarding e verifiche, fornire dati di prova o dati per cui possiede le autorizzazioni richieste, configurare gli account di propria competenza e partecipare agli incontri concordati. Segnala tempestivamente impedimenti ed esiti e consegna una valutazione scritta alla chiusura.
+- CasaZen si impegna a predisporre l’ambiente previsto dal piano, guidare la configurazione nei limiti concordati, fornire supporto nel periodo del pilota e registrare gli impedimenti che incidono sul calendario o sugli esiti.
+- Entro **[termine]** dalla chiusura, le parti si incontrano per valutare l’esito e comunicano per iscritto la decisione di procedere con un ordine SaaS, proporre modifiche o chiudere il pilota. Ciascuna concorda di partecipare al confronto e valutare in buona fede la proposta ricevuta entro **[data]**.
 
-### Misurazione del pilota
+## 3. Piano del pilota da completare
 
-Prima dell’avvio si mappano i flussi ripetitivi che l’agenzia vuole automatizzare. Durante il pilota si misurano la quota di operazioni senza intervento manuale, le ore risparmiate rispetto al processo attuale, i consumi AI e SDI e il tempo necessario per avvio e assistenza. L’obiettivo di automazione indicato nel Business plan resta da verificare sul campo.
+| Campo | Da concordare |
+|---|---|
+| Referenti e calendario | [Responsabili, sessione di onboarding, incontri, avvio e fine] |
+| Perimetro | [Processi, ambienti, utenti, gruppo di unità e integrazioni autorizzate] |
+| Condizioni di avvio | [Disponibilità del servizio, autorizzazioni, verifiche e accordi sul trattamento] |
+| Criteri di esito | [Flussi da completare, tempo a parità di volume, errori, eccezioni e soglie concordate] |
+| Alla chiusura | [Verifica finale, responsabili, eventuale restituzione o cancellazione dei dati] |
 
-### Unit economics riservata
+Le integrazioni che comportano incassi, invii ufficiali o trattamento di dati personali si attivano dopo le verifiche di competenza e la sottoscrizione degli accordi applicabili. Deleghe, condizioni di trattamento, uso in produzione e ruoli operativi vanno documentati prima dell’accesso.
 
-Il modello autofinanziato attribuisce al mese di avvio **590,89 €** di costi e **2.021,79 €** di contributo operativo. Sono inclusi il fisso Octorate pagato una sola volta per CasaZen, le strutture collegate, l’infrastruttura essenziale, AI, SDI e l’incasso del canone. Il founder è operativo a costo zero e i costi mobile sono esclusi. Il canone concordato non cambia.
+## 4. Condizioni economiche riservate al Design Partner
 
-## Allegato riservato ai calcoli del Business plan
+A fronte degli impegni di collaborazione dell’articolo 2, CasaZen riserva al Partner uno **sconto del 30% sull’intero pacchetto mensile** se le parti sottoscrivono l’ordine SaaS entro il **[data]**. Il canone concordato resta fisso per **36 mesi dalla data di attivazione indicata nell’ordine**, a parità di perimetro. Tutti gli importi sono IVA esclusa.
 
-Il prospetto mensile usa il piano infrastrutturale essenziale a fasce. Mostra ricavi e costi di erogazione, incluso l’avvio con il solo design partner. Il confronto con il tetto prudenziale precedente è nel [prospetto dei costi](costi-servizi-esterni.md).
+| Servizio e quota mensile | Listino | Design Partner |
+|---|---:|---:|
+| Agency Base con Channel Manager e Booking Engine, per appartamento attivo | 14,00 € | **9,80 €** |
+| AI operativa, 10 milioni di token per organizzazione | 33,00 € | **23,10 €** |
+| SDI e conservazione, 300 fatture emesse e ricevute per una partita IVA | 81,40 € | **56,98 €** |
 
-| Mese | Agenzie oltre Quokka | Appartamenti | Ricavi | Costi diretti e comuni |
-|---:|---:|---:|---:|---:|
-| 1 | 0 | 260 | 2.612,68 € | 590,89 € |
-| 2 | 0 | 260 | 2.612,68 € | 590,89 € |
-| 3 | 0 | 260 | 2.612,68 € | 590,89 € |
-| 4 | 0 | 260 | 2.612,68 € | 590,89 € |
-| 5 | 0 | 260 | 2.612,68 € | 590,89 € |
-| 6 | 0 | 260 | 2.612,68 € | 590,89 € |
-| 7 | 0 | 260 | 2.612,68 € | 590,89 € |
-| 8 | 1 | 285 | 3.001,48 € | 684,74 € |
-| 9 | 1 | 285 | 3.001,48 € | 684,74 € |
-| 10 | 1 | 285 | 3.001,48 € | 684,74 € |
-| 11 | 1 | 285 | 3.001,48 € | 684,74 € |
-| 12 | 2 | 310 | 3.390,28 € | 753,59 € |
-| 13 | 2 | 310 | 3.390,28 € | 753,59 € |
-| 14 | 2 | 310 | 3.390,28 € | 753,59 € |
-| 15 | 2 | 310 | 3.390,28 € | 753,59 € |
-| 16 | 3 | 335 | 3.779,08 € | 847,44 € |
-| 17 | 3 | 335 | 3.779,08 € | 847,44 € |
-| 18 | 3 | 335 | 3.779,08 € | 847,44 € |
-| 19 | 3 | 335 | 3.779,08 € | 847,44 € |
-| 20 | 4 | 360 | 4.167,88 € | 916,28 € |
-| 21 | 4 | 360 | 4.167,88 € | 916,28 € |
-| 22 | 4 | 360 | 4.167,88 € | 916,28 € |
-| 23 | 4 | 360 | 4.167,88 € | 916,28 € |
-| 24 | 5 | 385 | 4.556,68 € | 985,13 € |
-| 25 | 5 | 385 | 4.556,68 € | 985,13 € |
-| 26 | 5 | 385 | 4.556,68 € | 985,13 € |
-| 27 | 6 | 410 | 4.945,48 € | 1.088,98 € |
-| 28 | 6 | 410 | 4.945,48 € | 1.088,98 € |
-| 29 | 6 | 410 | 4.945,48 € | 1.088,98 € |
-| 30 | 7 | 435 | 5.334,28 € | 1.157,83 € |
-| 31 | 7 | 435 | 5.334,28 € | 1.157,83 € |
-| 32 | 7 | 435 | 5.334,28 € | 1.157,83 € |
-| 33 | 8 | 460 | 5.723,08 € | 1.226,67 € |
-| 34 | 8 | 460 | 5.723,08 € | 1.226,67 € |
-| 35 | 8 | 460 | 5.723,08 € | 1.226,67 € |
-| 36 | 9 | 485 | 6.111,88 € | 1.295,52 € |
+**Esempio per 260 appartamenti.** Con entrambi i moduli alle quote indicate, il canone di listino è di 3.754,40 € al mese. Il Partner paga **2.628,08 € al mese** e risparmia **1.126,32 € al mese**, pari a **40.547,52 € in 36 mesi**.
+
+**Condizioni da completare alla firma.** Appartamenti inclusi [numero] · Organizzazioni [numero] · Partite IVA [numero] · Canone mensile di listino [importo] € · Sconto 30% [importo] € · **Canone mensile riservato [importo] €** · Decorrenza [data]. Le parti concordano per iscritto eventuali variazioni del portafoglio o delle quote e il relativo adeguamento del canone.
+
+Le ricariche oltre quota si acquistano separatamente su richiesta a 3,00 € per milione di token AI e 12,90 € per 50 fatture aggiuntive. L’ordine precisa le condizioni di ricezione oltre quota e i requisiti di attivazione dei moduli. Le pratiche RLI si acquistano a gettone. Dal mese 37, in caso di prosecuzione, si applica il listino ordinario in vigore, salvo diverso accordo scritto.
+
+## 5. Efficacia, durata e passaggio al SaaS
+
+Gli impegni di collaborazione, coordinamento, riservatezza, uso dei dati e chiusura qui indicati diventano efficaci alla firma. Il pilota decorre dalla data approvata nel piano e termina il **[data]**, salvo proroga scritta. È ammesso il recesso con preavviso scritto di **[giorni]** e la sospensione dell’accesso quando necessaria per sicurezza, protezione dei dati o uso difforme, con informativa all’altra parte.
+
+La firma del preaccordo riserva le condizioni dell’articolo 4. Il pagamento del canone decorre dall’attivazione prevista nell’ordine SaaS firmato dalle parti, che disciplina anche durata del rapporto, fatturazione, recesso e livelli di servizio. Se le parti chiudono il pilota senza procedere all’acquisto, la chiusura comporta la disattivazione degli accessi e la gestione dei dati secondo gli accordi applicabili. Ogni parte sostiene le proprie spese preparatorie salvo accordo scritto.
+
+## 6. Riservatezza, uso dei dati e proprietà
+
+Le parti usano le informazioni riservate ricevute soltanto per preparare e valutare il pilota. Possono condividerle con le persone autorizzate necessarie all’attività e soggette a obblighi adeguati, ferme le divulgazioni obbligatorie per legge. Alla chiusura si applicano i termini concordati per accesso, esportazione e cancellazione. Ciascuna parte conserva i diritti sui propri materiali. CasaZen può usare feedback generalizzato e privo di dati del Partner per migliorare il prodotto. Marchi, loghi, citazioni e case study richiedono consenso scritto separato.
+
+## 7. Firma
+
+| CasaZen | Partner |
+|---|---|
+| [Nome e qualifica] | [Nome e qualifica] |
+| [Luogo, data, firma] | [Luogo, data, firma] |
