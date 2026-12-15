@@ -1,6 +1,6 @@
 # Business plan CasaZen
 
-**Versione 3.1 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
+**Versione 3.2 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
 
 ## 1. Sintesi
 
@@ -53,11 +53,23 @@ Per ogni flusso si definiscono unità osservata, operazioni ripetitive eleggibil
 
 ## 4. Modello commerciale e struttura economica
 
-La base del ricavo è l’abbonamento. Host è pensato per singoli gestori. Agency copre il lavoro su più immobili, con accessi al portafoglio, gestione del team e portale proprietari. **Channel Manager e Booking Engine rientrano nel piano base**. AI operativa e SDI con conservazione sono moduli facoltativi. Le agenzie possono mantenere il fornitore di fatturazione elettronica già in uso. Ricariche oltre il consumo modellato, RLI a gettone, ricavi da fornitori e ricavi Host sono esclusi dalla previsione. I prezzi standard sono nel [listino](listino-prezzi.md). Le condizioni individuali del design partner sono nella [scheda partnership](partnership-design-partner.md).
+La base del ricavo è l’abbonamento. Host è pensato per singoli gestori. Agency copre il lavoro su più immobili, con accessi al portafoglio, gestione del team e portale proprietari. **Channel Manager e Booking Engine rientrano nel piano base**. AI operativa e SDI con conservazione sono moduli facoltativi. Le agenzie possono mantenere il fornitore di fatturazione elettronica già in uso. Lo scenario base esclude ricavi Host, ricariche oltre il consumo previsto e ricavi da servizi transazionali. I prezzi standard sono nel [listino](listino-prezzi.md). Il [preaccordo di design partnership](partnership-design-partner.md) definisce gli impegni del pilota. Le condizioni individuali si formalizzano negli ordini sottoscritti dalle parti.
 
 Il Booking Engine prevede zero commissioni proprie sulle prenotazioni dirette. Il beneficiario sostiene i costi Stripe e Connect relativi ai propri incassi. CasaZen sostiene le commissioni sugli abbonamenti e sugli acquisti di servizi CasaZen. L’allineamento del flusso SEPA a questa regola è una condizione operativa per abilitarlo. [Stripe](https://stripe.com/it/pricing) · [Stripe Connect](https://stripe.com/it/connect/pricing)
 
 Per ogni agenzia, il contributo incrementale è dato dal canone e dai moduli acquistati, meno il costo delle strutture collegate, il consumo attribuibile dei moduli, le commissioni sui canoni e ogni eventuale aumento di capacità. Il fisso Octorate è un costo unico di piattaforma. Si attribuisce una sola volta nel conto aggregato. Infrastruttura, AI e SDI vanno rivisti confrontando i budget con i consumi effettivi. Per quotare un portafoglio servono inoltre il mapping tra appartamenti e strutture fatturabili e il numero di partite IVA da gestire. [Costi e assunzioni](costi-servizi-esterni.md)
+
+### Ricavi transazionali aggiuntivi
+
+| Fonte di ricavo | Cosa paga il cliente | Come entra nel modello | Condizione per contabilizzarla |
+|---|---|---|---|
+| Creazione di contratti a canone concordato | Servizio a pratica. Il processo può includere preparazione del contratto ed eventuale percorso esterno. | Contratti acquistati × corrispettivo CasaZen per contratto, oppure quota CasaZen riconosciuta dal partner. Il contributo deduce fornitore, eventuale attestazione a carico di CasaZen, assistenza e costi sulle proprie transazioni. | Validare prezzo, perimetro del servizio, ruolo di CasaZen, fatturazione e remunerazione con il partner. L’attestazione, ove richiesta, ha un proprio soggetto competente. |
+| Registrazione RLI | Pratica a gettone su richiesta. | Pratiche a pagamento × corrispettivo CasaZen. Il contributo deduce costo del provider e supporto. Tributi e bolli di spettanza del cliente vanno separati. | Validare deleghe, costo unitario, scarti, rimborsi e momento di fatturazione. RLI resta fuori dal canone e dal listino pubblico per ora. |
+| Commissioni circuito fornitori CasaZen | Commissione CasaZen sugli interventi o ordini idonei pagati tramite il circuito, esposta prima della conferma. | Valore delle prestazioni idonee × aliquota contrattuale, al netto delle commissioni stornate. Il pagamento della prestazione spetta al fornitore. Il contributo deduce costi direttamente a carico di CasaZen e gestione di assistenza e contestazioni. | Definire base e aliquota, pagatore, trattamento IVA, ruoli e configurazione Stripe effettiva. Distinguere commissione CasaZen e costi del prestatore di pagamento. |
+
+Come sensibilità, ogni 100 pratiche genera 100 volte il ricavo unitario CasaZen verificato. Ogni 10.000 € di prestazioni idonee genera 100 € di ricavo lordo di commissione per ogni punto percentuale di aliquota, prima di storni e costi. Per il circuito fornitori si stimano separatamente fornitori attivi, ordini al mese per fornitore, importo medio e quota pagata nel circuito. I 50 profili certificati misurano la costruzione della rete. I ricavi dipenderanno dagli ordini effettivi. Le tre fonti entrano come scenario incrementale con prezzo, volumi, costi e incassi verificati. Le tabelle dello scenario base a 36 mesi mantengono le ipotesi ricorrenti.
+
+Il codice contiene il percorso contratto e pratica per ConcordatoFacile, il servizio di registrazione RLI e il calcolo della commissione fornitori. Le decisioni su disponibilità commerciale e condizioni economiche vanno formalizzate prima di aprire ciascun servizio. [Canone concordato](../Casazen.Web/Controllers/ConcordatoFacileController.cs) · [Registrazione RLI](../Casazen.Infrastructure/Services/RliRegistrationService.cs) · [Pagamenti del circuito fornitori](../Casazen.Infrastructure/Services/SupplierPaymentService.cs)
 
 ## 5. Acquisizione, onboarding e capacità operativa
 
@@ -71,6 +83,14 @@ L’acquisizione iniziale è guidata dal founder. La priorità sono agenzie che 
 | Consolidamento | Confrontare tempi, uso dei moduli e costi effettivi. Riutilizzare la configurazione nei clienti compatibili. | Carico di onboarding e supporto compatibile con le ore disponibili. |
 
 Il founder segue vendite, importazione, formazione e assistenza. Si misurano le ore di onboarding per portafoglio, il tempo di ripristino delle integrazioni, i ticket nei primi trenta giorni, il volume di eccezioni e la capacità residua settimanale. Se il supporto assorbe la capacità prevista, si ritardano gli avvii o si restringe il perimetro. L’eventuale supporto esterno deve essere approvato a budget. Il modello non considera come già disponibili ore di personale futuro.
+
+### Community di fornitori CasaZen
+
+CasaZen punta ad avere **almeno 50 fornitori certificati attivi e distinti in piattaforma entro la fine del terzo anno**. L’acquisizione parte nei territori in cui host e agenzie generano richieste di pulizia, manutenzione e altri interventi ricorrenti. Il founder si occupa del porta a porta presso operatori locali, raccoglie referenze tramite passaparola e abilita host e agenzie a invitare i fornitori con cui già lavorano. I primi portafogli aiutano a individuare categorie e zone dove la domanda può sostenere la rete.
+
+Per il programma «Certificato CasaZen» il fornitore dovrà avere una scheda verificata, copertura e disponibilità dichiarate, requisiti documentali pertinenti alla categoria e un esito di onboarding registrato. La definizione e l’uso pubblico del badge sono soggetti a validazione legale. Il conteggio esclude profili duplicati, inattivi, sospesi e in verifica. Il funnel misura contatti per canale, inviti accettati, iscrizioni, verifiche concluse, fornitori attivi, richieste accettate e completate e ore dedicate dal founder.
+
+Le tappe indicative sono **10 fornitori a fine anno 1**, **25 a fine anno 2** e **almeno 50 a fine anno 3**. Si privilegiano il riuso dei contatti esistenti, l’onboarding per gruppi locali e le referenze dei clienti. Il caso base non attribuisce commissioni o ricavi a questa attività e non prevede campagne a pagamento o personale dedicato. Le ore di reclutamento e verifica rientrano nella capacità del founder. Eventuali nuovi costi o ricavi richiederanno dati osservati e un aggiornamento del piano. [Flusso di business della rete fornitori](documentazione-business.md#6-community-e-rete-di-fornitori)
 
 ### Roadmap dei 36 mesi
 
@@ -113,7 +133,7 @@ Il lancio è **web-first**. Nuovi costi per infrastruttura o distribuzione mobil
 | SDI e conservazione | 750,00 € | 1.575,00 € | 2.650,00 € | 4.975,00 € |
 | Stripe sugli incassi CasaZen | 915,79 € | 1.273,76 € | 1.740,21 € | 3.929,77 € |
 
-Gli importi annuali e cumulati sono arrotondati separatamente. Il dettaglio delle fasce di consumo e delle spese documentate è nel [prospetto dei costi](costi-servizi-esterni.md). I dati mensili che mostrano le condizioni economiche del design partner restano nella [scheda partnership](partnership-design-partner.md).
+Gli importi annuali e cumulati sono arrotondati separatamente. Il dettaglio delle fasce di consumo e delle spese documentate è nel [prospetto dei costi](costi-servizi-esterni.md). Il dettaglio economico della singola partnership resta nel modello finanziario interno.
 
 ### Progressione dei costi operativi
 
@@ -149,10 +169,11 @@ Il contributo operativo aggregato non rappresenta utile netto o disponibilità s
 | Fatturazione elettronica | Verificare ciclo di trasmissione, ricezione, scarti, esportazione e conservazione prima di attivare il modulo SDI. Il cliente può mantenere il proprio fornitore. |
 | AI e dati personali | Provare qualità, costi e segregazione dei dati per funzione. Verificare instradamento SEE, DPA e retention prima dell’impiego di dati reali. |
 | Adempimenti fiscali, legali e operativi | Formalizzare responsabilità contrattuali, deleghe, trattamento dei dati degli ospiti, condizioni di servizio, IVA e gestione delle ricariche con i professionisti. |
+| Copertura e qualità della rete fornitori | Monitorare fornitori certificati e attivi per categoria e territorio, tempi di risposta, completamenti e reclami. Aprire nuove zone in funzione della domanda e della capacità di verifica. |
 | Continuità del founder | Misurare il carico per cliente, mantenere procedure ripetibili e contenere il numero di attivazioni simultanee. Il caso base presuppone sostenibilità personale senza compenso per 36 mesi. |
 
 Prima di passare dal pilota alla vendita ripetibile servono quattro evidenze. Il design partner deve essere contrattualizzato e operativo sul perimetro concordato. La catena prenotazione, operatività e rendiconto deve essere riconciliabile. I flussi ad alto impatto devono rispettare i criteri tecnici e di conformità. Infine il founder deve poter sostenere le ore richieste dagli avvii e dal supporto, con costi e consumi rilevati. [Questionario per il commercialista](questionario-commercialista.md) · [Questionario per l’avvocato](questionario-avvocato.md)
 
 ## Fonti e lettura delle cifre
 
-Le stime commerciali arrivano dal calendario di acquisizione del piano. Le ipotesi di spesa arrivano dal [prospetto dei costi](costi-servizi-esterni.md). Il [listino](listino-prezzi.md) documenta l’offerta standard, la [scheda partnership](partnership-design-partner.md) le condizioni individuali e la [documentazione tecnica](documentazione-tecnica.md) l’architettura e le condizioni di attivazione. I risultati qui riportati sono una proiezione a 36 mesi, distinta da contratti firmati e consuntivi.
+Le stime commerciali arrivano dal calendario di acquisizione del piano. Le ipotesi di spesa arrivano dal [prospetto dei costi](costi-servizi-esterni.md). Il [listino](listino-prezzi.md) documenta l’offerta standard, il [preaccordo](partnership-design-partner.md) il percorso di pilota, la [documentazione di business](documentazione-business.md) il modello operativo e la [documentazione tecnica](documentazione-tecnica.md) l’architettura e le condizioni di attivazione. I risultati qui riportati sono una proiezione a 36 mesi, distinta da contratti firmati e consuntivi.

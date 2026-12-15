@@ -1,101 +1,45 @@
-# CasaZen Questionario per l’avvocato
+# CasaZen · Mandato di revisione legale e questionario
 
-**Edizione 3.0 · 14 dicembre 2026 · Riservato**
+**Versione 2.0 · Quesiti aperti e testi da validare**
 
-CasaZen si prepara a un avvio autofinanziato con Quokka 360, soggetto a sottoscrizione. L’offerta include software e integrazioni per affitti brevi e lunghi, adempimenti, Booking Engine, AI e SDI. Il modello prevede incassi Stripe a carico di chi riceve il pagamento. Sul SEPA è ancora necessario verificare il nuovo flusso e rimuovere la commissione CasaZen da 1 €.
+CasaZen è un SaaS per host e agenzie che gestiscono affitti brevi e lunghi. I flussi possono coinvolgere proprietari, ospiti, inquilini, fornitori, OTA e prestatori di pagamento. Il mandato riguarda la vendita del software, gli accordi di pilota e la ripartizione delle responsabilità sui singoli flussi.
 
-Trattare prima **A1–A4, A10–A13, A16–A25, A28–A31 e A35**. Per ogni risposta registrare se serve prima di firma, attivazione o ampliamento. I punti mantengono gli identificativi della v2.1, in forma sintetica.
+## 1. Contratti di vendita del prodotto
 
-## Proprietà, licenze e società
+1. **Contraente e modello B2B.** Quale soggetto deve firmare ordini, termini SaaS e preaccordi prima dell’avvio? Come verificare che host individuali e agenzie acquistino per fini professionali? Serve un percorso distinto se il cliente è consumatore? Quali lingue, leggi e fori usare per Italia, altri Stati UE e Svizzera?
+2. **Pacchetto contrattuale.** Predisporre moduli d’ordine per Host e Agency, condizioni SaaS, allegati funzionali, SLA e supporto, DPA e allegato sicurezza. Definire prevalenza dei documenti, accettazione elettronica, conservazione della prova e approvazioni specifiche eventualmente richieste dagli artt. 1341–1342 c.c.
+3. **Corrispettivi e durata.** Come regolare perimetro del piano base, canone per immobile, attivazione degli add-on, quote, ricariche, crediti non consumati, rinnovo, aumenti, riduzione del portafoglio, ritardi di pagamento e sospensione? Quali avvisi e termini servono per modifiche unilaterali, rinnovo e cessazione?
+4. **Livelli di servizio e uscita.** Quali obblighi minimi assumere per disponibilità, supporto, correzioni, backup e ripristino? Come disciplinare manutenzione, dipendenze esterne, indisponibilità e portabilità? Verificare anche l’applicabilità di norme UE sullo switching e sulla restituzione dei dati, con tempi, formati ed eventuali limiti.
+5. **Esclusioni e massimali.** Quale massimale aggregato è difendibile e quale base usare? Esaminare danno indiretto, lucro cessante, manleve proporzionate e relativi carve-out, inclusi dolo, colpa grave e obblighi inderogabili. Distinguere il danno dovuto ai dati o alle scelte del cliente dal danno riconducibile a un errore imputabile al SaaS.
+6. **Design partner e proprietà intellettuale.** Validare gli effetti del [preaccordo](partnership-design-partner.md), le condizioni di passaggio al contratto SaaS, titolarità di codice e materiali, licenze, uso del feedback e consenso separato per marchio o referenze. Come firmare prima della costituzione senza promettere prestazioni o rappresentanza che il firmatario non può assumere?
 
-- **A1** · A chi spettano i diritti sul codice sviluppato mentre il founder lavora o lavorava altrove?
+## 2. Matrice delle responsabilità e testi per i flussi
 
-- **A2** · Quali vincoli di fedeltà, non concorrenza, orario e conflitto riguardano il founder?
+Per ogni riga chiediamo una clausola contrattuale, un testo breve nella schermata interessata e, quando serve, una conferma tracciabile. Indicare il soggetto responsabile, la prova da conservare, eventuali limiti inderogabili e il caso in cui l’attivazione va bloccata.
 
-- **A3** · Quale atto trasferisce o concede in licenza alla società codice, marchio e materiali e chi figura come titolare?
+| Flusso | Ripartizione da validare | Testo candidato da adattare e verificare |
+|---|---|---|
+| Fatturazione e SDI | Emittente, delegato, intermediario, conservatore, destinatario degli scarti. Distinguere compilazione, emissione, trasmissione ed esito del provider. | «Verifica intestazione, imponibile, aliquote e dati fiscali prima dell’invio. Il contribuente gestisce correzioni e scarti nei termini applicabili. CasaZen mette a disposizione la compilazione e, se attivata, la trasmissione tecnica tramite il servizio indicato.» |
+| Rendicontazione e liquidazioni | Mandato dell’agenzia, provenienza dei movimenti, imputazione, arrotondamenti e saldo effettivo. Chiarire chi approva rettifiche e dispone i bonifici. | «Il rendiconto riepiloga i movimenti disponibili per il periodo. Il gestore verifica accrediti, commissioni, imposte e rettifiche prima di approvarlo e disporre pagamenti.» |
+| Prenotazioni, rimborsi e controversie | Individuare controparte dell’ospite, ruolo di OTA, condizioni di cancellazione e soggetto che decide il rimborso. Tenere distinto il reclamo sul software. | «Per contestazioni sul soggiorno, cancellazioni o rimborsi, contatta il gestore indicato nella conferma o il canale di prenotazione, secondo le condizioni applicabili. Per problemi tecnici della piattaforma usa il canale di assistenza CasaZen.» |
+| Pagamenti e chargeback | Stabilire chi è il beneficiario e chi sostiene fee, rimborsi, dispute e saldi negativi. Verificare responsabilità residue della piattaforma nel contratto Stripe e nei diversi tipi di addebito. | «Il pagamento è elaborato dal prestatore indicato. Il beneficiario gestisce rimborsi e contestazioni con il prestatore secondo le condizioni applicabili.» |
+| OTA, disponibilità e tariffe | Validare responsabilità su inventario, mapping, modifiche del provider, ritardi, overbooking e approvazione delle tariffe. | «Prima della pubblicazione conferma disponibilità, tariffe e corrispondenza delle unità sui canali. Verifica le segnalazioni di mancato allineamento e applica le correzioni sul canale interessato.» |
+| Adempimenti e locazioni | Stabilire soggetti obbligati, deleghe e prova dell’invio per Alloggiati, statistiche, imposta, eventuali flussi Svizzera, RLI e firme. | «Controlla i dati e l’esito di ogni trasmissione. Il soggetto tenuto all’adempimento gestisce gli scarti e, ove previsto, usa il canale alternativo entro la scadenza.» |
+| Marketplace e servizi in struttura | Qualificare CasaZen, agenzia e fornitore della prestazione. Verificare obblighi verso l’acquirente, recensioni, reclami, commissione, trasparenza del prezzo e possibili obblighi di marketplace. | «Il servizio è prestato dal fornitore indicato nell’ordine. Le condizioni della prestazione e i riferimenti per assistenza e reclami sono disponibili prima della conferma.» |
+| AI e automazioni | Distinguere bozza, raccomandazione e azione automatica. Definire i casi con approvazione umana e chi risponde di una configurazione o di un’esecuzione errata. | «Rivedi la proposta prima di pubblicarla o applicarla. Le routine abilitate eseguono le azioni nei limiti configurati dal gestore.» |
 
-- **A4** · Quali effetti hanno le licenze pubbliche già applicate e quali elementi tenere riservati in futuro?
+Chiediamo una procedura per eccezioni e controversie con presa in carico, conservazione delle evidenze, instradamento al soggetto competente, comunicazioni a ospite e cliente, tempi di risposta ed escalation. Per i casi transfrontalieri e B2C verificare rimedi, foro e informazioni obbligatorie.
 
-- **A5** · Quali condizioni si applicano al codice creato con strumenti AI e quali evidenze conservare?
+## 3. Dati, privacy, sicurezza e fornitori
 
-- **A6** · Quali obblighi riguardano dipendenze, asset, font e plugin WordPress?
+- Definire titolare, responsabile o contitolare per credenziali, ospiti, documenti d’identità, pagamenti, marketing e telemetria. Predisporre DPA, subresponsabili, istruzioni documentate, retention, cancellazione e assistenza per diritti e incidenti.
+- Verificare base giuridica, minimizzazione, accessi e tempi di conservazione per check-in, documenti ospite e adempimenti. Stabilire quando servono DPIA, deleghe o informativa separata.
+- Validare trasferimenti e accessi extra SEE per hosting, supporto e AI, strumenti di trasferimento e modalità di verifica del trattamento e del riuso dei dati. Definire dati ammessi nei prompt, informativa e supervisione.
+- Verificare consenso, opposizione e messaggistica di servizio per email, WhatsApp e campagne, incluse evidenze di consenso e responsabilità sull’account del cliente.
+- Definire le condizioni di iscrizione alla rete fornitori e il significato pubblico di «Certificato CasaZen». Quali criteri, evidenze, rinnovi, sospensioni e limiti di portata rendono il badge comprensibile? Quali testi usare per dichiarare il ruolo di CasaZen e distinguere la verifica privata da abilitazioni e attestazioni professionali?
+- Per la creazione di contratti a canone concordato e le pratiche RLI, indicare responsabilità su dati, calcolo, attestazione, delega e registrazione. Definire quali prestazioni siano riservate e quali testi e passaggi autorizzativi usare.
+- Verificare licenze dei provider, uso commerciale, trattamento delle credenziali e condizioni in caso di disservizio o recesso del subfornitore.
 
-- **A7** · A quali condizioni si possono riusare testi e immagini di Wikipedia e Wikimedia?
+## 4. Consegna attesa prima del pilota
 
-- **A8** · Come verificare disponibilità e depositare il marchio CasaZen?
-
-- **A9** · Quali patti servirebbero per socio operativo, vesting o ingresso di investitori?
-
-## Contratti, incassi e fornitori
-
-- **A10** · Quali Termini B2B e B2C, informative e accettazioni servono? Valutare applicabilità P2B e DSA.
-
-- **A11** · Come ripartire le responsabilità per errori negli adempimenti, malfunzionamenti o servizi gestiti dal cliente?
-
-- **A12** · Quali dati societari, valori, versioni e test di accettazione servono prima di pubblicare i testi?
-
-- **A13** · Validare l’accordo Quokka e le clausole su corrispettivo, durata, perimetro, quote, eccedenze, rinnovo, uscita ed esportazione. Le condizioni economiche sono nella scheda riservata. [Partnership design partner CasaZen](partnership-design-partner.md)
-
-- **A14** · Quali informazioni obbligatorie devono mostrare i siti dei clienti, soprattutto prezzi, cancellazioni, identificazione del venditore e condizioni di incasso?
-
-- **A15** · Quali rapporti contrattuali servono per fornitori, clienti e prestazioni occasionali?
-
-- **A16** · Con Stripe a carico del beneficiario e rimozione del sovrapprezzo SEPA, quali flussi sono ammissibili? Separare prenotazioni dirette da eventuali fondi trattenuti negli interventi.
-
-- **A17** · Come qualificare, delimitare o escludere la Garanzia CasaZen e quale testo usare prima dell’eventuale attivazione?
-
-## Dati personali e sicurezza
-
-- **A18** · Chi è titolare, responsabile o sub-responsabile in ciascun flusso, compresi SDI e Stripe?
-
-- **A19** · Quale DPA, lista dei sub-responsabili e procedura di notifica o opposizione adottare?
-
-- **A20** · Quali registri, DPIA e responsabilità privacy sono necessari e in quali condizioni occorre un DPO?
-
-- **A21** · Verificare DPA, subfornitori, Zero Data Retention e trasferimenti del percorso OpenRouter Business con Mistral. L’endpoint europeo instrada prompt e risposte in Europa, inclusi Regno Unito e Svizzera. I dati di account, billing e operativi possono essere trattati negli USA. Quali condizioni servono per imporre un endpoint nel solo SEE e per gestire i dati tecnici del servizio?
-
-- **A22** · Quali basi e garanzie per verifica d’identità e confronto del volto? Quale alternativa equivalente offrire?
-
-- **A23** · Quando è lecita la gestione di copie di documenti e quando si può attivare una revisione cloud, separata dall’OCR locale?
-
-- **A24** · Quali regole per minori, autorizzazioni e minimizzazione dei dati?
-
-- **A25** · Definire retention, cancellazione, backup, esportazione e fine contratto per ciascuna categoria, incluse fatture e notifiche SDI.
-
-- **A26** · Quali requisiti per incidenti, log, accessi del founder e accessi di strumenti AI ai dati dei clienti?
-
-- **A27** · Quali obblighi aggiuntivi introducono clienti o immobili in Svizzera e Ticino?
-
-## Adempimenti e locazioni
-
-- **A28** · Come formalizzare la delega per Alloggiati Web e proteggere le credenziali dei clienti?
-
-- **A29** · Quali limiti applicare all’identificazione a distanza e alla consegna di codici o chiavi?
-
-- **A30** · Validare delega RLI, firma, responsabilità e attestazione della pratica a gettone.
-
-- **A31** · Quale responsabilità per modelli e contratti di locazione generati e quali controlli prima dell’uso?
-
-- **A32** · Come definire il confine tra funzione informativa fiscale e consulenza?
-
-- **A33** · Come rappresentare CIN e requisiti di sicurezza senza attribuire a CasaZen attestazioni del cliente?
-
-- **A34** · Quale perimetro per l’assistenza al canone concordato e per gli accordi territoriali?
-
-## AI, comunicazioni e canali pubblici
-
-- **A35** · Come classificare i singoli usi AI ai fini dell’AI Act e quali informazioni o controlli adottare?
-
-- **A36** · Quali consensi, basi giuridiche e opt-out per WhatsApp, email e promozioni quando il numero è del cliente?
-
-- **A37** · Quali regole cookie e responsabilità si applicano ai siti di prenotazione del cliente?
-
-- **A38** · Quali obblighi di accessibilità valgono per webapp, Booking Engine e servizi offerti ai consumatori?
-
-- **A39** · Quali verifiche per contenuti generati, pagine locali, social e recensioni? Come gestire rettifiche e rimozioni?
-
-## Materiale per il confronto
-
-Portare bozza accordo Quokka, licenze, accordi con provider, Termini e DPA esistenti, deleghe Alloggiati e RLI, schema flussi Stripe e schede dei trattamenti relativi a check-in, identità, AI e SDI. Richiedere testi approvati e indicazione puntuale delle funzionalità che possono essere attivate. Verificare le condizioni dei servizi commerciali al go-live, inclusa l’opzionalità dello SDI CasaZen per chi usa già un fornitore, i piani commerciali dei provider e le condizioni che regolano i costi Stripe a carico del beneficiario. [Listino per fase](listino-prezzi.md) · [Quadro dei servizi esterni](costi-servizi-esterni.md)
-
-[Listino prezzi CasaZen](listino-prezzi.md) · [Business plan CasaZen](business-plan.md)
+Richiediamo versioni approvate del contratto SaaS, dell’ordine, del DPA e del preaccordo, una matrice con clausola e testo UI per ciascun flusso e una lista di condizioni bloccanti con responsabile. Priorità a incassi, fatturazione, rendicontazione, gestione controversie, deleghe e dati ospite. Le formulazioni nella tabella sono materiale di lavoro per la revisione del legale.
