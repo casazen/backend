@@ -64,7 +64,7 @@ public static class Base31StripePricing
     internal static bool MatchesTariff(Price price, string code) =>
         price is
         {
-            Currency: "eur", TaxBehavior: "exclusive", BillingScheme: "per_unit", TransformQuantity: null,
+            Currency: Base31Offer.StripeCurrency, TaxBehavior: "exclusive", BillingScheme: "per_unit", TransformQuantity: null,
             Recurring: { Interval: "month", IntervalCount: 1, UsageType: "licensed" }
         } &&
         price.UnitAmountDecimal == 100 * Base31Offer.Monthly(code);

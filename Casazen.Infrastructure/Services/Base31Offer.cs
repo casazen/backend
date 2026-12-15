@@ -6,6 +6,8 @@ namespace Casazen.Infrastructure.Services;
 
 public static class Base31Offer
 {
+    public const string StripeCurrency = "eur";
+
     public static decimal Monthly(string code) => code switch
     {
         "host" => 12m,
@@ -31,7 +33,7 @@ public static class Base31Offer
 
     internal static bool ValidTopUpPrice(Stripe.Price price, string code) => price is
     {
-        Active: true, Currency: "eur", Type: "one_time", TaxBehavior: "exclusive", BillingScheme: "per_unit",
+        Active: true, Currency: StripeCurrency, Type: "one_time", TaxBehavior: "exclusive", BillingScheme: "per_unit",
         TransformQuantity: null, CustomUnitAmount: null, Recurring: null
     } && price.UnitAmountDecimal == Monthly(code) * 100;
 

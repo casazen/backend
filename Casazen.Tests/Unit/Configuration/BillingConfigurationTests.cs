@@ -23,6 +23,80 @@ public class BillingConfigurationTests
         ["Billing:Prices:Scale"] = "price_1ScaleLive",
     };
 
+    private static readonly Dictionary<string, string?> BasePrices = new()
+    {
+        ["Features:Base31Checkout"] = "true",
+        ["Billing:Base31:Prices:host"] = "price_base_host",
+        ["Billing:Base31:Prices:extra-home"] = "price_base_extra",
+        ["Billing:Base31:Prices:agency"] = "price_base_agency",
+    };
+
+    [Fact]
+    public void Startup_Base31Only_DoesNotRequireRetiredPlansOrOptionalExtras()
+    {
+        var config = With(LiveKeys(), BasePrices);
+        using var provider = BuildProvider(Environments.Production, config);
+        provider.GetRequiredService<IStartupValidator>().Validate();
+    }
+
+    [Fact]
+    public void Startup_Base31WithExistingContracts_StillRecognizesCurrentAndPreviousPrices()
+    {
+        var config = With(LiveKeys(), BasePrices, new Dictionary<string, string?>
+        {
+            ["Billing:Prices:Pro"] = "price_existing",
+            ["Billing:PreviousPrices:Pro:0"] = "price_archived",
+        });
+        using var provider = BuildProvider(Environments.Production, config);
+        provider.GetRequiredService<IStartupValidator>().Validate();
+        Assert.Equal(PlanTier.Pro, BillingPrices.TierOf(config, "price_existing"));
+        Assert.Equal(PlanTier.Pro, BillingPrices.TierOf(config, "price_archived"));
+        Assert.Null(BillingPrices.TierOf(config, "price_base_host"));
+    }
+
+    [Fact]
+    public void Startup_Base31WithDesignatedPreviousOffer_RequiresThePreviousCatalogue()
+    {
+        var config = With(LiveKeys(), BasePrices, new Dictionary<string, string?>
+        {
+            ["Billing:PreviousOfferSubjects:0"] = "example-invited-subject",
+        });
+        using var provider = BuildProvider(Environments.Production, config);
+        var ex = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
+        var failure = Assert.Single(ex.Failures);
+        Assert.Contains("Billing__Prices__Starter, Billing__Prices__Pro, Billing__Prices__Scale", failure);
+        Assert.DoesNotContain("example-invited-subject", failure);
+    }
+
+    [Theory]
+    [InlineData("Billing:Base31:Prices:host", "")]
+    [InlineData("Billing:Base31:Prices:extra-home", "price_PLACEHOLDER_extra")]
+    [InlineData("Billing:Base31:Prices:agency", "price_base_host")]
+    [InlineData("Billing:Base31:Prices:ai", "price_1ProLive")]
+    [InlineData("Billing:Base31:Prices:sdi", "prod_sdi")]
+    [InlineData("Billing:Base31:Prices:ai-topup", "price_base_agency")]
+    [InlineData("Billing:PricesIncludeVat", "true")]
+    public void Startup_Base31WithInvalidPricing_RejectsEvenWithValidLegacyPlans(string key, string value)
+    {
+        var config = With(LiveKeys(), AllPrices, BasePrices, new Dictionary<string, string?> { [key] = value });
+        using var provider = BuildProvider(Environments.Production, config);
+        var ex = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
+        Assert.Contains(ex.Failures, issue => issue.Contains(key.Replace(":", "__"), StringComparison.Ordinal));
+        Assert.All(ex.Failures, issue => Assert.DoesNotContain(LiveSecretKey, issue));
+    }
+
+    [Fact]
+    public void Startup_Base31Off_IgnoresStagedBasePrices()
+    {
+        var config = With(LiveKeys(), AllPrices, new Dictionary<string, string?>
+        {
+            ["Features:Base31Checkout"] = "false",
+            ["Billing:Base31:Prices:host"] = "price_1ProLive",
+        });
+        using var provider = BuildProvider(Environments.Production, config);
+        provider.GetRequiredService<IStartupValidator>().Validate();
+    }
+
     [Fact]
     public void CheckoutTariffRotation_PreservesExistingSubscriptionPriceMapping()
     {

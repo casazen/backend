@@ -155,7 +155,7 @@ public static class SdiDocumentQuota
 
     public static async Task<bool> ApplyTopUpAsync(AppDbContext db, Stripe.Checkout.Session session, CancellationToken ct)
     {
-        if (session.Mode != "payment" || session.PaymentStatus != "paid" || session.Currency != "eur" ||
+        if (session.Mode != "payment" || session.PaymentStatus != "paid" || session.Currency != Base31Offer.StripeCurrency ||
             session.AmountSubtotal != Base31Offer.Monthly("sdi-topup") * 100 || session.AmountTotal is null || session.AmountTotal < session.AmountSubtotal ||
             string.IsNullOrWhiteSpace(session.CustomerId) || string.IsNullOrWhiteSpace(session.Id) ||
             !Guid.TryParse(session.Metadata?.GetValueOrDefault(TopUpKey), out var orgId) ||

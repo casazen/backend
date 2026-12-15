@@ -658,7 +658,7 @@ public class StripeWebhookHandler(
             return;
         }
         if (org.CommercialCatalog >= CommercialCatalogs.Base31 &&
-            (session.Mode != "payment" || session.Currency != "eur" || session.AmountSubtotal != OrgAiCreditService.BaseTopUpCents ||
+            (session.Mode != "payment" || session.Currency != Base31Offer.StripeCurrency || session.AmountSubtotal != OrgAiCreditService.BaseTopUpCents ||
              string.IsNullOrWhiteSpace(org.StripeCustomerId) || session.CustomerId != org.StripeCustomerId ||
              tokens != OrgAiCreditService.DefaultTopUpTokens))
         {

@@ -98,6 +98,11 @@ public class OrgInvitationsHttpIntegrationTests(OrgInvitationsFactory factory) :
         var org = await db.Orgs.SingleAsync(o => o.Id == orgId);
         org.IsAgency = agency;
         org.CommercialCatalog = catalog;
+        if (catalog == CommercialCatalogs.Base31)
+        {
+            org.CommercialPaymentConfirmed = status == SubscriptionStatus.Active;
+            org.CommercialRoomAllowance = 1;
+        }
         org.PlanTier = tier;
         org.SubscriptionStatus = status;
         org.SubscriptionId = status == SubscriptionStatus.None ? null : $"sub_{Guid.NewGuid():N}";

@@ -8,15 +8,15 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Casazen.Web.Controllers;
 
-[ApiController, Route("api/billing/addons"), Authorize(Policy = CasazenPolicies.OrgBillingAdmin)]
+[ApiController, Route("api/billing"), Authorize(Policy = CasazenPolicies.OrgBillingAdmin)]
 public sealed class CommercialAddonsController(IOrgContextResolver orgContext, IBillingEntryGate billingGate,
     CommercialAddonPurchaseService purchases) : ControllerBase
 {
-    [HttpPost("{code}")]
+    [HttpPost("addons/{code}")]
     public Task<ActionResult<CommercialAddonPurchaseResult>> Purchase(string code, [FromBody] CommercialAddonQuote quote, CancellationToken ct) =>
         ChangeAsync((orgId, userId) => purchases.PurchaseAsync(orgId, userId, code, quote, ct), ct);
 
-    [HttpPost("~/api/billing/base31/properties")]
+    [HttpPost("base31/properties")]
     [FeatureGate(FeatureFlags.Base31Checkout)]
     public Task<ActionResult<CommercialAddonPurchaseResult>> Properties([FromBody] Base31PropertiesQuote quote, CancellationToken ct) =>
         ChangeAsync((orgId, _) => purchases.ChangePropertiesAsync(orgId, quote, ct), ct);

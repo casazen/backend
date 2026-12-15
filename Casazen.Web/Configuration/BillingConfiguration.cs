@@ -11,10 +11,8 @@ namespace Casazen.Web.Configuration;
 /// <item>Production takes only live keys; every other environment (Staging = the Railway test environment, Development,
 /// Testing) only test keys. A key of the other mode stops the startup: test payments in production, or real charges from
 /// the test environment.</item>
-/// <item>In Production, once <c>Stripe__SecretKey</c> is set, every plan of the catalogue needs its Stripe Price id
-/// (<c>Billing__Prices__&lt;Tier&gt;</c>, <see cref="BillingPrices"/>) and no two plans share one: a plan offered but not
-/// payable stops the startup. Elsewhere such a plan is only not purchasable (422 <c>billing_plan_unavailable</c>) and
-/// <c>/api/health/ready</c> reports <c>stripe: degraded</c>.</item>
+/// <item>With a production Stripe key, the active catalogue must have distinct, valid prices.
+/// A Base 3.1 rollout can keep previous prices for existing contracts without offering every old plan.</item>
 /// </list>
 /// Keys still missing or placeholders are not checked here: payments stay optional (FD-12), the health check reports
 /// them. The return URLs of Checkout and portal come from <c>App__PublicSiteBaseUrl</c>, already required outside
