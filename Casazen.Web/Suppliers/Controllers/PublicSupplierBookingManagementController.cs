@@ -3,6 +3,7 @@ using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.Suppliers.Support;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -80,7 +81,7 @@ public class PublicSupplierBookingManagementController(IShowcaseBookingManager b
         }
         catch (ShowcaseBookingRuleException ex)
         {
-            return RuleProblem(ex.Code, ex.MessageKey, ex.MessageArgs, ex.Fields);
+            return this.RuleProblem(ex.Code, ex.MessageKey, ex.MessageArgs, ex.Fields);
         }
     }
 
@@ -106,7 +107,7 @@ public class PublicSupplierBookingManagementController(IShowcaseBookingManager b
         }
         catch (ShowcaseBookingRuleException ex)
         {
-            return RuleProblem(ex.Code, ex.MessageKey, ex.MessageArgs, ex.Fields);
+            return this.RuleProblem(ex.Code, ex.MessageKey, ex.MessageArgs, ex.Fields);
         }
     }
 
@@ -369,16 +370,5 @@ public class PublicSupplierBookingManagementController(IShowcaseBookingManager b
         {
             Alternatives = PublicSupplierAlternativeMapper.ToDtos(await bookings.ListAlternativesAsync(request.ToCredentials(), ct)),
         });
-    }
-
-    private ObjectResult RuleProblem(string code, string messageKey, IReadOnlyList<object> messageArgs, IReadOnlyList<string> fields)
-    {
-        var problem = ApiProblemDetails.Create(HttpContext, StatusCodes.Status422UnprocessableEntity, code, messageKey, messageArgs);
-        problem.Extensions["fields"] = fields;
-        return new ObjectResult(problem)
-        {
-            StatusCode = StatusCodes.Status422UnprocessableEntity,
-            ContentTypes = { ApiProblemDetails.ContentType },
-        };
     }
 }

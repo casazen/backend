@@ -5,6 +5,7 @@ using Casazen.Core.Suppliers;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Infrastructure;
 using Casazen.Web.Platform.Support;
+using Casazen.Web.Suppliers.Support;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -63,11 +64,11 @@ public class PublicSupplierBookingController(
         [FromBody] CreatePublicSupplierBookingRequest request,
         CancellationToken ct)
     {
-        MarkPrivate();
+        this.MarkPrivate();
 
         var supplier = await showcase.FindActiveSupplierAsync(slug, ct);
         if (supplier is null)
-            return SupplierNotFound();
+            return this.SupplierNotFound();
 
         if (!string.IsNullOrWhiteSpace(request.Website))
         {
@@ -92,11 +93,11 @@ public class PublicSupplierBookingController(
         }
         catch (ShowcaseBookingRuleException ex)
         {
-            return RuleProblem(ex.Code, ex.MessageKey, ex.MessageArgs, ex.Fields);
+            return this.RuleProblem(ex.Code, ex.MessageKey, ex.MessageArgs, ex.Fields);
         }
         catch (SupplierQuoteRuleException ex)
         {
-            return RuleProblem(ex.Code, ex.MessageKey, ex.MessageArgs, ex.Fields);
+            return this.RuleProblem(ex.Code, ex.MessageKey, ex.MessageArgs, ex.Fields);
         }
         catch (ShowcaseBookingTooManyHoldsException)
         {
@@ -129,33 +130,13 @@ public class PublicSupplierBookingController(
         [FromBody] ConfirmPublicSupplierBookingRequest request,
         CancellationToken ct)
     {
-        MarkPrivate();
+        this.MarkPrivate();
 
         var supplier = await showcase.FindActiveSupplierAsync(slug, ct);
         if (supplier is null)
-            return SupplierNotFound();
+            return this.SupplierNotFound();
 
         var confirmation = await bookings.ConfirmEmailAsync(supplier, id, request.Token, ct);
         return Ok(PublicSupplierBookingMapper.ToDto(confirmation));
-    }
-
-    private void MarkPrivate()
-    {
-        Response.Headers["X-Robots-Tag"] = "noindex";
-        Response.Headers.CacheControl = "no-store";
-    }
-
-    private ObjectResult SupplierNotFound() =>
-        this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierShowcaseNotFound");
-
-    private ObjectResult RuleProblem(string code, string messageKey, IReadOnlyList<object> messageArgs, IReadOnlyList<string> fields)
-    {
-        var problem = ApiProblemDetails.Create(HttpContext, StatusCodes.Status422UnprocessableEntity, code, messageKey, messageArgs);
-        problem.Extensions["fields"] = fields;
-        return new ObjectResult(problem)
-        {
-            StatusCode = StatusCodes.Status422UnprocessableEntity,
-            ContentTypes = { ApiProblemDetails.ContentType },
-        };
     }
 }

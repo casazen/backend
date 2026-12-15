@@ -5,6 +5,7 @@ using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Web.DTOs.Supplier;
 using Casazen.Web.Infrastructure;
+using Casazen.Web.Suppliers.Support;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -53,7 +54,7 @@ public class PublicSupplierController(
 
         var profile = await showcase.FindActiveSupplierAsync(slug, ct);
         if (profile is null)
-            return SupplierNotFound();
+            return this.SupplierNotFound();
 
         var listed = await comuneDirectory.GetByIstatCodesAsync(SupplierComuniView.LookupCodes(profile), ct);
         var today = TimeProvider.System.TodayInRomeAsDateOnly();
@@ -103,7 +104,7 @@ public class PublicSupplierController(
 
         var supplier = await showcase.FindActiveSupplierAsync(slug, ct);
         if (supplier is null)
-            return SupplierNotFound();
+            return this.SupplierNotFound();
 
         var services = await showcase.ListServicesAsync(supplier, ct);
         return Ok(new PublicSupplierServiceListResponse
@@ -123,7 +124,7 @@ public class PublicSupplierController(
 
         var supplier = await showcase.FindActiveSupplierAsync(slug, ct);
         if (supplier is null)
-            return SupplierNotFound();
+            return this.SupplierNotFound();
 
         var service = await showcase.FindServiceAsync(supplier, serviceSlug, ct);
         return service is null ? ServiceNotFound() : Ok(WithCurrency(PublicSupplierMapper.ToDetailDto(service), supplier));
@@ -168,7 +169,7 @@ public class PublicSupplierController(
 
         var supplier = await showcase.FindActiveSupplierAsync(slug, ct);
         if (supplier is null)
-            return SupplierNotFound();
+            return this.SupplierNotFound();
 
         if (await showcase.IsPausedAsync(supplier, ct))
             throw ShowcaseBookingErrors.OfflineSupplier();
@@ -198,7 +199,7 @@ public class PublicSupplierController(
 
         var supplier = await showcase.FindActiveSupplierAsync(slug, ct);
         if (supplier is null)
-            return SupplierNotFound();
+            return this.SupplierNotFound();
 
         if (await showcase.IsPausedAsync(supplier, ct))
             throw ShowcaseBookingErrors.OfflineSupplier();
@@ -233,9 +234,6 @@ public class PublicSupplierController(
     }
 
     private void MarkNotIndexable() => Response.Headers["X-Robots-Tag"] = "noindex";
-
-    private ObjectResult SupplierNotFound() =>
-        this.ApiProblem(StatusCodes.Status404NotFound, ProblemCodes.NotFound, "SupplierShowcaseNotFound");
 
     private ObjectResult ServiceNotFound() =>
         this.ApiProblem(StatusCodes.Status404NotFound, SupplierServiceCatalogErrors.NotFound, "SupplierServiceNotFound");
