@@ -17,6 +17,27 @@ public sealed class CommercialCatalogController(IConfiguration configuration) : 
     private object Offer(CommercialAddon addon, int catalog)
     {
         var code = addon.Code;
+        if (catalog == CommercialCatalogs.Base31)
+        {
+            var included = CommercialPricing.IsIncluded(PlanTier.Starter, code, catalog);
+            var active = Base31Offer.Enabled(configuration, code);
+            var available = !included && Base31Offer.Purchasable(configuration, code);
+            decimal? amount = included ? null : Base31Offer.Monthly(code);
+            return new
+            {
+                addon.Code,
+                addon.Context,
+                AgencyIncluded = included,
+                AgencyPurchasable = included ? active : available,
+                AgencyPriceMonthly = amount,
+                PriceMonthly = amount,
+                Currency = "EUR",
+                Purchasable = available,
+                IncludedInPlans = included && active ? new[] { "Starter", "Agency" } : [],
+                Requires = Array.Empty<string>(),
+                IncludedMonthlySends = code == CommercialAddon.Sdi ? 50 : (int?)null,
+            };
+        }
         var native = CommercialAddon.IsNative(code, catalog);
         var enabled = CommercialPricing.IsEnabled(configuration, code);
         var owner = CommercialPricing.Offer(configuration, code, PlanTier.Pro);

@@ -45,6 +45,34 @@ public class OrgSeatServiceTests
         Assert.True(usage.CanInvite);
     }
 
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData("0", 2)]
+    [InlineData("invalid", 2)]
+    [InlineData("5", 5)]
+    public async Task GetUsageAsync_HostBase_UsesConfiguredSeatsOrStarterDefault(string? configured, int expected)
+    {
+        _kit.Settings["Billing:Base31:HostSeats"] = configured;
+        var (org, _) = await _kit.SeedOwnerOrgAsync(tier: PlanTier.Starter, catalog: CommercialCatalogs.Base31);
+        var usage = await UsageAsync(org.Id);
+        Assert.Equal(expected, usage.Max);
+        Assert.Equal(expected - 1, usage.Available);
+    }
+
+    [Theory]
+    [InlineData(CommercialCatalogs.Base31, PlanTier.Starter, true, 3)]
+    [InlineData(CommercialCatalogs.Base31, PlanTier.Agency, false, int.MaxValue)]
+    [InlineData(CommercialCatalogs.NativeIdentification, PlanTier.Starter, true, int.MaxValue)]
+    [InlineData(CommercialCatalogs.NativeIdentification, PlanTier.Starter, false, 2)]
+    [InlineData(CommercialCatalogs.NativeIdentification, PlanTier.Pro, false, 10)]
+    public async Task GetUsageAsync_OnlyOlderOffersGrantUnlimitedSeatsByProfile(int catalog, PlanTier tier, bool agency, int expected)
+    {
+        _kit.Settings["Billing:Base31:HostSeats"] = "3";
+        _kit.SeedAsAgency = agency;
+        var (org, _) = await _kit.SeedOwnerOrgAsync(tier: tier, catalog: catalog);
+        Assert.Equal(expected, (await UsageAsync(org.Id)).Max);
+    }
+
     [Fact]
     public async Task GetUsageAsync_CountsActiveMembersAndOpenInvitationsOnly()
     {

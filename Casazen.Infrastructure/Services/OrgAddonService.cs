@@ -37,7 +37,8 @@ public sealed class OrgAddonService(
     {
         var included = CommercialPricing.IsIncluded(tier, addon.Code, org.CommercialCatalog);
         var section = CommercialPricing.Offer(configuration, addon.Code, tier);
-        var requires = addon.Code == CommercialAddon.Sdi ? new[] { CommercialAddon.Fiscal } : [];
+        var base31 = org.CommercialCatalog == CommercialCatalogs.Base31;
+        var requires = !base31 && addon.Code == CommercialAddon.Sdi ? new[] { CommercialAddon.Fiscal } : [];
 
         string State(out string? reason)
         {
@@ -47,6 +48,9 @@ public sealed class OrgAddonService(
 
             if (!access.Active || string.IsNullOrEmpty(org.SubscriptionId) || org.SubscriptionStatus is not (SubscriptionStatus.Active or SubscriptionStatus.Trialing))
                 return Blocked(OrgAddonReasons.NoSubscription, out reason);
+            if (base31)
+                return !included && Base31Offer.Purchasable(configuration, addon.Code)
+                    ? OrgAddonStates.Available : Blocked(OrgAddonReasons.NotOffered, out reason);
             if (!CommercialAddon.AvailableOnTier(tier, addon.Code, org.CommercialCatalog))
                 return Blocked(OrgAddonReasons.PlanTooLow, out reason);
             if (!CommercialPricing.IsEnabled(configuration, addon.Code) || (!included && (metered ? !AgencyUsagePricing.Available(configuration, addon.Code, org.CommercialCatalog) : CommercialPricing.Price(configuration, addon.Code, tier) is null)))
@@ -64,10 +68,10 @@ public sealed class OrgAddonService(
             state,
             why,
             included,
-            included ? null : metered ? AgencyUsagePricing.AddonAmount(configuration, addon.Code) : section.GetValue<decimal?>("PriceMonthly"),
-            included || tier == PlanTier.Agency ? null : section.GetValue<decimal?>("PricePerPropertyMonthly"),
+            included ? null : base31 ? Base31Offer.Monthly(addon.Code) : metered ? AgencyUsagePricing.AddonAmount(configuration, addon.Code) : section.GetValue<decimal?>("PriceMonthly"),
+            included || base31 || tier == PlanTier.Agency ? null : section.GetValue<decimal?>("PricePerPropertyMonthly"),
             requires,
-            addon.Code == CommercialAddon.Sdi ? SdiSendUsage.IncludedMonthlySends(configuration) : null);
+            addon.Code == CommercialAddon.Sdi ? base31 ? 50 : SdiSendUsage.IncludedMonthlySends(configuration) : null);
     }
 
     private static string Blocked(string reason, out string? reasonOut)

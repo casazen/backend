@@ -20,7 +20,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-13.1";
+    public const string Version = "2026-12-15.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -47,6 +47,7 @@ public static class DemoShowcaseCatalog
 
     public static class Scenario
     {
+        public const string WorkspacePlans = "workspace-base-plans";
         public const string PublishedLombardia = "short-stay-published-lombardia";
         public const string GuestGuideSections = "guest-guide-sections";
         public const string PublishedLazio = "short-stay-published-lazio";
@@ -437,8 +438,15 @@ public static class DemoShowcaseCatalog
         public const string PublicExactPosition = "public-exact-position";
     }
 
+    public static IReadOnlyList<CommercialSignup> WorkspacePlans { get; } =
+    [
+        new() { Catalog = CommercialCatalogs.Base31, Profile = "owner", RentalArea = "Both", Rooms = 2 },
+        new() { Catalog = CommercialCatalogs.Base31, Profile = "agency", AgencyName = "Agency TEST", PlanTier = "Agency", Rooms = 3, Addons = ["ai"] },
+    ];
+
     public static IReadOnlyList<string> Scenarios { get; } =
     [
+        Scenario.WorkspacePlans,
         Scenario.PublishedLombardia,
         Scenario.GuestGuideSections,
         Scenario.PublishedLazio,

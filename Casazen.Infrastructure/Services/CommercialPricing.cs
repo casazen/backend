@@ -7,17 +7,20 @@ namespace Casazen.Infrastructure.Services;
 public static class CommercialPricing
 {
     public static bool IsIncluded(PlanTier tier, string code, int catalog = CommercialCatalogs.Current) =>
-        tier switch
-        {
-            PlanTier.Agency => AgencyUsagePricing.IncludedFor(catalog).Contains(code),
-            PlanTier.Starter => CommercialAddon.IsNative(code, catalog),
-            PlanTier.Pro or PlanTier.Scale => CommercialAddon.IsNative(code, catalog) ||
-                code is "direct-booking" or "compliance" or "operations" ||
-                (code == CommercialAddon.Channels && (catalog < CommercialCatalogs.Addons2026 ||
-                    (catalog >= CommercialCatalogs.NativeIdentification && tier == PlanTier.Scale))) ||
-                (tier == PlanTier.Scale && code == (catalog >= CommercialCatalogs.Addons2026 ? CommercialAddon.Ai : CommercialAddon.LegacyMessagesAi)),
-            _ => false,
-        };
+        catalog == CommercialCatalogs.Base31
+            ? tier is PlanTier.Starter or PlanTier.Agency && code is CommercialAddon.Identification or "direct-booking" or
+                "compliance" or "operations" or CommercialAddon.Channels or CommercialAddon.Fiscal
+            : tier switch
+            {
+                PlanTier.Agency => AgencyUsagePricing.IncludedFor(catalog).Contains(code),
+                PlanTier.Starter => CommercialAddon.IsNative(code, catalog),
+                PlanTier.Pro or PlanTier.Scale => CommercialAddon.IsNative(code, catalog) ||
+                    code is "direct-booking" or "compliance" or "operations" ||
+                    (code == CommercialAddon.Channels && (catalog < CommercialCatalogs.Addons2026 ||
+                        (catalog >= CommercialCatalogs.NativeIdentification && tier == PlanTier.Scale))) ||
+                    (tier == PlanTier.Scale && code == (catalog >= CommercialCatalogs.Addons2026 ? CommercialAddon.Ai : CommercialAddon.LegacyMessagesAi)),
+                _ => false,
+            };
 
     public static bool IsAvailable(IConfiguration configuration, string code, PlanTier? tier = null, int catalog = CommercialCatalogs.Current) =>
         IsEnabled(configuration, code) && (tier.HasValue && IsIncluded(tier.Value, code, catalog) || Price(configuration, code, tier) is not null);

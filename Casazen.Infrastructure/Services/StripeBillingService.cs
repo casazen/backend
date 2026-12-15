@@ -21,6 +21,7 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
 {
     private const string SubscriptionMode = "subscription";
     private const string PlanTierMetadataKey = "planTier";
+    internal const string QuoteKey = "commercialQuote";
 
     public Task<Stripe.Subscription> GetSubscriptionAsync(string subscriptionId, CancellationToken ct = default) =>
         ReadSubscriptionAsync(CreateClient(), subscriptionId, null, ct);
@@ -93,13 +94,31 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
 
     public async Task<string> CreateAiCreditTopUpCheckoutAsync(Org org, string priceId, long tokens, string successUrl, string cancelUrl, CancellationToken ct)
     {
+        var client = CreateClient();
+        if (org.CommercialCatalog >= CommercialCatalogs.Base31)
+        {
+            if (tokens != OrgAiCreditService.DefaultTopUpTokens || string.IsNullOrWhiteSpace(org.StripeCustomerId) ||
+                OrgAiCreditService.BaseTopUpPrice(configuration) != priceId)
+                throw new DomainRuleException("ai_credit_topup_unavailable", "AiCreditTopUpUnavailable");
+            Stripe.Price price;
+            try
+            {
+                price = await new Stripe.PriceService(client).GetAsync(priceId, cancellationToken: ct);
+            }
+            catch (Stripe.StripeException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                throw new DomainRuleException("ai_credit_topup_unavailable", "AiCreditTopUpUnavailable");
+            }
+            if (price.Id != priceId || !ValidBaseAiTopUpPrice(price))
+                throw new DomainRuleException("ai_credit_topup_unavailable", "AiCreditTopUpUnavailable");
+        }
         var metadata = new Dictionary<string, string>
         {
             ["orgId"] = org.Id.ToString(),
             [AiCreditTopUpMetadataKey] = org.Id.ToString(),
             [AiCreditTopUpTokensMetadataKey] = tokens.ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
-        var session = await new SessionService(CreateClient()).CreateAsync(new SessionCreateOptions
+        var session = await new SessionService(client).CreateAsync(new SessionCreateOptions
         {
             Customer = org.StripeCustomerId,
             Mode = "payment",
@@ -114,6 +133,8 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
         }, cancellationToken: ct);
         return session.Url ?? throw new InvalidOperationException("Stripe checkout session URL missing");
     }
+
+    internal static bool ValidBaseAiTopUpPrice(Stripe.Price price) => Base31Offer.ValidTopUpPrice(price, "ai-topup");
 
     public async Task<string> EnsureCustomerAsync(Org org, CancellationToken cancellationToken = default)
     {
@@ -146,28 +167,17 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
 
     private async Task<StripeCheckoutSession> CreateCheckoutCoreAsync(Org org, PlanTier planTier, string successUrl, string cancelUrl, CancellationToken cancellationToken, CommercialSignup? selection)
     {
-
-        // The controller refuses the tier first (PL-11); this guard keeps a missing id a 422, never a Stripe call.
-        var metered = selection?.Profile == "agency";
-        var priceId = (metered ? AgencyUsagePricing.PriceId(configuration, AgencyUsagePricing.Base) : BillingPrices.Resolve(configuration, planTier))
-            ?? throw new DomainRuleException(BillingPrices.PlanUnavailableCode, BillingPrices.PlanUnavailableMessageKey);
-
-        var metadata = new Dictionary<string, string>
+        var options = Quote(configuration, org, planTier, successUrl, cancelUrl, selection);
+        if (org.CommercialCatalog == CommercialCatalogs.Base31)
         {
-            ["orgId"] = org.Id.ToString(),
-            [PlanTierMetadataKey] = planTier.ToString(),
-            ["basePriceId"] = priceId,
-        };
-
-        if (metered)
+            foreach (var line in Base31StripePricing.Lines(selection!))
+                await Base31StripePricing.ValidateAsync(CreateClient(), configuration, line.Code, cancellationToken);
+        }
+        else if (selection?.Profile == "agency")
         {
-            foreach (var code in selection!.Addons.Except(AgencyUsagePricing.IncludedFor(org.CommercialCatalog)).Prepend(AgencyUsagePricing.Base))
+            foreach (var code in selection.Addons.Except(AgencyUsagePricing.IncludedFor(org.CommercialCatalog)).Prepend(AgencyUsagePricing.Base))
                 await AgencyUsagePricing.ValidateAsync(CreateClient(), configuration, code, cancellationToken);
         }
-        if (selection is not null) metadata["commercialConfiguration"] = selection.Fingerprint;
-        var options = BuildCommercialCheckoutOptions(org.StripeCustomerId, priceId, successUrl, cancelUrl, metadata, selection,
-            code => metered ? AgencyUsagePricing.PriceId(configuration, code) : CommercialPricing.Price(configuration, code, planTier),
-            code => metered ? null : CommercialPricing.PerPropertyPrice(configuration, code, planTier), org.CommercialCatalog);
         var service = new SessionService(CreateClient());
         var session = await service.CreateAsync(
             options,
@@ -179,12 +189,55 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
             planTier);
     }
 
+    internal static SessionCreateOptions Quote(IConfiguration config, Org org, PlanTier tier, string successUrl, string cancelUrl, CommercialSignup? selection)
+    {
+        var base31 = org.CommercialCatalog == CommercialCatalogs.Base31;
+        if (base31 && (selection is null || selection.PlanTier != tier.ToString() || !Base31Offer.CanSell(config, selection)))
+            throw AgencyUsagePricing.Unavailable();
+
+        var metered = !base31 && selection?.Profile == "agency";
+        var priceId = (base31 ? Base31StripePricing.PriceId(config, tier == PlanTier.Agency ? Base31StripePricing.Agency : Base31StripePricing.Host)
+            : metered ? AgencyUsagePricing.PriceId(config, AgencyUsagePricing.Base) : BillingPrices.Resolve(config, tier))
+            ?? throw AgencyUsagePricing.Unavailable();
+        var metadata = new Dictionary<string, string>
+        {
+            ["orgId"] = org.Id.ToString(),
+            [PlanTierMetadataKey] = tier.ToString(),
+            ["basePriceId"] = priceId,
+        };
+        var options = BuildCommercialCheckoutOptions(org.StripeCustomerId, priceId, successUrl, cancelUrl, metadata, selection,
+            code => base31 ? Base31StripePricing.PriceId(config, code) :
+                metered ? AgencyUsagePricing.PriceId(config, code) : CommercialPricing.Price(config, code, tier),
+            code => metered ? null : CommercialPricing.PerPropertyPrice(config, code, tier), org.CommercialCatalog);
+        if (selection is not null)
+        {
+            metadata["commercialConfiguration"] = selection.Fingerprint;
+            // A price change must expire the open session without invalidating the signature of a paid contract.
+            var lines = options.LineItems.Select(item => new { item.Price, item.Quantity });
+            var quote = System.Text.Json.JsonSerializer.Serialize(new { org.Id, org.CommercialCatalog, selection.Fingerprint, lines, cancelUrl });
+            metadata[QuoteKey] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(quote)));
+        }
+        return options;
+    }
+
     public static SessionCreateOptions BuildCommercialCheckoutOptions(string? customerId, string priceId,
         string successUrl, string cancelUrl, Dictionary<string, string> metadata, CommercialSignup? selection,
         Func<string, string?> addonPrice, Func<string, string?>? perPropertyPrice = null, int catalog = CommercialCatalogs.Current)
     {
         if (selection?.Validate(catalog) is not null) throw new ArgumentException("Invalid commercial selection", nameof(selection));
         var options = BuildCheckoutSessionOptions(customerId, priceId, successUrl, cancelUrl, metadata);
+        if (catalog == CommercialCatalogs.Base31)
+        {
+            if (selection is null) throw AgencyUsagePricing.Unavailable();
+            metadata[Base31StripePricing.CatalogKey] = Base31StripePricing.Version;
+            options.LineItems = Base31StripePricing.Lines(selection).Select(line => new SessionLineItemOptions
+            {
+                Price = line.Code is Base31StripePricing.Host or Base31StripePricing.Agency ? priceId :
+                    addonPrice(line.Code) ?? throw AgencyUsagePricing.Unavailable(),
+                Quantity = line.Quantity,
+            }).ToList();
+            return options;
+        }
         var agency = selection?.Profile == "agency";
         if (agency)
         {
@@ -266,13 +319,15 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
                 ? parsed
                 : null;
             var metered = session.Metadata?.GetValueOrDefault(AgencyUsagePricing.MetadataKey) == AgencyUsagePricing.Version;
-            if (tier is { } quotedTier && (metered || configuration[$"Billing:CheckoutPrices:{quotedTier}"] is not null) &&
+            var base31 = session.Metadata?.GetValueOrDefault(Base31StripePricing.CatalogKey) == Base31StripePricing.Version;
+            if (!base31 && tier is { } quotedTier &&
                 session.Metadata?.GetValueOrDefault("basePriceId") != (metered
                     ? AgencyUsagePricing.PriceId(configuration, AgencyUsagePricing.Base)
                     : BillingPrices.Resolve(configuration, quotedTier)))
                 tier = null;
             sessions.Add(new StripeCheckoutSession(session.Id, session.Url, tier,
-                session.Metadata?.GetValueOrDefault("commercialConfiguration"), session.SuccessUrl, session.Metadata?.GetValueOrDefault(AgencyUsagePricing.MetadataKey)));
+                session.Metadata?.GetValueOrDefault(QuoteKey) ?? session.Metadata?.GetValueOrDefault("commercialConfiguration"),
+                session.SuccessUrl, session.Metadata?.GetValueOrDefault(AgencyUsagePricing.MetadataKey)));
         }
 
         return sessions;

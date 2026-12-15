@@ -27,6 +27,8 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
         var ct = HttpContext.RequestAborted;
         var org = await orgs.GetOrProvisionOrgIdAsync(ct);
         if (org is null) return Unauthorized();
+        if (HttpContext.Features.Get<CommercialEntitlements>()?.Modules.Contains("crm") == false)
+            studio.LimitToDirectPublishing();
         var scope = await scopes.ResolveHostScopeAsync(User, org.Value, ct);
         return scope is null ? Forbid() : await action(scope);
     }
@@ -58,6 +60,12 @@ public sealed class MarketingStudioController(MarketingStudio studio, AppDbConte
     [AiRateLimit]
     public Task<IActionResult> Events(EventRequest request, CancellationToken ct) =>
         WithinScope(async scope => Ok(await studio.EventsAsync(scope, request, ct)));
+
+    [HttpPost("social")]
+    [FeatureGate(FeatureFlags.MarketingContentStudio)]
+    [FeatureGate(FeatureFlags.MarketingSocialPublishing)]
+    public Task<IActionResult> CreateSocialPost(SocialPostDraft draft, CancellationToken ct) =>
+        AsAuthor(userId => WithinScope(async scope => Ok(ViewAsset(await studio.CreateSocialPostAsync(scope, draft, userId, ct)))));
 
     [HttpPost("generate")]
     [AiRateLimit]

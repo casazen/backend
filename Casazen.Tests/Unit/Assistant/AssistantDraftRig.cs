@@ -147,7 +147,7 @@ internal sealed class AssistantDraftRig : IDisposable
     {
         World = await HostScopeScenario.SeedAsync(Db);
         var org = await Db.Orgs.FirstAsync(o => o.Id == World.OrgId);
-        CommercialTestWorkspace.Activate(org, "ai");
+        CommercialTestWorkspace.Activate(org, "ai", "channels");
         org.HostName = HostName;
 
         Guest = new Guest { OrgId = OrgId, FirstName = GuestFirst, LastName = GuestLast, Email = GuestEmail, Country = "IT" };
@@ -254,6 +254,8 @@ internal sealed class ScriptedAiProvider : IAiProvider
 
     public List<(AiRequest Request, AiModelTier Tier)> Calls { get; } = [];
 
+    public List<Guid?> CreditOrgs { get; } = [];
+
     public string Classification { get; set; } = ParkingClassification;
 
     public string Draft { get; set; } = ParkingDraft;
@@ -271,6 +273,7 @@ internal sealed class ScriptedAiProvider : IAiProvider
 
     public Task<AiGenerationResult> GenerateAsync(AiRequest request, AiModelTier tier, string cacheKey, CancellationToken cancellationToken = default)
     {
+        CreditOrgs.Add(AiCreditScope.Current);
         Calls.Add((request, tier));
         if (Throw is { } failure)
             throw failure;

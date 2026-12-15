@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -22,6 +23,8 @@ public static class CommercialModuleAccess
         SubscriptionId = org.SubscriptionId,
         PastDueSince = org.PastDueSince,
         CommercialCatalog = org.CommercialCatalog,
+        CommercialRoomAllowance = org.CommercialRoomAllowance,
+        CommercialVatAllowance = org.CommercialVatAllowance,
         CommercialSignupJson = org.CommercialSignupJson,
         CommercialPaymentConfirmed = org.CommercialPaymentConfirmed,
         CommercialPaidAddonsJson = org.CommercialPaidAddonsJson,
@@ -46,10 +49,20 @@ public static class CommercialModuleAccess
     }
 
     internal static IQueryable<Org> WithBookingSites(IQueryable<Org> orgs, IConfiguration? configuration) =>
-        CommercialEntitlements.ActiveWorkspaces(orgs, configuration ?? Defaults).Where(org => BookingTiers.Contains(org.PlanTier));
+        CommercialEntitlements.ActiveWorkspaces(orgs, configuration ?? Defaults).Where(org =>
+            org.CommercialCatalog == CommercialCatalogs.Base31
+                ? org.PlanTier == PlanTier.Starter || org.PlanTier == PlanTier.Agency
+                : BookingTiers.Contains(org.PlanTier));
 
     public static bool Allows(Org? org, string module, IConfiguration? configuration) =>
         CommercialEntitlements.Resolve(org, configuration ?? Defaults).Modules.Contains(module, StringComparer.Ordinal);
+
+    public static string? ThreadModule(MessageThreadSource source) => source switch
+    {
+        MessageThreadSource.Ota or MessageThreadSource.OtaReview => CommercialAddon.Channels,
+        MessageThreadSource.Storefront or MessageThreadSource.Review => "direct-booking",
+        _ => null,
+    };
 
     public static async Task<bool> HasAsync(AppDbContext db, Guid orgId, string module, IConfiguration? configuration, CancellationToken ct = default) =>
         (await ResolveAsync(db, orgId, configuration, ct)).Modules.Contains(module, StringComparer.Ordinal);

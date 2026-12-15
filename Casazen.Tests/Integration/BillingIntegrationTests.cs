@@ -243,7 +243,9 @@ public class BillingIntegrationTests : IClassFixture<CasazenWebApplicationFactor
     {
         var userId = $"auth0|pl11-{Guid.NewGuid():N}";
         var org = await _factory.SeedOrgForOwnerAsync(userId, paidTier: null);
-        return (_factory.CreateAuthenticatedClient(userId: userId, roles: "PropertyOwner"), org);
+        var client = _factory.CreateAuthenticatedClient(userId: userId, roles: "PropertyOwner");
+        client.DefaultRequestHeaders.Add("X-Test-Previous-Offer", "true");
+        return (client, org);
     }
 
     private static HttpClient AuthenticatedClient(WebApplicationFactory<Program> factory, string userId)

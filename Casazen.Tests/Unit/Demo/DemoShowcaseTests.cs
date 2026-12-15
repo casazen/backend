@@ -26,6 +26,16 @@ namespace Casazen.Tests.Unit.Demo;
 public class DemoShowcaseTests
 {
     [Fact]
+    public void WorkspacePlans_HostAndAgencyUseValidatedBaseSelections()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.WorkspacePlans, DemoShowcaseCatalog.Scenarios);
+        var selections = DemoShowcaseCatalog.WorkspacePlans;
+        Assert.All(selections, s => Assert.Null(s.Validate(CommercialCatalogs.Base31)));
+        Assert.Empty(Assert.Single(selections, s => s.Profile == "owner").Addons);
+        Assert.Contains("ai", Assert.Single(selections, s => s.Profile == "agency").Addons);
+    }
+
+    [Fact]
     public void GuidedCheckoutHistory_ShowsAStayThatStartedTheWizardBeforeDeparture()
     {
         var house = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Scenarios.Contains(DemoShowcaseCatalog.Scenario.GuidedCheckoutHistory));

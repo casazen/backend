@@ -164,7 +164,8 @@ internal sealed class OrgInvitationTestKit
         string ownerId = "auth0|owner",
         PlanTier tier = PlanTier.Pro,
         SubscriptionStatus status = SubscriptionStatus.Active,
-        RentalType rentalType = RentalType.ShortTerm)
+        RentalType rentalType = RentalType.ShortTerm,
+        int catalog = CommercialCatalogs.NativeIdentification)
     {
         OrgEntity org;
         await using (var db = NewDb())
@@ -172,6 +173,7 @@ internal sealed class OrgInvitationTestKit
             org = AddOrg(db);
             org.Name = org.DisplayName = "Casa Rossi";
             org.IsAgency = SeedAsAgency;
+            org.CommercialCatalog = catalog;
             org.PlanTier = tier;
             org.SubscriptionStatus = status;
             org.SubscriptionId = status == SubscriptionStatus.None ? null : $"sub_{Guid.NewGuid():N}";

@@ -8,6 +8,7 @@ using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.DTOs;
+using Casazen.Web.DTOs.Onboarding;
 using Casazen.Web.DTOs.Users;
 using Casazen.Web.Infrastructure;
 using Casazen.Web.Mapping;
@@ -95,6 +96,28 @@ public class UsersController(
     [HttpPost("onboarding")]
     public Task<ActionResult<OnboardingResponseDto>> PostOnboarding([FromBody] OnboardingRequestDto dto) =>
         CompleteOnboardingAsync(dto, requireConsents: true);
+
+    [HttpPost("onboarding/consents")]
+    public async Task<IActionResult> RenewConsentsAsync(
+        [FromBody] OnboardingConsentsDto consents,
+        [FromServices] IUserAuthorizationSnapshotStore snapshots,
+        CancellationToken cancellationToken)
+    {
+        var sub = GetSub();
+        if (sub is null)
+            return Unauthorized();
+
+        // Invited members renew the legal documents without onboarding as owners or choosing a rental area.
+        var user = await snapshots.GetAsync(sub, cancellationToken);
+        if (!user.IsActive || user.OnboardingCompletedAt is null || user.OrgId is not Guid orgId ||
+            user.IsOrgMemberDeactivated || (user.OrgMember is { } member && member.OrgId != orgId))
+            return Forbid();
+
+        tenantContext.SetOrgId(orgId);
+        var (success, error, _) = await onboardingService.ValidateAndRecordConsentsAsync(
+            sub, orgId, consents.ToInput(), true, ClientIp.GetString(HttpContext), cancellationToken);
+        return success ? NoContent() : ToConsentError(error);
+    }
 
     /// <summary>
     /// Updates rental type and Auth0 roles (idempotent re-onboarding). A user who has no org yet (for example Auth0
@@ -363,9 +386,19 @@ public class UsersController(
             }
         }
 
-        var offer = existingOrg is { CommercialSignupJson: not null } priced ? priced.CommercialCatalog : CommercialCatalogs.Current;
+        var previousEligible = PreviousOffer.Allowed(User, configuration, existingOrg);
+        var baseRequested = dto.CommercialSignup?.Catalog == CommercialCatalogs.Base31;
+        var replaceUnpaidDraft = existingOrg is { CommercialSignupJson: not null, CommercialPaymentConfirmed: false } &&
+            string.IsNullOrWhiteSpace(existingOrg.SubscriptionId) && existingOrg.CommercialCatalog != CommercialCatalogs.Base31 &&
+            !previousEligible && baseRequested;
+        var offer = existingOrg is { CommercialSignupJson: not null } priced && !replaceUnpaidDraft ? priced.CommercialCatalog :
+            baseRequested ? CommercialCatalogs.Base31 : CommercialCatalogs.Current;
+        if (dto.CommercialSignup is not null && !baseRequested && !previousEligible) return Forbid();
         if (dto.CommercialSignup?.Validate(offer) is not null)
             return BadRequest(new { code = "commercial_selection_invalid" });
+
+        if (dto.CommercialSignup is { Catalog: CommercialCatalogs.Base31 } requested && !Base31Offer.CanSell(configuration, requested))
+            return UnprocessableEntity(new { code = "commercial_addon_unavailable" });
 
         // The first org of a user is created only together with the consents (PLG-AC2), whatever the verb. A PUT
         // from a user with Auth0 roles but no org (roles assigned by hand, org never provisioned) is not refused:
@@ -385,7 +418,7 @@ public class UsersController(
         if (!validationSuccess)
             return ToConsentError(validationError);
 
-        var initialSelection = dto.CommercialSignup ?? (!hadHostOrg
+        var initialSelection = dto.CommercialSignup ?? (!hadHostOrg && previousEligible
             ? new CommercialSignup { Profile = rentalType == RentalType.LongTerm ? "long-rent" : "owner", RentalArea = rentalType == RentalType.Both ? "Both" : null }
             : null);
 
@@ -414,13 +447,13 @@ public class UsersController(
             if (commercialOrg is not null && !BillingSubscriptionPolicy.BlocksNewCheckout(commercialOrg))
             {
                 var savedCommercial = CommercialSignup.Read(commercialOrg.CommercialSignupJson);
-                if (savedCommercial is not null && savedCommercial.Fingerprint != selection.Fingerprint)
+                if (savedCommercial is not null && !replaceUnpaidDraft && savedCommercial.Fingerprint != selection.Fingerprint)
                     return Conflict(new { code = "commercial_selection_changed" });
                 commercialOrg.CommercialSignupJson = selection.Serialize();
-                // The first selection takes the current offer. A selection already stored keeps the catalog it was priced under,
-                // so a later save, including a canceled subscription checking out again, still validates those add-ons and inclusions.
-                if (savedCommercial is null)
-                    commercialOrg.CommercialCatalog = CommercialCatalogs.Current;
+                if (savedCommercial is null || replaceUnpaidDraft)
+                    commercialOrg.CommercialCatalog = offer;
+                if (offer == CommercialCatalogs.Base31)
+                    commercialOrg.IsAgency = selection.Profile == "agency";
                 if (selection.Profile == "agency")
                 {
                     commercialOrg.IsAgency = true;
@@ -443,7 +476,7 @@ public class UsersController(
         });
     }
 
-    private ActionResult<OnboardingResponseDto> ToConsentError(ConsentValidationError? error) =>
+    private ActionResult ToConsentError(ConsentValidationError? error) =>
         error?.Type switch
         {
             ConsentValidationErrorType.StaleVersion => StaleDocumentsProblem(error),
@@ -511,8 +544,13 @@ public class UsersController(
         detail.CommercialCatalog = org?.CommercialCatalog ?? CommercialCatalogs.Current;
         detail.WorkspaceSubscriptionActive = access.Active;
         detail.CommercialEnabledAddons = access.Modules;
-        detail.CommercialSignup = CommercialSignup.Read(org?.CommercialSignupJson);
-        detail.CommercialSetupRequired = detail.CommercialSignup is not null && !access.Active &&
+        detail.PreviousOfferEligible = PreviousOffer.Allowed(User, configuration, org);
+        detail.Base31Purchasable = new[] { "host", "extra-home", "agency", "ai", "sdi" }
+            .Where(code => Base31Offer.Purchasable(configuration, code)).ToArray();
+        detail.CommercialSignup = org?.CommercialCatalog == CommercialCatalogs.Base31 || detail.PreviousOfferEligible
+            ? CommercialSignup.Read(org?.CommercialSignupJson) : null;
+        detail.CommercialSetupRequired = org?.OrgType == OrgType.Host &&
+            (org.CommercialSignupJson is not null || !detail.PreviousOfferEligible) && !access.Active &&
             string.IsNullOrWhiteSpace(org?.SubscriptionId) &&
             (await authorization.AuthorizeAsync(User, CasazenPolicies.OrgBillingAdmin)).Succeeded;
         detail.EmailVerified = (await accountEmails.ResolveAsync(User, user.Id, cancellationToken)).EmailVerified;

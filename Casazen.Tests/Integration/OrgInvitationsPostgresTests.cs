@@ -44,16 +44,18 @@ public class OrgInvitationsPostgresTests : IAsyncLifetime
     [PostgresFact]
     public async Task CreateAsync_SixInvitationsForTheLastSeat_CreateExactlyOne()
     {
-        var (org, _) = await _kit.SeedOwnerOrgAsync(tier: PlanTier.Starter, status: SubscriptionStatus.None);
+        _kit.SeedAsAgency = false;
+        var (org, _) = await _kit.SeedOwnerOrgAsync(tier: PlanTier.Starter, catalog: CommercialCatalogs.Base31);
 
         var outcomes = await InParallelAsync(Enumerable.Range(0, 6)
             .Select(i => (Func<Task>)(() => CreateInvitationAsync(Invite(org.Id, $"person{i}@example.com"))))
             .ToArray());
 
-        Assert.All(outcomes, o => Assert.True(o.Succeeded, o.Code));
-        Assert.Equal((1, 6), await SeatsAsync(org.Id));
+        Assert.Single(outcomes, o => o.Succeeded);
+        Assert.All(outcomes.Where(o => !o.Succeeded), o => Assert.Equal(OrgSeatErrors.LimitReached, o.Code));
+        Assert.Equal((1, 1), await SeatsAsync(org.Id));
         await using var verify = _kit.NewDb();
-        Assert.Equal(6, await verify.OrgInvitations.IgnoreQueryFilters().CountAsync(i => i.OrgId == org.Id));
+        Assert.Equal(1, await verify.OrgInvitations.IgnoreQueryFilters().CountAsync(i => i.OrgId == org.Id));
     }
 
     [PostgresFact]
@@ -76,7 +78,8 @@ public class OrgInvitationsPostgresTests : IAsyncLifetime
     [PostgresFact]
     public async Task ReactivateAndInvite_ForTheLastSeat_OnlyOneOfThemWins()
     {
-        var (org, _) = await _kit.SeedOwnerOrgAsync(tier: PlanTier.Starter, status: SubscriptionStatus.None);
+        _kit.SeedAsAgency = false;
+        var (org, _) = await _kit.SeedOwnerOrgAsync(tier: PlanTier.Starter, catalog: CommercialCatalogs.Base31);
         var (_, deactivated) = await _kit.SeedMemberAsync(org.Id, "auth0|dora", OrgRole.Collaborator, status: OrgMemberStatus.Deactivated);
 
         var outcomes = await InParallelAsync(
@@ -87,16 +90,18 @@ public class OrgInvitationsPostgresTests : IAsyncLifetime
                 await _kit.Team(db).ReactivateAsync(org.Id, deactivated.Id, OwnerId);
             });
 
-        Assert.All(outcomes, o => Assert.True(o.Succeeded, o.Code));
+        Assert.Single(outcomes, o => o.Succeeded);
+        Assert.Equal(OrgSeatErrors.LimitReached, Assert.Single(outcomes, o => !o.Succeeded).Code);
         var usage = await UsageAsync(org.Id);
-        Assert.Equal(3, usage.Used);
+        Assert.Equal(2, usage.Used);
         Assert.True(usage.Used <= usage.Max);
     }
 
     [PostgresFact]
     public async Task AcceptAndInvite_OnTheLastSeat_NeverOverbook()
     {
-        var (org, _) = await _kit.SeedOwnerOrgAsync(tier: PlanTier.Starter, status: SubscriptionStatus.None);
+        _kit.SeedAsAgency = false;
+        var (org, _) = await _kit.SeedOwnerOrgAsync(tier: PlanTier.Starter, catalog: CommercialCatalogs.Base31);
         await _kit.SeedNewUserAsync("auth0|bea", "bea@example.com");
         var (_, token) = await _kit.SeedInvitationAsync(org.Id, "bea@example.com");
 
@@ -105,8 +110,8 @@ public class OrgInvitationsPostgresTests : IAsyncLifetime
             () => CreateInvitationAsync(Invite(org.Id, "carlo@example.com")));
 
         Assert.True(outcomes[0].Succeeded, outcomes[0].Code);
-        Assert.True(outcomes[1].Succeeded, outcomes[1].Code);
-        Assert.Equal((2, 1), await SeatsAsync(org.Id));
+        Assert.Equal(OrgSeatErrors.LimitReached, outcomes[1].Code);
+        Assert.Equal((2, 0), await SeatsAsync(org.Id));
     }
 
     [PostgresFact]
@@ -282,7 +287,8 @@ public class OrgInvitationsPostgresTests : IAsyncLifetime
     [PostgresFact]
     public async Task ResendAsync_AnExpiredInvitation_ComesBackWithANewLinkAndTakesASeatAgain()
     {
-        var (org, _) = await _kit.SeedOwnerOrgAsync(tier: PlanTier.Starter, status: SubscriptionStatus.None);
+        _kit.SeedAsAgency = false;
+        var (org, _) = await _kit.SeedOwnerOrgAsync(tier: PlanTier.Starter, catalog: CommercialCatalogs.Base31);
         var (invitation, oldToken) = await _kit.SeedInvitationAsync(org.Id, "late@example.com", expiresAt: _kit.Now.AddSeconds(-1));
         Assert.Equal((1, 0), await SeatsAsync(org.Id));
 

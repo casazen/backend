@@ -36,6 +36,8 @@ public static class MarketingChannels
     public static bool IsEmail(string channel) => channel is Email or Newsletter;
 
     public static bool IsSocial(string channel) => Social.Contains(channel);
+
+    public static bool IsMeta(string channel) => channel is Instagram or Facebook;
 }
 
 public static class MarketingChannelRules

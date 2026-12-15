@@ -1,3 +1,4 @@
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
@@ -12,7 +13,16 @@ public sealed class CommercialAddonsController(IOrgContextResolver orgContext, I
     CommercialAddonPurchaseService purchases) : ControllerBase
 {
     [HttpPost("{code}")]
-    public async Task<ActionResult<CommercialAddonPurchaseResult>> Purchase(string code, [FromBody] CommercialAddonQuote quote, CancellationToken ct)
+    public Task<ActionResult<CommercialAddonPurchaseResult>> Purchase(string code, [FromBody] CommercialAddonQuote quote, CancellationToken ct) =>
+        ChangeAsync((orgId, userId) => purchases.PurchaseAsync(orgId, userId, code, quote, ct), ct);
+
+    [HttpPost("~/api/billing/base31/properties")]
+    [FeatureGate(FeatureFlags.Base31Checkout)]
+    public Task<ActionResult<CommercialAddonPurchaseResult>> Properties([FromBody] Base31PropertiesQuote quote, CancellationToken ct) =>
+        ChangeAsync((orgId, _) => purchases.ChangePropertiesAsync(orgId, quote, ct), ct);
+
+    private async Task<ActionResult<CommercialAddonPurchaseResult>> ChangeAsync(
+        Func<Guid, string, Task<CommercialAddonPurchaseResult>> change, CancellationToken ct)
     {
         if (User.GetUserId() is not { Length: > 0 } userId) return Unauthorized();
         var orgId = await orgContext.GetOrProvisionOrgIdAsync(ct);
@@ -26,6 +36,6 @@ public sealed class CommercialAddonsController(IOrgContextResolver orgContext, I
             return this.ApiProblem(409, "billing_gate_closed", "BillingNotAvailable");
         }
 
-        return Ok(await purchases.PurchaseAsync(orgId.Value, userId, code, quote, ct));
+        return Ok(await change(orgId.Value, userId));
     }
 }

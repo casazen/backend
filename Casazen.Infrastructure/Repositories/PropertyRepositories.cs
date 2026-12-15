@@ -2,6 +2,7 @@
 using Casazen.Core.DTOs;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Exceptions;
 using Casazen.Core.Leases;
 using Casazen.Core.Repositories;
 using Casazen.Core.Services;
@@ -137,7 +138,35 @@ public class PropertyRepository(AppDbContext context, IConfiguration? configurat
 
     public async Task<Property> UpdateAsync(Property property)
     {
+        var entry = context.Entry(property);
+        var pauseChanged = entry.Property(p => p.IsPaused).OriginalValue != property.IsPaused;
+        if (pauseChanged)
+        {
+            try
+            {
+                await using var slot = property.IsPaused ? null : await PropertyActivationCapacity.ReserveAsync(
+                    context, property.OrgId, property.Id, unpausing: true, CancellationToken.None);
+                await context.SaveChangesAsync();
+                if (slot is not null)
+                    await slot.CommitAsync();
+                return property;
+            }
+            catch (DomainForbiddenException)
+            {
+                // Do not leave a refused unpause pending for a later save in this scope.
+                await entry.ReloadAsync();
+                throw;
+            }
+        }
+
         context.Properties.Update(property);
+        // A stale edit must never reactivate a paused, inactive or deleted property.
+        entry.Property(p => p.IsActive).IsModified = false;
+        entry.Property(p => p.IsPaused).IsModified = false;
+        entry.Property(p => p.PausedAt).IsModified = false;
+        entry.Property(p => p.IsTestData).IsModified = false;
+        entry.Property(p => p.IsDeleted).IsModified = false;
+        entry.Property(p => p.DeletedAt).IsModified = false;
         context.Entry(property).Property(p => p.PhotoUrls).IsModified = false;
         // The rental mode is written when the property is created and by the scheduled mode change (PM-01, PM-02), never
         // by a generic save: a copy of the row read earlier must not put back an older mode, and the update of the other

@@ -8813,8 +8813,8 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="IstatRegionNotFound" xml:space="preserve">
     <value>This region or autonomous province is not in the table.</value>
   </data>
-  <data name="OrgAgencyRequired" xml:space="preserve">
-    <value>Only agency administrators can invite collaborators.</value>
+  <data name="OrgActiveHostRequired" xml:space="preserve">
+    <value>You need an active Host or Agency workspace to manage invitations.</value>
   </data>
   <data name="InternalActivityManagedAutomatically" xml:space="preserve">
     <value>This activity updates automatically when its linked process is completed.</value>
@@ -9564,5 +9564,14 @@ Once active, the function works on the data the channel manager already holds.</
   </data>
   <data name="FiscalAddonRequired" xml:space="preserve">
     <value>Activate the electronic invoicing add-on before granting authorization.</value>
+  </data>
+  <data name="SdiQuotaExhausted" xml:space="preserve">
+    <value>The monthly invoice allowance for this VAT number has been used up. Buy a top-up before trying again.</value>
+  </data>
+  <data name="SdiVatNotLicensed" xml:space="preserve">
+    <value>You need an available active SDI licence to submit invoices for this VAT number.</value>
+  </data>
+  <data name="SdiCreditTopUpUnavailable" xml:space="preserve">
+    <value>An SDI top-up is unavailable for this VAT number.</value>
   </data>
 </root>

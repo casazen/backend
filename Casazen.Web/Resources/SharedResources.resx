@@ -8813,8 +8813,8 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="IstatRegionNotFound" xml:space="preserve">
     <value>Questa regione o provincia autonoma non è nella tabella.</value>
   </data>
-  <data name="OrgAgencyRequired" xml:space="preserve">
-    <value>Solo gli amministratori di agenzia possono invitare collaboratori.</value>
+  <data name="OrgActiveHostRequired" xml:space="preserve">
+    <value>Per gestire gli inviti serve un workspace Host o Agency attivo.</value>
   </data>
   <data name="InternalActivityManagedAutomatically" xml:space="preserve">
     <value>Questa attività si aggiorna automaticamente quando completi la procedura collegata.</value>
@@ -9564,5 +9564,14 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   </data>
   <data name="FiscalAddonRequired" xml:space="preserve">
     <value>Attiva il servizio di fatturazione elettronica prima di conferire la delega.</value>
+  </data>
+  <data name="SdiQuotaExhausted" xml:space="preserve">
+    <value>La quota mensile di fatture per questa partita IVA è esaurita. Acquista una ricarica prima di riprovare.</value>
+  </data>
+  <data name="SdiVatNotLicensed" xml:space="preserve">
+    <value>Per inviare da questa partita IVA serve una licenza SDI attiva e disponibile.</value>
+  </data>
+  <data name="SdiCreditTopUpUnavailable" xml:space="preserve">
+    <value>La ricarica SDI per questa partita IVA non è disponibile.</value>
   </data>
 </root>

@@ -28,6 +28,13 @@ public class StripeWebhookSubscriptionStateTests
             ["Billing:PastDueGraceDays"] = "7",
             ["Billing:Addons:ai-agents:PriceId"] = "price_agents",
             ["Billing:Addons:ai:PriceId"] = "price_ai",
+            ["Billing:Addons:ai:PreviousPrices:0"] = "price_ai_original",
+            ["Billing:Base31:Prices:host"] = "price_host31",
+            ["Billing:Base31:Prices:extra-home"] = "price_extra31",
+            ["Billing:Base31:Prices:agency"] = "price_agency31",
+            ["Billing:Base31:Prices:ai"] = "price_ai31",
+            ["Billing:Base31:PreviousPrices:ai:0"] = "price_ai31_original",
+            ["Billing:Base31:Prices:sdi"] = "price_sdi31",
             ["Features:OctorateConnector"] = "true",
             ["Billing:Addons:fiscal:PriceId"] = "price_base_fiscal",
             ["Billing:Addons:sdi:PriceId"] = "price_sdi",
@@ -227,6 +234,78 @@ public class StripeWebhookSubscriptionStateTests
     }
 
     [Fact]
+    public async Task CommercialSignup_OldAddonPriceRetainsAccessUntilRemoved()
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.Active, PlanTier.Pro, "sub_old_price");
+        var evt = Subscription("customer.subscription.updated", "sub_old_price", "active", org, ProPrice);
+        var live = (Stripe.Subscription)evt.Data.Object;
+        live.Items.Data[0].Quantity = 1;
+        live.Items.Data.Add(new() { Price = new Price { Id = "price_ai_original" }, Quantity = 1 });
+        await HandleAsync(evt);
+        Assert.Contains("ai", CommercialEntitlements.Resolve(await ReloadAsync(org.Id), Config).Modules);
+        await HandleAsync(Subscription("customer.subscription.updated", "sub_old_price", "active", org, ProPrice));
+        Assert.DoesNotContain("ai", CommercialEntitlements.Resolve(await ReloadAsync(org.Id), Config).Modules);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Base31_AppliedItemsGrantOnlyPaidQuantitiesAndGraceCannotExpandThem(bool agency)
+    {
+        var signup = new CommercialSignup
+        {
+            Catalog = CommercialCatalogs.Base31,
+            Profile = agency ? "agency" : "owner",
+            AgencyName = agency ? "Example" : null,
+            PlanTier = agency ? "Agency" : "Starter",
+            Rooms = 25,
+            Addons = ["sdi", "ai"],
+            VatCount = 2,
+        };
+        var org = await SeedOrgAsync(SubscriptionStatus.Incomplete, PlanTier.Starter, "sub_base31");
+        var tracked = await _db.Orgs.FindAsync(org.Id);
+        tracked!.CommercialCatalog = CommercialCatalogs.Base31;
+        tracked.CommercialSignupJson = signup.Serialize();
+        await _db.SaveChangesAsync();
+
+        Event Snapshot(string status, int properties, int vats = 0, bool ai = false)
+        {
+            var evt = Subscription("customer.subscription.updated", "sub_base31", status, org, agency ? "price_agency31" : "price_host31");
+            var live = (Stripe.Subscription)evt.Data.Object;
+            live.Metadata["commercialConfiguration"] = signup.Fingerprint;
+            live.Metadata["commercialCatalog"] = "4";
+            live.Items.Data[0].Quantity = agency ? properties : 1;
+            if (!agency && properties > 1)
+                live.Items.Data.Add(new() { Price = new Price { Id = "price_extra31" }, Quantity = properties - 1 });
+            if (vats > 0) live.Items.Data.Add(new() { Price = new Price { Id = "price_sdi31" }, Quantity = vats });
+            if (ai) live.Items.Data.Add(new() { Price = new Price { Id = "price_ai31_original" }, Quantity = 1 });
+            return evt;
+        }
+
+        await HandleAsync(Snapshot("incomplete", 25, 2, true));
+        Assert.False((await ReloadAsync(org.Id)).CommercialPaymentConfirmed);
+        await HandleAsync(Snapshot("active", 25, 2, true));
+        var paid = await ReloadAsync(org.Id);
+        Assert.True(paid.CommercialPaymentConfirmed);
+        Assert.Equal(agency ? PlanTier.Agency : PlanTier.Starter, paid.PlanTier);
+        Assert.Equal((25, 2), (paid.CommercialRoomAllowance, paid.CommercialVatAllowance));
+        Assert.Equal(new[] { "ai", "sdi" }, CommercialEntitlements.ReadPaidModules(paid.CommercialPaidAddonsJson));
+
+        await HandleAsync(Snapshot("past_due", 28, 4));
+        var retained = await ReloadAsync(org.Id);
+        Assert.Equal((25, 2), (retained.CommercialRoomAllowance, retained.CommercialVatAllowance));
+        Assert.Equal(new[] { "sdi" }, CommercialEntitlements.ReadPaidModules(retained.CommercialPaidAddonsJson));
+        await HandleAsync(Snapshot("active", 18));
+        var reduced = await ReloadAsync(org.Id);
+        Assert.Equal((18, 0), (reduced.CommercialRoomAllowance, reduced.CommercialVatAllowance));
+        Assert.Empty(CommercialEntitlements.ReadPaidModules(reduced.CommercialPaidAddonsJson));
+        await HandleAsync(Snapshot("canceled", 18));
+        var canceled = await ReloadAsync(org.Id);
+        Assert.False(canceled.CommercialPaymentConfirmed);
+        Assert.Equal((0, 0), (canceled.CommercialRoomAllowance, canceled.CommercialVatAllowance));
+    }
+
+    [Fact]
     public async Task CommercialSignup_LegacyCatalog_KeepsChannelsIncludedInPro()
     {
         var org = await SeedOrgAsync(SubscriptionStatus.Active, PlanTier.Pro, "sub_legacy");
@@ -246,6 +325,43 @@ public class StripeWebhookSubscriptionStateTests
         Assert.Contains("channels", CommercialEntitlements.Resolve(paid, Config).Modules);
         Assert.Contains("sdi", CommercialEntitlements.Resolve(paid, Config).Modules);
         Assert.Equal(new[] { "ai-agents", "fiscal" }, System.Text.Json.JsonSerializer.Deserialize<string[]>(paid.CommercialPaidAddonsJson!));
+    }
+
+    [Theory]
+    [InlineData(300, "eur", "1000000", true)]
+    [InlineData(300, "usd", "1000000", false)]
+    [InlineData(299, "eur", "1000000", false)]
+    [InlineData(300, "eur", "2000000", false)]
+    public async Task BaseAiCreditTopUp_VerifiesThePaidOffer(long cents, string currency, string tokens, bool added)
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.Active, PlanTier.Starter, "sub_base_topup");
+        _db.Orgs.Attach(org);
+        org.CommercialCatalog = CommercialCatalogs.Base31;
+        await _db.SaveChangesAsync();
+        var credit = new Mock<IOrgAiCredit>();
+        await HandleAsync(new Event
+        {
+            Id = "evt_" + Guid.NewGuid().ToString("N"),
+            Type = "checkout.session.completed",
+            Data = new EventData
+            {
+                Object = new Stripe.Checkout.Session
+                {
+                    Id = "cs_base_topup",
+                    Mode = "payment",
+                    PaymentStatus = "paid",
+                    CustomerId = org.StripeCustomerId,
+                    AmountSubtotal = cents,
+                    Currency = currency,
+                    Metadata = new Dictionary<string, string>
+                    {
+                        [StripeBillingService.AiCreditTopUpMetadataKey] = org.Id.ToString(),
+                        [StripeBillingService.AiCreditTopUpTokensMetadataKey] = tokens,
+                    },
+                },
+            },
+        }, credit.Object);
+        credit.Verify(c => c.AddTopUpAsync(org.Id, "cs_base_topup", It.IsAny<long>(), It.IsAny<CancellationToken>()), added ? Times.Once() : Times.Never());
     }
 
     [Theory]

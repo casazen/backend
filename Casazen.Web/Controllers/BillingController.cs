@@ -119,7 +119,8 @@ public class BillingController(
         if (!IsAllowedReturnUrl(request.SuccessUrl) || !IsAllowedReturnUrl(request.CancelUrl))
             return this.ApiProblem(StatusCodes.Status400BadRequest, ProblemCodes.ValidationError, "BillingReturnUrlNotAllowed");
 
-        if ((request.CommercialSignup?.Profile == "agency" ? AgencyUsagePricing.PriceId(configuration, AgencyUsagePricing.Base) : BillingPrices.Resolve(configuration, planTier)) is null)
+        if (request.CommercialSignup?.Catalog != CommercialCatalogs.Base31 &&
+            (request.CommercialSignup?.Profile == "agency" ? AgencyUsagePricing.PriceId(configuration, AgencyUsagePricing.Base) : BillingPrices.Resolve(configuration, planTier)) is null)
         {
             return this.ApiProblem(
                 StatusCodes.Status422UnprocessableEntity,
@@ -147,11 +148,19 @@ public class BillingController(
         // The selection is priced under the offer stored on the org. A legacy signup stays valid there, inclusions included.
         if (request.CommercialSignup is { } signup && signup.Validate(org.CommercialCatalog) is not null)
             return BadRequest(new { code = "commercial_selection_invalid" });
-        if (request.CommercialSignup?.Addons.Any(code => !(request.CommercialSignup.Profile == "agency" ? AgencyUsagePricing.Available(configuration, code, org.CommercialCatalog) : CommercialPricing.IsAvailable(configuration, code, planTier, org.CommercialCatalog))) == true)
+        if (org.CommercialCatalog == CommercialCatalogs.Base31)
+        {
+            if (request.CommercialSignup is null || org.CommercialSignupJson is null ||
+                !Base31Offer.CanSell(configuration, request.CommercialSignup))
+                return UnprocessableEntity(new { code = "commercial_addon_unavailable" });
+        }
+        else if (!PreviousOffer.Allowed(User, configuration, org)) return Forbid();
+        else if (request.CommercialSignup?.Addons.Any(code => !(request.CommercialSignup.Profile == "agency" ? AgencyUsagePricing.Available(configuration, code, org.CommercialCatalog) : CommercialPricing.IsAvailable(configuration, code, planTier, org.CommercialCatalog))) == true)
             return UnprocessableEntity(new { code = "commercial_addon_unavailable" });
 
         var savedSelection = CommercialSignup.Read(org.CommercialSignupJson);
-        if (savedSelection is not null && request.CommercialSignup?.Fingerprint != savedSelection.Fingerprint)
+        if (savedSelection is not null && request.CommercialSignup?.Fingerprint != savedSelection.Fingerprint &&
+            !Base31Offer.SameProfile(savedSelection, request.CommercialSignup))
             return Conflict(new { code = "commercial_selection_changed" });
 
         // Refused before the billing profile changes; BillingCheckoutService checks again under the org lock and on Stripe.
@@ -316,6 +325,7 @@ public class BillingController(
     {
         PlanTier = org.PlanTier.ToString(),
         RoomQuantity = org.CommercialRoomAllowance,
+        VatCount = org.CommercialVatAllowance,
         EnabledAddons = CommercialEntitlements.Resolve(org, configuration).Modules,
         Status = org.SubscriptionStatus switch
         {

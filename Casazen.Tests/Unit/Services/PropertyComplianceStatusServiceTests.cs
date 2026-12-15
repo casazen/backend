@@ -83,6 +83,38 @@ public class PropertyComplianceStatusServiceTests
     }
 
     [Fact]
+    public async Task ActivateAsync_ImportedDraftOnFullBase31_OnlyActivatesWhenASlotIsAvailable()
+    {
+        await using var db = CreateDb(nameof(ActivateAsync_ImportedDraftOnFullBase31_OnlyActivatesWhenASlotIsAvailable));
+        var draft = await SeedCompliantAsync(db, PropertyComplianceStatus.Pending);
+        await SetAsync(db, draft.Id, p => p.IsActive = false);
+        var org = await db.Orgs.SingleAsync(o => o.Id == draft.OrgId);
+        org.CommercialCatalog = CommercialCatalogs.Base31;
+        org.CommercialRoomAllowance = 1;
+        org.CommercialPaymentConfirmed = true;
+        org.SubscriptionStatus = SubscriptionStatus.Active;
+        var active = new Property { OrgId = draft.OrgId, OwnerId = draft.OwnerId, Name = "Active", City = draft.City, Address = "Via Roma 2" };
+        db.Properties.Add(active);
+        db.OctorateListingMappings.Add(new OctorateListingMapping
+        {
+            OrgId = draft.OrgId,
+            PropertyId = draft.Id,
+            ConnectionId = Guid.NewGuid(),
+            OctorateAccommodationId = "base31-draft",
+            Status = OctorateMappingStatus.Confirmed,
+        });
+        await db.SaveChangesAsync();
+        var service = CreateService(db);
+        var request = new HostActivation(draft.OwnerId, true);
+        var error = await Assert.ThrowsAsync<DomainForbiddenException>(() => service.ActivateAsync(draft.Id, request));
+        Assert.Equal("plan_limit_reached", error.Code);
+        Assert.False((await ReloadAsync(db, draft.Id)).IsActive);
+        await SetAsync(db, active.Id, p => p.IsPaused = true);
+        await service.ActivateAsync(draft.Id, request);
+        Assert.True((await ReloadAsync(db, draft.Id)).IsActive);
+    }
+
+    [Fact]
     public async Task ReevaluateAsync_ActivePropertyWithoutCin_SuspendsWithReasonAndEmailsTheHost()
     {
         await using var db = CreateDb(nameof(ReevaluateAsync_ActivePropertyWithoutCin_SuspendsWithReasonAndEmailsTheHost));

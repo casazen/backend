@@ -27,6 +27,7 @@ public record StudioSettings(string Voice, Dictionary<Guid, string> PropertyNote
     int MonthlyEmailLimit, int LoyalStays, int LostMonths, NewsletterPlan Newsletter, bool CanEdit = true);
 public record StudioBrief(Guid? PropertyId, Guid? SegmentId, string Channel, string Brief, string? EventName = null, LocalEvent? SourceEvent = null,
     string? SubjectKind = null);
+public record SocialPostDraft(Guid? PropertyId, string Channel, string Brief, string? SubjectKind = null);
 // IstatCode searches a comune of the official list instead of the home's town: never a free text, so the search is not a general web search.
 public record EventRequest(Guid? PropertyId, DateOnly From, DateOnly To, string? IstatCode = null);
 public record LocalEvent(string Name, DateOnly Date, string Source, string Description, string? Confidence = null);
@@ -48,12 +49,21 @@ public sealed partial class MarketingStudio(AppDbContext db, IAiProvider ai, IWe
 
     public bool ContentStudioEnabled => flags?.IsEnabled(FeatureFlags.MarketingContentStudio) == true;
 
+    internal bool DirectPublishingOnly { get; private set; }
+
+    // The request-scoped studio also serves edits, version history, retries and Meta callbacks.
+    public void LimitToDirectPublishing() => DirectPublishingOnly = true;
+
     public IQueryable<MarketingAsset> Assets(HostScope scope)
     {
         var properties = db.Properties.Where(p => p.OrgId == scope.OrgId).InScope(scope);
         var orgWide = scope.IsOrgWide;
-        return db.MarketingAssets.Where(a => a.OrgId == scope.OrgId && a.DismissedAt == null &&
+        var assets = db.MarketingAssets.Where(a => a.OrgId == scope.OrgId && a.DismissedAt == null &&
             (a.PropertyId == null ? orgWide : properties.Any(p => p.Id == a.PropertyId)));
+        return DirectPublishingOnly
+            ? assets.Where(a => a.CampaignId == null && a.SegmentId == null &&
+                (a.Channel == MarketingChannels.Facebook || a.Channel == MarketingChannels.Instagram))
+            : assets;
     }
 
     public async Task<StudioSettings> SettingsAsync(HostScope scope, CancellationToken ct)

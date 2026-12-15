@@ -1,8 +1,10 @@
 # Documentazione tecnica di progetto CasaZen
 
-**Versione 1.6 · Riferimento tecnico di progetto**
+**Versione 1.7 · Riferimento tecnico di progetto**
 
-**Baseline applicativa** Backend `10cba42f2` · Webapp `354aed6a` · Mobile `78f26a2` · Ramo `develop`
+**Baseline applicativa** Backend `40b2b1b` · Webapp `ccba26a` · Mobile `78f26a2` · Ramo `develop`
+
+La revisione 1.7 comprende le modifiche a onboarding e abbonamenti Base 3.1 preparate a partire da questa baseline. L’attivazione negli ambienti distribuiti richiede una verifica separata.
 
 CasaZen è un **PMS multi-tenant (Property Management System)** per affitti brevi e lunghi. Gestisce il portafoglio degli immobili e il ciclo di vita della prenotazione o del contratto. Al PMS si affiancano Booking Engine, Channel Manager, Revenue Manager, strumenti Agency, portali, marketplace dei fornitori e automazioni AI.
 
@@ -53,7 +55,13 @@ Il *workspace* è il contesto dell’organizzazione. L’identità identifica l�
 
 **Flusso team.** Un amministratore invita una persona, assegna ruolo e perimetro di lavoro e può modificare, disattivare o revocare l’accesso. L’invito e la membership sono stati distinti. I ruoli limitano azioni e aree, l’ambito immobiliare limita le risorse raggiungibili. I proprietari, gli ospiti, gli inquilini e i fornitori entrano in portali con autorizzazioni specifiche. Il piano e i moduli governano ulteriormente le funzionalità disponibili.
 
-**Flusso attivazioni.** Il catalogo commerciale definisce piano, moduli e accesso ai flussi. Il backend deve applicare gli entitlement alle API anche quando un client non aggiorna subito l’interfaccia. Le verifiche di checkout devono confermare lo stesso piano, costo, scope e periodo mostrati in webapp. Stripe riconcilia gli eventi di abbonamento. Lo stato del fornitore e quello del workspace restano indipendenti.
+**Posti e rinnovo dei consensi.** Host Base prevede due posti, incluso il titolare. Anche un invito in attesa occupa un posto. Agency Base consente posti illimitati. Chi ha già completato l’onboarding può rinnovare i soli consensi con `POST /api/users/onboarding/consents`. Il server verifica l’identità e l’appartenenza al workspace. Il rinnovo lascia invariati piano, aree operative e ruolo.
+
+**Attivazione del workspace.** Il catalogo 4 identifica l’offerta Base 3.1. Host e Agency condividono calendario, iCal, gestione dei canali, prenotazione diretta, identificazione locale, adempimenti, operatività degli affitti e preparazione dei documenti fiscali. Agency aggiunge portale proprietari e rendiconti. AI operativa e SDI richiedono un acquisto separato. I permessi del membro, gli immobili assegnati, le abilitazioni e le credenziali necessarie continuano a limitare le singole operazioni.
+
+Il preventivo e il ritorno dal checkout lasciano il workspace in attesa della conferma del pagamento. Le API verificano l’abbonamento del workspace e i moduli confermati anche se il client mostra dati precedenti. Gli stati ammessi sono attivo, in prova e in ritardo entro il periodo di tolleranza configurato. La sospensione lascia accessibili i percorsi per gestire l’abbonamento. L’accesso come fornitore è indipendente.
+
+**Contratti precedenti.** I workspace già abbonati mantengono le condizioni del proprio catalogo. Per un nuovo account l’accesso all’offerta precedente richiede il claim firmato `https://casazen.app/previous_offer` con valore `true` o il soggetto dell’utente in `Billing:PreviousOfferSubjects`. Il server verifica il diritto anche quando la richiesta arriva direttamente all’API.
 
 [Onboarding](../Casazen.Web/Controllers/OnboardingController.cs) · [Importazione portafoglio](../Casazen.Web/Controllers/OnboardingBulkImportController.cs) · [Inviti](../Casazen.Web/Controllers/OrgInvitationsController.cs) · [Ruoli](../Casazen.Web/Controllers/OrgRolesController.cs) · [Entitlement](../Casazen.Infrastructure/Services/EntitlementService.cs)
 
@@ -143,9 +151,9 @@ Il completamento del check-in fornisce i dati al flusso di adempimento, senza pr
 
 **Documenti fiscali.** Il flusso parte da operazione, emittente e dati fiscali. Si produce una bozza, si eseguono i controlli, si emette o si scarta la bozza nel perimetro consentito. Il documento può essere legato a prenotazione, contratto, intervento o rendiconto. Export, importi, aliquote e soggetto emittente vanno trattati per tipologia. La contabilità applicativa, l’incasso e l’adempimento fiscale conservano stati propri.
 
-**SDI facoltativo.** L’emissione del documento base è separata dall’invio tramite SDI. Il codice contiene adattatore Invoicetronic, callback di esito e interfaccia per la conservazione separata. Il provider finale va provato su attive, passive, deleghe, notifiche, scarti, reinvii, conservazione ed export. Il contatore implementato degli invii accettati va allineato al catalogo, che prevede emesse e ricevute. Le operazioni fatturate dal provider possono differire dai documenti contati nel listino.
+**SDI facoltativo.** La preparazione dei documenti fiscali nel Base resta indipendente dall’invio tramite CasaZen. Con `Features:SdiQuota31`, il catalogo 4 conteggia 50 documenti al mese per partita IVA tra invii accettati e fatture ricevute. Prima di un invio volontario il backend riserva la disponibilità nella transazione del documento. Un rifiuto del provider lascia intatta la quota. A esaurimento si attende una ricarica da 50 documenti. Ricezione ed esiti proseguono. I cataloghi precedenti mantengono il contatore degli invii accettati. Vanno validati con il provider deleghe, flussi attivi e passivi, notifiche, scarti, reinvii, conservazione ed export.
 
-**Abbonamenti e canoni CasaZen.** Billing e moduli fanno parte del workspace. La sessione commerciale usa la configurazione del catalogo. Gli eventi di fatturazione e le quote determinano lo stato operativo dei moduli. Catalogo, checkout, importi esposti e contatori devono concordare. La console staff gestisce i propri documenti e gli esiti delle fatture della piattaforma. [Listino prezzi](listino-prezzi.md)
+**Abbonamenti e canoni CasaZen.** La vendita di Base 3.1 richiede `Features:Base31Checkout`, disattivato per impostazione iniziale. Gli identificativi Stripe in `Billing:Base31:Prices` distinguono primo immobile Host, immobili aggiuntivi, appartamenti Agency, moduli e ricariche. I prezzi ricorrenti sono mensili in euro, IVA esclusa. Prima dell’attivazione occorre verificare importi, quantità, configurazione dei moduli e riconciliazione degli eventi Stripe. Le ricariche sono pagamenti singoli e uno stesso checkout può accreditare la quota una sola volta. [Listino prezzi](listino-prezzi.md) · [Offerta Base](../Casazen.Infrastructure/Services/Base31Offer.cs) · [Accesso del workspace](../Casazen.Infrastructure/Services/CommercialEntitlements.cs)
 
 [Stripe Connect](../Casazen.Web/Controllers/ConnectController.cs) · [Ledger incassi](../Casazen.Web/Controllers/PaymentLedgerController.cs) · [Webhook](../Casazen.Web/Controllers/WebhooksController.cs) · [Gateway SEPA](../Casazen.Infrastructure/External/StripeRentSepaGateway.cs) · [Documenti fiscali](../Casazen.Web/Controllers/FiscalDocumentsController.cs) · [SDI](../Casazen.Web/Controllers/FiscalDocumentSdiController.cs) · [Conservazione](../Casazen.Infrastructure/External/Sdi/SdiPreservationClient.cs) · [Abbonamenti](../Casazen.Web/Controllers/BillingController.cs)
 
@@ -187,7 +195,7 @@ Il Marketplace mostra servizi, partner, fornitori e funzioni attivabili. Il forn
 | Assistente e recensioni | Bozze, traduzioni e suggerimenti basati su contesto e regole. Flusso per invito a recensione, importazione recensioni e bozze di risposta. L’invio automatico dipende da configurazione e verifiche del flusso. |
 | CRM | Profilo ospite, segmenti, tag, gruppi, consensi, importazione e deduplicazione. Un contatto importato passa dalla procedura di conferma dove prevista. |
 | Campagne | Composizione, destinatari ammessi, pianificazione, consegna e stato. Un opt-out condiziona gli invii successivi. Quote e consensi non sono controlli intercambiabili. |
-| Content Studio e social | Bozze per sito e campagne, revisione, media, pianificazione dei post e pubblicazione tramite provider configurato. Per le nuove connessioni social è previsto l’abbinamento Meta per i canali supportati. |
+| Content Studio e social | Con i servizi social abilitati e un account collegato, Base 3.1 consente di scrivere, rivedere, pianificare e pubblicare direttamente su Facebook e Instagram. Il job verifica di nuovo l’accesso prima della pubblicazione. Campagne, segmenti, inserzioni e generazione di contenuti tramite Studio mantengono i controlli CRM. |
 
 [Thread](../Casazen.Web/Controllers/MessageThreadsController.cs) · [Webhook WhatsApp](../Casazen.Web/Controllers/WhatsAppWebhookController.cs) · [Assistente](../Casazen.Web/Controllers/AssistantDraftsController.cs) · [Recensioni](../Casazen.Web/Controllers/BookingReviewsController.cs) · [Import CRM](../Casazen.Web/Controllers/CrmImportedContactsController.cs) · [Campagne](../Casazen.Web/Controllers/CampaignsController.cs) · [Social](../Casazen.Web/Controllers/MarketingSocialController.cs)
 
@@ -196,6 +204,8 @@ Il Marketplace mostra servizi, partner, fornitori e funzioni attivabili. Il forn
 Una routine combina un evento, condizioni, azioni configurate ed eventuali attese. Il runtime registra le esecuzioni e può riprenderle dopo un ritardo. In modalità agente, il planner riceve i fatti rilevanti, la cronologia e le azioni candidate. Il modello restituisce gli indici delle azioni da eseguire. Il backend valida ordine e indici ed esegue soltanto le azioni configurate, con i controlli previsti per ciascun comando. La simulazione consente di valutare una routine prima dell’abilitazione.
 
 Le funzioni generative comprendono bozze e traduzioni di messaggi, guide ospiti, risposte a recensioni, suggerimenti tariffari, contenuti per annunci e supporto alla navigazione o alla scelta di un intervento. Le informazioni autorevoli restano nei dati dell’applicazione. Un output senza dati sufficienti o con schema non valido va scartato o lasciato in bozza o in revisione. Identità, accessi, prezzi applicati, fatture e incassi restano governati dai controlli applicativi. Quote e costi delle chiamate devono essere leggibili per workspace. Le chiamate di piattaforma hanno un budget distinto.
+
+**Credito AI del workspace.** Il modulo AI di Base 3.1 richiede `Features:AiTokenCredit`. Include due milioni di token al mese per organizzazione. Una ricarica aggiunge un milione di token al mese corrente. Il credito residuo scade al cambio di mese. Le bozze automatiche e quelle richieste dall’operatore usano il credito del workspace anche per classificare il messaggio. Per una conversazione OTA è richiesto anche l’accesso al canale. A credito esaurito restano disponibili le funzioni Base. [Controllo del credito](../Casazen.Infrastructure/Services/OrgAiCreditBudgetGuard.cs) · [Consumi e ricariche](../Casazen.Web/Controllers/AddonUsageController.cs)
 
 Per il pilota si prevede **OpenRouter Business** sull’endpoint regionale europeo e **Mistral Small 4** (`mistralai/mistral-small-2603`) come candidato iniziale. Prima dell’uso con dati reali verificare provider effettivo, regione SEE, DPA, retention e assenza di fallback fuori regione. OCR e biometria rimangono in locale. Per il pilota si esclude l’invio in cloud delle immagini tramite `CheckInAiDocumentReview`.
 
