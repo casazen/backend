@@ -487,6 +487,8 @@ public class SupplierProfileController(
             AvailabilityRate = stats.AvailabilityRate,
             CalendarSyncStatus = new CalendarSyncStatusDto
             {
+                ExportEnabled = stats.ExportEnabled,
+                ExportReadAt = stats.ExportReadAt,
                 CalendarSyncType = stats.CalendarSyncType,
                 IcalFeedUrl = stats.IcalFeedUrl,
                 CalendarLastSyncAt = stats.CalendarLastSyncAt,
@@ -799,6 +801,7 @@ public class SupplierProfileController(
         return new CalendarSyncStatusDto
         {
             ExportEnabled = profile.IcalExportTokenHash is not null,
+            ExportReadAt = profile.IcalExportReadAt,
             CalendarSyncType = profile.CalendarSyncType.ToString(),
             IcalFeedUrl = profile.IcalFeedUrl,
             CalendarLastSyncAt = profile.CalendarLastSyncAt,

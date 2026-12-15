@@ -411,6 +411,7 @@ public class SetIcalFeedRequest
 public class CalendarSyncStatusDto
 {
     public bool ExportEnabled { get; set; }
+    public DateTime? ExportReadAt { get; set; }
     public string CalendarSyncType { get; set; } = "None";
     public string? IcalFeedUrl { get; set; }
     public DateTime? CalendarLastSyncAt { get; set; }

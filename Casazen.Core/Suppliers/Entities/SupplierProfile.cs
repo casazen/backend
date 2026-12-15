@@ -72,6 +72,7 @@ public class SupplierProfile
 
     [MaxLength(64)]
     public string? IcalExportTokenHash { get; set; }
+    public DateTime? IcalExportReadAt { get; set; }
 
     public CalendarSyncType CalendarSyncType { get; set; } = CalendarSyncType.None;
 

@@ -22,6 +22,7 @@ public sealed class SupplierCalendarExportService(
 
         var token = SupplierInviteTokens.Generate();
         supplier.IcalExportTokenHash = SupplierInviteTokens.Hash(token);
+        supplier.IcalExportReadAt = null;
         await db.SaveChangesAsync(ct);
         return token;
     }
@@ -33,6 +34,7 @@ public sealed class SupplierCalendarExportService(
             return;
 
         supplier.IcalExportTokenHash = null;
+        supplier.IcalExportReadAt = null;
         await db.SaveChangesAsync(ct);
     }
 
@@ -55,13 +57,29 @@ public sealed class SupplierCalendarExportService(
             today.AddDays(SupplierAgendaLimits.MaxHorizonDays), clock.GetUtcNow().UtcDateTime, ct);
         var guestJobs = guestOrders.Select(o => new SupplierAgendaRequest(o.Id, RomeCalendar.DateInRome(o.Start),
             o.Confirmed ? ServiceRequestStatus.PresoInCarico : ServiceRequestStatus.Richiesto, string.Empty, o.Start, o.End));
-        return Write(orgId, jobs.Concat(guestJobs), busy);
+        var calendar = Write(orgId, jobs.Concat(guestJobs), busy);
+        await AddLocalBlocksAsync(calendar, orgId, today.AddDays(-1), today.AddDays(SupplierAgendaLimits.MaxHorizonDays), busy, ct);
+        var feed = new CalendarSerializer().SerializeToString(calendar)!;
+
+        // A rotation during generation must never count as a read of the replacement link.
+        var current = db.SupplierProfiles.Where(p => p.OrgId == orgId && p.IcalExportTokenHash == hash && p.Status != SupplierStatus.Suspended);
+        var readAt = clock.GetUtcNow().UtcDateTime;
+        if (db.Database.IsRelational())
+        {
+            var recorded = await current.ExecuteUpdateAsync(s => s.SetProperty(p => p.IcalExportReadAt, readAt), ct);
+            return recorded == 1 ? feed : null;
+        }
+
+        if (await current.SingleOrDefaultAsync(ct) is not { } profile) return null;
+        profile.IcalExportReadAt = readAt;
+        await db.SaveChangesAsync(ct);
+        return feed;
     }
 
     // Stable across rotations, different for two suppliers sharing a family or team calendar.
     internal static string UidSuffix(Guid orgId) => $"@{SupplierInviteTokens.Hash(orgId.ToString("N"))[..20]}.supplier.casazen";
 
-    internal static string Write(Guid orgId, IEnumerable<SupplierAgendaRequest> jobs, string busy)
+    private static Ical.Net.Calendar Write(Guid orgId, IEnumerable<SupplierAgendaRequest> jobs, string busy)
     {
         var suffix = UidSuffix(orgId);
         var calendar = new Ical.Net.Calendar { ProductId = ICalFeedWriter.ProductId, Method = "PUBLISH" };
@@ -85,7 +103,42 @@ public sealed class SupplierCalendarExportService(
             calendar.Events.Add(item);
         }
 
-        return new CalendarSerializer().SerializeToString(calendar)!;
+        return calendar;
+    }
+
+    private async Task AddLocalBlocksAsync(Ical.Net.Calendar calendar, Guid orgId, DateOnly from, DateOnly to,
+        string busy, CancellationToken ct)
+    {
+        var suffix = UidSuffix(orgId);
+        void Add(string kind, Guid id, CalDateTime start, CalDateTime end) =>
+            calendar.Events.Add(new CalendarEvent
+            {
+                Uid = SupplierInviteTokens.Hash($"{kind}-{id:N}")[..32] + suffix,
+                Summary = $"CasaZen · {busy}",
+                Start = start,
+                End = end,
+            });
+
+        var startUtc = RomeCalendar.StartOfDayUtc(from);
+        var endUtc = RomeCalendar.StartOfDayUtc(to.AddDays(1));
+        var blocks = await SupplierAgendaService.ManualWindowsOf(db, orgId)
+            .Where(w => w.Kind == SupplierBusyWindowKind.Block && w.EndUtc > startUtc && w.StartUtc < endUtc)
+            .Select(w => new { w.Id, w.StartUtc, w.EndUtc }).ToListAsync(ct);
+        foreach (var block in blocks)
+            Add("block", block.Id, new CalDateTime(block.StartUtc, "UTC"), new CalDateTime(block.EndUtc, "UTC"));
+
+        var holidays = await SupplierAgendaService.TimeOffOf(db, orgId)
+            .Where(t => t.ToDate >= from && t.FromDate <= to)
+            .Select(t => new { t.Id, t.FromDate, t.ToDate }).ToListAsync(ct);
+        foreach (var holiday in holidays)
+            Add("off", holiday.Id, DateValue(holiday.FromDate), DateValue(holiday.ToDate.AddDays(1)));
+
+        var closed = await db.SupplierAvailability
+            .Where(d => d.OrgId == orgId && !d.Available && d.Source == SupplierAvailabilitySource.Manual &&
+                d.Date >= from && d.Date <= to)
+            .Select(d => new { d.Id, d.Date }).ToListAsync(ct);
+        foreach (var day in closed)
+            Add("closed", day.Id, DateValue(day.Date), DateValue(day.Date.AddDays(1)));
     }
 
     private static CalDateTime DateValue(DateOnly date) => new(date.Year, date.Month, date.Day) { HasTime = false };

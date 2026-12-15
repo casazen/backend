@@ -321,7 +321,9 @@ public record SupplierDashboard(
     DateTime? CalendarLastSyncAt,
     string? CalendarSyncError,
     string CalendarSyncStatus,
-    DateTime LastUpdated);
+    DateTime LastUpdated,
+    bool ExportEnabled = false,
+    DateTime? ExportReadAt = null);
 
 /// <summary>Outcome of <see cref="ISupplierService.FixOrphanedSupplierOrgsAsync"/>. Ids and counts only, no personal data.</summary>
 /// <param name="DryRun">True when nothing was saved.</param>

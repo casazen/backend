@@ -26,6 +26,15 @@ namespace Casazen.Tests.Unit.Demo;
 public class DemoShowcaseTests
 {
     [Fact]
+    public void SupplierCalendarReads_DistinguishDisabledWaitingAndReadSubscriptions()
+    {
+        var samples = DemoShowcaseCatalog.SupplierCalendarReads;
+        Assert.Contains(samples, item => !item.ExportEnabled && item.MinutesSinceRead is null);
+        Assert.Contains(samples, item => item.ExportEnabled && item.MinutesSinceRead is null);
+        Assert.Contains(samples, item => item.ExportEnabled && item.MinutesSinceRead >= 0);
+    }
+
+    [Fact]
     public void WorkspacePlans_HostAndAgencyUseValidatedBaseSelections()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.WorkspacePlans, DemoShowcaseCatalog.Scenarios);
@@ -353,6 +362,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.AgencyInvoices.Select(inv => inv.Scenario))
             .Concat(DemoShowcaseCatalog.StaffMembers.Select(staff => staff.Scenario))
             .Concat(DemoShowcaseCatalog.Suppliers.Select(sup => sup.Scenario))
+            .Concat(DemoShowcaseCatalog.SupplierCalendarReads.Select(read => read.Scenario))
             .Concat(DemoShowcaseCatalog.CheckIns.Select(ci => ci.Scenario))
             .Concat(DemoShowcaseCatalog.AlloggiatiReports.Select(ar => ar.Scenario))
             .Concat(DemoShowcaseCatalog.Statements.Select(st => st.Scenario))

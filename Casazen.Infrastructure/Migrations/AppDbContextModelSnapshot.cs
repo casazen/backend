@@ -19185,6 +19185,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<DateTime?>("GuestPortalMarketplaceFirstPublishedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("IcalExportReadAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("IcalExportTokenHash")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");

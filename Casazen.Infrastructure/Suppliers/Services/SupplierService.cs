@@ -1270,7 +1270,9 @@ public partial class SupplierService(
             profile.CalendarLastSyncAt,
             profile.CalendarSyncError,
             profile.CalendarSyncStatus.ToString(),
-            profile.UpdatedAt);
+            profile.UpdatedAt,
+            profile.IcalExportTokenHash is not null,
+            profile.IcalExportReadAt);
     }
 
     public async Task<SupplierProfile?> UpdateCalendarSyncAsync(
