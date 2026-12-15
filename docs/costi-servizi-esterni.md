@@ -1,128 +1,87 @@
-# Costi dei servizi esterni CasaZen
+# CasaZen · Costi di esercizio
 
-**Edizione 2.1 · 14 dicembre 2026 · Uso interno**
+**Versione 3.0 · Importi mensili in euro, salvo diversa indicazione**
 
-**Oggi** registriamo fatture e proforma per periodo. **Al go-live** mettiamo a budget **590,89 €/mese**, di cui **60 € di infrastruttura**. **A fine anno 3** il costo operativo a budget è **1.295,52 €/mese**. Le licenze e i servizi mobile sono esclusi dal piano a 36 mesi. Gli importi futuri sono stime in euro, prima di IVA, imposte e spese societarie.
+## Quanto spendiamo
 
-## Oggi e i prossimi tre anni
+Oggi la spesa ricorrente stimata è **143,38 € al mese** al netto dell’IVA. Al go-live con 260 appartamenti e tutti i moduli previsti servono **567,93 €** ai consumi ipotizzati. Il budget di **590,89 €** comprende anche 22,96 € per rinnovo del dominio e imprevisti. Con tutte le licenze professionali il budget sale a **858,50 €**.
 
-| Costo mensile | Oggi · pre-lancio | Go-live · M1 | Fine anno 1 · M12 | Fine anno 2 · M24 | Fine anno 3 · M36 |
-|---|---|---:|---:|---:|---:|
-| Appartamenti nello scenario | — | 260 | 310 | 385 | 485 |
-| Infrastruttura | Railway Hobby: 17,62 USD IVA inclusa nell’ultima fattura disponibile. Gli altri piani restano quelli in uso. | 60,00 € | 85,00 € | 110,00 € | 145,00 € |
-| Octorate, fisso e strutture | 130 € richiesti nella proforma. Periodo da verificare. | 390,00 € | 440,00 € | 515,00 € | 615,00 € |
-| AI | 0 € per l’AI attualmente in uso | 20,00 € | 36,00 € | 60,00 € | 92,00 € |
-| SDI e conservazione | Nessun costo documentato | 50,00 € | 100,00 € | 175,00 € | 275,00 € |
-| Stripe sugli incassi CasaZen | Nessun costo documentato | 70,89 € | 92,59 € | 125,13 € | 168,52 € |
-| Totale mensile a budget | Costi documentati su periodi diversi, non sommabili | **590,89 €** | **753,59 €** | **985,13 €** | **1.295,52 €** |
-
-I quattro importi futuri fotografano il costo di un singolo mese, non l’intero anno. Octorate include **un solo fisso di 130 €/mese per tutta CasaZen e 1 € per struttura collegata**. Il modello assume una struttura collegata per appartamento. AI e SDI seguono le quote cui aderiscono le agenzie. Lo SDI è facoltativo e le agenzie possono mantenere il loro fornitore. Stripe riguarda le sole transazioni di CasaZen. I costi degli incassi di terzi sono a carico di chi incassa.
-
-## Come leggere il budget
-
-| Periodo | Infrastruttura nel piano essenziale | Totale piano essenziale | Scenario prudenziale precedente |
+| Voce mensile | Oggi | Go-live | Aumento |
 |---|---:|---:|---:|
-| Anno 1 | 845,00 € | 7.628,79 € | 10.251,79 € |
-| Anno 2 | 1.245,00 € | 10.300,76 € | 12.523,76 € |
-| Anno 3 | 1.670,00 € | 13.686,21 € | 15.484,21 € |
-| **Totale 36 mesi** | **3.760,00 €** | **31.615,77 €** | **38.259,77 €** |
+| Octorate, fisso unico di piattaforma | 130,00 | 130,00 | 0,00 |
+| Octorate, 260 strutture a 1 € | 0,00 | 260,00 | 260,00 |
+| Railway con IP fisso alla firma | 13,38 | 18,52 | 5,14 |
+| Vercel, un utente Pro | 0,00 | 18,52 | 18,52 |
+| Auth0, Resend, Supabase e GitHub | 0,00 | 0,00 | 0,00 |
+| AI a consumo | 0,00 | 20,00 | 20,00 |
+| SDI e conservazione | 0,00 | 50,00 | 50,00 |
+| Stripe sui canoni CasaZen | 0,00 | 70,89 | 70,89 |
+| **Spesa stimata** | **143,38** | **567,93** | **424,55** |
+| Accantonamento per rinnovo dominio | — | 3,01 | 3,01 |
+| Riserva per consumi extra | — | 19,95 | 19,95 |
+| **Budget complessivo** | **143,38** | **590,89** | **447,51** |
 
-I 220 €/mese del vecchio lancio erano un budget pieno, comprensivo di riserve per più servizi, Expo e Apple Developer. La nuova base infrastrutturale parte da **60 €/mese** e cresce per capacità fino a **145 €/mese**. Le fasce sono budget, non acquisti automatici. Il vecchio scenario da 289 €/mese di infrastruttura resta un confronto prudenziale.
+**Spesa documentata oggi.** Octorate 130 € al mese, bollo incluso, secondo la proforma 941076 e la periodicità confermata. Railway Hobby ha fatturato 14,45 USD netti, 17,62 USD IVA inclusa, per il ciclo chiuso il 4 dicembre 2026. Al cambio di piano di 0,926 €/USD l’esborso ricorrente lordo equivalente è **146,32 €**. Il dominio casazen.space è costato 2,43 USD IVA inclusa una tantum. Il prezzo di rinnovo è da confermare. Gli zeri indicano piani gratuiti o nessun costo aggiuntivo dichiarato.
 
-**Alla firma con Quokka:** attivare un IP fisso in uscita sul servizio backend che chiama Octorate, far autorizzare l’indirizzo al partner e provare una chiamata prima del go-live. Railway Pro include la funzione standard di IP statico in uscita. Il suo minimo di 20 USD/mese è già compreso nei 60 € di infrastruttura. L’IP può essere condiviso e cambia se si cambia regione. Va confermato che Octorate lo accetti. [Railway Static Outbound IPs](https://docs.railway.com/networking/static-outbound-ips)
+**Alla firma.** Con Railway Pro e Vercel Pro attivi, prima di collegare le strutture, i costi fissi stimati sono **167,04 €/mese**. Al go-live si aggiungono 260 € per le strutture e 140,89 € per AI, SDI e Stripe. Se il primo cliente mantiene il proprio SDI, la relativa voce di 50 € si può escludere soltanto se il fornitore non la addebita.
 
-**Quando serve un costo aggiuntivo:** se le richieste devono partire da Vercel, il suo add-on con IP condivisi costa 100 USD/mese per progetto, circa 92,60 € al cambio del piano, più traffico. In tal caso il costo operativo del primo mese pieno salirebbe da 590,89 € a circa 683,49 €, prima del traffico. Se il partner richiede un IP dedicato, serve una quotazione specifica. Se la firma precede il go-live, imputare l’eventuale maggior costo del piano o dell’add-on al periodo di pre-lancio, senza contarlo di nuovo nel mese 1. [Vercel Static IPs](https://vercel.com/docs/networking/static-ips)
+## Cosa attivare e quando
 
-## Documenti di costo disponibili oggi
+| Servizio | Decisione al lancio |
+|---|---|
+| Vercel | **Obbligo contrattuale per uso commerciale su Vercel.** Hobby è riservato all’uso personale o non commerciale. Attivare Pro da 20 USD/mese prima del primo uso commerciale, anche se il pilota precede il lancio. [Termini § 4](https://vercel.com/legal/terms) · [Prezzi](https://vercel.com/pricing) |
+| Railway | **Requisito tecnico alla firma.** Pro da 20 USD/mese comprende il credito di utilizzo e consente l’IP fisso in uscita. Verificare che Octorate accetti l’IP condiviso della regione. Se la firma anticipa il lancio, il costo ricorrente netto con solo questo passaggio sale a 148,52 €. [Piani](https://docs.railway.com/pricing/plans) · [IP](https://docs.railway.com/networking/static-outbound-ips) |
+| Auth0 | Mantenere Free se bastano le funzioni del tenant, fino a 25.000 utenti attivi mensili e 5 Organizations Auth0. Controllare se i workspace impiegano effettivamente queste Organizations e quali funzioni B2B sono richieste. [Piani](https://auth0.com/pricing) |
+| Resend | Mantenere Free entro 100 email transazionali al giorno e 3.000 al mese. Verificare i picchi di arrivi, inviti e solleciti. [Piani](https://resend.com/pricing) |
+| Supabase | Mantenere Free entro 500 MB di database, 1 GB di file e quote di traffico, con backup separato e ripristino provato. Considerare la pausa dopo una settimana di inattività. Passare a Pro se continuità, backup o capacità lo richiedono. [Piani](https://supabase.com/pricing) |
+| GitHub | Mantenere il piano attuale entro le quote CI e i requisiti di collaborazione. [Piani](https://github.com/pricing) |
 
-| Documento | Importo | Cosa resta da verificare |
-|---|---|---|
-| Railway Hobby, 4 dicembre 2026 | 14,45 USD prima dell’IVA, 17,62 USD totali | Memoria 13,57 USD, CPU 0,37 USD e rete 0,51 USD prima dell’IVA. Il piano da 5 USD è compensato dal credito riportato nella stessa fattura. |
-| Proforma Octorate n. 941076 | 128 € di imponibile + 2 € di bollo, 130 € richiesti | Spesa in corso confermata dal founder. Il documento è una proforma. Verificare periodo coperto e fattura definitiva. Se copre M1, si conta una sola volta con il fisso del mese 1. |
-| Fattura Vercel, 12 ottobre 2026 | 2,43 USD IVA inclusa | Acquisto di casazen.space a carico del founder, già registrato come spesa non mensile. Rinnovo e piano hosting restano da verificare. |
+Il passaggio a un piano a pagamento copre le funzionalità indicate. Contratti sul trattamento dati, sicurezza e localizzazione dei dati vanno verificati separatamente. Per l’IP basta il backend Railway se è il punto di uscita verso Octorate. Un IP aggiuntivo su Vercel costerebbe **92,60 €/mese per progetto** più traffico. [IP Vercel](https://vercel.com/pricing)
 
-Gli importi di oggi non si sommano, perché valuta, IVA e periodi sono diversi. Per gli altri servizi gratuiti o non Pro, lo 0 € resta subordinato allo stato del piano e ai limiti d’uso. Il mese 0 resta fuori dalle previsioni dei 36 mesi.
+## Quanto costa crescere
 
-## Decisioni e verifiche prima del go-live
+Ogni agenzia media in più porta **25 appartamenti**. L’incremento mensile stimato è **68,85 €** tra strutture (25 €), AI (8 €), SDI (25 €) e Stripe (circa 10,85 €). Si aggiunge l’eventuale incremento di capacità condivisa. La tabella raggruppa i mesi con la stessa spesa. La variazione è rispetto alla fascia precedente, rispetto a oggi per il primo mese.
 
-- **Octorate** · Confermare il rapporto tra appartamenti e strutture fatturate, oltre al periodo della proforma.
+| Mesi | Appartamenti | Infrastruttura | Budget base | Aumento | Tutti Pro |
+|---|---:|---:|---:|---:|---:|
+| 1–7 | 260 | 60,00 | 590,89 | +447,51 | 858,50 |
+| 8–11 | 285 | 85,00 | 684,74 | +93,85 | 952,35 |
+| 12–15 | 310 | 85,00 | 753,59 | +68,85 | 1.021,20 |
+| 16–19 | 335 | 110,00 | 847,44 | +93,85 | 1.115,05 |
+| 20–23 | 360 | 110,00 | 916,28 | +68,84 | 1.183,89 |
+| 24–26 | 385 | 110,00 | 985,13 | +68,85 | 1.252,74 |
+| 27–29 | 410 | 145,00 | 1.088,98 | +103,85 | 1.356,59 |
+| 30–32 | 435 | 145,00 | 1.157,83 | +68,85 | 1.425,44 |
+| 33–35 | 460 | 145,00 | 1.226,67 | +68,84 | 1.494,28 |
+| 36 | 485 | 145,00 | 1.295,52 | +68,85 | 1.563,13 |
 
-- **Stripe** · Sul SEPA va rimosso l’euro CasaZen e verificato che Stripe fatturi i costi al beneficiario. I costi Connect degli incassi altrui sono fuori dal budget CasaZen. [Stripe Connect](https://stripe.com/it/connect/pricing)
+Le fasce di infrastruttura comprendono Railway, Vercel, dominio e riserva. I passaggi a 85 €, 110 € e 145 € sono stanziamenti per capacità e consumi da confermare sulle misure reali. Lo scenario Pro mantiene la stessa riserva per confrontare i due casi a parità di carico.
 
-- **SDI** · Verificare invio, ricezione, scarti e conservazione prima di offrire il modulo a chi lo sceglie. Openapi è il riferimento di costo, circa 7,75–8,75 € a 50 documenti per partita IVA, prima delle operazioni extra. La RLI resta a gettone e fuori dal ricorrente. [Openapi SDI](https://openapi.it/prodotti/fatturazione-elettronica) · [Openapi RLI](https://openapi.com/products/lease-contract-services-italy)
+### Tutti i servizi web a pagamento
 
-- **AI** · OpenRouter Business con crediti e Mistral Small 4 è il candidato del pilota. Prima dell’uso con dati reali servono collaudo per funzione, conferma dell’endpoint SEE e condizioni su conservazione e dati. Mistral Large 4 è il candidato per le funzioni in cui Small 4 non raggiunge la soglia. I budget restano 20 € per il design partner e 8 € per agenzia media. [OpenRouter](https://openrouter.ai/business/eu) · [Criteri di collaudo](documentazione-tecnica.md)
+| Licenza mensile | USD | EUR | Extra rispetto alla base |
+|---|---:|---:|---:|
+| Railway Pro | 20 | 18,52 | 0,00 |
+| Vercel Pro, un utente | 20 | 18,52 | 0,00 |
+| Auth0 Professional, tariffa iniziale B2C fino a 500 utenti attivi | 240 | 222,24 | 222,24 |
+| Resend Pro, 50.000 email | 20 | 18,52 | 18,52 |
+| Supabase Pro, un progetto Micro | 25 | 23,15 | 23,15 |
+| GitHub Team, un utente | 4 | 3,70 | 3,70 |
+| **Totale licenze** | **329** | **304,65** | **267,61** |
 
-- **WhatsApp e social** · Il cliente sostiene direttamente i costi del proprio numero e account WhatsApp. Per le nuove connessioni social, Facebook e Instagram passano da Meta. Ayrshare è fuori dal budget.
+Auth0 è la voce più sensibile. Il prezzo Professional è un riferimento pubblico da quotare sul profilo effettivo B2B e sul numero di utenti. Con Essentials da 35 USD e gli altri upgrade, il budget iniziale sarebbe **668,67 €/mese**. Con tutti i Pro e anche l’IP Vercel si arriverebbe a **951,10 € al lancio** e **1.655,73 € al mese 36**, prima di traffico extra. I consumi superiori alle quote, altri progetti e utenti possono aumentare la spesa. Mobile escluso.
 
-## Dettaglio dei 36 mesi
+| Periodo | Budget base | Tutti Pro | Differenza |
+|---|---:|---:|---:|
+| Anno 1 | 7.628,79 | 10.840,11 | 3.211,32 |
+| Anno 2 | 10.300,76 | 13.512,08 | 3.211,32 |
+| Anno 3 | 13.686,21 | 16.897,53 | 3.211,32 |
+| 36 mesi | 31.615,77 | 41.249,73 | 9.633,96 |
 
-Importi mensili in euro. I costi di costituzione, consulenza, imposte, compenso founder e personale non rientrano in questa tabella.
+### Ipotesi per i servizi a consumo
 
-#### Anno 1
+- **AI.** Oggi gratuita. Dal lancio il budget copre crediti OpenRouter Business con commissione dell’8% e senza minimo mensile. Verificare il modello e il trattamento dei dati in Europa. [OpenRouter](https://openrouter.ai/business/eu)
+- **SDI.** Modulo facoltativo. Il budget copre invii, ricezioni e conservazione, con riserva per operazioni extra. Il riferimento per 50 documenti è 7,75–8,75 € per partita IVA. Verificare il ciclo con il provider prima della vendita. [Openapi](https://openapi.it/prodotti/fatturazione-elettronica)
+- **Stripe.** Stima prudenziale sui soli ricavi CasaZen del 2,7% più 0,35 € per organizzazione al mese. Verificare le tariffe effettive e l’addebito dei costi Connect ai beneficiari. WhatsApp è a carico del cliente. [Listino e condizioni](listino-prezzi.md)
 
-| Mese | App. | Infra | Octorate | AI | SDI | Stripe CasaZen | Totale |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 260 | 60,00 | 390,00 | 20,00 | 50,00 | 70,89 | **590,89** |
-| 2 | 260 | 60,00 | 390,00 | 20,00 | 50,00 | 70,89 | **590,89** |
-| 3 | 260 | 60,00 | 390,00 | 20,00 | 50,00 | 70,89 | **590,89** |
-| 4 | 260 | 60,00 | 390,00 | 20,00 | 50,00 | 70,89 | **590,89** |
-| 5 | 260 | 60,00 | 390,00 | 20,00 | 50,00 | 70,89 | **590,89** |
-| 6 | 260 | 60,00 | 390,00 | 20,00 | 50,00 | 70,89 | **590,89** |
-| 7 | 260 | 60,00 | 390,00 | 20,00 | 50,00 | 70,89 | **590,89** |
-| 8 | 285 | 85,00 | 415,00 | 28,00 | 75,00 | 81,74 | **684,74** |
-| 9 | 285 | 85,00 | 415,00 | 28,00 | 75,00 | 81,74 | **684,74** |
-| 10 | 285 | 85,00 | 415,00 | 28,00 | 75,00 | 81,74 | **684,74** |
-| 11 | 285 | 85,00 | 415,00 | 28,00 | 75,00 | 81,74 | **684,74** |
-| 12 | 310 | 85,00 | 440,00 | 36,00 | 100,00 | 92,59 | **753,59** |
-
-#### Anno 2
-
-| Mese | App. | Infra | Octorate | AI | SDI | Stripe CasaZen | Totale |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| 13 | 310 | 85,00 | 440,00 | 36,00 | 100,00 | 92,59 | **753,59** |
-| 14 | 310 | 85,00 | 440,00 | 36,00 | 100,00 | 92,59 | **753,59** |
-| 15 | 310 | 85,00 | 440,00 | 36,00 | 100,00 | 92,59 | **753,59** |
-| 16 | 335 | 110,00 | 465,00 | 44,00 | 125,00 | 103,44 | **847,44** |
-| 17 | 335 | 110,00 | 465,00 | 44,00 | 125,00 | 103,44 | **847,44** |
-| 18 | 335 | 110,00 | 465,00 | 44,00 | 125,00 | 103,44 | **847,44** |
-| 19 | 335 | 110,00 | 465,00 | 44,00 | 125,00 | 103,44 | **847,44** |
-| 20 | 360 | 110,00 | 490,00 | 52,00 | 150,00 | 114,28 | **916,28** |
-| 21 | 360 | 110,00 | 490,00 | 52,00 | 150,00 | 114,28 | **916,28** |
-| 22 | 360 | 110,00 | 490,00 | 52,00 | 150,00 | 114,28 | **916,28** |
-| 23 | 360 | 110,00 | 490,00 | 52,00 | 150,00 | 114,28 | **916,28** |
-| 24 | 385 | 110,00 | 515,00 | 60,00 | 175,00 | 125,13 | **985,13** |
-
-#### Anno 3
-
-| Mese | App. | Infra | Octorate | AI | SDI | Stripe CasaZen | Totale |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| 25 | 385 | 110,00 | 515,00 | 60,00 | 175,00 | 125,13 | **985,13** |
-| 26 | 385 | 110,00 | 515,00 | 60,00 | 175,00 | 125,13 | **985,13** |
-| 27 | 410 | 145,00 | 540,00 | 68,00 | 200,00 | 135,98 | **1.088,98** |
-| 28 | 410 | 145,00 | 540,00 | 68,00 | 200,00 | 135,98 | **1.088,98** |
-| 29 | 410 | 145,00 | 540,00 | 68,00 | 200,00 | 135,98 | **1.088,98** |
-| 30 | 435 | 145,00 | 565,00 | 76,00 | 225,00 | 146,83 | **1.157,83** |
-| 31 | 435 | 145,00 | 565,00 | 76,00 | 225,00 | 146,83 | **1.157,83** |
-| 32 | 435 | 145,00 | 565,00 | 76,00 | 225,00 | 146,83 | **1.157,83** |
-| 33 | 460 | 145,00 | 590,00 | 84,00 | 250,00 | 157,67 | **1.226,67** |
-| 34 | 460 | 145,00 | 590,00 | 84,00 | 250,00 | 157,67 | **1.226,67** |
-| 35 | 460 | 145,00 | 590,00 | 84,00 | 250,00 | 157,67 | **1.226,67** |
-| 36 | 485 | 145,00 | 615,00 | 92,00 | 275,00 | 168,52 | **1.295,52** |
-
-### Infrastruttura, voce per voce
-
-| Voce infrastrutturale | Go-live, incluso nel tetto da 60 € |
-|---|---:|
-| Railway Pro, minimo indicativo | 18,52 € |
-| Vercel Pro, minimo indicativo | 18,52 € |
-| Dominio, riserva di rinnovo | 3,01 € |
-| Auth0, Resend e Supabase, sui piani attuali se compatibili | 0,00 € di nuovo canone |
-| Expo EAS, Apple Developer e altre spese mobile | 0,00 € |
-| GitHub CI | 0,00 € di nuovo canone, entro le quote attuali |
-| Riserva per picchi o un primo upgrade | 19,95 € |
-| **Tetto al go-live** | **60,00 €** |
-
-Auth0 resta sul piano attuale. Resend resta gratuito finché gli invii reali rispettano **100 email al giorno e 3.000 al mese**. Verificare i picchi con le comunicazioni indispensabili prima del lancio. Supabase resta gratuito se carico e continuità sono adeguati, con limiti di **500 MB database e 1 GB file**, sospensione dopo una settimana di inattività e assenza di backup automatici sul Free. Per la produzione serve un backup con ripristino provato, anche se gestito separatamente. Se Resend e Supabase richiedessero entrambi Pro, aggiungerebbero circa **41,67 €/mese** ai minimi, portandoli a circa **81,72 €/mese**. Nessun passaggio di piano è automatico. [Auth0](https://auth0.com/pricing) · [Resend](https://resend.com/pricing) · [Supabase](https://supabase.com/pricing)
-
-[Listino prezzi CasaZen](listino-prezzi.md) · [Business plan CasaZen](business-plan.md)
+I totali annuali sono calcolati prima dell’arrotondamento mensile. Il [Business plan](business-plan.md) riporta i margini e il ROI. Le proiezioni escludono IVA, imposte, costituzione, consulenze e compensi.

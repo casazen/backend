@@ -1,6 +1,6 @@
 # Business plan CasaZen
 
-**Versione 3.2 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
+**Versione 3.3 · Orizzonte 36 mesi dal go-live · Scenario base autofinanziato**
 
 ## 1. Sintesi
 
@@ -135,6 +135,29 @@ Il lancio è **web-first**. Nuovi costi per infrastruttura o distribuzione mobil
 
 Gli importi annuali e cumulati sono arrotondati separatamente. Il dettaglio delle fasce di consumo e delle spese documentate è nel [prospetto dei costi](costi-servizi-esterni.md). Il dettaglio economico della singola partnership resta nel modello finanziario interno.
 
+### Marginalità e ROI a 36 mesi
+
+Il **margine di contribuzione** è il contributo diviso per i ricavi. Il **ritorno sulla spesa operativa** è il contributo diviso per i costi dei servizi e dell’infrastruttura. Per esempio, un ritorno del 100% significa che per ogni euro di spesa coperto dai ricavi resta un altro euro prima delle spese escluse.
+
+| Periodo | Margine base | Margine Pro | Ritorno sulla spesa base | Ritorno sulla spesa Pro |
+|---|---:|---:|---:|---:|
+| Anno 1 | 77,4% | 67,8% | 341,6% | 210,7% |
+| Anno 2 | 77,9% | 71,0% | 351,6% | 244,3% |
+| Anno 3 | 78,4% | 73,3% | 362,0% | 274,2% |
+| 36 mesi | 78,0% | 71,2% | 353,7% | 247,7% |
+
+Con tutte le licenze professionali, i costi a 36 mesi salgono a **41.249,73 €** e il contributo scende a **102.184,35 €** a ricavi invariati. Ogni nuova agenzia media a regime genera 388,80 € al mese. Dopo circa 68,85 € di costi incrementali restano circa 319,95 € al mese, pari all’82,3%, prima degli eventuali aumenti di capacità condivisa. [Composizione dei costi](costi-servizi-esterni.md)
+
+**ROI del progetto.** Per stimare il rendimento dell’investimento iniziale usiamo la formula (contributo cumulato − altre spese − investimento iniziale) / investimento iniziale. Il capitale iniziale effettivo è ancora da definire. Le simulazioni seguenti assumono un esborso iniziale una tantum, senza valore residuo e senza sovrapposizione con i costi operativi. Escludono imposte, compenso del fondatore e altre spese non quantificate. Con investimento nullo il ROI è indefinito.
+
+| Investimento ipotetico | ROI base a 36 mesi | ROI Pro a 36 mesi |
+|---|---:|---:|
+| 5.000,00 € | 2136,4% | 1943,7% |
+| 10.000,00 € | 1018,2% | 921,8% |
+| 20.000,00 € | 459,1% | 410,9% |
+
+Con 10.000 € investiti, ogni ulteriore spesa di 1.000 € nel triennio riduce il ROI di 10 punti percentuali. Aggiornare la simulazione con i costi di avvio e gestione confermati dal commercialista.
+
 ### Progressione dei costi operativi
 
 | Fase | Appartamenti | Infrastruttura al mese | Costi operativi stimati al mese |
@@ -151,7 +174,7 @@ La tabella fotografa i costi del mese indicato. Non rappresenta il totale annual
 | Fattore | Effetto previsto | Decisione operativa |
 |---|---|---|
 | Adozione dei moduli inferiore al piano | Se solo le nove nuove agenzie tengono il proprio SDI e acquistano Base e AI, ricavi anno 3 **61.282,16 €**. Se acquistano soltanto il Base, **60.052,16 €**. | Misurare separatamente adozione, ricavo incrementale e costo realmente evitato. Le cifre indicate riguardano il ricavo e lasciano invariato il perimetro del pilota. |
-| Infrastruttura più costosa | Con un massimo di 289 €/mese fin dall’avvio, costi aggregati di **38.259,77 €** sui 36 mesi, **6.644,00 €** sopra il piano essenziale. | Adeguare il budget a CPU, storage, backup, posta e livelli di servizio osservati. |
+| Infrastruttura più costosa | Con tutte le licenze professionali, **9.633,96 €** aggiuntivi nei 36 mesi, a parità di consumi e riserva. | Adeguare il budget a CPU, storage, backup, posta e livelli di servizio osservati. |
 | Firma o incasso del design partner in ritardo | Slitta l’avvio del piano. Il primo anno ha una forte concentrazione sul design partner. | Evitare nuovi impegni ricorrenti prima della firma, salvo quelli indispensabili per la verifica. Confermare la fatturazione anticipata e la data di incasso. |
 | Volumi inferiori o tempi di avvio più lunghi | I ricavi slittano mentre i costi comuni possono essere già attivi. Le attività di onboarding competono con assistenza e sviluppo per le ore del founder. | Ripianificare gli avvii e aggiornare mensilmente ricavi, ore di onboarding e costi impegnati. |
 
