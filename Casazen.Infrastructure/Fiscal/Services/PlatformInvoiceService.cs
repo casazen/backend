@@ -184,7 +184,7 @@ public sealed class PlatformInvoiceService(
 
     public async Task<PlatformInvoice> SubmitXmlAsync(Guid platformInvoiceId, string xml, CancellationToken cancellationToken = default)
     {
-        if (LegacyIssuerVat is not { } issuerVat)
+        if (flags?.IsEnabled(FeatureFlags.PlatformFiscalAutomation) == true || LegacyIssuerVat is not { } issuerVat)
             throw new DomainConflictException("platform_invoice_sdi_unavailable", "PlatformInvoiceSdiUnavailable");
 
         await using var transaction = await LockInvoiceAsync(platformInvoiceId, cancellationToken);
@@ -211,7 +211,7 @@ public sealed class PlatformInvoiceService(
         {
             result = document is null
                 ? await sdiProvider.SubmitAsync(invoice, invoice.Org, CancellationToken.None)
-                : await sdiProvider.SubmitDocumentAsync(document, CancellationToken.None);
+                : await sdiProvider.PlatformChannel().SubmitDocumentAsync(document, CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -292,6 +292,7 @@ public sealed class PlatformInvoiceService(
         await using var transaction = await LockInvoiceAsync(platformInvoiceId, cancellationToken);
         var invoice = await GetOpenInvoiceAsync(platformInvoiceId, cancellationToken);
 
+        PlatformInvoiceHistory.Append(invoice, "external", null, DateTime.UtcNow);
         invoice.SdiStatus = PlatformInvoiceSdiStatuses.ManualIssued;
         invoice.SdiTransmissionId = reference.Trim();
         invoice.SdiError = null;

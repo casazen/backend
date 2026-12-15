@@ -25,6 +25,20 @@ public class PlatformInvoice : ITenantOwned
     [MaxLength(255)] public string? AssignedTo { get; set; }
     public DateTime? AssignedAt { get; set; }
 
+    public string? DraftJson { get; set; }
+    [ConcurrencyCheck] public Guid DraftVersion { get; set; }
+    [MaxLength(255)] public string? DraftUpdatedBy { get; set; }
+    public DateTime? DraftUpdatedAt { get; set; }
+    public Guid? CreditForId { get; set; }
+    [MaxLength(32)] public string? DispatchState { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+    [MaxLength(255)] public string? ApprovedBy { get; set; }
+    public bool? ApprovedSandbox { get; set; }
+    public byte[]? Receipt { get; set; }
+    [MaxLength(64)] public string? ReceiptMimeType { get; set; }
+    [MaxLength(255)] public string? PreservationRecordedBy { get; set; }
+    public string? EventHistory { get; set; }
+
     public Guid OrgId { get; set; }
 
     [MaxLength(255)]

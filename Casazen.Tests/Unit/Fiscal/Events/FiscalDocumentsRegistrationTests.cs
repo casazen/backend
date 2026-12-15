@@ -69,6 +69,7 @@ public class FiscalDocumentsRegistrationTests
         var expected = new List<(Type ServiceType, Type? ImplementationType, ServiceLifetime Lifetime)>
         {
             (typeof(SellerElectronicInvoices), typeof(SellerElectronicInvoices), ServiceLifetime.Scoped),
+            (typeof(SupplierFreeInvoiceService), typeof(SupplierFreeInvoiceService), ServiceLifetime.Scoped),
             (typeof(IInvoiceDataService), typeof(InvoiceDataService), ServiceLifetime.Scoped),
             (typeof(IFiscalTaxRuleResolver), typeof(FiscalTaxRuleResolver), ServiceLifetime.Singleton),
             (typeof(IDocumentIssuerService), typeof(DocumentIssuerService), ServiceLifetime.Scoped),

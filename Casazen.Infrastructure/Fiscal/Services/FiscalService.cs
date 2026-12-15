@@ -217,7 +217,7 @@ public partial class FiscalService(
         {
             var principal = httpContext?.HttpContext?.User;
             var actor = principal?.FindFirst("sub")?.Value ?? principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "system";
-            FiscalDelegationService.Revoke(db, profile, actor, _clock.GetUtcNow().UtcDateTime, vatChanged: true);
+            await FiscalDelegationService.RevokeAsync(db, profile, actor, _clock.GetUtcNow().UtcDateTime, vatChanged: true, cancellationToken);
         }
         org.HasPartitaIva = hasPartitaIva;
         org.FiscalDataRetentionUntil ??= new DateTime(_clock.TodayInRome().Year + 10, 12, 31, 0, 0, 0, DateTimeKind.Utc);

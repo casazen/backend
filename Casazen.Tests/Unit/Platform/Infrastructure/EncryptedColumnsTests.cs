@@ -101,9 +101,14 @@ public class EncryptedColumnsTests
                 "Party.ContactPhone:Casazen.LeaseParty",
                 "Party.Residence:Casazen.LeaseParty",
                 "PlatformAiSettings.ApiKey:Casazen.PlatformAiSettings",
+                "PlatformBillingConfiguration.Data:Casazen.PlatformBilling.Issuer",
+                "PlatformBillingConfiguration.OpenapiToken:Casazen.PlatformBilling.Token",
+                "PlatformInvoice.DraftJson:Casazen.PlatformInvoice.Draft",
+                "PlatformInvoice.EventHistory:Casazen.PlatformInvoice.Draft",
                 "PlatformInvoice.RecipientSnapshot:Casazen.PlatformInvoice.Source",
                 "PlatformInvoice.SourceSnapshot:Casazen.PlatformInvoice.Source",
                 "PlatformInvoiceAttempt.InputJson:Casazen.PlatformInvoice.File",
+                "PlatformInvoiceAttempt.TransmittedXml:Casazen.PlatformInvoice.File",
                 "PlatformInvoiceAttempt.Xml:Casazen.PlatformInvoice.File",
                 "PropertyAccessCode.EncryptedCode:Casazen.PropertyAccessCode",
                 "PropertyActivationCredential.Password:Casazen.PropertyActivation.Credential",
@@ -162,6 +167,7 @@ public class EncryptedColumnsTests
                 "WireBatch.DebitAccount:Casazen.WireBatch.File",
                 "WireBatch.XmlContent:Casazen.WireBatch.File",
                 "WizardDraft.EncryptedFieldsJson:Casazen.WizardDraft.PII",
+                "WorkspaceSdiConfiguration.Token:Casazen.WorkspaceSdi.Token",
             },
             columns);
     }

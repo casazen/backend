@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace Casazen.Core.Services;
 
@@ -40,8 +42,38 @@ public static partial class SdiFileNames
         ArgumentException.ThrowIfNullOrWhiteSpace(countryCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(transmitterId);
 
+        return TryName(countryCode, transmitterId, documentId)
+            ?? throw new ArgumentException("The transmitter does not make a valid name of file.", nameof(transmitterId));
+    }
+
+    /// <summary>Manual exports and delegated submissions use the transmitter frozen in the issued XML.</summary>
+    public static string? FromXml(string xml, Guid documentId)
+    {
+        try
+        {
+            using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersInDocument = 4 * 1024 * 1024,
+            });
+            var transmitter = XDocument.Load(reader).Descendants().FirstOrDefault(e => e.Name.LocalName == "IdTrasmittente");
+            var country = transmitter?.Elements().FirstOrDefault(e => e.Name.LocalName == "IdPaese")?.Value.Trim();
+            var code = transmitter?.Elements().FirstOrDefault(e => e.Name.LocalName == "IdCodice")?.Value.Trim();
+            if (string.IsNullOrEmpty(country) || string.IsNullOrEmpty(code))
+                return null;
+            return TryName(country, code, documentId);
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+    }
+
+    private static string? TryName(string countryCode, string transmitterId, Guid documentId)
+    {
         var name = $"{countryCode.Trim().ToUpperInvariant()}{transmitterId.Trim().ToUpperInvariant()}_{Progressive(documentId)}.xml";
-        return IsValid(name) ? name : throw new ArgumentException("The transmitter does not make a valid name of file.", nameof(transmitterId));
+        return IsValid(name) ? name : null;
     }
 
     public static bool IsValid(string? fileName) => fileName is not null && Pattern().IsMatch(fileName);

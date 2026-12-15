@@ -368,8 +368,12 @@ public static class EncryptedColumns
         new EncryptedEntity<WhatsAppMessage>("Casazen.WhatsApp.Text", nameof(WhatsAppMessage.Text)),
         new EncryptedEntity<StorefrontChatThread>("Casazen.StorefrontChat.Contact", nameof(StorefrontChatThread.VisitorEmail)),
         new EncryptedEntity<StorefrontChatMessage>("Casazen.StorefrontChat.Text", nameof(StorefrontChatMessage.Text)),
+        new EncryptedEntity<WorkspaceSdiConfiguration>("Casazen.WorkspaceSdi.Token", nameof(WorkspaceSdiConfiguration.Token)),
+        new EncryptedEntity<PlatformBillingConfiguration>("Casazen.PlatformBilling.Issuer", nameof(PlatformBillingConfiguration.Data)),
+        new EncryptedEntity<PlatformBillingConfiguration>("Casazen.PlatformBilling.Token", nameof(PlatformBillingConfiguration.OpenapiToken)),
+        new EncryptedEntity<PlatformInvoice>("Casazen.PlatformInvoice.Draft", nameof(PlatformInvoice.DraftJson), nameof(PlatformInvoice.EventHistory)),
         new EncryptedEntity<PlatformInvoice>("Casazen.PlatformInvoice.Source", nameof(PlatformInvoice.RecipientSnapshot), nameof(PlatformInvoice.SourceSnapshot)),
-        new EncryptedEntity<PlatformInvoiceAttempt>("Casazen.PlatformInvoice.File", nameof(PlatformInvoiceAttempt.InputJson), nameof(PlatformInvoiceAttempt.Xml)),
+        new EncryptedEntity<PlatformInvoiceAttempt>("Casazen.PlatformInvoice.File", nameof(PlatformInvoiceAttempt.InputJson), nameof(PlatformInvoiceAttempt.Xml), nameof(PlatformInvoiceAttempt.TransmittedXml)),
         new EncryptedEntity<FiscalDocument>(
             FiscalDocumentPurpose,
             nameof(FiscalDocument.RecipientName),

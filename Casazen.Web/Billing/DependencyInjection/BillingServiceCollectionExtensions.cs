@@ -1,6 +1,7 @@
 using Casazen.Core.Services;
 using Casazen.Infrastructure.External;
 using Casazen.Infrastructure.Services;
+using Casazen.Infrastructure.External.Sdi;
 
 namespace Casazen.Web.Extensions;
 
@@ -22,9 +23,22 @@ public static class BillingServiceCollectionExtensions
         services.AddScoped<IFiscalAddonService>(sp => sp.GetRequiredService<FiscalAddonService>());
         services.AddScoped<IBillingCheckoutService, BillingCheckoutService>();
         services.AddScoped<IOrgAddonService, OrgAddonService>();
-        // PL-13: VAT computed by Stripe Tax (no rate in code); the SaaS e-invoices are issued manually (health check "einvoicing").
-        // The port to the SDI, ISdiEInvoiceProvider, is registered with the fiscal documents
-        // (AddCasazenFiscalDocuments, E17/F01/US02): the adapter of the provider when Sdi:Provider is configured, else the unconfigured one.
+        services.AddHttpClient<OpenapiSdiClient>(http =>
+        {
+            http.Timeout = TimeSpan.FromSeconds(30);
+            http.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+        }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+        });
+        services.AddScoped<WorkspaceSdiAccess>();
+        services.AddScoped<IWorkspaceSdiAccess>(sp => sp.GetRequiredService<WorkspaceSdiAccess>());
+        services.AddScoped<WorkspaceSdiBillingService>();
+        services.AddScoped<PlatformBillingSettingsService>();
+        services.AddScoped<PlatformInvoiceDraftService>();
+        services.AddScoped<PlatformInvoiceDispatch>();
+        services.AddScoped<IPlatformStripeHistory, PlatformStripeHistory>();
         services.AddScoped<IPlatformInvoiceService, PlatformInvoiceService>();
         services.AddScoped<PlatformFiscalAutomation>();
         services.AddScoped<PlatformFiscalRegister>();

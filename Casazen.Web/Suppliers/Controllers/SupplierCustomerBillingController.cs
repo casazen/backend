@@ -1,4 +1,6 @@
 using Casazen.Core.Entities.Enums;
+using Casazen.Core.Features;
+using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
 using Casazen.Web.Authorization;
@@ -14,12 +16,14 @@ namespace Casazen.Web.Controllers;
 [Route("api/supplier/requests")]
 [Authorize(Policy = CasazenPolicies.Supplier)]
 public sealed class SupplierCustomerBillingController(
-    AppDbContext db, ISupplierOrgContextResolver supplierOrgContextResolver) : ControllerBase
+    AppDbContext db, ISupplierOrgContextResolver supplierOrgContextResolver, IFiscalDelegationService delegation) : ControllerBase
 {
     public sealed record Correction(Guid DocumentId, string? FullName, string? Email, PrivateCustomerBillingInput? Billing);
 
     /// <summary>Replace only this order's recipient after rejection. Never disclose or mutate the customer's contact profile.</summary>
     [HttpPut("{id:guid}/customer-billing")]
+    [FeatureGate(FeatureFlags.FiscalDocumentIssuance)]
+    [FeatureGate(FeatureFlags.SdiSubmission)]
     public async Task<IActionResult> Correct(Guid id, [FromBody] Correction correction, CancellationToken cancellationToken)
     {
         var orgId = await supplierOrgContextResolver.GetLinkedSupplierOrgIdAsync(cancellationToken);
@@ -42,9 +46,11 @@ public sealed class SupplierCustomerBillingController(
         if (entry is null)
             return NotFound();
 
-        if (ServiceBilling.Read(entry.BillingJson)?.Documents.Any(d => d.Id == correction.DocumentId
-                && d.Kind == "invoice" && d.Status is "rejected" or "blocked") != true)
+        if (ServiceBilling.Read(entry.BillingJson)?.Documents.SingleOrDefault(d => d.Id == correction.DocumentId
+                && d.Kind == "invoice" && d.Status is "rejected" or "blocked") is not { } document)
             return Conflict();
+        var grant = await delegation.GetAsync(orgId.Value, cancellationToken);
+        if (!grant.CanSubmit || grant.GrantedAt != document.GrantedAt) return Forbid();
 
         entry.ServiceRequest.CustomerBilling = recipient;
         // Include the billing concurrency token in the same commit, so a supplier cannot

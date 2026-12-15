@@ -9565,4 +9565,16 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="FiscalAddonRequired" xml:space="preserve">
     <value>Attiva il servizio di fatturazione elettronica prima di conferire la delega.</value>
   </data>
+  <data name="PlatformDraftInvalid" xml:space="preserve">
+    <value>Controlla i dati della fattura e ricarica la bozza prima di confermare.</value>
+  </data>
+  <data name="SdiQuotaExhausted" xml:space="preserve">
+    <value>Hai esaurito i documenti del mese per questa partita IVA. Puoi esportare il file XML o acquistare una ricarica.</value>
+  </data>
+  <data name="PlatformSettingsInvalid" xml:space="preserve">
+    <value>Controlla i dati di fatturazione e aggiorna le impostazioni.</value>
+  </data>
+  <data name="PlatformDispatchConflict" xml:space="preserve">
+    <value>Operazione non disponibile. Aggiorna la fattura e verifica lo stato del canale Openapi.</value>
+  </data>
 </root>

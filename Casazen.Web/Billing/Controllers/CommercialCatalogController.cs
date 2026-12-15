@@ -11,6 +11,7 @@ public sealed class CommercialCatalogController(IConfiguration configuration) : 
 {
     [HttpGet]
     public IActionResult Get([FromQuery] int catalog = CommercialCatalogs.Current) => Ok(CommercialAddon.For(catalog)
+        .Where(a => !CommercialPricing.SeparateFiscalModule(configuration, a.Code))
         .Where(a => !CommercialAddon.IsNative(a.Code, catalog) || CommercialPricing.IsEnabled(configuration, a.Code))
         .Select(a => Offer(a, catalog)));
 

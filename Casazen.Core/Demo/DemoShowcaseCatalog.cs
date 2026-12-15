@@ -671,6 +671,15 @@ public static class DemoShowcaseCatalog
         new("host-servizio-proprio", "TEST Host Privato", SdiChannel.Own, 0, 0, Scenario.SdiChannelChoice),
     ];
 
+    // Display examples must never provision Stripe subscriptions or register demo VAT numbers with Openapi.
+    public static IReadOnlyList<DemoSupplierInvoicingTemplate> SupplierInvoicingExamples { get; } =
+    [
+        new("TEST Pulizie Lago", "free", SdiChannel.Own, 0, Scenario.SdiChannelChoice),
+        new("TEST Trasporti", "smart", SdiChannel.Own, 0, Scenario.SdiChannelChoice),
+        new("TEST Lavanderia", "business", SdiChannel.CasaZen, 20, Scenario.SdiChannelChoice),
+        new("TEST Impianti", "pro", SdiChannel.CasaZen, 50, Scenario.SdiChannelChoice),
+    ];
+
     // Templates only. A showcase reset must never create a platform administrator or a live subscription.
     public static IReadOnlyList<DemoStaffWorkspaceTemplate> StaffWorkspaces { get; } =
     [
@@ -682,6 +691,7 @@ public static class DemoShowcaseCatalog
     [
         new("subscription", "TEST Agenzia Lago", "CZ/2026/000001", "delivered", 1, null, Scenario.PlatformFiscalAutomation),
         new("commission", "TEST Fornitore Lago", "CZ/2026/000002", "rejected", 1, "00311", Scenario.PlatformFiscalAutomation),
+        new("manual", "TEST Agenzia Lago", "", "review", 0, "buyer_incomplete", Scenario.PlatformFiscalAutomation),
     ];
 
     public static IReadOnlyList<DemoServiceGuaranteeTemplate> ServiceGuaranteeExamples { get; } =
@@ -2733,6 +2743,13 @@ public sealed record DemoSdiChannelTemplate(
     SdiChannel Channel,
     int Attempts,
     int Accepted,
+    string Scenario);
+
+public sealed record DemoSupplierInvoicingTemplate(
+    string OrgName,
+    string Plan,
+    SdiChannel Channel,
+    int MonthlyDocuments,
     string Scenario);
 
 public sealed record DemoSelfBillingTemplate(

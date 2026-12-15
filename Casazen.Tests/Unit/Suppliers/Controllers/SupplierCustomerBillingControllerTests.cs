@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Tests.Unit.Services;
 using Casazen.Web.Controllers;
@@ -26,14 +27,17 @@ public class SupplierCustomerBillingControllerTests
         await s.Kit.Booking.ConfirmEmailAsync(supplier, held.Id, token);
         var request = Assert.Single(await s.ShowcaseRequestsAsync());
         var payment = await s.Db.ServiceRequestPayments.SingleAsync();
-        var document = new SellerDocument { Id = payment.Id, Status = "rejected" };
+        var document = new SellerDocument { Id = payment.Id, Status = "rejected", GrantedAt = s.Clock.GetUtcNow().UtcDateTime };
         var accepted = new SellerDocument { Id = Guid.NewGuid(), Status = "accepted" };
         payment.BillingJson = JsonSerializer.Serialize(new ServiceBilling { Documents = [document, accepted] });
         await s.Db.SaveChangesAsync();
         s.Db.ChangeTracker.Clear();
 
         var resolver = new Mock<ISupplierOrgContextResolver>();
-        var controller = new SupplierCustomerBillingController(s.Db, resolver.Object)
+        var delegation = new Mock<IFiscalDelegationService>();
+        var grant = new FiscalDelegationState(false, true, document.GrantedAt, null);
+        delegation.Setup(d => d.GetAsync(supplier.OrgId, default)).ReturnsAsync(() => grant);
+        var controller = new SupplierCustomerBillingController(s.Db, resolver.Object, delegation.Object)
         {
             ControllerContext = new ControllerContext
             {
@@ -51,6 +55,8 @@ public class SupplierCustomerBillingControllerTests
         resolver.Setup(x => x.GetLinkedSupplierOrgIdAsync(It.IsAny<CancellationToken>())).ReturnsAsync(supplier.OrgId);
         Assert.IsType<ConflictResult>(await controller.Correct(request.Id, correction with { DocumentId = accepted.Id }, default));
         Assert.IsType<UnprocessableEntityResult>(await controller.Correct(request.Id, correction with { Billing = null }, default));
+        Assert.IsType<ForbidResult>(await controller.Correct(request.Id, correction, default));
+        grant = grant with { AddonActive = true };
         Assert.IsType<NoContentResult>(await controller.Correct(request.Id, correction, default));
         Assert.Equal("AB1234", Assert.Single(await s.ShowcaseRequestsAsync()).CustomerBilling?.FiscalCode);
         Assert.Equal(ShowcaseScenario.CustomerEmail, Assert.Single(await s.CustomersAsync()).Email);

@@ -1,28 +1,32 @@
 # Documentazione CasaZen
 
-Questa cartella raccoglie tutta la documentazione di progetto di CasaZen. Per orientarti nel backend parti dalla [documentazione tecnica](documentazione-tecnica.md). Per installazione e comandi di sviluppo consulta il [README del backend](../README.md).
+**Versione 1.4 · Indice della documentazione di progetto**
 
 ## Percorsi di lettura
 
-- [Architettura e responsabilità](documentazione-tecnica.md#1-architettura-e-responsabilità) e [inventario delle interfacce](documentazione-tecnica.md#19-inventario-delle-interfacce)
-- [Dati, sicurezza e infrastruttura](documentazione-tecnica.md#17-dati-sicurezza-e-infrastruttura) e [collaudo e rilascio](documentazione-tecnica.md#18-collaudo-rilascio-e-operatività)
-- [Mappa della guida operativa](documentazione-tecnica.md#20-mappa-della-guida-operativa)
+- Per avviare l’API consulta il [README del backend](../README.md). Per trovare servizi, controller e test usa la [mappa del codice](documentazione-tecnica.md#appendice--mappa-del-codice-per-area).
+- Per seguire una richiesta parti dalla [pipeline HTTP](documentazione-tecnica.md#2-pipeline-http-e-isolamento-dei-tenant) e dai [contratti applicativi](documentazione-tecnica.md#4-contratti-http-e-automi-principali).
+- Per la fatturazione distingui l’[emissione CasaZen](documentazione-tecnica.md#fatturazione-della-piattaforma-e-invio-allo-sdi) dall’[attivazione Openapi per partita IVA](documentazione-tecnica.md#openapi-per-host-property-manager-e-fornitori).
+- Per il rilascio verifica [ambienti e configurazione](documentazione-tecnica.md#5-infrastruttura-e-ambienti) e [deploy e recupero](documentazione-tecnica.md#6-deploy-osservabilità-e-recupero).
 
 ## Edizioni pubblicate
 
-Il repository è pubblico. Le diciture di riservatezza nei documenti indicano il destinatario originario.
+Il repository è pubblico. Il preaccordo di design partnership è un modello da compilare e sottoporre a revisione legale. Le condizioni individuali sono negli accordi delle parti.
 
 | Documento | Sorgente | PDF |
 |---|---|---|
+| Documentazione di business CasaZen | [Markdown](documentazione-business.md) | [PDF](documentazione-business.pdf) |
 | Business plan CasaZen | [Markdown](business-plan.md) | [PDF](business-plan.pdf) |
 | Listino prezzi CasaZen | [Markdown](listino-prezzi.md) | [PDF](listino-prezzi.pdf) |
 | Costi dei servizi esterni CasaZen | [Markdown](costi-servizi-esterni.md) | [PDF](costi-servizi-esterni.pdf) |
 | Documentazione tecnica CasaZen | [Markdown](documentazione-tecnica.md) | [PDF](documentazione-tecnica.pdf) |
-| Partnership design partner CasaZen | [Markdown](partnership-design-partner.md) | [PDF](partnership-design-partner.pdf) |
+| Preaccordo di design partnership | [Markdown](partnership-design-partner.md) | [PDF](partnership-design-partner.pdf) |
 | CasaZen Questionario per il commercialista | [Markdown](questionario-commercialista.md) | [PDF](questionario-commercialista.pdf) |
 | CasaZen Questionario per l’avvocato | [Markdown](questionario-avvocato.md) | [PDF](questionario-avvocato.pdf) |
 
-Il Business plan presenta i risultati aggregati. Il canone, le quote e il prospetto mensile della partnership sono nel documento riservato dedicato. Il prospetto dei costi distingue spese documentate e stime. I questionari preparano il confronto con avvocato e commercialista e restano in attesa dei relativi pareri.
+La documentazione di business descrive ruoli, regole e processi. Il Business plan presenta strategia e proiezioni aggregate. La documentazione tecnica descrive architettura, contratti applicativi, infrastruttura e operatività. Il prospetto dei costi distingue spese documentate e stime. I questionari raccolgono le verifiche da sottoporre ai professionisti.
+
+Per i fornitori, il [listino](listino-prezzi.md) include in Free galleria fotografica, catalogo personalizzabile, vendita su CasaZen e richieste dirette dal sito. L’AI è opzionale da Smart. Il [flusso operativo](documentazione-business.md) e i [contratti tecnici](documentazione-tecnica.md) descrivono il sito autonomo e il Booking Engine integrabile da Smart in poi.
 
 ## Aggiornamenti
 

@@ -54,7 +54,10 @@ public partial class AdminService
                 Delivered = g.Count(i => i.SdiStatus == PlatformInvoiceSdiStatuses.Delivered),
                 Month = g.Count(i => i.CreatedAt >= monthStart && i.CreatedAt < monthEnd),
                 MonthGrossEur = g.Sum(i => i.CreatedAt >= monthStart && i.CreatedAt < monthEnd &&
-                    i.Currency != null && i.Currency.ToLower() == "eur" ? i.TotalAmount : 0m),
+                    i.Currency != null && i.Currency.ToLower() == "eur" &&
+                    ((i.AutomationKind != "manual" && i.AutomationKind != "credit") ||
+                        (i.SdiStatus == PlatformInvoiceSdiStatuses.Delivered && i.ApprovedSandbox != true))
+                    ? (i.CreditForId != null ? -i.TotalAmount : i.TotalAmount) : 0m),
             })
             .SingleOrDefaultAsync(cancellationToken);
 

@@ -157,7 +157,7 @@ public class FiscalDocumentSdiController(
             return Unauthorized();
 
         var issuers = await sdi.IssuerRegistrationsAsync(scope, ct);
-        return Ok(new SdiIssuersDto(provider.IsConfigured, issuers.Select(i => new SdiIssuerRegistrationDto(i.IssuerProfileId, i.PropertyOwnerId, i.State)).ToList()));
+        return Ok(new SdiIssuersDto(await provider.WorkspaceReadyAsync(orgId.Value, ct), issuers.Select(i => new SdiIssuerRegistrationDto(i.IssuerProfileId, i.PropertyOwnerId, i.State)).ToList()));
     }
 
     private Task<FiscalDocument?> ReachableAsync(Guid id, HostOperationRequirement operation) =>

@@ -139,6 +139,12 @@ public class AppDbContext(
     public DbSet<PlatformAiBudget> PlatformAiBudgets { get; set; } = null!;
     public DbSet<PresetAgentTraining> PresetAgentTraining { get; set; } = null!;
     public DbSet<PlatformAiSettings> PlatformAiSettings { get; set; } = null!;
+    public DbSet<WorkspaceSdiConfiguration> WorkspaceSdiConfigurations => Set<WorkspaceSdiConfiguration>();
+    public DbSet<WorkspaceSdiIssuer> WorkspaceSdiIssuers => Set<WorkspaceSdiIssuer>();
+    public DbSet<WorkspaceSdiOperation> WorkspaceSdiOperations => Set<WorkspaceSdiOperation>();
+    public DbSet<WorkspaceSdiPurchase> WorkspaceSdiPurchases => Set<WorkspaceSdiPurchase>();
+    public DbSet<SupplierFreeInvoice> SupplierFreeInvoices => Set<SupplierFreeInvoice>();
+    public DbSet<PlatformBillingConfiguration> PlatformBillingConfigurations => Set<PlatformBillingConfiguration>();
     public DbSet<PlatformInvoiceAttempt> PlatformInvoiceAttempts => Set<PlatformInvoiceAttempt>();
 
     public DbSet<PlatformInvoice> PlatformInvoices { get; set; } = null!;
@@ -684,6 +690,31 @@ public class AppDbContext(
         // index is the guarantee of the numbering under concurrent publishes (23505, the loser takes the next number).
         modelBuilder.ApplyConfiguration(new OrgSiteDocumentConfiguration());
         modelBuilder.Entity<Org>(OrgConfiguration.ConfigureCustomDomainIndex);
+        modelBuilder.Entity<WorkspaceSdiConfiguration>().HasIndex(x => x.Sandbox).IsUnique();
+        modelBuilder.Entity<WorkspaceSdiIssuer>(b =>
+        {
+            b.HasIndex(x => new { x.Sandbox, x.VatHash }).IsUnique().HasFilter("\"RevokedAt\" IS NULL");
+            b.HasIndex(x => new { x.OrgId, x.IssuerProfileId, x.Sandbox }).IsUnique().HasFilter("\"RevokedAt\" IS NULL");
+        });
+        modelBuilder.Entity<WorkspaceSdiOperation>(b =>
+        {
+            b.HasIndex(x => new { x.Sandbox, x.ProviderId }).IsUnique().HasFilter("\"ProviderId\" IS NOT NULL");
+            b.HasIndex(x => new { x.OrgId, x.Sandbox, x.VatHash, x.CreatedAt });
+        });
+        modelBuilder.Entity<WorkspaceSdiPurchase>(b =>
+        {
+            b.HasIndex(x => x.SessionId).IsUnique();
+            b.HasIndex(x => x.SubscriptionId).IsUnique();
+            b.HasIndex(x => x.PaymentIntentId).IsUnique();
+            b.HasIndex(x => new { x.OrgId, x.IssuerProfileId, x.Sandbox, x.Kind, x.Status });
+        });
+        modelBuilder.Entity<SupplierFreeInvoice>(b =>
+        {
+            b.HasOne<Org>().WithMany().HasForeignKey(x => x.OrgId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new { x.OrgId, x.Number }).IsUnique();
+            b.HasIndex(x => new { x.OrgId, x.CreditForId });
+            b.HasIndex(x => x.NextAttemptAt);
+        });
         modelBuilder.ApplyConfiguration(new PlatformInvoiceConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformInvoiceAttemptConfiguration());
         modelBuilder.Entity<Property>(PropertyConfiguration.ConfigureOrgIdIndex);
