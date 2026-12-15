@@ -48,7 +48,7 @@ public sealed partial class SupplierPaymentService
         CancellationToken cancellationToken = default)
     {
         var found = await FindByLinkAsync(paymentId, token, cancellationToken);
-        return await OpenSessionAsync(found.ServiceRequestId, found.Id, token, hostOrgId: null, cancellationToken);
+        return await OpenSessionAsync(found, token, hostOrgId: null, cancellationToken);
     }
 
     public async Task<ServicePaymentSession> CreateHostSessionAsync(
@@ -62,7 +62,7 @@ public sealed partial class SupplierPaymentService
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw PaymentNotFound();
 
-        return await OpenSessionAsync(found.ServiceRequestId, found.Id, token: null, hostOrgId, cancellationToken);
+        return await OpenSessionAsync(found, token: null, hostOrgId, cancellationToken);
     }
 
     private async Task<ServiceRequestPayment> FindByLinkAsync(Guid paymentId, string token, CancellationToken cancellationToken)
@@ -79,142 +79,129 @@ public sealed partial class SupplierPaymentService
     }
 
     private async Task<ServicePaymentSession> OpenSessionAsync(
-        Guid requestId,
-        Guid paymentId,
+        ServiceRequestPayment found,
         string? token,
         Guid? hostOrgId,
         CancellationToken cancellationToken)
     {
-        var model = await db.ServiceRequestPayments
-            .AsNoTracking()
+        var requestId = found.ServiceRequestId;
+        var paymentId = found.Id;
+        await using var transaction = await LockAsync(requestId, cancellationToken);
+
+        // Recheck the link or host and the funds model under the same lock for both charge paths.
+        var payment = await db.ServiceRequestPayments
             .Where(p => p.Id == paymentId && p.ServiceRequestId == requestId)
-            .Select(p => (ServiceFundsModel?)p.FundsModel)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (model == ServiceFundsModel.PlatformHeld)
-            return await OpenHeldSessionAsync(requestId, paymentId, token, hostOrgId, cancellationToken);
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw (token is null ? PaymentNotFound() : LinkInvalid());
+        await db.Entry(payment).ReloadAsync(cancellationToken);
 
-        ServicePaymentSession? session = null;
-        DomainException? refusal = null;
-        await using (var transaction = await LockAsync(requestId, cancellationToken))
+        if (token is not null && !LinkIsUsable(payment, token, Now()))
+            throw LinkInvalid();
+        if (hostOrgId is { } host && payment.PayerOrgId != host)
+            throw PaymentNotFound();
+
+        if (payment.FundsModel != found.FundsModel)
+            throw NotPayable();
+
+        switch (payment.Status)
         {
-            var payment = await db.ServiceRequestPayments
-                .Where(p => p.Id == paymentId && p.ServiceRequestId == requestId)
-                .FirstOrDefaultAsync(cancellationToken)
-                ?? throw (token is null ? PaymentNotFound() : LinkInvalid());
-            await db.Entry(payment).ReloadAsync(cancellationToken);
-
-            if (token is not null && !LinkIsUsable(payment, token, Now()))
-                throw LinkInvalid();
-            if (hostOrgId is { } host && payment.PayerOrgId != host)
-                throw PaymentNotFound();
-
-            if (payment.FundsModel == ServiceFundsModel.PlatformHeld)
+            case ServicePaymentStatus.Paid or ServicePaymentStatus.PartiallyRefunded or ServicePaymentStatus.Refunded or ServicePaymentStatus.Released:
+                throw AlreadyPaid();
+            case ServicePaymentStatus.Processing
+                or ServicePaymentStatus.NeedsReview
+                or ServicePaymentStatus.Authorized
+                or ServicePaymentStatus.Held
+                or ServicePaymentStatus.Disputed
+                or ServicePaymentStatus.TransferFailed:
+                throw InFlight();
+            case ServicePaymentStatus.Canceled:
                 throw NotPayable();
-
-            switch (payment.Status)
-            {
-                case ServicePaymentStatus.Paid or ServicePaymentStatus.PartiallyRefunded or ServicePaymentStatus.Refunded or ServicePaymentStatus.Released:
-                    throw AlreadyPaid();
-                case ServicePaymentStatus.Processing
-                    or ServicePaymentStatus.NeedsReview
-                    or ServicePaymentStatus.Authorized
-                    or ServicePaymentStatus.Held
-                    or ServicePaymentStatus.Disputed
-                    or ServicePaymentStatus.TransferFailed:
-                    throw InFlight();
-                case ServicePaymentStatus.Canceled:
-                    throw NotPayable();
-            }
-
-            var supplier = await ReadSupplierAsync(payment.SupplierOrgId, cancellationToken);
-            if (!supplier.CanReceivePayments)
-                throw SupplierNotReady();
-
-            var account = supplier.AccountId!;
-            long? fee = payment.ApplicationFeeCents > 0 ? payment.ApplicationFeeCents : null;
-            var now = Now();
-
-            ServiceChargeIntent? intent = null;
-            if (payment.StripePaymentIntentId is { } existingId)
-            {
-                var existingAccount = payment.ConnectedAccountId ?? account;
-                var current = await ReadIntentAsync(existingId, existingAccount, cancellationToken);
-                if (current is not null && ServiceCharges.IsPayable(current.Status))
-                {
-                    if (Matches(current, payment, fee, existingAccount, account))
-                    {
-                        intent = current;
-                    }
-                    else
-                    {
-                        // The amount, the commission or the account changed since: that PaymentIntent is canceled and a new one made.
-                        current = await gateway.CancelAsync(
-                            existingId, existingAccount, ServiceCharges.CancellationIdempotencyKey(payment.Id, existingId), cancellationToken);
-                    }
-                }
-
-                if (intent is null)
-                {
-                    if (current is null || current.Status == "canceled")
-                    {
-                        payment.StripePaymentIntentId = null;
-                    }
-                    else
-                    {
-                        // Paid or in progress on Stripe (a payment the webhook has not recorded yet): never a second PaymentIntent.
-                        // The payment is shown as processing; the webhook of SP-15b settles it after checking account, amount and fee.
-                        payment.Status = ServicePaymentStatus.Processing;
-                        payment.UpdatedAt = now;
-                        refusal = InFlight();
-                    }
-                }
-            }
-
-            if (refusal is null && intent is null)
-            {
-                payment.PaymentIntentCount++;
-                intent = await gateway.CreateAsync(
-                    new ServiceChargeIntentRequest(
-                        account,
-                        payment.AmountCents,
-                        payment.Currency,
-                        fee,
-                        new Dictionary<string, string>
-                        {
-                            [ServiceCharges.PaymentMetadataKey] = payment.Id.ToString(),
-                            [ServiceCharges.RequestMetadataKey] = payment.ServiceRequestId.ToString(),
-                            [ServiceCharges.SupplierMetadataKey] = payment.SupplierOrgId.ToString(),
-                        },
-                        ServiceCharges.CreationIdempotencyKey(payment.Id, payment.PaymentIntentCount),
-                        $"Service request {payment.ServiceRequestId}"),
-                    cancellationToken);
-                payment.StripePaymentIntentId = intent.Id;
-                payment.ConnectedAccountId = account;
-                payment.UpdatedAt = now;
-                logger.LogInformation(
-                    "Payment {PaymentId} of request {RequestId}: payment intent {PaymentIntentId} created on {AccountId}",
-                    payment.Id, payment.ServiceRequestId, intent.Id, account);
-            }
-
-            await SaveAsync(cancellationToken);
-            await CommitAsync(transaction, cancellationToken);
-
-            if (refusal is null)
-            {
-                session = new ServicePaymentSession(
-                    payment.Id,
-                    intent!.ClientSecret ?? throw new PaymentProcessingException("Stripe returned a PaymentIntent without a client secret."),
-                    configuration["Stripe:PublishableKey"] ?? string.Empty,
-                    account,
-                    payment.AmountCents,
-                    payment.Currency.ToUpperInvariant());
-            }
         }
 
-        if (refusal is not null)
-            throw refusal;
+        var supplier = await ReadSupplierAsync(payment.SupplierOrgId, cancellationToken);
+        if (!supplier.CanReceivePayments)
+            throw SupplierNotReady();
 
-        return session!;
+
+        var now = Now();
+        var intent = payment.FundsModel switch
+        {
+            ServiceFundsModel.DirectCharge => await DirectSessionIntentAsync(payment, supplier.AccountId!, now, cancellationToken),
+            ServiceFundsModel.PlatformHeld => await HeldSessionIntentAsync(payment, now, cancellationToken),
+            _ => throw NotPayable(),
+        };
+
+        // A payment already in progress must be recorded before reporting the conflict.
+        if (intent is null)
+        {
+            payment.Status = ServicePaymentStatus.Processing;
+            payment.UpdatedAt = now;
+        }
+        await SaveAsync(cancellationToken);
+        await CommitAsync(transaction, cancellationToken);
+
+        if (intent is null)
+            throw InFlight();
+
+        return new ServicePaymentSession(
+            payment.Id,
+            intent.ClientSecret ?? throw new PaymentProcessingException("Stripe returned a PaymentIntent without a client secret."),
+            configuration["Stripe:PublishableKey"] ?? string.Empty,
+            intent.Account,
+            payment.AmountCents,
+            payment.Currency.ToUpperInvariant());
+    }
+
+    private sealed record SessionIntent(string? ClientSecret, string? Account);
+
+    private static Dictionary<string, string> SessionMetadata(ServiceRequestPayment payment) => new()
+    {
+        [ServiceCharges.PaymentMetadataKey] = payment.Id.ToString(),
+        [ServiceCharges.RequestMetadataKey] = payment.ServiceRequestId.ToString(),
+        [ServiceCharges.SupplierMetadataKey] = payment.SupplierOrgId.ToString(),
+    };
+
+    private async Task<SessionIntent?> DirectSessionIntentAsync(
+        ServiceRequestPayment payment, string account, DateTime now, CancellationToken cancellationToken)
+    {
+        long? fee = payment.ApplicationFeeCents > 0 ? payment.ApplicationFeeCents : null;
+        if (payment.StripePaymentIntentId is { } existingId)
+        {
+            var existingAccount = payment.ConnectedAccountId ?? account;
+            var current = await ReadIntentAsync(existingId, existingAccount, cancellationToken);
+            if (current is not null && ServiceCharges.IsPayable(current.Status))
+            {
+                if (Matches(current, payment, fee, existingAccount, account))
+                    return new SessionIntent(current.ClientSecret, account);
+
+                current = await gateway.CancelAsync(
+                    existingId, existingAccount, ServiceCharges.CancellationIdempotencyKey(payment.Id, existingId), cancellationToken);
+            }
+
+            if (current is not null && current.Status != "canceled")
+                return null;
+
+            payment.StripePaymentIntentId = null;
+        }
+
+        payment.PaymentIntentCount++;
+        var intent = await gateway.CreateAsync(
+            new ServiceChargeIntentRequest(
+                account,
+                payment.AmountCents,
+                payment.Currency,
+                fee,
+                SessionMetadata(payment),
+                ServiceCharges.CreationIdempotencyKey(payment.Id, payment.PaymentIntentCount),
+                $"Service request {payment.ServiceRequestId}"),
+            cancellationToken);
+        payment.StripePaymentIntentId = intent.Id;
+        payment.ConnectedAccountId = account;
+        payment.UpdatedAt = now;
+        logger.LogInformation(
+            "Payment {PaymentId} of request {RequestId}: payment intent {PaymentIntentId} created on {AccountId}",
+            payment.Id, payment.ServiceRequestId, intent.Id, account);
+        return new SessionIntent(intent.ClientSecret, account);
     }
 
     /// <summary>

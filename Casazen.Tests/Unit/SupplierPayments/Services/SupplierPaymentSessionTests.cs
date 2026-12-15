@@ -168,6 +168,23 @@ public class SupplierPaymentSessionTests
     }
 
     [Fact]
+    public async Task CreatePublicSession_UnknownFundsModel_DoesNotFallBackToADirectCharge()
+    {
+        using var s = await ServiceRequestScenario.CreateAsync();
+        var (payment, token) = await CompletedOnlineAsync(s);
+        await SupplierPaymentRequestTests.ChangePaymentAsync(s, payment.ServiceRequestId, p =>
+        {
+            p.FundsModel = (ServiceFundsModel)999;
+        });
+
+        var ex = await Assert.ThrowsAsync<DomainConflictException>(() => s.Payments.CreatePublicSessionAsync(payment.Id, token));
+
+        Assert.Equal("service_payment_not_payable", ex.Code);
+        Assert.Empty(s.Gateway.Created);
+        Assert.Equal(0, s.Gateway.GetCount);
+    }
+
+    [Fact]
     public async Task CreatePublicSession_CreatesTheDirectChargeOnTheSupplierAccountWithTheSnapshotCommission()
     {
         using var s = await ServiceRequestScenario.CreateAsync();
