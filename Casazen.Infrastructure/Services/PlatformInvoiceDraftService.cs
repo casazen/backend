@@ -7,14 +7,13 @@ using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using static Casazen.Core.Services.PlatformInvoiceSdiStatuses;
 
 namespace Casazen.Infrastructure.Services;
 
 public sealed partial class PlatformInvoiceDraftService(
     AppDbContext db, PlatformBillingSettingsService settings, IFatturaPaXmlBuilder xml,
-    IConfiguration config, TimeProvider clock, IPlatformStripeHistory? history = null)
+    TimeProvider clock, IPlatformStripeHistory? history = null)
 {
     // These queries are for the AdminOnly controller. Ownership comes from the source record once one exists.
     private IQueryable<PlatformInvoice> Bills => db.PlatformInvoices.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);

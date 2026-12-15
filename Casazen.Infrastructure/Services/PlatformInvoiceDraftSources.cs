@@ -108,7 +108,7 @@ public sealed partial class PlatformInvoiceDraftService
             source.Previous?.IssueDate ?? Today, buyer, lines, existing?.StampDuty ?? 0m, "", false);
     }
 
-    private PlatformDraftLine InitialLine(Source source, PlatformSettings issuer)
+    private static PlatformDraftLine InitialLine(Source source, PlatformSettings issuer)
     {
         var bill = source.Bill;
         if (bill is null) return new("", 1m, 0m, 0m, "");
@@ -120,8 +120,7 @@ public sealed partial class PlatformInvoiceDraftService
             var month = bill.CommissionKey is { Length: >= 7 } key ? key[..7] : "";
             return new($"Commissioni CasaZen {month}".TrimEnd(), 1m, net, rate, "");
         }
-        var nature = bill.VatRatePercent is null or 0 ? config[$"PlatformBilling:VatNature:{bill.VatTreatment}"] : "";
-        return new($"Abbonamento CasaZen {source.Origin}".TrimEnd(), 1m, bill.AmountExVat, bill.VatRatePercent ?? 0m, nature ?? "");
+        return new($"Abbonamento CasaZen {source.Origin}".TrimEnd(), 1m, bill.AmountExVat, bill.VatRatePercent ?? 0m, "");
     }
 
     private async Task<PlatformRecipient> BuyerAsync(Source source, CancellationToken ct)

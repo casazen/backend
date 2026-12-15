@@ -43,23 +43,33 @@ public sealed class PlatformInvoiceDraftTests
             config, clock, null!, new TestFeatureFlags(FeatureFlags.StaffConsole, FeatureFlags.PlatformFiscalAutomation,
                 FeatureFlags.SdiSubmission));
         return new(db, settings, new FatturaPaXmlBuilder(new(), NullLogger<FatturaPaXmlBuilder>.Instance),
-            config, clock, history);
+            clock, history);
     }
 
     private static async Task<OrgEntity> SeedAsync(AppDbContext db, bool enabled = true, bool commission = false)
     {
         var org = new OrgEntity
         {
-            Name = "TEST Buyer", Slug = "test-drafts", DisplayName = "TEST Buyer", BillingCountry = "IT",
-            StripeCustomerId = "cus_test", OrgType = commission ? OrgType.Supplier : OrgType.Host,
+            Name = "TEST Buyer",
+            Slug = "test-drafts",
+            DisplayName = "TEST Buyer",
+            BillingCountry = "IT",
+            StripeCustomerId = "cus_test",
+            OrgType = commission ? OrgType.Supplier : OrgType.Host,
         };
         db.Orgs.Add(org);
         var settings = new PlatformSettings(Guid.NewGuid(), "TEST CasaZen", "01234567897", "", "RF01",
             "Via Roma", "2", "00100", "Roma", "RM", "CZ", 50, 22, true, enabled, "external");
         db.PlatformBillingConfigurations.Add(new PlatformBillingConfiguration
         {
-            Data = JsonSerializer.Serialize(settings), Version = settings.Version, Sandbox = true, UpdatedBy = "tester",
-            LastCheck = "ok", OpenapiToken = "mock", UpdatedAt = DateTime.UtcNow, CheckedAt = DateTime.UtcNow,
+            Data = JsonSerializer.Serialize(settings),
+            Version = settings.Version,
+            Sandbox = true,
+            UpdatedBy = "tester",
+            LastCheck = "ok",
+            OpenapiToken = "mock",
+            UpdatedAt = DateTime.UtcNow,
+            CheckedAt = DateTime.UtcNow,
         });
         await db.SaveChangesAsync();
         return org;
@@ -73,9 +83,17 @@ public sealed class PlatformInvoiceDraftTests
 
     private static PlatformInvoice Paid(Guid orgId) => new()
     {
-        OrgId = orgId, StripeInvoiceId = "in_test", StripeInvoiceNumber = "STRIPE-1", Currency = "eur",
-        AmountExVat = 100, VatAmount = 22, TotalAmount = 122, VatRatePercent = 22, CustomerCountry = "IT",
-        VatTreatment = PlatformInvoiceVatTreatments.Taxed, SdiStatus = ManualRequired,
+        OrgId = orgId,
+        StripeInvoiceId = "in_test",
+        StripeInvoiceNumber = "STRIPE-1",
+        Currency = "eur",
+        AmountExVat = 100,
+        VatAmount = 22,
+        TotalAmount = 122,
+        VatRatePercent = 22,
+        CustomerCountry = "IT",
+        VatTreatment = PlatformInvoiceVatTreatments.Taxed,
+        SdiStatus = ManualRequired,
     };
 
     [Fact]
@@ -248,7 +266,9 @@ public sealed class PlatformInvoiceDraftTests
         Assert.False(initial.RequiresReconciliation);
         var saved = await service.SaveAsync(initial.Draft with
         {
-            Stamp = 2, Lines = [new("Servizio", 1, 100, 0, "N2.2")], TaxReviewNote = "TEST reviewed by the accountant",
+            Stamp = 2,
+            Lines = [new("Servizio", 1, 100, 0, "N2.2")],
+            TaxReviewNote = "TEST reviewed by the accountant",
         }, "test", default);
         Assert.True(saved.CanIssue);
         Assert.Equal(100m, saved.Total);
@@ -267,8 +287,12 @@ public sealed class PlatformInvoiceDraftTests
         var org = await SeedAsync(db, commission: true);
         var bill = new PlatformInvoice
         {
-            OrgId = org.Id, Currency = "EUR", AutomationKind = "commission", CommissionAmount = grossCents / 100m,
-            CommissionKey = "2026-10/test/EUR", SdiStatus = Queued,
+            OrgId = org.Id,
+            Currency = "EUR",
+            AutomationKind = "commission",
+            CommissionAmount = grossCents / 100m,
+            CommissionKey = "2026-10/test/EUR",
+            SdiStatus = Queued,
         };
         db.PlatformInvoices.Add(bill);
         await db.SaveChangesAsync();

@@ -173,8 +173,17 @@ public sealed class PlatformInvoiceDispatch(AppDbContext db, PlatformBillingSett
                 bill.ReceiptMimeType = "application/json";
                 bill.Receipt = attempt.OutcomeReport = JsonSerializer.SerializeToUtf8Bytes(new
                 {
-                    provider = "Openapi", sandbox = setup.Sandbox, result.Id, result.State, result.SdiStatus,
-                    result.SdiId, result.RejectCode, bill.FiscalNumber, bill.FiscalDate, attempt.Revision, attempt.OutcomeAt,
+                    provider = "Openapi",
+                    sandbox = setup.Sandbox,
+                    result.Id,
+                    result.State,
+                    result.SdiStatus,
+                    result.SdiId,
+                    result.RejectCode,
+                    bill.FiscalNumber,
+                    bill.FiscalDate,
+                    attempt.Revision,
+                    attempt.OutcomeAt,
                 });
                 PlatformInvoiceHistory.Append(bill, terminal, null, Now);
             }

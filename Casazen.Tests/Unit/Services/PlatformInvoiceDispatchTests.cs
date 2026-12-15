@@ -74,14 +74,20 @@ public class PlatformInvoiceDispatchTests
             "Via Roma", "2", "00100", "Roma", "RM", "CZ", 0, 22, true, true, "external");
         db.PlatformBillingConfigurations.Add(new PlatformBillingConfiguration
         {
-            Data = JsonSerializer.Serialize(issuer), Version = issuer.Version, Sandbox = true, UpdatedBy = "staff",
-            LastCheck = "ok", OpenapiToken = "mock", UpdatedAt = DateTime.UtcNow, CheckedAt = DateTime.UtcNow,
+            Data = JsonSerializer.Serialize(issuer),
+            Version = issuer.Version,
+            Sandbox = true,
+            UpdatedBy = "staff",
+            LastCheck = "ok",
+            OpenapiToken = "mock",
+            UpdatedAt = DateTime.UtcNow,
+            CheckedAt = DateTime.UtcNow,
         });
         await db.SaveChangesAsync();
         var settings = new PlatformBillingSettingsService(db, env, config, clock, client,
             new TestFeatureFlags(FeatureFlags.StaffConsole, FeatureFlags.PlatformFiscalAutomation, FeatureFlags.SdiSubmission));
         var drafts = new PlatformInvoiceDraftService(db, settings,
-            new FatturaPaXmlBuilder(new(), NullLogger<FatturaPaXmlBuilder>.Instance), config, clock);
+            new FatturaPaXmlBuilder(new(), NullLogger<FatturaPaXmlBuilder>.Instance), clock);
         var dispatch = new PlatformInvoiceDispatch(db, settings, client, clock);
         var draft = new PlatformDraft(Guid.NewGuid(), Guid.Empty, org.Id, null, clock.TodayInRomeAsDateOnly(),
             new("TEST Buyer", "IT09876543217", "", "Via Test", "1", "00100", "Roma", "RM", "IT", "ABC1234", ""),
