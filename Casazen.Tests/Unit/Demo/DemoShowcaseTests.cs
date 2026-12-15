@@ -1673,7 +1673,8 @@ public class DemoShowcaseTests
         Assert.Contains(DemoShowcaseCatalog.Scenario.PlatformFiscalAutomation, DemoShowcaseCatalog.Scenarios);
         Assert.Collection(DemoShowcaseCatalog.PlatformInvoices,
             subscription => Assert.Equal(("subscription", "delivered"), (subscription.Kind, subscription.Status)),
-            commission => Assert.Equal(("commission", "00311"), (commission.Kind, commission.ErrorCode)));
+            commission => Assert.Equal(("commission", "00311"), (commission.Kind, commission.ErrorCode)),
+            draft => Assert.Equal(("manual", "review", ""), (draft.Kind, draft.Status, draft.Number)));
     }
 
     [Fact]

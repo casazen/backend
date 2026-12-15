@@ -1,14 +1,16 @@
 # Documentazione tecnica di progetto CasaZen
 
-**Versione 1.7 · Riferimento tecnico di progetto**
+**Versione 1.8 · Riferimento tecnico di progetto**
 
 **Revisioni di partenza su `develop`** · [Backend `40b2b1b`](https://github.com/casazen/backend/tree/40b2b1bff) · [Webapp `ccba26a`](https://github.com/casazen/frontend/tree/ccba26ac) · [Mobile `78f26a2`](https://github.com/casazen/mobile/tree/78f26a2)
 
-La versione 1.7 descrive anche le modifiche a onboarding, accessi e abbonamenti Base 3.1 preparate per `develop` a partire da queste revisioni. I collegamenti al codice e alla guida nelle sezioni successive seguono il ramo di sviluppo. Per verificare un ambiente distribuito occorre identificarne la versione e la configurazione effettive.
+La versione 1.8 integra la fatturazione della piattaforma tramite Openapi e le modifiche a onboarding, accessi e abbonamenti Base 3.1 preparate per `develop` a partire da queste revisioni. I collegamenti al codice e alla guida nelle sezioni successive seguono il ramo di sviluppo. Per verificare un ambiente distribuito occorre identificarne la versione e la configurazione effettive.
 
 CasaZen è un **PMS multi-tenant (Property Management System)** per affitti brevi e lunghi. Gestisce il portafoglio degli immobili e il ciclo di vita della prenotazione o del contratto. Al PMS si affiancano Booking Engine, Channel Manager, Revenue Manager, strumenti Agency, portali, marketplace dei fornitori e automazioni AI.
 
 Il documento descrive responsabilità, dati, flussi e confini delle integrazioni. **Implementato** indica una capacità riscontrata nelle sorgenti esaminate. **Configurabile** indica un flusso che richiede abilitazione, piano, credenziali, mapping o collegamento esterno. **Da validare** indica una condizione di go-live per cui il solo codice non basta.
+
+Verificato il 2026-12-15 su develop@4b97fc5bd per la fatturazione CasaZen e sulle modifiche in corso di integrazione per Base 3.1.
 
 ## Indice
 
@@ -162,6 +164,24 @@ Il completamento del check-in fornisce i dati al flusso di adempimento, senza pr
 **Abbonamenti e canoni CasaZen.** La vendita di Base 3.1 richiede `Features:Base31Checkout`, disattivato per impostazione iniziale. Gli identificativi Stripe in `Billing:Base31:Prices` distinguono primo immobile Host, immobili aggiuntivi, appartamenti Agency, moduli e ricariche. I prezzi ricorrenti sono mensili in euro, IVA esclusa. Prima dell’attivazione occorre verificare importi, quantità, configurazione dei moduli e riconciliazione degli eventi Stripe. Le ricariche sono pagamenti singoli e uno stesso checkout può accreditare la quota una sola volta. [Listino prezzi](listino-prezzi.md) · [Offerta Base](../Casazen.Infrastructure/Services/Base31Offer.cs) · [Accesso del workspace](../Casazen.Infrastructure/Services/CommercialEntitlements.cs)
 
 [Stripe Connect](../Casazen.Web/Controllers/ConnectController.cs) · [Ledger incassi](../Casazen.Web/Controllers/PaymentLedgerController.cs) · [Webhook](../Casazen.Web/Controllers/WebhooksController.cs) · [Gateway SEPA](../Casazen.Infrastructure/External/StripeRentSepaGateway.cs) · [Documenti fiscali](../Casazen.Web/Controllers/FiscalDocumentsController.cs) · [SDI](../Casazen.Web/Controllers/FiscalDocumentSdiController.cs) · [Conservazione](../Casazen.Infrastructure/External/Sdi/SdiPreservationClient.cs) · [Abbonamenti](../Casazen.Web/Controllers/BillingController.cs)
+
+### Fatturazione della piattaforma e invio allo SdI
+
+**Ambito.** Il super admin di CasaZen usa **Console staff → Fatturazione e SdI** per le fatture di CasaZen ai clienti e ai fornitori. Il canale dedicato è [Openapi Invoice Italia](https://console.openapi.com/oas/it/invoice.openapi.json), versione di riferimento 1.9.1. I documenti emessi dai workspace per conto proprio mantengono configurazioni, permessi, credenziali e consumi distinti.
+
+**Impostazioni → Fatturazione CasaZen.** Inserire l’identità fiscale di CasaZen, la sede italiana, il regime, la serie, l’ultimo numero già usato e le regole IVA delle commissioni. Salvare il token dedicato e verificare la connessione. Il server conserva il token cifrato. Dopo il salvataggio il pannello ne segnala la presenza. Se l’azienda è assente o il servizio di emissione è spento, controllare le condizioni di Openapi e confermare l’attivazione per la partita IVA corretta. Ripetere il test prima di abilitare l’invio. In dev si usa il dominio di prova. La configurazione dell’ambiente e le autorizzazioni della chiave devono coincidere.
+
+**Flusso di emissione.** Per un abbonamento già pagato, verificare che la fattura non sia stata emessa con un altro gestionale. In quel caso registrare il riferimento esterno. Altrimenti usare la riga esistente e verificare i dati recuperati da Stripe e dal workspace. Per le commissioni partire dalla chiusura del mese. Per prestazioni aggiuntive creare una fattura libera e scegliere il workspace. Ogni bozza mantiene il riferimento di origine. Completare il destinatario, le righe, l’IVA, la natura e l’eventuale bollo. Una verifica IVA richiede una motivazione e la coerenza con l’incasso. I casi OSS non supportati restano bloccati.
+
+**Conferma.** Controllare l’anteprima e il riepilogo, salvare e confermare la revisione corrente. Il numero fiscale è distinto dal riferimento Stripe. Solo la conferma consente di assegnare numero e data, produrre l’XML definitivo e autorizzare il processo di trasmissione. Le bozze restano preparabili anche senza credenziali. Il canale spento blocca le nuove trasmissioni. Gli esiti delle pratiche già inviate restano consultabili.
+
+**Openapi e recupero.** Le API amministrative sono sotto `/api/admin/platform-issuance`. I controlli di accesso richiedono il ruolo amministrativo della piattaforma. La verifica dell’impresa usa `IT-configurations`. Il processo periodico convalida il documento, lo affida a `IT-invoices` e interroga Openapi per conoscerne l’esito. Dopo un timeout con esito incerto cerca la trasmissione per partita IVA, numero e data. Una corrispondenza ambigua richiede controllo. Non ripetere l’invio alla cieca.
+
+**Rettifiche e archivio.** Distinguere presa in carico, consegna, impossibilità di recapito e scarto. Per uno scarto correggere la pratica e approvare una nuova revisione dello stesso documento. Per un documento emesso valutare una nota di credito TD04 collegata. Per il mancato recapito seguire la procedura di avviso al destinatario. Il registro consente di recuperare XML e resoconto dell’esito. Il resoconto JSON del provider non costituisce una ricevuta SdI firmata. La specifica 1.9.1 indica che l’opzione `legal_storage` è ancora indisponibile. Per la produzione definire il servizio esterno di conservazione a norma, verificare il deposito e registrarne il riferimento. Le stime commerciali del modulo facoltativo per i clienti non dimostrano l’attivazione della conservazione di CasaZen.
+
+**Collaudo.** Provare in sandbox una bozza su dati fittizi, conferma ripetuta, scarto, correzione, recupero dopo interruzione e nota di credito. Prima dell’attivazione live verificare con l’amministrazione anagrafiche, serie, calendario, trattamento IVA, eventuali arretrati e conservazione. Verificare anche la disponibilità degli esiti e il comportamento del provider sul contratto effettivo. Non trasferire dati di test nella numerazione reale.
+
+[API di emissione](../Casazen.Web/Controllers/PlatformIssuanceController.cs) · [Impostazioni](../Casazen.Web/Controllers/PlatformBillingSettingsController.cs) · [Canale Openapi](../Casazen.Infrastructure/External/Sdi/OpenapiSdiClient.cs)
 
 ## 10. Agency e proprietari
 

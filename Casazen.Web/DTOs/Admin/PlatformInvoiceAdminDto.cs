@@ -1,4 +1,5 @@
 using Casazen.Core.Entities;
+using Casazen.Infrastructure.Services;
 
 namespace Casazen.Web.DTOs.Admin;
 
@@ -6,6 +7,8 @@ namespace Casazen.Web.DTOs.Admin;
 /// A CasaZen SaaS invoice in the admin e-invoicing queue (PL-13): the tax computed by Stripe Tax, the review flag and
 /// the SDI status, with the org's e-invoice data. Name and address of the customer are on the Stripe invoice.
 /// </summary>
+public sealed record PlatformEventDto(string Action, DateTime At);
+
 public class PlatformInvoiceAdminDto
 {
     public Guid Id { get; set; }
@@ -39,9 +42,26 @@ public class PlatformInvoiceAdminDto
     public string? FiscalCode { get; set; }
     public DateTime CreatedAt { get; set; }
 
+    public bool HasDraft { get; set; }
+    public Guid? CreditForId { get; set; }
+    public string? DispatchState { get; set; }
+    public bool? ApprovedSandbox { get; set; }
+    public bool HasReceipt { get; set; }
+    public DateTime? SdiPreservedAt { get; set; }
+    public string? SdiPreservationReceipt { get; set; }
+    public PlatformEventDto[] Events { get; set; } = [];
+
     public static PlatformInvoiceAdminDto From(PlatformInvoice invoice) => new()
     {
         Id = invoice.Id,
+        HasDraft = invoice.DraftJson is not null,
+        CreditForId = invoice.CreditForId,
+        DispatchState = invoice.DispatchState,
+        ApprovedSandbox = invoice.ApprovedSandbox,
+        HasReceipt = invoice.Receipt is not null,
+        SdiPreservedAt = invoice.SdiPreservedAt,
+        SdiPreservationReceipt = invoice.SdiPreservationReceipt,
+        Events = PlatformInvoiceHistory.Read(invoice).Select(e => new PlatformEventDto(e.Action, e.At)).ToArray(),
         OrgId = invoice.OrgId,
         OrgName = invoice.Org?.Name ?? string.Empty,
         AutomationKind = invoice.AutomationKind,

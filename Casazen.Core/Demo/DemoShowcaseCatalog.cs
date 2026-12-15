@@ -690,6 +690,7 @@ public static class DemoShowcaseCatalog
     [
         new("subscription", "TEST Agenzia Lago", "CZ/2026/000001", "delivered", 1, null, Scenario.PlatformFiscalAutomation),
         new("commission", "TEST Fornitore Lago", "CZ/2026/000002", "rejected", 1, "00311", Scenario.PlatformFiscalAutomation),
+        new("manual", "TEST Agenzia Lago", "", "review", 0, "buyer_incomplete", Scenario.PlatformFiscalAutomation),
     ];
 
     public static IReadOnlyList<DemoServiceGuaranteeTemplate> ServiceGuaranteeExamples { get; } =

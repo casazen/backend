@@ -1,20 +1,21 @@
 using System.Globalization;
 using System.Text.Json;
 using Casazen.Core.Entities;
-using Casazen.Core.Entities;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.External.Sdi;
 using Casazen.Infrastructure.GuestPortal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
 namespace Casazen.Infrastructure.Services;
 
 public sealed record CommissionMovement(string Source, Guid Reference, DateOnly Date, long CommissionCents, Guid SupplierOrgId, string Currency);
 
-public sealed class PlatformCommissionClosing(AppDbContext db, ISupplierPaymentAdminService payments, TimeProvider clock, IConfiguration config, IFeatureFlags flags)
+public sealed class PlatformCommissionClosing(AppDbContext db, ISupplierPaymentAdminService payments, TimeProvider clock, IConfiguration config, IFeatureFlags flags, IHostEnvironment? environment = null)
 {
     public async Task<int> CloseAsync(DateOnly month, CancellationToken ct)
     {
@@ -29,7 +30,7 @@ public sealed class PlatformCommissionClosing(AppDbContext db, ISupplierPaymentA
             r.CommissionCents, r.SupplierOrgId, r.Currency.ToUpperInvariant())).ToList();
         var start = RomeCalendar.StartOfDayUtc(month);
         var end = RomeCalendar.StartOfDayUtc(month.AddMonths(1));
-        var sandbox = config.GetValue<bool>("PlatformBilling:IncludeSandboxPayouts");
+        var sandbox = environment != null && OpenapiSdiClient.IsSandbox(environment, config);
         var orders = await db.GuestSupplierOrders.AsNoTracking().Where(x => !x.HostOrigin && x.StripeReleasedAt >= start && x.StripeReleasedAt < end
             && x.StripeSandbox == sandbox && x.StripePaymentIntentId != null && x.CommissionCents > 0).ToListAsync(ct);
         var pending = new HashSet<(Guid Supplier, string Currency)>();

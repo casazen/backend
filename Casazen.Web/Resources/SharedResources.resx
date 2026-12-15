@@ -9574,4 +9574,13 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="SdiCreditTopUpUnavailable" xml:space="preserve">
     <value>La ricarica SDI per questa partita IVA non è disponibile.</value>
   </data>
+  <data name="PlatformDraftInvalid" xml:space="preserve">
+    <value>Controlla i dati della fattura e ricarica la bozza prima di confermare.</value>
+  </data>
+  <data name="PlatformSettingsInvalid" xml:space="preserve">
+    <value>Controlla i dati di fatturazione e aggiorna le impostazioni.</value>
+  </data>
+  <data name="PlatformDispatchConflict" xml:space="preserve">
+    <value>Operazione non disponibile. Aggiorna la fattura e verifica lo stato del canale Openapi.</value>
+  </data>
 </root>
