@@ -22,7 +22,7 @@ namespace Casazen.Infrastructure.Services;
 /// of (⚖ I10, I11); one expense advanced for each expense of the owner (art. 15, outside the VAT). The VAT of each line comes from the rule of the last day of the month by
 /// line type, except the recharge of a cleaning whose company's VAT the agency stated (FIX/BE-CLEANING-VAT, <see cref="CleaningVatRules.RechargeVatOf"/>): «Sì» carries the
 /// company's rate contained in the gross of the ledger (never added on top, never posted to the ledger again), «No» carries none; «Non lo so» is the rule's, as before.</item>
-/// <item><b>The VAT of the mandate (⚖ R4)</b> is read from the mandate of the owner in force on the last day of the month (the default «+ IVA» without one).</item>
+/// <item><b>The VAT of the mandate (⚖ R4)</b> uses the ownership terms recorded on the posting, otherwise the general mandate at month end.</item>
 /// <item><b>The issue</b> makes the lines again from the version and refuses a draft whose money is no longer the version's (409 <c>document_draft_outdated</c>);
 /// then the issue of the fiscal documents numbers it and posts its VAT on top to the ledger, once.</item>
 /// <item><b>Logs</b> carry ids, codes and counts: never a value of the owner or an amount.</item>
@@ -240,7 +240,7 @@ public sealed class OwnerInvoiceService(
     /// A line before its VAT: what it is, where it goes in the invoice, its description and its amount as the ledger has it, and the VAT it carries instead of the rule's
     /// (<see cref="CleaningVatRules.RechargeVatOf"/>: the recharge of a cleaning whose company's VAT the agency stated), <c>null</c> for the rule's.
     /// </summary>
-    private sealed record InvoiceLine(FiscalLineType Type, int Order, string Description, decimal Amount, CleaningRechargeVat? Vat = null);
+    private sealed record InvoiceLine(FiscalLineType Type, int Order, string Description, decimal Amount, CleaningRechargeVat? Vat = null, bool? IncludesVat = null);
 
     private sealed record LineFacts(IReadOnlyDictionary<Guid, string> Properties, IReadOnlyDictionary<Guid, StayFacts> Stays);
 
@@ -267,8 +267,16 @@ public sealed class OwnerInvoiceService(
             .Distinct()
             .ToList();
         var stated = await CleaningSupplierVatReader.ReadAsync(db, version.OrgId, cleanings, ct);
+        // ⚖ R4: «+ IVA» (the default) adds the VAT to the amounts of the ledger; «IVA inclusa» takes it out of them.
+        var mandates = await db.OwnerMandates.AsNoTracking()
+            .Where(m => m.OrgId == version.OrgId && m.PropertyOwnerId == version.PropertyOwnerId)
+            .ToListAsync(ct);
+        var mandate = OwnerMandateRules.InForce(mandates, version.PropertyOwnerId, null, last);
+        var includesVat = mandate?.CommissionIncludesVat ?? false;
+
         var lines = LinesOf(
             entries,
+            mandates.Where(m => m.PropertyOwnershipId is not null).ToDictionary(m => m.Id),
             facts,
             holderMap,
             FiscalDocumentPdfs.PeriodLabel(version.PeriodYear, version.PeriodMonth),
@@ -276,26 +284,18 @@ public sealed class OwnerInvoiceService(
         if (lines.Count == 0)
             throw new DomainRuleException(OwnerInvoiceErrors.NothingToInvoice, "OwnerInvoiceNothingToInvoice");
 
-        // ⚖ R4: «+ IVA» (the default) adds the VAT to the amounts of the ledger; «IVA inclusa» takes it out of them.
-        var mandates = await db.OwnerMandates.AsNoTracking()
-            .Where(m => m.OrgId == version.OrgId && m.PropertyOwnerId == version.PropertyOwnerId)
-            .ToListAsync(ct);
-        var mandate = OwnerMandateRules.InForce(mandates, version.PropertyOwnerId, null, last)
-            ?? mandates.Where(m => OwnerMandateRules.Covers(m, last)).MaxBy(m => m.ValidFrom);
-        var includesVat = mandate?.CommissionIncludesVat ?? false;
-
         // The VAT of each line: the rule's for its type, or the one a stated cleaning carries. A cleaning whose company applied VAT contains it in the gross of the ledger: with
         // «+ IVA» its VAT is taken out of it while the VAT of the other lines is added (FIX/BE-CLEANING-VAT); with «IVA inclusa» every line contains its VAT anyway.
         var ordered = lines.OrderBy(l => l.Order).ThenBy(l => l.Description, StringComparer.Ordinal).ToList();
         var rates = ordered.Select(l => l.Vat is { } own ? new FiscalLineRate(own.Percent, own.NatureCode) : rule.RateOf(l.Type)).ToList();
-        var anyContained = ordered.Any(l => l.Vat is { Contained: true });
-        var amounts = includesVat
+        var contained = ordered.Select(l => l.Vat is { Contained: true } || (l.IncludesVat ?? includesVat)).ToArray();
+        var amounts = contained.All(value => value)
             ? FiscalDocumentTotals.FromGross(
                 ordered.Select((l, i) => new FiscalDocumentGrossLine(l.Description, 1m, l.Amount, rates[i].Percent, rates[i].NatureCode, l.Type)).ToList(),
                 rule.StampDuty)
-            : anyContained
+            : contained.Any(value => value)
                 ? FiscalDocumentTotals.FromNetAndGross(
-                    ordered.Select((l, i) => new FiscalDocumentLedgerLine(l.Description, 1m, l.Amount, rates[i].Percent, rates[i].NatureCode, l.Type, l.Vat is { Contained: true })).ToList(),
+                    ordered.Select((l, i) => new FiscalDocumentLedgerLine(l.Description, 1m, l.Amount, rates[i].Percent, rates[i].NatureCode, l.Type, contained[i])).ToList(),
                     rule.StampDuty)
                 : FiscalDocumentTotals.FromNet(
                     ordered.Select((l, i) => new FiscalDocumentNetLine(l.Description, 1m, l.Amount, rates[i].Percent, rates[i].NatureCode, l.Type)).ToList(),
@@ -313,8 +313,8 @@ public sealed class OwnerInvoiceService(
 
         // The VAT the issue posts to the ledger on top of its amounts: the VAT of the lines that did not contain theirs. The VAT of a cleaning whose company applied it is in
         // the gross of its ledger line already, never charged twice.
-        var containedVat = amounts.Lines.Where((line, i) => ordered[i].Vat is { Contained: true }).Sum(line => line.VatAmount ?? 0m);
-        return new Composition(rule, kind, amounts, recipient, includesVat ? 0m : amounts.VatAmount - containedVat, profile.IsAdditionalEntity ? profile.Id : null);
+        var containedVat = amounts.Lines.Where((line, i) => contained[i]).Sum(line => line.VatAmount ?? 0m);
+        return new Composition(rule, kind, amounts, recipient, amounts.VatAmount - containedVat, profile.IsAdditionalEntity ? profile.Id : null);
     }
 
     /// <summary>
@@ -323,6 +323,7 @@ public sealed class OwnerInvoiceService(
     /// </summary>
     private List<InvoiceLine> LinesOf(
         IReadOnlyList<OwnerLedgerEntry> entries,
+        IReadOnlyDictionary<Guid, OwnerMandate> specificMandates,
         LineFacts facts,
         PortalAccountHolders holderMap,
         string period,
@@ -330,15 +331,24 @@ public sealed class OwnerInvoiceService(
     {
         var lines = new List<InvoiceLine>();
 
-        foreach (var group in entries.Where(e => e.EntryType == OwnerLedgerEntryType.AgencyCommission).GroupBy(e => e.PropertyId))
-            Add(FiscalLineType.Commission, 0, Text("OwnerInvoiceLineCommission", PropertyName(group.Key), period), group);
+        bool? PostedVat(OwnerLedgerEntry entry)
+        {
+            if (entry.SourceDocumentId is not { } id)
+                return null;
+            if (!specificMandates.TryGetValue(id, out var terms) || terms.PropertyOwnershipId != entry.PropertyOwnershipId)
+                throw new DomainConflictException(FiscalDocumentErrors.DraftOutdated, "FiscalDocumentDraftOutdated");
+            return terms.CommissionIncludesVat;
+        }
+
+        foreach (var group in entries.Where(e => e.EntryType == OwnerLedgerEntryType.AgencyCommission).GroupBy(e => (e.PropertyId, IncludesVat: PostedVat(e))))
+            Add(FiscalLineType.Commission, 0, Text("OwnerInvoiceLineCommission", PropertyName(group.Key.PropertyId), period), group, includesVat: group.Key.IncludesVat);
 
         foreach (var group in entries
                      .Where(e => e.EntryType == OwnerLedgerEntryType.OwnerCharge && e.SourceType == OwnerLedgerSourceType.MandateFlatFee)
-                     .GroupBy(e => (e.SourceId, e.SourceReference, e.PropertyId)))
+                     .GroupBy(e => (e.SourceId, e.SourceReference, e.PropertyId, IncludesVat: PostedVat(e))))
         {
             var kind = group.Key.SourceReference == OwnerLedgerFlatFees.Linen ? Text("OwnerInvoiceFlatFeeLinen") : Text("OwnerInvoiceFlatFeeCleaning");
-            Add(FiscalLineType.Recharge, 1, Dashed(kind, PropertyName(group.Key.PropertyId), StayLabel(group.Key.SourceId)), group);
+            Add(FiscalLineType.Recharge, 1, Dashed(kind, PropertyName(group.Key.PropertyId), StayLabel(group.Key.SourceId)), group, includesVat: group.Key.IncludesVat);
         }
 
         // The cleanings of the agency's company or staff recharged at their cost (E14/F01/US02/T01, ⚖ I13), which the mandate on the actual cost posts instead of the flat fee of the
@@ -346,14 +356,14 @@ public sealed class OwnerInvoiceService(
         // reversal and a new line of the same request: one line, the net of them. Its VAT follows the company's when the agency stated it (FIX/BE-CLEANING-VAT).
         foreach (var group in entries
                      .Where(e => e.EntryType == OwnerLedgerEntryType.OwnerCharge && e.SourceType == OwnerLedgerSourceType.CleaningRequest)
-                     .GroupBy(e => (e.SourceId, e.SourceReference, e.PropertyId)))
+                     .GroupBy(e => (e.SourceId, e.SourceReference, e.PropertyId, IncludesVat: PostedVat(e))))
         {
             var reference = group.Key.SourceReference ?? string.Empty;
             var supplierInvoice = group.Select(e => e.AttachmentReference).FirstOrDefault(r => !string.IsNullOrWhiteSpace(r))?.Trim();
             var request = supplierInvoice is null
                 ? Text("OwnerInvoiceCleaningRequest", reference, DayOf(group))
                 : Text("OwnerInvoiceCleaningRequestWithInvoice", reference, DayOf(group), supplierInvoice);
-            Add(FiscalLineType.Recharge, 1, Dashed(Text("OwnerInvoiceCleaningRecharge"), PropertyName(group.Key.PropertyId), request), group, cleaningVat(group.Key.SourceId));
+            Add(FiscalLineType.Recharge, 1, Dashed(Text("OwnerInvoiceCleaningRecharge"), PropertyName(group.Key.PropertyId), request), group, cleaningVat(group.Key.SourceId), group.Key.IncludesVat);
         }
 
         foreach (var group in entries
@@ -372,9 +382,9 @@ public sealed class OwnerInvoiceService(
         // The card fees the mandate passes to the owner: a cost the agency bears in its own name, recharged with the VAT of a recharge, one line per property.
         foreach (var group in entries
                      .Where(e => e.EntryType == OwnerLedgerEntryType.OwnerExpense && e.SourceType == OwnerLedgerSourceType.Payment)
-                     .GroupBy(e => e.PropertyId))
+                     .GroupBy(e => (e.PropertyId, IncludesVat: PostedVat(e))))
         {
-            Add(FiscalLineType.Recharge, 3, Text("OwnerInvoiceLineCardFees", PropertyName(group.Key), period), group);
+            Add(FiscalLineType.Recharge, 3, Text("OwnerInvoiceLineCardFees", PropertyName(group.Key.PropertyId), period), group, includesVat: group.Key.IncludesVat);
         }
 
         foreach (var group in entries
@@ -396,11 +406,11 @@ public sealed class OwnerInvoiceService(
 
         return lines;
 
-        void Add(FiscalLineType type, int order, string description, IEnumerable<OwnerLedgerEntry> group, CleaningRechargeVat? vat = null)
+        void Add(FiscalLineType type, int order, string description, IEnumerable<OwnerLedgerEntry> group, CleaningRechargeVat? vat = null, bool? includesVat = null)
         {
             var amount = -group.Sum(e => e.Amount);
             if (amount > 0m)
-                lines.Add(new InvoiceLine(type, order, Truncate(description, FiscalDocumentLine.DescriptionMaxLength), amount, vat));
+                lines.Add(new InvoiceLine(type, order, Truncate(description, FiscalDocumentLine.DescriptionMaxLength), amount, vat, includesVat));
         }
 
         string PropertyName(Guid? propertyId) =>

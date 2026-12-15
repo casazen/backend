@@ -12,9 +12,7 @@ namespace Casazen.Core.Entities;
 /// the versions of an owner never overlap, as the fiscal profiles do.
 /// </summary>
 /// <remarks>
-/// <para><b>Of the owner.</b> The mandates the API writes cover every property of the owner (<see cref="PropertyOwnershipId"/> <c>null</c>). A mandate of
-/// one ownership (<see cref="PropertyOwnershipId"/> set) is the shape of before E13 that nothing writes any more: it is still read, and for its ownership it
-/// wins over the owner's (<c>OwnerMandateRules.InForce</c>, the one definition every reader uses).</para>
+/// <para>General versions and each ownership's versions have independent timelines. The ownership mandate takes priority on its own share.</para>
 /// <para><b>Money.</b> The commission is posted on the owner's share of a stay; the flat fees are per stay in the owner's settlement currency; none of
 /// them includes VAT unless <see cref="CommissionIncludesVat"/> says so (⚖ R4), the VAT is the owner invoice's (E14).</para>
 /// </remarks>

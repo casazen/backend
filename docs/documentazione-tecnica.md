@@ -1,6 +1,6 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.4 · Riferimento di ingegneria**
+**Versione 2.5 · Riferimento di ingegneria**
 
 **Baseline verificata** · backend `develop@fa8e624bf`, frontend `develop@639e4fc7`, mobile `def1aff`. Lo stato dei servizi esterni è condizionato dalla configurazione dell’ambiente. Le regole di lavoro e i ruoli operativi sono nella [documentazione di business](documentazione-business.md).
 
@@ -110,6 +110,14 @@ Il gateway SEPA rilevato nella baseline imposta ancora una commissione applicati
 | Messaggi, social e CRM | Thread, coda invii, acquisizione webhook WhatsApp e campagne con criteri di eleggibilità. | Destinatario, opt-out, account, esito di consegna e impostazioni di pubblicazione. |
 
 [SDI](../Casazen.Web/Controllers/FiscalDocumentSdiController.cs) · [Callback SDI](../Casazen.Web/Controllers/SdiWebhookController.cs) · [Conservazione](../Casazen.Infrastructure/External/Sdi/SdiPreservationClient.cs) · [Rendiconti](../Casazen.Web/Controllers/OwnerReportsController.cs) · [Regolamento](../Casazen.Web/Controllers/OwnerSettlementController.cs) · [Canone concordato](../Casazen.Web/Controllers/ConcordatoFacileController.cs) · [Registrazione RLI](../Casazen.Infrastructure/Services/RliRegistrationService.cs) · [Polling registrazione](../Casazen.Web/BackgroundJobs/LeaseRegistrationStatusPollingJob.cs) · [Check-in](../Casazen.Web/Controllers/PublicGuestCheckInController.cs) · [Ricevuta Alloggiati](../Casazen.Infrastructure/Jobs/AlloggiatiReceiptJob.cs) · [Copertura ISTAT](../Casazen.Web/Controllers/PropertyIstatCoverageController.cs) · [Campagne](../Casazen.Web/Controllers/CampaignsController.cs)
+
+### Mandati Agency e provvigioni per quota
+
+Con `OwnerMandateRepresentation` attivo, gli amministratori dell’agenzia con accesso al profilo finanziario selezionano il proprietario in **Impostazioni → Mandati e rappresentanza**. Le impostazioni di piattaforma restano separate. La lettura del PDF restituisce il campo opzionale `clause`. Per lo stato `suggested` il server ricava dal testo la formula esplicita in italiano o inglese e la pagina, numerata da 1. Accetta la classificazione solo se concorda con quella del modello. Il modulo richiede conferma per mantenere il suggerimento. In caso di formula assente, ambigua, discordante o lettura indisponibile (`missing`, `ambiguous`, `conflict`, `unavailable`) l’utente può scegliere manualmente o lasciare «Da verificare». La lettura non salva dati. Solo il salvataggio della versione registra la scelta, senza effetti automatici su fatture o ritenute.
+
+**Mandati per quota.** In Impostazioni, l’agenzia può scegliere il mandato generale oppure un immobile con quota e periodo. `GET /api/owners/{ownerId}/mandates/ownerships` restituisce le quote accessibili. La creazione di una versione specifica usa `ownershipId`, un PDF o il riferimento al documento firmato e una scadenza facoltativa `validTo` inclusiva. La presenza del documento non certifica la firma. La versione successiva chiude solo la precedente dello stesso ambito. L’operazione massiva non accetta un ambito specifico. L’importazione conserva i giorni civili italiani, compreso l’ultimo giorno importato. I periodi storici che terminano alla mezzanotte UTC mantengono l’estremo finale esclusivo.
+
+**Calcolo della provvigione.** Per ciascuna quota si applicano in ordine il mandato specifico documentato e valido, la regola di liquidazione applicabile al canale e, in assenza della regola, il mandato in vigore. Un’aliquota contrattuale dello 0% è valida. La ripartizione delle commissioni del portale rimane quella della regola. Se la regola esclude le provvigioni dalla base della ritenuta, si sottrae il compenso effettivo della quota. La registrazione conserva il riferimento alla versione specifica e il trattamento IVA dei compensi e degli addebiti contrattuali. La fattura può così distinguere importi netti e lordi. I periodi chiusi restano immutati.
 
 ### Fatturazione della piattaforma e invio allo SdI
 

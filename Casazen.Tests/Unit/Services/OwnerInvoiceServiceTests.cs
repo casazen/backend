@@ -96,6 +96,51 @@ public class OwnerInvoiceServiceTests
         Assert.Equal(before - 106.11m, versions[^1].ClosingBalance);
     }
 
+    [Fact]
+    public async Task OwnerInvoice_DoesNotTakeVatFromAnotherOwnership()
+    {
+        await using var rig = await OwnerInvoiceRig.SwissAsync();
+        var mandate = new OwnerMandate
+        {
+            OrgId = rig.OrgId, PropertyOwnerId = rig.OwnerId, PropertyOwnershipId = Guid.NewGuid(),
+            ValidFrom = new DateOnly(2026, 1, 1), CommissionIncludesVat = true, MandatePdfUrl = "https://example.com/signed.pdf",
+        };
+        rig.Db.OwnerMandates.Add(mandate);
+        var entry = rig.Line(OwnerLedgerEntryType.AgencyCommission, -1000m, rig.LakeHouse);
+        entry.PropertyOwnershipId = Guid.NewGuid();
+        entry.SourceDocumentId = mandate.Id;
+        var version = await rig.VersionAsync([entry]);
+        var failure = await Assert.ThrowsAsync<DomainConflictException>(() => rig.Invoices.CreateDraftAsync(rig.OrgId, version.Id, null));
+        Assert.Equal(FiscalDocumentErrors.DraftOutdated, failure.Code);
+    }
+
+    [Fact]
+    public async Task OwnerInvoice_MixedOwnershipTerms_PostsOnlyVatNotAlreadyIncluded()
+    {
+        await using var rig = await OwnerInvoiceRig.SwissAsync();
+        var gross = rig.Line(OwnerLedgerEntryType.AgencyCommission, -1081m, rig.LakeHouse);
+        LinkMandate(gross, true);
+        var net = rig.Line(OwnerLedgerEntryType.AgencyCommission, -1000m, rig.MountainHouse);
+        LinkMandate(net, false);
+        void LinkMandate(OwnerLedgerEntry entry, bool includesVat)
+        {
+            var mandate = new OwnerMandate
+            {
+                OrgId = rig.OrgId, PropertyOwnerId = rig.OwnerId, PropertyOwnershipId = Guid.NewGuid(),
+                ValidFrom = new DateOnly(2026, 1, 1), CommissionIncludesVat = includesVat, MandatePdfUrl = "https://example.com/signed.pdf",
+            };
+            rig.Db.OwnerMandates.Add(mandate);
+            entry.PropertyOwnershipId = mandate.PropertyOwnershipId;
+            entry.SourceDocumentId = mandate.Id;
+        }
+
+        var version = await rig.VersionAsync([gross, net]);
+        var draft = await rig.Invoices.CreateDraftAsync(rig.OrgId, version.Id, null);
+        var issued = await rig.Invoices.IssueAsync(rig.OrgId, draft.Id, confirm: true, null);
+        Assert.Equal((2000m, 162m, 2162m), (issued.TaxableBase, issued.VatAmount, issued.Total));
+        Assert.Equal(-81m, (await rig.Db.OwnerLedgerEntries.SingleAsync(e => e.EntryType == OwnerLedgerEntryType.AgencyVat)).Amount);
+    }
+
     /// <summary>PROOF TEST: money rule. A Swiss commission of CHF 1,000 plus the VAT of 8.1% of the catalog is an invoice of CHF 1,081.00.</summary>
     [Fact]
     public async Task OwnerInvoice_SwissRate_Test()

@@ -18,6 +18,8 @@ namespace Casazen.Core.Services;
 /// </remarks>
 public interface IOwnerMandateService
 {
+    Task<IReadOnlyList<MandateOwnership>> ListOwnershipsAsync(HostScope scope, Guid ownerId, CancellationToken ct = default);
+
     Task<IReadOnlyList<OwnerMandate>> ListAsync(HostScope scope, Guid ownerId, CancellationToken ct = default);
 
     /// <summary>
@@ -53,6 +55,11 @@ public interface IOwnerMandateService
 
 public sealed record OwnerMandateCommand
 {
+    public Guid? OwnershipId { get; init; }
+
+    /// <summary>Inclusive last day of a specific mandate. General versions run until replaced.</summary>
+    public DateOnly? ValidTo { get; init; }
+
     public DateOnly ValidFrom { get; init; }
 
     public decimal? CommissionPercent { get; init; }
@@ -207,3 +214,5 @@ public static class ChannelCommissionRules
             : null;
     }
 }
+
+public sealed record MandateOwnership(Guid Id, string PropertyName, decimal SharePercent, DateOnly Start, DateOnly? EndExclusive);

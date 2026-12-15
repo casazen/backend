@@ -90,6 +90,21 @@ public sealed partial class OwnerAccountingService
         return terms is null ? 0m : Round(OwnerLedgerRules.CommissionBaseOf(terms.Base, stay.Gross, stay.Gross, stay.CleaningFee) * terms.Percent / 100m);
     }
 
+    private static bool OverridesManagerFee(OwnerMandate? mandate, Share share) =>
+        mandate?.PropertyOwnershipId is { } ownership && ownership == share.OwnershipId
+        && mandate.PropertyOwnerId == share.OwnerId && !string.IsNullOrWhiteSpace(mandate.MandatePdfUrl);
+
+    private static decimal? ShareWithholdingBase(SettlementOutcome? settlement, decimal fraction, decimal? original,
+        decimal revenue, IReadOnlyList<Share> shares, int index, OwnerMandate? mandate, decimal amount, decimal gross, decimal cleaning)
+    {
+        if (settlement?.BaseBeforeManagerFee is { } before && OverridesManagerFee(mandate, shares[index]))
+        {
+            var fee = MandateFee(shares, index, mandate!, amount, gross, cleaning);
+            original = Math.Max(0m, Split(Round(Math.Max(0m, before) * fraction), shares)[index] - fee);
+        }
+        return original == revenue ? null : original;
+    }
+
     /// <summary>
     /// The lines a settlement row gives one share of a stay: the commission of the manager on the row's base and the portal's commission split between the owner
     /// (a <see cref="OwnerLedgerEntryType.ChannelFee"/>) and the manager (for information). <paramref name="fraction"/> is the part of the stay a payment carries.
@@ -103,11 +118,19 @@ public sealed partial class OwnerAccountingService
         decimal fraction,
         ChannelFee? fee,
         Source? feeSource,
-        OwnerContext context)
+        OwnerContext context,
+        OwnerMandate? mandate,
+        decimal amount,
+        decimal stayGross,
+        decimal stayCleaning)
     {
         var ruleVersion = SettlementRuleVersionPrefix + outcome.RuleId.ToString("D");
         var commission = Round(outcome.ManagerCommission * fraction);
-        if (commission > 0m)
+        // A documented ownership mandate replaces only this share's management commission.
+        // Zero is contractual too. The portal split below always uses the settlement rule.
+        if (OverridesManagerFee(mandate, shares[index]))
+            AddCommission(inputs, revenueSource, shares, index, mandate!, amount, stayGross, stayCleaning, context);
+        else if (commission > 0m)
         {
             inputs.Builder.Add(
                 revenueSource with { Type = OwnerLedgerEntryType.AgencyCommission, RuleVersion = ruleVersion, WithholdingBase = null },

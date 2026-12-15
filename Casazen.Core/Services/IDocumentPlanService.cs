@@ -79,7 +79,7 @@ public static class DocumentPlanRules
     }
 
     public static bool IsActiveOn(DateTime ownershipStart, DateTime? ownershipEnd, DateOnly day) =>
-        DateOnly.FromDateTime(ownershipStart) <= day && (ownershipEnd is not { } end || DateOnly.FromDateTime(end) > day);
+        OwnershipCalendar.Covers(ownershipStart, ownershipEnd, day);
 
     /// <summary>
     /// Who signs for a property of several co-owners (⚖ I6) among the ownerships in force on <paramref name="day"/>: the co-owner whose mandate is in force that day

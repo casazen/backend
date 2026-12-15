@@ -33,7 +33,7 @@ public sealed partial class OwnerOnboardingService(
 
     internal static DateTime StartInstant(DateOnly day) => UtcDateTime.TruncateToMicroseconds(RomeCalendar.StartOfDayUtc(day));
 
-    internal static DateTime EndInstant(DateOnly day) => UtcDateTime.TruncateToMicroseconds(RomeCalendar.StartOfDayUtc(day.AddDays(1))).AddTicks(-10);
+    internal static DateTime EndInstant(DateOnly day) => OwnershipCalendar.EndInstant(day);
 
     private async Task<List<PeriodRow>> LoadPeriodsAsync(HostScope scope, ISet<Guid> reachablePropertyIds, CancellationToken ct)
     {
