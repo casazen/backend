@@ -79,8 +79,8 @@ public static class BillingPrices
 
     private static void ValidateBase31(IConfiguration configuration, List<string> problems)
     {
-        if (configuration.GetValue<bool>("Billing:PricesIncludeVat"))
-            problems.Add("Billing__PricesIncludeVat must be false for Base 3.3.");
+        if (Base31Offer.PricesIncludeVat(configuration))
+            problems.Add("Set Billing__Base31__PricesIncludeVat to false for Base 3.6 when Billing__PricesIncludeVat is true.");
         var required = new[] { Base31StripePricing.Host, Base31StripePricing.ExtraHome, Base31StripePricing.Agency };
         var optional = new[] { CommercialAddon.Ai, CommercialAddon.Sdi, "ai-topup", "sdi-topup" };
         var prices = configuration.GetSection("Billing:Base31:Prices");

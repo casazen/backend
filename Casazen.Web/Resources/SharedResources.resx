@@ -9565,9 +9565,6 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="FiscalAddonRequired" xml:space="preserve">
     <value>Attiva il servizio di fatturazione elettronica prima di conferire la delega.</value>
   </data>
-  <data name="SdiQuotaExhausted" xml:space="preserve">
-    <value>La quota mensile di fatture per questa partita IVA è esaurita. Acquista una ricarica prima di riprovare.</value>
-  </data>
   <data name="SdiVatNotLicensed" xml:space="preserve">
     <value>Per inviare da questa partita IVA serve una licenza SDI attiva e disponibile.</value>
   </data>

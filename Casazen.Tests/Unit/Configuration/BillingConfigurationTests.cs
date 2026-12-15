@@ -40,6 +40,20 @@ public class BillingConfigurationTests
     }
 
     [Fact]
+    public void Startup_Base31ExcludesVatWithoutChangingInclusiveLegacyPlans()
+    {
+        var config = With(LiveKeys(), AllPrices, BasePrices, new Dictionary<string, string?>
+        {
+            ["Billing:PricesIncludeVat"] = "true",
+            ["Billing:Base31:PricesIncludeVat"] = "false",
+        });
+        using var provider = BuildProvider(Environments.Production, config);
+        provider.GetRequiredService<IStartupValidator>().Validate();
+        Assert.True(Base31Offer.Purchasable(config, "host"));
+        Assert.Equal("true", config["Billing:PricesIncludeVat"]);
+    }
+
+    [Fact]
     public void Startup_Base31WithExistingContracts_StillRecognizesCurrentAndPreviousPrices()
     {
         var config = With(LiveKeys(), BasePrices, new Dictionary<string, string?>
@@ -76,6 +90,7 @@ public class BillingConfigurationTests
     [InlineData("Billing:Base31:Prices:sdi", "prod_sdi")]
     [InlineData("Billing:Base31:Prices:ai-topup", "price_base_agency")]
     [InlineData("Billing:PricesIncludeVat", "true")]
+    [InlineData("Billing:Base31:PricesIncludeVat", "true")]
     public void Startup_Base31WithInvalidPricing_RejectsEvenWithValidLegacyPlans(string key, string value)
     {
         var config = With(LiveKeys(), AllPrices, BasePrices, new Dictionary<string, string?> { [key] = value });

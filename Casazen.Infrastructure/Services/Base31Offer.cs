@@ -8,6 +8,10 @@ public static class Base31Offer
 {
     public const string StripeCurrency = "eur";
 
+    // A rollout must not change the tax behavior of the previous catalog.
+    internal static bool PricesIncludeVat(IConfiguration config) =>
+        config.GetValue<bool?>("Billing:Base31:PricesIncludeVat") ?? config.GetValue<bool>("Billing:PricesIncludeVat");
+
     public static decimal Monthly(string code) => code switch
     {
         "host" => 12m,
@@ -23,7 +27,7 @@ public static class Base31Offer
     internal static string? TopUpPrice(IConfiguration config, string code)
     {
         if (code is not ("ai-topup" or "sdi-topup") || !config.GetValue<bool>("Features:Base31Checkout") ||
-            config.GetValue<bool>("Billing:PricesIncludeVat") || string.IsNullOrWhiteSpace(config["Stripe:SecretKey"]))
+            PricesIncludeVat(config) || string.IsNullOrWhiteSpace(config["Stripe:SecretKey"]))
             return null;
         var prices = config.GetSection("Billing:Base31:Prices");
         var id = CommercialPricing.Valid(prices[code]);
@@ -49,7 +53,7 @@ public static class Base31Offer
     };
 
     public static bool Purchasable(IConfiguration config, string code) =>
-        config.GetValue<bool>("Features:Base31Checkout") && !config.GetValue<bool>("Billing:PricesIncludeVat") &&
+        config.GetValue<bool>("Features:Base31Checkout") && !PricesIncludeVat(config) &&
         !CommercialPricing.SeparateFiscalModule(config, code) && Enabled(config, code) && Base31StripePricing.PriceId(config, code) is not null;
 
     public static bool SameProfile(CommercialSignup? saved, CommercialSignup? requested) =>
