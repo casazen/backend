@@ -41,6 +41,25 @@ public class StripeWebhookSubscriptionStateTests
         .UseInMemoryDatabase($"stripe-subscription-state-{Guid.NewGuid()}")
         .Options);
 
+    [Theory]
+    [InlineData("customer.subscription.created", "active")]
+    [InlineData("customer.subscription.updated", "past_due")]
+    [InlineData("customer.subscription.deleted", "canceled")]
+    public async Task StandaloneSdiEventsNeverBecomeTheWorkspaceSubscription(string type, string status)
+    {
+        var org = await SeedOrgAsync(SubscriptionStatus.None, PlanTier.Starter, subscriptionId: null);
+        var payment = Subscription(type, "sub_sdi", status, org, "price_sdi");
+        var snapshot = Assert.IsType<Stripe.Subscription>(payment.Data.Object);
+        snapshot.Metadata[WorkspaceSdiBillingService.OrderKey] = Guid.NewGuid().ToString("N");
+
+        await HandleAsync(payment);
+
+        var stored = await ReloadAsync(org.Id);
+        Assert.Null(stored.SubscriptionId);
+        Assert.Equal(SubscriptionStatus.None, stored.SubscriptionStatus);
+        Assert.False(stored.CommercialPaymentConfirmed);
+    }
+
     [Fact]
     public async Task HandleEventAsync_IncompleteSubscriptionCreated_KeepsStarter()
     {

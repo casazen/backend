@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.Mail;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -19,7 +20,10 @@ public sealed record OpenapiSdiResult(
     bool Success, string? Error = null, bool Uncertain = false, string? Id = null, string? State = null,
     string? SdiStatus = null, string? SdiId = null, string? RejectCode = null, string? Xml = null,
     string? Number = null, DateOnly? Day = null, string? Vat = null, string? DocumentType = null,
-    decimal? Amount = null, string? Currency = null);
+    decimal? Amount = null, string? Currency = null, string? XmlHash = null)
+{
+    public override string ToString() => nameof(OpenapiSdiResult);
+}
 
 // Invoice 1.9.1, https://console.openapi.com/oas/it/invoice.openapi.json.
 // Separate account, credentials and dispatch policy from tenant invoices and DocuEngine.
@@ -33,6 +37,10 @@ public sealed partial class OpenapiSdiClient(HttpClient http, IHostEnvironment e
     public static bool IsSandbox(IHostEnvironment environment, IConfiguration configuration) =>
         !environment.IsProduction() || (configuration["RAILWAY_ENVIRONMENT_NAME"] is { Length: > 0 } railway
             && !railway.Equals("production", StringComparison.OrdinalIgnoreCase));
+
+    public Task<OpenapiSdiResult> CheckAccountAsync(string token, bool sandbox, CancellationToken ct) =>
+        SendAsync(token, sandbox, HttpMethod.Get, Companies, data =>
+            data.ValueKind == JsonValueKind.Array ? new(true) : Invalid(), ct);
 
     public Task<OpenapiSdiResult> CheckAsync(string token, bool sandbox, string vat, CancellationToken ct)
     {
@@ -191,7 +199,8 @@ public sealed partial class OpenapiSdiClient(HttpClient http, IHostEnvironment e
         var rejection = state == "ERROR" ? RejectionCode().Match(Text(details, "sdi_message") ?? "").Value : null;
         var sdiId = Text(details, "sdi_id");
         var issueDate = Text(data, "issue_date") ?? Text(details, "invoice_date");
-        var vat = Text(data, "fiscal_id") ?? Text(Property(data, "sender"), "vat_id");
+        var party = Text(data, "type") == "TD17" ? "recipient" : "sender";
+        var vat = Text(data, "fiscal_id") ?? Text(Property(data, party), "vat_id");
         var amount = Property(data, "total_amount_including_tax");
         if (amount.ValueKind != JsonValueKind.Number) amount = Property(data, "total_gross_amount");
         return new(true, Id: id, State: state, SdiStatus: status, SdiId: SafeId(sdiId) ? sdiId : null,
@@ -205,7 +214,12 @@ public sealed partial class OpenapiSdiClient(HttpClient http, IHostEnvironment e
     private static OpenapiSdiResult ReadXml(byte[] bytes, string? mediaType)
     {
         if (mediaType is not ("application/xml" or "text/xml")) return Invalid();
-        using var reader = XmlReader.Create(new MemoryStream(bytes), new XmlReaderSettings
+        return ReadInvoiceXml(new UTF8Encoding(false, true).GetString(bytes));
+    }
+
+    internal static OpenapiSdiResult ReadInvoiceXml(string xml)
+    {
+        using var reader = XmlReader.Create(new StringReader(xml.TrimStart('\uFEFF')), new XmlReaderSettings
         {
             DtdProcessing = DtdProcessing.Prohibit,
             XmlResolver = null,
@@ -216,13 +230,25 @@ public sealed partial class OpenapiSdiClient(HttpClient http, IHostEnvironment e
         var body = root.Elements("FatturaElettronicaBody").ToList();
         if (body.Count != 1) return Invalid();
         var info = body[0].Element("DatiGenerali")?.Element("DatiGeneraliDocumento");
-        var vat = root.Element("FatturaElettronicaHeader")?.Element("CedentePrestatore")?.Element("DatiAnagrafici")?.Element("IdFiscaleIVA");
+        var type = (string?)info?.Element("TipoDocumento");
+        // On self-billed documents the authorized Italian VAT number is the buyer's, not the foreign seller's.
+        var issuerNode = type == "TD17" ? "CessionarioCommittente" : "CedentePrestatore";
+        var header = root.Element("FatturaElettronicaHeader");
+        var vat = header?.Element(issuerNode)?.Element("DatiAnagrafici")?.Element("IdFiscaleIVA");
         if (vat is null || (string?)vat.Element("IdPaese") != "IT" || PlatformInvoiceXml.IssuerVat((string?)vat.Element("IdCodice")) is not { } issuer
             || info is null || (string?)info.Element("Numero") is not { Length: > 0 } number
             || !DateOnly.TryParseExact((string?)info.Element("Data"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
             return Invalid();
-        return new(true, Xml: new UTF8Encoding(false, true).GetString(bytes), Vat: issuer, Number: number, Day: day,
-            DocumentType: (string?)info.Element("TipoDocumento"), Currency: (string?)info.Element("Divisa"));
+        // Openapi rewrites only the transmitter and file sequence and may sign the XML.
+        // Match every other field, including recipient routing, without storing another copy of personal data.
+        var routing = header!.Element("DatiTrasmissione");
+        routing?.Elements("IdTrasmittente").Remove();
+        routing?.Elements("ProgressivoInvio").Remove();
+        root.Elements(XName.Get("Signature", "http://www.w3.org/2000/09/xmldsig#")).Remove();
+        var canonical = string.Concat(root.Elements().Select(element => element.ToString(SaveOptions.DisableFormatting)));
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+        return new(true, Xml: xml, Vat: issuer, Number: number, Day: day, DocumentType: type,
+            Currency: (string?)info.Element("Divisa"), XmlHash: hash);
     }
 
     internal static bool IsValidToken(string token) => token is { Length: > 0 and <= 8192 } && BearerToken().IsMatch(token);

@@ -9568,6 +9568,9 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="PlatformDraftInvalid" xml:space="preserve">
     <value>Controlla i dati della fattura e ricarica la bozza prima di confermare.</value>
   </data>
+  <data name="SdiQuotaExhausted" xml:space="preserve">
+    <value>Hai esaurito i documenti del mese per questa partita IVA. Puoi esportare il file XML o acquistare una ricarica.</value>
+  </data>
   <data name="PlatformSettingsInvalid" xml:space="preserve">
     <value>Controlla i dati di fatturazione e aggiorna le impostazioni.</value>
   </data>

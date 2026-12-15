@@ -3,7 +3,6 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Services;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.Extensions.Configuration;
 using Casazen.Web.BackgroundJobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -125,7 +124,7 @@ public class ServiceInvoiceJobTests
         delegation.Setup(g => g.GetAsync(seller.Id, default)).ReturnsAsync(new FiscalDelegationState(false, false, null, null));
         var electronic = new SellerElectronicInvoices(s.Db, delegation.Object, TaxRuleCatalogs.Resolver(),
             Mock.Of<IFatturaPaXmlBuilder>(), new Mock<ISdiEInvoiceProvider>(MockBehavior.Strict).Object,
-            new EphemeralDataProtectionProvider(), new ConfigurationBuilder().Build(), s.Clock);
+            new EphemeralDataProtectionProvider(), Mock.Of<IWorkspaceSdiAccess>(), s.Clock);
         var job = new ServiceInvoiceJob(s.Db, s.Clock, NullLogger<ServiceInvoiceJob>.Instance, electronic, client.Object);
         await job.ExecuteAsync(default);
         if (missingLocation)

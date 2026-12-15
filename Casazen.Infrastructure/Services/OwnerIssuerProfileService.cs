@@ -101,6 +101,8 @@ public sealed class OwnerIssuerProfileService(
 
         for (var attempt = 1; ; attempt++)
         {
+            await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+                db, ct, (PostgresAdvisoryLocks.Scope.OrgFiscalRegime, orgId.ToString("N")));
             var profile = await db.OrgFiscalIssuerProfiles.FirstOrDefaultAsync(p => p.OrgId == orgId && p.PropertyOwnerId == ownerId, ct);
             var created = profile is null;
             if (profile is null)
@@ -110,6 +112,8 @@ public sealed class OwnerIssuerProfileService(
             }
 
             var now = timeProvider.GetUtcNow().UtcDateTime;
+            if (profile.VatNumber != vatNumber || profile.CountryCode != data.CountryCode)
+                await FiscalDelegationService.RevokeAsync(db, profile, userId ?? "system", now, vatChanged: true, ct);
             profile.IssuerMode = DocumentIssuerMode.CasaZen;
             profile.DocumentRegime = command.Regime;
             DocumentIssuerService.Apply(profile, data);
@@ -127,6 +131,8 @@ public sealed class OwnerIssuerProfileService(
             try
             {
                 await db.SaveChangesAsync(ct);
+                if (tx is not null)
+                    await tx.CommitAsync(ct);
                 logger.LogInformation(
                     "Issuer profile of owner {OwnerId} in org {OrgId} saved by {UserId}: regime {Regime}, {MissingCount} fields missing",
                     ownerId, orgId, userId, command.Regime, missing.Count);

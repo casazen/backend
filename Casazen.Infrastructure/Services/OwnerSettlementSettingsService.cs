@@ -92,6 +92,8 @@ public sealed class OwnerSettlementSettingsService(
         Require(Enum.IsDefined(command.OwnerInvoiceSeriesPlacement), "ownerInvoiceSeriesPlacement");
         Require(command.Bic is null || command.Bic.Trim().Length is >= 8 and <= OrgFiscalIssuerProfile.BicMaxLength, "bic");
 
+        await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+            db, ct, (PostgresAdvisoryLocks.Scope.OrgFiscalRegime, orgId.ToString("N")));
         var profile = companyId is { } id
             ? await db.OrgFiscalIssuerProfiles.FirstOrDefaultAsync(p => p.Id == id && p.OrgId == orgId && p.PropertyOwnerId == null, ct) ?? throw CompanyNotFound()
             : null;
@@ -102,7 +104,12 @@ public sealed class OwnerSettlementSettingsService(
         }
 
         if (profile.IsAdditionalEntity)
+        {
+            var previous = (profile.VatNumber, profile.CountryCode);
             ApplyIdentity(profile, command);
+            if (previous != (profile.VatNumber, profile.CountryCode))
+                await FiscalDelegationService.RevokeAsync(db, profile, userId ?? "system", UtcNow, vatChanged: true, ct);
+        }
 
         profile.Bic = Clean(command.Bic)?.ToUpperInvariant();
         profile.OwnerInvoiceNumberDigits = command.OwnerInvoiceNumberDigits;
@@ -110,12 +117,16 @@ public sealed class OwnerSettlementSettingsService(
         profile.UpdatedAt = UtcNow;
         profile.UpdatedByUserId = userId;
         await db.SaveChangesAsync(ct);
+        if (tx is not null)
+            await tx.CommitAsync(ct);
         logger.LogInformation("Settlement company {CompanyId} of org {OrgId} saved by {UserId}", profile.Id, orgId, userId);
         return CompanyOf(profile, await db.Orgs.AsNoTracking().FirstAsync(o => o.Id == orgId, ct));
     }
 
     public async Task DeleteCompanyAsync(Guid orgId, Guid companyId, CancellationToken ct = default)
     {
+        await using var tx = await PostgresAdvisoryLocks.BeginLockedTransactionAsync(
+            db, ct, (PostgresAdvisoryLocks.Scope.OrgFiscalRegime, orgId.ToString("N")));
         var profile = await db.OrgFiscalIssuerProfiles.FirstOrDefaultAsync(p => p.Id == companyId && p.OrgId == orgId && p.IsAdditionalEntity, ct) ?? throw CompanyNotFound();
         var used = await db.FiscalDocuments.AnyAsync(d => d.OrgId == orgId && d.IssuerProfileId == companyId, ct)
             || await db.OwnerPayouts.AnyAsync(p => p.OrgId == orgId && p.SlipIssuerProfileId == companyId, ct);
@@ -126,8 +137,11 @@ public sealed class OwnerSettlementSettingsService(
             .ExecuteUpdateAsync(s => s.SetProperty(o => o.SlipIssuerProfileId, (Guid?)null), ct);
         await db.PropertyOwners.Where(o => o.OrgId == orgId && o.InvoiceIssuerProfileId == companyId)
             .ExecuteUpdateAsync(s => s.SetProperty(o => o.InvoiceIssuerProfileId, (Guid?)null), ct);
+        await FiscalDelegationService.RevokeAsync(db, profile, "system", UtcNow, vatChanged: false, ct);
         db.OrgFiscalIssuerProfiles.Remove(profile);
         await db.SaveChangesAsync(ct);
+        if (tx is not null)
+            await tx.CommitAsync(ct);
         logger.LogInformation("Settlement company {CompanyId} of org {OrgId} removed", companyId, orgId);
     }
 

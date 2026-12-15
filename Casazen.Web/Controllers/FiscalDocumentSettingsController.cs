@@ -54,7 +54,7 @@ public class FiscalDocumentSettingsController(
 
         var scope = await hostScopeResolver.ResolveHostScopeAsync(User, orgId.Value, cancellationToken);
         var bankAccountsInClear = scope is { IsOrgWide: true } && (await authorizationService.AuthorizeAsync(User, CasazenPolicies.PropertyWrite)).Succeeded;
-        return Ok(ToDto(await issuer.GetSettingsAsync(orgId.Value, cancellationToken), bankAccountsInClear));
+        return Ok(await ToDtoAsync(await issuer.GetSettingsAsync(orgId.Value, cancellationToken), bankAccountsInClear, orgId.Value, cancellationToken));
     }
 
     /// <summary>
@@ -87,7 +87,7 @@ public class FiscalDocumentSettingsController(
         }
 
         var saved = await issuer.SaveSettingsAsync(orgId.Value, request.ToCommand(), User.GetUserId(), cancellationToken);
-        return Ok(ToDto(saved, bankAccountsInClear: true));
+        return Ok(await ToDtoAsync(saved, bankAccountsInClear: true, orgId.Value, cancellationToken));
     }
 
     /// <summary>
@@ -133,12 +133,12 @@ public class FiscalDocumentSettingsController(
         return Ok(new IssuerPreviewDto(bookingId, decision.Kind.ToString(), decision.Reason, settings.Rule is null ? null : TaxRuleDto.From(settings.Rule)));
     }
 
-    private FiscalDocumentSettingsDto ToDto(IssuerSettingsView view, bool bankAccountsInClear) =>
+    private async Task<FiscalDocumentSettingsDto> ToDtoAsync(IssuerSettingsView view, bool bankAccountsInClear, Guid orgId, CancellationToken ct) =>
         FiscalDocumentSettingsDto.From(
             view,
             featureFlags.IsEnabled(FeatureFlags.FiscalDocumentIssuance),
             options.Value.OctorateIssuesAllBookings,
-            sdiProvider.IsConfigured,
-            sdiProvider.Name,
+            await sdiProvider.WorkspaceReadyAsync(orgId, ct),
+            sdiProvider.WorkspaceName(),
             bankAccountsInClear);
 }

@@ -158,6 +158,38 @@ public class OrgEmptinessCheckerTests
         {
             row = table.Name switch
             {
+                nameof(SupplierFreeInvoice) => new SupplierFreeInvoice
+                {
+                    Id = Guid.NewGuid(),
+                    Number = "F-1",
+                    CreatedBy = OwnerId,
+                    Status = "pending",
+                    ProtectedData = "test",
+                },
+                nameof(WorkspaceSdiIssuer) => new WorkspaceSdiIssuer
+                {
+                    Id = Guid.NewGuid(),
+                    IssuerProfileId = Guid.NewGuid(),
+                    VatHash = "test",
+                    ActivatedBy = OwnerId,
+                },
+                nameof(WorkspaceSdiOperation) => new WorkspaceSdiOperation
+                {
+                    DocumentId = Guid.NewGuid(),
+                    IssuerProfileId = Guid.NewGuid(),
+                    VatHash = "test",
+                    XmlHash = "test",
+                    Status = "pending",
+                },
+                nameof(WorkspaceSdiPurchase) => new WorkspaceSdiPurchase
+                {
+                    IssuerProfileId = Guid.NewGuid(),
+                    VatHash = "test",
+                    Kind = "subscription",
+                    PriceId = "price_test",
+                    CustomerId = "cus_test",
+                    SessionId = "cs_test",
+                },
                 nameof(PlatformInvoiceAttempt) => new PlatformInvoiceAttempt
                 {
                     InvoiceId = Guid.NewGuid(),
