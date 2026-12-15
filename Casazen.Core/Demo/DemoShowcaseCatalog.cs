@@ -274,6 +274,7 @@ public static class DemoShowcaseCatalog
         public const string SdiChannelChoice = "sdi-channel-choice";
 
         public const string PlatformFiscalAutomation = "platform-fiscal-automation";
+        public const string StaffIntegrations = "staff-integrations";
         public const string StaffConsole = "staff-console";
 
         /// <summary>
@@ -540,6 +541,7 @@ public static class DemoShowcaseCatalog
         Scenario.SdiChannelChoice,
         Scenario.PlatformFiscalAutomation,
         Scenario.StaffConsole,
+        Scenario.StaffIntegrations,
         Scenario.SupplierServiceGuarantee,
         Scenario.SelfBilling,
         Scenario.SelfBillingCorrection,
@@ -681,6 +683,13 @@ public static class DemoShowcaseCatalog
     ];
 
     // Templates only. A showcase reset must never create a platform administrator or a live subscription.
+    public static IReadOnlyList<DemoStaffCheck> StaffChecks { get; } =
+    [
+        new("einvoicing", "degraded", "Complete invoice setup in staff settings.", Scenario.StaffIntegrations),
+        new("email", "degraded", "Campaigns are sent from the transactional Resend account.", Scenario.StaffIntegrations),
+        new("database", "healthy", null, Scenario.StaffIntegrations),
+    ];
+
     public static IReadOnlyList<DemoStaffWorkspaceTemplate> StaffWorkspaces { get; } =
     [
         new("TEST Agenzia Lago", PlanTier.Agency, SubscriptionStatus.Active, Scenario.StaffConsole),
@@ -2835,6 +2844,8 @@ public sealed record DemoDeclaredTouristTaxRate(
     int? MaxNights,
     int MinimumAge,
     string SourceNote);
+
+public sealed record DemoStaffCheck(string Name, string Status, string? Description, string Scenario);
 
 public sealed record DemoStaffWorkspaceTemplate(string Name, PlanTier Plan, SubscriptionStatus Subscription, string Scenario);
 

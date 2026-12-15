@@ -1644,6 +1644,17 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void StaffIntegrations_ShowHealthyAndActionableChecks()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.StaffIntegrations, DemoShowcaseCatalog.Scenarios);
+        var checks = DemoShowcaseCatalog.StaffChecks;
+        Assert.All(checks, c => Assert.Equal(DemoShowcaseCatalog.Scenario.StaffIntegrations, c.Scenario));
+        Assert.Contains(checks, c => c.Status == "healthy" && c.Description is null);
+        Assert.Contains(checks, c => c.Status == "degraded" && c.Name == "einvoicing" && c.Description is not null);
+        Assert.Equal(checks.Count, checks.Select(c => c.Name).Distinct().Count());
+    }
+
+    [Fact]
     public void StaffConsole_WorkspacesShowDifferentSubscriptionsAndMatchInternalInvoices()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.StaffConsole, DemoShowcaseCatalog.Scenarios);

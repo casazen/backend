@@ -69,6 +69,7 @@ internal sealed class PlatformInvoiceAttemptConfiguration : IEntityTypeConfigura
         entity.HasOne<PlatformInvoice>().WithMany().HasForeignKey(a => a.InvoiceId).OnDelete(DeleteBehavior.Restrict);
         entity.HasIndex(a => new { a.InvoiceId, a.Revision }).IsUnique();
         entity.HasIndex(a => a.TransmissionId).IsUnique();
+        entity.HasIndex(a => a.StorageId).IsUnique().HasFilter("\"StorageId\" IS NOT NULL");
     }
 }
 

@@ -18,9 +18,20 @@ public sealed class EInvoicingConfigurationHealthCheck(
         {
             var setup = settings is null ? null : await settings.GetAsync(cancellationToken);
             return setup is { IssuerReady: true, ChannelReady: true, Settings.Enabled: true }
-                && (setup.Sandbox || setup.Settings.Preservation == "external")
+                && (setup.Sandbox || setup.PreservationReady)
                 ? HealthCheckResult.Healthy("Platform Openapi invoicing configured.")
-                : HealthCheckResult.Degraded("Complete invoice setup in staff settings.");
+                : HealthCheckResult.Degraded("Complete invoice setup in staff settings.", data: setup is null ? null :
+                    new Dictionary<string, object>
+                    {
+                        ["issuerReady"] = setup.IssuerReady,
+                        ["channelReady"] = setup.ChannelReady,
+                        ["sendingEnabled"] = setup.Settings.Enabled,
+                        ["preservationReady"] = setup.PreservationReady,
+                        ["openapiStorage"] = setup.Settings.Preservation == "openapi",
+                        ["hasToken"] = setup.HasToken,
+                        ["channelDisabled"] = setup.Problems.Contains("channel_disabled"),
+                        ["sandbox"] = setup.Sandbox,
+                    });
         }
 
         var problems = new List<string>();
