@@ -42,6 +42,7 @@ public class TenantQueryFilterArchitectureTests
         [typeof(SeoContentReviewEvent)] = "Review audit (approve / withdraw) of platform SEO content, written by admins.",
         [typeof(SeoEvent)] = "Platform analytics of the public SEO pages (SE-04): written by the anonymous events endpoint, read by admins only as totals per comune; no org and no person (no IP, user or visitor id), deleted after Seo:Events:RetentionDays.",
         [typeof(PlatformAiBudget)] = "Platform-wide AI token budget, not per org.",
+        [typeof(PlatformBillingConfiguration)] = "CasaZen's own invoice issuer and Openapi credential. Only the AdminOnly panel and platform fiscal services access this global configuration.",
         [typeof(PlatformAiSettings)] = "Platform-wide AI provider override saved from the admin panel, not per org.",
         [typeof(PresetAgentTraining)] = "Platform-wide versions and synthetic examples for the built-in agent presets.",
         [typeof(DemoEnvironmentSetting)] = "Platform-wide demo showcase switch for the staff console, one row for the installation, not per org.",

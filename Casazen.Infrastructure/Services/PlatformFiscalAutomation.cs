@@ -33,7 +33,7 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
             (PostgresAdvisoryLocks.Scope.PlatformFiscalInvoice, id.ToString("N")), (PostgresAdvisoryLocks.Scope.PlatformFiscalNumber, "CZ")))
         {
             var bill = await Invoices.Include(x => x.Org).SingleAsync(x => x.Id == id, ct);
-            if (bill.AutomationKind is null || bill.SdiStatus != Queued)
+            if (bill.ApprovedSandbox != null || bill.AutomationKind is null || bill.SdiStatus != Queued)
                 return;
 
             await PrepareAsync(bill, ct);
@@ -173,12 +173,12 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
         bill.SdiStatusUpdatedAt = Now;
     }
 
-    public async Task DispatchAsync(Guid id, CancellationToken ct)
+    public async Task DispatchAsync(Guid id, CancellationToken ct, bool pollOnly = false)
     {
         if (!flags.IsEnabled(FeatureFlags.PlatformFiscalAutomation)) return;
         await using var tx = await LockAsync(id, ct);
         var bill = await Invoices.SingleAsync(i => i.Id == id, ct);
-        if (bill.AutomationKind is null || bill.SdiStatus is not (Ready or Submitted)) return;
+        if (bill.ApprovedSandbox != null || bill.AutomationKind is null || (pollOnly && bill.SdiStatus != Submitted) || bill.SdiStatus is not (Ready or Submitted)) return;
         var attempt = await Attempts.Where(a => a.InvoiceId == id).OrderByDescending(a => a.Revision).FirstAsync(ct);
         bill.SdiStatusUpdatedAt = Now;
         if (!provider.IsConfigured)
@@ -223,7 +223,7 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
         if (!flags.IsEnabled(FeatureFlags.PlatformFiscalAutomation) || !provider.IsPreservationConfigured) return false;
         await using var tx = await LockAsync(id, ct);
         var bill = await Invoices.SingleAsync(i => i.Id == id, ct);
-        if (bill.AutomationKind is null || bill.SdiStatus != Delivered || bill.SdiTransmissionId is not { Length: > 0 } transmission ||
+        if (bill.ApprovedSandbox != null || bill.AutomationKind is null || bill.SdiStatus != Delivered || bill.SdiTransmissionId is not { Length: > 0 } transmission ||
             bill.SdiPreservationReceipt is not null) return false;
         var attempt = await Attempts.SingleAsync(a => a.InvoiceId == id && a.TransmissionId == transmission && a.Status == Delivered, ct);
         bill.SdiPreservationAttemptedAt = Now;
@@ -245,7 +245,7 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
         await using var tx = await LockAsync(id.Value, ct);
         var bill = await Invoices.SingleAsync(i => i.Id == id, ct);
         var attempt = await Attempts.SingleAsync(a => a.TransmissionId == notification.TransmissionId, ct);
-        if (bill.SdiTransmissionId == attempt.TransmissionId && bill.SdiStatus == Submitted)
+        if (bill.ApprovedSandbox == null && bill.SdiTransmissionId == attempt.TransmissionId && bill.SdiStatus == Submitted)
         {
             SetOutcome(bill, attempt, notification.Outcome);
             await db.SaveChangesAsync(ct);
@@ -267,7 +267,7 @@ public sealed partial class PlatformFiscalAutomation(AppDbContext db, IConfigura
     public async Task<bool> StaffActionAsync(Guid id, string actor, string action, string? code, CancellationToken ct, string? vatNumber = null, string? fiscalCode = null)
     {
         await using var tx = await LockAsync(id, ct);
-        var bill = await Invoices.SingleOrDefaultAsync(i => i.Id == id && i.AutomationKind != null, ct);
+        var bill = await Invoices.SingleOrDefaultAsync(i => i.Id == id && i.AutomationKind != null && i.DraftJson == null && i.ApprovedSandbox == null, ct);
         if (bill is null) return false;
         if (action == "claim" && bill.SdiStatus == Rejected && (bill.AssignedTo == null || bill.AssignedTo == actor))
         {

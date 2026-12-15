@@ -8,7 +8,8 @@ namespace Casazen.Infrastructure.Services;
 
 public sealed record PlatformFiscalRow(Guid Id, string Kind, string Party, string? Origin, string? Number,
     DateOnly? IssueDate, DateTime CreatedAt, string? Currency, decimal Net, decimal Vat, decimal Total, decimal? CommissionAmount, string Status, string? Problem, bool Assigned, bool Automated,
-    DateTime? SdiPreservedAt, string? SdiPreservationReceipt);
+    DateTime? SdiPreservedAt, string? SdiPreservationReceipt,
+    bool HasDraft, Guid? CreditForId, string? DispatchState, bool HasReceipt, bool? ApprovedSandbox);
 public sealed record PlatformFiscalPage(List<PlatformFiscalRow> Items, int Total);
 public sealed record PlatformAttemptRow(Guid Id, int Revision, string Status, string? TransmissionId, string? ErrorCode, DateTime CreatedAt, DateTime? SubmittedAt, DateTime? OutcomeAt);
 public sealed record PlatformFiscalDetail(PlatformFiscalRow Invoice, List<PlatformAttemptRow> Attempts, List<CommissionMovement> Movements, bool AssignedToMe);
@@ -19,6 +20,7 @@ public sealed class PlatformFiscalRegister(AppDbContext db)
     private IQueryable<PlatformInvoice> Bills(Guid? customer, bool supplier = false)
     {
         var q = db.PlatformInvoices.AsNoTracking();
+        if (customer.HasValue) q = q.Where(x => x.ApprovedSandbox != true);
         // The supplier link can differ from the host tenant of the same Auth0 account.
         if (supplier)
             return q.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
@@ -34,13 +36,14 @@ public sealed class PlatformFiscalRegister(AppDbContext db)
             x.CommissionKey ?? x.StripeInvoiceNumber ?? x.StripeInvoiceId,
             x.FiscalNumber ?? (x.SdiStatus == PlatformInvoiceSdiStatuses.ManualIssued ? x.SdiTransmissionId : null),
             x.FiscalDate, x.CreatedAt, x.Currency, x.AmountExVat, x.VatAmount, x.TotalAmount, x.CommissionAmount,
-            x.SdiStatus, x.SdiError ?? x.TaxReviewReason, x.AssignedTo != null, x.AutomationKind != null, x.SdiPreservedAt, x.SdiPreservationReceipt));
+            x.SdiStatus, x.SdiError ?? x.TaxReviewReason, x.AssignedTo != null, x.AutomationKind != null, x.SdiPreservedAt, x.SdiPreservationReceipt,
+            x.DraftJson != null, x.CreditForId, x.DispatchState, x.Receipt != null, x.ApprovedSandbox));
 
     public async Task<PlatformFiscalPage> ListAsync(Guid? customer, string? kind, string? status, int page, CancellationToken ct, bool supplier = false)
     {
         var q = Bills(customer, supplier);
         if (kind == "subscription") q = q.Where(i => i.AutomationKind == null || i.AutomationKind == "subscription");
-        if (kind == "commission") q = q.Where(i => i.AutomationKind == "commission");
+        if (kind is "commission" or "manual" or "credit") q = q.Where(i => i.AutomationKind == kind);
         if (status is not null) q = q.Where(i => i.SdiStatus == status);
         var count = await q.CountAsync(ct);
         var result = await Rows(q.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).Skip((Math.Clamp(page, 1, 1000000) - 1) * 25).Take(25)).ToListAsync(ct);

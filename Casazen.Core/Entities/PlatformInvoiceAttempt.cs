@@ -11,6 +11,9 @@ public sealed class PlatformInvoiceAttempt : ITenantOwned
     public Guid IssuerProfileId { get; set; }
     public int Revision { get; set; }
     public required string InputJson { get; set; }
+    [MaxLength(64)] public string? XmlHash { get; set; }
+    public string? TransmittedXml { get; set; }
+    public byte[]? OutcomeReport { get; set; }
     public required string Xml { get; set; }
     [MaxLength(255)] public string? TransmissionId { get; set; }
     [MaxLength(32)] public string Status { get; set; } = "ready";
