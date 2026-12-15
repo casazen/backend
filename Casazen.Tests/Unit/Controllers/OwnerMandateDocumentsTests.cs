@@ -2,11 +2,15 @@ using Casazen.Core.Authorization;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Web.Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Moq;
+using Casazen.Infrastructure.Services;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Writer;
 using Xunit;
@@ -21,7 +25,8 @@ public sealed class OwnerMandateDocumentsTests
     private readonly Mock<IFileStorage> storage = new();
     private readonly Mock<IContractTextReader> reader = new();
     private readonly Mock<IAiProvider> ai = new();
-    private OwnerMandateDocuments Service => new(mandates.Object, storage.Object, reader.Object, ai.Object, Mock.Of<ILogger<OwnerMandateDocuments>>());
+    private readonly Mock<IFeatureFlags> flags = new();
+    private OwnerMandateDocuments Service => new(mandates.Object, storage.Object, reader.Object, ai.Object, Mock.Of<ILogger<OwnerMandateDocuments>>(), flags.Object);
 
     private void Reachable() => mandates.Setup(m => m.ListAsync(scope, owner, It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<OwnerMandate>());
     private static IFormFile Pdf()
@@ -30,6 +35,78 @@ public sealed class OwnerMandateDocumentsTests
         builder.AddPage(PageSize.A4);
         var bytes = builder.Build();
         return new FormFile(new MemoryStream(bytes), 0, bytes.Length, "file", "signed.pdf");
+    }
+
+    [Fact]
+    public async Task Reading_CitesTheActualSecondPageOfADigitalMandate()
+    {
+        Reachable();
+        flags.Setup(f => f.IsEnabled(FeatureFlags.OwnerMandateRepresentation)).Returns(true);
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        foreach (var line in new[] {
+            "Contratto di gestione degli immobili turistici. Le parti concordano le seguenti condizioni.",
+            "Il proprietario conferisce un mandato senza rappresentanza per la gestione degli immobili turistici." })
+            builder.AddPage(PageSize.A4).AddText(line, 9, new PdfPoint(40, 780), font);
+        var bytes = builder.Build();
+        var file = new FormFile(new MemoryStream(bytes), 0, bytes.Length, "file", "signed.pdf");
+        ai.Setup(a => a.GenerateAsync(It.IsAny<AiRequest>(), AiModelTier.Standard, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiGenerationResult("""{"representation":"WithoutRepresentation"}""", 0, 0, AiModelTier.Standard, false));
+        var documents = new OwnerMandateDocuments(mandates.Object, storage.Object, new ContractTextReader(), ai.Object,
+            Mock.Of<ILogger<OwnerMandateDocuments>>(), flags.Object);
+        var reading = await documents.ReadAsync(scope, owner, file, default);
+        Assert.Equal(new MandateClauseReview("suggested", "WithoutRepresentation", 2, "mandato senza rappresentanza"), reading.Clause);
+    }
+
+    [Theory]
+    [InlineData("Mandato con rappresentanza", "WithRepresentation", "suggested")]
+    [InlineData("MANDATO SENZA RAPPRESENTANZA", "WithoutRepresentation", "suggested")]
+    [InlineData("mandate without representation", "WithoutRepresentation", "suggested")]
+    [InlineData("Mandato con rappresentanza", "WithoutRepresentation", "ambiguous")]
+    [InlineData("Mandato senza rappresentanza", "untrusted", "ambiguous")]
+    [InlineData("Non è un mandato con rappresentanza", "WithRepresentation", "ambiguous")]
+    [InlineData("Mandato con rappresentanza solo per le pulizie", "WithRepresentation", "ambiguous")]
+    [InlineData("Mandato con o senza rappresentanza", "WithRepresentation", "ambiguous")]
+    [InlineData("Mandato con rappresentanza. Mandato senza rappresentanza.", "WithRepresentation", "conflict")]
+    [InlineData("Procura speciale", "WithRepresentation", "missing")]
+    public async Task Reading_RequiresExplicitSourceAndMatchingClassification(string clause, string answer, string status)
+    {
+        Reachable();
+        flags.Setup(f => f.IsEnabled(FeatureFlags.OwnerMandateRepresentation)).Returns(true);
+        var text = "Provvigione 15%. Mario Rossi\f" + clause;
+        reader.Setup(r => r.ReadAsync(It.IsAny<byte[]>(), It.IsAny<CancellationToken>())).ReturnsAsync(new ContractText(text, 2, 1, false));
+        var json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            commissionPercent = 15,
+            representation = answer,
+            clause = new { status = "suggested", suggestion = "WithRepresentation", page = 99, excerpt = "forged" },
+        });
+        ai.Setup(a => a.GenerateAsync(It.IsAny<AiRequest>(), AiModelTier.Standard, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiGenerationResult(json, 0, 0, AiModelTier.Standard, false));
+
+        var result = await Service.ReadAsync(scope, owner, Pdf(), default);
+        Assert.Equal(15m, result.CommissionPercent);
+        Assert.Equal(status == "suggested" ? new MandateClauseReview(status, answer, 2, clause) : new MandateClauseReview(status), result.Clause);
+        ai.Verify(a => a.GenerateAsync(It.Is<AiRequest>(r => !r.Prompt.Contains("Rossi")), AiModelTier.Standard,
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Empty(storage.Invocations);
+    }
+
+    [Fact]
+    public async Task ClauseOnly_NoDisclosureWhenDisabledOrIncomplete()
+    {
+        Reachable();
+        var text = new ContractText("Mandato con rappresentanza", 1, 0, false);
+        reader.Setup(r => r.ReadAsync(It.IsAny<byte[]>(), It.IsAny<CancellationToken>())).ReturnsAsync(() => text);
+        Assert.Null((await Service.ReadAsync(scope, owner, Pdf(), default)).Clause);
+        flags.Setup(f => f.IsEnabled(FeatureFlags.OwnerMandateRepresentation)).Returns(true);
+        text = text with { Truncated = true };
+        Assert.Equal("unavailable", (await Service.ReadAsync(scope, owner, Pdf(), default)).Clause?.Status);
+        Assert.Empty(ai.Invocations);
+        text = text with { Truncated = false };
+        ai.Setup(a => a.GenerateAsync(It.IsAny<AiRequest>(), AiModelTier.Standard, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiGenerationResult("""{"representation":"WithRepresentation"}""", 0, 0, AiModelTier.Standard, false));
+        Assert.Equal("WithRepresentation", (await Service.ReadAsync(scope, owner, Pdf(), default)).Clause?.Suggestion);
     }
 
     [Fact]
