@@ -389,6 +389,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.OwnerIssuerDocumentExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SdiRejectedInvoiceExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SdiChannelExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.PaidInvoices.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SupplierInvoicingExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PlatformInvoices.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffWorkspaces.Select(example => example.Scenario))
@@ -1706,6 +1707,10 @@ public class DemoShowcaseTests
     [Fact]
     public void SupplierInvoicing_OnlyBusinessAndProIncludeDelegatedSending()
     {
+        var invoices = DemoShowcaseCatalog.PaidInvoices;
+        Assert.Equal(2, invoices.Select(x => x.Request).Distinct().Count());
+        Assert.Contains(invoices, x => x.Status == "manual" && x.AmountCents == 22000);
+        Assert.Contains(invoices, x => x.Status == "rejected");
         var examples = DemoShowcaseCatalog.SupplierInvoicingExamples;
         var defaults = new Casazen.Core.Entities.WorkspaceSdiConfiguration();
         Assert.All(examples, example => Assert.StartsWith("TEST", example.OrgName, StringComparison.Ordinal));

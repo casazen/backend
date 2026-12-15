@@ -273,6 +273,7 @@ public static class DemoShowcaseCatalog
         /// <c>Features:SdiChannelChoice</c>) and the demo has no channel.
         /// </summary>
         public const string SdiChannelChoice = "sdi-channel-choice";
+        public const string SupplierPaidInvoice = "supplier-paid-invoice";
 
         public const string PlatformFiscalAutomation = "platform-fiscal-automation";
         public const string StaffIntegrations = "staff-integrations";
@@ -547,6 +548,7 @@ public static class DemoShowcaseCatalog
         Scenario.OwnerIssuerDocuments,
         Scenario.SdiRejectedInvoice,
         Scenario.SdiChannelChoice,
+        Scenario.SupplierPaidInvoice,
         Scenario.PlatformFiscalAutomation,
         Scenario.StaffConsole,
         Scenario.StaffIntegrations,
@@ -682,6 +684,12 @@ public static class DemoShowcaseCatalog
     ];
 
     // Display examples must never provision Stripe subscriptions or register demo VAT numbers with Openapi.
+    public static IReadOnlyList<DemoPaidInvoiceTemplate> PaidInvoices { get; } =
+    [
+        new("TEST-REQ-01", "TEST-FT-01", 22000, "manual", Scenario.SupplierPaidInvoice),
+        new("TEST-REQ-02", "TEST-FT-02", 12200, "rejected", Scenario.SupplierPaidInvoice),
+    ];
+
     public static IReadOnlyList<DemoSupplierInvoicingTemplate> SupplierInvoicingExamples { get; } =
     [
         new("TEST Pulizie Lago", "free", SdiChannel.Own, 0, Scenario.SdiChannelChoice),
@@ -2761,6 +2769,8 @@ public sealed record DemoSdiChannelTemplate(
     int Attempts,
     int Accepted,
     string Scenario);
+
+public sealed record DemoPaidInvoiceTemplate(string Request, string Number, int AmountCents, string Status, string Scenario);
 
 public sealed record DemoSupplierInvoicingTemplate(
     string OrgName,

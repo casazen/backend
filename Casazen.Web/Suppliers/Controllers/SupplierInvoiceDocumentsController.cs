@@ -34,7 +34,7 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
             && o.StripeSandbox != o.StripeLive && o.StripePaymentIntentId != null);
 
     [HttpGet]
-    public async Task<IActionResult> List(CancellationToken ct, [FromQuery] int page = 1)
+    public async Task<IActionResult> List(CancellationToken ct, [FromQuery] int page = 1, [FromQuery] Guid? requestId = null)
     {
         if (await suppliers.GetLinkedSupplierOrgIdAsync(ct) is not Guid orgId) return NotFound();
         if (page is < 1 or > 100000) return BadRequest();
@@ -44,6 +44,11 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
             source = source.Where(p => EF.Functions.JsonExists(p.BillingJson!, "Documents")
                 && !EF.Functions.JsonContains(p.BillingJson!, "{\"Documents\":null}"));
         var orders = GuestOrders(orgId).AsNoTracking();
+        if (requestId is Guid id)
+        {
+            source = source.Where(p => p.ServiceRequestId == id);
+            orders = orders.Where(o => o.Id == id);
+        }
         var rows = await source.Select(p => new { p.ServiceRequestId, p.PayerKind, p.BillingJson, At = p.CapturedAt ?? p.CreatedAt })
             .Concat(orders.Select(o => new
             {
