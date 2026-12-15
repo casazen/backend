@@ -20,8 +20,11 @@ public class SupplierPlanTests
     {
         var org = new OrgEntity
         {
-            IsActive = true, OrgType = OrgType.Supplier, SubscriptionStatus = SubscriptionStatus.Active,
-            StripeCustomerId = "cus_a", SubscriptionId = "sub_a"
+            IsActive = true,
+            OrgType = OrgType.Supplier,
+            SubscriptionStatus = SubscriptionStatus.Active,
+            StripeCustomerId = "cus_a",
+            SubscriptionId = "sub_a"
         };
         var settings = new ConfigurationBuilder().AddInMemoryCollection().Build();
         settings["Billing:SupplierPlans:" + plan + (ai ? "Ai" : "")] = "price_plan";
@@ -30,13 +33,19 @@ public class SupplierPlanTests
             Quantity = 1,
             Price = new Price
             {
-                Id = "price_plan", Active = true, Currency = "eur", BillingScheme = "per_unit", TaxBehavior = "exclusive",
-                UnitAmountDecimal = cents, Recurring = new() { Interval = "month", IntervalCount = 1, UsageType = "licensed" }
+                Id = "price_plan",
+                Active = true,
+                Currency = "eur",
+                BillingScheme = "per_unit",
+                TaxBehavior = "exclusive",
+                UnitAmountDecimal = cents,
+                Recurring = new() { Interval = "month", IntervalCount = 1, UsageType = "licensed" }
             }
         };
         var sub = new Subscription
         {
-            Id = "sub_a", CustomerId = "cus_a",
+            Id = "sub_a",
+            CustomerId = "cus_a",
             Metadata = new() { ["orgId"] = org.Id.ToString(), ["supplierOffer"] = "supplier-v1" },
             Items = new() { Data = [item] }
         };
@@ -67,8 +76,11 @@ public class SupplierPlanTests
     {
         Assert.Equal(SupplierPlans.Free, SupplierPlans.For(new OrgEntity
         {
-            OrgType = OrgType.Supplier, IsActive = true, CommercialPaymentConfirmed = true,
-            SubscriptionStatus = SubscriptionStatus.Active, CommercialPaidAddonsJson = snapshot
+            OrgType = OrgType.Supplier,
+            IsActive = true,
+            CommercialPaymentConfirmed = true,
+            SubscriptionStatus = SubscriptionStatus.Active,
+            CommercialPaidAddonsJson = snapshot
         }));
     }
 }

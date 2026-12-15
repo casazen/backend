@@ -707,10 +707,20 @@ public class SupplierAgendaServiceTests
             null, 20000, 1000, false, DurationMinutes: 120);
         var guest = new GuestSupplierOrder
         {
-            PropertyId = world.PropertyId, HostOrgId = world.HostOrgId, BookingId = world.BookingId,
-            OfferId = entry.Id, RequestId = Guid.NewGuid(), SupplierOrgId = OrgA, ServiceName = "Private excursion",
-            SupplierName = "Operator", StripeSandbox = sandbox, StripeLive = !sandbox, RequestedFor = start,
-            ScheduledEndUtc = start.AddHours(2), CreatedAt = Instant.UtcDateTime, State = GuestSupplierOrderState.Quoted
+            PropertyId = world.PropertyId,
+            HostOrgId = world.HostOrgId,
+            BookingId = world.BookingId,
+            OfferId = entry.Id,
+            RequestId = Guid.NewGuid(),
+            SupplierOrgId = OrgA,
+            ServiceName = "Private excursion",
+            SupplierName = "Operator",
+            StripeSandbox = sandbox,
+            StripeLive = !sandbox,
+            RequestedFor = start,
+            ScheduledEndUtc = start.AddHours(2),
+            CreatedAt = Instant.UtcDateTime,
+            State = GuestSupplierOrderState.Quoted
         };
         db.SupplierProfiles.Add(new SupplierProfile { OrgId = OrgA, Status = SupplierStatus.Active });
         db.GuestSupplierOrders.Add(guest);

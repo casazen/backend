@@ -678,7 +678,8 @@ public partial class SupplierServiceRequestReader(
             row.AutoAccepted,
             row.Kind,
             QuoteOf(row),
-            BackupOf(row, nowUtc)) { RequiresPrepayment = row.RequiresPrepayment };
+            BackupOf(row, nowUtc))
+        { RequiresPrepayment = row.RequiresPrepayment };
     }
 
     private static ServiceRequestQuote? QuoteOf(SupplierRequestRow row) =>

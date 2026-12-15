@@ -79,8 +79,15 @@ public sealed class SupplierFiscalAgendaController(AppDbContext db, ISupplierOrg
         var guests = await Guests(orgId).Where(o => o.BillingJson != null &&
             (o.StripeReleasedAt ?? o.CompletedAt ?? o.RequestedFor) >= from &&
             (o.StripeReleasedAt ?? o.CompletedAt ?? o.RequestedFor) < end)
-            .Select(o => new { o.Id, o.ServiceName, o.State, o.Currency, Due = o.StripeReleasedAt ?? o.CompletedAt ?? o.RequestedFor,
-                Amount = o.SupplierPriceCents + o.CommissionCents - o.RefundCents }).ToListAsync(ct);
+            .Select(o => new
+            {
+                o.Id,
+                o.ServiceName,
+                o.State,
+                o.Currency,
+                Due = o.StripeReleasedAt ?? o.CompletedAt ?? o.RequestedFor,
+                Amount = o.SupplierPriceCents + o.CommissionCents - o.RefundCents
+            }).ToListAsync(ct);
         rows.AddRange(guests.Select(o => new Deadline(o.Id, o.ServiceName, RomeCalendar.DateInRome(o.Due), o.Amount, o.Currency,
             o.State.ToString(), false, false, null)));
         return Ok(new Schedule(year, month, rows.OrderBy(r => r.DueDate).ThenBy(r => r.Id).ToArray()));

@@ -14,9 +14,13 @@ public sealed class SupplierSiteService(AppDbContext db)
         db.Orgs.AsNoTracking().Where(o => o.OrgType == OrgType.Supplier)
             .Select(o => new Org
             {
-                Id = o.Id, OrgType = o.OrgType, IsActive = o.IsActive,
-                SubscriptionStatus = o.SubscriptionStatus, CommercialPaymentConfirmed = o.CommercialPaymentConfirmed,
-                CommercialPaidAddonsJson = o.CommercialPaidAddonsJson, SupplierSiteDomainsJson = o.SupplierSiteDomainsJson,
+                Id = o.Id,
+                OrgType = o.OrgType,
+                IsActive = o.IsActive,
+                SubscriptionStatus = o.SubscriptionStatus,
+                CommercialPaymentConfirmed = o.CommercialPaymentConfirmed,
+                CommercialPaidAddonsJson = o.CommercialPaidAddonsJson,
+                SupplierSiteDomainsJson = o.SupplierSiteDomainsJson,
             });
 
     public async Task<SupplierSiteSettings?> GetAsync(Guid orgId, CancellationToken ct)

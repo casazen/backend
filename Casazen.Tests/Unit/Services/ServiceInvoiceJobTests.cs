@@ -74,9 +74,15 @@ public class ServiceInvoiceJobTests
         {
             var order = new GuestSupplierOrder
             {
-                ServiceName = "Tour", SupplierName = "Seller", SupplierOrgId = seller.Id, StripeSandbox = true,
-                StripePaymentIntentId = "pi_order", CreatedAt = now, State = GuestSupplierOrderState.Accepted,
-                SupplierPriceCents = 20000, CommissionCents = 2000,
+                ServiceName = "Tour",
+                SupplierName = "Seller",
+                SupplierOrgId = seller.Id,
+                StripeSandbox = true,
+                StripePaymentIntentId = "pi_order",
+                CreatedAt = now,
+                State = GuestSupplierOrderState.Accepted,
+                SupplierPriceCents = 20000,
+                CommissionCents = 2000,
             };
             Assert.True(GuestOrderBilling.Attach(order, "Mario Rossi", "guest@test.com",
                 new("RSSMRA85T10A562S", "Via Roma 1", "Milano", "20121", "MI", "IT")));
@@ -154,8 +160,10 @@ public class ServiceInvoiceJobTests
         client.SetupGet(c => c.ApiKey).Returns("sk_test_mock");
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            [$"{section}:Enabled"] = guest.ToString(), [$"{section}:SecretKey"] = "sk_test_mock",
-            [$"{section}:PublishableKey"] = "pk_test_mock", [$"{section}:WebhookSecret"] = "whsec_mock"
+            [$"{section}:Enabled"] = guest.ToString(),
+            [$"{section}:SecretKey"] = "sk_test_mock",
+            [$"{section}:PublishableKey"] = "pk_test_mock",
+            [$"{section}:WebhookSecret"] = "whsec_mock"
         }).Build();
         var job = new ServiceInvoiceJob(s.Db, s.Clock, NullLogger<ServiceInvoiceJob>.Instance, electronic, client.Object, configuration: config);
         await job.ExecuteAsync(default);

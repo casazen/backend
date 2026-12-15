@@ -113,7 +113,10 @@ public class PlatformInvoiceDispatchTests
         using var key = System.Security.Cryptography.RSA.Create(2048);
         var archive = new SdiPreservationClient(http, Microsoft.Extensions.Options.Options.Create(new SdiPreservationOptions
         {
-            Enabled = true, BaseUrl = "https://archive.invalid", ApiKey = "mock", ReceiptPublicKeyPem = key.ExportSubjectPublicKeyInfoPem()
+            Enabled = true,
+            BaseUrl = "https://archive.invalid",
+            ApiKey = "mock",
+            ReceiptPublicKeyPem = key.ExportSubjectPublicKeyInfoPem()
         }));
         Assert.True(archive.IsConfigured);
         await dispatch.PreserveAsync(bill.Id, archive, default);

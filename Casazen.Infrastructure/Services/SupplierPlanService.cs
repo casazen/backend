@@ -23,8 +23,11 @@ public sealed class SupplierPlanService(AppDbContext db, IConfiguration config, 
         CommercialPricing.Valid(config[Root + p.Plan + (p.Ai ? "Ai" : "")]);
 
     private static bool ValidPrice(Price? price, SupplierPlan plan) =>
-        price is { Active: true, Currency: "eur", BillingScheme: "per_unit", TaxBehavior: "exclusive",
-            Recurring: { Interval: "month", IntervalCount: 1, UsageType: "licensed" } } &&
+        price is
+        {
+            Active: true, Currency: "eur", BillingScheme: "per_unit", TaxBehavior: "exclusive",
+            Recurring: { Interval: "month", IntervalCount: 1, UsageType: "licensed" }
+        } &&
         price.UnitAmountDecimal == plan.MonthlyCents;
 
     // One licensed price per combination keeps upgrades and AI opt-out available in the Stripe portal.
@@ -90,7 +93,9 @@ public sealed class SupplierPlanService(AppDbContext db, IConfiguration config, 
             if (string.IsNullOrWhiteSpace(org.StripeCustomerId)) throw AgencyUsagePricing.Unavailable();
             var portal = await new Stripe.BillingPortal.SessionService(client).CreateAsync(new()
             {
-                Customer = org.StripeCustomerId, ReturnUrl = home, Configuration = Portal
+                Customer = org.StripeCustomerId,
+                ReturnUrl = home,
+                Configuration = Portal
             }, cancellationToken: ct);
             return portal.Url ?? throw AgencyUsagePricing.Unavailable();
         }

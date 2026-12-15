@@ -93,8 +93,11 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
 
     internal static bool IsSupplierAiTopUp(Stripe.Price price, long tokens) =>
         tokens == OrgAiCreditService.DefaultTopUpTokens &&
-        price is { Active: true, Currency: "eur", TaxBehavior: "exclusive", Type: "one_time", UnitAmount: 300, BillingScheme: "per_unit",
-            CustomUnitAmount: null, TransformQuantity: null } && price.UnitAmountDecimal is null or 300m;
+        price is
+        {
+            Active: true, Currency: "eur", TaxBehavior: "exclusive", Type: "one_time", UnitAmount: 300, BillingScheme: "per_unit",
+            CustomUnitAmount: null, TransformQuantity: null
+        } && price.UnitAmountDecimal is null or 300m;
 
     public async Task<string> CreateAiCreditTopUpCheckoutAsync(Org org, string priceId, long tokens, string successUrl, string cancelUrl, CancellationToken ct)
     {

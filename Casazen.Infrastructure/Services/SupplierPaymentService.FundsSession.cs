@@ -148,8 +148,11 @@ public sealed partial class SupplierPaymentService
     }
 
     private static bool MatchesHostAuthorization(ServiceRequestPayment payment, ServiceRequestPayment expected) =>
-        payment is { PayerKind: ServicePayerKind.Host, FundsModel: ServiceFundsModel.PlatformHeld, PrepaidAtAcceptance: true,
-            CommissionAddedToPrice: true, StripePaymentIntentId: not null, RefundedCents: 0 }
+        payment is
+        {
+            PayerKind: ServicePayerKind.Host, FundsModel: ServiceFundsModel.PlatformHeld, PrepaidAtAcceptance: true,
+            CommissionAddedToPrice: true, StripePaymentIntentId: not null, RefundedCents: 0
+        }
         && payment.PayerOrgId == expected.PayerOrgId && payment.SupplierOrgId == expected.SupplierOrgId
         && payment.AmountCents == expected.AmountCents && payment.Currency == expected.Currency
         && payment.NetCents == expected.NetCents && payment.ApplicationFeeCents == expected.ApplicationFeeCents

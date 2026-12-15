@@ -150,8 +150,15 @@ public sealed partial class WorkspaceSdiAccess
             var key = SHA256.HashData(Encoding.UTF8.GetBytes($"{digest}:{index}"));
             db.WorkspaceSdiOperations.Add(new WorkspaceSdiOperation
             {
-                DocumentId = new Guid(key.AsSpan(0, 16)), OrgId = issuer.OrgId, IssuerProfileId = issuer.IssuerProfileId,
-                Sandbox = Sandbox, VatHash = hash, XmlHash = digest, Status = "received", CreatedAt = receivedAt, UpdatedAt = Now,
+                DocumentId = new Guid(key.AsSpan(0, 16)),
+                OrgId = issuer.OrgId,
+                IssuerProfileId = issuer.IssuerProfileId,
+                Sandbox = Sandbox,
+                VatHash = hash,
+                XmlHash = digest,
+                Status = "received",
+                CreatedAt = receivedAt,
+                UpdatedAt = Now,
             });
         }
         await db.SaveChangesAsync(ct);

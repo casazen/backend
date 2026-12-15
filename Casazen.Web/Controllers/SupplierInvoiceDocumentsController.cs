@@ -47,7 +47,10 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
         var rows = await source.Select(p => new { p.ServiceRequestId, p.PayerKind, p.BillingJson, At = p.CapturedAt ?? p.CreatedAt })
             .Concat(orders.Select(o => new
             {
-                ServiceRequestId = o.Id, PayerKind = ServicePayerKind.Private, o.BillingJson, At = o.CreatedAt,
+                ServiceRequestId = o.Id,
+                PayerKind = ServicePayerKind.Private,
+                o.BillingJson,
+                At = o.CreatedAt,
             }))
             .OrderByDescending(p => p.At).ThenBy(p => p.ServiceRequestId)
             .Skip((page - 1) * 100).Take(101).ToListAsync(ct);

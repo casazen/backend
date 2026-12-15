@@ -23,8 +23,11 @@ public static class SupplierPlans
 
     public static SupplierPlan For(Org? org)
     {
-        if (org is not { IsActive: true, OrgType: OrgType.Supplier, CommercialPaymentConfirmed: true,
-            SubscriptionStatus: SubscriptionStatus.Active or SubscriptionStatus.Trialing, CommercialPaidAddonsJson: { } json })
+        if (org is not
+            {
+                IsActive: true, OrgType: OrgType.Supplier, CommercialPaymentConfirmed: true,
+                SubscriptionStatus: SubscriptionStatus.Active or SubscriptionStatus.Trialing, CommercialPaidAddonsJson: { } json
+            })
             return Free;
         try
         {
