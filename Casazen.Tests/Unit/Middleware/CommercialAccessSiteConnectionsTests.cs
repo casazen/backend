@@ -75,6 +75,11 @@ public sealed class CommercialAccessSiteConnectionsTests : IDisposable
     }
 
     [Theory]
+    [InlineData(typeof(AskNavigationController), nameof(AskNavigationController.Resolve))]
+    [InlineData(typeof(AskPropertyDraftsController), nameof(AskPropertyDraftsController.Draft))]
+    [InlineData(typeof(AskGuideDraftsController), nameof(AskGuideDraftsController.Draft))]
+    [InlineData(typeof(AskExtrasDraftsController), nameof(AskExtrasDraftsController.Draft))]
+    [InlineData(typeof(PropertyListingTextController), nameof(PropertyListingTextController.Suggest))]
     [InlineData(typeof(RoutinesController), nameof(RoutinesController.List))]
     [InlineData(typeof(AssistantDraftsController), nameof(AssistantDraftsController.Draft))]
     [InlineData(typeof(AssistantRulesController), nameof(AssistantRulesController.Get))]
@@ -91,6 +96,10 @@ public sealed class CommercialAccessSiteConnectionsTests : IDisposable
     [Theory]
     [InlineData(typeof(GuestPortalAutoReplySettingsController), nameof(GuestPortalAutoReplySettingsController.Set), "ai")]
     [InlineData(typeof(ReviewDraftsController), nameof(ReviewDraftsController.Draft), "ai")]
+    [InlineData(typeof(FiscalDelegationController), nameof(FiscalDelegationController.Put), "sdi")]
+    [InlineData(typeof(WorkspaceSdiController), nameof(WorkspaceSdiController.Activate), "sdi")]
+    [InlineData(typeof(FiscalDocumentSdiController), nameof(FiscalDocumentSdiController.Declare), "sdi")]
+    [InlineData(typeof(FiscalDocumentSdiController), nameof(FiscalDocumentSdiController.Get), "sdi")]
     [InlineData(typeof(FiscalDocumentSdiController), nameof(FiscalDocumentSdiController.Submit), "sdi")]
     [InlineData(typeof(OtaReviewsController), nameof(OtaReviewsController.Reply), "channels")]
     [InlineData(typeof(BookingReviewsController), nameof(BookingReviewsController.Refresh), "channels")]
@@ -129,7 +138,6 @@ public sealed class CommercialAccessSiteConnectionsTests : IDisposable
     [InlineData(typeof(FiscalDocumentsController), nameof(FiscalDocumentsController.Xml))]
     [InlineData(typeof(FiscalDocumentSettingsController), nameof(FiscalDocumentSettingsController.GetSettings))]
     [InlineData(typeof(FiscalDocumentExportsController), nameof(FiscalDocumentExportsController.Export))]
-    [InlineData(typeof(FiscalDocumentSdiController), nameof(FiscalDocumentSdiController.Declare))]
     public async Task PaidStarterCanUseManualFiscalDocuments(Type controller, string action)
     {
         var (_, nextCalled) = await InvokeAsync(controller, action, SeedCommercialOrg([]));

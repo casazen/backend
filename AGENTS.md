@@ -135,3 +135,11 @@ Per tutti gli agenti, l’unica fonte di documentazione di progetto è la cartel
 3. I README spiegano come usare la cartella in cui si trovano. Collega l’indice o una sezione esistente con un percorso relativo. Evita copie e raccolte parallele, anche fuori dal repository. Se manca un’informazione, verificala sul codice e nei test. Segnala nella PR i punti che restano da confermare.
 4. Usa date assolute e distingui il comportamento verificato dalle ipotesi. Prima di pubblicare nuovi documenti o allegati verifica l’autorizzazione. Mantieni fuori dal repository segreti, dati personali, materiali riservati, log e appunti di sessione. Rimuovi i file temporanei creati durante il lavoro.
 5. Esegui `python3 scripts/ci/check_layout.py` e verifica i rimandi interessati anche quando sposti o rinomini codice. Se un’istruzione contraddice questa regola documentale, applica questa regola e segnala il conflitto.
+
+## CasaZen — Listino ufficiale
+
+Prima di rispondere o intervenire su prezzi, piani, moduli inclusi, extra, checkout o fatturazione, verifica su GitHub il [listino ufficiale di CasaZen](https://github.com/casazen/backend/blob/develop/docs/listino-prezzi.md) nella versione corrente di `casazen/backend` su `develop`. Cita versione e sezione pertinente. Se il checkout locale è precedente, segnala la divergenza e usa il documento aggiornato. Il vecchio `docs/business-plan/LISTINO.md` è storico.
+
+- Distingui Host, Agency e fornitori secondo le sezioni del listino vigente. Verifica piano, unità di addebito, periodicità e IVA. Distingui l’inclusione nel piano dall’attivazione tecnica.
+- Confronta schermate, codice, configurazioni e Stripe con il listino. Segnala le discrepanze senza dedurre da queste fonti nuovi prezzi o condizioni.
+- Se il documento manca nel checkout, cercalo nel repository backend. Se resta inaccessibile o una voce è assente o ambigua, dichiaralo e lascia la tariffa da confermare.

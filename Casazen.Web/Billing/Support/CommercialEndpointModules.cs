@@ -24,7 +24,13 @@ internal static class CommercialEndpointModules
         var module = controller switch
         {
             "SiteConnections" when action == "Authorize" => SiteDomainAccessFilter.Module,
-            "FiscalDocumentSdi" or "OwnerInvoiceSdi" when action == "Submit" => CommercialAddon.Sdi,
+            "FiscalDocumentSdi" or "OwnerInvoiceSdi" => CommercialAddon.Sdi,
+            "AskNavigation" or "AskPropertyDrafts" or "AskGuideDrafts" or "AskExtrasDrafts" or "PropertyListingText" => CommercialAddon.Ai,
+            "MarketingStudio" when action is "Events" or "Generate" or "SuggestVoice" or "SuggestSegment" or "Refine" => CommercialAddon.Ai,
+            "MarketingTemplates" when action == "Propose" => CommercialAddon.Ai,
+            "MarketingGuestCategories" when action == "Suggest" => CommercialAddon.Ai,
+            "FiscalDelegation" when action == "Put" => CommercialAddon.Sdi,
+            "WorkspaceSdi" when action == "Activate" => CommercialAddon.Sdi,
             "SdiChannel" when action == "Put" => CommercialAddon.Sdi,
             "Ota" or "OtaIntegrations" or "Octorate" or "OctorateMapping" or "OctorateExistingInventory" or
             "BookingOctorateSync" or "OtaReviews" or "ListingPublish" or "ListingStatus" or "MarketplaceFunctions" or
@@ -69,7 +75,7 @@ internal static class CommercialEndpointModules
             "FiscalDocumentSettings" when request is SaveFiscalDocumentSettingsRequest { Issuer.AutoIssueGuestDocuments: true } => CommercialAddon.Fiscal,
             "Fiscal" or
             "OctorateDocuments" or "LongRentFiscal" or "AccountantPackage" or "OwnerInvoices" or
-            "OwnerInvoiceSdi" or "OwnerIssuerProfiles" or "OwnerTaxDecisions" or "AgencyInvoices" or "SelfBilling" or
+            "OwnerIssuerProfiles" or "OwnerTaxDecisions" or "AgencyInvoices" or "SelfBilling" or
             "Withholding" or "InvoiceData" or "OwnerFiscalProfiles" => "fiscal",
             "PricingAdapter" or "PropertyPriceSuggestion" or "Reports" or "CollectionsReports" or "ChannelCostsReports" or "OwnerReports" => "revenue",
             "PropertyListingData" when action is "GetStayDiscounts" or "PutStayDiscounts" => "revenue",
@@ -77,6 +83,10 @@ internal static class CommercialEndpointModules
             _ => null,
         };
         if (module is not null) yield return module;
+        // These helpers also require the underlying revenue or operations module.
+        if (controller is "PropertyPriceSuggestion" or "ServiceRequestAssist" ||
+            controller == "ServiceRequests" && action == "MatchSupplier")
+            yield return CommercialAddon.Ai;
         if (controller == "AssistantDrafts" && ThreadModule(threadKey as string) is { } assistantSource)
             yield return assistantSource;
         if (controller == "ReviewDrafts" && args.TryGetValue("reviewKey", out var review) && ThreadModule(review as string) is { } source)
@@ -120,7 +130,7 @@ internal static class CommercialEndpointModules
     {
         ApprovalItemTypes.MessageDraft or ApprovalItemTypes.ReviewReply => CommercialAddon.Ai,
         ApprovalItemTypes.Campaign => "crm",
-        ApprovalItemTypes.Routine => CommercialAddon.Ai,
+        ApprovalItemTypes.Routine or ApprovalItemTypes.AiText => CommercialAddon.Ai,
         _ => null,
     };
 

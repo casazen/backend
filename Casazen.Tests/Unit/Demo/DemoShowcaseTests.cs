@@ -35,6 +35,15 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void WorkspaceAddons_ShowIndependentAiAndSdiAccess()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.WorkspaceAddons, DemoShowcaseCatalog.Scenarios);
+        var selections = DemoShowcaseCatalog.WorkspacePlans.Concat(DemoShowcaseCatalog.WorkspaceAddons).ToList();
+        Assert.All(selections, s => Assert.Null(s.Validate(CommercialCatalogs.Base31)));
+        Assert.Equal(4, selections.Select(s => (s.Addons.Contains("ai"), s.Addons.Contains("sdi"))).Distinct().Count());
+    }
+
+    [Fact]
     public void WorkspacePlans_HostAndAgencyUseValidatedBaseSelections()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.WorkspacePlans, DemoShowcaseCatalog.Scenarios);
