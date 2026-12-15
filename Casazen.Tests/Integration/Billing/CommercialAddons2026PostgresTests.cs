@@ -151,6 +151,39 @@ public class CommercialAddons2026PostgresTests
     }
 
     [PostgresFact]
+    public async Task SupplierCredit_ConcurrentReservationsShareOneAllowance_AndCancellationBlocksNewCalls()
+    {
+        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
+        await using var db = database.CreateContext();
+        var supplier = await SeedOrgAsync(db, commercial: false);
+        supplier.OrgType = OrgType.Supplier;
+        supplier.IsActive = true;
+        supplier.CommercialPaymentConfirmed = true;
+        supplier.CommercialPaidAddonsJson = """["supplier_smart","supplier_ai"]""";
+        await db.SaveChangesAsync();
+        var clock = new FakeTimeProvider(January);
+        var config = Config(("Features:AiTokenCredit", "true"));
+        var credit = new OrgAiCreditService(db, config, clock);
+        var platform = new PlatformAiBudgetGuard(db, clock, NullLogger<PlatformAiBudgetGuard>.Instance);
+        var guard = new OrgAiCreditBudgetGuard(platform, credit, db, new ConfigurationFeatureFlags(config));
+        using var scope = AiCreditScope.Enter(supplier.Id);
+        var reserved = await guard.ReserveAsync(1000);
+        Assert.Equal(supplier.Id, reserved.Credit?.OrgId);
+        await guard.SettleAsync(reserved, 500);
+        async Task<bool> ReserveAsync()
+        {
+            await using var other = database.CreateContext();
+            return await new OrgAiCreditService(other, config, clock).TryReserveAsync(supplier.Id, credit.CurrentPeriod(), 1_000_000);
+        }
+        var results = await Task.WhenAll(ReserveAsync(), ReserveAsync());
+        Assert.Single(results, success => success);
+        Assert.Equal(999_500, (await credit.GetAsync(supplier.Id)).RemainingTokens);
+        supplier.SubscriptionStatus = SubscriptionStatus.Canceled;
+        await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<AiCreditExhaustedException>(() => guard.ReserveAsync(10));
+    }
+
+    [PostgresFact]
     public async Task Guard_AiAddonCall_UsesTheOrgCredit_AndRefusesWhenItIsUsedUp()
     {
         await using var database = await PostgresTestDatabase.CreateMigratedAsync();
@@ -206,45 +239,21 @@ public class CommercialAddons2026PostgresTests
     }
 
     [PostgresFact]
-    public async Task SdiSends_CountOncePerDocument_AndBillOnlyWhatIsBeyondTheIncludedSends()
+    public async Task LegacySdi_CountsOnceWithoutBillingAutomaticExcess()
     {
         await using var database = await PostgresTestDatabase.CreateMigratedAsync();
         await using var db = database.CreateContext();
         var org = await SeedOrgAsync(db);
-        var config = Config(("Features:SdiSendMetering", "true"), ("Billing:Sdi:IncludedMonthlySends", "2"), ("Billing:Sdi:ExcessMeterEvent", "casazen_sdi_excess"));
-        var documents = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToArray();
-        foreach (var document in documents)
-            await SdiSendUsage.RecordAsync(db, org.Id, document, January, default);
-        Assert.Equal(0, await SdiSendUsage.RecordAsync(db, org.Id, documents[0], January, default));
-
+        var config = Config(("Features:SdiSendMetering", "true"), ("Billing:Sdi:IncludedMonthlySends", "2"));
+        var id = Guid.NewGuid();
+        Assert.Equal(1, await SdiSendUsage.RecordAsync(db, org.Id, id, January, default));
+        Assert.Equal(0, await SdiSendUsage.RecordAsync(db, org.Id, id, January, default));
+        await SdiSendUsage.RecordAsync(db, org.Id, Guid.NewGuid(), January, default);
+        await SdiSendUsage.RecordAsync(db, org.Id, Guid.NewGuid(), January, default);
         var month = await SdiSendUsage.MonthAsync(db, config, org.Id, new DateOnly(2027, 1, 1), default);
         Assert.Equal((3, 2, 1), (month.Sent, month.Included, month.Excess));
-
         var stripe = new Mock<IStripeBillingService>();
-        var clock = new FakeTimeProvider(January.AddDays(1));
-        var job = new CommercialUsageJob(db, stripe.Object, config, new ConfigurationFeatureFlags(config), clock, NullLogger<CommercialUsageJob>.Instance);
-        await job.ExecuteAsync(default);
-        await job.ExecuteAsync(default);
-        stripe.Verify(s => s.ReportAgencyUnitsAsync(org.StripeCustomerId!, "casazen_sdi_excess", 1, January.AddDays(1), It.IsAny<CancellationToken>()), Times.Once);
-
-        await SdiSendUsage.RecordAsync(db, org.Id, Guid.NewGuid(), January.AddDays(2), default);
-        clock.SetUtcNow(new DateTime(2027, 2, 1, 2, 40, 0, DateTimeKind.Utc));
-        await job.ExecuteAsync(default);
-        var endOfJanuary = new DateTime(2027, 2, 1, 0, 0, 0, DateTimeKind.Utc).AddTicks(-1);
-        stripe.Verify(s => s.ReportAgencyUnitsAsync(org.StripeCustomerId!, "casazen_sdi_excess", 2, endOfJanuary, It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [PostgresFact]
-    public async Task SdiSends_WithTheFlagOff_AreNotReported()
-    {
-        await using var database = await PostgresTestDatabase.CreateMigratedAsync();
-        await using var db = database.CreateContext();
-        var org = await SeedOrgAsync(db);
-        var config = Config(("Billing:Sdi:IncludedMonthlySends", "0"), ("Billing:Sdi:ExcessMeterEvent", "casazen_sdi_excess"));
-        await SdiSendUsage.RecordAsync(db, org.Id, Guid.NewGuid(), January, default);
-        var stripe = new Mock<IStripeBillingService>();
-        await new CommercialUsageJob(db, stripe.Object, config, new ConfigurationFeatureFlags(config), new FakeTimeProvider(January), NullLogger<CommercialUsageJob>.Instance)
-            .ExecuteAsync(default);
+        await new CommercialUsageJob(db, stripe.Object, config, NullLogger<CommercialUsageJob>.Instance).ExecuteAsync(default);
         stripe.VerifyNoOtherCalls();
     }
 
@@ -263,7 +272,7 @@ public class CommercialAddons2026PostgresTests
 
         var config = Config(("Billing:OwnerAddons:channels:PriceId", "price_channels"), ("Billing:OwnerAddons:channels:PerPropertyPriceId", "price_channels_property"));
         var stripe = new Mock<IStripeBillingService>();
-        await new CommercialUsageJob(db, stripe.Object, config, new ConfigurationFeatureFlags(config), new FakeTimeProvider(January), NullLogger<CommercialUsageJob>.Instance)
+        await new CommercialUsageJob(db, stripe.Object, config, NullLogger<CommercialUsageJob>.Instance)
             .ExecuteAsync(default);
         stripe.Verify(s => s.SetSubscriptionItemQuantityAsync("sub_channels", "price_channels_property", 3, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -282,7 +291,7 @@ public class CommercialAddons2026PostgresTests
 
         var config = Config(("Billing:OwnerAddons:channels:PriceId", "price_channels"), ("Billing:OwnerAddons:channels:PerPropertyPriceId", "price_channels_property"));
         var stripe = new Mock<IStripeBillingService>();
-        await new CommercialUsageJob(db, stripe.Object, config, new ConfigurationFeatureFlags(config), new FakeTimeProvider(January), NullLogger<CommercialUsageJob>.Instance)
+        await new CommercialUsageJob(db, stripe.Object, config, NullLogger<CommercialUsageJob>.Instance)
             .ExecuteAsync(default);
         stripe.Verify(s => s.SetSubscriptionItemQuantityAsync("sub_channels_removed", "price_channels_property", 0, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -299,7 +308,7 @@ public class CommercialAddons2026PostgresTests
         await db.SaveChangesAsync();
         var config = Config(("Billing:OwnerAddons:channels:PerPropertyPriceId", "price_channels_property"));
         var stripe = new Mock<IStripeBillingService>();
-        await new CommercialUsageJob(db, stripe.Object, config, new ConfigurationFeatureFlags(config), new FakeTimeProvider(January), NullLogger<CommercialUsageJob>.Instance)
+        await new CommercialUsageJob(db, stripe.Object, config, NullLogger<CommercialUsageJob>.Instance)
             .ExecuteAsync(default);
         stripe.VerifyNoOtherCalls();
     }

@@ -6,6 +6,7 @@ using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.GuestPortal;
 using Casazen.Infrastructure.Services;
 using Casazen.Web.Authorization;
 using Casazen.Web.BackgroundJobs;
@@ -28,17 +29,31 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
         .Where(p => p.SupplierOrgId == orgId && p.ServiceRequest.SupplierOrgId == orgId && p.BillingJson != null)
         .IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
 
+    private IQueryable<GuestSupplierOrder> GuestOrders(Guid orgId) => db.GuestSupplierOrders
+        .Where(o => o.SupplierOrgId == orgId && o.BillingJson != null && o.CustomerBillingJson != null
+            && o.StripeSandbox != o.StripeLive && o.StripePaymentIntentId != null);
+
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct, [FromQuery] int page = 1)
     {
         if (await suppliers.GetLinkedSupplierOrgIdAsync(ct) is not Guid orgId) return NotFound();
         if (page is < 1 or > 100000) return BadRequest();
+        var grant = await delegation.GetAsync(orgId, ct);
         var source = Payments(orgId).AsNoTracking();
         if (db.Database.IsNpgsql())
             source = source.Where(p => EF.Functions.JsonExists(p.BillingJson!, "Documents")
                 && !EF.Functions.JsonContains(p.BillingJson!, "{\"Documents\":null}"));
-        var rows = await source.OrderByDescending(p => p.CapturedAt).ThenBy(p => p.Id)
-            .Skip((page - 1) * 100).Take(101).Select(p => new { p.ServiceRequestId, p.PayerKind, p.BillingJson }).ToListAsync(ct);
+        var orders = GuestOrders(orgId).AsNoTracking();
+        var rows = await source.Select(p => new { p.ServiceRequestId, p.PayerKind, p.BillingJson, At = p.CapturedAt ?? p.CreatedAt })
+            .Concat(orders.Select(o => new
+            {
+                ServiceRequestId = o.Id,
+                PayerKind = ServicePayerKind.Private,
+                o.BillingJson,
+                At = o.CreatedAt,
+            }))
+            .OrderByDescending(p => p.At).ThenBy(p => p.ServiceRequestId)
+            .Skip((page - 1) * 100).Take(101).ToListAsync(ct);
         Response.Headers["X-Has-Next"] = rows.Count > 100 ? "true" : "false";
         return Ok(rows.Take(100).SelectMany(p => ServiceBilling.Read(p.BillingJson)!.Documents.Select(d => new
         {
@@ -50,22 +65,34 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
             d.ErrorCode,
             d.PreservationReceipt,
             d.IssuedAt,
+            CanDownloadXml = CanDownload(d, grant) || d.ProtectedSubmission != null,
             RequestId = p.ServiceRequestId,
-            CanDownloadXml = d.Status == "manual" || d.ProtectedSubmission != null,
             CanCorrectCustomer = p.PayerKind == ServicePayerKind.Private && d.Kind == "invoice" && d.Status is "blocked" or "rejected",
         })));
     }
 
-    private async Task<(ServiceRequestPayment Payment, ServiceBilling State, SellerDocument Document)?> Find(Guid id, CancellationToken ct)
+    private async Task<(ServiceRequestPayment Payment, ServiceBilling State, SellerDocument Document, GuestSupplierOrder? Guest)?> Find(Guid id, CancellationToken ct)
     {
         if (await suppliers.GetLinkedSupplierOrgIdAsync(ct) is not Guid orgId) return null;
         var payment = await Payments(orgId).Include(p => p.ServiceRequest).Include(p => p.SupplierOrg).Include(p => p.PayerOrg)
             .SingleOrDefaultAsync(p => p.Id == id || db.ServiceRequestPaymentRefunds.Any(r =>
                 r.Id == id && r.ServiceRequestPaymentId == p.Id), ct);
-        if (payment == null || ServiceBilling.Read(payment.BillingJson) is not { } state ||
+        GuestSupplierOrder? guest = null;
+        if (payment == null)
+        {
+            guest = await GuestOrders(orgId).SingleOrDefaultAsync(o => o.Id == id || o.StripeRefundAttempt == id, ct);
+            if (guest == null) return null;
+            var seller = await db.Orgs.AsNoTracking().SingleAsync(o => o.Id == orgId, ct);
+            payment = GuestOrderBilling.ForInvoice(guest, seller);
+        }
+        if (ServiceBilling.Read(payment.BillingJson) is not { } state ||
             state.Documents.SingleOrDefault(d => d.Id == id) is not { } doc) return null;
-        return (payment, state, doc);
+        return (payment, state, doc, guest);
     }
+
+    private static bool CanDownload(SellerDocument doc, FiscalDelegationState grant) =>
+        doc.Status == "manual" || (doc.Status is "blocked" or "rejected" &&
+            (!grant.CanSubmit || grant.GrantedAt != doc.GrantedAt));
 
     [HttpGet("{id:guid}/xml")]
     public async Task<IActionResult> Download(Guid id, CancellationToken ct)
@@ -76,10 +103,11 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
                 await freeInvoices.DownloadAsync(orgId, id, ct) is not { } archive) return NotFound();
             return File(Encoding.UTF8.GetBytes(archive.Xml), "application/xml", archive.FileName);
         }
-        if (row.Document.Status != "manual" && row.Document.ProtectedSubmission == null) return Conflict();
+        var manual = CanDownload(row.Document, await delegation.GetAsync(row.Payment.SupplierOrgId, ct));
+        if (!manual && row.Document.ProtectedSubmission == null) return Conflict();
         try
         {
-            var file = row.Document.Status == "manual" ? await invoices.BuildAsync(row.Payment, row.State, row.Document, ct)
+            var file = manual ? await invoices.BuildAsync(row.Payment, row.State, row.Document, ct, manualExport: true)
                 : invoices.Stored(row.Payment, row.Document);
             return File(Encoding.UTF8.GetBytes(file.Xml), "application/xml", file.FileName);
         }
@@ -99,6 +127,11 @@ public sealed class SupplierInvoiceDocumentsController(AppDbContext db, ISupplie
         row.Document.Retry();
         row.Payment.BillingJson = JsonSerializer.Serialize(row.State);
         row.Payment.BillingNextAttemptAt = clock.GetUtcNow().UtcDateTime;
+        if (row.Guest is { } guest)
+        {
+            guest.BillingJson = row.Payment.BillingJson;
+            guest.BillingNextAttemptAt = row.Payment.BillingNextAttemptAt;
+        }
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return Conflict(); }
         return Accepted();

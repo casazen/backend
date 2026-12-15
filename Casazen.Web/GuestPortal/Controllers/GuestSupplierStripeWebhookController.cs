@@ -11,6 +11,7 @@ namespace Casazen.Web.Controllers;
 [ApiController]
 [AllowAnonymous]
 [Route("webhooks/stripe/guest-supplier-sandbox")]
+[Route("webhooks/stripe/guest-supplier")]
 public sealed class GuestSupplierStripeWebhookController(
     AppDbContext db, GuestSupplierCheckout checkout, IConfiguration configuration) : ControllerBase
 {
@@ -19,6 +20,9 @@ public sealed class GuestSupplierStripeWebhookController(
     public async Task<IActionResult> Receive(CancellationToken ct)
     {
         if (!GuestSupplierCheckout.Enabled(configuration)) return NotFound();
+        var live = GuestSupplierCheckout.IsLive(configuration);
+        var liveRoute = string.Equals(Request.Path.Value?.TrimEnd('/'), "/webhooks/stripe/guest-supplier", StringComparison.OrdinalIgnoreCase);
+        if (live != liveRoute) return NotFound();
         if (string.IsNullOrEmpty(Request.Headers["Stripe-Signature"])) return BadRequest();
         using var reader = new StreamReader(Request.Body);
         var json = await reader.ReadToEndAsync(ct);
@@ -26,13 +30,13 @@ public sealed class GuestSupplierStripeWebhookController(
         try
         {
             EventUtility.ValidateSignature(json, Request.Headers["Stripe-Signature"],
-                configuration[$"{GuestSupplierCheckout.Section}:WebhookSecret"], 300);
+                configuration[$"{GuestSupplierCheckout.ActiveSection(configuration)}:WebhookSecret"], 300);
             stripeEvent = JsonSerializer.Deserialize<Envelope>(json, JsonSerializerOptions.Web);
         }
         catch (StripeException) { return BadRequest(); }
         catch (JsonException) { return BadRequest(); }
 
-        if (stripeEvent is not { Object: "event", Livemode: false } || string.IsNullOrEmpty(stripeEvent.Id) ||
+        if (stripeEvent is not { Object: "event" } || stripeEvent.Livemode != live || string.IsNullOrEmpty(stripeEvent.Id) ||
             string.IsNullOrEmpty(stripeEvent.Type) || !string.IsNullOrEmpty(stripeEvent.Account)) return BadRequest();
         var bank = stripeEvent.Type is "charge.dispute.created" or "charge.dispute.updated" or "charge.dispute.closed" or
             "charge.dispute.funds_withdrawn" or "charge.dispute.funds_reinstated";
@@ -41,7 +45,7 @@ public sealed class GuestSupplierStripeWebhookController(
             var reference = stripeEvent.Data?.Object;
             if (reference?.Object != (bank ? "dispute" : "refund") || string.IsNullOrEmpty(reference.Id)) return BadRequest();
             if (string.IsNullOrEmpty(reference.PaymentIntent)) return Ok();
-            var paid = await db.GuestSupplierOrders.SingleOrDefaultAsync(x => x.StripeSandbox && x.StripePaymentIntentId == reference.PaymentIntent, ct);
+            var paid = await GuestSupplierCheckout.ForMode(db.GuestSupplierOrders, configuration).SingleOrDefaultAsync(x => x.StripePaymentIntentId == reference.PaymentIntent, ct);
             if (paid == null) return Ok();
             if (bank) return await checkout.ReconcileBankCaseAsync(paid, reference.Id, ct) ? Ok() : Conflict();
             await checkout.ReconcileRefundAsync(paid, ct);
@@ -54,7 +58,7 @@ public sealed class GuestSupplierStripeWebhookController(
         if (stripeEvent.Data?.Object is not { Id.Length: > 0 } intent || intent.Object != (setup ? "setup_intent" : "payment_intent")) return BadRequest();
         if (intent.Metadata?.GetValueOrDefault("kind") != GuestSupplierCheckout.Kind) return Ok();
         if (!Guid.TryParse(intent.Metadata.GetValueOrDefault("orderId"), out var id)) return BadRequest();
-        var order = await db.GuestSupplierOrders.SingleOrDefaultAsync(x => x.Id == id && x.StripeSandbox && (setup ? x.StripeSetupIntentId == intent.Id : x.StripePaymentIntentId == intent.Id), ct);
+        var order = await GuestSupplierCheckout.ForMode(db.GuestSupplierOrders, configuration).SingleOrDefaultAsync(x => x.Id == id && (setup ? x.StripeSetupIntentId == intent.Id : x.StripePaymentIntentId == intent.Id), ct);
         if (order is null) return BadRequest();
         return await checkout.ReconcileAsync(order, ct) ? Ok() : Conflict();
     }

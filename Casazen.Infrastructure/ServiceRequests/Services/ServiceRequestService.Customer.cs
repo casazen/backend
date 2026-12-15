@@ -315,7 +315,9 @@ public partial class ServiceRequestService : IShowcaseRequestCustomerActions
                                    offer.SentAt, offer.TotalCents);
                 var paidInside = !cardWasThere
                                  && funds is not null
-                                 && await funds.CanAuthorizeAsync(supplierOrgId, offer.TotalCents + funds.GuaranteeCentsFor(offer.TotalCents), cancellationToken);
+                                 && await funds.CanAuthorizeAsync(supplierOrgId, offer.TotalCents + (request.HostSurchargePercent is { } percent
+                                     ? SupplierCommission.SurchargeCents(offer.TotalCents, percent)
+                                     : funds.GuaranteeCentsFor(offer.TotalCents)), cancellationToken);
 
                 if (!cardWasThere && !paidInside)
                     throw new DomainConflictException(ServicePaymentErrors.SupplierNotReady, ServicePaymentErrors.SupplierNotReadyMessageKey);

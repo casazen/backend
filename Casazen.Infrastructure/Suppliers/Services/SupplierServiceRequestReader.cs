@@ -462,6 +462,7 @@ public partial class SupplierServiceRequestReader(
                 FinalAmountCents = r.FinalAmountCents,
                 Currency = r.Currency,
                 FinalAmountNeedsConfirmation = r.FinalAmountNeedsConfirmation,
+                RequiresPrepayment = r.HostSurchargePercent > 0,
                 PaymentMode = r.PaymentMode,
                 PaidBy = r.PaidBy,
                 PriceLinesJson = r.PriceLinesJson,
@@ -677,7 +678,8 @@ public partial class SupplierServiceRequestReader(
             row.AutoAccepted,
             row.Kind,
             QuoteOf(row),
-            BackupOf(row, nowUtc));
+            BackupOf(row, nowUtc))
+        { RequiresPrepayment = row.RequiresPrepayment };
     }
 
     private static ServiceRequestQuote? QuoteOf(SupplierRequestRow row) =>
@@ -743,6 +745,7 @@ public partial class SupplierServiceRequestReader(
 
         public string Currency { get; init; } = "EUR";
         public bool FinalAmountNeedsConfirmation { get; init; }
+        public bool RequiresPrepayment { get; init; }
         public ServiceRequestPaymentMode PaymentMode { get; init; }
         public ServiceRequestActorParty? PaidBy { get; init; }
         public string PriceLinesJson { get; init; } = "[]";

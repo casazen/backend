@@ -73,7 +73,7 @@ public class ShowcaseBookingManagerQuoteTests
         s.ForgetNotifications();
         var waiting = await s.Kit.Manager.AcceptOfferAsync(credentials, sentAt);
         Assert.Equal(ServiceRequestStatus.Richiesto, waiting.Status);
-        Assert.Equal(33000, waiting.PaymentSession!.AmountCents);
+        Assert.Equal(30000, waiting.PaymentSession!.AmountCents);
         var payment = Assert.Single(await s.PaymentsOfAsync(request.Id));
         var charge = s.Kit.PlatformGateway.SetStatus(payment.StripePaymentIntentId!, "requires_capture");
         var notices = await s.Payments.ApplyPaymentIntentEventAsync(new ServicePaymentIntentEvent(
@@ -112,7 +112,7 @@ public class ShowcaseBookingManagerQuoteTests
         Assert.Equal(PushTypes.ServiceRequestQuoteAccepted, push.Payload.Type);
         var toCustomer = Assert.Single(s.Emails.Snapshot(), e => e.To == ShowcaseScenario.CustomerEmail);
         Assert.Equal(EmailTemplates.Names.SupplierBookingAccepted, toCustomer.Template);
-        Assert.Contains("330,00 €", toCustomer.Content.HtmlBody);
+        Assert.Contains("300,00 €", toCustomer.Content.HtmlBody);
         Assert.Equal(2, s.Emails.Snapshot().Count);
     }
 
@@ -193,6 +193,7 @@ public class ShowcaseBookingManagerQuoteTests
             // Before the offer flow, unpriced showcase requests were stored as standard bookings.
             var row = await s.Db.ServiceRequests.IgnoreQueryFilters().SingleAsync(r => r.Id == request.Id);
             row.Kind = ServiceRequestKind.Standard;
+            row.HostSurchargePercent = null;
             await s.Db.SaveChangesAsync();
             s.Db.ChangeTracker.Clear();
         }

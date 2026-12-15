@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
 using Casazen.Core.Features;
+using Casazen.Core.Options;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Email.Templates;
@@ -18,17 +19,16 @@ namespace Casazen.Tests.Unit.Services;
 /// <summary>
 /// SP-15c-a (decision VT-D1): the booking from a supplier's public showcase that is paid inside CasaZen, on the real services over the in-memory
 /// database and a <see cref="FakePlatformPaymentGateway"/> (Stripe is never reached). One test per rule where a mistake costs money: the
-/// customer's card is blocked for the total, the supplier's price plus CasaZen's guarantee on top, <b>and the supplier is told nothing</b> until the
+/// customer's card is blocked for the total, the direct supplier price, <b>and the supplier is told nothing</b> until the
 /// e-mail is checked <b>and</b> the block succeeded, in either order, creating <b>one</b> request with <b>one</b> payment; a block that is not the
 /// total creates nothing; a hold that lapses releases its block, and a hold that became a request never has its block touched; the supplier's
 /// acceptance charges the card <b>before</b> the request is taken, and a card that cannot be charged leaves the request new; the supplier cannot
-/// change the price; the customer's cancellation releases the block; "all fine" pays the supplier once, its price (the guarantee stays with
-/// CasaZen); a request whose block is gone does not wait for an answer.
+/// change the price; the customer's cancellation releases the block; "all fine" pays the supplier once, its price; a request whose block is gone does not wait for an answer.
 /// </summary>
 public class ShowcasePaidBookingTests
 {
     private const int Price = ServiceRequestScenario.ServicePriceCents;
-    private const int Commission = 600;
+    private const int Commission = 0;
     private const int Total = Price + Commission;
     private const int Net = Price;
 
@@ -72,7 +72,9 @@ public class ShowcasePaidBookingTests
         Assert.Equal(ServicePaymentStatus.Authorized, payment.Status);
         Assert.Equal(ServiceFundsModel.PlatformHeld, payment.FundsModel);
         Assert.Equal(Total, payment.AmountCents);
-        Assert.Equal(Commission, payment.ApplicationFeeCents); // the guarantee CasaZen keeps: never sent to Stripe as a fee
+        Assert.Equal(Commission, payment.ApplicationFeeCents);
+        Assert.Equal(0m, payment.CommissionPercent);
+        Assert.DoesNotContain(ServiceRequestJson.ReadPriceLines(payment.LineItemsJson), l => l.Kind == ServiceRequestPriceLineKinds.PlatformFee);
         Assert.True(payment.Guaranteed);
         Assert.True(payment.CommissionAddedToPrice);
         Assert.Equal(Net, payment.NetCents);
@@ -182,6 +184,7 @@ public class ShowcasePaidBookingTests
         var request = Assert.Single(await s.ShowcaseRequestsAsync());
         Assert.Equal(ServiceRequestPaymentMode.Online, request.PaymentMode);
         Assert.Equal(Price, request.EstimatedAmountCents);
+        Assert.Equal(0m, request.HostSurchargePercent);
         AssertAuthorizedPayment(Assert.Single(await s.PaymentsOfAsync(request.Id)), Assert.Single(await s.HoldsAsync()));
 
         var receipt = Assert.Single(s.Emails.Snapshot(), e => e.Template == EmailTemplates.Names.SupplierBookingReceipt);
@@ -348,7 +351,7 @@ public class ShowcasePaidBookingTests
 
         var accepted = Assert.Single(s.Emails.Snapshot(), e => e.Template == EmailTemplates.Names.SupplierBookingAccepted);
         Assert.Contains("addebitato", accepted.Content.HtmlBody, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("66,00 €", accepted.Content.HtmlBody);
+        Assert.Contains("60,00 €", accepted.Content.HtmlBody);
     }
 
     [Fact]
@@ -435,7 +438,7 @@ public class ShowcasePaidBookingTests
     }
 
     [Fact]
-    public async Task ACancellationAfterTheCharge_GivesEverythingBack_TheCommissionIncluded()
+    public async Task ACancellationAfterTheCharge_GivesEverythingBack()
     {
         var (s, supplier) = await StartAsync();
         using var scope = s;
@@ -530,6 +533,15 @@ public class ShowcasePaidBookingTests
         var transfer = Assert.Single(s.Kit.PlatformGateway.Transfers);
         Assert.Equal(Net, transfer.AmountCents);
         Assert.Equal(SupplierAccountId, transfer.DestinationAccountId);
+
+        var admin = new SupplierPaymentAdminService(s.Db,
+            Microsoft.Extensions.Options.Options.Create(new SupplierPaymentsOptions { CommissionPercent = 10m }),
+            NullLogger<SupplierPaymentAdminService>.Instance, s.Clock);
+        var row = Assert.Single((await admin.ExportCommissionsAsync(2026, 10)).Rows);
+        Assert.Equal(request.Id, row.ServiceRequestId);
+        Assert.Equal(0, row.CommissionCents);
+        Assert.Equal(Price, row.GrossCents);
+        Assert.Equal(Price, row.NetCents);
     }
 
     private const string SupplierAccountId = ServiceRequestScenario.SupplierAccountId;

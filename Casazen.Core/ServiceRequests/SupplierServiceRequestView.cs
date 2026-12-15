@@ -93,6 +93,8 @@ public sealed record SupplierServiceRequestView(
     ServiceRequestQuote? Quote = null,
     SupplierJobBackup? Backup = null)
 {
+    public bool RequiresPrepayment { get; init; }
+
     public string Phase => SupplierRequestPhases.Of(Status, hasPendingProposal: Proposal is not null, hasPendingQuote: Quote is not null);
 }
 

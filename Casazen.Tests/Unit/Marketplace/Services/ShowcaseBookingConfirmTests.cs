@@ -231,7 +231,7 @@ public class ShowcaseBookingConfirmTests
         Assert.Equal(EmailTemplates.Names.SupplierBookingReceipt, receipt.Template);
         Assert.Contains("Supplier Srl", receipt.Content.Subject);
         Assert.Contains(BookingCodes.Format(confirmation.PublicCode), receipt.Content.HtmlBody);
-        Assert.Contains("66,00 €", receipt.Content.HtmlBody);
+        Assert.Contains("60,00 €", receipt.Content.HtmlBody);
         Assert.Contains("/fornitori/vetrina-test/richiesta", receipt.Content.HtmlBody);
 
         var toSupplier = Assert.Single(emails, e => e.To == "supplier@test.com");

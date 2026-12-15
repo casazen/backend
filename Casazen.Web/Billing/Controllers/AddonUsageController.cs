@@ -50,14 +50,14 @@ public sealed class AddonUsageController(
 
         SdiSendsDto? sdi = null;
         SdiQuotaDto[]? quotas = null;
-        if (org.CommercialCatalog == CommercialCatalogs.Base31 && modules.Contains(CommercialAddon.Sdi))
+        if (!CommercialPricing.SeparateSdi(configuration) && org.CommercialCatalog == CommercialCatalogs.Base31 && modules.Contains(CommercialAddon.Sdi))
         {
             var month = await SdiDocumentQuota.MonthAsync(db, configuration, org, SdiSendUsage.PeriodOf(DateTime.UtcNow), ct);
             var available = publicSiteLinks.IsConfigured && SdiCreditCheckout.Available(org, configuration);
             quotas = month.Select(vat => new SdiQuotaDto(vat.VatNumber, vat.Period, vat.Sent, vat.Received, SdiDocumentQuota.Included,
                 vat.TopUpDocuments, vat.Remaining, available, SdiDocumentQuota.TopUpSize, (long)(Base31Offer.Monthly("sdi-topup") * 100))).ToArray();
         }
-        else if (featureFlags.IsEnabled(FeatureFlags.SdiSendMetering) && modules.Contains(CommercialAddon.Sdi))
+        else if (!CommercialPricing.SeparateSdi(configuration) && featureFlags.IsEnabled(FeatureFlags.SdiSendMetering) && modules.Contains(CommercialAddon.Sdi))
         {
             var month = await SdiSendUsage.MonthAsync(db, configuration, org.Id, SdiSendUsage.PeriodOf(DateTime.UtcNow), ct);
             sdi = new SdiSendsDto(month.Period, month.Sent, month.Included, month.Excess);

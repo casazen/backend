@@ -21,7 +21,7 @@ namespace Casazen.Web.Controllers;
 /// template only; <c>docs/documentazione-tecnica.md#9-pagamenti-fiscalità-e-abbonamenti</c>).</item>
 /// <item><b>Retried by the provider.</b> A notification about a submission CasaZen does not know yet (the call may overtake the save of the submission) is 404 <c>sdi_transmission_unknown</c>, and a failure of
 /// the provider's API or of the database is 500: the provider delivers the call again, and the job <c>fiscal-sdi-status</c> reads the state anyway. What was recorded stays recorded (the outcomes are
-/// idempotent). An event that is not about a submission is acknowledged with 200 and recorded nowhere.</item>
+/// idempotent). Incoming invoice notifications are re-read from the tenant channel and counted once per SDI identifier.</item>
 /// <item>Behind <c>Features:SdiSubmission</c> and <c>Features:FiscalDocumentIssuance</c>: 404 while either is off, before anything is read.</item>
 /// </list>
 /// </remarks>
@@ -73,12 +73,23 @@ public sealed class SdiWebhookController(
         using (var reader = new StreamReader(Request.Body))
             body = await reader.ReadToEndAsync(cancellationToken);
 
-        if (configuration?.GetValue<bool>("Features:SdiQuota31") == true &&
-            await provider.ReadReceiptAsync(body, cancellationToken) is { } receipt)
+        if (provider.PlatformChannel() is RestSdiEInvoiceProvider tenant)
+        {
+            await using var reception = scopeFactory.CreateAsyncScope();
+            if (reception.ServiceProvider.GetRequiredService<IFeatureFlags>().IsEnabled(FeatureFlags.SdiChannelChoice)
+                && await tenant.ReadReceiptAsync(body, cancellationToken) is { } receipt)
+            {
+                await reception.ServiceProvider.GetRequiredService<WorkspaceSdiAccess>()
+                    .RecordReceiptAsync(receipt.RecipientVat, receipt.Reference, receipt.ReceivedAt, receipt.Documents, cancellationToken);
+                return Ok();
+            }
+        }
+        if (configuration?.GetValue<bool>("Features:SdiQuota31") == true && !CommercialPricing.SeparateSdi(configuration) &&
+            await provider.ReadReceiptAsync(body, cancellationToken) is { } baseReceipt)
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<Casazen.Infrastructure.Data.AppDbContext>();
-            if (!await SdiDocumentQuota.RecordReceiptAsync(db, configuration, receipt, cancellationToken))
+            if (!await SdiDocumentQuota.RecordReceiptAsync(db, configuration, baseReceipt, cancellationToken))
                 logger.LogWarning("SDI receipt acknowledged without a unique eligible issuer");
             return Ok();
         }

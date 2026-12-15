@@ -92,10 +92,24 @@ public class StripeBillingService(IConfiguration configuration) : IStripeBilling
         await items.UpdateAsync(item.Id, new Stripe.SubscriptionItemUpdateOptions { Quantity = quantity, ProrationBehavior = "create_prorations" }, cancellationToken: ct);
     }
 
+    internal static bool IsSupplierAiTopUp(Stripe.Price price, long tokens) =>
+        tokens == OrgAiCreditService.DefaultTopUpTokens &&
+        price is
+        {
+            Active: true, Currency: "eur", TaxBehavior: "exclusive", Type: "one_time", UnitAmount: 300, BillingScheme: "per_unit",
+            CustomUnitAmount: null, TransformQuantity: null
+        } && price.UnitAmountDecimal is null or 300m;
+
     public async Task<string> CreateAiCreditTopUpCheckoutAsync(Org org, string priceId, long tokens, string successUrl, string cancelUrl, CancellationToken ct)
     {
         var client = CreateClient();
-        if (org.CommercialCatalog >= CommercialCatalogs.Base31)
+        if (org.OrgType == Casazen.Core.Entities.Enums.OrgType.Supplier)
+        {
+            var price = await new Stripe.PriceService(client).GetAsync(priceId, cancellationToken: ct);
+            if (!IsSupplierAiTopUp(price, tokens))
+                throw new InvalidOperationException("Invalid supplier AI credit price.");
+        }
+        else if (org.CommercialCatalog >= CommercialCatalogs.Base31)
         {
             if (tokens != OrgAiCreditService.DefaultTopUpTokens || string.IsNullOrWhiteSpace(org.StripeCustomerId) ||
                 OrgAiCreditService.BaseTopUpPrice(configuration) != priceId)

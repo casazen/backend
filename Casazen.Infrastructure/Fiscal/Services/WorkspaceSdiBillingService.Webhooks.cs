@@ -1,4 +1,8 @@
 using Casazen.Core.Entities;
+using Casazen.Core.Entities.Enums;
+using Casazen.Core.Suppliers;
+using System.Text.Json;
+using SubscriptionStatus = Casazen.Core.Entities.Enums.SubscriptionStatus;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Stripe;
@@ -59,7 +63,32 @@ public sealed partial class WorkspaceSdiBillingService
         }, cancellationToken: ct);
         if (subscriptionId != null && subscriptionId != session.SubscriptionId) return;
         ApplyPayment(order, session, failed, Now);
+        if (order.Kind == Monthly && order.Plan is Business or Pro)
+        {
+            var org = await db.Orgs.SingleAsync(o => o.Id == order.OrgId, ct);
+            ApplyLegacySupplierPlan(org, order, Now);
+        }
         await db.SaveChangesAsync(ct);
+    }
+
+    internal static void ApplyLegacySupplierPlan(Org org, WorkspaceSdiPurchase order, DateTime now)
+    {
+        if (org.OrgType != OrgType.Supplier || org.Id != order.OrgId || org.StripeCustomerId != order.CustomerId ||
+            !string.IsNullOrEmpty(org.SubscriptionId) || order.Kind != Monthly || order.Plan is not (Business or Pro) ||
+            order.SubscriptionId == null || order.PaidAt == null) return;
+        var code = $"supplier_{order.Plan}";
+        if (order.Status == "active" && order.CurrentPeriodEnd > now)
+        {
+            org.CommercialPaymentConfirmed = true;
+            org.CommercialPaidAddonsJson = JsonSerializer.Serialize(new[] { code });
+            org.SubscriptionStatus = SubscriptionStatus.Active;
+        }
+        else if (SupplierPlans.For(org).Code == code)
+        {
+            org.CommercialPaymentConfirmed = false;
+            org.CommercialPaidAddonsJson = "[]";
+            org.SubscriptionStatus = SubscriptionStatus.None;
+        }
     }
 
     private static bool Matches(WorkspaceSdiPurchase order, Dictionary<string, string>? metadata) =>

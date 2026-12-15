@@ -146,8 +146,10 @@ public sealed partial class SupplierPaymentService
         ArgumentOutOfRangeException.ThrowIfNegative(input.GuaranteeCents);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(input.GuaranteeCents, input.AmountCents);
 
-        var percent = options.Value.RequireCommissionPercent();
+        var percent = request.HostSurchargePercent ?? options.Value.RequireCommissionPercent();
         var fee = input.GuaranteeCents;
+        if (request.HostSurchargePercent is not null && fee != SupplierCommission.SurchargeCents(input.AmountCents - fee, percent))
+            throw new DomainRuleException(ServicePaymentErrors.AmountLocked, ServicePaymentErrors.AmountLockedMessageKey);
         var (payerKind, payerOrgId) = PayerOf(request);
         var now = Now();
 
@@ -196,7 +198,8 @@ public sealed partial class SupplierPaymentService
         await db.ServiceRequestPayments
             .AsNoTracking()
             .Where(p => p.ServiceRequestId == requestId && p.FundsModel == ServiceFundsModel.PlatformHeld)
-            .OrderByDescending(p => p.CreatedAt)
+            .OrderByDescending(p => p.Status != ServicePaymentStatus.Canceled)
+            .ThenByDescending(p => p.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
     private async Task<(Guid Id, ServicePaymentStatus Status)?> FindLatestHeldAsync(Guid requestId, CancellationToken cancellationToken)
@@ -204,7 +207,8 @@ public sealed partial class SupplierPaymentService
         var row = await db.ServiceRequestPayments
             .AsNoTracking()
             .Where(p => p.ServiceRequestId == requestId && p.FundsModel == ServiceFundsModel.PlatformHeld)
-            .OrderByDescending(p => p.CreatedAt)
+            .OrderByDescending(p => p.Status != ServicePaymentStatus.Canceled)
+            .ThenByDescending(p => p.CreatedAt)
             .Select(p => new { p.Id, p.Status })
             .FirstOrDefaultAsync(cancellationToken);
         return row is null ? null : (row.Id, row.Status);

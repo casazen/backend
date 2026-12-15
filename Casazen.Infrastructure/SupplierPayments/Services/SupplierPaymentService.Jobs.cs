@@ -207,16 +207,16 @@ public sealed partial class SupplierPaymentService
                     return ((ServicePaymentNotice?)null, false);
 
                 var charge = await ReadPlatformIntentAsync(intentId, cancellationToken);
-                if (charge is not { Status: "succeeded" })
+                if (charge is null || (charge.Status != "succeeded"
+                    && !(payment.PrepaidAtAcceptance && ServiceCharges.IsCapturable(charge.Status))))
                     return ((ServicePaymentNotice?)null, false);
 
                 var before = payment.Status;
-                var notice = ApplyChargeEvent(
-                    payment,
-                    ObservationOf(charge),
-                    new ServicePaymentIntentEvent(
+                var succeeded = charge.Status == "succeeded";
+                var observation = ObservationOf(charge);
+                var paymentEvent = new ServicePaymentIntentEvent(
                         "sync",
-                        "payment_intent.succeeded",
+                        succeeded ? "payment_intent.succeeded" : "payment_intent.amount_capturable_updated",
                         charge.Id,
                         AccountId: null,
                         PaymentId: payment.Id,
@@ -227,8 +227,10 @@ public sealed partial class SupplierPaymentService
                         FailureCode: null,
                         OccurredAt: null,
                         charge.AmountCapturableCents,
-                        charge.LatestChargeId),
-                    Now());
+                        charge.LatestChargeId);
+                var notice = succeeded
+                    ? ApplyChargeEvent(payment, observation, paymentEvent, Now())
+                    : ApplyBlockEvent(payment, observation, paymentEvent, Now());
                 return (notice, payment.Status != before);
             },
             cancellationToken);

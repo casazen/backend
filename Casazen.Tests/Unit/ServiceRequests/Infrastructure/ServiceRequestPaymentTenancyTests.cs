@@ -22,11 +22,13 @@ public class ServiceRequestPaymentTenancyTests
     private static readonly IReadOnlyDictionary<string, string> AllowedFiles = new Dictionary<string, string>
     {
         ["Casazen.Web/Fiscal/Jobs/ServiceInvoiceJob.cs"] = "The background worker selects due captures, then loads each payment and its confirmed refunds by payment ID.",
+        ["Casazen.Web/Suppliers/Controllers/SupplierFiscalAgendaController.cs"] = "Only the linked supplier of both request and payment may read deadlines and export accounting documents.",
         ["Casazen.Web/Suppliers/Controllers/SupplierInvoiceDocumentsController.cs"] = "Access is limited to the supplier of both payment and request, including each associated refund.",
         ["Casazen.Web/Suppliers/Controllers/SupplierCustomerBillingController.cs"] = "Correct private invoice data only for a matching request, supplier and customer.",
         ["Casazen.Infrastructure/Data/AppDbContext.cs"] = "Declares the DbSet and the model.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.cs"] = "The payments service: creates the row with the request and revokes a link.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Sessions.cs"] = "The payer's session and page: by payment id (and token), or by request and payer org.",
+        ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.FundsSession.cs"] = "Preauthorization selects the live payment by request and paying host organization under the request lock.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Supplier.cs"] = "The supplier's request and offline record: by request id, after the supplier owns the request.",
         ["Casazen.Infrastructure/Suppliers/Services/SupplierService.Maintenance.cs"] = "The duplicate-supplier repair (SU-14) moves the payments of a merged supplier to the keeper: one update scoped by the duplicate's SupplierOrgId.",
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Webhook.cs"] = "The Stripe webhook (SP-15b): the payment of a PaymentIntent, found by the PaymentIntent or the payment id, then read by id under the payment lock.",
@@ -58,6 +60,7 @@ public class ServiceRequestPaymentTenancyTests
 
     private static readonly IReadOnlyDictionary<string, string[]> ExtraContinuations = new Dictionary<string, string[]>
     {
+        ["Casazen.Web/Suppliers/Controllers/SupplierFiscalAgendaController.cs"] = [".AsNoTracking().Where(p=>p.SupplierOrgId==orgId&&p.ServiceRequest.SupplierOrgId==orgId)"],
         ["Casazen.Web/Suppliers/Controllers/SupplierInvoiceDocumentsController.cs"] = [".Where(p=>p.SupplierOrgId==orgId&&p.ServiceRequest.SupplierOrgId==orgId"],
         ["Casazen.Web/Fiscal/Jobs/ServiceInvoiceJob.cs"] = [".AsNoTracking().Where(p=>p.BillingJson!=null&&p.BillingNextAttemptAt<=now"],
         ["Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Jobs.cs"] = [".AsNoTracking().Where(p=>"],
@@ -216,10 +219,12 @@ public class ServiceRequestPaymentTenancyTests
 
     [Theory]
     [InlineData("Casazen.Web/Fiscal/Jobs/ServiceInvoiceJob.cs")]
+    [InlineData("Casazen.Web/Suppliers/Controllers/SupplierFiscalAgendaController.cs")]
     [InlineData("Casazen.Web/Suppliers/Controllers/SupplierInvoiceDocumentsController.cs")]
     [InlineData("Casazen.Web/Suppliers/Controllers/SupplierCustomerBillingController.cs")]
     [InlineData("Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.cs")]
     [InlineData("Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Sessions.cs")]
+    [InlineData("Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.FundsSession.cs")]
     [InlineData("Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Supplier.cs")]
     [InlineData("Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Webhook.cs")]
     [InlineData("Casazen.Infrastructure/SupplierPayments/Services/SupplierPaymentService.Refunds.cs")]

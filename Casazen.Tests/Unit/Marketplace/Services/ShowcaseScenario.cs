@@ -20,9 +20,19 @@ internal static class ShowcaseScenario
     public const string CustomerPhone = "+39 333 123 4567";
     public const string ConsentIp = "203.0.113.7";
 
+    public static void EnableSmart(this Casazen.Core.Entities.Org org)
+    {
+        org.IsActive = true;
+        org.OrgType = OrgType.Supplier;
+        org.SubscriptionStatus = SubscriptionStatus.Active;
+        org.CommercialPaymentConfirmed = true;
+        org.CommercialPaidAddonsJson = """["supplier_smart"]""";
+    }
+
     public static async Task<SupplierProfile> EnableBookingAsync(this ServiceRequestScenario s, bool onlineBooking = true)
     {
         await s.EnablePaymentsAsync();
+        (await s.Db.Orgs.SingleAsync(o => o.Id == s.SupplierOrgId)).EnableSmart();
         var profile = await s.Db.SupplierProfiles.SingleAsync(sp => sp.OrgId == s.SupplierOrgId);
         profile.ShowcaseSlug = Slug;
         profile.ComuniJson = $"[\"{ServiceRequestScenario.Comune}\",\"{City}\"]";
@@ -154,6 +164,7 @@ internal static class ShowcaseScenario
     {
         var orgId = await s.AddOtherSupplierAsync();
         var org = await s.Db.Orgs.SingleAsync(o => o.Id == orgId);
+        org.EnableSmart();
         org.StripeConnectedAccountId = "acct_other_supplier";
         org.ConnectChargesEnabled = true;
         org.ConnectPayoutsEnabled = true;

@@ -226,6 +226,9 @@ public partial class ServiceRequestService
             await CommitAsync(transaction, cancellationToken);
         }
 
+        if (request.HostSurchargePercent > 0)
+            await ReleaseOfferPaymentAsync(request.Id, CancellationToken.None);
+
         logger.LogInformation("ServiceRequest {Id}: the supplier proposed another time", request.Id);
 
         await RecordReplyAsync(request, dueBeforeAnswer, asBackup: false, cancellationToken);
@@ -312,6 +315,8 @@ public partial class ServiceRequestService
         ClearProposal(request);
         request.UpdatedAt = now;
         await SaveAsync(request, "proposal rejected", cancellationToken);
+        if (request.HostSurchargePercent > 0)
+            await ReleaseOfferPaymentAsync(request.Id, CancellationToken.None);
 
         if (request.GroupId is { } groupId)
             await ReopenGroupWindowAsync(groupId, cancellationToken);

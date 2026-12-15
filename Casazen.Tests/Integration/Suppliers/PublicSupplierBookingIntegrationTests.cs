@@ -46,6 +46,12 @@ public class PublicSupplierBookingIntegrationTests(PublicBookingFactory factory)
             .Select(slot => slot.GetProperty("startUtc").GetDateTime())
             .First();
 
+        var quoted = await client.PostAsJsonAsync($"/api/public/suppliers/{supplier.Slug}/quote", new { service = supplier.Service });
+        quoted.EnsureSuccessStatusCode();
+        var estimate = await quoted.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(6_000, estimate.GetProperty("totalCents").GetInt32());
+        Assert.Equal(0, estimate.GetProperty("guaranteeCents").GetInt32());
+
         var created = await client.PostAsJsonAsync($"/api/public/suppliers/{supplier.Slug}/bookings", PublicBookingTestData.Body(supplier.Service, start, email));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         AssertPrivateAnswer(created);
@@ -54,7 +60,7 @@ public class PublicSupplierBookingIntegrationTests(PublicBookingFactory factory)
         Assert.Equal(factory.Clock.GetUtcNow().UtcDateTime.AddMinutes(30), hold.GetProperty("expiresAt").GetDateTime().ToUniversalTime());
         Assert.Equal(new[] { "expiresAt", "id", "payment" }, hold.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         var payment = hold.GetProperty("payment");
-        Assert.Equal(6_600, payment.GetProperty("amountCents").GetInt32());
+        Assert.Equal(6_000, payment.GetProperty("amountCents").GetInt32());
         Assert.False(payment.GetProperty("authorized").GetBoolean());
         Assert.False(string.IsNullOrEmpty(payment.GetProperty("clientSecret").GetString()));
 
@@ -107,11 +113,14 @@ public class PublicSupplierBookingIntegrationTests(PublicBookingFactory factory)
             Assert.Equal(HttpStatusCode.OK, taken.StatusCode);
             var detail = await asSupplier.GetFromJsonAsync<JsonElement>($"/api/supplier/inbox/{requestId}");
             Assert.Equal("PresoInCarico", detail.GetProperty("status").GetString());
+            Assert.Equal("Held", detail.GetProperty("payment").GetProperty("status").GetString());
+            Assert.Equal(0, detail.GetProperty("payment").GetProperty("commissionCents").GetInt32());
             await using var scope = factory.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var held = await db.ServiceRequestPayments.AsNoTracking().SingleAsync(p => p.ServiceRequestId == requestId);
             Assert.Equal(ServicePaymentStatus.Held, held.Status);
-            Assert.Equal((6_600, 6_000, 600), (held.AmountCents, held.NetCents, held.ApplicationFeeCents));
+            Assert.Equal(0m, held.CommissionPercent);
+            Assert.Equal((6_000, 6_000, 0), (held.AmountCents, held.NetCents, held.ApplicationFeeCents));
             Assert.Null(held.ReleaseAt);
             Assert.Equal("Mario Rossi", detail.GetProperty("clientName").GetString());
             Assert.Equal(PublicBookingTestData.Address, detail.GetProperty("address").GetString());
@@ -813,6 +822,7 @@ internal static class PublicBookingTestData
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var org = await db.Orgs.SingleAsync(o => o.Id == supplier.OrgId);
+        org.EnableSmart();
         org.StripeConnectedAccountId = $"acct_{supplier.OrgId:N}";
         org.ConnectChargesEnabled = true;
         org.ConnectPayoutsEnabled = true;

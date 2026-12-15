@@ -75,7 +75,8 @@ public class ServiceRequestOfferTests
 
         var email = Assert.Single(s.Emails.Snapshot());
         Assert.Equal((ShowcaseScenario.CustomerEmail, EmailTemplates.Names.ServiceRequestQuoteReceived), (email.To, email.Template));
-        Assert.Contains("132,00 €", email.Content.HtmlBody);
+        Assert.Contains("120,00 €", email.Content.HtmlBody);
+        Assert.DoesNotContain("Commissione CasaZen", email.Content.HtmlBody);
         Assert.Contains("2 × 45,00 €", email.Content.HtmlBody);
         Assert.Empty(s.Pushes);
         Assert.Empty(await s.ReliabilityEventsAsync());
@@ -299,7 +300,7 @@ public class ServiceRequestOfferTests
         Assert.Equal(PushTypes.ServiceRequestQuoteAccepted, Assert.Single(s.Pushes).Payload.Type);
         var toCustomer = Assert.Single(s.Emails.Snapshot(), e => e.To == ShowcaseScenario.CustomerEmail);
         Assert.Equal(EmailTemplates.Names.SupplierBookingAccepted, toCustomer.Template);
-        Assert.Contains("132,00 €", toCustomer.Content.HtmlBody);
+        Assert.Contains("120,00 €", toCustomer.Content.HtmlBody);
         Assert.Equal(2, s.Emails.Snapshot().Count);
 
         s.ForgetNotifications();

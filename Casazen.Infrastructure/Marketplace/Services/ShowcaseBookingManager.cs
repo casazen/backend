@@ -314,7 +314,10 @@ public sealed class ShowcaseBookingManager(
 
         var awaitingPayment = offer is not null && held is not null;
         bool? offerPaymentRequired = offer is null ? null : true;
-        var offerGuaranteeCents = offer is not null && offerPaymentRequired == true && funds is not null ? funds.GuaranteeCentsFor(offer.TotalCents) : 0;
+        var offerGuaranteeCents = offer is null ? 0
+            : held?.ApplicationFeeCents ?? (row.SurchargePercent is { } percent
+                ? SupplierCommission.SurchargeCents(offer.TotalCents, percent)
+                : funds?.GuaranteeCentsFor(offer.TotalCents) ?? 0);
 
         var dispute = held is not null && paidInside && disputes is not null
             ? await disputes.FindDisputeForPayerAsync(row.Id, cancellationToken)
@@ -497,6 +500,7 @@ public sealed class ShowcaseBookingManager(
                 CustomerId = r.CustomerId,
                 Status = r.Status,
                 PaymentMode = r.PaymentMode,
+                SurchargePercent = r.HostSurchargePercent,
                 PublicCode = r.PublicCode,
                 ServiceListingId = r.ServiceListingId,
                 ServiceNameSnapshot = r.ServiceNameSnapshot,
@@ -580,6 +584,7 @@ public sealed class ShowcaseBookingManager(
 
         public ServiceRequestStatus Status { get; init; }
 
+        public decimal? SurchargePercent { get; init; }
         public ServiceRequestPaymentMode PaymentMode { get; init; }
 
         public string? PublicCode { get; init; }

@@ -56,6 +56,7 @@ public sealed partial class SupplierPaymentService
         Guid hostOrgId,
         CancellationToken cancellationToken = default)
     {
+        await PrepareHostAuthorizationAsync(requestId, hostOrgId, cancellationToken);
         var found = await db.ServiceRequestPayments
             .AsNoTracking()
             .Where(p => p.ServiceRequestId == requestId && p.PayerOrgId == hostOrgId && p.Status != ServicePaymentStatus.Canceled)
@@ -103,6 +104,12 @@ public sealed partial class SupplierPaymentService
         if (payment.FundsModel != found.FundsModel)
             throw NotPayable();
 
+        var prepaymentStatus = payment is { FundsModel: ServiceFundsModel.PlatformHeld, PrepaidAtAcceptance: true, PayerKind: ServicePayerKind.Host }
+            ? await ReadRequestStatusAsync(requestId, cancellationToken)
+            : null;
+        if (prepaymentStatus is ServiceRequestStatus.Annullato or ServiceRequestStatus.Rifiutato)
+            throw NotPayable();
+
         switch (payment.Status)
         {
             case ServicePaymentStatus.Paid or ServicePaymentStatus.PartiallyRefunded or ServicePaymentStatus.Refunded or ServicePaymentStatus.Released:
@@ -127,7 +134,7 @@ public sealed partial class SupplierPaymentService
         var intent = payment.FundsModel switch
         {
             ServiceFundsModel.DirectCharge => await DirectSessionIntentAsync(payment, supplier.AccountId!, now, cancellationToken),
-            ServiceFundsModel.PlatformHeld => await HeldSessionIntentAsync(payment, now, cancellationToken),
+            ServiceFundsModel.PlatformHeld => await HeldSessionIntentAsync(payment, now, prepaymentStatus == ServiceRequestStatus.Richiesto, cancellationToken),
             _ => throw NotPayable(),
         };
 

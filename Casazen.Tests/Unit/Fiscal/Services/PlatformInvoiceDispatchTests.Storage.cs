@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Casazen.Core.Exceptions;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.External.Sdi;
 using Casazen.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -11,6 +12,28 @@ namespace Casazen.Tests.Unit.Services;
 
 public partial class PlatformInvoiceDispatchTests
 {
+    [Fact]
+    public async Task Storage_OpenapiDoesNotAlsoDepositInExternalArchive()
+    {
+        using var handler = new Channel(false) { Outcome = "NOT_DELIVERED" };
+        using var http = new HttpClient(handler);
+        await using var db = NewDb();
+        var (dispatch, id) = await DeliveredAsync(db, http, false);
+        using var key = System.Security.Cryptography.RSA.Create(2048);
+        var archive = new SdiPreservationClient(http, Microsoft.Extensions.Options.Options.Create(new SdiPreservationOptions
+        {
+            Enabled = true,
+            BaseUrl = "https://archive.invalid",
+            ApiKey = "mock",
+            ReceiptPublicKeyPem = key.ExportSubjectPublicKeyInfoPem()
+        }));
+        Assert.True(archive.IsConfigured);
+        var before = handler.Requests;
+        await dispatch.PreserveAsync(id, archive, default);
+        Assert.Equal(before, handler.Requests);
+        Assert.Null((await db.PlatformInvoices.AsNoTracking().SingleAsync()).SdiPreservationAttemptedAt);
+    }
+
     private static readonly Guid StorageId = new("9b8dddbd-7900-48c6-b159-0f60cc9b413c");
 
     private sealed partial class Channel

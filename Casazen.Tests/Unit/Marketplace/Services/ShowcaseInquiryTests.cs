@@ -39,6 +39,7 @@ public class ShowcaseInquiryTests
         Assert.Null(inquiry.ConsumedAt);
         Assert.Null(inquiry.ServiceRequestId);
         Assert.Contains("ringhiera", inquiry.Payload);
+        Assert.Equal(0m, Casazen.Core.Suppliers.ShowcaseInquiryPayload.FromJson(inquiry.Payload)!.CommissionPercent);
 
         Assert.Empty(await s.ShowcaseRequestsAsync());
         Assert.Empty(s.Pushes);

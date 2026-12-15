@@ -233,6 +233,43 @@ public sealed partial class GuestSupplierStripeSandboxTests
     public void IncompleteOrLiveConfigurationKeepsSandboxOff(bool enabled, string secret, string publishable, string? webhook)
         => Assert.False(GuestSupplierCheckout.Enabled(Config(secret, publishable, webhook, enabled)));
 
+    [Theory]
+    [InlineData("Development", false, false)]
+    [InlineData("Staging", false, false)]
+    [InlineData("Production", true, false)]
+    [InlineData("Production", false, true)]
+    public void LivePaymentsRequireProductionAndExclusiveActivation(string environment, bool sandbox, bool expected)
+    {
+        var config = Config("sk_test_synthetic", "pk_test_synthetic", "whsec_synthetic", sandbox);
+        config["ASPNETCORE_ENVIRONMENT"] = environment;
+        config[$"{GuestSupplierCheckout.LiveSection}:Enabled"] = "true";
+        config[$"{GuestSupplierCheckout.LiveSection}:PayoutsEnabled"] = "true";
+        config[$"{GuestSupplierCheckout.LiveSection}:SecretKey"] = "sk_live_synthetic";
+        config[$"{GuestSupplierCheckout.LiveSection}:PublishableKey"] = "pk_live_synthetic";
+        config[$"{GuestSupplierCheckout.LiveSection}:WebhookSecret"] = "whsec_synthetic";
+
+        Assert.Equal(expected, GuestSupplierCheckout.IsLive(config));
+        Assert.Equal(expected, GuestSupplierCheckout.OrdersEnabled(config));
+        Assert.Equal(expected, GuestSupplierPayouts.Enabled(config));
+        var live = new GuestSupplierOrder { ServiceName = "Order", SupplierName = "Seller", StripeLive = true };
+        var test = new GuestSupplierOrder { ServiceName = "Order", SupplierName = "Seller", StripeSandbox = true };
+        Assert.Equal(expected, GuestSupplierCheckout.MatchesMode(live, config));
+        Assert.False(GuestSupplierCheckout.MatchesMode(test, config));
+        var visible = GuestSupplierCheckout.ForMode(new[] { live, test }.AsQueryable(), config);
+        if (expected)
+            Assert.Same(live, Assert.Single(visible));
+        else
+            Assert.Empty(visible);
+
+        config["RAILWAY_ENVIRONMENT_NAME"] = "development";
+        Assert.False(GuestSupplierCheckout.Enabled(config));
+        config["RAILWAY_ENVIRONMENT_NAME"] = "production";
+        config[$"{GuestSupplierCheckout.LiveSection}:SecretKey"] = "sk_test_synthetic";
+        Assert.False(GuestSupplierCheckout.Enabled(config));
+        config[GuestSupplierOrders.SimulationSetting] = "true";
+        Assert.False(GuestSupplierCheckout.OrdersEnabled(config));
+    }
+
     internal static async Task<GuestSupplierOrder> SeedOrderAsync(AppDbContext db, DateTime now)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];

@@ -44,7 +44,19 @@ public sealed class SupplierCustomerBillingController(
             .Include(p => p.ServiceRequest)
             .SingleOrDefaultAsync(cancellationToken);
         if (entry is null)
-            return NotFound();
+        {
+            var order = await db.GuestSupplierOrders.SingleOrDefaultAsync(o =>
+                o.Id == id && o.SupplierOrgId == orgId && o.CustomerBillingJson != null && o.BillingJson != null, cancellationToken);
+            if (order is null) return NotFound();
+            if (ServiceBilling.Read(order.BillingJson)?.Documents.SingleOrDefault(d => d.Id == correction.DocumentId
+                && d.Kind == "invoice" && d.Status is "rejected" or "blocked") is not { } guestDocument) return Conflict();
+            var guestGrant = await delegation.GetAsync(orgId.Value, cancellationToken);
+            if (!guestGrant.CanSubmit || guestGrant.GrantedAt != guestDocument.GrantedAt) return Forbid();
+            order.CustomerBillingJson = System.Text.Json.JsonSerializer.Serialize(recipient);
+            try { await db.SaveChangesAsync(cancellationToken); }
+            catch (DbUpdateConcurrencyException) { return Conflict(); }
+            return NoContent();
+        }
 
         if (ServiceBilling.Read(entry.BillingJson)?.Documents.SingleOrDefault(d => d.Id == correction.DocumentId
                 && d.Kind == "invoice" && d.Status is "rejected" or "blocked") is not { } document)

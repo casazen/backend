@@ -64,6 +64,8 @@ public sealed class WorkspaceSdiBillingTests : IDisposable
         var access = new WorkspaceSdiAccess(db, platform, api, env, config, clock, flags, Mock.Of<IServiceProvider>());
         var links = new PublicSiteLinks(Options.Create(new PublicSiteOptions { PublicSiteBaseUrl = "https://app.example.test/" }));
         var billing = new Mock<IStripeBillingService>();
+        billing.Setup(b => b.ListSubscriptionsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        billing.Setup(b => b.ListOpenCheckoutSessionsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
         billing.Setup(b => b.EnsureCustomerAsync(It.IsAny<OrgEntity>(), It.IsAny<CancellationToken>())).ReturnsAsync("cus_org");
         stripe.SetupGet(c => c.ApiBase).Returns("https://api.stripe.com");
         foreach (var kind in new[] { "subscription", "topup", "business", "pro" })
@@ -264,6 +266,56 @@ public sealed class WorkspaceSdiBillingTests : IDisposable
         org.PartitaIvaNumber = "12345678903";
         await db.SaveChangesAsync();
         Assert.False(await service.IsActiveAsync(org.Id, profileId, default));
+    }
+
+    [Theory]
+    [InlineData("smart", 0)]
+    [InlineData("business", 20)]
+    [InlineData("pro", 50)]
+    public async Task UnifiedSupplierPlanPreventsASecondSubscription(string tier, int documents)
+    {
+        var (org, profileId) = await SeedAsync(OrgType.Supplier);
+        org.CommercialPaymentConfirmed = true;
+        org.SubscriptionId = "sub_main";
+        org.SubscriptionStatus = Casazen.Core.Entities.Enums.SubscriptionStatus.Active;
+        org.CommercialPaidAddonsJson = JsonSerializer.Serialize(new[] { "supplier_" + tier, "supplier_ai" });
+        await db.SaveChangesAsync();
+        var service = Service();
+        var offer = await service.OfferAsync(org.Id, org.OrgType, profileId, default);
+        Assert.Equal(documents > 0, offer.Active);
+        if (documents > 0)
+        {
+            Assert.Equal(tier, offer.ActivePlan);
+            Assert.Equal(documents, offer.MonthlyDocuments);
+        }
+        await Assert.ThrowsAsync<DomainConflictException>(() =>
+            service.StartAsync(org.Id, org.OrgType, profileId, "subscription", offer.Version, default, "business"));
+        Assert.Empty(await db.WorkspaceSdiPurchases.ToListAsync());
+    }
+
+    [Fact]
+    public async Task LegacySupplierSubscription_ReconcilesOnlyItsOwnPlan()
+    {
+        var (org, profileId) = await SeedAsync(OrgType.Supplier);
+        var order = Order("subscription");
+        order.OrgId = org.Id;
+        order.IssuerProfileId = profileId;
+        order.CustomerId = org.StripeCustomerId!;
+        order.Plan = "business";
+        order.SubscriptionId = "sub_legacy";
+        order.Status = "active";
+        var now = clock.GetUtcNow().UtcDateTime;
+        order.PaidAt = now;
+        order.CurrentPeriodEnd = now.AddMonths(1);
+        WorkspaceSdiBillingService.ApplyLegacySupplierPlan(org, order, now);
+        Assert.Equal(20, Casazen.Core.Suppliers.SupplierPlans.For(org).SdiLimit);
+        order.Status = "canceled";
+        WorkspaceSdiBillingService.ApplyLegacySupplierPlan(org, order, now);
+        Assert.False(Casazen.Core.Suppliers.SupplierPlans.For(org).Smart);
+        org.SubscriptionId = "sub_unified";
+        order.Status = "active";
+        WorkspaceSdiBillingService.ApplyLegacySupplierPlan(org, order, now);
+        Assert.False(Casazen.Core.Suppliers.SupplierPlans.For(org).Smart);
     }
 
     private static Session Paid(WorkspaceSdiPurchase order)

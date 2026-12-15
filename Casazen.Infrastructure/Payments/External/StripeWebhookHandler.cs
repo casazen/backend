@@ -509,7 +509,8 @@ public class StripeWebhookHandler(
         {
             // The supplier fiscal-only Checkout has its own recurring price and no host plan item.
             ClearCommercialAccess(org);
-            if (commercialConfiguration is not null && org.CommercialSignupJson is null &&
+            if (commercialConfiguration is not null && !SupplierPlanService.Apply(org, subscription, commercialConfiguration) &&
+                org.CommercialSignupJson is null &&
                 status is SubscriptionStatus.Active or SubscriptionStatus.Trialing &&
                 !string.IsNullOrEmpty(org.StripeCustomerId) && subscription.CustomerId == org.StripeCustomerId &&
                 subscription.Items is { HasMore: false, Data: [{ Quantity: 1 } item] } && item.Price?.Id is { } fiscalPrice &&
@@ -670,7 +671,8 @@ public class StripeWebhookHandler(
                 System.Globalization.CultureInfo.InvariantCulture, out var tokens) || tokens <= 0)
             return;
         var org = await dbContext.Orgs.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(o => o.Id == orgId);
-        if (org is null || (org.StripeCustomerId is not null && session.CustomerId is not null && org.StripeCustomerId != session.CustomerId))
+        if (org is null || (org.OrgType == OrgType.Supplier && (tokens != 1_000_000 || session.AmountSubtotal != 300 ||
+            session.Currency != SupplierPlans.StripeCurrency || string.IsNullOrEmpty(org.StripeCustomerId) || org.StripeCustomerId != session.CustomerId)) || (org.StripeCustomerId is not null && session.CustomerId is not null && org.StripeCustomerId != session.CustomerId))
         {
             logger.LogWarning("AI credit top-up {SessionId} names org {OrgId}, which does not match its customer: nothing added", session.Id, orgId);
             return;

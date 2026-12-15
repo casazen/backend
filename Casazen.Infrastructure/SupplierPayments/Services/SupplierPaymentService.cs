@@ -90,35 +90,39 @@ public sealed partial class SupplierPaymentService(
     public async Task<ServicePaymentPlan> PlanTakeAsync(ServiceRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var price = ServiceRequestPricing.ReferenceAmount(request.QuotedAmountCents, request.EstimatedAmountCents);
-        if (price is not { } amount || amount <= 0)
-            throw new DomainRuleException(ServicePaymentErrors.AmountRequired, ServicePaymentErrors.AmountRequiredMessageKey);
-
         if (request.RentalContext == ServiceRequestRentalContext.Showcase)
         {
-            // A private payer has no host account. Its booking or accepted offer must already have been captured.
             await RequireHeldAsync(request, cancellationToken);
             return new ServicePaymentPlan(ServiceRequestPaymentMode.Online, null, null);
         }
 
-        if (amount < options.Value.MinAmountCents)
-            throw new DomainRuleException(ServicePaymentErrors.AmountRequired, ServicePaymentErrors.AmountRequiredMessageKey);
-        if (!await CanAuthorizeAsync(request.SupplierOrgId, amount, cancellationToken))
-            throw SupplierNotReady();
+        var expected = await HostAuthorizationTermsAsync(request, cancellationToken);
+        await using var transaction = await LockAsync(request.Id, cancellationToken);
+        // The supplier calendar serializes takes but not withdrawals or host cancellations.
+        // Lock the version just approved until the take commits, before calling Stripe.
+        if (db.Database.IsNpgsql())
+        {
+            var versions = await db.Database.SqlQuery<long>($"""
+                SELECT xmin::text::bigint AS "Value" FROM "ServiceRequests"
+                WHERE "Id" = {request.Id} AND "OrgId" = {request.OrgId} AND "SupplierOrgId" = {request.SupplierOrgId}
+                FOR UPDATE
+                """).ToListAsync(cancellationToken);
+            if (versions.Count != 1 || versions[0] != request.Version)
+                throw new DomainConflictException(ServiceRequestErrorCodes.StateChanged, ServiceRequestErrorCodes.StateChangedMessageKey);
+        }
+        var payment = await FindHeldPaymentAsync(request.Id, cancellationToken);
+        if (payment is not { Status: ServicePaymentStatus.Authorized or ServicePaymentStatus.Held, AuthorizedAt: not null, AuthorizationExpiresAt: not null }
+            || !MatchesHostAuthorization(payment, expected))
+            throw new DomainConflictException("service_payment_required", "ServicePaymentRequired");
 
-        IReadOnlyList<ServiceRequestPriceLine> lines = ServiceRequestJson.ReadPriceLines(request.PriceLinesJson);
-        if (lines.Count == 0)
-            lines = [new ServiceRequestPriceLine(ServiceRequestPriceLineKinds.Base, request.ServiceNameSnapshot ?? request.Category, amount)];
+        await CaptureForTakeAsync(request, cancellationToken);
+        var held = await FindHeldPaymentAsync(request.Id, cancellationToken);
+        if (held is not { Status: ServicePaymentStatus.Held, PaidVia: ServicePaymentChannel.Stripe, CapturedAt: not null }
+            || held.Id != payment.Id)
+            throw CaptureFailed();
 
-        var now = Now();
-        var payment = await NewPaymentAsync(request, amount, lines, now, cancellationToken, requireHeld: true);
-        // No card credential is available for a host until they authenticate the payment. Create the platform
-        // intent now, then reuse it from both the signed-in page and the emailed link. No secret leaves this call.
-        await CreateHeldIntentAsync(payment, now, cancellationToken);
-        var token = string.IsNullOrWhiteSpace(await ReadPayerEmailAsync(payment.PayerOrgId, cancellationToken))
-            ? null : IssueToken(payment, now);
-        db.ServiceRequestPayments.Add(payment);
-        return new ServicePaymentPlan(ServiceRequestPaymentMode.Online, payment, token);
+        await CommitAsync(transaction, cancellationToken);
+        return new ServicePaymentPlan(ServiceRequestPaymentMode.Online, null, null);
     }
 
     public async Task RequireHeldAsync(ServiceRequest request, CancellationToken cancellationToken)

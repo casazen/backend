@@ -104,7 +104,7 @@ public partial class ServiceRequestService
 
         logger.LogInformation("ServiceRequest {Id}: the supplier sent a quote", request.Id);
 
-        if (request.Kind == ServiceRequestKind.Custom)
+        if (request.Kind == ServiceRequestKind.Custom || request.HostSurchargePercent > 0)
             await ReleaseOfferPaymentAsync(request.Id, CancellationToken.None);
 
         await RecordReplyAsync(request, dueBeforeAnswer, asBackup: false, cancellationToken);
@@ -132,7 +132,7 @@ public partial class ServiceRequestService
 
         logger.LogInformation("ServiceRequest {Id}: the supplier took its quote back", request.Id);
 
-        if (request.Kind == ServiceRequestKind.Custom)
+        if (request.Kind == ServiceRequestKind.Custom || request.HostSurchargePercent > 0)
             await ReleaseOfferPaymentAsync(request.Id, CancellationToken.None);
 
         return request;
@@ -190,6 +190,8 @@ public partial class ServiceRequestService
         AppendQuoteEvent(request, ServiceRequestQuoteEventKinds.Rejected, now, quote.TotalCents);
         request.UpdatedAt = now;
         await SaveAsync(request, "quote rejected", cancellationToken);
+        if (request.HostSurchargePercent > 0)
+            await ReleaseOfferPaymentAsync(request.Id, CancellationToken.None);
 
         if (request.GroupId is { } groupId)
             await ReopenGroupWindowAsync(groupId, cancellationToken);

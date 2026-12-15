@@ -1,6 +1,7 @@
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Http;
 using Casazen.Infrastructure.Services.ICal;
@@ -13,7 +14,7 @@ namespace Casazen.Infrastructure.Services;
 /// <summary>
 /// iCal sync of the supplier calendars (context <c>docs/documentazione-tecnica.md#3-immobili-pms-e-calendario</c>). The download and
 /// the reading are those of the property feeds: anti-SSRF client (FD-16) and <see cref="ICalImportService"/> (PC-10).
-/// The sync always runs in a Hangfire job (SU-15): the first sync after the URL is saved and "sync now" queue
+/// The periodic sync runs in a Hangfire job (SU-15): the first sync after the URL is saved and "sync now" queue
 /// <c>IcalSupplierSyncJob.SyncSupplierAsync</c>, the 15-minute job runs <see cref="SyncAllIcalFeedsAsync"/>.
 /// <b>What it writes (SP-05):</b> the all-day events close their days in <c>SupplierAvailability</c>, as they always did; the
 /// events by the hour become windows (<c>SupplierBusyWindows</c>, kind <see cref="SupplierBusyWindowKind.External"/>, source
@@ -56,6 +57,34 @@ public class CalendarSyncService
     /// </summary>
     internal static IQueryable<SupplierBusyWindow> FeedWindowsOf(AppDbContext db, Guid orgId) =>
         db.SupplierBusyWindows.Where(w => w.OrgId == orgId && w.Source == SupplierBusyWindowSource.ICalFeed);
+
+    internal async Task RefreshForReservationAsync(Guid orgId, CancellationToken ct)
+    {
+        var configured = _db.SupplierProfiles.AsNoTracking().Where(p => p.OrgId == orgId &&
+            p.CalendarSyncType == CalendarSyncType.ICalFeed && p.IcalFeedUrl != null);
+        var freshSince = DateTime.UtcNow.AddSeconds(-30);
+        if (!await configured.AnyAsync(p => p.CalendarSyncStatus != SupplierCalendarSyncStatus.Success ||
+            p.CalendarLastSyncAt == null || p.CalendarLastSyncAt < freshSince, ct))
+            return;
+
+        // Never hold the supplier lock over network I/O or let a failed import clear the caller's tracked request.
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+        try
+        {
+            await scope.ServiceProvider.GetRequiredService<CalendarSyncService>().SyncIcalFeedAsync(orgId, timeout.Token);
+            if (!await configured.AnyAsync(p => p.CalendarSyncStatus != SupplierCalendarSyncStatus.Success ||
+                p.CalendarLastSyncAt == null || p.CalendarLastSyncAt < freshSince, ct))
+                return;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogWarning("Supplier {OrgId}: calendar refresh timed out before reservation", orgId);
+        }
+
+        throw new DomainConflictException(ServiceRequestErrorCodes.SlotUnavailable, ServiceRequestErrorCodes.SlotUnavailableMessageKey);
+    }
 
     /// <summary>
     /// "Sync now": marks the sync <see cref="SupplierCalendarSyncStatus.Syncing"/> and tells the caller to queue the

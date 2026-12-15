@@ -8,6 +8,7 @@ using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.External.Sdi;
+using Casazen.Infrastructure.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
@@ -47,9 +48,10 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
         if (p.ServiceRequest.SupplierOrgId != p.SupplierOrgId || d.GrantedAt == null)
             throw new InvalidOperationException("Inconsistent seller");
         var grant = await delegation.GetAsync(p.SupplierOrgId, ct);
-        var authorized = grant.CanSubmit && grant.GrantedAt == d.GrantedAt && await IsActiveAsync(p.SupplierOrgId, ct);
-        // Continue reading outcomes after expiry. Only a file that has never been attempted can switch to manual.
-        if (!authorized && d.Status != "submitted")
+        // Outstanding outcomes remain readable after downgrade. A legacy deposit still needs its original mandate.
+        var mandate = grant.Delegated && grant.GrantedAt == d.GrantedAt;
+        var authorized = mandate && grant.CanSubmit && await IsActiveAsync(p.SupplierOrgId, ct);
+        if (!authorized && d.Status != "submitted" && !(mandate && d.Status == "delivered"))
         {
             d.ErrorCode = "authorization_expired";
             if (d.TransmissionId == null && d.ProtectedSubmission is null) d.Status = "manual";
@@ -106,7 +108,7 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
                 d.Status = "delivered";
                 await save();
             }
-            if (d.Status == "delivered" && authorized && NeedsPreservation(d))
+            if (d.Status == "delivered" && mandate && NeedsPreservation(d))
             {
                 var receipt = await channel.PreserveAsync(Stored(p, d), d.TransmissionId!, ct);
                 if (string.IsNullOrWhiteSpace(receipt)) { d.ErrorCode = "preservation_pending"; return; }
@@ -126,11 +128,11 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
         }
     }
 
-    // The OpenAPI channel currently requires external preservation. Do not indefinitely retry an unavailable service.
+    // Workspace Openapi uses external preservation.
     public static bool NeedsPreservation(SellerDocument d) =>
         d.TransmissionId?.StartsWith("openapi:", StringComparison.Ordinal) != true;
 
-    public async Task<SdiDocumentSubmission> BuildAsync(ServiceRequestPayment p, ServiceBilling state, SellerDocument d, CancellationToken ct)
+    public async Task<SdiDocumentSubmission> BuildAsync(ServiceRequestPayment p, ServiceBilling state, SellerDocument d, CancellationToken ct, bool manualExport = false)
     {
         if (p.SupplierOrgId != p.ServiceRequest.SupplierOrgId || p.SupplierOrg.Id != p.SupplierOrgId)
             throw new InvalidOperationException();
@@ -176,13 +178,14 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
         }
         else throw new InvalidOperationException();
 
-        var automatic = d.Status != "manual";
+        var automatic = !manualExport && d.Status != "manual";
+        var fileId = manualExport && d.Status is "blocked" or "rejected" ? d.Id : d.AttemptId;
         var third = automatic ? await access.ThirdPartyAsync(ct)
             ?? throw new InvalidOperationException() : null;
         var transmitter = third?.VatId ?? seller.VatId!;
         var credit = d.Kind == "credit";
         var related = credit ? state.Documents.Single(x => x.Kind == "invoice") : null;
-        var input = new FatturaPaInput(transmitter, SdiFileNames.Progressive(d.AttemptId), seller, buyer, code, pec,
+        var input = new FatturaPaInput(transmitter, SdiFileNames.Progressive(fileId), seller, buyer, code, pec,
             credit ? rule.CreditNoteTypeCode : rule.InvoiceTypeCode, Required(d.Number), date, p.Currency.ToUpperInvariant(),
             amounts.Lines, amounts.Summary, amounts.StampDuty, amounts.Total,
             related == null ? null : new(Required(related.Number), RomeCalendar.DateInRome(related.IssuedAt)))
@@ -190,8 +193,8 @@ public sealed class SellerElectronicInvoices(AppDbContext db, IFiscalDelegationS
             IssuedBy = automatic ? FatturaPaIssuedBy.ThirdParty : FatturaPaIssuedBy.Issuer,
             ThirdPartyIssuer = third,
         };
-        return new(p.SupplierOrgId, d.AttemptId, profile.Id, vat, name,
-            SdiFileNames.Of("IT", transmitter.Code, d.AttemptId), xml.Build(input));
+        return new(p.SupplierOrgId, fileId, profile.Id, vat, name,
+            SdiFileNames.Of("IT", transmitter.Code, fileId), xml.Build(input));
     }
 
     private Task<OrgFiscalIssuerProfile?> Profile(Guid id, CancellationToken ct) =>

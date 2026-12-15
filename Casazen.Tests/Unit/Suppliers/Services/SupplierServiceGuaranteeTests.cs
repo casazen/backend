@@ -191,10 +191,10 @@ public class SupplierServiceGuaranteeTests
     }
 
     [Theory]
-    [InlineData(true, 3_000, 1000, 6_700, 1_000)]
+    [InlineData(true, 3_000, 1000, 6_973, 727)]
     [InlineData(false, 3_000, 1000, 6_973, 727)]
-    [InlineData(true, 10_000, 1000, -300, 1_000)]
-    public void GuestPortal_AGuaranteedMarketplaceOrder_KeepsTheGuarantee_WhenTheGuestIsRefunded(
+    [InlineData(true, 10_000, 1000, 609, 91)]
+    public void GuestPortal_MarketplaceOrder_RefundsCommissionProportionally(
         bool guaranteed, int refund, int commission, int supplier, int platform)
     {
         var order = new GuestSupplierOrder
@@ -209,7 +209,8 @@ public class SupplierServiceGuaranteeTests
         };
 
         Assert.Equal(new GuestSupplierPayouts.Shares(supplier, 0, platform), GuestSupplierPayouts.Split(order, 300));
-        Assert.Equal(guaranteed ? 10_000 : 11_000, GuestSupplierOrders.RefundCap(order));
+        Assert.Equal(11_000, GuestSupplierOrders.RefundCap(order));
+        Assert.Equal(commission, GuestSupplierOrders.CommissionRefund(order, 11_000));
     }
 
     private static Task<ServiceRequestScenario> HeldForHostsAsync() =>

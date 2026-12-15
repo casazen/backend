@@ -281,6 +281,9 @@ public static class EncryptedColumns
         new EncryptedEntity<ServiceRequestMessage>(
             ServiceRequestMessagePurpose,
             nameof(ServiceRequestMessage.Body)),
+        new EncryptedEntity<GuestSupplierOrder>(
+            "Casazen.GuestSupplierOrder.Billing",
+            nameof(GuestSupplierOrder.CustomerBillingJson)),
         new EncryptedEntity<ServiceRequest>(
             ServiceRequestLocationPurpose,
             nameof(ServiceRequest.CustomerBillingJson),

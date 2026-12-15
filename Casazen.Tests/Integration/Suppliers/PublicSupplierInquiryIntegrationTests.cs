@@ -24,9 +24,62 @@ public class PublicSupplierInquiryIntegrationTests(PublicBookingFactory factory)
     private const string Words = "Vorrei far sistemare la ringhiera del balcone e controllare la porta d'ingresso.";
 
     [Fact]
-    public async Task Inquiry_FromTheWordsToTheRequestOfTheSupplier_EndToEnd()
+    public async Task Smart_SiteAndWidget_ArePrivateByDefault_AndFreeKeepsTheCatalogAfterDowngrade()
     {
         var supplier = await PublicBookingTestData.SeedAsync(factory);
+        using var owner = supplier.Client(factory);
+        using var visitor = factory.CreateClient();
+        const string settings = "/api/supplier/showcase/site";
+        var profile = $"/api/public/suppliers/{supplier.Slug}";
+        var widget = $"{profile}/widget?origin=https%3A%2F%2Fexample.com";
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync($"{profile}/site")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync(widget)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PutAsJsonAsync(settings, new { enabled = true, domains = new[] { "*.example.com" } })).StatusCode);
+        var configuration = new { enabled = true, domains = new[] { "Example.com", "shop.example.com" } };
+        (await owner.PutAsJsonAsync(settings, configuration)).EnsureSuccessStatusCode();
+        var saved = await owner.GetFromJsonAsync<JsonElement>(settings);
+        Assert.True(saved.GetProperty("smart").GetBoolean());
+        Assert.Equal("example.com", saved.GetProperty("domains")[0].GetString());
+        var site = await visitor.GetFromJsonAsync<JsonElement>($"{profile}/site");
+        Assert.True(site.GetProperty("siteEnabled").GetBoolean());
+        Assert.True(site.GetProperty("bookingEnabled").GetBoolean());
+        Assert.DoesNotContain("shop.example.com", site.GetRawText());
+        Assert.True((await visitor.GetFromJsonAsync<JsonElement>(widget)).GetProperty("allowed").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync(widget + ".attacker.test")).StatusCode);
+        await DowngradeAsync(supplier.OrgId);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PutAsJsonAsync(settings, configuration)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync(widget)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync($"{profile}/site")).StatusCode);
+        var free = await visitor.GetFromJsonAsync<JsonElement>(profile);
+        Assert.False(free.GetProperty("siteEnabled").GetBoolean());
+        Assert.False(free.GetProperty("bookingEnabled").GetBoolean());
+        Assert.Equal("2026-11-test", free.GetProperty("privacyNoticeVersion").GetString());
+        Assert.NotEmpty(free.GetProperty("services").EnumerateArray());
+        (await visitor.GetAsync($"{profile}/services")).EnsureSuccessStatusCode();
+        var hold = await visitor.PostAsJsonAsync($"{profile}/bookings",
+            PublicBookingTestData.Body(supplier.Service, PublicBookingTestData.TuesdayAt9, PublicBookingTestData.NewEmail()));
+        await AssertProblemAsync(hold, HttpStatusCode.UnprocessableEntity, "supplier_booking_offline");
+    }
+
+    private async Task DowngradeAsync(Guid orgId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var org = await db.Orgs.SingleAsync(o => o.Id == orgId);
+        org.CommercialPaidAddonsJson = null;
+        org.CommercialPaymentConfirmed = false;
+        org.SubscriptionStatus = Casazen.Core.Entities.Enums.SubscriptionStatus.None;
+        await db.SaveChangesAsync();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Inquiry_FromTheWordsToTheRequestOfTheSupplier_EndToEnd(bool downgrade)
+    {
+        var supplier = await PublicBookingTestData.SeedAsync(factory);
+        if (downgrade)
+            await DowngradeAsync(supplier.OrgId);
         var email = PublicBookingTestData.NewEmail();
         using var client = factory.CreateClient();
 

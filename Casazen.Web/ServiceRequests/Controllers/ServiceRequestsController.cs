@@ -1016,6 +1016,7 @@ public class ServiceRequestsController(
             Proposal = ServiceRequestDtoParts.ToProposalDto(r.ProposedStartUtc, r.ProposedEndUtc, r.ProposedAt, r.ProposalMessage),
             Quote = ServiceRequestDtoParts.ToQuoteDto(ServiceRequestQuoteRules.PendingOf(r)),
             LastRemindedAt = r.LastRemindedAt,
+            RequiresPrepayment = r.HostSurchargePercent > 0,
             PaymentMode = r.PaymentMode.ToString(),
             AutoAccepted = r.AutoAccepted,
         };

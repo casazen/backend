@@ -157,7 +157,7 @@ public sealed partial class RestSdiEInvoiceProvider(
         {
             using var body = JsonDocument.Parse(payload);
             var root = body.RootElement;
-            if (!string.Equals(StringOf(root, "Endpoint")?.Trim('/').Split('/').Last(), "receive", StringComparison.OrdinalIgnoreCase) ||
+            if (root.ValueKind != JsonValueKind.Object || !string.Equals(StringOf(root, "Endpoint")?.Trim('/').Split('/').Last(), "receive", StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(StringOf(root, "Method"), "POST", StringComparison.OrdinalIgnoreCase) ||
                 BooleanOf(root, "Success") != true || IntegerOf(root, "ResourceId") is not { } id || id <= 0)
                 return null;

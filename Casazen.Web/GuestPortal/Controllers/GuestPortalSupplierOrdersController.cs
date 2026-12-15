@@ -32,11 +32,27 @@ public sealed partial class GuestPortalSupplierOrdersController(
         var history = Sandbox ? await StayOrders().AsNoTracking().OrderByDescending(x => x.CreatedAt).ToListAsync(ct) : [];
         return Ok(new
         {
-            environment = StripeSandbox ? "stripe-sandbox" : Sandbox ? "simulation" : "catalog",
+            environment = StripeLive ? "stripe-live" : StripeEnabled ? "stripe-sandbox" : Sandbox ? "simulation" : "catalog",
             publishedServices,
             offers,
             orders = history.Select(x => orders.View(x))
         });
+    }
+
+    [HttpGet("supplier-orders/{offerId:guid}/slots")]
+    public async Task<IActionResult> Slots(Guid offerId, [FromQuery] DateOnly day, CancellationToken ct)
+    {
+        if (!Sandbox || !await CanStartOrderAsync(ct))
+            return NotFound();
+        if (day < DateOnly.FromDateTime(Portal.CheckInDate) || day > DateOnly.FromDateTime(Portal.CheckOutDate))
+            return BadRequest();
+        var entry = await (await CatalogAsync(ct, offerId)).SingleOrDefaultAsync(ct);
+        if (entry is null)
+            return NotFound();
+        var supplier = await db.GuestSupplierOffers.Where(o => o.Id == entry.Id && o.HostOrgId == Portal.OrgId &&
+            o.PropertyId == Portal.PropertyId).Select(o => o.SupplierOrgId).SingleAsync(ct);
+        var slots = await orders.SlotsAsync(supplier, day, entry, ct);
+        return Ok(new { entry.DurationMinutes, slots });
     }
 
     [HttpPost("supplier-orders")]
@@ -65,12 +81,15 @@ public sealed partial class GuestPortalSupplierOrdersController(
         if (entry is null)
             return NotFound();
         var offer = await db.GuestSupplierOffers.SingleAsync(x => x.Id == entry.Id, ct);
+        var scheduledEnd = requestedFor.AddMinutes(entry.DurationMinutes);
+        if (RomeCalendar.TodayAt(scheduledEnd.AddTicks(-1)) > Portal.CheckOutDate.Date)
+            return BadRequest();
         var price = entry.PriceCents;
         var supplierCurrency = await db.SupplierProfiles.AsNoTracking()
             .Where(sp => sp.OrgId == offer.SupplierOrgId)
             .Select(sp => sp.Currency)
             .FirstAsync(ct);
-        var responseMinutes = StripeSandbox
+        var responseMinutes = StripeEnabled
             ? await orders.ConfiguredResponseMinutesAsync(offer.SupplierOrgId, ct)
             : null;
         var confirmationAt = GuestSupplierCheckout.ExpectedConfirmation(orders.Now, requestedFor, responseMinutes);
@@ -84,12 +103,14 @@ public sealed partial class GuestPortalSupplierOrdersController(
             HostOrigin = entry.HostOrigin,
             OfferId = offer.Id,
             RequestId = request.RequestId,
-            StripeSandbox = StripeSandbox,
+            StripeSandbox = StripeEnabled && !StripeLive,
+            StripeLive = StripeLive,
             ExpectedSupplierConfirmationAt = confirmationAt,
-            StripeDeferred = StripeSandbox && GuestSupplierCheckout.NeedsSavedCard(orders.Now, requestedFor, confirmationAt),
+            StripeDeferred = StripeEnabled && GuestSupplierCheckout.NeedsSavedCard(orders.Now, requestedFor, confirmationAt),
             ServiceName = entry.ServiceName,
             SupplierName = entry.SupplierName,
             RequestedFor = requestedFor,
+            ScheduledEndUtc = scheduledEnd,
             CreatedAt = orders.Now,
             RequestNote = request.Note?.Trim(),
             CommissionBasisPoints = entry.CommissionBasisPoints,
@@ -98,14 +119,32 @@ public sealed partial class GuestPortalSupplierOrdersController(
             Guaranteed = !entry.HostOrigin,
             State = GuestSupplierOrderState.Quoted
         };
+        await using var reservation = order.StripeManaged ? await orders.LockForReservationAsync(order.SupplierOrgId, ct) : null;
+        if (order.StripeManaged)
+        {
+            existing = await StayOrders().AsNoTracking().SingleOrDefaultAsync(x => x.RequestId == request.RequestId, ct);
+            if (existing is not null)
+                return existing.OfferId == order.OfferId && existing.RequestedFor == order.RequestedFor &&
+                       existing.RequestNote == order.RequestNote ? Ok(orders.View(existing)) : Conflict();
+            var slots = await orders.SlotsAsync(order.SupplierOrgId, RomeCalendar.DateInRome(requestedFor), entry, ct);
+            if (!slots.Any(s => s.StartUtc == requestedFor && s.EndUtc == scheduledEnd))
+                return Conflict(new { code = ServiceRequestErrorCodes.SlotUnavailable });
+        }
+        if (!GuestOrderBilling.Attach(order, request.FullName, request.Email, request.Billing))
+            return UnprocessableEntity(new { code = "verify_fiscal_data" });
         db.GuestSupplierOrders.Add(order);
         // The unique order key applies even if two identical submissions concurrently passed the initial read.
         var inserted = await SaveOrderAsync(ct);
         if (inserted)
+        {
+            if (reservation is not null)
+                await reservation.CommitAsync(ct);
             return Ok(orders.View(order));
+        }
 
         db.Entry(order).State = EntityState.Detached;
-        existing = await StayOrders().AsNoTracking().SingleAsync(x => x.RequestId == request.RequestId, ct);
+        existing = await StayOrders().AsNoTracking().SingleOrDefaultAsync(x => x.RequestId == request.RequestId, ct);
+        if (existing is null) return Conflict();
         return existing.OfferId == order.OfferId && existing.RequestedFor == order.RequestedFor &&
                existing.RequestNote == order.RequestNote ? Ok(orders.View(existing)) : Conflict();
     }
@@ -119,7 +158,7 @@ public sealed partial class GuestPortalSupplierOrdersController(
         var order = await StayOrders().SingleOrDefaultAsync(x => x.Id == id, ct);
         if (order is null)
             return NotFound();
-        if (order.StripeSandbox || !configuration.GetValue<bool>(GuestSupplierOrders.SimulationSetting) ||
+        if (order.StripeManaged || !GuestSupplierCheckout.SimulationEnabled(configuration) ||
             !await CanOrderAsync(ct) || order.State != GuestSupplierOrderState.Quoted ||
             order.RequestedFor <= orders.Now || request.TotalCents != order.SupplierPriceCents + order.CommissionCents)
             return Conflict();
@@ -142,7 +181,8 @@ public sealed partial class GuestPortalSupplierOrdersController(
         var complaint = request.Text.Trim();
         if (complaint.Length == 0)
             return BadRequest();
-        if (order.State != GuestSupplierOrderState.Completed || orders.Now >= order.CompletedAt!.Value + GuestSupplierOrders.DisputeWindow)
+        if (order.State != GuestSupplierOrderState.Completed || order.CompletedAt is not { } completed ||
+            order.StripePayoutClaimedAt != null || order.StripeReleasedAt != null || orders.Now >= completed + GuestSupplierOrders.DisputeWindow)
             return Conflict();
 
         order.Complaint = complaint;
@@ -150,15 +190,16 @@ public sealed partial class GuestPortalSupplierOrdersController(
         return await SaveTransitionAsync(order, ct);
     }
 
-    private bool StripeSandbox => GuestSupplierCheckout.Enabled(configuration);
+    private bool StripeLive => GuestSupplierCheckout.IsLive(configuration);
+    private bool StripeEnabled => GuestSupplierCheckout.Enabled(configuration);
     private bool Sandbox => GuestSupplierCheckout.OrdersEnabled(configuration);
 
     [HttpPost("supplier-orders/{id:guid}/checkout")]
     [EnableRateLimiting(RateLimitPolicies.GuestPortalWrite)]
     public async Task<IActionResult> Checkout(Guid id, AuthorizeOrderRequest request, [FromServices] GuestSupplierCheckout checkout, CancellationToken ct)
     {
-        if (!StripeSandbox) return NotFound();
-        var order = await StayOrders().SingleOrDefaultAsync(x => x.Id == id && x.StripeSandbox, ct);
+        if (!StripeEnabled) return NotFound();
+        var order = await StayOrders().SingleOrDefaultAsync(x => x.Id == id, ct);
         if (order is null) return NotFound();
         if (!await CanOrderAsync(ct)) return Conflict();
         var result = await checkout.StartAsync(order, request.TotalCents, ct, request.ConsentVersion);
@@ -169,8 +210,8 @@ public sealed partial class GuestPortalSupplierOrdersController(
     [EnableRateLimiting(RateLimitPolicies.GuestPortalWrite)]
     public async Task<IActionResult> Reconcile(Guid id, [FromServices] GuestSupplierCheckout checkout, CancellationToken ct)
     {
-        if (!StripeSandbox) return NotFound();
-        var order = await StayOrders().SingleOrDefaultAsync(x => x.Id == id && x.StripeSandbox, ct);
+        if (!StripeEnabled) return NotFound();
+        var order = await StayOrders().SingleOrDefaultAsync(x => x.Id == id, ct);
         if (order is null) return NotFound();
         return await checkout.ReconcileAsync(order, ct) ? Ok(orders.View(order)) : Conflict();
     }
@@ -178,10 +219,10 @@ public sealed partial class GuestPortalSupplierOrdersController(
     private async Task<IQueryable<GuestSupplierOrders.CatalogEntry>> CatalogAsync(CancellationToken ct, Guid? offerId = null)
     {
         return orders.Catalog(Portal.OrgId, Portal.PropertyId,
-            await orders.AllowsRegionalSuppliersAsync(Portal.OrgId, Portal.PropertyId, ct), offerId, requireCheckoutMinimum: StripeSandbox);
+            await orders.AllowsRegionalSuppliersAsync(Portal.OrgId, Portal.PropertyId, ct), offerId, requireCheckoutMinimum: StripeEnabled);
     }
 
-    private IQueryable<GuestSupplierOrder> StayOrders() => orders.ForStay(Portal);
+    private IQueryable<GuestSupplierOrder> StayOrders() => GuestSupplierCheckout.ForMode(orders.ForStay(Portal), configuration);
 
     private async Task<bool> CanStartOrderAsync(CancellationToken ct) =>
         await CanOrderAsync(ct) && await CommercialModuleAccess.HasAsync(db, Portal.OrgId, "operations", configuration, ct);
@@ -213,7 +254,9 @@ public sealed partial class GuestPortalSupplierOrdersController(
     }
 
     public sealed record CreateOrder(Guid RequestId, Guid OfferId, DateTimeOffset RequestedFor,
-        [MaxLength(2000)] string? Note);
+        [MaxLength(2000)] string? Note,
+        [MaxLength(200)] string? FullName = null, [MaxLength(254), EmailAddress] string? Email = null,
+        Casazen.Core.Suppliers.PrivateCustomerBillingInput? Billing = null);
     public sealed record AuthorizeOrderRequest([Range(1, int.MaxValue)] int TotalCents, [MaxLength(64)] string? ConsentVersion = null);
     public sealed record OpenDispute([Required, MaxLength(2000)] string Text);
 }
