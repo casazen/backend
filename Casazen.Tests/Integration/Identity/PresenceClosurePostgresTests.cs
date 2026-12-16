@@ -213,7 +213,7 @@ public sealed class PresenceClosurePostgresTests : IAsyncLifetime
             new PresenceMemoryStorage(),
             _dataProtection,
             new FakeTimeProvider(Now),
-            NullLogger<IdentityVerificationFlowService>.Instance,
+            NullLogger<IdentityVerificationFlowService>.Instance, new TestCheckInAiAccess(),
             legalTexts: ActivePoseFlowTestVerifier.CreateRegistry().Object,
             featureFlags: new TestFeatureFlags(FeatureFlags.CheckInIdentityVerification, FeatureFlags.CheckInIdentitySelfHosted),
             identityPolicy: policy,

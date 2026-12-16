@@ -903,7 +903,7 @@ public class IdentityTwoSidedDocumentTests
             Storage,
             _dataProtection,
             Clock,
-            new ListLogger<IdentityVerificationFlowService>(Logs), legalTexts: ConsentRegistry.Object, activePose: Pose);
+            new ListLogger<IdentityVerificationFlowService>(Logs), new TestCheckInAiAccess(), legalTexts: ConsentRegistry.Object, activePose: Pose);
 
         public async Task<Guid> AddPropertyAsync(string country)
         {

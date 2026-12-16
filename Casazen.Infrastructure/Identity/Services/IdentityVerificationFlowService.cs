@@ -67,6 +67,7 @@ public sealed partial class IdentityVerificationFlowService(
     IDataProtectionProvider dataProtection,
     TimeProvider clock,
     ILogger<IdentityVerificationFlowService> logger,
+    ICheckInAiAccess aiAccess,
     IDomainEventRecorder? domainEvents = null,
     ICheckInLegalTexts? legalTexts = null,
     IPropertySwissPlaceResolver? swissPlaces = null,
@@ -102,6 +103,9 @@ public sealed partial class IdentityVerificationFlowService(
     private const string StoredContentType = "application/octet-stream";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public Task<bool> CanUseAiAsync(GuestCheckInSession session, CancellationToken ct) =>
+        aiAccess.AllowsAsync(session.OrgId, ct);
 
     public async Task<IdentityVerificationState> GetStateAsync(GuestCheckInSession session, CancellationToken ct)
     {
@@ -988,6 +992,9 @@ public sealed partial class IdentityVerificationFlowService(
 
     private async Task<(bool Enabled, VerificationPolicy Policy)> PolicyAsync(Guid orgId, CancellationToken ct)
     {
+        if (!await aiAccess.AllowsAsync(orgId, ct))
+            return (false, DefaultPolicy);
+
         var settings = await db.BiometricSettings
             .AsNoTracking()
             .IgnoreQueryFilters()

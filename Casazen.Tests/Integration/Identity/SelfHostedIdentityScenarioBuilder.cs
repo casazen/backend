@@ -625,6 +625,7 @@ internal sealed class SelfHostedIdentityScenario : IAsyncDisposable
     {
         var configuration = new Dictionary<string, string?>
         {
+            ["Features:MessageAssistant"] = "true",
             ["Features:CheckInIdentityVerification"] = "true",
             ["Features:CheckInIdentitySelfHosted"] = options.SelfHosted ? "true" : "false",
             ["Features:CheckInIdentityAutoApproval"] = options.AutoApproval ? "true" : "false",

@@ -83,6 +83,8 @@ internal static class CommercialEndpointModules
             _ => null,
         };
         if (module is not null) yield return module;
+        if (controller == "BiometricSettings")
+            yield return CommercialAddon.Ai;
         // These helpers also require the underlying revenue or operations module.
         if (controller is "PropertyPriceSuggestion" or "ServiceRequestAssist" ||
             controller == "ServiceRequests" && action == "MatchSupplier")

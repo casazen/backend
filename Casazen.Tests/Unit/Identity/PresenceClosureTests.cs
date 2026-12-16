@@ -633,7 +633,7 @@ public sealed class PresenceClosureTests
             Mock.Of<IFileStorage>(),
             new EphemeralDataProtectionProvider(),
             TimeProvider.System,
-            NullLogger<IdentityVerificationFlowService>.Instance);
+            NullLogger<IdentityVerificationFlowService>.Instance, new TestCheckInAiAccess());
 
         Assert.True(flow.PresenceClosureWired);
         Assert.IsType<PresenceEvidenceCollector>(scope.ServiceProvider.GetRequiredService<IPresenceEvidenceCollector>());
@@ -651,7 +651,7 @@ public sealed class PresenceClosureTests
             Mock.Of<IFileStorage>(),
             new EphemeralDataProtectionProvider(),
             TimeProvider.System,
-            NullLogger<IdentityVerificationFlowService>.Instance,
+            NullLogger<IdentityVerificationFlowService>.Instance, new TestCheckInAiAccess(),
             featureFlags: new TestFeatureFlags(FeatureFlags.CheckInIdentityVerification, FeatureFlags.CheckInIdentitySelfHosted));
         Assert.False(bare.PresenceClosureWired);
         var answer = await bare.SubmitPresenceSequenceAsync(new GuestCheckInSession(), PresenceClosureKit.Submission(PresenceClosureKit.NewKey(), "proof"), Ct);
@@ -967,7 +967,7 @@ internal sealed class PresenceClosureWorld : IAsyncDisposable
             Storage,
             DataProtection,
             Clock,
-            logger ?? NullLogger<IdentityVerificationFlowService>.Instance,
+            logger ?? NullLogger<IdentityVerificationFlowService>.Instance, new TestCheckInAiAccess(),
             domainEvents: Events.Object,
             legalTexts: Registry.Object,
             featureFlags: Flags,

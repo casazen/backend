@@ -1,6 +1,6 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.9 · Riferimento di ingegneria**
+**Versione 2.10 · Riferimento di ingegneria**
 
 Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -57,6 +57,8 @@ L’API produce errori applicativi con Problem Details nei percorsi che adottano
 **Autorizzazione.** Per il catalogo 4, `CommercialEntitlements` richiede workspace attivo, conferma di pagamento, ID abbonamento, piano valido e quota immobili positiva. Ammette `Active`, `Trialing` e `PastDue` entro `Billing:PastDueGraceDays`. Le API incrociano moduli inclusi o confermati, abilitazioni, ruolo e immobili assegnati. Il limite di posti Host è configurabile in `Billing:Base31:HostSeats`. Gli inviti pendenti validi riservano un posto.
 
 **Check-in e identificazione.** Dal 16 dicembre 2026 la regola di inclusione si applica anche ai cataloghi 1 e 2 per tutti i piani Host e Agency. Il catalogo e il checkout escludono il sovrapprezzo per l’identificazione. Il rilascio non modifica le sottoscrizioni già registrate in Stripe. Restano necessari un abbonamento valido, la funzione `CheckInIdentityVerification` attiva e, per generare il link, il permesso `booking.write` sull’immobile. Il portale ospite mostra il check-in per un soggiorno idoneo con una sessione valida.
+
+**Verifica manuale e AI.** Il check-in pubblico ricava l’organizzazione dalla sessione. Senza il modulo AI restano disponibili la lettura locale MRZ e OCR, la correzione dei dati e il passaggio a un operatore. Il contesto espone `aiDocumentReviewAvailable` solo come indicazione per l’interfaccia. A ogni lettura il server richiede modulo AI, funzione `CheckInAiDocumentReview` e consenso prima di inviare una foto al servizio AI. Il confronto biometrico e l’approvazione automatica richiedono il modulo AI anche per Agency e per le sessioni già avviate. Restano valide le condizioni su consenso, configurazione e idoneità. La verifica da parte di un operatore resta disponibile indipendentemente dal modulo AI.
 
 **Mobile.** Dopo Auth0 l’app legge `GET /api/users/me`. La sola cache locale non abilita le schermate del gestore. Se l’API nega l’accesso commerciale, il client aggiorna i permessi e rilegge il profilo. L’account resta raggiungibile. Attivazione, consensi e fatturazione rimandano al web. Fornitori e inquilini seguono percorsi distinti.
 

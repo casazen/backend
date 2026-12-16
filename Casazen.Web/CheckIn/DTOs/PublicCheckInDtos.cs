@@ -9,6 +9,8 @@ namespace Casazen.Web.DTOs.CheckIn;
 
 public class PublicCheckInContextResponse
 {
+    public bool AiDocumentReviewAvailable { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? HouseRules { get; set; }
 

@@ -46,7 +46,7 @@ public sealed class DocumentStepRegistrationTests
             Mock.Of<IFileStorage>(),
             TestDataProtection.Shared,
             TimeProvider.System,
-            NullLogger<IdentityVerificationFlowService>.Instance);
+            NullLogger<IdentityVerificationFlowService>.Instance, new TestCheckInAiAccess());
 
         Assert.True(flow.DocumentChecksWired);
     }
