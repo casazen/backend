@@ -35,6 +35,15 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void WorkspaceAddons_ShowIndependentAiAndSdiAccess()
+    {
+        Assert.Contains(DemoShowcaseCatalog.Scenario.WorkspaceAddons, DemoShowcaseCatalog.Scenarios);
+        var selections = DemoShowcaseCatalog.WorkspacePlans.Concat(DemoShowcaseCatalog.WorkspaceAddons).ToList();
+        Assert.All(selections, s => Assert.Null(s.Validate(CommercialCatalogs.Base31)));
+        Assert.Equal(4, selections.Select(s => (s.Addons.Contains("ai"), s.Addons.Contains("sdi"))).Distinct().Count());
+    }
+
+    [Fact]
     public void WorkspacePlans_HostAndAgencyUseValidatedBaseSelections()
     {
         Assert.Contains(DemoShowcaseCatalog.Scenario.WorkspacePlans, DemoShowcaseCatalog.Scenarios);
@@ -404,6 +413,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.PlatformInvoices.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffWorkspaces.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffChecks.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.WorkspaceAddons.Select(_ => DemoShowcaseCatalog.Scenario.WorkspaceAddons))
             .Concat(DemoShowcaseCatalog.WorkspacePlans.Select(_ => DemoShowcaseCatalog.Scenario.WorkspacePlans))
             .Concat(DemoShowcaseCatalog.ServiceGuaranteeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))

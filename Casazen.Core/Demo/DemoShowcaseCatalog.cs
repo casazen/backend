@@ -47,6 +47,7 @@ public static class DemoShowcaseCatalog
 
     public static class Scenario
     {
+        public const string WorkspaceAddons = "workspace-optional-ai-sdi";
         public const string WorkspacePlans = "workspace-base-plans";
         public const string PublishedLombardia = "short-stay-published-lombardia";
         public const string GuestGuideSections = "guest-guide-sections";
@@ -447,9 +448,16 @@ public static class DemoShowcaseCatalog
         new() { Catalog = CommercialCatalogs.Base31, Profile = "agency", AgencyName = "Agency TEST", PlanTier = "Agency", Rooms = 3, Addons = ["ai"] },
     ];
 
+    public static IReadOnlyList<CommercialSignup> WorkspaceAddons { get; } =
+    [
+        WorkspacePlans[0] with { Addons = ["sdi"], VatCount = 1 },
+        WorkspacePlans[1] with { Addons = ["ai", "sdi"], VatCount = 2 },
+    ];
+
     public static IReadOnlyList<string> Scenarios { get; } =
     [
         Scenario.WorkspacePlans,
+        Scenario.WorkspaceAddons,
         Scenario.PublishedLombardia,
         Scenario.GuestGuideSections,
         Scenario.PublishedLazio,

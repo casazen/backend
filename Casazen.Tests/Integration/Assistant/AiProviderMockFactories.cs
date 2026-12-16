@@ -53,6 +53,7 @@ public sealed class AiSupplierDiscoveryEnabledFactory : AiProviderMockFactory
         builder.ConfigureAppConfiguration((_, config) =>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["Features:MessageAssistant"] = "true",
                 ["Features:AiSupplierDiscovery"] = "true",
                 ["RateLimiting:AiPerUser:PermitLimit"] = UserPermitLimit.ToString(),
                 ["RateLimiting:AiPerOrg:PermitLimit"] = "1000",
