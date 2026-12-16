@@ -37,6 +37,8 @@ public sealed class GuestHostExtraOrder : ITenantOwned
     [MaxLength(3)] public string Currency { get; set; } = "";
     public Guid? SupplementToDocumentId { get; set; }
     public GuestHostExtraStatus Status { get; set; }
+    public GuestHostExtraCalendar? AgreedCalendar { get; set; }
+    public TimeOnly? AgreedTime { get; set; }
     public DateTime CreatedAt { get; set; }
     [MaxLength(120)] public string? StripeIntentId { get; set; }
     [MaxLength(120)] public string? StripeAccountId { get; set; }

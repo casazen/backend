@@ -58,6 +58,8 @@ public static class BookingFlowRules
     /// </summary>
     public const int AutomationLookbackDays = 3;
 
+    public static readonly TimeOnly FallbackCheckInTime = new(15, 0);
+
     public static readonly TimeOnly FallbackCheckOutTime = new(10, 0);
 
     public static BookingFlowSettingsView Defaults(int checkInLinkDaysBefore, int maxCheckInLinkDaysBefore) => new(

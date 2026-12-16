@@ -3,6 +3,7 @@ using Casazen.Core.Bookings;
 using Casazen.Core.Condominium;
 using Casazen.Core.Demo;
 using Casazen.Core.Entities;
+using Casazen.Core.GuestPortal;
 using Casazen.Core.Leases;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Enums;
@@ -51,6 +52,22 @@ public class DemoShowcaseTests
         Assert.All(selections, s => Assert.Null(s.Validate(CommercialCatalogs.Base31)));
         Assert.Empty(Assert.Single(selections, s => s.Profile == "owner").Addons);
         Assert.Contains("ai", Assert.Single(selections, s => s.Profile == "agency").Addons);
+    }
+
+    [Fact]
+    public void StayOperations_ShowsAgreedHoursAndCleaningAfterLateCheckout()
+    {
+        var example = Assert.Single(DemoShowcaseCatalog.StayOperationsExamples);
+        Assert.Contains(example.Scenario, DemoShowcaseCatalog.Scenarios);
+        var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+        var stay = Assert.Single(property.Bookings, b => b.Key == example.BookingKey);
+        Assert.Equal(BookingStatus.Confirmed, stay.Status);
+        Assert.Equal(GuestHostExtraStatus.Paid, example.ExtraStatus);
+        Assert.True(example.EarlyCheckIn < BookingFlowRules.FallbackCheckInTime);
+        Assert.True(example.LateCheckOut > BookingFlowRules.FallbackCheckOutTime);
+        Assert.True(example.CleaningStart > example.LateCheckOut);
+        Assert.Equal(ServiceRequestStatus.PresoInCarico, example.CleaningStatus);
+        Assert.Contains("TEST", example.CleaningSupplier);
     }
 
     [Fact]
@@ -362,6 +379,7 @@ public class DemoShowcaseTests
 
         var covered = DemoShowcaseCatalog.Properties
             .SelectMany(p => p.Scenarios.Concat(p.Bookings.Select(b => b.Scenario)))
+            .Concat(DemoShowcaseCatalog.StayOperationsExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostInvites.Select(i => i.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwners.Select(o => o.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwnerships.Select(o => o.Scenario))

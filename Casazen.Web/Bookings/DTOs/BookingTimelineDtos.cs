@@ -48,6 +48,21 @@ public sealed class BookingTimelineEventDto
 
 public sealed class BookingTimelineDataDto
 {
+    public string? Actor { get; init; }
+    public Guid? ServiceRequestId { get; init; }
+    public string? ServiceCategory { get; init; }
+    public string? ServiceName { get; init; }
+    public string? SupplierName { get; init; }
+    public Guid? RoutineId { get; init; }
+    public string? RoutineName { get; init; }
+    public string? RoutineOutcome { get; init; }
+    public IReadOnlyList<BookingTimelineAction>? RoutineActions { get; init; }
+    public DateTime? ScheduledStartUtc { get; init; }
+    public DateTime? ScheduledEndUtc { get; init; }
+    public string? ExtraStatus { get; init; }
+    public string? AgreedTime { get; init; }
+    public string? AgreedCalendar { get; init; }
+
     public BookingSource? Source { get; init; }
 
     public decimal? Amount { get; init; }
@@ -76,6 +91,20 @@ public sealed class BookingTimelineDataDto
 
     public static BookingTimelineDataDto From(BookingTimelineData data) => new()
     {
+        Actor = data.Actor,
+        ServiceRequestId = data.ServiceRequestId,
+        ServiceCategory = data.ServiceCategory,
+        ServiceName = data.ServiceName,
+        SupplierName = data.SupplierName,
+        RoutineId = data.RoutineId,
+        RoutineName = data.RoutineName,
+        RoutineOutcome = data.RoutineOutcome,
+        RoutineActions = data.RoutineActions,
+        ScheduledStartUtc = data.ScheduledStartUtc,
+        ScheduledEndUtc = data.ScheduledEndUtc,
+        ExtraStatus = data.ExtraStatus,
+        AgreedTime = data.AgreedTime,
+        AgreedCalendar = data.AgreedCalendar,
         Source = data.Source,
         Amount = data.Amount,
         Method = data.Method,

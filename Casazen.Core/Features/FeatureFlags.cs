@@ -21,6 +21,10 @@ public static class FeatureFlags
     /// </summary>
     public const string OtaPartnerApi = "OtaPartnerApi";
 
+    public const string BookingTimelineOperations = "BookingTimelineOperations";
+
+    public const string BookingFlowAgreedTimes = "BookingFlowAgreedTimes";
+
     public const string AiSupplierDiscovery = "AiSupplierDiscovery";
 
     public const string RliProvider = "RliProvider";
@@ -609,6 +613,8 @@ public static class FeatureFlags
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
+        BookingTimelineOperations,
+        BookingFlowAgreedTimes,
         AiSupplierDiscovery,
         RliProvider,
         ESignProvider,

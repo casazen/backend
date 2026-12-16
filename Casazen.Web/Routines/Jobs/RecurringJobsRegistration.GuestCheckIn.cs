@@ -20,7 +20,7 @@ public static partial class RecurringJobsRegistration
         recurringJobManager.AddOrUpdate<BookingFlowAutomationJob>(
             BookingFlowAutomationJob.RecurringJobId,
             job => job.ExecuteAsync(),
-            "20 * * * *",
+            featureFlags.IsEnabled(FeatureFlags.BookingFlowAgreedTimes) ? Cron.Minutely() : "20 * * * *",
             new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 
         ConfigureCheckInLinkDeliveryJob(recurringJobManager, CheckInLinkDeliveryRetryJob.IsEnabled(featureFlags));

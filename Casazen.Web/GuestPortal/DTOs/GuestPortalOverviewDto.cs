@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Casazen.Core.GuestPortal;
 
 namespace Casazen.Web.DTOs.GuestPortal;
@@ -30,6 +31,8 @@ public sealed class GuestPortalOverviewDto
                 PropertyName = overview.Stay.PropertyName,
                 City = overview.Stay.City,
                 CheckIn = overview.Stay.CheckIn,
+                AgreedCheckInTime = overview.Stay.AgreedCheckInTime,
+                AgreedCheckOutTime = overview.Stay.AgreedCheckOutTime,
                 CheckOut = overview.Stay.CheckOut,
                 Nights = overview.Stay.Nights,
                 Guests = overview.Stay.Guests,
@@ -80,6 +83,10 @@ public sealed class GuestPortalStayDto
 
     public required string City { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AgreedCheckInTime { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AgreedCheckOutTime { get; init; }
     public required string CheckIn { get; init; }
 
     public required string CheckOut { get; init; }

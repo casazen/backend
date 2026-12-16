@@ -9,18 +9,22 @@ namespace Casazen.Infrastructure.Services;
 
 /// <inheritdoc cref="IBookingTimelineService"/>
 /// <remarks>
-/// Up to five queries whatever the length of the history: the booking, its payments, its refunds, and, for a stay that is confirmed or
+/// The base timeline has up to five queries whatever the length of the history: the booking, its payments, its refunds, and, for a stay that is confirmed or
 /// later, its check-in links and its Alloggiati reports. Every read is of the booking's org; the entries are built by
 /// <see cref="BookingTimeline"/>. Nothing personal is read: no guest, and of the property only its country.
 /// </remarks>
-public sealed class BookingTimelineService(AppDbContext db, TimeProvider? timeProvider = null) : IBookingTimelineService
+public sealed partial class BookingTimelineService(AppDbContext db, TimeProvider? timeProvider = null) : IBookingTimelineService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
     public async Task<IReadOnlyList<BookingTimelineEvent>?> GetAsync(
         Guid bookingId,
         bool includeAmounts,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool includeOperations = false,
+        bool includeServices = false,
+        bool includeRoutines = false,
+        bool includeAgreedTimes = false)
     {
         var found = await db.Bookings
             .AsNoTracking()
@@ -62,7 +66,11 @@ public sealed class BookingTimelineService(AppDbContext db, TimeProvider? timePr
                 alloggiati = await AlloggiatiOfAsync(booking, cancellationToken);
         }
 
-        return BookingTimeline.Build(booking, new BookingTimelineFacts(payments, refunds, checkIn, alloggiati), now, includeAmounts);
+        var facts = new BookingTimelineFacts(payments, refunds, checkIn, alloggiati);
+        if (includeOperations)
+            facts = await WithOperationsAsync(facts, booking, includeServices, includeRoutines, includeAgreedTimes, cancellationToken);
+
+        return BookingTimeline.Build(booking, facts, now, includeAmounts);
     }
 
     private async Task<List<GuestCheckInSession>> LoadSessionsAsync(Guid orgId, Guid bookingId, CancellationToken cancellationToken) =>

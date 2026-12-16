@@ -28,7 +28,9 @@ public sealed record GuestPortalStay(
     string Status,
     string BookingCode,
     bool IsOta,
-    bool IsDirect);
+    bool IsDirect,
+    string? AgreedCheckInTime = null,
+    string? AgreedCheckOutTime = null);
 
 public sealed record GuestPortalBranding(
     string Name,

@@ -1,5 +1,7 @@
+using System.Globalization;
 using Casazen.Core.Entities;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.GuestPortal;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
@@ -14,15 +16,20 @@ using Stripe;
 namespace Casazen.Infrastructure.GuestPortal;
 
 public sealed record GuestHostExtraPayment(string ClientSecret, string PublishableKey, string StripeAccountId);
-public sealed record GuestHostExtraOrderView(Guid Id, string Name, int Quantity, decimal Amount, string Currency, GuestHostExtraStatus Status)
-{
-    public static GuestHostExtraOrderView From(GuestHostExtraOrder order) =>
-        new(order.Id, order.Name, order.Quantity, order.Amount, order.Currency, order.Status);
-}
+public sealed record GuestHostExtraOrderView(Guid Id, string Name, int Quantity, decimal Amount, string Currency,
+    GuestHostExtraStatus Status, GuestHostExtraCalendar? AgreedCalendar, string? AgreedTime);
 
 public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe, IConfiguration configuration,
-    IEnumerable<IGuestPortalPolicy> policies, TimeProvider clock, ILogger<GuestHostExtraService> logger)
+    IEnumerable<IGuestPortalPolicy> policies, TimeProvider clock, ILogger<GuestHostExtraService> logger,
+    IFeatureFlags? flags = null)
 {
+    private bool AgreedTimesEnabled => flags?.IsEnabled(FeatureFlags.BookingFlowAgreedTimes) == true;
+
+    public GuestHostExtraOrderView View(GuestHostExtraOrder order) =>
+        new(order.Id, order.Name, order.Quantity, order.Amount, order.Currency, order.Status,
+            AgreedTimesEnabled ? order.AgreedCalendar : null,
+            AgreedTimesEnabled ? order.AgreedTime?.ToString("HH:mm", CultureInfo.InvariantCulture) : null);
+
     public async Task<(Guid? Id, bool Forbidden)> SaveAsync(Guid orgId, Guid propertyId, Guid id,
         GuestHostExtra values, bool published, Func<Guid, Task<bool>> canEdit, CancellationToken ct)
     {
@@ -83,7 +90,7 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
                 }
             }
         }
-        return (offers, orders.Select(GuestHostExtraOrderView.From).ToList());
+        return (offers, orders.Select(View).ToList());
     }
 
     public async Task<IReadOnlyList<DirectCheckoutExtraOffer>> CheckoutOffersAsync(Property property, DateTime arrival,
@@ -171,6 +178,7 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
                 BookingId = booking.Id,
                 ExtraId = extra.Id,
                 Name = extra.Name,
+                AgreedCalendar = extra.Calendar == GuestHostExtraCalendar.None ? null : extra.Calendar,
                 Quantity = selection.Quantity,
                 Amount = amount,
                 Currency = StayCurrency.ForProperty(property),
@@ -204,7 +212,7 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
             System.Text.Encoding.UTF8.GetBytes($"{portal.OrgId:N}:{portal.BookingId:N}:{extraId:N}:{requestId:N}")).AsSpan(0, 16));
         var retry = await orders.SingleOrDefaultAsync(x => x.Id == scopedId && x.ExtraId == extraId, ct);
         if (retry is not null)
-            return GuestHostExtraOrderView.From(retry);
+            return View(retry);
         if (!CommercialEntitlements.Resolve(booking!.Org, configuration).Active)
             throw Unavailable();
 
@@ -226,6 +234,7 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
             BookingId = portal.BookingId,
             ExtraId = extraId,
             Name = extra.Name,
+            AgreedCalendar = extra.Calendar == GuestHostExtraCalendar.None ? null : extra.Calendar,
             Quantity = quantity,
             Amount = amount,
             Currency = StayCurrency.ForProperty(booking!.Property),
@@ -235,7 +244,7 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
         db.GuestHostExtraOrders.Add(order);
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
-        return GuestHostExtraOrderView.From(order);
+        return View(order);
     }
 
     public async Task<GuestHostExtraPayment> PayAsync(PortalContext portal, Guid orderId, CancellationToken ct)
@@ -289,7 +298,7 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
     }
 
     public async Task<bool> ChangeStatusAsync(Guid orgId, Guid bookingId, Guid id, GuestHostExtraStatus target,
-        bool isHost, CancellationToken ct)
+        bool isHost, CancellationToken ct, string? agreedTime = null)
     {
         var orders = db.GuestHostExtraOrders.Where(x => x.OrgId == orgId && x.BookingId == bookingId);
         var key = await orders.Where(x => x.Id == id).Select(x => (Guid?)x.ExtraId).SingleOrDefaultAsync(ct);
@@ -297,8 +306,24 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
 
         await using var tx = await LockAsync(key.Value, ct);
         var order = await orders.SingleAsync(x => x.Id == id, ct);
-        if (order.Status == target || (target == GuestHostExtraStatus.CapturePending &&
-            order.Status is GuestHostExtraStatus.Paid or GuestHostExtraStatus.Fulfilled)) return true;
+        var capture = target == GuestHostExtraStatus.CapturePending;
+        if (order.Status == target || (capture && order.Status is GuestHostExtraStatus.Paid or GuestHostExtraStatus.Fulfilled))
+        {
+            if (agreedTime is null) return true;
+            if (!isHost || !AgreedTimesEnabled) throw Unavailable();
+            if (order.AgreedTime is { } previous)
+            {
+                if (previous.ToString("HH:mm", CultureInfo.InvariantCulture) != agreedTime) throw Unavailable();
+                return true;
+            }
+            // An extra sold without approval may already have been paid at direct checkout.
+            if (target != GuestHostExtraStatus.Paid || order.Status != GuestHostExtraStatus.Paid) throw Unavailable();
+            order.AgreedTime = await ValidateTimeAsync(order, agreedTime, ct);
+            await db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
+            return true;
+        }
+        if (agreedTime is not null && (!capture || !isHost || !AgreedTimesEnabled)) throw Unavailable();
 
         var allowed = (isHost, order.Status, target) switch
         {
@@ -312,6 +337,8 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
         if (target == GuestHostExtraStatus.CapturePending)
         {
             if (order.StripeIntentId is null || order.StripeAccountId is null) throw Unavailable();
+            if (AgreedTimesEnabled && (order.AgreedCalendar is not null || agreedTime is not null))
+                order.AgreedTime = await ValidateTimeAsync(order, agreedTime, ct);
             var observed = await stripe.GetPaymentIntentAsync(order.StripeIntentId, order.StripeAccountId, ct);
             await ApplyObservationAsync(order, observed, order.StripeAccountId, ct);
             if (observed.Status == "canceled" || order.Status == GuestHostExtraStatus.Paid)
@@ -326,6 +353,7 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
                     .SingleOrDefaultAsync(x => x.Id == bookingId && x.OrgId == orgId, ct);
                 var extra = await db.GuestHostExtras.SingleOrDefaultAsync(x => x.OrgId == orgId && x.Id == order.ExtraId, ct);
                 if (!CanSell(booking) || extra is null || !extra.PropertyIds.Contains(booking!.PropertyId) ||
+                    (AgreedTimesEnabled && (order.AgreedCalendar ?? GuestHostExtraCalendar.None) != extra.Calendar) ||
                     !await IsAvailableAsync(extra, booking, order.Quantity, order.Id, ct))
                     throw Unavailable();
                 var captured = await stripe.CaptureConnectedAuthorizationAsync(order.StripeAccountId, order.StripeIntentId,
@@ -352,6 +380,35 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
         return true;
     }
 
+    private async Task<TimeOnly> ValidateTimeAsync(GuestHostExtraOrder order, string? input, CancellationToken ct)
+    {
+        if (!TimeOnly.TryParseExact(input, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+            throw Unavailable();
+
+        // Share the lock used by automatic arrival and departure until the extra transaction commits.
+        await using var bookingLock = await LockStayAsync(order.BookingId, ct);
+        var booking = await db.Bookings.AsNoTracking().Include(x => x.Property)
+            .SingleOrDefaultAsync(x => x.OrgId == order.OrgId && x.Id == order.BookingId && x.Property.OrgId == order.OrgId, ct);
+        if (booking is null || !GuestPortalRules.IsStayOpenToReservedData(booking.Status, booking.NoShowAt))
+            throw Unavailable();
+
+        var property = booking.Property;
+        var day = order.AgreedCalendar switch
+        {
+            GuestHostExtraCalendar.EarlyCheckIn when booking.Status == BookingStatus.Confirmed &&
+                time < (property.CheckInFrom ?? BookingFlowRules.FallbackCheckInTime) => booking.CheckInDate,
+            GuestHostExtraCalendar.LateCheckOut when time > (property.CheckOutBy ?? BookingFlowRules.FallbackCheckOutTime)
+                => booking.CheckOutDate,
+            _ => throw Unavailable(),
+        };
+        var zone = RomeCalendar.ZoneOf(property.Timezone);
+        var local = DateOnly.FromDateTime(day).ToDateTime(time);
+        if (zone.IsInvalidTime(local) || zone.IsAmbiguousTime(local) ||
+            TimeZoneInfo.ConvertTimeToUtc(local, zone) <= clock.GetUtcNow().UtcDateTime)
+            throw Unavailable();
+        return time;
+    }
+
     public async Task ObserveAsync(PaymentIntent intent, string account, CancellationToken ct)
     {
         if (intent.Metadata?.TryGetValue("order_id", out var id) != true || !Guid.TryParse(id, out var orderId) ||
@@ -364,6 +421,8 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
         if (key is null) return;
         await using var tx = await LockAsync(key.Value, ct);
         var order = await orders.SingleAsync(ct);
+        await using var bookingLock = AgreedTimesEnabled && order.AgreedTime is not null
+            ? await LockStayAsync(order.BookingId, ct) : null;
         await ApplyObservationAsync(order, intent, account, ct);
         if (tx is not null) await tx.CommitAsync(ct);
     }
@@ -419,10 +478,11 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var zone = RomeCalendar.ZoneOf(booking.Property.Timezone);
+        var calendarExtra = AgreedTimesEnabled && extra.Calendar != GuestHostExtraCalendar.None;
         var arrival = RomeCalendar.ToUtc(DateOnly.FromDateTime(booking.CheckInDate),
-            booking.Property.CheckInFrom ?? TimeOnly.MinValue, zone);
+            booking.Property.CheckInFrom ?? (calendarExtra ? BookingFlowRules.FallbackCheckInTime : TimeOnly.MinValue), zone);
         var departure = RomeCalendar.ToUtc(DateOnly.FromDateTime(booking.CheckOutDate),
-            booking.Property.CheckOutBy ?? TimeOnly.MaxValue, zone);
+            booking.Property.CheckOutBy ?? (calendarExtra ? BookingFlowRules.FallbackCheckOutTime : TimeOnly.MaxValue), zone);
         if (now >= departure || (!extra.DuringStay && now >= arrival.AddHours(-extra.CutoffHours)))
             return false;
 
@@ -490,6 +550,10 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
         });
     private static long Minor(decimal amount) => decimal.ToInt64(amount * 100);
     private static DomainConflictException Unavailable() => new("guest_host_extra_unavailable", "GuestHostExtraUnavailable");
+    private Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> LockStayAsync(Guid bookingId, CancellationToken ct) =>
+        PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
+            (PostgresAdvisoryLocks.Scope.BookingCancellation, bookingId.ToString("N")));
+
     private Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> LockAsync(Guid extraId, CancellationToken ct) =>
         PostgresAdvisoryLocks.BeginLockedTransactionAsync(db, ct,
             (PostgresAdvisoryLocks.Scope.GuestHostExtra, extraId.ToString("N")));

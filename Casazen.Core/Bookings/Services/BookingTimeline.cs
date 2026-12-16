@@ -41,6 +41,26 @@ public enum BookingTimelineKind
     Cancelled,
 
     Refund,
+
+    BookingModified,
+    GuestChangeRequested,
+    GuestChangeAccepted,
+    GuestChangeDeclined,
+    GuestExtraRequested,
+    RoutineExecution,
+    CleaningScheduled,
+    ServiceRequested,
+    ServiceProposed,
+    ServiceQuoted,
+    ServiceQuoteWithdrawn,
+    ServiceQuoteRejected,
+    ServiceAccepted,
+    ServiceDeclined,
+    ServiceStarted,
+    ServiceCompleted,
+    ServiceCancelled,
+    ServicePaid,
+    PropertyReady,
 }
 
 public enum BookingTimelineState
@@ -50,8 +70,25 @@ public enum BookingTimelineState
     Current,
 }
 
+public sealed record BookingTimelineAction(string Type, string Outcome);
+
 public sealed record BookingTimelineData
 {
+    public string? Actor { get; init; }
+    public Guid? ServiceRequestId { get; init; }
+    public string? ServiceCategory { get; init; }
+    public string? ServiceName { get; init; }
+    public string? SupplierName { get; init; }
+    public Guid? RoutineId { get; init; }
+    public string? RoutineName { get; init; }
+    public string? RoutineOutcome { get; init; }
+    public IReadOnlyList<BookingTimelineAction>? RoutineActions { get; init; }
+    public DateTime? ScheduledStartUtc { get; init; }
+    public DateTime? ScheduledEndUtc { get; init; }
+    public string? ExtraStatus { get; init; }
+    public string? AgreedTime { get; init; }
+    public string? AgreedCalendar { get; init; }
+
     public BookingSource? Source { get; init; }
 
     public decimal? Amount { get; init; }
@@ -100,7 +137,11 @@ public sealed record BookingTimelineFacts(
     IReadOnlyList<BookingTimelinePayment> Payments,
     IReadOnlyList<BookingTimelineRefund> Refunds,
     BookingTimelineCheckIn CheckIn,
-    BookingTimelineAlloggiati? Alloggiati);
+    BookingTimelineAlloggiati? Alloggiati)
+{
+    public IReadOnlyList<BookingTimelineEvent> Operations { get; init; } = [];
+    public IReadOnlyDictionary<BookingTimelineKind, string>? Actors { get; init; }
+}
 
 /// <summary>
 /// The timeline of a booking (SR-05a, SR-D17): what happened, in order, and what is waiting right now, derived from the timestamps the
@@ -223,12 +264,20 @@ public static class BookingTimeline
                 new BookingTimelineData { Reason = booking.CancellationReason, Note = booking.CancellationNote });
         }
 
+        foreach (var operation in facts.Operations)
+        {
+            if (operation.At is { } at)
+                Add(operation.Kind, operation.State, at, at, operation.Data);
+        }
+
         // By time, then by the order of the stay for two entries at the same instant. LINQ ordering is stable: entries of the same kind
         // and time keep the order they were added in.
         return entries
             .OrderBy(e => e.SortAt)
             .ThenBy(e => e.Event.Kind)
-            .Select(e => e.Event)
+            .Select(e => facts.Actors is { } actors && actors.TryGetValue(e.Event.Kind, out var actor)
+                ? e.Event with { Data = e.Event.Data with { Actor = actor } }
+                : e.Event)
             .ToList();
     }
 

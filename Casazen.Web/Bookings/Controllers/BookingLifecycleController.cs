@@ -1,4 +1,5 @@
 using Casazen.Core.Authorization;
+using Casazen.Core.Features;
 using Casazen.Core.Entities;
 using Casazen.Core.Regulatory.GuestRegistration;
 using Casazen.Core.Services;
@@ -263,6 +264,8 @@ public class BookingLifecycleController(
     public async Task<ActionResult<BookingTimelineDto>> GetTimeline(
         Guid id,
         [FromServices] IBookingTimelineService timeline,
+        [FromServices] IFeatureFlags features,
+        [FromServices] IHostScopeResolver hostScopes,
         CancellationToken cancellationToken)
     {
         var resource = await hostResources.ForBookingAsync(id, cancellationToken);
@@ -270,8 +273,29 @@ public class BookingLifecycleController(
             return BookingNotFound();
 
         var includeAmounts = (await authorizationService.AuthorizeAsync(User, CasazenPolicies.PaymentRead)).Succeeded;
-        var events = await timeline.GetAsync(id, includeAmounts, cancellationToken);
-        return events is null ? BookingNotFound() : Ok(BookingTimelineDto.From(id, events));
+        var operations = features.IsEnabled(FeatureFlags.BookingTimelineOperations);
+        var canReadProperty = operations && await authorizationService.IsAuthorizedAsync(User, resource, PropertyOperations.Read);
+        var scope = canReadProperty ? await hostScopes.ResolveHostScopeAsync(User, resource.OrgId, cancellationToken) : null;
+        var events = await timeline.GetAsync(id, includeAmounts, cancellationToken,
+            includeOperations: operations,
+            includeServices: scope is not null,
+            includeRoutines: scope is { IsOrgWide: true } && features.IsEnabled(FeatureFlags.Routines),
+            includeAgreedTimes: features.IsEnabled(FeatureFlags.BookingFlowAgreedTimes));
+        if (events is null) return BookingNotFound();
+        if (operations)
+        {
+            // The guest portal actions have stricter access rules than the base booking timeline.
+            var changes = features.IsEnabled(FeatureFlags.GuestPortal)
+                && await authorizationService.IsAuthorizedAsync(User, resource, BookingOperations.Write);
+            var extras = changes && (await authorizationService.AuthorizeAsync(User, CasazenPolicies.GuestPortalManage)).Succeeded;
+            events = events.Where(e => e.Kind switch
+            {
+                BookingTimelineKind.GuestExtraRequested => extras,
+                BookingTimelineKind.GuestChangeRequested or BookingTimelineKind.GuestChangeAccepted or BookingTimelineKind.GuestChangeDeclined => changes,
+                _ => true,
+            }).ToList();
+        }
+        return Ok(BookingTimelineDto.From(id, events));
     }
 
     [HttpPut("{id:guid}/checkout-wizard/progress")]

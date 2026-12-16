@@ -109,7 +109,7 @@ public sealed class GuestHostExtrasController(
 
         var orders = await db.GuestHostExtraOrders.AsNoTracking().Where(x => x.OrgId == scope.OrgId && x.BookingId == bookingId)
             .OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
-        return Ok(orders.Select(GuestHostExtraOrderView.From));
+        return Ok(orders.Select(extras.View));
     }
 
     [HttpPut("api/bookings/{bookingId:guid}/guest-host-extras/{id:guid}")]
@@ -118,10 +118,10 @@ public sealed class GuestHostExtrasController(
         var scope = await resources.ForBookingAsync(bookingId, ct);
         if (scope is null || !await authorization.IsAuthorizedAsync(User, scope, BookingOperations.Write))
             return NotFound();
-        return await extras.ChangeStatusAsync(scope.OrgId, bookingId, id, input.Status, true, ct) ? NoContent() : NotFound();
+        return await extras.ChangeStatusAsync(scope.OrgId, bookingId, id, input.Status, true, ct, input.AgreedTime) ? NoContent() : NotFound();
     }
 
-    public sealed record OrderStatusInput(GuestHostExtraStatus Status);
+    public sealed record OrderStatusInput(GuestHostExtraStatus Status, string? AgreedTime = null);
     public sealed record ExtraInput(
         [Required, MaxLength(120)] string Name,
         [MaxLength(2000)] string? Description,

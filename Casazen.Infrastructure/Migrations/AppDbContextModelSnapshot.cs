@@ -22099,6 +22099,12 @@ namespace Casazen.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("AgreedCalendar")
+                        .HasColumnType("integer");
+
+                    b.Property<TimeOnly?>("AgreedTime")
+                        .HasColumnType("time without time zone");
+
                     b.Property<decimal>("Amount")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");

@@ -106,6 +106,9 @@ public sealed class BookingEditabilityDto
 
 public class BookingDetailDto : BookingResponseDto
 {
+    public string? AgreedCheckInTime { get; set; }
+    public string? AgreedCheckOutTime { get; set; }
+
     public string PaymentState { get; set; } = string.Empty;
 
     public decimal? PaidAmount { get; set; }

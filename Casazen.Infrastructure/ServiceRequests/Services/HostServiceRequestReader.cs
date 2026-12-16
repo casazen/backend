@@ -207,7 +207,7 @@ public sealed class HostServiceRequestReader(
             r => r.Id,
             r => new HostServiceRequestExtras(
                 string.IsNullOrWhiteSpace(r.Property?.City) ? null : r.Property.City,
-                r.BookingId is { } bookingId && stays.TryGetValue(bookingId, out var stay) ? stay : null,
+                r.BookingId is { } bookingId && stays.TryGetValue(bookingId, out var stay) ? stay.Stay : null,
                 r.TakenAt is not null && contacts.TryGetValue(r.SupplierOrgId, out var contact) ? contact : null,
                 HostServiceRequestActions.Of(
                     new HostRequestFacts(r.Status, r.ProposedStartUtc != null, r.FinalAmountNeedsConfirmation, r.PaymentMode, r.LastRemindedAt,
@@ -218,10 +218,13 @@ public sealed class HostServiceRequestReader(
                 payments.GetValueOrDefault(r.Id)?.Status.ToString(),
                 payments.GetValueOrDefault(r.Id)?.ReleaseAt,
                 ServiceBilling.Read(payments.GetValueOrDefault(r.Id)?.BillingJson)?.Sale.Number,
-                payments.GetValueOrDefault(r.Id)?.AmountCents));
+                payments.GetValueOrDefault(r.Id)?.AmountCents,
+                r.BookingId is { } id && stays.TryGetValue(id, out var plan) && plan.AutomaticRequestId == r.Id));
     }
 
-    private async Task<Dictionary<Guid, HostRequestStay>> StaysAsync(
+    private sealed record StayPlan(HostRequestStay Stay, Guid? AutomaticRequestId);
+
+    private async Task<Dictionary<Guid, StayPlan>> StaysAsync(
         Guid hostOrgId,
         IReadOnlyCollection<ServiceRequest> requests,
         CancellationToken cancellationToken)
@@ -234,16 +237,24 @@ public sealed class HostServiceRequestReader(
             .AsNoTracking()
             .IgnoreQueryFilters()
             .Where(b => b.OrgId == hostOrgId && bookingIds.Contains(b.Id))
-            .Select(b => new { b.Id, b.CheckInDate, b.CheckOutDate, b.Guest.FirstName, b.Guest.LastName })
+            .Select(b => new
+            {
+                b.Id, b.CheckInDate, b.CheckOutDate, b.Guest.FirstName, b.Guest.LastName,
+                AutomaticRequestId = db.StayCleanings.AsNoTracking().IgnoreQueryFilters()
+                    .Where(c => c.OrgId == hostOrgId && c.BookingId == b.Id && c.PropertyId == b.PropertyId)
+                    .Select(c => c.ServiceRequestId).FirstOrDefault()
+            })
             .ToListAsync(cancellationToken);
 
         return rows.ToDictionary(
             b => b.Id,
-            b => new HostRequestStay(
-                b.Id,
-                $"{b.FirstName} {b.LastName}".Trim(),
-                DateOnly.FromDateTime(b.CheckInDate),
-                DateOnly.FromDateTime(b.CheckOutDate)));
+            b => new StayPlan(
+                new HostRequestStay(
+                    b.Id,
+                    $"{b.FirstName} {b.LastName}".Trim(),
+                    DateOnly.FromDateTime(b.CheckInDate),
+                    DateOnly.FromDateTime(b.CheckOutDate)),
+                b.AutomaticRequestId));
     }
 
     private async Task<Dictionary<Guid, HostRequestSupplierContact>> ContactsAsync(

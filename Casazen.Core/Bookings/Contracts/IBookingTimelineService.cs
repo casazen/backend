@@ -10,5 +10,9 @@ public interface IBookingTimelineService
     Task<IReadOnlyList<BookingTimelineEvent>?> GetAsync(
         Guid bookingId,
         bool includeAmounts,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool includeOperations = false,
+        bool includeServices = false,
+        bool includeRoutines = false,
+        bool includeAgreedTimes = false);
 }

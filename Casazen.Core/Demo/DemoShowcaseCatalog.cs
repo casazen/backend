@@ -20,7 +20,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-15.1";
+    public const string Version = "2026-12-16.1";
 
     public const string ResetConfirmation = "RESET";
 
@@ -58,6 +58,7 @@ public static class DemoShowcaseCatalog
         public const string LandlordBankLink = "landlord-bank-link";
 
         public const string TenantMaintenanceRequest = "tenant-maintenance-request";
+        public const string StayOperations = "stay-operations";
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
@@ -466,6 +467,7 @@ public static class DemoShowcaseCatalog
         Scenario.LandlordBankLink,
         Scenario.TenantMaintenanceRequest,
         Scenario.BookingUpcoming,
+        Scenario.StayOperations,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
         Scenario.GuidedCheckoutHistory,
@@ -950,6 +952,12 @@ public static class DemoShowcaseCatalog
                 Hashtags: ["festadelborgo", "casazendemo"]),
             [new("ai", "Post per la festa del borgo, senza parlare delle case")],
             null, Scenario.MarketingStudioBrand, SubjectKind: Marketing.MarketingSubjectKinds.Brand),
+    ];
+
+    public static IReadOnlyList<DemoStayOperationsTemplate> StayOperationsExamples { get; } =
+    [
+        new("villa-lago", "arrivo", new TimeOnly(12, 30), new TimeOnly(13, 0), GuestHostExtraStatus.Paid,
+            "TEST Pulizie", new TimeOnly(14, 0), ServiceRequestStatus.PresoInCarico, Scenario.StayOperations),
     ];
 
     public static IReadOnlyList<DemoPropertyTemplate> Properties { get; } =
@@ -2478,6 +2486,10 @@ public sealed record DemoCadastral(
     string Subaltern,
     string Category,
     decimal Income);
+
+public sealed record DemoStayOperationsTemplate(
+    string PropertyKey, string BookingKey, TimeOnly EarlyCheckIn, TimeOnly LateCheckOut, GuestHostExtraStatus ExtraStatus,
+    string CleaningSupplier, TimeOnly CleaningStart, ServiceRequestStatus CleaningStatus, string Scenario);
 
 public sealed record DemoBookingTemplate(
     string Key,

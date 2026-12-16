@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using Casazen.Core.Authorization;
+using Casazen.Core.Utilities;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
@@ -34,6 +36,40 @@ public sealed partial class HostGuestSupplierOrdersController(AppDbContext db, G
             ? await Orders(orgId, propertyId).AsNoTracking().OrderByDescending(x => x.CreatedAt).ToListAsync(ct) : [];
         return Ok(new { offers, orders = history.Select(x => orders.View(x, x.HostOrigin) with { Complaint = x.HostOrigin ? x.Complaint : null }) });
     }
+
+    [HttpGet("~/api/guest-supplier-orders/calendar")]
+    [Authorize(Policy = CasazenPolicies.PropertyWrite)]
+    public async Task<IActionResult> Calendar(
+        [FromQuery] DateOnly from, [FromQuery] DateOnly to,
+        [FromServices] IHostScopeResolver scopes, CancellationToken ct)
+    {
+        if (from == DateOnly.MinValue || to == DateOnly.MaxValue || to < from || to.DayNumber - from.DayNumber >= 93)
+            return BadRequest();
+
+        if (await orgs.GetOrProvisionOrgIdAsync(ct) is not { } orgId ||
+            await scopes.ResolveHostScopeAsync(User, orgId, ct) is not { } scope || scope.OrgId != orgId)
+            return Forbid();
+
+        var properties = db.Properties.AsNoTracking()
+            .Where(p => p.OrgId == orgId && p.RentalMode == RentalMode.Short).InScope(scope);
+        var start = RomeCalendar.StartOfDayUtc(from);
+        var end = RomeCalendar.StartOfDayUtc(to.AddDays(1));
+        var scheduled = GuestSupplierCheckout.ForMode(db.GuestSupplierOrders.AsNoTracking(), configuration)
+            .Where(o => o.HostOrgId == orgId && o.RequestedFor >= start && o.RequestedFor < end)
+            .Where(o => o.State == GuestSupplierOrderState.Accepted || o.State == GuestSupplierOrderState.Completed ||
+                o.State == GuestSupplierOrderState.Disputed || o.State == GuestSupplierOrderState.Resolved ||
+                o.State == GuestSupplierOrderState.Released);
+
+        return Ok(await (from order in scheduled
+            join property in properties on order.PropertyId equals property.Id
+            orderby order.RequestedFor, order.Id
+            select new CalendarOrder(order.Id, order.BookingId, order.PropertyId, property.Name,
+                order.ServiceName, order.SupplierName, order.RequestedFor, order.ScheduledEndUtc, order.State.ToString()))
+            .ToListAsync(ct));
+    }
+
+    public sealed record CalendarOrder(Guid Id, Guid BookingId, Guid PropertyId, string PropertyName,
+        string ServiceName, string SupplierName, DateTime RequestedFor, DateTime? ScheduledEndUtc, string State);
 
     [HttpPost("invite")]
     public async Task<IActionResult> Invite(Guid propertyId, InviteSupplier request, CancellationToken ct)
