@@ -151,11 +151,28 @@ public sealed partial class BookingTimelineService
             .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
             .Select(r => new
             {
-                r.Id, r.ServiceNameSnapshot, r.Category, Supplier = r.SupplierOrg.Name,
-                r.Status, r.CreatedAt, r.UpdatedAt, r.TakenAt, r.CompletedAt, r.PaidAt,
-                r.StartedAt, r.CancelledAt, r.CancelledBy, r.PaidBy, r.AutoAccepted,
-                r.QuoteEventsJson, r.QuoteSentAt, r.ProposedAt, r.ProposedStartUtc, r.ProposedEndUtc,
-                r.ScheduledStartUtc, r.ScheduledEndUtc,
+                r.Id,
+                r.ServiceNameSnapshot,
+                r.Category,
+                Supplier = r.SupplierOrg.Name,
+                r.Status,
+                r.CreatedAt,
+                r.UpdatedAt,
+                r.TakenAt,
+                r.CompletedAt,
+                r.PaidAt,
+                r.StartedAt,
+                r.CancelledAt,
+                r.CancelledBy,
+                r.PaidBy,
+                r.AutoAccepted,
+                r.QuoteEventsJson,
+                r.QuoteSentAt,
+                r.ProposedAt,
+                r.ProposedStartUtc,
+                r.ProposedEndUtc,
+                r.ScheduledStartUtc,
+                r.ScheduledEndUtc,
             }).ToListAsync(ct);
 
         foreach (var request in requests)
@@ -203,7 +220,9 @@ public sealed partial class BookingTimelineService
             if (request.ProposedAt is { } proposed)
                 operations.Add(Entry(Kind.ServiceProposed, proposed, data with
                 {
-                    Actor = "Supplier", ScheduledStartUtc = request.ProposedStartUtc, ScheduledEndUtc = request.ProposedEndUtc,
+                    Actor = "Supplier",
+                    ScheduledStartUtc = request.ProposedStartUtc,
+                    ScheduledEndUtc = request.ProposedEndUtc,
                 }));
             if (request.QuoteSentAt is { } sent && !history.Any(h => h.Event == ServiceRequestHistoryEvents.QuoteSent))
                 operations.Add(Entry(Kind.ServiceQuoted, sent, data with { Actor = "Supplier" }));

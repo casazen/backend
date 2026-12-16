@@ -48,8 +48,14 @@ public class GuestSupplierOrderSimulationTests
         var utc = new DateTime(2026, 10, 8, 22, 0, 0, DateTimeKind.Utc);
         GuestSupplierOrder Order(Guid host, DateTime when, GuestSupplierOrderState state) => new()
         {
-            HostOrgId = host, BookingId = stay.BookingId, PropertyId = stay.PropertyId, SupplierName = "Taxi",
-            ServiceName = "Transfer", RequestedFor = when, State = state, RequestId = Guid.NewGuid()
+            HostOrgId = host,
+            BookingId = stay.BookingId,
+            PropertyId = stay.PropertyId,
+            SupplierName = "Taxi",
+            ServiceName = "Transfer",
+            RequestedFor = when,
+            State = state,
+            RequestId = Guid.NewGuid()
         };
         var valid = Order(stay.OrgId, utc, GuestSupplierOrderState.Accepted);
         world.Db.AddRange(valid, Order(stay.OrgId, utc.AddDays(1), GuestSupplierOrderState.Completed),

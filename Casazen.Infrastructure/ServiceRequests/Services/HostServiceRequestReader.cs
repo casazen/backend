@@ -239,7 +239,11 @@ public sealed class HostServiceRequestReader(
             .Where(b => b.OrgId == hostOrgId && bookingIds.Contains(b.Id))
             .Select(b => new
             {
-                b.Id, b.CheckInDate, b.CheckOutDate, b.Guest.FirstName, b.Guest.LastName,
+                b.Id,
+                b.CheckInDate,
+                b.CheckOutDate,
+                b.Guest.FirstName,
+                b.Guest.LastName,
                 AutomaticRequestId = db.StayCleanings.AsNoTracking().IgnoreQueryFilters()
                     .Where(c => c.OrgId == hostOrgId && c.BookingId == b.Id && c.PropertyId == b.PropertyId)
                     .Select(c => c.ServiceRequestId).FirstOrDefault()

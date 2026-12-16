@@ -226,7 +226,11 @@ public class CleaningAutomationTests
         var booking = await rig.Scenario.Db.Bookings.SingleAsync(b => b.Id == rig.BookingId);
         rig.Scenario.Db.Guests.Add(new Guest
         {
-            Id = booking.GuestId, OrgId = rig.OrgId, FirstName = "Ada", LastName = "Rossi", Email = "ada@example.test"
+            Id = booking.GuestId,
+            OrgId = rig.OrgId,
+            FirstName = "Ada",
+            LastName = "Rossi",
+            Email = "ada@example.test"
         });
         await rig.Scenario.Db.SaveChangesAsync();
         await rig.SupplierSetupAsync(price: 7500);

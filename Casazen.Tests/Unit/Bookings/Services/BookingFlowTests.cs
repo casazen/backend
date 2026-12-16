@@ -320,13 +320,21 @@ public class StayLifecycleBookingFlowTests
         var due = new DateTimeOffset((departure ? October3 : October1).AddHours(hour).AddMinutes(minute));
         db.GuestHostExtraOrders.Add(new GuestHostExtraOrder
         {
-            BookingId = booking.Id, OrgId = booking.OrgId, ExtraId = Guid.NewGuid(), Status = status,
-            AgreedCalendar = kind, AgreedTime = departure ? new TimeOnly(14, 30) : new TimeOnly(12, 30)
+            BookingId = booking.Id,
+            OrgId = booking.OrgId,
+            ExtraId = Guid.NewGuid(),
+            Status = status,
+            AgreedCalendar = kind,
+            AgreedTime = departure ? new TimeOnly(14, 30) : new TimeOnly(12, 30)
         });
         db.GuestHostExtraOrders.Add(new GuestHostExtraOrder
         {
-            BookingId = booking.Id, OrgId = Guid.NewGuid(), ExtraId = Guid.NewGuid(), Status = GuestHostExtraStatus.Paid,
-            AgreedCalendar = kind, AgreedTime = departure ? new TimeOnly(20, 0) : new TimeOnly(6, 0)
+            BookingId = booking.Id,
+            OrgId = Guid.NewGuid(),
+            ExtraId = Guid.NewGuid(),
+            Status = GuestHostExtraStatus.Paid,
+            AgreedCalendar = kind,
+            AgreedTime = departure ? new TimeOnly(20, 0) : new TimeOnly(6, 0)
         });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
@@ -355,8 +363,12 @@ public class StayLifecycleBookingFlowTests
         var booking = await BookingFlowTestData.SeedStayAsync(db, BookingStatus.CheckedIn, October1, October3);
         db.GuestHostExtraOrders.Add(new GuestHostExtraOrder
         {
-            BookingId = booking.Id, OrgId = booking.OrgId, ExtraId = Guid.NewGuid(), Status = GuestHostExtraStatus.Paid,
-            AgreedCalendar = GuestHostExtraCalendar.LateCheckOut, AgreedTime = new TimeOnly(16, 0)
+            BookingId = booking.Id,
+            OrgId = booking.OrgId,
+            ExtraId = Guid.NewGuid(),
+            Status = GuestHostExtraStatus.Paid,
+            AgreedCalendar = GuestHostExtraCalendar.LateCheckOut,
+            AgreedTime = new TimeOnly(16, 0)
         });
         await db.SaveChangesAsync();
         var flags = Mock.Of<IFeatureFlags>(f => f.IsEnabled(FeatureFlags.BookingFlowAgreedTimes));

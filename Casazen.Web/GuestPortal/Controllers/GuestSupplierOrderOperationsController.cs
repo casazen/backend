@@ -61,10 +61,10 @@ public sealed partial class HostGuestSupplierOrdersController(AppDbContext db, G
                 o.State == GuestSupplierOrderState.Released);
 
         return Ok(await (from order in scheduled
-            join property in properties on order.PropertyId equals property.Id
-            orderby order.RequestedFor, order.Id
-            select new CalendarOrder(order.Id, order.BookingId, order.PropertyId, property.Name,
-                order.ServiceName, order.SupplierName, order.RequestedFor, order.ScheduledEndUtc, order.State.ToString()))
+                         join property in properties on order.PropertyId equals property.Id
+                         orderby order.RequestedFor, order.Id
+                         select new CalendarOrder(order.Id, order.BookingId, order.PropertyId, property.Name,
+                             order.ServiceName, order.SupplierName, order.RequestedFor, order.ScheduledEndUtc, order.State.ToString()))
             .ToListAsync(ct));
     }
 

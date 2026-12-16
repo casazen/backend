@@ -182,7 +182,9 @@ public sealed class GuestHostExtraTests
             [], world.Clock, world.Logs.CreateLogger<GuestHostExtraService>(), flags);
         var (extra, _) = await service.SaveAsync(portal.OrgId, portal.PropertyId, Guid.Empty, new GuestHostExtra
         {
-            Name = "Orario personalizzato", Price = 15m, Calendar = calendar,
+            Name = "Orario personalizzato",
+            Price = 15m,
+            Calendar = calendar,
         }, true, _ => Task.FromResult(true), default);
         var view = await service.OrderAsync(portal, extra!.Value, 1, Guid.NewGuid(), default);
         Assert.Equal(calendar, view.AgreedCalendar);
