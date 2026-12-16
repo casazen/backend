@@ -138,7 +138,7 @@ Per tutti gli agenti, l’unica fonte di documentazione di progetto è la cartel
 
 ## CasaZen — Listino ufficiale
 
-Prima di rispondere o intervenire su prezzi, piani, moduli inclusi, extra, checkout o fatturazione, verifica su GitHub il [listino ufficiale di CasaZen](https://github.com/casazen/backend/blob/develop/docs/listino-prezzi.md) nella versione corrente di `casazen/backend` su `develop`. Cita versione e sezione pertinente. Se il checkout locale è precedente, segnala la divergenza e usa il documento aggiornato. Il vecchio `docs/business-plan/LISTINO.md` è storico.
+Prima di rispondere o intervenire su prezzi, piani, moduli inclusi, extra, checkout o fatturazione, verifica su GitHub il [listino ufficiale di CasaZen](https://github.com/casazen/backend/blob/develop/docs/listino-prezzi.md) nella versione corrente di `casazen/backend` su `develop`. Cita versione e sezione pertinente. Se il checkout locale è precedente, segnala la divergenza e usa il documento aggiornato. Il vecchio listino del business plan ha solo valore storico.
 
 - Distingui Host, Agency e fornitori secondo le sezioni del listino vigente. Verifica piano, unità di addebito, periodicità e IVA. Distingui l’inclusione nel piano dall’attivazione tecnica.
 - Confronta schermate, codice, configurazioni e Stripe con il listino. Segnala le discrepanze senza dedurre da queste fonti nuovi prezzi o condizioni.
