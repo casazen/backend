@@ -90,12 +90,21 @@ public sealed class PublicCheckInAiReviewTests
         Assert.Null(response.Guest);
     }
 
+    [Fact]
+    public async Task MissingAiEntitlementKeepsTheLocalReadEvenWithConsent()
+    {
+        var rig = new Rig(flagOn: true, subscribed: false);
+        var response = await rig.ReadAsync(consent: true);
+        Assert.Null(response.AiFilled);
+        rig.Reviewer.VerifyNoOtherCalls();
+    }
+
     private sealed class Rig
     {
         private readonly PublicGuestCheckInController _controller;
         private readonly Mock<IStayGuestService> _roster = new();
 
-        public Rig(bool flagOn)
+        public Rig(bool flagOn, bool subscribed = true)
         {
             var booker = new Guest { Id = Guid.NewGuid(), FirstName = GivenNames, LastName = Surname };
             var booking = new Booking { Id = Guid.NewGuid(), GuestId = booker.Id, Guest = booker, NumberOfGuests = 1 };
@@ -106,12 +115,14 @@ public sealed class PublicCheckInAiReviewTests
             var reader = new Mock<ICheckInDocumentReader>();
             reader.Setup(r => r.ReadAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>())).ReturnsAsync(CheckInDocumentRead.Failed("not_document"));
 
+            var flow = new Mock<IIdentityVerificationFlowService>();
+            flow.Setup(f => f.CanUseAiAsync(session, It.IsAny<CancellationToken>())).ReturnsAsync(subscribed);
             _controller = new PublicGuestCheckInController(
                 checkIn.Object,
                 Mock.Of<IAlloggiatiCodeTableService>(),
                 reader.Object,
                 Mock.Of<IAlloggiatiReportScheduler>(),
-                Mock.Of<IIdentityVerificationFlowService>(),
+                flow.Object,
                 flagOn ? new TestFeatureFlags(FeatureFlags.CheckInAiDocumentReview) : new TestFeatureFlags(),
                 Mock.Of<IStringLocalizer<SharedResources>>(),
                 NullLogger<PublicGuestCheckInController>.Instance)

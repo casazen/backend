@@ -22,9 +22,10 @@ public class PublicGuestCheckInIntegrationTests : IClassFixture<CheckInWebApplic
         _factory = factory;
 
     [Theory]
-    [InlineData(CommercialCatalogs.Addons2026, false)]
-    [InlineData(CommercialCatalogs.NativeIdentification, true)]
-    public async Task ExistingGuestLinkRequiresIdentificationAndActivePlan(int catalog, bool native)
+    [InlineData(CommercialCatalogs.Legacy)]
+    [InlineData(CommercialCatalogs.Addons2026)]
+    [InlineData(CommercialCatalogs.NativeIdentification)]
+    public async Task ExistingGuestLinkNeedsAnActivePlanButNoIdentificationExtra(int catalog)
     {
         var (token, sessionId, _) = await SeedSessionAsync();
         using var client = _factory.CreateClient();
@@ -40,12 +41,9 @@ public class PublicGuestCheckInIntegrationTests : IClassFixture<CheckInWebApplic
 
         org.CommercialPaidAddonsJson = "[]";
         await db.SaveChangesAsync();
-        if (native)
-        {
-            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(path)).StatusCode);
-            org.CommercialPaymentConfirmed = false;
-            await db.SaveChangesAsync();
-        }
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(path)).StatusCode);
+        org.CommercialPaymentConfirmed = false;
+        await db.SaveChangesAsync();
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync(path, BuildSubmitContent(gender: "Female"))).StatusCode);
     }

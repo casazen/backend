@@ -416,6 +416,32 @@ public class GuestVerificationFlowProofTests
         new VerificationThresholds(0.85, 0.70, 0.7, 3, CaptureQualityRules.Version, Provisional: true),
         840);
 
+    [Fact]
+    public async Task AgencyLosingAiAfterDocumentCaptureRequiresAnOperator()
+    {
+        await using var world = await World.CreateAsync();
+        var org = await world.Db.Orgs.SingleAsync();
+        CommercialTestWorkspace.Activate(org, CommercialAddon.Ai);
+        org.PlanTier = PlanTier.Agency;
+        await world.Db.SaveChangesAsync();
+        world.AiAccess = new CheckInAiAccess(world.Db, CommercialTestWorkspace.Configuration);
+        var session = await world.ReadyStayAsync("Anna", "Bianchi");
+        var flow = world.Flow();
+        Assert.True((await flow.GetStateAsync(session, CancellationToken.None)).BiometricOffered);
+
+        org.CommercialPaidAddonsJson = "[]";
+        await world.Db.SaveChangesAsync();
+        var state = await flow.GetStateAsync(session, CancellationToken.None);
+        Assert.False(state.BiometricOffered);
+        Assert.Equal(IdentityVerificationSteps.Operator, state.Step);
+        Assert.Null(await flow.IssueSelfieChallengeAsync(session, CancellationToken.None));
+        var result = await world.SelfieAsync(session);
+        Assert.Equal(IdentityVerificationGuestResults.Operator, result.Result);
+        Assert.Null(result.LockCode);
+        Assert.Equal(0, world.Agent.Calls);
+        Assert.True((await flow.RequestOperatorAsync(session, CancellationToken.None)).OperatorRequested);
+    }
+
     private sealed class World : IAsyncDisposable
     {
         private readonly DbContextOptions<AppDbContext> _options =
@@ -474,6 +500,8 @@ public class GuestVerificationFlowProofTests
             return world;
         }
 
+        public ICheckInAiAccess AiAccess { get; set; } = new TestCheckInAiAccess();
+
         public IdentityVerificationFlowService Flow() => new(
             Db,
             Agent,
@@ -486,7 +514,7 @@ public class GuestVerificationFlowProofTests
             Storage,
             _dataProtection,
             Clock,
-            new ListLogger<IdentityVerificationFlowService>(Logs), legalTexts: ConsentRegistry.Object, activePose: Pose);
+            new ListLogger<IdentityVerificationFlowService>(Logs), AiAccess, legalTexts: ConsentRegistry.Object, activePose: Pose);
 
         public AccessCodeService AccessCodes() => new(Db, new ListLogger<AccessCodeService>(Logs));
 

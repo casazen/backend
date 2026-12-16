@@ -77,9 +77,10 @@ public class GuestCheckInServiceTests
     }
 
     [Theory]
-    [InlineData(CommercialCatalogs.Addons2026, false)]
-    [InlineData(CommercialCatalogs.NativeIdentification, true)]
-    public async Task ExistingGuestLinkRequiresIdentificationAndActivePlan(int catalog, bool native)
+    [InlineData(CommercialCatalogs.Legacy)]
+    [InlineData(CommercialCatalogs.Addons2026)]
+    [InlineData(CommercialCatalogs.NativeIdentification)]
+    public async Task ExistingGuestLinkNeedsAnActivePlanButNoIdentificationExtra(int catalog)
     {
         await using var seed = await SeedAsync();
         var org = await seed.Db.Orgs.SingleAsync();
@@ -93,13 +94,10 @@ public class GuestCheckInServiceTests
         org.CommercialPaidAddonsJson = "[]";
         await seed.Db.SaveChangesAsync();
 
-        if (native)
-        {
-            Assert.NotNull(await service.GetPublicViewAsync(token));
-            Assert.NotNull(await service.GetSessionByTokenAsync(token));
-            org.CommercialPaymentConfirmed = false;
-            await seed.Db.SaveChangesAsync();
-        }
+        Assert.NotNull(await service.GetPublicViewAsync(token));
+        Assert.NotNull(await service.GetSessionByTokenAsync(token));
+        org.CommercialPaymentConfirmed = false;
+        await seed.Db.SaveChangesAsync();
         Assert.Null(await service.GetPublicViewAsync(token));
         Assert.Null(await service.GetSessionByTokenAsync(token));
     }

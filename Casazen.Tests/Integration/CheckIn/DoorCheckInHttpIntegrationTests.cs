@@ -25,6 +25,8 @@ public class CheckInIdentityFactory : CasazenWebApplicationFactory
         base.ConfigureWebHost(builder);
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
+            ["Features:MessageAssistant"] = "true",
+            ["Features:CheckInAiDocumentReview"] = "true",
             ["Features:CheckInIdentityVerification"] = "true",
             ["Legal:ContentPath"] = LegalTextFixtures.ShippedRoot(),
             ["RateLimiting:PublicDoorCheckIn:PermitLimit"] = "1000",
@@ -192,6 +194,33 @@ public class DoorCheckInHttpIntegrationTests(CheckInIdentityFactory factory) : I
 
         foreach (var response in new[] { door, qr, rotate, texts })
             await OtaPartnerApiFeatureFlagTests.AssertNotFoundProblemAsync(response);
+    }
+
+    [PostgresFact]
+    public async Task PublicLinkFollowsTheStayAiEntitlementAndStillOffersManualVerification()
+    {
+        var (token, sessionId) = await SeedSessionAsync();
+        using var client = factory.CreateClient();
+        var path = $"/api/public/checkin/{token}";
+        var enabled = await client.GetFromJsonAsync<JsonElement>(path);
+        Assert.True(enabled.GetProperty("aiDocumentReviewAvailable").GetBoolean());
+        Assert.True(enabled.GetProperty("identityVerification").GetProperty("biometricOffered").GetBoolean());
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var orgId = (await ReadSessionAsync(sessionId)).OrgId;
+        var org = await db.Orgs.SingleAsync(o => o.Id == orgId);
+        org.CommercialPaidAddonsJson = """["identification"]""";
+        await db.SaveChangesAsync();
+
+        var manual = await client.GetFromJsonAsync<JsonElement>(path);
+        Assert.False(manual.GetProperty("aiDocumentReviewAvailable").GetBoolean());
+        var verification = manual.GetProperty("identityVerification");
+        Assert.False(verification.GetProperty("biometricOffered").GetBoolean());
+        Assert.Equal(IdentityVerificationSteps.Operator, verification.GetProperty("step").GetString());
+        using var response = await client.PostAsync($"{path}/request-operator", null);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull((await ReadSessionAsync(sessionId)).OperatorRequestedAt);
     }
 
     private static string DoorQr(Guid propertyId, string suffix = "") => $"/api/properties/{propertyId}/door-qr{suffix}";

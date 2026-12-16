@@ -507,7 +507,7 @@ public sealed class CheckInLegalTextsTests : IDisposable
             Mock.Of<IFileStorage>(),
             TestDataProtection.Shared,
             new FakeTimeProvider(Now),
-            NullLogger<IdentityVerificationFlowService>.Instance,
+            NullLogger<IdentityVerificationFlowService>.Instance, new TestCheckInAiAccess(),
             legalTexts: legalTexts);
 
         public async ValueTask DisposeAsync() => await Db.DisposeAsync();

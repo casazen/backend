@@ -32,6 +32,7 @@ public static class CheckInIdentityServiceCollectionExtensions
         services.AddScoped<IActivePoseVerificationService, ActivePoseVerificationService>();
         services.AddSingleton<CaptureQualityAssessor>();
         services.AddScoped<IIdentityVerificationAgent, IdentityVerificationAgent>();
+        services.AddScoped<ICheckInAiAccess, CheckInAiAccess>();
         services.AddScoped<IIdentityVerificationFlowService, IdentityVerificationFlowService>();
         // E70/F01/US01/T01 (NF-188..NF-199): the self-hosted identity verification, its options (section IdentityVerification) and the hooks of the tasks of
         // E70-E74, which register their services only in their own part of IdentityVerificationServiceCollectionExtensions, never here. Read at run time

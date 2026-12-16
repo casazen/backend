@@ -1141,7 +1141,7 @@ public sealed class DocumentStepSelfHostedTests
                 Storage,
                 _dataProtection,
                 Clock,
-                new ListLogger<IdentityVerificationFlowService>(Logs),
+                new ListLogger<IdentityVerificationFlowService>(Logs), new TestCheckInAiAccess(),
                 legalTexts: _legalTexts.Object,
                 activePose: new ActivePoseFlowTestVerifier(),
                 featureFlags: Flags,

@@ -396,7 +396,7 @@ public class BiometricVerificationImagesNeverPersistedTests
                 Storage,
                 World.DataProtection,
                 World.Clock,
-                Microsoft.Extensions.Logging.Abstractions.NullLogger<IdentityVerificationFlowService>.Instance,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<IdentityVerificationFlowService>.Instance, new TestCheckInAiAccess(),
                 domainEvents: World.Events.Object,
                 legalTexts: World.Registry.Object,
                 featureFlags: World.Flags,

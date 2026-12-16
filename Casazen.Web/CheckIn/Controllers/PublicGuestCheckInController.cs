@@ -95,8 +95,14 @@ public partial class PublicGuestCheckInController(
             SupportedLanguages = GuestLanguages.Supported,
         };
 
-        if (featureFlags.IsEnabled(FeatureFlags.CheckInIdentityVerification)
-            && await checkInService.GetSessionByTokenAsync(token) is { } session)
+        var identityEnabled = featureFlags.IsEnabled(FeatureFlags.CheckInIdentityVerification);
+        var reviewEnabled = featureFlags.IsEnabled(FeatureFlags.CheckInAiDocumentReview);
+        var session = identityEnabled || reviewEnabled || PortalCheckInSessions.IsProof(token)
+            ? await checkInService.GetSessionByTokenAsync(token) : null;
+        response.AiDocumentReviewAvailable = reviewEnabled && session is not null
+            && await verificationFlow.CanUseAiAsync(session, HttpContext.RequestAborted);
+
+        if (identityEnabled && session is not null)
         {
             var state = await verificationFlow.GetStateAsync(session, HttpContext.RequestAborted);
             response.DocumentNotArchived = state.DocumentNotArchived;
@@ -109,8 +115,7 @@ public partial class PublicGuestCheckInController(
             response.IdentityVerification.SavedScanSides = savedScanSides;
         }
 
-        if (PortalCheckInSessions.IsProof(token)
-            && await checkInService.GetSessionByTokenAsync(token) is { } portalSession)
+        if (PortalCheckInSessions.IsProof(token) && session is { } portalSession)
         {
             var rules = portalSession.Booking.Property.HouseRules;
             response.HouseRulesVersion = GuestHouseGuide.RulesVersion(rules);
@@ -214,7 +219,8 @@ public partial class PublicGuestCheckInController(
             return this.ApiProblem(StatusCodes.Status400BadRequest, $"checkin_document_{read.Reason}", "CheckInDocumentRejected");
 
         IReadOnlyList<string> aiFilled = [];
-        if (aiReviewConsent && aiReviewer is not null && featureFlags.IsEnabled(FeatureFlags.CheckInAiDocumentReview))
+        if (aiReviewConsent && aiReviewer is not null && featureFlags.IsEnabled(FeatureFlags.CheckInAiDocumentReview)
+            && await verificationFlow.CanUseAiAsync(session, HttpContext.RequestAborted))
         {
             var missing = CheckInPrefillFields.MissingFrom(read.Fields, zoned?.Fields ?? []);
             if (missing.Count > 0)

@@ -581,7 +581,7 @@ public class DoorCheckInServiceTests
             Mock.Of<IFileStorage>(),
             TestDataProtection.Shared,
             Clock,
-            NullLogger<IdentityVerificationFlowService>.Instance);
+            NullLogger<IdentityVerificationFlowService>.Instance, new TestCheckInAiAccess());
 
         public PublicDoorCheckInController Controller(DoorCheckInService service) => new(service)
         {
