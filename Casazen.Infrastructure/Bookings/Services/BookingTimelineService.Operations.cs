@@ -68,6 +68,7 @@ public sealed partial class BookingTimelineService
                     db.AlloggiatiWebReports.Any(a => a.OrgId == org && a.BookingId == id && a.Id == e.EntityId)))))
             .OrderBy(e => e.OccurredAt).ThenBy(e => e.Id)
             .Select(e => new { e.Id, e.EventType, e.EntityId, e.OccurredAt, e.PayloadJson }).ToListAsync(ct);
+        var noShow = outbox.FirstOrDefault(e => e.EntityId == id && e.EventType == DomainEventType.BookingNoShowMarked);
         foreach (var e in outbox.Where(e => e.EntityId == id))
         {
             Kind? kind = e.EventType switch
@@ -75,7 +76,8 @@ public sealed partial class BookingTimelineService
                 DomainEventType.BookingCreated => Kind.Created,
                 DomainEventType.BookingModified => Kind.BookingModified,
                 DomainEventType.BookingConfirmed => Kind.Confirmed,
-                DomainEventType.BookingCancelled or DomainEventType.BookingNoShowMarked => Kind.Cancelled,
+                DomainEventType.BookingCancelled => Kind.Cancelled,
+                DomainEventType.BookingNoShowMarked => Kind.NoShowMarked,
                 DomainEventType.CheckInCompleted => Kind.Arrived,
                 DomainEventType.CheckOutCompleted => Kind.CheckedOut,
                 DomainEventType.PropertyReadyDeclared => Kind.PropertyReady,
@@ -83,7 +85,8 @@ public sealed partial class BookingTimelineService
             };
             if (kind is null) continue;
             var origin = Origin(e.PayloadJson, stay);
-            if (kind == Kind.BookingModified)
+            if (kind is Kind.BookingModified or Kind.NoShowMarked ||
+                (kind == Kind.Arrived && origin == "System" && noShow is not null && e.OccurredAt <= noShow.OccurredAt))
                 operations.Add(Entry(kind.Value, e.OccurredAt, new() { Actor = origin }));
             else if (origin is not null)
             {
@@ -91,6 +94,8 @@ public sealed partial class BookingTimelineService
                 if (kind == Kind.Created) actors[Kind.RequestReceived] = origin;
             }
         }
+        if (noShow is null && stay.NoShowAt is { } marked)
+            operations.Add(Entry(Kind.NoShowMarked, marked, new()));
 
         if (routines && outbox.Count > 0)
         {

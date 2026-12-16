@@ -1,6 +1,6 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.12 · Riferimento di ingegneria**
+**Versione 2.13 · Riferimento di ingegneria**
 
 Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -110,11 +110,21 @@ Le richieste visibili al gestore richiedono lettura dell’immobile. La richiest
 
 Con `Features__BookingFlowAgreedTimes=true` il job Hangfire `booking-flow-automation` verifica ogni minuto gli orari secondo il fuso IANA dell’immobile. Usa `CheckInFrom` e `CheckOutBy`, rispettivamente le 15:00 e le 10:00 quando mancano. Per gli extra con orario concordato in stato `Paid` o `Fulfilled` valgono l’ingresso anticipato più vicino all’inizio della giornata e l’uscita posticipata più tarda. `GET /api/bookings/{id}` espone `agreedCheckInTime` e `agreedCheckOutTime` in formato `HH:mm` solo in presenza di queste variazioni. La preferenza `ExpectedArrivalTime` dell’ospite rimane indicativa.
 
-Il job rispetta le modalità manuali dell’organizzazione ed esclude i mancati arrivi. Il servizio del soggiorno ricontrolla date, stato e accordi dopo aver acquisito il blocco della prenotazione. Registra l’arrivo per una prenotazione confermata e la partenza per un soggiorno iniziato. Può recuperare entrambe le operazioni insieme quando sono entrambe automatiche e scadute. Restano invariati i flussi di pagamento e gli adempimenti. Con il flag spento il controllo rimane orario, con arrivo dopo la fine della giornata e partenza secondo l’orario ordinario.
+Il job rispetta le modalità manuali dell’organizzazione ed esclude i mancati arrivi. Il servizio del soggiorno ricontrolla date, stato e accordi dopo aver acquisito il blocco della prenotazione. Registra l’arrivo per una prenotazione confermata e la partenza per un soggiorno iniziato. Può recuperare entrambe le operazioni insieme quando sono entrambe automatiche e scadute. Restano invariati i flussi di pagamento e gli adempimenti. Con il flag spento il flusso ordinario mantiene il controllo orario al minuto 20. Per gli altri minuti il job `booking-flow-existing-agreements` verifica gli accordi già confermati. Gli arrivi senza anticipo restano a fine giornata e le partenze senza posticipo seguono l’orario ordinario.
 
 Per un extra di ingresso anticipato o uscita posticipata il gestore invia `agreedTime` in ora locale `HH:mm` a `PUT /api/bookings/{bookingId}/guest-host-extras/{id}` con `status=CapturePending`. Per un acquisto già pagato senza approvazione può assegnare l’orario una volta con `status=Paid`. Il servizio verifica lo stesso immobile e la stessa organizzazione, la direzione della variazione e che l’istante sia futuro e univoco. La migrazione `GuestExtraAgreedTimes` aggiunge il tipo di extra e l’orario all’ordine. Per gli ordini esistenti recupera solo il tipo dal catalogo dell’organizzazione e lascia vuoto l’orario.
 
-Il riepilogo del portale espone `stay.agreedCheckInTime` e `stay.agreedCheckOutTime` quando la variazione è confermata e il flag è attivo. I dati di un ordine ancora in attesa di incasso restano separati dagli orari effettivi.
+Il riepilogo del portale espone `stay.agreedCheckInTime` e `stay.agreedCheckOutTime` quando la variazione è confermata. Spegnere il flag disabilita i nuovi accordi ma preserva visibilità e applicazione di quelli già pagati. I dati di un ordine ancora in attesa di incasso restano separati dagli orari effettivi.
+
+I client precedenti che omettono l’orario nell’approvazione di un extra orario con il flag attivo ricevono HTTP 409 e il codice `guest_host_extra_time_required`. L’ordine resta aperto. Il gestore può riaprirlo nella versione corrente e indicare l’ora. La richiesta incompleta non comporta alcuna cattura del pagamento. Distribuire prima lo schema, poi API e worker, quindi il web. Abilitare la creazione degli accordi dopo l’aggiornamento dei client.
+
+Con `Features__ScheduledArrivalAccess=true` la soglia per l’accesso programmato, l’invio automatico e l’attività di verifica coincide con l’arrivo effettivo concordato. Una richiesta, una preautorizzazione, un rifiuto o una cancellazione non lo anticipano. Restano valide le verifiche di organizzazione, stato del soggiorno, identità, disponibilità del codice ed eventuali sospensioni. Il processo di consegna acquisisce il blocco della prenotazione prima del controllo finale e mantiene la deduplicazione per canale.
+
+### Rettifica di un arrivo automatico
+
+Con `BookingFlowAgreedTimes` attivo il percorso di check-in può offrire il mancato arrivo anche dopo la registrazione automatica nella stessa giornata di arrivo a Roma e nella struttura. Servono un evento di sistema elaborato e coerente con la prenotazione e l’assenza di attività incompatibili. Tra le cause di esclusione rientrano l’inserimento degli ospiti, le verifiche dell’identità, il rilascio del codice, gli invii e gli adempimenti avviati, le routine eseguite, le sincronizzazioni esterne e i movimenti legati all’arrivo. Un pagamento del solo soggiorno documentato prima dell’arrivo può restare valido. Gli extra pagati o già erogati impediscono la rettifica anche quando non risulta un rilascio del codice. Con il flag spento il gestore può segnalare il mancato arrivo solo prima della registrazione dell’arrivo.
+
+Il server ricontrolla l’idoneità dopo il blocco. Se la rettifica riesce, la prenotazione torna confermata, `arrivedAt` si azzera e `noShowAt` impedisce un nuovo arrivo automatico. Il gestore può registrare un successivo arrivo manuale. Un arrivo confermato da una persona resta escluso dalla rettifica automatica.
 
 ### Calendario delle attività
 

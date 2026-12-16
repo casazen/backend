@@ -5,6 +5,7 @@ using Casazen.Core.Features;
 using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -65,6 +66,7 @@ internal static class CheckInFollowUps
             })
             .ToListAsync(ct);
 
+        var agreements = await AgreedStayTimes.ForBookingsAsync(db.GuestHostExtraOrders, stays.Select(b => b.Booking.Id), ct);
         var due = new List<Arrival>();
         foreach (var stay in stays)
         {
@@ -72,7 +74,7 @@ internal static class CheckInFollowUps
                 continue;
 
             var booking = stay.Booking;
-            var arrivalAt = ArrivalAccessRules.StartsAt(booking);
+            var arrivalAt = ArrivalAccessRules.StartsAt(booking, agreements);
             var localToday = ArrivalAccessRules.LocalDate(booking, now);
             if (arrivalAt <= now && localToday < DateOnly.FromDateTime(booking.CheckOutDate))
                 due.Add(new Arrival(booking, arrivalAt, stay.Latest != BiometricOutcome.Accept));

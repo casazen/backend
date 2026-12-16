@@ -280,7 +280,7 @@ public class BookingLifecycleController(
             includeOperations: operations,
             includeServices: scope is not null,
             includeRoutines: scope is { IsOrgWide: true } && features.IsEnabled(FeatureFlags.Routines),
-            includeAgreedTimes: features.IsEnabled(FeatureFlags.BookingFlowAgreedTimes));
+            includeAgreedTimes: operations);
         if (events is null) return BookingNotFound();
         if (operations)
         {

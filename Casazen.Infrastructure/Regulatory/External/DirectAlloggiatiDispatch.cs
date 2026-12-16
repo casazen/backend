@@ -89,8 +89,12 @@ public sealed class DirectAlloggiatiDispatch(AppDbContext db, DirectAlloggiatiSo
         var currentSummary = await reports.GetGuestSummaryAsync(booking.Id);
         if (!currentSummary.ExportReady || !summary.Guests.Select(g => g.StayGuestId).SequenceEqual(currentSummary.Guests.Select(g => g.StayGuestId)) ||
             !string.Equals(file.Text, AlloggiatiRecordFile.Build(currentSummary.Guests).Text, StringComparison.Ordinal)) return;
-        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        // Once Sending commits, the attempt itself prevents a no-show. Release the stay before contacting the portal.
+        await using (var stayLock = await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(db,
+            PostgresAdvisoryLocks.Scope.BookingCancellation, booking.Id.ToString("N"), ct))
         {
+            if (stayLock == null) return;
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
             var claimed = await db.AlloggiatiWebReports.Where(r => r.Id == report.Id && r.Status == AlloggiatiWebStatus.DaInviareManualmente
                 && !r.ManuallyCompleted && r.Booking.NoShowAt == null && r.Booking.ArrivedAt == booking.ArrivedAt && r.Booking.CheckInDate == booking.CheckInDate && r.GuestId == r.Booking.GuestId
                 && r.Booking.PropertyId == account.PropertyId && r.Booking.Property.Country == "IT" && r.Booking.NumberOfGuests == rows.Length

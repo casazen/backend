@@ -22,20 +22,27 @@ public sealed class BookingFlowAutomationJob(
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
     [DisableConcurrentExecution(JobLockTimeouts.DefaultSeconds)]
-    public async Task ExecuteAsync()
+    public Task ExecuteAsync() => RunAsync(agreementsOnly: false);
+
+    [DisableConcurrentExecution(JobLockTimeouts.DefaultSeconds)]
+    public Task ExecuteAgreementsAsync() => RunAsync(agreementsOnly: true);
+
+    private async Task RunAsync(bool agreementsOnly)
     {
         var now = _clock.GetUtcNow().UtcDateTime;
         var today = _clock.TodayInRome();
         var timed = features?.IsEnabled(FeatureFlags.BookingFlowAgreedTimes) == true;
+        var orders = db.GuestHostExtraOrders.IgnoreQueryFilters([AppDbContext.TenantQueryFilter]);
+        var agreed = orders.Where(o => o.AgreedTime != null && o.AgreedCalendar != null);
         // Candidate dates span both sides of the international date line. Only local instants decide the transition.
-        var latest = timed ? today.AddDays(1) : today;
-        var arrivalLimit = timed ? latest.AddDays(1) : today;
-        var oldest = (timed ? today.AddDays(-1) : today).AddDays(-BookingFlowRules.AutomationLookbackDays);
+        var latest = today.AddDays(1);
+        var arrivalLimit = latest.AddDays(1);
+        var oldest = today.AddDays(-1 - BookingFlowRules.AutomationLookbackDays);
 
         var stays = await db.Bookings
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
             .AsNoTracking()
-            .Where(b => b.NoShowAt == null)
+            .Where(b => b.NoShowAt == null && (!agreementsOnly || agreed.Any(o => o.OrgId == b.OrgId && o.BookingId == b.Id)))
             .Where(b =>
                 (b.Status == BookingStatus.Confirmed &&
                     ((b.CheckInDate >= oldest && b.CheckInDate < arrivalLimit) || (b.CheckOutDate >= oldest && b.CheckOutDate <= latest))) ||
@@ -47,13 +54,15 @@ public sealed class BookingFlowAutomationJob(
         if (stays.Count == 0)
             return;
 
-        ILookup<(Guid OrgId, Guid BookingId), AgreedStayTimes.Agreement>? agreements = null;
-        if (timed)
+        var agreements = await AgreedStayTimes.ForBookingsAsync(orders, stays.Select(s => s.Id), CancellationToken.None);
+        if (!timed)
         {
-            var ids = stays.Select(s => s.Id).ToArray();
-            var orders = db.GuestHostExtraOrders.IgnoreQueryFilters([AppDbContext.TenantQueryFilter])
-                .Where(o => ids.Contains(o.BookingId));
-            agreements = (await AgreedStayTimes.ConfirmedTimes(orders).ToListAsync()).ToLookup(o => (o.OrgId, o.BookingId));
+            var first = today.AddDays(-BookingFlowRules.AutomationLookbackDays);
+            stays.RemoveAll(s => !agreements.Contains((s.OrgId, s.Id)) && (agreementsOnly ||
+                !(s.Status == BookingStatus.Confirmed && s.CheckInDate >= first && s.CheckInDate < today ||
+                  s.CheckOutDate <= today && (s.CheckOutDate >= first || s.WizardStarted))));
+            if (stays.Count == 0)
+                return;
         }
 
         var flows = await flowSettings.GetManyAsync(stays.Select(s => s.OrgId).ToList());
@@ -63,9 +72,23 @@ public sealed class BookingFlowAutomationJob(
             var flow = flows[stay.OrgId];
             try
             {
-                var times = agreements is null ? null : AgreedStayTimes.Resolve(
+                var times = AgreedStayTimes.Resolve(
                     stay.CheckInFrom, stay.CheckOutBy, agreements[(stay.OrgId, stay.Id)]);
-                switch (StepOf(stay, flow, today, now, times))
+                var step = StepOf(stay, flow, today, now, times);
+                if (!timed)
+                {
+                    // Turning off new agreements must neither invalidate a paid time nor change unrelated transitions.
+                    var legacy = agreementsOnly ? null : StepOf(stay, flow, today, now);
+                    if (times.LateCheckOut && legacy == BookingFlowAutomaticStep.Departure)
+                        legacy = null;
+                    step = step switch
+                    {
+                        BookingFlowAutomaticStep.Arrival when times.EarlyCheckIn => step,
+                        BookingFlowAutomaticStep.Departure when times.LateCheckOut => step,
+                        _ => legacy,
+                    };
+                }
+                switch (step)
                 {
                     case BookingFlowAutomaticStep.Departure:
                         if (await stayLifecycle.CheckOutAutomaticallyAsync(stay.Id, registerArrival: stay.Status == BookingStatus.Confirmed) is not null)

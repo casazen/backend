@@ -310,7 +310,10 @@ public class StayLifecycleBookingFlowTests
     [InlineData(false, GuestHostExtraStatus.Requested, 13, 0)]
     [InlineData(true, GuestHostExtraStatus.Fulfilled, 12, 30)]
     [InlineData(true, GuestHostExtraStatus.Cancelled, 8, 0)]
-    public async Task ExecuteAsync_UsesOnlyConfirmedExtraTimesInLocalZone(bool departure, GuestHostExtraStatus status, int hour, int minute)
+    [InlineData(false, GuestHostExtraStatus.Fulfilled, 10, 30, false)]
+    [InlineData(true, GuestHostExtraStatus.Paid, 12, 30, false)]
+    public async Task ExecuteAsync_UsesOnlyConfirmedExtraTimesInLocalZone(
+        bool departure, GuestHostExtraStatus status, int hour, int minute, bool enabled = true)
     {
         await using var db = BookingFlowTestData.CreateDb();
         var before = departure ? BookingStatus.CheckedIn : BookingStatus.Confirmed;
@@ -338,13 +341,16 @@ public class StayLifecycleBookingFlowTests
         });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
-        var flags = Mock.Of<IFeatureFlags>(f => f.IsEnabled(FeatureFlags.BookingFlowAgreedTimes));
+        var flags = Mock.Of<IFeatureFlags>(f => f.IsEnabled(FeatureFlags.BookingFlowAgreedTimes) == enabled);
 
         async Task Tick(DateTimeOffset now, BookingStatus expected)
         {
             var job = new BookingFlowAutomationJob(db, BookingFlowSettingsServiceTests.Service(db),
                 CreateService(db, now, flags), NullLogger<BookingFlowAutomationJob>.Instance, new FixedTimeProvider(now), flags);
-            await job.ExecuteAsync();
+            if (enabled || now < due)
+                await job.ExecuteAsync();
+            else
+                await job.ExecuteAgreementsAsync();
             Assert.Equal(expected, (await db.Bookings.AsNoTracking().SingleAsync()).Status);
         }
 

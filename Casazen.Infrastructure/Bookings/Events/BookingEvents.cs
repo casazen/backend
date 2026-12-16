@@ -75,10 +75,15 @@ public static class BookingEvents
         var key = DedupKeyOf(type, booking);
         if (await IsTakenAsync(db, booking.OrgId, key, cancellationToken))
         {
-            if (type is not (DomainEventType.BookingConfirmed or DomainEventType.BookingCancelled))
+            // A guest may still arrive after the host corrected an automatic arrival. This is a new arrival, not a retry.
+            if (type == DomainEventType.CheckInCompleted && origin == BookingEventOrigin.Host
+                && await IsTakenAsync(db, booking.OrgId, DedupKeyOf(DomainEventType.BookingNoShowMarked, booking), cancellationToken))
+                key += ":late";
+            else if (type is DomainEventType.BookingConfirmed or DomainEventType.BookingCancelled)
+                key = $"{key}:{booking.UpdatedAt:O}";
+            else
                 return;
 
-            key = $"{key}:{booking.UpdatedAt:O}";
             if (await IsTakenAsync(db, booking.OrgId, key, cancellationToken))
                 return;
         }
@@ -98,8 +103,13 @@ public static class BookingEvents
         }
     }
 
-    private static void Add(IDomainEventRecorder recorder, DomainEventType type, Booking booking, BookingEventOrigin origin, string key) =>
-        recorder.Record(type, booking.Id, BookingEventPayload.Of(booking, origin), key, booking.OrgId);
+    private static void Add(IDomainEventRecorder recorder, DomainEventType type, Booking booking, BookingEventOrigin origin, string key)
+    {
+        var payload = BookingEventPayload.Of(booking, origin);
+        if (type == DomainEventType.CheckInCompleted && origin == BookingEventOrigin.System)
+            payload = payload with { AutomaticArrivalAt = booking.ArrivedAt };
+        recorder.Record(type, booking.Id, payload, key, booking.OrgId);
+    }
 
     private static async Task<bool> IsTakenAsync(AppDbContext db, Guid orgId, string key, CancellationToken cancellationToken)
     {

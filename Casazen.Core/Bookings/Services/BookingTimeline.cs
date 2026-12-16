@@ -61,6 +61,7 @@ public enum BookingTimelineKind
     ServiceCancelled,
     ServicePaid,
     PropertyReady,
+    NoShowMarked,
 }
 
 public enum BookingTimelineState
@@ -275,7 +276,7 @@ public static class BookingTimeline
         return entries
             .OrderBy(e => e.SortAt)
             .ThenBy(e => e.Event.Kind)
-            .Select(e => facts.Actors is { } actors && actors.TryGetValue(e.Event.Kind, out var actor)
+            .Select(e => e.Event.Data.Actor is null && facts.Actors is { } actors && actors.TryGetValue(e.Event.Kind, out var actor)
                 ? e.Event with { Data = e.Event.Data with { Actor = actor } }
                 : e.Event)
             .ToList();

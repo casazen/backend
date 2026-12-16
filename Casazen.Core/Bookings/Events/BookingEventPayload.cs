@@ -48,6 +48,10 @@ public sealed record BookingEventPayload(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Overwrite { get; init; }
 
+    // The automatic transition may only be corrected while this is still the exact arrival on the booking.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? AutomaticArrivalAt { get; init; }
+
     public static BookingEventPayload Of(Booking booking, BookingEventOrigin origin)
     {
         ArgumentNullException.ThrowIfNull(booking);

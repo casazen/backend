@@ -5597,13 +5597,13 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
     <value>Il check-in non si può ancora confermare: completa i dati indicati.</value>
   </data>
   <data name="BookingNoShowNotConfirmed" xml:space="preserve">
-    <value>Il mancato arrivo si segna solo per una prenotazione confermata il cui arrivo non è stato registrato.</value>
+    <value>Non puoi segnalare il mancato arrivo. Verifica lo stato del soggiorno e le attività registrate all’arrivo.</value>
   </data>
   <data name="BookingNoShowTooEarly" xml:space="preserve">
     <value>Il mancato arrivo si segna dal giorno del check-in.</value>
   </data>
   <data name="BookingNoShowAlloggiatiSent" xml:space="preserve">
-    <value>La comunicazione alla Questura di questo soggiorno è già stata inviata: correggila sul portale Alloggiati Web.</value>
+    <value>La comunicazione alla Questura impedisce di segnalare il mancato arrivo. Controlla lo stato dell’invio su Alloggiati Web.</value>
   </data>
   <data name="OnboardingFlowUnknown" xml:space="preserve">
     <value>Flusso di attivazione sconosciuto.</value>
@@ -9197,6 +9197,7 @@ Una volta attiva, la funzione lavora sui dati che il channel manager ha già.</v
   <data name="GuestStayChangeInvalid" xml:space="preserve"><value>La modifica del soggiorno non è disponibile per queste date o questo numero di ospiti.</value></data>
   <data name="GuestStayChangeStale" xml:space="preserve"><value>Il soggiorno o il preventivo è cambiato. Serve una nuova richiesta.</value></data>
   <data name="GuestStayChangePending" xml:space="preserve"><value>C’è già una richiesta di modifica in attesa.</value></data>
+  <data name="GuestHostExtraTimeRequired" xml:space="preserve"><value>Apri la prenotazione nella versione aggiornata di CasaZen e inserisci l’orario concordato prima di approvare l’extra.</value></data>
   <data name="GuestHostExtraUnavailable" xml:space="preserve"><value>Questo extra non è disponibile per il soggiorno.</value></data>
   <data name="SupplierInviteIdentityInvalid" xml:space="preserve">
     <value>Verifica partita IVA, codice fiscale e numero di telefono.</value>

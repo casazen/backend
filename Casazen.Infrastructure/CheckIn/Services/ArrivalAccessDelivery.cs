@@ -4,6 +4,7 @@ using Casazen.Core.Entities.Enums;
 using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email;
 using Casazen.Infrastructure.Email.Templates;
@@ -47,19 +48,25 @@ public sealed class ArrivalAccessDelivery(
             .Include(b => b.Guest)
             .ToListAsync(ct);
 
+        var agreements = await AgreedStayTimes.ForBookingsAsync(db.GuestHostExtraOrders, bookings.Select(b => b.Id), ct);
         foreach (var booking in bookings)
         {
-            if (ArrivalAccessRules.StartsAt(booking) > now ||
+            if (ArrivalAccessRules.StartsAt(booking, agreements) > now ||
                 ArrivalAccessRules.LocalDate(booking, now) != DateOnly.FromDateTime(booking.CheckInDate))
                 continue;
 
             var attempt = (nameof(ArrivalAccessDelivery), booking.Id);
             if (attempts.TryGetValue(attempt, out _))
                 continue;
-            attempts.Set(attempt, true, TimeSpan.FromMinutes(5));
-
             try
             {
+                // A concurrent cancellation or no-show must finish before the final access check and delivery.
+                await using var stayLock = await PostgresAdvisoryLocks.TryAcquireSessionLockAsync(
+                    db, PostgresAdvisoryLocks.Scope.BookingCancellation, booking.Id.ToString("N"), ct);
+                if (stayLock is null)
+                    continue;
+
+                attempts.Set(attempt, true, TimeSpan.FromMinutes(5));
                 await DeliverAsync(booking, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

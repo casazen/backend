@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using Casazen.Core.Authorization;
 using Casazen.Core.Bookings;
-using Casazen.Core.Features;
 using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Core.Entities;
@@ -34,7 +33,6 @@ public class BookingsController(
     IOptions<BookingsOptions> bookingsOptions,
     IBookingOctorateSyncReader octorateSync,
     OtaChannelActionPolicy channelPolicy,
-    IFeatureFlags? features = null,
     AppDbContext? db = null) : ControllerBase
 {
     public const string InvalidStatusCode = "booking_list_invalid_status";
@@ -404,7 +402,7 @@ public class BookingsController(
 
         var response = BookingMapper.Fill(new BookingDetailDto(), booking, DateTime.UtcNow, channelPolicy);
 
-        if (features?.IsEnabled(FeatureFlags.BookingFlowAgreedTimes) == true && db is not null)
+        if (db is not null)
         {
             var times = await AgreedStayTimes.ForBookingAsync(db, booking.OrgId, booking.Id,
                 booking.Property.CheckInFrom, booking.Property.CheckOutBy, HttpContext.RequestAborted);

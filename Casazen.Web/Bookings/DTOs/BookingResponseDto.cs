@@ -78,6 +78,7 @@ public class BookingResponseDto
     public DateTime? CancelledAt { get; set; }
 
     public DateTime? ArrivedAt { get; set; }
+    public DateTime? NoShowAt { get; set; }
 
     public DateTime? CheckedOutAt { get; set; }
 

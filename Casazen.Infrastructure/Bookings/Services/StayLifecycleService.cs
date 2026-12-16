@@ -4,7 +4,6 @@ using Casazen.Core.Events;
 using Casazen.Core.Features;
 using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Core.Exceptions;
-using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Core.Utilities;
@@ -72,10 +71,14 @@ public sealed class StayLifecycleService(
             if (booking.Status == BookingStatus.Confirmed && booking.NoShowAt is not null)
                 return booking;
 
-            var alloggiatiSent = await IsAlloggiatiSentAsync(db, booking.Id, cancellationToken);
-            if (CheckInReadinessRules.NoShowError(booking, _clock.TodayInRome(), alloggiatiSent) is { } error)
+            if (await NoShowEligibility.ErrorAsync(db, booking, _clock, features, cancellationToken) is { } error)
                 throw error;
 
+            if (booking.Status == BookingStatus.CheckedIn)
+            {
+                booking.Status = BookingStatus.Confirmed;
+                booking.ArrivedAt = null;
+            }
             booking.NoShowAt = UtcNow();
             booking.UpdatedAt = UtcNow();
 
@@ -543,13 +546,17 @@ public sealed class StayLifecycleService(
 
     private async Task<DateTime> TransitionDayAsync(Booking booking, BookingEventOrigin origin, BookingFlowAutomaticStep step, CancellationToken ct)
     {
-        if (origin != BookingEventOrigin.System || features?.IsEnabled(FeatureFlags.BookingFlowAgreedTimes) != true)
+        if (origin != BookingEventOrigin.System)
             return _clock.TodayInRome();
 
         // The guest may have secured a late departure since the job selected this stay. Recheck under the booking lock.
         await db.Entry(booking.Property).ReloadAsync(ct);
         var times = await AgreedStayTimes.ForBookingAsync(db, booking.OrgId, booking.Id,
             booking.Property.CheckInFrom, booking.Property.CheckOutBy, ct);
+        if (features?.IsEnabled(FeatureFlags.BookingFlowAgreedTimes) != true &&
+            !(step == BookingFlowAutomaticStep.Arrival ? times.EarlyCheckIn : times.LateCheckOut))
+            return _clock.TodayInRome();
+
         var flow = flowSettings is null ? null : await flowSettings.GetAsync(booking.OrgId, ct);
         var now = UtcNow();
         var zone = booking.Property.Timezone;

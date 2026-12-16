@@ -23,6 +23,16 @@ public static partial class RecurringJobsRegistration
             featureFlags.IsEnabled(FeatureFlags.BookingFlowAgreedTimes) ? Cron.Minutely() : "20 * * * *",
             new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
 
+        const string existingAgreements = "booking-flow-existing-agreements";
+        if (featureFlags.IsEnabled(FeatureFlags.BookingFlowAgreedTimes))
+            recurringJobManager.RemoveIfExists(existingAgreements);
+        else
+            recurringJobManager.AddOrUpdate<BookingFlowAutomationJob>(
+                existingAgreements,
+                job => job.ExecuteAgreementsAsync(),
+                "0-19,21-59 * * * *",
+                new RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+
         ConfigureCheckInLinkDeliveryJob(recurringJobManager, CheckInLinkDeliveryRetryJob.IsEnabled(featureFlags));
 
         // E05/F07/US01/T02, T03 (NF-71): the hourly plan of the messages of the routines (minute 20) and the sweep that sends what is overdue and tries again what is blocked (every 15 minutes), only while

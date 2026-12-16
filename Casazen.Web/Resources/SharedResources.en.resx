@@ -5597,13 +5597,13 @@ Once active, the function works on the data the channel manager already holds.</
     <value>The check-in cannot be confirmed yet: complete the data shown.</value>
   </data>
   <data name="BookingNoShowNotConfirmed" xml:space="preserve">
-    <value>A no-show can be marked only for a confirmed booking whose arrival was not registered.</value>
+    <value>You cannot mark this stay as a no-show. Check the stay status and the activity recorded at check-in.</value>
   </data>
   <data name="BookingNoShowTooEarly" xml:space="preserve">
     <value>A no-show can be marked from the check-in day.</value>
   </data>
   <data name="BookingNoShowAlloggiatiSent" xml:space="preserve">
-    <value>The police communication of this stay was already sent: correct it on the Alloggiati Web portal.</value>
+    <value>The police report prevents marking this stay as a no-show. Check the submission status on Alloggiati Web.</value>
   </data>
   <data name="OnboardingFlowUnknown" xml:space="preserve">
     <value>Unknown activation flow.</value>
@@ -9197,6 +9197,7 @@ Once active, the function works on the data the channel manager already holds.</
   <data name="GuestStayChangeInvalid" xml:space="preserve"><value>The stay change is unavailable for these dates or this guest count.</value></data>
   <data name="GuestStayChangeStale" xml:space="preserve"><value>The stay or quote has changed. A new request is needed.</value></data>
   <data name="GuestStayChangePending" xml:space="preserve"><value>A stay change request is already pending.</value></data>
+  <data name="GuestHostExtraTimeRequired" xml:space="preserve"><value>Open the booking in the latest version of CasaZen and enter the agreed time before approving the extra.</value></data>
   <data name="GuestHostExtraUnavailable" xml:space="preserve"><value>This extra is unavailable for the stay.</value></data>
   <data name="SupplierInviteIdentityInvalid" xml:space="preserve">
     <value>Check the VAT number, tax code and phone number.</value>

@@ -20,7 +20,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-16.2";
+    public const string Version = "2026-12-16.3";
 
     public const string ResetConfirmation = "RESET";
 
@@ -59,6 +59,7 @@ public static class DemoShowcaseCatalog
 
         public const string TenantMaintenanceRequest = "tenant-maintenance-request";
         public const string StayOperations = "stay-operations";
+        public const string ArrivalAccess = "stay-early-access";
         public const string BookingUpcoming = "booking-upcoming";
         public const string TodayArrivalNeedsCheckIn = "today-arrival-needs-checkin";
         public const string BookingPast = "booking-past";
@@ -469,6 +470,7 @@ public static class DemoShowcaseCatalog
         Scenario.TenantMaintenanceRequest,
         Scenario.BookingUpcoming,
         Scenario.StayOperations,
+        Scenario.ArrivalAccess,
         Scenario.TodayArrivalNeedsCheckIn,
         Scenario.BookingPast,
         Scenario.GuidedCheckoutHistory,
@@ -961,6 +963,12 @@ public static class DemoShowcaseCatalog
                 Hashtags: ["festadelborgo", "casazendemo"]),
             [new("ai", "Post per la festa del borgo, senza parlare delle case")],
             null, Scenario.MarketingStudioBrand, SubjectKind: Marketing.MarketingSubjectKinds.Brand),
+    ];
+
+    public static IReadOnlyList<DemoArrivalAccessTemplate> ArrivalAccessExamples { get; } =
+    [
+        new("villa-lago", "arrivo-oggi-test", new TimeOnly(13, 30), GuestHostExtraStatus.Paid, Scenario.ArrivalAccess),
+        new("villa-lago", "arrivo", new TimeOnly(12, 30), GuestHostExtraStatus.Requested, Scenario.ArrivalAccess),
     ];
 
     public static IReadOnlyList<DemoStayOperationsTemplate> StayOperationsExamples { get; } =
@@ -2495,6 +2503,9 @@ public sealed record DemoCadastral(
     string Subaltern,
     string Category,
     decimal Income);
+
+public sealed record DemoArrivalAccessTemplate(
+    string PropertyKey, string BookingKey, TimeOnly EarlyCheckIn, GuestHostExtraStatus ExtraStatus, string Scenario);
 
 public sealed record DemoStayOperationsTemplate(
     string PropertyKey, string BookingKey, TimeOnly EarlyCheckIn, TimeOnly LateCheckOut, GuestHostExtraStatus ExtraStatus,

@@ -66,16 +66,13 @@ public sealed class GuestPortalOverviewService(
             context.IsOta,
             context.IsDirect);
 
-        if (featureFlags.IsEnabled(FeatureFlags.BookingFlowAgreedTimes))
+        var times = await AgreedStayTimes.ForBookingAsync(db, context.OrgId, context.BookingId,
+            facts.CheckInFrom, facts.CheckOutBy, cancellationToken);
+        stay = stay with
         {
-            var times = await AgreedStayTimes.ForBookingAsync(db, context.OrgId, context.BookingId,
-                facts.CheckInFrom, facts.CheckOutBy, cancellationToken);
-            stay = stay with
-            {
-                AgreedCheckInTime = times.EarlyCheckIn ? times.Arrival.ToString("HH:mm", CultureInfo.InvariantCulture) : null,
-                AgreedCheckOutTime = times.LateCheckOut ? times.Departure.ToString("HH:mm", CultureInfo.InvariantCulture) : null,
-            };
-        }
+            AgreedCheckInTime = times.EarlyCheckIn ? times.Arrival.ToString("HH:mm", CultureInfo.InvariantCulture) : null,
+            AgreedCheckOutTime = times.LateCheckOut ? times.Departure.ToString("HH:mm", CultureInfo.InvariantCulture) : null,
+        };
 
         var views = await SectionsAsync(context, cancellationToken);
         var nextStep = await NextStepAsync(context, views, cancellationToken);

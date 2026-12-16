@@ -25,10 +25,13 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
 {
     private bool AgreedTimesEnabled => flags?.IsEnabled(FeatureFlags.BookingFlowAgreedTimes) == true;
 
-    public GuestHostExtraOrderView View(GuestHostExtraOrder order) =>
-        new(order.Id, order.Name, order.Quantity, order.Amount, order.Currency, order.Status,
-            AgreedTimesEnabled ? order.AgreedCalendar : null,
-            AgreedTimesEnabled ? order.AgreedTime?.ToString("HH:mm", CultureInfo.InvariantCulture) : null);
+    public GuestHostExtraOrderView View(GuestHostExtraOrder order)
+    {
+        var confirmed = order.AgreedTime is not null && order.Status is GuestHostExtraStatus.Paid or GuestHostExtraStatus.Fulfilled;
+        return new(order.Id, order.Name, order.Quantity, order.Amount, order.Currency, order.Status,
+            AgreedTimesEnabled || confirmed ? order.AgreedCalendar : null,
+            AgreedTimesEnabled || confirmed ? order.AgreedTime?.ToString("HH:mm", CultureInfo.InvariantCulture) : null);
+    }
 
     public async Task<(Guid? Id, bool Forbidden)> SaveAsync(Guid orgId, Guid propertyId, Guid id,
         GuestHostExtra values, bool published, Func<Guid, Task<bool>> canEdit, CancellationToken ct)
@@ -338,7 +341,11 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
         {
             if (order.StripeIntentId is null || order.StripeAccountId is null) throw Unavailable();
             if (AgreedTimesEnabled && (order.AgreedCalendar is not null || agreedTime is not null))
+            {
+                if (string.IsNullOrWhiteSpace(agreedTime))
+                    throw new DomainConflictException("guest_host_extra_time_required", "GuestHostExtraTimeRequired");
                 order.AgreedTime = await ValidateTimeAsync(order, agreedTime, ct);
+            }
             var observed = await stripe.GetPaymentIntentAsync(order.StripeIntentId, order.StripeAccountId, ct);
             await ApplyObservationAsync(order, observed, order.StripeAccountId, ct);
             if (observed.Status == "canceled" || order.Status == GuestHostExtraStatus.Paid)
@@ -421,7 +428,7 @@ public sealed class GuestHostExtraService(AppDbContext db, IStripeService stripe
         if (key is null) return;
         await using var tx = await LockAsync(key.Value, ct);
         var order = await orders.SingleAsync(ct);
-        await using var bookingLock = AgreedTimesEnabled && order.AgreedTime is not null
+        await using var bookingLock = order.AgreedTime is not null
             ? await LockStayAsync(order.BookingId, ct) : null;
         await ApplyObservationAsync(order, intent, account, ct);
         if (tx is not null) await tx.CommitAsync(ct);

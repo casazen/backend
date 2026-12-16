@@ -55,6 +55,22 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void ArrivalAccess_ShowsEarlyArrivalWithAndWithoutConfirmedPayment()
+    {
+        var examples = DemoShowcaseCatalog.ArrivalAccessExamples;
+        Assert.Single(examples, e => e.ExtraStatus == GuestHostExtraStatus.Paid);
+        Assert.Single(examples, e => e.ExtraStatus == GuestHostExtraStatus.Requested);
+        Assert.All(examples, example =>
+        {
+            Assert.Equal(DemoShowcaseCatalog.Scenario.ArrivalAccess, example.Scenario);
+            var property = Assert.Single(DemoShowcaseCatalog.Properties, p => p.Key == example.PropertyKey);
+            var stay = Assert.Single(property.Bookings, b => b.Key == example.BookingKey);
+            Assert.Equal(BookingStatus.Confirmed, stay.Status);
+            Assert.True(example.EarlyCheckIn < BookingFlowRules.FallbackCheckInTime);
+        });
+    }
+
+    [Fact]
     public void StayOperations_ShowsAgreedHoursAndCleaningAfterLateCheckout()
     {
         var example = Assert.Single(DemoShowcaseCatalog.StayOperationsExamples);
@@ -390,6 +406,7 @@ public class DemoShowcaseTests
         var covered = DemoShowcaseCatalog.Properties
             .SelectMany(p => p.Scenarios.Concat(p.Bookings.Select(b => b.Scenario)))
             .Concat(DemoShowcaseCatalog.StayOperationsExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.ArrivalAccessExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.HostInvites.Select(i => i.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwners.Select(o => o.Scenario))
             .Concat(DemoShowcaseCatalog.PropertyOwnerships.Select(o => o.Scenario))

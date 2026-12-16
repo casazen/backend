@@ -4,9 +4,12 @@ using System.Text.Json;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
+using Casazen.Core.Features;
 using Casazen.Core.Utilities;
 using Casazen.Infrastructure.Data;
+using Casazen.Infrastructure.Services;
 using Casazen.Tests.Integration.Postgres;
+using Casazen.Tests.Unit;
 using Casazen.Web.BackgroundJobs;
 using Hangfire.Common;
 using Hangfire.States;
@@ -31,6 +34,37 @@ public class StayLifecyclePostgresTests : IClassFixture<CasazenWebApplicationFac
     public StayLifecyclePostgresTests(CasazenWebApplicationFactory factory) => _factory = factory;
 
     private static DateTime Today => TimeProvider.System.TodayInRome();
+
+    [PostgresFact]
+    public async Task NoShow_AutomaticArrival_PreservesTheExactInstantAcrossPostgresAndSerializesTheCorrection()
+    {
+        var (_, property) = await SeedHostPropertyAsync();
+        var bookingId = await SeedBookingAsync(property, BookingStatus.Confirmed, Today, Today.AddDays(2));
+        var clock = new FixedTimeProvider(new DateTimeOffset(Today.AddHours(18).AddTicks(1234567)));
+        var flags = new Mock<IFeatureFlags>();
+        flags.Setup(f => f.IsEnabled(FeatureFlags.BookingFlowAgreedTimes)).Returns(true);
+        StayLifecycleService Service(IServiceProvider provider) =>
+            ActivatorUtilities.CreateInstance<StayLifecycleService>(provider, clock, flags.Object);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            Assert.NotNull(await Service(scope.ServiceProvider).RegisterArrivalAutomaticallyAsync(bookingId));
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var row = await db.OutboxEvents.SingleAsync(e => e.EntityId == bookingId && e.EventType == DomainEventType.CheckInCompleted);
+            row.DispatchedAt = clock.GetUtcNow().UtcDateTime;
+            await db.SaveChangesAsync();
+        }
+
+        using var first = _factory.Services.CreateScope();
+        using var second = _factory.Services.CreateScope();
+        var marked = await Task.WhenAll(Service(first.ServiceProvider).MarkNoShowAsync(bookingId),
+            Service(second.ServiceProvider).MarkNoShowAsync(bookingId));
+        Assert.All(marked, b => Assert.NotNull(b.NoShowAt));
+        var stored = await LoadAsync(bookingId);
+        Assert.Equal(BookingStatus.Confirmed, stored.Status);
+        Assert.Null(stored.ArrivedAt);
+        Assert.Equal(1, await first.ServiceProvider.GetRequiredService<AppDbContext>().OutboxEvents
+            .CountAsync(e => e.EntityId == bookingId && e.EventType == DomainEventType.BookingNoShowMarked));
+    }
 
     [PostgresFact]
     public async Task CheckIn_DayAfterTheCheckInDay_RegistersTheArrivalWithoutAnInventedArrivalTime()

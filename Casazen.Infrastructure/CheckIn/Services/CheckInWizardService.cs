@@ -7,6 +7,7 @@ using Casazen.Core.Regulatory;
 using Casazen.Core.Services;
 using Casazen.Core.TouristTax;
 using Casazen.Core.Utilities;
+using Casazen.Infrastructure.Bookings.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Octorate;
 using Microsoft.EntityFrameworkCore;
@@ -183,11 +184,10 @@ public sealed class CheckInWizardService(
 
         var alloggiatiStatus = await alloggiati.GetStatusAsync(booking.Id);
         var today = _clock.TodayInRome();
-        var alloggiatiSent = await StayLifecycleService.IsAlloggiatiSentAsync(db, booking.Id, cancellationToken);
         var capabilities = new CheckInCapabilities(
             DocumentReading: featureFlags.IsEnabled(FeatureFlags.CheckInIdentityVerification),
             CanRegisterArrival: StayLifecycleRules.ArrivalError(booking, today) is null,
-            CanMarkNoShow: booking.NoShowAt is null && CheckInReadinessRules.NoShowError(booking, today, alloggiatiSent) is null,
+            CanMarkNoShow: booking.NoShowAt is null && await NoShowEligibility.ErrorAsync(db, booking, _clock, featureFlags, cancellationToken) is null,
             OctorateTaxValues: options.WriteCityTaxValues && octorateReceivesGuests);
         var attendance = CheckInAttendance.Of(booking);
 

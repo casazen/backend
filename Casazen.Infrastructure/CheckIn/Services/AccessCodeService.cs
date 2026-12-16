@@ -156,7 +156,7 @@ public class AccessCodeService : IAccessCodeService
             .SingleOrDefaultAsync(b => b.Id == bookingId && b.OrgId == orgId && b.Property.OrgId == orgId
                 && b.Guest.OrgId == orgId && b.Guest.DataAnonymizedDate == null, ct);
         var now = _clock.GetUtcNow().UtcDateTime;
-        if (booking is null || ArrivalAccessRules.StartsAt(booking) > now ||
+        if (booking is null || await ArrivalAccessRules.StartsAtAsync(_db, booking, ct) > now ||
             ArrivalAccessRules.LocalDate(booking, now) >= DateOnly.FromDateTime(booking.CheckOutDate))
             return null;
 

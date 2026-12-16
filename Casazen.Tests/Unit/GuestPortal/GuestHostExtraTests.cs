@@ -137,8 +137,14 @@ public sealed class GuestHostExtraTests
                 $"guest-host-extra-capture:{order.Id:N}", default))
             .ReturnsAsync(new PaymentIntent { Id = intent.Id, Currency = "eur", Status = "processing" });
         if (earlyCheckIn)
-            await Assert.ThrowsAsync<DomainConflictException>(() => service.ChangeStatusAsync(portal.OrgId, portal.BookingId,
+        {
+            var conflict = await Assert.ThrowsAsync<DomainConflictException>(() => service.ChangeStatusAsync(portal.OrgId, portal.BookingId,
                 order.Id, GuestHostExtraStatus.CapturePending, true, default));
+            Assert.Equal("guest_host_extra_time_required", conflict.Code);
+            Assert.Equal(GuestHostExtraStatus.Requested, Assert.Single((await service.ListAsync(portal, default)).Orders).Status);
+            stripe.Verify(x => x.CaptureConnectedAuthorizationAsync("acct_extra", intent.Id,
+                $"guest-host-extra-capture:{order.Id:N}", default), Times.Never);
+        }
         Assert.True(await service.ChangeStatusAsync(portal.OrgId, portal.BookingId, order.Id,
             GuestHostExtraStatus.CapturePending, true, default, earlyCheckIn ? "12:30" : null));
         Assert.Equal(earlyCheckIn ? "12:30" : null, Assert.Single((await service.ListAsync(portal, default)).Orders).AgreedTime);
@@ -207,8 +213,13 @@ public sealed class GuestHostExtraTests
         Assert.Equal(calendar == GuestHostExtraCalendar.EarlyCheckIn ? valid : null, stay.AgreedCheckInTime);
         Assert.Equal(calendar == GuestHostExtraCalendar.LateCheckOut ? valid : null, stay.AgreedCheckOutTime);
         var ordinary = (await world.OverviewService().GetAsync(portal))!.Stay;
-        Assert.Null(ordinary.AgreedCheckInTime);
-        Assert.Null(ordinary.AgreedCheckOutTime);
+        Assert.Equal(stay.AgreedCheckInTime, ordinary.AgreedCheckInTime);
+        Assert.Equal(stay.AgreedCheckOutTime, ordinary.AgreedCheckOutTime);
+        var disabled = Service(world, stripe);
+        Assert.Equal(valid, disabled.View(order).AgreedTime);
+        Assert.Equal(calendar, disabled.View(order).AgreedCalendar);
+        await Assert.ThrowsAsync<DomainConflictException>(() => disabled.ChangeStatusAsync(
+            portal.OrgId, portal.BookingId, order.Id, GuestHostExtraStatus.Paid, true, default, wrongSide));
     }
 
     private static async Task<PortalContext> OpenAsync(GuestPortalTestWorld world)

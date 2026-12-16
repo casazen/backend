@@ -23,6 +23,17 @@ public sealed record AgreedStayTimes(TimeOnly Arrival, TimeOnly Departure, bool 
             .Where(o => o.AgreedTime != null && o.AgreedCalendar != null)
             .Select(o => new Agreement(o.OrgId, o.BookingId, o.AgreedCalendar!.Value, o.AgreedTime!.Value));
 
+    public static async Task<ILookup<(Guid OrgId, Guid BookingId), Agreement>> ForBookingsAsync(
+        IQueryable<GuestHostExtraOrder> orders, IEnumerable<Guid> bookingIds, CancellationToken ct)
+    {
+        var ids = bookingIds.Distinct().ToArray();
+        if (ids.Length == 0)
+            return Enumerable.Empty<Agreement>().ToLookup(o => (o.OrgId, o.BookingId));
+
+        return (await ConfirmedTimes(orders.Where(o => ids.Contains(o.BookingId))).ToListAsync(ct))
+            .ToLookup(o => (o.OrgId, o.BookingId));
+    }
+
     public static AgreedStayTimes Resolve(TimeOnly? checkInFrom, TimeOnly? checkOutBy, IEnumerable<Agreement> agreements)
     {
         var start = checkInFrom ?? BookingFlowRules.FallbackCheckInTime;
