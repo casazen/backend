@@ -413,6 +413,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.PlatformInvoices.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffWorkspaces.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.StaffChecks.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.WorkspaceAddons.Select(_ => DemoShowcaseCatalog.Scenario.WorkspaceAddons))
             .Concat(DemoShowcaseCatalog.WorkspacePlans.Select(_ => DemoShowcaseCatalog.Scenario.WorkspacePlans))
             .Concat(DemoShowcaseCatalog.ServiceGuaranteeExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingExamples.Select(example => example.Scenario))

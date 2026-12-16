@@ -30,6 +30,7 @@ public sealed class MarketingTemplatesFactory : CasazenWebApplicationFactory
         {
             ["Features:CrmMarketing"] = "true",
             ["Features:MarketingContentStudio"] = "true",
+            ["Features:MessageAssistant"] = "true",
             ["Features:MarketingEmailTemplates"] = "true",
             ["Features:MarketingCampaignViewer"] = "true",
         }));

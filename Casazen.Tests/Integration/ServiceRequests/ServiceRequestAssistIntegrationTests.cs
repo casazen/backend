@@ -25,6 +25,7 @@ public sealed class RequestAssistFactory : AiProviderMockFactory
         builder.ConfigureAppConfiguration((_, config) =>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["Features:MessageAssistant"] = "true",
                 ["Ai:Provider"] = "DeepSeek",
                 ["Ai:ApiKey"] = "test-key",
                 ["RateLimiting:AiPerUser:PermitLimit"] = UserPermitLimit.ToString(),

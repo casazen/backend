@@ -23,6 +23,7 @@ public class AskActionsEnabledFactory : CasazenWebApplicationFactory
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Features:GuestPortal"] = "true",
+                ["Features:MessageAssistant"] = "true",
                 ["Features:AskActions"] = "true",
             }));
     }
