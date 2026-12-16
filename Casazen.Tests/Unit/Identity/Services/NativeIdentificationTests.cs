@@ -98,14 +98,15 @@ public class NativeIdentificationTests
     [Theory]
     [InlineData(CommercialCatalogs.Legacy)]
     [InlineData(CommercialCatalogs.Addons2026)]
-    public void ExistingContractsKeepTheirOriginalIdentificationOffer(int version)
+    public void EarlierCatalogsIncludeIdentificationWithoutAnExtraFee(int version)
     {
         var config = Config();
         var offer = Catalog(config, version).Single(a => a.GetProperty("Code").GetString() == "identification");
-        Assert.False(offer.GetProperty("AgencyIncluded").GetBoolean());
-        Assert.Equal(5m, offer.GetProperty("AgencyPriceMonthly").GetDecimal());
-        Assert.Equal(20m, offer.GetProperty("PriceMonthly").GetDecimal());
-        Assert.NotNull(new CommercialSignup { Addons = ["identification"] }.Validate(version));
+        Assert.True(offer.GetProperty("AgencyIncluded").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, offer.GetProperty("AgencyPriceMonthly").ValueKind);
+        Assert.Equal(JsonValueKind.Null, offer.GetProperty("PriceMonthly").ValueKind);
+        Assert.False(offer.GetProperty("Purchasable").GetBoolean());
+        Assert.Null(new CommercialSignup { Addons = ["identification"] }.Validate(version));
 
         var org = new OrgEntity
         {
@@ -115,13 +116,19 @@ public class NativeIdentificationTests
             CommercialPaymentConfirmed = true,
             CommercialPaidAddonsJson = "[]",
         };
-        Assert.False(CommercialModuleAccess.Allows(org, "identification", config));
+        foreach (var tier in Enum.GetValues<PlanTier>())
+        {
+            org.PlanTier = tier;
+            Assert.True(CommercialModuleAccess.Allows(org, "identification", config));
+            Assert.False(CommercialModuleAccess.Allows(org, "identification", Config(false)));
+        }
+        org.PlanTier = PlanTier.Agency;
         org.CommercialPaidAddonsJson = """["identification"]""";
         Assert.True(CommercialModuleAccess.Allows(org, "identification", config));
         var checkout = StripeBillingService.BuildCommercialCheckoutOptions("cus_test", "price_base",
             "https://example.test", "https://example.test", [],
             new CommercialSignup { Profile = "agency", PlanTier = "Agency", AgencyName = "Test", Addons = ["identification"] },
             _ => "price_metered", catalog: version);
-        Assert.Equal(["price_base", "price_metered"], checkout.LineItems.Select(i => i.Price));
+        Assert.Equal("price_base", Assert.Single(checkout.LineItems).Price);
     }
 }

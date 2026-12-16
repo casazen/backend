@@ -62,7 +62,7 @@ public static class CommercialCatalogs
 {
     public const int Legacy = 1;
     public const int Addons2026 = 2;
-    // Only new subscriptions include identification on every tier and channel management on Scale.
+    // Catalog 3 introduced identification and channel management on Scale. Identification now also covers earlier catalogs.
     public const int NativeIdentification = 3;
     public const int Base31 = 4;
     public const int Current = NativeIdentification;
@@ -80,7 +80,7 @@ public sealed record CommercialAddon(string Code, string Context)
     public const string LegacyAiAgents = "ai-agents";
 
     public static bool IsNative(string code, int catalog) =>
-        catalog >= CommercialCatalogs.NativeIdentification && code == Identification;
+        catalog >= CommercialCatalogs.Legacy && code == Identification;
 
     public static bool AvailableOnTier(Entities.Enums.PlanTier tier, string code, int catalog) =>
         catalog == CommercialCatalogs.Base31 ? code is Ai or Sdi :

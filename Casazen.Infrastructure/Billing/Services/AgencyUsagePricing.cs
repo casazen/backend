@@ -16,7 +16,7 @@ public static class AgencyUsagePricing
     private static readonly string[] NativeIncluded = [.. OriginalIncluded, CommercialAddon.Identification];
 
     public static IReadOnlyList<string> IncludedFor(int catalog) =>
-        catalog >= CommercialCatalogs.NativeIdentification ? NativeIncluded : OriginalIncluded;
+        CommercialAddon.IsNative(CommercialAddon.Identification, catalog) ? NativeIncluded : OriginalIncluded;
 
     public static string EventName(string code) => "casazen_agency_units_v1_" + code.Replace('-', '_');
     public static string? PriceId(IConfiguration configuration, string code)

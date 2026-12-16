@@ -1,6 +1,6 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.8 · Riferimento di ingegneria**
+**Versione 2.9 · Riferimento di ingegneria**
 
 Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -55,6 +55,8 @@ L’API produce errori applicativi con Problem Details nei percorsi che adottano
 **Onboarding.** Il catalogo 4 (`CommercialCatalogs.Base31`) associa Host a `Starter` e l’agenzia ad `Agency`. Il server valida profilo, tipo di affitto, nome dell’agenzia, immobili, moduli e numero di partite IVA per SDI. Per i contratti preesistenti conserva il catalogo acquistato. Per un nuovo account l’offerta precedente richiede il claim firmato `https://casazen.app/previous_offer` con valore `true` o il soggetto in `Billing:PreviousOfferSubjects`. Dopo l’onboarding, `POST /api/users/onboarding/consents` verifica l’appartenenza e rinnova solo i consensi.
 
 **Autorizzazione.** Per il catalogo 4, `CommercialEntitlements` richiede workspace attivo, conferma di pagamento, ID abbonamento, piano valido e quota immobili positiva. Ammette `Active`, `Trialing` e `PastDue` entro `Billing:PastDueGraceDays`. Le API incrociano moduli inclusi o confermati, abilitazioni, ruolo e immobili assegnati. Il limite di posti Host è configurabile in `Billing:Base31:HostSeats`. Gli inviti pendenti validi riservano un posto.
+
+**Check-in e identificazione.** Dal 16 dicembre 2026 la regola di inclusione si applica anche ai cataloghi 1 e 2 per tutti i piani Host e Agency. Il catalogo e il checkout escludono il sovrapprezzo per l’identificazione. Il rilascio non modifica le sottoscrizioni già registrate in Stripe. Restano necessari un abbonamento valido, la funzione `CheckInIdentityVerification` attiva e, per generare il link, il permesso `booking.write` sull’immobile. Il portale ospite mostra il check-in per un soggiorno idoneo con una sessione valida.
 
 **Mobile.** Dopo Auth0 l’app legge `GET /api/users/me`. La sola cache locale non abilita le schermate del gestore. Se l’API nega l’accesso commerciale, il client aggiorna i permessi e rilegge il profilo. L’account resta raggiungibile. Attivazione, consensi e fatturazione rimandano al web. Fornitori e inquilini seguono percorsi distinti.
 
