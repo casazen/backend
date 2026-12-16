@@ -28,9 +28,9 @@ public sealed class BookingFlowAutomationJob(
         var today = _clock.TodayInRome();
         var timed = features?.IsEnabled(FeatureFlags.BookingFlowAgreedTimes) == true;
         // Candidate dates span both sides of the international date line. Only local instants decide the transition.
-        var latest = timed ? now.Date.AddDays(1) : today;
+        var latest = timed ? today.AddDays(1) : today;
         var arrivalLimit = timed ? latest.AddDays(1) : today;
-        var oldest = (timed ? now.Date.AddDays(-1) : today).AddDays(-BookingFlowRules.AutomationLookbackDays);
+        var oldest = (timed ? today.AddDays(-1) : today).AddDays(-BookingFlowRules.AutomationLookbackDays);
 
         var stays = await db.Bookings
             .IgnoreQueryFilters([AppDbContext.TenantQueryFilter])

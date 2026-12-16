@@ -613,8 +613,6 @@ public static class FeatureFlags
     public static IReadOnlyList<string> All { get; } =
     [
         OtaPartnerApi,
-        BookingTimelineOperations,
-        BookingFlowAgreedTimes,
         AiSupplierDiscovery,
         RliProvider,
         ESignProvider,
@@ -691,5 +689,7 @@ public static class FeatureFlags
         CheckInSoftOptIn,
         PaymentRecovery,
         StaffConsole,
+        BookingTimelineOperations,
+        BookingFlowAgreedTimes,
     ];
 }
