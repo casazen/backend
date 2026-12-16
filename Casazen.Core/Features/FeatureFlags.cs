@@ -25,6 +25,8 @@ public static class FeatureFlags
 
     public const string BookingFlowAgreedTimes = "BookingFlowAgreedTimes";
 
+    public const string OnSiteRequestInlineLookup = "OnSiteRequestInlineLookup";
+
     public const string AiSupplierDiscovery = "AiSupplierDiscovery";
 
     public const string RliProvider = "RliProvider";
@@ -691,5 +693,6 @@ public static class FeatureFlags
         StaffConsole,
         BookingTimelineOperations,
         BookingFlowAgreedTimes,
+        OnSiteRequestInlineLookup,
     ];
 }

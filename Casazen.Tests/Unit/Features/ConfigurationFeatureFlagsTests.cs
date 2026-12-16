@@ -142,6 +142,7 @@ public class ConfigurationFeatureFlagsTests
                 "StaffConsole",
                 "BookingTimelineOperations",
                 "BookingFlowAgreedTimes",
+                "OnSiteRequestInlineLookup",
             },
             FeatureFlags.All);
     }

@@ -283,6 +283,7 @@ public class PublicBookingsController(
     /// confirm has passed.
     /// </summary>
     [HttpPost("{bookingId:guid}/confirm-email")]
+    [PrivateAnswer]
     [EnableRateLimiting(RateLimitPolicies.PublicBookingLookup)]
     [ProducesResponseType(typeof(OnSiteRequestConfirmationResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

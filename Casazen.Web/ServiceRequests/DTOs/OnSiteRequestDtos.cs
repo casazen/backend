@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using Casazen.Core.Entities;
 using Casazen.Core.Services;
 
@@ -17,8 +18,18 @@ public sealed record OnSiteRequestConfirmationResponse(
     OnSiteRequestState? State,
     DateTime? RequestExpiresAt)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CheckoutOutcomeState? Outcome { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BookingCode { get; init; }
+
     public static OnSiteRequestConfirmationResponse From(OnSiteRequestSnapshot snapshot) =>
-        new(snapshot.BookingId, snapshot.Status, snapshot.State, snapshot.RequestExpiresAt);
+        new(snapshot.BookingId, snapshot.Status, snapshot.State, snapshot.RequestExpiresAt)
+        {
+            Outcome = snapshot.Outcome,
+            BookingCode = snapshot.BookingCode,
+        };
 }
 
 public sealed class DeclineOnSiteRequestRequest

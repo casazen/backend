@@ -318,19 +318,69 @@ public class OnSiteRequestApprovalPostgresTests : IClassFixture<OnSiteRequestApp
 
         var wrong = await guest.PostAsJsonAsync($"/api/public/bookings/{bookingId}/confirm-email", new { token = "not-the-token" });
         Assert.Equal(HttpStatusCode.NotFound, wrong.StatusCode);
-        Assert.Equal("onsite_request_link_invalid", (await wrong.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        var invalid = await wrong.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("onsite_request_link_invalid", invalid.GetProperty("code").GetString());
+        Assert.False(invalid.TryGetProperty("bookingCode", out _));
+        var expectedCode = BookingCodes.Format((await LoadBookingAsync(bookingId)).BookingCode);
 
         for (var click = 0; click < 2; click++)
         {
             var response = await guest.PostAsJsonAsync($"/api/public/bookings/{bookingId}/confirm-email", new { token });
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.True(response.Headers.CacheControl?.NoStore);
             Assert.Equal("AwaitingHostApproval", body.GetProperty("state").GetString());
+            Assert.Equal("AwaitingHostApproval", body.GetProperty("outcome").GetString());
+            Assert.Equal(expectedCode, body.GetProperty("bookingCode").GetString());
             var respondBy = body.GetProperty("requestExpiresAt").GetDateTime();
             Assert.InRange(respondBy, DateTime.UtcNow.AddHours(ApprovalHours - 1), DateTime.UtcNow.AddHours(ApprovalHours + 1));
         }
 
         Assert.Single(Emails(bookingId, "onsite-request-to-host"));
+    }
+
+    [PostgresFact]
+    public async Task ConfirmEmail_RevisitedLink_ReturnsTheCurrentOutcomeAndHidesClosedCodes()
+    {
+        var (_, property) = await SeedCheckoutReadyPropertyAsync();
+        var (bookingId, token) = await CreateRequestAsync(property, NextYear(11, 5), NextYear(11, 7));
+        using var guest = _factory.CreateClient();
+        var endpoint = $"/api/public/bookings/{bookingId}/confirm-email";
+        var first = await guest.PostAsJsonAsync(endpoint, new { token });
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        var expectedCode = BookingCodes.Format((await LoadBookingAsync(bookingId)).BookingCode);
+
+        await UpdateBookingAsync(bookingId, b =>
+        {
+            b.Status = BookingStatus.Confirmed;
+            b.RequestExpiresAt = null;
+        });
+        var invalid = await guest.PostAsJsonAsync(endpoint, new { token = "wrong-after-approval" });
+        Assert.Equal(HttpStatusCode.NotFound, invalid.StatusCode);
+        Assert.False((await invalid.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("bookingCode", out _));
+
+        var approved = await guest.PostAsJsonAsync(endpoint, new { token });
+        var confirmation = await approved.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Confirmed", confirmation.GetProperty("outcome").GetString());
+        Assert.Equal(expectedCode, confirmation.GetProperty("bookingCode").GetString());
+
+        foreach (var (reason, outcome) in new[]
+        {
+            (BookingCancellationReason.OnSiteRequestDeclined, "Declined"),
+            (BookingCancellationReason.OnSiteRequestExpired, "Expired"),
+            (BookingCancellationReason.GuestRequested, "Cancelled"),
+        })
+        {
+            await UpdateBookingAsync(bookingId, b =>
+            {
+                b.Status = BookingStatus.Cancelled;
+                b.CancellationReason = reason;
+            });
+            var closed = await guest.PostAsJsonAsync(endpoint, new { token });
+            var result = await closed.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(outcome, result.GetProperty("outcome").GetString());
+            Assert.False(result.TryGetProperty("bookingCode", out _));
+        }
     }
 
     [PostgresFact]
@@ -519,6 +569,7 @@ public class OnSiteRequestApprovalPostgresTests : IClassFixture<OnSiteRequestApp
             base.ConfigureWebHost(builder);
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["Features:OnSiteRequestInlineLookup"] = "true",
                 ["DirectBooking:OnSiteMaxNights"] = MaxNights.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["DirectBooking:OnSiteApprovalHours"] = ApprovalHours.ToString(System.Globalization.CultureInfo.InvariantCulture),
             }));

@@ -80,6 +80,16 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void OnSiteRequestInlineLookup_ShowsTheCodeOnlyWhileAwaitingApprovalInTheseExamples()
+    {
+        var examples = DemoShowcaseCatalog.OnSiteRequestExamples;
+        var pending = Assert.Single(examples, row => row.Outcome == CheckoutOutcomeState.AwaitingHostApproval);
+        Assert.True(BookingCodes.TryNormalize(pending.BookingCode, out _));
+        Assert.Null(Assert.Single(examples, row => row.Outcome == CheckoutOutcomeState.Declined).BookingCode);
+        Assert.Null(Assert.Single(examples, row => row.Outcome == CheckoutOutcomeState.Expired).BookingCode);
+    }
+
+    [Fact]
     public void OnSiteCardGuarantee_PartialReceiptLeavesOnlyTheUnpaidBalance()
     {
         var example = Assert.Single(DemoShowcaseCatalog.OnSiteGuaranteeExamples);
@@ -438,6 +448,7 @@ public class DemoShowcaseTests
             .Concat(DemoShowcaseCatalog.SelfBillingCorrectionExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.SelfBillingClosedExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.OnSiteGuaranteeExamples.Select(example => example.Scenario))
+            .Concat(DemoShowcaseCatalog.OnSiteRequestExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.PaymentLedgerExamples.Select(example => example.Scenario))
             .Concat(DemoShowcaseCatalog.ChannelCommissionRules.Select(rule => rule.Scenario))
             .Concat(DemoShowcaseCatalog.CleaningSetups.Select(setup => setup.Scenario))

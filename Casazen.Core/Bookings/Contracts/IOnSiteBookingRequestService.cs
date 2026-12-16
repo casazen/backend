@@ -35,7 +35,11 @@ public sealed record OnSiteRequestSnapshot(
     Guid BookingId,
     BookingStatus Status,
     OnSiteRequestState? State,
-    DateTime? RequestExpiresAt);
+    DateTime? RequestExpiresAt)
+{
+    public CheckoutOutcomeState? Outcome { get; init; }
+    public string? BookingCode { get; init; }
+}
 
 public static class OnSiteRequestErrorCodes
 {

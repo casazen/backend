@@ -3,6 +3,7 @@ using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Events;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Infrastructure.Data;
 using Casazen.Infrastructure.Email.Templates;
@@ -34,7 +35,8 @@ public sealed class OnSiteBookingRequestService(
     ILogger<OnSiteBookingRequestService> logger,
     TimeProvider? timeProvider = null,
     IDomainEventRecorder? domainEvents = null,
-    IStripeService? stripeService = null) : IOnSiteBookingRequestService
+    IStripeService? stripeService = null,
+    IFeatureFlags? features = null) : IOnSiteBookingRequestService
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
@@ -82,11 +84,23 @@ public sealed class OnSiteBookingRequestService(
         if (forwarded)
             await notifier.HostNewRequestAsync(booking.Id, cancellationToken);
 
-        return new OnSiteRequestSnapshot(
+        var current = UtcNow();
+        var snapshot = new OnSiteRequestSnapshot(
             booking.Id,
             booking.Status,
-            OnSiteRequests.StateOf(booking, UtcNow()),
+            OnSiteRequests.StateOf(booking, current),
             booking.Status == BookingStatus.Pending ? booking.RequestExpiresAt : null);
+        if (features?.IsEnabled(FeatureFlags.OnSiteRequestInlineLookup) != true || booking.GuestEmailVerifiedAt is null)
+            return snapshot;
+
+        var outcome = CheckoutOutcomes.StateOf(booking, CheckoutHolds.CutoffAt(current, CheckoutHolds.GetTtlMinutes(configuration)));
+        // The verification link can be revisited after the request closes. It must not reveal the code then.
+        var showCode = snapshot.State == OnSiteRequestState.AwaitingHostApproval || booking.Status == BookingStatus.Confirmed;
+        return snapshot with
+        {
+            Outcome = outcome,
+            BookingCode = showCode ? BookingCodes.Format(booking.BookingCode) : null,
+        };
     }
 
     public async Task<IReadOnlyList<Booking>> GetAwaitingHostApprovalAsync(

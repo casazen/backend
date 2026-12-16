@@ -20,7 +20,7 @@ namespace Casazen.Core.Demo;
 /// </remarks>
 public static class DemoShowcaseCatalog
 {
-    public const string Version = "2026-12-16.1";
+    public const string Version = "2026-12-16.2";
 
     public const string ResetConfirmation = "RESET";
 
@@ -319,6 +319,7 @@ public static class DemoShowcaseCatalog
         public const string PaymentLedger = "payment-ledger";
 
         public const string PaymentRecovery = "payment-recovery";
+        public const string OnSiteRequestInlineLookup = "onsite-request-inline-lookup";
         public const string OnSiteCardGuarantee = "onsite-card-guarantee";
 
         /// <summary>
@@ -571,6 +572,7 @@ public static class DemoShowcaseCatalog
         Scenario.PaymentLedger,
         Scenario.PaymentRecovery,
         Scenario.OnSiteCardGuarantee,
+        Scenario.OnSiteRequestInlineLookup,
         Scenario.OwnerChannelCommission,
         Scenario.ReportCollections,
         Scenario.ReportChannelCosts,
@@ -769,6 +771,13 @@ public static class DemoShowcaseCatalog
     public static IReadOnlyList<DemoOnSiteGuaranteeTemplate> OnSiteGuaranteeExamples { get; } =
     [
         new("saldo-in-struttura", PaymentOption.OnSite, 202m, 50m, "EUR", "4242", Scenario.OnSiteCardGuarantee),
+    ];
+
+    public static IReadOnlyList<DemoOnSiteRequestTemplate> OnSiteRequestExamples { get; } =
+    [
+        new(CheckoutOutcomeState.AwaitingHostApproval, "TEST1-00011", Scenario.OnSiteRequestInlineLookup),
+        new(CheckoutOutcomeState.Declined, null, Scenario.OnSiteRequestInlineLookup),
+        new(CheckoutOutcomeState.Expired, null, Scenario.OnSiteRequestInlineLookup),
     ];
 
     public static IReadOnlyList<DemoPaymentLedgerTemplate> PaymentLedgerExamples { get; } =
@@ -2722,6 +2731,8 @@ public sealed record DemoTenantSettlementTemplate(
     decimal AdvancesPosted,
     decimal ExpectedSettlement,
     string Scenario);
+
+public sealed record DemoOnSiteRequestTemplate(CheckoutOutcomeState Outcome, string? BookingCode, string Scenario);
 
 public sealed record DemoOnSiteGuaranteeTemplate(
     string Key, PaymentOption Option, decimal Authorized, decimal PaidOnSite, string Currency, string LastFour, string Scenario);

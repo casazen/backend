@@ -1,6 +1,6 @@
 # CasaZen · Architettura e contratti tecnici
 
-**Versione 2.11 · Riferimento di ingegneria**
+**Versione 2.12 · Riferimento di ingegneria**
 
 Verificato il 2026-12-15 su backend `develop@59e370838`, frontend `develop@81ace249` e sulle modifiche agli abbonamenti in corso di integrazione. La disponibilità dei servizi dipende dalla configurazione dell’ambiente.
 
@@ -93,6 +93,12 @@ Per gli import si conserva la correlazione col provider. Per una chiamata estern
 | `POST /api/public/bookings/{bookingId}/confirm-email` | Booking ID e token di conferma. | Nel percorso applicabile conferma del recapito, seguita dalla decisione del gestore. |
 
 Il prezzo per notte risolve override giornaliero, prezzo stagionale applicato e tariffa base con eventuale supplemento weekend, in quest’ordine. Le modifiche PMS transitano nei flussi dedicati di modifica o cancellazione. Lo stato del pagamento proviene dall’integrazione o dalla registrazione autorizzata e va riconciliato con lo stato del soggiorno. I test possono simulare concorrenza sulla disponibilità, token errato, rifiuto, disponibilità cambiata e callback duplicate. [Controller Booking Engine](../Casazen.Web/Bookings/Controllers/PublicBookingsController.cs) · [DTO creazione](../Casazen.Web/Bookings/DTOs/CreateDirectBookingRequest.cs) · [DTO esito](../Casazen.Web/Bookings/DTOs/DirectBookingResponse.cs) · [Regole per giorno](../Casazen.Core/Calendar/Services/DayRules.cs) · [Modifica prenotazione](../Casazen.Web/Bookings/Controllers/BookingLifecycleController.cs)
+
+### Conferma email della richiesta con pagamento in struttura
+
+Con `Features__OnSiteRequestInlineLookup=true` la risposta di `POST /api/public/bookings/{bookingId}/confirm-email` espone `outcome` dopo la verifica del token nel corpo della richiesta. Il codice formattato `bookingCode` è disponibile in attesa di approvazione entro il termine o per una prenotazione confermata. La risposta omette il codice su richiesta rifiutata, scaduta o annullata e dopo la registrazione dell’arrivo. Un token errato restituisce ancora HTTP 404 e un tentativo tardivo di prima conferma HTTP 409. Con il flag spento entrambi i nuovi campi sono assenti.
+
+La risposta usa `Cache-Control: no-store`. Il recupero della prenotazione continua a richiedere il sito, il codice e l’email. Il codice resta fuori dall’URL.
 
 ### Storico operativo del soggiorno
 
