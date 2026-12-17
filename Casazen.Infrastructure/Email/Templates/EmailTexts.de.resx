@@ -334,4 +334,13 @@
   <data name="Guest_ExtraConfirmed_Subject" xml:space="preserve"><value>„{0}“ ist bestätigt</value></data>
   <data name="Guest_ExtraConfirmed_Heading" xml:space="preserve"><value>Extra bestätigt</value></data>
   <data name="Guest_ExtraConfirmed_Body" xml:space="preserve"><value>Wir haben deine Zahlung von &lt;strong&gt;{1}&lt;/strong&gt; erhalten: &lt;strong&gt;{0}&lt;/strong&gt; ist bestätigt. Alle Details findest du in deinem Gästebereich.</value></data>
+  <data name="Guest_ExtraDeclined_ReasonDate" xml:space="preserve"><value>Der Grund: an diesem Datum ist es nicht möglich.</value></data>
+  <data name="Guest_ExtraDeclined_ReasonNotReady" xml:space="preserve"><value>Der Grund: die Unterkunft ist nicht rechtzeitig bereit.</value></data>
+  <data name="Guest_ExtraDeclined_MessageLabel" xml:space="preserve"><value>Die Nachricht deines Gastgebers:</value></data>
+  <data name="Guest_ExtraWithdrawn_Subject" xml:space="preserve"><value>„{0}“: keine Zahlung mehr nötig</value></data>
+  <data name="Guest_ExtraWithdrawn_Heading" xml:space="preserve"><value>Die Bestätigung wurde zurückgezogen</value></data>
+  <data name="Guest_ExtraWithdrawn_Body" xml:space="preserve"><value>Dein Gastgeber hat die Bestätigung von &lt;strong&gt;{0}&lt;/strong&gt; zurückgezogen: du musst nicht bezahlen und es wurde nichts belastet. Die Anfrage wartet wieder: wir schreiben dir, sobald der Gastgeber entscheidet.</value></data>
+  <data name="Guest_ExtraNotConfirmed_Subject" xml:space="preserve"><value>„{0}“ wurde nicht rechtzeitig bestätigt</value></data>
+  <data name="Guest_ExtraNotConfirmed_Heading" xml:space="preserve"><value>Anfrage nicht bestätigt</value></data>
+  <data name="Guest_ExtraNotConfirmed_Body" xml:space="preserve"><value>Dein Gastgeber konnte deine Anfrage für &lt;strong&gt;{0}&lt;/strong&gt; nicht vor dem Zeitpunkt der Leistung beantworten, daher wurde sie geschlossen. Es wurde nichts belastet.</value></data>
 </root>

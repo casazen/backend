@@ -40,6 +40,9 @@ public class HostNotifyingPathsArchitectureTests
 
         "EmailTemplates.Names.HostScheduledMessageIssue",
 
+        "EmailTemplates.Names.HostGuestExtraRequest",
+        "EmailTemplates.Names.HostGuestExtraOutcome",
+
         "InAppNotifications.Add",
         "PopupAlerts.Add",
     ];

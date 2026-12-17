@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Casazen.Infrastructure.GuestPortal;
 
-public enum GuestHostExtraEmail { Approved, PaymentReminder, Declined, Lapsed, Confirmed }
+public enum GuestHostExtraEmail { Approved, PaymentReminder, Declined, Lapsed, Confirmed, Withdrawn, NotConfirmed }
 
 public sealed class GuestHostExtraEmails(
     AppDbContext db,
@@ -77,7 +77,11 @@ public sealed class GuestHostExtraEmails(
                 EmailTemplates.Names.GuestExtraApproved),
             GuestHostExtraEmail.PaymentReminder => (EmailTemplates.GuestExtraPaymentReminder(culture, guest.FirstName, order.Name, cents, order.Currency, due, url, branding, details),
                 EmailTemplates.Names.GuestExtraPaymentReminder),
-            GuestHostExtraEmail.Declined => (EmailTemplates.GuestExtraDeclined(culture, guest.FirstName, order.Name, url, branding), EmailTemplates.Names.GuestExtraDeclined),
+            GuestHostExtraEmail.Declined => (EmailTemplates.GuestExtraDeclined(culture, guest.FirstName, order.Name, url, branding, order.DeclineReason, order.DeclineMessage),
+                EmailTemplates.Names.GuestExtraDeclined),
+            GuestHostExtraEmail.Withdrawn => (EmailTemplates.GuestExtraWithdrawn(culture, guest.FirstName, order.Name, url, branding), EmailTemplates.Names.GuestExtraWithdrawn),
+            GuestHostExtraEmail.NotConfirmed => (EmailTemplates.GuestExtraNotConfirmed(culture, guest.FirstName, order.Name, url, branding),
+                EmailTemplates.Names.GuestExtraNotConfirmed),
             GuestHostExtraEmail.Lapsed => (EmailTemplates.GuestExtraLapsed(culture, guest.FirstName, order.Name, url, branding), EmailTemplates.Names.GuestExtraLapsed),
             _ => (EmailTemplates.GuestExtraConfirmed(culture, guest.FirstName, order.Name, cents, order.Currency, url, branding), EmailTemplates.Names.GuestExtraConfirmed),
         };

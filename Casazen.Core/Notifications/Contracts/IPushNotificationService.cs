@@ -311,6 +311,16 @@ public static class PushDeliveryKeys
             : prefix + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(userId)));
     }
 
+    // One per request, stage and person: the stage is the type of the notice, so the reminder and the outcome never collide with the request itself.
+    public static string GuestExtraRequest(Guid orderId, string type, string userId)
+    {
+        var prefix = $"guest-extra:{orderId:N}:{type}:";
+        var key = prefix + userId;
+        return key.Length <= 200
+            ? key
+            : prefix + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(userId)));
+    }
+
     public static string DomainVerified(Guid orgId, DateTime verifiedAtUtc) => $"domain-verified:{orgId:N}:{Stamp(verifiedAtUtc)}";
 
     public static string OwnerLoginReady(Guid orgId, DateTime changedAtUtc) => $"owner-login:{orgId:N}:ready:{Stamp(changedAtUtc)}";
@@ -394,6 +404,12 @@ public static class PushTypes
     public const string ServiceDisputeAiDecision = "service-dispute-ai-decision";
 
     public const string NewBooking = "new-booking";
+
+    public const string GuestExtraRequested = "guest-extra-requested";
+    public const string GuestExtraReminder = "guest-extra-reminder";
+    public const string GuestExtraPaid = "guest-extra-paid";
+    public const string GuestExtraLapsed = "guest-extra-lapsed";
+    public const string GuestExtraExpired = "guest-extra-expired";
 
     public const string GuestMessage = "guest-message";
 

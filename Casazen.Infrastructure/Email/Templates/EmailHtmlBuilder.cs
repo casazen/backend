@@ -113,6 +113,18 @@ public sealed class EmailHtmlBuilder(CultureInfo culture)
         Append("<p style=\"margin:0 0 12px;\"><span style=\"display:inline-block;padding:5px 12px;border-radius:99px;background:#eaf7ee;"
             + $"color:#166534;font-size:13px;font-weight:bold;\">{Format(key, args)}</span></p>");
 
+    public EmailHtmlBuilder NoticePill(string key, params object?[] args) =>
+        Append("<p style=\"margin:0 0 12px;\"><span style=\"display:inline-block;padding:5px 12px;border-radius:99px;background:#fef4e2;"
+            + $"color:#8a4b05;font-size:13px;font-weight:bold;\">{Format(key, args)}</span></p>");
+
+    // Two side-by-side choices for one decision: the primary in the action colour, the other outlined.
+    public EmailHtmlBuilder ChoiceButtons(string primaryKey, string primaryUrl, string secondaryKey, string secondaryUrl) =>
+        Append("<table role=\"presentation\" style=\"width:100%;border-collapse:separate;border-spacing:0;margin:18px 0;\"><tr>"
+            + $"<td style=\"width:58%;padding-right:6px;\"><a href=\"{EncodeUrl(primaryUrl)}\" style=\"display:block;text-align:center;padding:15px 20px;background:#c2410c;"
+            + $"color:#ffffff;text-decoration:none;border-radius:12px;font-size:17px;font-weight:bold;\">{Text(primaryKey)}</a></td>"
+            + $"<td style=\"padding-left:6px;\"><a href=\"{EncodeUrl(secondaryUrl)}\" style=\"display:block;text-align:center;padding:14px 20px;border:1.5px solid #cfc9bf;"
+            + $"color:#1c1a17;text-decoration:none;border-radius:12px;font-size:17px;font-weight:600;\">{Text(secondaryKey)}</a></td></tr></table>");
+
     public EmailHtmlBuilder Title(string key, params object?[] args) =>
         Append($"<h1 style=\"margin:0 0 12px;font-family:Georgia,'Times New Roman',serif;font-size:26px;line-height:1.2;font-weight:600;\">{Format(key, args)}</h1>");
 

@@ -144,7 +144,7 @@ public sealed class PublicGuestHostExtrasController(GuestHostExtraService extras
     [HttpPost("host-extras/{extraId:guid}/orders")]
     [EnableRateLimiting(RateLimitPolicies.GuestPortalWrite)]
     public async Task<IActionResult> Order(Guid extraId, OrderInput input, CancellationToken ct) =>
-        Ok(await extras.OrderAsync(Portal, extraId, input.Quantity, input.RequestId, ct));
+        Ok(await extras.OrderAsync(Portal, extraId, input.Quantity, input.RequestId, ct, input.Note));
 
     [HttpPost("host-extra-orders/{id:guid}/payment")]
     [EnableRateLimiting(RateLimitPolicies.GuestPortalWrite)]
@@ -161,5 +161,5 @@ public sealed class PublicGuestHostExtrasController(GuestHostExtraService extras
         await extras.ChangeStatusAsync(Portal.OrgId, Portal.BookingId, id, GuestHostExtraStatus.Cancelled, false, ct)
             ? NoContent() : NotFound();
 
-    public sealed record OrderInput(int Quantity, Guid RequestId);
+    public sealed record OrderInput(int Quantity, Guid RequestId, [MaxLength(GuestHostExtraOrder.GuestNoteMaxLength)] string? Note = null);
 }

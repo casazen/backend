@@ -22198,6 +22198,12 @@ namespace Casazen.Infrastructure.Migrations
                     b.Property<Guid>("BookingId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ClosedReason")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -22206,16 +22212,36 @@ namespace Casazen.Infrastructure.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
 
+                    b.Property<string>("DeclineMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("DeclineReason")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("ExtraId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("GuestNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime?>("HostRemindedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<bool>("NeedsApproval")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("PaymentDueAt")
                         .HasColumnType("timestamp with time zone");
@@ -22225,6 +22251,9 @@ namespace Casazen.Infrastructure.Migrations
 
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ServiceStartsAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -22247,6 +22276,9 @@ namespace Casazen.Infrastructure.Migrations
                     b.HasIndex("OrgId", "BookingId");
 
                     b.HasIndex("OrgId", "ExtraId");
+
+                    b.HasIndex("Status", "ServiceStartsAt")
+                        .HasFilter("\"NeedsApproval\"");
 
                     b.ToTable("GuestHostExtraOrders");
                 });
