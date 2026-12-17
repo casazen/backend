@@ -27,6 +27,7 @@ namespace Casazen.Tests.Unit.Identity;
 public sealed class IdentityReviewEvidenceStoreTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 27, 9, 0, 0, TimeSpan.Zero);
+    private static readonly DateTime StayStart = new(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc);
     private static readonly CancellationToken Ct = CancellationToken.None;
 
     private static readonly DetectedFace Portrait = new(60, 20, 40, 50, 0.99f, new float[10], 0.08);
@@ -115,7 +116,7 @@ public sealed class IdentityReviewEvidenceStoreTests
     {
         await using var world = new EvidenceWorld();
         world.Flags.Set(FeatureFlags.IdentityOperatorWorkbench, true);
-        world.Db.Bookings.Add(new Booking { Id = world.BookingId, OrgId = world.OrgId, CheckInDate = Now.UtcDateTime.Date, CheckOutDate = Now.UtcDateTime.Date.AddDays(2) });
+        world.Db.Bookings.Add(new Booking { Id = world.BookingId, OrgId = world.OrgId, CheckInDate = StayStart, CheckOutDate = StayStart.AddDays(2) });
         await world.Db.SaveChangesAsync(Ct);
         var (document, _) = Document(200, 120, seed: 7);
         using var sequence = Sequence(4, withMetadata: false);
@@ -134,7 +135,7 @@ public sealed class IdentityReviewEvidenceStoreTests
     {
         await using var world = new EvidenceWorld();
         world.Flags.Set(FeatureFlags.IdentityOperatorWorkbench, true);
-        world.Db.Bookings.Add(new Booking { Id = world.BookingId, OrgId = world.OrgId, CheckInDate = Now.UtcDateTime.Date, CheckOutDate = Now.UtcDateTime.Date.AddDays(2) });
+        world.Db.Bookings.Add(new Booking { Id = world.BookingId, OrgId = world.OrgId, CheckInDate = StayStart, CheckOutDate = StayStart.AddDays(2) });
         await world.Db.SaveChangesAsync(Ct);
         using var sequence = Sequence(2, withMetadata: false);
         var front = sequence.Frames[0].Jpeg;
