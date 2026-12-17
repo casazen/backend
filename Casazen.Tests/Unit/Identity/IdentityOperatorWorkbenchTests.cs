@@ -26,6 +26,7 @@ namespace Casazen.Tests.Unit.Identity;
 public sealed class IdentityOperatorWorkbenchTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 17, 10, 0, 0, TimeSpan.Zero);
+    private static readonly DateTime StayStart = new(2026, 12, 17, 0, 0, 0, DateTimeKind.Utc);
     private static readonly CancellationToken Ct = CancellationToken.None;
     private const string Operator = "auth0|operator-workbench";
 
@@ -305,8 +306,8 @@ public sealed class IdentityOperatorWorkbenchTests
                 OrgId = world.OrgId,
                 PropertyId = world.PropertyId,
                 GuestId = guest.Id,
-                CheckInDate = Now.UtcDateTime.Date,
-                CheckOutDate = Now.UtcDateTime.Date.AddDays(3),
+                CheckInDate = StayStart,
+                CheckOutDate = StayStart.AddDays(3),
                 Status = status,
                 Source = BookingSource.Direct,
                 NumberOfGuests = 1,
