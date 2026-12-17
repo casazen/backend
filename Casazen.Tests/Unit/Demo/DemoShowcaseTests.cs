@@ -398,6 +398,18 @@ public class DemoShowcaseTests
     }
 
     [Fact]
+    public void Catalog_SupplierDelegatedAccess_ATrustedSupplierTheAgencyWorksFor()
+    {
+        var supplier = Assert.Single(DemoShowcaseCatalog.Suppliers, s => s.Scenario == DemoShowcaseCatalog.Scenario.SupplierDelegatedAccess);
+
+        Assert.True(supplier.IsTrusted);
+        Assert.True(supplier.DelegatedAccess);
+        Assert.EndsWith("@example.com", supplier.Email, StringComparison.Ordinal);
+        Assert.Contains("TEST", supplier.Name, StringComparison.Ordinal);
+        Assert.All(DemoShowcaseCatalog.Suppliers.Where(s => s.DelegatedAccess), s => Assert.True(s.IsTrusted, s.Key));
+    }
+
+    [Fact]
     public void Catalog_CoversEveryScenario_WithUniqueKeys()
     {
         var keys = DemoShowcaseCatalog.Properties.Select(p => p.Key).ToList();

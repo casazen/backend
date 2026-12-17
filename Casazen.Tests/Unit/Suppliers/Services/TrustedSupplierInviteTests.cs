@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Casazen.Core.Entities;
 using Casazen.Core.Entities.Enums;
 using Casazen.Core.Exceptions;
+using Casazen.Core.Features;
 using Casazen.Core.Services;
 using Casazen.Core.Suppliers;
 using Casazen.Infrastructure.Data;
@@ -153,6 +154,87 @@ public class TrustedSupplierInviteTests
         Assert.Equal(new[] { property.Id }, relation.AssignedPropertyIds);
         Assert.True(Assert.Single(db.SupplierInviteRecords).IsUsed);
         Assert.Equal(result.Org.Id, (await db.Users.SingleAsync(u => u.Id == SupplierUserId)).SupplierOrgId);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_InviteAskingDelegatedAccess_TheRelationStartsWithIt()
+    {
+        await using var db = CreateDbContext();
+        var property = AddProperty(db, HostOrgId, "Roma", "058091");
+        db.Users.Add(new User { Id = SupplierUserId, Email = SupplierEmail });
+        await db.SaveChangesAsync();
+        var queue = new RecordingEmailQueue();
+        await CreateTrustedSupplierService(db, queue, delegation: true).InviteSupplierAsync(
+            HostOrgId, new InviteSupplierRequest(SupplierEmail, [property.Id], DelegatedAccess: true), HostUserId);
+        var token = InviteToken(Assert.Single(queue.Queued).Content.HtmlBody);
+
+        await CreateSupplierService(db, queue).RegisterAsync(
+            new SupplierRegistration(SupplierEmail, "Pulizie Test", "+390000000000", "058091", token, SupplierUserId, SupplierEmail));
+
+        var relation = Assert.Single(db.TrustedSuppliers);
+        Assert.True(relation.DelegatedAccessEnabled);
+        Assert.NotNull(relation.DelegatedAccessChangedAt);
+    }
+
+    [Fact]
+    public async Task InviteSupplierAsync_DelegatedAccessWhileTheFlagIsOff_Throws422AndInvitesNobody()
+    {
+        await using var db = CreateDbContext();
+        var property = AddProperty(db, HostOrgId, "Roma", "058091");
+        await db.SaveChangesAsync();
+        var queue = new RecordingEmailQueue();
+
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() => CreateTrustedSupplierService(db, queue).InviteSupplierAsync(
+            HostOrgId, new InviteSupplierRequest(SupplierEmail, [property.Id], DelegatedAccess: true), HostUserId));
+
+        Assert.Equal(SupplierDelegation.UnavailableCode, error.Code);
+        Assert.Empty(db.SupplierInviteRecords);
+        Assert.Empty(queue.Queued);
+    }
+
+    [Fact]
+    public async Task UpdateDelegatedAccessAsync_TurnsItOnAndOffAndListsIt()
+    {
+        await using var db = CreateDbContext();
+        var supplierOrgId = AddRegisteredSupplier(db, SupplierEmail);
+        var relation = new TrustedSupplier { OrgId = HostOrgId, SupplierOrgId = supplierOrgId, CreatedAt = DateTime.UtcNow };
+        db.TrustedSuppliers.Add(relation);
+        await db.SaveChangesAsync();
+        var service = CreateTrustedSupplierService(db, new RecordingEmailQueue(), delegation: true);
+
+        await service.UpdateDelegatedAccessAsync(HostOrgId, relation.Id, true, HostUserId, CancellationToken.None);
+        Assert.True(Assert.Single(await service.GetTrustedSuppliersAsync(HostOrgId)).DelegatedAccessEnabled);
+
+        await service.UpdateDelegatedAccessAsync(HostOrgId, relation.Id, false, HostUserId, CancellationToken.None);
+        Assert.False(Assert.Single(await service.GetTrustedSuppliersAsync(HostOrgId)).DelegatedAccessEnabled);
+    }
+
+    [Fact]
+    public async Task UpdateDelegatedAccessAsync_RelationOfAnotherOrg_Throws404()
+    {
+        await using var db = CreateDbContext();
+        var supplierOrgId = AddRegisteredSupplier(db, SupplierEmail);
+        var relation = new TrustedSupplier { OrgId = Guid.NewGuid(), SupplierOrgId = supplierOrgId, CreatedAt = DateTime.UtcNow };
+        db.TrustedSuppliers.Add(relation);
+        await db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<NotFoundException>(() => CreateTrustedSupplierService(db, new RecordingEmailQueue(), delegation: true)
+            .UpdateDelegatedAccessAsync(HostOrgId, relation.Id, true, HostUserId, CancellationToken.None));
+        Assert.False(relation.DelegatedAccessEnabled);
+    }
+
+    [Fact]
+    public async Task UpdateDelegatedAccessAsync_FlagOff_Throws422()
+    {
+        await using var db = CreateDbContext();
+        var supplierOrgId = AddRegisteredSupplier(db, SupplierEmail);
+        var relation = new TrustedSupplier { OrgId = HostOrgId, SupplierOrgId = supplierOrgId, CreatedAt = DateTime.UtcNow };
+        db.TrustedSuppliers.Add(relation);
+        await db.SaveChangesAsync();
+
+        var error = await Assert.ThrowsAsync<DomainRuleException>(() => CreateTrustedSupplierService(db, new RecordingEmailQueue())
+            .UpdateDelegatedAccessAsync(HostOrgId, relation.Id, true, HostUserId, CancellationToken.None));
+        Assert.Equal(SupplierDelegation.UnavailableCode, error.Code);
     }
 
     [Theory]
@@ -310,8 +392,10 @@ public class TrustedSupplierInviteTests
         return match.Groups[1].Value;
     }
 
-    private static TrustedSupplierService CreateTrustedSupplierService(AppDbContext db, RecordingEmailQueue queue) =>
-        new(db, CreateSupplierService(db, queue), new ActivityLog(db), NullLogger<TrustedSupplierService>.Instance);
+    private static TrustedSupplierService CreateTrustedSupplierService(AppDbContext db, RecordingEmailQueue queue, bool delegation = false) =>
+        new(db, CreateSupplierService(db, queue), new ActivityLog(db),
+            delegation ? new TestFeatureFlags(FeatureFlags.SupplierDelegatedAccess) : new TestFeatureFlags(),
+            NullLogger<TrustedSupplierService>.Instance);
 
     private static SupplierService CreateSupplierService(AppDbContext db, RecordingEmailQueue queue) =>
         new(

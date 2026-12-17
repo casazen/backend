@@ -43,7 +43,8 @@ public class Auth0RoleSyncCallersTests
             supplierService.Object,
             db,
             auth0.Object,
-            cache.Object);
+            cache.Object,
+            Mock.Of<Casazen.Web.Suppliers.Support.ISupplierDelegationContext>());
 
         var first = await resolver.GetOrProvisionSupplierOrgIdAsync();
         var second = await resolver.GetOrProvisionSupplierOrgIdAsync();
@@ -71,7 +72,8 @@ public class Auth0RoleSyncCallersTests
         var cache = new Mock<IUserAuthorizationCache>();
         await using var db = CreateDb();
         var resolver = new SupplierOrgContextResolver(
-            Accessor(sub, email: "link@test.com"), userService.Object, supplierService.Object, db, auth0.Object, cache.Object);
+            Accessor(sub, email: "link@test.com"), userService.Object, supplierService.Object, db, auth0.Object, cache.Object,
+            Mock.Of<Casazen.Web.Suppliers.Support.ISupplierDelegationContext>());
 
         await resolver.GetOrProvisionSupplierOrgIdAsync();
 

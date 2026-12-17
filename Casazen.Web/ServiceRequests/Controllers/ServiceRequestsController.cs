@@ -322,6 +322,7 @@ public class ServiceRequestsController(
     /// </summary>
     [HttpPost("{id:guid}/take")]
     [Authorize(Policy = CasazenPolicies.Supplier)]
+    [SupplierDelegable]
     [ProducesResponseType(typeof(ServiceRequestDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -330,11 +331,18 @@ public class ServiceRequestsController(
     public async Task<ActionResult<ServiceRequestDto>> Take(
         Guid id,
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] TakeServiceRequestRequest? request,
+        [FromServices] Casazen.Web.Suppliers.Support.ISupplierDelegationContext delegation,
+        [FromServices] Casazen.Core.Suppliers.Contracts.ISupplierDelegationService delegationService,
         CancellationToken cancellationToken)
     {
         var supplierOrgId = await supplierOrgContextResolver.GetLinkedSupplierOrgIdAsync(cancellationToken);
         var userId = User.GetUserId();
         if (supplierOrgId is null || userId is null) return NotFound();
+
+        // An agency admin takes a job for the supplier only when the agency asked for it.
+        if (delegation.Grant is { } grant && !(await delegationService.AgencyRequestIdsAsync(grant, [id], cancellationToken)).Contains(id))
+            return this.ApiProblem(StatusCodes.Status403Forbidden, Casazen.Core.Suppliers.SupplierDelegation.NotAgencyRequestCode,
+                "SupplierDelegationNotAgencyRequest");
 
         var command = request is null
             ? null
