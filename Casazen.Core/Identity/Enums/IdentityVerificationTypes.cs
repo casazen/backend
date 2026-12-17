@@ -25,6 +25,14 @@ public enum IdentityEvidenceKind
     DocumentPortrait = 0,
 
     Frame = 1,
+
+    DocumentFront = 2,
+
+    DocumentBack = 3,
+
+    Selfie = 4,
+
+    Other = 5,
 }
 
 public enum IdentitySegmentMode
