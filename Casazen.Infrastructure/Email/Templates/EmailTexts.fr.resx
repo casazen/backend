@@ -309,15 +309,21 @@
   <data name="MarketingEmail_SiteLink" xml:space="preserve"><value>Découvrir nos logements</value></data>
   <data name="MarketingEmail_BrandLink" xml:space="preserve"><value>Visiter notre site</value></data>
   <data name="Guest_Extra_Greeting" xml:space="preserve"><value>Bonjour {0},</value></data>
-  <data name="Guest_Extra_Amount" xml:space="preserve"><value>Total : &lt;strong&gt;{0}&lt;/strong&gt;</value></data>
-  <data name="Guest_Extra_PayCta" xml:space="preserve"><value>Payer et confirmer</value></data>
   <data name="Guest_Extra_PaymentNote" xml:space="preserve"><value>Vous payez en toute sécurité depuis votre espace voyageur. Le service n’est confirmé qu’une fois payé.</value></data>
+  <data name="Guest_ExtraApproved_Pill" xml:space="preserve"><value>Approuvé par {0}</value></data>
+  <data name="Guest_ExtraApproved_Title" xml:space="preserve"><value>Bonjour {0}, « {1} » vous attend</value></data>
+  <data name="Guest_ExtraReminder_Title" xml:space="preserve"><value>{0}, il ne manque que le paiement de « {1} »</value></data>
+  <data name="Guest_Extra_Total" xml:space="preserve"><value>Total</value></data>
+  <data name="Guest_Extra_PayAmountCta" xml:space="preserve"><value>Payer {0} et confirmer</value></data>
+  <data name="Guest_Extra_PortalPanel" xml:space="preserve"><value>Vous le retrouvez aussi dans votre portail invité, avec l’enregistrement et les autres extras.</value></data>
+  <data name="Guest_Extra_PortalLink" xml:space="preserve"><value>Ouvrir le portail</value></data>
+  <data name="Guest_Extra_FooterBooking" xml:space="preserve"><value>Vous recevez cet e-mail pour la réservation {0} à {1}.</value></data>
+  <data name="Guest_Extra_FooterReminders" xml:space="preserve"><value>Nous vous rappellerons l’échéance 24 heures et 2 heures avant.</value></data>
+  <data name="Guest_Extra_FooterLastReminder" xml:space="preserve"><value>Nous vous rappellerons l’échéance 2 heures avant.</value></data>
   <data name="Guest_Extra_OtherExtrasCta" xml:space="preserve"><value>Voir les autres extras</value></data>
   <data name="Guest_ExtraApproved_Subject" xml:space="preserve"><value>« {0} » est accepté : payez pour le confirmer</value></data>
-  <data name="Guest_ExtraApproved_Heading" xml:space="preserve"><value>{0} : accepté</value></data>
   <data name="Guest_ExtraApproved_Body" xml:space="preserve"><value>Votre demande pour &lt;strong&gt;{0}&lt;/strong&gt; a été acceptée. Elle vous est réservée jusqu’au &lt;strong&gt;{1}&lt;/strong&gt; : payez avant cette date pour la confirmer. Sans paiement, la demande est annulée sans frais.</value></data>
   <data name="Guest_ExtraReminder_Subject" xml:space="preserve"><value>Rappel : payez « {0} » avant le {1}</value></data>
-  <data name="Guest_ExtraReminder_Heading" xml:space="preserve"><value>Votre extra attend le paiement</value></data>
   <data name="Guest_ExtraReminder_Body" xml:space="preserve"><value>Il ne manque que le paiement pour confirmer &lt;strong&gt;{0}&lt;/strong&gt;. L’échéance est le &lt;strong&gt;{1}&lt;/strong&gt; : ensuite la demande est annulée sans frais.</value></data>
   <data name="Guest_ExtraDeclined_Subject" xml:space="preserve"><value>« {0} » n’est pas disponible</value></data>
   <data name="Guest_ExtraDeclined_Heading" xml:space="preserve"><value>Pas disponible cette fois</value></data>
